@@ -139,12 +139,17 @@ class ReviewWindowTest {
         fun text(name: String) = (window.contentPane.find(name) as JLabel).text
     }
 
-    private fun review(vararg points: PointV1, warnings: List<String> = emptyList(), block: Opened.() -> Unit) {
+    private fun review(
+        vararg points: PointV1,
+        warnings: List<String> = emptyList(),
+        overlay: org.litvin.autodetect.DetectImport.OverlayInfo? = null,
+        block: Opened.() -> Unit,
+    ) {
         SwingUtilities.invokeAndWait {
             val host = Host(points.toList()).apply { warningList = warnings }
             val player = Player()
             lateinit var opened: Opened
-            val window = ReviewWindow(null, player, File("video.mp4"), AdjustmentsV1(), host, null, null) { opened.closedCalls++ }
+            val window = ReviewWindow(null, player, File("video.mp4"), AdjustmentsV1(), host, overlay, null) { opened.closedCalls++ }
             opened = Opened(window, host, player)
             try {
                 opened.block()
@@ -173,7 +178,8 @@ class ReviewWindowTest {
     }
 
     @Test
-    fun `the overlay settings window is not modal and has a switch for each overlay part`() = review(auto("a", 10_000)) {
+    fun `the overlay settings window is not modal and has a switch for each overlay part`() =
+        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)) {
         click("review-overlay-settings")
         val dialog = window.ownedWindows.filterIsInstance<javax.swing.JDialog>().single { it.name == "review-overlay-dialog" }
         assertTrue(dialog.isVisible)
@@ -186,6 +192,26 @@ class ReviewWindowTest {
         assertNull(window.contentPane.find("review-overlay-ball"))
         window.close()
         assertFalse(dialog.isDisplayable)
+    }
+
+    @Test
+    fun `a run with no overlay data shows the overlay row with the switches off and the reason`() {
+        val why = "No overlay: The detection run of 2026-11-26 found no tennis court, so it wrote no overlay data. A new run can have it."
+        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImport.OverlayInfo(null, why)) {
+            assertTrue(window.contentPane.find("review-overlay-row")!!.isVisible)
+            assertFalse(window.contentPane.find("review-overlay-all")!!.isEnabled)
+            assertFalse(window.contentPane.find("review-overlay-settings")!!.isEnabled)
+            assertEquals(why, text("review-overlay-missing"))
+            assertTrue(window.contentPane.find("review-overlay-missing")!!.isVisible)
+        }
+        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)) {
+            assertTrue(window.contentPane.find("review-overlay-row")!!.isVisible)
+            assertTrue(window.contentPane.find("review-overlay-all")!!.isEnabled)
+            assertFalse(window.contentPane.find("review-overlay-missing")!!.isVisible)
+        }
+        review(auto("a", 10_000)) {
+            assertFalse(window.contentPane.find("review-overlay-row")!!.isVisible)
+        }
     }
 
     @Test

@@ -1498,7 +1498,7 @@ class SwingPointsPanel(
             videoFile = file,
             adjustments = adjustments.get(),
             host = reviewHost,
-            overlayFile = org.litvin.autodetect.DetectImport.overlayOfResult(File(dir)),
+            overlayInfo = org.litvin.autodetect.DetectImport.overlayInfo(File(dir)),
             selectId = selected?.takeIf { id -> dispatcher.getCompletedPoints().any { it.id == id && it.auto?.checked == false } },
             onClosed = {
                 detectReview = null

@@ -397,12 +397,18 @@ internal class ReviewWindow(
     videoFile: File,
     private val adjustments: AdjustmentsV1,
     private val host: ReviewHost,
-    /** The data of the detection overlay, or null when the project has none. */
-    private val overlayFile: File?,
+    /**
+     * The detection overlay: its data file, or why the run has none. Null when the project has no detection result:
+     * then the window has no overlay row.
+     */
+    private val overlayInfo: org.litvin.autodetect.DetectImport.OverlayInfo?,
     /** The point to select first, or null for the first point to review. */
     selectId: String?,
     private val onClosed: () -> Unit,
 ) : JFrame("Review the detected points") {
+    /** The data of the detection overlay, or null when the run wrote none. */
+    private val overlayFile: File? = overlayInfo?.file
+
     private var points: List<PointV1> = emptyList()
     private var selectedId: String? = null
 
@@ -471,6 +477,7 @@ internal class ReviewWindow(
         toolTipText = "Shows or hides all parts of the detection overlay (V)"
         isFocusable = false
         isSelected = OVERLAY_OFF !in host.overlayLayers()
+        isEnabled = overlayFile != null
     }
 
     /** One switch for each part of the detection overlay (debug view). The window keeps their state for the next time. */
@@ -487,7 +494,16 @@ internal class ReviewWindow(
         name = "review-overlay-settings"
         toolTipText = "Opens the switches of the parts of the detection overlay"
         isFocusable = false
+        isEnabled = overlayFile != null
         addActionListener { showOverlaySettings() }
+    }
+
+    /** Why the overlay switches are off: the run of the result wrote no overlay data (A61). */
+    private val overlayMissing = JLabel(overlayInfo?.missing.orEmpty()).apply {
+        name = "review-overlay-missing"
+        font = UiKit.font(11.5f)
+        foreground = Palette.YELLOW
+        isVisible = overlayFile == null && overlayInfo?.missing != null
     }
 
     /** The switches go to a second line when the window is too narrow for one line: the row then has the height of its lines. */
@@ -510,10 +526,14 @@ internal class ReviewWindow(
             return Dimension(width, lines * lineHeight + (lines + 1) * OVERLAY_ROW_GAP / 2)
         }
     }.apply {
+        name = "review-overlay-row"
         isOpaque = false
-        isVisible = overlayFile != null
+        // The row shows for each project with a detection result. Without overlay data, the switches are off and a
+        // note says why (A61: a run that found no court wrote no overlay, and the row was not there at all).
+        isVisible = overlayInfo != null
         add(overlayMaster)
         add(overlaySettings)
+        add(overlayMissing)
     }
 
     /** The window with the switches of the overlay parts. It is not modal: the user changes a switch and sees the video. */
@@ -919,7 +939,7 @@ internal class ReviewWindow(
         bind("shift LEFT") { nudge(-LONG_STEP_MS) }
         bind("shift RIGHT") { nudge(LONG_STEP_MS) }
         bind("F") { toggleFrameStep() }
-        bind("V") { if (overlayRow.isVisible) overlayMaster.doClick() }
+        bind("V") { if (overlayRow.isVisible && overlayMaster.isEnabled) overlayMaster.doClick() }
         bind("I") { setStartHere() }
         bind("O") { setEndHere() }
         bind("Q") { setWinner(Outcome.P1) }

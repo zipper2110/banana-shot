@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 03:04",
+ "updated": "2026-11-29 03:09",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -1957,8 +1957,10 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "queued",
-   "journal": [],
+   "status": "done",
+   "journal": [
+    "E208"
+   ],
    "expected": {
     "outcome": "The User tab has only what helps the user's review decisions (the one we ship); the Expert tab is the full detection view for the user as the developer. The overlay shows for each project with an imported detection, in any projects folder.",
     "impact": 6,
@@ -1971,7 +1973,12 @@
     "Bug: the cause found and fixed, with a unit test: a project in a custom projects folder (not AppData\\BananaShot\\projects) with an imported detection shows the overlay row in the review. The journal row names the cause (file and line).",
     "Two tabs, User and Expert, on the review window; the window keeps the last tab. The Expert tab has everything of today (evidence text, detection note, confidence, overlay switch and settings, etc.). The User tab has only what helps a review decision: the video, the bounds bar, the points list with the gaps, the winner, the server, near end and swap players, Accept, Delete, Add point, Next long gap, the game check. No detection note (comment field), no evidence text, no overlay. A table in the journal row lists each control and its tab, with a reason for each control that is not in the User tab.",
     "Scoped unit tests pass with the Palette guard; a snapshot of each tab; each part in its own commit."
-   ]
+   ],
+   "finished": "2026-11-29 03:09",
+   "real": {
+    "impact": 6,
+    "outcome": "E208 (90d2876a, 854271a9, 47cdbe95). Bug cause: the user opened D:\\bananashot-lab\\app-demo\\projects\\20251019_121702; its only run (2026-11-26) found no court, detect.py:1282 writes overlay.json only when ball_ok, and ReviewWindow.kt:514 hid the whole overlay row with no message. Fix: the row shows for each detection result; with no overlay data the switches are off and a note gives the reason. Tabs: User (the review decisions only, default) and Expert (everything of before); the window keeps the last tab. Scoped tests pass. Proposal (not added): the winner confidence in the User tab."
+   }
   },
   {
    "id": "A62",

@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 03:01",
+ "updated": "2026-11-29 03:04",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -1980,8 +1980,10 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "queued",
-   "journal": [],
+   "status": "done",
+   "journal": [
+    "E219"
+   ],
    "expected": {
     "outcome": "The causes of the wrong winners on the head and a fix for the largest cause, so measure 4 goes toward 90 % (85 % at least).",
     "impact": 6,
@@ -1993,7 +1995,12 @@
    "doneWhen": [
     "A journal row (S3) with the wrong winners of the matched points on the head (lab chain-only and Igor E106 keys), each with one cause by the wrong event (wrong hitter, missed shot, missed or false bounce, wrong in/out, missed net touch, wrong identity, mark not by the video, other), and a count for each cause.",
     "A fix proposal for the largest cause that names the wrong event; a rule only behind a switch (default off) with a unit test, lab and Igor off/on with measure 4 and points lost by the spread rule. No fit of a parameter on the outcome."
-   ]
+   ],
+   "finished": "2026-11-29 03:04",
+   "real": {
+    "impact": 3,
+    "outcome": "E219 (33bd4fe6): wrong winners lab 77/537, Igor 30/194. Causes (lab/Igor): decisive shot with no seen end (E none) 32/9, wrong in/out 27/6, false net touch 11/2, missed shot 6/0, missed net touch 0/7, wrong hitter 1/4, other 0/2. With E none the winner is right for 69 % lab, 55 % Igor; 104 of 108 lab E none rows have ball detections after the shot, and for 47 of 67 the next flight goes back across the court: a return that the chain did not make a shot. No rule yet (two event rules reach too few rows). Upper bound lab 85.7 -> 89.2 %."
+   }
   },
   {
    "id": "A63",
@@ -2044,6 +2051,28 @@
    "doneWhen": [
     "A journal row (S5) with each false row and fault row of the head (lab chain-only, Igor E106 keys) and one cause each (first-serve fault shown as a point, ball play between points, warm-up, other court, no ball, other), with a count for each cause.",
     "A fix proposal for the largest cause with the expected measure 2; a rule only behind a switch (default off) with a unit test, in S5's files (ask the manager before a chain.py change), lab and Igor off/on by the spread rule."
+   ]
+  },
+  {
+   "id": "A65",
+   "kind": "research",
+   "title": "Return flights that are not a shot (E219 cause E none)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "queued",
+   "journal": [],
+   "expected": {
+    "outcome": "Measure 4 toward 90 %: the chain makes a shot of the return flight after a decisive shot with no seen end.",
+    "impact": 5,
+    "text": "E219: 47 of the 67 lab E none rows with a next flight have a flight back across the court; upper bound lab 85.7 -> 89.2 %."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "A journal row (S3) that checks on the labeled fragments (the hit labels; no labeling by eye) why the return flight after an E none shot is not a shot: the shot_chain rule that drops it, for each case, with a count for each rule.",
+    "If one rule drops most of them: a change behind a switch (default off) with a unit test; lab chain-only and Igor (E106 keys) off/on with measure 4, hits found on the labeled fragments, points lost and precision with faults by the spread rule. No fit on the outcome. The row says if it can go on."
    ]
   }
  ],

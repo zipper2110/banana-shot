@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 03:09",
+ "updated": "2026-11-29 03:11",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2045,8 +2045,10 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S5",
-   "status": "queued",
-   "journal": [],
+   "status": "dropped",
+   "journal": [
+    "E189"
+   ],
    "expected": {
     "outcome": "The causes of the remaining false rows (Igor below the 96 % target) and a fix proposal.",
     "impact": 4,
@@ -2058,7 +2060,12 @@
    "doneWhen": [
     "A journal row (S5) with each false row and fault row of the head (lab chain-only, Igor E106 keys) and one cause each (first-serve fault shown as a point, ball play between points, warm-up, other court, no ball, other), with a count for each cause.",
     "A fix proposal for the largest cause with the expected measure 2; a rule only behind a switch (default off) with a unit test, in S5's files (ask the manager before a chain.py change), lab and Igor off/on by the spread rule."
-   ]
+   ],
+   "finished": "2026-11-29 03:11",
+   "real": {
+    "impact": 1,
+    "outcome": "E189 (8ef14fdf, b8a30d05): 25 false and fault rows; first-serve fault shown as a point 12, ball play between points 9, overlap with a mark 3, warm-up 1. No fault-test rule is safe: with each side rule (A55 head, E223 bounce, pose |x| >= 1 m, both) a variant that takes a lab row loses a real point, because a real point and a ball-play row after it can show the same server and side, as a fault and its second serve. Igor alone would gain (95.57 -> 97.49 %), but the lab fails. A fault test needs a fact that a ball-play row does not have."
+   }
   },
   {
    "id": "A65",

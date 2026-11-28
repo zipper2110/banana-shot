@@ -315,6 +315,12 @@ class SwingPointsPanel(
 
         override fun overlayLayers() = detect?.loadOverlayLayers() ?: emptySet()
 
+        override fun reviewTab() = detect?.loadReviewTab()
+
+        override fun setReviewTab(tab: String) {
+            detect?.saveReviewTab(tab)
+        }
+
         override fun setOverlayLayers(layers: Set<String>) {
             detect?.saveOverlayLayers(layers)
         }

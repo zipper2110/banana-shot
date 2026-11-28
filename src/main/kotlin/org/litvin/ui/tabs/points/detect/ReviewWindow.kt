@@ -115,6 +115,11 @@ internal interface ReviewHost {
 
     fun setOverlayLayers(layers: Set<String>) {}
 
+    /** The name of the [ReviewTab] that the user had open the last time, or null. */
+    fun reviewTab(): String? = null
+
+    fun setReviewTab(tab: String) {}
+
     /** The ids of the clips that end a game in the score. A gap after a game end is a changeover ([ReviewGaps]). */
     fun gameEnds(): Set<String> = emptySet()
 
@@ -130,6 +135,16 @@ internal interface ReviewHost {
      */
     fun detectedServerOf(pointId: String): Int? =
         detectionOf(pointId)?.serverNear?.let { serverNear -> nearPlayerOf(pointId)?.let { if (serverNear) it else 3 - it } }
+}
+
+/**
+ * The tabs of the review window (A61). [USER] is the review that we ship: only what helps a review decision. [EXPERT]
+ * is the full detection view, for the developer: the evidence text, the detection note, the winner confidence, the
+ * overlay and the colors help.
+ */
+internal enum class ReviewTab(val text: String, val tooltip: String) {
+    USER("User", "The review: the points, the gaps, the winner, the server, and the game check"),
+    EXPERT("Expert", "The full detection view: the evidence, the detection note, the confidence, and the overlay"),
 }
 
 /** Which automatic points "Swap players" changes. */
@@ -397,12 +412,30 @@ internal class ReviewWindow(
     videoFile: File,
     private val adjustments: AdjustmentsV1,
     private val host: ReviewHost,
-    /** The data of the detection overlay, or null when the project has none. */
-    private val overlayFile: File?,
+    /**
+     * The detection overlay: its data file, or why the run has none. Null when the project has no detection result:
+     * then the window has no overlay row.
+     */
+    private val overlayInfo: org.litvin.autodetect.DetectImport.OverlayInfo?,
     /** The point to select first, or null for the first point to review. */
     selectId: String?,
     private val onClosed: () -> Unit,
 ) : JFrame("Review the detected points") {
+    /** The data of the detection overlay, or null when the run wrote none. */
+    private val overlayFile: File? = overlayInfo?.file
+
+    /** The open tab. The window keeps it for the next time (A61). */
+    private var tab: ReviewTab = ReviewTab.entries.firstOrNull { it.name == host.reviewTab() } ?: ReviewTab.USER
+    private val expert get() = tab == ReviewTab.EXPERT
+    private val tabChoice = SegmentedChoice(
+        "review-tab",
+        ReviewTab.entries.map { SegmentedChoice.Option(it, it.text, tooltip = it.tooltip) },
+        focusable = false,
+    )
+
+    /** The parts of the window that only the Expert tab shows. */
+    private val expertParts = ArrayList<JComponent>()
+
     private var points: List<PointV1> = emptyList()
     private var selectedId: String? = null
 
@@ -471,6 +504,7 @@ internal class ReviewWindow(
         toolTipText = "Shows or hides all parts of the detection overlay (V)"
         isFocusable = false
         isSelected = OVERLAY_OFF !in host.overlayLayers()
+        isEnabled = overlayFile != null
     }
 
     /** One switch for each part of the detection overlay (debug view). The window keeps their state for the next time. */
@@ -487,7 +521,16 @@ internal class ReviewWindow(
         name = "review-overlay-settings"
         toolTipText = "Opens the switches of the parts of the detection overlay"
         isFocusable = false
+        isEnabled = overlayFile != null
         addActionListener { showOverlaySettings() }
+    }
+
+    /** Why the overlay switches are off: the run of the result wrote no overlay data (A61). */
+    private val overlayMissing = JLabel(overlayInfo?.missing.orEmpty()).apply {
+        name = "review-overlay-missing"
+        font = UiKit.font(11.5f)
+        foreground = Palette.YELLOW
+        isVisible = overlayFile == null && overlayInfo?.missing != null
     }
 
     /** The switches go to a second line when the window is too narrow for one line: the row then has the height of its lines. */
@@ -510,10 +553,14 @@ internal class ReviewWindow(
             return Dimension(width, lines * lineHeight + (lines + 1) * OVERLAY_ROW_GAP / 2)
         }
     }.apply {
+        name = "review-overlay-row"
         isOpaque = false
-        isVisible = overlayFile != null
+        // The row shows for each project with a detection result. Without overlay data, the switches are off and a
+        // note says why (A61: a run that found no court wrote no overlay, and the row was not there at all).
+        isVisible = overlayInfo != null
         add(overlayMaster)
         add(overlaySettings)
+        add(overlayMissing)
     }
 
     /** The window with the switches of the overlay parts. It is not modal: the user changes a switch and sees the video. */
@@ -689,6 +736,8 @@ internal class ReviewWindow(
             if (!listSync && !event.valueIsAdjusting) list.selectedValue?.let { select(it.point.id, play = true) }
         }
         winner.onChange { outcome -> setWinner(outcome) }
+        expertParts += listOf(pointNote, colorsHelp)
+        tabChoice.onChange { setTab(it) }
         (overlaySwitches.values + overlayMaster).forEach {
             it.addActionListener {
                 val names = overlaySwitches.filterValues { switch -> switch.isSelected }.keys.map { layer -> layer.name }.toSet()
@@ -696,7 +745,7 @@ internal class ReviewWindow(
                 applyOverlay()
             }
         }
-        applyOverlay()
+        applyTab()
 
         player.onTimeChanged = { t -> EventQueue.invokeLater { onTime(t) } }
         player.onStatusChanged = { _ -> EventQueue.invokeLater { refreshPlayButton() } }
@@ -803,9 +852,13 @@ internal class ReviewWindow(
     private fun buildSide(): JComponent {
         val head = Stack(pad = Insets(14, 16, 10, 16), gap = 2).apply {
             isOpaque = false
-            add(JLabel("Detected points").apply {
-                font = UiKit.font(16f, UiKit.Weight.SEMIBOLD)
-                foreground = Palette.FG
+            add(JPanel(BorderLayout(8, 0)).apply {
+                isOpaque = false
+                add(JLabel("Detected points").apply {
+                    font = UiKit.font(16f, UiKit.Weight.SEMIBOLD)
+                    foreground = Palette.FG
+                }, BorderLayout.CENTER)
+                add(tabChoice.apply { preferredSize = Dimension(TAB_CHOICE_WIDTH, preferredSize.height) }, BorderLayout.EAST)
             })
             add(sub)
             // The warnings of the detection, for example "no court found": they tell why the points have no winners.
@@ -847,13 +900,16 @@ internal class ReviewWindow(
             add(winner)
             add(evidenceBox)
             add(JLabel("Detection note").apply {
+                name = "review-note-label"
                 font = UiKit.font(11f)
                 foreground = Palette.FG_3
+                expertParts += this
             })
             // A Stack gives a scroll pane the height of its text. The panel around it keeps the height of the rows.
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
                 name = "review-note-box"
+                expertParts += this
                 val insets = noteArea.insets
                 val rowsHeight = NOTE_ROWS * noteArea.getFontMetrics(noteArea.font).height + insets.top + insets.bottom + 2
                 preferredSize = java.awt.Dimension(100, rowsHeight)
@@ -919,7 +975,7 @@ internal class ReviewWindow(
         bind("shift LEFT") { nudge(-LONG_STEP_MS) }
         bind("shift RIGHT") { nudge(LONG_STEP_MS) }
         bind("F") { toggleFrameStep() }
-        bind("V") { if (overlayRow.isVisible) overlayMaster.doClick() }
+        bind("V") { if (expert && overlayRow.isVisible && overlayMaster.isEnabled) overlayMaster.doClick() }
         bind("I") { setStartHere() }
         bind("O") { setEndHere() }
         bind("Q") { setWinner(Outcome.P1) }
@@ -1015,7 +1071,7 @@ internal class ReviewWindow(
             else -> ""
         }
         evidence.caretPosition = 0
-        evidenceBox.isVisible = evidence.text.isNotEmpty()
+        evidenceBox.isVisible = expert && evidence.text.isNotEmpty()
         if (noteForId != point?.id) {
             saveNote()
             noteForId = point?.id
@@ -1375,6 +1431,7 @@ internal class ReviewWindow(
                 checkShown = true
                 refreshCheck()
                 player.pause()
+                refreshPlayButton()
                 say("")
                 return
             }
@@ -1477,6 +1534,28 @@ internal class ReviewWindow(
         }
     }
 
+    /** Opens [next], and keeps it for the next time. */
+    internal fun setTab(next: ReviewTab) {
+        if (next == tab) return
+        saveNote()
+        tab = next
+        host.setReviewTab(next.name)
+        applyTab()
+        focusVideo()
+    }
+
+    /** Shows the parts of the open tab. The User tab has no evidence, no detection note, and no overlay. */
+    private fun applyTab() {
+        tabChoice.selected = tab
+        expertParts.forEach { it.isVisible = expert }
+        overlayRow.isVisible = expert && overlayInfo != null
+        if (!expert) overlayDialog?.isVisible = false
+        applyOverlay()
+        refresh()
+        contentPane.revalidate()
+        contentPane.repaint()
+    }
+
     private fun showOverlaySettings() {
         val dialog = overlayDialog ?: javax.swing.JDialog(this, "Overlay settings", false).apply {
             name = "review-overlay-dialog"
@@ -1499,13 +1578,14 @@ internal class ReviewWindow(
 
     /** The shots are on the timeline when the "Shots" switch is on. */
     private fun refreshShots() {
-        val on = overlayFile != null && overlayMaster.isSelected && overlaySwitches[OverlayLayer.SHOTS]?.isSelected == true
+        val on = expert && overlayFile != null && overlayMaster.isSelected && overlaySwitches[OverlayLayer.SHOTS]?.isSelected == true
         bar.setShots(if (on) shotViews else emptyList())
     }
 
     private fun applyOverlay() {
         val file = overlayFile
-        val layers = if (overlayMaster.isSelected) overlaySwitches.filterValues { it.isSelected }.keys else emptySet()
+        // The User tab has no overlay. The switches keep their state for the Expert tab.
+        val layers = if (expert && overlayMaster.isSelected) overlaySwitches.filterValues { it.isSelected }.keys else emptySet()
         overlaySwitches.values.forEach { it.isEnabled = overlayMaster.isSelected }
         refreshShots()
         if (layers.isEmpty() || file == null) {
@@ -1603,7 +1683,8 @@ internal class ReviewWindow(
             row = value
             selected = isSelected
             val mark = value.point.auto
-            toolTipText = mark?.let(DetectTexts::rowNote)
+            // The note has the winner confidence: only the Expert tab shows it.
+            toolTipText = mark?.takeIf { expert }?.let(DetectTexts::rowNote)
             return this
         }
 
@@ -1690,6 +1771,9 @@ internal class ReviewWindow(
         /** The evidence text shows this many rows. The other rows need a scroll. */
         const val EVIDENCE_ROWS = 8
         const val ROW_HEIGHT = 32
+
+        /** The width of the User and Expert tabs at the top of the side. */
+        const val TAB_CHOICE_WIDTH = 170
 
         const val CHECK_HINT = "A missed point or a false point moves the game ends of the score. Then the server of " +
             "the score does not agree with the detected server. Go plays the longest gap before the place."

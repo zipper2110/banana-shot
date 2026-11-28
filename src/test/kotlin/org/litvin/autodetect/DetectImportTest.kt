@@ -297,6 +297,43 @@ class DetectImportTest {
     }
 
     @Test
+    fun `a project in a custom projects folder gets the overlay of its import, or the reason why it has none`() {
+        // A61: as D:\bananashot-lab\app-demo\projects\20251019_121702, not in AppData\BananaShot\projects.
+        val root = Files.createTempDirectory("custom-projects").toFile()
+        try {
+            val dir = File(root, "20251019_121702").apply { mkdirs() }
+            assertNull(DetectImport.overlayInfo(dir), "no detection result: no overlay row")
+
+            val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
+            // The run of 2026-11-26 found no court: detect.py wrote no overlay.json, so the app copied no overlay.
+            DetectJson.mapper.writeValue(
+                File(folder, "result-20261126-000800.json"),
+                DetectResult(
+                    videoSeconds = 144, created = "2026-11-26T00:07:57", rallies = listOf(rally(10.0, 20.0, winner = null)),
+                    warnings = listOf("No tennis court found in the video. The result has only the rally boundaries."),
+                ),
+            )
+            DetectImport.apply(dir, File(folder, "result-20261126-000800.json"), DetectSettings())
+            val none = DetectImport.overlayInfo(dir)
+            assertNotNull(none)
+            assertNull(none.file)
+            assertEquals(
+                "No overlay: The detection run of 2026-11-26 found no tennis court, so it wrote no overlay data. A new run can have it.",
+                none.missing,
+            )
+
+            // A new run with the court: its overlay has the time stamp of its result.
+            DetectJson.mapper.writeValue(File(folder, "result-20261127-123650.json"), result(rally(30.0, 40.0)))
+            File(folder, "overlay-20261127-123650.json").writeText("{}")
+            DetectImport.apply(dir, File(folder, "result-20261127-123650.json"), DetectSettings())
+            assertEquals(File(folder, "overlay-20261127-123650.json"), DetectImport.overlayInfo(dir)?.file)
+            assertEquals(File(folder, "overlay-20261127-123650.json"), DetectImport.overlayOfResult(dir))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `apply writes the clips, the winners, and the record, and a second apply adds nothing`() {
         val dir = Files.createTempDirectory("detect-import").toFile()
         try {

@@ -76,6 +76,7 @@ sealed interface DetectState {
  * get each new state on the thread of the run, not on the EDT.
  */
 private const val OVERLAY_LAYERS_FILE = "autodetect-overlay-layers.txt"
+private const val REVIEW_TAB_FILE = "autodetect-review-tab.txt"
 
 class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     private val logger = KotlinLogging.logger {}
@@ -106,6 +107,15 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     fun loadOverlayLayers(): Set<String> = runCatching {
         File(appDataRoot, OVERLAY_LAYERS_FILE).takeIf { it.isFile }?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
     }.getOrNull() ?: emptySet()
+
+    /** The tab of the review window that the user had open the last time (A61), or null. */
+    fun loadReviewTab(): String? = runCatching {
+        File(appDataRoot, REVIEW_TAB_FILE).takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    fun saveReviewTab(tab: String) {
+        runCatching { File(appDataRoot, REVIEW_TAB_FILE).writeText(tab) }.onFailure { logger.warn(it) { "Review tab not saved" } }
+    }
 
     fun saveOverlayLayers(layers: Set<String>) {
         runCatching { File(appDataRoot, OVERLAY_LAYERS_FILE).writeText(layers.joinToString(System.lineSeparator())) }

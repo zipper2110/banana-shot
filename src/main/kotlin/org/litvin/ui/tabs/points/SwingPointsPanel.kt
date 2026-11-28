@@ -315,6 +315,12 @@ class SwingPointsPanel(
 
         override fun overlayLayers() = detect?.loadOverlayLayers() ?: emptySet()
 
+        override fun reviewTab() = detect?.loadReviewTab()
+
+        override fun setReviewTab(tab: String) {
+            detect?.saveReviewTab(tab)
+        }
+
         override fun setOverlayLayers(layers: Set<String>) {
             detect?.saveOverlayLayers(layers)
         }
@@ -1498,7 +1504,7 @@ class SwingPointsPanel(
             videoFile = file,
             adjustments = adjustments.get(),
             host = reviewHost,
-            overlayFile = org.litvin.autodetect.DetectImport.overlayOfResult(File(dir)),
+            overlayInfo = org.litvin.autodetect.DetectImport.overlayInfo(File(dir)),
             selectId = selected?.takeIf { id -> dispatcher.getCompletedPoints().any { it.id == id && it.auto?.checked == false } },
             onClosed = {
                 detectReview = null

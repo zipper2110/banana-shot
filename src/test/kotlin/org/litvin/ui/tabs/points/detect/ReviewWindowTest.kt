@@ -32,6 +32,11 @@ class ReviewWindowTest {
         var warningList = emptyList<String>()
         var ends = emptySet<String>()
         override fun gameEnds() = ends
+        var savedTab: String? = null
+        override fun reviewTab() = savedTab
+        override fun setReviewTab(tab: String) {
+            savedTab = tab
+        }
         val servers = mutableMapOf<String, Int>()
         override fun serverOf(pointId: String) = servers[pointId]
         override fun switchServer(pointId: String) {
@@ -139,12 +144,22 @@ class ReviewWindowTest {
         fun text(name: String) = (window.contentPane.find(name) as JLabel).text
     }
 
-    private fun review(vararg points: PointV1, warnings: List<String> = emptyList(), block: Opened.() -> Unit) {
+    private fun review(
+        vararg points: PointV1,
+        warnings: List<String> = emptyList(),
+        overlay: org.litvin.autodetect.DetectImport.OverlayInfo? = null,
+        // The tests of the detection data (evidence, note, overlay) are for the Expert tab, the full view.
+        tab: String? = ReviewTab.EXPERT.name,
+        block: Opened.() -> Unit,
+    ) {
         SwingUtilities.invokeAndWait {
-            val host = Host(points.toList()).apply { warningList = warnings }
+            val host = Host(points.toList()).apply {
+                warningList = warnings
+                savedTab = tab
+            }
             val player = Player()
             lateinit var opened: Opened
-            val window = ReviewWindow(null, player, File("video.mp4"), AdjustmentsV1(), host, null, null) { opened.closedCalls++ }
+            val window = ReviewWindow(null, player, File("video.mp4"), AdjustmentsV1(), host, overlay, null) { opened.closedCalls++ }
             opened = Opened(window, host, player)
             try {
                 opened.block()
@@ -173,7 +188,8 @@ class ReviewWindowTest {
     }
 
     @Test
-    fun `the overlay settings window is not modal and has a switch for each overlay part`() = review(auto("a", 10_000)) {
+    fun `the overlay settings window is not modal and has a switch for each overlay part`() =
+        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)) {
         click("review-overlay-settings")
         val dialog = window.ownedWindows.filterIsInstance<javax.swing.JDialog>().single { it.name == "review-overlay-dialog" }
         assertTrue(dialog.isVisible)
@@ -186,6 +202,60 @@ class ReviewWindowTest {
         assertNull(window.contentPane.find("review-overlay-ball"))
         window.close()
         assertFalse(dialog.isDisplayable)
+    }
+
+    @Test
+    fun `a run with no overlay data shows the overlay row with the switches off and the reason`() {
+        val why = "No overlay: The detection run of 2026-11-26 found no tennis court, so it wrote no overlay data. A new run can have it."
+        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImport.OverlayInfo(null, why)) {
+            assertTrue(window.contentPane.find("review-overlay-row")!!.isVisible)
+            assertFalse(window.contentPane.find("review-overlay-all")!!.isEnabled)
+            assertFalse(window.contentPane.find("review-overlay-settings")!!.isEnabled)
+            assertEquals(why, text("review-overlay-missing"))
+            assertTrue(window.contentPane.find("review-overlay-missing")!!.isVisible)
+        }
+        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)) {
+            assertTrue(window.contentPane.find("review-overlay-row")!!.isVisible)
+            assertTrue(window.contentPane.find("review-overlay-all")!!.isEnabled)
+            assertFalse(window.contentPane.find("review-overlay-missing")!!.isVisible)
+        }
+        review(auto("a", 10_000)) {
+            assertFalse(window.contentPane.find("review-overlay-row")!!.isVisible)
+        }
+    }
+
+    private fun Opened.shown(name: String) = window.contentPane.find(name)!!.isVisible
+
+    @Test
+    fun `the User tab has only the parts for a review decision`() {
+        val overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)
+        review(auto("a", 10_000), auto("b", 30_000), overlay = overlay, tab = null) {
+            assertEquals(ReviewTab.USER, (window.contentPane.find("review-tab") as org.litvin.ui.commons.SegmentedChoice<*>).selected)
+            listOf("review-evidence-box", "review-note-label", "review-note-box", "review-overlay-row", "review-colors-help", "review-point-note")
+                .forEach { assertFalse(shown(it), it) }
+            listOf("review-list", "review-winner", "review-near", "review-swap", "review-server", "review-switch-server", "review-accept",
+                "review-delete", "review-add", "review-next-gap", "review-accept-all", "review-later")
+                .forEach { assertTrue(shown(it), it) }
+        }
+    }
+
+    @Test
+    fun `the Expert tab shows the detection data, and the window keeps the last tab`() {
+        val overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)
+        var saved: String? = null
+        review(auto("a", 10_000), overlay = overlay, tab = null) {
+            click("review-tab-1")
+            listOf("review-evidence-box", "review-note-label", "review-note-box", "review-overlay-row", "review-colors-help", "review-point-note")
+                .forEach { assertTrue(shown(it), it) }
+            saved = host.savedTab
+            click("review-tab-0")
+            assertFalse(shown("review-note-box"))
+            assertEquals("USER", host.savedTab)
+        }
+        assertEquals("EXPERT", saved)
+        review(auto("a", 10_000), overlay = overlay, tab = "EXPERT") {
+            assertTrue(shown("review-note-box"))
+        }
     }
 
     @Test
@@ -329,7 +399,9 @@ class ReviewWindowTest {
         // A match of 3 games: a long gap in game 2 (a missed point), and then the servers do not agree.
         val starts = listOf(10_000, 40_000, 70_000, 100_000, 130_000, 160_000, 190_000, 270_000, 300_000, 330_000, 360_000, 390_000)
         val ids = starts.indices.map { "p$it" }
-        review(*starts.mapIndexed { index, start -> auto(ids[index], start, checked = index < 3, near = 1 + index % 2) }.toTypedArray()) {
+        val overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)
+        val points = starts.mapIndexed { index, start -> auto(ids[index], start, checked = index < 3, near = 1 + index % 2) }
+        review(*points.toTypedArray(), overlay = overlay, tab = ReviewTab.USER.name) {
             host.ends = setOf("p3")
             ids.forEachIndexed { index, id ->
                 host.servers[id] = if (index < 4) 1 else 2
@@ -343,6 +415,12 @@ class ReviewWindowTest {
             assertEquals("Game 2: 5 points", text("review-check-item-1"))
             assertEquals("Serves: Bea · the detection saw Anna", text("review-server"))
             snapshot(window, "review-gaps-server-check", height = 900)
+            snapshot(window, "review-tab-user", height = 900)
+            val playing = player.playing to (window.contentPane.find("review-play") as JButton).text
+            click("review-tab-1")
+            // A tab change does not stop or start the video.
+            assertEquals(playing, player.playing to (window.contentPane.find("review-play") as JButton).text)
+            snapshot(window, "review-tab-expert", height = 900)
         }
     }
 

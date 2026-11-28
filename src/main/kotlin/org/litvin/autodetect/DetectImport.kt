@@ -363,13 +363,36 @@ object DetectImport {
      * of the newest result when the project has no import. Null when that run wrote no overlay: an overlay of another
      * run does not match the clips.
      */
-    fun overlayOfResult(projectDir: File): File? {
+    fun overlayOfResult(projectDir: File): File? = resultOfProject(projectDir)?.let(::overlayOf)
+
+    /**
+     * The overlay of the review (A61): [file] is the overlay data of [overlayOfResult]. When it is null, [missing] says
+     * why, for the user: the run of the result wrote no overlay data, for example because it found no tennis court
+     * (detect.py writes the overlay only after the ball stage). Null when the project has no detection result.
+     */
+    data class OverlayInfo(val file: File?, val missing: String?)
+
+    fun overlayInfo(projectDir: File): OverlayInfo? {
+        val result = resultOfProject(projectDir) ?: return null
+        overlayOf(result)?.let { return OverlayInfo(it, null) }
+        val read = runCatching { DetectResult.read(result) }.getOrNull()
+        val run = read?.created?.take(10)?.let { "The detection run of $it" } ?: "The detection run"
+        val why = if (read?.warnings.orEmpty().any { it.startsWith("No tennis court found") }) {
+            "found no tennis court, so it wrote no overlay data"
+        } else {
+            "wrote no overlay data (a run with no ball stage, or a run of an older version)"
+        }
+        return OverlayInfo(null, "No overlay: $run $why. A new run can have it.")
+    }
+
+    /** The result of the newest import of the project, or the newest result when the project has no import. */
+    private fun resultOfProject(projectDir: File): File? {
         val folder = File(projectDir, FOLDER)
         val record = folder.listFiles { f -> f.isFile && f.name.startsWith("import-") && f.name.endsWith(".json") }
             ?.maxByOrNull { it.name }
             ?.let { runCatching { DetectJson.mapper.readValue(it, ImportRecord::class.java) }.getOrNull() }
-        val result = record?.resultFile ?: latestResult(projectDir)?.name ?: return null
-        return overlayOf(File(folder, result))
+        val name = record?.resultFile ?: latestResult(projectDir)?.name ?: return null
+        return File(folder, name)
     }
 
     /** The overlay file that the run of [resultFile] wrote (the same time stamp), or null. */

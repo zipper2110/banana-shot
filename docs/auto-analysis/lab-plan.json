@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 03:11",
+ "updated": "2026-11-29 03:12",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2074,8 +2074,10 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "queued",
-   "journal": [],
+   "status": "done",
+   "journal": [
+    "E230"
+   ],
    "expected": {
     "outcome": "Measure 4 toward 90 %: the chain makes a shot of the return flight after a decisive shot with no seen end.",
     "impact": 5,
@@ -2087,6 +2089,34 @@
    "doneWhen": [
     "A journal row (S3) that checks on the labeled fragments (the hit labels; no labeling by eye) why the return flight after an E none shot is not a shot: the shot_chain rule that drops it, for each case, with a count for each rule.",
     "If one rule drops most of them: a change behind a switch (default off) with a unit test; lab chain-only and Igor (E106 keys) off/on with measure 4, hits found on the labeled fragments, points lost and precision with faults by the spread rule. No fit on the outcome. The row says if it can go on."
+   ],
+   "finished": "2026-11-29 03:12",
+   "real": {
+    "impact": 1,
+    "outcome": "E230 (1ccd595a): on the hit labels (lab 196 hits, Igor 91), after 26 labeled E none shots with a labeled return the chain has the return shot at 21; the 5 misses have 3 different rules. The 47 E219 bench rows with a back flight are almost not covered by labels (2, and neither is a hit), so a return rule cannot be checked. No switch. Proposal: the user labels the hits from the decisive shot to +1.5 s at the 47 rows (lab 40, Igor 7); then the time-cut group (8) first."
+   }
+  },
+  {
+   "id": "A66",
+   "kind": "labels",
+   "title": "Labels: hits after the decisive shot at the 47 E219 rows (lab 40, Igor 7)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "user",
+   "status": "planned",
+   "waitingFor": "the user's OK",
+   "journal": [],
+   "expected": {
+    "outcome": "Truth for the back flights after a decisive shot with no seen end, so a return rule can be checked (measure 4).",
+    "impact": 4,
+    "text": "E230: the labels cover 2 of the 47 rows; upper bound of measure 4 lab 85.7 -> 89.2 % (E219)."
+   },
+   "estimate": {
+    "netMin": 60
+   },
+   "doneWhen": [
+    "The hits from the decisive shot to 1.5 s after it are labeled at the 47 rows (a fragment list from S3 in the label tool).",
+    "S3 then measures which back flights are hits and proposes a rule (the time-cut group of 8 first)."
    ]
   }
  ],

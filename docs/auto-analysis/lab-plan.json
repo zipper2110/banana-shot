@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 02:56",
+ "updated": "2026-11-29 03:01",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2002,8 +2002,10 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "queued",
-   "journal": [],
+   "status": "done",
+   "journal": [
+    "E225"
+   ],
    "expected": {
     "outcome": "Measure 3 (bounds) toward 90 %: a start from the serve event, the toss or the audio hit with an error under 1 s.",
     "impact": 4,
@@ -2015,7 +2017,12 @@
    "doneWhen": [
     "A journal row (S4) with the start error of the head rows against the marks (lab and Igor), and for each candidate source (serve event time, toss start, audio hit of the serve) the error spread on the labeled starts.",
     "If a source is better than the clamp: a rule behind a switch (default off) with a unit test, in S4's files (ask the manager before a chain.py change); lab and Igor off/on with measure 3 (mvp_measure.py) and points lost. The row says if it can go on."
-   ]
+   ],
+   "finished": "2026-11-29 03:01",
+   "real": {
+    "impact": 1,
+    "outcome": "E225 (1e0519b2): no source is better than CHAIN_START_CLAMP. The serve event is the best source (0.04 s against the labeled serves; within 1 s at the marks: lab 95.2 %, Igor 97.9 %); the limit is the mark position before the serve (median -1.13 to -1.68 s by match) and serve events that are not the serve of the mark. Start misses left: lab 57, Igor 11; the largest group (28 / 5) has no detected serve at the mark (needs new detection). No code change."
+   }
   },
   {
    "id": "A64",

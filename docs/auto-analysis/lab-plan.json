@@ -236,7 +236,7 @@
      "detail": "A serve that lands behind the service line or in the wrong box is 'in' for the shot chain. Seen in E76 (Igor double fault, wrong winner), E170 (2 of 54 in/out errors), E171 (e), E190 (s007 1891.1). Only the fault candidate tests the service line (E39)."
     },
     {
-     "id": "M2-I7",
+     "id": "M2-I10",
      "title": "Start at a first-serve fault",
      "status": "accepted",
      "detail": "A detected rally can start at a first-serve fault while the mark starts at the second serve (lab 5, Igor 1). The user accepts it for now (2026-11-29): a bit less value, but fine. Later: start at the serve in play."

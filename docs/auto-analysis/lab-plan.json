@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 12:14",
+ "updated": "2026-11-29 12:16",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -174,10 +174,10 @@
     },
     {
      "name": "9 Confident points correct",
-     "value": "not measured (A67)",
+     "value": "best level 3: lab 18.9 % of the rows confident, 86.7 % right; Igor 21.1 %, 90.7 % (E226, measure 3 before E231); all rows 69 % right",
      "target": "98 % or more of the confident points have the right bounds and winner; 60 % or more of the found points are confident (manager proposal)",
      "met": false,
-     "progress": 0.0
+     "progress": 0.3
     }
    ],
    "issues": [
@@ -2139,9 +2139,11 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "planned",
+   "status": "in_progress",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E226"
+   ],
    "expected": {
     "outcome": "A confident or questionable flag for each chain row, with its precision for the bounds and the winner (measure 9).",
     "impact": 4,

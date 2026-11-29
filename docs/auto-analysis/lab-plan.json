@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 12:12",
+ "updated": "2026-11-29 12:14",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -132,10 +132,10 @@
     },
     {
      "name": "3 Bounds right",
-     "value": "lab 85.7 % (460/537), Igor 88.1 % (171/194) with CHAIN_START_CLAMP (E218); before 83.6 / 87.6 % (E217)",
+     "value": "lab 86.41 % (464/537), Igor 88.66 % (172/194) with the first-serve fault start as right (E231; fault starts lab 4 of 5, Igor 1 of 1); before 85.7 / 88.1 % (E218)",
      "target": "start within 1 s and end within 2 s for 90 % of found points; a start at a first-serve fault is accepted for now",
      "met": false,
-     "progress": 0.95
+     "progress": 0.96
     },
     {
      "name": "4 Outcome right",

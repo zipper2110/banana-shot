@@ -305,11 +305,11 @@ class ReviewWindowTest {
         review(auto("a", 10_000), auto("b", 30_000), detections = mapOf(level("a", 10_000, 0), level("b", 30_000, 2))) {
             val evidence = window.contentPane.find("review-evidence") as javax.swing.JTextArea
             assertEquals(
-                "Confidence: level 0 of 3 (no seen end: the chain case is \"none\") · \"Not sure\" in the review",
+                "Confidence: level 0 of 4 (no seen end: the chain case is \"none\") · \"Not sure\" in the review",
                 evidence.text.lines().first(),
             )
             key("DOWN")
-            assertEquals("Confidence: level 2 of 3 (winner margin 0.85, under 0.9)", evidence.text.lines().first())
+            assertEquals("Confidence: level 2 of 4 (winner margin 0.85, under 0.9)", evidence.text.lines().first())
         }
 
     @Test

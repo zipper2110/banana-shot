@@ -18,6 +18,7 @@ import winner_ball as wb
 import match_decode as md
 import shot_chain as sc
 import rally_end
+import confidence
 import server_rule
 from serve_ball import serve_events
 from server_end import near_far, wrist_up
@@ -459,6 +460,7 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
             out[-1]["netHit"] = r["netHit"]
     if server_rule.FILL:
         server_rule.apply(mid, out)
+    confidence.apply(out, serves)
     return out
 
 

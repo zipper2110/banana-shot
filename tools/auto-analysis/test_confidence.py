@@ -5,8 +5,8 @@ import unittest
 import confidence as cf
 
 
-def row(case="out", p=0.95, start=100.0):
-    return {"start": start, "end": start + 8.0, "pNearWins": p, "chain": {"case": case}}
+def row(case="out", p=0.95, start=100.0, old=None, new=None):
+    return {"start": start, "end": start + 8.0, "pNearWins": p, "chain": {"case": case, "nearWins": new}, "lastShot": {"nearWins": old}}
 
 
 SERVE = [(101.3, True, "toss+serve", {})]       # 1.3 s after the start: inside START_BAND
@@ -19,9 +19,9 @@ class Confidence(unittest.TestCase):
     def tearDown(self):
         cf.FLAG = self.old
 
-    def test_the_default_is_off(self):
+    def test_the_default_is_on(self):
         if "CHAIN_CONFIDENT" not in os.environ:
-            self.assertFalse(cf.FLAG)
+            self.assertTrue(cf.FLAG)
 
     def test_off_the_rows_do_not_change(self):
         cf.FLAG = False
@@ -51,6 +51,16 @@ class Confidence(unittest.TestCase):
     def test_the_first_serve_event_of_the_window_counts(self):
         # a serve event 0.8 s before the start (a fault serve) comes first: outside the band
         self.assertEqual(cf.level(row(), [(99.2, True, "serve", {}), (101.3, True, "serve", {})]), 1)
+
+    def test_level_4_needs_the_narrow_start_band_and_the_old_rule_agreement(self):
+        self.assertEqual(cf.level(row(old=True, new=True), SERVE), 4)                       # serve 1.3 s after the start
+        cf.FLAG = True
+        r = cf.apply([row(old=False, new=False)], SERVE)[0]
+        self.assertEqual((r["confidentLevel"], r["confident"]), (4, True))
+        self.assertEqual(cf.level(row(old=True, new=False), SERVE), 3)                      # the rules disagree
+        self.assertEqual(cf.level(row(old=None, new=True), SERVE), 3)                       # no old rule winner
+        self.assertEqual(cf.level(row(old=True, new=True), [(101.9, True, "serve", {})]), 3)   # 1.9 s: level 3 band only
+        self.assertEqual(cf.level(row(old=True, new=True, p=0.85), SERVE), 2)                # margin under 0.9
 
     def test_an_early_old_or_none_case_is_level_0(self):
         for c in ("out_early", "old_out", "none", None, "late_in"):

@@ -12,8 +12,8 @@ The levels (nested; fitted on the 4 lab matches, checked on Igor, E226):
 E226 (a row is right when it is a marked real point with the start within 1 s, the end within 2 s and the right
 winner): level 3 = 19 % of the lab rows, 87 % right (Igor 21 %, 91 %); level 2 = 34 %, 83 % (Igor 35 %, 85 %);
 level 1 = 56 %, 80 % (Igor 55 %, 82 %); all rows 69 % (Igor 70 %). The chain data does not give 98 % right on 60 %
-of the rows: the errors at the top levels are mostly wrong winners with a large margin (the ball rule) and rows that
-start at a first-serve fault.
+of the rows: the errors at level 3 are wrong bounds (a start at a first-serve fault, a late start) and wrong winners
+with a margin of 0.93 or more.
 """
 import os
 

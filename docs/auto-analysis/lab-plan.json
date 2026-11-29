@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 12:17",
+ "updated": "2026-11-29 12:22",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2160,24 +2160,48 @@
   {
    "id": "A68",
    "kind": "ui",
-   "title": "User tab: show the confident or questionable mark for each point",
+   "title": "User tab: a \"Not sure\" mark on the points that are not confident",
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "planned",
-   "waitingFor": "A67",
+   "status": "in_progress",
+   "waitingFor": null,
    "journal": [],
    "expected": {
     "outcome": "The user checks the questionable points first (measure 7 and 9).",
     "impact": 3,
-    "text": "Replaces the winner-confidence proposal of A61. No number in the User tab; the Expert tab keeps the details."
+    "text": "The user (2026-11-29): show a \"not confident\" mark in the User tab. Manager cutoff: the mark on level 0 rows (confidentLevel 0: no seen end, about 44 % of the rows, about 55 % right, E226); the cutoff is one constant. No number in the User tab; the Expert tab shows the level and the reason."
    },
    "estimate": {
     "netMin": 90
    },
    "doneWhen": [
-    "The User tab marks the questionable points and can go to the next questionable point.",
-    "The Expert tab shows why a point is questionable."
+    "The User tab marks the rows with confidentLevel 0 as \"Not sure\" and can go to the next one.",
+    "The Expert tab shows the level and why.",
+    "A snapshot of both tabs."
+   ]
+  },
+  {
+   "id": "A69",
+   "kind": "analysis",
+   "title": "Super-confident points: a subset with no errors",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A level 4 with 0 wrong rows on the lab and on Igor, and its share of the rows (measure 9).",
+    "impact": 3,
+    "text": "The user (2026-11-29) asks if some points can be 100 % right. Chain data only; fit on the lab, check on Igor; report the count and the 95 % lower bound."
+   },
+   "estimate": {
+    "netMin": 90
+   },
+   "doneWhen": [
+    "A level 4 rule in confidence.py with its share and errors on the lab and Igor, journal row in the S4 block.",
+    "CHAIN_CONFIDENT on by default (it only adds fields)."
    ]
   }
  ],

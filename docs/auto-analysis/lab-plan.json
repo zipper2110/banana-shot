@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 03:19",
+ "updated": "2026-11-29 12:08",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -112,7 +112,7 @@
    "title": "MVP value box 1: a points list that is fast to review and correct",
    "status": "current",
    "period": "2026-11-27 to 2026-12-05",
-   "goal": "Value box 1 (the user, 2026-11-28, gap-program section 1 \"Business value\"): the review and correction of the auto-detection must be much faster than marking by hand. Targets on each held-out match (Igor, Misha): 1 points found 95 % or more (double faults count as points); 2 false rallies 4 % or less (precision with the fault rows 96 % or more; a first-serve fault shown as a point is false); 3 bounds: start within 1 s and end within 2 s for 90 % of the found real points; 4 outcome right 90 % (85 % is accepted when it is the only open measure); 5 server right 95 % (90 % at least); 6 double faults found as points 70 % (push it, but it does not block the milestone); 7 the review UI supports the full flow (bounds, outcome, server, decline, add a missing point, clues for missed points: the game check and time gaps); 8 the user's test drive: review and correction take half the time of marking by hand, or less. First-serve faults do not have to be found.",
+   "goal": "Value box 1 (the user, 2026-11-28, gap-program section 1 \"Business value\"): the review and correction of the auto-detection must be much faster than marking by hand. Targets on each held-out match (Igor, Misha): 1 points found 95 % or more (double faults count as points); 2 false rallies 4 % or less (precision with the fault rows 96 % or more; a first-serve fault shown as a point is false); 3 bounds: start within 1 s and end within 2 s for 90 % of the found real points; 4 outcome right 90 % (85 % is accepted when it is the only open measure); 5 server right 95 % (90 % at least); 6 double faults found as points 70 % (push it, but it does not block the milestone); 7 the review UI supports the full flow (bounds, outcome, server, decline, add a missing point, clues for missed points: the game check and time gaps); 8 the user's test drive: review and correction take half the time of marking by hand, or less. First-serve faults do not have to be found. 9 confident points (the user, 2026-11-29): each point is confident or questionable; the confident points have the right bounds and winner as close to 100 % as possible.",
    "goalStatus": "targets agreed with the user (2026-11-28); 1, 2, 7 and 8 as proposed, 3 to 6 as the user set them",
    "result": null,
    "measures": [
@@ -169,6 +169,13 @@
      "name": "8 The user's test drive",
      "value": "not done",
      "target": "review and correction take half the time of manual marking or less",
+     "met": false,
+     "progress": 0.0
+    },
+    {
+     "name": "9 Confident points correct",
+     "value": "not measured (A67)",
+     "target": "98 % or more of the confident points have the right bounds and winner; 60 % or more of the found points are confident (manager proposal)",
      "met": false,
      "progress": 0.0
     }
@@ -2117,6 +2124,52 @@
    "doneWhen": [
     "The hits from the decisive shot to 1.5 s after it are labeled at the 47 rows (a fragment list from S3 in the label tool).",
     "S3 then measures which back flights are hits and proposes a rule (the time-cut group of 8 first)."
+   ]
+  },
+  {
+   "id": "A67",
+   "kind": "analysis",
+   "title": "Confident flag: a point is confident only when its bounds and winner are almost certain",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "planned",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A confident or questionable flag for each chain row, with its precision for the bounds and the winner (measure 9).",
+    "impact": 4,
+    "text": "Chain data only, no new detection. Signals to test: a serve event at the start, a seen end of the last shot, the server vote agreement, the winner margin, the row length. Fit on the lab, check on Igor."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "Each chain row has a confident flag (a field in the chain output, behind a switch until the manager's OK).",
+    "Measured on the lab and Igor: the share of confident points and the bounds and winner precision of the confident points, with a journal row."
+   ]
+  },
+  {
+   "id": "A68",
+   "kind": "ui",
+   "title": "User tab: show the confident or questionable mark for each point",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "planned",
+   "waitingFor": "A67",
+   "journal": [],
+   "expected": {
+    "outcome": "The user checks the questionable points first (measure 7 and 9).",
+    "impact": 3,
+    "text": "Replaces the winner-confidence proposal of A61. No number in the User tab; the Expert tab keeps the details."
+   },
+   "estimate": {
+    "netMin": 90
+   },
+   "doneWhen": [
+    "The User tab marks the questionable points and can go to the next questionable point.",
+    "The Expert tab shows why a point is questionable."
    ]
   }
  ],

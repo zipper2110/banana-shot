@@ -64,6 +64,15 @@ Value box 2: shot-based facts.
 - Box 2 iterates until all the main error sources are covered and about 95 % is right for normal
   rallies and shots.
 
+Confident and questionable points (the user, 2026-11-29).
+
+- Each detected point is "confident" or "questionable". The User tab shows this mark, so the user
+  checks the questionable points first.
+- The goal: the confident points are as close to 100 % correct as possible for the bounds and the
+  winner. If the confident points are not correct, the mark has no value for the user.
+- Manager proposal for the measure: 98 % or more of the confident points have the right bounds and
+  winner, and 60 % or more of the found points are confident.
+
 "Covered" means: the gap has a fix that is merged and on by default, or a measurement that decides the
 question, with a journal row. A gap is not covered by a plan or a note only.
 
@@ -655,3 +664,4 @@ Status 2026-11-26 (manager):
 | 2026-11-29 | A64 step (E189, S5; manager review): the 25 false and fault rows of the head: first-serve fault shown as a point 12, ball play between points 9, overlap with a mark 3, warm-up 1. No tested rule takes the fault rows without a lost point: the pose feet x of a far server (0.37 to 0.40 m) gives the wrong side. Merged. Decision: S5 tests a stronger far-server side for the fault test (the first serve bounce, E223 40 of 42; or the flight x when the pose |x| is under 1 m), offline on the CPU; a rule only in S5's files behind a switch, and a chain.py change only after the manager's OK. Part (b), the missing second-serve rows, is S3's SECOND_SERVE. | S5 |
 | 2026-11-29 | A64 result (E189, S5; manager review): dropped with a negative result. No fault-test rule takes a fault row without a lost real point on the lab: a real point and a ball-play row after it can show the same server and side. Merged. Measure 2 stays at lab 97.11 %, Igor 95.57 % (target 96 %). Journal ids: S5 gets E240 to E249. | S5 |
 | 2026-11-29 | A65 result (E230, S3; manager review): the hit labels do not cover the back flights after a decisive shot with no seen end (2 of 47 rows), so no return rule can be checked; no switch. Merged. Decision: A66 asks the user to label the hits from the decisive shot to +1.5 s at the 47 rows (lab 40, Igor 7); it waits for the user's OK. | S3, user |
+| 2026-11-29 | The user: each point is confident or questionable; the confident points must be as close to 100 % correct as possible for the bounds and the winner, else the mark has no value (section 1). This replaces the S2 proposal of a winner confidence in the User tab. Decision: A67 (S4) makes the confident flag from the chain data and measures it on the lab and Igor (measure 9); A68 (S2) shows the mark in the User tab after A67. | S2, S4 |

@@ -33,6 +33,8 @@ class ReviewWindowTest {
         var ends = emptySet<String>()
         override fun gameEnds() = ends
         var savedTab: String? = null
+        val rallies = mutableMapOf<String, org.litvin.autodetect.DetectedRally>()
+        override fun detectionOf(pointId: String) = rallies[pointId]
         override fun reviewTab() = savedTab
         override fun setReviewTab(tab: String) {
             savedTab = tab
@@ -150,12 +152,14 @@ class ReviewWindowTest {
         overlay: org.litvin.autodetect.DetectImport.OverlayInfo? = null,
         // The tests of the detection data (evidence, note, overlay) are for the Expert tab, the full view.
         tab: String? = ReviewTab.EXPERT.name,
+        detections: Map<String, org.litvin.autodetect.DetectedRally> = emptyMap(),
         block: Opened.() -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
             val host = Host(points.toList()).apply {
                 warningList = warnings
                 savedTab = tab
+                rallies.putAll(detections)
             }
             val player = Player()
             lateinit var opened: Opened
@@ -257,6 +261,56 @@ class ReviewWindowTest {
             assertTrue(shown("review-note-box"))
         }
     }
+
+    private fun level(id: String, start: Int, level: Int?) =
+        id to org.litvin.autodetect.DetectedRally(
+            start = start / 1000.0, end = start / 1000.0 + 10, pNearWins = if (level == 2) 0.85 else 0.95, confidentLevel = level,
+            chain = org.litvin.autodetect.ShotChain(case = if (level == 0) "none" else "seen"),
+        )
+
+    @Test
+    fun `the User tab marks the Not sure points, and U plays the next one`() {
+        val detections = mapOf(level("a", 10_000, 3), level("b", 30_000, 0), level("c", 50_000, 1), level("d", 70_000, 0))
+        review(auto("a", 10_000), auto("b", 30_000), auto("c", 50_000), auto("d", 70_000), auto("e", 90_000), tab = null, detections = detections) {
+            assertEquals("To review: 5 of 5 points · 2 not sure", window.contentPane.find("review-count").let { (it as JLabel).text })
+            assertTrue((window.contentPane.find("review-next-not-sure") as JButton).isEnabled)
+            assertFalse(text("review-point-title").endsWith("Not sure"))
+
+            key("U")
+            assertTrue(text("review-point-title").startsWith("Point 2 ") && text("review-point-title").endsWith(" · Not sure"))
+            assertEquals(30_000L, player.timeMs)
+            assertTrue(player.playing)
+            assertEquals("Not sure 1 of 2: check the bounds and the winner.", text("review-message"))
+            key("U")
+            assertTrue(text("review-point-title").startsWith("Point 4 "))
+            // After the last, the first again.
+            key("U")
+            assertTrue(text("review-point-title").startsWith("Point 2 "))
+            // The User tab shows no level.
+            assertFalse(window.contentPane.find("review-evidence-box")!!.isVisible)
+        }
+    }
+
+    @Test
+    fun `an old project with no level has no Not sure mark`() =
+        review(auto("a", 10_000), auto("b", 30_000), tab = null, detections = mapOf(level("a", 10_000, null))) {
+            assertFalse((window.contentPane.find("review-next-not-sure") as JButton).isEnabled)
+            assertEquals("To review: 2 of 2 points", (window.contentPane.find("review-count") as JLabel).text)
+            key("U")
+            assertEquals("No point is marked \"Not sure\".", text("review-message"))
+        }
+
+    @Test
+    fun `the Expert tab shows the level and the reason of the selected point`() =
+        review(auto("a", 10_000), auto("b", 30_000), detections = mapOf(level("a", 10_000, 0), level("b", 30_000, 2))) {
+            val evidence = window.contentPane.find("review-evidence") as javax.swing.JTextArea
+            assertEquals(
+                "Confidence: level 0 of 3 (no seen end: the chain case is \"none\") · \"Not sure\" in the review",
+                evidence.text.lines().first(),
+            )
+            key("DOWN")
+            assertEquals("Confidence: level 2 of 3 (winner margin 0.85, under 0.9)", evidence.text.lines().first())
+        }
 
     @Test
     fun `the window opens at the first point to review`() = review(auto("a", 10_000, checked = true), auto("b", 30_000), auto("c", 50_000)) {
@@ -401,7 +455,8 @@ class ReviewWindowTest {
         val ids = starts.indices.map { "p$it" }
         val overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)
         val points = starts.mapIndexed { index, start -> auto(ids[index], start, checked = index < 3, near = 1 + index % 2) }
-        review(*points.toTypedArray(), overlay = overlay, tab = ReviewTab.USER.name) {
+        val detections = mapOf(level("p5", 160_000, 0), level("p8", 300_000, 0), level("p9", 330_000, 2), level("p7", 270_000, 1))
+        review(*points.toTypedArray(), overlay = overlay, tab = ReviewTab.USER.name, detections = detections) {
             host.ends = setOf("p3")
             ids.forEachIndexed { index, id ->
                 host.servers[id] = if (index < 4) 1 else 2

@@ -138,6 +138,12 @@ data class DetectedRally(
     val netHit: NetHit? = null,
     /** The shots of the rally and the winner evidence from them (shot_chain.py). [pBall] starts from this evidence. */
     val chain: ShotChain? = null,
+    /**
+     * The confidence level of the rally, 0 to 3 (confidence.py, A67), and [confident]: the level is the top level.
+     * Null in a result of a run before A67 or with CHAIN_CONFIDENT off.
+     */
+    val confidentLevel: Int? = null,
+    val confident: Boolean? = null,
 )
 
 /**

@@ -19,9 +19,9 @@ class Confidence(unittest.TestCase):
     def tearDown(self):
         cf.FLAG = self.old
 
-    def test_the_default_is_off(self):
+    def test_the_default_is_on(self):
         if "CHAIN_CONFIDENT" not in os.environ:
-            self.assertFalse(cf.FLAG)
+            self.assertTrue(cf.FLAG)
 
     def test_off_the_rows_do_not_change(self):
         cf.FLAG = False

@@ -1,7 +1,8 @@
 """A67 (S4, E226): a confident or questionable mark for each result row (the user, 2026-11-29: the confident points must
 be as close to 100 % correct as possible for the bounds and the winner). A step after chain.winners (and after
 server_rule): it adds "confidentLevel" (0 to 3) and "confident" (level >= CONF_LEVEL) to each row; nothing else
-changes. CHAIN_CONFIDENT=1 turns it on (default off: the manager's OK is needed).
+changes. Default "1" (on: manager decision after E226; the E226 null check: it only adds the 2 fields); "0" gives the
+old way (CHAIN_CONFIDENT).
 
 The levels (nested; fitted on the 4 lab matches, checked on Igor, E226):
   1  the chain case of the row is a seen end: not "none", not an early case (*_early), not an old-rule case (old_*),
@@ -17,7 +18,7 @@ with a margin of 0.93 or more.
 """
 import os
 
-FLAG = os.environ.get("CHAIN_CONFIDENT", "0") == "1"
+FLAG = os.environ.get("CHAIN_CONFIDENT", "1") != "0"
 CONF_LEVEL = 3
 START_BAND = (0.5, 2.1)
 MARGIN = {2: 0.8, 3: 0.9}

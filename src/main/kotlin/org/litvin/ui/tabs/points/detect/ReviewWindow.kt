@@ -442,6 +442,9 @@ internal class ReviewWindow(
     /** The ids of the points with a long gap before them ([ReviewGaps]). */
     private var longGaps: Set<String> = emptySet()
 
+    /** The ids of the points that the detection is not sure of ([PointConfidence]). */
+    private var notSure: Set<String> = emptySet()
+
     /** True after "Accept all points and close" found games that do not agree with the server ([ReviewGameCheck]). */
     private var checkShown = false
 
@@ -642,6 +645,12 @@ internal class ReviewWindow(
         "review-add",
         "Adds a point at the playhead (N): in a long gap, the full gap; in other places, 5 s",
     ) { addAtPlayhead() }
+    private val notSureButton = button(
+        "Next not sure",
+        Material2AL.HELP_OUTLINE,
+        "review-next-not-sure",
+        "Plays the next point that the detection is not sure of (U)",
+    ) { nextNotSure() }
     private val gapButton = button(
         "Next long gap",
         Material2MZ.SKIP_NEXT,
@@ -919,7 +928,12 @@ internal class ReviewWindow(
                 }, BorderLayout.CENTER)
             })
             add(pair(acceptButton, deleteButton))
-            add(pair(addButton, gapButton))
+            add(JPanel(GridLayout(1, 3, 8, 0)).apply {
+                isOpaque = false
+                add(addButton)
+                add(gapButton)
+                add(notSureButton)
+            })
             add(message)
         }
         val footer = Stack(pad = Insets(12, 16, 14, 16), gap = 8).apply {
@@ -984,6 +998,7 @@ internal class ReviewWindow(
         bind("T") { acceptAndNext() }
         bind("N") { addAtPlayhead() }
         bind("G") { nextLongGap() }
+        bind("U") { nextNotSure() }
         bind("S") { switchServer() }
         bind("DELETE") { deleteSelected() }
         bind("ctrl Z") { undoDelete() }
@@ -1014,7 +1029,10 @@ internal class ReviewWindow(
         try {
             val gaps = ReviewGaps.gaps(points)
             longGaps = ReviewGaps.longGaps(points, host.gameEnds())
-            val rows = points.mapIndexed { index, point -> Row(index + 1, point, host.winnerOf(point.id), gaps[index], point.id in longGaps) }
+            notSure = points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet()
+            val rows = points.mapIndexed { index, point ->
+                Row(index + 1, point, host.winnerOf(point.id), gaps[index], point.id in longGaps, point.id in notSure)
+            }
             if (model.size != rows.size) {
                 model.clear()
                 rows.forEach(model::addElement)
@@ -1051,9 +1069,11 @@ internal class ReviewWindow(
         }
         val auto = points.filter { it.auto != null }
         val open = auto.count { it.auto?.checked == false }
-        sub.text = if (open > 0) "To review: $open of ${points.size} points" else "All ${points.size} points are reviewed"
+        sub.text = (if (open > 0) "To review: $open of ${points.size} points" else "All ${points.size} points are reviewed") +
+            (if (notSure.isNotEmpty()) " · ${notSure.size} not sure" else "")
         pointTitle.text = point?.let {
-            "Point ${points.indexOf(it) + 1} · ${Timecode.format(it.startMs.toLong())} · ${seconds(it.endMs - it.startMs)}"
+            "Point ${points.indexOf(it) + 1} · ${Timecode.format(it.startMs.toLong())} · ${seconds(it.endMs - it.startMs)}" +
+                (if (it.id in notSure) " · ${PointConfidence.MARK}" else "")
         } ?: "No point selected"
         pointNote.text = when {
             point == null -> " "
@@ -1066,7 +1086,7 @@ internal class ReviewWindow(
         shotViews = rally?.let { ShotViews.of(it, near, host.players) }.orEmpty()
         refreshShots()
         evidence.text = when {
-            rally != null -> EvidenceTexts.lines(rally, near, host.players).joinToString("\n")
+            rally != null -> (listOfNotNull(PointConfidence.text(rally)) + EvidenceTexts.lines(rally, near, host.players)).joinToString("\n")
             point?.auto != null -> "No detection data for this point."
             else -> ""
         }
@@ -1108,6 +1128,7 @@ internal class ReviewWindow(
         swapButton.isEnabled = auto.isNotEmpty()
         acceptAllButton.isEnabled = points.isNotEmpty()
         gapButton.isEnabled = longGaps.isNotEmpty()
+        notSureButton.isEnabled = notSure.isNotEmpty()
         gapButton.toolTipText = "Plays the next long gap between two points: a point can be missing there (G). " +
             "Long gaps: ${longGaps.size}"
         refreshPlayButton()
@@ -1401,6 +1422,19 @@ internal class ReviewWindow(
         say("Long gap $number of ${marked.size}: ${ReviewGaps.text(gap)} before point ${next.index + 1}. N adds a point.")
     }
 
+    /** U: plays the next point that the detection is not sure of, after the selected point (after the last, the first). */
+    internal fun nextNotSure() {
+        val marked = points.filter { it.id in notSure }
+        if (marked.isEmpty()) {
+            say("No point is marked \"${PointConfidence.MARK}\".")
+            return
+        }
+        val current = selectedPoint()
+        val next = marked.firstOrNull { current == null || it.startMs > current.startMs } ?: marked.first()
+        select(next.id, play = true)
+        say("${PointConfidence.MARK} ${marked.indexOf(next) + 1} of ${marked.size}: check the bounds and the winner.")
+    }
+
     /**
      * Selects the point before the point at [index], and plays the gap between them. The playback pauses at the start
      * of the point at [index]. For the first point, it plays the point.
@@ -1657,8 +1691,18 @@ internal class ReviewWindow(
 
     // ---- List ----------------------------------------------------------------------------------------
 
-    /** [gapMs]: the gap to the point before it (null for the first point). [longGap]: the gap has a mark. */
-    private data class Row(val number: Int, val point: PointV1, val winner: Outcome, val gapMs: Long? = null, val longGap: Boolean = false)
+    /**
+     * [gapMs]: the gap to the point before it (null for the first point). [longGap]: the gap has a mark. [notSure]: the
+     * detection is not sure of the point ([PointConfidence]).
+     */
+    private data class Row(
+        val number: Int,
+        val point: PointV1,
+        val winner: Outcome,
+        val gapMs: Long? = null,
+        val longGap: Boolean = false,
+        val notSure: Boolean = false,
+    )
 
     /** The color of a player as a round icon. */
     private class PlayerDot(private val color: Color) : javax.swing.Icon {
@@ -1722,6 +1766,22 @@ internal class ReviewWindow(
                 }
                 g2.color = Palette.FG_3
                 g2.drawString(who, 186, baseline)
+                // "Not sure": a small tag after the winner.
+                if (current.notSure) {
+                    val whoEnd = 186 + g2.fontMetrics.stringWidth(who)
+                    g2.font = UiKit.font(10.5f, UiKit.Weight.SEMIBOLD)
+                    val text = PointConfidence.MARK
+                    val tagWidth = g2.fontMetrics.stringWidth(text) + 10
+                    val tagHeight = g2.fontMetrics.height
+                    val x = whoEnd + 8
+                    val y = (height - tagHeight) / 2
+                    g2.color = Palette.YELLOW_TINT
+                    g2.fillRoundRect(x, y, tagWidth, tagHeight, 6, 6)
+                    g2.color = Palette.YELLOW_LINE
+                    g2.drawRoundRect(x, y, tagWidth, tagHeight, 6, 6)
+                    g2.color = Palette.YELLOW_TEXT
+                    g2.drawString(text, x + 5, y + g2.fontMetrics.ascent)
+                }
                 // The gap to the point before it. A long gap has a mark: a line at the top of the row, between the points.
                 current.gapMs?.let { gap ->
                     val text = ReviewGaps.text(gap)

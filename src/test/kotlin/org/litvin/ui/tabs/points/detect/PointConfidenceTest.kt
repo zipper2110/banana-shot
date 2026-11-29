@@ -1,0 +1,59 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.junit.jupiter.api.Test
+import org.litvin.autodetect.DetectResult
+import org.litvin.autodetect.DetectedRally
+import org.litvin.autodetect.ShotChain
+import java.nio.file.Files
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PointConfidenceTest {
+    private fun rally(level: Int?, p: Double? = 0.85, case: String? = null) =
+        DetectedRally(start = 10.0, end = 20.0, pNearWins = p, confidentLevel = level, chain = case?.let { ShotChain(case = it) })
+
+    @Test
+    fun `level 0 is Not sure, a higher level and an old result with no level are not`() {
+        assertTrue(PointConfidence.notSure(rally(0)))
+        assertFalse(PointConfidence.notSure(rally(1)))
+        assertFalse(PointConfidence.notSure(rally(3)))
+        assertFalse(PointConfidence.notSure(rally(null)), "an old project has no level: no mark")
+        assertFalse(PointConfidence.notSure(null))
+    }
+
+    @Test
+    fun `the Expert text gives the level and the reason`() {
+        assertEquals(
+            "Confidence: level 0 of 3 (no seen end: the chain case is \"none\") · \"Not sure\" in the review",
+            PointConfidence.text(rally(0, case = "none")),
+        )
+        assertEquals("Confidence: level 1 of 3 (winner margin 0.72, under 0.8)", PointConfidence.text(rally(1, p = 0.28)))
+        assertEquals("Confidence: level 1 of 3 (no serve at the start; winner margin 0.85)", PointConfidence.text(rally(1)))
+        assertEquals("Confidence: level 2 of 3 (winner margin 0.85, under 0.9)", PointConfidence.text(rally(2)))
+        assertEquals(
+            "Confidence: level 3 of 3 (a seen end, a serve at the start, winner margin 0.95)",
+            PointConfidence.text(rally(3, p = 0.95)),
+        )
+        assertNull(PointConfidence.text(rally(null)))
+    }
+
+    @Test
+    fun `the app reads the level of a result row of confidence py`() {
+        val file = Files.createTempFile("result", ".json").toFile()
+        try {
+            file.writeText(
+                """{"version": 2, "videoSeconds": 100, "rallies": [
+                  {"start": 1.0, "end": 9.0, "confidentLevel": 0, "confident": false},
+                  {"start": 20.0, "end": 29.0, "confidentLevel": 3, "confident": true},
+                  {"start": 40.0, "end": 49.0}]}""",
+            )
+            val rallies = DetectResult.read(file).rallies
+            assertEquals(listOf(0, 3, null), rallies.map { it.confidentLevel })
+            assertEquals(listOf(false, true, null), rallies.map { it.confident })
+        } finally {
+            file.delete()
+        }
+    }
+}

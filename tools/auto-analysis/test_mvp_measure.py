@@ -50,5 +50,44 @@ class Measure(unittest.TestCase):
         self.assertFalse(t["bounds"]["met"])
 
 
+class FaultStart(unittest.TestCase):
+    """A start at a first-serve fault before the marked second serve counts as right (the user, 2026-11-29; M2-I7)."""
+    ROWS = [row(22.0, 40.5)]                           # the mark (30, 40) starts at the second serve; the row 8 s before
+
+    def bounds(self, serves, faults=None, rows=None):
+        return mm.measure(PTS, [None] * 5, [None] * 5, [None] * 5, rows or self.ROWS, serves=serves, faults=faults)["bounds"]
+
+    def test_fault_then_second_serve_of_the_same_end(self):
+        b = self.bounds([(22.6, True), (31.0, True)])
+        self.assertEqual((b["n"], b["ok"], b["faultStart"], b["faultStartOk"], b["startMiss"]), (1, 1, 1, 1, 0))
+
+    def test_no_serve_event_at_the_mark(self):
+        self.assertEqual(self.bounds([(22.6, False)])["faultStartOk"], 1)
+
+    def test_other_end_at_the_mark_is_a_miss(self):
+        b = self.bounds([(22.6, True), (31.0, False)])       # a serve of the other end: not the same point
+        self.assertEqual((b["ok"], b["faultStart"], b["startMiss"]), (0, 0, 1))
+
+    def test_rule_off_with_no_serve_events(self):
+        b = self.bounds(None)
+        self.assertEqual((b["ok"], b["faultStart"], b["rule"]), (0, 0, False))
+
+    def test_fault_marks_decide_when_they_exist(self):
+        self.assertEqual(self.bounds([(22.6, True)], faults=[(21.5, 25.0)])["faultStartOk"], 1)
+        self.assertEqual(self.bounds([(22.6, True)], faults=[(5.0, 8.0)])["faultStart"], 0)   # no fault mark at the row start
+
+    def test_only_more_than_3_s_early(self):
+        b = self.bounds([(27.6, True), (31.0, True)], rows=[row(27.5, 40.0)])   # 2.5 s early: a normal start miss
+        self.assertEqual((b["ok"], b["faultStart"]), (0, 0))
+
+    def test_the_end_must_still_be_right(self):
+        b = self.bounds([(22.6, True)], rows=[row(22.0, 43.0)])
+        self.assertEqual((b["ok"], b["faultStart"], b["faultStartOk"], b["endMiss"]), (0, 1, 0, 1))
+
+    def test_total_counts_apart(self):
+        t = mm.total({"a": mm.measure(PTS, [None] * 5, [None] * 5, [None] * 5, self.ROWS, serves=[(22.6, True)])})
+        self.assertEqual((t["bounds"]["ok"], t["bounds"]["faultStartOk"], t["bounds"]["rule"]), (1, 1, ["a"]))
+
+
 if __name__ == "__main__":
     unittest.main()

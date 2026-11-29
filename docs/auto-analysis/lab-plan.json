@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 12:08",
+ "updated": "2026-11-29 12:14",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -112,7 +112,7 @@
    "title": "MVP value box 1: a points list that is fast to review and correct",
    "status": "current",
    "period": "2026-11-27 to 2026-12-05",
-   "goal": "Value box 1 (the user, 2026-11-28, gap-program section 1 \"Business value\"): the review and correction of the auto-detection must be much faster than marking by hand. Targets on each held-out match (Igor, Misha): 1 points found 95 % or more (double faults count as points); 2 false rallies 4 % or less (precision with the fault rows 96 % or more; a first-serve fault shown as a point is false); 3 bounds: start within 1 s and end within 2 s for 90 % of the found real points; 4 outcome right 90 % (85 % is accepted when it is the only open measure); 5 server right 95 % (90 % at least); 6 double faults found as points 70 % (push it, but it does not block the milestone); 7 the review UI supports the full flow (bounds, outcome, server, decline, add a missing point, clues for missed points: the game check and time gaps); 8 the user's test drive: review and correction take half the time of marking by hand, or less. First-serve faults do not have to be found. 9 confident points (the user, 2026-11-29): each point is confident or questionable; the confident points have the right bounds and winner as close to 100 % as possible.",
+   "goal": "Value box 1 (the user, 2026-11-28, gap-program section 1 \"Business value\"): the review and correction of the auto-detection must be much faster than marking by hand. Targets on each held-out match (Igor, Misha): 1 points found 95 % or more (double faults count as points); 2 false rallies 4 % or less (precision with the fault rows 96 % or more; a first-serve fault shown as a point is false); 3 bounds: start within 1 s and end within 2 s for 90 % of the found real points (a start at a first-serve fault before the second serve of the mark counts as right, the user 2026-11-29); 4 outcome right 90 % (85 % is accepted when it is the only open measure); 5 server right 95 % (90 % at least); 6 double faults found as points 70 % (push it, but it does not block the milestone); 7 the review UI supports the full flow (bounds, outcome, server, decline, add a missing point, clues for missed points: the game check and time gaps); 8 the user's test drive: review and correction take half the time of marking by hand, or less. First-serve faults do not have to be found. 9 confident points (the user, 2026-11-29): each point is confident or questionable; the confident points have the right bounds and winner as close to 100 % as possible.",
    "goalStatus": "targets agreed with the user (2026-11-28); 1, 2, 7 and 8 as proposed, 3 to 6 as the user set them",
    "result": null,
    "measures": [
@@ -132,10 +132,10 @@
     },
     {
      "name": "3 Bounds right",
-     "value": "lab 85.7 % (460/537), Igor 88.1 % (171/194) with CHAIN_START_CLAMP (E218); before 83.6 / 87.6 % (E217)",
-     "target": "start within 1 s and end within 2 s for 90 % of found points",
+     "value": "lab 86.41 % (464/537), Igor 88.66 % (172/194) with the first-serve fault start as right (E231; fault starts lab 4 of 5, Igor 1 of 1); before 85.7 / 88.1 % (E218)",
+     "target": "start within 1 s and end within 2 s for 90 % of found points; a start at a first-serve fault is accepted for now",
      "met": false,
-     "progress": 0.95
+     "progress": 0.96
     },
     {
      "name": "4 Outcome right",
@@ -234,6 +234,12 @@
      "title": "Serve in/out judged on the full court, not the service box",
      "status": "open",
      "detail": "A serve that lands behind the service line or in the wrong box is 'in' for the shot chain. Seen in E76 (Igor double fault, wrong winner), E170 (2 of 54 in/out errors), E171 (e), E190 (s007 1891.1). Only the fault candidate tests the service line (E39)."
+    },
+    {
+     "id": "M2-I10",
+     "title": "Start at a first-serve fault",
+     "status": "accepted",
+     "detail": "A detected rally can start at a first-serve fault while the mark starts at the second serve (lab 5, Igor 1). The user accepts it for now (2026-11-29): a bit less value, but fine. Later: start at the serve in play."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
@@ -2110,8 +2116,8 @@
    "milestone": "M2",
    "issues": [],
    "owner": "user",
-   "status": "planned",
-   "waitingFor": "the user's OK",
+   "status": "in_progress",
+   "waitingFor": null,
    "journal": [],
    "expected": {
     "outcome": "Truth for the back flights after a decisive shot with no seen end, so a return rule can be checked (measure 4).",

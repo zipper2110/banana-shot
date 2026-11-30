@@ -93,6 +93,33 @@ Style:
 | no point (outcome) | sin punto | |
 | point with a winner | punto con ganador | Do not say "scored" for it: each point has an outcome. |
 
+#### Table tennis
+
+Table tennis (B-79) uses these terms in place of the tennis terms. The
+RFETM and the Spanish ITTF rules use "juego" for a table tennis game, and
+"partido" for the match. Thus "juego" has the same word as the tennis game.
+A table tennis project has no tennis games, so the two meanings do not mix.
+"Set" is also common in speech. Do not use it in a table tennis text.
+
+| English | Spanish | Note |
+|---|---|---|
+| table tennis | tenis de mesa | The sport name and the scoreboard style |
+| game (table tennis) | juego | "Al mejor de 5 juegos", "Juego 3", short form "J3" |
+| best of {count} (short choice) | mejor de {count} | The short choice of the "Juegos" row. The format names use "al mejor de" |
+| game to 11 points | juego a 11 puntos | |
+| deciding game | juego decisivo | |
+| game point, match point | punto de juego, punto de partido | The badges "PUNTO DE JUEGO" and "PUNTO DE PARTIDO" |
+| serve, server | saque, quién saca | The same as tennis. The ITTF rules say "servicio", players say "saque" |
+| receive, receiver | recepción, receptor | "Points won on receive" = "Puntos ganados en recepción". Do not use "resto" |
+| serve fault | falta de saque | One serve: not "doble falta" |
+| service winner | saque ganador | The aces and the serves that the receiver touched |
+| serve turn | turno de saque | "Serve turns won 2–0" = "Turnos de saque ganados 2–0" |
+| let | let | The ITTF rules use "let" too |
+| rally | peloteo | |
+| longest run of points | racha de puntos más larga | |
+| won from behind | ganados remontando | "Juegos ganados remontando" |
+| racket sports | deportes de raqueta | The tagline |
+
 ### App terms
 
 | English | Spanish | Note |
@@ -361,6 +388,38 @@ Style:
 | no point (outcome) | sem ponto | |
 | point with a winner | ponto com vencedor | Do not say "scored" for it: each point has an outcome. |
 
+##### Table tennis
+
+Table tennis (B-79) uses these terms in place of the tennis terms. The
+word for a table tennis game is different in each variant:
+
+- Brazil (`pt`): "set". The CBTM regulations and the Brazilian media say
+  "melhor de 5 sets", "o primeiro set". The match is "partida". A table
+  tennis project has no tennis sets, so the two meanings do not mix. "Game"
+  is not usual in Brazilian table tennis.
+- Portugal (`pt-PT`): "jogo". The FPTM rules say "jogo (set)" and "partida
+  à melhor de 5 jogos". "Encontro" is a team match. The app does not use it.
+
+| English | Brazil (`pt`) | Portugal (`pt-PT`) |
+|---|---|---|
+| table tennis | tênis de mesa | ténis de mesa |
+| game (table tennis) | set ("Set 3", short form "S3") | jogo ("Jogo 3", short form "J3") |
+| best of 5 games | melhor de 5 sets | melhor de 5 jogos |
+| game to 11 points | set de 11 pontos | jogo de 11 pontos |
+| deciding game | set decisivo | jogo decisivo |
+| game point | set point | ponto de jogo |
+| match point | match point | match point |
+| serve, server | saque, quem saca | serviço, quem serve |
+| receive, receiver | recepção, recebedor | receção, recebedor |
+| serve fault | falta de saque | falta de serviço |
+| service winner | saque vencedor | serviço vencedor |
+| serve turn | vez do saque | vez do serviço |
+| let | let | let |
+| rally | troca de bolas | troca de bolas |
+| longest run of points | maior sequência de pontos | maior sequência de pontos |
+| won from behind | ganhos de virada | ganhos em reviravolta |
+| racket sports | esportes de raquete | desportos de raquete |
+
 #### App terms
 
 | English | Brazil (`pt`) | Portugal (`pt-PT`) |
@@ -429,6 +488,8 @@ Style:
 #### Open questions for the reviewers
 
 - "game" (Brazil) or "jogo" in all texts.
+- Table tennis: "set" (Brazil) and "jogo" (Portugal) for a table tennis game,
+  and "set point" (Brazil) for a game point.
 - "placar" for both the scoreboard and the score in Brazil.
 - "Dê cada ponto" for "Score each point" (step 3 of the workflow).
 - The CLDR rule of Brazil gives "0 ponto", not "0 pontos".

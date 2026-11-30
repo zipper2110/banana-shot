@@ -167,7 +167,10 @@ class ScoreSettingsDialog internal constructor(
         "score-settings-serve-turn",
         MatchRulesV1.SERVE_TURN_POINTS_OPTIONS.map { SegmentedChoice.Option(it, tr("rules.serveTurn.points", "count" to it)) },
     )
-    /** Table tennis: the games of the match. */
+    /**
+     * Table tennis: the games of the match. The 5 choices are in 2 rows of 3, because "One game" does not fit in one
+     * fifth of the row.
+     */
     private val rallyBestOf = SegmentedChoice(
         "score-settings-tt-best-of",
         MatchRulesV1.RALLY_BEST_OF_OPTIONS.map { games ->
@@ -178,6 +181,7 @@ class ScoreSettingsDialog internal constructor(
             }
             SegmentedChoice.Option(games, label)
         },
+        columns = 3,
     )
 
     /** Table tennis: the points that win a game. The serve turn follows from them. */

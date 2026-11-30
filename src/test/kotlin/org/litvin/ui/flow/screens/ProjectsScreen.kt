@@ -3,6 +3,7 @@ package org.litvin.ui.flow.screens
 import org.litvin.scoring.DeuceRule
 import org.litvin.scoring.Sport
 import org.litvin.ui.flow.fakes.FilePickerOutcome
+import org.litvin.ui.tabs.projects.components.SportRulesGroup
 
 internal class ProjectsScreen(application: ApplicationScreen) : UserFlowScreen(application) {
     fun open(): ProjectsScreen = apply { open("nav-projects", "projects-import-match") }
@@ -25,6 +26,23 @@ internal class ProjectsScreen(application: ApplicationScreen) : UserFlowScreen(a
         context.driver.click("new-project-padel-deuce-${rules.indexOf(deuce)}")
         context.driver.click("new-project-create")
         closeFirstScoreSettings()
+    }
+
+    /**
+     * Imports the fixture video as a table tennis project of best of [bestOf] games. The Scoring rules open the first
+     * time. [checkScoringRules] examines them before Cancel closes them.
+     */
+    fun importTableTennisMatch(projectName: String, bestOf: Int, checkScoringRules: () -> Unit = {}): ProjectsScreen = apply {
+        startImport()
+        context.driver.setText("new-project-name", projectName)
+        context.driver.click("new-project-sport-${Sport.entries.indexOf(Sport.TABLE_TENNIS)}")
+        assertVisible("new-project-table-tennis-best-of")
+        context.driver.requireShowing("new-project-padel-deuce", false)
+        context.driver.click("new-project-table-tennis-best-of-${SportRulesGroup.TABLE_TENNIS_BEST_OF.indexOf(bestOf)}")
+        context.driver.click("new-project-create")
+        assertVisible("score-settings-cancel")
+        checkScoringRules()
+        context.driver.click("score-settings-cancel")
     }
 
     fun cancelNewProjectDialog(): ProjectsScreen = apply {

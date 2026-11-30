@@ -166,8 +166,20 @@ levels:
 22. **The points list** shows "GAME" (with the outline style of the SET
     badge) and "MATCH". In advanced mode the start button says "Point
     start", and a row has no serve part ("Serve fault", "UE net", "Ace").
-23. **The words of each language** for a table tennis game (for example de
-    "Satz", fr "manche", ru "партия", zh "局"). See the glossary.
+23. **The words of each language** for a table tennis game: es "juego",
+    pt (Brazil) "set", pt-PT "jogo", fr "manche", de "Satz", ru "партия",
+    ja "ゲーム", zh "局". See the glossary. Points to check:
+    - Brazilian Portuguese uses "set" and "set point", because Brazilian
+      table tennis uses these words. All other languages avoid the tennis
+      word for a set.
+    - Traditional Chinese uses "桌球", the Taiwan term. In Hong Kong this
+      word means billiards. The alternative is "乒乓球".
+    - French and German keep "match" for the match, as the shared texts
+      do ("Matchball", "balle de match").
+    - Russian uses "геймбол" for a game point, not "сетбол".
+    - Some translations are longer than the limit in the key comment by one
+      or two characters: ru "Настольный теннис" (style name), pt-PT "Falta
+      de serviço".
 24. **New `stats.json` keys:** `longest_run_of_points`, `serve_turns_won`,
     `game_points_saved`, `games_won_from_behind`, `deciding_game_won`.
 
@@ -187,6 +199,30 @@ levels:
     Override score.
 33. The statistics card keeps the hyphen in game scores ("11-9"). The Share
     tab uses an en dash.
+34. The English text "2 serves each" under "Game to 11" can be ambiguous.
+    The alternative is "2 serves in a row".
+35. The row "Games won from behind" does not say the limit (3 points or
+    more behind).
+
+## Known small problems
+
+Found in the off-screen check of 2026-11-30 (golden project
+`src/test/resources/golden/table-tennis/`). All are LOW:
+
+- The card of one game labels its time "Match duration". The set cards of
+  tennis do the same.
+- The ratings say "Return", but the table tennis rows say "receive".
+- For a 3–1 match, "Deciding game won" says "The deciding game did not end
+  in these points." The text does not say that no deciding game was
+  played.
+- The bar of "Game points won" compares the counts, not the rates. Tennis
+  does the same.
+- `score.json` writes `"isEmpty": false` in each score override, for all
+  sports. The read ignores it.
+- `TableTennisUiFlowIT` compiles, but it did not run: the robot key input
+  did not reach the window in the session of the check (a macOS input
+  permission). The existing UI flow tests stopped in the same way. Run it
+  on a desktop or in the macOS CI job.
 
 ## Not supported
 

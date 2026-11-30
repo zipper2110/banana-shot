@@ -75,6 +75,20 @@ class ScoreSettingsDialogTableTennisTest {
     }
 
     @Test
+    fun `each choice of the table tennis rows shows its full text`() = onDialog(settings(Sport.TABLE_TENNIS)) { dialog ->
+        dialog.button("score-settings-custom-rules").doClick()
+        dialog.pack()
+        dialog.validate()
+        for (row in listOf("score-settings-tt-best-of", "score-settings-tt-game-points")) {
+            val choices = (dialog.find(row) as Container).components.filterIsInstance<AbstractButton>()
+            assertTrue(choices.isNotEmpty(), row)
+            choices.forEach { choice ->
+                assertTrue(choice.width >= choice.preferredSize.width, "\"${choice.text}\" in $row: ${choice.width} < ${choice.preferredSize.width}")
+            }
+        }
+    }
+
+    @Test
     fun `a change to table tennis and back resets the rules to the defaults of the sport`() =
         onDialog(settings(Sport.TENNIS, MatchRulesV1(bestOfSets = 5, manualScoring = true))) { dialog ->
             dialog.button("score-settings-sport-$tableTennisIndex").doClick()

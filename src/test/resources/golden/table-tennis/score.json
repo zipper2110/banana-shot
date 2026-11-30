@@ -1,0 +1,166 @@
+{
+  "outcomes" : {
+    "g1p1" : "P1",
+    "g1p2" : "P1",
+    "g1p3" : "P2",
+    "g1p4" : "P1",
+    "g1p5" : "P2",
+    "g1p6" : "P2",
+    "g1p7" : "P1",
+    "g1p8" : "P1",
+    "g1p9" : "P2",
+    "g1p10" : "P1",
+    "g1p11" : "P2",
+    "g1p12" : "P1",
+    "g1p13" : "P1",
+    "g1p14" : "P2",
+    "g1p15" : "P1",
+    "g1p16" : "P2",
+    "g1p17" : "P1",
+    "g1p18" : "P1",
+    "g2p1" : "P2",
+    "g2p2" : "P1",
+    "g2p3" : "P2",
+    "g2p4" : "P1",
+    "g2p5" : "P2",
+    "g2p6" : "P1",
+    "g2p7" : "P2",
+    "g2p8" : "P1",
+    "g2p9" : "P1",
+    "g2p10" : "P2",
+    "g2p11" : "P1",
+    "g2p12" : "P2",
+    "g2p13" : "P2",
+    "g2p14" : "P1",
+    "g2p15" : "P2",
+    "g2p16" : "P1",
+    "g2p17" : "P2",
+    "g2p18" : "P1",
+    "g2p19" : "P2",
+    "g2p20" : "P1",
+    "g2p21" : "P1",
+    "g2p22" : "P2",
+    "g2p23" : "P1",
+    "g2p24" : "P2",
+    "g2p25" : "P2",
+    "g2p26" : "P2",
+    "g3p1" : "P1",
+    "g3p2" : "P2",
+    "g3p3" : "P2",
+    "g3let" : "NONE",
+    "g3p4" : "P2",
+    "g3p5" : "P1",
+    "g3p6" : "P1",
+    "g3p7" : "P1",
+    "g3p8" : "P2",
+    "g3p9" : "P1",
+    "g3p10" : "P2",
+    "g3p11" : "P1",
+    "g3p12" : "P2",
+    "g3p13" : "P1",
+    "g3p14" : "P2",
+    "g3p15" : "P1",
+    "g3p16" : "P1",
+    "g3p17" : "P2",
+    "g3p18" : "P1",
+    "g3p19" : "P2",
+    "g3p20" : "P1",
+    "g4p1" : "P2",
+    "g4p2" : "P1",
+    "g4p3" : "P1",
+    "g4p4" : "P2",
+    "g4p5" : "P1",
+    "g4p6" : "P1",
+    "g4p7" : "P2",
+    "g4p8" : "P1",
+    "g4p9" : "P2",
+    "g4p10" : "P1"
+  },
+  "version" : 2,
+  "player1Name" : "Mia Hoffmann",
+  "player2Name" : "Sara Lindqvist",
+  "player1ColorHex" : "#E53935",
+  "player2ColorHex" : "#1E88E5",
+  "scoreboard" : {
+    "style" : "TABLE_TENNIS",
+    "showTitle" : true,
+    "showAppCredit" : true,
+    "showPlayerColors" : true,
+    "showServe" : true,
+    "showDecidingPoint" : true,
+    "position" : "TOP_LEFT",
+    "sizePercent" : 100,
+    "start" : "FIRST_POINT",
+    "end" : "AFTER_20_S"
+  },
+  "rules" : {
+    "manualScoring" : false,
+    "structure" : "RALLY_GAMES",
+    "bestOfSets" : 5,
+    "gamesPerSet" : 6,
+    "setTiebreak" : true,
+    "earlyTiebreak" : false,
+    "tiebreakPoints" : 11,
+    "finalSet" : "FULL_SET",
+    "deuce" : "ADVANTAGE",
+    "totalPoints" : 24,
+    "serveTurnPoints" : 2
+  },
+  "manualGameWins" : { },
+  "manualSetWins" : { },
+  "scoreSettingsReviewed" : true,
+  "serverMarks" : {
+    "g1p1" : "P1"
+  },
+  "sport" : "TABLE_TENNIS",
+  "useDefaultScoreboard" : false,
+  "scoreOverrides" : {
+    "g4p1" : {
+      "points" : {
+        "p1" : 5,
+        "p2" : 3
+      },
+      "isEmpty" : false
+    }
+  },
+  "scoringMode" : "ADVANCED",
+  "details" : {
+    "g3p1" : {
+      "ending" : "ACE"
+    },
+    "g3p2" : {
+      "ending" : "WINNER"
+    },
+    "g3p3" : {
+      "ending" : "UNFORCED_ERROR",
+      "errorKind" : "LONG"
+    },
+    "g3let" : {
+      "ending" : "LET"
+    },
+    "g3p4" : {
+      "ending" : "UNRETURNED_SERVE"
+    },
+    "g3p5" : {
+      "ending" : "UNFORCED_ERROR",
+      "errorKind" : "NET"
+    },
+    "g3p6" : {
+      "ending" : "WINNER"
+    },
+    "g3p7" : {
+      "ending" : "SERVE_FAULT"
+    },
+    "g3p8" : {
+      "ending" : "FORCED_ERROR"
+    },
+    "g3p19" : {
+      "ending" : "WINNER"
+    },
+    "g3p20" : {
+      "ending" : "UNFORCED_ERROR",
+      "errorKind" : "WIDE"
+    }
+  },
+  "askErrorKind" : false
+}

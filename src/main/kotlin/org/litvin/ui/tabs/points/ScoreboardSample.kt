@@ -19,6 +19,7 @@ internal object ScoreboardSample {
             startMs = 0L, endMs = 1L, text = "",
             p1Name = p1Name, p2Name = p2Name,
             p1ColorHex = p1ColorHex, p2ColorHex = p2ColorHex,
+            sport = sport,
         )
         if (!sport.usesRallyScoring) {
             return base.copy(p1Pts = 3, p2Pts = 1, gamesP1 = 4, gamesP2 = 3, completedSets = listOf(6 to 4))

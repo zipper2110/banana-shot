@@ -1,11 +1,11 @@
 # Table tennis
 
-Table tennis is a possible fourth sport of the app (B-79 in `backlog.md`),
-after tennis, padel (`padel.md`), and beach tennis (`beach-tennis.md`).
+Table tennis is the fourth sport of the app (B-79 in `backlog.md`), after
+tennis, padel (`padel.md`), and beach tennis (`beach-tennis.md`).
 
-Status: plan. Nothing is implemented. The analysis of 2026-11-30 examined
-all user flows of the app. The decisions below are proposals. The author
-did not decide them yet.
+Status: implemented on 2026-11-30, not released. The author did not review
+the decisions yet. The section "Decisions for review" lists each decision
+that the implementation took, from the highest impact to the lowest.
 
 ## Why table tennis is a larger change than beach tennis
 
@@ -21,178 +21,196 @@ Beach tennis uses the tennis engine without changes. Table tennis does not:
 
 ## Rules that affect the app
 
-| Rule | Tennis | Table tennis (ITTF) | In the app (proposal) |
+| Rule | Tennis | Table tennis (ITTF) | In the app |
 |---|---|---|---|
-| Points in a game | 0, 15, 30, 40 | 1, 2, 3 … to 11, lead of 2 | Plain numbers, as in a tiebreak |
+| Points in a game | 0, 15, 30, 40 | 1, 2, 3 … to 11, lead of 2 | Plain numbers |
 | Deuce | Advantage or no-ad | 10–10: play to a lead of 2, no limit | No deuce rule setting |
-| Match | Best of 3 or 5 sets | Best of 3, 5, or 7 games | Best of 3, 5, or 7 games |
-| Serve change | After each game | Every 2 points; every point from 10–10 | A new serve formula |
-| First server of a game | Alternates per game | The first receiver of the last game serves first | The existing `changeServer` |
-| Serves per point | Two | One. A net serve that lands correctly is a let. | One serve: the first fault ends the point |
-| Ends | Change after odd games | Change after each game, and at 5 in the deciding game | Not tracked (see "Later") |
+| Match | Best of 3 or 5 sets | Best of 3, 5, or 7 games | Best of 1, 3, 5, or 7 games, or no end |
+| Serve change | After each game | Every 2 points; every point from 10–10 | The engine computes it from one server mark |
+| First server of a game | Alternates per game | The first receiver of the last game serves first | The same |
+| Serves per point | Two | One. A net serve that lands correctly is a let. | One serve: a serve fault gives the point to the receiver |
+| Ends | Change after odd games | Change after each game, and at 5 in the deciding game | Not tracked |
 | Doubles | Each player serves a game | A fixed order A1→B1→A2→B2 | Only the side is tracked |
-| Expedite | — | After 10 min in a game, the serve changes every point | Later |
-| Older format | — | Games to 21, 5 serves in a row | Later, if users ask |
+| Expedite | — | After 10 min in a game, the serve changes every point | Not supported |
+| Older format | — | Games to 21, 5 serves in a row | "Game to 21" in the scoring rules |
 
-## Proposed defaults
+## How the app supports table tennis
 
-- Best of 5 games to 11 points. This is the usual club and league format.
-- Singles. The default side name is "Player 1" (the tennis text). The user
-  types team names for doubles.
-- The New project dialog shows one row: "Best of 3 / 5 / 7 games".
+### Data and engine
 
-## Proposed design
+- `Sport.TABLE_TENNIS` and `MatchStructure.RALLY_GAMES`
+  (`MatchRules.kt`, `ScoringEngine.kt`). The sport value in `score.json` is
+  `TABLE_TENNIS`. The analytics value is `table_tennis`.
+- The engine stores each table tennis game as an engine set. A finished
+  game is a `SetScore` with the points of the game, for example 11–7. The
+  current game uses the tiebreak counter, thus its points are numbers.
+  `setsP1`/`setsP2` are the games won. With this model, the per-game
+  statistics, the momentum chart, the game summaries, and the final score
+  ("11–7 9–11 11–5") use the existing code.
+- `bestOfSets` holds the games of the match, `tiebreakPoints` the points of
+  a game (11 or 21), and `serveTurnPoints` the serves in a row (2 or 5).
+- `ScoreIO` writes `version = 2` for a table tennis file and refuses a
+  file with a version above 2 (`NewerScoreFileException`).
+- `Sport.servesPerPoint` is 1 for table tennis (and beach tennis). With one
+  serve, `ServePacks` makes the first serve fault a point for the receiver.
 
-### Engine: a table tennis game is stored as an engine "set"
+### User flows
 
-Three options were compared:
+| Flow | What table tennis gets |
+|---|---|
+| New project | Table tennis in the sport switch. A "Best of 3 / 5 / 7 games" row. The app remembers the last table tennis rules. |
+| Scoring rules | Table tennis formats, a "Games" row and a "Game to 11 / 21" row. No deuce, set, tiebreak, or manual scoring rows. Advanced mode is available. |
+| Mark points | A point that the user marks with the keys starts 1.0 s before the playhead and ends 0.5 s after it (`PointPadding`). |
+| Score points | GAME and MATCH badges in the points list. In advanced mode: "Serve fault" (one serve), "Point start", and no 1st or 2nd serve labels. |
+| Override score | The finished games (points of each game, up to 7) and the points of the current game. |
+| Scoreboard | All styles show the games won and the points. The new "Table Tennis" style also shows the scores of the finished games. GAME POINT and MATCH POINT badges. |
+| Export | Game summaries in place of set summaries. A "Serve faults" filter. |
+| Statistics | Table tennis rows and ratings, per-game scope, a table drawing, point length limits of 3 s and 8 s. |
+| Share | "Game N · p–p", up to 7 game scores on a thumbnail, "TABLE TENNIS" as the match kind. |
+| Help | Notes on the rules, the serve, the lead-in, the statistics, and the scoreboard. |
+| Texts | All new texts in the 11 app languages, with the table tennis terms of each language in `localization/glossary.md`. |
 
-1. A separate engine. All of `PointDetails`, `ServerChanges`, `MatchStats`,
-   `ScoreboardTimeline`, and `ShareProject` use `ScoringEngine.Timeline`.
-   A second engine must make the same timeline. Large, high risk.
-2. One table tennis game as a `SINGLE_TIEBREAK`. The tiebreak serve formula
-   is wrong (1 point, then 2 each), every game counts as a tiebreak, and the
-   match ends after one "set".
-3. **Recommended:** a new `MatchStructure.RALLY_GAMES` in the same `Match`
-   class.
-   - The current game uses the tiebreak point counter. Thus the points show
-     as numbers, and the break point, service game, and deuce game logic
-     skips itself.
-   - At the end of a game, the engine stores a `SetScore` with the points
-     (for example 11–7). `setsP1` and `setsP2` are the games won.
-   - New code: the game check (target with a lead of 2), the serve formula
-     (every `serveTurnPoints` points, every point from 10–10), and a
-     `refreshPhase` branch.
-   - Reuse `tiebreakPoints` as the game target and `serveTurnPoints` (2) as
-     the serve turn.
+## Decisions for review
 
-With option 3, the per-game statistics, the momentum chart, the set
-summaries in the export, and the final score ("11–7 9–11 11–5") work
-without new code. Only the texts change.
+Each decision gives the chosen option and the alternatives. The impact
+levels:
 
-### Words
+- HIGH: the decision changes what each table tennis user sees, the file
+  format, or the release.
+- MEDIUM: the decision changes one screen or one option.
+- LOW: a detail.
 
-Inside the code, a table tennis game is a "set". The user sees only "game".
-Each text that says "set" needs a table tennis key. A word swap is not
-sufficient: in many languages the table tennis word is different (de
-"Satz", fr "manche", ru "партия", zh "局"). Add a table tennis block to
-`docs/localization/glossary.md`.
+### HIGH
 
-### File compatibility: a guard must ship first
+1. **Release with no guard in the older versions.** Released versions
+   (1.5.0 and older) read `TABLE_TENNIS` as tennis and `RALLY_GAMES` as
+   sets. They show a tennis score, and a save writes the project as tennis.
+   - Chosen: release table tennis with the version guard in the same
+     release, and warn in the release notes: "Do not open a table tennis
+     project in an older version."
+   - Alternatives: release the guard one version before table tennis (a
+     delay of one release); or keep table tennis files in a separate file
+     that older versions do not read (more code).
+2. **The engine model.** A table tennis game is an engine set.
+   - Alternatives: a separate engine (large, and all consumers of the
+     timeline need a second path).
+3. **Default rules.** Best of 5 games to 11 points, singles, "Player 1" and
+   "Player 2".
+   - Alternatives: best of 7 (international events); "Team 1" and "Team 2".
+4. **Default scoreboard style.** A new table tennis project gets the new
+   "Table Tennis" style. When the saved default style is "Table Tennis", a
+   new project of another sport gets "Broadcast".
+   - Alternatives: the saved default style for all sports; a saved default
+     for each sport.
+5. **The live board.** The usual styles show the games won and the points
+   of the current game. Only the "Table Tennis" style shows the scores of
+   the finished games. The final board of the usual styles shows the games
+   won (3–1).
+   - Alternatives: the finished games in all styles (they look like set
+     columns, and "11 9 | 2 | 5" is not clear).
+6. **Lead-in and tail.** A table tennis point that the user marks with the
+   keys or the start button starts 1.0 s before the playhead and ends
+   0.5 s after it. A click on the timeline gets no padding. Tennis, padel,
+   and beach tennis get 0 s.
+   - Alternatives: other values; a setting; padding for all sports;
+     padding at export time.
+7. **Advanced mode (paid) for table tennis.** Available, with one serve.
+   - Alternatives: tennis only, as before.
+8. **The tagline and the package description.** "Racket Sports Video
+   Editor" and "Turn racket sport match recordings into compact scored
+   videos." The old texts named only tennis (and padel).
+   - Alternatives: name the four sports; a sport-neutral line.
 
-- An older version reads `TABLE_TENNIS` as `TENNIS` and `RALLY_GAMES` as
-  `SETS` (`@JsonEnumDefaultValue`). It reads "best of 7" as 3
-  (`MatchRulesV1.normalized`).
-- Thus an older version shows 0/15/30/40 and a wrong server, and exports a
-  wrong scoreboard with no warning. When it saves, it writes `TENNIS`, and
-  the table tennis rules are lost.
-- `ScoreV1.version` (`ScoreIO.kt:26`) exists, but nothing reads it.
-- Proposal (TT-0): `ScoreIO.read` refuses, or opens read-only, a score file
-  with a version that it does not know. Table tennis files use version 2.
-  Ship this guard in a release before the table tennis release. Versions
-  that are already released stay unprotected. Write this in the release
-  notes, as for padel.
+### MEDIUM
 
-## Work by user flow
+9. **The sport switch** in the New project dialog and the scoring rules
+   shows 2 sports in each row (2 × 2), for all sports. With 4 sports in one
+   row, "Настольный теннис" and "Beach tennis" do not fit.
+   - Alternatives: a combo box; 2 × 2 only when the names do not fit.
+10. **The New project rules row** has only "Best of 3 / 5 / 7". "Game to
+    21" is only in the scoring rules.
+11. **The formats of table tennis:** best of 5, best of 7, best of 3, one
+    game, games without match end, plain points, custom.
+12. **No manual scoring** for table tennis. The user corrects a score with
+    Override score.
+13. **Badges.** GAME POINT and MATCH POINT for table tennis, no DEUCE
+    badge. The switch "Game point / match point badge" replaces the golden
+    point switch. Tennis, padel, and beach tennis keep only the deciding
+    point badge.
+    - Alternatives: a DEUCE badge at 10–10; the same badges for tennis.
+14. **Game summaries** are off by default, as set summaries are. A best of
+    7 can add 7 cards of 6–12 s.
+    - Alternative: a short score-only card for table tennis (not made).
+15. **Statistics rows.** Hidden: games, tiebreaks, first serve, second
+    serve, service and return games, break points, deciding points, aces.
+    Renamed: Games won, Game points won, Points won on serve, Points won on
+    receive, Service winners (aces included), Serve faults. Deuce games are
+    the games from 10–10.
+16. **New statistics rows** (table tennis only): longest run of points,
+    game points saved, games won from behind (3 or more points behind),
+    deciding game won, serve turns won 2–0. Longest run and game points
+    saved are also correct for tennis.
+    - Alternative: show these two rows in all sports.
+17. **Default video rows of table tennis:** points won, longest run,
+    service winners, serve faults, points won on serve, winners, unforced
+    errors, game points won, short points, long points, duration.
+18. **Rating anchors** are estimates: service winners 0–30 %, serve faults
+    10 % → 0, game points won 20–80 %, saved 0–60 %, points from 10–10
+    20–80 %. Calibrate them with real matches.
+19. **Point length limits:** short ≤ 3 s, long ≥ 8 s.
+20. **Thumbnails** take up to 7 scores, and the SCORE field takes 48
+    characters, for all sports.
+21. **The missed start key hint.** An end key with no started point shows a
+    hint with "Don't show again", for all sports.
+    - Alternative: table tennis only.
+22. **The points list** shows "GAME" (with the outline style of the SET
+    badge) and "MATCH". In advanced mode the start button says "Point
+    start", and a row has no serve part ("Serve fault", "UE net", "Ace").
+23. **The words of each language** for a table tennis game (for example de
+    "Satz", fr "manche", ru "партия", zh "局"). See the glossary.
+24. **New `stats.json` keys:** `longest_run_of_points`, `serve_turns_won`,
+    `game_points_saved`, `games_won_from_behind`, `deciding_game_won`.
 
-Sizes: S = small, M = medium, L = large.
+### LOW
 
-### Phase 0: ship before table tennis
+25. The Edit dialog of a table tennis point has no "Serve" field.
+26. The serve turn row shows "{count}–0" (5–0 in a game to 21). The deuce
+    row says "Games won from 10–10" (20–20 in a game to 21).
+27. A run of points continues into the next game. A serve turn that the end
+    of a game cuts does not count.
+28. Chart labels for many games: "Game N", then "GN", then none.
+29. The table drawing uses the real proportions of the net.
+30. In "Plain points", the table tennis rows of the scoring rules are dim.
+31. A table tennis project that changes back to tennis loses manual
+    scoring.
+32. A table tennis match with no end allows up to 7 finished games in
+    Override score.
+33. The statistics card keeps the hyphen in game scores ("11-9"). The Share
+    tab uses an en dash.
 
-| Id | Task | Size | Files |
-|---|---|---|---|
-| TT-0 | Score file version guard (see above) | S | `ScoreIO.kt` |
-| TT-1 | One serve per point: with one serve, the first `SERVE_FAULT` ends the pack and gives the point to the receiver. Hide "2nd serve" labels, the 2ND SERVE mark, and the second-serve statistics. Beach tennis has the same gap (B-68). | M | `PointDetails.kt:201`, `ScoreboardTimeline.kt:268`, `MatchStats.kt`, `PointRowLabels.kt`, `PointsScoringControls.kt` |
+## Not supported
 
-### Phase 1: a table tennis player can do all steps
-
-The goal is the same as the padel baseline: create a project, mark points,
-score them by the table tennis rules, export a video with a correct
-scoreboard, and see correct statistics.
-
-| Id | Flow | Task | Size |
-|---|---|---|---|
-| TT-2 | All | `Sport.TABLE_TENNIS`: title, default rules, side name, no deuce rules, no deciding point badge. The compiler shows each exhaustive `when` (about 22 files). | M |
-| TT-3 | Scoring | `MatchStructure.RALLY_GAMES`: the engine changes of option 3, best-of options for each structure (3, 5, 7), `canonical()`, presets for each sport (the tennis presets must not show for table tennis). | M |
-| TT-4 | Create project | Change `PadelRulesGroup` into a rules group for each sport. Table tennis shows "Best of 3 / 5 / 7 games". Change `lastPadelRules` into rules for each sport. Check that the sport switch fits with 4 long names (ru, pt). | M |
-| TT-5 | Points tab | Score settings: hide deuce, games per set, set tiebreak, tiebreak points, and final set. Point badges: GAME and MATCH only. The server change text and the scoreboard sample in style settings. | M |
-| TT-6 | Points tab | Override score: plain points, "Games" and "Points" parts, `MAX_SETS` 5 → 7. Manual "game won" closes a table tennis game. | M |
-| TT-7 | Export | Add the sport to `OverlaySpan` (with a default, so that saved queue jobs load). A table tennis branch in `ScoreboardComponent.display()`: points as numbers, games won in the games column, no finished game columns. Then all 19 styles draw a correct board. | M |
-| TT-8 | Export | Texts: "Game N statistics" in place of set summaries, the preview strip, the card title. | S |
-| TT-9 | Stats | Hide the rows with no meaning (games, tiebreaks, service and return games, break points, deciding points, 1st/2nd serve). Rename "Sets won" → "Games won", "Set points won" → "Game points won", "Double faults" → "Serve faults". Deuce games at 10–10. Table tennis video rows by default. Point length limits: short ≤ 3 s, long ≥ 8 s. | M |
-| TT-10 | Stats | Performance ratings: hide them for table tennis in phase 1. They use service games, break points, and tiebreaks. | S |
-| TT-11 | Share | Match kind "TABLE TENNIS", "Game N · p–p", up to 7 scores in `sets()`, SCORE field longer than 24 characters. | S |
-| TT-12 | Texts | All new keys in 11 languages (about 30–50 keys), glossary, help pages (the server change note, sets and games), the tagline. | L |
-| TT-13 | Analytics | `table_tennis` in the contract, the Worker, the cockpit, and the privacy page. Deploy them before the first app build that sends the value. Then the app value. | S |
-| TT-14 | Tests | `TableTennisScoringTest` (as `PadelScoringTest`), serve timeline, `ScoreIOTest`, a golden project, a UI flow, share and thumbnail cases, a Worker case. | M |
-| TT-15 | Docs | Update this file with the decisions, `README.md`, the release notes, and the package descriptions (`pom.xml:11` and the two build scripts). | S |
-
-### Phase 2: make table tennis good
-
-| Id | Flow | Task | Size |
-|---|---|---|---|
-| TT-16 | Mark points | Lead-in and tail: move the start back (for example 1.0 s) and the end forward (for example 0.7 s) when the user marks a point. A value for each sport. With 2–6 s rallies, the reaction delay cuts the serve toss. Today no sport has padding. | M |
-| TT-17 | Mark points | Q or E with no started point does nothing and shows nothing. Show a hint, or make a point of a default length that ends at the playhead. | S–M |
-| TT-18 | Export | GAME POINT, MATCH POINT, and DEUCE badges. The engine has the stakes (`PointStakes`), but `ScoringRules.Snapshot` does not give them. Tennis could get the same badges. | M |
-| TT-19 | Stats | A table tennis table drawing (blue top, white lines, center line, net). `CourtView` needs a parameter for the outline. | M |
-| TT-20 | Stats | New rows: game points saved, longest run of points (a new key), games won from behind, deciding game won, serve turns won 2–0. | M |
-| TT-21 | Stats | Performance ratings for table tennis: serve faults and service winners for Serve, game points and 10–10 for Pressure. | M |
-| TT-22 | Points tab | Advanced mode (paid) for table tennis. It needs TT-1. | S |
-| TT-23 | Export | A short "game result" card in place of a full statistics card. A best-of-7 match can get 7 cards of 6–12 s, but a game lasts only 60–90 s. | M |
-| TT-24 | Export | An optional table tennis scoreboard style that shows the finished game scores. | M–L |
-| TT-25 | Site | Sports page, FAQ, JSON-LD, SEO. Do this only after the release (`docs/marketing/strategy.md`: do not promote a sport before the app supports its rules). | M |
-
-### Later
-
-- Expedite: a mark from a point to the end of the game. The server then
-  changes every point.
-- Change of ends and timeouts. The engine does not track them.
+- Expedite: from a point to the end of the game, the server changes every
+  point.
+- Change of ends and timeouts.
 - The order of the players in doubles. The app has one name for each side.
-- Games to 21 with 5 serves in a row.
-- Automatic point detection. The lab models are for tennis, they have an
-  error of 0.5–0.7 s (10–35% of a table tennis rally), and the context of
-  ±8 s covers the next point. Table tennis has much research (TTNet,
-  OpenTTGames), and the ball sound is a strong signal. See
-  `docs/auto-analysis/`.
+- Automatic point detection. The lab models are for tennis. Their error is
+  0.5–0.7 s (10–35 % of a table tennis rally), and their context of ±8 s
+  covers the next point. See `docs/auto-analysis/`.
 
-## Open decisions
+## Before the release
 
-The recommendation is in brackets.
-
-1. Engine mapping. [Option 3: a table tennis game is an engine "set".]
-2. Default format. [Best of 5 games to 11.]
-3. Singles by default with "Player 1", or "Team 1". [Singles, "Player 1".]
-4. A rules group in the New project dialog. [Yes, one "Best of" row.]
-5. The guard for older versions: refuse, or open read-only. In which
-   release. [Read-only, in the release before table tennis.]
-6. The live board: games won and points only, or also the finished game
-   scores. [Games won and points. Finished scores only in the final board,
-   the Share tab, and the optional style TT-24.]
-7. Q and E: a fixed player, or the side of the screen. [A fixed player, as
-   for tennis. Tennis players also change ends.]
-8. Advanced mode (paid) in phase 1. [No. Phase 2, after TT-1.]
-9. Is the sport free. [Yes. `paid-features.md` says that basic scoring is
-   free in all sports.]
-10. The tagline. ["Tennis & Padel Video Editor" is already incomplete.
-    Use a generic racket sports line.]
-11. Point length limits. [Short ≤ 3 s, long ≥ 8 s.]
-12. "Aces" and "Service winners": two rows or one. [One row, "Service
-    winners".]
-13. Expedite and 21-point games in phase 1. [No.]
-14. The demand. `docs/marketing/strategy.md` puts table tennis in group F
-    ("later"). No competitor is a manual-first desktop editor for table
-    tennis. The closest is a generic score counter. [Ask table tennis
-    communities first, as planned for pickleball.]
-
-## Known limits
-
-- Released versions have no guard (TT-0). A table tennis project that a
-  released version opens shows a tennis score, and a save loses the rules.
-- The Worker refuses an unknown sport. Deploy the Worker with
-  `table_tennis` before the first app build that sends it.
+- Deploy the analytics Worker, the cockpit, and the site (privacy page)
+  with `table_tennis` before the first app build that sends it. The Worker
+  refuses an unknown sport.
+- Release notes: name table tennis, and warn that an older version opens a
+  table tennis project as tennis (decision 1).
+- The site: the sports page, the FAQ, and the demos (B-60) name only the
+  sports that the app scores by their rules (decision 47 of
+  `site/b-10-tasks.md`). Add table tennis after the release.
+- A native speaker must review the new texts, as for all B-11 texts.
 
 ## Sources
 
 - ITTF Handbook, chapter 2 "The Laws of Table Tennis" (2.11 a game, 2.12 a
-  match, 2.13 the order of serving, 2.15 the expedite system). Add the link
-  to the current edition when the rules are checked for TT-3.
+  match, 2.13 the order of serving, 2.15 the expedite system).

@@ -43,11 +43,18 @@ class ScoreKeysTest {
     }
 
     @Test
-    fun `L with no point shows a hint, and the other keys do nothing`() {
+    fun `L with no point shows a hint, and an end key with no point shows the hint to press the start key first`() {
         assertEquals(ScoreKeyDecision(ScoreKeyAction.HINT, KeyHint.LET_WITHOUT_POINT), decide(ScoreRequest.Let, pending = false, active = false))
-        assertEquals(ScoreKeyDecision(ScoreKeyAction.NONE), decide(ScoreRequest.Winner(Outcome.P2), pending = false, active = false))
         assertEquals(
-            ScoreKeyDecision(ScoreKeyAction.NONE),
+            ScoreKeyDecision(ScoreKeyAction.HINT, KeyHint.END_WITHOUT_START),
+            decide(ScoreRequest.Winner(Outcome.P2), pending = false, active = false),
+        )
+        assertEquals(
+            ScoreKeyDecision(ScoreKeyAction.HINT, KeyHint.END_WITHOUT_START),
+            decide(ScoreRequest.Winner(Outcome.NONE), pending = false, active = false),
+        )
+        assertEquals(
+            ScoreKeyDecision(ScoreKeyAction.HINT, KeyHint.END_WITHOUT_START),
             decide(ScoreRequest.WithEnding(EndingChoice.P2_ACE), pending = false, active = false),
         )
     }

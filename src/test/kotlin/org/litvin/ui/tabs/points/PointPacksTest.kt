@@ -10,6 +10,7 @@ import org.litvin.scoring.PointDetailV1
 import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoringMode
+import org.litvin.scoring.Sport
 import org.litvin.ui.commons.AppShortcuts
 import org.litvin.ui.tabs.points.ui.PackPosition
 import java.awt.event.ActionEvent
@@ -81,6 +82,29 @@ class PointPacksTest {
         assertEquals("1st serve", plain.row("Q")!!.label.text())
         assertEquals("1st serve · FE long", plain.row("E")!!.label.text())
         assertEquals("1st serve · Winner", plain.row("X")!!.label.text())
+    }
+
+    @Test
+    fun `with one serve (table tennis), the labels have no serve number, and each fault is a serve fault`() {
+        val tt = PointPacks(
+            listOf(PointV1("F", 1_000, 1_000), PointV1("L", 2_000, 3_000), PointV1("P", 4_000, 6_000), PointV1("Q", 7_000, 9_000)),
+            ScoreV1(
+                sport = Sport.TABLE_TENNIS,
+                rules = Sport.TABLE_TENNIS.defaultRules(),
+                scoringMode = ScoringMode.ADVANCED,
+                outcomes = mapOf("P" to Outcome.P1, "Q" to Outcome.P2),
+                details = mapOf(
+                    "F" to PointDetailV1(Ending.SERVE_FAULT),
+                    "L" to PointDetailV1(Ending.LET),
+                    "P" to PointDetailV1(Ending.UNFORCED_ERROR, ErrorKind.NET),
+                ),
+                serverMarks = mapOf("F" to Outcome.P1),
+            ),
+        )
+        assertEquals(listOf("Serve fault", "Let", "UE net", "Point"), listOf("F", "L", "P", "Q").map { tt.row(it)!!.label.text() })
+        // The serve fault gives the point to the receiver, so it is a pack of its own and is not dimmed.
+        assertEquals(listOf(1, 2, 2, 3), listOf("F", "L", "P", "Q").map { tt.row(it)!!.number })
+        assertFalse(tt.isDimmed("F"))
     }
 
     @Test

@@ -46,7 +46,7 @@ internal class PointPacks(points: List<PointV1>, private val score: ScoreV1) {
             number = clip.number,
             showNumber = clip.firstOfPack,
             position = position,
-            label = RowLabel.of(clip, score.details[pointId]),
+            label = RowLabel.of(clip, score.details[pointId], score.sport.servesPerPoint),
             dimmed = clip.kind == ClipKind.FAULT || clip.kind == ClipKind.LET,
         )
     }

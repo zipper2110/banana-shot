@@ -716,6 +716,16 @@ class SwingPointsPanel(
         return adjustments.get().takeIf(TrimRange::isSet)?.let { TrimRange.of(it, total) }
     }
 
+    /**
+     * The first and the last time that a marked point can use: the trim, or else the full video. The end is null while
+     * the player does not know the length of the video.
+     */
+    private fun markRange(): Pair<Long, Long?> {
+        trimRange()?.let { return it.startMs to it.endMs }
+        val total = player.totalDurationMs()
+        return 0L to total.takeIf { it > 0L }
+    }
+
     /** The time nearest to [ms] in the trim. Without a trim, it is [ms]. */
     private fun insideTrim(ms: Long): Long = trimRange()?.let { ms.coerceIn(it.startMs, it.endMs) } ?: ms
 
@@ -1398,7 +1408,10 @@ class SwingPointsPanel(
         if (replays.isActive) return
         // In advanced mode, Enter starts no point until the server is known (B-68).
         if (!scoring.allowsPointStart()) return
-        dispatcher.onPointStart(player.currentTimeMs())
+        // Table tennis moves the start back by a lead-in (TT-16).
+        val playhead = player.currentTimeMs()
+        val points = dispatcher.getCompletedPoints()
+        dispatcher.onPointStart(PointPadding.start(playhead, PointPadding.leadInMs(scoring.sport), points, markRange().first))
         maybeShowDispatcherHint()
         // In advanced mode, the point bar can ask "Who serves?" for the new point (B-68).
         showPendingStart()
@@ -1416,8 +1429,8 @@ class SwingPointsPanel(
     /**
      * Q, W, E, and the ending keys, X, and L of advanced mode (B-68). With a pending point, the key ends the point at the
      * playhead and gives the outcome to the new point. These keys are the only way to end a point. Without a pending
-     * point, the key changes the active point. Between points, X adds a fault clip of zero length, L shows a hint, and
-     * the other keys do nothing (see [ScoreKeys]).
+     * point, the key changes the active point. Between points, X adds a fault clip of zero length, and the other keys
+     * show a hint (see [ScoreKeys]).
      */
     private fun endPoint(request: ScoreRequest) {
         if (replays.isActive) return
@@ -1432,10 +1445,11 @@ class SwingPointsPanel(
             ScoreKeyAction.CHANGE_ACTIVE -> active?.let { scoring.score(request, it) }
             ScoreKeyAction.ADD_ZERO_LENGTH_FAULT -> addZeroLengthFault(playhead)
             ScoreKeyAction.HINT -> decision.hint?.let(scoring::showKeyHint)
-            ScoreKeyAction.NONE -> Unit
         }
         if (decision.action != ScoreKeyAction.END_PENDING) return
-        val created = dispatcher.onPointEnd(playhead)
+        // Table tennis moves the end forward by a tail (TT-16).
+        val end = PointPadding.end(playhead, PointPadding.tailMs(scoring.sport), dispatcher.getCompletedPoints(), markRange().second)
+        val created = dispatcher.onPointEnd(end)
         maybeShowDispatcherHint()
         if (!created) return
         analytics.record(AnalyticsEvent.PointAdded)

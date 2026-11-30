@@ -208,6 +208,9 @@ internal class PointsScoring(
     // The language of the texts in the video. The scoreboard on the video shows it (B-11 E5-T4).
     private var videoLanguage: AppLanguage = I18n.language
     private var score = ScoreV1()
+
+    /** The sport of the project. */
+    val sport: Sport get() = score.sport
     private var points: List<PointV1> = emptyList()
     private var selectedId: String? = null
     private var pending = false
@@ -389,8 +392,10 @@ internal class PointsScoring(
         val afterMatch = timeline?.stateBefore(index)?.matchEnded == true
         val matchPoint = state?.matchEnded == true && !afterMatch
         // The match point also wins a set and a game, so it shows MATCH only. A point that wins the set shows SET only.
+        // The engine stores a table tennis game as a set: that point shows GAME, with the outline badge of a set.
         val milestone = when {
             matchPoint -> Milestone.MATCH to matchWinner(state)
+            state?.lastSetWonBy != null && score.sport.usesRallyScoring -> Milestone.RALLY_GAME to state.lastSetWonBy
             state?.lastSetWonBy != null -> Milestone.SET to state.lastSetWonBy
             state?.lastGameWonBy != null -> Milestone.GAME to state.lastGameWonBy
             else -> null
@@ -410,7 +415,7 @@ internal class PointsScoring(
                     when (kind) {
                         Milestone.MATCH -> tr("points.badge.match")
                         Milestone.SET -> tr("points.badge.set")
-                        Milestone.GAME -> tr("points.badge.game")
+                        Milestone.GAME, Milestone.RALLY_GAME -> tr("points.badge.game")
                     },
                 )
             },
@@ -422,6 +427,7 @@ internal class PointsScoring(
                     player == null -> tr("points.badge.match.draw.tooltip")
                     kind == Milestone.MATCH -> tr("points.badge.match.tooltip", "name" to players.name(player))
                     kind == Milestone.SET -> tr("points.badge.set.tooltip", "name" to players.name(player))
+                    kind == Milestone.RALLY_GAME -> tr("points.badge.game.tooltip", "name" to players.name(player))
                     else -> tr("points.badge.game.tooltip", "name" to players.name(player))
                 }
             }.orEmpty(),
@@ -434,7 +440,8 @@ internal class PointsScoring(
         )
     }
 
-    private enum class Milestone { GAME, SET, MATCH }
+    /** [RALLY_GAME] is a table tennis game. It has the text of [GAME] and the outline badge of [SET]. */
+    private enum class Milestone { GAME, RALLY_GAME, SET, MATCH }
 
     /** The side that won the match, or null for a draw. The sets decide; without sets, the points decide. */
     private fun matchWinner(state: ScoringEngine.MatchState): Int? = when {
@@ -551,6 +558,7 @@ internal class PointsScoring(
             current = ClipOutcomes.current(score, pointId),
             serve = clip?.serve,
             doubleFault = clip?.kind == ClipKind.DOUBLE_FAULT,
+            oneServe = oneServe(),
             server = timeline?.serverOfPoint?.getOrNull(index),
             p1Name = players().p1Name,
             p2Name = players().p2Name,
@@ -705,7 +713,7 @@ internal class PointsScoring(
         val next = if (timeline?.serverOfPoint?.getOrNull(index) == 1) Outcome.P2 else Outcome.P1
         val preview = runCatching { ServerChanges.preview(points, score, withServer(score, index, point, next)) }.getOrNull()
         if (preview != null) {
-            val message = ServerChangeText.message(preview, players())
+            val message = ServerChangeText.message(preview, players(), score.sport)
             if (!confirmServerChange(tr("points.serverChange.title"), message)) return
         }
         change { withServer(it, index, point, next) }
@@ -809,11 +817,12 @@ internal class PointsScoring(
     private fun openScoreboardStyle() {
         val sample = I18n.inVideo(videoLanguage) {
             ScoreboardComponent.display(
-                shownSpan ?: OverlaySpan(
-                    startMs = 0L, endMs = 1L, text = "",
-                    p1Name = score.sport.videoSideName(score.player1Name, 1), p2Name = score.sport.videoSideName(score.player2Name, 2),
-                    p1ColorHex = score.player1ColorHex, p2ColorHex = score.player2ColorHex,
-                    p1Pts = 3, p2Pts = 1, gamesP1 = 4, gamesP2 = 3, completedSets = listOf(6 to 4),
+                shownSpan ?: ScoreboardSample.of(
+                    sport = score.sport,
+                    p1Name = score.sport.videoSideName(score.player1Name, 1),
+                    p2Name = score.sport.videoSideName(score.player2Name, 2),
+                    p1ColorHex = score.player1ColorHex,
+                    p2ColorHex = score.player2ColorHex,
                 ),
             )
         }
@@ -965,14 +974,18 @@ internal class PointsScoring(
         redrawScoreboard()
     }
 
+    /** True for a sport with one serve (table tennis): no "1st serve", "2nd serve", or "Double fault" texts. */
+    private fun oneServe(): Boolean = score.sport.servesPerPoint == 1
+
     /**
      * The serve labels (B-68): the serve number of the start button (null in basic mode), and the serve number of the
      * clip that X changes or ends.
      * - The start button uses the pack at the pending start or at the playhead.
      * - X uses the pending point, else the selected clip, else the playhead.
+     * - With one serve (table tennis), the start button shows "Point start" (null), and X is always on serve 1.
      */
     private fun serveLabels(): Pair<Int?, Int> {
-        if (!score.isAdvanced) return null to 1
+        if (!score.isAdvanced || oneServe()) return null to 1
         val start = packs.serveAt(pendingStart ?: playheadMs)
         val point = points.getOrNull(selectedIndex())
         val fault = when {
@@ -1000,6 +1013,7 @@ internal class PointsScoring(
                 PointControlsState(
                     total = points.size, pending = pending, advanced = advanced, askServer = asking, endingServer = endingServer(),
                     serve = labels.second,
+                    oneServe = oneServe(),
                 ),
             )
             return
@@ -1023,6 +1037,7 @@ internal class PointsScoring(
                 endingServer = endingServer(),
                 ending = EndingChoice.of(score.outcomeOf(point.id), score.detailOf(point.id).ending),
                 serve = labels.second,
+                oneServe = oneServe(),
                 serveEnding = score.detailOf(point.id).ending?.takeIf { it == Ending.SERVE_FAULT || it == Ending.LET },
                 zeroLength = PointEndings.isZeroLength(point),
             ),

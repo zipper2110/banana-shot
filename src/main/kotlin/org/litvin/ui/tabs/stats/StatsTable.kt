@@ -829,10 +829,10 @@ internal class StatsTable(
         }
     }
 
-    /** Shows the Match / Set control for two sets or more. */
-    fun showScopes(setScores: List<String>, scope: Int) {
+    /** Shows the Match / Set control for two sets or more. With [games], the control shows table tennis games. */
+    fun showScopes(setScores: List<String>, scope: Int, games: Boolean = false) {
         scopeRow.isVisible = setScores.size > 1
-        if (scopeRow.isVisible) this.scope.show(setScores, scope)
+        if (scopeRow.isVisible) this.scope.show(setScores, scope, games)
         scopeRow.parent?.revalidate()
         revalidate()
     }

@@ -35,17 +35,33 @@ data class StatsReport(
     /**
      * The score of each set, for example "6-4", "7-6" or "[10-7]" for a tiebreak that replaces a set.
      * A set that is not complete shows its current games. A match of points without games shows the points, for
-     * example "13-11" in an Americano match.
+     * example "13-11" in an Americano match. A table tennis game is an engine set: it shows its points, for example
+     * "11-9", also when it is not complete.
      */
     fun setScores(): List<String> = setRanges.mapIndexed { index, range ->
         val completed = timeline.setsAfterPoint[range.last].getOrNull(index)
-        val pointsOnly = score.rules.structure == MatchStructure.TOTAL_POINTS || score.rules.structure == MatchStructure.PLAIN_POINTS
+        val structure = score.rules.structure
+        val pointsOnly = structure == MatchStructure.TOTAL_POINTS || structure == MatchStructure.PLAIN_POINTS ||
+            structure == MatchStructure.RALLY_GAMES
         when {
             completed == null && pointsOnly -> timeline.statesAfterPoint[range.last].let { "${it.p1Pts}-${it.p2Pts}" }
             completed == null -> timeline.statesAfterPoint[range.last].let { "${it.gamesP1}-${it.gamesP2}" }
             completed.tiebreak && completed.p1 + completed.p2 == 1 -> sets[index].pointsWon.let { "[${it.p1}-${it.p2}]" }
             else -> "${completed.p1}-${completed.p2}"
         }
+    }
+
+    /** True when the units of the scope are table tennis games, not sets ([MatchStructure.RALLY_GAMES]). */
+    val hasRallyGames: Boolean get() = score.rules.isRallyGames
+
+    /**
+     * The games won in the match, for example "3-2", or null when the match is not [MatchStructure.RALLY_GAMES] or has
+     * no points. The games come from the score after the last point of the match.
+     */
+    fun gamesScore(): String? {
+        if (!hasRallyGames || setRanges.isEmpty()) return null
+        val state = timeline.statesAfterPoint[setRanges.last().last]
+        return "${state.setsP1}-${state.setsP2}"
     }
 
     companion object {

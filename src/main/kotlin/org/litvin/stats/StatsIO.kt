@@ -94,6 +94,7 @@ data class StatsSettingsV1(
                 longPointMinSeconds = BEACH_TENNIS_LONG_POINT_MIN_SECONDS,
             )
             Sport.TABLE_TENNIS -> StatsSettingsV1(
+                videoStats = MatchStat.tableTennisVideoKeys,
                 shortPointMaxSeconds = TABLE_TENNIS_SHORT_POINT_MAX_SECONDS,
                 longPointMinSeconds = TABLE_TENNIS_LONG_POINT_MIN_SECONDS,
             )

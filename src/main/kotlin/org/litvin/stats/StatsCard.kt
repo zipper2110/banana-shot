@@ -38,6 +38,13 @@ data class StatsCardContent(
     val light: Boolean = false,
     /** The player colors for the light card. A light player color becomes darker, so that it shows on the light panel. */
     val lightColors: PerPlayer<Int> = PerPlayer(StatsCard.onLight(colors.p1), StatsCard.onLight(colors.p2)),
+    /**
+     * A second score line under [score], or null. A table tennis match card shows the games won in [score], for example
+     * "3-2", and the score of each game here, because 7 game scores do not fit on one line.
+     */
+    val scoreDetail: String? = null,
+    /** True when the units of the match are table tennis games: the chart lines say "Game 2", not "Set 2". */
+    val rallyGames: Boolean = false,
 ) {
     /** The player colors on the card: [colors] on the dark card, or [lightColors] on the light card. */
     val cardColors: PerPlayer<Int> get() = if (light) lightColors else colors
@@ -81,14 +88,25 @@ object StatsCard {
         val colors = if (scoreboard.showPlayerColors) PerPlayer(onPanel(raw.p1), onPanel(raw.p2)) else PerPlayer(NEUTRAL_P1, NEUTRAL_P2)
         val lightColors = if (scoreboard.showPlayerColors) PerPlayer(onLight(raw.p1), onLight(raw.p2))
         else PerPlayer(NEUTRAL_LIGHT_P1, NEUTRAL_LIGHT_P2)
+        val games = report.hasRallyGames
+        // A table tennis match card shows the games won, and the game scores on a second line.
+        val gamesScore = report.gamesScore().takeIf { scope == 0 }
         return StatsCardContent(
             names = PerPlayer(
                 score.sport.videoSideName(score.player1Name, 1).trim(),
                 score.sport.videoSideName(score.player2Name, 2).trim(),
             ),
             colors = colors,
-            title = if (scope == 0) tr("stats.card.match") else tr("stats.card.set", "number" to scope),
-            score = if (scope == 0) setScores.joinToString("   ") else setScores.getOrElse(scope - 1) { "" },
+            title = when {
+                scope == 0 -> tr("stats.card.match")
+                games -> tr("stats.card.game", "number" to scope)
+                else -> tr("stats.card.set", "number" to scope)
+            },
+            score = when {
+                gamesScore != null -> gamesScore
+                scope == 0 -> setScores.joinToString("   ")
+                else -> setScores.getOrElse(scope - 1) { "" }
+            },
             rows = StatRows.build(stats, score.rules.normalized(), settings, score.sport)
                 .filter { it.available && settings.inVideo(it.stat) },
             credit = ScoreboardSettingsV1.APP_CREDIT.takeIf { scoreboard.showAppCredit },
@@ -99,6 +117,8 @@ object StatsCard {
             style = CardStyle.ofKey(settings.cardStyle),
             light = settings.lightCard,
             lightColors = lightColors,
+            scoreDetail = if (gamesScore != null && setScores.size > 1) setScores.joinToString("   ") else null,
+            rallyGames = games,
         )
     }
 
@@ -245,7 +265,8 @@ object StatsCard {
         items += SceneItem.Box(0.0, 0.0, frameWidth, HEIGHT, BLACK, opacity = DIM_OPACITY)
 
         val panelWidth = minOf(PANEL_WIDTH, frameWidth - 2 * FRAME_MARGIN)
-        val panelHeight = HEADER_HEIGHT + bodyHeight + FOOTER_HEIGHT
+        val headerHeight = HEADER_HEIGHT + if (content.scoreDetail != null) DETAIL_LINE_HEIGHT else 0.0
+        val panelHeight = headerHeight + bodyHeight + FOOTER_HEIGHT
         val left = (frameWidth - panelWidth) / 2
         val top = (HEIGHT - panelHeight) / 2
         val right = left + panelWidth
@@ -264,9 +285,13 @@ object StatsCard {
             spacing = 3.0, maxWidth = innerRight - inner)
         items += label(center, top + 100, content.score, 44.0, palette.text, TextAnchor.CENTER,
             maxWidth = panelWidth - 2 * nameWidth - 2 * PADDING)
-        items += SceneItem.Box(inner, top + HEADER_HEIGHT - 22, innerRight - inner, 2.0, palette.rule, opacity = palette.ruleOpacity)
+        // The second score line is under the names, so it can use the full width.
+        content.scoreDetail?.let {
+            items += label(center, top + 150, it, DETAIL_SIZE, palette.muted, TextAnchor.CENTER, maxWidth = innerRight - inner)
+        }
+        items += SceneItem.Box(inner, top + headerHeight - 22, innerRight - inner, 2.0, palette.rule, opacity = palette.ruleOpacity)
 
-        items += body(Area(inner, innerRight, top + HEADER_HEIGHT, top + HEADER_HEIGHT + bodyHeight))
+        items += body(Area(inner, innerRight, top + headerHeight, top + headerHeight + bodyHeight))
 
         val footerY = top + panelHeight - FOOTER_HEIGHT / 2
         if (count > 1) items += label(center, footerY, "${index + 1} / $count", 26.0, palette.muted, TextAnchor.CENTER, bold = false)
@@ -309,7 +334,9 @@ object StatsCard {
             maxWidth = area.width * 0.3, suffix = " +${lead.p2}")
 
         // The set lines. A set label that would cover the label of player 1 is left out.
-        val p1LabelRight = area.left + ScoreboardFonts.textWidth(p1Label.text, INTER, p1Label.bold, p1Label.size)
+        // A table tennis match has up to 7 games: a game label gets short ("G3"), or is left out when it covers the
+        // label before it.
+        var labelRight = area.left + ScoreboardFonts.textWidth(p1Label.text, INTER, p1Label.bold, p1Label.size)
         for (start in momentum.setStarts) {
             val lineX = x(start.toDouble())
             var dashY = plotTop
@@ -317,11 +344,16 @@ object StatsCard {
                 items += SceneItem.Box(lineX - 1, dashY, 2.0, minOf(DASH, plotBottom - dashY), palette.muted, opacity = 0.7)
                 dashY += DASH + DASH_GAP
             }
-            val text = tr("override.set", "number" to points[start].set)
-            val halfWidth = ScoreboardFonts.textWidth(text, INTER, false, 26.0) / 2
-            if (lineX - halfWidth > p1LabelRight + 20) {
-                items += label(lineX, plotTop - 18, text, 26.0, palette.muted, TextAnchor.CENTER, bold = false)
+            val number = points[start].set
+            val texts = if (content.rallyGames) {
+                listOf(tr("stats.scope.game", "number" to number), tr("stats.scope.gameShort", "number" to number))
+            } else {
+                listOf(tr("override.set", "number" to number))
             }
+            fun halfWidth(text: String) = ScoreboardFonts.textWidth(text, INTER, false, 26.0) / 2
+            val text = texts.firstOrNull { lineX - halfWidth(it) > labelRight + 20 } ?: continue
+            items += label(lineX, plotTop - 18, text, 26.0, palette.muted, TextAnchor.CENTER, bold = false)
+            if (content.rallyGames) labelRight = lineX + halfWidth(text)
         }
 
         // The line starts at 0 before the first point. A line that crosses zero gets a point at zero,
@@ -431,6 +463,9 @@ object StatsCard {
     private const val FRAME_MARGIN = 48.0
     private const val PADDING = 64.0
     private const val HEADER_HEIGHT = 170.0
+    /** The added header height for [StatsCardContent.scoreDetail]. */
+    private const val DETAIL_LINE_HEIGHT = 44.0
+    private const val DETAIL_SIZE = 32.0
     private const val FOOTER_HEIGHT = 70.0
     private const val NORMAL_ROW_HEIGHT = 104.0
     private const val NAME_SIZE = 58.0

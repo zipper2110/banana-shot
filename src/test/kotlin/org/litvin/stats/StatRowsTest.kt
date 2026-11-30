@@ -34,8 +34,9 @@ class StatRowsTest {
         val rows = rows(report("1111"))
 
         // A project in basic mode has no rows of advanced mode. Advantage scoring has no deciding points row.
+        // A tennis project has no table tennis rows.
         assertEquals(
-            MatchStat.entries.filterNot { it.advanced || it == MatchStat.DECIDING_POINTS_WON },
+            MatchStat.entries.filterNot { it.advanced || it.tableTennisOnly || it == MatchStat.DECIDING_POINTS_WON },
             rows.map { it.stat },
         )
     }
@@ -243,7 +244,7 @@ class StatRowsTest {
         )
         val rows = rows(report("1122", serverMarks = mapOf("p1" to Outcome.P1), details = details))
 
-        assertEquals(MatchStat.entries.filterNot { it == MatchStat.DECIDING_POINTS_WON }, rows.map { it.stat })
+        assertEquals(MatchStat.entries.filterNot { it.tableTennisOnly || it == MatchStat.DECIDING_POINTS_WON }, rows.map { it.stat })
         val winners = rows.of(MatchStat.WINNERS)
         assertEquals(PerPlayer(StatValue("1"), StatValue("0")), winners.values)
         assertEquals(StatCoverage(CoverageKind.DETAILED_POINTS, 3), winners.coverage)

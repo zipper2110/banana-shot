@@ -267,7 +267,7 @@ object ScoreboardTimelineBuilder {
      */
     fun secondServeIds(points: List<PointV1>, score: ScoreV1): Set<String> {
         if (!score.isAdvanced || score.details.isEmpty()) return emptySet()
-        return ServePacks.of(points, score.outcomes, score.details).clips.filter { it.serve == 2 }.mapTo(HashSet()) { it.pointId }
+        return ServePacks.of(points, score.outcomes, score.details, score.sport.servesPerPoint).clips.filter { it.serve == 2 }.mapTo(HashSet()) { it.pointId }
     }
 
     /**

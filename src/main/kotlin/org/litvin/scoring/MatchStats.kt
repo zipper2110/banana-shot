@@ -167,11 +167,12 @@ data class MatchStats(
             range: IntRange = points.indices,
             details: Map<String, PointDetailV1> = emptyMap(),
             advanced: Boolean = false,
+            servesPerPoint: Int = if (rules.isRallyGames) 1 else 2,
         ): MatchStats {
             val indices = range.filter { it in points.indices }
             val winners = points.map { winner(outcomes[it.id]) }
             val scored = indices.filter { winners[it] != null }
-            val packs = ServePacks.of(points, outcomes, details)
+            val packs = ServePacks.of(points, outcomes, details, servesPerPoint)
             val kinds = points.map { packs.of(it.id)?.kind }
 
             return MatchStats(
@@ -203,7 +204,7 @@ data class MatchStats(
             if (rules.manualScoring) return null
             val normalized = rules.normalized()
             val setsToWin = when (rules.structure) {
-                MatchStructure.SETS -> normalized.setsToWin()
+                MatchStructure.SETS, MatchStructure.RALLY_GAMES -> normalized.setsToWin()
                 MatchStructure.SINGLE_TIEBREAK -> 1
                 MatchStructure.TOTAL_POINTS -> return timeline.statesAfterPoint
                     .indexOfFirst { it.p1Pts + it.p2Pts >= normalized.totalPoints }

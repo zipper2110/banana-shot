@@ -21,8 +21,19 @@ import org.litvin.ScoreboardComponent
 
 enum class Outcome { P1, P2, NONE }
 
+/**
+ * A score file of a newer app version: its [ScoreV1.version] is larger than [ScoreIO.CURRENT_VERSION]. The app does not
+ * open it, so that it does not show a wrong score or lose the newer data on a save.
+ */
+class NewerScoreFileException(val fileVersion: Int) :
+    IllegalStateException("score.json version $fileVersion, this app reads version ${ScoreIO.CURRENT_VERSION} or older")
+
 data class ScoreV1(
     val outcomes: Map<String, Outcome> = emptyMap(),
+    /**
+     * The format version of the file. [ScoreIO.write] sets it: 2 for a file that an app without table tennis cannot
+     * read correctly (the sport or the rules), and 1 for all other files.
+     */
     val version: Int = 1,
     /**
      * The side names. A default side name is "not set" (B-11 E3-T18): the file does not keep it, and a read gives the
@@ -68,13 +79,14 @@ data class ScoreV1(
     fun manualMarks(): ManualScoreMarks = ManualScoreMarks(manualGameWins, manualSetWins, scoreOverrides)
 
     /**
-     * True when the project uses advanced mode (B-68). Only tennis projects have advanced mode. A padel or beach tennis
-     * project uses basic mode, and keeps the stored mode for a later change of the sport. The free version also uses
+     * True when the project uses advanced mode (B-68). Only tennis and table tennis projects have advanced mode
+     * ([Sport.hasAdvancedMode]). A padel or beach tennis project uses basic mode, and keeps the stored mode for a later
+     * change of the sport. The free version also uses
      * basic mode, because advanced mode is a paid feature (docs/paid-features.md). The project keeps the stored mode.
      */
     @get:JsonIgnore
     val isAdvanced: Boolean
-        get() = scoringMode == ScoringMode.ADVANCED && scoringMode.available && sport == Sport.TENNIS
+        get() = scoringMode == ScoringMode.ADVANCED && scoringMode.available && sport.hasAdvancedMode
 
     /** The details of the clip with [pointId]. A clip without an entry has no details. */
     fun detailOf(pointId: String): PointDetailV1 = details[pointId] ?: PointDetailV1()
@@ -143,16 +155,34 @@ object ScoreIO {
     /** Returns absolute path to score.json for a given project directory. */
     fun scoreFilePath(projectDir: String): String = File(projectDir, "score.json").absolutePath
 
-    /** Write ScoreV1 to the given file path. */
+    /**
+     * The newest file version that this app reads. Version 2 has table tennis (docs/table-tennis.md, TT-0). A file with
+     * a larger version gives [NewerScoreFileException].
+     */
+    const val CURRENT_VERSION = 2
+
+    /**
+     * The version that [score] needs. Table tennis needs 2: an older app reads the sport as tennis and the rally games as
+     * sets, thus it shows a wrong score and loses the rules on a save.
+     */
+    fun versionOf(score: ScoreV1): Int =
+        if (score.sport == Sport.TABLE_TENNIS || score.rules.isRallyGames) 2 else 1
+
+    /** Write ScoreV1 to the given file path. The file gets the version that its content needs ([versionOf]). */
     fun write(scoreFilePath: String, score: ScoreV1) {
-        JsonFileIO.writeAtomically(mapper, scoreFilePath, score)
+        JsonFileIO.writeAtomically(mapper, scoreFilePath, score.copy(version = versionOf(score)))
     }
 
-    /** Read ScoreV1 from the given file path; returns empty ScoreV1 if file does not exist. */
+    /**
+     * Read ScoreV1 from the given file path; returns empty ScoreV1 if file does not exist.
+     * A file of a newer app version gives [NewerScoreFileException].
+     */
     fun read(scoreFilePath: String): ScoreV1 {
         val f = File(scoreFilePath)
         if (!f.exists()) return ScoreV1().withDefaultTexts()
-        return JsonFileIO.read(mapper, f.path, ScoreV1::class.java).withDefaultTexts()
+        val score = JsonFileIO.read(mapper, f.path, ScoreV1::class.java)
+        if (score.version > CURRENT_VERSION) throw NewerScoreFileException(score.version)
+        return score.withDefaultTexts()
     }
 
     /** Convenience: read ScoreV1 for a given project directory. */

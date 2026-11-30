@@ -84,7 +84,7 @@ data class ShareProject(
      */
     fun matchKind(): String = DisplayFormats.upper(
         when (sport) {
-            Sport.PADEL, Sport.BEACH_TENNIS -> sport.title
+            Sport.PADEL, Sport.BEACH_TENNIS, Sport.TABLE_TENNIS -> sport.title
             Sport.TENNIS -> if (isTeam(score.player1Name) && isTeam(score.player2Name)) tr("share.kind.doubles") else tr("share.kind.singles")
         },
     )

@@ -191,14 +191,22 @@ class ServePacks private constructor(
         /**
          * Computes the packs of [points]. The order is the time order: the start, then the end, so that a clip of zero
          * length comes before a clip that starts at the same time.
+         *
+         * [servesPerPoint] is [Sport.servesPerPoint]. With one serve (table tennis), the first serve fault is a
+         * [ClipKind.DOUBLE_FAULT]: it ends the pack and gives the point to the receiver.
          */
-        fun of(points: List<PointV1>, outcomes: Map<String, Outcome>, details: Map<String, PointDetailV1>): ServePacks {
+        fun of(
+            points: List<PointV1>,
+            outcomes: Map<String, Outcome>,
+            details: Map<String, PointDetailV1>,
+            servesPerPoint: Int = 2,
+        ): ServePacks {
             val sorted = points.sortedWith(compareBy({ it.startMs }, { it.endMs }))
             val kinds = ArrayList<ClipKind>(sorted.size)
             var faults = 0
             for (point in sorted) {
                 val kind = when (details[point.id]?.ending) {
-                    Ending.SERVE_FAULT -> if (faults >= 1) ClipKind.DOUBLE_FAULT else ClipKind.FAULT
+                    Ending.SERVE_FAULT -> if (faults >= servesPerPoint - 1) ClipKind.DOUBLE_FAULT else ClipKind.FAULT
                     Ending.LET -> ClipKind.LET
                     else -> when (outcomes[point.id]) {
                         Outcome.P1, Outcome.P2 -> ClipKind.POINT
@@ -260,7 +268,7 @@ object PointDetails {
         val sorted = points.sortedWith(compareBy({ it.startMs }, { it.endMs }))
         var outcomes = score.outcomes
         repeat(sorted.size + 1) {
-            val packs = ServePacks.of(sorted, outcomes, score.details)
+            val packs = ServePacks.of(sorted, outcomes, score.details, score.sport.servesPerPoint)
             val servers = ScoringEngine.timeline(
                 sorted, outcomes, score.rules.normalized(), score.manualMarks(), score.serverMarks,
             ).serverOfPoint

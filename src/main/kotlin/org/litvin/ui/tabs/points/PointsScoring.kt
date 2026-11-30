@@ -915,7 +915,7 @@ internal class PointsScoring(
 
     private fun refresh() {
         timeline = runCatching { timelineOf(score) }.getOrNull()
-        packs = ServePacks.of(points, score.outcomes, score.details)
+        packs = ServePacks.of(points, score.outcomes, score.details, score.sport.servesPerPoint)
         serveQuestion.sync(score.isAdvanced, serverKnown())
         syncErrorQuestion()
         controls.setPlayers(players())
@@ -1062,6 +1062,7 @@ private fun Sport.analyticsSport(): AnalyticsEvent.Sport = when (this) {
     Sport.TENNIS -> AnalyticsEvent.Sport.TENNIS
     Sport.PADEL -> AnalyticsEvent.Sport.PADEL
     Sport.BEACH_TENNIS -> AnalyticsEvent.Sport.BEACH_TENNIS
+    Sport.TABLE_TENNIS -> AnalyticsEvent.Sport.TABLE_TENNIS
 }
 
 /** A scoring key or button (B-68). */

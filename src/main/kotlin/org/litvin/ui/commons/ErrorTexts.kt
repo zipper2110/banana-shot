@@ -1,6 +1,7 @@
 package org.litvin.ui.commons
 
 import org.litvin.i18n.tr
+import org.litvin.scoring.NewerScoreFileException
 import java.io.FileNotFoundException
 import java.nio.file.AccessDeniedException
 import java.nio.file.NoSuchFileException
@@ -16,6 +17,7 @@ object ErrorTexts {
     /** The text of [failure]. A [text] of the place (for example "The app cannot read the project.") replaces the general text. */
     fun of(failure: Throwable, text: String? = null): String {
         val causes = generateSequence(failure) { it.cause }.take(MAX_CAUSES).toList()
+        if (causes.any { it is NewerScoreFileException }) return tr("error.newerProjectVersion")
         val cause = when {
             causes.any { it is AccessDeniedException } -> tr("error.accessDenied")
             causes.any { it is NoSuchFileException || (it is FileNotFoundException && !isAccessDenied(it)) } -> tr("error.fileMissing")

@@ -26,7 +26,7 @@ internal data class PointNumber(val number: Int, val total: Int)
 internal class PointPacks(points: List<PointV1>, private val score: ScoreV1) {
     val advanced: Boolean = score.isAdvanced
 
-    private val packs: ServePacks = if (advanced) ServePacks.of(points, score.outcomes, score.details) else ServePacks.EMPTY
+    private val packs: ServePacks = if (advanced) ServePacks.of(points, score.outcomes, score.details, score.sport.servesPerPoint) else ServePacks.EMPTY
     private val starts: Map<String, Int> = points.associate { it.id to it.startMs }
 
     /** The first clip of each number (a pack or a W clip), in time order. Index 0 has the number 1. */

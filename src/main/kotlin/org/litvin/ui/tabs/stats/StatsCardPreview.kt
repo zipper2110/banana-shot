@@ -77,6 +77,8 @@ class StatsCardPreview : JComponent() {
                     Sport.TENNIS -> drawCourt(g, x, y, frameWidth, frameHeight)
                     Sport.PADEL -> drawPadelCourt(g, x, y, frameWidth, frameHeight)
                     Sport.BEACH_TENNIS -> drawBeachCourt(g, x, y, frameWidth, frameHeight)
+                    // TODO(TT-19): a table tennis table.
+                    Sport.TABLE_TENNIS -> drawCourt(g, x, y, frameWidth, frameHeight)
                 }
             } else drawFrame(g, frame, x, y, frameWidth, frameHeight)
             val scene = pages.getOrNull(page)

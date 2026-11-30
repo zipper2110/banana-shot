@@ -692,3 +692,20 @@ The work for the paid version is in `backlog-paid.md`.
   off-screen image of the Stats tab of a real basic project (171 points, a
   server mark added to a copy). No project with advanced mode was available,
   thus the Attack and Consistency rows were not checked in the app.
+
+### B-79 Table tennis
+
+- Added on 2026-11-30.
+- Add table tennis as the fourth sport. Table tennis uses rally scoring
+  (games to 11, best of 3, 5, or 7 games, the server changes every 2
+  points). Thus the tennis engine must get a new match structure.
+- The plan, the tasks (TT-0 to TT-25), and the open decisions are in
+  `docs/table-tennis.md`. Nothing is decided yet.
+- Ship the score file version guard (TT-0) in a release before table
+  tennis. Without it, an older version opens a table tennis project as
+  tennis, and a save loses the rules.
+- Related items: B-68 (one serve also for beach tennis), B-60 (site
+  demos), B-11 (native review of the new texts).
+- Done when: a table tennis player can create a project, mark and score
+  the points, export a video with a correct scoreboard, and see correct
+  statistics (phase 1 of `docs/table-tennis.md`).

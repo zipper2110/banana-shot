@@ -266,7 +266,8 @@ enum class MatchFormatPreset(
         AMERICANO -> tr("format.americano")
         TIEBREAK -> tr("format.tiebreak")
         MATCH_TIEBREAK -> if (sport == Sport.PADEL) tr("format.superTiebreak") else tr("format.matchTiebreak")
-        PLAIN_POINTS -> tr("format.plainPoints")
+        // Table tennis has no tiebreak: its title does not say "endless tiebreak".
+        PLAIN_POINTS -> if (sport == Sport.TABLE_TENNIS) tr("format.tt.plainPoints") else tr("format.plainPoints")
         CUSTOM -> tr("format.custom")
     }
 

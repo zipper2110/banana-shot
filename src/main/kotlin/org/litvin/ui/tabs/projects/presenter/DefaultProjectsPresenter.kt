@@ -91,7 +91,7 @@ class DefaultProjectsPresenter(
                 name = NewProjectRules.suggestedName(sourceVideoPath),
                 sourceVideoPath = sourceVideoPath,
                 sport = lastSport(),
-                padelRules = lastPadelRules(),
+                lastRules = lastRules(),
                 sourceVideoPaths = paths,
             )
         )
@@ -307,17 +307,26 @@ class DefaultProjectsPresenter(
         analytics.record(AnalyticsEvent.SportUsed(sport.analyticsSport()))
     }
 
-    /** The next new project starts with the same sport. A padel project also keeps its rules for the next one. */
+    /**
+     * The next new project starts with the same sport. A project of a sport with a rules group, for example padel or
+     * table tennis, also keeps its rules for the next project of that sport.
+     */
     private fun rememberMatchSetup(sport: Sport, rules: MatchRulesV1) {
         preferences.put(LAST_SPORT_KEY, sport.name)
-        if (sport == Sport.PADEL) preferences.put(LAST_PADEL_RULES_KEY, ScoreIO.rulesToJson(rules.normalized()))
+        LAST_RULES_KEYS[sport]?.let { key -> preferences.put(key, ScoreIO.rulesToJson(rules.normalized())) }
     }
 
     private fun lastSport(): Sport =
         Sport.entries.firstOrNull { it.name == preferences.get(LAST_SPORT_KEY, null) } ?: Sport.TENNIS
 
-    private fun lastPadelRules(): MatchRulesV1 =
-        preferences.get(LAST_PADEL_RULES_KEY, null)?.let(ScoreIO::rulesFromJson) ?: Sport.PADEL.defaultRules()
+    /**
+     * The stored rules of each sport with a rules group. A sport without stored rules is not in the map. Rules that do
+     * not fit the sport are not used, for example table tennis rules for padel.
+     */
+    private fun lastRules(): Map<Sport, MatchRulesV1> = LAST_RULES_KEYS.mapNotNull { (sport, key) ->
+        val rules = preferences.get(key, null)?.let(ScoreIO::rulesFromJson)?.takeIf { it.isRallyGames == sport.usesRallyScoring }
+        rules?.let { sport to it }
+    }.toMap()
 
     private fun totalPages(itemCount: Int): Int {
         return if (itemCount == 0) 1 else (itemCount + pageSize - 1) / pageSize
@@ -350,7 +359,14 @@ class DefaultProjectsPresenter(
     private companion object {
         private const val LAST_VIDEO_DIR_KEY = "lastVideoDir"
         private const val LAST_SPORT_KEY = "lastSport"
-        private const val LAST_PADEL_RULES_KEY = "lastPadelRules"
+        /**
+         * The preference keys of the last rules of each sport with a rules group. The padel key is older than the other
+         * keys, so it has no sport code.
+         */
+        private val LAST_RULES_KEYS = mapOf(
+            Sport.PADEL to "lastPadelRules",
+            Sport.TABLE_TENNIS to "lastTableTennisRules",
+        )
         private const val UNKNOWN = "—"
     }
 }

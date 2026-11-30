@@ -758,9 +758,15 @@ internal class PointsScoring(
             p2Name = players.p2Name,
             p1Color = players.p1Color,
             p2Color = players.p2Color,
-            showSets = rules.manualScoring || rules.structure == MatchStructure.SETS,
+            // Table tennis: the "sets" are the finished games with their points. A game has no games inside it.
+            showSets = rules.manualScoring || rules.structure == MatchStructure.SETS || rules.isRallyGames,
             showGames = rules.manualScoring || rules.structure == MatchStructure.SETS || rules.structure == MatchStructure.GAMES_ONLY,
-            maxSets = if (rules.manualScoring || !rules.hasMatchEnd()) MAX_SETS else rules.bestOfSets,
+            maxSets = when {
+                rules.isRallyGames -> if (rules.hasMatchEnd()) rules.bestOfSets else MAX_GAMES
+                rules.manualScoring || !rules.hasMatchEnd() -> MAX_SETS
+                else -> rules.bestOfSets
+            },
+            rallyGames = rules.isRallyGames,
             tiebreakOf = { candidate ->
                 val trial = withoutThis.copy(scoreOverrides = withoutThis.scoreOverrides + (point.id to candidate))
                 runCatching { timelineOf(trial).statesAfterPoint.getOrNull(index)?.isTiebreak }.getOrNull() ?: state.isTiebreak
@@ -1062,6 +1068,9 @@ internal class PointsScoring(
     private companion object {
         /** The most sets that Override score offers in manual scoring. */
         const val MAX_SETS = 5
+
+        /** The most finished table tennis games that Override score offers in a match without an end. */
+        const val MAX_GAMES = 7
 
         val SCORE_SETTINGS_HINT: String get() = tr("points.hint.scoreSettings")
         val SCORING_KEYS_HINT: String get() = tr("points.hint.scoringKeys")

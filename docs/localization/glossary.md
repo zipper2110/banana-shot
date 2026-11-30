@@ -808,6 +808,18 @@ Style:
 | momentum | 流れ | |
 | no point (outcome) | 得点なし | |
 | point with a winner | 勝者のいるポイント | Do not say "scored" for it: each point has an outcome. |
+| **Table tennis** | | B-79. Use these terms in the table tennis texts. |
+| table tennis | 卓球 | The style name stays "Table Tennis", as the other style names |
+| game (table tennis) | ゲーム | JTTA term. "Game {number}" = "ゲーム {number}", "Best of 5 games" = "5 ゲームマッチ" |
+| game point, match point | ゲームポイント, マッチポイント | Also the video badges |
+| deciding game | 最終ゲーム | As "最終セット" |
+| serve (table tennis), server, receiver | サービス, サーバー, レシーバー | 卓球 uses "サービス", not "サーブ". A row of all sports ("Points won on serve") keeps "サーブ" |
+| receive | レシーブ | Not "リターン". "Points won on receive" = "レシーブ時の獲得ポイント" |
+| serve fault | サービスミス | Table tennis has one serve, so it is not a double fault |
+| service winners | サービス得点 | The aces and the serves that the receiver touched |
+| serve turn | サービスの回 | "{count} serves each" = "サービス # 本ずつ", "Serve turns won 2–0" = "サービス 2 本連取" |
+| let | レット | |
+| longest run of points | 最長の連続ポイント | |
 
 #### App terms
 
@@ -865,6 +877,10 @@ Style:
 - "流れ" for momentum. Another option: "モメンタム".
 - "記録済み" for a scored point.
 - The arrows as key names ("←") in place of words ("左").
+- Table tennis: "サービス" in the table tennis texts, but "サーブ" in the
+  rows that all sports share ("サーブ時の獲得ポイント"). Another option:
+  "サービス" in all table tennis rows.
+- "サービス得点" for "Service winners". Another option: "サービスエース".
 
 ### Simplified Chinese (`zh-Hans`)
 
@@ -931,6 +947,18 @@ Style:
 | no point (outcome) | 不计分 | |
 | point with a winner | 有得分方的回合 | Do not say "scored" for it: each point has an outcome. 得分方 is the winner of a point. |
 | scored | 已计分 | "Score each point" = "为每个回合计分" |
+| **Table tennis** | | B-79. Use these terms in the table tennis texts. |
+| table tennis | 乒乓球 | Also the style name |
+| game (table tennis) | 局 | "Game {number}" = "第 {number} 局", "Best of 3/5/7 games" = "三局两胜", "五局三胜", "七局四胜", "Best of {count}" = "{count} 局制" |
+| game point, match point | 局点, 赛点 | Also the video badges |
+| deciding game | 决胜局 | |
+| serve, server, receive | 发球, 发球方, 接发球 | "Points won on receive" = "接发球得分" |
+| serve fault | 发球失误 | |
+| service winners | 发球直接得分 | The same term as "Unreturned serves" in tennis |
+| serve turn | 发球轮 | "{count} serves each" = "每轮发 # 球", "Serve turns won 2–0" = "发球轮 2–0 全胜" |
+| let | 擦网重发 | |
+| longest run of points | 最长连续得分 | |
+| game summaries | 局总结 | As "盘总结" |
 
 #### App terms
 
@@ -996,6 +1024,9 @@ Style:
 - "组合" for a padel team.
 - "封面" for the thumbnail, and "视频平台" in place of YouTube.
 - "长盘" for the pro set.
+- "{count} 局制" for "Best of {count}" (table tennis) in a short choice.
+  The format names use "五局三胜".
+- "{number} 局" for the short game button ("G3"). Another option: "G3".
 
 ### Traditional Chinese (`zh-Hant`)
 
@@ -1071,6 +1102,24 @@ Style:
 | duration | 时长 | 長度, 持續時間 |
 | Smart App Control | 智能应用控制 | 智慧型應用程式控制 |
 
+#### Table tennis terms
+
+B-79. Use these terms in the table tennis texts.
+
+| English | Traditional Chinese (Taiwan) | Note |
+|---|---|---|
+| table tennis | 桌球 | The Taiwan name (中華民國桌球協會). Also the style name. Not "乒乓球" |
+| game (table tennis) | 局 | "Game {number}" = "第 {number} 局", "Best of 3/5/7 games" = "三局兩勝", "五局三勝", "七局四勝" |
+| game point, match point | 局末點, 賽末點 | As "盤末點" and "賽末點" of tennis. Also the video badges |
+| deciding game | 決勝局 | |
+| serve, server, receive | 發球, 發球方, 接發球 | |
+| serve fault | 發球失誤 | |
+| service winners | 發球直接得分 | |
+| serve turn | 發球輪 | "{count} serves each" = "每輪發 # 球" |
+| let | 觸網重發 | |
+| longest run of points | 最長連續得分 | |
+| game summaries | 局總結 | |
+
 #### Tab names
 
 | English | Traditional Chinese |
@@ -1090,3 +1139,8 @@ Style:
 - "應用程式" in all texts, or "App" in short texts.
 - A reviewer from Hong Kong checks if the Taiwan terms are clear there
   (for example "影片" and "視頻", "滑鼠" and "鼠標").
+- "桌球" is table tennis in Taiwan, but billiards in Hong Kong. A
+  reviewer from Hong Kong checks if "乒乓球" is necessary.
+- "局末點" and "賽末點" (as the tennis terms) or "局點" and "賽點".
+- The app has "擦網重發" and "觸網重發" for a let. The table tennis help uses
+  "觸網重發" (this table).

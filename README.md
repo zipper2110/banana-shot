@@ -1,6 +1,6 @@
 # BananaShot
 
-A desktop application that helps tennis and padel players turn full‑match recordings into compact, watchable videos. You can remove dead time between points, track the score, and export a final video with a scoreboard overlay.
+A desktop application that helps tennis, padel, beach tennis, and table tennis players turn full‑match recordings into compact, watchable videos. You can remove dead time between points, track the score, and export a final video with a scoreboard overlay.
 
 - Site and download: <https://banana-shot-editor.app/>
 - Releases: [GitHub releases](https://github.com/zipper2110/banana-shot/releases)
@@ -18,7 +18,7 @@ A desktop application that helps tennis and padel players turn full‑match reco
 - Private dashboard of the numbers (cockpit): [cockpit-worker/README.md](cockpit-worker/README.md)
 - Marketing strategy and the plan for the first users: [docs/marketing/strategy.md](docs/marketing/strategy.md)
 - Padel support and its improvements (B-45): [docs/padel.md](docs/padel.md)
-- Plan for table tennis support (B-79): [docs/table-tennis.md](docs/table-tennis.md)
+- Table tennis support and its decisions (B-79): [docs/table-tennis.md](docs/table-tennis.md)
 - Changes for macOS support (B-13): [docs/macos/b-13-macos.md](docs/macos/b-13-macos.md)
 - Plan for more languages in the app (B-11): [docs/localization/b-11-localization.md](docs/localization/b-11-localization.md) (the tasks are in one file for each epic, see "Epics")
 - Brainstorm and trial plan for AI points detection: [docs/ai-points/ai-points-trial.md](docs/ai-points/ai-points-trial.md)
@@ -27,8 +27,12 @@ A desktop application that helps tennis and padel players turn full‑match reco
 ## Key features
 
 - Projects: create a project from a video. Open, rename, and delete projects.
-- Sports: tennis and padel. A padel project can use the golden point, the
-  star point, and Americano matches. See [docs/padel.md](docs/padel.md).
+- Sports: tennis, padel, beach tennis, and table tennis. A padel project can
+  use the golden point, the star point, and Americano matches. See
+  [docs/padel.md](docs/padel.md). Beach tennis uses the tennis counting (see
+  [docs/beach-tennis.md](docs/beach-tennis.md)). Table tennis uses rally
+  scoring: games to 11, best of 3, 5, or 7 games (see
+  [docs/table-tennis.md](docs/table-tennis.md)).
 - Points: mark the start and the end of each point. Edit points, delete
   points, and mark favorites. Add comments.
 - Scoring: give each point a winner. The app computes the games, sets, and

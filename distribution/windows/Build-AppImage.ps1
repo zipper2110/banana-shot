@@ -152,7 +152,7 @@ $arguments = @(
     "--main-class", "org.litvin.SwingMainApp",
     "--app-version", $packageVersion,
     "--vendor", "BananaShot",
-    "--description", "Turn tennis match recordings into compact scored videos.",
+    "--description", "Turn racket sport match recordings into compact scored videos.",
     "--copyright", "Copyright (c) 2026 BananaShot",
     "--icon", $icon,
     "--add-modules", ($runtimeModules -join ","),

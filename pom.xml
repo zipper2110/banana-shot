@@ -8,7 +8,7 @@
     <artifactId>bananashot</artifactId>
     <version>${revision}</version>
     <name>BananaShot</name>
-    <description>Turn tennis match recordings into compact scored videos.</description>
+    <description>Turn racket sport match recordings into compact scored videos.</description>
     <licenses>
         <license>
             <name>Elastic License 2.0</name>

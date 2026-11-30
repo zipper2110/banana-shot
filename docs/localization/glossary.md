@@ -257,6 +257,28 @@ Style:
 | momentum | динамика | |
 | point with a winner | розыгрыш с победителем | Do not say "scored" for it: each point has an outcome. |
 
+Table tennis (B-79). The terms of the ФНТР. A table tennis "game" is a
+"партия" (feminine), not a "гейм" and not a "сет". The match is "матч".
+
+| English | Russian | Note |
+|---|---|---|
+| table tennis | настольный теннис | Sport name and style name |
+| game | партия | "Game {number}" = "Партия {number}", short form "П{number}" |
+| match | матч | "Матч по настольному теннису" |
+| best of 5 games | из 5 партий | The rules choice "Из {count}", as for tennis sets |
+| game to 11 points | партия до 11 очков | Row label "Партия до" |
+| deciding game | решающая партия | |
+| game point, match point | геймбол, матчбол | Video badges. Commentators also say "сетбол", but the app uses "сет" only for a tennis set |
+| serve, server | подача, подающий | |
+| receive, receiver | приём, принимающий | "Points won on receive" = "Очки на приёме" |
+| serve fault | ошибка подачи | Not "двойная ошибка": table tennis has one serve |
+| service winner | выигрышная подача | |
+| serve turn | серия подач | "Serve turns won 2–0" = "Выиграно серий подач 2–0" |
+| let | лет | |
+| rally, point (a marked part of the video) | розыгрыш | As in tennis |
+| longest run of points | самая длинная серия очков | |
+| games won from behind | выиграно партий при отставании | |
+
 ### App terms
 
 | English | Russian | Note |
@@ -556,6 +578,30 @@ Style:
 | no point (outcome) | sans point | |
 | point with a winner | point avec un gagnant | Do not say "scored" for it: each point has an outcome. |
 
+Table tennis (B-79). The terms of the FFTT. A table tennis "game" is a
+"manche" (feminine), not a "jeu" and not a "set". The match stays "match",
+as in all other texts ("balle de match", the scope button Match). The FFTT
+also says "partie" for the match.
+
+| English | French | Note |
+|---|---|---|
+| table tennis | tennis de table | Sport name "Tennis de table", also the style name |
+| game | manche | "Game {number}" = "Manche {number}", short form "M{number}" |
+| match | match | "Match de tennis de table" |
+| best of 5 games | au meilleur des 5 manches | The rules choice is the short form "{count} manches" |
+| game to 11 points | manche en 11 points | Row label "Manche en" |
+| deciding game | manche décisive | |
+| game point, match point | balle de manche, balle de match | Video badges "BALLE DE MANCHE", "BALLE DE MATCH" |
+| serve, server | service, serveur | |
+| receive, receiver | relance, relanceur | "Points won on receive" = "Points gagnés à la relance". Tennis uses "retour" |
+| serve fault | faute de service | Not "double faute": table tennis has one serve. Point row short form "Faute de serv." |
+| service winner | service gagnant | |
+| serve turn | tour de service | |
+| let | let | |
+| rally | échange | The app says "point" for a marked point, as in tennis |
+| longest run of points | plus longue série de points | |
+| games won from behind | manches gagnées en remontant | |
+
 #### App terms
 
 | English | French | Note |
@@ -681,6 +727,32 @@ Style:
 | momentum | Momentum | |
 | no point (outcome) | Kein Punkt | |
 | point with a winner | Punkt mit Gewinner | Do not say "scored" for it: each point has an outcome. |
+
+Table tennis (B-79). The terms of the DTTB. A table tennis "game" is a
+"Satz", not a "Spiel". Thus the table tennis texts can use the tennis set
+words: "Satzübersichten", "Gewonnene Sätze", "Satzbälle genutzt". The
+match stays "Match", as in all other texts ("Matchball", the scope button
+Match). The DTTB also says "Spiel" for the match, but in this catalog
+"Spiel" is the tennis game.
+
+| English | German | Note |
+|---|---|---|
+| table tennis | Tischtennis | Sport name and style name |
+| game | Satz | Plural "Sätze". "Game {number}" = "Satz {number}", short form "S{number}" |
+| match | Match | "Tischtennis-Match" |
+| best of 5 games | Best of 5 Sätze | The rules choice "Best of {count}" |
+| game to 11 points | Satz bis 11 Punkte | Row label "Satz bis" |
+| deciding game | Entscheidungssatz | |
+| game point, match point | Satzball, Matchball | Video badges "SATZBALL", "MATCHBALL" |
+| serve, server | Aufschlag, Aufschläger | |
+| receive, receiver | Rückschlag, Rückschläger | "Points won on receive" = "Punkte bei Rückschlag" |
+| serve fault | Aufschlagfehler | Not "Doppelfehler": table tennis has one serve |
+| service winner | direkter Aufschlagpunkt | Row "Direkte Aufschlagpunkte" |
+| serve turn | Aufschlagserie | "Serve turns won 2–0" = "Aufschlagserien 2:0 gewonnen" |
+| let | Let | Not "Wiederholung": the app uses it for a replay |
+| rally | Ballwechsel | The app says "Punkt" for a marked point, as in tennis |
+| longest run of points | Längste Punkteserie | |
+| games won from behind | Sätze nach Rückstand gewonnen | |
 
 #### App terms
 

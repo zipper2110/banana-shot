@@ -5,6 +5,7 @@ import org.litvin.export.FilterEnding
 import org.litvin.export.PointFilter
 import org.litvin.i18n.tr
 import org.litvin.scoring.ErrorKind
+import org.litvin.scoring.Sport
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.tabs.export.ExportUi.Weight
 import java.awt.BorderLayout
@@ -78,6 +79,9 @@ internal class PointFilterDropdown(onChange: (PointFilter) -> Unit) {
 
     /** Shows the side names on the player chips. */
     fun setPlayers(name1: String, name2: String) = panel.setPlayers(name1, name2)
+
+    /** Shows the ending names of [sport]. */
+    fun setSport(sport: Sport) = panel.setSport(sport)
 
     /** Selects no chip. The buttons then show no count. */
     fun clear() {
@@ -240,6 +244,15 @@ internal class PointFilterPanel(private val onChange: (PointFilter) -> Unit) : S
         player2.chipText = name2
         revalidate()
         repaint()
+    }
+
+    /**
+     * Shows the ending names of [sport]. Table tennis has one serve, so the fault that ends a point is a "serve fault",
+     * not a "double fault".
+     */
+    fun setSport(sport: Sport) {
+        endings.getValue(FilterEnding.DOUBLE_FAULT).chipText =
+            if (sport.usesRallyScoring) tr("export.filter.serveFaults") else tr("stats.row.doubleFaults")
     }
 
     /** Selects no chip. With [notify], [onChange] gets the empty filter. */

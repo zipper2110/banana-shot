@@ -292,7 +292,9 @@ internal class PointsScoring(
             val askErrorKind = runCatching { modeDefaults.loadAskErrorKind() }.getOrDefault(false)
             change {
                 it.copy(
-                    scoreboard = style ?: it.scoreboard, scoringMode = mode, askErrorKind = askErrorKind, useDefaultScoreboard = false,
+                    // A new table tennis project gets the table tennis style (TT-24).
+                    scoreboard = (style ?: it.scoreboard).forNewProject(it.sport), scoringMode = mode, askErrorKind = askErrorKind,
+                    useDefaultScoreboard = false,
                 )
             }
         }
@@ -841,6 +843,7 @@ internal class PointsScoring(
             )
             ScoreboardSettingsDialog.show(
                 controls, score.scoreboard, sample, loadFrame, takeCreditRequest, videoLanguage = videoLanguage, timing = timing,
+                sport = score.sport,
             ) { preview ->
                 previewStyle = preview
                 // The start and the end settings change the spans, so the preview builds them again.

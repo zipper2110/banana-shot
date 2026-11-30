@@ -181,6 +181,32 @@ class ThumbnailRendererTest {
         // A text with other words is not a score of sets. The styles show it as the user types it.
         assertEquals(emptyList(), ThumbnailDesigns.sets("6-4 ret."))
         assertEquals(emptyList(), ThumbnailDesigns.sets("shocking score"))
+        // A table tennis match has up to 7 games. More are not a score.
+        assertEquals(7, ThumbnailDesigns.sets("11-9 12-10 9-11 11-7 13-11 8-11 11-6").size)
+        assertEquals(emptyList(), ThumbnailDesigns.sets("1-0 1-0 1-0 1-0 1-0 1-0 1-0 1-0"))
+    }
+
+    @Test
+    fun sevenTableTennisGamesStayInsideThePngAndShowEachScore() {
+        val seven = texts + (ThumbnailField.SCORE to "11-9 12-10 9-11 11-7 13-11 8-11 11-6")
+        for (style in ThumbnailStyle.entries) {
+            for (place in style.places) {
+                val layout = ThumbnailRenderer.layout(scene(style, place, seven))
+                layout.textShapes.forEachIndexed { index, shape ->
+                    val text = layout.texts[index].first
+                    val bounds = shape.bounds2D
+                    assertTrue(Area(shape).apply { intersect(Area(lengthBadge)) }.isEmpty, "$style $place: \"$text\" in the corner")
+                    assertTrue(bounds.minX >= -0.5 && bounds.maxX <= ThumbnailRenderer.WIDTH + 0.5, "$style $place: \"$text\" at $bounds")
+                    assertTrue(bounds.minY >= -0.5 && bounds.maxY <= ThumbnailRenderer.HEIGHT + 0.5, "$style $place: \"$text\" at $bounds")
+                }
+            }
+        }
+        // The score styles show a cell for each game.
+        for (style in listOf(ThumbnailStyle.SCORE_BUG, ThumbnailStyle.SCORE_BOX)) {
+            val texts = ThumbnailRenderer.layout(scene(style, values = seven)).texts.map { it.first }
+            assertEquals(2, texts.count { it == "13" || it == "12" }, "$style: $texts")
+            assertEquals(1, texts.count { it == "6" }, "$style: $texts")
+        }
     }
 
     @Test

@@ -44,8 +44,11 @@ enum class ThumbnailField(val key: String, private val labelKey: String, private
     /** The brand name under the logo. It is the same in all projects, as the logo. */
     CLUB("club", "share.field.club", "share.source.brand", 32),
 
-    /** The score, for example "6-4 7-5". It is never a preset, because many users do not want to show the result. */
-    SCORE("score", "share.field.score", "share.source.none", 24),
+    /**
+     * The score, for example "6-4 7-5". It is never a preset, because many users do not want to show the result.
+     * The limit fits the 7 games of a table tennis match, for example "11-9 12-10 9-11 11-7 13-11 8-11 11-6".
+     */
+    SCORE("score", "share.field.score", "share.source.none", 48),
     ;
 
     val label: String get() = tr(labelKey)

@@ -79,7 +79,13 @@ internal object VideoTextFit {
 
     private fun scoreboards(): List<Placed> = buildList<Placed> {
         for (sport in Sport.entries) {
-            val badges = sport.deuceRules(DeuceRule.ADVANTAGE).mapNotNull { rule -> sport.decidingPointBadge(rule)?.let { rule to it } }
+            // Table tennis has the game point and match point badges in place of the deciding point badges.
+            val badges = if (sport.usesRallyScoring) {
+                listOf("game point" to "video.badge.gamePoint", "match point" to "video.badge.matchPoint")
+                    .map { (name, key) -> name to DisplayFormats.upper(org.litvin.i18n.tr(key)) }
+            } else {
+                sport.deuceRules(DeuceRule.ADVANTAGE).mapNotNull { rule -> sport.decidingPointBadge(rule)?.let { rule.name to it } }
+            }
             for (style in ScoreboardStyleId.entries) {
                 add("$sport $style") { ScoreboardLayouts.scene(display(sport, badge = null), ScoreboardSettingsV1(style = style)) }
                 for ((rule, badge) in badges) {
@@ -97,7 +103,33 @@ internal object VideoTextFit {
         }
     }
 
+    /** A score with the widest values. A table tennis score is 10–10 in game 4, after the games 11–9 9–11 13–11. */
     private fun display(sport: Sport, badge: String?, serveMark: String? = null) = ScoreboardComponent.display(
+        if (sport.usesRallyScoring) {
+            OverlaySpan(
+                startMs = 0L,
+                endMs = 1_000L,
+                text = "",
+                p1Name = sport.videoSideName("", 1),
+                p2Name = sport.videoSideName("", 2),
+                p1ColorHex = "#2E7DFF",
+                p2ColorHex = "#FF4D4D",
+                isTiebreak = true,
+                tbP1 = 10,
+                tbP2 = 10,
+                p1Pts = 10,
+                p2Pts = 10,
+                setsP1 = 2,
+                setsP2 = 1,
+                completedSets = listOf(11 to 9, 9 to 11, 13 to 11),
+                server = 1,
+                badge = badge,
+                sport = sport,
+            )
+        } else tennisSpan(sport, badge, serveMark),
+    )
+
+    private fun tennisSpan(sport: Sport, badge: String?, serveMark: String?) =
         OverlaySpan(
             startMs = 0L,
             endMs = 1_000L,
@@ -114,8 +146,7 @@ internal object VideoTextFit {
             server = 1,
             badge = badge,
             serveMark = serveMark,
-        ),
-    )
+        )
 
     /** The card with all statistics: the match card and a set card, for each deuce rule. */
     private fun statsCards(): List<Placed> = buildList<Placed> {
@@ -124,11 +155,16 @@ internal object VideoTextFit {
             val rules = MatchRulesV1(deuce = rule)
             val rows = MatchStat.entries.map { stat -> widestRow(stat, StatRows.label(stat, settings, rules)) }
             val names = PerPlayer(Sport.PADEL.videoSideName("", 1), Sport.PADEL.videoSideName("", 2))
-            for (scope in listOf(0, 3)) {
+            // Scope 7 is the card of game 7 of a table tennis match.
+            for (scope in listOf(0, 3, 7)) {
                 val content = StatsCardContent(
                     names = names,
                     colors = PerPlayer(0x2E7DFF, 0xFF4D4D),
-                    title = if (scope == 0) org.litvin.i18n.tr("stats.card.match") else org.litvin.i18n.tr("stats.card.set", "number" to scope),
+                    title = when (scope) {
+                        0 -> org.litvin.i18n.tr("stats.card.match")
+                        7 -> org.litvin.i18n.tr("stats.card.game", "number" to scope)
+                        else -> org.litvin.i18n.tr("stats.card.set", "number" to scope)
+                    },
                     score = if (scope == 0) "7-6   6-7   7-6" else "7-6",
                     rows = rows,
                     credit = ScoreboardSettingsV1.APP_CREDIT,

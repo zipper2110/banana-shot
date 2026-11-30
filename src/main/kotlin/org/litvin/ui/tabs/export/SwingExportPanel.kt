@@ -773,19 +773,28 @@ class SwingExportPanel(
     /**
      * Enables the checkbox when the selected content has at least one set card.
      * The note shows how long the set cards are, or why the export has no set cards.
+     * A table tennis project has a card for each game, so the texts say "game" (TT-8).
      */
     private fun updateSetSummariesState() {
         val summaries = currentSetSummaries()
+        val games = readCurrentProjectScore().sport.usesRallyScoring
+        setSummariesCheck.changeLabel(if (games) tr("export.include.gameSummaries") else tr("export.include.setSummaries"))
+        setSummariesCheck.toolTipText = if (games) tr("export.include.gameSummaries.tooltip") else tr("export.include.setSummaries.tooltip")
         setSummariesCheck.isEnabled = summaries.isNotEmpty()
         setSummariesCheck.setNote(
             when {
                 !idleTrimSelected() -> tr("export.setSummaries.onlyPoints")
                 summaries.isNotEmpty() -> {
                     val seconds = summaries.sumOf { it.card.durationMs } / 1000
-                    tr("export.setSummaries.note", "count" to summaries.size, "seconds" to seconds)
+                    if (games) {
+                        tr("export.gameSummaries.note", "count" to summaries.size, "seconds" to seconds)
+                    } else {
+                        tr("export.setSummaries.note", "count" to summaries.size, "seconds" to seconds)
+                    }
                 }
                 !hasAnyScoredPoints() -> tr("stats.empty.noScoredPoints")
                 currentStatsCard() == null -> tr("export.note.noStatistics")
+                games -> tr("export.gameSummaries.noGame")
                 else -> tr("export.setSummaries.noSet")
             },
         )
@@ -876,6 +885,7 @@ class SwingExportPanel(
         if (projectChanged) pointFilter.clear()
         val score = readCurrentProjectScore()
         pointFilter.setPlayers(score.player1Name, score.player2Name)
+        pointFilter.setSport(score.sport)
         updatePointFilterAvailability()
         updatePointsSummary()
         onContentChanged()

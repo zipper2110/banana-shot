@@ -763,6 +763,7 @@ class SwingSharePanel(
             showsLogo = style().showsLogo,
             brandFont = ThumbnailFace.byKey(shareDefaults.brandFont),
             brandColor = shareDefaults.brandColor ?: ThumbnailLooks.AUTO,
+            tableTennis = project.sport.usesRallyScoring,
         )
     }
 

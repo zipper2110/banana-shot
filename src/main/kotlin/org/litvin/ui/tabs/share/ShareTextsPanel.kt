@@ -61,6 +61,8 @@ internal data class TextsState(
     val brandFont: ThumbnailFace? = null,
     /** The color of the brand name: "#RRGGBB" or [ThumbnailLooks.AUTO]. */
     val brandColor: String = ThumbnailLooks.AUTO,
+    /** True for a table tennis project: the example of the score has game points. */
+    val tableTennis: Boolean = false,
 )
 
 /**
@@ -305,6 +307,8 @@ internal class ShareTextsPanel(
             tr("share.finalScore.tooltip.value", "score" to state.finalScore)
         }
         finalScore = state.finalScore
+        inputs.getValue(ThumbnailField.SCORE).toolTipText =
+            if (state.tableTennis) tr("share.field.score.tooltip.tableTennis") else tr("share.field.score.tooltip")
         val score = state.fields[ThumbnailField.SCORE]?.value.orEmpty()
         scoreFinalChip.isEnabled = state.finalScore != null
         scoreFinalChip.chosen = state.finalScore != null && score == state.finalScore

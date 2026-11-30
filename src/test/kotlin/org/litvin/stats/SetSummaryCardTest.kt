@@ -53,6 +53,21 @@ class SetSummaryCardTest {
         assertEquals(emptyList(), summaries)
     }
 
+    @Test
+    fun aTableTennisMatchHasACardForEachGame() {
+        val rules = org.litvin.scoring.Sport.TABLE_TENNIS.defaultRules()
+        val (edl, tennis) = project("1".repeat(11) + "2".repeat(11) + "1111", rules)
+        val score = tennis.copy(sport = org.litvin.scoring.Sport.TABLE_TENNIS)
+
+        val summaries = StatsCardVideo.setSummaries(edl, score, StatsSettingsV1(), 1920, 1080)
+
+        assertEquals(listOf(1, 2), summaries.map { it.setNumber })
+        assertTrue(summaries.all { it.isGame })
+        val title = org.litvin.i18n.DisplayFormats.upper(org.litvin.i18n.tr("stats.card.game", "number" to 2))
+        val texts = summaries[1].card.pages.first().items.filterIsInstance<org.litvin.export.scoreboard.SceneItem.Label>().map { it.text }
+        assertTrue(title in texts, "$texts")
+    }
+
     private fun project(winners: String, rules: MatchRulesV1): Pair<EdlV1, ScoreV1> {
         val points = (1..winners.length).map { PointV1(id = "p$it", startMs = it * 10_000, endMs = it * 10_000 + 5_000) }
         val outcomes = points.zip(winners.toList()).associate { (point, c) -> point.id to if (c == '1') Outcome.P1 else Outcome.P2 }

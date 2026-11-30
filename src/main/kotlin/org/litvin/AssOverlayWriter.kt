@@ -6,6 +6,7 @@ import org.litvin.export.scoreboard.BoardPlacement
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
 import org.litvin.scoring.ScoreboardSettingsV1
+import org.litvin.scoring.Sport
 import org.litvin.stats.StatsCard
 import org.litvin.stats.StatsCardVideo
 import java.io.File
@@ -180,11 +181,12 @@ object AssOverlayWriter {
 
     /**
      * Returns the span with structured score fields. Old spans have only the state text,
-     * so the fields come from parsing the text.
+     * so the fields come from parsing the text. The text has tennis points (15, 30, 40), so a span of another sport
+     * than tennis always keeps its fields: all such spans are newer than the structured fields.
      */
     private fun withStructuredState(s: OverlaySpan): OverlaySpan {
-        val structured = s.isTiebreak || s.p1Pts != 0 || s.p2Pts != 0 || s.gamesP1 != 0 || s.gamesP2 != 0 ||
-            s.setsP1 != 0 || s.setsP2 != 0 || s.completedSets.isNotEmpty()
+        val structured = s.sport != Sport.TENNIS || s.isTiebreak || s.p1Pts != 0 || s.p2Pts != 0 || s.gamesP1 != 0 ||
+            s.gamesP2 != 0 || s.setsP1 != 0 || s.setsP2 != 0 || s.completedSets.isNotEmpty()
         if (structured) return s
         val p = parseState(s.text)
         return s.copy(

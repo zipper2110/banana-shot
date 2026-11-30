@@ -29,6 +29,9 @@ enum class ScoreboardStyleId {
     PADEL_GLASS,
     STADIUM,
     STADIUM_COMPACT,
+
+    /** The style for table tennis (TT-24): it also shows the points of each finished game. */
+    TABLE_TENNIS,
     ;
 
     val title: String
@@ -52,6 +55,7 @@ enum class ScoreboardStyleId {
             PADEL_GLASS -> tr("style.padelGlass")
             STADIUM -> tr("style.stadium")
             STADIUM_COMPACT -> tr("style.stadiumCompact")
+            TABLE_TENNIS -> tr("style.tableTennis")
         }
 }
 
@@ -167,7 +171,10 @@ data class ScoreboardSettingsV1(
     val showPlayerColors: Boolean = true,
     /** Shows a ball next to the player who serves. The board shows it only when the server is known. */
     val showServe: Boolean = true,
-    /** Shows a badge such as "GOLDEN POINT" or "STAR POINT" next to the board during a deciding point. */
+    /**
+     * Shows a badge such as "GOLDEN POINT" or "STAR POINT" next to the board during a deciding point. In table tennis,
+     * it shows the "GAME POINT" and "MATCH POINT" badges.
+     */
     val showDecidingPoint: Boolean = true,
     val position: ScoreboardPosition = ScoreboardPosition.TOP_LEFT,
     val sizePercent: Int = 100,
@@ -220,6 +227,18 @@ data class ScoreboardSettingsV1(
             end = if (it.end == ScoreboardEnd.FIXED_TIME) ScoreboardEnd.AFTER_20_S else it.end,
             endMs = null,
         )
+    }
+
+    /**
+     * The settings of a new project of [sport], from the default settings of the user. A new table tennis project gets
+     * the [ScoreboardStyleId.TABLE_TENNIS] style. A new project of another sport does not get that style from a
+     * default that the user saved in a table tennis project: it gets [ScoreboardStyleId.BROADCAST]. The other values
+     * stay.
+     */
+    fun forNewProject(sport: Sport): ScoreboardSettingsV1 = when {
+        sport.usesRallyScoring -> copy(style = ScoreboardStyleId.TABLE_TENNIS)
+        style == ScoreboardStyleId.TABLE_TENNIS -> copy(style = ScoreboardStyleId.BROADCAST)
+        else -> this
     }
 
     /** True when a fixed start is after a fixed end. The dialog does not save these settings. */

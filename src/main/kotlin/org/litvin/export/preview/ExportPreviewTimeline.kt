@@ -58,12 +58,14 @@ class ExportPreviewTimeline(val items: List<Item>) {
     /**
      * A statistics card on a frozen frame. [freezeAtMs] is the source time just after the frozen frame, or null for the
      * end of the source. [setNumber] is the set of a set card, or null for the statistics card of the match.
+     * [game] is true when the set card is for a table tennis game: then [setNumber] is the number of the game.
      */
     data class Card(
         override val outStartMs: Long,
         val card: StatsCardVideo,
         val freezeAtMs: Long?,
         val setNumber: Int?,
+        val game: Boolean = false,
     ) : Item {
         override val durationMs: Long get() = card.durationMs
     }
@@ -119,12 +121,10 @@ class ExportPreviewTimeline(val items: List<Item>) {
                 when (pass) {
                     is ExportPassPlanner.Video -> items += videoItems(pass, keeps.isEmpty(), trim, sourceDurationMs)
                     is ExportPassPlanner.Replay -> items += Replay(pass.progressBaseMs, pass.replay)
-                    is ExportPassPlanner.Card -> items += Card(
-                        pass.progressBaseMs,
-                        pass.card,
-                        pass.freezeAtMs,
-                        job.setSummaries.firstOrNull { it.card === pass.card }?.setNumber,
-                    )
+                    is ExportPassPlanner.Card -> {
+                        val summary = job.setSummaries.firstOrNull { it.card === pass.card }
+                        items += Card(pass.progressBaseMs, pass.card, pass.freezeAtMs, summary?.setNumber, summary?.isGame == true)
+                    }
                 }
             }
             return ExportPreviewTimeline(items.filter { it.durationMs > 0 })

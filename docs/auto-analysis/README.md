@@ -28,7 +28,9 @@ Product tiers (idea, 2026-12-06, P-4 in
 score) are the basic tier in the free version. Items 2, 4, and 5 (serve
 faults, shots, speed, court diagram, other statistics) are the advanced
 tier in the paid version. Note: the score (item 3) needs the ball tracker,
-the same heavy pipeline as the paid items. See P-4 for the options.
+the same heavy pipeline as the paid items. Decided on 2026-12-06: the
+score is fully automatic, with an optional final score from the user (a
+limit for the score decoder, E14).
 
 Scope now (user decision, 2026-11-16):
 

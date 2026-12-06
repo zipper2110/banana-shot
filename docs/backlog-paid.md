@@ -31,9 +31,19 @@ paid feature is implemented, add it to that list.
 - The site calls this version "Pro" (Pricing page, decision 32 of
   `docs/site/b-10-tasks.md`). `docs/marketing/strategy.md` says: decide on
   the Pro version only after the free version has steady users.
-- Price: a monthly subscription. The default price is $9 per month. The user
-  can change the price to any value. The minimum price is $3 or $5 (not
-  decided).
+- Price: a monthly subscription. The standard price is $8 per month
+  (changed from $9 on 2026-12-06).
+- A user who cannot pay the standard price can get a lower price. Two
+  options (not decided, 2026-12-06):
+  - A. Request: the user asks for a discount or for free access. The user
+    writes a short reason (for example a student, a junior coach, or a
+    country with low incomes). The author answers each request. The
+    request can use the feedback channel (`feedback-worker`).
+  - B. Price slider: the purchase page has a block with a slider. The
+    slider starts at $8. The user can move it down to a lower price. No
+    reason is necessary. The minimum price is $3 or $5 (not decided).
+  - The two options can also work together: the slider for a lower price,
+    and a request for free access.
 - Option: a one-time payment for a lifetime license to the current version
   and its features.
 - Features of the paid version:
@@ -53,7 +63,9 @@ paid feature is implemented, add it to that list.
     score) is free.
   - Maybe other features.
   - Maybe more than 5 exported videos per month. Probably not.
-- Open questions: the minimum price; whether to offer the lifetime license;
+- Open questions: the lower price (option A, option B, or both); the
+  minimum price of the slider; whether the payment provider (P-2) supports
+  a price that the user selects; whether to offer the lifetime license;
   which other features go in the paid version (for example the announcements
   of B-71); whether the free version gets an export limit. The Pricing page
   now says that the free version has all features, so an export limit
@@ -180,13 +192,16 @@ paid feature is implemented, add it to that list.
     about 16 min for a match on the RTX 3060; not practical on a CPU only,
     E0b). Thus the score in the free tier uses the same heavy pipeline as
     the paid tier.
-  - Options for the score in the free tier:
-    - A. Full automatic score. Accept the heavy pipeline in the free
-      version, or give the score only on machines that can run it.
-    - B. Score with help from the user: the user gives the final set scores,
-      and the decoder (H21) finds the most probable winner of each point.
-    - C. The free tier finds the rallies, and the user marks the winner of
-      each point with one key, as now.
+- Decided on 2026-12-06: the score in the free tier is fully automatic.
+  - The app finds the winner of each point with no help from the user. The
+    result is a scoreboard with the score after each point.
+  - The user can give the final score (for example the set scores) if the
+    user knows it. This is optional. The score decoder (H21, E14) then uses
+    it as a limit and finds the most probable winner of each point.
+  - Without the final score, the decoder uses only the video evidence.
+  - Consequence: the free tier needs the ball tracker and the dense decode
+    (see the facts above). Hardware that cannot run them in a practical time
+    is an open question.
 - Product limits:
   - The marketing message is "no AI to fix" and "you decide each cut"
     (`docs/marketing/strategy.md`). Each tier gives suggestions that the
@@ -197,8 +212,9 @@ paid feature is implemented, add it to that list.
     advanced tier can use the cloud later, because the subscription can pay
     for it.
 - Open questions:
-  - Is the score in the free tier fully automatic (option A), or with help
-    from the user (B or C)?
+  - What does the free tier do on a machine that cannot run the ball
+    tracker in a practical time (for example a CPU only)? Possible answers:
+    a slow run, the rallies only, or the cloud.
   - Which "other" results go in the advanced tier first?
   - Does the advanced tier run locally, in the cloud, or both?
   - Sports: tennis first. Which tier gets padel, pickleball, and the other
@@ -206,7 +222,8 @@ paid feature is implemented, add it to that list.
   - What does the free version do with a project that has advanced-tier
     results (for example from a trial of the paid version)? Proposal: as
     for advanced scoring, it keeps the data and does not show it.
-- Done when: the free version finds the rallies and the score of a match
-  automatically, and the paid version also finds the shots, the ball speed,
+- Done when: the free version finds the rallies and the score after each
+  point automatically, with or without the final score from the user, and
+  the paid version also finds the shots, the ball speed,
   the landing points on a court diagram, and the serve faults. The free
   version does not show the advanced results.

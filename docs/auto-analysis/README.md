@@ -51,6 +51,9 @@ Scope now (user decision, 2026-11-16):
 | `docs/auto-analysis/research/ball-court-tracking.md` | Research: ball trackers, court detection, bounces, 3D and speed |
 | `docs/auto-analysis/research/rally-events-strokes.md` | Research: rally segmentation, event spotting, strokes, pose, audio, foundation models |
 | `docs/auto-analysis/research/products-and-open-source.md` | Research: how the rival products work, open-source projects, inference runtimes |
+| `docs/auto-analysis/research/scan-2026-12/report.md` | Research update of 2026-12-06: new building blocks, corrections to the reports above, licence and patent watch list, hypotheses H40 to H58, plans E19 to E36 |
+| `docs/auto-analysis/research/scan-2026-12/log.md` | Research log of the 2026-12-06 scan: request, method, limits, researcher contributions |
+| `docs/auto-analysis/research/scan-2026-12/notes/` | The 8 researcher notes (01 to 08) of the 2026-12-06 scan, and `06-sim/` (score-decoder simulation on synthetic matches) |
 | `tools/auto-analysis/` | The lab scripts (Python) |
 | `D:\bananashot-lab\` | Lab data, not in git: `venv`, `data/<match>/`, model cache `hf/` |
 
@@ -165,6 +168,33 @@ Each hypothesis has an id. The experiment log refers to these ids.
 | H32 | Hits and bounces come from the 2D track (direction changes) plus the audio hits. |
 | H33 | Stroke type comes from the pose sequence of the hitter around the hit time (side of the ball against the body, wrist path). |
 | H34 | Ball speed comes from a ballistic fit between the hit and the bounce (gravity, drag). SwingVision reports the average speed from contact to bounce. |
+
+### 5.5 From the 2026-12 scan
+
+Source: [research/scan-2026-12/report.md](research/scan-2026-12/report.md)
+section 5. Evidence for each hypothesis is in that report.
+
+| Id | Hypothesis | Cost |
+|---|---|---|
+| H40 | Amateurs call the score audibly before a useful share of points (target 20 % or more). A local speech model with a score phrase grammar parses these calls. | T-audio, CPU |
+| H41 | Serve-side parity (deuce or ad) from the server's foot position agrees with `sides.json` and detects missed points, extra points, and first-serve faults. | T1 pose near starts |
+| H42 | An exact forward-backward + Viterbi decoder over the `ScoringEngine` states, with calibrated evidence, a final-score mask, edit transitions, and 3 to 5 "what was the score here?" questions, gives most of the score right on real matches. | CPU |
+| H43 | Duration-aware decoding (HSMM with the states idle, serve attempt, rally) on the GRU output recovers short points and separates faults better than thresholds. | CPU |
+| H44 | A masked "fault zone" loss (ignore short bursts in the 30 s before a marked start) stops the GRU from hiding faults and lets a serve-attempt head learn. | CPU |
+| H45 | Per-match feature normalisation, Freq-MixStyle, room impulse response augmentation, and ensemble self-training improve the transfer to a new venue (m1030, m1017). | CPU |
+| H46 | A fine-tune on the first N user-marked points of a match lifts the recall on that match to the level of known venues. | CPU |
+| H47 | An audio reliability gate and boundaries anchored to the first and last hit improve precision in multi-court halls and the end error. | T-audio, CPU |
+| H48 | After an A/V offset calibration from bounces, the sound delay of a hit gives the distance of the hitter (near or far) and rejects hits from other courts. | T3 in points |
+| H49 | A median-background input channel improves the WASB recall and position error on our video. | T3, GPU |
+| H50 | Audio onsets labelled from ball-track kinks train a hit / bounce / other classifier with no manual labels. | T3 in points, CPU |
+| H51 | Our event layer (kinks, rules, audio) reaches the published RallyArb bounce F1 on the public bounce-hit benchmark. | CPU |
+| H52 | A model trained only on physics-simulated tennis flights, projected with our camera matrices, gives 3D position, in/out, and bounce on real tracks. | CPU, GPU |
+| H53 | Balls composited into dead-time frames improve the WASB coverage at night, in doubles, and near the camera. | T3, GPU |
+| H54 | PE-Core small is a better 1 fps keyframe feature than DINOv2-S (mainly on a new venue). CED-Tiny embeddings are better than hand log-mel. | T1, T-audio |
+| H55 | DTW or 1-NN on pose windows, with templates from the marked point starts, detects serve attempts. | Dense pose near starts |
+| H56 | Per-row (rolling-shutter) times, lens distortion k1, a bounce model with friction, and audio event times fix the short-segment failure of E17a. | CPU |
+| H57 | A session with 3 phones and a radar gun gives a ground truth that measures our speed and landing error. | 1 day of play |
+| H58 | A cloud VLM, asked short closed questions on candidate windows, gives coarse fault labels with a useful precision on our own lab video. | Cloud, under 5 USD |
 
 ## 6. Experiment log
 
@@ -363,3 +393,51 @@ experiment log.
 | E17b | One fit for a full shot: flight, bounce (position from the homography of the bounce pixel), flight. Then ball speed and hit point statistics | E17a | H31, H34 |
 | E17c | Stroke type from the pose sequence around each hit (needs poses at 30 frames/s near the hits) | E16 | H33 |
 | E18 | Speed test of the best rally pipeline on the MacBook Air M1 and on the CPU only. Include the ball detector at scale 0.35 | E8 pipeline | Hardware target |
+
+New plans from the 2026-12 scan, in the order of expected value per
+effort. Details, costs, and go/no-go metrics are in
+[research/scan-2026-12/report.md](research/scan-2026-12/report.md)
+section 5.
+
+| Id | Plan | Needs | Tests |
+|---|---|---|---|
+| E19 | Score-call speech test: Whisper and Vosk (score phrase grammar) on the 10 s before each marked point start of the 7 matches. Count the parsed calls and their accuracy against `score.json` | Audio only | H40 |
+| E20 | Serve-side parity check: the server's foot position at the point start (left or right of the center mark) against the expected side in `sides.json`. List side breaks and same-side repeats | E12 pose, E4b court track | H41 |
+| E21 | Score decoder on the real marks: states from `ScoringEngine`, final-score mask, fault and edit arcs, forward-backward + Viterbi. Synthetic winner noise first, then E13 with temperature scaling. Simulate 3 and 5 checkpoint questions | `sides.json`, `ends.json`, E12, E13 | H42 |
+| E22 | HSMM decoding (idle, serve attempt, rally) on the E6b GRU output, with duration histograms from the marks. Retrain the GRU with an "ignore" mask on bursts in the 30 s before marked starts, plus a serve-attempt head | E6b | H43, H44 |
+| E23 | Per-match z-score of all features, Freq-MixStyle and room impulse responses on the mel branch, then ensemble self-training on m0913 and m1113 | E6b | H45 |
+| E24 | Personalisation curve: leave-one-match-out plus the first N = 0, 20, 50, 100 marked points of the test match | E6b | H46 |
+| E25 | Audio reliability gate (hit coverage and hit rate per window) and boundaries anchored to the first and last hit, tuned leave-one-venue-out | E1 hit peaks, E6b | H47 |
+| E26 | A/V offset from bounces of known position (median of onset minus bounce time minus distance / 343 m/s), drift check, then near / far labels for audio onsets from the sound delay | E16 tracks, E17a fits | H48 |
+| E27 | WASB retrain with a median-background input (12 channels); calibrate the heatmap threshold on our video | E15b pseudo-labels | H49 |
+| E28 | Audio hit / bounce / other classifier: label the onsets from the nearest delay-corrected ball-track kink; train a 15 to 30 ms mel CNN | E26, E16 | H50 |
+| E29 | Run our event layer on the public tennis-bounce-hit-benchmark (arXiv 2610.38042) and score it with its matcher | Licence check of the benchmark files, E16 | H51 |
+| E30 | Own physics simulator (drag, Magnus, bounce with friction); project with the 6 camera matrices and E15 noise; train a 3D / bounce / in-out model | E17a cameras, E15 noise statistics | H52 |
+| E31 | Composite balls into dead-time frames: real ball crops along simulated flights first, Blender with motion blur and rolling shutter later; fine-tune WASB | E30, E4b, E15 | H53 |
+| E32 | Encoder swap: PE-Core-S16 and T16, DINOv2-small with registers against DINOv2-S; CED-Tiny embeddings against log-mel. Same GRU, same tests, CPU speed | E6b | H54 |
+| E33 | DTW or 1-NN serve detector with pose templates from the 2 s before each marked start; search the 30 s before each start | Dense pose near starts (E9) | H55 |
+| E34 | Camera model upgrade: GeoCalib distortion prior and k1 in the chamfer fit, per-row ball times, one fit for flight-bounce-flight with audio event times | E17a, E26 | H56 |
+| E35 | Ground-truth session: 3 phones (both baselines and one side) and a radar gun, clay court if possible; triangulate 50 serves and 50 rally shots | Written consent of the players, radar gun (about 100 to 200 USD, not verified) | H57 |
+| E36 | Cloud VLM fault labels for one lab match (batch, frame indices burned in); check 100 answers by eye | Consent of the filmed players | H58 |
+
+Notes from the 2026-12 scan on the plans above (see the report, section
+5.4):
+
+- E9: add E33 (pose templates) and E20 (parity). Reject balls hit between
+  points with a "legal server position" rule (behind the baseline, near
+  the center mark on the expected side).
+- E10: E22, E36, and E20 are new label sources for faults.
+- E14: use the E21 design. The server change shows the game end, not the
+  game winner (correction of `rally-events-strokes.md` 8.3). Add score
+  calls (E19). A patent (Wingfield US11908190B2) needs a review by a
+  patent attorney before a score decoder ships.
+- E15b: add the median-background input (E27) and composited balls (E31).
+- E16: use rules for recall and a small classifier for precision, and
+  select the ball path over the full rally. Test on the public benchmark
+  (E29).
+- E17b: add a bounce model with friction, audio event times (E26), and
+  per-row times (E34). A patent (Maiden AI US11615540B2) needs a review
+  before ball speed or 3D landing ships. E35 measures the error.
+- E17c: the Tennis Player Actions dataset (CC BY 4.0) can be a check set.
+- E18: add the ONNX Runtime Java plugin execution providers (TensorRT-RTX,
+  WebGPU), the NVDEC decoder-side resize, and an audio-first cascade.

@@ -350,6 +350,7 @@ Decoding:
 1. Run a Viterbi pass over the whole match. The transition model is the tennis scoring grammar. The emission model uses the noisy observations.
 2. Serve side is a strong parity check. The expected side follows from the point count in the game. If the observed side disagrees, a point is missing or extra. This detects missed or false point detections, such as a missed second serve.
 3. Server changes tell the game boundary. Per game, the winner of the game is shown by the next server (the old receiver serves).
+   Correction (2026-12-06): the second sentence is wrong for tennis, padel, and beach tennis. The server changes after every game, whoever wins it. Thus the next server shows the game end, not the game winner. The next server shows the point winner only in sports where the winner serves next (badminton, pickleball side-out, volleyball, squash). The first bullet of 8.4 has the same error. See [scan-2026-12/report.md](scan-2026-12/report.md) section 2.1 (C1).
 4. Sum of constraints: each game ends after 4+ points with a 2-point margin. A decoder can pick the most likely winner sequence when the visual winner model has 70-80% accuracy.
 
 Value for us: the 1100 marks with winners let us measure how often the Viterbi decode fixes per-point errors. Run it offline first. No video model needed for the test (use marks with synthetic noise).

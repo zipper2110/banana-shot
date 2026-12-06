@@ -48,6 +48,9 @@ paid feature is implemented, add it to that list.
   - Filter and export by point detail (B-69).
   - Advanced scoring for tennis (B-68 in `backlog.md`). Decided on
     2026-11-15. It is implemented. See `paid-features.md`.
+  - The advanced tier of the automatic match analysis: shots, ball speed,
+    court diagram, serve faults, and more (P-4). The basic tier (rallies and
+    score) is free.
   - Maybe other features.
   - Maybe more than 5 exported videos per month. Probably not.
 - Open questions: the minimum price; whether to offer the lifetime license;
@@ -139,3 +142,71 @@ paid feature is implemented, add it to that list.
 - Done when: in the paid version, the user selects a filter in the Export
   tab, and the export has only the points that match it. The free version
   does not show the filter.
+
+### P-4 Two tiers of the automatic match analysis
+
+- Added on 2026-12-06. A product idea for the roadmap. It is not
+  implemented. The research is in `docs/auto-analysis/README.md`.
+- The automatic match analysis has two tiers:
+  - **Basic tier, in the free version:** rally detection (the start and the
+    end of each point) and the score (the winner of each point, and thus the
+    score). This is the same data as basic scoring.
+  - **Advanced tier, in the paid version:** all other results:
+    - Shot detection: each hit, the hitter, and the stroke type.
+    - Ball speed of each shot.
+    - Court diagram: the landing point of each shot.
+    - Serve faults (first-serve faults and double faults) and lets.
+    - Others, for example the endings and the error kinds of advanced
+      scoring (ace, winner, forced error, unforced error; net, long, wide),
+      rally length in shots, and shot statistics.
+- Why this split:
+  - It follows the scoring split. Basic scoring (the winner only) is free.
+    Advanced scoring is paid (B-68, decided on 2026-11-15). The basic tier
+    fills the data of basic mode. The advanced tier fills the data of
+    advanced mode and the shot data (as B-70, but automatic).
+  - A free basic tier makes the free version stronger than the rally-cut
+    apps that charge for the automatic cuts (Rallytics, TennisCut, Aero AI;
+    see `docs/marketing/competitors.md`). The advanced tier is the answer to
+    SwingVision Pro (about $180 per year).
+- Facts from the lab that affect the split (2026-11-16, see the experiment
+  log in `docs/auto-analysis/README.md`):
+  - Rallies are cheap. The best model (E8: audio, mel, and keyframe
+    embeddings, GRU) gives recall 90.5 % and precision 88.7 % on 6 matches.
+    It uses only the keyframes (T1) and the audio, so it can run on most
+    machines. It is not yet at the go rule (recall 97 %, precision 90 %).
+  - The score is not cheap. With no ball track, the winner is near chance
+    (E13: 60.8 % at best). The winner needs the ball tracker (H20, E16) and
+    the score decoder (E14). The ball tracker needs the dense decode (T3:
+    about 16 min for a match on the RTX 3060; not practical on a CPU only,
+    E0b). Thus the score in the free tier uses the same heavy pipeline as
+    the paid tier.
+  - Options for the score in the free tier:
+    - A. Full automatic score. Accept the heavy pipeline in the free
+      version, or give the score only on machines that can run it.
+    - B. Score with help from the user: the user gives the final set scores,
+      and the decoder (H21) finds the most probable winner of each point.
+    - C. The free tier finds the rallies, and the user marks the winner of
+      each point with one key, as now.
+- Product limits:
+  - The marketing message is "no AI to fix" and "you decide each cut"
+    (`docs/marketing/strategy.md`). Each tier gives suggestions that the
+    user checks and fixes easily. The message changes on purpose, or it
+    stays as "AI that you control".
+  - The free tier runs locally. The author cannot pay a cloud cost for each
+    match of each free user (`docs/ai-points/ai-points-trial.md` 2.3). The
+    advanced tier can use the cloud later, because the subscription can pay
+    for it.
+- Open questions:
+  - Is the score in the free tier fully automatic (option A), or with help
+    from the user (B or C)?
+  - Which "other" results go in the advanced tier first?
+  - Does the advanced tier run locally, in the cloud, or both?
+  - Sports: tennis first. Which tier gets padel, pickleball, and the other
+    sports?
+  - What does the free version do with a project that has advanced-tier
+    results (for example from a trial of the paid version)? Proposal: as
+    for advanced scoring, it keeps the data and does not show it.
+- Done when: the free version finds the rallies and the score of a match
+  automatically, and the paid version also finds the shots, the ball speed,
+  the landing points on a court diagram, and the serve faults. The free
+  version does not show the advanced results.

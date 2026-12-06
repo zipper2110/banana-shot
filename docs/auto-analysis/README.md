@@ -23,6 +23,13 @@ Wanted features, in the order of priority:
    diagram.
 5. Other statistics on top.
 
+Product tiers (idea, 2026-12-06, P-4 in
+[../backlog-paid.md](../backlog-paid.md)): items 1 and 3 (rallies and
+score) are the basic tier in the free version. Items 2, 4, and 5 (serve
+faults, shots, speed, court diagram, other statistics) are the advanced
+tier in the paid version. Note: the score (item 3) needs the ball tracker,
+the same heavy pipeline as the paid items. See P-4 for the options.
+
 Scope now (user decision, 2026-11-16):
 
 - Local processing on the desktop of the user. Cloud processing is a later

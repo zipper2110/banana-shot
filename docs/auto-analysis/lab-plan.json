@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 01:21",
+ "updated": "2026-12-08 01:53",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2285,6 +2285,29 @@
     "Near or far labels of audio hits checked against the hit labels; the effect on measure 4 with mvp_measure; journal row in the S4 block."
    ],
    "outcome": "E228: the A/V offset from bounces is stable (spread 3.4 to 5.2 ms, drift under 4 ms/h); near or far by the sound delay is 97.4 % right on frame-exact hit labels, 83 to 85 % with the app flight times. Measure 4: no rule helps (the last sound hitter wins only 27 of 52 lab rows); no switch. The missing fact is the end of the last shot."
+  },
+  {
+   "id": "A73",
+   "kind": "analysis",
+   "title": "Hit-anchored bounds: rally start and end from the audio hits of our court",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Measure 3 (bounds) up from lab 86.41 %, Igor 88.66 % toward 90 %.",
+    "impact": 4,
+    "text": "From the research scan 2026-12 (section 3.1, BadmintonStudio: end = last hit + 0.9 s, start = first hit - 1.2 s; their E25) and A72 (E228: a stable A/V offset and near or far hits by the sound delay). First split the measure-3 misses into start and end and their causes. Chain and cached audio only. Behind a switch, default off."
+   },
+   "estimate": {
+    "netMin": 360
+   },
+   "doneWhen": [
+    "The measure-3 misses on the lab and Igor split by start and end, with causes.",
+    "A hit-anchored start or end rule behind a switch, measured with mvp_measure on the lab and Igor (held out); journal row in the S4 block."
+   ]
   }
  ],
  "links": [

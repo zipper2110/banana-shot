@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 02:18",
+ "updated": "2026-12-08 02:23",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -293,31 +293,31 @@
    "measures": [
     {
      "name": "Hits found (row chain, 24 fragments)",
-     "value": "124 of 190 = 65 % (137 with the fault-clip serves), E108 head 0a1728b5",
+     "value": "191 of 275 = 69.5 % on 40 fragments (E250, head c4c42e6b); the 24 old fragments 126 of 190 (E108: 124)",
      "target": "75 % or more",
      "met": false,
-     "progress": 0.87
+     "progress": 0.92
     },
     {
      "name": "Shot count right",
-     "value": "26 of 39 points = 67 %, E108 (A41 measure)",
+     "value": "41 of 60 points = 68 % on 40 fragments (E250)",
      "target": "70 % or more",
      "met": false,
      "progress": 0.95
     },
     {
      "name": "In/out right",
-     "value": "114 of 116 = 98 %, E108",
+     "value": "173 of 178 = 97 % on 40 fragments (E250)",
      "target": "95 % or more",
      "met": true,
      "progress": 1.0
     },
     {
      "name": "Fault clips (labeled faults found)",
-     "value": "11 of 23 = 48 %, E108",
+     "value": "19 of 30 = 63 % on 40 fragments (E250); the old 23: 13 (E108: 11)",
      "target": "70 % or more",
      "met": false,
-     "progress": 0.68
+     "progress": 0.8
     },
     {
      "name": "Lab rallies recall / precision",
@@ -2345,9 +2345,11 @@
     "M2-I6"
    ],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E250"
+   ],
    "expected": {
     "outcome": "Event measures (M6) on 40 fragments in place of 24, and the M2-I6 label gap smaller.",
     "impact": 3,
@@ -2358,7 +2360,8 @@
    },
    "doneWhen": [
     "The case history and the M6 measures on all 40 labeled fragments, on the current head; journal row in the S4 block."
-   ]
+   ],
+   "outcome": "E250: the 16 labels are valid; M6 on 40 fragments: hits 69.5 %, shot count 41/60, in/out 173/178, fault clips 19/30. M2 gaps: 2 of 3 missed short points still missed (s037, s038), the s037 false rally after a point stays, s026 far serve now seen, no real point removed. The wrong folder came from the O key (a new folder picker)."
   }
  ],
  "links": [

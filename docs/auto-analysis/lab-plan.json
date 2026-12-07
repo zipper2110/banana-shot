@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 02:23",
+ "updated": "2026-12-08 02:36",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -240,6 +240,12 @@
      "title": "Start at a first-serve fault",
      "status": "accepted",
      "detail": "A detected rally can start at a first-serve fault while the mark starts at the second serve (lab 5, Igor 1). The user accepts it for now (2026-11-29): a bit less value, but fine. Later: start at the serve in play."
+    },
+    {
+     "id": "M2-I11",
+     "title": "1 fps CUDA path fails on 10-bit video",
+     "status": "open",
+     "detail": "prep.py:110 (the 1 fps CUDA path for a video with no keyframe each second) fails on each 10-bit video: 'Invalid output format nv12 for hwframe download'; scale_cuda needs :format=nv12, as in decode10 (A74, S2). IMG_0004 is not affected (a keyframe each 0.93 s)."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
@@ -2334,7 +2340,8 @@
    "doneWhen": [
     "A project made from D:\\IMG_0004.MOV in the app (dev build of auto-detect), in the app-demo projects folder, with the auto-detection run from the app UI.",
     "A report: the time of each stage, errors and warnings, court found, points found, the share of Not sure points; snapshots of the User and Expert tabs."
-   ]
+   ],
+   "outcome": "The rotation fix (rotation.py, 3f18f249): CUDA decodes apply a 180 degree tag; other videos keep their keys. Night run queued behind A29 in the app work folder; the UI run waits for the user (computer-use access)."
   },
   {
    "id": "A75",

@@ -224,8 +224,22 @@ def up(name):
     return (UPSTREAM[name][0] + "=" + str(STAGE_KEYS.get(UPSTREAM[name][0])),) if name in UPSTREAM else ()
 
 
+def rotation_key(rot=None):
+    """A74: the extra key parts and files of a video with a rotation fix (rotation.py); ((), []) for each other video,
+    so its keys stay the keys of before. rot: the tag (None: VIDEO of this run)."""
+    import rotation
+    rot = VIDEO.get("rotation", 0) if rot is None else rot
+    parts = rotation.key_parts(rot)
+    return parts, ([os.path.join(HERE, "rotation.py")] if parts else [])
+
+
 def stage_key(name, files=()):
-    """The key of now of the stage name (item 16: with the key of the stage before it). files: input files (court2)."""
+    """The key of now of the stage name (item 16: with the key of the stage before it). files: input files (court2).
+    A74: the media key of a video with a rotation fix also has rotation_key (the stages after it follow with up)."""
+    if name == "media":
+        parts, rfiles = rotation_key()
+        if parts:
+            return code_key(name, *up(name), *parts, files=list(files) + rfiles)
     if name == "pose":
         return content_key(*up(name), files=[os.path.join(HERE, f) for f in POSE_CODE])
     if name == "image":
@@ -260,21 +274,24 @@ def netmask_key(tag):
     return tag + "_" + content_key(files=[os.path.join(HERE, f) for f in NETMASK_CODE])
 
 
-def ball_tag(weights, passes, n, work, code=BALL_CODE, bits=None):
+def ball_tag(weights, passes, n, work, code=BALL_CODE, bits=None, rot=None):
     """The tag of the ball file name (lab.BLOB_TAG): the weights, the passes, and a key of the inputs: the detector
     code, the weights bytes, the court model (the crop), the decode path and n. New weights or new code give a new
     file (G12). bits: the bits of the video (None: VIDEO of this run). E200: a video with more than 8 bits also has
-    "<bits>bit" and decode10.py in the key; the tag of an 8-bit video is the tag of before."""
+    "<bits>bit" and decode10.py in the key; the tag of an 8-bit video is the tag of before. A74: a video with a
+    rotation fix also has rotation_key (rot: the tag, None: VIDEO of this run); no change for the other videos."""
     import platform_cfg
     bits = VIDEO["bits"] if bits is None else bits
     extra, code = ((f"{bits}bit",), tuple(code) + BALL_CODE_10BIT) if bits > 8 else ((), tuple(code))
+    rparts, rfiles = rotation_key(rot)
+    extra, code = extra + rparts, code + tuple(os.path.basename(f) for f in rfiles)
     return "_" + weights.split(".")[0] + ("_" + passes if passes else "") + "_" + content_key(
         weights, passes, n, platform_cfg.decode(), *extra, files=[os.path.join(HERE, f) for f in code] + [
                                                        os.path.join(platform_cfg.weights_dir(), weights), os.path.join(work, "court.json")])
 
 
 # ---- E200 (G15): the format of the video. The ball decode of a video with more than 8 bits is decode10.frames.
-VIDEO = {"bits": 8, "pixFmt": None, "transfer": None}       # the video of this run (main sets it)
+VIDEO = {"bits": 8, "pixFmt": None, "transfer": None, "rotation": 0}   # the video of this run (main sets it)
 HDR = {"arib-std-b67": "HLG", "smpte2084": "PQ"}           # the color transfers of HDR video
 
 
@@ -289,14 +306,15 @@ def bits_of(pix_fmt, raw=None):
 
 
 def video_format(path):
-    """{"bits", "pixFmt", "transfer"} of the first video stream (ffprobe)."""
-    import subprocess, platform_cfg
+    """{"bits", "pixFmt", "transfer", "rotation"} of the first video stream (ffprobe). A74: "rotation" is the rotation
+    tag (0, 90, 180 or 270, rotation.py)."""
+    import subprocess, platform_cfg, rotation
     r = subprocess.run([platform_cfg.tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries",
                         "stream=pix_fmt,bits_per_raw_sample,color_transfer", "-of", "json", path],
                        capture_output=True, text=True)
     st = (json.loads(r.stdout or "{}").get("streams") or [{}])[0]
     return {"bits": bits_of(st.get("pix_fmt"), st.get("bits_per_raw_sample")), "pixFmt": st.get("pix_fmt"),
-            "transfer": st.get("color_transfer")}
+            "transfer": st.get("color_transfer"), "rotation": rotation.of(path, platform_cfg.tool("ffprobe"))}
 
 
 def ball_decoder(bits):
@@ -316,22 +334,28 @@ class FfmpegLog:
     def __init__(self, modules):
         import subprocess as sp
         self.sp, self.mods, self.files, self.procs = sp, list(modules), [], []
+        # A74: the subprocess of each module as it is now: the module, or a rotation.Shim (a video with a rotation
+        # tag). The shim of this log calls it, so the rotation fix stays in the ball stage.
+        self.before = [(m, getattr(m, "subprocess", sp)) for m in self.mods]
         log = self
 
         class Shim:
+            def __init__(self, base):
+                self.base = base
+
             def __getattr__(self, k):
-                return getattr(sp, k)
+                return getattr(self.base, k)
 
             def Popen(self, *a, **kw):
                 if kw.get("stderr") is None:
                     import tempfile
                     kw["stderr"] = tempfile.TemporaryFile()
                     log.files.append(kw["stderr"])
-                p = sp.Popen(*a, **kw)
+                p = self.base.Popen(*a, **kw)
                 log.procs.append(p)
                 return p
-        for m in self.mods:
-            m.subprocess = Shim()
+        for m, base in self.before:
+            m.subprocess = Shim(base)
 
     def text(self):
         for p in self.procs:
@@ -357,8 +381,8 @@ class FfmpegLog:
         try:
             self.text()
         finally:
-            for m in self.mods:
-                m.subprocess = self.sp
+            for m, base in self.before:
+                m.subprocess = base
 
 
 def check_decode(count, expected, text, ss, dur):
@@ -993,6 +1017,18 @@ def main():
     if VIDEO["transfer"] in HDR:
         warn(f"The video is HDR ({HDR[VIDEO['transfer']]}). The colors are not converted to SDR, and the ball "
              f"detector learned SDR video: it can find fewer balls.")
+    rot = VIDEO["rotation"]
+    if rot:
+        import rotation
+        if rot in rotation.FLIP:                   # A74: the CUDA decodes turn the picture as the software decode
+            import prep, ball_wasb
+            dec = ball_decoder(VIDEO["bits"])
+            rotation.install([prep, ball_wasb] + ([dec] if dec is not None else []), os.path.abspath(a.video), rot)
+            say(f"video: rotation tag {rot} degrees, the CUDA decodes turn the picture ({rotation.FLIP[rot]}, rotation.py)")
+        else:
+            warn(f"The video has a rotation tag of {rot} degrees. The detection does not turn such a picture, so the "
+                 f"court and the ball positions can be wrong. Turn the video with a video editor, then make the "
+                 f"project again.")
     lab.MATCHES[MID] = {"id": MID, "video": os.path.abspath(a.video)}
     lab.mdir = lambda m, _o=lab.mdir: work if m == MID else _o(m)
     W = lambda *p: os.path.join(work, *p)

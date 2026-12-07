@@ -233,25 +233,11 @@ def rotation_key(rot=None):
     return parts, ([os.path.join(HERE, "rotation.py")] if parts else [])
 
 
-def prep10_key(bits=None, work=None):
-    """M2-I11: the extra media key parts and files of a video with more than 8 bits on the 1 fps CUDA path (kf.fps1
-    in the work folder, written by prep.media before the decode); ((), []) for each other video, so its key stays the
-    key of before. A first run records the media key again after prep (main): the path is then known."""
-    import prep10
-    bits = VIDEO["bits"] if bits is None else bits
-    work = (os.path.dirname(KEYS_FILE) if KEYS_FILE else None) if work is None else work
-    if bits <= 8 or not work or not os.path.exists(os.path.join(work, "kf.fps1")):
-        return (), []
-    return prep10.key_parts(bits), [os.path.join(HERE, "prep10.py")]
-
-
 def stage_key(name, files=()):
     """The key of now of the stage name (item 16: with the key of the stage before it). files: input files (court2).
     A74: the media key of a video with a rotation fix also has rotation_key (the stages after it follow with up)."""
     if name == "media":
         parts, rfiles = rotation_key()
-        p10, f10 = prep10_key()                     # M2-I11: () for each video that is not on the failing path
-        parts, rfiles = parts + p10, rfiles + f10
         if parts:
             return code_key(name, *up(name), *parts, files=list(files) + rfiles)
     if name == "pose":
@@ -1028,8 +1014,6 @@ def main():
     say(platform_cfg.summary())
     if VIDEO["bits"] > 8:                          # E200: the switch is in run.log and in result.json (videoFormat)
         say(f"video: {VIDEO['bits']}-bit ({VIDEO['pixFmt']}), 10-bit decode (decode10.py)")
-        import prep, prep10                        # M2-I11: the 1 fps CUDA pictures convert p010 to nv12
-        prep10.install([prep], os.path.abspath(a.video), VIDEO["bits"])
     if VIDEO["transfer"] in HDR:
         warn(f"The video is HDR ({HDR[VIDEO['transfer']]}). The colors are not converted to SDR, and the ball "
              f"detector learned SDR video: it can find fewer balls.")
@@ -1056,12 +1040,8 @@ def main():
 
     # ---- media
     import prep, frame_times
-    media_key = stage_key("media")
     stage("media", [W("audio.flac"), W("kf_times.csv"), W("kf.done"), W("pts.npy")],
-          lambda: (prep.prep(lab.MATCHES[MID], work), frame_times.load(MID)), a.force, media_key)
-    if STAGE_KEYS.get("media") == media_key != stage_key("media"):    # M2-I11: prep chose the 1 fps path in this run
-        STAGE_KEYS["media"] = stage_key("media")
-        json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+          lambda: (prep.prep(lab.MATCHES[MID], work), frame_times.load(MID)), a.force, stage_key("media"))
     save_times()
     kt = lab.kf_times(work)
     n = lab.video_seconds(work)            # G2: the seconds of the video, not the count of pictures

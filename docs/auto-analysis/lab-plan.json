@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 02:50",
+ "updated": "2026-12-08 03:00",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2410,9 +2410,11 @@
     "M2-I1"
    ],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E251"
+   ],
    "expected": {
     "outcome": "The root cause of 2 missed short points and 1 false rally after a point, with the user's new event labels (measures 1 and 2).",
     "impact": 2,
@@ -2423,7 +2425,8 @@
    },
    "doneWhen": [
     "For each case: the stage where it fails, with evidence from the labels and the cached outputs; a proposal; journal row."
-   ]
+   ],
+   "outcome": "E251: the short points stay under the GRU threshold and the add rules reject them (lab: 10 of 17 missed marks; 5 more have no serve event); 6 of 13 false rows end just before a missed mark (the GRU fires on the first serve). 3 offline rules add false rows or lose real points; no fix. Two questions for the user: m1015 mark 82 end (s037), and the far serve at 1646.37 (s038)."
   }
  ],
  "links": [

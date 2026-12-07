@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 01:00",
+ "updated": "2026-12-08 01:11",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2263,9 +2263,11 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E228"
+   ],
    "expected": {
     "outcome": "The last hitter without a seen ball end, for the wrong-outcome rows (measure 4; E219: lab 32, Igor 9 rows with no seen end).",
     "impact": 4,
@@ -2277,7 +2279,8 @@
    "doneWhen": [
     "The audio-video offset of each lab match and Igor, with its spread and drift.",
     "Near or far labels of audio hits checked against the hit labels; the effect on measure 4 with mvp_measure; journal row in the S4 block."
-   ]
+   ],
+   "outcome": "E228: the A/V offset from bounces is stable (spread 3.4 to 5.2 ms, drift under 4 ms/h); near or far by the sound delay is 97.4 % right on frame-exact hit labels, 83 to 85 % with the app flight times. Measure 4: no rule helps (the last sound hitter wins only 27 of 52 lab rows); no switch. The missing fact is the end of the last shot."
   }
  ],
  "links": [

@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 01:11",
+ "updated": "2026-12-08 01:15",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2242,7 +2242,9 @@
    "owner": "S3",
    "status": "in_progress",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E232"
+   ],
    "expected": {
     "outcome": "Fewer late starts and rows with no serve at the start (measure 3: lab 28, Igor 5 rows), and fewer false rows from first-serve faults and ball play between points (measure 2).",
     "impact": 4,
@@ -2254,7 +2256,8 @@
    "doneWhen": [
     "A serve detector from the pose windows at the marked starts, with its recall and false serves per point (leave-one-match-out).",
     "Measures 2 and 3 with mvp_measure on the lab and Igor, with and without the switch; journal row in the S3 block."
-   ]
+   ],
+   "outcome": "E232: only 1 fps pose; 1-NN serve finder lab 78.1 % recall with 5.6 false serves per point (bar 90 % / 1 not met); pose side agrees with sides.json 98.7 / 96.8 %; parity removes real rows (no); gate \"g\" Igor measure 2 95.57 -> 96.04 % (target met) with no loss, lab 97.11 -> 97.61 % but 5 real m1030 points lost by a far-end feet position error. CHAIN_SERVE_GATE off. Next: fix the m1030 far-end feet position, then measure g again."
   },
   {
    "id": "A72",

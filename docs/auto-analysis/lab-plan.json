@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 01:53",
+ "updated": "2026-12-08 01:59",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2293,9 +2293,11 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E229"
+   ],
    "expected": {
     "outcome": "Measure 3 (bounds) up from lab 86.41 %, Igor 88.66 % toward 90 %.",
     "impact": 4,
@@ -2307,7 +2309,8 @@
    "doneWhen": [
     "The measure-3 misses on the lab and Igor split by start and end, with causes.",
     "A hit-anchored start or end rule behind a switch, measured with mvp_measure on the lab and Igor (held out); journal row in the S4 block."
-   ]
+   ],
+   "outcome": "E229: misses lab start 52 / end 23, Igor start 10 / end 14. 27 of the 52 lab start misses are only 1.0 to 1.5 s off. The sound anchors are weaker than the current rows (end within 2 s: rows 95.9 %, best sound anchor 78.8 %); the tested rules lose rows. No rule, no switch."
   }
  ],
  "links": [

@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 01:59",
+ "updated": "2026-12-08 02:11",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -1611,10 +1611,10 @@
    "title": "Program end batch: Igor and Misha full runs on the final head",
    "milestone": "M3",
    "issues": [],
-   "owner": "S1",
+   "owner": "S3",
    "journal": [],
-   "status": "planned",
-   "waitingFor": "the user's OK",
+   "status": "in_progress",
+   "waitingFor": null,
    "expected": {
     "outcome": "The final held-out numbers against M1.",
     "impact": 9,
@@ -1636,7 +1636,8 @@
    "notBefore": "2026-12-06 09:00",
    "doneWhen": [
     "Bench reports on the final head for Misha m1113 (all stages) and Igor m1116 (changed stages) in D:\\bananashot-lab\\bench.",
-    "A journal row (S1) with recall, precision, winner and end to end against the M1 numbers; the M3 measures on the dashboard have these values."
+    "A journal row (S1) with recall, precision, winner and end to end against the M1 numbers; the M3 measures on the dashboard have these values.",
+    "M2 measures 1 to 5 with mvp_measure for Misha and Igor on the new head (the MVP targets apply to each held-out match)."
    ]
   },
   {

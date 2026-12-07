@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 02:49",
+ "updated": "2026-12-08 02:50",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2378,6 +2378,52 @@
     "The case history and the M6 measures on all 40 labeled fragments, on the current head; journal row in the S4 block."
    ],
    "outcome": "E250: the 16 labels are valid; M6 on 40 fragments: hits 69.5 %, shot count 41/60, in/out 173/178, fault clips 19/30. M2 gaps: 2 of 3 missed short points still missed (s037, s038), the s037 false rally after a point stays, s026 far serve now seen, no real point removed. The wrong folder came from the O key (a new folder picker)."
+  },
+  {
+   "id": "A76",
+   "kind": "analysis",
+   "title": "Weak court windows kept as ok: how many, and what they break",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A decision on the court_track limits (LOOSE 3.0 against TRUST 1.0) from the facts.",
+    "impact": 3,
+    "text": "E233 side note: many court_track windows with a check cost 1.5 to 3.0 px are kept as ok (m1021 19, m1030 13), and one put the far feet 5 to 7 m too deep. Cached data only, CPU."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "For each lab match and Igor: the count of weak windows, and their effect on the stages that use court_H (serve gate, bounces, in/out, server end), measured on cached data; a proposal; journal row."
+   ]
+  },
+  {
+   "id": "A77",
+   "kind": "analysis",
+   "title": "Causes of the missed short points and the false rally in the new labels (s037, s038)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I1"
+   ],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The root cause of 2 missed short points and 1 false rally after a point, with the user's new event labels (measures 1 and 2).",
+    "impact": 2,
+    "text": "E250: s037 and s038 missed short points stay missed; the s037 false rally after a point stays. Cached data only, CPU."
+   },
+   "estimate": {
+    "netMin": 90
+   },
+   "doneWhen": [
+    "For each case: the stage where it fails, with evidence from the labels and the cached outputs; a proposal; journal row."
+   ]
   }
  ],
  "links": [

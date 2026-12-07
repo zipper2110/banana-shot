@@ -62,7 +62,7 @@ the screen. label_clips.py checked that clip frame 0 is the source frame at t0.
   <span class="sp"></span>
   <span id="progress"></span>
   <span id="savestate"></span>
-  <button id="btnFolder" title="Choose the folder for the label files (key O)">Label folder…</button>
+  <button id="btnFolder" title="Choose another folder for the label files (asks first). The key O only allows the stored folder.">Change folder…</button>
   <button id="btnExport" title="Download the label files (a copy, if the folder does not work)">Download</button>
 </header>
 <main>
@@ -288,16 +288,44 @@ function idb(op, val) {
     r.onerror = () => rej(r.error);
   });
 }
+// The folder guard (A75, E250): the user once chose the folder of the other label page by mistake (the key O opened a
+// new folder picker). Now O asks for the permission of the stored folder; a new folder only with the "Change folder…"
+// button and a question; a folder of the other label page is refused (also a stored one).
+let badFolder = "";
+async function folderClash(d) {
+  for await (const [n] of d.entries()) if (n === "label_events.html" || /\.events\.json$/.test(n)) return n;
+  return "";
+}
 async function ensureDir(ask) {
   if (!dir) return false;
   let p = await dir.queryPermission({mode: "readwrite"});
   if (p !== "granted" && ask) p = await dir.requestPermission({mode: "readwrite"});
   dirOk = p === "granted";
+  if (dirOk) {
+    const bad = await folderClash(dir);
+    if (bad) {
+      badFolder = `"${dir.name}" holds ${bad} (an event label folder)`;
+      if (ask) alert(`Not the hit label folder: ${badFolder}. The page does not write there. Choose the hit label folder.`);
+      dir = null; dirOk = false; await idb("put", null);
+    }
+  }
   return dirOk;
+}
+async function folderKey() {     // the key O (and the red banner): the stored folder; a picker only when there is none
+  if (!dir) return chooseDir();
+  if (dirOk) { flash(`folder "${dir.name}": the "Change folder…" button picks another`, "#555"); return; }
+  if (!(await ensureDir(true))) { render(); return; }
+  await readFiles(); for (const mid of Object.keys(store)) await writeFile(mid);
+  render();
 }
 async function chooseDir() {
   if (!window.showDirectoryPicker) { alert("This browser cannot write files. Use Chrome or Edge, or the Download button."); return; }
-  try { dir = await window.showDirectoryPicker({id: "bananashot-hit-labels", mode: "readwrite"}); } catch (e) { return; }
+  if (dir && !confirm(`Change the label folder?\nNow: "${dir.name}". The labels of this page go to the new folder.`)) return;
+  let d;
+  try { d = await window.showDirectoryPicker({id: "bananashot-hit-labels", mode: "readwrite"}); } catch (e) { return; }
+  const bad = await folderClash(d);
+  if (bad) { alert(`Not the hit label folder: "${d.name}" holds ${bad} (an event label folder). The folder is not changed.`); return; }
+  dir = d; badFolder = "";
   await idb("put", dir);
   await ensureDir(true);
   await readFiles();
@@ -351,7 +379,7 @@ function render() {
   const done = items.filter(saved), secs = done.map(it => saved(it).labelSeconds || 0).filter(x => x > 0).sort((a, b) => a - b);
   const med = secs.length ? secs[Math.floor(secs.length / 2)] : 0, left = items.length - done.length;
   $("progress").textContent = `${done.length} / ${items.length} done` + (med ? ` · median ${Math.round(med)} s per rally · about ${Math.round(left * med / 60)} min left` : "");
-  $("savestate").innerHTML = dir ? (dirOk ? `<span class="ok">folder: ${dir.name}</span> <span class="${lastWrite.startsWith("ok") ? "" : "warn"}">${lastWrite}</span>` : `<span class="warn">folder: ${dir.name} (press O or Enter to allow)</span>`) : `<span class="warn">no label folder (press O)</span>`;
+  $("savestate").innerHTML = dir ? (dirOk ? `<span class="ok">folder: ${dir.name}</span> <span class="${lastWrite.startsWith("ok") ? "" : "warn"}">${lastWrite}</span>` : `<span class="warn">folder: ${dir.name} (press O or Enter to allow)</span>`) : `<span class="warn">${badFolder ? "WRONG FOLDER " + badFolder + ": " : ""}no label folder (press O)</span>`;
   $("speed").textContent = (rate === 0.1 ? "⅒" : rate === 0.25 ? "¼" : rate === 0.5 ? "½" : "1") + "×";
   if (cur < 0) return;
   const it = item(), dr = d();
@@ -421,7 +449,7 @@ document.addEventListener("keydown", async e => {
     "m": () => { const t = prompt("Note for this rally", d().note || ""); if (t !== null) { d().note = t.trim(); touch(); } },
     "v": () => { zoom = !zoom; v.style.transformOrigin = `${mouse[0]}% ${mouse[1]}%`; v.style.transform = zoom ? "scale(2)" : ""; },
     "[": () => open(cur - 1), "]": () => open(cur + 1), "pageup": () => open(cur - 1), "pagedown": () => open(cur + 1),
-    "o": chooseDir, "h": () => { $("keybox").open = !$("keybox").open; },
+    "o": folderKey, "h": () => { $("keybox").open = !$("keybox").open; },
   };
   if (map[k]) { e.preventDefault(); if (cur >= 0 || k === "o" || k === "h") await map[k](); }
 });

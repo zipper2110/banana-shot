@@ -1,6 +1,7 @@
 """A71 (S3, E232): two row rules from the pose at the rally start, a step after the decoder of chain.winners (it only
 removes result rows). From the research scan 2026-12 (section 3.2, its E20 and E9: serve-side parity and a server
-position gate). Switch CHAIN_SERVE_GATE, default "" (off). Letters:
+position gate). Switch CHAIN_SERVE_GATE, default "g" (on: manager decision after E233); "0" or "" = off; "gp" adds the
+parity rule and "p" is the parity rule alone (parity is off by default: E232). Letters:
   g  gate    a row is removed when no player is in serve position in the pictures of the seconds int(start) to
              int(start) + 2 (the 1 fps pose, lab.pose_by_second; the player: server_end.near_far). Serve position: the
              feet (the bottom center of the box, ball_events.court_H) behind the baseline of the end of that player,
@@ -18,7 +19,7 @@ court before the count, not fitted.
 import os
 import numpy as np
 
-MODE = os.environ.get("CHAIN_SERVE_GATE", "")
+MODE = os.environ.get("CHAIN_SERVE_GATE", "g").replace("0", "")
 BL, Y_IN, Y_OUT, X_MAX = 11.885, 1.0, 4.0, 6.0     # m
 PARITY_GAP = 25.0                                  # s
 COURT_TRUST = 1.0                                  # px: court_track.TRUST (a check cost under it is a trusted model)

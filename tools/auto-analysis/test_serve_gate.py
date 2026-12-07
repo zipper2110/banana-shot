@@ -11,8 +11,23 @@ def row(a, b):
 
 
 class Gate(unittest.TestCase):
-    def test_off_by_default(self):
-        self.assertEqual(sg.MODE, "")
+    def test_switch(self):
+        # E233 (manager decision): the gate "g" is on by default; "0" or "" turns it off; parity "p" only when selected
+        import importlib, os
+        old = os.environ.pop("CHAIN_SERVE_GATE", None)
+        try:
+            for env, mode in ((None, "g"), ("0", ""), ("", ""), ("gp", "gp"), ("p", "p")):
+                if env is None:
+                    os.environ.pop("CHAIN_SERVE_GATE", None)
+                else:
+                    os.environ["CHAIN_SERVE_GATE"] = env
+                self.assertEqual(importlib.reload(sg).MODE, mode, env)
+        finally:
+            if old is None:
+                os.environ.pop("CHAIN_SERVE_GATE", None)
+            else:
+                os.environ["CHAIN_SERVE_GATE"] = old
+            importlib.reload(sg)
 
     def test_position(self):
         self.assertTrue(sg.in_position(NEAR_SERVE, True))

@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-11-29 12:30",
+ "updated": "2026-12-08 00:59",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -2209,6 +2209,29 @@
     "CHAIN_CONFIDENT on by default (it only adds fields)."
    ],
    "outcome": "E227: level 4 has 0 wrong on the lab (8.6 % of the rows) but 2 of 26 wrong on Igor; not 100 % on a new match. CHAIN_CONFIDENT on by default. Level 4 stays in the Expert tab only."
+  },
+  {
+   "id": "A70",
+   "kind": "research",
+   "title": "Score calls: how many points have a clear spoken score on one lab match",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A fact for the score-call idea of the 2026-12 research scan (master aeef7f88, report section 3.3, their E19 / H40): the share of points with a clear, correct score call.",
+    "impact": 1,
+    "text": "The user is sceptical (many languages, quiet calls) but wants facts. Local speech model only (Whisper, MIT); no cloud; no audio or text leaves the PC. Decision rule: under 10 % of points with a correct parsed call -> drop; 20 % or more at 90 % right -> a later action."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "On one lab match with score marks: the 10 s before each marked start transcribed with a local Whisper model; the score calls parsed and compared with the marked score automatically.",
+    "Journal row in the S5 block: the share of points with a call, the share right, the languages heard, near against far server."
+   ]
   }
  ],
  "links": [

@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 02:11",
+ "updated": "2026-12-08 02:18",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -139,7 +139,7 @@
     },
     {
      "name": "4 Outcome right",
-     "value": "Igor 84.2 % (E197), Misha 84.6 % (E103), lab 85.7 % (E216)",
+     "value": "lab 85.66 %, Igor 84.54 % on the current head (E228 off values); Misha 84.6 % (E103, old code); A72 sound rules and A73 give no gain",
      "target": "90 % (85 % accepted if the only open measure)",
      "met": false,
      "progress": 0.94
@@ -160,10 +160,10 @@
     },
     {
      "name": "7 Review UI flow",
-     "value": "all 7 steps in the review window (A60, E207); not yet tried on a real match",
+     "value": "all review steps in the window (A60, E207), the \"Not sure\" mark and \"Next not sure\" (A68, E209); not yet tried on a real match (A74: iPhone project, 2026-12-08)",
      "target": "all review steps and the clues for missed points in the app",
      "met": false,
-     "progress": 0.9
+     "progress": 0.92
     },
     {
      "name": "8 The user's test drive",
@@ -215,7 +215,7 @@
      "id": "M2-I6",
      "title": "Too few labels for the event measures",
      "status": "open",
-     "detail": "16 of 59 fragments labeled (small level first, then 4 medium). The Faults step (27 rows) and the Sides step (5 matches) are not done. Counts are small, so most results are 'inside the noise'."
+     "detail": "40 of 56 small fragments labeled (the user added s023 to s039 on 2026-12-08; A75 uses them), 0 of 4 medium. The Faults step (27 rows) and the Sides step (5 matches) are not done. Counts are small, so most results are \"inside the noise\"."
     },
     {
      "id": "M2-I7",
@@ -2312,6 +2312,53 @@
     "A hit-anchored start or end rule behind a switch, measured with mvp_measure on the lab and Igor (held out); journal row in the S4 block."
    ],
    "outcome": "E229: misses lab start 52 / end 23, Igor start 10 / end 14. 27 of the 52 lab start misses are only 1.0 to 1.5 s off. The sound anchors are weaker than the current rows (end within 2 s: rows 95.9 %, best sound anchor 78.8 %); the tested rules lose rows. No rule, no switch."
+  },
+  {
+   "id": "A74",
+   "kind": "run",
+   "title": "iPhone video as a real project: the auto-detection flow inside the app",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The first real-project run of the full app flow on a new phone and venue (measure 7), and a project for the user's test drive (measure 8).",
+    "impact": 5,
+    "text": "Video D:\\IMG_0004.MOV (the user, 2026-12-08): iPhone 14 Pro, 92 min, 1920x1080, 59.94 fps, HEVC, filmed 2026-03-17. The first iPhone video and the first 59.94 fps video in the lab. No marks, so no measures; the check is that every step works and the result looks plausible."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "A project made from D:\\IMG_0004.MOV in the app (dev build of auto-detect), in the app-demo projects folder, with the auto-detection run from the app UI.",
+    "A report: the time of each stage, errors and warnings, court found, points found, the share of Not sure points; snapshots of the User and Expert tabs."
+   ]
+  },
+  {
+   "id": "A75",
+   "kind": "analysis",
+   "title": "Use the 16 new event labels (s023 to s039) in the event measures",
+   "milestone": "M6",
+   "issues": [
+    "M2-I6"
+   ],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Event measures (M6) on 40 fragments in place of 24, and the M2-I6 label gap smaller.",
+    "impact": 3,
+    "text": "The user labeled s023 to s039 on 2026-12-08 (saved by mistake in the A66 folder; the manager copied them to ws\\s1\\cases\\labels)."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "The case history and the M6 measures on all 40 labeled fragments, on the current head; journal row in the S4 block."
+   ]
   }
  ],
  "links": [

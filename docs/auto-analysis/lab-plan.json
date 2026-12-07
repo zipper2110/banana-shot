@@ -2386,9 +2386,11 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S5",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E243"
+   ],
    "expected": {
     "outcome": "A decision on the court_track limits (LOOSE 3.0 against TRUST 1.0) from the facts.",
     "impact": 3,
@@ -2399,7 +2401,8 @@
    },
    "doneWhen": [
     "For each lab match and Igor: the count of weak windows, and their effect on the stages that use court_H (serve gate, bounces, in/out, server end), measured on cached data; a proposal; journal row."
-   ]
+   ],
+   "outcome": "E243: weak windows m1015 12, m1021 21, m1030 19, Misha 30, m1020 and Igor 0; the camera moves at these times, and the weak model fits better than the nearest trusted one in 66 to 73 % of the pictures. The chain-time users of court_H do not change (measures 1 to 5 the same). The flights change: in/out of labeled bounces in weak windows now 15 of 17, best-of-3 17 of 17. No fallback to the nearest trusted window."
   },
   {
    "id": "A77",
@@ -2427,6 +2430,28 @@
     "For each case: the stage where it fails, with evidence from the labels and the cached outputs; a proposal; journal row."
    ],
    "outcome": "E251: the short points stay under the GRU threshold and the add rules reject them (lab: 10 of 17 missed marks; 5 more have no serve event); 6 of 13 false rows end just before a missed mark (the GRU fires on the first serve). 3 offline rules add false rows or lose real points; no fix. Two questions for the user: m1015 mark 82 end (s037), and the far serve at 1646.37 (s038)."
+  },
+  {
+   "id": "A78",
+   "kind": "run",
+   "title": "court_track: keep the best of 3 models for a weak window, then remake court2 and flights",
+   "milestone": "M6",
+   "issues": [],
+   "owner": "S5",
+   "status": "planned",
+   "waitingFor": "the end of the A74 hold",
+   "journal": [],
+   "expected": {
+    "outcome": "Better in/out and bounce positions in the moments when the camera moves (M6).",
+    "impact": 3,
+    "text": "E243: for a window with cost 1.0 or more, score the trusted models before and after on its pictures and keep the best (margin 0.3 px); LOOSE stays 3.0. A new court key: court2 and flights run again on all matches (needs the heavy lock)."
+   },
+   "estimate": {
+    "netMin": 300
+   },
+   "doneWhen": [
+    "The rule in court_track.py with tests; court2 and flights remade on the lab and Igor; M6 measured against E250; journal row."
+   ]
   }
  ],
  "links": [

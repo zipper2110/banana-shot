@@ -29,6 +29,18 @@ class Gate(unittest.TestCase):
         self.assertTrue(sg.gate(f, 9.4))                            # seconds 9, 10, 11
         self.assertFalse(sg.gate(f, 12.0))
 
+    def test_untrusted_court_gives_no_facts(self):
+        # E233: a second with no trusted court model (feet_of -> None) does not count
+        self.assertTrue(sg.gate(lambda s: None, 9.0))                                    # no trusted picture: keep
+        f = lambda s: None if s == 10 else [(0.0, -5.0), (0.0, 6.0)]                     # trusted pictures, no server
+        self.assertFalse(sg.gate(f, 9.0))
+        g = lambda s: [None, FAR_SERVE] if s == 11 else None
+        self.assertTrue(sg.gate(g, 9.0))
+
+    def test_trust_limit_is_the_court_track_limit(self):
+        import court_track
+        self.assertEqual(sg.COURT_TRUST, court_track.TRUST)
+
     def test_drop_gate(self):
         feet = {10: [NEAR_SERVE, None]}
         f = lambda s: feet.get(s, [(0.0, -5.0), (0.0, 6.0)])       # both players in the court

@@ -5,7 +5,10 @@ position gate). Switch CHAIN_SERVE_GATE, default "" (off). Letters:
              int(start) + 2 (the 1 fps pose, lab.pose_by_second; the player: server_end.near_far). Serve position: the
              feet (the bottom center of the box, ball_events.court_H) behind the baseline of the end of that player,
              with the place error: BL - Y_IN <= |y| <= BL + Y_OUT and |x| <= X_MAX. A ball hit between points has no
-             server in serve position.
+             server in serve position. Only the pictures with a trusted court model count (E233): the court_track
+             window of that second has a check cost under COURT_TRUST (court_track.TRUST); with no such picture the
+             gate has no facts and keeps the row. E233: the 5 real m1030 points that E232 lost were at "weak" court
+             windows (cost 1.8 to 2.4, a model that does not fit the picture: the far feet mapped 5 to 7 m too deep).
   p  parity  a row is removed when the next row starts PARITY_GAP s or less after its end with the same server end and
              the same serve side (chain.serve_pose_side, A55): a first-serve fault repeats the server and the side; a
              new point changes the side.
@@ -18,6 +21,7 @@ import numpy as np
 MODE = os.environ.get("CHAIN_SERVE_GATE", "")
 BL, Y_IN, Y_OUT, X_MAX = 11.885, 1.0, 4.0, 6.0     # m
 PARITY_GAP = 25.0                                  # s
+COURT_TRUST = 1.0                                  # px: court_track.TRUST (a check cost under it is a trusted model)
 
 
 def in_position(xy, near):
@@ -28,11 +32,29 @@ def in_position(xy, near):
     return abs(x) <= X_MAX and BL - Y_IN <= abs(y) <= BL + Y_OUT and (y < 0) == bool(near)
 
 
+def court_trusted(mid, s):
+    """True when the court model of second s is trusted: the court_track window of s (ball_events.court_windows, the
+    windows that court_H uses) has a check cost under COURT_TRUST. No court_track.json: court_H uses court.json (True)."""
+    import lab
+    from ball_events import court_windows, window_at
+    if mid not in _WINDOWS:
+        d = lab.mdir(mid)
+        _WINDOWS[mid] = court_windows(d) if os.path.exists(os.path.join(d, "court_track.json")) else None
+    ws = _WINDOWS[mid]
+    return ws is None or not ws or float(window_at(ws, float(s)).get("cost", 0.0)) < COURT_TRUST
+
+
+_WINDOWS = {}
+
+
 def feet(mid, pose, s):
-    """[(near feet xy or None), (far feet xy or None)] at second s (the pose rows of that second)."""
+    """[(near feet xy or None), (far feet xy or None)] at second s (the pose rows of that second), or None when the
+    court model of that second is not trusted (court_trusted)."""
     import cv2
     from server_end import near_far
     from ball_events import court_H
+    if not court_trusted(mid, s):
+        return None
     if not 0 <= s < len(pose) or not len(pose[s]):
         return [None, None]
     out, H = [], None
@@ -46,12 +68,17 @@ def feet(mid, pose, s):
 
 
 def gate(feet_of, a):
-    """True when a player is in serve position in one of the seconds int(a) to int(a) + 2. feet_of(s) -> feet()."""
+    """True when a player is in serve position in one of the seconds int(a) to int(a) + 2, or when none of these
+    seconds has a trusted court model (no facts). feet_of(s) -> feet() (None: not trusted)."""
+    known = False
     for s in range(int(a), int(a) + 3):
         nf = feet_of(s)
+        if nf is None:
+            continue
+        known = True
         if in_position(nf[0], True) or in_position(nf[1], False):
             return True
-    return False
+    return not known
 
 
 def drop(rows, sides, feet_of, mode=None):

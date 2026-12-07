@@ -245,7 +245,7 @@
      "id": "M2-I11",
      "title": "1 fps CUDA path fails on 10-bit video",
      "status": "fixed on branch",
-     "detail": "prep.py:110 (the 1 fps CUDA path for a video with no keyframe each second) fails on each 10-bit video: 'Invalid output format nv12 for hwframe download'; scale_cuda needs :format=nv12, as in decode10 (A74, S2). IMG_0004 is not affected (a keyframe each 0.93 s). Fixed by S5 (E242, 258fc26e and d4edaa60 on claude/s5-speed-741909): the failing 10-bit clip gives 8 of 8 pictures; m1030 frames byte-identical; keys change only for >8-bit videos on the 1 fps path. Merge held until the A74 UI run."
+     "detail": "prep.py:110 (the 1 fps CUDA path for a video with no keyframe each second) fails on each 10-bit video: 'Invalid output format nv12 for hwframe download'; scale_cuda needs :format=nv12, as in decode10 (A74, S2). IMG_0004 is not affected (a keyframe each 0.93 s). Fixed by S5 (E242, 258fc26e and d4edaa60 on claude/s5-speed-741909): the failing 10-bit clip gives 8 of 8 pictures; m1030 frames byte-identical; keys change only for >8-bit videos on the 1 fps path. Merge held until the A74 UI run. Note: merged by mistake in 4ca684d3 and taken out again in e3728ee8; after the A74 UI run, revert e3728ee8 to bring the fix back."
     },
     {
      "id": "M2-I12",

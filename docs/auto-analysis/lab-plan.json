@@ -382,7 +382,14 @@
      "progress": 1.0
     }
    ],
-   "issues": []
+   "issues": [
+    {
+     "id": "M6-I1",
+     "title": "Shot speeds not checked against labels",
+     "status": "open",
+     "detail": "The app shows the shot and serve speeds (A82, the user 2026-12-08). Their accuracy is not measured: iPhone 735 of 740 chain shots have kmh (median 63, max 206), serve speed on 118 of 153 points. The event labels have frame-exact hit times and bounce positions, so a check of the speed from hit to bounce is possible."
+    }
+   ]
   }
  ],
  "actions": [

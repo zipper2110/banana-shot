@@ -1,8 +1,8 @@
 {
  "about": "Hard cases (gap program A90, the user 2026-12-08): points that the detection got wrong at first, with a right answer from the user. hard_cases.py gives pass or fail for each case. A fix of a hard case adds the case; a change that breaks a passing case needs a manager decision. Add a case only with a right answer from the user (labels, marks, review); agents do not label by eye. Control cases (CC): checked review points that the detection got right (baseline pass), so that the set shows a break before the first fix. Times are seconds of the video. Near and far: the ends of the camera (court y < 0 is the near half).",
  "labRoot": "D:/bananashot-lab/data",
- "labBench": "D:/bananashot-lab/bench/20261208-181058-d4cf3858-merged-d4cf3858",
- "labBenchNote": "A114: the pinned lab bench run of the lab cases: a run of the merged auto-detect code (d4cf3858: A94 to A108, A114 and A107, no switch set; LOMO, no held-out). The manager updates the pin at each merge that changes the lab rows. --bench overrides it.",
+ "labBench": "D:/bananashot-lab/bench/20261208-181243-9131a294-merged-9131a294",
+ "labBenchNote": "A114: the pinned lab bench run of the lab cases: a run of the merged auto-detect code (9131a294: A94 to A108, A113, A114 and A107, no switch set; LOMO, no held-out). The manager updates the pin at each merge that changes the lab rows. --bench overrides it.",
  "videos": {
   "m1030": {
    "kind": "lab",

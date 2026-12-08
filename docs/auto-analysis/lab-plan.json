@@ -3499,7 +3499,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3526,7 +3526,7 @@
     "M2-I3"
    ],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3592,6 +3592,54 @@
     "The import uses the answer of each segment for the names of its points.",
     "Old result.json files without segments work as now.",
     "Tests (Python export and Kotlin dialog/import); a snapshot of the question for the iPhone project (2 segments); journal row (S5 block)."
+   ]
+  },
+  {
+   "id": "A116",
+   "kind": "fix",
+   "title": "A \"none\" row uses the fit landing for in or out beyond PRED_ERR",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer rows with no winner (iPhone 3, lab 25) and no loss of a right winner.",
+    "impact": 4,
+    "text": "A112 (S4, E296) proposal 1: a row with no winner can use the fit landing (A104 pred_line) also beyond PRED_ERR. It touches only rows with no winner, so it cannot lose a right winner."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "Measure first: the share of the none rows (lab and iPhone out_def) that have a good fit landing, and how many of them give the right winner.",
+    "If the measure is good: a switch in the pred_line part (chain.py or shot_chain.py, S3 files) only; edit after the A111 merge, S3 reviews the lines.",
+    "Lab and iPhone counts; hard cases with no BROKEN; tests; journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A117",
+   "kind": "measure",
+   "title": "Missed shot: a return test with audio plus the ball near the receiver or a bounce in the other half",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A tested rule for the largest wrong-winner class (missed shot: iPhone 5 of 15, lab 17 of 62).",
+    "impact": 5,
+    "text": "A112 (S4, E296) proposal 2. Audio alone does not work: a hit of 21 dB or more after the last in bounce is in 2 of 17 wrong lab rows but in 19 of 103 right rows."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "Measure on the lab and iPhone out_def: audio plus a ball position near the receiver, or a bounce in the other half within 1.5 s (point 108).",
+    "A table of the rows that it fixes and breaks; a proposal of the rule for S3.",
+    "No chain code change; journal row (S4 block)."
    ]
   }
  ],

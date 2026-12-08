@@ -3133,9 +3133,12 @@
     "M2-I9"
    ],
    "owner": "S5",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E301"
+   ],
+   "outcome": "E301 (5e1896ad, fa586936, 3935c650, b052411a, 5188c0ab, 0a80e990): CHAIN_SERVE_BOX default \"esh\" (letter h: a margin for each half, near 0.16 m, far 0.6 m) with CHAIN_SERVE_PLAY_ALL (the in-play exemption in both halves). The rule as ordered (out past the margin also in play) lost 10 to 13 lab winners. Lab 85.69 to 85.87 %; iPhone winners 103 to 106, points 74 and 82 fixed, point 75 (HC21) still fails (no serve event). S3 review: a bug (an out first serve before a second serve ended the point) fixed in 0a80e990, OK. Merged (739af805).",
    "expected": {
     "outcome": "A serve that lands clearly long is a fault, also when the players play on (measures 4 and 6).",
     "impact": 5,

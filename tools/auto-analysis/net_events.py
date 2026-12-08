@@ -349,7 +349,12 @@ def run_folder(sid, step=30.0, band_file=None):
     while c < s.t[-1]:
         rows = s.rows(c - 2, c + step + 2)                 # 2 s of overlap: a touch at the border has its approach and its "after"
         if len(rows):
-            out += [e for e in net_events(rows, s.H(c + step / 2), s.flights(c - 2, c + step + 2), band=band) if c <= e["t"] < c + step]
+            try:
+                ev = net_events(rows, s.H(c + step / 2), s.flights(c - 2, c + step + 2), band=band)
+            except ball_3d.NoCamera as e:                  # A80: a court window with no camera: no net events there
+                print(f"warning: net events skip {c:.0f} to {c + step:.0f} s: {e}", flush=True)
+                ev = []
+            out += [e for e in ev if c <= e["t"] < c + step]
         c += step
     path = os.path.join(s.dir, "net_events.json")
     json.dump({"about": "E16f net events (tools/auto-analysis/net_events.py)", "events": out}, open(path, "w"), indent=1)

@@ -109,6 +109,12 @@ class ReviewWindowTest {
 
         fun open() = list.filter { it.auto?.checked == false }.map { it.id }
 
+        /** The serve sides of the score and of the detection (A87). */
+        val scoreSides = mutableMapOf<String, ServeSide>()
+        val seenSides = mutableMapOf<String, ServeSide>()
+        override fun scoreServeSideOf(pointId: String) = scoreSides[pointId]
+        override fun detectedServeSideOf(pointId: String) = seenSides[pointId]
+
         /** The saved overlay switches (A85: the court image switch). */
         var layers = emptySet<String>()
         override fun overlayLayers() = layers
@@ -484,8 +490,76 @@ class ReviewWindowTest {
             player.timeMs = 250_000
             key("G")
             assertEquals(140_000L, player.timeMs)
+            // A91: the timeline shows the point before the gap and the gap, and the playback stays in that range.
+            assertEquals(122_000L..208_000L, window.shownRange)
         }
     }
+
+    @Test
+    fun `the outcome controls are right below the video, as on the Points tab`() = review(auto("a", 10_000), auto("b", 30_000)) {
+        window.setSize(1500, 950)
+        window.addNotify()
+        window.validate()
+        fun top(name: String): Int {
+            val c = window.contentPane.find(name)!!
+            return SwingUtilities.convertPoint(c.parent, c.location, window.contentPane).y
+        }
+        fun bottom(c: Component) = SwingUtilities.convertPoint(c.parent, c.location, window.contentPane).y + c.height
+        // The video, then the outcome controls, then the review timeline, then the playback bar.
+        assertEquals(bottom(player.component), top("review-markup"))
+        assertTrue(top("review-markup") < top("review-bounds-bar"))
+        assertTrue(top("review-bounds-bar") < top("review-playback-bar"))
+    }
+
+    @Test
+    fun `playback and the step keys stay in the shown range, and the playback pauses at the end of the point`() =
+        review(auto("a", 10_000, checked = true), auto("b", 30_000, checked = true)) {
+            // Point a (10 s to 20 s): the timeline shows 2 s to 28 s.
+            assertEquals(2_000L..28_000L, window.shownRange)
+            assertEquals(10_000L, player.timeMs)
+            repeat(3) { key("shift LEFT") }
+            assertEquals(2_000L, player.timeMs)
+            repeat(6) { key("shift RIGHT") }
+            assertEquals(28_000L, player.timeMs)
+
+            // Play from the start of the point pauses at its end.
+            player.timeMs = 10_000
+            key("SPACE")
+            assertTrue(player.playing)
+            window.onTime(19_000)
+            assertTrue(player.playing)
+            window.onTime(20_000)
+            assertFalse(player.playing)
+            // Play again from the end of the point plays on to the end of the shown range and pauses there.
+            player.timeMs = 20_000
+            key("SPACE")
+            assertTrue(player.playing)
+            window.onTime(27_900)
+            assertTrue(player.playing)
+            window.onTime(28_000)
+            assertFalse(player.playing)
+            // At the end of the shown range, Play shows the point again.
+            player.timeMs = 28_000
+            key("SPACE")
+            assertEquals(10_000L, player.timeMs)
+            assertTrue(player.playing)
+
+            // A playback with no stop time (for example, the player of the operating system) stops at the end of the range.
+            key("SPACE")
+            assertFalse(player.playing)
+            player.playing = true
+            window.onTime(29_000)
+            assertFalse(player.playing)
+            assertEquals(28_000L, player.timeMs)
+
+            // A step during the playback keeps the stop time: the playback still pauses at the end of the point.
+            player.timeMs = 10_000
+            key("SPACE")
+            key("RIGHT")
+            assertEquals(11_000L, player.timeMs)
+            window.onTime(20_000)
+            assertFalse(player.playing)
+        }
 
     @Test
     fun `the window shows the server of the score, and S gives the serve to the other player`() = review(auto("a", 10_000), auto("b", 30_000)) {
@@ -875,6 +949,44 @@ class ReviewWindowTest {
         review(auto("a", 10_000), detections = mapOf("a" to rally), tab = ReviewTab.USER.name, setup = { layers = saved }) {
             assertFalse((window.contentPane.find("review-court-switch") as javax.swing.AbstractButton).isSelected)
         }
+    }
+
+    // ---- A87: the server and serve side check ---------------------------------------------------------
+
+    @Test
+    fun `the point where the server starts to disagree with the score has a mark, and it updates at once`() =
+        review(auto("a", 10_000), auto("b", 30_000), auto("c", 50_000), auto("d", 70_000), setup = {
+            servers.putAll(mapOf("a" to 1, "b" to 1, "c" to 1, "d" to 1))
+            detected.putAll(mapOf("a" to 1, "b" to 2, "c" to 2, "d" to 1))
+            scoreSides.putAll(mapOf("a" to ServeSide.DEUCE, "b" to ServeSide.AD, "c" to ServeSide.DEUCE, "d" to ServeSide.AD))
+            seenSides.putAll(mapOf("a" to ServeSide.DEUCE, "b" to ServeSide.AD, "c" to ServeSide.DEUCE, "d" to ServeSide.DEUCE))
+        }) {
+            // b and c have another server: only b, the start of the run, has a mark. The side of d gets no mark.
+            assertEquals(listOf(null, "Server from here", null, null), (0..3).map { ReviewServeCheck.tag(rowCheck(it)) })
+            assertTrue(text("review-count").endsWith(" · 1 server"), text("review-count"))
+            assertEquals("Serve side: deuce", text("review-serve-side"))
+            assertEquals(" ", text("review-check-note"))
+            next()
+            assertEquals("Serves: Anna · the detection saw Bea", text("review-server"))
+            assertEquals("Server order breaks here: a game may be missing or extra before.", text("review-check-note"))
+            next()
+            assertEquals("The server order broke at point 2.", text("review-check-note"))
+            next()
+            // The selected point keeps its side line.
+            assertEquals("Serve side: ad · the detection saw deuce", text("review-serve-side"))
+            assertEquals(org.litvin.ui.commons.Palette.YELLOW, (window.contentPane.find("review-serve-side") as JLabel).foreground)
+            // S on point c gives it the server that the detection saw: b is now a single point, at once.
+            previous()
+            key("S")
+            assertFalse(rowCheck(2).any)
+            assertEquals("Server", ReviewServeCheck.tag(rowCheck(1)))
+            assertTrue(text("review-count").endsWith(" · 1 server"), text("review-count"))
+        }
+
+    /** The check of the row at [index] of the list (A87). */
+    private fun Opened.rowCheck(index: Int): ReviewServeCheck.Result {
+        val row = list().model.getElementAt(index)!!
+        return row.javaClass.getDeclaredField("check").apply { isAccessible = true }.get(row) as ReviewServeCheck.Result
     }
 
     /** The events of the overlay on the video that come from the court image (its court lines). */

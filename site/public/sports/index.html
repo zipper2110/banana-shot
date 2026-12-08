@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Which sports can BananaShot score? Tennis, padel, and beach tennis</title>
-  <meta name="description" content="BananaShot can score tennis, padel, and beach tennis by the rules of each sport: deuce rules, match formats, and the default rules of a new project.">
+  <title>Which sports can BananaShot score? Tennis, padel, beach tennis, and table tennis</title>
+  <meta name="description" content="BananaShot can score tennis, padel, beach tennis, and table tennis by the rules of each sport: deuce rules, match formats, and the default rules of a new project.">
   <link rel="canonical" href="https://banana-shot-editor.app/sports/">
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
   <meta property="og:title" content="Which sports can BananaShot score?">
-  <meta property="og:description" content="Tennis, padel, and beach tennis, each by its own rules.">
+  <meta property="og:description" content="Tennis, padel, beach tennis, and table tennis, each by its own rules.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://banana-shot-editor.app/sports/">
   <meta property="og:image" content="https://banana-shot-editor.app/assets/og-image.jpg">
@@ -27,11 +27,11 @@
     "@context": "https://schema.org",
     "@type": "Article",
     "headline": "Which sports can BananaShot score?",
-    "description": "BananaShot can score tennis, padel, and beach tennis by the rules of each sport: deuce rules, match formats, and the default rules of a new project.",
+    "description": "BananaShot can score tennis, padel, beach tennis, and table tennis by the rules of each sport: deuce rules, match formats, and the default rules of a new project.",
     "url": "https://banana-shot-editor.app/sports/",
     "mainEntityOfPage": "https://banana-shot-editor.app/sports/",
     "datePublished": "2026-10-26",
-    "dateModified": "2026-10-26",
+    "dateModified": "2026-12-09",
     "inLanguage": "en",
     "image": "https://banana-shot-editor.app/assets/og-image.jpg",
     "author": {
@@ -68,9 +68,9 @@
 <main id="main" class="page guide">
   <div class="wrap narrow">
     <h1>Which sports can BananaShot score?</h1>
-    <p class="meta">By Dmitrii Litvin, the author of BananaShot. Updated on 2026-10-26.</p>
+    <p class="meta">By Dmitrii Litvin, the author of BananaShot. Updated on 2026-12-09.</p>
 
-    <p class="lead">BananaShot can score tennis, padel, and beach tennis. You pick the sport when you create a project, and the app counts games, sets, and tiebreaks by the rules of that sport.</p>
+    <p class="lead">BananaShot can score tennis, padel, beach tennis, and table tennis. You pick the sport when you create a project, and the app counts the score by the rules of that sport.</p>
 
     <h3>At a glance</h3>
     <div class="table-scroll">
@@ -81,14 +81,15 @@
             <th scope="col">Tennis</th>
             <th scope="col">Padel</th>
             <th scope="col">Beach tennis</th>
+            <th scope="col">Table tennis</th>
           </tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Sides</th><td>Two players, or two teams for doubles</td><td>Two teams</td><td>Two teams</td></tr>
-          <tr><th scope="row">Deuce</th><td>Advantage or no-ad</td><td>Advantage, golden point, or star point</td><td>No-ad or advantage</td></tr>
-          <tr><th scope="row">A new project starts with</th><td>Best of 3 sets, advantage</td><td>Best of 3 sets, star point</td><td>Best of 3 sets with a match tiebreak, no-ad</td></tr>
-          <tr><th scope="row">Formats only for this sport</th><td>Best of 5 sets</td><td>Pro set to 9 games, Americano</td><td>None</td></tr>
-          <tr><th scope="row">Custom scoring rules</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+          <tr><th scope="row">Sides</th><td>Two players, or two teams for doubles</td><td>Two teams</td><td>Two teams</td><td>Two players, or two teams for doubles</td></tr>
+          <tr><th scope="row">Deuce</th><td>Advantage or no-ad</td><td>Advantage, golden point, or star point</td><td>No-ad or advantage</td><td>No deuce rule: from 10–10, a lead of 2 points wins the game</td></tr>
+          <tr><th scope="row">A new project starts with</th><td>Best of 3 sets, advantage</td><td>Best of 3 sets, star point</td><td>Best of 3 sets with a match tiebreak, no-ad</td><td>Games to 11, with no match end</td></tr>
+          <tr><th scope="row">Formats only for this sport</th><td>Best of 5 sets</td><td>Pro set to 9 games, Americano</td><td>None</td><td>Best of 3, 5, or 7 games, one game, games to 21</td></tr>
+          <tr><th scope="row">Custom scoring rules</th><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
         </tbody>
       </table>
     </div>
@@ -104,12 +105,18 @@
     <h2>Beach tennis</h2>
     <p>Beach tennis is new in version 1.3.0. A beach tennis project has two teams, and it starts with the ITF rules: two sets with a tiebreak at 6–6, a 10-point match tiebreak in place of the third set, and no-ad at 40–40. For club games, you can switch to advantage or to another format, like one set or short sets.</p>
 
+    <h2 id="table-tennis">Table tennis (experimental)</h2>
+    <img class="release-shot" src="/changelog/1.6.0/table-tennis.png" alt="The &quot;Table Tennis&quot; scoreboard with the scores of the finished games and the GAME POINT badge" width="546" height="324" loading="lazy">
+    <p>Table tennis is new in version 1.6.0. Now you can make short, scored videos of your table tennis matches, as for tennis and padel. The app uses rally scoring: each point goes to the player or the team that won it. A game is to 11 points, or to 21 points by the older rules, and the server changes every 2 points (every 5 points in a game to 21). A match can be best of 3, 5, or 7 games, or it can continue with no end, for example in practice.</p>
+    <p>The Table Tennis scoreboard style shows the scores of the finished games next to the current points. The scoreboard can show a GAME POINT or a MATCH POINT badge. You get statistics for each game, a summary after each game, and the game scores on the video thumbnail. Table tennis has no advanced mode and no ratings.</p>
+    <p>Table tennis is experimental. Tell us what works for you and what to improve: use the Feedback button in the app or the <a href="/contact/">contact page</a>.</p>
+
     <h2>Other sports</h2>
     <p>Would you like to see your sport in the app? You can tell us on the <a href="/contact/">contact page</a>.</p>
 
     <h2>Changing the sport</h2>
-    <p>You pick the sport in the New project dialog, and you can change it later in the scoring settings on the Points tab. When the sport changes, the match format changes to the default of the new sport, and "Player 1" becomes "Team 1".</p>
-    <p>In every sport, you can also set your own rules under <strong>Custom scoring rules</strong> in the scoring settings: the number of sets, the games in a set, the tiebreaks, the deciding set, and the deuce.</p>
+    <p>You pick the sport in the New project dialog. Since version 1.6.0, a project keeps its sport: the scoring settings on the Points tab show the sport, but you cannot change it. For a match in a different sport, create a new project.</p>
+    <p>In every sport, you can also set your own rules under <strong>Custom scoring rules</strong> in the scoring settings. In tennis, padel, and beach tennis, these are the number of sets, the games in a set, the tiebreaks, the deciding set, and the deuce. In table tennis, these are the number of games and the points in a game.</p>
 
     <div class="card">
       <h2>Try it with your next match</h2>

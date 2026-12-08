@@ -21,49 +21,103 @@ internal enum class ServeSide(val text: String) {
 /**
  * The check of the server and the serve side of each point against the score (A87, A74 review item 11). The score gives
  * the server of the game and the side of each point. The detection gives the server that it saw and the side (A86).
- * A point that does not agree is a clue for a missed or a false point, or for a wrong server mark.
+ *
+ * The list marks only the server, and only the place where a disagreement starts (the manager's review of E266): a
+ * wrong game end makes all later games disagree, so only the first point of a run of points with another server has
+ * a mark. A run of one point is a single point that does not agree. The selected point shows its serve side, but the
+ * list has no side marks: the same-side row of A92 does that check from the detection alone (A74 review item 19).
  */
 internal object ReviewServeCheck {
+    /** The mark of a point in a run of points that do not agree. */
+    enum class Place { NONE, START, SINGLE }
+
     /**
      * What does not agree in a point. [scoreServer] and [detectedServer] are set when the servers do not agree,
-     * [scoreSide] and [detectedSide] when the sides do not agree.
+     * [scoreSide] and [detectedSide] when the sides do not agree. [serverKnown]: the score and the detection both give
+     * the server. [serverPlace]: the mark of the point in its run ([places]). [serverFrom]: the id of the first point of
+     * the run of the point.
      */
     data class Result(
         val scoreServer: Int? = null,
         val detectedServer: Int? = null,
         val scoreSide: ServeSide? = null,
         val detectedSide: ServeSide? = null,
+        val serverKnown: Boolean = false,
+        val serverPlace: Place = Place.NONE,
+        val serverFrom: String? = null,
     ) {
         val serverOff: Boolean get() = scoreServer != null
         val sideOff: Boolean get() = scoreSide != null
         val any: Boolean get() = serverOff || sideOff
+
+        /** The point has a mark in the list: a server disagreement starts here, or only this point has another server. */
+        val marked: Boolean get() = serverPlace != Place.NONE
     }
 
     /** The check of one point. A value that is not known (null) gives no disagreement. */
     fun check(scoreServer: Int?, detectedServer: Int?, scoreSide: ServeSide?, detectedSide: ServeSide?): Result {
-        val server = scoreServer != null && detectedServer != null && scoreServer != detectedServer
+        val serverKnown = scoreServer != null && detectedServer != null
+        val server = serverKnown && scoreServer != detectedServer
         val side = scoreSide != null && detectedSide != null && scoreSide != detectedSide
         return Result(
             scoreServer = scoreServer.takeIf { server },
             detectedServer = detectedServer.takeIf { server },
             scoreSide = scoreSide.takeIf { side },
             detectedSide = detectedSide.takeIf { side },
+            serverKnown = serverKnown,
         )
     }
 
-    /** The tag of a point in the list: "Server", "Side", or "Server, side". Null when the point agrees. */
-    fun tag(result: Result): String? = when {
-        result.serverOff && result.sideOff -> "Server, side"
-        result.serverOff -> "Server"
-        result.sideOff -> "Side"
-        else -> null
+    /**
+     * The checks of [ids] (in time order) with the server marks of their runs. A point with a server that is not known
+     * does not end a run. A run goes on over the game ends.
+     */
+    fun places(ids: List<String>, results: Map<String, Result>): Map<String, Result> {
+        val out = results.toMutableMap()
+        val runs = mutableListOf<List<String>>()
+        var run = mutableListOf<String>()
+        for (id in ids) {
+            val result = results[id] ?: continue
+            if (!result.serverKnown) continue
+            if (result.serverOff) {
+                run += id
+            } else if (run.isNotEmpty()) {
+                runs += run
+                run = mutableListOf()
+            }
+        }
+        if (run.isNotEmpty()) runs += run
+        runs.forEach { points ->
+            points.forEachIndexed { index, id ->
+                val place = if (index > 0) Place.NONE else if (points.size == 1) Place.SINGLE else Place.START
+                out[id] = out.getValue(id).copy(serverPlace = place, serverFrom = points.first())
+            }
+        }
+        return out
     }
 
-    /** The counts in the list header, for example " · 3 server · 2 side". Empty when all points agree. */
-    fun headerText(results: Collection<Result>): String {
-        val servers = results.count { it.serverOff }
-        val sides = results.count { it.sideOff }
-        return (if (servers > 0) " · $servers server" else "") + (if (sides > 0) " · $sides side" else "")
+    /**
+     * The tag of a point in the list: "Server from here" or "Server". Null when the point has no mark. The [short] tag
+     * has no "from here", for a row with little space.
+     */
+    fun tag(result: Result, short: Boolean = false): String? = when (result.serverPlace) {
+        Place.START -> if (short) "Server" else "Server from here"
+        Place.SINGLE -> "Server"
+        Place.NONE -> null
+    }
+
+    /** The count of the places (not of the points) in the list header, for example " · 3 server". Empty: none. */
+    fun headerText(results: Collection<Result>): String =
+        results.count { it.marked }.takeIf { it > 0 }?.let { " · $it server" } ?: ""
+
+    /**
+     * The note of the selected point: what its mark means, or the point where its run starts. [number] gives the
+     * number of a point in the list. A space when the server of the point agrees.
+     */
+    fun noteText(id: String, result: Result, number: (String) -> Int?): String = when (result.serverPlace) {
+        Place.START -> "Server order breaks here: a game may be missing or extra before."
+        Place.SINGLE -> "Only this point has another server: check this point."
+        Place.NONE -> result.serverFrom?.takeIf { it != id }?.let(number)?.let { "The server order broke at point $it." } ?: " "
     }
 
     /** The serve side line of the selected point. [scoreSide] null: the score gives no side. */
@@ -75,8 +129,7 @@ internal object ReviewServeCheck {
     }
 
     const val HEADER_TIP =
-        "Server: the points where the detected server is not the server of the score. " +
-            "Side: the points where the detected serve side is not the side of the score " +
-            "(deuce after an even count of points in the game, ad after an odd count). " +
-            "A point that does not agree can show a missed point, a false point, or a wrong server mark."
+        "The count of the places where the detected server starts to disagree with the server of the score. A missed " +
+            "or extra game end makes all later games disagree, so the list marks only the first point. " +
+            "\"Server from here\": the points after it also have another server."
 }

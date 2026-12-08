@@ -25,26 +25,46 @@ class ReviewServeCheckTest {
         assertFalse(ReviewServeCheck.check(null, 2, null, ServeSide.AD).any)
         assertFalse(ReviewServeCheck.check(1, null, ServeSide.AD, null).any)
         val server = ReviewServeCheck.check(1, 2, ServeSide.AD, null)
-        assertTrue(server.serverOff)
+        assertTrue(server.serverOff && server.serverKnown)
         assertFalse(server.sideOff)
         assertEquals(1 to 2, server.scoreServer to server.detectedServer)
         val side = ReviewServeCheck.check(1, 1, ServeSide.DEUCE, ServeSide.AD)
         assertEquals(ServeSide.DEUCE to ServeSide.AD, side.scoreSide to side.detectedSide)
-        assertEquals("Server", ReviewServeCheck.tag(server))
-        assertEquals("Side", ReviewServeCheck.tag(side))
-        assertEquals("Server, side", ReviewServeCheck.tag(ReviewServeCheck.check(1, 2, ServeSide.DEUCE, ServeSide.AD)))
-        assertNull(ReviewServeCheck.tag(ReviewServeCheck.Result()))
+        // A check alone has no place in a run, and a side that does not agree never gets a mark in the list.
+        assertNull(ReviewServeCheck.tag(side))
+        assertFalse(ReviewServeCheck.places(listOf("s"), mapOf("s" to side)).getValue("s").marked)
     }
 
     @Test
-    fun `the header gives the counts, and the side line says what the detection saw`() {
-        val results = listOf(
-            ReviewServeCheck.check(1, 2, ServeSide.DEUCE, ServeSide.AD),
-            ReviewServeCheck.check(1, 1, ServeSide.DEUCE, ServeSide.AD),
-            ReviewServeCheck.check(1, 1, ServeSide.DEUCE, ServeSide.DEUCE),
+    fun `only the first point of a run of points with another server has a mark`() {
+        // Game 1: a b (server 1); a wrong game end; games 2 and 3: c d e f, all with the other server; then g agrees.
+        val ids = listOf("a", "b", "c", "d", "e", "f", "g", "h")
+        val checks = mapOf(
+            "a" to ReviewServeCheck.check(1, 1, null, null),
+            "b" to ReviewServeCheck.check(1, 1, null, null),
+            "c" to ReviewServeCheck.check(2, 1, null, null),
+            "d" to ReviewServeCheck.check(2, null, null, null),
+            "e" to ReviewServeCheck.check(1, 2, null, null),
+            "f" to ReviewServeCheck.check(1, 2, null, null),
+            "g" to ReviewServeCheck.check(2, 2, null, null),
+            // A single point with another server in a game that agrees.
+            "h" to ReviewServeCheck.check(2, 1, null, null),
         )
-        assertEquals(" · 1 server · 2 side", ReviewServeCheck.headerText(results))
-        assertEquals("", ReviewServeCheck.headerText(results.drop(2)))
+        val placed = ReviewServeCheck.places(ids, checks)
+        // d has no detected server: it does not end the run of c. The run goes on over the game end.
+        assertEquals(listOf(null, null, "Server from here", null, null, null, null, "Server"), ids.map { ReviewServeCheck.tag(placed.getValue(it)) })
+        assertEquals("Server", ReviewServeCheck.tag(placed.getValue("c"), short = true))
+        assertEquals(" · 2 server", ReviewServeCheck.headerText(placed.values))
+        assertEquals("", ReviewServeCheck.headerText(listOf(placed.getValue("a"))))
+        val number = { id: String -> ids.indexOf(id) + 1 }
+        assertEquals("Server order breaks here: a game may be missing or extra before.", ReviewServeCheck.noteText("c", placed.getValue("c"), number))
+        assertEquals("The server order broke at point 3.", ReviewServeCheck.noteText("f", placed.getValue("f"), number))
+        assertEquals("Only this point has another server: check this point.", ReviewServeCheck.noteText("h", placed.getValue("h"), number))
+        assertEquals(" ", ReviewServeCheck.noteText("a", placed.getValue("a"), number))
+    }
+
+    @Test
+    fun `the side line says what the detection saw`() {
         assertEquals("Serve side: deuce", ReviewServeCheck.sideText(ServeSide.DEUCE, null))
         assertEquals("Serve side: deuce", ReviewServeCheck.sideText(ServeSide.DEUCE, ServeSide.DEUCE))
         assertEquals("Serve side: deuce · the detection saw ad", ReviewServeCheck.sideText(ServeSide.DEUCE, ServeSide.AD))

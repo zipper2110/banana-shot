@@ -934,26 +934,33 @@ class ReviewWindowTest {
     // ---- A87: the server and serve side check ---------------------------------------------------------
 
     @Test
-    fun `points where the server or the serve side does not agree with the score have a highlight, and it updates at once`() =
-        review(auto("a", 10_000), auto("b", 30_000), auto("c", 50_000), setup = {
-            servers.putAll(mapOf("a" to 1, "b" to 1, "c" to 1))
-            detected.putAll(mapOf("a" to 1, "b" to 2, "c" to 1))
-            scoreSides.putAll(mapOf("a" to ServeSide.DEUCE, "b" to ServeSide.AD, "c" to ServeSide.DEUCE))
-            seenSides.putAll(mapOf("a" to ServeSide.DEUCE, "b" to ServeSide.AD, "c" to ServeSide.AD))
+    fun `the point where the server starts to disagree with the score has a mark, and it updates at once`() =
+        review(auto("a", 10_000), auto("b", 30_000), auto("c", 50_000), auto("d", 70_000), setup = {
+            servers.putAll(mapOf("a" to 1, "b" to 1, "c" to 1, "d" to 1))
+            detected.putAll(mapOf("a" to 1, "b" to 2, "c" to 2, "d" to 1))
+            scoreSides.putAll(mapOf("a" to ServeSide.DEUCE, "b" to ServeSide.AD, "c" to ServeSide.DEUCE, "d" to ServeSide.AD))
+            seenSides.putAll(mapOf("a" to ServeSide.DEUCE, "b" to ServeSide.AD, "c" to ServeSide.DEUCE, "d" to ServeSide.DEUCE))
         }) {
-            assertEquals(listOf(false to false, true to false, false to true), (0..2).map { rowCheck(it).let { r -> r.serverOff to r.sideOff } })
-            assertTrue(text("review-count").endsWith(" · 1 server · 1 side"), text("review-count"))
+            // b and c have another server: only b, the start of the run, has a mark. The side of d gets no mark.
+            assertEquals(listOf(null, "Server from here", null, null), (0..3).map { ReviewServeCheck.tag(rowCheck(it)) })
+            assertTrue(text("review-count").endsWith(" · 1 server"), text("review-count"))
             assertEquals("Serve side: deuce", text("review-serve-side"))
+            assertEquals(" ", text("review-check-note"))
             next()
             assertEquals("Serves: Anna · the detection saw Bea", text("review-server"))
+            assertEquals("Server order breaks here: a game may be missing or extra before.", text("review-check-note"))
             next()
-            assertEquals("Serve side: deuce · the detection saw ad", text("review-serve-side"))
+            assertEquals("The server order broke at point 2.", text("review-check-note"))
+            next()
+            // The selected point keeps its side line.
+            assertEquals("Serve side: ad · the detection saw deuce", text("review-serve-side"))
             assertEquals(org.litvin.ui.commons.Palette.YELLOW, (window.contentPane.find("review-serve-side") as JLabel).foreground)
-            // S on point b gives it the server that the detection saw: the highlight goes at once.
+            // S on point c gives it the server that the detection saw: b is now a single point, at once.
             previous()
             key("S")
-            assertFalse(rowCheck(1).any)
-            assertTrue(text("review-count").endsWith(" · 1 side"), text("review-count"))
+            assertFalse(rowCheck(2).any)
+            assertEquals("Server", ReviewServeCheck.tag(rowCheck(1)))
+            assertTrue(text("review-count").endsWith(" · 1 server"), text("review-count"))
         }
 
     /** The check of the row at [index] of the list (A87). */

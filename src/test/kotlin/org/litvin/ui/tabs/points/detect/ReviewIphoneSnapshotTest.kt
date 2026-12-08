@@ -237,19 +237,27 @@ class ReviewIphoneSnapshotTest {
             }
             lateinit var checks: Map<String, ReviewServeCheck.Result>
             SwingUtilities.invokeAndWait {
-                checks = host.list.associate {
-                    it.id to ReviewServeCheck.check(
-                        host.serverOf(it.id), host.detectedServerOf(it.id), host.scoreServeSideOf(it.id), host.detectedServeSideOf(it.id),
-                    )
-                }
+                checks = ReviewServeCheck.places(
+                    host.list.map { it.id },
+                    host.list.associate {
+                        it.id to ReviewServeCheck.check(
+                            host.serverOf(it.id), host.detectedServerOf(it.id), host.scoreServeSideOf(it.id), host.detectedServeSideOf(it.id),
+                        )
+                    },
+                )
             }
-            val selected = host.list.first { checks.getValue(it.id).sideOff }
+            // A point where the server order breaks, with a side that does not agree: the picture shows both lines.
+            val starts = host.list.filter { checks.getValue(it.id).serverPlace == ReviewServeCheck.Place.START }
+            val selected = starts.firstOrNull { checks.getValue(it.id).sideOff } ?: starts.first()
             val known = host.list.count { host.sides[it.id] != null && checks.containsKey(it.id) }
             File(folder!!, "review-iphone-serve-check.txt").writeText(
                 "points ${host.list.size}, detected sides $known, " +
                     "server off ${checks.values.count { it.serverOff }}, side off ${checks.values.count { it.sideOff }}, " +
-                    "both ${checks.values.count { it.serverOff && it.sideOff }}, selected ${selected.id}\n" +
-                    host.list.filter { checks.getValue(it.id).any }.joinToString("\n") { p ->
+                    "both ${checks.values.count { it.serverOff && it.sideOff }}, " +
+                    "server places ${checks.values.count { it.serverPlace != ReviewServeCheck.Place.NONE }} " +
+                    "(start ${checks.values.count { it.serverPlace == ReviewServeCheck.Place.START }}), " +
+                    "selected ${selected.id}\n" +
+                    host.list.filter { checks.getValue(it.id).marked }.joinToString("\n") { p ->
                         val c = checks.getValue(p.id)
                         "${p.id} ${p.startMs / 1000} s: ${ReviewServeCheck.tag(c)} score ${c.scoreServer ?: ""}/${c.scoreSide?.text ?: ""} " +
                             "detection ${c.detectedServer ?: ""}/${c.detectedSide?.text ?: ""}"
@@ -259,6 +267,7 @@ class ReviewIphoneSnapshotTest {
                 val header = (window.contentPane.find("review-count") as javax.swing.JLabel).text
                 assertTrue(header.contains(ReviewServeCheck.headerText(checks.values)), header)
                 assertTrue((window.contentPane.find("review-serve-side") as javax.swing.JLabel).text.contains("the detection saw"))
+                assertTrue((window.contentPane.find("review-check-note") as javax.swing.JLabel).text.startsWith("Server order breaks here"))
             }
         } finally {
             host.scoring = null

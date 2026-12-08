@@ -711,6 +711,12 @@ internal class ReviewWindow(
         foreground = Palette.FG
         toolTipText = "The serve side of this point in the score: deuce after an even count of points in the game, ad after an odd count"
     }
+    /** What the server mark of the point means, or where its run starts (A87, the manager's review of E266). */
+    private val checkNote = JLabel(" ").apply {
+        name = "review-check-note"
+        font = UiKit.font(12f)
+        foreground = Palette.YELLOW
+    }
     private val serverButton = button(
         "Switch server",
         Material2MZ.SWAP_VERT,
@@ -1021,6 +1027,7 @@ internal class ReviewWindow(
                 add(serverButton, BorderLayout.EAST)
             })
             add(sideLabel)
+            add(checkNote)
             add(evidenceBox)
             add(JLabel("Detection note").apply {
                 name = "review-note-label"
@@ -1146,12 +1153,14 @@ internal class ReviewWindow(
         listSync = true
         try {
             val gaps = ReviewGaps.gaps(points)
-            longGaps = ReviewGaps.longGaps(points, host.gameEnds())
+            val gameEnds = host.gameEnds()
+            longGaps = ReviewGaps.longGaps(points, gameEnds)
+            val serveChecks = ReviewServeCheck.places(points.map { it.id }, points.associate { it.id to serveCheck(it.id) })
             notSure = points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet()
             val rows = points.mapIndexed { index, point ->
                 Row(
                     index + 1, point, host.winnerOf(point.id), gaps[index], point.id in longGaps, point.id in notSure,
-                    markup.isServeFault(point), serveCheck(point.id),
+                    markup.isServeFault(point), serveChecks.getValue(point.id),
                 )
             }
             checks = rows.associate { it.point.id to it.check }
@@ -1200,7 +1209,7 @@ internal class ReviewWindow(
         val open = auto.count { it.auto?.checked == false }
         sub.text = (if (open > 0) "To review: $open of ${points.size} points" else "All ${points.size} points are reviewed") +
             (if (notSure.isNotEmpty()) " · ${notSure.size} not sure" else "") + ReviewServeCheck.headerText(checks.values)
-        sub.toolTipText = ReviewServeCheck.HEADER_TIP.takeIf { checks.values.any { it.any } }
+        sub.toolTipText = ReviewServeCheck.HEADER_TIP.takeIf { checks.values.any { it.marked } }
         pointTitle.text = point?.let {
             "Point ${points.indexOf(it) + 1} · ${Timecode.format(it.startMs.toLong())} · ${seconds(it.endMs - it.startMs)}" +
                 (if (it.id in notSure) " · ${PointConfidence.MARK}" else "") +
@@ -1255,6 +1264,7 @@ internal class ReviewWindow(
         val detectedSide = point?.let { host.detectedServeSideOf(it.id) }
         sideLabel.text = if (point == null) " " else ReviewServeCheck.sideText(scoreSide, detectedSide)
         sideLabel.foreground = if (point != null && checks[point.id]?.sideOff == true) Palette.YELLOW else Palette.FG
+        checkNote.text = point?.let { p -> checks[p.id]?.let { ReviewServeCheck.noteText(p.id, it, ::numberOf) } } ?: " "
         serverButton.isEnabled = point != null && point.endMs > point.startMs
         markup.pointId = point?.id
         acceptButton.isEnabled = point != null
@@ -1862,6 +1872,9 @@ internal class ReviewWindow(
     }
 
     /** The server and serve side check of the clip with [pointId] against the score (A87). */
+    /** The number of the point with [pointId] in the list (1 for the first point), or null. */
+    private fun numberOf(pointId: String): Int? = points.indexOfFirst { it.id == pointId }.takeIf { it >= 0 }?.plus(1)
+
     private fun serveCheck(pointId: String) = ReviewServeCheck.check(
         host.serverOf(pointId), host.detectedServerOf(pointId), host.scoreServeSideOf(pointId), host.detectedServeSideOf(pointId),
     )
@@ -1940,11 +1953,11 @@ internal class ReviewWindow(
             val point = current.point
             val g2 = UiKit.smooth(g)
             try {
-                // A point that does not agree with the score has a red row (A87). The selected row has the selected
+                // A point where the server starts to disagree with the score has a red row (A87). The selected row has the selected
                 // style of the Points tab list (A91, review item 17): a brighter background, a lime outline, bright text.
                 g2.color = when {
                     selected -> Palette.SELECTED
-                    current.check.any -> Palette.RED_ROW
+                    current.check.marked -> Palette.RED_ROW
                     else -> Palette.PANEL
                 }
                 g2.fillRect(0, 0, width, height)
@@ -1993,7 +2006,15 @@ internal class ReviewWindow(
                     tagX = x + tagWidth
                 }
                 if (current.notSure) tag(PointConfidence.MARK, Palette.YELLOW_TINT, Palette.YELLOW_LINE, Palette.YELLOW_TEXT)
-                ReviewServeCheck.tag(current.check)?.let { tag(it, Palette.RED_TINT, Palette.RED_LINE, Palette.RED_TEXT) }
+                // The check tag stops before the gap text: when the long tag does not fit, the short tag shows.
+                val gapWidth = current.gapMs?.let { gap ->
+                    g2.getFontMetrics(UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)).stringWidth(ReviewGaps.text(gap))
+                } ?: 0
+                val limit = width - GAP_RIGHT - gapWidth - 8
+                val tagMetrics = g2.getFontMetrics(UiKit.font(10.5f, UiKit.Weight.SEMIBOLD))
+                listOfNotNull(ReviewServeCheck.tag(current.check), ReviewServeCheck.tag(current.check, short = true))
+                    .firstOrNull { tagX + 8 + tagMetrics.stringWidth(it) + 10 <= limit }
+                    ?.let { tag(it, Palette.RED_TINT, Palette.RED_LINE, Palette.RED_TEXT) }
                 // The gap to the point before it. A long gap has a mark: a line at the top of the row, between the points.
                 current.gapMs?.let { gap ->
                     val text = ReviewGaps.text(gap)

@@ -3312,7 +3312,7 @@
    "journal": [
     "E294"
    ],
-   "outcome": "E294 (f79dd6a6, d2beec4a): points 40, 60 and 67: the chain cannot see the shot with the existing evidence (40: the return is after the time cut; 60: only audio, no flight; 67: an out 4.7 m wide, and such outs are right on 8 of 9 lab cases). Point 100: an audio hit (18.2 dB) and a usable flight that continuous() drops. CHAIN_AUDIO_RETURN (an audio hit in the gap keeps a slow, near, plausible flight as a shot): no lab change (2 flights accepted; only they test the limits); iPhone point 100 gets the far shot (HC19). Decision (manager): on (apply sound improvements). HC19 and the hard-case check type \"shot\" added. Waits for the default commit and the S3 review.",
+   "outcome": "E294 (f79dd6a6, d2beec4a): points 40, 60 and 67: the chain cannot see the shot with the existing evidence (40: the return is after the time cut; 60: only audio, no flight; 67: an out 4.7 m wide, and such outs are right on 8 of 9 lab cases). Point 100: an audio hit (18.2 dB) and a usable flight that continuous() drops. CHAIN_AUDIO_RETURN (an audio hit in the gap keeps a slow, near, plausible flight as a shot): no lab change (2 flights accepted; only they test the limits); iPhone point 100 gets the far shot (HC19). Decision (manager): on (apply sound improvements). HC19 and the hard-case check type \"shot\" added. S3 review OK (switch off: build() the same; no conflict with A99, A101, A103, A104, A106). Merged at 63b68ab1 (78f4dc05).",
    "expected": {
     "outcome": "Fewer wrong winners from a missed return (measure 4).",
     "impact": 5,
@@ -3412,6 +3412,30 @@
     "An iPhone bench script (no detect.py stage): it compares a chain output with the truth: points found, false rows, winners right and wrong, servers, first-serve fault clips, Not sure precision; the result on the current chain (out_a104def or a newer copy).",
     "A90 is closed by this truth (the hard cases stay for single cases).",
     "Tests; journal row (S5 block E300 to E309)."
+   ]
+  },
+  {
+   "id": "A109",
+   "kind": "analysis",
+   "title": "Triage of the hard cases that still fail: cause, owner and next step for each one",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Each failing hard case has a known cause and a planned next step, so the next actions go to the largest causes (measures 1, 4 and 6).",
+    "impact": 4,
+    "text": "After A94 to A106, hard_cases.py gives 23 pass and 14 fail of 37 on the merged chain. Some fails have a note only (point 61), some have a rule that stays off (points 21 and 67), and some wait for other actions (point 75: A98; points 74 and 82: A99)."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "A table of each failing case: the point, the cause (with the stage and the values), the actions that touched it, and a next step (a rule to try, a lab test, waits for an action, or not fixable with the existing evidence).",
+    "Groups of the causes, by the count of cases and the expected lab impact; a proposal of the next 2 or 3 actions, with an owner for each (S2 to S5).",
+    "Use the merged chain on a copy (no detect.py stage). Journal row (S3 block E280 to E289)."
    ]
   }
  ],

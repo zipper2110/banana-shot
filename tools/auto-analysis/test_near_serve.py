@@ -31,16 +31,17 @@ TOSS_P, TOSS_V = (0.05, -11.8, 1.9), (0.0, 0.2, 5.6)          # the toss passes 
 SERVE_P, SERVE_V = (0.05, -11.6, 2.6), (-0.3, 30.0, -3.0)      # 108 km/h; lands at about 0.49 s, y 3.1
 
 
-def case(P, part1_free, part2_free=None, part2_back=False):
-    """segs and free fits: toss (frames 0 to 56), kink 58, serve part 1 (60 to 68), kink 71, part 2 (74 to 88), end."""
+def case(P, part1_free, part2_free=None, part2_back=False, first=60):
+    """segs and free fits: toss (frames 0 to 56), kink 58, serve part 1 (first to 68; the contact is at frame 60),
+    kink 71, part 2 (74 to 88), end."""
     toss = samples(P, TOSS_P, TOSS_V, np.arange(0, 57), 0)
-    p1 = samples(P, SERVE_P, SERVE_V, np.arange(60, 69), 60)
+    p1 = samples(P, SERVE_P, SERVE_V, np.arange(first, 69), 60)
     p2 = samples(P, SERVE_P, SERVE_V, np.arange(74, 89), 60)
     tp0, tv0, trms = b3.fit_flight(P, toss[:, 0] / 60.0, toss[:, 1:3])
     segs = [(-1e9, 58.0, toss), (58.0, 71.0, p1), (71.0, 1e9, p2)]
     out = [{"f0": 0.0, "f1": 56.0, "n": len(toss), "p0": tp0, "v0": tv0, "p1": b3.simulate(tp0, tv0, [56 / 60.0])[0], "rms": trms,
             "cut0": -1e9, "cut1": 58.0, "anchored": 0},
-           dict(part1_free, f0=60.0, f1=68.0, n=len(p1), cut0=58.0, cut1=71.0, anchored=0),
+           dict(part1_free, f0=float(first), f1=68.0, n=len(p1), cut0=58.0, cut1=71.0, anchored=0),
            dict(part2_free or {"p0": np.array([-0.05, -51.2, 6.1]), "v0": np.array([0.5, -81.6 if part2_back else 81.6, -4.0]),
                                "p1": np.zeros(3), "rms": 1.0}, f0=74.0, f1=88.0, n=len(p2), cut0=71.0, cut1=1e9, anchored=0)]
     return segs, out
@@ -58,17 +59,20 @@ class Toss(unittest.TestCase):
         far = dict(out[0], p1=np.array([0.0, 11.6, 2.7]))
         self.assertFalse(b3.is_toss(far))                          # a toss at the far end: E10d is for that end
 
-    def test_the_anchor_is_the_toss_point_or_the_view_ray(self):
+    def test_the_contacts_are_the_toss_points_or_the_view_ray(self):
         P = low_camera()
         segs, out = case(P, WRONG)
-        X = b3.near_anchor(P, segs[1][2], out[0])
-        np.testing.assert_allclose(X[1:], SERVE_P, atol=0.15)     # the toss point at frame 60 (the toss fit has a weak depth too)
+        c = dict(b3.near_anchors(P, segs[1][2], out[0]))
+        self.assertEqual(sorted(c), [-4 / 60.0, -3 / 60.0, -2 / 60.0, -1 / 60.0, 0.0])   # each frame from the end of the toss
+        np.testing.assert_allclose(c[0.0][1:], SERVE_P, atol=0.15)   # the toss point at frame 60 (the toss fit has a weak depth too)
         off = dict(out[0], p0=np.array([0.05, -15.0, 1.9]))      # a toss fit with a wrong depth: the view ray
-        X2 = b3.near_anchor(P, segs[1][2], off)
-        self.assertEqual(X2[2], -b3.SERVE_Y)
+        (tc, X2), = b3.near_anchors(P, segs[1][2], off)
+        self.assertEqual((tc, X2[2]), (0.0, -b3.SERVE_Y))
         self.assertTrue(1.8 <= X2[3] <= 3.3)
+        late = dict(off, f1=50.0)                                  # 10 frames after the toss: no view ray anchor
+        self.assertEqual(b3.near_anchors(P, segs[1][2], late), [])
         front = low_camera(C=(0.0, -5.0, 3.3))                    # a camera in front of the contact plane: no ray anchor
-        self.assertIsNone(b3.near_anchor(front, segs[1][2], off))
+        self.assertEqual(b3.near_anchors(front, segs[1][2], off), [])
 
 
 class Rule(unittest.TestCase):
@@ -85,6 +89,19 @@ class Rule(unittest.TestCase):
         lx, ly, lt, nz = b3.landing(s["p0"], s["v0"])
         self.assertTrue(0 < ly < 6.4 and abs(lx) < 4.1)            # in the far service box
         self.assertLess(s["rms"], 1.0)
+
+    def test_a_first_sample_after_the_contact(self):
+        P = low_camera()
+        segs, out = case(P, {"p0": np.array([0.1, -6.7, 2.2]), "v0": np.array([0.4, 27.0, -2.0]), "p1": np.zeros(3), "rms": 1.4},
+                         first=66)                                 # lab m1020 1411.1 s: the first sample 0.1 s after the contact
+        b3.near_serves(P, segs, out)
+        s = out[1]
+        self.assertEqual(s["prior"], 2)
+        self.assertAlmostEqual(s["contact"][0], -6 / 60.0, delta=1.5 / 60)
+        true66 = b3.simulate(np.array(SERVE_P), np.array(SERVE_V), [6 / 60.0])[0]
+        np.testing.assert_allclose(s["p0"], true66, atol=0.15)    # the state at the first sample, not at the contact
+        lx, ly, lt, nz = b3.landing(s["p0"], s["v0"])
+        self.assertTrue(0 < ly < 6.4)
 
     def test_a_plausible_free_near_serve_does_not_change(self):
         P = low_camera()

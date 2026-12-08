@@ -261,36 +261,57 @@ def is_toss(fl):
             and abs(fl["p1"][0]) < 6 and abs(fl["p1"][1] + SERVE_Y) < 3.0 and 1.5 <= fl["p1"][2] <= 4.5)
 
 
-def near_anchor(P, seg, toss):
-    """The start anchor (0, x, y, z) of a near serve segment after the toss flight: the toss position at the time of
-    the first sample of seg if it is in the near contact zone (|x| < 5, |y + SERVE_Y| < 2, z 1.8 to 3.3 m), else the
-    point of the view ray of the first sample at y = -SERVE_Y (z 1.8 to 3.3 m, |x| < 5). None if neither."""
-    X = simulate(np.asarray(toss["p0"], float), np.asarray(toss["v0"], float), [(seg[0, 0] - toss["f0"]) / 60.0])[0]
-    if abs(X[0]) < 5 and abs(X[1] + SERVE_Y) < 2 and 1.8 <= X[2] <= 3.3:
-        return (0.0, float(X[0]), float(X[1]), float(X[2]))
+def near_anchors(P, seg, toss):
+    """The candidate contacts (tc, (0, x, y, z)) of a near serve segment after the toss flight. tc (s, 0 or less) is
+    the contact time from the first sample of seg: each frame from the end of the toss to the first sample (lab
+    m1020 1411.1 s: the first sample is 0.1 s after the contact). The contact is the toss position at tc if it is in
+    the near contact zone (|x| < 5, |y + SERVE_Y| < 2, z 1.8 to 3.3 m). If no toss position is in the zone and the
+    first sample is at most 4 frames after the toss: the point of the view ray of the first sample at y = -SERVE_Y
+    (z 1.8 to 3.3 m, |x| < 5) at tc = 0."""
+    out = []
+    n_back = int(max(0.0, seg[0, 0] - toss["f1"]))
+    for k in range(n_back + 1):
+        tc = -k / 60.0
+        X = simulate(np.asarray(toss["p0"], float), np.asarray(toss["v0"], float), [(seg[0, 0] - toss["f0"]) / 60.0 + tc])[0]
+        if abs(X[0]) < 5 and abs(X[1] + SERVE_Y) < 2 and 1.8 <= X[2] <= 3.3:
+            out.append((tc, (0.0, float(X[0]), float(X[1]), float(X[2]))))
+    if out or n_back > 4:
+        return out
     M, C = P[:, :3], -np.linalg.inv(P[:, :3]) @ P[:, 3]
     d = np.linalg.inv(M) @ np.array([seg[0, 1], seg[0, 2], 1.0])
     if abs(d[1]) < 1e-9:
-        return None
+        return []
     k = (-SERVE_Y - C[1]) / d[1]
     X = C + k * d
     if k <= 0 or not (1.8 <= X[2] <= 3.3) or abs(X[0]) > 5:
-        return None
-    return (0.0, float(X[0]), -SERVE_Y, float(X[2]))
+        return []
+    return [(0.0, (0.0, float(X[0]), -SERVE_Y, float(X[2])))]
 
 
-def near_fit(P, seg, X, init=None):
-    """The fit of seg with the start anchored at X: (p0, v0, rms, ts) if it is a plausible near serve, else None.
-    init: (p0, v0) to start the solver from (the fit of the parts before, for a join)."""
-    ts = (seg[:, 0] - seg[0, 0]) / 60.0
-    try:
-        q0, v0, rms = fit_flight(P, ts, seg[:, 1:3].astype(np.float64), [X], init)
-    except Exception:
-        return None
-    sp = 3.6 * float(np.linalg.norm(v0))
-    if rms < 5 and 45 < sp < 240 and v0[1] > 0 and abs(q0[1] - X[2]) < 1.5:
-        return q0, v0, rms, ts
-    return None
+def state_at(q0, v0, t):
+    """Position and velocity of the flight (q0, v0 at time 0) at time t >= 0 (simulate; the velocity by a central
+    difference of 1/240 s)."""
+    h = 1 / 240.0
+    a, b, c = simulate(q0, v0, [max(0.0, t - h), t, t + h])
+    return b, (c - a) / (t + h - max(0.0, t - h))
+
+
+def near_fit(P, seg, cands, init=None):
+    """The best fit of seg with the contact at one of cands ((tc, X) from near_anchors): (p0, v0, rms, ts, tc, X,
+    q0, w0), p0 and v0 at the first sample, q0 and w0 at the contact, if it is a plausible near serve, else None.
+    init: {tc: (q0, w0)} to start the solver from (the fit of the parts before, for a join)."""
+    best = None
+    for tc, X in cands:
+        ts = (seg[:, 0] - seg[0, 0]) / 60.0
+        try:
+            q0, w0, rms = fit_flight(P, ts - tc, seg[:, 1:3].astype(np.float64), [X], (init or {}).get(tc))
+        except Exception:
+            continue
+        sp = 3.6 * float(np.linalg.norm(w0))
+        if rms < 5 and 45 < sp < 240 and w0[1] > 0 and abs(q0[1] - X[2]) < 1.5 and (best is None or rms < best[2]):
+            p0, v0 = state_at(q0, w0, -tc) if tc < 0 else (q0, w0)
+            best = (p0, v0, rms, ts, tc, X, q0, w0)
+    return best
 
 
 def near_serves(P, segs, out):
@@ -307,28 +328,30 @@ def near_serves(P, segs, out):
         if fl["rms"] < 5 and 45 < sp < 240 and fl["v0"][1] > 0 and abs(p0[1] + SERVE_Y) <= 1.5 and 1.8 <= p0[2] <= 3.3:
             i += 1                                   # the free fit is a near serve from the contact zone already
             continue
-        X = near_anchor(P, seg, prev)
-        best = near_fit(P, seg, X) if X is not None else None
+        cands = near_anchors(P, seg, prev)
+        best = near_fit(P, seg, cands) if cands else None
         if best is None or best[2] > fl["rms"] * 1.5 + 1.0:
             i += 1
             continue
-        q0, v0, rms, ts = best
-        fl.update(p0=q0, v0=v0, rms=rms, p1=simulate(q0, v0, [ts[-1]])[0], prior=2, prior_at=X, joined=1)
+        p0, v0, rms, ts, tc, X, q0, w0 = best
+        fl.update(p0=p0, v0=v0, rms=rms, p1=simulate(p0, v0, [ts[-1]])[0], prior=2, prior_at=(0.0, *map(float, p0)),
+                  contact=(float(tc), *X[1:]), joined=1)
         while i + 1 < len(out):
             nxt = out[i + 1]
             if nxt["cut0"] != b or nxt["f0"] - fl["f1"] > JOIN_GAP_F or nxt["v0"][1] <= 0 or nxt.get("prior"):
                 break
             both = np.concatenate([seg, segs[i + 1][2]])
-            j = near_fit(P, both, X, (fl["p0"], fl["v0"]))
+            j = near_fit(P, both, [(tc, X)], {tc: (q0, w0)})
             if j is None:
                 break
-            lt = landing(j[0], j[1])[2]
-            if not (np.isfinite(lt) and lt * 60.0 >= both[-1, 0] - both[0, 0] - 3):
+            lt = landing(j[6], j[7])[2]                  # from the contact
+            if not (np.isfinite(lt) and (lt + tc) * 60.0 >= both[-1, 0] - both[0, 0] - 3):
                 break                                # the ball lands before the end of the next part: not the same flight
-            q0, v0, rms, ts = j
+            p0, v0, rms, ts, tc, X, q0, w0 = j
             seg = both
-            fl.update(f1=float(seg[-1, 0]), n=len(seg), p0=q0, v0=v0, rms=rms, p1=simulate(q0, v0, [ts[-1]])[0], cut1=segs[i + 1][1],
-                      dRow=float(seg[-1, 2] - seg[0, 2]), joined=fl["joined"] + 1, inner=fl.get("inner", []) + [b])
+            fl.update(f1=float(seg[-1, 0]), n=len(seg), p0=p0, v0=v0, rms=rms, p1=simulate(p0, v0, [ts[-1]])[0], cut1=segs[i + 1][1],
+                      dRow=float(seg[-1, 2] - seg[0, 2]), joined=fl["joined"] + 1, inner=fl.get("inner", []) + [b],
+                      prior_at=(0.0, *map(float, p0)))
             b = segs[i + 1][1]
             segs[i] = (a, b, seg)
             del segs[i + 1], out[i + 1]

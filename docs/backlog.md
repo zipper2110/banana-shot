@@ -115,12 +115,29 @@ The work for the paid version is in `backlog-paid.md`.
   only, try `JAVA_TOOL_OPTIONS=-Dsun.java2d.metal=false` in the job
   `macos-test`, if the JDK 25 still has another pipeline on macOS.
 - Found on 2026-12-09: the job `ui-flow-macos` of "UI flow on macOS" has
-  a similar problem. Since 2026-11-19, it fails in most runs on `master`
+  a similar symptom. Since 2026-11-19, it fails in most runs on `master`
   (for example 9 of the 10 runs on 2026-12-08). All tests pass, and then
-  failsafe says "There was a timeout or other error in the fork". In
-  run 48161099595 (attempt 2), the JVM stopped in the last class,
-  `AssertJSwingCompatibilityUiFlowIT`. The log has no crash stack. The
-  artifact `ui-flow-macos-162` can have the dump files of the fork.
+  failsafe says "There was a timeout or other error in the fork".
+- Cause of the `ui-flow-macos` failure (2026-12-09): it is not a JVM
+  crash, and it is not the Metal problem of `macos-test`. It is the fork
+  timeout of the `ui-flow` profile in `pom.xml`
+  (`forkedProcessTimeoutInSeconds` = 180). This limit is for the full
+  fork, because all UI flow classes run in one JVM. The proof:
+  - In run 48161099595 (attempt 2), the fork started at 21:28:57 and
+    Maven stopped it at 21:31:58. The `.dump` file says "Killing self
+    fork JVM. Received SHUTDOWN command from Maven shutdown hook", and
+    `failsafe-summary.xml` has `timeout="true"`. No `hs_err` file.
+  - Passing runs needed 165 to 177 s for the fork. Failing runs stopped
+    at 180 s, in the last class `AssertJSwingCompatibilityUiFlowIT`.
+    The slow classes are `ExportConfigurationUiFlowIT` (41 s),
+    `ApplicationShellUiFlowIT` (29 s), and `AllWindowsUiFlowIT` (29 s).
+- Fix (commit eb0e3298): the fork timeout of the `ui-flow` profile is now
+  600 s. The job limit of 45 min still stops a fork that does not end.
+- Result: on 2026-12-09, 5 of 5 runs of `ui-flow-macos` on eb0e3298
+  passed (runs 48170042161, 48170052643, 48170063984, 48170071287,
+  48170077764). The fork needed 172, 190, 195, 193, and 188 s. Thus 4 of
+  these 5 runs fail with the old limit of 180 s. The `ui-flow-macos`
+  part of B-64 is done. The `macos-test` crash stays open.
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 

@@ -259,6 +259,13 @@ class DetectDialogTest {
             val review = bar.find("points-detect-review") as JButton
             assertTrue(review.isVisible)
             assertEquals("Continue review (2)", review.text)
+            // "Detect points" and the review button are in one row (the user, 2026-12-08).
+            assertTrue(bar.find("points-detect")!!.parent === review.parent)
+            bar.setSize(380, bar.preferredSize.height)
+            fun lay(c: Container) { c.doLayout(); c.components.filterIsInstance<Container>().forEach(::lay) }
+            lay(bar)
+            assertEquals(bar.find("points-detect")!!.y, review.y)
+            snapshot(bar, "detect-bar")
 
             review.doClick()
             assertEquals(1, host.reviews)

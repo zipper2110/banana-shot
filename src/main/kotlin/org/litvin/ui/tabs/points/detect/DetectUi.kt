@@ -229,9 +229,10 @@ internal class ReasonField(current: ScoreReason?, private val onSave: (ScoreReas
 }
 
 /**
- * The row under the points list: the "Detect points" button, the state of a run (the run continues when the user
- * leaves the tab), and "Continue review (N)" while automatic clips are not reviewed (decision 25). When all automatic
- * clips are reviewed, the button is "Open review".
+ * The row under the points list: the "Detect points" button and, in the same row, "Continue review (N)" while
+ * automatic clips are not reviewed (decision 25; one row: the user, 2026-12-08). When all automatic clips are
+ * reviewed, the button is "Open review". The state of a run (the run continues when the user leaves the tab) shows
+ * under the row, only when there is one.
  * The Points tab calls [refresh] when the clips or the project change.
  */
 internal class DetectBar(private val runner: DetectRunner, private val host: DetectHost) : Stack(gap = 6) {
@@ -258,9 +259,9 @@ internal class DetectBar(private val runner: DetectRunner, private val host: Det
         add(JPanel(BorderLayout(8, 0)).apply {
             isOpaque = false
             add(button, BorderLayout.WEST)
-            add(status, BorderLayout.CENTER)
+            add(review, BorderLayout.CENTER)
         })
-        add(review)
+        add(status)
         button.addActionListener { DetectDialog(this, runner, host).open() }
         review.addActionListener { host.openReview() }
     }
@@ -300,6 +301,10 @@ internal class DetectBar(private val runner: DetectRunner, private val host: Det
             DetectState.Idle -> ""
         }
         status.toolTipText = status.text.takeIf { it.isNotEmpty() }
+        if (status.isVisible != status.text.isNotEmpty()) {
+            status.isVisible = status.text.isNotEmpty()
+            revalidate()
+        }
         if (state is DetectState.Running) ticker.start() else ticker.stop()
     }
 }

@@ -3043,9 +3043,12 @@
     "M2-I9"
    ],
    "owner": "S5",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E300"
+   ],
+   "outcome": "E300 (b1481732, 585195cf): CHAIN_SERVE_BOX letter \"s\" (off): the box side from sideServe, else the serve flight x0; a serve in play keeps the full-court test. Lab: es 14 serve ends in to out, winners 3 right and 3 wrong (the 3 wrong are serves 0.41 to 0.57 m behind the far service line, inside the far place error), the same winnerMatched; efs a loss. Stays off. Hard cases the same (20 pass, 12 fail, 0 broken). Merged (24d8facc, off); 62 related tests OK.",
    "expected": {
     "outcome": "A serve that lands in the court but out of the service box is a fault (measures 4 and 6).",
     "impact": 4,
@@ -3113,6 +3116,34 @@
     "Lab counts before and after; on by default only with no loss; hard_cases.py with no BROKEN case; a new hard case for point 69 (the user's answer).",
     "Copies and scripts on the existing work files; no detect.py stage remake; no run in the user's app folder; stop and tell the manager if the session blocks a run.",
     "Tests; journal row (S2 block E270 to E279)."
+   ]
+  },
+  {
+   "id": "A99",
+   "kind": "fix",
+   "title": "Serve box with a margin for each half, and no in-play exemption past the margin (iPhone points 74 and 75)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I9"
+   ],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A serve that lands clearly long is a fault, also when the players play on (measures 4 and 6).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (A74 review items 22 and 23): point 74 is a first-serve fault; on point 75 the serve is out of the service box too, and the bounce place is right. Both bounces are in the near half, 1.58 and 1.46 m behind the service line (row 3566: 2.68, -7.98; row 3572: 3.81, -7.86). The box rule es (A96) stays off because of 3 wrong outs 0.41 to 0.57 m behind the far service line, and it keeps the full-court test for a serve in play, so point 75 stays in."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "A margin for each half: a serve bounce is out of the box only when it is past the box line by more than the place error of its half (near half: the measured near error; far half: the A49 far error, about 0.6 m or more).",
+    "The in-play exemption applies only inside the margin: a bounce past the margin is out also when the players play on.",
+    "On the iPhone (scripts that call the chain functions on S2's copy; no detect.py run): row 3566 becomes the fault of row 3572, and row 3572 gets a second-serve fault (a double fault: the receiver wins).",
+    "Lab counts (winners right and wrong, fault clips, points found) for margins 0.4, 0.6 and 0.8 m in the far half; on by default only with no loss; hard_cases.py with no BROKEN case; hard cases for points 74 and 75 (the user's answers).",
+    "Tests; journal row (S5 block E300 to E309)."
    ]
   }
  ],

@@ -2576,9 +2576,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E262"
+   ],
+   "outcome": "E262 (e6c5c949): \"Detect points\" opens \"Before the detection\" (own video, the trim timeline and end cards moved to ui.commons, \"Use the full video\", \"Detect in this range\"); the range is the project trim; the switch \"Only inside the trim\" is removed (the import uses the range of result.json). detect.py runs ball, netmask, netband, flights and rallies only on the range; keys change only with a range; a full-video ball file is cut to the range. Check on a copy of the iPhone work folder, range 1200 s to the end: 138 points, the first at 1221 s, no warm-up points, the same rows as the full run inside the range, 1064 s with no ball stage. Not checked: the window in the running app; a range run of a video that is not 60 fps.",
    "expected": {
     "outcome": "The user sets the match start and end before the detection; the detection runs only on that range (measures 7 and 8).",
     "impact": 6,

@@ -2714,11 +2714,13 @@
   {
    "id": "A86",
    "kind": "fix",
-   "title": "Export the detected serve side (deuce or ad) of each point in result.json",
+   "title": "Export the detected serve side (deuce or ad) of each point in result.json; same-side rule for lets (M2-I14)",
    "milestone": "M2",
-   "issues": [],
+   "issues": [
+    "M2-I14"
+   ],
    "owner": "S3",
-   "status": "planned",
+   "status": "in_progress",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -2732,7 +2734,8 @@
    "doneWhen": [
     "Each result.json rally has \"serveSide\": \"deuce\", \"ad\" or null (not known), from sideServe (the server stands right of the center mark in the deuce court).",
     "The serve side agrees with the labeled serveSide (sides.json) on the lab matches: a count of right, wrong and not known, with no heavy run (no new stage; the chain only).",
-    "No other result.json field changes; the app import ignores the new field until A87.",
+    "M2-I14 (let rule; the user 2026-12-08: serves of the same server from the same side are one point, so each serve before the last one is a fault, a let or a replay): find why FAULT_SIDE did not remove the let row of m1030 1646.3 (side not known, too many shots, or the next serve too late); measure on the lab how many let and fault rows a same-side rule removes and how many real points it loses; propose the rule change with these counts (the manager decides).",
+     "No other result.json field changes; the app import ignores the new field until A87.",
     "Tests; journal row (S3 block)."
    ]
   },

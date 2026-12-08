@@ -93,6 +93,14 @@ STANCE_MAX = 1.5
 # bench, 538 real points): 3 s no change; 5 s loses 1 real point (m1015 3418: the side of the next row is wrong);
 # 7 s loses 3 and removes 1 false row. On at 3 s (no loss); point 74 (a gap of 4 s) stays a row with a winner.
 FAULT_GAP = float(os.environ.get("CHAIN_FAULT_GAP", "3"))
+# A101 class 4 (iPhone points 40 and 60, S4 A95): the winner stays, but the row gets confidence level 0 ("Not sure" in
+# the review; chain "doubt" = the letter of the reason, for the review text) with CHAIN_DOUBT letters: "a" = the chain
+# decides from an "in" of its last shot, and the ball has no tracking after that bounce (a return can be missed); "b" =
+# the last shot is the serve, "in", and the row goes on more than DOUBT_AFTER s after its bounce (the return was
+# probably not tracked). Default "ab" (manager decision after E282: the new "Not sure" rows are about 20 % wrong, the
+# sure rows 9 %). CHAIN_DOUBT=0 gives the old way.
+DOUBT = os.environ.get("CHAIN_DOUBT", "ab")
+DOUBT_AFTER = 3.0
 # item 10: a rally with no shot in its chain and no server end from the pose has no evidence of a serve: it is not a point.
 NO_SERVE_DROP = os.environ.get("CHAIN_NO_SERVE_DROP", "1") != "0"
 # A48 (E212, E210 cause D: ball play between points). CHAIN_PLAY_DROP=1: a rally with no fact of a point is removed:
@@ -388,6 +396,9 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         if ch is not None:
             rows[-1]["chainCase"], rows[-1]["chainNearWins"] = ch["case"], ch["nearWins"]
             rows[-1]["chain"] = chain_row
+            why = doubt(chain_row, b) if DOUBT != "0" and chain_row is not None else None
+            if why:
+                chain_row["doubt"] = why
         if NETHIT != "0":                            # G7 (c), E146
             rows[-1]["netHit"] = net_hit(ch, a, b, nets)
         prev_end = b
@@ -499,7 +510,24 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
     if server_rule.FILL:
         server_rule.apply(mid, out)
     confidence.apply(out, serves)
+    for o in out:                                    # A101: after confidence.py (S4), which does not know the reason
+        if (o.get("chain") or {}).get("doubt"):
+            o["confidentLevel"], o["confident"] = 0, False
     return out
+
+
+def doubt(chain_row, t_end):
+    """A101 (DOUBT): the letter of the reason why a chain winner is not sure ("a" or "b", see DOUBT), or None.
+    chain_row: sc.export of the rally; t_end: the end of the row."""
+    li = chain_row["last"] if chain_row else None
+    if li is None or chain_row["nearWins"] is None:
+        return None
+    sh = chain_row["shots"][li]
+    if "a" in DOUBT and chain_row["case"] in ("in", "in_line") and sh.get("after") == 0.0:
+        return "a"
+    if "b" in DOUBT and li == 0 and sh["how"] == "first" and sh["end"] == "in" and t_end - sh["tEnd"] > DOUBT_AFTER:
+        return "b"
+    return None
 
 
 def serve_side_name(side):

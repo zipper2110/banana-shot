@@ -270,6 +270,12 @@
      "title": "A lob return with a seen bounce is not a shot of the chain",
      "status": "open",
      "detail": "iPhone 2026-03-17, point 22 (31:38, the user 2026-12-08): the far return 1908.91 to 1910.58 (a high lob, netZ 3.8 m, rms 5.8) has a seen bounce at x 4.22, y -9.69 (bounceEv 1638), but the chain has no shot for it: shot 5 (near, 1907.12) keeps the time to 1911.03 as after its bounce, and the outcome says no return was seen (in_early, Andrey wins). The review shows the bounce only in the Expert overlay (raw events), not on the timeline or the court image (chain shots). The lob bounce is 0.1 m outside the singles line."
+    },
+    {
+     "id": "M2-I16",
+     "title": "A near serve that flies along the view direction gets a wrong 3D fit (low camera behind the near end)",
+     "status": "open",
+     "detail": "iPhone 2026-03-17, point 25 (33:08, an ace of Andrey, the user 2026-12-08): the serve flight 1990.25 to 1990.80 is two fits with a wrong start depth (p0 y -14.6 and -51.2; 103 to 294 km/h; prior 0). serve_prior (E10d) anchors only a far serve (contact zone y = SERVE_Y of the far end). The chain then takes the flight after the bounce (1990.87, 39 km/h) as the serve, and predicts its bounce at 0.15, 8.21 (behind the service line). The toss 1989.2 to 1990.2 gives the contact point (x 0.0, y -11.8)."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
@@ -2801,6 +2807,34 @@
     "A fix makes such a return a chain shot, or a reason says why the chain must not use it.",
     "Lab counts before and after (outcome right, points found; chain only, no new heavy stage); turned on only with no loss.",
     "Tests; journal row (S3 block)."
+   ]
+  },
+  {
+   "id": "A89",
+   "kind": "fix",
+   "title": "Ball 3D: anchor a near serve at the near contact zone (M2-I16)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I16"
+   ],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A near serve seen from a low camera behind the near end has the right flight, speed and bounce; the chain uses it as the serve (measures 4 and 8).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (A74 review, item 13): on point 25 of the iPhone project (an ace) the algorithms do not find the right ball trajectory until the bounce."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "serve_prior (or a near twin of it) also anchors a near serve: the start at the near contact zone (y = -SERVE_Y, 1.8 to 3.3 m), or at the toss contact point when a toss is seen; the two parts of a split serve flight join into one fit.",
+    "On the iPhone flights of point 25 the serve flight goes from the near end to the far service box with a plausible speed; the chain takes it as shot 1.",
+    "Lab counts before and after (serve speeds, serve bounce in/out against the labels, outcome right, points found); on by default only with no loss.",
+    "Lab runs use the heavy lock; ask the manager before a run of more than 30 min. Do not re-run the detection of the user's iPhone project; use a copy.",
+    "Tests; journal row (S5 block)."
    ]
   }
  ],

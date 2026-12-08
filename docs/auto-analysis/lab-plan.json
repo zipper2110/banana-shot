@@ -3355,6 +3355,35 @@
     "A proposal (for example: a sudden color change of both players at once is not an end change; an end change must agree with the game count of the score), with a switch and lab counts if it is a code change; on by default only with no loss.",
     "No detect.py stage; scripts on copies. Journal row (S3 block E280 to E289)."
    ]
+  },
+  {
+   "id": "A107",
+   "kind": "fix",
+   "title": "Missed replay point after a let: why the replay serve has no row (M2-I14, HC01 and HC02), and the same miss on the lab",
+   "milestone": "M2",
+   "issues": [
+    "M2-I14",
+    "M2-I1"
+   ],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A let no longer becomes a point with a winner: the replay point is found, and the let row becomes its fault or let (measures 1 and 4).",
+    "impact": 5,
+    "text": "M2-I14: m1030 1646.3 (the user 2026-12-08): a far serve with a net cord (a let) gives the false row 1645 to 1651; the replay point (serve 1658.1, the same server and side) has no row. A same-side let rule loses real points on the lab (A86, E236: 9 real points lost at best), so the fix must find the replay point (recall)."
+   },
+   "estimate": {
+    "netMin": 300
+   },
+   "doneWhen": [
+    "The cause of the missed row of the replay point in m1030 at 1656.68 to 1661.32 (HC02): which stage drops it (rally candidates, the rally end, a drop rule of the chain) and with which values.",
+    "The same count on the lab: real points with no row, by the stage that drops them (a short list with the main causes).",
+    "A rule with a switch that keeps such a point (for example: a serve event of the same server and side soon after a short row keeps a row), with lab counts (real points found, false rows); on by default only with no loss.",
+    "If the replay row is found, the let row 1645 to 1651 (HC01) becomes its fault or let with the existing rules (FAULT_SIDE, FAULT_GAP, CHAIN_LET_RULE), or a reason why not.",
+    "Scripts on copies; no detect.py stage. Name the lines first if the rule needs chain.py or shot_chain.py (S3's files). hard_cases.py: no BROKEN case. Tests; journal row (S4 block E290 to E299)."
+   ]
   }
  ],
  "links": [

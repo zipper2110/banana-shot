@@ -257,7 +257,13 @@
      "id": "M2-I13",
      "title": "Court fit wrong for a high near camera (iPhone IMG_0004)",
      "status": "fixed",
-     "detail": "E260 (A74): the camera is high and near, behind the near baseline; the near doubles corners are out of the picture. The court stage fits the full court (baseline to baseline) on the near half (near baseline to near service line) in all 91 windows; window 0 gives no camera (NaN focal length), and netevents stops with an SVD error (net_events.NetPlane, ball_3d.camera have no guard). Rotation and HDR are not the cause. Pictures: D:\\bananashot-lab\\ws\\s2\\a74\\court_mid.jpg, court_w0.jpg. Fixed by A80 (S5, E244, 8c40e452): 93 of 93 windows ok (overlay D:\\bananashot-lab\\ws\\s5\\a80\\overlay80.jpg). Open: no guard for a window with no camera in detect.py (overlay), net_lab and the camera copy in net_band_mask."
+     "detail": "E260 (A74): the camera is high and near, behind the near baseline; the near doubles corners are out of the picture. The court stage fits the full court (baseline to baseline) on the near half (near baseline to near service line) in all 91 windows; window 0 gives no camera (NaN focal length), and netevents stops with an SVD error (net_events.NetPlane, ball_3d.camera have no guard). Rotation and HDR are not the cause. Pictures: D:\\bananashot-lab\\ws\\s2\\a74\\court_mid.jpg, court_w0.jpg. Fixed by A80 (S5, E244, 8c40e452): 93 of 93 windows ok (overlay D:\\bananashot-lab\\ws\\s5\\a80\\overlay80.jpg). Guards added later: the detect.py overlay (E261) and net_lab (E245); net_band_mask needs none after A80 (E245)."
+    },
+    {
+     "id": "M2-I14",
+     "title": "A let serve becomes a false row",
+     "status": "open",
+     "detail": "m1030 1646.3 (s038, the user 2026-12-08): a far serve with a net cord (a let) gives the false row 1645 to 1651. The chain has no let rule. How often this happens on the lab is not measured."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."

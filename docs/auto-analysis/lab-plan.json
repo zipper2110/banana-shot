@@ -2900,6 +2900,32 @@
     "Playback pauses at the end of the selected point (its end bound); play again from there does not run past the shown range.",
     "Tests; snapshots on the iPhone project; journal row (S4 block)."
    ]
+  },
+  {
+   "id": "A92",
+   "kind": "fix",
+   "title": "Review list: a long gap is a readable row (\"a point can be missing here\"); one doubt mark",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "planned",
+   "waitingFor": "A91 and A87 (the same review window files)",
+   "journal": [],
+   "expected": {
+    "outcome": "The user understands each mark of the review list without help, and finds a missed point from a gap row (measures 1 and 8).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (A74 review, item 16): the yellow line between two points (and the yellow +47 s) does not read well; the user cannot tell what it means. It is the long gap mark of A57 (ReviewGaps: a pause of more than 25 s and more than 2 times the median pause of the 10 points around it, not after a game end): a point can be missing there."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A long gap is its own row between the two points, in words: for example \"47 s pause: a point can be missing here\", with a Play button that plays the gap and a \"Nothing missing\" button that closes the row (the choice is kept, as for the game check items).",
+    "Next long gap (G) goes to the next open gap row; the gap text in each point row (+14 s) stays, plain.",
+    "One doubt mark: the yellow dot (a short clip or a winner below 70 %) and the \"Not sure\" badge (the confidence level) become one sign, the \"Not sure\" badge; the dot shows only the review state (to review, reviewed).",
+    "The Colors help of the timeline and a list tooltip say what each mark means.",
+    "Tests; snapshots on the iPhone project; journal row (S4 block)."
+   ]
   }
  ],
  "links": [

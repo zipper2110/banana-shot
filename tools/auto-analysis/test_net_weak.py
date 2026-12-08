@@ -45,8 +45,13 @@ class Extrapolated(unittest.TestCase):
 
     def test_samples_past_the_net_still_decide(self):
         q = quantities(0.70, 2.5, 6.0)
-        with Mode("x"):
-            self.assertFalse(sc.old_decide(q, P))
+        keep = sc.NET_CALL
+        sc.NET_CALL = ""                                    # A118 "y" off: this test checks NET_WEAK "x" alone
+        try:
+            with Mode("x"):
+                self.assertFalse(sc.old_decide(q, P))
+        finally:
+            sc.NET_CALL = keep
 
     def test_out_landing_and_high_crossing_do_not_change(self):
         with Mode("x"):

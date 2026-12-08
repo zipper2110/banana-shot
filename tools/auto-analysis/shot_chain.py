@@ -823,6 +823,17 @@ NET_HI_Z = 1.0        # m: a flight that crosses the net higher than this did no
 # the net in its samples (net_pass). "x" = an extrapolated net height (the samples of the run end before the net) of
 # 0.85 m or less does not decide alone: the old rule gives no decision when its landing is in (old_decide).
 NET_WEAK = os.environ.get("CHAIN_NET_WEAK", "x")      # E293: "x" on (no loss), "p" off (lab loss)
+# A118 (iPhone points 9 and 11, A112 net call class): net calls against a ball that passed the net.
+# "r" = a net event with a weak direction (dirConf < 0.7) does not decide when a later good flight before the time cut
+# comes back over the net toward the hitter higher than NET_HI_Z, between the net posts (returned_over_net). After a net
+# touch the ball stays on the side of the hitter, so a ball from the other side means that the shot passed the net.
+# Then the old rule decides. On (E287: no lab change; iPhone point 9 goes from a wrong winner to no winner).
+# "y" = the net height of the old rule (0.85 m) does not say "not in" when the samples of the run end past the net
+# zone of the old rule (end_y > net_fwd): the ball was tracked on the other side, so it passed the net (passed_net).
+# On (manager decision 5fb9ab5e: right in principle; the 3 lab rows that it loses were right by luck. E287: iPhone
+# point 11 gets the right winner).
+NET_CALL = os.environ.get("CHAIN_NET_CALL", "ry")
+NET_POST_X = 5.485 + 0.914     # m: the net posts, 0.914 m outside the doubles sidelines (ITF rules)
 
 
 def net_pass(sh):
@@ -853,6 +864,27 @@ def crossed_high(flights, t_from, t_to, min_speed=8.0):
         if f["p0"][1] * f["p1"][1] < 0 and usable(f, min_speed) and pos_ok(f):
             return True
     return False
+
+
+def returned_over_net(flights, sh, t_to, min_speed=8.0):
+    """A118 "r": True if a good flight that starts after the net event of the shot sh and before t_to crosses the net
+    plane toward the hitter of sh at a height above NET_HI_Z, between the net posts (|x| < NET_POST_X at the net plane,
+    linear between the first and the last sample)."""
+    s = 1.0 if sh["near"] else -1.0
+    for f in flights:
+        z = f.get("netZ")
+        if not sh["net"]["t"] < f["t0"] < t_to or z is None or not np.isfinite(z) or z <= NET_HI_Z:
+            continue
+        if f["v0"][1] * s < 0 and f["p0"][1] * f["p1"][1] < 0 and usable(f, min_speed) and pos_ok(f):
+            a = f["p0"][1] / (f["p0"][1] - f["p1"][1])
+            if abs(f["p0"][0] + a * (f["p1"][0] - f["p0"][0])) < NET_POST_X:
+                return True
+    return False
+
+
+def passed_net(q, p):
+    """A118 "y": True if the samples of the run of the old rule end past the net zone (end_y > net_fwd)."""
+    return bool("y" in NET_CALL and q["end_y"] > p["net_fwd"])
 
 
 def net_stop(sh, t_last):
@@ -1018,7 +1050,7 @@ def old_decide(q, p):
         return None
     if q["src"] == 1 and p.get("z", 0) > 0 and not np.isnan(q.get("sigma", np.nan)) and abs(q["margin"] + p["margin"]) < p["z"] * q["sigma"]:
         return None
-    is_in = q["margin"] > -p["margin"] and (np.isnan(q["net_z"]) or q["net_z"] > 0.85 or land_in)
+    is_in = q["margin"] > -p["margin"] and (np.isnan(q["net_z"]) or q["net_z"] > 0.85 or land_in or passed_net(q, p))
     if "x" in NET_WEAK and not is_in and q["margin"] > -p["margin"] and q["end_y"] < 0.5:
         return None                                    # A103 "x": only an extrapolated net height says "not in"
     return q["to_far"] if is_in else not q["to_far"]
@@ -1037,7 +1069,7 @@ def old_case_key(q, p):
     land_in = old_landed_in(q)
     if -p["net_back"] < q["end_y"] < p["net_fwd"] and q["end_z"] < 1.8 and q["src"] != 2 and not land_in:
         return "net_early" if early else "net"
-    is_in = q["margin"] > -p["margin"] and (np.isnan(q["net_z"]) or q["net_z"] > 0.85 or land_in)
+    is_in = q["margin"] > -p["margin"] and (np.isnan(q["net_z"]) or q["net_z"] > 0.85 or land_in or passed_net(q, p))
     if is_in:
         return "in_seen" if q["src"] == 2 else ("in_early" if early else "in")
     return "out_early" if early else ("out_seen" if q["src"] == 2 else "out")
@@ -1211,6 +1243,8 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
     # G7 step 2b: no FIRST_DT override. The kink rule of the old rule does not remove the bounce event of the chain.
     if kind == "net" and NET_LAND and sh["net"]["dirConf"] < 0.7 and crossed_high(pt["flights"], sh["net"]["t"], pt["end"] + t_cut, min_speed):
         kind = "none"                                  # A97 (b): a later flight goes over the net high; the old rule decides
+    if kind == "net" and "r" in NET_CALL and sh["net"]["dirConf"] < 0.7 and returned_over_net(pt["flights"], sh, pt["end"] + t_cut, min_speed):
+        kind = "none"                                  # A118 "r": a later flight comes back over the net high; the old rule decides
     if kind == "net" and "p" in NET_WEAK and net_pass(sh):
         kind = "none"                                  # A103 "p": a flight of the shot passes the net; the old rule decides
     if kind == "net":

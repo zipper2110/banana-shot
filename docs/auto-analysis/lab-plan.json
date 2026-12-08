@@ -3491,6 +3491,31 @@
     "Each rule with a switch and a lab test (winners right and wrong, Not sure count, fault clips) and the iPhone bench of A108 when it is merged; on by default only with no loss.",
     "hard_cases.py: no BROKEN case. Tests; journal row (S3 block E280 to E289)."
    ]
+  },
+  {
+   "id": "A112",
+   "kind": "analysis",
+   "title": "Cause table of all wrong winners on the full iPhone truth (A108), and the replay row winner of m1030 (HC02)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The next winner fixes go to the largest causes of the full iPhone truth, not only to the points the user named (measure 4).",
+    "impact": 5,
+    "text": "A108 (E302): on the iPhone truth, the merged chain gives about 106 right, 13 wrong and 3 no winners of 125 points. A95 had a cause table only for the 9 wrong winners of the first 65 checked points. A107 (E295): the found replay row of m1030 (1656.6 to 1659.5) has the winner P2, the marks P1."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "First: the cause of the HC02 replay row winner (m1030), with a fix proposal if it is small.",
+    "When S5's combined iPhone output (all merged defaults) is ready: a cause table of each wrong and missing winner on the A108 bench, with the A95 classes (net call, bounce not seen, wrong hitter, missed shot, end too late, other).",
+    "The class counts, and the classes that also appear on the lab; a proposal of the next 1 or 2 fixes with an owner.",
+    "Read only; scripts on copies; no detect.py stage. Journal row (S4 block E290 to E299)."
+   ]
   }
  ],
  "links": [

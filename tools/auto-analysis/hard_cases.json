@@ -203,7 +203,7 @@
    "wrong": "the detection gives the far player (pNearWins 0.15, case \"back_stop\": the old rule takes the ball 0.04 s after the bounce of the far shot as a near shot)",
    "expected": "the near player wins",
    "check": {"type": "row", "start": 3088.0, "end": 3101.0, "nearWins": true},
-   "baseline": "fail"
+   "baseline": "pass"
   },
   {
    "id": "HC18",

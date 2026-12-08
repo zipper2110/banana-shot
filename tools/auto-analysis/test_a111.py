@@ -19,7 +19,7 @@ def ev(t, near, kind, x0, y0):
 
 
 class Defaults(unittest.TestCase):
-    def test_fault_end_y_and_handle_out_are_on_and_land_contra_is_off(self):
+    def test_the_three_rules_are_on(self):
         import importlib, os
         names = ("CHAIN_FAULT_END_Y", "CHAIN_HANDLE_OUT", "CHAIN_LAND_CONTRA")
         keep = {k: os.environ.pop(k) for k in names if k in os.environ}
@@ -28,7 +28,7 @@ class Defaults(unittest.TestCase):
             importlib.reload(chain)
             self.assertTrue(chain.FAULT_END_Y)
             self.assertTrue(sc.HANDLE_OUT)
-            self.assertFalse(sc.LAND_CONTRA)
+            self.assertTrue(sc.LAND_CONTRA)
         finally:
             os.environ.update(keep)
             importlib.reload(sc)

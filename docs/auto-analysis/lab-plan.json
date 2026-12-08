@@ -244,14 +244,20 @@
     {
      "id": "M2-I11",
      "title": "1 fps CUDA path fails on 10-bit video",
-     "status": "fixed on branch",
-     "detail": "prep.py:110 (the 1 fps CUDA path for a video with no keyframe each second) fails on each 10-bit video: 'Invalid output format nv12 for hwframe download'; scale_cuda needs :format=nv12, as in decode10 (A74, S2). IMG_0004 is not affected (a keyframe each 0.93 s). Fixed by S5 (E242, 258fc26e and d4edaa60 on claude/s5-speed-741909): the failing 10-bit clip gives 8 of 8 pictures; m1030 frames byte-identical; keys change only for >8-bit videos on the 1 fps path. Merge held until the A74 UI run. Note: merged by mistake in 4ca684d3 and taken out again in e3728ee8; after the A74 UI run, revert e3728ee8 to bring the fix back."
+     "status": "fixed",
+     "detail": "prep.py:110 (the 1 fps CUDA path for a video with no keyframe each second) fails on each 10-bit video: 'Invalid output format nv12 for hwframe download'; scale_cuda needs :format=nv12, as in decode10 (A74, S2). IMG_0004 is not affected (a keyframe each 0.93 s). Fixed by S5 (E242, 258fc26e and d4edaa60 on claude/s5-speed-741909): the failing 10-bit clip gives 8 of 8 pictures; m1030 frames byte-identical; keys change only for >8-bit videos on the 1 fps path. Note: merged by mistake in 4ca684d3 and taken out again in e3728ee8; brought back by the revert 111012d2 (2026-12-08, after the A74 night run; 23 tests OK)."
     },
     {
      "id": "M2-I12",
      "title": "Decode shims in detect.py (tech debt)",
      "status": "open",
      "detail": "The rotation fix (A74, rotation.py) and the 10-bit fix (M2-I11, prep10.py) wrap the subprocess calls of prep, ball_wasb and decode10 from detect.py, so that the stage keys of other videos stay the same. Move them into prep.py and the decoders at the next planned full re-run of all matches."
+    },
+    {
+     "id": "M2-I13",
+     "title": "Court fit wrong for a high near camera (iPhone IMG_0004)",
+     "status": "open",
+     "detail": "E260 (A74): the camera is high and near, behind the near baseline; the near doubles corners are out of the picture. The court stage fits the full court (baseline to baseline) on the near half (near baseline to near service line) in all 91 windows; window 0 gives no camera (NaN focal length), and netevents stops with an SVD error (net_events.NetPlane, ball_3d.camera have no guard). Rotation and HDR are not the cause. Pictures: D:\\bananashot-lab\\ws\\s2\\a74\\court_mid.jpg, court_w0.jpg. Fix: A80 (S5)."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
@@ -2370,8 +2376,11 @@
    "issues": [],
    "owner": "S2",
    "status": "in_progress",
-   "waitingFor": null,
-   "journal": [],
+   "waitingFor": "A80 (court fit for the high near view)",
+   "outcome": "E260 (night run, df4792fd): rc 1 in netevents (no camera in court window 0, NaN focal length, SVD error); the court fit puts the full court on the near half in all 91 windows. Stage times (s): media 83, audio 24, image 71, court 355, court2 138, ball 6702 (1.21 x the video length). Rotation fix works; HDR (HLG) colors look normal. No result.json.",
+   "journal": [
+    "E260"
+   ],
    "expected": {
     "outcome": "The first real-project run of the full app flow on a new phone and venue (measure 7), and a project for the user's test drive (measure 8).",
     "impact": 5,
@@ -2473,7 +2482,7 @@
    "issues": [],
    "owner": "S5",
    "status": "planned",
-   "waitingFor": "the end of the A74 hold",
+   "waitingFor": "A80 (the same court code)",
    "journal": [],
    "expected": {
     "outcome": "Better in/out and bounce positions in the moments when the camera moves (M6).",
@@ -2510,6 +2519,33 @@
    },
    "doneWhen": [
     "For each wrong winner of level 3 or 4 (Misha, Igor, lab): the cause stage and the facts of the row; a candidate rule with its effect on the share and the precision of each level on all 3 sets (lab, Igor, Misha); journal row (S4 block)."
+   ]
+  },
+  {
+   "id": "A80",
+   "kind": "fix",
+   "title": "Court fit for a high near camera (IMG_0004) and a guard for a window with no camera",
+   "milestone": "M2",
+   "issues": [
+    "M2-I13"
+   ],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The court of IMG_0004 fits baseline to baseline, and the run does not stop on a window with no camera; then the A74 run again (the user approves the GPU time).",
+    "impact": 7,
+    "text": "E260: the full court model sits on the near half in all 91 windows. The first video of a new phone and camera place; real users film like this."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "The court of IMG_0004 fits the real lines in the window pictures (an overlay picture of 3 or more windows for the manager).",
+    "The court windows of the lab matches and Igor do not change, or the change is measured (M2 measures 1 to 5 the same).",
+    "net_events and ball_3d skip a window with no camera, with a warning; tests.",
+    "Journal row (S5 block); the cost of the A74 run again (which stages run)."
    ]
   }
  ],

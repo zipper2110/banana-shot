@@ -135,6 +135,14 @@ HYP_N, TOP, REFINE_N, COARSE_N, SKIP_AFTER = rules(os.environ.get("COURT_HYP_N")
                                                    os.environ.get("COURT_SKIP_AFTER"))
 
 TRUST, LOOSE = 1.0, 3.0      # check cost (court_auto.polish px): trusted, and still acceptable if nothing is better
+# A78 (S5, after E243): a weak window (ok, check cost TRUST or more) is a time when the camera moves. Its model, the model
+# of the nearest trusted window before it (B) and the one after it (A) get a picture fit on BEST3_N pictures of the
+# window (best3_fit); B or A replaces the model when its fit is better by more than BEST3_MARGIN px. The cost stays (the
+# serve gate still does not trust the window). E243: the weak model fits better in 66 to 73 % of the pictures, so a
+# plain fallback to the nearest trusted model is wrong; on the labels this rule gave 17 of 17 in/out (now 15 of 17).
+# COURT_BEST3=0 gives the rule of before.
+BEST3 = os.environ.get("COURT_BEST3", "1") != "0"
+BEST3_MARGIN, BEST3_N, BEST3_CAP = 0.3, 6, 14.0
 
 
 def check(img, c):
@@ -142,6 +150,57 @@ def check(img, c):
     H, v = court_auto.polish(img, to_H(c))
     c2 = court_auto.to_img(H, COURT4)
     return (c2, v) if valid(c2) else (c, v)
+
+
+def best3_dts(mid, t0, t1, n):
+    """The distance maps (px to the nearest bright thin pixel: court_auto.tophat > 14) of BEST3_N pictures of the
+    window: the seconds t0 + 5, t0 + 15, ... before t1."""
+    kf = lab.kf_of_second(lab.mdir(mid), n)
+    out = []
+    for s in range(t0 + 5, min(t1, n), 10)[:BEST3_N]:
+        im = cv2.imread(lab.kf_file(lab.mdir(mid), s, kf))
+        if im is not None:
+            mask = court_auto.tophat(im) > 14
+            out.append(cv2.distanceTransform((~mask).astype(np.uint8), cv2.DIST_L2, 3))
+    return out
+
+
+def best3_fit(dt, H):
+    """The picture fit of a model (px, lower is better): the mean distance of the court line samples in the frame to the
+    bright thin pixels, each capped at BEST3_CAP. No polish: the model as it is (E243 f76.py)."""
+    p = court_auto.to_img(np.asarray(H, np.float64), court_auto.SAMPLES)
+    hh, ww = dt.shape
+    ok = (p[:, 0] >= 0) & (p[:, 0] < ww - 1) & (p[:, 1] >= 0) & (p[:, 1] < hh - 1)
+    if ok.sum() < 50:
+        return BEST3_CAP
+    d = cv2.remap(dt, p[ok, 0].reshape(-1, 1).astype(np.float32), p[ok, 1].reshape(-1, 1).astype(np.float32), cv2.INTER_LINEAR).ravel()
+    return float(np.minimum(d, BEST3_CAP).mean())
+
+
+def best3(mid, track, n, dts_of=None):
+    """A78: the rule of BEST3 on the windows of track (in place). A changed window gets the H and the corners of B or A
+    and "best3": {"from": t0 of that window, "fit": {"W", "B", "A": median px}}; a kept weak window gets "best3" with
+    "from": None. dts_of(t0, t1): the distance maps (tests); default best3_dts. Returns the t0 of the changed windows."""
+    dts_of = dts_of or (lambda t0, t1: best3_dts(mid, t0, t1, n))
+    trusted = [w for w in track if w["ok"] and w["cost"] < TRUST]
+    changed = []
+    for w in track:
+        if not w["ok"] or w["cost"] < TRUST or not trusted:
+            continue
+        src = {"W": w,
+               "B": max((t for t in trusted if t["t1"] <= w["t0"]), key=lambda t: t["t0"], default=None),
+               "A": min((t for t in trusted if t["t0"] >= w["t1"]), key=lambda t: t["t0"], default=None)}
+        dts = dts_of(w["t0"], w["t1"])
+        if not dts:
+            continue
+        fit = {k: float(np.median([best3_fit(dt, m["H"]) for dt in dts])) for k, m in src.items() if m is not None}
+        k = min(fit, key=fit.get)
+        use = k != "W" and fit[k] < fit["W"] - BEST3_MARGIN
+        w["best3"] = {"from": src[k]["t0"] if use else None, "fit": {x: round(v, 3) for x, v in fit.items()}}
+        if use:
+            w["H"], w["corners"] = [list(r) for r in src[k]["H"]], [list(r) for r in src[k]["corners"]]
+            changed.append(w["t0"])
+    return changed
 
 
 def has_camera(c):
@@ -275,6 +334,9 @@ def run(mid):
         track.append({"t0": w * STEP, "t1": min(n, (w + 1) * STEP), "H": to_H(c).tolist(), "cost": float(v), "ok": bool(ok), "corners": c.tolist()})
         if one:
             track[-1]["onePicture"] = True
+    if BEST3:                                          # A78
+        b3 = best3(mid, track, n)
+        print(mid, "best3: weak windows", sum("best3" in t for t in track), "changed at s", b3, flush=True)
     json.dump(track, open(os.path.join(out, "court_track.json"), "w"))
     # camera moves: the model moves more than 8 px (mean over the model points in the frame)
     Hs = [np.array(t["H"]) for t in track]

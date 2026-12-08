@@ -206,6 +206,17 @@
    "baseline": "fail"
   },
   {
+   "id": "HC19",
+   "video": "iphone0317",
+   "t": [4417.0, 4431.0],
+   "issue": "A105 missed shot (review)",
+   "source": "the user's review, A74 item 26: point 100, one shot is missing (S4 A105, D:/bananashot-lab/ws/s4/a105/)",
+   "wrong": "the chain of row 4418 has 2 near shots in a row (4424.07 back, in; 4427.21 \"gap\", own, 25 km/h): the far return between them is missing",
+   "expected": "a far shot between the two near shots (the flight 4426.47 back to the near end, after an audio hit at 4426.29)",
+   "check": {"type": "shot", "near": false, "start": 4424.3, "end": 4427.1},
+   "baseline": "fail"
+  },
+  {
    "id": "CC01",
    "video": "iphone0317",
    "t": [1220.0, 1229.0],

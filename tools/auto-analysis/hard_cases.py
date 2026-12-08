@@ -23,6 +23,8 @@ Checks ("check" of a case; times in seconds of the video):
           shot with "near" (true or false) and t in "t" [t0, t1]; "first": it is the first shot; "end": its end
           ("in", "out", ...); "court": {"x": [lo, hi], "y": [lo, hi]}, its end place on the court (m; y < 0 is the
           near half).
+  shot    {"near", "start", "end"}: the chain of a row has a shot of the given end ("near" true or false) with t in
+          [start, end] (A105: a missed shot of a rally).
   fault   {"start", "end"}: a first-serve fault in [start, end]: a row has a "fault" with t in the span (the import
           makes a fault clip from it), and no row with a winner starts in the span, except the row with that fault.
 
@@ -32,7 +34,7 @@ import argparse, glob, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "hard_cases.json")
-CHECKS = ("no_row", "row", "fault")
+CHECKS = ("no_row", "row", "shot", "fault")
 VERDICTS = ("pass", "fail", "skip")
 
 
@@ -157,6 +159,18 @@ def fault_verdict(rows, start, end):
     return "pass", f"fault {carrier['fault']['t']:.2f} before the row {carrier['start']:.1f}"
 
 
+def shot_verdict(rows, near, start, end):
+    """(verdict, text) of a "shot" check: the chain of a row has a shot of the given end with t in [start, end]."""
+    side = "near" if near else "far"
+    for r in rows:
+        for s in (r.get("chain") or {}).get("shots") or []:
+            if s.get("near") == near and start <= s.get("t", -1) <= end:
+                return "pass", f"{side} shot {s['t']:.2f} in row {r['start']:.1f}-{r['end']:.1f}"
+    seen = ", ".join(f"{'near' if s.get('near') else 'far'} {s.get('t', 0):.2f}" for r in rows
+                     for s in (r.get("chain") or {}).get("shots") or [] if start - 3 <= s.get("t", -99) <= end + 3) or "none"
+    return "fail", f"no {side} shot in {start}-{end} (shots near it: {seen})"
+
+
 def judge(case, rows, rng=None):
     """(verdict, text) of one case on the rows of its video."""
     c = case["check"]
@@ -171,6 +185,8 @@ def judge(case, rows, rng=None):
         return "pass", "no row"
     if c["type"] == "fault":
         return fault_verdict(rows, c["start"], c["end"])
+    if c["type"] == "shot":
+        return shot_verdict(rows, c["near"], c["start"], c["end"])
     row = matched_row(rows, c["start"], c["end"])
     if row is None:
         return "fail", "no row"

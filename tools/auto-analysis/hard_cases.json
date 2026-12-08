@@ -426,7 +426,7 @@
    "baseline": "fail"
   },
   {
-   "id": "HC19",
+   "id": "HC21",
    "video": "iphone0317",
    "t": [3572.0, 3580.0],
    "issue": "M2-I9 (A99; the user's review item 23)",

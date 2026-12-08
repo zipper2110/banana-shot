@@ -760,12 +760,14 @@ OLD_LAND_N = 20                    # samples of a flight with a usable fit landi
 OLD_BOUNCE = os.environ.get("CHAIN_OLD_BOUNCE", "event")
 # A101 class 3 (iPhone point 61, S4 A95): a slow flight that starts right after a bounce event at the end of the flight
 # before it is the same ball after the bounce, not a new shot. With CHAIN_BOUNCE_FLIGHT=1 the old rule (and so the
-# "back_*" cases) does not use it (post_bounce).
-BOUNCE_FLIGHT = os.environ.get("CHAIN_BOUNCE_FLIGHT", "0") != "0"
+# "back_*" cases) does not use it (post_bounce). On by default (manager decision after E282: right in principle; the lab
+# winners do not change, 3 right rows get "Not sure"). CHAIN_BOUNCE_FLIGHT=0 gives the old way.
+BOUNCE_FLIGHT = os.environ.get("CHAIN_BOUNCE_FLIGHT", "1") != "0"
 BF_DT, BF_KMH = 0.1, 25.0          # s after the bounce event; km/h
 # A101 class 4 (point 67): with CHAIN_EARLY_OLD=1 a chain decision from an "_early" case (a later shot was probably not
 # tracked) yields to the old rule when the old rule has a flight with a landing (src 1 or 2) that starts after the last
-# flight of the last chain shot: the case is "old_" + the case of the old rule (evidence).
+# flight of the last chain shot: the case is "old_" + the case of the old rule (evidence). Off (E282: the lab loses
+# winners).
 EARLY_OLD = os.environ.get("CHAIN_EARLY_OLD", "0") != "0"
 
 

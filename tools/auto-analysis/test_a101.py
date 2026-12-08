@@ -13,14 +13,14 @@ def flight(t0, t1, vy, bounce=None, n=24):
 
 
 class Defaults(unittest.TestCase):
-    def test_all_three_rules_are_off(self):
-        # E282: no rule has a lab gain with no loss (the journal row has the counts)
+    def test_bounce_flight_and_doubt_are_on_and_early_old_is_off(self):
+        # the manager decision after E282
         import importlib, os
         names = ("CHAIN_BOUNCE_FLIGHT", "CHAIN_EARLY_OLD", "CHAIN_DOUBT")
         keep = {k: os.environ.pop(k) for k in names if k in os.environ}
         try:
             s, c = importlib.reload(sc), importlib.reload(chain)
-            self.assertEqual((s.BOUNCE_FLIGHT, s.EARLY_OLD, c.DOUBT), (False, False, "0"))
+            self.assertEqual((s.BOUNCE_FLIGHT, s.EARLY_OLD, c.DOUBT), (True, False, "ab"))
         finally:
             os.environ.update(keep)
             importlib.reload(sc)
@@ -114,7 +114,7 @@ class Doubt(unittest.TestCase):
         chain.DOUBT = "0"
         self.assertIsNone(chain.doubt(r, 2461.0))
         chain.DOUBT = "ab"
-        self.assertEqual(chain.doubt(r, 2461.0), "in, no tracking after the bounce")
+        self.assertEqual(chain.doubt(r, 2461.0), "a")
         r["shots"][-1]["after"] = 0.1
         self.assertIsNone(chain.doubt(r, 2461.0))
 
@@ -123,7 +123,7 @@ class Doubt(unittest.TestCase):
         r = self.row("in", [{"t": 3072.41, "how": "first", "end": "in", "tEnd": 3073.085, "after": 0.86}])
         chain.DOUBT = "b"
         self.assertIsNone(chain.doubt(r, 3076.0))                    # 2.9 s after the bounce
-        self.assertEqual(chain.doubt(r, 3077.0), "serve in, the row goes on")
+        self.assertEqual(chain.doubt(r, 3077.0), "b")
         chain.DOUBT = "a"
         self.assertIsNone(chain.doubt(r, 3077.0))
 

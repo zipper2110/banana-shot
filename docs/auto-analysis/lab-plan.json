@@ -2561,6 +2561,31 @@
     "net_events and ball_3d skip a window with no camera, with a warning; tests.",
     "Journal row (S5 block); the cost of the A74 run again (which stages run)."
    ]
+  },
+  {
+   "id": "A81",
+   "kind": "fix",
+   "title": "Trim to the match before the detection (no warm-up points)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The user sets the match start and end before the detection; the detection runs only on that range (measures 7 and 8).",
+    "impact": 6,
+    "text": "A74 review item 1 (the user, 2026-12-08): the iPhone project shows the warm-up as points (points 1 to 10, 9:14 to 14:55; 2 of them confident level 3). The ball stage costs about 1.2 x the video length, so the warm-up also costs detection time. Not in scope: a review fallback that deletes the points before a point (the user)."
+   },
+   "estimate": {
+    "netMin": 360
+   },
+   "doneWhen": [
+    "Start of the auto-detection opens a \"Before the detection\" dialog with the trim UI of the app: match start and end, a short reason (faster, no warm-up points), and \"Use the full video\".",
+    "The detection (detect.py with the app command) runs only on that range; the stage keys and the caches handle a range; points have source video times; tests.",
+    "The project keeps the range; a later run uses it, and the user can change it.",
+    "A check on the iPhone project: the range from the user gives no warm-up points; journal row (S2 block)."
+   ]
   }
  ],
  "links": [

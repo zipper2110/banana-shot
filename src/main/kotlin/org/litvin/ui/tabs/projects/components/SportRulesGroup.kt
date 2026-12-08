@@ -21,7 +21,7 @@ import org.litvin.i18n.tr
 /**
  * The match rules of one sport in the "New project" dialog. Only the sports in [SPORTS] have a rules group:
  * - Padel: the match format, the deuce rule, and the points of an Americano match.
- * - Table tennis: one row, best of 3, 5, or 7 games.
+ * - Table tennis: one row, best of 3, 5, or 7 games, or games with no match end.
  *
  * The Scoring settings show the same rules, and the user can change them there later.
  * A padel rule that the selected format does not use stays visible, but dim, so the dialog does not change its height.
@@ -54,11 +54,21 @@ internal class SportRulesGroup(val sport: Sport, initial: MatchRulesV1) {
         refresh()
     }
 
-    /** The table tennis row: best of 3, 5, or 7 games. The points of a game stay as they are (11 or 21). */
+    /**
+     * The table tennis row: best of 3, 5, or 7 games, or no match end (the players play games until they stop). The
+     * points of a game stay as they are (11 or 21).
+     */
     private fun tableTennisRows(): () -> Unit {
         val bestOf = SegmentedChoice(
             "new-project-table-tennis-best-of",
-            TABLE_TENNIS_BEST_OF.map { SegmentedChoice.Option(it, tr("rules.tt.bestOf", "count" to it)) },
+            TABLE_TENNIS_BEST_OF.map { games ->
+                val label = if (games == MatchRulesV1.NO_MATCH_END) {
+                    tr("scoreSettings.sets.noEnd")
+                } else {
+                    tr("rules.tt.bestOf", "count" to games)
+                }
+                SegmentedChoice.Option(games, label)
+            },
         )
         component.row(tr("rules.tt.games"), bestOf)
         bestOf.onChange { value -> update { MatchRulesV1.rallyGames(bestOf = value, gamePoints = it.tiebreakPoints) } }
@@ -156,8 +166,8 @@ internal class SportRulesGroup(val sport: Sport, initial: MatchRulesV1) {
         /** The sports that have a rules group. The other sports get their default rules. */
         val SPORTS: Set<Sport> = setOf(Sport.PADEL, Sport.TABLE_TENNIS)
 
-        /** The match lengths of the table tennis row, in games. */
-        val TABLE_TENNIS_BEST_OF = listOf(3, 5, 7)
+        /** The match lengths of the table tennis row, in games. [MatchRulesV1.NO_MATCH_END] gives games with no match end. */
+        val TABLE_TENNIS_BEST_OF = listOf(3, 5, 7, MatchRulesV1.NO_MATCH_END)
 
         /**
          * The rules that the group of [sport] starts with. Table tennis needs table tennis rules: other rules give the

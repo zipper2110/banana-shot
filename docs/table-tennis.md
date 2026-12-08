@@ -58,7 +58,7 @@ Beach tennis uses the tennis engine without changes. Table tennis does not:
 
 | Flow | What table tennis gets |
 |---|---|
-| New project | Table tennis in the sport switch. A "Best of 3 / 5 / 7 games" row. The app remembers the last table tennis rules. |
+| New project | Table tennis in the sport switch. A "Games" row: best of 3, 5, or 7, or "No end". The app remembers the last table tennis rules. |
 | Scoring rules | Table tennis formats, a "Games" row and a "Game to 11 / 21" row. No deuce, set, tiebreak, or manual scoring rows. Advanced mode is available. |
 | Mark points | A point that the user marks with the keys starts 1.0 s before the playhead and ends 0.5 s after it (`PointPadding`). |
 | Score points | GAME and MATCH badges in the points list. In advanced mode: "Serve fault" (one serve), "Point start", and no 1st or 2nd serve labels. |
@@ -127,8 +127,9 @@ levels:
    shows 2 sports in each row (2 × 2), for all sports. With 4 sports in one
    row, "Настольный теннис" and "Beach tennis" do not fit.
    - Alternatives: a combo box; 2 × 2 only when the names do not fit.
-10. **The New project rules row** has only "Best of 3 / 5 / 7". "Game to
-    21" is only in the scoring rules.
+10. **The New project rules row** has "Best of 3 / 5 / 7" and "No end"
+    (games with no match end, for practice). "One game" and "Game to 21"
+    are only in the scoring rules.
 11. **The formats of table tennis:** best of 5, best of 7, best of 3, one
     game, games without match end, plain points, custom.
 12. **No manual scoring** for table tennis. The user corrects a score with

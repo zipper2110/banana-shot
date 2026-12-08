@@ -95,9 +95,10 @@ internal interface DetectHost {
 
     /**
      * Writes the pending changes of the tab, adds the clips of [resultFile] to the project, and reads the project
-     * again. Returns null when the import failed (the tab then showed the error).
+     * again. Returns null when the import failed (the tab then showed the error). [lookSwaps] (A115): [swapped] for
+     * each look of the players, or null for one look.
      */
-    fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?): ImportPlan?
+    fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>? = null): ImportPlan?
 }
 
 /** The English texts of the detection UI. */
@@ -553,19 +554,22 @@ internal class DetectDialog(parent: Component, private val runner: DetectRunner,
             }
             // A81: the import skips the rallies outside the match range of the run (none for the full video).
             val range = result.rangeMs()
-            val rally = DetectImport.questionRally(result, range)
-            val swapped = if (rally == null) {
-                false
-            } else {
+            // A115: one question for each look of the players (a clothes change starts a new look); one look: one question.
+            val questions = DetectImport.questionRallies(result, range)
+            val answers = ArrayList<Pair<Int?, Boolean>>()
+            questions.forEachIndexed { k, (look, rally) ->
                 val picture = runner.frameFile(result, dir, rally.view?.pictureIndex() ?: (rally.start.toInt() + 1))
-                val near = PlayerQuestion.ask(dialog, picture, rally, host.players)
+                val part = if (look != null) PlayerQuestion.Part(k + 1, questions.size, result.looks[look].start) else null
+                val near = PlayerQuestion.ask(dialog, picture, rally, host.players, part)
                 if (near == null) {
                     say("No points added. \"Add points\" asks again.")
                     return
                 }
-                DetectImport.isSwapped(rally, near)
+                answers += look to DetectImport.isSwapped(rally, near)
             }
-            val plan = host.importResult(file, settings, swapped, range) ?: return
+            val swapped = answers.firstOrNull()?.second ?: false
+            val lookSwaps = DetectImport.lookSwaps(result.looks.size, answers)
+            val plan = host.importResult(file, settings, swapped, range, lookSwaps) ?: return
             say(DetectTexts.imported(plan))
             runner.reset()
             // The review of the new points is the next step of the flow.
@@ -696,25 +700,45 @@ internal object PlayerQuestion {
     private const val SPOT_LAYER_STEP = 2.0
     private const val SPOT_LAYER_ALPHA = 26
 
+    /**
+     * A115: the question [index] of [count], for the look of the players that starts at [lookStart] (s of the video):
+     * after a clothes change the shirts do not tell who is who, so the user names the players of each look.
+     */
+    data class Part(val index: Int, val count: Int, val lookStart: Double)
+
     /** Shows the question. Returns the player of the project (1 or 2) at the near end in [rally], or null for no answer. */
-    fun ask(parent: Component, picture: File?, rally: DetectedRally, players: ScorePlayers): Int? {
+    fun ask(parent: Component, picture: File?, rally: DetectedRally, players: ScorePlayers, part: Part? = null): Int? {
         var answer: Int? = null
-        val dialog = build(parent, picture, rally, players) { answer = it }
+        val dialog = build(parent, picture, rally, players, part) { answer = it }
         dialog.setLocationRelativeTo(parent)
         DialogKit.showModal(dialog)
         return answer
     }
 
     /** Builds the packed dialog without showing it. [onAnswer] gets the clicked player. */
-    internal fun build(parent: Component, picture: File?, rally: DetectedRally, players: ScorePlayers, onAnswer: (Int) -> Unit): javax.swing.JDialog {
+    internal fun build(
+        parent: Component,
+        picture: File?,
+        rally: DetectedRally,
+        players: ScorePlayers,
+        part: Part? = null,
+        onAnswer: (Int) -> Unit,
+    ): javax.swing.JDialog {
         val image = picture?.let { file -> runCatching { ImageIO.read(file) }.getOrNull() }
         // The highlight of the player shows only with a picture and a box of the detection.
         val box = rally.view?.near?.takeIf { it.size == 4 && image != null }
-        val title = "Who is at the near end?"
+        val title = if (part == null) "Who is at the near end?" else "Who is at the near end? (${part.index} of ${part.count})"
         val dialog = DialogKit.modal(parent, title)
         dialog.name = "detect-player-question"
         val time = Timecode.format(((rally.view?.second?.toDouble() ?: rally.start) * 1000).toLong())
-        val question = if (box != null) {
+        val looks = when {
+            part == null -> ""
+            part.index == 1 -> "The players change their look during the video (for example new shirts), so the app asks " +
+                "who is who for each look. This is the first look. "
+            else -> "From ${Timecode.format((part.lookStart * 1000).toLong())} the players look different (for example " +
+                "new shirts). "
+        }
+        val question = looks + if (box != null) {
             "The picture is from a detected rally (at $time). Which player is at the near end, the one closer to the camera? " +
                 "That player is highlighted."
         } else {

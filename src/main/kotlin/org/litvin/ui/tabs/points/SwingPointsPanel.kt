@@ -211,12 +211,13 @@ class SwingPointsPanel(
             settings: org.litvin.autodetect.DetectSettings,
             swapped: Boolean,
             rangeMs: LongRange?,
+            lookSwaps: List<Boolean>?,
         ): org.litvin.autodetect.ImportPlan? {
             val dir = this@SwingPointsPanel.projectDir ?: return null
             // The import changes the project files, so the files must have all changes of the tab first.
             autosave.flush()
             return try {
-                val plan = org.litvin.autodetect.DetectImport.apply(File(dir), resultFile, settings, swapped, rangeMs)
+                val plan = org.litvin.autodetect.DetectImport.apply(File(dir), resultFile, settings, swapped, rangeMs, lookSwaps)
                 loadEdl(EdlIO.readForProjectDir(dir))
                 scoring.load(dir, ProjectVideoLanguage.read(manifestPath))
                 plan

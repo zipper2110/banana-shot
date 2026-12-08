@@ -309,6 +309,41 @@ def short_end_drop(rows, serves):
     return out
 
 
+# A127 (S2, E277; measure A124, E276): a fault candidate whose serve has the other side than the serve of its row is a
+# point of its own (a missed short point, for example an ace), not the first-serve fault of the row: a first-serve fault
+# and the second serve come from the same side. Side: the sign of v0 x of the serve flight (the flight that starts
+# at the time). Only when both abs(v0 x) >= FAULT_OWN_V m/s (small values gave a wrong side: lab m1020 3585.27, a real
+# fault) and the row serve (its first chain shot) comes FAULT_OWN_GAP s or more after the fault serve (a point and the
+# pause fit in it). The new row is a short point (prob -1, the time of rallies()), also with shortPoints off. Lab pin
+# (A124): 4 missed points fixed, 0 false rows; iPhone point 117 fixed. FAULT_OWN_V rests on few cases (iPhone 117 has
+# 3.08 and -3.12). CHAIN_FAULT_OWN=0 gives the old way.
+FAULT_OWN = os.environ.get("CHAIN_FAULT_OWN", "1") != "0"
+FAULT_OWN_V, FAULT_OWN_GAP = 3.0, 9.0                # m/s; s
+
+
+def side_fault_segs(rows, flights):
+    """A127 (see FAULT_OWN): the new short segments (start, end, -1.0) at the fault serves with the other side.
+    rows: the rows of evidence ("fault", "chain"); flights: the flights (t0, v0)."""
+    fl = [f for f in flights if f.get("t0") is not None and f.get("v0") is not None]
+    t0 = np.array([f["t0"] for f in fl])
+
+    def vx(t):                                       # v0 x of the flight that starts at t (0.3 s), else None
+        if not len(t0):
+            return None
+        k = int(np.argmin(np.abs(t0 - t)))
+        return float(fl[k]["v0"][0]) if abs(t0[k] - t) < 0.3 else None
+
+    add = []
+    for r in rows:
+        f, shots = r.get("fault"), (r.get("chain") or {}).get("shots") or []
+        if not f or f.get("t") is None or not shots or shots[0]["t"] - f["t"] < FAULT_OWN_GAP:
+            continue
+        v_row, v_fault = vx(shots[0]["t"]), vx(f["t"])
+        if v_row is None or v_fault is None or min(abs(v_row), abs(v_fault)) < FAULT_OWN_V or v_row * v_fault > 0:
+            continue
+        add.append((float(f["t"] - 0.5), float(f["t"] + 4.5), -1.0))
+    return add
+
 def track_fps(flights):
     """Samples in each second of the ball track (30 or 60 for the known videos). A flight with no missing
     sample has exactly this rate; flights with missing samples have a lower rate. So: the 90 % point."""
@@ -513,6 +548,15 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
         add = second_serve_segs(rows, serves, full["flights"], prob)
         if add:                                      # the evidence of all rallies again, with the new ones (A38)
             rows = evidence(mid, sorted(list(seg) + add, key=lambda s: s[0]), full, serves, p, prob)
+    if FAULT_OWN:                                    # A127: a fault serve with the other side is a point of its own
+        add = side_fault_segs(rows, full["flights"])
+        if add:                                      # the evidence of all rallies again, with the new ones (as A46)
+            own = {a for a, _, _ in add}
+            rows = evidence(mid, sorted([(r["start"], r["end"], r["prob"]) for r in rows] + add, key=lambda s: s[0]),
+                            full, serves, p, prob)
+            for r in rows:
+                if r["start"] in own:
+                    r["ownServe"] = True             # fault_rallies keeps it
     if FAULT_SIDE:
         rows = fault_rallies(rows, serves)
     if NO_SERVE_DROP:
@@ -796,6 +840,7 @@ def fault_rallies(rows, serves):
         r = rows[i]
         nxt = rows[i + 1] if i + 1 < len(rows) else None
         if (nxt is not None and r.get("chain") is not None and nxt["start"] - r["end"] <= FAULT_NEXT
+                and not r.get("ownServe")             # A127: an other-side serve row is not a fault
                 and (fault_shots_ok(end_shots(r) if "f" in REPLAY else r["chain"]["shots"]) or nxt["start"] - r["end"] <= FAULT_GAP)):
             s1, s2 = row_side(r, serves), row_side(nxt, serves)
             y_side = FAULT_END_Y and ("sideServeY" in r or "sideServeY" in nxt)     # A111: see FAULT_END_Y

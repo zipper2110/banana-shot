@@ -83,8 +83,6 @@ internal object ReviewGaps {
     }
 
     const val SAME_SIDE_TEXT = "A point might not be detected here"
-    const val SAME_SIDE_HINT = "The points before and after it have the same detected server and the same serve side. " +
-        "After a point, the server serves from the other side: a point between them can be missing."
 
     /**
      * The gap rows of [points] (in time order) that are not in [closed] (the keys of the rows that the user closed).

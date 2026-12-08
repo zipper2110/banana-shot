@@ -25,6 +25,9 @@ import java.io.File
 import javax.swing.JDialog
 import javax.swing.JPanel
 
+/** The note in place of the video of the Points tab while the "Before the detection" window is open. */
+internal const val BEFORE_DETECTION_BUSY = "The window \"Before the detection\" uses the video."
+
 /** The choice of the "Before the detection" window (A81). */
 internal sealed interface MatchRangeChoice {
     /** The detection runs only on [range]. The project trim becomes this range: the trim of the export too. */

@@ -2634,9 +2634,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E254"
+   ],
+   "outcome": "E254 (8690224a): the court image is a video overlay in both tabs, at the place and in the style of the Expert court diagram; the 2nd serve chip and the last-event line are at its left; the side panel is removed; the flight line shows only while its shot is in the air; no speed labels on the court. The Expert switches \"Court diagram\" and \"Ball on the court diagram\" are hidden. Merged with a fix of the A81 hard-coded text (HardCodedTextScanTest); 123 related tests OK.",
    "expected": {
     "outcome": "More space for the video in the review window; a clearer court image (measures 7 and 8).",
     "impact": 4,

@@ -2769,7 +2769,7 @@
    "status": "planned",
    "waitingFor": "the run-start change (manager review of E266), after A91",
    "journal": [
-    "E266"
+    "E268"
    ],
    "expected": {
     "outcome": "The user finds a missed or false point, or a wrong server mark, from the first point that does not agree (measures 1, 5 and 8).",
@@ -2784,6 +2784,7 @@
     "Each point has a highlight when the detected serve side (A86) is not the side that the score gives: deuce after an even count of points in the game, ad after an odd count; the tie-break uses the same rule with its own point count.",
     "The selected point says what does not agree (as the server label does now); the list header gives the counts; the highlights update at once when the user changes a point, a winner, a server mark or a game end.",
     "Manager review of E266: a highlight on each point that does not agree is too much (82 of 153 server, 76 side on the iPhone snapshot): one missed or false point makes all later points of the game disagree. Highlight only where a disagreement starts: the first point of a run of points that do not agree (for the side: in its game; for the server: the first point of a game whose server does not agree), with a text that says what it means (for example \"Serve side order breaks here: a point may be missing or extra before\"); a single point that does not agree in a game that agrees gets its own tag. The other points of a run get no red row (a light mark at most). The header counts the places, not the points.",
+    "The user, review item 19: the side check of the list is the same-side row of A92 (from the detection only). The A87 change keeps the server check (the first point of a game whose server does not agree) and drops the side tags of the list; the selected point keeps its side line.",
     "The game check of \"Accept all points and close\" (ReviewGameCheck) keeps its behavior.",
     "Tests; a snapshot on the iPhone project; journal row (S4 block)."
    ]
@@ -2860,9 +2861,10 @@
    "status": "in_progress",
    "waitingFor": null,
    "journal": [
-    "E265"
+    "E265",
+    "E266"
    ],
-   "outcome": "E265 (74be0626): hard_cases.json with 10 cases (HC01 to HC10: the m1030 let and missed replay, iPhone lob, near ace, warm-up rows, 5 winners of the review) and hard_cases.py (no stage, 0.4 s; pass, fail or skip; BROKEN and FIXED against the baseline). All 10 fail now. Next: 19 control cases (the checked review points that the detection got right); points 7, 10, 19 wait for the user.",
+   "outcome": "E265 (74be0626): hard_cases.json with 10 cases (HC01 to HC10: the m1030 let and missed replay, iPhone lob, near ace, warm-up rows, 5 winners of the review) and hard_cases.py (no stage, 0.4 s; pass, fail or skip; BROKEN and FIXED against the baseline). All 10 fail now. E266 (15074e58): 19 control cases (CC01 to CC19) and 3 serve fault cases (HC11 to HC13, points 7, 10, 19); HC03 passes with A88 (the chain on a copy, 38 s). On the copy: 20 pass, 12 fail of 32, 0 broken.",
    "expected": {
     "outcome": "Each fix keeps the hard cases right; a change that breaks one is seen at once (quality control of measures 1 to 6).",
     "impact": 5,
@@ -2886,9 +2888,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E267"
+   ],
+   "outcome": "E267 (7aff3c5a): the outcome controls are right below the video; playback, the step keys, frame steps and bar clicks stay in the shown range (the point with 8 s before and after it; for G also the gap); play pauses at the point end; play at the range end plays the point again; the selected row has the Points tab selected style. 212 scoped tests OK. Merge waits for the A87 change (the same branch).",
    "expected": {
     "outcome": "The review plays and marks a point as the Points tab does (measures 7 and 8).",
     "impact": 5,
@@ -2911,9 +2916,9 @@
    "title": "Review list: a long gap is a readable row (\"a point can be missing here\"); one doubt mark",
    "milestone": "M2",
    "issues": [],
-   "owner": "S4",
-   "status": "planned",
-   "waitingFor": "A91 and A87 (the same review window files)",
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
    "journal": [],
    "expected": {
     "outcome": "The user understands each mark of the review list without help, and finds a missed point from a gap row (measures 1 and 8).",
@@ -2925,6 +2930,7 @@
    },
    "doneWhen": [
     "A long gap is its own row between the two points, in words (the user's text): \"Unusually long gap (47 s): it can contain missed points\", with a Play button that plays the gap and a \"Nothing missing\" button that closes the row (the choice is kept, as for the game check items).",
+    "A same-side row (A74 review item 19, the user): when two points in a row have the same detected server and the same detected serve side (serveSide, A86) and the gap between them is 7 s or more, a row between them says \"A point might not be detected here\" with an \"Add\" button that adds a point in this gap (the A93 action). It needs no score. A gap of less than 7 s gets no row (it is most probably a fault or a let before the point). When the same gap is also a long gap, one row shows both reasons.",
     "Next long gap (G) goes to the next open gap row; the gap text in each point row (+14 s) stays, plain.",
     "One doubt mark: the yellow dot (a short clip or a winner below 70 %) and the \"Not sure\" badge (the confidence level) become one sign, the \"Not sure\" badge; the dot shows only the review state (to review, reviewed).",
     "The Colors help of the timeline and a list tooltip say what each mark means.",
@@ -2937,9 +2943,9 @@
    "title": "Review window: \"Add point after this one\" fills the gap to the next point, 5 s in from each end",
    "milestone": "M2",
    "issues": [],
-   "owner": "S4",
-   "status": "planned",
-   "waitingFor": "A91 (the same review window files)",
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
    "journal": [],
    "expected": {
     "outcome": "The user adds a missed point in one click and then adjusts its bounds (measures 1 and 8).",

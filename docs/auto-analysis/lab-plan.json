@@ -3337,9 +3337,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E284"
+   ],
+   "outcome": "E284 (cea2096d): the users of the player look are listed (identity.py, near_identity.py, chain.evidence and winners, server_rule, server_end.py, DetectImport.kt); pNearWins does not use the look. iPhone: both players changed shirts and ends at the set break before point 108; the identity missed the end change, so the near player was wrong from 108 (out_a104def 101 of 126 checked points right). CHAIN_ID_BREAK (a weak color cosine under 0.8 after a pause of 40 s or more is a break; the serve end links the two sides) on: real lab rows no change; simulated changes after a long pause 94.7 to 98.2 %; iPhone 126 of 126; simulated changes after a short pause lose 0.8 to 2.7 points (accepted: a clothes change needs a pause). Merged (39526ea1); 96 related tests OK; hard cases 23 pass, 13 fail, 0 broken.",
    "expected": {
     "outcome": "The identity (near player, so winner and server) stays right when the players change clothes during a match (measures 4 and 5).",
     "impact": 6,

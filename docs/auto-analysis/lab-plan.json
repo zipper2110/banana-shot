@@ -2703,9 +2703,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "planned",
-   "waitingFor": "A83 (the same review window files)",
-   "journal": [],
+   "status": "done",
+   "waitingFor": null,
+   "journal": [
+    "E264"
+   ],
+   "outcome": "E264 (da6bf58a): the review reuses the Points tab outcome controls and one shared key table (ScoringKeys) for the project mode; advanced: X sets SERVE_FAULT, W removes it; a fault clip shows \"serve fault\" in the list and the title; the HDR warning only in the Expert tab; the court image at the top right (under the board when the board is at the top right) with a saved \"Court image\" switch in both tabs. Manager: about 200 scoped tests OK on the merged head 491339ab. Not checked in the running app.",
    "expected": {
     "outcome": "The user can mark the outcome in the review with the same power as on the Points tab for the project's scoring mode (measures 7 and 8).",
     "impact": 6,
@@ -2763,8 +2766,8 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "planned",
-   "waitingFor": "A85 (the same review window files) and A86 (serveSide)",
+   "status": "in_progress",
+   "waitingFor": null,
    "journal": [],
    "expected": {
     "outcome": "The user finds a missed or false point, or a wrong server mark, from the first point that does not agree (measures 1, 5 and 8).",
@@ -2835,6 +2838,36 @@
     "Lab counts before and after (serve speeds, serve bounce in/out against the labels, outcome right, points found); on by default only with no loss.",
     "Lab runs use the heavy lock; ask the manager before a run of more than 30 min. Do not re-run the detection of the user's iPhone project; use a copy.",
     "Tests; journal row (S5 block)."
+   ]
+  },
+  {
+   "id": "A90",
+   "kind": "tool",
+   "title": "Hard-case regression set: the points that the detection got wrong in the user's review",
+   "milestone": "M2",
+   "issues": [
+    "M2-I14",
+    "M2-I15",
+    "M2-I16"
+   ],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Each fix keeps the hard cases right; a change that breaks one is seen at once (quality control of measures 1 to 6).",
+    "impact": 5,
+    "text": "The user, 2026-12-08: the points that the detection did not get right at first are good for regression; add them to the test set and use them for quality control."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A case file (tools/auto-analysis/hard_cases.json) lists each case: the match or video, the time, the issue or action, what is wrong, and the expected right result (from the user's labels or review). First cases: m1030 1646.3 let (M2-I14), iPhone point 22 lob return (M2-I15), iPhone point 25 near ace (M2-I16), and the earlier review cases of A74 with a known right answer.",
+    "A light bench (hard_cases.py) reads the detection output of each case folder and gives pass or fail per case and a total; no heavy stage; it runs in a few minutes.",
+    "The iPhone video is a lab (dev) video, not a held-out one: Misha and Igor stay the held-out sets for the M2 numbers.",
+    "The gap program rules say: a fix of a hard case adds the case; a change that breaks a passing case needs a manager decision.",
+    "Tests; journal row (S2 block)."
    ]
   }
  ],

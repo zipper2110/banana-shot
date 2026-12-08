@@ -49,7 +49,7 @@ class Evidence(unittest.TestCase):
     """evidence() with a fixed _evidence: the rules only change what happens after it."""
 
     def setUp(self):
-        self.keep = (sc.HANDLING, sc.PRED_LINE, sc._evidence, sc.predicted_end, sc.old_rule)
+        self.keep = (sc.HANDLING, sc.PRED_LINE, sc._evidence, sc.predicted_end, sc.old_rule, sc.HANDLE_OUT)
         self.calls = []
 
         def ev(pt, nets, t_cut, q, w, case, m=8.0):
@@ -60,14 +60,17 @@ class Evidence(unittest.TestCase):
         sc.old_rule = lambda pt, t_cut, p: (None, None, None)
 
     def tearDown(self):
-        sc.HANDLING, sc.PRED_LINE, sc._evidence, sc.predicted_end, sc.old_rule = self.keep
+        sc.HANDLING, sc.PRED_LINE, sc._evidence, sc.predicted_end, sc.old_rule, sc.HANDLE_OUT = self.keep
 
     def test_handling_decides_from_the_shot_before_it(self):
         self.shots = [shot(1849.3, True), shot(1850.1, False, (-4.19, -6.42)), shot(1851.7, True, (3.63, 18.8)),
                       shot(1858.1, False)]
         self.wins, self.cases = {1: True, 3: False}, {1: "out_line_early", 3: "back_in"}
-        sc.HANDLING = False
+        sc.HANDLING, sc.HANDLE_OUT = False, False
         self.assertEqual(sc.evidence({"end": 1863.0}, [], -2.5, p={})["case"], "back_in")
+        sc.HANDLE_OUT = True                                       # A111: the far return 1850.1 is out
+        r = sc.evidence({"end": 1863.0}, [], -2.5, p={})
+        self.assertEqual((r["last"], r["case"], r["handling"]), (1, "out_line", 2))
         sc.HANDLING = True
         r = sc.evidence({"end": 1863.0}, [], -2.5, p={})
         self.assertEqual((r["last"], r["nearWins"], r["case"], r["handling"]), (1, True, "out_line", 2))

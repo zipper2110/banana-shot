@@ -3375,7 +3375,7 @@
     "M2-I1"
    ],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3476,7 +3476,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3499,7 +3499,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3526,7 +3526,7 @@
     "M2-I3"
    ],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3592,6 +3592,127 @@
     "The import uses the answer of each segment for the names of its points.",
     "Old result.json files without segments work as now.",
     "Tests (Python export and Kotlin dialog/import); a snapshot of the question for the iPhone project (2 segments); journal row (S5 block)."
+   ]
+  },
+  {
+   "id": "A116",
+   "kind": "fix",
+   "title": "A \"none\" row uses the fit landing for in or out beyond PRED_ERR",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "done",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer rows with no winner (iPhone 3, lab 25) and no loss of a right winner.",
+    "impact": 4,
+    "text": "A112 (S4, E296) proposal 1: a row with no winner can use the fit landing (A104 pred_line) also beyond PRED_ERR. It touches only rows with no winner, so it cannot lose a right winner."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "Measure first: the share of the none rows (lab and iPhone out_def) that have a good fit landing, and how many of them give the right winner.",
+    "If the measure is good: a switch in the pred_line part (chain.py or shot_chain.py, S3 files) only; edit after the A111 merge, S3 reviews the lines.",
+    "Lab and iPhone counts; hard cases with no BROKEN; tests; journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A117",
+   "kind": "measure",
+   "title": "Missed shot: a return test with audio plus the ball near the receiver or a bounce in the other half",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "done",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A tested rule for the largest wrong-winner class (missed shot: iPhone 5 of 15, lab 17 of 62).",
+    "impact": 5,
+    "text": "A112 (S4, E296) proposal 2. Audio alone does not work: a hit of 21 dB or more after the last in bounce is in 2 of 17 wrong lab rows but in 19 of 103 right rows."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "Measure on the lab and iPhone out_def: audio plus a ball position near the receiver, or a bounce in the other half within 1.5 s (point 108).",
+    "A table of the rows that it fixes and breaks; a proposal of the rule for S3.",
+    "No chain code change; journal row (S4 block)."
+   ]
+  },
+  {
+   "id": "A118",
+   "kind": "fix",
+   "title": "Net call winners: the wrong winner when the last shot ends at the net",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners of the net call class (iPhone 3 of 15: points 9, 11, 26; lab 8 net cases of 62 wrong).",
+    "impact": 4,
+    "text": "A112 (S4, E296) cause table on the iPhone output of the merged code; A95 has the first look at points 9, 11 and 26."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A cause for each of the iPhone points 9, 11, 26 and the 8 lab net cases (A95, E296).",
+    "A narrow rule behind a switch, if one is right in principle; lab and iPhone counts (pinned lab run and the iPhone output of hard_cases.json).",
+    "Hard cases with no BROKEN; new hard cases for the points that it fixes; tests; journal row (S3 block).",
+    "Leave identity.py looks() and the chain.py \"look\" lines to S5 (A115)."
+   ]
+  },
+  {
+   "id": "A119",
+   "kind": "measure",
+   "title": "None rows with a lost last ball: who wins when the last flight leaves the picture",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A tested rule for the rows with no winner where the track of the last ball is lost (lab 11 of 20 none rows, iPhone 72 and 107).",
+    "impact": 3,
+    "text": "A116 (S2, E272): the fit landing does not help the none rows; most of them lose the track of the last ball (high or wide balls, off the picture), and the last flight ends in a hit or other event."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "For each none row with no end event (pinned lab run and the iPhone output of hard_cases.json): how the last flight ends (out of the picture at the top, at a side, at the far end, or lost in the picture), its speed and height, and the truth winner.",
+    "A proposal of a rule (for example: a ball that leaves the picture high or wide and does not come back = the hitter loses) with the rows that it fixes and breaks.",
+    "No chain code change; journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A120",
+   "kind": "fix",
+   "title": "Missed return that lands in: the receiver wins (rule B of A117)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners of the missed-shot class: lab +3 -1 of 539, iPhone +1 (point 108).",
+    "impact": 4,
+    "text": "A117 (S4, E297): in a decided \"in\" row with no return, a bounce event inside the court lines in the hitter's half 0.3 to 2.5 s after the last bounce is a missed return of the receiver that lands in, so the receiver wins. Right in principle (rule \"apply sound improvements\"). No audio limit: the 15 dB limit rests on 1 row."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "A switch (on by default if the counts hold) in the winner decision of the \"in\" case; a new function for the test. S4 edits S3's file only in these lines and tells S3 the lines; S3 reviews.",
+    "Lab (pinned run) and iPhone (hard_cases.json output) counts; hard cases with no BROKEN; a new hard case for iPhone point 108.",
+    "Tests; journal row (S4 block)."
    ]
   }
  ],

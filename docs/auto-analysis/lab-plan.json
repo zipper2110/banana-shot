@@ -3074,9 +3074,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E291"
+   ],
+   "outcome": "E291 (702e05d9, de25b1ea): CHAIN_NET_LAND (a net call must agree with the fit landing of the same flight), off. Lab: winner right on matched points 85.7 to 84.2 % (n 538), end to end 83.2 to 81.8 %; on the marked lab points 0 fixed, 14 broken: the fit landing does not know the net. iPhone copy 53 to 54 of 62. Stays off; probable cause: the 3D net height is low by 0.1 to 0.2 m on this camera (A102).",
    "expected": {
     "outcome": "Fewer wrong winners from a false net call (3 of the 9 wrong winners of the user's review; measure 4).",
     "impact": 5,
@@ -3204,6 +3207,31 @@
     "Each rule has a switch; lab counts (winners right and wrong, Not sure count); on by default only with no loss; the iPhone points 40, 60, 61 and 67 on a copy (chain-function scripts; no detect.py stage).",
     "hard_cases.py: no BROKEN case; hard cases for points 40, 60, 61 and 67 if A90 does not have them yet.",
     "Do not edit the A99 lines of S5 in _evidence; merge auto-detect after A99 merges. Tests; journal row (S3 block E280 to E289)."
+   ]
+  },
+  {
+   "id": "A102",
+   "kind": "analysis",
+   "title": "Net crossing height: measure the bias of the 3D height at the net for each camera (iPhone and lab)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A known net height bias for each camera, and a proposal to correct it, so that the net call of the chain is right (A95 class 1).",
+    "impact": 4,
+    "text": "A97 (E291): a net call that must agree with the fit landing breaks 14 lab points and fixes 0, so it stays off. On the iPhone, the flights of points 11 and 26 cross the net at 0.71 and 0.75 m (limit 0.85 m), but the ball went over. The probable cause is a 3D net height that is low by 0.1 to 0.2 m on this camera."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "For each camera (the iPhone and each lab match): the distribution of the 3D height at the net crossing of flights that clearly passed the net (a shot of the other end follows, or a bounce in on the other side), and of flights that were labeled or clearly net.",
+    "A bias for each camera with its spread, and the cause if it is clear (court model, camera height, fit model).",
+    "A proposal: a correction (for example a net limit for each camera from the data) with the expected change of the net calls; no chain or ball_3d edit in this action.",
+    "Read only on the existing work files and copies; no detect.py stage. Journal row (S4 block E290 to E299)."
    ]
   }
  ],

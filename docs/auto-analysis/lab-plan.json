@@ -2626,7 +2626,33 @@
     "The playback controls of the review window are the existing playback controls of the app (the same look, keys and behavior); Start here and End here stay (A74 review item 3). The speed control and the frame step work the same way and sit at the same position as on the Points tab (item 4).",
     "Tests; snapshots of the review window on the iPhone project; journal row (S4 block)."
    ]
-  }
+  },
+ {
+  "id": "A83",
+  "kind": "fix",
+  "title": "Review court image as a video overlay; flight line only during the shot; no speed on the court",
+  "milestone": "M2",
+  "issues": [],
+  "owner": "S4",
+  "status": "in_progress",
+  "waitingFor": null,
+  "journal": [],
+  "expected": {
+   "outcome": "More space for the video in the review window; a clearer court image (measures 7 and 8).",
+   "impact": 4,
+   "text": "A74 review, item 7 (the user, 2026-12-08), after A82: the court image becomes an overlay on the video, as the Expert tab overlay diagram; the flight line of a shot goes away when the shot ends; the court image shows no shot speeds (the speed stays in the last-event line)."
+  },
+  "estimate": {
+   "netMin": 120
+  },
+  "doneWhen": [
+   "The court panel between the video and the list is gone; the court image is drawn over the video in the same way and place as the Expert tab overlay diagram, in both tabs; the video gets the space.",
+   "The last-event line and the 2nd serve chip move with the court image (over the video, next to it).",
+   "The flight line of a shot shows only while that shot is in the air; the bounce marks stay.",
+   "No speed labels on the court image; the last-event line keeps the speed.",
+   "Tests; snapshots on the iPhone project; journal row (S4 block)."
+  ]
+ }
  ],
  "links": [
   {

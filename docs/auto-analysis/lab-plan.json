@@ -3770,7 +3770,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3794,8 +3794,8 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "planned",
-   "waitingFor": "A123 (S2's open action)",
+   "status": "in_progress",
+   "waitingFor": null,
    "journal": [],
    "expected": {
     "outcome": "A tested rule that keeps a serve with the other side as its own point, not as the fault of the next row.",

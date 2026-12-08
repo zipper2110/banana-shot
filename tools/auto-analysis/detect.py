@@ -1457,6 +1457,9 @@ def main():
            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "partial": partial, "warnings": warnings,
            "videoFormat": dict(VIDEO, ballDecode="10-bit decode (decode10.py)" if VIDEO["bits"] > 8 else "ball_wasb"),
            "rallies": out}
+    # A115: the looks of the players (a clothes change starts a new look); the app asks who is who once for each
+    import looks
+    res["looks"] = looks.segments(out, n)
     json.dump(res, open(W("result.json"), "w"), indent=1, default=float)
     say("@result", W("result.json"))
 

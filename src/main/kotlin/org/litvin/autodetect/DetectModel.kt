@@ -159,6 +159,11 @@ data class DetectedRally(
     val confident: Boolean? = null,
     /** The serve side that the detection saw: "deuce", "ad", or null when it is not known (A86, chain.serve_side_name). */
     val serveSide: String? = null,
+    /**
+     * A115: the index of the look of the players in [DetectResult.looks] (a new look after a clothes change). Null in a
+     * result with no looks: then all rallies have one look.
+     */
+    val look: Int? = null,
 )
 
 /**
@@ -263,6 +268,18 @@ data class RallyView(
     fun pictureIndex(): Int = picture ?: second
 }
 
+/**
+ * A115: one look of the players: the rallies from [start] to [end] (s of the video) where the players wear the same
+ * clothes. A clothes change starts a new look (the identity breaks of CHAIN_ID_BREAK, A106), and the color of the
+ * shirts does not link the players of two looks, so the import asks the user who is who in each look. [view] is the
+ * picture of the rally for the question of the look (as [DetectImport.questionRally]), or null.
+ */
+data class LookSegment(
+    val start: Double = 0.0,
+    val end: Double = 0.0,
+    val view: RallyView? = null,
+)
+
 /** The result file of a run. [stageSeconds] has the run time of each stage. */
 data class DetectResult(
     val version: Int = 1,
@@ -289,6 +306,11 @@ data class DetectResult(
      */
     val range: List<Double>? = null,
     val rallies: List<DetectedRally> = emptyList(),
+    /**
+     * A115: the looks of the players, in time order (the index is [DetectedRally.look]). Empty in old result files
+     * and in a run with one look of the players: then the import asks the player question once.
+     */
+    val looks: List<LookSegment> = emptyList(),
 ) {
     /** The match range of the run in ms, or null for the full video. The import skips the rallies outside it. */
     fun rangeMs(): LongRange? = range?.takeIf { it.size == 2 }?.let { (it[0] * 1000).toLong()..(it[1] * 1000).toLong() }

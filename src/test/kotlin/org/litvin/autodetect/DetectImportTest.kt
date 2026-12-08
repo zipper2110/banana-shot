@@ -212,6 +212,75 @@ class DetectImportTest {
         assertEquals(listOf(2, 1, null), swapped.points.map { it.auto?.nearPlayer })
     }
 
+    /** A115: two looks of the players (a clothes change at 100 s); each look has its own answer of the user. */
+    private fun twoLooks() = DetectResult(
+        videoSeconds = 600,
+        rallies = listOf(
+            rally(10.0, 20.0, "P1").copy(p1Near = true, look = 0),
+            rally(30.0, 40.0, "P1").copy(p1Near = false, look = 0),
+            rally(110.0, 120.0, "P1").copy(p1Near = true, look = 1),
+            rally(130.0, 140.0, "P2").copy(p1Near = false, look = 1),
+        ),
+        looks = listOf(LookSegment(0.0, 100.0), LookSegment(100.0, 600.0)),
+    )
+
+    @Test
+    fun `each look of the players uses its own answer for the names`() {
+        val plan = DetectImport.plan(twoLooks(), emptyList(), advanced = false, DetectSettings(), ids, swapped = false, lookSwaps = listOf(false, true))
+
+        assertEquals(listOf(1, 2, 2, 1), plan.points.map { it.auto?.nearPlayer })
+        assertEquals(listOf(Outcome.P1, Outcome.P1, Outcome.P2, Outcome.P1), plan.points.map { plan.outcomes[it.id] })
+    }
+
+    @Test
+    fun `a result with no looks and an import with no look answers work as before`() {
+        val old = result(rally(10.0, 20.0, "P1").copy(p1Near = true), rally(30.0, 40.0, "P2").copy(p1Near = false))
+        val plan = DetectImport.plan(old, emptyList(), advanced = false, DetectSettings(), ids, swapped = true, lookSwaps = listOf(false, false))
+        assertEquals(listOf(2, 1), plan.points.map { it.auto?.nearPlayer })
+        assertEquals(listOf(Outcome.P2, Outcome.P1), plan.points.map { plan.outcomes[it.id] })
+
+        val noAnswers = DetectImport.plan(twoLooks(), emptyList(), advanced = false, DetectSettings(), ids, swapped = true)
+        assertEquals(listOf(2, 1, 2, 1), noAnswers.points.map { it.auto?.nearPlayer })
+        val record = DetectJson.mapper.readValue("""{"created": "1", "resultFile": "r.json", "settings": {}, "rows": [], "swapped": true}""", ImportRecord::class.java)
+        assertNull(record.lookSwaps)
+        assertTrue(record.swappedOf(twoLooks().rallies[2]))
+    }
+
+    @Test
+    fun `the dialog asks once for each look with a rally of that look`() {
+        val detected = twoLooks()
+        assertEquals(listOf(0 to 10.0, 1 to 110.0), DetectImport.questionRallies(detected, null).map { it.first to it.second.start })
+        // A trim that starts after the change: only the second look has a rally to ask about.
+        assertEquals(listOf(1 to 110.0), DetectImport.questionRallies(detected, 105_000L..600_000L).map { it.first to it.second.start })
+        // One look: one question, as before.
+        val one = detected.copy(looks = detected.looks.take(1))
+        assertEquals(listOf(null to 10.0), DetectImport.questionRallies(one, null).map { it.first to it.second.start })
+        assertEquals(listOf(null to 10.0), DetectImport.questionRallies(detected.copy(looks = emptyList()), null).map { it.first to it.second.start })
+    }
+
+    @Test
+    fun `a look with no answer uses the first answer`() {
+        assertEquals(listOf(true, true, false), DetectImport.lookSwaps(3, listOf(1 to true, 2 to false)))
+        assertEquals(listOf(false, true), DetectImport.lookSwaps(2, listOf(0 to false, 1 to true)))
+        assertNull(DetectImport.lookSwaps(0, listOf(null to true)))
+    }
+
+    @Test
+    fun `the import records give the near player of each look`() {
+        val dir = Files.createTempDirectory("detect-looks").toFile()
+        try {
+            val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
+            DetectJson.mapper.writeValue(File(folder, "result-1.json"), twoLooks())
+            val rows = (0..3).map { ImportRow(it, pointId = "p$it") }
+            val record = ImportRecord("1", "result-1.json", DetectSettings(), rows, swapped = false, lookSwaps = listOf(false, true))
+            DetectJson.mapper.writeValue(File(folder, "import-1.json"), record)
+
+            assertEquals(mapOf("p0" to 1, "p1" to 2, "p2" to 2, "p3" to 1), DetectImport.nearPlayersOfRecords(dir))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test
     fun `the import records give the player at the near end for the clips of an older import`() {
         val dir = Files.createTempDirectory("detect-near").toFile()

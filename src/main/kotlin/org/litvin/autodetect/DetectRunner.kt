@@ -130,18 +130,23 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
      * Starts a run for the video [video] of the project in [projectDir]. [workName] names the work folder of the
      * project in the work root of the lab: a second run for the same project continues from the files of the first.
      * Returns false when a run is active. [videoSeconds] is the length of the video, for the time estimate.
+     * [rangeMs] (A81) is the match range of the "Before the detection" window: the run detects only there, and the
+     * settings file has it as "range" in seconds. Null: the full video (the settings file has no "range").
      */
     @Synchronized
-    fun start(projectDir: File, workName: String, video: File, settings: DetectSettings, videoSeconds: Double? = null): Boolean {
+    fun start(
+        projectDir: File,
+        workName: String,
+        video: File,
+        settings: DetectSettings,
+        videoSeconds: Double? = null,
+        rangeMs: LongRange? = null,
+    ): Boolean {
         if (isRunning) return false
         stopped = false
         val work = File(lab.workRoot, workName).apply { mkdirs() }
         val settingsFile = File(work, "settings.json")
-        JsonFileIO.writeAtomically(
-            DetectJson.mapper,
-            settingsFile.absolutePath,
-            mapOf("ballPass" to settings.ballPass, "threshold" to settings.threshold, "shortPoints" to settings.shortPoints),
-        )
+        JsonFileIO.writeAtomically(DetectJson.mapper, settingsFile.absolutePath, settingsJson(settings, rangeMs))
         val logFile = File(work, "run.log")
         val command = listOf(
             lab.python, "-u", lab.script, "--video", video.absolutePath, "--work", work.absolutePath,
@@ -149,10 +154,17 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         )
         val builder = ProcessBuilder(command).directory(File(lab.script).parentFile).redirectErrorStream(true)
         builder.environment().putAll(lab.environment)
-        publish(DetectState.Running(projectDir, videoSeconds = videoSeconds, ballPass = settings.ballPass))
+        // The time estimate uses the length that the run detects: the range, or the full video.
+        val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: videoSeconds
+        publish(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = settings.ballPass))
         thread(name = "autodetect-run", isDaemon = true) { run(builder, projectDir, work, logFile) }
         return true
     }
+
+    /** The settings file of a run: the settings of detect.py and, with a match range (A81), "range" in seconds. */
+    internal fun settingsJson(settings: DetectSettings, rangeMs: LongRange?): Map<String, Any> =
+        mapOf<String, Any>("ballPass" to settings.ballPass, "threshold" to settings.threshold, "shortPoints" to settings.shortPoints) +
+            (rangeMs?.let { mapOf("range" to listOf(it.first / 1000.0, it.last / 1000.0)) } ?: emptyMap())
 
     /**
      * The picture number [picture] (file `kf/<picture+1>.jpg`) of the work folder of [result], or null when it is not

@@ -52,7 +52,8 @@ data class DetectLab(
  * - [addWinners]: the import gives a point the detected winner.
  * - [minWinnerPercent]: a winner with a lower confidence is not used. The point then has no winner.
  * - [addFaults]: the import adds a fault clip for a first-serve fault candidate (only in advanced scoring mode).
- * - [trimOnly]: the import skips the rallies outside the trim of the video.
+ * - [trimOnly]: not used since A81 (the settings files of before have it). The "Before the detection" window sets the
+ *   match range, the run detects only there, and the import uses the range of the result ([DetectResult.rangeMs]).
  */
 data class DetectSettings(
     val ballPass: Boolean = true,
@@ -264,8 +265,16 @@ data class DetectResult(
     val warnings: List<String> = emptyList(),
     /** True when the run failed after the rally stage: the rallies that were ready, see [warnings] (G13). */
     val partial: Boolean = false,
+    /**
+     * A81: the match range of the run, [start s, end s] in whole seconds of the video, or null when the run detected
+     * the full video (also old result files). The run found no rally outside it.
+     */
+    val range: List<Double>? = null,
     val rallies: List<DetectedRally> = emptyList(),
 ) {
+    /** The match range of the run in ms, or null for the full video. The import skips the rallies outside it. */
+    fun rangeMs(): LongRange? = range?.takeIf { it.size == 2 }?.let { (it[0] * 1000).toLong()..(it[1] * 1000).toLong() }
+
     companion object {
         /**
          * The newest version of `result.json` that the app reads (G14). Version 2 (2026-11-26): the times are seconds of

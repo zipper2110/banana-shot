@@ -3550,7 +3550,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S5",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3575,8 +3575,8 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S5",
-   "status": "planned",
-   "waitingFor": "A114 (S5's open action)",
+   "status": "in_progress",
+   "waitingFor": null,
    "journal": [],
    "expected": {
     "outcome": "After a clothes change the player names stay right, because the user names the players of each look.",

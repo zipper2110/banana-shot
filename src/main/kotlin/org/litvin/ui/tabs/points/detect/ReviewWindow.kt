@@ -490,11 +490,11 @@ internal class ReviewWindow(
     /** True after "Accept all points and close" found games that do not agree with the server ([ReviewGameCheck]). */
     private var checkShown = false
 
-    /** The id of the point after the gap that G or Go played last. "Add point" in this gap fills the gap. */
+    /** The id of the point after the gap that G or Go played last. */
     private var playedGapBefore: String? = null
 
-    /** The deleted points with their winners, the last at the end: Ctrl+Z puts them back. */
-    private val deleted = ArrayDeque<Pair<PointV1, Outcome>>()
+    /** The deletes and the adds of the review, the last at the end: Ctrl+Z undoes them (A93: also an add). */
+    private val undoSteps = ArrayDeque<UndoStep>()
 
     /** The keys of the check items that the user closed with "No point is missing here". */
     private val checkClosed = HashSet<String>()
@@ -710,11 +710,12 @@ internal class ReviewWindow(
         UiButton.Kind.DANGER,
     ) { deleteSelected() }
     private val addButton = button(
-        "Add point",
+        "Add point after this one",
         Material2AL.ADD,
         "review-add",
-        "Adds a point at the playhead (N): in a long gap, the full gap; in other places, 5 s",
-    ) { addAtPlayhead() }
+        "Adds a point to review after the selected point (N): from its end + 5 s to the start of the next point - 5 s " +
+            "(a gap of 13 s or less: the full gap; no next point: 15 s). Ctrl+Z removes it.",
+    ) { addAfterSelected() }
     private val notSureButton = button(
         "Next not sure",
         Material2AL.HELP_OUTLINE,
@@ -1086,12 +1087,12 @@ internal class ReviewWindow(
         // does not bind R, Shift+R, Ctrl+R, or Ctrl+Shift+R: no key moves between points.
         markup.keys().forEach { key -> bind(key.stroke) { key.action() } }
         bind("T") { acceptAndNext() }
-        bind("N") { addAtPlayhead() }
+        bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
         bind("U") { nextNotSure() }
         bind("S") { switchServer() }
         bind("DELETE") { deleteSelected() }
-        bind("ctrl Z") { undoDelete() }
+        bind("ctrl Z") { undoLast() }
         bind("ESCAPE") { close() }
     }
 
@@ -1219,6 +1220,7 @@ internal class ReviewWindow(
         markup.pointId = point?.id
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null
+        addButton.isEnabled = point != null
         swapButton.isEnabled = auto.isNotEmpty()
         acceptAllButton.isEnabled = points.isNotEmpty()
         gapButton.isEnabled = longGaps.isNotEmpty()
@@ -1433,60 +1435,71 @@ internal class ReviewWindow(
         val next = points.getOrNull(index + 1) ?: points.getOrNull(index - 1)
         val winner = host.winnerOf(point.id)
         if (point.auto != null) host.declinePoint(point.id) else host.deletePoint(point.id)
-        deleted.addLast(point to winner)
+        undoSteps.addLast(UndoStep.Deleted(point, winner))
         selectedId = next?.id
         reload()
         next?.let { select(it.id, play = false) }
         say("Point ${index + 1} is deleted. Ctrl+Z puts it back.")
     }
 
-    /** Ctrl+Z: puts back the last deleted point, and selects it. */
-    internal fun undoDelete() {
-        val (point, winner) = deleted.removeLastOrNull() ?: run {
-            say("No deleted point to put back.")
-            return
+    /** Ctrl+Z: undoes the last delete (puts the point back) or the last add (removes the new point). */
+    internal fun undoLast() {
+        when (val step = undoSteps.removeLastOrNull()) {
+            null -> say("No delete or add to undo.")
+            is UndoStep.Deleted -> undoDelete(step)
+            is UndoStep.Added -> undoAdd(step)
         }
-        if (!host.restorePoint(point, winner)) {
+    }
+
+    private fun undoDelete(step: UndoStep.Deleted) {
+        if (!host.restorePoint(step.point, step.winner)) {
             say("The point cannot come back: another point is at its time.")
             return
         }
         reload()
-        select(point.id, play = false)
+        select(step.point.id, play = false)
         say("The point is back.")
     }
 
-    /**
-     * N: adds a point at the playhead. In a marked gap (a long gap, or the gap that G or Go played), the point fills
-     * the gap minus [GAP_MARGIN_MS] at each end, so the user only moves the two edges in. In other places it is a
-     * point of [NEW_POINT_MS] from the playhead, up to the next point.
-     */
-    internal fun addAtPlayhead() {
-        val now = player.currentTimeMs()
-        val inside = points.any { now >= it.startMs && now < it.endMs }
-        val nextIndex = points.indexOfFirst { it.startMs > now }
-        val next = points.getOrNull(nextIndex)
-        val before = points.getOrNull(if (nextIndex < 0) points.lastIndex else nextIndex - 1)?.takeIf { it.endMs <= now }
-        val marked = next != null && before != null && (next.id in longGaps || next.id == playedGapBefore)
-        val total = player.totalDurationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
-        var start = now
-        var end = minOf(now + NEW_POINT_MS, next?.startMs?.toLong() ?: Long.MAX_VALUE, total)
-        if (marked) {
-            val gapStart = before!!.endMs + GAP_MARGIN_MS
-            val gapEnd = next!!.startMs - GAP_MARGIN_MS
-            if (gapEnd - gapStart >= MIN_NEW_POINT_MS) {
-                start = gapStart
-                end = gapEnd
-            }
-        }
-        val id = if (inside || end - start < MIN_NEW_POINT_MS) null else host.addPoint(start, end)
-        if (id == null) {
-            say("No room for a new point at the playhead.")
+    private fun undoAdd(step: UndoStep.Added) {
+        player.pause()
+        if (points.none { it.id == step.pointId }) {
+            say("The new point is not there any more.")
             return
         }
+        host.deletePoint(step.pointId)
+        reload()
+        step.afterId.let { if (points.any { p -> p.id == it }) select(it, play = false) }
+        say("The new point is removed.")
+    }
+
+    /**
+     * N, "Add point after this one" (A93): adds a point after the selected point, in the range of
+     * [ReviewAdd.rangeAfter] (up to the next point, or 15 s when no point comes after it). The new point is selected
+     * and plays from its start; it has no winner. Ctrl+Z removes it.
+     */
+    internal fun addAfterSelected() {
+        val point = selectedPoint() ?: return
+        val next = points.getOrNull(points.indexOf(point) + 1)
+        val range = ReviewAdd.rangeAfter(point.endMs.toLong(), next?.startMs?.toLong(), player.totalDurationMs())
+        val id = range?.let { host.addPoint(it.first, it.last) }
+        if (id == null) {
+            say("No room for a new point after this one.")
+            return
+        }
+        undoSteps.addLast(UndoStep.Added(id, point.id))
         playedGapBefore = null
         reload()
-        select(id, play = false)
-        say(if (marked && start != now) "New point in the gap: move its edges in on the bar." else "New point: drag its edges on the bar.")
+        select(id, play = true)
+        say("New point: check its edges on the bar and give the winner. Ctrl+Z removes it.")
+    }
+
+    /** A step that Ctrl+Z undoes. */
+    private sealed interface UndoStep {
+        data class Deleted(val point: PointV1, val winner: Outcome) : UndoStep
+
+        /** [afterId]: the point that was selected when the user added [pointId]. */
+        data class Added(val pointId: String, val afterId: String) : UndoStep
     }
 
     /**
@@ -1970,11 +1983,6 @@ internal class ReviewWindow(
 
         /** The bounds bar shows this time before and after the selected clip. */
         const val WINDOW_PAD_MS = 8_000L
-        const val NEW_POINT_MS = 5_000L
-        const val MIN_NEW_POINT_MS = 500L
-
-        /** A new point in a marked gap starts this long after the point before it, and ends this long before the next. */
-        const val GAP_MARGIN_MS = 1_000L
         const val END_NEAR_MS = 250L
         const val OVERLAY_TICK_MS = 33
     }

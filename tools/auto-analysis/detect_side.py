@@ -158,6 +158,11 @@ class Side:
             for line in p.stdout:
                 self._line(name, line.rstrip("\r\n"))
             rc = p.wait()
+            for f in (p.stdout, p.stdin):
+                try:
+                    f.close()
+                except OSError:
+                    pass
             with self.cv:
                 open_ = [s for s, e in self.st.items() if e.get("child") == name and e["status"] not in FINAL]
                 if (rc != 0 or open_) and self.error is None:

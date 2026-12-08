@@ -5,6 +5,16 @@ import numpy as np
 import detect, detect_side
 
 
+def read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def write(path, text):
+    with open(path, "w") as f:
+        f.write(text)
+
+
 def entry(t0, ok=True, cost=0.5):
     return {"t0": t0, "ok": ok, "cost": cost, "H": [[float(t0)]]}
 
@@ -201,7 +211,7 @@ class CourtBody(unittest.TestCase):
             else:
                 sys.modules["court_track"] = saved
         f = os.path.join(work, "court.json")
-        return work, (open(f, "rb").read() if os.path.exists(f) else None), ready
+        return work, (read(f) if os.path.exists(f) else None), ready
 
     def test_the_early_court_json_is_the_file_of_the_serial_run(self):
         windows = {w: (True, 0.4) for w in range(10)}
@@ -244,16 +254,16 @@ class Keys(unittest.TestCase):
         detect.side_record("audio", 1.0, "ka")
         detect.STAGE_KEYS["netmask"] = "kn"                # the ball stage of the main process
         detect.save_keys()
-        self.assertEqual(json.load(open(detect.KEYS_FILE)), {"media": "m", "audio": "ka", "court": "kc", "netmask": "kn"})
+        self.assertEqual(json.loads(read(detect.KEYS_FILE)), {"media": "m", "audio": "ka", "court": "kc", "netmask": "kn"})
         detect.side_move(["court", "court2"])              # court2 did not run: its placeholder goes
         detect.side_move(["audio"])
         self.assertEqual(list(detect.STAGE_KEYS.items()), [("media", "m"), ("audio", "ka"), ("court", "kc"), ("netmask", "kn")])
         self.assertEqual(list(detect.STAGE_S.items()), [("audio", 1.0), ("court", 3.0)])
-        self.assertEqual(json.load(open(detect.TIMES_FILE)), {"audio": 1.0, "court": 3.0})
+        self.assertEqual(json.loads(read(detect.TIMES_FILE)), {"audio": 1.0, "court": 3.0})
 
     def test_the_court_record_removes_the_marker_of_the_early_court_json(self):
         marker = os.path.join(self.work, detect.COURT_EARLY)
-        open(marker, "w").write("x")
+        write(marker, "x")
         detect.side_record("audio", 1.0, "ka")
         self.assertTrue(os.path.exists(marker))
         detect.side_record("court", 3.0, "kc")
@@ -262,8 +272,8 @@ class Keys(unittest.TestCase):
     def test_a_court_json_of_a_stopped_court_stage_goes_when_the_court_stage_runs_again(self):
         cj, marker = os.path.join(self.work, "court.json"), os.path.join(self.work, detect.COURT_EARLY)
         for runs, stays in ((False, True), (True, False)):
-            open(cj, "w").write("{}")
-            open(marker, "w").write("x")
+            write(cj, "{}")
+            write(marker, "x")
             detect.court_early(self.work, runs)
             self.assertFalse(os.path.exists(marker))
             self.assertEqual(os.path.exists(cj), stays)
@@ -271,7 +281,7 @@ class Keys(unittest.TestCase):
     def test_must_run_is_the_rule_of_stage(self):
         out = os.path.join(self.work, "o.txt")
         self.assertTrue(detect.must_run("x", [out], key="k"))
-        open(out, "w").write("o")
+        write(out, "o")
         self.assertTrue(detect.must_run("x", [out], key="k"))
         detect.STAGE_KEYS["x"] = "k"
         self.assertFalse(detect.must_run("x", [out], key="k"))

@@ -3265,6 +3265,32 @@
     "shot_chain.py is S3's file: change only the net parts (old_decide, net_stop, the net_lo branch, the net event use); S3 reviews the lines before the merge. hard_cases.py: no BROKEN case.",
     "Tests; journal row (S4 block E290 to E299)."
    ]
+  },
+  {
+   "id": "A104",
+   "kind": "fix",
+   "title": "Chain winner: a graded probability for a line prediction, and the ball handling after the point ends the chain (A95 classes 2 and 5)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners and a better Not sure mark (measures 4 and 5).",
+    "impact": 4,
+    "text": "A95 (E290, causes.md): iPhone point 12: a predicted landing in the line zone gives exactly 0.5 (margin 0.94 m, PRED_ERR 1.2 m). Point 21: after a far return out by 0.07 m, a near ball 6.9 m behind the far baseline and a weak own shot (ball handling) are taken as play, and a later ball decides."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "Class 2 (point 12): a predicted landing in the line zone gives a graded probability from the margin and the landing error (for example Phi(margin / PRED_ERR)) in place of 0.5.",
+    "Class 5 (point 21): a shot that lands more than 3 m behind a baseline, or a weak own shot, starts the ball handling; the chain stops at the shot before it and decides from that shot.",
+    "Each rule has a switch; lab counts (winners right and wrong, Not sure count); on by default only with no loss (the rule \"apply sound improvements\" for a rule that is right in principle inside the noise); the iPhone points 12 and 21 on a copy (chain-function scripts; no detect.py stage).",
+    "Point 61 (A101): the second cause (the next near flight lands on the own side, so back_stop) if a rule is clear; else a note.",
+    "Do not edit S5's A99 lines in _evidence or S4's A103 net parts. hard_cases.py: no BROKEN case. Tests; journal row (S3 block E280 to E289)."
+   ]
   }
  ],
  "links": [

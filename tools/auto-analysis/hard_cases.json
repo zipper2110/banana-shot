@@ -470,6 +470,17 @@
    "expected": "the first chain shot of the row is the near serve (t 3833.6 to 3834.0), and it ends out; the far player wins",
    "check": {"type": "row", "start": 3832.0, "end": 3838.0, "nearWins": false, "shot": {"near": true, "first": true, "t": [3833.6, 3834.0], "end": "out"}},
    "baseline": "pass"
+  },
+  {
+   "id": "HC23",
+   "video": "iphone0317",
+   "t": [2812.0, 2832.0],
+   "issue": "A123 short row of ball handling (A121, E274)",
+   "source": "the user's review, 2026-12-08 (iphone_truth.json): no point between point 52 (2799.0-2810.0 s) and point 53 (2835.0-2841.0 s)",
+   "wrong": "shortPoints on: a short row 2814.8 to 2819.8 from a \"serve\" of the receiving end (the far end served points 52 and 53)",
+   "expected": "no row starts in 2812 to 2832 s",
+   "check": {"type": "no_row", "from": 2812.0, "to": 2832.0},
+   "baseline": "fail"
   }
  ]
 }

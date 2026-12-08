@@ -830,8 +830,9 @@ NET_WEAK = os.environ.get("CHAIN_NET_WEAK", "x")      # E293: "x" on (no loss), 
 # Then the old rule decides. On (E287: no lab change; iPhone point 9 goes from a wrong winner to no winner).
 # "y" = the net height of the old rule (0.85 m) does not say "not in" when the samples of the run end past the net
 # zone of the old rule (end_y > net_fwd): the ball was tracked on the other side, so it passed the net (passed_net).
-# Off (E287: lab loss; iPhone point 11 gets the right winner).
-NET_CALL = os.environ.get("CHAIN_NET_CALL", "r")
+# On (manager decision 5fb9ab5e: right in principle; the 3 lab rows that it loses were right by luck. E287: iPhone
+# point 11 gets the right winner).
+NET_CALL = os.environ.get("CHAIN_NET_CALL", "ry")
 NET_POST_X = 5.485 + 0.914     # m: the net posts, 0.914 m outside the doubles sidelines (ITF rules)
 
 

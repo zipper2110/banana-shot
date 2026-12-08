@@ -18,13 +18,13 @@ def flight(t0, t1, p0, p1, net_z, kmh=97.0, n=40):
 
 
 class Defaults(unittest.TestCase):
-    def test_r_is_on_and_y_is_off(self):
+    def test_r_and_y_are_on(self):
         import importlib, os
         keep = os.environ.pop("CHAIN_NET_CALL", None)
         try:
             importlib.reload(sc)
             self.assertIn("r", sc.NET_CALL)
-            self.assertNotIn("y", sc.NET_CALL)
+            self.assertIn("y", sc.NET_CALL)
         finally:
             if keep is not None:
                 os.environ["CHAIN_NET_CALL"] = keep

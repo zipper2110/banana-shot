@@ -81,12 +81,17 @@ class NetStop(unittest.TestCase):
 class OldRule(unittest.TestCase):
     def test_low_net_height_with_an_in_landing(self):
         q = quantities(0.71, 2.51, 5.0, 0.86)              # as iPhone point 11: net height 0.71 m, the run ends 5 m past the net
-        with Switch(False):
-            self.assertTrue(sc.old_decide(q, P))           # "not in": the hitter (far) loses
-            self.assertEqual(sc.old_case_key(q, P), "out")
-        with Switch(True):
-            self.assertFalse(sc.old_decide(q, P))          # in: the hitter wins
-            self.assertEqual(sc.old_case_key(q, P), "in")
+        keep = sc.NET_CALL
+        sc.NET_CALL = ""                                    # A118 "y" off: this test checks NET_LAND alone
+        try:
+            with Switch(False):
+                self.assertTrue(sc.old_decide(q, P))       # "not in": the hitter (far) loses
+                self.assertEqual(sc.old_case_key(q, P), "out")
+            with Switch(True):
+                self.assertFalse(sc.old_decide(q, P))      # in: the hitter wins
+                self.assertEqual(sc.old_case_key(q, P), "in")
+        finally:
+            sc.NET_CALL = keep
 
     def test_the_net_test_with_an_in_landing(self):
         q = quantities(0.75, 1.64, 0.76, 0.41)              # iPhone point 26: the run ends at the net

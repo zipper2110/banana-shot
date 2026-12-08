@@ -312,6 +312,8 @@ class SwingPointsPanel(
 
         override fun serverOf(pointId: String) = scoring.serverOf(pointId)
 
+        override fun scoreServeSideOf(pointId: String) = scoring.serveSideOf(pointId)
+
         override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
 
         override fun markup() = scoring.reviewMarkup { scoring.setPoints(dispatcher.getCompletedPoints()) }

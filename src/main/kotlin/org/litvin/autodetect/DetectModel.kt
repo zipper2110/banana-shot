@@ -157,6 +157,8 @@ data class DetectedRally(
      */
     val confidentLevel: Int? = null,
     val confident: Boolean? = null,
+    /** The serve side that the detection saw: "deuce", "ad", or null when it is not known (A86, chain.serve_side_name). */
+    val serveSide: String? = null,
 )
 
 /**

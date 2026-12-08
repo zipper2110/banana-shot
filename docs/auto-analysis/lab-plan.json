@@ -2766,11 +2766,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "planned",
-   "waitingFor": "the run-start change (manager review of E266), after A91",
+   "status": "done",
+   "waitingFor": null,
    "journal": [
     "E269"
    ],
+   "outcome": "E269 (be6d192e, 02e338b9, dae095d5): DetectedRally.serveSide is read; the list marks only where the server order breaks: the first point of a run with another server (\"Server from here\") and a single point (\"Server\"); the selected point has a note in words and its side line; the header counts places. iPhone snapshot: 82 points with another server give 21 marks (17 run starts, 4 single points). No side marks in the list (the same-side rows are A92). Manager: merged with A91; 204 scoped tests OK on the merged head. Not checked in the running app.",
    "expected": {
     "outcome": "The user finds a missed or false point, or a wrong server mark, from the first point that does not agree (measures 1, 5 and 8).",
     "impact": 6,
@@ -2893,7 +2894,7 @@
    "journal": [
     "E267"
    ],
-   "outcome": "E267 (7aff3c5a): the outcome controls are right below the video; playback, the step keys, frame steps and bar clicks stay in the shown range (the point with 8 s before and after it; for G also the gap); play pauses at the point end; play at the range end plays the point again; the selected row has the Points tab selected style. 212 scoped tests OK. Merge waits for the A87 change (the same branch).",
+   "outcome": "E267 (7aff3c5a): the outcome controls are right below the video; playback, the step keys, frame steps and bar clicks stay in the shown range (the point with 8 s before and after it; for G also the gap); play pauses at the point end; play at the range end plays the point again; the selected row has the Points tab selected style. 212 scoped tests OK. Merged with the A87 change.",
    "expected": {
     "outcome": "The review plays and marks a point as the Points tab does (measures 7 and 8).",
     "impact": 5,

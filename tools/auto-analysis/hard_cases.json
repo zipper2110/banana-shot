@@ -369,6 +369,39 @@
    "expected": "a row matches the point, and the far player wins",
    "check": {"type": "row", "start": 2059.9, "end": 2070.0, "nearWins": false},
    "baseline": "pass"
+  },
+  {
+   "id": "HC14",
+   "video": "iphone0317",
+   "t": [3565.0, 3581.0],
+   "issue": "M2-I9 (A96, A99; the user's review item 22)",
+   "source": "the user, 2026-12-08 (answer through the manager, review items 22 and 23): iPhone 3565 to 3581: point 74 is a first-serve fault (long), then point 75 with the second serve; the bounce place is right",
+   "wrong": "the far first serve 3566.748 bounces at (2.68, -7.98), 1.6 m behind the service line, and the full-court rule calls it in; row 3566 to 3568 is a point with a winner (a weak return, then a late shot of the server)",
+   "expected": "a first-serve fault, then the point: row 3572 has the fault (t 3566.748), and no other row with a winner starts in 3565 to 3581",
+   "check": {"type": "fault", "start": 3565.0, "end": 3581.0},
+   "baseline": "fail"
+  },
+  {
+   "id": "HC15",
+   "video": "iphone0317",
+   "t": [3572.0, 3580.0],
+   "issue": "M2-I9 (A99; the user's review item 23)",
+   "source": "the user, 2026-12-08 (answer through the manager, review item 23): point 75: the second serve is out of the service box too (the bounce place is right), so a double fault: the receiver (near) wins",
+   "wrong": "the far second serve 3573.385 bounces at (3.81, -7.86), 1.46 m behind the service line; the players play on, and the full-court rule calls it in",
+   "expected": "the first chain shot of the row is the far serve (t 3573.2 to 3573.6), and it ends out; the near player (the receiver) wins",
+   "check": {"type": "row", "start": 3572.0, "end": 3580.0, "nearWins": true, "shot": {"near": false, "first": true, "t": [3573.2, 3573.6], "end": "out"}},
+   "baseline": "fail"
+  },
+  {
+   "id": "HC16",
+   "video": "iphone0317",
+   "t": [3832.0, 3838.0],
+   "issue": "M2-I9 (A99; the user's review item 24)",
+   "source": "the user, 2026-12-08 (answer through the manager, review item 24): point 82: the serve is out, so a double fault (the first serve 3829.28 is in the net): the far player wins",
+   "wrong": "the near second serve 3833.81 bounces at (-1.16, 7.26), sigma 0.19 m, 0.86 m behind the far service line; the far player returns it, and the full-court rule calls it in",
+   "expected": "the first chain shot of the row is the near serve (t 3833.6 to 3834.0), and it ends out; the far player wins",
+   "check": {"type": "row", "start": 3832.0, "end": 3838.0, "nearWins": false, "shot": {"near": true, "first": true, "t": [3833.6, 3834.0], "end": "out"}},
+   "baseline": "fail"
   }
  ]
 }

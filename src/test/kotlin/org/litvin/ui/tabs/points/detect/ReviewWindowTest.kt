@@ -304,9 +304,9 @@ class ReviewWindowTest {
         )
 
     @Test
-    fun `the User tab marks the Not sure points, and U plays the next one`() {
+    fun `the Expert tab marks the Not sure points, and U plays the next one, and the User tab has no Not sure mark`() {
         val detections = mapOf(level("a", 10_000, 3), level("b", 30_000, 0), level("c", 50_000, 1), level("d", 70_000, 0))
-        review(auto("a", 10_000), auto("b", 30_000), auto("c", 50_000), auto("d", 70_000), auto("e", 90_000), tab = null, detections = detections) {
+        review(auto("a", 10_000), auto("b", 30_000), auto("c", 50_000), auto("d", 70_000), auto("e", 90_000), tab = ReviewTab.EXPERT.name, detections = detections) {
             assertEquals("To review: 5 of 5 points · 2 not sure", window.contentPane.find("review-count").let { (it as JLabel).text })
             assertTrue((window.contentPane.find("review-next-not-sure") as JButton).isEnabled)
             assertFalse(text("review-point-title").endsWith("Not sure"))
@@ -321,14 +321,24 @@ class ReviewWindowTest {
             // After the last, the first again.
             key("U")
             assertTrue(text("review-point-title").startsWith("Point 2 "))
+            // The User tab (the user, 2026-12-08): no "Not sure" mark, count or button, and U does nothing.
+            click("review-tab-0")
+            assertEquals("To review: 5 of 5 points", window.contentPane.find("review-count").let { (it as JLabel).text })
+            assertFalse(text("review-point-title").contains("Not sure"))
+            assertTrue(window.contentPane.find("review-next-not-sure")?.isShowing != true)
+            key("U")
+            assertTrue(text("review-point-title").startsWith("Point 2 "))
             // The User tab shows no level.
             assertFalse(window.contentPane.find("review-evidence-box")!!.isVisible)
+            click("review-tab-1")
+            assertTrue(text("review-point-title").endsWith(" · Not sure"))
+            assertTrue(shown("review-next-not-sure"))
         }
     }
 
     @Test
     fun `an old project with no level has no Not sure mark`() =
-        review(auto("a", 10_000), auto("b", 30_000), tab = null, detections = mapOf(level("a", 10_000, null))) {
+        review(auto("a", 10_000), auto("b", 30_000), tab = ReviewTab.EXPERT.name, detections = mapOf(level("a", 10_000, null))) {
             assertFalse((window.contentPane.find("review-next-not-sure") as JButton).isEnabled)
             assertEquals("To review: 2 of 2 points", (window.contentPane.find("review-count") as JLabel).text)
             key("U")

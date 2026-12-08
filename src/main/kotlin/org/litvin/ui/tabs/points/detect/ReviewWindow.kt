@@ -790,6 +790,8 @@ internal class ReviewWindow(
             "(a gap of 13 s or less: the full gap; no next point: 15 s). Ctrl+Z removes it.",
         keys = listOf("N"),
     ) { addAfterSelected() }
+    /** The row under Accept and Delete: Add, Next gap row and, in the Expert tab, Next not sure ([applyTab]). */
+    private val moreButtons = JPanel(GridLayout(1, 3, 8, 0)).apply { isOpaque = false }
     private val notSureButton = button(
         "Next not sure",
         Material2AL.HELP_OUTLINE,
@@ -1117,12 +1119,7 @@ internal class ReviewWindow(
                 }, BorderLayout.CENTER)
             })
             add(pair(acceptButton, deleteButton))
-            add(JPanel(GridLayout(1, 3, 8, 0)).apply {
-                isOpaque = false
-                add(addButton)
-                add(gapButton)
-                add(notSureButton)
-            })
+            add(moreButtons)
             add(message)
         }
         val footer = Stack(pad = Insets(12, 16, 14, 16), gap = 8).apply {
@@ -1192,7 +1189,7 @@ internal class ReviewWindow(
         bind("R") { acceptAndNext() }
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
-        bind("U") { nextNotSure() }
+        bind("U") { if (expert) nextNotSure() }
         bind("S") { switchServer() }
         bind("DELETE") { deleteSelected() }
         bind("ctrl Z") { undoLast() }
@@ -1232,7 +1229,9 @@ internal class ReviewWindow(
                 points.associate { it.id to serveCheck(it.id) },
                 points.filter { it.auto?.checked == true }.map { it.id }.toSet(),
             )
-            notSure = points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet()
+            // The User tab has no "Not sure" mark (the user, 2026-12-08: it does not help the user yet; M3 makes it useful).
+            // The Expert tab keeps it for the work on the detection.
+            notSure = if (expert) points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet() else emptySet()
             val rows = points.mapIndexed { index, point ->
                 Row(
                     index + 1, point, host.winnerOf(point.id), gaps[index], point.id in notSure,
@@ -1959,10 +1958,15 @@ internal class ReviewWindow(
     private fun applyTab() {
         tabChoice.selected = tab
         expertParts.forEach { it.isVisible = expert }
+        // "Next not sure" only in the Expert tab: in the User tab, Add and Next gap row share the row.
+        moreButtons.removeAll()
+        listOfNotNull(addButton, gapButton, notSureButton.takeIf { expert }).forEach { moreButtons.add(it) }
+        moreButtons.layout = GridLayout(1, moreButtons.componentCount, 8, 0)
         overlayRow.isVisible = expert && overlayInfo != null
         if (!expert) overlayDialog?.isVisible = false
         applyOverlay()
-        refresh()
+        // reload, not only refresh: the "Not sure" marks depend on the tab.
+        reload()
         contentPane.revalidate()
         contentPane.repaint()
     }

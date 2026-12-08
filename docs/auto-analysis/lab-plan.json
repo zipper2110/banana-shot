@@ -3437,6 +3437,54 @@
     "Groups of the causes, by the count of cases and the expected lab impact; a proposal of the next 2 or 3 actions, with an owner for each (S2 to S5).",
     "Use the merged chain on a copy (no detect.py stage). Journal row (S3 block E280 to E289)."
    ]
+  },
+  {
+   "id": "A110",
+   "kind": "fix",
+   "title": "A useful \"Not sure\" mark: \"sure\" points right at least 97 %, so the user can skip them",
+   "milestone": "M3",
+   "issues": [],
+   "owner": null,
+   "status": "planned",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The user reviews only the Not sure points and can trust the sure ones (measure 8, review time).",
+    "impact": 7,
+    "text": "The user, 2026-12-08: the Not sure mark does not help the user now, so the User tab hides it (M2); M3 makes it useful. A108 (iPhone, before A99): Not sure 58 rows, 20 wrong (34.5 %); the sure rows are 85.7 % right (11 wrong); lab: sure rows 92 % right (23 wrong)."
+   },
+   "estimate": {
+    "netMin": 480
+   },
+   "doneWhen": [
+    "The causes of the wrong sure rows (iPhone 11, lab 23), grouped; a rule or a confidence change for each main group.",
+    "A curve of coverage (the share of sure rows) against the sure precision, on the lab and the iPhone; the Not sure limit set from the curve, with the target sure precision 97 % or more.",
+    "The User tab shows the mark again only when the target is met on the lab and on the iPhone.",
+    "Tests; journal row."
+   ]
+  },
+  {
+   "id": "A111",
+   "kind": "fix",
+   "title": "Three narrow chain rules from the hard-case triage: the server end of a fast event (HC13), the ball handling end (HC09), an own-side landing that a later flight contradicts (HC17)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong first-serve faults and winners (measure 4).",
+    "impact": 3,
+    "text": "A109 (E285, triage.md): proposal (b). HC13: the next row takes the near end from a fast event at y -5.94 m (only inside the fault rule). HC09: a narrow ball handling rule (A104 HANDLING lost 5 lab winners). HC17: the old rule uses an own-side fit landing that a later flight contradicts (point 61)."
+   },
+   "estimate": {
+    "netMin": 300
+   },
+   "doneWhen": [
+    "Each rule with a switch and a lab test (winners right and wrong, Not sure count, fault clips) and the iPhone bench of A108 when it is merged; on by default only with no loss.",
+    "hard_cases.py: no BROKEN case. Tests; journal row (S3 block E280 to E289)."
+   ]
   }
  ],
  "links": [

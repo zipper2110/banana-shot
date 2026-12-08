@@ -2784,6 +2784,7 @@
     "Each point has a highlight when the detected serve side (A86) is not the side that the score gives: deuce after an even count of points in the game, ad after an odd count; the tie-break uses the same rule with its own point count.",
     "The selected point says what does not agree (as the server label does now); the list header gives the counts; the highlights update at once when the user changes a point, a winner, a server mark or a game end.",
     "Manager review of E266: a highlight on each point that does not agree is too much (82 of 153 server, 76 side on the iPhone snapshot): one missed or false point makes all later points of the game disagree. Highlight only where a disagreement starts: the first point of a run of points that do not agree (for the side: in its game; for the server: the first point of a game whose server does not agree), with a text that says what it means (for example \"Serve side order breaks here: a point may be missing or extra before\"); a single point that does not agree in a game that agrees gets its own tag. The other points of a run get no red row (a light mark at most). The header counts the places, not the points.",
+    "The user, review item 19: the side check of the list is the same-side row of A92 (from the detection only). The A87 change keeps the server check (the first point of a game whose server does not agree) and drops the side tags of the list; the selected point keeps its side line.",
     "The game check of \"Accept all points and close\" (ReviewGameCheck) keeps its behavior.",
     "Tests; a snapshot on the iPhone project; journal row (S4 block)."
    ]
@@ -2929,6 +2930,7 @@
    },
    "doneWhen": [
     "A long gap is its own row between the two points, in words (the user's text): \"Unusually long gap (47 s): it can contain missed points\", with a Play button that plays the gap and a \"Nothing missing\" button that closes the row (the choice is kept, as for the game check items).",
+    "A same-side row (A74 review item 19, the user): when two points in a row have the same detected server and the same detected serve side (serveSide, A86) and the gap between them is 7 s or more, a row between them says \"A point might not be detected here\" with an \"Add\" button that adds a point in this gap (the A93 action). It needs no score. A gap of less than 7 s gets no row (it is most probably a fault or a let before the point). When the same gap is also a long gap, one row shows both reasons.",
     "Next long gap (G) goes to the next open gap row; the gap text in each point row (+14 s) stays, plain.",
     "One doubt mark: the yellow dot (a short clip or a winner below 70 %) and the \"Not sure\" badge (the confidence level) become one sign, the \"Not sure\" badge; the dot shows only the review state (to review, reviewed).",
     "The Colors help of the timeline and a list tooltip say what each mark means.",

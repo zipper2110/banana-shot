@@ -148,7 +148,7 @@ internal interface ReviewHost {
     fun scoreServeSideOf(pointId: String): ServeSide? = null
 
     /** The serve side that the detection saw in the clip (A86, "serveSide" of result.json), or null. */
-    fun detectedServeSideOf(pointId: String): ServeSide? = null
+    fun detectedServeSideOf(pointId: String): ServeSide? = ServeSide.of(detectionOf(pointId)?.serveSide)
 
     /**
      * The outcome markup of the review (A85): the outcome controls of the Points tab for the scoring mode of the

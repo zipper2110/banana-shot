@@ -51,4 +51,26 @@ class ReviewServeCheckTest {
         assertEquals("Serve side: not known in the score · the detection saw ad", ReviewServeCheck.sideText(null, ServeSide.AD))
         assertEquals(" ", ReviewServeCheck.sideText(null, null))
     }
+
+    @Test
+    fun `the review host reads the detected side from the serveSide of a result row`() {
+        val rows = org.litvin.autodetect.DetectJson.mapper.readValue(
+            """{"rallies": [{"start": 1.0, "end": 9.0, "serveSide": "ad"}, {"start": 20.0, "end": 29.0, "serveSide": null}, {"start": 40.0, "end": 49.0}]}""",
+            org.litvin.autodetect.DetectResult::class.java,
+        ).rallies
+        val host = object : ReviewHost {
+            override val players = org.litvin.ui.tabs.points.ui.ScorePlayers("A", "B")
+            override fun points() = emptyList<org.litvin.points.PointV1>()
+            override fun winnerOf(pointId: String) = org.litvin.scoring.Outcome.NONE
+            override fun nearPlayerOf(pointId: String): Int? = null
+            override fun setWinner(pointId: String, winner: org.litvin.scoring.Outcome) = Unit
+            override fun setBounds(pointId: String, startMs: Long, endMs: Long) = false
+            override fun deletePoint(pointId: String) = Unit
+            override fun addPoint(startMs: Long, endMs: Long): String? = null
+            override fun markChecked(pointIds: Collection<String>) = Unit
+            override fun swapWinners(pointIds: Set<String>) = Unit
+            override fun detectionOf(pointId: String) = rows[pointId.toInt()]
+        }
+        assertEquals(listOf(ServeSide.AD, null, null), (0..2).map { host.detectedServeSideOf(it.toString()) })
+    }
 }

@@ -162,6 +162,50 @@
    "baseline": "fail"
   },
   {
+   "id": "HC15",
+   "video": "iphone0317",
+   "t": [2451.0, 2462.0],
+   "issue": "A101 winner (review)",
+   "source": "the user's review, 2026-12-08: point 40, checked, the far player wins (S2's point 40 (A90); S4 A95 class 4, D:/bananashot-lab/ws/s4/a95/causes.md)",
+   "wrong": "the detection gives the near player (pNearWins 0.88, case \"in\": the near ball in with no tracking after the bounce; the far return is not tracked)",
+   "expected": "the far player wins",
+   "check": {"type": "row", "start": 2451.0, "end": 2462.0, "nearWins": false},
+   "baseline": "fail"
+  },
+  {
+   "id": "HC16",
+   "video": "iphone0317",
+   "t": [3070.0, 3077.0],
+   "issue": "A101 winner (review)",
+   "source": "the user's review, 2026-12-08: point 60, checked, the near player wins (S4 A95 class 4, D:/bananashot-lab/ws/s4/a95/causes.md)",
+   "wrong": "the detection gives the far player (pNearWins 0.12, case \"in\": the far serve in; the return is not tracked)",
+   "expected": "the near player wins",
+   "check": {"type": "row", "start": 3070.0, "end": 3077.0, "nearWins": true},
+   "baseline": "fail"
+  },
+  {
+   "id": "HC17",
+   "video": "iphone0317",
+   "t": [3088.0, 3101.0],
+   "issue": "A101 winner (review)",
+   "source": "the user's review, 2026-12-08: point 61, checked, the near player wins (S4 A95 class 3, D:/bananashot-lab/ws/s4/a95/causes.md)",
+   "wrong": "the detection gives the far player (pNearWins 0.15, case \"back_stop\": the old rule takes the ball 0.04 s after the bounce of the far shot as a near shot)",
+   "expected": "the near player wins",
+   "check": {"type": "row", "start": 3088.0, "end": 3101.0, "nearWins": true},
+   "baseline": "fail"
+  },
+  {
+   "id": "HC18",
+   "video": "iphone0317",
+   "t": [3315.0, 3329.0],
+   "issue": "A101 winner (review)",
+   "source": "the user's review, 2026-12-08: point 67, checked, the near player wins (S4 A95 class 4, D:/bananashot-lab/ws/s4/a95/causes.md)",
+   "wrong": "the detection gives the far player (pNearWins 0.10, case \"out_early\": a near ball out 9 s before the end; the later shots are not in the chain)",
+   "expected": "the near player wins",
+   "check": {"type": "row", "start": 3315.0, "end": 3329.0, "nearWins": true},
+   "baseline": "fail"
+  },
+  {
    "id": "CC01",
    "video": "iphone0317",
    "t": [1220.0, 1229.0],

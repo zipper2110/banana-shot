@@ -203,14 +203,47 @@ def best3(mid, track, n, dts_of=None):
     return changed
 
 
+class NoCamera(ValueError):
+    """The court model gives no camera (a copy of ball_3d.NoCamera)."""
+
+
+def camera(Hm, w=1920, h=1080):
+    """A copy of ball_3d.camera (A89, manager option b): P (3 x 4), f (px), the camera center (m); NoCamera for a model
+    with no real focal length. court_track does not import ball_3d, so a change of ball_3d.py does not change the
+    court key (the import closure of court_track; 220 s of court stage for each app video). test_no_camera.py checks
+    that the copy stays equal to ball_3d.camera."""
+    Gm = np.linalg.inv(Hm)
+    T = np.array([[1, 0, w / 2], [0, 1, h / 2], [0, 0, 1.0]])
+    A = np.linalg.inv(T) @ Gm
+    h1, h2, h3 = A[:, 0], A[:, 1], A[:, 2]
+    a = np.array([h1[0] * h2[0] + h1[1] * h2[1], h1[0] ** 2 + h1[1] ** 2 - h2[0] ** 2 - h2[1] ** 2])
+    b = np.array([-h1[2] * h2[2], h2[2] ** 2 - h1[2] ** 2])
+    u = float(a @ b / (a @ a))
+    f = 1.0 / np.sqrt(u) if u > 0 else float("nan")
+    if not np.isfinite(f):
+        raise NoCamera(f"the court model gives no camera (u = {u:.3g}, no real focal length)")
+    Ki = np.diag([1 / f, 1 / f, 1.0])
+    lam = 2.0 / (np.linalg.norm(Ki @ h1) + np.linalg.norm(Ki @ h2))
+    r1, r2, t = lam * Ki @ h1, lam * Ki @ h2, lam * Ki @ h3
+    if t[2] < 0:
+        r1, r2, t = -r1, -r2, -t
+    U, _, Vt = np.linalg.svd(np.stack([r1, r2, np.cross(r1, r2)], 1))
+    R = U @ Vt
+    C = -R.T @ t
+    if C[2] < 0:
+        R[:, 2] = -R[:, 2]
+        C = -R.T @ t
+    P = T @ np.diag([f, f, 1.0]) @ np.concatenate([R, t[:, None]], 1)
+    return P, f, C
+
+
 def has_camera(c):
-    """A80: True when the model of the corners c gives a camera (ball_3d.camera). A window with no camera stops the 3D
-    stages (net_events.NetPlane), so it gets ok = False and keeps the model of its neighbor."""
-    import ball_3d
+    """A80: True when the model of the corners c gives a camera (camera, the copy of ball_3d.camera). A window with no
+    camera stops the 3D stages (net_events.NetPlane), so it gets ok = False and keeps the model of its neighbor."""
     try:
-        ball_3d.camera(to_H(c))
+        camera(to_H(c))
         return True
-    except (ball_3d.NoCamera, np.linalg.LinAlgError):
+    except (NoCamera, np.linalg.LinAlgError):
         return False
 
 

@@ -5,7 +5,7 @@ import org.litvin.adjustments.ColorTimeline
 import org.litvin.adjustments.GeometryTimeline
 import org.litvin.adjustments.TrimRange
 import org.litvin.points.PointV1
-import org.litvin.ui.tabs.adjustments.TrimEnd
+import org.litvin.ui.commons.TrimEnd
 import org.litvin.ui.commons.ChangePointsState
 import java.io.File
 

@@ -12,7 +12,7 @@ import org.litvin.adjustments.GeometryTimeline
 import org.litvin.adjustments.TrimRange
 import org.litvin.points.EdlIO
 import org.litvin.points.PointV1
-import org.litvin.ui.tabs.adjustments.TrimEnd
+import org.litvin.ui.commons.TrimEnd
 import org.litvin.analytics.Analytics
 import org.litvin.analytics.AnalyticsEvent
 import org.litvin.analytics.DisabledAnalytics

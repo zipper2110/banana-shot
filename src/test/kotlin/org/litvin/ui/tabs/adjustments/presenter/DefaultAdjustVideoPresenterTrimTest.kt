@@ -4,7 +4,7 @@ import org.litvin.adjustments.AdjustmentsSession
 import org.litvin.points.EdlIO
 import org.litvin.points.EdlV1
 import org.litvin.points.PointV1
-import org.litvin.ui.tabs.adjustments.TrimEnd
+import org.litvin.ui.commons.TrimEnd
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.Executors

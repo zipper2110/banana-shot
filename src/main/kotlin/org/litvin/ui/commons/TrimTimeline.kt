@@ -1,9 +1,7 @@
-package org.litvin.ui.tabs.adjustments
+package org.litvin.ui.commons
 
 import org.litvin.adjustments.TrimRange
 import org.litvin.i18n.tr
-import org.litvin.ui.commons.Palette
-import org.litvin.ui.commons.UiKit
 import java.awt.BasicStroke
 import java.awt.Cursor
 import java.awt.Dimension
@@ -275,7 +273,7 @@ internal class TrimTimeline(
         val top = trackTop - PILL_GAP - PILL_HEIGHT
         val left = Rectangle(PAD_X, top, 0, PILL_HEIGHT)
         TrimEnd.entries.forEach { end ->
-            val text = TrimControls.clock(timeOf(end))
+            val text = TrimClock.clock(timeOf(end))
             val w = UiKit.textWidth(text, pillFont).toInt() + PILL_PAD * 2
             // The pills stay inside the card and do not cover each other.
             var x = (xAt(timeOf(end)) - w / 2.0).toInt().coerceIn(PAD_X, width - PAD_X - w)
@@ -288,10 +286,10 @@ internal class TrimTimeline(
 
     private fun paintLabels(g2: Graphics2D) {
         val top = (trackTop + TRACK_HEIGHT + LABEL_GAP).toFloat()
-        val zero = TrimControls.shortClock(0)
+        val zero = TrimClock.shortClock(0)
         UiKit.drawText(g2, zero, labelFont, Palette.FG_3, trackLeft.toFloat(), top, LABEL_LINE.toFloat())
         if (durationMs <= 0) return
-        val total = TrimControls.clock(durationMs)
+        val total = TrimClock.clock(durationMs)
         UiKit.drawText(g2, total, labelFont, Palette.FG_3, trackLeft + trackWidth - UiKit.textWidth(total, labelFont), top, LABEL_LINE.toFloat())
         if (points.isNotEmpty()) {
             val count = tr("adjust.trim.points", "count" to points.size)

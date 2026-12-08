@@ -288,17 +288,69 @@ def netmask_key(tag):
     return tag + "_" + content_key(files=[os.path.join(HERE, f) for f in NETMASK_CODE])
 
 
-def ball_tag(weights, passes, n, work, code=BALL_CODE, bits=None, rot=None):
+RANGE = None     # A81: the match range of this run (start s, end s), or None for the full video (main sets it)
+
+
+def match_range(value, n):
+    """A81: the match range of the settings ("range": [start s, end s]) as whole seconds (start down, end up) inside
+    0 to n. None for no range, and for a range that is the full video (the keys of before). A range of less than
+    10 s is an error."""
+    import math
+    if not value:
+        return None
+    a, b = max(0, int(math.floor(float(value[0])))), min(int(n), int(math.ceil(float(value[1]))))
+    if b - a < 10:
+        raise RuntimeError(f"The match range {value[0]} s to {value[1]} s of the settings is shorter than 10 s "
+                           f"(the video has {n} s).")
+    return None if a == 0 and b >= n else (a, b)
+
+
+def range_frames(pts, rng):
+    """A81: the frames i0 to i1 (i1 not included) of the time line pts in the range rng; the full line for None. Frame
+    i0 is frame 0 of the ball file of the range (as frame_times.times: the first frame at or after the start)."""
+    import numpy as np
+    if rng is None:
+        return 0, len(pts)
+    return int(np.searchsorted(pts, rng[0] - 1e-4)), int(np.searchsorted(pts, rng[1] - 1e-4))
+
+
+def ball_window(n, rng=None):
+    """A81: (start, dur) of the ball file: (0, n) with no range (the file of before), else the range."""
+    rng = RANGE if rng is None else rng or None
+    return (0, n) if rng is None else (rng[0], rng[1] - rng[0])
+
+
+def cut_ball(full_file, blob, pts, rng):
+    """A81: the ball file of the range from the ball file of a full-video run (60 fps time line): the rows of the
+    frames in the range, frame 0 = the first frame of the range. The rows are the rows of a run on the range, except
+    in the first frames (the detector sees frames in groups). Written to a temp name, then renamed."""
+    import numpy as np
+    d = np.load(full_file)
+    i0, i1 = range_frames(pts, rng)
+    out = d[(d[:, 0] >= i0) & (d[:, 0] < i1)].copy()
+    out[:, 0] -= i0
+    tmp = blob[:-4] + ".tmp.npy"
+    np.save(tmp, out)
+    os.replace(tmp, blob)
+    return len(out)
+
+
+def ball_tag(weights, passes, n, work, code=BALL_CODE, bits=None, rot=None, rng=None):
     """The tag of the ball file name (lab.BLOB_TAG): the weights, the passes, and a key of the inputs: the detector
     code, the weights bytes, the court model (the crop), the decode path and n. New weights or new code give a new
     file (G12). bits: the bits of the video (None: VIDEO of this run). E200: a video with more than 8 bits also has
     "<bits>bit" and decode10.py in the key; the tag of an 8-bit video is the tag of before. A74: a video with a
-    rotation fix also has rotation_key (rot: the tag, None: VIDEO of this run); no change for the other videos."""
+    rotation fix also has rotation_key (rot: the tag, None: VIDEO of this run); no change for the other videos.
+    A81: a match range adds "r<start>-<end>" (rng: the range, None: RANGE of this run, False: the full video); no
+    change with no range. The key of a cut file (cut_ball) is thus the key of its source file and the range."""
     import platform_cfg
     bits = VIDEO["bits"] if bits is None else bits
     extra, code = ((f"{bits}bit",), tuple(code) + BALL_CODE_10BIT) if bits > 8 else ((), tuple(code))
     rparts, rfiles = rotation_key(rot)
     extra, code = extra + rparts, code + tuple(os.path.basename(f) for f in rfiles)
+    rng = RANGE if rng is None else rng or None
+    if rng is not None:
+        extra += (f"r{rng[0]}-{rng[1]}",)
     return "_" + weights.split(".")[0] + ("_" + passes if passes else "") + "_" + content_key(
         weights, passes, n, platform_cfg.decode(), *extra, files=[os.path.join(HERE, f) for f in code] + [
                                                        os.path.join(platform_cfg.weights_dir(), weights), os.path.join(work, "court.json")])
@@ -421,7 +473,8 @@ def run_net_events(work, blob, band_file, warn):
             json.dump({"about": "E16f net events (tools/auto-analysis/net_events.py)", "events": []}, f, indent=1)
         return
     import net_events
-    net_events.run_folder(work, band_file=band_file)
+    # A81: with a match range, the lab path of net_lab.Source (the window of ball_full.WINDOWS, the folder lab.mdir)
+    net_events.run_folder(work if RANGE is None else MID, band_file=band_file)
 
 
 def adopt_ball(work, video, old, weights, passes):
@@ -649,22 +702,29 @@ def auto_adopt(work):
 PART_S = 600.0                  # s of video in each part
 
 
-def ball_plan(n, fps, pts=None, part_s=PART_S):
+def ball_plan(n, fps, pts=None, part_s=PART_S, rng=None):
     """The parts of the ball pass: [(f0, f1, ss, dur)]. f0, f1: the frames of the ball file (60 fps frames of the
     video); f1 None = to the end. ss, dur: the decode window (s) of ball_wasb.run. The first part starts at 0 s, and
     the last part ends at n s, as the one pass. Measured (E119, frame checksums): ffmpeg -ss is in the time of the
     stream (pts, not pts - pts[0]); a seek to the middle of the frames f0 - 1 and f0 starts at f0. A video that is not
     60 fps (the fps filter of ball_wasb.FPS) is one part, as before item 17 (manager, option A): after a seek the
     filter starts at a frame that depends on the frame times near the seek, and with start_time it adds a frame at
-    the end of the video (E119). So only the path with no fps filter continues after a stop."""
+    the end of the video (E119). So only the path with no fps filter continues after a stop.
+    A81: rng = the match range (start s, end s): the frames are the frames of the range (frame 0 = the first frame
+    at or after the start), the first part starts at the start, and the last part ends at the end."""
     if fps != 60:
+        if rng is not None:
+            return [(0, None, rng[0], rng[1] - rng[0])]
         return [(0, None, 0, n)]                              # the call of before item 17: run(MID, 0, n)
-    total, step = len(pts), int(part_s * 60) // 6 * 6
+    i0, i1 = range_frames(pts, rng)
+    end = n if rng is None else rng[1]
+    total, step = i1 - i0, int(part_s * 60) // 6 * 6
     out, f0 = [], 0
     while True:
         f1 = f0 + step if f0 + step < total else None
-        ss = 0 if f0 == 0 else (float(pts[f0 - 1]) + float(pts[f0])) / 2
-        out.append((f0, f1, ss, n - ss if f1 is None else float(pts[f1]) - ss + 1.0))
+        a = i0 + f0
+        ss = 0 if a == 0 else (float(pts[a - 1]) + float(pts[a])) / 2      # the seek starts at frame a (E119)
+        out.append((f0, f1, ss, end - ss if f1 is None else float(pts[i0 + f1]) - ss + 1.0))
         if f1 is None:
             return out
         f0 = f1
@@ -868,9 +928,10 @@ def write_overlay(work, n, full, serves, net_ev=()):
     def G_at(t):                                                         # the model of the ground positions
         w = min(track, key=lambda w: abs((w["t0"] + w["t1"]) / 2 - t))
         return np.array((w.get("ground", w) if full.get("groundFix") else w)["H"])
-    d = np.load(lab.blob_file(work, 0, n))
+    start, dur = ball_window(n)                                          # A81: the ball file of the range
+    d = np.load(lab.blob_file(work, start, dur))
     d = d[np.argsort(d[:, 0], kind="stable")]
-    tt = ball_full.clock(MID, 0)                                         # the true time of each frame (E17d)
+    tt = ball_full.clock(MID, start)                                     # the true time of each frame (E17d)
     bt = tt[np.minimum(d[:, 0].astype(int), len(tt) - 1)]
     events = full.get("events", [])
 
@@ -990,7 +1051,7 @@ def main():
     # (net_band_mask.py, net_band.py). On by default (E137: lab net touches 26 to 28 of 35, false 8 to 3 of 70;
     # rallies the same). bench.py has net_band.npz in the flights key and the manifest (661f460d, e882d2b8).
     cfg = {"ballPass": True, "threshold": 0.5, "shortPoints": False, "ballPasses": "dim", "ballWeights": BALL_WEIGHTS,
-           "chain": True, "endModel": True, "courtTrack": "", "netBand": True}
+           "chain": True, "endModel": True, "courtTrack": "", "netBand": True, "range": None}
     if a.settings:
         cfg.update(json.load(open(a.settings, encoding="utf-8")))
     warnings = []
@@ -1083,6 +1144,10 @@ def main():
     step = float(np.median(np.diff(kt))) if n > 2 else 0.0
     if not 0.9 < step < 1.1:
         raise RuntimeError(f"The video has a keyframe each {step:.2f} s. The lab models need a keyframe each second.")
+    global RANGE
+    RANGE = match_range(cfg.get("range"), n)   # A81: the ball, net and flights stages and the rallies use only the range
+    if RANGE is not None:
+        say(f"match range: {RANGE[0]} s to {RANGE[1]} s of {n} s (A81)")
 
     # ---- audio and image features
     import feat_audio, feat_mel
@@ -1144,11 +1209,11 @@ def main():
     if ball_ok:
         # ---- ball (the slow stage)
         import ball_wasb, ball_full, feat_wasb
-        ball_full.WINDOWS[MID] = (0, n)
+        ball_full.WINDOWS[MID] = ball_window(n)        # A81: the match range, or (0, n)
         # G12: the ball file name has the weights, the passes, and a key of the inputs (ball_tag).
         passes = (cfg["ballPasses"] or "").replace(",", "-").replace("+", "-")
         lab.BLOB_TAG = ball_tag(weights, passes, n, work)
-        blob = lab.blob_file(work, 0, n)
+        blob = lab.blob_file(work, *ball_window(n))
         adopted = STAGE_KEYS.get("ballAdopted")
         if adopted and adopted.get("file") == os.path.basename(blob) and os.path.exists(blob) and not a.force:
             warn(f"The ball candidates come from the older file {adopted['from']}: the operator stated the weights "
@@ -1178,8 +1243,8 @@ def main():
             return w
 
         def ball():
-            if STAGE_KEYS.pop("ballAdopted", None):    # the stage makes the file itself: the adoption is no longer true
-                json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+            if STAGE_KEYS.pop("ballAdopted", None) or STAGE_KEYS.pop("ballCut", None):   # the stage makes the file
+                json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)                    # itself (A81: no cut)
             import cuda_scale
             flog = FfmpegLog([ball_wasb, cuda_scale] + ([dec] if dec is not None else []))
             try:
@@ -1195,10 +1260,11 @@ def main():
             pts = np.load(W("pts_video.npy") if os.path.exists(W("pts_video.npy")) else W("pts.npy"))
             fps = 60 if np.percentile(np.diff(pts), 90) < 0.02 else 30
             # Item 17: the parts. With the net band on, each part also writes the masks of its pictures.
-            plan = ball_plan(n, fps, pts, part_s=PART_S)
+            plan = ball_plan(n, fps, pts, part_s=PART_S, rng=RANGE)
             extra = (lambda f0, f1: [mask_part(blob, f0, f1)]) if net_on else (lambda f0, f1: [])
             clean_parts(blob)
-            total = (len(pts) if fps == 60 else n * 30.0)
+            i0, i1 = range_frames(pts, RANGE)
+            total = ((i1 - i0) if fps == 60 else (n if RANGE is None else RANGE[1] - RANGE[0]) * 30.0)
             done = sum((total if f1 is None else f1) - f0 for f0, f1, _, _ in plan if part_done(blob, f0, f1, extra))
             say("@progress ball %.3f start" % min(1.0, done / total))   # the app counts the parts that are done
             off = [0]
@@ -1252,6 +1318,19 @@ def main():
                 json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
                 made.append("netmask")
             platform_cfg.empty_cache()
+        if RANGE is not None and not a.force and not os.path.exists(blob):
+            # A81 (manager Q3): the ball file of an earlier full-video run of the same code is cut to the range. Only
+            # a 60 fps time line (no pts_video.npy): the masks of the net band then come from the netmask stage.
+            full_file = W(f"wasb_0_{n}_s0.35{ball_tag(weights, passes, n, work, rng=False)}_k2.npy")
+            pts_all = np.load(W("pts.npy"))
+            if (os.path.exists(full_file) and not os.path.exists(W("pts_video.npy"))
+                    and np.percentile(np.diff(pts_all), 90) < 0.02):
+                rows = cut_ball(full_file, blob, pts_all, RANGE)
+                STAGE_KEYS["ballCut"] = {"from": os.path.basename(full_file), "file": os.path.basename(blob),
+                                         "range": list(RANGE), "rows": rows}
+                json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+                say(f"ball: the ball file of the range is cut from the full-video ball file {os.path.basename(full_file)} "
+                    f"({rows} rows, {RANGE[0]} s to {RANGE[1]} s); the ball stage does not run (A81)")
         stage("ball", [blob], ball, a.force)
         save_times()
 
@@ -1264,6 +1343,7 @@ def main():
                 d = np.load(blob)
                 d = d[np.argsort(d[:, 0], kind="stable")]
                 pts = np.load(W("pts.npy"))
+                pts = pts[range_frames(pts, RANGE)[0]:]          # A81: frame 0 of the ball file of the range
                 t = pts[np.minimum(d[:, 0].astype(int), len(pts) - 1)]
                 rows = np.column_stack([t, d[:, 1:5]])
                 track = ball_events.court_windows(work)
@@ -1331,7 +1411,7 @@ def main():
     STAGE_KEYS["rallies"] = rally_key(model_name)
     json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
     np.save(W(f"rally_prob_{model_name}.npy"), prob.astype(np.float32))
-    seg, serves = chain.segments(prob, full, cfg)
+    seg, serves = chain.segments(prob, full, cfg) if RANGE is None else chain.segments(prob, full, cfg, *RANGE)
     STAGE_S["rallies"] = round(time.time() - t, 1)
     say("@stage rallies done", STAGE_S["rallies"])
 
@@ -1370,7 +1450,8 @@ def main():
     # version (G14): the contract with the app (DetectResult.CONTRACT_VERSION). 2 = video seconds (G2), videoId, work,
     # cache, partial, view.picture. Increase it when the app cannot read the file in the old way.
     res = {"version": 2, "video": os.path.abspath(a.video), "videoId": vid, "work": work, "videoSeconds": n, "settings": cfg,
-           "rallyModel": model_name, "cache": {"ballFile": os.path.basename(lab.blob_file(work, 0, n)) if ball_ok else None,
+           "range": None if RANGE is None else list(RANGE),
+           "rallyModel": model_name, "cache": {"ballFile": os.path.basename(lab.blob_file(work, *ball_window(n))) if ball_ok else None,
                                                "stageKeys": dict(STAGE_KEYS)},
            "stageSeconds": STAGE_S, "thisRunSeconds": round(time.time() - t_all, 1),
            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "partial": partial, "warnings": warnings,

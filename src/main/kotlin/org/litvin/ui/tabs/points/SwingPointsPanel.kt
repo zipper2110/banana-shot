@@ -202,6 +202,8 @@ class SwingPointsPanel(
 
         override fun openReview() = openDetectReview()
 
+        override fun chooseMatchRange(owner: java.awt.Component) = chooseDetectRange(owner)
+
         override fun importResult(
             resultFile: File,
             settings: org.litvin.autodetect.DetectSettings,
@@ -1519,6 +1521,49 @@ class SwingPointsPanel(
     }
 
     /**
+     * A81: the "Before the detection" window. It uses the video while it is open, as the review window does. For a
+     * range, the project trim becomes that range (the snap rule of the Adjust tab: an end within 100 ms of the video
+     * start or end is no trim at that end). Returns the choice, or null.
+     */
+    private fun chooseDetectRange(owner: java.awt.Component): org.litvin.ui.tabs.points.detect.MatchRangeChoice? {
+        if (detectReview != null || replayEditor != null) return null
+        val file = pendingMediaFile ?: return null
+        val total = player.totalDurationMs().takeIf { it > 0L } ?: return null
+        val playhead = player.currentTimeMs()
+        player.pause()
+        applyReplay(replays.stop())
+        player.deactivatePreview("before the detection")
+        busyNote.text = "The window \"Before the detection\" uses the video."
+        videoCards.show(videoArea, BUSY_CARD)
+        try {
+            val choice = org.litvin.ui.tabs.points.detect.BeforeDetection(
+                owner = owner,
+                player = replayPlayers(),
+                video = file,
+                durationMs = total,
+                initial = trimRange(),
+                adjustments = adjustments.get(),
+            ).open()
+            if (choice is org.litvin.ui.tabs.points.detect.MatchRangeChoice.Range) {
+                val range = choice.range
+                adjustments.set {
+                    it.copy(
+                        trimStartMs = range.startMs.takeIf { ms -> ms >= TRIM_SNAP_MS },
+                        trimEndMs = range.endMs.takeIf { ms -> total - ms >= TRIM_SNAP_MS },
+                    )
+                }
+            }
+            return choice
+        } finally {
+            videoCards.show(videoArea, VIDEO_CARD)
+            if (active) {
+                player.activatePreview("before the detection closed")
+                player.seek(insideTrim(playhead))
+            }
+        }
+    }
+
+    /**
      * Opens the replay editor for the point with [pointId], or for the point at the playhead (B-50 T4). With
      * [addNew], the editor adds a replay at the playhead. Else it selects the replay [replayIndex], or adds one when
      * the point has no replay. While the editor is open, it uses the video, and this player shows a note.
@@ -1779,6 +1824,9 @@ class SwingPointsPanel(
     private companion object {
         const val VIDEO_CARD = "video"
         const val BUSY_CARD = "busy"
+
+        /** A81: as SNAP_MS of the Adjust tab, an end of the trim this close to the video start or end is no trim. */
+        const val TRIM_SNAP_MS = 100L
 
         /** A point stays active while the playhead is this close to it. */
         const val NEAR_POINT_MS = 2_000L

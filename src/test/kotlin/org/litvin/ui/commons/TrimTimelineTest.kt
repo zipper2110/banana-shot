@@ -1,4 +1,4 @@
-package org.litvin.ui.tabs.adjustments
+package org.litvin.ui.commons
 
 import org.litvin.adjustments.TrimRange
 import java.awt.event.MouseEvent

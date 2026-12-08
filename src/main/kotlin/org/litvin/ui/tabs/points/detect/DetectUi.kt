@@ -74,6 +74,13 @@ internal interface DetectHost {
     /** The trim of the video in ms, or null when the video has no trim. */
     val trimRangeMs: LongRange?
 
+    /**
+     * A81: opens the "Before the detection" window ([BeforeDetection]) over [owner], with a video of its own. For a
+     * range, the project trim becomes that range. Returns the choice, or null after Cancel (or when the tab cannot
+     * open the window).
+     */
+    fun chooseMatchRange(owner: Component): MatchRangeChoice?
+
     /** The names and the colors of the players of the project. */
     val players: ScorePlayers
 
@@ -317,10 +324,6 @@ internal class DetectDialog(parent: Component, private val runner: DetectRunner,
         "detect-min-winner",
         listOf(50, 60, 70, 80).map { SegmentedChoice.Option(it, if (it == 50) "All" else "$it %+") },
     ).apply { selected = listOf(50, 60, 70, 80).minBy { kotlin.math.abs(it - saved.minWinnerPercent) } }
-    private val trimOnly = SwitchBox("Only inside the trim of the video").apply {
-        name = "detect-trim-only"
-        isSelected = saved.trimOnly
-    }
 
     private val status = JLabel(" ").apply {
         font = UiKit.font(12.5f)
@@ -383,7 +386,6 @@ internal class DetectDialog(parent: Component, private val runner: DetectRunner,
             row("Seconds before", DialogKit.inputBox(padBefore))
             row("Seconds after", DialogKit.inputBox(padAfter))
             row("Set winners", minWinner)
-            wide(trimOnly)
         }
         val state = Stack(gap = 2).apply {
             add(status)
@@ -466,7 +468,6 @@ internal class DetectDialog(parent: Component, private val runner: DetectRunner,
             addWinners = true,
             minWinnerPercent = minWinner.selected ?: 50,
             addFaults = addFaults.isSelected,
-            trimOnly = trimOnly.isSelected,
         ).normalized()
     }
 
@@ -489,7 +490,18 @@ internal class DetectDialog(parent: Component, private val runner: DetectRunner,
             say("The video file does not open: ${it.message}", Palette.RED)
             return
         }
-        if (!runner.start(dir, workName, video, settings, host.videoSeconds)) say("A detection is already running.", Palette.RED)
+        if (runner.isRunning) {
+            say("A detection is already running.", Palette.RED)
+            return
+        }
+        // A81: first the match range ("Before the detection"); the run then detects only there.
+        val choice = host.chooseMatchRange(dialog)
+        if (choice == null) {
+            say("No detection started.")
+            return
+        }
+        val rangeMs = (choice as? MatchRangeChoice.Range)?.range?.let { it.startMs..it.endMs }
+        if (!runner.start(dir, workName, video, settings, host.videoSeconds, rangeMs)) say("A detection is already running.", Palette.RED)
     }
 
     /** After a run for this project ended with a result: asks the player question and adds the points. */
@@ -516,7 +528,8 @@ internal class DetectDialog(parent: Component, private val runner: DetectRunner,
                 say(problem, Palette.RED)
                 return
             }
-            val range = host.trimRangeMs.takeIf { settings.trimOnly }
+            // A81: the import skips the rallies outside the match range of the run (none for the full video).
+            val range = result.rangeMs()
             val rally = DetectImport.questionRally(result, range)
             val swapped = if (rally == null) {
                 false

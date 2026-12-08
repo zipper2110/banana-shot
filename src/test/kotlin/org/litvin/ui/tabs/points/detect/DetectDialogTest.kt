@@ -50,6 +50,15 @@ class DetectDialogTest {
             reviews++
         }
 
+        /** A81: the answer of the "Before the detection" window, and the number of times it opened. */
+        var matchChoice: MatchRangeChoice? = null
+        var rangeAsked = 0
+
+        override fun chooseMatchRange(owner: Component): MatchRangeChoice? {
+            rangeAsked++
+            return matchChoice
+        }
+
         override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?): ImportPlan? {
             imports += resultFile to settings
             ranges += rangeMs
@@ -144,21 +153,51 @@ class DetectDialogTest {
     }
 
     @Test
-    fun `the import gets the trim only when the setting is on`() = withProject { project, runner ->
-        result(project)
+    fun `the import gets the match range of the result, and no range for a run on the full video`() = withProject { project, runner ->
+        val file = result(project)
+        // The trim of the video is not the filter: the range of the run is (A81).
         val host = Host(project).apply { trimRangeMs = 5_000L..90_000L }
         SwingUtilities.invokeAndWait {
             val dialog = DetectDialog(JPanel(), runner, host).build()
             try {
+                assertEquals(null, dialog.find("detect-trim-only"))
                 (dialog.find("detect-add") as JButton).doClick()
-                (dialog.find("detect-trim-only") as SwitchBox).doClick()
+                file.writeText("""{"videoSeconds": 600, "range": [12, 480], "rallies": [{"start": 20.0, "end": 30.0}]}""")
                 (dialog.find("detect-add") as JButton).doClick()
 
-                assertEquals(listOf<LongRange?>(5_000L..90_000L, null), host.ranges)
+                assertEquals(listOf<LongRange?>(null, 12_000L..480_000L), host.ranges)
             } finally {
                 dialog.dispose()
             }
         }
+    }
+
+    @Test
+    fun `Detect points asks the match range first, and Cancel starts no run`() = withProject { project, runner ->
+        val host = Host(project, video = File(project, "match.mp4").apply { writeText("x") })
+        SwingUtilities.invokeAndWait {
+            val dialog = DetectDialog(JPanel(), runner, host).build()
+            try {
+                (dialog.find("detect-start") as JButton).doClick()
+
+                assertEquals(1, host.rangeAsked)
+                assertFalse(runner.isRunning)
+                assertEquals("No detection started.", (dialog.find("detect-detail") as JLabel).text)
+            } finally {
+                dialog.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun `the settings file of a run has the match range in seconds, and no range for the full video`() {
+        val runner = DetectRunner(DetectLab("python", "detect.py", "work"), Files.createTempDirectory("detect-runner").toFile())
+        val settings = DetectSettings(ballPass = true, threshold = 0.5, shortPoints = true)
+        assertEquals(
+            mapOf<String, Any>("ballPass" to true, "threshold" to 0.5, "shortPoints" to true, "range" to listOf(1_200.0, 5_546.0)),
+            runner.settingsJson(settings, 1_200_000L..5_546_000L),
+        )
+        assertEquals(setOf("ballPass", "threshold", "shortPoints"), runner.settingsJson(settings, null).keys)
     }
 
     @Test

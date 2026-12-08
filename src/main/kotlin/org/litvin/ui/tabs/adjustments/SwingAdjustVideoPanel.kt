@@ -8,6 +8,8 @@ import org.litvin.adjustments.TrimRange
 import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.relativeSeekDeltaMs
+import org.litvin.ui.commons.TrimEnd
+import org.litvin.ui.commons.TrimTimeline
 import org.litvin.ui.commons.AppShortcuts
 import org.litvin.ui.commons.CardColumn
 import org.litvin.ui.commons.ChangePointsCard

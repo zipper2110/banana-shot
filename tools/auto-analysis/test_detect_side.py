@@ -1,0 +1,400 @@
+"""Tests of the side processes of detect.py (A129, detect_side.py). Usage: python -m unittest test_detect_side
+The Side tests start small Python child processes (no model, no GPU)."""
+import importlib.util, io, json, os, re, subprocess, sys, tempfile, threading, time, types, unittest
+import numpy as np
+import detect, detect_side
+
+
+def read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def write(path, text):
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def entry(t0, ok=True, cost=0.5):
+    return {"t0": t0, "ok": ok, "cost": cost, "H": [[float(t0)]]}
+
+
+class CourtPick(unittest.TestCase):
+    def test_a_trusted_middle_window_is_final_at_once(self):
+        self.assertEqual(detect_side.court_pick({5: entry(300)}, 10, 60, 300, 1.0, True)["t0"], 300)
+
+    def test_a_nearer_window_that_is_not_fitted_yet_makes_the_pick_wait(self):
+        # center 330: windows 5 (t0 300) and 6 (t0 360) have the same distance; the first one (5) wins
+        known = {6: entry(360)}
+        self.assertIsNone(detect_side.court_pick(known, 10, 60, 330, 1.0, True))
+        known[5] = entry(300, ok=False)
+        self.assertEqual(detect_side.court_pick(known, 10, 60, 330, 1.0, True)["t0"], 360)
+
+    def test_a_weak_window_waits_for_best3(self):
+        known = {5: entry(300, cost=1.5)}
+        self.assertIsNone(detect_side.court_pick(known, 10, 60, 300, 1.0, True))
+        self.assertEqual(detect_side.court_pick(known, 10, 60, 300, 1.0, False)["t0"], 300)
+
+    def test_no_ok_window_gives_no_pick(self):
+        known = {w: entry(60 * w, ok=False) for w in range(10)}
+        self.assertIsNone(detect_side.court_pick(known, 10, 60, 300, 1.0, True))
+
+    def test_an_early_pick_is_the_window_of_the_full_track(self):
+        # Random tracks, fitted in the order of court_track.run (forward from the middle, then backward). An early pick
+        # must be the window that detect.py takes from the full track: min(ok, |t0 - n/2|), the first of equal distance.
+        rng = np.random.default_rng(1)
+        for _ in range(500):
+            n = int(rng.integers(61, 1500))
+            nwin = -(-n // 60)
+            full = {w: entry(60 * w, ok=bool(rng.random() < 0.6), cost=float(rng.choice([0.5, 1.5]))) for w in range(nwin)}
+            ok = [full[w] for w in range(nwin) if full[w]["ok"]]
+            want = min(ok, key=lambda e: abs(e["t0"] - n / 2)) if ok else None
+            mid = int(n * float(rng.choice([0.5, 0.4, 0.6]))) // 60
+            known, got = {}, None
+            for w in list(range(mid, nwin)) + list(range(mid - 1, -1, -1)):
+                known[w] = full[w]
+                got = got or detect_side.court_pick(known, nwin, 60, n / 2, 1.0, True)
+            if got is not None:
+                self.assertIs(got, want)
+            else:                                    # no pick: the end of the court stage writes court.json
+                self.assertTrue(want is None or want["cost"] >= 1.0)
+
+
+class Lines(unittest.TestCase):
+    def test_the_lines_of_two_threads_do_not_mix(self):
+        raw = io.StringIO()
+        out = detect_side.LineOut(raw)
+
+        def writer(tag):
+            for i in range(300):
+                out.write(tag)
+                out.write(f" {i}")
+                out.write("\n")
+        ts = [threading.Thread(target=writer, args=(t,)) for t in ("@stage a", "@side b")]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        lines = raw.getvalue().splitlines()
+        self.assertEqual(len(lines), 600)
+        self.assertTrue(all(re.fullmatch(r"@(stage a|side b) \d+", ln) for ln in lines))
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def child(code, beat=None):
+    """The command of a small child process that prints the protocol lines of code. JOB is its job file (sys.argv[1]).
+    beat: the heartbeat seconds (detect_side.child_setup); None: no child_setup (no heartbeat, no parent watch)."""
+    head = f"import sys, time\nsys.path.insert(0, {HERE!r})\nimport detect_side\nJOB = sys.argv[1]\ndef p(*a): print(*a, flush=True)\n"
+    if beat is not None:
+        head += f"detect_side.HEARTBEAT_S = {beat}\ndetect_side.child_setup(p)\n"
+    return [sys.executable, "-c", head + code]
+
+
+FEATURES = """
+p("@side audio start")
+p("a log line of the child")
+p("@side audio done 1.5 kaudio")
+if detect_side.wait_command(JOB, poll=0.05) == "pose":
+    p("@side pose start")
+    p("@side pose done 2.0 kpose")
+else:
+    p("@side pose notrun")
+"""
+COURT = """
+p("@side court start")
+p("@side court ready")
+p("@side court done 3.0 kcourt")
+p("@side court2 start")
+p("@side court2 failed No refined court model (ValueError: x). The ground points use the first court model.")
+"""
+
+
+class SideProtocol(unittest.TestCase):
+    def side(self, problem=None, **kw):
+        self.lines, self.rec = [], []
+        self.dir = tempfile.mkdtemp(prefix="ds_")
+        lock = threading.Lock()
+
+        def say(*a):
+            with lock:
+                self.lines.append(" ".join(str(x) for x in a))
+        s = detect_side.Side(say, lambda *r: self.rec.append(r), lambda: problem, wrap=False, **kw)
+        self.addCleanup(s.close)
+        return s
+
+    def start(self, s, name, cmd, **kw):
+        job = os.path.join(self.dir, f"side_{name}.json")
+        s.start(name, cmd + [job], job, **kw)
+        return job
+
+    def test_the_app_lines_keep_the_serial_order_and_pose_waits_for_the_court(self):
+        s = self.side()
+        s.plan("features", ["audio", "pose"])
+        s.plan("court", ["court", "court2"])
+        s.announce("audio")
+        s.announce("court")
+        self.start(s, "features", child(FEATURES))
+        self.start(s, "court", child(COURT))
+        s.wait_court_json()
+        s.wait_stages(["court", "court2"])
+        s.ball_done()                                                      # the ball stage of the main process ended
+        self.assertEqual(s.announce("court2"), "failed")
+        self.assertIn("ValueError: x", s.failed_text("court2"))
+        s.wait_stages(["audio", "pose"])
+        self.assertEqual(s.announce("pose"), "done")
+        s.close()
+        app = [ln for ln in self.lines if ln.startswith("@stage")]
+        self.assertEqual(app[:2], ["@stage audio start", "@stage court start"])
+        order = [app.index(x) for x in ("@stage court done 3.0", "@stage court2 start", "@stage pose start", "@stage pose done 2.0")]
+        self.assertEqual(order, sorted(order))                             # the done lines of the readers can come anywhere later
+        self.assertIn("@stage audio done 1.5", app)
+        self.assertIn("@stage court done 3.0", app)
+        self.assertIn("a log line of the child", self.lines)              # run.log has each line of a child
+        self.assertEqual(sorted(self.rec), [("audio", 1.5, "kaudio"), ("court", 3.0, "kcourt"), ("pose", 2.0, "kpose")])
+        s.check()                                                          # no error, no court problem
+
+    def test_a_court_problem_stops_the_ball_stage_and_gives_no_pose(self):
+        s = self.side(problem="No tennis court found in the video.")
+        s.plan("features", ["audio", "pose"])
+        s.plan("court", ["court"])
+        self.start(s, "features", child(FEATURES))
+        self.start(s, "court", child('p("@side court start")\np("@side court done 3.0 kcourt")'))
+        s.wait_court_json()
+        with self.assertRaises(detect_side.BallCancel):
+            s.check()
+        s.wait_stages(["audio", "pose"])
+        self.assertEqual(s.status("pose"), "notrun")
+        self.assertEqual(s.announce("pose"), "notrun")
+        self.assertFalse([ln for ln in self.lines if ln.startswith("@stage pose")])
+
+    def test_pose_starts_only_after_the_ball_stage(self):
+        # R3 of A129: pose beside the ball stage gave no gain (both on the GPU) and used 1.9 GB more GPU memory.
+        for court_known in (True, False):
+            s = self.side()
+            s.plan("features", ["audio", "pose"])
+            s.plan("court", [] if court_known else ["court"])
+            self.start(s, "features", child(FEATURES), pose_go=True if court_known else None)
+            if not court_known:
+                self.start(s, "court", child('p("@side court start")\np("@side court done 3.0 kcourt")'))
+                s.wait_court_json()
+            s.wait_stages(["audio"])
+            time.sleep(1.0)
+            self.assertEqual(s.status("pose"), "wait")                      # the court is good, but the ball stage runs
+            s.ball_done()
+            s.wait_stages(["pose"])
+            self.assertEqual(s.status("pose"), "done")
+
+    def test_a_command_file_of_a_run_before_does_not_count(self):
+        s = self.side()
+        s.plan("features", ["audio", "pose"])
+        job = os.path.join(self.dir, "side_features.json")
+        write(detect_side.ctl_file(job), "pose")                          # a stopped run left it
+        s.start("features", child(FEATURES) + [job], job)
+        time.sleep(1.0)
+        self.assertNotEqual(s.status("pose"), "done")                      # it waits for the command of this run
+        s.send("features", "nopose")
+        s.wait_stages(["audio", "pose"])
+        self.assertEqual(s.status("pose"), "notrun")
+
+    def test_an_error_of_a_child_is_the_error_of_the_run(self):
+        s = self.side()
+        s.plan("features", ["image"])
+        self.start(s, "features", child('p("@side image start")\np("@side error image ValueError a bad picture")\nsys.exit(1)'))
+        with self.assertRaises(RuntimeError) as c:
+            s.wait_stages(["image"])
+        self.assertEqual(type(c.exception).__name__, "ValueError")
+        self.assertEqual(str(c.exception), "a bad picture")
+
+    def test_a_child_that_stops_with_no_line_stops_the_run(self):
+        s = self.side()
+        s.plan("court", ["court"])
+        self.start(s, "court", child("sys.exit(2)"))
+        with self.assertRaises(RuntimeError) as c:
+            s.wait_stages(["court"])
+        self.assertIn("exit code 2", str(c.exception))
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "no torch")
+    def test_a_side_child_can_import_torch(self):
+        # R3 of A129: a child with a thread that read its stdin pipe hung in "import torch" (Windows). The watchdog
+        # (stall_s) turns a hang into an error, so this test cannot hang.
+        s = self.side(stall_s=60, tick=0.5)
+        s.plan("image", ["image"])
+        self.start(s, "image", child('p("@side image start")\nimport torch\np("@side image done 0.1 kimage")', beat=0.5))
+        s.wait_stages(["image"])
+        self.assertEqual(s.status("image"), "done")
+
+    def test_a_child_that_sends_nothing_stops_the_run(self):
+        s = self.side(silent_s=1.0, tick=0.1)
+        s.plan("court", ["court"])
+        self.start(s, "court", child("time.sleep(60)"))
+        t = time.time()
+        with self.assertRaises(RuntimeError) as c:
+            s.wait_stages(["court"])
+        self.assertIn("sent no line", str(c.exception))
+        self.assertLess(time.time() - t, 20)
+        self.assertIsNotNone(s.children["court"].wait(10))               # the watchdog stopped the child
+
+    def test_a_child_that_uses_no_cpu_in_a_stage_stops_the_run(self):
+        s = self.side(stall_s=1.5, tick=0.1)
+        s.plan("court", ["court"])
+        self.start(s, "court", child('p("@side court start")\ntime.sleep(60)', beat=0.1))
+        with self.assertRaises(RuntimeError) as c:
+            s.wait_stages(["court"])
+        self.assertIn("used no CPU", str(c.exception))
+        self.assertTrue([ln for ln in self.lines if "It hangs" in ln])     # run.log tells why
+
+    def test_a_child_that_waits_for_the_pose_command_is_no_hang(self):
+        s = self.side(stall_s=0.5, tick=0.1)
+        s.plan("features", ["audio", "pose"])
+        self.start(s, "features", child(FEATURES, beat=0.1))
+        time.sleep(2.0)                                                    # the court stage of the main process
+        s.check()
+        s.send("features", "pose")
+        s.wait_stages(["audio", "pose"])
+        self.assertEqual(s.status("pose"), "done")
+
+    @unittest.skipUnless(os.name == "nt", "Windows")
+    def test_a_child_stops_when_the_main_process_ends(self):
+        # A middle process (the main process) starts a child with child_setup and ends with no stop of its child.
+        code = child('p("pid", __import__("os").getpid())\ntime.sleep(60)', beat=5)
+        mid = ("import os, subprocess, sys\n"
+               f"env = dict(os.environ, **{{{detect_side.PARENT_ENV!r}: str(os.getpid())}})\n"
+               f"c = subprocess.Popen({code!r} + ['job'], stdout=subprocess.PIPE, text=True, env=env)\n"
+               "for ln in c.stdout:\n"
+               "    if ln.startswith('pid'):\n"
+               "        print(ln.strip(), flush=True)\n"
+               "        os._exit(0)\n")
+        out = subprocess.run([sys.executable, "-c", mid], capture_output=True, text=True, timeout=60).stdout
+        pid = int(re.search(r"pid (\d+)", out).group(1))
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x00100000, False, pid)                          # SYNCHRONIZE
+        if h:
+            try:
+                self.assertEqual(k.WaitForSingleObject(h, 15000), 0)       # WAIT_OBJECT_0: the child ended
+            finally:
+                k.CloseHandle(h)
+
+
+def fake_court_track(order, windows, calls):
+    """A court_track module for court_body: run() fits the windows in order with fit_window (module attribute, as
+    court_track.run) and gives the track."""
+    m = types.ModuleType("court_track")
+    m.STEP, m.TRUST, m.BEST3 = 60, 1.0, True
+    m.has_camera = lambda c: True
+    m.to_H = lambda c: np.array(c, float)
+
+    def fit_window(mid, t0, n, start, ref_cost, one=False, prev_how=None):
+        calls.append(t0)
+        ok, cost = windows[t0 // 60]
+        return [[t0 + 0.123456789, 1.0], [2.0, 3.0]], 0.0, cost, ok, "track"
+    m.fit_window = fit_window
+
+    def run(mid):
+        res = {}
+        for w in order:
+            c2, _, chk, ok, _ = m.fit_window(mid, w * 60, 600, None, 1.0)
+            res[w] = (c2, chk, ok)
+        return [{"t0": w * 60, "t1": w * 60 + 60, "H": m.to_H(res[w][0]).tolist(), "cost": float(res[w][1]), "ok": bool(res[w][2])}
+                for w in range(10)]
+    m.run = run
+    return m
+
+
+class CourtBody(unittest.TestCase):
+    ORDER = [5, 6, 7, 8, 9, 4, 3, 2, 1, 0]
+
+    def body(self, windows, early, write_json=True):
+        work, calls, ready = tempfile.mkdtemp(prefix="ds_"), [], []
+        saved = sys.modules.get("court_track")
+        sys.modules["court_track"] = fake_court_track(self.ORDER, windows, calls)
+        try:
+            detect.court_body(work, 600, write_json, on_ready=(lambda: ready.append(len(calls))) if early else None)
+        finally:
+            if saved is None:
+                del sys.modules["court_track"]
+            else:
+                sys.modules["court_track"] = saved
+        f = os.path.join(work, "court.json")
+        return work, (read(f) if os.path.exists(f) else None), ready
+
+    def test_the_early_court_json_is_the_file_of_the_serial_run(self):
+        windows = {w: (True, 0.4) for w in range(10)}
+        _, serial, _ = self.body(windows, early=False)
+        work, early, ready = self.body(windows, early=True)
+        self.assertEqual(early, serial)
+        self.assertEqual(ready, [1])                       # after the first window (the middle one, trusted)
+        self.assertTrue(os.path.exists(os.path.join(work, detect.COURT_EARLY)))
+
+    def test_a_weak_middle_window_gives_court_json_at_the_end(self):
+        windows = {w: (True, 0.4) for w in range(10)}
+        windows[5] = (True, 1.5)                           # weak: best3 can change it
+        _, serial, _ = self.body(windows, early=False)
+        _, early, ready = self.body(windows, early=True)
+        self.assertEqual(early, serial)
+        self.assertEqual(ready, [10])
+
+    def test_an_existing_court_json_stays(self):
+        _, data, ready = self.body({w: (True, 0.4) for w in range(10)}, early=True, write_json=False)
+        self.assertIsNone(data)
+        self.assertEqual(ready, [])
+
+
+class Keys(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix="ds_")
+        detect.KEYS_FILE = os.path.join(self.work, "stage_keys.json")
+        detect.TIMES_FILE = os.path.join(self.work, "stage_times.json")
+        for d in (detect.STAGE_KEYS, detect.STAGE_S, detect.SIDE_KEYS, detect.SIDE_S):
+            d.clear()
+        detect.PLACED.clear()
+
+    def test_the_side_keys_take_the_place_of_the_serial_order(self):
+        detect.STAGE_KEYS["media"] = "m"
+        for s in ("audio", "court", "court2"):            # the launch: placeholders
+            detect.STAGE_KEYS[s] = None
+            detect.STAGE_S[s] = None
+            detect.PLACED.add(s)
+        detect.side_record("court", 3.0, "kc")             # the reader threads, in another order
+        detect.side_record("audio", 1.0, "ka")
+        detect.STAGE_KEYS["netmask"] = "kn"                # the ball stage of the main process
+        detect.save_keys()
+        self.assertEqual(json.loads(read(detect.KEYS_FILE)), {"media": "m", "audio": "ka", "court": "kc", "netmask": "kn"})
+        detect.side_move(["court", "court2"])              # court2 did not run: its placeholder goes
+        detect.side_move(["audio"])
+        self.assertEqual(list(detect.STAGE_KEYS.items()), [("media", "m"), ("audio", "ka"), ("court", "kc"), ("netmask", "kn")])
+        self.assertEqual(list(detect.STAGE_S.items()), [("audio", 1.0), ("court", 3.0)])
+        self.assertEqual(json.loads(read(detect.TIMES_FILE)), {"audio": 1.0, "court": 3.0})
+
+    def test_the_court_record_removes_the_marker_of_the_early_court_json(self):
+        marker = os.path.join(self.work, detect.COURT_EARLY)
+        write(marker, "x")
+        detect.side_record("audio", 1.0, "ka")
+        self.assertTrue(os.path.exists(marker))
+        detect.side_record("court", 3.0, "kc")
+        self.assertFalse(os.path.exists(marker))
+
+    def test_a_court_json_of_a_stopped_court_stage_goes_when_the_court_stage_runs_again(self):
+        cj, marker = os.path.join(self.work, "court.json"), os.path.join(self.work, detect.COURT_EARLY)
+        for runs, stays in ((False, True), (True, False)):
+            write(cj, "{}")
+            write(marker, "x")
+            detect.court_early(self.work, runs)
+            self.assertFalse(os.path.exists(marker))
+            self.assertEqual(os.path.exists(cj), stays)
+
+    def test_must_run_is_the_rule_of_stage(self):
+        out = os.path.join(self.work, "o.txt")
+        self.assertTrue(detect.must_run("x", [out], key="k"))
+        write(out, "o")
+        self.assertTrue(detect.must_run("x", [out], key="k"))
+        detect.STAGE_KEYS["x"] = "k"
+        self.assertFalse(detect.must_run("x", [out], key="k"))
+        self.assertTrue(detect.must_run("x", [out], force=True, key="k"))
+        self.assertFalse(detect.must_run("y", [out]))
+
+
+if __name__ == "__main__":
+    unittest.main()

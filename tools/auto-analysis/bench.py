@@ -588,7 +588,7 @@ def detect_light(code_dir, mid, d):
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
             for line in p.stdout:
                 f.write(line)
-                m = re.match(r"@stage (\S+) start", line)
+                m = re.match(r"@(?:stage|side) (\S+) start", line)     # A129: also the start in a side process of detect.py
                 if m and m.group(1) in HEAVY_STAGES:
                     heavy = m.group(1)
                     if os.name == "nt":            # the venv python starts a child: stop the tree

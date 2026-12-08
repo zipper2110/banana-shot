@@ -599,6 +599,17 @@ internal class ReviewWindow(
         isSelected = COURT_OFF !in host.overlayLayers()
     }
 
+    /**
+     * Fast review (A74 review item 28): a point plays from [FAST_LEAD_MS] before its end, not from its start, so the
+     * user sees the deciding shots and less of the rally. The window keeps the choice.
+     */
+    private val fastSwitch = SwitchBox("Fast review", 12f).apply {
+        name = "review-fast"
+        toolTipText = "Plays each point from 7 s before its end, to show the deciding shots"
+        isFocusable = false
+        isSelected = FAST_ON in host.overlayLayers()
+    }
+
     /** Opens the window with the switches of the overlay parts. */
     private val overlaySettings = UiButton("Overlay settings", Material2MZ.TUNE, UiButton.Kind.SECONDARY).apply {
         name = "review-overlay-settings"
@@ -888,11 +899,15 @@ internal class ReviewWindow(
         }
         expertParts += listOf(pointNote, colorsHelp)
         tabChoice.onChange { setTab(it) }
-        (overlaySwitches.values + overlayMaster + courtSwitch).forEach {
+        (overlaySwitches.values + overlayMaster + courtSwitch + fastSwitch).forEach {
             it.addActionListener {
                 val names = overlaySwitches.filterValues { switch -> switch.isSelected }.keys.map { layer -> layer.name }.toSet()
                 host.setOverlayLayers(
-                    names + listOfNotNull(OVERLAY_OFF.takeUnless { overlayMaster.isSelected }, COURT_OFF.takeUnless { courtSwitch.isSelected }),
+                    names + listOfNotNull(
+                        OVERLAY_OFF.takeUnless { overlayMaster.isSelected },
+                        COURT_OFF.takeUnless { courtSwitch.isSelected },
+                        FAST_ON.takeIf { fastSwitch.isSelected },
+                    ),
                 )
                 applyOverlay()
             }
@@ -1055,6 +1070,16 @@ internal class ReviewWindow(
             add(left)
             add(right)
         }
+        // Fast review under the list of the points (A74 review item 28), in both tabs.
+        val listBox = JPanel(BorderLayout()).apply {
+            isOpaque = false
+            add(scroll, BorderLayout.CENTER)
+            add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 16, 6)).apply {
+                isOpaque = false
+                border = BorderFactory.createMatteBorder(0, 0, 1, 0, Palette.LINE)
+                add(fastSwitch)
+            }, BorderLayout.SOUTH)
+        }
         val selected = Stack(pad = Insets(12, 16, 12, 16), gap = 8).apply {
             isOpaque = false
             add(pointTitle)
@@ -1114,7 +1139,7 @@ internal class ReviewWindow(
             border = BorderFactory.createMatteBorder(0, 1, 0, 0, Palette.LINE)
             preferredSize = Dimension(SIDE_WIDTH, 100)
             add(head, BorderLayout.NORTH)
-            add(scroll, BorderLayout.CENTER)
+            add(listBox, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
                 add(selected, BorderLayout.CENTER)
@@ -1387,8 +1412,9 @@ internal class ReviewWindow(
         say("")
         syncListSelection()
         refresh()
-        player.seek(point.startMs.toLong())
-        showTime(point.startMs.toLong())
+        val start = playStart(point)
+        player.seek(start)
+        showTime(start)
         if (play) {
             stopAtMs = point.endMs.toLong()
             player.play()
@@ -1413,15 +1439,22 @@ internal class ReviewWindow(
             val range = shownRange
             val now = player.currentTimeMs()
             if (point != null && range != null && (now >= range.last - END_NEAR_MS || now < range.first)) {
-                player.seek(point.startMs.toLong())
-                showTime(point.startMs.toLong())
-                stopAtMs = stopFor(point.startMs.toLong())
+                val start = playStart(point)
+                player.seek(start)
+                showTime(start)
+                stopAtMs = stopFor(start)
             } else {
                 stopAtMs = stopFor(now)
             }
             player.play()
         }
         refreshPlayButton()
+    }
+
+    /** Where the playback of [point] starts: its start, or with Fast review [FAST_LEAD_MS] before its end. */
+    private fun playStart(point: PointV1): Long {
+        val start = point.startMs.toLong()
+        return if (fastSwitch.isSelected) maxOf(start, point.endMs.toLong() - FAST_LEAD_MS) else start
     }
 
     /**
@@ -2287,6 +2320,12 @@ internal class ReviewWindow(
 
         /** In the saved overlay switches: the court image is off (A85). */
         const val COURT_OFF = "COURT_OFF"
+
+        /** The mark of Fast review in the kept overlay choices. */
+        const val FAST_ON = "FAST_REVIEW"
+
+        /** Fast review plays a point from this time before its end (A74 review item 28). */
+        const val FAST_LEAD_MS = 7_000L
 
         /** A serve fault in the list and in the title of the selected point (A85). */
         const val FAULT_TEXT = "serve fault"

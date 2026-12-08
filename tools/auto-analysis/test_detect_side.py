@@ -139,6 +139,7 @@ class SideProtocol(unittest.TestCase):
         self.start(s, "court", child(COURT))
         s.wait_court_json()
         s.wait_stages(["court", "court2"])
+        s.ball_done()                                                      # the ball stage of the main process ended
         self.assertEqual(s.announce("court2"), "failed")
         self.assertIn("ValueError: x", s.failed_text("court2"))
         s.wait_stages(["audio", "pose"])
@@ -167,6 +168,23 @@ class SideProtocol(unittest.TestCase):
         self.assertEqual(s.status("pose"), "notrun")
         self.assertEqual(s.announce("pose"), "notrun")
         self.assertFalse([ln for ln in self.lines if ln.startswith("@stage pose")])
+
+    def test_pose_starts_only_after_the_ball_stage(self):
+        # R3 of A129: pose beside the ball stage gave no gain (both on the GPU) and used 1.9 GB more GPU memory.
+        for court_known in (True, False):
+            s = self.side()
+            s.plan("features", ["audio", "pose"])
+            s.plan("court", [] if court_known else ["court"])
+            self.start(s, "features", child(FEATURES), pose_go=True if court_known else None)
+            if not court_known:
+                self.start(s, "court", child('p("@side court start")\np("@side court done 3.0 kcourt")'))
+                s.wait_court_json()
+            s.wait_stages(["audio"])
+            time.sleep(1.0)
+            self.assertEqual(s.status("pose"), "wait")                      # the court is good, but the ball stage runs
+            s.ball_done()
+            s.wait_stages(["pose"])
+            self.assertEqual(s.status("pose"), "done")
 
     def test_a_command_file_of_a_run_before_does_not_count(self):
         s = self.side()

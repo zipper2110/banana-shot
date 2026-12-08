@@ -1662,6 +1662,7 @@ def main():
             say(f"ball: the ball stage stops: the court model has a problem ({e})")
         save_times()
         if side is not None:
+            side.ball_done()                         # pose (features side process) starts now: the GPU is free
             ball_ok = court_join(snap)
 
     if ball_ok:

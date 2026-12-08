@@ -4,7 +4,9 @@ A128 measured that the stages run one after the other, most of them on one CPU t
 the ball stage (63 % of a full match). With side processes, detect.py runs two child processes of itself beside the
 main process:
   court     court (court_track.py), then court2 (court_refine.py): CPU only, below normal priority
-  features  audio, image, then pose (pose only after the court is known good, as in the serial order)
+  features  audio, image, then pose (pose only after the court is known good, as in the serial order, and only after
+            the ball stage: R3 of A129 measured that pose beside the ball stage gives no gain, because both use the
+            GPU, and it needs about 1.9 GB of GPU memory more)
 The main process runs media, then the ball stage as soon as court.json is known (court_pick), then the stages after
 the ball stage. The setting "parallel": false gives the serial run of before (the setting is not in the defaults of
 detect.py, so result.json "settings" stays the same).
@@ -167,6 +169,9 @@ class Side:
         self.tick = tick
         self.ctl, self.life = {}, {}  # child -> command file; child -> {"line": t, "cpu": s, "cpu_t": t, "state"}
         self.dog = None
+        self.pose_ok = None          # True: the court is good (pose may run); False: no pose
+        self.ball_over = False       # the ball stage of the main process ended (Side.ball_done)
+        self.pose_sent = False
         self.cv = threading.Condition()
         self.st = {}                 # stage -> {"status", "s", "key", "text", "announced", "child"}
         self.ready = False           # court.json of this run is final
@@ -188,7 +193,8 @@ class Side:
 
     def start(self, name, cmd, job_file, pose_go=None):
         """Starts the child name (cmd: python detect.py ... --side <job_file>). pose_go: True or False sends "pose" or
-        "nopose" at once; None: the court stage decides (on_court). The child has no stdin (see the module text)."""
+        "nopose"; None: the court stage decides (on_court). "pose" goes only after the ball stage (ball_done). The
+        child has no stdin (see the module text)."""
         ctl = ctl_file(job_file)
         if os.path.exists(ctl):
             os.remove(ctl)                           # a command file of a run before
@@ -205,7 +211,7 @@ class Side:
             self.dog = threading.Thread(target=self._watch, daemon=True, name="side-watch")
             self.dog.start()
         if pose_go is not None:
-            self.send(name, "pose" if pose_go else "nopose")
+            self._pose(pose_go)
 
     def send(self, name, text):
         """Gives the child name a command: its command file (written whole: a temp file, then a rename)."""
@@ -315,9 +321,26 @@ class Side:
                     self.cancel = problem
                 self.checked = True
                 self.cv.notify_all()
+            self._pose(not problem)
+
+    def _pose(self, ok):
+        """ok: the court is known good (True) or has a problem (False). Sends "nopose" at once, or "pose" when the
+        ball stage also ended."""
+        with self.cv:
+            if ok is not None:
+                self.pose_ok = ok
             pose = self.st.get("pose")
-            if pose is not None:
-                self.send(pose["child"], "nopose" if problem else "pose")
+            if pose is None or self.pose_sent or self.pose_ok is None or (self.pose_ok and not self.ball_over):
+                return
+            self.pose_sent = True
+            text = "pose" if self.pose_ok else "nopose"
+        self.send(pose["child"], text)
+
+    def ball_done(self):
+        """The main process: the ball stage ended (also after BallCancel). Pose can now use the GPU."""
+        with self.cv:
+            self.ball_over = True
+        self._pose(None)
 
     # ---- the main thread
     def check(self):

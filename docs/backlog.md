@@ -114,6 +114,13 @@ The work for the paid version is in `backlog-paid.md`.
   `pullCommandBufferWrapper`, and check if a newer JDK fixes it. For CI
   only, try `JAVA_TOOL_OPTIONS=-Dsun.java2d.metal=false` in the job
   `macos-test`, if the JDK 25 still has another pipeline on macOS.
+- Found on 2026-12-09: the job `ui-flow-macos` of "UI flow on macOS" has
+  a similar problem. Since 2026-11-19, it fails in most runs on `master`
+  (for example 9 of the 10 runs on 2026-12-08). All tests pass, and then
+  failsafe says "There was a timeout or other error in the fork". In
+  run 48161099595 (attempt 2), the JVM stopped in the last class,
+  `AssertJSwingCompatibilityUiFlowIT`. The log has no crash stack. The
+  artifact `ui-flow-macos-162` can have the dump files of the fork.
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 

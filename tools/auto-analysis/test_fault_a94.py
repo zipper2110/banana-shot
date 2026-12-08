@@ -33,12 +33,13 @@ class Switches(unittest.TestCase):
 
 
 class Defaults(unittest.TestCase):
-    def test_stance_side_and_fault_no_end_are_on_and_serve_end_y_is_off(self):
+    def test_stance_side_fault_no_end_and_a_3_s_fault_gap_are_on_and_serve_end_y_is_off(self):
         import importlib, os
-        keep = {k: os.environ.pop(k) for k in ("CHAIN_SERVE_END_Y", "CHAIN_STANCE_SIDE", "CHAIN_FAULT_NO_END") if k in os.environ}
+        names = ("CHAIN_SERVE_END_Y", "CHAIN_STANCE_SIDE", "CHAIN_FAULT_NO_END", "CHAIN_FAULT_GAP")
+        keep = {k: os.environ.pop(k) for k in names if k in os.environ}
         try:
             c = importlib.reload(chain)
-            self.assertEqual((c.SERVE_END_Y_ON, c.STANCE_SIDE, c.FAULT_NO_END), (False, True, True))
+            self.assertEqual((c.SERVE_END_Y_ON, c.STANCE_SIDE, c.FAULT_NO_END, c.FAULT_GAP), (False, True, True, 3.0))
         finally:
             os.environ.update(keep)
             importlib.reload(chain)
@@ -109,6 +110,35 @@ class FaultNoEnd(Switches):
         self.assertEqual(len(self.rows(-0.1)), 2)       # |x| < SIDE_X: no side
         self.assertEqual(len(self.rows(0.6)), 2)        # the other side
         self.assertEqual(len(self.rows(None)), 2)       # no pose
+
+
+class FaultGap(Switches):
+    def rows(self, gap, x2=3.81):
+        # point 74: a 3-shot far serve row (the first shot "in": no FAULT_SIDE shot test), then the second serve
+        r = {"start": 3566.0, "end": 3568.0, "fault": None, "serverNear": False, "sideServe": (False, True),
+             "chain": {"shots": [{"t": 3566.75, "end": "in"}, {"t": 3567.83, "end": "own"},
+                                 {"t": 3571.36, "end": "none"}]}}
+        nxt = {"start": 3568.0 + gap, "end": 3580.0, "fault": None, "serverNear": False,
+               "sideServe": (False, x2 > 0), "chain": {"shots": [{"t": 3573.39, "end": "in"}] * 4}}
+        return chain.fault_rallies([r, nxt], [ev(3566.75, x=2.68), ev(3568.0 + gap + 1.4, x=x2)])
+
+    def test_off_keeps_the_row(self):
+        old, chain.FAULT_GAP = chain.FAULT_GAP, 0.0
+        try:
+            self.assertEqual(len(self.rows(4.0)), 2)
+        finally:
+            chain.FAULT_GAP = old
+
+    def test_a_short_gap_needs_no_shot_test(self):
+        old, chain.FAULT_GAP = chain.FAULT_GAP, 5.0
+        try:
+            got = self.rows(4.0)
+            self.assertEqual([r["start"] for r in got], [3572.0])
+            self.assertEqual(got[0]["fault"]["t"], 3566.75)
+            self.assertEqual(len(self.rows(6.0)), 2)              # a longer gap: the shot test again
+            self.assertEqual(len(self.rows(4.0, x2=-3.8)), 2)     # the other side: a new point
+        finally:
+            chain.FAULT_GAP = old
 
 
 if __name__ == "__main__":

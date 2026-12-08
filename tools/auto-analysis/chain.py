@@ -88,6 +88,11 @@ SERVE_END_Y = 9.0
 STANCE_SIDE = os.environ.get("CHAIN_STANCE_SIDE", "1") != "0"
 FAULT_NO_END = os.environ.get("CHAIN_FAULT_NO_END", "1") != "0"
 STANCE_MAX = 1.5
+# A94 point 74 (the user's idea through the manager): a row whose next row starts FAULT_GAP s or less after its end,
+# with the same server end and side, is a first-serve fault with no shot test (fault_shots_ok). 0 = off. E281 (lab
+# bench, 538 real points): 3 s no change; 5 s loses 1 real point (m1015 3418: the side of the next row is wrong);
+# 7 s loses 3 and removes 1 false row. On at 3 s (no loss); point 74 (a gap of 4 s) stays a row with a winner.
+FAULT_GAP = float(os.environ.get("CHAIN_FAULT_GAP", "3"))
 # item 10: a rally with no shot in its chain and no server end from the pose has no evidence of a serve: it is not a point.
 NO_SERVE_DROP = os.environ.get("CHAIN_NO_SERVE_DROP", "1") != "0"
 # A48 (E212, E210 cause D: ball play between points). CHAIN_PLAY_DROP=1: a rally with no fact of a point is removed:
@@ -671,13 +676,14 @@ def fault_rallies(rows, serves):
     """E122: removes each rally that is a first-serve fault before the next rally (see FAULT_SIDE). The next rally
     gets its serve event as the fault candidate when it has none. A94 (FAULT_NO_END): a row with no server end and no
     side takes the server end of the next row when the feet of that player stand like a server (see FAULT_NO_END);
-    with no serve event its first chain shot is the fault candidate."""
+    with no serve event its first chain shot is the fault candidate. FAULT_GAP: a next row that starts FAULT_GAP s or
+    less after the end of the row needs no shot test."""
     out, i = [], 0
     while i < len(rows):
         r = rows[i]
         nxt = rows[i + 1] if i + 1 < len(rows) else None
-        if (nxt is not None and r.get("chain") is not None and fault_shots_ok(r["chain"]["shots"])
-                and nxt["start"] - r["end"] <= FAULT_NEXT):
+        if (nxt is not None and r.get("chain") is not None and nxt["start"] - r["end"] <= FAULT_NEXT
+                and (fault_shots_ok(r["chain"]["shots"]) or nxt["start"] - r["end"] <= FAULT_GAP)):
             s1, s2 = row_side(r, serves), row_side(nxt, serves)
             no_end = False
             if FAULT_NO_END and s1 is None and s2 is not None and r.get("serverNear") is None and r.get("feetX"):

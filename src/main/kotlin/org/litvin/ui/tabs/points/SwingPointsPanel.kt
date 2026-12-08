@@ -312,6 +312,28 @@ class SwingPointsPanel(
 
         override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
 
+        override fun markup() = scoring.reviewMarkup { scoring.setPoints(dispatcher.getCompletedPoints()) }.apply {
+            // The serve fault mark of basic mode (A85): an automatic clip of the kind FAULT, as the import gives it.
+            faults = object : org.litvin.ui.tabs.points.detect.ReviewMarkup.Faults {
+                private fun point(id: String) = dispatcher.getCompletedPoints().firstOrNull { it.id == id }
+
+                override fun isMarked(pointId: String) = point(pointId)?.auto?.kind == org.litvin.points.AutoKind.FAULT
+
+                override fun canMark(pointId: String) = point(pointId)?.let { it.auto != null && it.endMs > it.startMs } == true
+
+                override fun setMarked(pointId: String, marked: Boolean) {
+                    val kind = when {
+                        marked -> org.litvin.points.AutoKind.FAULT
+                        recordDetections[pointId]?.rally?.kind == "short" -> org.litvin.points.AutoKind.SHORT
+                        else -> org.litvin.points.AutoKind.RALLY
+                    }
+                    dispatcher.setAutoKind(pointId, kind)
+                }
+            }
+        }
+
+        override fun markupClosed(markup: org.litvin.ui.tabs.points.detect.ReviewMarkup) = scoring.reviewClosed(markup)
+
         override fun switchServer(pointId: String) {
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.switchServerOf(pointId)

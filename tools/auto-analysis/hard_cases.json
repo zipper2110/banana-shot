@@ -1,8 +1,8 @@
 {
  "about": "Hard cases (gap program A90, the user 2026-12-08): points that the detection got wrong at first, with a right answer from the user. hard_cases.py gives pass or fail for each case. A fix of a hard case adds the case; a change that breaks a passing case needs a manager decision. Add a case only with a right answer from the user (labels, marks, review); agents do not label by eye. Control cases (CC): checked review points that the detection got right (baseline pass), so that the set shows a break before the first fix. Times are seconds of the video. Near and far: the ends of the camera (court y < 0 is the near half).",
  "labRoot": "D:/bananashot-lab/data",
- "labBench": "D:/bananashot-lab/bench/20261208-183148-a071335f-merged-a071335f",
- "labBenchNote": "A114: the pinned lab bench run of the lab cases: a run of the merged auto-detect code (a071335f: A94 to A108, A111, A113 to A115, A118 and A107, no switch set; LOMO, no held-out). The manager updates the pin at each merge that changes the lab rows. --bench overrides it.",
+ "labBench": "D:/bananashot-lab/bench/20261208-183339-9acc58e7-merged-9acc58e7",
+ "labBenchNote": "A114: the pinned lab bench run of the lab cases: a run of the merged auto-detect code (9acc58e7: A94 to A108, A111, A113 to A115, A118, A120 and A107, no switch set; LOMO, no held-out). The manager updates the pin at each merge that changes the lab rows. --bench overrides it.",
  "videos": {
   "m1030": {
    "kind": "lab",
@@ -14,7 +14,7 @@
    "role": "dev",
    "video": "D:/IMG_0004.MOV",
    "project": "iPhone 2026-03-17 (auto)",
-   "output": "D:/bananashot-lab/ws/s3/a118/iphone_a118ry",
+   "output": "D:/bananashot-lab/ws/m/a111/iphone_m9acc58e7",
    "appOutput": "D:/bananashot-lab/app/iPhone 2026-03-17 (auto)-00bf91bf",
    "note": "A dev video (A90, the user 2026-12-08): streams can look at its results and fix its errors. It is not a held-out set: Misha (m1113) and Igor (m1116) stay the held-out sets for the M2 numbers. It is not in matches.json (prep.py with no ids would decode it). Players: Dima and Andrey. The near end: the nearPlayer of the import (the detection identity; the user did not mark it). Read only: do not run the user's project again. The output is a copy of the app folder (appOutput, the run of the review, before A88) with the rallies and winners stages of the chain at auto-detect 1cb3e8f5 (A88 on); a new chain run on a copy replaces it. A94 (E280, E281) and A101 (E282) and A104 (E283): the output is the chain with the defaults of A104 (BOUNCE_FLIGHT and PRED_LINE on, DOUBT \"ab\") on a copy of S2's work_full (only result.json; with A94 off it gives the same verdicts as work_full). A106 (E284): out_a106def = the same with CHAIN_ID_BREAK on; both players changed shirts and ends at the set break before point 108, and the near player is now right from there (the user corrected the near player in edl.json from point 108; the winners as near or far do not change). A109 (E285): out_a109merged = the merged chain of auto-detect 5ca11691 (A94 to A106) on the same copy; HC19 passes (A105). A108 (E302): out_def in ws/s5/a108 (read only) = the merged chain of auto-detect 3e04dc89 (A98 to A106, A99 on) on S2's A98 copy ws/s2/a98/work (the A98 flights; iphone99.py with IPH_WORK, no detect.py stage, no write in the copy); iphone_bench.py run gives the full-truth counts. A111 (E286): iphone_lcdef in ws/s3/a111 = the chain of claude/s3-rally-62fb24 (auto-detect 23283607 (A107) and A111: CHAIN_FAULT_END_Y, CHAIN_HANDLE_OUT and CHAIN_LAND_CONTRA on) on the same A98 copy (iphone99.py of S5, copied; no detect.py stage, no write in the copy); HC09, HC13 and HC17 pass (A111). A118 (E287): iphone_a118ry in ws/s3/a118 = the chain of claude/s3-rally-62fb24 (auto-detect 5fb9ab5e and A118: CHAIN_NET_CALL \"ry\" by default) on the same A98 copy (iphone99.py copied; no detect.py stage); HC07 passes (A118 \"y\")."
   }
@@ -480,7 +480,7 @@
    "wrong": "the far shot bounces in at 4762.36 and the chain sees no return (case in_early: the far player wins); the near return (audio 4762.65 to 4762.90) is not tracked, but its bounce event is in the far half at 4763.96 (-0.12, 8.27)",
    "expected": "the near player wins (CHAIN_RETURN_IN: case ret_in)",
    "check": {"type": "row", "start": 4752.0, "end": 4768.0, "nearWins": true},
-   "baseline": "fail"
+   "baseline": "pass"
   }
  ]
 }

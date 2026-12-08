@@ -196,6 +196,8 @@ class SwingPointsPanel(
 
         override val trimRangeMs: LongRange? get() = trimRange()?.let { it.startMs..it.endMs }
 
+        override val advancedScoring: Boolean get() = scoring.isAdvanced
+
         override val players get() = scoring.scorePlayers
 
         override fun autoPoints(): List<PointV1> = dispatcher.getCompletedPoints().filter { it.auto != null }.sortedBy { it.startMs }
@@ -1557,7 +1559,7 @@ class SwingPointsPanel(
         player.pause()
         applyReplay(replays.stop())
         player.deactivatePreview("before the detection")
-        busyNote.text = "The window \"Before the detection\" uses the video."
+        busyNote.text = org.litvin.ui.tabs.points.detect.BEFORE_DETECTION_BUSY
         videoCards.show(videoArea, BUSY_CARD)
         try {
             val choice = org.litvin.ui.tabs.points.detect.BeforeDetection(

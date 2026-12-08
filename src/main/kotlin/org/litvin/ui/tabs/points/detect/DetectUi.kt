@@ -81,6 +81,9 @@ internal interface DetectHost {
      */
     fun chooseMatchRange(owner: Component): MatchRangeChoice?
 
+    /** True when the project uses the advanced scoring mode. The serve fault switch has a choice for each mode (A84). */
+    val advancedScoring: Boolean
+
     /** The names and the colors of the players of the project. */
     val players: ScorePlayers
 
@@ -101,6 +104,15 @@ internal interface DetectHost {
 internal object DetectTexts {
     /** The note in place of the video of the Points tab while the review window is open. */
     const val REVIEW_BUSY = "The review window uses the video."
+
+    /** The label of the serve fault switch for the scoring mode of the project (A84). */
+    fun faults(advanced: Boolean): String =
+        if (advanced) "Serve faults: a serve fault clip (advanced scoring)" else "Serve faults: a clip with no winner (basic scoring)"
+
+    /** The tooltip of the serve fault switch: what each scoring mode gets. */
+    const val FAULTS_TIP = "<html>A clip for each detected first-serve fault.<br>" +
+        "Basic scoring: a clip with no winner. Off by default.<br>" +
+        "Advanced scoring: a serve fault clip. On by default.<br>Each mode keeps its own choice.</html>"
 
     fun stage(stage: DetectStage?): String = when (stage) {
         null -> "Starting"
@@ -308,7 +320,12 @@ internal class DetectDialog(parent: Component, private val runner: DetectRunner,
             SegmentedChoice.Option(true, "Rallies and winners", "about 0.65 × the video length"),
         ),
     ).apply { selected = saved.ballPass }
-    private val addFaults = SwitchBox("Serve faults (clips in advanced scoring mode)").apply { isSelected = saved.addFaults }
+    private val advanced = host.advancedScoring
+    private val addFaults = SwitchBox(DetectTexts.faults(advanced)).apply {
+        name = "detect-faults"
+        toolTipText = DetectTexts.FAULTS_TIP
+        isSelected = saved.faults(advanced)
+    }
     private val shortPoints = SwitchBox("Short points: ace, double fault").apply { isSelected = saved.shortPoints }
     private val threshold = SegmentedChoice(
         "detect-threshold",
@@ -467,8 +484,9 @@ internal class DetectDialog(parent: Component, private val runner: DetectRunner,
             padAfterMs = (after * 1000).toInt(),
             addWinners = true,
             minWinnerPercent = minWinner.selected ?: 50,
-            addFaults = addFaults.isSelected,
-        ).normalized()
+            basicFaults = saved.basicFaults,
+            advancedFaults = saved.advancedFaults,
+        ).withFaults(advanced, addFaults.isSelected).normalized()
     }
 
     private fun say(text: String, color: java.awt.Color = Palette.FG_2) {

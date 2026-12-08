@@ -82,32 +82,61 @@ class DetectImportTest {
     }
 
     @Test
-    fun `a fault candidate becomes a fault clip only in advanced mode`() {
+    fun `a fault candidate becomes a serve fault clip in advanced mode and a clip with no winner in basic mode`() {
+        // A84 (the user, 2026-12-08).
         val detected = result(rally(30.0, 40.0, fault = 20.0))
-        val faults = DetectSettings(addFaults = true)
+        val faults = DetectSettings(basicFaults = true, advancedFaults = true)
         val basic = DetectImport.plan(detected, emptyList(), advanced = false, faults, ids)
         val advanced = DetectImport.plan(detected, emptyList(), advanced = true, faults, ids)
 
-        assertEquals(1, basic.points.size)
         assertEquals(2, advanced.points.size)
         val fault = advanced.points.first { it.auto?.kind == AutoKind.FAULT }
         assertEquals(19_000 to 22_500, fault.startMs to fault.endMs)
         assertEquals(Ending.SERVE_FAULT, advanced.details[fault.id]?.ending)
         assertEquals(fault.id, advanced.rows.single().faultPointId)
+
+        assertEquals(2, basic.points.size)
+        val clip = basic.points.first { it.auto?.kind == AutoKind.FAULT }
+        assertEquals(19_000 to 22_500, clip.startMs to clip.endMs)
+        assertEquals(Outcome.NONE, basic.outcomes[clip.id])                    // no winner
+        assertNull(basic.details[clip.id])                                     // no ending
+        assertEquals(clip.id, basic.rows.single().faultPointId)
     }
 
     @Test
-    fun `fault clips are off by default`() {
-        // The user, 2026-12-08: the candidates find only 19 of 30 labeled faults, so the default adds no fault clip.
-        val plan = DetectImport.plan(result(rally(30.0, 40.0, fault = 20.0)), emptyList(), advanced = true, DetectSettings(), ids)
+    fun `fault clips are off by default in basic mode and on in advanced mode`() {
+        // A84 (the user, 2026-12-08): replaces the default off for the two modes (33556e75).
+        val detected = result(rally(30.0, 40.0, fault = 20.0))
+        val basic = DetectImport.plan(detected, emptyList(), advanced = false, DetectSettings(), ids)
+        val advanced = DetectImport.plan(detected, emptyList(), advanced = true, DetectSettings(), ids)
 
-        assertEquals(1, plan.points.size)
-        assertEquals(null, plan.rows.single().faultPointId)
+        assertNull(basic.rows.single().faultPointId)
+        assertEquals(1, basic.points.size)
+        assertNotNull(advanced.rows.single().faultPointId)
+        assertEquals(2, advanced.points.size)
+        // The switch of one mode does not change the other mode.
+        assertEquals(DetectSettings(basicFaults = true), DetectSettings().withFaults(advanced = false, on = true))
+        assertEquals(false, DetectSettings(basicFaults = true).withFaults(advanced = true, on = false).faults(advanced = true))
+    }
+
+    @Test
+    fun `a settings file of before with one fault key keeps the defaults of the modes`() {
+        val root = Files.createTempDirectory("detect-settings").toFile()
+        try {
+            File(root, DetectSettings.FILE_NAME).writeText("""{"threshold": 0.4, "addFaults": true}""")
+            val loaded = DetectSettings.load(root)
+            assertEquals(0.4, loaded.threshold)
+            assertEquals(false to true, loaded.basicFaults to loaded.advancedFaults)
+            DetectSettings.save(root, loaded.withFaults(advanced = false, on = true))
+            assertEquals(true to true, DetectSettings.load(root).let { it.basicFaults to it.advancedFaults })
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test
     fun `a fault clip ends at the start of its point`() {
-        val plan = DetectImport.plan(result(rally(22.0, 30.0, fault = 20.0)), emptyList(), advanced = true, DetectSettings(addFaults = true), ids)
+        val plan = DetectImport.plan(result(rally(22.0, 30.0, fault = 20.0)), emptyList(), advanced = true, DetectSettings(), ids)
 
         val fault = plan.points.first { it.auto?.kind == AutoKind.FAULT }
         assertEquals(22_000, fault.endMs)
@@ -237,7 +266,7 @@ class DetectImportTest {
             assertEquals(listOf(serve), fault.chain?.shots)
             assertEquals(null, fault.winner)
             // A new import writes the near player into the mark of the fault clip.
-            val plan = DetectImport.plan(result(point), emptyList(), advanced = true, DetectSettings(addFaults = true), ids)
+            val plan = DetectImport.plan(result(point), emptyList(), advanced = true, DetectSettings(), ids)
             assertEquals(1, plan.points.first { it.auto?.kind == AutoKind.FAULT }.auto?.nearPlayer)
         } finally {
             dir.deleteRecursively()

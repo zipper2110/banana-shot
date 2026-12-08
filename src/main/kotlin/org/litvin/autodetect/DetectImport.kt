@@ -121,8 +121,10 @@ object DetectImport {
 
     /**
      * The clips for [result]. [existing] are the clips of the project: a rally at the time of one of them is skipped,
-     * so a second import adds nothing twice. Fault clips come only for [advanced] scoring mode. Two detected rallies
-     * never overlap: the padding of [settings] stops at the middle of the gap between them.
+     * so a second import adds nothing twice. A fault candidate gives a clip when [DetectSettings.faults] is on for the
+     * scoring mode (A84): in [advanced] mode a serve fault clip (ending [Ending.SERVE_FAULT]), in basic mode a clip with
+     * no winner and no ending. Two detected rallies never overlap: the padding of [settings] stops at the middle of the
+     * gap between them.
      * With [swapped], player 1 of the detection is player 2 of the project. A rally that is not fully inside
      * [rangeMs] (the trim of the video) is skipped.
      */
@@ -162,7 +164,7 @@ object DetectImport {
                 end - from < MIN_CLIP_MS -> rows += ImportRow(index, skipped = SkipReason.TOO_SHORT)
                 !free(from, end) -> rows += ImportRow(index, skipped = SkipReason.OVERLAP)
                 else -> {
-                    val faultId = rally.fault?.takeIf { s.addFaults && advanced }?.let { fault ->
+                    val faultId = rally.fault?.takeIf { s.faults(advanced) }?.let { fault ->
                         val t = (fault.t * 1000).roundToLong()
                         val fs = maxOf(Timecode.roundTo10ms(maxOf(0L, t - FAULT_BEFORE_MS)), lastEnd)
                         val fe = minOf(Timecode.roundTo10ms(t + FAULT_AFTER_MS), from)
@@ -170,7 +172,7 @@ object DetectImport {
                         val id = newId()
                         points += PointV1(id = id, startMs = fs, endMs = fe, auto = AutoMarkV1(AutoKind.FAULT, nearPlayer = nearPlayer(rally, swapped)))
                         outcomes[id] = Outcome.NONE
-                        details[id] = PointDetailV1(ending = Ending.SERVE_FAULT)
+                        if (advanced) details[id] = PointDetailV1(ending = Ending.SERVE_FAULT)
                         id
                     }
                     val percent = rally.confidence?.let { (it * 100).roundToInt().coerceIn(50, 100) }

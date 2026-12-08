@@ -196,6 +196,8 @@ class SwingPointsPanel(
 
         override val trimRangeMs: LongRange? get() = trimRange()?.let { it.startMs..it.endMs }
 
+        override val advancedScoring: Boolean get() = scoring.isAdvanced
+
         override val players get() = scoring.scorePlayers
 
         override fun autoPoints(): List<PointV1> = dispatcher.getCompletedPoints().filter { it.auto != null }.sortedBy { it.startMs }

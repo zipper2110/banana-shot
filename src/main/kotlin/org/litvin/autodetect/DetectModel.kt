@@ -51,9 +51,11 @@ data class DetectLab(
  *   rally. The rally model learned the boundaries from marked projects, so 0 gives clips like those marks.
  * - [addWinners]: the import gives a point the detected winner.
  * - [minWinnerPercent]: a winner with a lower confidence is not used. The point then has no winner.
- * - [addFaults]: the import adds a fault clip for a first-serve fault candidate (only in advanced scoring mode). Off by
- *   default (the user, 2026-12-08): the candidates find only 19 of 30 labeled faults on the lab matches, and a false
- *   clip is more review work.
+ * - [basicFaults], [advancedFaults]: the import adds a clip for a first-serve fault candidate, in basic or in advanced
+ *   scoring mode (A84, the user, 2026-12-08). Basic mode: a clip with no winner, off by default (the candidates find
+ *   only 19 of 30 labeled faults on the lab matches, and a false clip is more review work). Advanced mode: a serve
+ *   fault clip, on by default. Each mode keeps its own saved choice. A settings file of before has one key
+ *   "addFaults": the load ignores it, so it does not change the defaults of the modes.
  * - [trimOnly]: not used since A81 (the settings files of before have it). The "Before the detection" window sets the
  *   match range, the run detects only there, and the import uses the range of the result ([DetectResult.rangeMs]).
  */
@@ -65,9 +67,17 @@ data class DetectSettings(
     val padAfterMs: Int = 0,
     val addWinners: Boolean = true,
     val minWinnerPercent: Int = 50,
-    val addFaults: Boolean = false,
+    val basicFaults: Boolean = false,
+    val advancedFaults: Boolean = true,
     val trimOnly: Boolean = true,
 ) {
+    /** True when the import adds the serve fault clips in the scoring mode ([advanced] or basic). */
+    fun faults(advanced: Boolean): Boolean = if (advanced) advancedFaults else basicFaults
+
+    /** These settings with the serve fault choice [on] for the scoring mode ([advanced] or basic). */
+    fun withFaults(advanced: Boolean, on: Boolean): DetectSettings =
+        if (advanced) copy(advancedFaults = on) else copy(basicFaults = on)
+
     /** The values inside their limits. */
     fun normalized(): DetectSettings = copy(
         threshold = threshold.coerceIn(MIN_THRESHOLD, MAX_THRESHOLD),

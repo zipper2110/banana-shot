@@ -43,6 +43,7 @@ class DetectDialogTest {
 
         override val videoSeconds: Double? = 600.0
         override var trimRangeMs: LongRange? = null
+        override var advancedScoring = false
         override val players = ScorePlayers("Anna", "Bea")
         override fun autoPoints() = points
 
@@ -151,6 +152,37 @@ class DetectDialogTest {
         }
         assertEquals(1_500, runner.loadSettings().padAfterMs)
     }
+
+    @Test
+    fun `the serve fault switch has a default for each scoring mode, keeps a choice for each mode, and ignores the key of before`() =
+        withProject { project, runner ->
+            // A settings file of before A84: one key for the two modes (the app-demo file of the user has true).
+            File(project.parentFile, "appdata/${DetectSettings.FILE_NAME}").writeText("""{"ballPass": true, "addFaults": true}""")
+            fun open(advanced: Boolean, change: (SwitchBox) -> Unit) {
+                SwingUtilities.invokeAndWait {
+                    val dialog = DetectDialog(JPanel(), runner, Host(project).apply { advancedScoring = advanced }).build()
+                    try {
+                        change(dialog.find("detect-faults") as SwitchBox)
+                    } finally {
+                        dialog.dispose()
+                    }
+                }
+                SwingUtilities.invokeAndWait { }                              // the window-closed event saves
+            }
+            open(advanced = false) { switch ->
+                assertFalse(switch.isSelected)                                // basic mode: off by default
+                assertTrue(switch.text.contains("no winner"), switch.text)
+                switch.isSelected = true
+            }
+            open(advanced = true) { switch ->
+                assertTrue(switch.isSelected)                                 // advanced mode: on by default
+                assertTrue(switch.text.contains("serve fault clip"), switch.text)
+                switch.isSelected = false
+            }
+            open(advanced = false) { switch -> assertTrue(switch.isSelected) } // the saved choice of basic mode
+            val saved = runner.loadSettings()
+            assertEquals(true to false, saved.basicFaults to saved.advancedFaults)
+        }
 
     @Test
     fun `the import gets the match range of the result, and no range for a run on the full video`() = withProject { project, runner ->

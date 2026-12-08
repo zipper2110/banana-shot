@@ -268,6 +268,8 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
             pt["events"] = full["events"]
         if sc.SERVE_START != "0":                    # E164: the serve events of the window for shot_chain.serve_start
             pt["serves"] = [e for e in serves if a - 1.0 <= e[0] <= t_end + 2.5]
+        if "s" in sc.SERVE_BOX:                      # A96: the serve side (A55) for the service box of the chain
+            pt["sideServe"] = serve_pose_side(mid, pose if os.path.exists(os.path.join(out, "court.json")) else None, serves, a, None)
         q, w, old_case = sc.old_rule(pt, T_CUT_E2E, p)    # G7 step 1: the old rule is in the shot chain
         pw = 0.5 if w is None else (md.case_prob(q, p, mid) if w else 1 - md.case_prob(q, p, mid))
         ch = None

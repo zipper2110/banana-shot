@@ -264,6 +264,12 @@
      "title": "A let serve becomes a false row",
      "status": "open",
      "detail": "m1030 1646.3 (s038, the user 2026-12-08): a far serve with a net cord (a let) gives the false row 1645 to 1651. E236 (A86): the cause is a missed point: the replay serve 1658.1 (the same server and side) has no row. A same-side let rule loses real points on the lab (2 false rows removed, 9 real points lost at best), so it is not used; the fix must find the replay point (recall)."
+    },
+    {
+     "id": "M2-I15",
+     "title": "A lob return with a seen bounce is not a shot of the chain",
+     "status": "open",
+     "detail": "iPhone 2026-03-17, point 22 (31:38, the user 2026-12-08): the far return 1908.91 to 1910.58 (a high lob, netZ 3.8 m, rms 5.8) has a seen bounce at x 4.22, y -9.69 (bounceEv 1638), but the chain has no shot for it: shot 5 (near, 1907.12) keeps the time to 1911.03 as after its bounce, and the outcome says no return was seen (in_early, Andrey wins). The review shows the bounce only in the Expert overlay (raw events), not on the timeline or the court image (chain shots). The lob bounce is 0.1 m outside the singles line."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
@@ -2767,6 +2773,33 @@
     "The selected point says what does not agree (as the server label does now); the list header gives the counts; the highlights update at once when the user changes a point, a winner, a server mark or a game end.",
     "The game check of \"Accept all points and close\" (ReviewGameCheck) keeps its behavior.",
     "Tests; a snapshot on the iPhone project; journal row (S4 block)."
+   ]
+  },
+  {
+   "id": "A88",
+   "kind": "fix",
+   "title": "Chain: a lob return with a seen bounce becomes a shot (M2-I15)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I15"
+   ],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong \"no return seen\" outcomes; the review timeline and court image show the return (measures 4 and 8).",
+    "impact": 4,
+    "text": "The user, 2026-12-08 (A74 review, item 12): on point 22 of the iPhone project the video shows a bounce that the timeline and the court image do not show. The far lob return (1908.9 to 1910.6, bounce seen at 4.22, -9.69) is not a chain shot."
+   },
+   "estimate": {
+    "netMin": 150
+   },
+   "doneWhen": [
+    "The cause is known: which chain step drops the flight 1908.91 to 1910.58 of the iPhone result (hit gate, rms gate, flight join, or the in_early test).",
+    "A fix makes such a return a chain shot, or a reason says why the chain must not use it.",
+    "Lab counts before and after (outcome right, points found; chain only, no new heavy stage); turned on only with no loss.",
+    "Tests; journal row (S3 block)."
    ]
   }
  ],

@@ -3,9 +3,11 @@
 Table tennis is the fourth sport of the app (B-79 in `backlog.md`), after
 tennis, padel (`padel.md`), and beach tennis (`beach-tennis.md`).
 
-Status: implemented on 2026-11-30, not released. The author did not review
-the decisions yet. The section "Decisions for review" lists each decision
-that the implementation took, from the highest impact to the lowest.
+Status: implemented on 2026-11-30, not released. The author reviewed the
+decisions on 2026-12-08. The section "Review of 2026-12-08" gives the result
+and the changes to make before the release. The section "Decisions for
+review" lists each decision that the implementation took, from the highest
+impact to the lowest.
 
 ## Why table tennis is a larger change than beach tennis
 
@@ -67,6 +69,51 @@ Beach tennis uses the tennis engine without changes. Table tennis does not:
 | Share | "Game N · p–p", up to 7 game scores on a thumbnail, "TABLE TENNIS" as the match kind. |
 | Help | Notes on the rules, the serve, the lead-in, the statistics, and the scoreboard. |
 | Texts | All new texts in the 11 app languages, with the table tennis terms of each language in `localization/glossary.md`. |
+
+## Review of 2026-12-08
+
+The author reviewed the decisions below on 2026-12-08. A decision that is not
+in this list stays as implemented.
+
+Changed decisions:
+
+- 1: release table tennis with no special handling of older versions. An
+  older version will probably never open a project of a newer version. The
+  release notes do not need the warning.
+- 3 and 10: the New project dialog shows no table tennis rule rows. A new
+  table tennis project gets "No end", with games to 11. The user changes the
+  format and the game length (11 or 21) in the Scoring rules dialog.
+- 4: each sport has its own saved default scoreboard style.
+- 6: no lead-in and no tail. Table tennis gets 0 s, as the other sports.
+- 8: in the app, the tagline rotates between the supported sports (tennis,
+  padel, beach tennis, table tennis). The logo changes with the sport. For
+  table tennis, the ball is a table tennis ball with the same play icon and
+  gradient, and with an animation (for example a bounce). Where a text
+  cannot rotate (the installers, the package description), it says "racket
+  sports".
+- 11: the Scoring rules dialog lists "No end" first.
+- 17 and 19: table tennis has no short point and long point rows. The
+  default video rows are points won, longest run of points, points won on
+  serve, game points won, and duration.
+- 18: table tennis does not show the Ratings group until the anchors are
+  calibrated with real matches.
+- 20: only table tennis gets 7 scores on the thumbnail and 48 characters in
+  the SCORE field. The other sports keep the old limit.
+- 23: Traditional Chinese uses "乒乓球", not "桌球". Brazilian Portuguese
+  keeps "set".
+
+New items:
+
+- The first table tennis project opens a popup. It tells the user that the
+  table tennis support is experimental, and asks the user to send feedback.
+- An existing project cannot change its sport. The Scoring rules dialog
+  shows the sport, but the user cannot change it. Decision 31 is then not
+  necessary.
+- Check decision 32 with the new "No end" default: Override score allows
+  only 7 finished games, but a long practice can have more games.
+
+Kept as implemented: 2, 5, 9 (2 × 2), 12 to 16, 21, 22, 24, and the LOW
+decisions 26 to 35. Decision 7 was decided earlier on 2026-12-08.
 
 ## Decisions for review
 

@@ -358,6 +358,92 @@ def near_serves(P, segs, out):
         i += 1
 
 
+# A98 (S2, M2-I17): a far serve on a low camera. The camera of the iPhone video IMG_0004 is 3.3 m high and 20.2 m
+# behind the net. The view ray of a ball at the far contact (plane y = SERVE_Y, 2.7 m high) is close to the ray of a
+# ball 1.3 m high, so a serve sample after the contact has its ray at y = SERVE_Y under the contact zone and E10d
+# (_anchored_serve) does not try the anchor. Point 69 (the first serve 3402.2 s, a fault): the free fits are y -16.1
+# with 16 km/h and y 42.1 with 292 km/h, no serve event, so the rally has no fault. The rule: a far toss (a segment
+# that goes up the image by TOSS_UP_PX or more, adjacent to the serve segment, at most FAR_TOSS_GAP_F frames before it)
+# gives the contact point: the view ray of its last sample at y = SERVE_Y (z 1.8 to 3.3 m, |x| < 5 m). The contact
+# time is each frame from the end of the toss to the first serve sample. The fit with the start anchored there must
+# be a plausible far serve (rms < 5 px, 45 to 240 km/h, to the near end, the fitted contact at most CONTACT_DZ from the
+# toss point in height) and the serve segment must go down the image.
+# The 3D fit of a far toss is not used (it is weak on this camera), except that a fit of a near toss stops the rule. Fields: prior 3, prior_at, contact (tc, x, y, z;
+# tc <= 0 s from the first sample). SERVE_PRIOR_FAR_TOSS=0 gives the fit of before.
+SERVE_PRIOR_FAR_TOSS = os.environ.get("SERVE_PRIOR_FAR_TOSS", "1") == "1"
+FAR_TOSS_GAP_F = 15    # frames (1/60 s): point 69 has 12 and 14
+CONTACT_DZ = 0.5       # m: the anchor of fit_flight is soft; the fitted contact must stay this near the toss point
+TOSS_UP_PX = 40.0      # the toss goes up the image (dRow <= -TOSS_UP_PX; point 69: -100 and -86)
+SERVE_DOWN_PX = 10.0   # the serve goes down the image (serve_ball.DOWN_MIN_PX)
+
+
+def far_toss_contact(P, toss_seg):
+    """The contact point (x, y, z) of a far serve after the far toss segment toss_seg: the view ray of its last
+    sample at y = SERVE_Y, if that is in the far contact zone (z 1.8 to 3.3 m, |x| < 5 m), else None."""
+    M, C = P[:, :3], -np.linalg.inv(P[:, :3]) @ P[:, 3]
+    d = np.linalg.inv(M) @ np.array([toss_seg[-1, 1], toss_seg[-1, 2], 1.0])
+    if abs(d[1]) < 1e-9:
+        return None
+    k = (SERVE_Y - C[1]) / d[1]
+    X = C + k * d
+    if k <= 0 or not (1.8 <= X[2] <= 3.3) or abs(X[0]) > 5:
+        return None
+    return float(X[0]), SERVE_Y, float(X[2])
+
+
+def far_fit(P, seg, X, n_back):
+    """The best fit of the far serve segment seg with the start anchored at X at a contact time tc = -k / 60 s
+    (k = 1 to n_back frames before the first sample): (p0, v0, rms, ts, tc, q0, w0), p0 and v0 at the first sample,
+    q0 and w0 at the contact, if it is a plausible far serve, else None."""
+    best = None
+    ts = (seg[:, 0] - seg[0, 0]) / 60.0
+    for k in range(1, n_back + 1):
+        tc = -k / 60.0
+        try:
+            q0, w0, rms = fit_flight(P, ts - tc, seg[:, 1:3].astype(np.float64), [(0.0, *X)])
+        except Exception:
+            continue
+        sp = 3.6 * float(np.linalg.norm(w0))
+        if rms < 5 and 45 < sp < 240 and w0[1] < 0 and abs(q0[1] - SERVE_Y) < 1.5 and abs(q0[2] - X[2]) <= CONTACT_DZ \
+                and (best is None or rms < best[2]):
+            p0, v0 = state_at(q0, w0, -tc)
+            best = (p0, v0, rms, ts, tc, q0, w0)
+    return best
+
+
+def near_toss(fl):
+    """The fit fl is a toss above the near baseline area (as serve_ball.is_toss, near half). The far toss rule must
+    not use it: its last sample can also have a ray in the far contact zone (copy run: 2060.86 s)."""
+    p0 = fl["p0"]
+    sp = 3.6 * float(np.linalg.norm(fl["v0"]))
+    return fl["n"] >= 8 and fl["rms"] < 5 and -16 < p0[1] < -9 and 1.0 < p0[2] < 4.0 and abs(p0[0]) < 5.5 and sp < 30
+
+
+def plausible_far_serve(fl):
+    """The free fit fl is a far serve from the contact zone already (start |y - SERVE_Y| <= 1.5 m, 1.6 to 3.6 m high,
+    45 to 240 km/h, to the near end)."""
+    sp, p0 = 3.6 * float(np.linalg.norm(fl["v0"])), fl["p0"]
+    return fl["rms"] < 5 and 45 < sp < 240 and fl["v0"][1] < 0 and abs(p0[1] - SERVE_Y) <= 1.5 and 1.6 <= p0[2] <= 3.6
+
+
+def far_serves(P, segs, out):
+    """A98: the far toss rule (see SERVE_PRIOR_FAR_TOSS) on the fits out of the segments segs (changed in place)."""
+    for i in range(1, len(out)):
+        fl, prev = out[i], out[i - 1]
+        a, b, seg = segs[i]
+        gap = fl["f0"] - prev["f1"]
+        if fl.get("prior") or prev["cut1"] != a or not 0 < gap <= FAR_TOSS_GAP_F or prev["dRow"] > -TOSS_UP_PX \
+                or fl["dRow"] < SERVE_DOWN_PX or plausible_far_serve(fl) or near_toss(prev):
+            continue
+        X = far_toss_contact(P, segs[i - 1][2])
+        best = far_fit(P, seg, X, int(gap)) if X is not None else None
+        if best is None:
+            continue
+        p0, v0, rms, ts, tc, q0, w0 = best
+        fl.update(p0=p0, v0=v0, rms=rms, p1=simulate(p0, v0, [ts[-1]])[0], prior=3, prior_at=(0.0, *map(float, p0)),
+                  contact=(float(tc), *map(float, q0)))
+
+
 def event_kinks(kk, fls):
     """A89: the kinks for the events (ball_bounce.events): without the kinks inside a joined near serve ("inner" of a
     flight), because the ball is in the air there by the fit (else the test can call that kink a bounce)."""
@@ -387,6 +473,8 @@ def flights(path, kk, P, Hm=None, min_pts=8, free=None):
         serve_prior(P, seg, fl, Scale(Hm) if Hm is not None else None)
     if SERVE_PRIOR_NEAR:                                 # A89
         near_serves(P, segs, out)
+    if SERVE_PRIOR_FAR_TOSS:                             # A98
+        far_serves(P, segs, out)
     if free is not None:
         import copy
         free.extend(copy.deepcopy(out))
@@ -455,6 +543,8 @@ def fit_window(mid, rows, w0, w1, t_ref, debug=None):
              "dRow": fl.get("dRow")}     # E153: image row of the last blob - row of the first (px, 1920 wide; > 0 = down)
         if fl.get("joined", 0) > 1:
             o["joined"] = fl["joined"]                    # A89: a near serve of this many parts
+        if fl.get("prior") == 3:
+            o["contact"] = [w0 + (fl["f0"] / 60 + fl["contact"][0])] + list(fl["contact"][1:])   # A98: time (s), x, y, z
         if EVENTS:
             fe = free[i]
             e1 = evs[fe["e1"]] if fe["e1"] is not None else None

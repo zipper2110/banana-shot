@@ -133,7 +133,23 @@ TIME_ORDER = os.environ.get("CHAIN_TIME_ORDER", "a")
 # the end of the shot, else from x0 as before; and no box test for a serve in play (a shot of the other end and one
 # more shot after the serve: players do not play on after a fault). E300: a plain box rule made 27 serve ends "out" on
 # the A89 lab rows, 18 of them serves in play; the bounces were 0.1 to 3.9 m behind the far service line.
-SERVE_BOX = os.environ.get("CHAIN_SERVE_BOX", "0")
+# A99 (S5, the user's review items 22 and 23: iPhone points 74 and 75): the letter "h" ("esh") with "s": a margin for each
+# half. A serve bounce is out only when it is past a box line by more than the place error of its half (E222, A49 p90:
+# near half y 0.16 m, x 0.04 m; far half y SB_FAR_Y, x 0.08 m). Past the margin it is out also when the players play on
+# (point 75: a double fault, played on), and the point ends at that serve (_evidence). Inside the margin it is in.
+# SB_FAR_PLAY (lab switch): the in-play exemption stays in the far half (E300: the wrong outs in play were 1 to 4 m
+# behind the far service line).
+# E301 (lab, 9 + 4 runs): with no in-play exemption every far margin loses 10 to 13 winners net (16 near-half serves in
+# play go out); "esh", far 0.6 m, the exemption in both halves (SB_PLAY_ALL) gains 1 (5 right, 3 wrong), and fault
+# clips, in/out and points found stay the same; "efsh" loses 4. The default is "esh" (manager rule: on with no loss).
+# "0" gives the full court as before.
+SERVE_BOX = os.environ.get("CHAIN_SERVE_BOX", "esh")
+SB_NEAR_Y, SB_NEAR_X = 0.16, 0.04                                   # m: A99, the near-half margin (E222: y p90 0.12 to 0.16, x 0.04)
+SB_FAR_Y = float(os.environ.get("CHAIN_SERVE_FAR_M", "0.6"))        # m: A99, the far-half depth margin (E222: y p90 0.30 to 0.52)
+SB_FAR_X = 0.08                                                     # m: A99 (E222: x p90 0.05 to 0.08)
+SB_FAR_K = float(os.environ.get("CHAIN_SERVE_FAR_K", "0"))           # A99 (lab): > 0 = the far depth margin is k x the bounce sigma
+SB_FAR_PLAY = os.environ.get("CHAIN_SERVE_FAR_PLAY", "0") == "1"
+SB_PLAY_ALL = os.environ.get("CHAIN_SERVE_PLAY_ALL", "1") == "1"   # A99 (E301): the in-play exemption in both halves (default)
 SB_AT = 0.3            # s: the serve event is this near to the start of the first flight or to the time of the shot
 SIDE_X = 0.3           # m: a serve flight that starts nearer to the middle has no known side (chain.serve_side)
 SB_SIDE_M = 1.0        # m: "m": the box side only from a serve flight start this far from the middle (E193: 6 of 7 wrong sides had 0.35 to 0.90 m)
@@ -155,6 +171,33 @@ def serve_margin(x, y, x0=None, side_x=None):
     if x0 is not None and abs(x0) >= side_x:
         m = min(m, -x if x0 > 0 else x)
     return m
+
+
+def serve_half_end(x, y, side, near_half, sigma=None):
+    """A99: (end, margin) of a serve bounce with the margin of its half. x across, y along the serve (m after the net);
+    side: the x side sign of the server (+1 / -1) or None (no side test); near_half: the bounce is in the near half (a far
+    server). end: "out" when the bounce is past the depth line by more than the y margin of the half, or past a side
+    line (singles line, center line) by more than the x margin; else "in". margin: the plain margin to the box.
+    sigma: the place sigma of the bounce event (m) or None; with SB_FAR_K > 0 the far depth margin is SB_FAR_K x sigma."""
+    ty, tx = (SB_NEAR_Y, SB_NEAR_X) if near_half else (SB_FAR_Y, SB_FAR_X)
+    if not near_half and SB_FAR_K > 0 and sigma:                     # A99 (lab): the margin from the sigma of this bounce
+        ty = SB_FAR_K * float(sigma)
+    md = SL - y
+    mx = SW - abs(x)
+    if side is not None:
+        mx = min(mx, -x if side > 0 else x)
+    return ("out" if md < -ty or mx < -tx else "in"), min(md, mx)
+
+
+def serve_half_side(sh):
+    """A99: the side sign for the box side test of "h", or None: only when the serve flight starts SB_SIDE_M or more
+    from the middle (A34, E193: 6 of 7 wrong box sides had a start 0.35 to 0.90 m from the middle) and the side of the
+    row (serve_side_sign) has the same sign. iPhone 1459.6 (CC07, a point that was played): x0 0.51 m, the bounce
+    1.12 m in the wrong box."""
+    x0, sd = sh["serve"]["x0"], sh["serve"].get("side")
+    if abs(x0) < SB_SIDE_M or sd is None or (sd > 0) != (x0 > 0):
+        return None
+    return sd
 
 
 def serve_tol(sigma):
@@ -214,6 +257,35 @@ def serve_side_sign(sh, side):
         return 1 if side[1] else -1
     x0 = sh["serve"]["x0"]
     return (1 if x0 > 0 else -1) if abs(x0) >= serve_side_x() else None
+
+
+def serve_out_last(shots, li):
+    """A99: the last shot li, or the first serve shot before it that ends out (shot_end with "h": past the margin of its
+    half) and has no later serve up to li: the point ends at that serve, and the shots after it are play after a fault
+    (point 75: a double fault). A first-serve fault before a second serve does not end the point (S3 review): with two
+    out serves, the point ends at the second serve."""
+    if li is None:
+        return li
+    return next((i for i in range(li) if shots[i].get("serve") and shot_end(shots[i])[0] == "out"
+                 and not any(shots[k].get("serve") for k in range(i + 1, li + 1))), li)
+
+
+def serve_play_cut(shots, li):
+    """A96: sets "play" of each serve shot again with only the shots up to the last shot li (last_shot; None = none):
+    a later shot is ball handling after the point (E300 case: iPhone 3566, a long first serve, a weak return and a
+    late shot of the server)."""
+    n = -1 if li is None else li
+    for i, sh in enumerate(shots):
+        if sh.get("serve") and "play" in sh["serve"]:
+            sh["serve"]["play"] = i <= n and serve_play(shots[:n + 1], i)
+
+
+def serve_play_exempt(sh):
+    """A96 / A99: True if a serve in play keeps the full-court test: always with "s" alone; with "h" only in the far half
+    with SB_FAR_PLAY (past the margin a serve is out also when the players play on)."""
+    if "h" not in SERVE_BOX or SB_PLAY_ALL:
+        return True
+    return SB_FAR_PLAY and sh["near"]
 
 
 def serve_play(shots, i):
@@ -725,7 +797,9 @@ def shot_end(sh, tol=0.0):
         return "none", None           # behind the baseline of the hitter: not a bounce of a shot that flies to the net
     if y < NET_NEAR:
         return "own", min(y, 0.0)     # E32: also a bounce right behind the net: the ball touched the net and dropped
-    if SERVE_BOX != "0" and sh.get("serve") and serve_first_bounce(sh, b[2]) and not ("s" in SERVE_BOX and sh["serve"].get("play")):
+    if SERVE_BOX != "0" and sh.get("serve") and serve_first_bounce(sh, b[2]) and not ("s" in SERVE_BOX and sh["serve"].get("play") and serve_play_exempt(sh)):
+        if "h" in SERVE_BOX:                        # A99: the margin of the half of the bounce
+            return serve_half_end(x, y, serve_half_side(sh), not sh["near"], b[3])
         if "s" in SERVE_BOX:                        # A96: the side sign of the server (serve_side_sign), or no side test
             sd = sh["serve"].get("side")
             m = serve_margin(x, y, None if sd is None else float(sd), 0.5)
@@ -1092,6 +1166,10 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
     shot of the chain (it did not use the last flight)."""
     shots = build(pt["flights"], pt.get("events"), nets, min_speed, audio=pt.get("audio"), serves=pt.get("serves"), side=pt.get("sideServe"))
     li = last_shot(shots, pt["end"], t_cut)
+    if "s" in SERVE_BOX:                             # A96: a serve is in play only by shots before the time cut
+        serve_play_cut(shots, li)
+    if "h" in SERVE_BOX:                             # A99: the point ends at a serve that is out past the margin
+        li = serve_out_last(shots, li)
     old = (lambda pre: (w_old, pre + old_case) if w_old is not None else (None, "none"))
     if li is None:
         # No shot starts before the time cut (a short rally). Then the cut has no sense: the last shot before the

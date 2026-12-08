@@ -53,4 +53,67 @@ internal object ReviewGaps {
 
     /** The text of a gap in the list, for example "+38 s". */
     fun text(gapMs: Long): String = "+${(gapMs + 500) / 1000} s"
+
+    /** A same-side gap needs this much time: a shorter gap is most probably a fault or a let before the point (A92). */
+    const val SAME_SIDE_MIN_MS = 7_000L
+
+    /**
+     * A row of the review list between two points (A92): a place where a point can be missing. [long]: the gap is a
+     * long gap ([longGaps]). [sameSide]: the two points have the same detected server and the same detected serve side
+     * (A86); after a point the server changes the side, so a point between them was not detected. [afterIndex] is the
+     * index of the point after the gap.
+     */
+    data class GapRow(
+        val beforeId: String,
+        val afterId: String,
+        val afterIndex: Int,
+        val gapMs: Long,
+        val long: Boolean,
+        val sameSide: Boolean,
+    ) {
+        /** The key of the row: "Nothing missing" keeps it closed while the points around it stay. */
+        val key: String get() = "$beforeId|$afterId"
+
+        /** The reasons of the row, one text for each (the texts of the user). */
+        val reasons: List<String>
+            get() = listOfNotNull(
+                if (long) "Unusually long gap (${(gapMs + 500) / 1000} s): it can contain missed points" else null,
+                if (sameSide) SAME_SIDE_TEXT else null,
+            )
+    }
+
+    const val SAME_SIDE_TEXT = "A point might not be detected here"
+    const val SAME_SIDE_HINT = "The points before and after it have the same detected server and the same serve side. " +
+        "After a point, the server serves from the other side: a point between them can be missing."
+
+    /**
+     * The gap rows of [points] (in time order) that are not in [closed] (the keys of the rows that the user closed).
+     * [gameEnds]: as for [longGaps]. [serverOf] and [sideOf]: the detected server (1 or 2) and the detected serve side
+     * ("deuce" or "ad") of a point, or null when the detection does not know it.
+     */
+    fun gapRows(
+        points: List<PointV1>,
+        gameEnds: Set<String>,
+        serverOf: (String) -> Int?,
+        sideOf: (String) -> String?,
+        closed: Set<String> = emptySet(),
+    ): List<GapRow> {
+        val gaps = gaps(points)
+        val long = longGaps(points, gameEnds)
+        return points.indices.drop(1).mapNotNull { index ->
+            val before = points[index - 1]
+            val after = points[index]
+            val gap = gaps[index] ?: return@mapNotNull null
+            val sameSide = gap >= SAME_SIDE_MIN_MS && sameServeSide(before.id, after.id, serverOf, sideOf)
+            GapRow(before.id, after.id, index, gap, after.id in long, sameSide)
+                .takeIf { (it.long || it.sameSide) && it.key !in closed }
+        }
+    }
+
+    /** True when the two points have the same known detected server and the same known detected serve side. */
+    fun sameServeSide(firstId: String, secondId: String, serverOf: (String) -> Int?, sideOf: (String) -> String?): Boolean {
+        val server = serverOf(firstId) ?: return false
+        val side = sideOf(firstId) ?: return false
+        return serverOf(secondId) == server && sideOf(secondId) == side
+    }
 }

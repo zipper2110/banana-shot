@@ -38,6 +38,7 @@ import java.awt.Graphics
 import java.awt.GraphicsEnvironment
 import java.awt.GridLayout
 import java.awt.Insets
+import java.awt.Rectangle
 import java.awt.Toolkit
 import java.awt.Window
 import java.awt.event.ActionEvent
@@ -54,6 +55,7 @@ import javax.swing.JComponent
 import javax.swing.JFrame
 import javax.swing.JLabel
 import javax.swing.JList
+import javax.swing.SwingUtilities
 import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.KeyStroke
@@ -487,8 +489,14 @@ internal class ReviewWindow(
     private var points: List<PointV1> = emptyList()
     private var selectedId: String? = null
 
-    /** The ids of the points with a long gap before them ([ReviewGaps]). */
-    private var longGaps: Set<String> = emptySet()
+    /** The open gap rows of the list (A92): a long gap, or two points with the same server and serve side. */
+    private var gapRows: List<ReviewGaps.GapRow> = emptyList()
+
+    /** The keys of the gap rows that the user closed with "Nothing missing" (kept while the window is open). */
+    private val gapClosed = HashSet<String>()
+
+    /** The key of the selected gap row, or null when a point row is selected. */
+    private var selectedGap: String? = null
 
     /** The ids of the points that the detection is not sure of ([PointConfidence]). */
     private var notSure: Set<String> = emptySet()
@@ -670,12 +678,32 @@ internal class ReviewWindow(
         font = UiKit.font(12f)
         foreground = Palette.FG_3
     }
-    private val model = DefaultListModel<Row>()
-    private val list = JList(model).apply {
+    private val model = DefaultListModel<Item>()
+    private val list: JList<Item> = object : JList<Item>(model) {
+        // A press on a button of a gap row runs its action, and does not select the row.
+        override fun processMouseEvent(event: MouseEvent) {
+            if (event.id == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(event)) {
+                gapActionAt(event.x, event.y)?.let { (gap, action) ->
+                    event.consume()
+                    runGapAction(gap, action)
+                    return
+                }
+            }
+            super.processMouseEvent(event)
+        }
+
+        override fun getToolTipText(event: MouseEvent): String? =
+            gapActionAt(event.x, event.y)?.second?.tip ?: super.getToolTipText(event)
+    }.apply {
         name = "review-list"
         selectionMode = ListSelectionModel.SINGLE_SELECTION
         cellRenderer = RowRenderer()
-        fixedCellHeight = ROW_HEIGHT
+        // The point rows have the height ROW_HEIGHT; a gap row is higher (A92).
+        addMouseMotionListener(object : MouseAdapter() {
+            override fun mouseMoved(event: MouseEvent) {
+                cursor = if (gapActionAt(event.x, event.y) != null) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) else Cursor.getDefaultCursor()
+            }
+        })
         background = Palette.PANEL
         // The keys of the window select the rows. A list with the focus would use the letter keys for a search.
         isFocusable = false
@@ -742,7 +770,7 @@ internal class ReviewWindow(
         UiButton.Kind.DANGER,
     ) { deleteSelected() }
     private val addButton = button(
-        "Add point after this one",
+        "Add point after",
         Material2AL.ADD,
         "review-add",
         "Adds a point to review after the selected point (N): from its end + 5 s to the start of the next point - 5 s " +
@@ -755,10 +783,10 @@ internal class ReviewWindow(
         "Plays the next point that the detection is not sure of (U)",
     ) { nextNotSure() }
     private val gapButton = button(
-        "Next long gap",
+        "Next gap row",
         Material2MZ.SKIP_NEXT,
         "review-next-gap",
-        "Plays the next long gap between two points: a point can be missing there (G)",
+        GAP_BUTTON_TIP,
     ) { nextLongGap() }
     private val swapButton = button(
         "Swap players",
@@ -845,7 +873,13 @@ internal class ReviewWindow(
         }
         installKeys()
         list.addListSelectionListener { event ->
-            if (!listSync && !event.valueIsAdjusting) list.selectedValue?.let { select(it.point.id, play = true) }
+            if (!listSync && !event.valueIsAdjusting) {
+                when (val item = list.selectedValue) {
+                    is PointItem -> select(item.row.point.id, play = true)
+                    is GapItem -> playGap(item.gap)
+                    null -> Unit
+                }
+            }
         }
         expertParts += listOf(pointNote, colorsHelp)
         tabChoice.onChange { setTab(it) }
@@ -1155,24 +1189,29 @@ internal class ReviewWindow(
         try {
             val gaps = ReviewGaps.gaps(points)
             val gameEnds = host.gameEnds()
-            longGaps = ReviewGaps.longGaps(points, gameEnds)
+            gapRows = ReviewGaps.gapRows(
+                points, gameEnds, host::detectedServerOf, { host.detectedServeSideOf(it)?.text }, gapClosed,
+            )
+            if (gapRows.none { it.key == selectedGap }) selectedGap = null
             val serveChecks = ReviewServeCheck.places(points.map { it.id }, points.associate { it.id to serveCheck(it.id) })
             notSure = points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet()
             val rows = points.mapIndexed { index, point ->
                 Row(
-                    index + 1, point, host.winnerOf(point.id), gaps[index], point.id in longGaps, point.id in notSure,
+                    index + 1, point, host.winnerOf(point.id), gaps[index], point.id in notSure,
                     markup.isServeFault(point), serveChecks.getValue(point.id),
                 )
             }
             checks = rows.associate { it.point.id to it.check }
-            if (model.size != rows.size) {
+            // A gap row goes between the two points of its gap (A92).
+            val gapsBefore = gapRows.associateBy { it.afterIndex }
+            val items = rows.flatMapIndexed { index, row -> listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row)) }
+            if (model.size != items.size) {
                 model.clear()
-                rows.forEach(model::addElement)
+                items.forEach(model::addElement)
             } else {
-                rows.forEachIndexed { index, row -> if (model[index] != row) model[index] = row }
+                items.forEachIndexed { index, item -> if (model[index] != item) model[index] = item }
             }
-            val index = points.indexOfFirst { it.id == selectedId }
-            if (index >= 0) list.selectedIndex = index else list.clearSelection()
+            syncListSelection()
         } finally {
             listSync = false
         }
@@ -1273,10 +1312,9 @@ internal class ReviewWindow(
         addButton.isEnabled = point != null
         swapButton.isEnabled = auto.isNotEmpty()
         acceptAllButton.isEnabled = points.isNotEmpty()
-        gapButton.isEnabled = longGaps.isNotEmpty()
+        gapButton.isEnabled = gapRows.isNotEmpty()
         notSureButton.isEnabled = notSure.isNotEmpty()
-        gapButton.toolTipText = "Plays the next long gap between two points: a point can be missing there (G). " +
-            "Long gaps: ${longGaps.size}"
+        gapButton.toolTipText = "$GAP_BUTTON_TIP Open gap rows: ${gapRows.size}"
         refreshPlayButton()
     }
 
@@ -1303,22 +1341,38 @@ internal class ReviewWindow(
         courtOverlay.setTime(ms)
     }
 
+    /** Selects the row of the selected gap row, or else of the selected point, and brings it into view. */
+    private fun syncListSelection() {
+        val before = listSync
+        listSync = true
+        try {
+            val index = (0 until model.size).firstOrNull { index ->
+                when (val item = model[index]) {
+                    is GapItem -> selectedGap != null && item.gap.key == selectedGap
+                    is PointItem -> selectedGap == null && item.row.point.id == selectedId
+                }
+            }
+            if (index == null) {
+                list.clearSelection()
+            } else {
+                list.selectedIndex = index
+                list.ensureIndexIsVisible(index)
+            }
+        } finally {
+            listSync = before
+        }
+    }
+
     // ---- Actions -------------------------------------------------------------------------------------
 
     /** Selects the clip with [id], brings its row into view, and shows its start. With [play], it plays the clip. */
     private fun select(id: String, play: Boolean) {
         val point = points.firstOrNull { it.id == id } ?: return
         selectedId = id
+        selectedGap = null
         gapView = null
         say("")
-        listSync = true
-        try {
-            val index = points.indexOf(point)
-            list.selectedIndex = index
-            list.ensureIndexIsVisible(index)
-        } finally {
-            listSync = false
-        }
+        syncListSelection()
         refresh()
         player.seek(point.startMs.toLong())
         showTime(point.startMs.toLong())
@@ -1568,7 +1622,15 @@ internal class ReviewWindow(
      * and plays from its start; it has no winner. Ctrl+Z removes it.
      */
     internal fun addAfterSelected() {
-        val point = selectedPoint() ?: return
+        selectedPoint()?.let { addAfter(it.id) }
+    }
+
+    /**
+     * Adds a point after the point [beforeId] with the rule of [addAfterSelected]. "Add point after this one" and
+     * "Add a point here" of a gap row (A92) use this one path, so Ctrl+Z works the same for both.
+     */
+    internal fun addAfter(beforeId: String) {
+        val point = points.firstOrNull { it.id == beforeId } ?: return
         val next = points.getOrNull(points.indexOf(point) + 1)
         val range = ReviewAdd.rangeAfter(point.endMs.toLong(), next?.startMs?.toLong(), player.totalDurationMs())
         val id = range?.let { host.addPoint(it.first, it.last) }
@@ -1592,22 +1654,91 @@ internal class ReviewWindow(
     }
 
     /**
-     * G: plays the next long gap after the playhead (after the last gap, the first gap). The point before the gap is
-     * selected, and the playback pauses at the start of the point after the gap.
+     * G: goes to the next open gap row after the playhead (after the last row, the first row), and plays its gap
+     * (A92). The playback pauses at the start of the point after the gap.
      */
     internal fun nextLongGap() {
-        val marked = points.withIndex().filter { it.value.id in longGaps && it.index > 0 }
-        if (marked.isEmpty()) {
-            say("No long gap between the points.")
+        if (gapRows.isEmpty()) {
+            say("No open gap row between the points.")
             return
         }
         val now = player.currentTimeMs()
-        val next = marked.firstOrNull { points[it.index - 1].endMs > now + END_NEAR_MS } ?: marked.first()
-        playGapBefore(next.index)
-        val number = marked.indexOf(next) + 1
-        playedGapBefore = next.value.id
-        val gap = (next.value.startMs - points[next.index - 1].endMs).toLong()
-        say("Long gap $number of ${marked.size}: ${ReviewGaps.text(gap)} before point ${next.index + 1}. N adds a point.")
+        val next = gapRows.firstOrNull { row -> (points.getOrNull(row.afterIndex - 1)?.endMs ?: 0) > now + END_NEAR_MS } ?: gapRows.first()
+        playGap(next)
+    }
+
+    /** Selects the gap row [gap] and plays its gap. The side shows the point before the gap. */
+    private fun playGap(gap: ReviewGaps.GapRow) {
+        playGapBefore(gap.afterIndex)
+        playedGapBefore = gap.afterId
+        selectedGap = gap.key
+        syncListSelection()
+        val number = gapRows.indexOfFirst { it.key == gap.key } + 1
+        // The row shows the reasons: the message stays short.
+        say("Gap row $number of ${gapRows.size}, before point ${gap.afterIndex + 1}. \"${GapAction.ADD.text}\" adds a point.")
+    }
+
+    /** The actions of a gap row (A92). */
+    internal enum class GapAction(val text: String, val tip: String) {
+        PLAY("Play", "Plays the gap between the two points"),
+        ADD(
+            "Add a point here",
+            "Adds a point in this gap: from the end of the point before it + 5 s to the start of the next point - 5 s " +
+                "(a gap of 13 s or less: the full gap). Ctrl+Z removes it.",
+        ),
+        CLOSE("Nothing missing", "Closes this row: no point is missing here. The row stays closed while the review is open."),
+    }
+
+    /** Runs the action [action] of the gap row [gap]. */
+    internal fun runGapAction(gap: ReviewGaps.GapRow, action: GapAction) {
+        when (action) {
+            GapAction.PLAY -> playGap(gap)
+            // The path of "Add point after this one" (A93): the same range rule and the same Ctrl+Z step.
+            GapAction.ADD -> addAfter(gap.beforeId)
+            GapAction.CLOSE -> {
+                gapClosed += gap.key
+                if (selectedGap == gap.key) selectedGap = null
+                reload()
+                say("The gap row is closed: no point is missing there.")
+            }
+        }
+    }
+
+    /** For tests: runs [action] on the open gap row with the key [key] ("beforeId|afterId"). */
+    internal fun gapAction(key: String, action: GapAction) {
+        gapRows.firstOrNull { it.key == key }?.let { runGapAction(it, action) }
+    }
+
+    /** The keys of the open gap rows, in the order of the list. For tests. */
+    internal val gapKeys: List<String> get() = gapRows.map { it.key }
+
+    /** The area of the button [action] of the gap row at the list index [index], in list coordinates, or null. */
+    internal fun gapButtonBounds(index: Int, action: GapAction): Rectangle? {
+        if (model.getElementAt(index) !is GapItem) return null
+        val cell = list.getCellBounds(index, index) ?: return null
+        return gapChips(cell.height).firstOrNull { it.first == action }?.second?.let {
+            Rectangle(cell.x + it.x, cell.y + it.y, it.width, it.height)
+        }
+    }
+
+    /** The gap row and the action of the button at [x], [y] of the list, or null. */
+    private fun gapActionAt(x: Int, y: Int): Pair<ReviewGaps.GapRow, GapAction>? {
+        val index = list.locationToIndex(java.awt.Point(x, y)).takeIf { it >= 0 } ?: return null
+        val item = model.getElementAt(index) as? GapItem ?: return null
+        val cell = list.getCellBounds(index, index) ?: return null
+        if (y < cell.y || y >= cell.y + cell.height) return null
+        return gapChips(cell.height).firstOrNull { it.second.contains(x - cell.x, y - cell.y) }?.let { item.gap to it.first }
+    }
+
+    /** The buttons of a gap row of the height [height], in row coordinates: a line at the bottom of the row. */
+    private fun gapChips(height: Int): List<Pair<GapAction, Rectangle>> {
+        val metrics = list.getFontMetrics(GAP_CHIP_FONT)
+        var x = GAP_TEXT_X
+        val y = height - GAP_CHIP_BOTTOM - GAP_CHIP_HEIGHT
+        return GapAction.entries.map { action ->
+            val width = metrics.stringWidth(action.text) + 2 * GAP_CHIP_PAD + (if (action == GapAction.PLAY) GAP_PLAY_ICON else 0)
+            (action to Rectangle(x, y, width, GAP_CHIP_HEIGHT)).also { x += width + GAP_CHIP_GAP }
+        }
     }
 
     /** U: plays the next point that the detection is not sure of, after the selected point (after the last, the first). */
@@ -1733,6 +1864,16 @@ internal class ReviewWindow(
         Palette.YELLOW to "Net",
         null to "Broken line: the end was not seen. The flight of the ball predicts it (gray: too near to a line).",
         null to "No line: the end of the shot is not known. The shot tracks need the \"Shots\" switch.",
+        // A92: the marks of the point list. The row tooltips say the same.
+        null to "List of the points",
+        Palette.BLUE to "Dot: the point is to review",
+        Palette.GREEN to "Check mark: the point is reviewed",
+        Palette.YELLOW to "\"${PointConfidence.MARK}\": $NOT_SURE_MEANS",
+        Palette.RED to "\"Server from here\", \"Server\": $SERVER_TAG_MEANS",
+        Palette.YELLOW to "Yellow row between two points: a point can be missing there",
+        null to "\"Unusually long gap\": the gap is much longer than the gaps near it",
+        null to "\"${ReviewGaps.SAME_SIDE_TEXT}\": the two points have the same detected server and serve side",
+        null to "+14 s: $GAP_TEXT_MEANS",
     )
 
     private fun showColorsHelp() {
@@ -1916,16 +2057,22 @@ internal class ReviewWindow(
 
     // ---- List ----------------------------------------------------------------------------------------
 
+    /** A row of the list: a point, or a gap row between two points (A92). */
+    private sealed interface Item
+
+    private data class PointItem(val row: Row) : Item
+
+    private data class GapItem(val gap: ReviewGaps.GapRow) : Item
+
     /**
-     * [gapMs]: the gap to the point before it (null for the first point). [longGap]: the gap has a mark. [notSure]: the
-     * detection is not sure of the point ([PointConfidence]).
+     * [gapMs]: the gap to the point before it (null for the first point), as plain text. [notSure]: the detection is
+     * not sure of the point ([PointConfidence]). A long gap has its own gap row (A92).
      */
     private data class Row(
         val number: Int,
         val point: PointV1,
         val winner: Outcome,
         val gapMs: Long? = null,
-        val longGap: Boolean = false,
         val notSure: Boolean = false,
         /** The point is a serve fault (A85): see [ReviewMarkup.isServeFault]. */
         val fault: Boolean = false,
@@ -1948,21 +2095,107 @@ internal class ReviewWindow(
         }
     }
 
-    private inner class RowRenderer : JComponent(), ListCellRenderer<Row> {
-        private var row: Row? = null
+    /** The tooltip of a point row: what each mark of the row means (A92). The Expert tab adds the detection note. */
+    private fun rowTip(row: Row): String {
+        val mark = row.point.auto
+        val lines = listOfNotNull(
+            // The note has the winner confidence: only the Expert tab shows it.
+            mark?.takeIf { expert }?.let(DetectTexts::rowNote),
+            when {
+                mark == null -> "Added by you"
+                mark.checked -> "Green check: reviewed"
+                else -> "Blue dot: to review"
+            },
+            if (row.notSure) "\"${PointConfidence.MARK}\": $NOT_SURE_MEANS" else null,
+            ReviewServeCheck.tag(row.check)?.let { "\"$it\": $SERVER_TAG_MEANS" },
+            if (row.fault) "\"$FAULT_TEXT\": the detection saw a serve fault" else null,
+            row.gapMs?.let { "${ReviewGaps.text(it)}: $GAP_TEXT_MEANS" },
+        )
+        return Html.wrappedTooltip(lines.joinToString("\n"), SIDE_WIDTH - 40)
+    }
+
+    /** The tooltip of a gap row: its reasons and what they mean (A92). */
+    private fun gapTip(gap: ReviewGaps.GapRow): String =
+        Html.wrappedTooltip(
+            (gap.reasons + listOfNotNull(if (gap.sameSide) ReviewGaps.SAME_SIDE_HINT else null)).joinToString("\n"),
+            SIDE_WIDTH - 40,
+        )
+
+    /** The height of the gap row [gap]: a text line for each reason, and a line of buttons. */
+    private fun gapRowHeight(gap: ReviewGaps.GapRow): Int =
+        GAP_ROW_TOP + gap.reasons.size * GAP_ROW_LINE + GAP_CHIP_HEIGHT + 2 * GAP_CHIP_BOTTOM
+
+    private inner class RowRenderer : JComponent(), ListCellRenderer<Item> {
+        private var item: Item? = null
         private var selected = false
 
-        override fun getListCellRendererComponent(list: JList<out Row>, value: Row, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component {
-            row = value
+        override fun getListCellRendererComponent(list: JList<out Item>, value: Item, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component {
+            item = value
             selected = isSelected
-            val mark = value.point.auto
-            // The note has the winner confidence: only the Expert tab shows it.
-            toolTipText = mark?.takeIf { expert }?.let(DetectTexts::rowNote)
+            toolTipText = when (value) {
+                is PointItem -> rowTip(value.row)
+                is GapItem -> gapTip(value.gap)
+            }
             return this
         }
 
+        override fun getPreferredSize(): Dimension = when (val current = item) {
+            is GapItem -> Dimension(1, gapRowHeight(current.gap))
+            else -> Dimension(1, ROW_HEIGHT)
+        }
+
         override fun paintComponent(g: Graphics) {
-            val current = row ?: return
+            when (val current = item) {
+                is PointItem -> paintPoint(g, current.row)
+                is GapItem -> paintGap(g, current.gap)
+                null -> Unit
+            }
+        }
+
+        /**
+         * A gap row (A92): a yellow strip, the reasons, and the buttons Play, "Add a point here", and "Nothing missing".
+         * The buttons are painted; the list runs their actions ([gapActionAt]).
+         */
+        private fun paintGap(g: Graphics, gap: ReviewGaps.GapRow) {
+            val g2 = UiKit.smooth(g)
+            try {
+                g2.color = if (selected) Palette.SELECTED else Palette.PANEL
+                g2.fillRect(0, 0, width, height)
+                g2.color = Palette.YELLOW_TINT
+                g2.fillRect(0, 0, width, height)
+                g2.color = Palette.LINE
+                g2.drawLine(0, height - 1, width, height - 1)
+                g2.color = Palette.YELLOW
+                g2.fillRect(0, 0, 4, height - 1)
+                if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
+                g2.font = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
+                g2.color = Palette.YELLOW_TEXT
+                gap.reasons.forEachIndexed { index, text ->
+                    g2.drawString(text, GAP_TEXT_X, GAP_ROW_TOP + index * GAP_ROW_LINE + g2.fontMetrics.ascent)
+                }
+                g2.font = GAP_CHIP_FONT
+                gapChips(height).forEach { (action, box) ->
+                    g2.color = Palette.YELLOW_TINT
+                    g2.fillRoundRect(box.x, box.y, box.width, box.height, 8, 8)
+                    g2.color = Palette.YELLOW_LINE
+                    g2.drawRoundRect(box.x, box.y, box.width, box.height, 8, 8)
+                    g2.color = Palette.FG
+                    var textX = box.x + GAP_CHIP_PAD
+                    val textY = box.y + (box.height + g2.fontMetrics.ascent - g2.fontMetrics.descent) / 2
+                    if (action == GapAction.PLAY) {
+                        // A small play triangle before the text.
+                        val top = box.y + box.height / 2 - 4
+                        g2.fillPolygon(intArrayOf(textX, textX + 7, textX), intArrayOf(top, top + 4, top + 8), 3)
+                        textX += GAP_PLAY_ICON
+                    }
+                    g2.drawString(action.text, textX, textY)
+                }
+            } finally {
+                g2.dispose()
+            }
+        }
+
+        private fun paintPoint(g: Graphics, current: Row) {
             val point = current.point
             val g2 = UiKit.smooth(g)
             try {
@@ -2021,29 +2254,27 @@ internal class ReviewWindow(
                 if (current.notSure) tag(PointConfidence.MARK, Palette.YELLOW_TINT, Palette.YELLOW_LINE, Palette.YELLOW_TEXT)
                 // The check tag stops before the gap text: when the long tag does not fit, the short tag shows.
                 val gapWidth = current.gapMs?.let { gap ->
-                    g2.getFontMetrics(UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)).stringWidth(ReviewGaps.text(gap))
+                    g2.getFontMetrics(UiKit.font(11.5f)).stringWidth(ReviewGaps.text(gap))
                 } ?: 0
                 val limit = width - GAP_RIGHT - gapWidth - 8
                 val tagMetrics = g2.getFontMetrics(UiKit.font(10.5f, UiKit.Weight.SEMIBOLD))
                 listOfNotNull(ReviewServeCheck.tag(current.check), ReviewServeCheck.tag(current.check, short = true))
                     .firstOrNull { tagX + 8 + tagMetrics.stringWidth(it) + 10 <= limit }
                     ?.let { tag(it, Palette.RED_TINT, Palette.RED_LINE, Palette.RED_TEXT) }
-                // The gap to the point before it. A long gap has a mark: a line at the top of the row, between the points.
+                // The gap to the point before it, as plain text. A long gap has its own gap row (A92).
                 current.gapMs?.let { gap ->
                     val text = ReviewGaps.text(gap)
-                    g2.font = UiKit.font(11.5f, if (current.longGap) UiKit.Weight.SEMIBOLD else UiKit.Weight.REGULAR)
-                    g2.color = if (current.longGap) Palette.YELLOW else Palette.FG_3
+                    g2.font = UiKit.font(11.5f)
+                    g2.color = Palette.FG_3
                     g2.drawString(text, width - GAP_RIGHT - g2.fontMetrics.stringWidth(text), baseline)
-                    if (current.longGap) {
-                        g2.fillRect(4, 0, width - 4, 2)
-                    }
                 }
-                // The state: a dot for a clip to review, a check mark for a reviewed automatic clip.
+                // The state: a dot for a clip to review, a check mark for a reviewed automatic clip. The dot shows only
+                // the review state: the "Not sure" tag is the one doubt sign of the row (A92).
                 val mark = point.auto
                 val x = width - 26
                 val y = height / 2
                 if (mark != null && !mark.checked) {
-                    g2.color = if (mark.isWeak()) Palette.YELLOW else Palette.BLUE
+                    g2.color = Palette.BLUE
                     g2.fillOval(x, y - 4, 8, 8)
                 } else if (mark != null) {
                     g2.color = Palette.GREEN
@@ -2096,6 +2327,23 @@ internal class ReviewWindow(
 
         /** The gap text of a row ends this far from the right edge, before the state mark. */
         const val GAP_RIGHT = 40
+
+        /** The layout of a gap row (A92): the text starts at [GAP_TEXT_X]; a reason line has [GAP_ROW_LINE] px. */
+        const val GAP_TEXT_X = 14
+        const val GAP_ROW_TOP = 8
+        const val GAP_ROW_LINE = 18
+        const val GAP_CHIP_HEIGHT = 22
+        const val GAP_CHIP_BOTTOM = 6
+        const val GAP_CHIP_PAD = 9
+        const val GAP_CHIP_GAP = 6
+        const val GAP_PLAY_ICON = 11
+        val GAP_CHIP_FONT: java.awt.Font get() = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
+
+        /** What the marks of the list mean: the row tooltips and the Colors help use these texts (A92). */
+        const val NOT_SURE_MEANS = "the detection is not sure of this point (it saw no end of the rally). Check the bounds and the winner."
+        const val SERVER_TAG_MEANS = "the detected server does not agree with the server of the score from this point"
+        const val GAP_TEXT_MEANS = "the time from the end of the point before it"
+        const val GAP_BUTTON_TIP = "Goes to the next open gap row and plays its gap: a point can be missing there (G)."
         const val STEP_MS = 1_000L
         const val LONG_STEP_MS = 5_000L
 

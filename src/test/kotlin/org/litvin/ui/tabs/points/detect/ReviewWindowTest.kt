@@ -431,7 +431,7 @@ class ReviewWindowTest {
     fun `Add point after this one fills a short gap, plays the new point, and Ctrl+Z removes it`() =
         review(auto("a", 10_000), auto("b", 30_000)) {
             val button = window.contentPane.find("review-add") as JButton
-            assertEquals("Add point after this one", button.text)
+            assertEquals("Add point after", button.text)
             assertTrue(button.isEnabled)
             key("N")                                                      // the gap 20 s to 30 s is 13 s or less
 
@@ -468,6 +468,18 @@ class ReviewWindowTest {
     }
 
     @Test
+    fun `a gap row adds after its first point on the path of Add point after this one`() =
+        review(auto("a", 10_000), auto("b", 60_000), auto("c", 80_000)) {
+            list().selectedIndex = 2                                        // c is selected; the gap row is a to b
+            window.addAfter("a")
+            assertEquals(25_000 to 55_000, host.list.first { it.id == "new" }.let { it.startMs to it.endMs })
+            assertTrue(text("review-point-title").startsWith("Point 2 "))
+            key("ctrl Z")
+            assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
+            assertTrue(text("review-point-title").startsWith("Point 1 "))
+        }
+
+    @Test
     fun `with no selected point the add button is off`() = review {
         assertFalse((window.contentPane.find("review-add") as JButton).isEnabled)
         key("N")
@@ -483,7 +495,7 @@ class ReviewWindowTest {
             key("G")
             assertEquals(140_000L, player.timeMs)
             assertTrue(player.playing)
-            assertEquals("Long gap 1 of 1: +60 s before point 6. N adds a point.", text("review-message"))
+            assertEquals("Gap row 1 of 1, before point 6. \"Add a point here\" adds a point.", text("review-message"))
             assertTrue((window.contentPane.find("review-next-gap") as JButton).isEnabled)
 
             // After the last long gap, G goes to the first one again.
@@ -586,8 +598,9 @@ class ReviewWindowTest {
                 host.detected[id] = if (index in 4..6) 2 else 1
                 host.winners[id] = if (index % 3 == 0) Outcome.P2 else Outcome.P1
             }
-            // The window opens at p3, the first point to review. p7 is after the long gap.
-            repeat(4) { next() }
+            // The window opens at p3, the first point to review. p7 is after the long gap: its gap row (A92) is
+            // the row before it.
+            repeat(5) { next() }
             click("review-accept-all")
             assertEquals("1 place where the server does not agree", text("review-check-title"))
             assertEquals("Game 2: 5 points", text("review-check-item-1"))
@@ -606,7 +619,7 @@ class ReviewWindowTest {
     fun `with no long gap, G says so and the button is off`() = review(auto("a", 10_000), auto("b", 30_000), auto("c", 50_000)) {
         assertFalse((window.contentPane.find("review-next-gap") as JButton).isEnabled)
         key("G")
-        assertEquals("No long gap between the points.", text("review-message"))
+        assertEquals("No open gap row between the points.", text("review-message"))
     }
 
     @Test
@@ -864,6 +877,132 @@ class ReviewWindowTest {
     }
 
 
+    // ---- A92: the gap rows of the list --------------------------------------------------------------
+
+    /** Points of 10 s with gaps of 20 s, and one gap of 60 s before point 6 (a long gap). */
+    private val longGapStarts = listOf(10_000, 40_000, 70_000, 100_000, 130_000, 200_000, 230_000, 260_000, 290_000)
+
+    /** Lays out the list with a width, so that the rows have their places. */
+    private fun Opened.layOutList() {
+        list().setSize(420, list().preferredSize.height)
+    }
+
+    /** A left press on the button [action] of the gap row at the list index [index]. */
+    private fun Opened.pressGapButton(index: Int, action: ReviewWindow.GapAction) {
+        val box = assertNotNull(window.gapButtonBounds(index, action))
+        list().dispatchEvent(
+            MouseEvent(list(), MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK, box.centerX.toInt(), box.centerY.toInt(), 1, false, MouseEvent.BUTTON1),
+        )
+    }
+
+    private fun Opened.itemClass(index: Int) = list().model.getElementAt(index)!!.javaClass.simpleName
+
+    @Test
+    fun `a long gap is its own row between the two points, G goes to it, and Nothing missing closes it`() =
+        review(*longGapStarts.mapIndexed { index, start -> auto("p$index", start) }.toTypedArray()) {
+            layOutList()
+            assertEquals(10, list().model.size)
+            assertEquals("GapItem", itemClass(5))
+            assertEquals("PointItem", itemClass(6))
+            assertEquals(listOf("p4|p5"), window.gapKeys)
+            assertEquals("Next gap row", (window.contentPane.find("review-next-gap") as JButton).text)
+
+            player.timeMs = 0
+            key("G")
+            assertEquals(5, list().selectedIndex)
+            assertEquals(140_000L, player.timeMs)
+            assertTrue(player.playing)
+
+            // Play plays the gap again from its start.
+            player.timeMs = 170_000
+            pressGapButton(5, ReviewWindow.GapAction.PLAY)
+            assertEquals(140_000L, player.timeMs)
+            assertEquals(5, list().selectedIndex)
+
+            pressGapButton(5, ReviewWindow.GapAction.CLOSE)
+            assertEquals(9, list().model.size)
+            assertEquals(emptyList(), window.gapKeys)
+            assertEquals("The gap row is closed: no point is missing there.", text("review-message"))
+            assertFalse((window.contentPane.find("review-next-gap") as JButton).isEnabled)
+            key("G")
+            assertEquals("No open gap row between the points.", text("review-message"))
+            // The point rows keep their plain gap text.
+            assertTrue(pointTip(5).contains("+60 s: the time from the end of the point before it"), pointTip(5))
+        }
+
+    @Test
+    fun `the same server and serve side in two points in a row gives a row, and Add a point here adds in the gap`() =
+        review(
+            auto("a", 10_000), auto("b", 40_000), auto("c", 70_000),
+            setup = {
+                detected.putAll(mapOf("a" to 1, "b" to 1, "c" to 1))
+                seenSides.putAll(mapOf("a" to ServeSide.DEUCE, "b" to ServeSide.DEUCE, "c" to ServeSide.AD))
+            },
+        ) {
+            layOutList()
+            assertEquals(listOf("a|b"), window.gapKeys)
+            assertEquals(listOf("PointItem", "GapItem", "PointItem", "PointItem"), (0 until list().model.size).map { itemClass(it) })
+            val tip = (list().cellRenderer.let { renderer ->
+                @Suppress("UNCHECKED_CAST")
+                (renderer as javax.swing.ListCellRenderer<Any>).getListCellRendererComponent(
+                    list() as javax.swing.JList<Any>, list().model.getElementAt(1)!!, 1, false, false,
+                )
+            } as javax.swing.JComponent).toolTipText
+            assertTrue(tip.contains(ReviewGaps.SAME_SIDE_TEXT), tip)
+
+            pressGapButton(1, ReviewWindow.GapAction.ADD)
+            // A93: the gap of 20 s with 5 s cut at each end. The new point is selected and plays.
+            assertEquals(25_000 to 35_000, host.list.first { it.id == "new" }.let { it.startMs to it.endMs })
+            assertTrue(text("review-point-title").startsWith("Point 2 "))
+            key("ctrl Z")
+            assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
+            assertEquals(listOf("a|b"), window.gapKeys)
+        }
+
+    @Test
+    fun `a same-side gap under 7 s gets no row`() =
+        review(
+            auto("a", 10_000), auto("b", 26_000),
+            setup = {
+                detected.putAll(mapOf("a" to 1, "b" to 1))
+                seenSides.putAll(mapOf("a" to ServeSide.DEUCE, "b" to ServeSide.DEUCE))
+            },
+        ) {
+            assertEquals(emptyList(), window.gapKeys)
+            assertEquals(2, list().model.size)
+        }
+
+    /** The tooltip of the point row at the list index [index]. */
+    private fun Opened.pointTip(index: Int): String {
+        @Suppress("UNCHECKED_CAST")
+        val renderer = list().cellRenderer as javax.swing.ListCellRenderer<Any>
+        @Suppress("UNCHECKED_CAST")
+        val component = renderer.getListCellRendererComponent(list() as javax.swing.JList<Any>, list().model.getElementAt(index)!!, index, false, false)
+        return (component as javax.swing.JComponent).toolTipText
+    }
+
+    @Test
+    fun `the dot shows only the review state, and the Not sure tag is the one doubt sign`() =
+        review(auto("weak", 10_000, percent = 50), auto("done", 40_000, checked = true)) {
+            @Suppress("UNCHECKED_CAST")
+            val renderer = list().cellRenderer as javax.swing.ListCellRenderer<Any>
+            @Suppress("UNCHECKED_CAST")
+            val component = renderer.getListCellRendererComponent(list() as javax.swing.JList<Any>, list().model.getElementAt(0)!!, 0, false, false)
+            component.setSize(420, 32)
+            val image = BufferedImage(420, 32, BufferedImage.TYPE_INT_RGB)
+            val g = image.createGraphics()
+            component.paint(g)
+            g.dispose()
+            // A winner of 50 % had a yellow dot. Now the dot is blue: to review.
+            assertEquals(org.litvin.ui.commons.Palette.BLUE.rgb and 0xFFFFFF, image.getRGB(420 - 22, 16) and 0xFFFFFF)
+            assertTrue(pointTip(0).contains("Blue dot: to review"), pointTip(0))
+            assertTrue(pointTip(1).contains("Green check: reviewed"), pointTip(1))
+            val help = window.colorRows().map { it.second }
+            assertTrue(help.contains("Dot: the point is to review"))
+            assertTrue(help.any { it.startsWith("\"Not sure\": ") })
+            assertTrue(help.any { it.contains(ReviewGaps.SAME_SIDE_TEXT) })
+        }
+
     // ---- A85: the outcome markup ----------------------------------------------------------------------
 
     @Test
@@ -985,7 +1124,7 @@ class ReviewWindowTest {
 
     /** The check of the row at [index] of the list (A87). */
     private fun Opened.rowCheck(index: Int): ReviewServeCheck.Result {
-        val row = list().model.getElementAt(index)!!
+        val row = pointRow(index)
         return row.javaClass.getDeclaredField("check").apply { isAccessible = true }.get(row) as ReviewServeCheck.Result
     }
 
@@ -1002,9 +1141,15 @@ class ReviewWindowTest {
 
     private fun Opened.list() = window.contentPane.find("review-list") as javax.swing.JList<*>
 
+    /** The point row of the list item at [index] (a PointItem holds a Row; A92). */
+    private fun Opened.pointRow(index: Int): Any {
+        val item = list().model.getElementAt(index)!!
+        return item.javaClass.getDeclaredField("row").apply { isAccessible = true }.get(item)
+    }
+
     /** True when the row at [index] of the list is a serve fault (A85). */
     private fun Opened.rowFault(index: Int): Boolean {
-        val row = list().model.getElementAt(index)!!
+        val row = pointRow(index)
         return row.javaClass.getDeclaredField("fault").apply { isAccessible = true }.getBoolean(row)
     }
 

@@ -2918,9 +2918,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E239"
+   ],
+   "outcome": "E239 (S3, 6dff7999): long gap rows and same-side rows (same detected server and serve side, 7 s or more) between the points, one row for both reasons; each row has Play, \"Add a point here\" (the A93 add path) and \"Nothing missing\"; G is \"Next gap row\"; the yellow weak dot is gone, \"Not sure\" is the one doubt sign; the Colors help and tooltips say what the marks mean. iPhone snapshot: 35 gap rows (16 long, 21 same-side, 2 both). Manager: the add button text is \"Add point after\" (it was cut); 151 review tests OK on the merged head. Not checked in the running app.",
    "expected": {
     "outcome": "The user understands each mark of the review list without help, and finds a missed point from a gap row (measures 1 and 8).",
     "impact": 5,

@@ -60,7 +60,7 @@ internal object ReviewEventText {
             "line" -> "bounced near a line"
             else -> return null
         }
-        return if (shot.predicted) "The end was not seen: the flight shows that the ball $text." else "The ball $text."
+        return if (shot.predicted) "The ball $text (predicted)." else "The ball $text."
     }
 
     /**

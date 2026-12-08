@@ -61,7 +61,7 @@ class ReviewEventTextTest {
     @Test
     fun `a predicted end says that the end was not seen`() {
         val shots = views(ChainShot(t = 10.5, near = true, how = "first", end = "none", predicted = PredictedEnd(t = 11.2, end = "out", court = listOf(5.0, 6.0))))
-        assertEquals("Near player (Anna) served. The end was not seen: the flight shows that the ball bounced out.", ReviewEventText.at(shots, 11_300))
+        assertEquals("Near player (Anna) served. The ball bounced out (predicted).", ReviewEventText.at(shots, 11_300))
     }
 
     @Test

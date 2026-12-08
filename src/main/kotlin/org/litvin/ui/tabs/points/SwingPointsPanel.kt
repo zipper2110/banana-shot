@@ -308,6 +308,8 @@ class SwingPointsPanel(
 
         override fun serverOf(pointId: String) = scoring.serverOf(pointId)
 
+        override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
+
         override fun switchServer(pointId: String) {
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.switchServerOf(pointId)

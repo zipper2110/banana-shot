@@ -260,6 +260,26 @@ internal class PointsScoring(
         onOverlayChanged()
     }
 
+    // The scoreboard of the review window (A82): the span and the scene that it showed last.
+    private var reviewSpan: OverlaySpan? = null
+    private var reviewScene: ScoreboardScene? = null
+
+    /**
+     * The scoreboard at [timeMs] for the review window of the automatic points (A82): the same spans and the same
+     * style as the board on the video of this tab, so the score follows the winners of the review. Null when no
+     * board shows at that time.
+     */
+    fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? {
+        val span = spans.lastOrNull { it.startMs <= timeMs && timeMs < it.endMs } ?: return null
+        if (span != reviewSpan) {
+            reviewSpan = span
+            reviewScene = runCatching {
+                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(span), style()) }
+            }.getOrNull()
+        }
+        return reviewScene?.let { it to style() }
+    }
+
     /** The ASS events of the scoreboard in [area], or nothing when no point is selected. */
     fun scoreboardEvents(area: Rectangle2D.Double): List<String> {
         val current = scene ?: return emptyList()

@@ -9,6 +9,7 @@ import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
+import org.litvin.ui.commons.PlayButton
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.Component
 import java.awt.Container
@@ -88,6 +89,10 @@ class ReviewWindowTest {
             list = list.map { if (it.id in pointIds) it.copy(auto = it.auto?.copy(checked = true)) else it }
         }
 
+        /** The scoreboard of the review (A82): a test board that shows the winner count of point "a". */
+        var board: ((Long) -> Pair<org.litvin.export.scoreboard.ScoreboardScene, org.litvin.scoring.ScoreboardSettingsV1>?)? = null
+        override fun scoreboardAt(timeMs: Long) = board?.invoke(timeMs)
+
         override fun swapWinners(pointIds: Set<String>) {
             pointIds.forEach { id ->
                 winners[id] = when (winners[id]) {
@@ -126,7 +131,12 @@ class ReviewWindowTest {
         override fun applyGeometryAdjustments(adj: AdjustmentsV1) = true
         override fun applyPreviewAdjustments(adj: AdjustmentsV1) = Unit
         override fun applyPreviewRotation(rotationDeg: Float, reason: String) = Unit
-        override fun setPreviewOverlay(overlay: VideoOverlay?) = Unit
+        var overlay: VideoOverlay? = null
+        var overlayCalls = 0
+        override fun setPreviewOverlay(overlay: VideoOverlay?) {
+            this.overlay = overlay
+            overlayCalls++
+        }
         override fun stepFrameForward(maximumTimeMs: Long): Long { timeMs += 33; return timeMs }
         override fun stepFrameBackward(minimumTimeMs: Long): Long { timeMs -= 33; return timeMs }
         override fun nextFrame() = Unit
@@ -144,6 +154,14 @@ class ReviewWindowTest {
         fun click(name: String) = (window.contentPane.find(name) as JButton).doClick()
         fun key(key: String) = window.rootPane.actionMap.get("review.$key").actionPerformed(null)
         fun text(name: String) = (window.contentPane.find(name) as JLabel).text
+        private val list get() = window.contentPane.find("review-list") as javax.swing.JList<*>
+        /** A click on the next row of the list. No key moves between the points (the user, 2026-12-08). */
+        fun next() {
+            list.selectedIndex = list.selectedIndex + 1
+        }
+        fun previous() {
+            list.selectedIndex = list.selectedIndex - 1
+        }
     }
 
     private fun review(
@@ -308,7 +326,7 @@ class ReviewWindowTest {
                 "Confidence: level 0 of 4 (no seen end: the chain case is \"none\") · \"Not sure\" in the review",
                 evidence.text.lines().first(),
             )
-            key("DOWN")
+            next()
             assertEquals("Confidence: level 2 of 4 (winner margin 0.85, under 0.9)", evidence.text.lines().first())
         }
 
@@ -355,15 +373,15 @@ class ReviewWindowTest {
             // A swap is not a review of the points.
             assertEquals(3, host.open().size)
 
-            key("DOWN")
-            key("DOWN")
+            next()
+            next()
             assertEquals("Near end: not known", text("review-near"))
         }
 
     @Test
     fun `Swap players can change one point, or the point and the next points`() =
         review(auto("a", 10_000, near = 1), auto("b", 30_000, near = 1), auto("c", 50_000, near = 1)) {
-            key("DOWN")
+            next()
             window.swapPlayers(SwapScope.POINT)
             assertEquals(listOf(1, 2, 1), host.list.map { it.auto?.nearPlayer })
 
@@ -464,17 +482,17 @@ class ReviewWindowTest {
                 host.winners[id] = if (index % 3 == 0) Outcome.P2 else Outcome.P1
             }
             // The window opens at p3, the first point to review. p7 is after the long gap.
-            repeat(4) { key("DOWN") }
+            repeat(4) { next() }
             click("review-accept-all")
             assertEquals("1 place where the server does not agree", text("review-check-title"))
             assertEquals("Game 2: 5 points", text("review-check-item-1"))
             assertEquals("Serves: Bea · the detection saw Anna", text("review-server"))
             snapshot(window, "review-gaps-server-check", height = 900)
             snapshot(window, "review-tab-user", height = 900)
-            val playing = player.playing to (window.contentPane.find("review-play") as JButton).text
+            val playing = player.playing to (window.contentPane.find("points-play-pause") as PlayButton).playing
             click("review-tab-1")
             // A tab change does not stop or start the video.
-            assertEquals(playing, player.playing to (window.contentPane.find("review-play") as JButton).text)
+            assertEquals(playing, player.playing to (window.contentPane.find("points-play-pause") as PlayButton).playing)
             snapshot(window, "review-tab-expert", height = 900)
         }
     }
@@ -517,8 +535,8 @@ class ReviewWindowTest {
     fun `the server line names the detected server when it does not agree`() = review(auto("a", 10_000), auto("b", 30_000)) {
         host.servers["a"] = 1
         host.detected["a"] = 2
-        key("DOWN")
-        key("UP")
+        next()
+        previous()
         assertEquals("Serves: Anna · the detection saw Bea", text("review-server"))
     }
 
@@ -585,6 +603,109 @@ class ReviewWindowTest {
             assertEquals(start + 1_000, player.timeMs)
         } finally {
             org.litvin.SessionSettings.frameStepWhenPaused = before
+        }
+    }
+
+    @Test
+    fun `the review has the playback bar of the Points tab, with Start here and End here on its right side`() =
+        review(auto("a", 10_000), auto("b", 30_000)) {
+            assertNotNull(window.contentPane.find("points-play-pause"))
+            assertNotNull(window.contentPane.find("points-speed"))
+            assertNotNull(window.contentPane.find("points-frame-step"))
+            assertNull(window.contentPane.find("points-add-comment"))
+            assertNull(window.contentPane.find("points-replay"))
+            assertEquals("Start here", (window.contentPane.find("review-start-here") as JButton).text)
+
+            click("points-play-pause")
+            assertTrue(player.playing)
+            assertTrue((window.contentPane.find("points-play-pause") as PlayButton).playing)
+            click("points-play-pause")
+            assertFalse(player.playing)
+
+            val start = player.timeMs
+            click("points-seek-forward-5s")
+            assertEquals(start + 5_000, player.timeMs)
+            click("review-start-here")
+            assertEquals(15_000, host.list.first { it.id == "a" }.startMs)
+        }
+
+    @Test
+    fun `Up and Down change the speed as in the Points tab, no key moves between the points, and Enter accepts`() =
+        review(auto("a", 10_000), auto("b", 30_000)) {
+            val before = org.litvin.SessionSettings.playbackSpeedIndex
+            try {
+                org.litvin.SessionSettings.playbackSpeedIndex = 2
+                key("UP")
+                assertEquals(1, org.litvin.SessionSettings.playbackSpeedIndex)
+                key("DOWN")
+                key("DOWN")
+                assertEquals(3, org.litvin.SessionSettings.playbackSpeedIndex)
+                assertEquals("Point 1", text("review-point-title").substringBefore(" ·"))
+
+                assertNull(window.rootPane.actionMap.get("review.PAGE_DOWN"))
+                assertNull(window.rootPane.actionMap.get("review.PAGE_UP"))
+
+                key("ENTER")
+                assertEquals("Point 2", text("review-point-title").substringBefore(" ·"))
+                assertEquals(listOf("b"), host.open())
+                assertTrue(player.playing)
+
+                // No button of the window takes the focus, so Enter cannot also press a button.
+                fun all(c: java.awt.Container): List<Component> = c.components.flatMap { listOf(it) + if (it is java.awt.Container) all(it) else emptyList() }
+                val focusable = all(window.contentPane).filter { it.isFocusable && (it is javax.swing.AbstractButton || it is javax.swing.JComboBox<*>) }
+                assertEquals(emptyList(), focusable.map { it.name ?: it.javaClass.simpleName })
+            } finally {
+                org.litvin.SessionSettings.playbackSpeedIndex = before
+            }
+        }
+
+    @Test
+    fun `the scoreboard of the review points is on the video in both tabs, and a new winner draws it again`() =
+        review(auto("a", 10_000), auto("b", 30_000), tab = ReviewTab.USER.name) {
+            val style = org.litvin.scoring.ScoreboardSettingsV1()
+            host.board = { _ ->
+                val wins = if (host.winnerOf("a") == Outcome.P1) 1.0 else 0.0
+                org.litvin.export.scoreboard.ScoreboardScene(100.0 + wins, 40.0, emptyList()) to style
+            }
+            key("W")
+            val area = java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1920.0, 1080.0)
+            assertNotNull(player.overlay)
+            val calls = player.overlayCalls
+            key("Q")
+            assertTrue(player.overlayCalls > calls)
+            assertNotNull(player.overlay?.assEvents(area))
+            // The detection overlay is off in the User tab: only the board is on the video.
+            host.board = null
+            key("E")
+            assertNull(player.overlay)
+        }
+
+    @Test
+    fun `the court panel shows the last event and the 2nd serve chip only for a fault before the start`() {
+        val shots = listOf(
+            org.litvin.autodetect.ChainShot(t = 10.5, near = true, how = "first", end = "in", tEnd = 11.2, court = listOf(1.0, 4.0)),
+            org.litvin.autodetect.ChainShot(t = 11.8, near = false, how = "hit", end = "net", tEnd = 12.6),
+        )
+        val fault = org.litvin.autodetect.DetectedFault(
+            t = 4.0, kind = "serve",
+            chain = org.litvin.autodetect.ShotChain(shots = listOf(org.litvin.autodetect.ChainShot(t = 4.0, near = true, end = "net", tEnd = 4.6))),
+        )
+        val rallyA = org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0, fault = fault, chain = org.litvin.autodetect.ShotChain(shots = shots))
+        // A fault candidate after the start of the rally is not a first-serve fault of this point.
+        val rallyB = org.litvin.autodetect.DetectedRally(start = 30.0, end = 40.0, fault = fault.copy(t = 31.0))
+        review(auto("a", 10_000), auto("b", 30_000), detections = mapOf("a" to rallyA, "b" to rallyB)) {
+            val court = window.courtPanel
+            assertTrue(court.secondServeShown)
+            assertEquals("No shot yet.", court.eventText)
+            court.setTime(11_500)
+            assertEquals("Near player (Anna) served. The ball bounced in.", court.eventText)
+            court.setTime(12_000)
+            assertEquals("Far player (Bea) hit.", court.eventText)
+            court.setTime(12_700)
+            assertEquals("Far player (Bea) hit. The ball went into the net.", court.eventText)
+
+            next()
+            assertFalse(court.secondServeShown)
         }
     }
 

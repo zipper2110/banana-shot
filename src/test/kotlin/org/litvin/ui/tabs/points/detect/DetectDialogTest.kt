@@ -60,9 +60,19 @@ class DetectDialogTest {
             return matchChoice
         }
 
-        override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?): ImportPlan? {
+        /** A115: the answers of the player questions that the import got. */
+        val swaps = mutableListOf<Pair<Boolean, List<Boolean>?>>()
+
+        override fun importResult(
+            resultFile: File,
+            settings: DetectSettings,
+            swapped: Boolean,
+            rangeMs: LongRange?,
+            lookSwaps: List<Boolean>?,
+        ): ImportPlan? {
             imports += resultFile to settings
             ranges += rangeMs
+            swaps += swapped to lookSwaps
             return ImportPlan(emptyList(), emptyMap(), emptyMap(), emptyList())
         }
     }
@@ -230,6 +240,24 @@ class DetectDialogTest {
             runner.settingsJson(settings, 1_200_000L..5_546_000L),
         )
         assertEquals(setOf("ballPass", "threshold", "shortPoints"), runner.settingsJson(settings, null).keys)
+    }
+
+    @Test
+    fun `after a clothes change the question tells which look it is about`() {
+        SwingUtilities.invokeAndWait {
+            val rally = DetectedRally(start = 75.0, end = 82.0, p1Near = true, look = 1)
+            val first = PlayerQuestion.build(JPanel(), null, rally, ScorePlayers("Anna", "Bea"), PlayerQuestion.Part(1, 2, 0.0)) {}
+            val second = PlayerQuestion.build(JPanel(), null, rally, ScorePlayers("Anna", "Bea"), PlayerQuestion.Part(2, 2, 3_725.0)) {}
+            try {
+                assertEquals("Who is at the near end? (1 of 2)", first.title)
+                assertTrue((first.contentPane.find("detect-player-question-text") as JLabel).text.contains("first look"))
+                assertEquals("Who is at the near end? (2 of 2)", second.title)
+                assertTrue((second.contentPane.find("detect-player-question-text") as JLabel).text.contains("From 01:02:05.0"))
+            } finally {
+                first.dispose()
+                second.dispose()
+            }
+        }
     }
 
     @Test

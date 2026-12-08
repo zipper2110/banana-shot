@@ -74,7 +74,15 @@ data class ImportRecord(
      * (corrections.py) does not count them as clips that the user added for a missed point.
      */
     val existingPointIds: List<String>? = null,
-)
+    /**
+     * A115: [swapped] for each look of the players ([DetectResult.looks]), from the answer of the user for that look.
+     * Null in an old record and for a result with one look: then [swapped] is for all rallies.
+     */
+    val lookSwaps: List<Boolean>? = null,
+) {
+    /** True when player 1 of the detection is player 2 of the project in [rally]. */
+    fun swappedOf(rally: DetectedRally): Boolean = DetectImport.swappedOf(rally, swapped, lookSwaps)
+}
 
 /**
  * The detected rally of a clip of the project. [swapped] is true when player 1 of the detection is player 2 of the
@@ -125,8 +133,9 @@ object DetectImport {
      * scoring mode (A84): in [advanced] mode a serve fault clip (ending [Ending.SERVE_FAULT]), in basic mode a clip with
      * no winner and no ending. Two detected rallies never overlap: the padding of [settings] stops at the middle of the
      * gap between them.
-     * With [swapped], player 1 of the detection is player 2 of the project. A rally that is not fully inside
-     * [rangeMs] (the trim of the video) is skipped.
+     * With [swapped], player 1 of the detection is player 2 of the project. [lookSwaps] (A115) has it for each look
+     * of the players ([DetectedRally.look]); a rally with no look, or a look with no answer, uses [swapped]. A rally that
+     * is not fully inside [rangeMs] (the trim of the video) is skipped.
      */
     fun plan(
         result: DetectResult,
@@ -136,6 +145,7 @@ object DetectImport {
         newId: () -> String = EdlIO::generateId,
         swapped: Boolean = false,
         rangeMs: LongRange? = null,
+        lookSwaps: List<Boolean>? = null,
     ): ImportPlan {
         val s = settings.normalized()
         val videoEndMs = if (result.videoSeconds > 0) result.videoSeconds * 1000L else Long.MAX_VALUE
@@ -152,6 +162,7 @@ object DetectImport {
         fun free(start: Int, end: Int) = existing.none { start < it.endMs && it.startMs < end }
 
         order.forEachIndexed { k, (index, rally) ->
+            val swap = swappedOf(rally, swapped, lookSwaps)
             // The limits of this rally: the middle of the gap to its neighbors.
             val lower = if (k == 0) 0L else maxOf(0L, (minOf(rawEnd[k - 1], rawStart[k]) + rawStart[k]) / 2)
             val upper = if (k == order.lastIndex) videoEndMs else maxOf(rawEnd[k], (rawEnd[k] + maxOf(rawEnd[k], rawStart[k + 1])) / 2)
@@ -170,25 +181,25 @@ object DetectImport {
                         val fe = minOf(Timecode.roundTo10ms(t + FAULT_AFTER_MS), from)
                         if (fe - fs < MIN_CLIP_MS || !free(fs, fe)) return@let null
                         val id = newId()
-                        points += PointV1(id = id, startMs = fs, endMs = fe, auto = AutoMarkV1(AutoKind.FAULT, nearPlayer = nearPlayer(rally, swapped)))
+                        points += PointV1(id = id, startMs = fs, endMs = fe, auto = AutoMarkV1(AutoKind.FAULT, nearPlayer = nearPlayer(rally, swap)))
                         outcomes[id] = Outcome.NONE
                         if (advanced) details[id] = PointDetailV1(ending = Ending.SERVE_FAULT)
                         id
                     }
                     val percent = rally.confidence?.let { (it * 100).roundToInt().coerceIn(50, 100) }
                     val winner = when (rally.winner.takeIf { s.addWinners && percent != null && percent >= s.minWinnerPercent }) {
-                        "P1" -> if (swapped) Outcome.P2 else Outcome.P1
-                        "P2" -> if (swapped) Outcome.P1 else Outcome.P2
+                        "P1" -> if (swap) Outcome.P2 else Outcome.P1
+                        "P2" -> if (swap) Outcome.P1 else Outcome.P2
                         else -> Outcome.NONE
                     }
                     val id = newId()
                     val kind = if (rally.kind == "short") AutoKind.SHORT else AutoKind.RALLY
                     points += PointV1(
                         id = id, startMs = from, endMs = end,
-                        auto = AutoMarkV1(kind, percent.takeIf { winner != Outcome.NONE }, nearPlayer = nearPlayer(rally, swapped)),
+                        auto = AutoMarkV1(kind, percent.takeIf { winner != Outcome.NONE }, nearPlayer = nearPlayer(rally, swap)),
                     )
                     outcomes[id] = winner
-                    serverPlayer(rally, swapped)?.let { servers[id] = it }
+                    serverPlayer(rally, swap)?.let { servers[id] = it }
                     rows += ImportRow(index, pointId = id, faultPointId = faultId)
                     lastEnd = end
                 }
@@ -241,12 +252,13 @@ object DetectImport {
         settings: DetectSettings,
         swapped: Boolean = false,
         rangeMs: LongRange? = null,
+        lookSwaps: List<Boolean>? = null,
     ): ImportPlan {
         val result = DetectResult.read(resultFile)
         val dir = projectDir.absolutePath
         val edl = EdlIO.readForProjectDir(dir)
         val score = ScoreIO.readForProjectDir(dir)
-        val plan = plan(result, edl.points, score.isAdvanced, settings, swapped = swapped, rangeMs = rangeMs)
+        val plan = plan(result, edl.points, score.isAdvanced, settings, swapped = swapped, rangeMs = rangeMs, lookSwaps = lookSwaps)
         if (plan.points.isEmpty()) return plan
         val points = (edl.points + plan.points).sortedWith(compareBy({ it.startMs }, { it.endMs }))
         EdlIO.writeForProjectDir(dir, edl.copy(points = points))
@@ -256,7 +268,7 @@ object DetectImport {
         val stamp = LocalDateTime.now().format(STAMP)
         val record = ImportRecord(
             stamp, resultFile.name, settings.normalized(), plan.rows, swapped, rangeMs?.first, rangeMs?.last,
-            existingPointIds = edl.points.map { it.id },
+            existingPointIds = edl.points.map { it.id }, lookSwaps = lookSwaps,
         )
         val folder = File(projectDir, FOLDER).apply { mkdirs() }
         JsonFileIO.writeAtomically(DetectJson.mapper, File(folder, "import-$stamp.json").absolutePath, record)
@@ -277,6 +289,35 @@ object DetectImport {
         }
         return known.firstOrNull { it.view?.near?.size == 4 } ?: known.firstOrNull()
     }
+
+    /**
+     * A115: the player questions of [result]: one for each look of the players ([DetectResult.looks]), as pairs of the
+     * look index and its question rally ([questionRally] among the rallies of that look). A result with fewer than two
+     * looks gives one question with the look index null, as before A115. A look with no rally for a question is left
+     * out: its rallies use the answer of the first question ([swappedOf]).
+     */
+    fun questionRallies(result: DetectResult, rangeMs: LongRange?): List<Pair<Int?, DetectedRally>> {
+        if (result.looks.size < 2) return listOfNotNull(questionRally(result, rangeMs)?.let { null to it })
+        return result.looks.indices.mapNotNull { look ->
+            questionRally(result.copy(rallies = result.rallies.filter { it.look == look }), rangeMs)?.let { look to it }
+        }
+    }
+
+    /**
+     * The swaps of the looks from the answers of the player questions: [answers] has the look index (or null) and
+     * [isSwapped] for each question. Null when no answer is for a look (one look). A look with no answer takes the swap
+     * of the first answer.
+     */
+    fun lookSwaps(lookCount: Int, answers: List<Pair<Int?, Boolean>>): List<Boolean>? {
+        val byLook = answers.mapNotNull { (look, swap) -> look?.let { it to swap } }.toMap()
+        if (byLook.isEmpty()) return null
+        val first = answers.first().second
+        return List(lookCount) { byLook[it] ?: first }
+    }
+
+    /** True when player 1 of the detection is player 2 of the project in [rally]: the swap of its look, else [swapped]. */
+    fun swappedOf(rally: DetectedRally, swapped: Boolean, lookSwaps: List<Boolean>?): Boolean =
+        rally.look?.let { lookSwaps?.getOrNull(it) } ?: swapped
 
     /**
      * True when player 1 of the detection is player 2 of the project. [nearPlayer] (1 or 2) is the player of the
@@ -314,7 +355,7 @@ object DetectImport {
                 val rallies = DetectResult.read(File(folder, record.resultFile)).rallies
                 record.rows.forEach { row ->
                     val id = row.pointId ?: return@forEach
-                    rallies.getOrNull(row.rally)?.let { nearPlayer(it, record.swapped) }?.let { player ->
+                    rallies.getOrNull(row.rally)?.let { nearPlayer(it, record.swappedOf(it)) }?.let { player ->
                         near[id] = player
                         row.faultPointId?.let { near[it] = player }    // the fault clip has the ends of its rally
                     }
@@ -336,9 +377,9 @@ object DetectImport {
                 record.rows.forEach { row ->
                     val id = row.pointId ?: return@forEach
                     val rally = rallies.getOrNull(row.rally) ?: return@forEach
-                    found[id] = PointDetection(rally, record.swapped, record.resultFile, file.name)
+                    found[id] = PointDetection(rally, record.swappedOf(rally), record.resultFile, file.name)
                     row.faultPointId?.let { faultId ->
-                        faultDetection(rally)?.let { found[faultId] = PointDetection(it, record.swapped, record.resultFile, file.name) }
+                        faultDetection(rally)?.let { found[faultId] = PointDetection(it, record.swappedOf(rally), record.resultFile, file.name) }
                     }
                 }
             }

@@ -3575,7 +3575,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S5",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3601,7 +3601,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3625,7 +3625,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3665,6 +3665,102 @@
     "A narrow rule behind a switch, if one is right in principle; lab and iPhone counts (pinned lab run and the iPhone output of hard_cases.json).",
     "Hard cases with no BROKEN; new hard cases for the points that it fixes; tests; journal row (S3 block).",
     "Leave identity.py looks() and the chain.py \"look\" lines to S5 (A115)."
+   ]
+  },
+  {
+   "id": "A119",
+   "kind": "measure",
+   "title": "None rows with a lost last ball: who wins when the last flight leaves the picture",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "done",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A tested rule for the rows with no winner where the track of the last ball is lost (lab 11 of 20 none rows, iPhone 72 and 107).",
+    "impact": 3,
+    "text": "A116 (S2, E272): the fit landing does not help the none rows; most of them lose the track of the last ball (high or wide balls, off the picture), and the last flight ends in a hit or other event."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "For each none row with no end event (pinned lab run and the iPhone output of hard_cases.json): how the last flight ends (out of the picture at the top, at a side, at the far end, or lost in the picture), its speed and height, and the truth winner.",
+    "A proposal of a rule (for example: a ball that leaves the picture high or wide and does not come back = the hitter loses) with the rows that it fixes and breaks.",
+    "No chain code change; journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A120",
+   "kind": "fix",
+   "title": "Missed return that lands in: the receiver wins (rule B of A117)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners of the missed-shot class: lab +3 -1 of 539, iPhone +1 (point 108).",
+    "impact": 4,
+    "text": "A117 (S4, E297): in a decided \"in\" row with no return, a bounce event inside the court lines in the hitter's half 0.3 to 2.5 s after the last bounce is a missed return of the receiver that lands in, so the receiver wins. Right in principle (rule \"apply sound improvements\"). No audio limit: the 15 dB limit rests on 1 row."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "A switch (on by default if the counts hold) in the winner decision of the \"in\" case; a new function for the test. S4 edits S3's file only in these lines and tells S3 the lines; S3 reviews.",
+    "Lab (pinned run) and iPhone (hard_cases.json output) counts; hard cases with no BROKEN; a new hard case for iPhone point 108.",
+    "Tests; journal row (S4 block)."
+   ]
+  },
+  {
+   "id": "A121",
+   "kind": "measure",
+   "title": "iPhone points found: cause table of the 3 missed points and the 8 false rows",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Known causes of the rows that the user had to add or delete (points found 122 of 125; 8 false rows in the match, precision 91.7 %).",
+    "impact": 4,
+    "text": "iPhone bench on the merged code (iphone_ma04a237e): missed points 47, 48, 117; 8 false rows in the match. The user deleted these rows in the review."
+   },
+   "estimate": {
+    "netMin": 150
+   },
+   "doneWhen": [
+    "For each missed point and each false row: the cause class (for example rally split or join, ball handling taken as a rally, a let, a fault clip as a point, a short point under the limit) and the stage that makes it.",
+    "The same classes on the lab (pinned run) as a count.",
+    "A proposal of the next fix with its owner; no chain code change; journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A122",
+   "kind": "measure",
+   "title": "End calls from a bounce far from its flight, and the first serve called in on a double fault (iPhone 114, 115)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A tested gate for the end call from a weak bounce, or a closed item.",
+    "impact": 3,
+    "text": "A112 (S4, E296) class \"other\": point 115 takes its out call from a low-confidence bounce 3.6 m past its flight; point 114 is a double fault in the truth, but the 3D puts the first serve 0.30 m inside the service line and the chain decides from a junk flight."
+   },
+   "estimate": {
+    "netMin": 150
+   },
+   "doneWhen": [
+    "On the lab (pinned run) and the iPhone output of hard_cases.json: how often the end call comes from a bounce far from its flight or with a low confidence, and how often it is right.",
+    "A proposal of a gate (for example: a bounce more than X m from its flight does not decide in or out) with the rows that it fixes and breaks; the same for point 114 if a narrow rule exists.",
+    "No chain code change (S3 A118 and S4 A120 edit the winner code now); journal row (S5 block)."
    ]
   }
  ],

@@ -497,6 +497,8 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
     # serve end links the two sides (the server changes each game)
     near1 = identity.p1_near([r["color"] for r in rows], [r["serverNear"] for r in rows],
                              [None] + [rows[i]["start"] - rows[i - 1]["end"] for i in range(1, len(rows))])
+    import looks                                     # A115: the look of the players of each rally (the app asks once for each)
+    look = looks.index(len(rows), identity.breaks([r["color"] for r in rows], [None] + [rows[i]["start"] - rows[i - 1]["end"] for i in range(1, len(rows))]) if identity.ID_BREAK else [])
     if ID_ABS:
         md.FLIP, md.P_ID = None, ID_ABS
         ps = [(r["serverNear"], 0 if n1 else 1) for r, n1 in zip(rows, near1)]
@@ -517,7 +519,7 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
             "start": start_clamp(r["start"], r["end"], serves) if START_CLAMP else r["start"], "end": r["end"],
             "kind": "short" if r["prob"] < 0 else "rally",
             "prob": None if r["prob"] < 0 else r["prob"], "pNotPoint": r["pNull"],
-            "p1Near": p1_near, "pNearWins": pp, "pBall": r["pBall"],
+            "p1Near": p1_near, "pNearWins": pp, "pBall": r["pBall"], "look": look[i],
             "winner": None if near_wins is None else ("P1" if near_wins == p1_near else "P2"),
             "confidence": max(pp, 1 - pp),
             "server": None if r["serverNear"] is None else ("P1" if r["serverNear"] == p1_near else "P2"),

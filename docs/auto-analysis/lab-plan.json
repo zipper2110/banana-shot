@@ -3891,8 +3891,8 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S5",
-   "status": "planned",
-   "waitingFor": "the end of the M2 held-out run (manager, GPU in use)",
+   "status": "in_progress",
+   "waitingFor": null,
    "journal": [],
    "expected": {
     "outcome": "Known waste in the detection run (idle GPU, few CPU cores, serial waits) and a list of fixes with the expected gain.",

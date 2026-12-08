@@ -3542,6 +3542,31 @@
     "Lab count (a chain-only run; the flights do not change): serve events, fault clips, winners; on by default only with no loss.",
     "iPhone copy: HC21 passes; no BROKEN case. Tests; journal row (S2 block E270 to E279)."
    ]
+  },
+  {
+   "id": "A114",
+   "kind": "tool",
+   "title": "Hard cases: pin the lab bench run of the merged code",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "An unmerged stream's bench run does not change the hard-case verdicts.",
+    "impact": 3,
+    "text": "hard_cases.py takes the newest bench run for the lab match. S4's unmerged A107 run (20261208-180227) made HC01 and HC02 show FIXED."
+   },
+   "estimate": {
+    "netMin": 45
+   },
+   "doneWhen": [
+    "hard_cases.json names the pinned lab bench run; the default uses it; --bench overrides it.",
+    "The report header names the pinned run.",
+    "The manager updates the pin at each merge that changes the lab rows (rule in the docstring).",
+    "Tests; journal row (S5 block)."
+   ]
   }
  ],
  "links": [

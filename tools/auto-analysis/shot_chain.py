@@ -924,6 +924,13 @@ LAND_CONTRA = os.environ.get("CHAIN_LAND_CONTRA", "1") != "0"      # E286: on (m
 # probability Phi(|margin| / PRED_ERR) in place of 0.5 (case "pred_line", r["pGraded"]; chain doubt "c": "Not sure").
 # On (E283: no lab row changes; iPhone point 12 gets the right winner). CHAIN_PRED_LINE=0 gives the old way.
 PRED_LINE = os.environ.get("CHAIN_PRED_LINE", "1") != "0"
+# A120 (E297, E298; the missed-shot class of A112): with CHAIN_RETURN_IN a shot that bounces in (case "in") is not the
+# last shot of the rally when a bounce event inside the court lines (+ RI_M m) in the half of its hitter comes RI_T0 to
+# RI_T1 s after its bounce (return_in): the receiver returned the ball in, and the return was not tracked. The receiver
+# wins (case "ret_in"). On (manager decision: right in principle; E297: lab +3 -1, iPhone +1, point 108).
+# CHAIN_RETURN_IN=0 gives the old way.
+RETURN_IN = os.environ.get("CHAIN_RETURN_IN", "1") != "0"
+RI_T0, RI_T1, RI_M = 0.3, 2.5, 0.1
 
 
 def set_fps(fps):
@@ -1052,6 +1059,7 @@ EARLY = -4.0          # s: the last shot starts more than this before the end: a
 # E38d: fitted with the detections of the fine-tuned ball weights (each match with weights that did not see it).
 # E74: fitted again with the cases "stop" and "stop_early" (the net test of the old rule in the chain).
 CASE_P = {"back_in": 0.58, "back_stop": 0.85, "in": 0.88, "in_early": 0.83, "in_line": 0.79, "in_line_early": 0.83, "net_hi": 0.97, "net_lo": 0.8, "old_in": 0.7, "old_in_early": 0.75, "old_in_seen": 0.75, "old_net": 0.5, "old_out": 0.72, "old_out_early": 0.55, "old_out_seen": 0.94, "out": 0.96, "out_early": 0.9, "out_line": 0.83, "out_line_early": 0.75, "own": 0.8, "own_early": 0.61, "stop": 0.87, "stop_early": 0.83}
+CASE_P["ret_in"] = CASE_P["ret_in_early"] = 0.75      # A120 (E297): the fit_cases value (3 + 2 * P_DEC) / (4 + 2) of the 4 lab rows (3 right)
 CASES_BY_MATCH = None
 TEXT = {"net": "the ball touched the net and stayed on the side of the hitter", "own": "the ball came down on the side of the hitter",
         "out": "the ball bounced out", "in": "the ball bounced in and no return was seen",
@@ -1136,6 +1144,21 @@ def phi(z):
     return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
 
 
+def return_in(sh, events):
+    """A120 (RETURN_IN): True when a bounce event inside the court lines (+ RI_M m) in the half of the hitter of shot sh
+    comes RI_T0 to RI_T1 s after the first bounce of sh (a return of the receiver that was not tracked and landed in)."""
+    b = first_bounce(sh)
+    if b is None or not events:
+        return False
+    s = -1.0 if sh["near"] else 1.0                  # the sign of the court y in the half of the hitter
+    for e in events:
+        if e.get("kind") == "bounce" and e.get("court") and b[2] + RI_T0 < e["t"] <= b[2] + RI_T1:
+            x, y = float(e["court"][0]), float(e["court"][1])
+            if y * s > NET_NEAR and abs(x) <= SW + RI_M and abs(y) <= BL + RI_M:
+                return True
+    return False
+
+
 def predicted_end(sh, events):
     """E32. A shot with no seen end: the landing of the fit of its last flight ("end" event of ball_bounce.py), if the
     fit is good. Returns {"t", "end" ("in", "out", "line" = too near to a line for a decision, "own"), "court", "margin", "sigma"} or None. This is for the display.
@@ -1198,6 +1221,8 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
         w, case = (not sh["near"]), "out" + ("_line" if OUT_LINE and m > -LINE_M else "") + e      # E32: "out" near a line is its own case, as "in"
     elif kind == "in":
         w, case = sh["near"], "in" + ("_line" if m < LINE_M else "") + e
+        if RETURN_IN and return_in(sh, pt.get("events")):
+            w, case = (not sh["near"]), "ret_in" + e     # A120: a return of the receiver landed in
     elif NET_STOP and net_stop(sh, pt["end"] + t_cut):
         w, case = (not sh["near"]), "stop" + e
     else:
@@ -1245,6 +1270,9 @@ def explain(r, t_end, t_cut):
         line = " This is near a line." if m < LINE_M else ""
         seen = f" The ball was tracked for {a:.1f} s after the bounce, and no return was seen." if a >= 0.1 else " No return was seen."
         return txt + f" The ball bounced in at {b[2]:.1f} s ({m:.1f} m inside).{line}{seen}" + win
+    if case.startswith("ret_in"):                    # A120
+        return (txt + f" The ball bounced in at {b[2]:.1f} s. A later bounce in the court on the side of the hitter shows a"
+                " return that was not tracked." + win)
     if case.startswith("stop"):
         return txt + " No bounce event and no net event. The flight of the ball ends low near the net: the ball stopped at the net." + win
     if case == "back_stop":

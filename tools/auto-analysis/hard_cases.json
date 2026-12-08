@@ -470,6 +470,17 @@
    "expected": "the first chain shot of the row is the near serve (t 3833.6 to 3834.0), and it ends out; the far player wins",
    "check": {"type": "row", "start": 3832.0, "end": 3838.0, "nearWins": false, "shot": {"near": true, "first": true, "t": [3833.6, 3834.0], "end": "out"}},
    "baseline": "pass"
+  },
+  {
+   "id": "HC23",
+   "video": "iphone0317",
+   "t": [4752.0, 4768.0],
+   "issue": "A120 missed return (A112 class missed shot; iPhone bench truth)",
+   "source": "the user's project (iphone_truth.json): point 108, the near player wins; A112 (E296) and A117 (E297)",
+   "wrong": "the far shot bounces in at 4762.36 and the chain sees no return (case in_early: the far player wins); the near return (audio 4762.65 to 4762.90) is not tracked, but its bounce event is in the far half at 4763.96 (-0.12, 8.27)",
+   "expected": "the near player wins (CHAIN_RETURN_IN: case ret_in)",
+   "check": {"type": "row", "start": 4752.0, "end": 4768.0, "nearWins": true},
+   "baseline": "fail"
   }
  ]
 }

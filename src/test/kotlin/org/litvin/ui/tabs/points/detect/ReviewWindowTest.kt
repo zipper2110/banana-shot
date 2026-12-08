@@ -785,7 +785,7 @@ class ReviewWindowTest {
         }
 
     @Test
-    fun `in basic mode a detected fault clip with no winner shows as a serve fault, and a winner makes it a point`() =
+    fun `in basic mode a detected fault clip shows as a serve fault, and the review does not change its mark`() =
         review(fault("f", 4_000), auto("a", 10_000)) {
             assertTrue(text("review-point-title").endsWith(" · Serve fault"), text("review-point-title"))
             assertTrue(rowFault(0))
@@ -795,11 +795,7 @@ class ReviewWindowTest {
             assertEquals(listOf("f", "a"), host.open())
             key("Q")
             assertEquals(Outcome.P1, host.winners["f"])
-            assertFalse(rowFault(0))
-            assertFalse(text("review-point-title").contains("Serve fault"))
-            // No winner makes it a serve fault again. The review does not change the mark of the detection.
-            list().selectedIndex = 0
-            key("W")
+            // The list follows the mark of the detection, and the review does not change that mark.
             assertTrue(rowFault(0))
             assertEquals(AutoKind.FAULT, host.list.first { it.id == "f" }.auto?.kind)
         }

@@ -3567,6 +3567,32 @@
     "The manager updates the pin at each merge that changes the lab rows (rule in the docstring).",
     "Tests; journal row (S5 block)."
    ]
+  },
+  {
+   "id": "A115",
+   "kind": "fix",
+   "title": "Ask who is who for each look of the players (clothes change)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "planned",
+   "waitingFor": "A114 (S5's open action)",
+   "journal": [],
+   "expected": {
+    "outcome": "After a clothes change the player names stay right, because the user names the players of each look.",
+    "impact": 5,
+    "text": "The user, 2026-12-08: after a clothes change always ask the user; several questions before the review in place of one. A106 (CHAIN_ID_BREAK) finds the look breaks (iPhone: the shirt change before point 108)."
+   },
+   "estimate": {
+    "netMin": 300
+   },
+   "doneWhen": [
+    "result.json lists the look segments (from the identity breaks of CHAIN_ID_BREAK): the time span and a picture position of the near and far player for each segment.",
+    "The detect dialog asks \"which player is at the near end\" once for each segment, with the pictures of that segment; one segment keeps the current single question.",
+    "The import uses the answer of each segment for the names of its points.",
+    "Old result.json files without segments work as now.",
+    "Tests (Python export and Kotlin dialog/import); a snapshot of the question for the iPhone project (2 segments); journal row (S5 block)."
+   ]
   }
  ],
  "links": [

@@ -836,6 +836,15 @@ EARLY_OLD = os.environ.get("CHAIN_EARLY_OLD", "0") != "0"
 # right winners; a ball out by more than 3 m and a weak own shot are often the real end of a lab point).
 HANDLING = os.environ.get("CHAIN_HANDLING", "0") != "0"
 HANDLE_BACK = 3.0
+# A111 (HC09, A109 triage): a narrow HANDLING. With CHAIN_HANDLE_OUT=1 a shot that bounces more than HANDLE_BACK m
+# behind a baseline starts the ball handling only when the shot before it ends "out": the ball was dead, and the deep
+# ball is the return of the ball to the server. The chain decides from the "out" shot (handling_out). It applies only
+# when HANDLING is off.
+HANDLE_OUT = os.environ.get("CHAIN_HANDLE_OUT", "0") != "0"
+# A111 (HC17, iPhone point 61): with CHAIN_LAND_CONTRA=1 the old rule does not use the fit landing of a flight of the
+# run when the next flight of the same run starts before that landing (BF_DT s margin) and more than PRED_ERR m past it
+# (toward the net): the ball was still in the air there. It takes the fit landing of the next flight (land_flight).
+LAND_CONTRA = os.environ.get("CHAIN_LAND_CONTRA", "0") != "0"
 # A104 class 2 (point 12): with CHAIN_PRED_LINE=1 a rally with no decision (case "none") whose last shot has a predicted
 # landing in the "line" zone (predicted_end: |margin| < PRED_ERR) gets the winner of that landing with the graded
 # probability Phi(|margin| / PRED_ERR) in place of 0.5 (case "pred_line", r["pGraded"]; chain doubt "c": "Not sure").
@@ -902,8 +911,9 @@ def old_quantities(pt, t_cut, min_speed=8.0):
         if low and abs(k[3]) < 12 and abs(k[4]) < 22:
             bounce, src = (k[3], k[4], t), 2
             break
-    if bounce is None and not np.isnan(run[0]["land"][0]) and run[0]["n"] >= OLD_LAND_N and run[0]["landT"] < T + 1.5:
-        bounce, src = (run[0]["land"][0], run[0]["land"][1], run[0]["landT"]), 1
+    lf = run[land_flight(run, s)]                    # A111: run[0], or a later flight with LAND_CONTRA
+    if bounce is None and not np.isnan(lf["land"][0]) and lf["n"] >= OLD_LAND_N and lf["landT"] < T + 1.5:
+        bounce, src = (lf["land"][0], lf["land"][1], lf["landT"]), 1
     crossed = any(f["p1"][1] * s > 0.5 for f in run) or (bounce is not None and bounce[1] * s > 0)
     q = {"to_far": to_far, "src": src, "n_run": len(run), "n_pts": sum(f["n"] for f in run), "speed": kmh(run[0]),
          "t_rel": run[0]["t0"] - T, "t_end_rel": run[-1]["t1"] - T, "net_z": run[0]["netZ"], "crossed": crossed,
@@ -985,6 +995,8 @@ def evidence(pt, nets, t_cut, p=None, min_speed=8.0, old=None):
         q, w_old, old_case = old_rule(pt, t_cut, p) if p is not None else (None, None, None)
     r = _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed)
     k = handling_start(r["shots"], r["last"]) if HANDLING and r["last"] is not None else None
+    if k is None and HANDLE_OUT and not HANDLING and r["last"] is not None:
+        k = handling_out(r["shots"], r["last"])      # A111: the narrow rule
     if k is not None:                                # A104: decide from the shot before the ball handling
         sh = r["shots"][k]
         pt = dict(pt, end=(sh["fl"][0]["t0"] if sh["fl"] else sh["t"]) - t_cut)
@@ -1006,6 +1018,29 @@ def evidence(pt, nets, t_cut, p=None, min_speed=8.0, old=None):
     r["events"] = pt.get("events")
     r["old"] = {"q": q, "nearWins": w_old, "case": old_case}
     return r
+
+
+def handling_out(shots, last):
+    """A111 (HANDLE_OUT): the index of the first shot after the serve, up to the last shot, that bounces more than
+    HANDLE_BACK m behind a baseline when the shot before it ends "out" (shot_end), or None."""
+    for k in range(1, last + 1):
+        b = first_bounce(shots[k])
+        if b is not None and abs(b[1]) > BL + HANDLE_BACK and shot_end(shots[k - 1])[0] == "out":
+            return k
+    return None
+
+
+def land_flight(run, s):
+    """A111 (LAND_CONTRA): the index of the flight of the run whose fit landing the old rule uses: 0, or later when
+    the next flight starts before the landing (+ BF_DT s) and more than PRED_ERR m past it toward the net."""
+    k = 0
+    while LAND_CONTRA and k + 1 < len(run) and not np.isnan(run[k]["land"][0]):
+        f, g = run[k], run[k + 1]
+        if g["t0"] < f["landT"] + BF_DT and (g["p0"][1] - f["land"][1]) * s > PRED_ERR:
+            k += 1
+        else:
+            break
+    return k
 
 
 def handling_start(shots, last):

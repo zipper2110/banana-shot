@@ -1479,7 +1479,15 @@ internal class ReviewWindow(
      * and plays from its start; it has no winner. Ctrl+Z removes it.
      */
     internal fun addAfterSelected() {
-        val point = selectedPoint() ?: return
+        selectedPoint()?.let { addAfter(it.id) }
+    }
+
+    /**
+     * Adds a point after the point [beforeId] with the rule of [addAfterSelected]. "Add point after this one" and
+     * "Add a point here" of a gap row (A92) use this one path, so Ctrl+Z works the same for both.
+     */
+    internal fun addAfter(beforeId: String) {
+        val point = points.firstOrNull { it.id == beforeId } ?: return
         val next = points.getOrNull(points.indexOf(point) + 1)
         val range = ReviewAdd.rangeAfter(point.endMs.toLong(), next?.startMs?.toLong(), player.totalDurationMs())
         val id = range?.let { host.addPoint(it.first, it.last) }

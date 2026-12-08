@@ -462,6 +462,18 @@ class ReviewWindowTest {
     }
 
     @Test
+    fun `a gap row adds after its first point on the path of Add point after this one`() =
+        review(auto("a", 10_000), auto("b", 60_000), auto("c", 80_000)) {
+            list().selectedIndex = 2                                        // c is selected; the gap row is a to b
+            window.addAfter("a")
+            assertEquals(25_000 to 55_000, host.list.first { it.id == "new" }.let { it.startMs to it.endMs })
+            assertTrue(text("review-point-title").startsWith("Point 2 "))
+            key("ctrl Z")
+            assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
+            assertTrue(text("review-point-title").startsWith("Point 1 "))
+        }
+
+    @Test
     fun `with no selected point the add button is off`() = review {
         assertFalse((window.contentPane.find("review-add") as JButton).isEnabled)
         key("N")

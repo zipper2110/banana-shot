@@ -27,13 +27,14 @@ import lab
 import wasb_hrnet
 from burst_ball import roi_mask
 
-EXT = "D:/bananashot-lab/ext"
+EXT = os.path.join(os.path.dirname(lab.ROOT), "ext")
+DEV = lab.device()
 MEAN = np.array([0.485, 0.456, 0.406], np.float32)
 STD = np.array([0.229, 0.224, 0.225], np.float32)
 
 
 def load_model():
-    return wasb_hrnet.load(EXT + "/weights/wasb_tennis.pth.tar").cuda().half()
+    return wasb_hrnet.load(EXT + "/weights/wasb_tennis.pth.tar").to(DEV).half()
 
 
 def crop_box(mid, scale):
@@ -51,9 +52,11 @@ def crop_box(mid, scale):
 def frames(mid, start, dur, scale):
     """Yields RGB crops of all frames of the window."""
     x0, y0, cw, ch, fw, fh = crop_box(mid, scale)
-    cmd = ["ffmpeg", "-v", "error", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda",
+    hw = lab.hwaccel()
+    scaler, fmt = {"cuda": ("scale_cuda", "cuda"), "videotoolbox": ("scale_vt", "videotoolbox_vld")}[hw]
+    cmd = ["ffmpeg", "-v", "error", "-hwaccel", hw, "-hwaccel_output_format", fmt,
            "-ss", str(start), "-t", str(dur), "-i", lab.MATCHES[mid]["video"],
-           "-vf", f"scale_cuda={fw}:{fh},hwdownload,format=nv12,crop={cw}:{ch}:{x0}:{y0},format=rgb24",
+           "-vf", f"{scaler}={fw}:{fh},hwdownload,format=nv12,crop={cw}:{ch}:{x0}:{y0},format=rgb24",
            "-fps_mode", "passthrough", "-f", "rawvideo", "-"]
     size = cw * ch * 3
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=size * 4)
@@ -83,13 +86,13 @@ def blobs(hm, thr=0.5, top=4):
 def run(mid, start, dur, scale=0.35, stride=2, save=True, net=None, quiet=False):
     net = net or load_model()
     x0, y0, cw, ch, _, _ = crop_box(mid, scale)
-    mean = torch.tensor(MEAN).view(1, 3, 1, 1).cuda().half()
-    std = torch.tensor(STD).view(1, 3, 1, 1).cuda().half()
+    mean = torch.tensor(MEAN).view(1, 3, 1, 1).to(DEV).half()
+    std = torch.tensor(STD).view(1, 3, 1, 1).to(DEV).half()
     rows, t0, group, base = [], time.time(), [], 0
     need = 3 * stride
 
     def flush(fr, base):
-        x = torch.from_numpy(np.stack(fr)).cuda().permute(0, 3, 1, 2).half().div_(255)
+        x = torch.from_numpy(np.stack(fr)).to(DEV).permute(0, 3, 1, 2).half().div_(255)
         x = ((x - mean) / std)                                   # n, 3, h, w
         trip = [list(range(ph, len(fr), stride))[:3] for ph in range(stride)]
         trip = [t for t in trip if len(t) == 3]

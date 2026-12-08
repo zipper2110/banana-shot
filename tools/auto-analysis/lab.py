@@ -7,10 +7,33 @@ import json, os
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CFG = json.load(open(os.path.join(HERE, "matches.json"), encoding="utf-8"))
-ROOT = CFG["labRoot"]
+# BANANASHOT_LAB_CONFIG: another match registry, for example on a lab machine
+# that has other video paths (the Mac). The default is matches.json.
+CFG_PATH = os.environ.get("BANANASHOT_LAB_CONFIG", os.path.join(HERE, "matches.json"))
+CFG = json.load(open(CFG_PATH, encoding="utf-8"))
+ROOT = os.path.expanduser(CFG["labRoot"])
 MATCHES = {m["id"]: m for m in CFG["matches"]}
 LABELED = [m["id"] for m in CFG["matches"] if m.get("project")]
+
+
+def device():
+    """The torch device of this machine: cuda (Windows lab), mps (Apple silicon), or cpu.
+    BANANASHOT_DEVICE=cpu forces the CPU."""
+    import torch
+    want = os.environ.get("BANANASHOT_DEVICE")
+    if want:
+        return want
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def hwaccel():
+    """The ffmpeg hardware decoder of this machine."""
+    import sys
+    return "videotoolbox" if sys.platform == "darwin" else "cuda"
 
 
 def mdir(mid):

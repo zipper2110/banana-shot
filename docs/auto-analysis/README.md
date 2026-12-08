@@ -228,6 +228,74 @@ end error in seconds. AUC = quality of the per-second curve. All tests are
 | E15 | 2026-11-16 | H30: learned ball detector with no training (`ball_wasb.py`, `wasb_hrnet.py`, `ball_tracks.py`, `ball_view.py`). WASB-SBDT tennis weights (MIT), T3 decode, court crop, frames 1/30 s apart. One window of 44 to 50 s in 4 matches. No ball ground truth: the figure is the share of point frames inside a moving track | Scale 0.35 of the 1920-wide frame is the best single scale. Coverage of the point frames: m1015 daylight 73 %, m1030 daylight 65 %, m1016 doubles 47 %, m1020 night 42 %. Scales 0.35 + 0.5 merged: 76 / 70 / 50 / 47 %. Speed on the RTX 3060: scale 0.35 = 1.6x real time, 0.5 = 0.8x, 0.75 = 0.4x, 1.0 = 0.2x | H30 confirmed for daylight video: the tracks show clear flight arcs, bounces, and hits. Night video and doubles need more work. See "E15: details" |
 | E17a | 2026-11-16 | H34 base: 3D ball flight from one camera (`ball_events.py`, `ball_3d.py`). Camera matrix from the court homography; path split at the kinks (sudden velocity changes); ballistic fit with drag for each segment. One 45-s window of m1015 | Camera: focal length 1672 to 1738 px in all 6 tennis matches, 3.1 to 3.7 m high, 5.6 to 9.4 m behind the near baseline (plausible, and the same phone gives the same focal length). Segments of 40 or more frames: fit error 0.7 to 2 px, speeds 53 to 74 km/h, and the fitted height at the segment end is 0.0 to 0.2 m at a bounce with no constraint on it. Segments shorter than about 20 frames give wrong depth and speed (199 km/h, 368 km/h) | Confirmed: one camera + gravity gives 3D position, speed, and landing point. The depth of a ball that flies away from the camera is the weak direction (one landing 14.0 m against 7.5 m from the next segment). Next: connect the segments at bounces and hits in one fit. See "E17a: details" |
 | S1 | 2026-11-16 | Support: `sides.py` replays the score of each marked match like the app (`ScoringEngine.timeline`). Output `sides.json`: server, serve side, game, ends for each point | All 7 matches replay with no error | Use for the fault and winner experiments |
+| E18 | 2026-12-08 | Speed test on the MacBook Air M1 (8 GB): the best rally pipeline (E6b/E8: audio + mel + DINO + GRU) on MPS and on the CPU only, and the ball detector at scale 0.35. 10 min of m1113 (unmarked) | Rally pipeline: 51 s for 600 s of video on MPS (12x real time, about 12 min for a 146-min match). CPU only: 136 s (4.4x real time, about 33 min). Ball detector: 0.36x real time on MPS (RTX 3060: 1.6x). The VideoToolbox decode of 4K60 HEVC alone is 1.4x real time | The rally pipeline is practical on an M1 with no change. A dense ball pass is not: about 110 min for the rallies of a 146-min match. See "E18: details" |
+
+### E18: details (MacBook Air M1)
+
+Machine: MacBook Air M1, 8 GB RAM, macOS, ffmpeg 9.0 (VideoToolbox),
+Python 3.12 venv in `~/bananashot-lab/venv`, PyTorch 2.15 (MPS). Video:
+`m1113t` = m1113 from 1800 s to 2400 s, stream copy. This Mac has no marked
+match, no trained GRU, and no WASB weights. Thus E18 measures speed only.
+The ball network used random weights (the speed does not depend on the
+weight values). The crop was the full frame at scale 0.35 (672 x 352), an
+upper limit: the court crop is smaller.
+
+The scripts now run on the Mac. Set `BANANASHOT_LAB_CONFIG` to a local
+match registry (here `~/bananashot-lab/matches.json`, labRoot
+`~/bananashot-lab/data`). `lab.device()` selects cuda, mps, or cpu
+(`BANANASHOT_DEVICE=cpu` forces the CPU). `lab.hwaccel()` selects cuda or
+videotoolbox.
+
+Rally pipeline, 600 s of video:
+
+| Stage | MPS + VideoToolbox | CPU only |
+|---|---|---|
+| Audio extraction (`prep.py`) | 3.9 s | 3.9 s |
+| Keyframe list (ffprobe) | about 2 s | about 2 s |
+| Keyframe decode, 600 JPEG (`prep.py`) | 9.0 s (66x real time) | 61.9 s (9.7x) |
+| Audio hits (`feat_audio.py`) | 3.3 s | 3.3 s |
+| Log-mel (`feat_mel.py`) | 3.3 s | 3.3 s |
+| DINOv2 ViT-S (`feat_dino.py`) | 29 s (fp16) | 61 s (fp32) |
+| GRU, full 146-min match (`seq_eval.Net`) | 0.3 s on the CPU | 0.3 s |
+| Total | 51 s (12x real time) | 136 s (4.4x real time) |
+
+Ball detector (`ball_wasb.py`), scale 0.35:
+
+| Measure | Speed |
+|---|---|
+| VideoToolbox decode only, frames stay on the GPU (ffmpeg to null) | 1.4x real time |
+| Decode + `scale_vt` + download into Python, full frame | 0.92x real time |
+| Network only, MPS fp16, 672 x 352 | 0.42x real time |
+| Network only, MPS fp16, 512 x 288 | 0.54x real time |
+| Network only, MPS fp32, 672 x 352 | 0.27x real time |
+| Network only, CPU fp32, 672 x 352 | 0.02x real time |
+| Full run (`run()`), MPS fp16, 672 x 352 | 0.36x real time |
+
+Findings:
+
+- On MPS, DINOv2 features in fp16 agree with the CPU fp32 features
+  (cosine 1.0000 on all 600 rows). A GRU trained on the Windows features
+  can run on the Mac.
+- macOS starts each DataLoader worker as a new process. With 4 workers
+  DINOv2 took 57 s, with 0 workers 28 s. `feat_dino.py` now uses 0 workers
+  on macOS.
+- MPS has no adaptive pool for 32 columns into 3 cells. `feat_dino.py`
+  does this pool on the CPU on MPS.
+- The ffmpeg output format for VideoToolbox frames is `videotoolbox_vld`
+  (not `videotoolbox`).
+- The M1 hardware decoder limits all dense passes: 4K60 HEVC decodes at
+  1.4x real time with no other work. Thus T3 on the M1 is about 4 times
+  slower than on the RTX 3060 (6x real time, E0b).
+- Peak memory: 540 MB (DINOv2 on MPS). 8 GB is enough for the rally
+  pipeline.
+- `court_auto.py` failed on m1113t at 100 s and at 300 s (`ok: False`; at
+  300 s the model fits only the left half of the court). The script
+  wrote no overlay when `<labRoot>/court` did not exist. It now makes the
+  folder.
+- The hardware target (section 1): rally detection works on an Apple
+  silicon Mac with no GPU work at the app side. The ball track needs a
+  faster decoder or a smaller decode (for example T2 bursts, or a
+  1280-wide stream if the phone records one).
 
 ### E4b: details (camera moves)
 
@@ -376,6 +444,7 @@ Findings:
 | 2026-11-16 | Lab data and the Python venv are in `D:\bananashot-lab` (disk C is almost full). Scripts are in `tools/auto-analysis`. |
 | 2026-11-16 | Use only models with a permissive license (MIT, Apache-2.0, BSD) also in the lab, so that a good result can go into the app. No Ultralytics YOLO (AGPL). |
 | 2026-11-16 | Evaluate only inside the marked part of each video (first mark minus 20 s to last mark plus 20 s). |
+| 2026-12-08 | Mac lab (MacBook Air M1): data and the venv are in `~/bananashot-lab`. The scripts read the local match registry from `BANANASHOT_LAB_CONFIG`. |
 
 ## 8. Experiment plans (next)
 
@@ -392,7 +461,6 @@ experiment log.
 | E16 | Winner from the ball flights (`winner_ball.py`): last shot, first bounce in or out, net. Rule and classifier | E15 on all points (in work) | H20, H32 |
 | E17b | One fit for a full shot: flight, bounce (position from the homography of the bounce pixel), flight. Then ball speed and hit point statistics | E17a | H31, H34 |
 | E17c | Stroke type from the pose sequence around each hit (needs poses at 30 frames/s near the hits) | E16 | H33 |
-| E18 | Speed test of the best rally pipeline on the MacBook Air M1 and on the CPU only. Include the ball detector at scale 0.35 | E8 pipeline | Hardware target |
 
 New plans from the 2026-12 scan, in the order of expected value per
 effort. Details, costs, and go/no-go metrics are in

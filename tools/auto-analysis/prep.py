@@ -12,8 +12,8 @@ Usage: python prep.py [match id ...]
 import json, os, subprocess, sys, glob, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CFG = json.load(open(os.path.join(HERE, "matches.json"), encoding="utf-8"))
-ROOT = CFG["labRoot"]
+sys.path.insert(0, HERE)
+from lab import CFG, ROOT, hwaccel
 PROJECTS = os.path.expandvars(CFG["projectsRoot"].replace("%APPDATA%", os.environ.get("APPDATA", "")))
 
 
@@ -47,7 +47,7 @@ def prep(m):
         open(os.path.join(out, "kf_times.csv"), "w").write("\n".join(times) + "\n")
         log["keyframes"] = len(times)
     if not os.path.exists(os.path.join(out, "kf.done")):
-        log["kf_s"] = run(["ffmpeg", "-v", "error", "-y", "-skip_frame", "nokey", "-hwaccel", "cuda", "-i", v,
+        log["kf_s"] = run(["ffmpeg", "-v", "error", "-y", "-skip_frame", "nokey", "-hwaccel", hwaccel(), "-i", v,
                            "-vf", "scale=1920:-2", "-fps_mode", "passthrough", "-q:v", "3",
                            os.path.join(out, "kf", "%05d.jpg")])
         log["kf_files"] = len(glob.glob(os.path.join(out, "kf", "*.jpg")))

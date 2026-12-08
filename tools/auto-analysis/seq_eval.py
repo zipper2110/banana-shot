@@ -38,7 +38,7 @@ def main():
     raw = {m: load(m, feats, a.pca) for m in mids}
     y = {m: lab.labels(m) for m in mids}
     mask = {m: lab.span_mask(m) for m in mids}
-    dev = "cuda"
+    dev = lab.device()
     rows, probs = [], {}
     for test in mids:
         train = [m for m in mids if m != test]

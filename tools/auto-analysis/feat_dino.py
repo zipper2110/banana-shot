@@ -10,12 +10,14 @@ Writes into <match>/:
 Usage: python feat_dino.py [match id ...]
 """
 import glob, os, sys, time
-os.environ.setdefault("HF_HOME", "D:/bananashot-lab/hf")
 import numpy as np
 import torch
+import lab
+os.environ.setdefault("HF_HOME", os.path.join(os.path.dirname(lab.ROOT), "hf"))
 import timm
 from PIL import Image
-import lab
+
+DEV = lab.device()
 
 W, H = 448, 252          # 32 x 18 patches of 14 px
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
@@ -40,14 +42,18 @@ class Frames(torch.utils.data.Dataset):
 def run(mid, model):
     out = lab.mdir(mid)
     files = sorted(glob.glob(os.path.join(out, "kf", "*.jpg")))
-    dl = torch.utils.data.DataLoader(Frames(files), batch_size=32, num_workers=6)
+    # macOS starts each loader worker as a new process: slower than no workers (E18)
+    dl = torch.utils.data.DataLoader(Frames(files), batch_size=32, num_workers=0 if sys.platform == "darwin" else 6)
     cls_mean, grid = [], []
     t = time.time()
-    with torch.no_grad(), torch.autocast("cuda", dtype=torch.float16):
+    with torch.no_grad(), torch.autocast(DEV, dtype=torch.float16, enabled=DEV != "cpu"):
         for x in dl:
-            tok = model.forward_features(x.cuda())           # [B, 1 + 18*32, 384]
+            tok = model.forward_features(x.to(DEV))           # [B, 1 + 18*32, 384]
             cls, patch = tok[:, 0], tok[:, 1:].reshape(-1, 18, 32, 384)
-            g = torch.nn.functional.adaptive_avg_pool2d(patch.permute(0, 3, 1, 2), (2, 3))
+            pg = patch.permute(0, 3, 1, 2)
+            if DEV == "mps":     # MPS cannot pool 32 columns into 3 cells
+                pg = pg.float().cpu()
+            g = torch.nn.functional.adaptive_avg_pool2d(pg, (2, 3))
             cls_mean.append(torch.cat([cls, patch.mean((1, 2))], 1).float().cpu())
             grid.append(g.flatten(1).float().cpu())
     cls_mean, grid = torch.cat(cls_mean).numpy(), torch.cat(grid).numpy()
@@ -66,7 +72,7 @@ def run(mid, model):
 
 
 if __name__ == "__main__":
-    model = timm.create_model("vit_small_patch14_dinov2.lvd142m", pretrained=True, img_size=(H, W)).cuda().eval()
+    model = timm.create_model("vit_small_patch14_dinov2.lvd142m", pretrained=True, img_size=(H, W)).to(DEV).eval()
     for mid in (sys.argv[1:] or lab.LABELED):
         if os.path.exists(os.path.join(lab.mdir(mid), "kf.done")) and not os.path.exists(
                 os.path.join(lab.mdir(mid), "feat_dinodelta.npy")):

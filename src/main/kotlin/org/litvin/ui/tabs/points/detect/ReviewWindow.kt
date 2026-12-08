@@ -770,7 +770,7 @@ internal class ReviewWindow(
         UiButton.Kind.DANGER,
     ) { deleteSelected() }
     private val addButton = button(
-        "Add point after this one",
+        "Add point after",
         Material2AL.ADD,
         "review-add",
         "Adds a point to review after the selected point (N): from its end + 5 s to the start of the next point - 5 s " +

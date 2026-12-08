@@ -431,7 +431,7 @@ class ReviewWindowTest {
     fun `Add point after this one fills a short gap, plays the new point, and Ctrl+Z removes it`() =
         review(auto("a", 10_000), auto("b", 30_000)) {
             val button = window.contentPane.find("review-add") as JButton
-            assertEquals("Add point after this one", button.text)
+            assertEquals("Add point after", button.text)
             assertTrue(button.isEnabled)
             key("N")                                                      // the gap 20 s to 30 s is 13 s or less
 

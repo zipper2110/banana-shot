@@ -2898,6 +2898,7 @@
     "The outcome controls (winner, ending, override) are right below the video, in the same place as on the Points tab.",
     "Playback and the step keys stay inside the time range that the review timeline shows; the playhead does not go out of it.",
     "Playback pauses at the end of the selected point (its end bound); play again from there does not run past the shown range.",
+    "The selected row of the review list is easy to see (A74 review item 17): now its background LIME_ROW #1D2116 is almost the panel #161616. Use the selected style of the Points tab point list (or a stronger one from Palette): for example a lime bar at the left edge, a brighter background and a bright text.",
     "Tests; snapshots on the iPhone project; journal row (S4 block)."
    ]
   },

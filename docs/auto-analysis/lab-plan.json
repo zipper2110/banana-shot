@@ -3079,7 +3079,7 @@
    "journal": [
     "E291"
    ],
-   "outcome": "E291 (702e05d9, de25b1ea): CHAIN_NET_LAND (a net call must agree with the fit landing of the same flight), off. Lab: winner right on matched points 85.7 to 84.2 % (n 538), end to end 83.2 to 81.8 %; on the marked lab points 0 fixed, 14 broken: the fit landing does not know the net. iPhone copy 53 to 54 of 62. Stays off; probable cause: the 3D net height is low by 0.1 to 0.2 m on this camera (A102).",
+   "outcome": "E291 (702e05d9, de25b1ea): CHAIN_NET_LAND (a net call must agree with the fit landing of the same flight), off. Lab: winner right on matched points 85.7 to 84.2 % (n 538), end to end 83.2 to 81.8 %; on the marked lab points 0 fixed, 14 broken: the fit landing does not know the net. iPhone copy 53 to 54 of 62. Stays off; S3 review OK (0 lab row differences with the switch off); merged (41491222); probable cause: the 3D net height is low by 0.1 to 0.2 m on this camera (A102).",
    "expected": {
     "outcome": "Fewer wrong winners from a false net call (3 of the 9 wrong winners of the user's review; measure 4).",
     "impact": 5,

@@ -2829,9 +2829,12 @@
     "M2-I16"
    ],
    "owner": "S5",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E247"
+   ],
+   "outcome": "E247 (847dbce4, 830bd636, 479eaa59): SERVE_PRIOR_NEAR (on) anchors a near serve after a seen toss at the toss point, with a contact time search, and joins its split parts. iPhone point 25 on a copy: one serve flight, 120 km/h, bounce in at 0.28, 4.16 (shot 1). Lab LOMO: no change in any M2 or M6 measure; 26 serve speeds change (no labels). court_track has its own camera copy, so ball_3d is not in the court key (each video makes the court stage again one time). Manager: merged with no hard-case run (the run was blocked, and the user does not re-run the iPhone project now); the hard cases run at the next detection run. 90 related tests OK.",
    "expected": {
     "outcome": "A near serve seen from a low camera behind the near end has the right flight, speed and bounce; the chain uses it as the serve (measures 4 and 8).",
     "impact": 5,
@@ -2968,6 +2971,85 @@
     "The tooltip says what the button does; Ctrl+Z removes the new point.",
     "The gap row of A92 gets the same action for its gap (\"Add a point here\").",
     "Tests; a snapshot on the iPhone project; journal row (S4 block)."
+   ]
+  },
+  {
+   "id": "A94",
+   "kind": "fix",
+   "title": "iPhone first-serve faults become points with a winner (HC11 to HC13, M2-I2)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I2"
+   ],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A first-serve fault on the iPhone video is a fault, not a point (measures 2 and 6).",
+    "impact": 5,
+    "text": "Hard cases HC11 to HC13 (the user: iPhone points 7, 10 and 19 are serve faults) fail: each is a row with a winner, and no row has a fault there."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "The cause of each of the 3 rows is known (FAULT_SIDE test, side not known, shot count, next serve time, or the serve flight).",
+    "A fix, or a reason why the chain cannot see it; lab counts before and after; on by default only with no loss.",
+    "hard_cases.py: no BROKEN case; the fixed cases get baseline pass.",
+    "Work on copies with scripts that call the chain functions on the existing work files (as S4 add_sides.py did); no detect.py stage remake and no run in the user's app folder.",
+    "Tests; journal row (S3 block)."
+   ]
+  },
+  {
+   "id": "A95",
+   "kind": "analysis",
+   "title": "Cause table of the wrong winners of the user's review (HC06 to HC10)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The causes of the outcome errors on a new camera are known, with a fix proposal for each class (measure 4).",
+    "impact": 4,
+    "text": "Hard cases HC06 to HC10: the detection gave the wrong winner on 5 checked review points of the iPhone video (and point 40 of the later review)."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "For each case: the chain case (in_seen, in_early, out, net, own...), the last shot, and the cause class (missed shot, wrong bounce, wrong side, wrong hitter, decoder).",
+    "One proposal for each cause class, for S3 (chain.py and shot_chain.py are S3 files: no change by S4); no detection run.",
+    "Journal row (S4 block)."
+   ]
+  },
+  {
+   "id": "A96",
+   "kind": "fix",
+   "title": "Serve in/out on the service box, not the full court (M2-I9)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I9"
+   ],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A serve that lands in the court but out of the service box is a fault (measures 4 and 6).",
+    "impact": 4,
+    "text": "Open issue M2-I9; S5 knows the serve flights from A89."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "The serve bounce is judged against the right service box (side from sideServe or the serve flight).",
+    "Lab counts before and after (fault clips, outcome right, points found); on by default only with no loss; hard_cases.py with no BROKEN case.",
+    "No stage remake that the session cannot run; ask the manager before a lab run of more than 30 min.",
+    "Tests; journal row (S5 block)."
    ]
   }
  ],

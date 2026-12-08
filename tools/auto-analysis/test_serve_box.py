@@ -31,9 +31,14 @@ class Switch(object):
 
 
 class Default(unittest.TestCase):
-    def test_the_default_is_off(self):
+    def test_the_default_is_esh(self):
+        # E301: "esh" (the box side, the margin of each half, the in-play exemption in both halves) is on by default
         if "CHAIN_SERVE_BOX" not in os.environ:
-            self.assertEqual(sc.SERVE_BOX, "0")
+            self.assertEqual(sc.SERVE_BOX, "esh")
+        if "CHAIN_SERVE_PLAY_ALL" not in os.environ:
+            self.assertTrue(sc.SB_PLAY_ALL)
+        if "CHAIN_SERVE_FAR_M" not in os.environ:
+            self.assertEqual(sc.SB_FAR_Y, 0.6)
 
 
 class ServeMargin(unittest.TestCase):
@@ -196,6 +201,18 @@ class SideAndPlay(unittest.TestCase):
             self.assertFalse(sh["serve"]["play"])
             self.assertEqual(sc.shot_end(sh)[0], "out")
 
+    def test_a_late_shot_does_not_put_the_serve_in_play(self):
+        # E300, iPhone 3566: a long far serve, a weak return, then a late shot of the server (ball handling)
+        sh, r, late = self.serve(2.68, -7.98, x0=-1.0, near=False), shot(11.0, True), shot(14.6, False)
+        with Switch("es"):
+            sc.mark_serves([sh, r, late], [serve_ev(10.0, False, x0=-1.0)])
+            self.assertTrue(sh["serve"]["play"])                 # all shots: in play
+            sc.serve_play_cut([sh, r, late], 1)                    # the last shot before the time cut is r
+            self.assertFalse(sh["serve"]["play"])
+            self.assertEqual(sc.shot_end(sh)[0], "out")
+            sc.serve_play_cut([sh, r, late], None)
+            self.assertFalse(sh["serve"]["play"])
+
     def test_without_s_the_old_way(self):
         sh, r, n = self.serve(-1.0, 8.0), shot(11.2, False), shot(12.5, True)
         with Switch("e"):
@@ -209,6 +226,205 @@ class SideAndPlay(unittest.TestCase):
             sc.serve_start([sh], [], [serve_ev(10.0, True, x0=0.1)], mode="0", side=(True, False))
             self.assertEqual(sh["serve"]["side"], -1)
             self.assertEqual(sc.build([], None, [], serves=[], side=(True, False)), [])
+
+
+class HalfMargin(unittest.TestCase):
+    """A99: "h" = a margin for each half; past it a serve is out also in play, and the point ends at that serve. These
+    tests turn the in-play exemption off (SB_PLAY_ALL False: the rule as the manager ordered it); the default keeps it
+    (E301), see PlayAllDefault."""
+
+    def setUp(self):
+        self.old_play = sc.SB_PLAY_ALL
+        sc.SB_PLAY_ALL = False
+
+    def tearDown(self):
+        sc.SB_PLAY_ALL = self.old_play
+
+    def far_serve(self, x, y_along, t=10.0):
+        """A far server: the bounce is in the near half (raw court y = -y_along)."""
+        return shot(t, False, [bounce(t + 0.6, x, -y_along)], x0=-1.0)
+
+    def near_serve(self, x, y_along, t=10.0):
+        return shot(t, True, [bounce(t + 0.6, x, y_along)], x0=1.0)
+
+    def mark(self, shots, near=False):
+        sc.mark_serves(shots, [serve_ev(shots[0]["t"], near, x0=shots[0]["fl"][0]["p0"][0])])
+
+    def test_the_near_half_margin(self):
+        for y, end in ((7.98, "out"), (7.86, "out"), (6.50, "in"), (6.40 + sc.SB_NEAR_Y + 0.01, "out")):
+            sh = self.far_serve(2.68, y)                           # iPhone 3566 and 3572: 1.58 and 1.46 m long
+            with Switch("esh"):
+                self.mark([sh])
+                self.assertEqual(sc.shot_end(sh)[0], end, y)
+
+    def test_the_far_half_margin(self):
+        old = sc.SB_FAR_Y
+        try:
+            sc.SB_FAR_Y = 0.6
+            for y, end in ((6.97, "in"), (6.81, "in"), (7.05, "out")):   # E300: 0.41 to 0.57 m long in the far half
+                sh = self.near_serve(-1.0, y)
+                with Switch("esh"):
+                    self.mark([sh], near=True)
+                    self.assertEqual(sc.shot_end(sh)[0], end, y)
+        finally:
+            sc.SB_FAR_Y = old
+
+    def test_past_the_margin_out_also_in_play(self):
+        sh, r, n = self.far_serve(3.81, 7.86), shot(11.0, True), shot(12.5, False)
+        with Switch("esh"):
+            self.mark([sh, r, n])
+            self.assertTrue(sh["serve"]["play"])
+            self.assertEqual(sc.shot_end(sh)[0], "out")
+        with Switch("es"):
+            self.assertEqual(sc.shot_end(sh)[0], "in")             # A96: the in-play exemption
+
+    def test_the_far_play_switch(self):
+        sh, r, n = self.near_serve(-1.0, 8.0), shot(11.0, False), shot(12.5, True)
+        old = sc.SB_FAR_PLAY
+        try:
+            with Switch("esh"):
+                self.mark([sh, r, n], near=True)
+                sc.SB_FAR_PLAY = True
+                self.assertEqual(sc.shot_end(sh)[0], "in")
+                sc.SB_FAR_PLAY = False
+                self.assertEqual(sc.shot_end(sh)[0], "out")
+        finally:
+            sc.SB_FAR_PLAY = old
+
+    def test_the_play_all_switch(self):
+        sh, r, n = self.far_serve(3.81, 7.86), shot(11.0, True), shot(12.5, False)
+        old = sc.SB_PLAY_ALL
+        try:
+            with Switch("esh"):
+                self.mark([sh, r, n])
+                sc.SB_PLAY_ALL = True
+                self.assertEqual(sc.shot_end(sh)[0], "in")             # in play: the full court in both halves
+                sc.SB_PLAY_ALL = False
+                self.assertEqual(sc.shot_end(sh)[0], "out")
+        finally:
+            sc.SB_PLAY_ALL = old
+
+    def test_the_side_margin(self):
+        for x, end in ((-0.03, "in"), (-0.06, "out")):            # far server at x < 0: the box is at x > 0
+            sh = self.far_serve(x, 5.0)
+            sh["fl"][0]["p0"][0] = -1.2
+            with Switch("esh"):
+                self.mark([sh])
+                self.assertEqual(sh["serve"]["side"], -1)
+                self.assertEqual(sc.shot_end(sh)[0], end, x)
+
+    def test_the_side_needs_a_clear_start(self):
+        # iPhone 1459.6 (CC07): x0 0.51 m, the side of the row agrees, the bounce 1.12 m in the wrong box; played
+        sh = shot(10.0, False, [bounce(10.6, 1.12, -3.22)], x0=0.51)
+        with Switch("esh"):
+            sc.mark_serves([sh], [serve_ev(10.0, False, x0=0.51)], side=(False, True))
+            self.assertEqual(sh["serve"]["side"], 1)
+            self.assertIsNone(sc.serve_half_side(sh))
+            self.assertEqual(sc.shot_end(sh)[0], "in")
+        sh = shot(10.0, False, [bounce(10.6, 1.12, -3.22)], x0=1.3)
+        with Switch("esh"):
+            sc.mark_serves([sh], [serve_ev(10.0, False, x0=1.3)], side=(False, True))
+            self.assertEqual(sc.shot_end(sh)[0], "out")
+            sh = shot(10.0, False, [bounce(10.6, 1.12, -3.22)], x0=1.3)
+            sc.mark_serves([sh], [serve_ev(10.0, False, x0=1.3)], side=(False, False))
+            self.assertIsNone(sc.serve_half_side(sh))              # the row side and the flight do not agree
+
+    def evidence(self, mode, shots, at=(0,)):
+        """_evidence of a rally with these shots (build is replaced: the shots are given). at: the serve shots."""
+        old = sc.build
+        try:
+            sc.build = lambda *a, **k: shots
+            with Switch(mode):
+                if mode != "0":
+                    sc.mark_serves(shots, [serve_ev(shots[i]["t"], shots[i]["near"], x0=shots[i]["fl"][0]["p0"][0]) for i in at])
+                return sc._evidence({"end": 14.0, "flights": [], "events": None}, [], 2.0, None, None, None)
+        finally:
+            sc.build = old
+
+    def play_on(self):
+        """iPhone point 75: a far second serve 1.46 m long (near half), the near return in, a far shot in."""
+        return [self.far_serve(3.81, 7.86), shot(11.0, True, [bounce(11.7, 1.0, 5.0)]),
+                shot(12.4, False, [bounce(13.1, -1.0, -5.0)], x0=-1.0)]
+
+    def test_an_out_serve_played_on_gives_the_receiver_the_win(self):
+        r = self.evidence("efsh", self.play_on())
+        self.assertEqual(r["last"], 0)
+        self.assertTrue(r["nearWins"])                             # the far server loses: the near receiver wins
+
+    def test_a_first_serve_fault_before_the_second_serve_does_not_end_the_point(self):
+        """S3 review of A99: a far first serve 1.46 m long, a far second serve in the box, a near return 2 m out: the
+        point ends at the return (the near player loses), not at the first serve."""
+        shots = [self.far_serve(1.0, 7.86, t=8.0), self.far_serve(2.0, 5.0, t=10.0),
+                 shot(11.0, True, [bounce(11.7, 1.0, 13.9)])]
+        for mode in ("0", "esh", "efsh"):
+            r = self.evidence(mode, shots, at=(0, 1))
+            self.assertEqual(r["last"], 2, mode)
+            self.assertFalse(r["nearWins"], mode)
+
+    def test_two_out_serves_end_at_the_second_serve(self):
+        """A double fault: the point ends at the second serve, and the receiver wins."""
+        shots = [self.far_serve(1.0, 7.86, t=8.0), self.far_serve(1.0, 7.86, t=10.0),
+                 shot(11.0, True, [bounce(11.7, 1.0, 5.0)])]
+        for mode in ("esh", "efsh"):
+            r = self.evidence(mode, shots, at=(0, 1))
+            self.assertEqual(r["last"], 1, mode)
+            self.assertTrue(r["nearWins"], mode)
+
+    def test_off_and_s_keep_the_last_shot(self):
+        for mode in ("0", "efs"):
+            r = self.evidence(mode, self.play_on())
+            self.assertEqual(r["last"], 2, mode)
+            self.assertFalse(r["nearWins"], mode)                  # the last shot (far, in) decides, as before
+
+    def test_the_sigma_margin(self):
+        old = sc.SB_FAR_K
+        try:
+            sc.SB_FAR_K = 3.0
+            self.assertEqual(sc.serve_half_end(-1.16, 7.26, None, False, 0.19)[0], "out")   # point 82: 0.86 > 0.57
+            self.assertEqual(sc.serve_half_end(-1.0, 6.81, None, False, 0.19)[0], "in")    # 0.41 < 0.57
+            self.assertEqual(sc.serve_half_end(-1.0, 6.81, None, False, None)[0], "in")    # no sigma: SB_FAR_Y
+            self.assertEqual(sc.serve_half_end(-1.0, 6.70, None, True, 0.01)[0], "out")   # the near half: fixed
+        finally:
+            sc.SB_FAR_K = old
+
+    def test_the_point_ends_at_an_out_serve(self):
+        sh, r, n = self.far_serve(3.81, 7.86), shot(11.0, True), shot(12.5, False)
+        with Switch("esh"):
+            self.mark([sh, r, n])
+            self.assertEqual(sc.serve_out_last([sh, r, n], 2), 0)
+            self.assertIsNone(sc.serve_out_last([sh, r, n], None))
+            ok = self.far_serve(2.0, 5.0)
+            self.mark([ok, r, n])
+            self.assertEqual(sc.serve_out_last([ok, r, n], 2), 2)
+
+
+class PlayAllDefault(HalfMargin):
+    """E301: the default (SB_PLAY_ALL): a serve in play keeps the full court in both halves; one return before the time
+    cut is not play (iPhone points 75 and 82)."""
+
+    def setUp(self):
+        self.old_play = sc.SB_PLAY_ALL
+        sc.SB_PLAY_ALL = True
+
+    def test_past_the_margin_out_also_in_play(self):
+        pass
+
+    def test_the_far_play_switch(self):
+        pass
+
+    def test_an_out_serve_played_on_gives_the_receiver_the_win(self):
+        r = self.evidence("esh", self.play_on())                  # a return and one more shot: in play
+        self.assertEqual(r["last"], 2)
+        self.assertFalse(r["nearWins"])
+
+    def test_one_return_is_not_play(self):
+        shots = [self.far_serve(3.81, 7.86), shot(11.0, True, [bounce(11.7, 1.0, 5.0)])]
+        r = self.evidence("esh", shots)
+        self.assertEqual(r["last"], 0)
+        self.assertTrue(r["nearWins"])                             # the far server loses (point 75)
+
+    def test_the_point_ends_at_an_out_serve(self):
+        pass
 
 
 class Margins(unittest.TestCase):

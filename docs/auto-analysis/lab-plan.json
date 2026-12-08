@@ -3105,9 +3105,12 @@
     "M2-I17"
    ],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E270"
+   ],
+   "outcome": "E270 (59b02db3): ball_3d.far_serves anchors a far serve at the toss point (the ray of the last far toss sample at y 11.7), and serve_ball uses the contact time (SERVE_PRIOR_FAR_TOSS, SERVE_FAR_CONTACT, both on). iPhone copy: the rally 3408 gets the fault 3402.11 (116 km/h); no other change. Lab bench off/on: all counts the same (m1030: one fault time and two row starts move under 1.1 s). Point 69 is HC22 (FIXED on the copy); HC04 also passes with the merged code. Merged (3d026944); 130 related tests OK.",
    "expected": {
     "outcome": "A far first-serve fault on the iPhone video is found, and the next point shows the 2nd serve mark (measures 2, 6 and 8).",
     "impact": 5,
@@ -3133,9 +3136,12 @@
     "M2-I9"
    ],
    "owner": "S5",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E301"
+   ],
+   "outcome": "E301 (5e1896ad, fa586936, 3935c650, b052411a, 5188c0ab, 0a80e990): CHAIN_SERVE_BOX default \"esh\" (letter h: a margin for each half, near 0.16 m, far 0.6 m) with CHAIN_SERVE_PLAY_ALL (the in-play exemption in both halves). The rule as ordered (out past the margin also in play) lost 10 to 13 lab winners. Lab 85.69 to 85.87 %; iPhone winners 103 to 106, points 74 and 82 fixed, point 75 (HC21) still fails (no serve event). S3 review: a bug (an out first serve before a second serve ended the point) fixed in 0a80e990, OK. Merged (739af805).",
    "expected": {
     "outcome": "A serve that lands clearly long is a fault, also when the players play on (measures 4 and 6).",
     "impact": 5,

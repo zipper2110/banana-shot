@@ -2767,8 +2767,10 @@
    "issues": [],
    "owner": "S4",
    "status": "planned",
-   "waitingFor": "A91 (the same review window files)",
-   "journal": [],
+   "waitingFor": "the run-start change (manager review of E266), after A91",
+   "journal": [
+    "E266"
+   ],
    "expected": {
     "outcome": "The user finds a missed or false point, or a wrong server mark, from the first point that does not agree (measures 1, 5 and 8).",
     "impact": 6,
@@ -2781,6 +2783,7 @@
     "Each point of the review list has a highlight when the detected server is not the server that the score gives for its game.",
     "Each point has a highlight when the detected serve side (A86) is not the side that the score gives: deuce after an even count of points in the game, ad after an odd count; the tie-break uses the same rule with its own point count.",
     "The selected point says what does not agree (as the server label does now); the list header gives the counts; the highlights update at once when the user changes a point, a winner, a server mark or a game end.",
+    "Manager review of E266: a highlight on each point that does not agree is too much (82 of 153 server, 76 side on the iPhone snapshot): one missed or false point makes all later points of the game disagree. Highlight only where a disagreement starts: the first point of a run of points that do not agree (for the side: in its game; for the server: the first point of a game whose server does not agree), with a text that says what it means (for example \"Serve side order breaks here: a point may be missing or extra before\"); a single point that does not agree in a game that agrees gets its own tag. The other points of a run get no red row (a light mark at most). The header counts the places, not the points.",
     "The game check of \"Accept all points and close\" (ReviewGameCheck) keeps its behavior.",
     "Tests; a snapshot on the iPhone project; journal row (S4 block)."
    ]

@@ -137,6 +137,43 @@ class Run(unittest.TestCase):
             self.assertIn("20261201-a", src)
             self.assertIsNone(hc.lab_rows("m1021", root=root)[0])
 
+    def test_the_pinned_lab_run_comes_first_and_bench_overrides_it(self):
+        """A114: labBench of the case file, not the newest run; --bench overrides the pin; the header names the run."""
+        with tempfile.TemporaryDirectory() as root:
+            runs = {}
+            for name, start in (("20261201-merged", 1.0), ("20261202-unmerged", 5.0)):
+                runs[name] = os.path.join(root, name)
+                os.makedirs(runs[name])
+                json.dump({"Lab LOMO": {"m1030": [row(start, start + 1.0)]}}, open(os.path.join(runs[name], "rows.json"), "w"))
+            data = {"videos": {"m1030": {"kind": "lab", "role": "lab", "output": "x"}},
+                    "cases": [dict(case({"type": "row", "start": 1.0, "end": 2.0}, "pass", "m1030"), id="A")]}
+            res, src = hc.run(data, root=root)                       # no pin: the newest run
+            self.assertEqual(("fail", "BROKEN"), (res[0]["verdict"], res[0]["flag"]))
+            data["labBench"] = runs["20261201-merged"]
+            res, src = hc.run(data, root=root)                       # the pin
+            self.assertEqual(("pass", ""), (res[0]["verdict"], res[0]["flag"]))
+            self.assertIn("20261201-merged", src["m1030"])
+            res, _ = hc.run(data, bench=runs["20261202-unmerged"], root=root)
+            self.assertEqual("fail", res[0]["verdict"])              # --bench overrides the pin
+            text = hc.report(res, src, hc.lab_choice(data))
+            self.assertIn("Lab bench run: " + runs["20261201-merged"] + " (pinned", text)
+            self.assertEqual("--bench", hc.lab_choice(data, "r")[1])
+            data["labBench"] = os.path.join(root, "gone")
+            res, src = hc.run(data, root=root)                       # a pin that is not on this PC: skip, not newest
+            self.assertEqual("skip", res[0]["verdict"])
+            self.assertIn("no rows.json", src["m1030"])
+
+    def test_the_case_file_pins_a_lab_run(self):
+        data = hc.load()
+        self.assertTrue(data.get("labBench"))
+        bad = copy.deepcopy(data)
+        bad["labBench"] = 3
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "c.json")
+            json.dump(bad, open(f, "w"))
+            with self.assertRaises(ValueError):
+                hc.load(f)
+
     def test_the_baselines_hold_on_the_outputs_of_now(self):
         """The recorded baseline of each case is its verdict on the outputs (when they are on this PC)."""
         data = hc.load()

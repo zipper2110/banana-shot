@@ -3247,9 +3247,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E293"
+   ],
+   "outcome": "E293 (3af1c8d5, 691277e1): the net events with a passing flight are right (25 of 25 labeled decisions); the fit carries the falling ball past the net. CHAIN_NET_WEAK: \"p\" (a spanning flight overrules a net event) off: marked lab points 466 to 461 right; \"x\" (an extrapolated net height does not decide alone) on: no marked lab change, 1 bench row from a wrong winner to no decision. iPhone points 9, 11 and 26 do not change (net_lo; a run that ends 7.8 m past the net; a stop call). Waits for the S3 review.",
    "expected": {
     "outcome": "Fewer wrong net calls, so fewer wrong winners (measure 4); A95 class 1 (iPhone points 9, 11 and 26).",
     "impact": 4,
@@ -3290,6 +3293,35 @@
     "Each rule has a switch; lab counts (winners right and wrong, Not sure count); on by default only with no loss (the rule \"apply sound improvements\" for a rule that is right in principle inside the noise); the iPhone points 12 and 21 on a copy (chain-function scripts; no detect.py stage).",
     "Point 61 (A101): the second cause (the next near flight lands on the own side, so back_stop) if a rule is clear; else a note.",
     "Do not edit S5's A99 lines in _evidence or S4's A103 net parts. hard_cases.py: no BROKEN case. Tests; journal row (S3 block E280 to E289)."
+   ]
+  },
+  {
+   "id": "A105",
+   "kind": "fix",
+   "title": "Missed shots in a row: recover the return that the ball tracking did not see (A95 class 4: iPhone points 40, 60 and 67)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I5"
+   ],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners from a missed return (measure 4).",
+    "impact": 5,
+    "text": "A95 (E290): 3 of the 9 wrong winners of the user's review are missed shots. Point 60: the second serve is in, and the return of the near player is not tracked (the rally goes on 2.9 s). Point 67: the later shots are not in the chain. Point 40: probably a far return after the detected end (a late shot at 2462.29 s). A101 only marks some of them Not sure."
+   },
+   "estimate": {
+    "netMin": 300
+   },
+   "doneWhen": [
+    "For points 40, 60 and 67: which evidence of the missed shot exists (audio hits, pose swing, a short ball track, a late flight), and why the chain did not use it.",
+    "The same count on the lab: rows where a labeled shot has no chain shot, by the kind of evidence that exists.",
+    "iPhone point 100 (the user, A74 review item 26: one shot is missing): row 4418 has 2 near shots in a row (4424.07 back, in; 4427.21 \"gap\", own, 25 km/h); the far return between them is missing. A hard case HC19 with a new check type \"shot\" in hard_cases.py (a chain shot of the given end in a time span), baseline fail.",
+    "A rule with a switch that adds a missed shot from the evidence (for example an audio hit at the player end with a swing pose after an \"in\" bounce), or a reason why the chain cannot see it.",
+    "Lab counts (winners right and wrong, Not sure count); on by default only with no loss; the iPhone points on a copy (chain-function scripts; no detect.py stage).",
+    "shot_chain.py is S3's file: name the lines first and ask the manager; S3 reviews before the merge. hard_cases.py: no BROKEN case. Tests; journal row (S4 block E290 to E299)."
    ]
   }
  ],

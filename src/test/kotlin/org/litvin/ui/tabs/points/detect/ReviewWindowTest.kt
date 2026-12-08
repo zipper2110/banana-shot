@@ -109,6 +109,12 @@ class ReviewWindowTest {
 
         fun open() = list.filter { it.auto?.checked == false }.map { it.id }
 
+        /** The serve sides of the score and of the detection (A87). */
+        val scoreSides = mutableMapOf<String, ServeSide>()
+        val seenSides = mutableMapOf<String, ServeSide>()
+        override fun scoreServeSideOf(pointId: String) = scoreSides[pointId]
+        override fun detectedServeSideOf(pointId: String) = seenSides[pointId]
+
         /** The saved overlay switches (A85: the court image switch). */
         var layers = emptySet<String>()
         override fun overlayLayers() = layers
@@ -855,6 +861,37 @@ class ReviewWindowTest {
         review(auto("a", 10_000), detections = mapOf("a" to rally), tab = ReviewTab.USER.name, setup = { layers = saved }) {
             assertFalse((window.contentPane.find("review-court-switch") as javax.swing.AbstractButton).isSelected)
         }
+    }
+
+    // ---- A87: the server and serve side check ---------------------------------------------------------
+
+    @Test
+    fun `points where the server or the serve side does not agree with the score have a highlight, and it updates at once`() =
+        review(auto("a", 10_000), auto("b", 30_000), auto("c", 50_000), setup = {
+            servers.putAll(mapOf("a" to 1, "b" to 1, "c" to 1))
+            detected.putAll(mapOf("a" to 1, "b" to 2, "c" to 1))
+            scoreSides.putAll(mapOf("a" to ServeSide.DEUCE, "b" to ServeSide.AD, "c" to ServeSide.DEUCE))
+            seenSides.putAll(mapOf("a" to ServeSide.DEUCE, "b" to ServeSide.AD, "c" to ServeSide.AD))
+        }) {
+            assertEquals(listOf(false to false, true to false, false to true), (0..2).map { rowCheck(it).let { r -> r.serverOff to r.sideOff } })
+            assertTrue(text("review-count").endsWith(" · 1 server · 1 side"), text("review-count"))
+            assertEquals("Serve side: deuce", text("review-serve-side"))
+            next()
+            assertEquals("Serves: Anna · the detection saw Bea", text("review-server"))
+            next()
+            assertEquals("Serve side: deuce · the detection saw ad", text("review-serve-side"))
+            assertEquals(org.litvin.ui.commons.Palette.YELLOW, (window.contentPane.find("review-serve-side") as JLabel).foreground)
+            // S on point b gives it the server that the detection saw: the highlight goes at once.
+            previous()
+            key("S")
+            assertFalse(rowCheck(1).any)
+            assertTrue(text("review-count").endsWith(" · 1 side"), text("review-count"))
+        }
+
+    /** The check of the row at [index] of the list (A87). */
+    private fun Opened.rowCheck(index: Int): ReviewServeCheck.Result {
+        val row = list().model.getElementAt(index)!!
+        return row.javaClass.getDeclaredField("check").apply { isAccessible = true }.get(row) as ReviewServeCheck.Result
     }
 
     /** The events of the overlay on the video that come from the court image (its court lines). */

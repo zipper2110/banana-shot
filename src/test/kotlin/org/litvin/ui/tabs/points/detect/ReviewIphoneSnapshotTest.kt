@@ -72,6 +72,15 @@ class ReviewIphoneSnapshotTest {
         /** The markup of the Points tab scoring (A85), or null for the default markup. */
         var markupOf: (() -> ReviewMarkup)? = null
         override fun markup() = markupOf?.invoke() ?: super.markup()
+
+        /** The scoring of the Points tab for the server and the serve side of the score (A87), or null. */
+        var scoring: org.litvin.ui.tabs.points.PointsScoring? = null
+
+        /** The serve sides of the detection (A86) of each point. */
+        var sides: Map<String, ServeSide> = emptyMap()
+        override fun serverOf(pointId: String) = scoring?.serverOf(pointId)
+        override fun scoreServeSideOf(pointId: String) = scoring?.serveSideOf(pointId)
+        override fun detectedServeSideOf(pointId: String) = sides[pointId]
     }
 
     /** A player that shows the key frame of the play time, and the scoreboard of the host over it. */
@@ -189,6 +198,71 @@ class ReviewIphoneSnapshotTest {
                 host.markupOf = null
                 dir.deleteRecursively()
             }
+        }
+    }
+
+    /**
+     * A87: the check of the server and the serve side against the score. The score is the Points tab scoring with the
+     * detected winners and the detected server of the first point. The serve sides are in a copy of result.json with
+     * "serveSide" (A86), from the existing work files (D:/bananashot-lab/ws/s4/a87/add_sides.py). The selected point is
+     * the first point with a side that does not agree. The counts go to review-iphone-serve-check.txt.
+     */
+    @Test
+    fun `the server and serve side check of the review on the iPhone project`() {
+        val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT")
+        val copy = File("D:/bananashot-lab/ws/s4/a87/result.json")
+        assumeTrue(folder != null && copy.isFile && File(work, "overlay.json").isFile)
+        val (host, frames, board) = project()
+        val rows = com.fasterxml.jackson.databind.ObjectMapper().readTree(copy)["rallies"]
+        host.sides = (0 until rows.size()).mapNotNull { index ->
+            ServeSide.of(rows[index]["serveSide"]?.takeIf { it.isTextual }?.asText())?.let { "r$index" to it }
+        }.toMap()
+        val dir = java.nio.file.Files.createTempDirectory("a87-snapshot").toFile()
+        try {
+            org.litvin.scoring.ScoreIO.writeForProjectDir(
+                dir.path,
+                org.litvin.scoring.ScoreV1(
+                    outcomes = host.winners.toMap(), serverMarks = mapOf("r0" to if (host.detectedServerOf("r0") == 2) Outcome.P2 else Outcome.P1),
+                    scoreSettingsReviewed = true, player1Name = players.p1Name, player2Name = players.p2Name,
+                ),
+            )
+            SwingUtilities.invokeAndWait {
+                val scoring = org.litvin.ui.tabs.points.PointsScoring(
+                    onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
+                    onScoreRequest = {}, loadFrame = {},
+                )
+                scoring.load(dir.path)
+                scoring.setPoints(host.list)
+                host.scoring = scoring
+            }
+            lateinit var checks: Map<String, ReviewServeCheck.Result>
+            SwingUtilities.invokeAndWait {
+                checks = host.list.associate {
+                    it.id to ReviewServeCheck.check(
+                        host.serverOf(it.id), host.detectedServerOf(it.id), host.scoreServeSideOf(it.id), host.detectedServeSideOf(it.id),
+                    )
+                }
+            }
+            val selected = host.list.first { checks.getValue(it.id).sideOff }
+            val known = host.list.count { host.sides[it.id] != null && checks.containsKey(it.id) }
+            File(folder!!, "review-iphone-serve-check.txt").writeText(
+                "points ${host.list.size}, detected sides $known, " +
+                    "server off ${checks.values.count { it.serverOff }}, side off ${checks.values.count { it.sideOff }}, " +
+                    "both ${checks.values.count { it.serverOff && it.sideOff }}, selected ${selected.id}\n" +
+                    host.list.filter { checks.getValue(it.id).any }.joinToString("\n") { p ->
+                        val c = checks.getValue(p.id)
+                        "${p.id} ${p.startMs / 1000} s: ${ReviewServeCheck.tag(c)} score ${c.scoreServer ?: ""}/${c.scoreSide?.text ?: ""} " +
+                            "detection ${c.detectedServer ?: ""}/${c.detectedSide?.text ?: ""}"
+                    } + "\n",
+            )
+            shot(host, frames, board, folder, "review-iphone-serve-check", selected.id, (selected.startMs + 1_500).toLong()) { window ->
+                val header = (window.contentPane.find("review-count") as javax.swing.JLabel).text
+                assertTrue(header.contains(ReviewServeCheck.headerText(checks.values)), header)
+                assertTrue((window.contentPane.find("review-serve-side") as javax.swing.JLabel).text.contains("the detection saw"))
+            }
+        } finally {
+            host.scoring = null
+            dir.deleteRecursively()
         }
     }
 

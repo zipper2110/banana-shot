@@ -57,6 +57,7 @@ import org.litvin.ui.tabs.points.ui.TimingContext
 import org.litvin.ui.tabs.points.ui.ScoringButton
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import org.litvin.ui.tabs.points.detect.ReviewMarkup
+import org.litvin.ui.tabs.points.detect.ServeSide
 import org.litvin.ui.tabs.points.ui.ScoringUi
 import java.awt.Color
 import java.awt.EventQueue
@@ -735,6 +736,21 @@ internal class PointsScoring(
 
     /** The server (1 or 2) of the clip with [pointId] in the score, or null when the score has no server mark. */
     fun serverOf(pointId: String): Int? = timeline?.serverOfPoint?.getOrNull(points.indexOfFirst { it.id == pointId })
+
+    /**
+     * The serve side of the clip with [pointId] in the score (A87): deuce after an even count of points in its game, ad
+     * after an odd count; a tie-break uses its own count. Null when the score gives no side: manual scoring, a deciding
+     * point (the receiver chooses the side), or a clip after the end of the match.
+     */
+    fun serveSideOf(pointId: String): ServeSide? {
+        val index = points.indexOfFirst { it.id == pointId }
+        val line = timeline ?: return null
+        val rules = score.rules.normalized()
+        if (index < 0 || rules.manualScoring) return null
+        val before = line.stateBefore(index)
+        if (before.matchEnded || ScoringEngine.isDecidingPoint(before, rules)) return null
+        return ServeSide.afterPoints(before.p1Pts + before.p2Pts)
+    }
 
     private fun switchServerAt(index: Int) {
         val point = points.getOrNull(index) ?: return

@@ -2769,7 +2769,7 @@
    "status": "planned",
    "waitingFor": "the run-start change (manager review of E266), after A91",
    "journal": [
-    "E266"
+    "E267"
    ],
    "expected": {
     "outcome": "The user finds a missed or false point, or a wrong server mark, from the first point that does not agree (measures 1, 5 and 8).",
@@ -2860,9 +2860,10 @@
    "status": "in_progress",
    "waitingFor": null,
    "journal": [
-    "E265"
+    "E265",
+    "E266"
    ],
-   "outcome": "E265 (74be0626): hard_cases.json with 10 cases (HC01 to HC10: the m1030 let and missed replay, iPhone lob, near ace, warm-up rows, 5 winners of the review) and hard_cases.py (no stage, 0.4 s; pass, fail or skip; BROKEN and FIXED against the baseline). All 10 fail now. Next: 19 control cases (the checked review points that the detection got right); points 7, 10, 19 wait for the user.",
+   "outcome": "E265 (74be0626): hard_cases.json with 10 cases (HC01 to HC10: the m1030 let and missed replay, iPhone lob, near ace, warm-up rows, 5 winners of the review) and hard_cases.py (no stage, 0.4 s; pass, fail or skip; BROKEN and FIXED against the baseline). All 10 fail now. E266 (15074e58): 19 control cases (CC01 to CC19) and 3 serve fault cases (HC11 to HC13, points 7, 10, 19); HC03 passes with A88 (the chain on a copy, 38 s). On the copy: 20 pass, 12 fail of 32, 0 broken.",
    "expected": {
     "outcome": "Each fix keeps the hard cases right; a change that breaks one is seen at once (quality control of measures 1 to 6).",
     "impact": 5,

@@ -2774,6 +2774,33 @@
     "The game check of \"Accept all points and close\" (ReviewGameCheck) keeps its behavior.",
     "Tests; a snapshot on the iPhone project; journal row (S4 block)."
    ]
+  },
+  {
+   "id": "A88",
+   "kind": "fix",
+   "title": "Chain: a lob return with a seen bounce becomes a shot (M2-I15)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I15"
+   ],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong \"no return seen\" outcomes; the review timeline and court image show the return (measures 4 and 8).",
+    "impact": 4,
+    "text": "The user, 2026-12-08 (A74 review, item 12): on point 22 of the iPhone project the video shows a bounce that the timeline and the court image do not show. The far lob return (1908.9 to 1910.6, bounce seen at 4.22, -9.69) is not a chain shot."
+   },
+   "estimate": {
+    "netMin": 150
+   },
+   "doneWhen": [
+    "The cause is known: which chain step drops the flight 1908.91 to 1910.58 of the iPhone result (hit gate, rms gate, flight join, or the in_early test).",
+    "A fix makes such a return a chain shot, or a reason says why the chain must not use it.",
+    "Lab counts before and after (outcome right, points found; chain only, no new heavy stage); turned on only with no loss.",
+    "Tests; journal row (S3 block)."
+   ]
   }
  ],
  "links": [

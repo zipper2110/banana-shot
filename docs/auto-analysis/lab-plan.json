@@ -3318,6 +3318,7 @@
    "doneWhen": [
     "For points 40, 60 and 67: which evidence of the missed shot exists (audio hits, pose swing, a short ball track, a late flight), and why the chain did not use it.",
     "The same count on the lab: rows where a labeled shot has no chain shot, by the kind of evidence that exists.",
+    "iPhone point 100 (the user, A74 review item 26: one shot is missing): row 4418 has 2 near shots in a row (4424.07 back, in; 4427.21 \"gap\", own, 25 km/h); the far return between them is missing. A hard case HC19 with a new check type \"shot\" in hard_cases.py (a chain shot of the given end in a time span), baseline fail.",
     "A rule with a switch that adds a missed shot from the evidence (for example an audio hit at the player end with a swing pose after an \"in\" bounce), or a reason why the chain cannot see it.",
     "Lab counts (winners right and wrong, Not sure count); on by default only with no loss; the iPhone points on a copy (chain-function scripts; no detect.py stage).",
     "shot_chain.py is S3's file: name the lines first and ask the manager; S3 reviews before the merge. hard_cases.py: no BROKEN case. Tests; journal row (S4 block E290 to E299)."

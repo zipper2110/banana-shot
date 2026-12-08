@@ -70,16 +70,18 @@ internal object ReviewServeCheck {
 
     /**
      * The checks of [ids] (in time order) with the server marks of their runs. A point with a server that is not known
-     * does not end a run. A run goes on over the game ends.
+     * does not end a run. A run goes on over the game ends. A point in [reviewed] keeps the server of the score: the user
+     * accepted it, so a different detected server there is an error of the detection. It ends a run as a point that
+     * agrees and has no mark, so a one-off error does not hide the next run that does not agree (A74 review item 27).
      */
-    fun places(ids: List<String>, results: Map<String, Result>): Map<String, Result> {
+    fun places(ids: List<String>, results: Map<String, Result>, reviewed: Set<String> = emptySet()): Map<String, Result> {
         val out = results.toMutableMap()
         val runs = mutableListOf<List<String>>()
         var run = mutableListOf<String>()
         for (id in ids) {
             val result = results[id] ?: continue
             if (!result.serverKnown) continue
-            if (result.serverOff) {
+            if (result.serverOff && id !in reviewed) {
                 run += id
             } else if (run.isNotEmpty()) {
                 runs += run

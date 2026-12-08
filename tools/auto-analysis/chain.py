@@ -21,6 +21,7 @@ import rally_end
 import confidence
 import server_rule
 import serve_gate
+import let_rule
 from serve_ball import serve_events
 from server_end import near_far, wrist_up
 from ball_events import court_H
@@ -460,8 +461,11 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
             "chain": r.get("chain")})
         if r.get("netHit") is not None:              # G7 (c): CHAIN_NETHIT "A" or "B"
             out[-1]["netHit"] = r["netHit"]
+    sides = [r.get("sideServe") for r in rows]
+    if let_rule.MODE:                                # A86 (E237): the same-side let rule, off by default (CHAIN_LET_RULE)
+        out, sides = let_rule.apply(mid, out, sides, serves)
     if serve_gate.MODE:                              # A71 (E232, E233): the gate on by default, parity off (CHAIN_SERVE_GATE)
-        out = serve_gate.apply(mid, out, [r.get("sideServe") for r in rows])
+        out = serve_gate.apply(mid, out, sides)
     if server_rule.FILL:
         server_rule.apply(mid, out)
     confidence.apply(out, serves)

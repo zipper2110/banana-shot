@@ -2,7 +2,6 @@ package org.litvin.points.components
 
 import org.litvin.i18n.tr
 import io.github.oshai.kotlinlogging.KotlinLogging
-import org.litvin.points.AutoKind
 import org.litvin.points.EdlIO
 import org.litvin.points.PointV1
 import org.litvin.points.Replays
@@ -198,19 +197,6 @@ class PointsDispatcher {
         }
         if (changed > 0) onPointsChanged?.invoke()
         return changed
-    }
-
-    /**
-     * Gives the automatic clip with [id] the kind [kind] (A85: the serve fault mark of basic mode in the review).
-     * Returns false when the clip is not an automatic clip.
-     */
-    fun setAutoKind(id: String, kind: AutoKind): Boolean {
-        val index = points.indexOfFirst { it.id == id }
-        val mark = points.getOrNull(index)?.auto ?: return false
-        if (mark.kind == kind) return true
-        points[index] = points[index].copy(auto = mark.copy(kind = kind))
-        onPointsChanged?.invoke()
-        return true
     }
 
     /**

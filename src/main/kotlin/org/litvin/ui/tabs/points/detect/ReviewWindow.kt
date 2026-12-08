@@ -561,6 +561,17 @@ internal class ReviewWindow(
             isSelected = overlayFile != null && layer.name in host.overlayLayers()
         }
     }
+    /**
+     * Shows or hides the court image over the video, in both tabs (A85, A74 review item 10). The window keeps the
+     * choice. It replaces the switches of the Expert court diagram, so those stay hidden.
+     */
+    private val courtSwitch = SwitchBox("Court image", 12f).apply {
+        name = "review-court-switch"
+        toolTipText = "Shows or hides the court image with the shots over the video"
+        isFocusable = false
+        isSelected = COURT_OFF !in host.overlayLayers()
+    }
+
     /** Opens the window with the switches of the overlay parts. */
     private val overlaySettings = UiButton("Overlay settings", Material2MZ.TUNE, UiButton.Kind.SECONDARY).apply {
         name = "review-overlay-settings"
@@ -805,10 +816,12 @@ internal class ReviewWindow(
         }
         expertParts += listOf(pointNote, colorsHelp)
         tabChoice.onChange { setTab(it) }
-        (overlaySwitches.values + overlayMaster).forEach {
+        (overlaySwitches.values + overlayMaster + courtSwitch).forEach {
             it.addActionListener {
                 val names = overlaySwitches.filterValues { switch -> switch.isSelected }.keys.map { layer -> layer.name }.toSet()
-                host.setOverlayLayers(if (overlayMaster.isSelected) names else names + OVERLAY_OFF)
+                host.setOverlayLayers(
+                    names + listOfNotNull(OVERLAY_OFF.takeUnless { overlayMaster.isSelected }, COURT_OFF.takeUnless { courtSwitch.isSelected }),
+                )
                 applyOverlay()
             }
         }
@@ -909,6 +922,7 @@ internal class ReviewWindow(
                 add(hint, BorderLayout.CENTER)
                 add(JPanel(FlowLayout(FlowLayout.RIGHT, 8, 0)).apply {
                     isOpaque = false
+                    add(courtSwitch)
                     add(colorsHelp)
                 }, BorderLayout.EAST)
             }, BorderLayout.NORTH)
@@ -939,14 +953,19 @@ internal class ReviewWindow(
             })
             add(sub)
             // The warnings of the detection, for example "no court found": they tell why the points have no winners.
-            // G13: all warnings, one on each line.
-            DetectTexts.warnings(host.warnings())?.let { text ->
-                add(JLabel(Html.wrappedTooltip(text, SIDE_WIDTH - 32)).apply {
-                    name = "review-warning"
-                    font = UiKit.font(12f)
-                    foreground = Palette.YELLOW
-                    border = BorderFactory.createEmptyBorder(6, 0, 0, 0)
-                })
+            // G13: all warnings, one on each line. The HDR warning shows only in the Expert tab (A85, A74 review item 9):
+            // the user cannot act on it.
+            val (expertOnly, all) = host.warnings().partition(::isExpertWarning)
+            listOf("review-warning" to all, "review-warning-expert" to expertOnly).forEach { (id, warnings) ->
+                DetectTexts.warnings(warnings)?.let { text ->
+                    add(JLabel(Html.wrappedTooltip(text, SIDE_WIDTH - 32)).apply {
+                        name = id
+                        font = UiKit.font(12f)
+                        foreground = Palette.YELLOW
+                        border = BorderFactory.createEmptyBorder(6, 0, 0, 0)
+                        if (id == "review-warning-expert") expertParts += this
+                    })
+                }
             }
         }
         val scroll = JScrollPane(list).apply {
@@ -1102,7 +1121,9 @@ internal class ReviewWindow(
             longGaps = ReviewGaps.longGaps(points, host.gameEnds())
             notSure = points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet()
             val rows = points.mapIndexed { index, point ->
-                Row(index + 1, point, host.winnerOf(point.id), gaps[index], point.id in longGaps, point.id in notSure, markup.isServeFault(point.id))
+                host.winnerOf(point.id).let { winner ->
+                    Row(index + 1, point, winner, gaps[index], point.id in longGaps, point.id in notSure, markup.isServeFault(point, winner))
+                }
             }
             if (model.size != rows.size) {
                 model.clear()
@@ -1147,7 +1168,7 @@ internal class ReviewWindow(
         pointTitle.text = point?.let {
             "Point ${points.indexOf(it) + 1} · ${Timecode.format(it.startMs.toLong())} · ${seconds(it.endMs - it.startMs)}" +
                 (if (it.id in notSure) " · ${PointConfidence.MARK}" else "") +
-                (if (markup.isServeFault(it.id)) " · $FAULT_TITLE" else "")
+                (if (markup.isServeFault(it, host.winnerOf(it.id))) " · $FAULT_TITLE" else "")
         } ?: "No point selected"
         pointNote.text = when {
             point == null -> " "
@@ -1738,8 +1759,10 @@ internal class ReviewWindow(
         overlayShownMs = nowMs
         val detect = overlay?.takeIf { detectOverlayOn }
         val board = host.scoreboardAt(nowMs)
-        val court = courtOverlay.takeIf { it.active }
+        val court = courtOverlay.takeIf { it.active && courtSwitch.isSelected }
         court?.setTime(nowMs)
+        court?.board = board
+        court?.underPanel = detect != null && OverlayLayer.SHOTS in detect.layers
         if (!force && detect == null && court == null && board == shownBoard) return
         shownBoard = board
         if (detect == null && court == null && board == null) {
@@ -1756,6 +1779,9 @@ internal class ReviewWindow(
         return runCatching { ScoreboardAss.events(scene, ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height)) }
             .getOrDefault(emptyList())
     }
+
+    /** True for a warning that only the Expert tab shows: the HDR warning of detect.py (A85). */
+    private fun isExpertWarning(text: String): Boolean = text.startsWith(HDR_WARNING)
 
     // ---- Close ---------------------------------------------------------------------------------------
 
@@ -1911,9 +1937,15 @@ internal class ReviewWindow(
         /** In the saved overlay switches: the master switch is off. */
         const val OVERLAY_OFF = "OFF"
 
+        /** In the saved overlay switches: the court image is off (A85). */
+        const val COURT_OFF = "COURT_OFF"
+
         /** A serve fault in the list and in the title of the selected point (A85). */
         const val FAULT_TEXT = "serve fault"
         const val FAULT_TITLE = "Serve fault"
+
+        /** The start of the HDR warning of detect.py ("The video is HDR (HLG). ..."). */
+        const val HDR_WARNING = "The video is HDR"
 
         /** The height of the detection note field, in text rows. */
         const val NOTE_ROWS = 4

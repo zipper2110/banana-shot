@@ -109,17 +109,11 @@ class ReviewWindowTest {
 
         fun open() = list.filter { it.auto?.checked == false }.map { it.id }
 
-        /** The serve fault marks of basic mode (A85), or null: the markup then has no X button. */
-        var faultMarks: MutableSet<String>? = null
-        override fun markup() = super.markup().apply {
-            faults = faultMarks?.let { marks ->
-                object : ReviewMarkup.Faults {
-                    override fun isMarked(pointId: String) = pointId in marks
-                    override fun setMarked(pointId: String, marked: Boolean) {
-                        if (marked) marks += pointId else marks -= pointId
-                    }
-                }
-            }
+        /** The saved overlay switches (A85: the court image switch). */
+        var layers = emptySet<String>()
+        override fun overlayLayers() = layers
+        override fun setOverlayLayers(layers: Set<String>) {
+            this.layers = layers
         }
     }
 
@@ -785,38 +779,29 @@ class ReviewWindowTest {
             listOf("points-player-1-point", "points-no-point", "points-player-2-point", "points-override-score").forEach { assertTrue(shown(it), it) }
             assertFalse(shown("points-endings-row"))
             assertFalse(shown("points-serve-fault"))
-            // The default host has no serve fault mark: basic mode then has no X button.
-            assertFalse(window.markup.basicFaultButton.parent.isVisible)
             click("points-player-2-point")
             assertEquals(Outcome.P2, host.winners["a"])
             assertEquals(listOf("b"), host.open())
         }
 
     @Test
-    fun `X marks a basic point as a serve fault and X again removes the mark, and the list and the title show it`() =
-        review(auto("a", 10_000), auto("b", 30_000), setup = { faultMarks = mutableSetOf() }) {
-            host.winners["a"] = Outcome.P1
-            assertTrue(window.markup.basicFaultButton.parent.isVisible)
-            key("X")
-            assertEquals<Set<String>?>(setOf("a"), host.faultMarks)
-            // A serve fault has no winner, and the mark accepts the point.
-            assertEquals(Outcome.NONE, host.winners["a"])
-            assertEquals(listOf("b"), host.open())
+    fun `in basic mode a detected fault clip with no winner shows as a serve fault, and a winner makes it a point`() =
+        review(fault("f", 4_000), auto("a", 10_000)) {
             assertTrue(text("review-point-title").endsWith(" · Serve fault"), text("review-point-title"))
             assertTrue(rowFault(0))
             assertFalse(rowFault(1))
-
+            // Basic mode has no X: the key does nothing, as in the Points tab.
             key("X")
-            assertEquals<Set<String>?>(emptySet(), host.faultMarks)
-            assertFalse(text("review-point-title").contains("Serve fault"))
-            assertFalse(rowFault(0))
-
-            // A winner removes the mark: a serve fault has no winner.
-            click("review-basic-fault")
-            assertEquals<Set<String>?>(setOf("a"), host.faultMarks)
+            assertEquals(listOf("f", "a"), host.open())
             key("Q")
-            assertEquals<Set<String>?>(emptySet(), host.faultMarks)
-            assertEquals(Outcome.P1, host.winners["a"])
+            assertEquals(Outcome.P1, host.winners["f"])
+            assertFalse(rowFault(0))
+            assertFalse(text("review-point-title").contains("Serve fault"))
+            // No winner makes it a serve fault again. The review does not change the mark of the detection.
+            list().selectedIndex = 0
+            key("W")
+            assertTrue(rowFault(0))
+            assertEquals(AutoKind.FAULT, host.list.first { it.id == "f" }.auto?.kind)
         }
 
     @Test
@@ -827,21 +812,71 @@ class ReviewWindowTest {
             // The same strokes as Q, W, E, the ending keys, X, and L of the Points tab.
             val pointsTab = org.litvin.ui.tabs.points.ScoringKeys.of({}, {}, {}, {}).map { javax.swing.KeyStroke.getKeyStroke(it.stroke) }
             assertEquals(pointsTab, markupStrokes)
-            markupStrokes.forEach { stroke -> assertNotNull(inputs.get(stroke), stroke.toString()) }
+            markupStrokes.forEach { stroke -> assertEquals("review.${window.markup.keys()[markupStrokes.indexOf(stroke)].stroke}", inputs.get(stroke)) }
             // Each stroke has one action: the window keys and the markup keys do not share a stroke.
             val all = inputs.keys().orEmpty().toList()
             assertEquals(all.size, all.toSet().size)
-            val windowKeys = all - markupStrokes.toSet()
-            assertTrue(windowKeys.none { it in markupStrokes })
             // Enter accepts the point. No key moves between the points: R and the pack keys are not bound.
             assertEquals("review.ENTER", inputs.get(javax.swing.KeyStroke.getKeyStroke("ENTER")))
             listOf("R", "shift R", "ctrl R", "ctrl shift R").forEach { assertNull(inputs.get(javax.swing.KeyStroke.getKeyStroke(it)), it) }
         }
 
+    @Test
+    fun `the HDR warning shows only in the Expert tab`() {
+        val hdr = "The video is HDR (HLG). The colors are not converted to SDR, and the ball can be harder to find."
+        review(auto("a", 10_000), warnings = listOf(hdr, "No refined court model."), tab = ReviewTab.USER.name) {
+            assertEquals(false, text("review-warning").contains("HDR"))
+            assertTrue(text("review-warning").contains("No refined court model."))
+            assertFalse(shown("review-warning-expert"))
+            click("review-tab-1")
+            assertTrue(shown("review-warning-expert"))
+            assertTrue(text("review-warning-expert").contains("HDR"))
+        }
+        review(auto("a", 10_000), warnings = listOf(hdr), tab = ReviewTab.USER.name) {
+            assertNull(window.contentPane.find("review-warning"))
+            assertFalse(shown("review-warning-expert"))
+        }
+    }
+
+    @Test
+    fun `the court image switch shows in both tabs, hides the court image, and the window keeps the choice`() {
+        val rally = org.litvin.autodetect.DetectedRally(
+            start = 10.0, end = 20.0,
+            chain = org.litvin.autodetect.ShotChain(shots = listOf(org.litvin.autodetect.ChainShot(t = 10.5, near = true, how = "first"))),
+        )
+        var saved = emptySet<String>()
+        review(auto("a", 10_000), detections = mapOf("a" to rally), tab = ReviewTab.USER.name) {
+            assertTrue(shown("review-court-switch"))
+            assertTrue(window.courtOverlay.active)
+            assertTrue(courtEvents().isNotEmpty())
+            (window.contentPane.find("review-court-switch") as javax.swing.AbstractButton).doClick()
+            assertTrue("COURT_OFF" in host.layers)
+            assertTrue(courtEvents().isEmpty())
+            click("review-tab-1")
+            assertTrue(shown("review-court-switch"))
+            saved = host.layers
+        }
+        review(auto("a", 10_000), detections = mapOf("a" to rally), tab = ReviewTab.USER.name, setup = { layers = saved }) {
+            assertFalse((window.contentPane.find("review-court-switch") as javax.swing.AbstractButton).isSelected)
+        }
+    }
+
+    /** The events of the overlay on the video that come from the court image (its court lines). */
+    private fun Opened.courtEvents(): List<String> {
+        val area = java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
+        val all = player.overlay?.assEvents(area).orEmpty()
+        val court = window.courtOverlay.events(area)
+        return all.filter { it in court }
+    }
+
+    private fun fault(id: String, startMs: Int) =
+        PointV1(id = id, startMs = startMs, endMs = startMs + 3_000, auto = AutoMarkV1(AutoKind.FAULT, null, false, 1))
+
+    private fun Opened.list() = window.contentPane.find("review-list") as javax.swing.JList<*>
+
     /** True when the row at [index] of the list is a serve fault (A85). */
     private fun Opened.rowFault(index: Int): Boolean {
-        val list = window.contentPane.find("review-list") as javax.swing.JList<*>
-        val row = list.model.getElementAt(index)!!
+        val row = list().model.getElementAt(index)!!
         return row.javaClass.getDeclaredField("fault").apply { isAccessible = true }.getBoolean(row)
     }
 

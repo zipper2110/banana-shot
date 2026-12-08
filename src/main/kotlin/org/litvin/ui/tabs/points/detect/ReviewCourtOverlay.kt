@@ -1,6 +1,10 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.litvin.autodetect.DetectedRally
+import org.litvin.export.scoreboard.ScoreboardAss
+import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.scoring.ScoreboardPosition
+import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.autodetect.OverlayFlight
 import org.litvin.media.OverlayShape
 import org.litvin.media.mpv.MpvAssOverlay
@@ -13,8 +17,9 @@ import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * The court image of the review window (A82, A83), over the video in both tabs: a court from the top at the place of
- * the court diagram of the Expert overlay (at the right, under the shot panel), with the near end at the bottom.
+ * The court image of the review window (A82, A83, A85), over the video in both tabs: a court from the top at the top
+ * right of the video, with the near end at the bottom. When the project scoreboard is at the top right, the court is
+ * under the scoreboard. When the Expert overlay shows its shot panel there, the court is under the panel.
  * - The flight of the shot that is in the air, up to the play time, in the color of the hitter. It goes away when the
  *   shot ends.
  * - The bounce marks of the shots that ended (green in, red out or own, yellow net; a ring for a predicted end). The
@@ -28,6 +33,12 @@ internal class ReviewCourtOverlay {
     private var shots: List<ShotView> = emptyList()
     private var flights: List<OverlayFlight> = emptyList()
     private var timeMs = 0L
+
+    /** The scoreboard on the video now (A85): the court goes under it when it is at the top right. */
+    var board: Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
+
+    /** True while the Expert overlay shows its shot panel at the top right: the court goes under it. */
+    var underPanel = false
 
     /** True when the selected point has detection data: the overlay then draws the court. */
     val active: Boolean get() = rally != null
@@ -66,7 +77,7 @@ internal class ReviewCourtOverlay {
         rally ?: return emptyList()
         val unit = area.width / DetectOverlay.REFERENCE_WIDTH
         val shapes = ArrayList<OverlayShape>()
-        val map = CourtMap.place(area)
+        val map = CourtMap.place(area, topOf(area))
         val (left, top) = map.x(-HALF_X) to map.y(HALF_Y)
         shapes += OverlayShape.Rect(left, top, 2 * HALF_X * map.scale, 2 * HALF_Y * map.scale, fill = Palette.withAlpha(Palette.SCRIM, DetectOverlay.LABEL_BOX_ALPHA), radius = 8.0 * unit)
         DetectOverlay.COURT_LINES.forEach { (x1, y1, x2, y2) ->
@@ -134,6 +145,22 @@ internal class ReviewCourtOverlay {
         return shapes
     }
 
+    /**
+     * The top of the court image in [area]: at the top right, under the scoreboard when the board is at the top right
+     * (A74 review item 10), and under the shot panel of the Expert overlay when it shows.
+     */
+    internal fun topOf(area: Rectangle2D.Double): Double {
+        val unit = area.width / DetectOverlay.REFERENCE_WIDTH
+        var top = area.y + TOP_MARGIN * unit
+        if (underPanel) top = maxOf(top, area.y + (TOP_MARGIN + DetectOverlay.PANEL_HEIGHT + GAP) * unit)
+        board?.takeIf { (_, style) -> style.position == ScoreboardPosition.TOP_RIGHT }?.let { (scene, style) ->
+            runCatching { ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height) }.getOrNull()?.let { place ->
+                top = maxOf(top, place.y + scene.height * place.scale + GAP * unit)
+            }
+        }
+        return top
+    }
+
     /** The shot that is in the air now: it started, and its end (or the next shot) did not come yet. */
     private fun inAir(): ShotView? {
         val shot = shots.lastOrNull { !it.afterPoint && it.startMs <= timeMs } ?: return null
@@ -164,13 +191,12 @@ internal class ReviewCourtOverlay {
             fun fit(width: Double, height: Double): CourtMap =
                 CourtMap(width / 2, height / 2, min(width / (2 * HALF_X), height / (2 * HALF_Y)))
 
-            /** The place of the court diagram of the Expert overlay: at the right of [area], under the shot panel. */
-            fun place(area: Rectangle2D.Double): CourtMap {
+            /** The court at the right of [area] with its top at [top], with the size of the Expert court diagram. */
+            fun place(area: Rectangle2D.Double, top: Double): CourtMap {
                 val unit = area.width / DetectOverlay.REFERENCE_WIDTH
                 val width = DetectOverlay.DIAGRAM_WIDTH * unit
                 val scale = width / (2 * HALF_X)
                 val left = area.x + area.width - 16.0 * unit - width
-                val top = area.y + (14.0 + DetectOverlay.PANEL_HEIGHT + 10.0) * unit
                 return CourtMap(left + HALF_X * scale, top + HALF_Y * scale, scale)
             }
 
@@ -196,6 +222,9 @@ internal class ReviewCourtOverlay {
         const val NET_HALF = 6.4
         const val CHIP_TEXT = "2nd serve"
         const val NO_SHOT = "No shot yet."
+        /** The space over the court at the top of the video, and under a board or a panel over it (px at 1280 px). */
+        const val TOP_MARGIN = 14.0
+        const val GAP = 10.0
 
         /** The parts of the Expert overlay that this court image replaces: it is at their place (A83). */
         val REPLACED_LAYERS = setOf(OverlayLayer.DIAGRAM, OverlayLayer.DIAGRAM_BALL)

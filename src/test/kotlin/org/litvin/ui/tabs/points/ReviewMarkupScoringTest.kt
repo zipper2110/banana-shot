@@ -1,6 +1,8 @@
 package org.litvin.ui.tabs.points
 
 import org.junit.jupiter.api.extension.ExtendWith
+import org.litvin.points.AutoKind
+import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.Ending
 import org.litvin.scoring.EndingChoice
@@ -38,7 +40,7 @@ class ReviewMarkupScoringTest {
         markup.pointId = "B"
         markup.press("X")
         assertEquals(PointDetailV1(Ending.SERVE_FAULT), ScoreIO.readForProjectDir(dir.path).detailOf("B"))
-        assertTrue(markup.isServeFault("B"))
+        assertTrue(markup.isServeFault(b, Outcome.NONE))
         assertTrue(markup.button("points-serve-fault").isVisible)
         // The Points tab keeps its selected point "A".
         assertEquals(label, scoring.controls.pointLabel.text)
@@ -46,7 +48,7 @@ class ReviewMarkupScoringTest {
 
         markup.press("W")
         assertNull(ScoreIO.readForProjectDir(dir.path).detailOf("B").ending)
-        assertFalse(markup.isServeFault("B"))
+        assertFalse(markup.isServeFault(b, Outcome.NONE))
     }
 
     @Test
@@ -56,8 +58,7 @@ class ReviewMarkupScoringTest {
         markup.pointId = "B"
         assertTrue(markup.controls.endingsRow.isVisible)
         assertFalse(markup.button("points-player-1-point").isVisible)
-        assertFalse(markup.basicFaultButton.parent.isVisible)
-        markup.press("3")
+                markup.press("3")
         val score = ScoreIO.readForProjectDir(dir.path)
         assertEquals(EndingChoice.P2_UNFORCED_ERROR.outcome, score.outcomeOf("B"))
         assertEquals(Ending.UNFORCED_ERROR, score.detailOf("B").ending)
@@ -67,34 +68,24 @@ class ReviewMarkupScoringTest {
     }
 
     @Test
-    fun `basic mode - Q, W, E, and the X mark, with no ending in the score`() = withMarkup(ScoreV1()) { dir, _, markup ->
-        val marks = mutableSetOf<String>()
-        markup.faults = object : ReviewMarkup.Faults {
-            override fun isMarked(pointId: String) = pointId in marks
-            override fun setMarked(pointId: String, marked: Boolean) {
-                if (marked) marks += pointId else marks -= pointId
-            }
-        }
+    fun `basic mode - Q, W, and E give the winner with no ending, and X, L, and the ending keys do nothing`() = withMarkup(ScoreV1()) { dir, _, markup ->
         markup.pointId = "B"
         assertTrue(markup.button("points-player-1-point").isVisible)
         assertFalse(markup.controls.endingsRow.isVisible)
-        assertTrue(markup.basicFaultButton.parent.isVisible)
+        assertFalse(markup.button("points-serve-fault").isVisible)
         markup.press("E")
         assertEquals(Outcome.P2, ScoreIO.readForProjectDir(dir.path).outcomeOf("B"))
-
-        markup.press("X")
-        assertEquals(setOf("B"), marks)
-        assertTrue(markup.isServeFault("B"))
+        listOf("X", "L", "1", "Z").forEach { markup.press(it) }
+        assertEquals(Outcome.P2, ScoreIO.readForProjectDir(dir.path).outcomeOf("B"))
+        // A serve fault in basic mode is a clip with no winner (A84): W, with no ending in the score.
+        markup.press("W")
         val score = ScoreIO.readForProjectDir(dir.path)
-        // A basic serve fault is a clip with no winner and no ending: the score makes no double fault of it.
         assertEquals(Outcome.NONE, score.outcomeOf("B"))
         assertNull(score.detailOf("B").ending)
-        // The ending keys do nothing in basic mode.
-        markup.press("1")
-        assertEquals(Outcome.NONE, ScoreIO.readForProjectDir(dir.path).outcomeOf("B"))
-
-        markup.press("X")
-        assertEquals(emptySet<String>(), marks)
+        val fault = b.copy(auto = AutoMarkV1(AutoKind.FAULT))
+        assertTrue(markup.isServeFault(fault, Outcome.NONE))
+        assertFalse(markup.isServeFault(fault, Outcome.P1))
+        assertFalse(markup.isServeFault(b, Outcome.NONE))
     }
 
     private fun ReviewMarkup.press(stroke: String) = keys().single { it.stroke == stroke }.action()

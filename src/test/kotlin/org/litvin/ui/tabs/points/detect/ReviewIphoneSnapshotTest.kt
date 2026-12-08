@@ -148,13 +148,15 @@ class ReviewIphoneSnapshotTest {
 
     /**
      * A85: the outcome markup of the Points tab under the video, in basic mode and in advanced mode, with the scoring of
-     * the Points tab on a project folder. Point 16 is marked as a serve fault with X: the list, the title, and X show it.
+     * the Points tab on a project folder. The selected clip is the fault clip before rally 16, as the import adds it
+     * (A84): basic mode a clip with no winner, advanced mode the ending "serve fault". The list and the title show it.
      */
     @Test
     fun `the outcome markup of the review in basic and in advanced mode`() {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT")
         assumeTrue(folder != null && File(work, "result.json").isFile && File(work, "overlay.json").isFile)
-        val (host, frames, board) = project()
+        val (host, frames, board) = project(faultClip = true)
+        val faultTimeMs = host.list.first { it.id == FAULT_ID }.let { (it.startMs + it.endMs) / 2L }
         for (advanced in listOf(false, true)) {
             val dir = java.nio.file.Files.createTempDirectory("a85-snapshot").toFile()
             try {
@@ -163,10 +165,11 @@ class ReviewIphoneSnapshotTest {
                     org.litvin.scoring.ScoreV1(
                         scoringMode = if (advanced) org.litvin.scoring.ScoringMode.ADVANCED else org.litvin.scoring.ScoringMode.BASIC,
                         outcomes = host.winners.toMap(), serverMarks = mapOf("r0" to Outcome.P1), scoreSettingsReviewed = true,
+                        // The import gives the fault clip the ending "serve fault" in advanced mode only (A84).
+                        details = if (advanced) mapOf(FAULT_ID to org.litvin.scoring.PointDetailV1(org.litvin.scoring.Ending.SERVE_FAULT)) else emptyMap(),
                         player1Name = players.p1Name, player2Name = players.p2Name,
                     ),
                 )
-                val marks = mutableSetOf<String>()
                 SwingUtilities.invokeAndWait {
                     val scoring = org.litvin.ui.tabs.points.PointsScoring(
                         onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
@@ -174,21 +177,12 @@ class ReviewIphoneSnapshotTest {
                     )
                     scoring.load(dir.path)
                     scoring.setPoints(host.list)
-                    host.markupOf = {
-                        scoring.reviewMarkup {}.apply {
-                            faults = object : ReviewMarkup.Faults {
-                                override fun isMarked(pointId: String) = pointId in marks
-                                override fun setMarked(pointId: String, marked: Boolean) {
-                                    if (marked) marks += pointId else marks -= pointId
-                                }
-                            }
-                        }
-                    }
+                    host.markupOf = { scoring.reviewMarkup {} }
                 }
                 val name = if (advanced) "review-iphone-markup-advanced" else "review-iphone-markup-basic"
-                shot(host, frames, board, folder!!, name, "r16", 1_248_800) { window ->
-                    window.markup.keys().single { it.stroke == "X" }.action()
-                    assertTrue(window.markup.isServeFault("r16"))
+                shot(host, frames, board, folder!!, name, FAULT_ID, faultTimeMs) { window ->
+                    val clip = host.list.first { it.id == FAULT_ID }
+                    assertTrue(window.markup.isServeFault(clip, Outcome.NONE))
                     assertEquals(advanced, window.markup.controls.endingsRow.isVisible)
                 }
             } finally {
@@ -198,13 +192,18 @@ class ReviewIphoneSnapshotTest {
         }
     }
 
+    private companion object {
+        const val FAULT_ID = "f16"
+    }
+
     private data class Project(
         val host: Host,
         val frames: List<Pair<Double, File>>,
         val board: (Long) -> Pair<ScoreboardScene, ScoreboardSettingsV1>?,
     )
 
-    private fun project(): Project {
+    /** [faultClip]: the fault clip before rally 16 ([FAULT_ID]), as the import adds it (DetectImport, A84). */
+    private fun project(faultClip: Boolean = false): Project {
         val rallies = DetectResult.read(File(work, "result.json")).rallies
         val points = rallies.mapIndexed { index, rally ->
             PointV1(
@@ -232,7 +231,20 @@ class ReviewIphoneSnapshotTest {
         }
         val times = File(work, "kf_times.csv").readLines().mapNotNull { it.trim().toDoubleOrNull() }
         val frames = times.mapIndexed { index, t -> t to File(work, "kf/%05d.jpg".format(index + 1)) }
-        val host = Host(points, rallies.indices.associate { "r$it" to rallies[it] }, winners, players, board)
+        val detections = rallies.indices.associate { "r$it" to rallies[it] }.toMutableMap()
+        val all = points.toMutableList()
+        if (faultClip) {
+            val rally = rallies[16]
+            val fault = DetectImport.faultDetection(rally)!!
+            // Between the end of the rally before it and the start of rally 16, as the import cuts it.
+            val start = maxOf((fault.start * 1000).roundToInt(), points[15].endMs)
+            val end = minOf((fault.end * 1000).roundToInt(), points[16].startMs)
+            all += PointV1(id = FAULT_ID, startMs = start, endMs = end, auto = AutoMarkV1(AutoKind.FAULT, nearPlayer = rally.p1Near?.let { if (it) 1 else 2 }))
+            all.sortBy { it.startMs }
+            winners[FAULT_ID] = Outcome.NONE
+            detections[FAULT_ID] = fault
+        }
+        val host = Host(all, detections, winners, players, board)
         return Project(host, frames, board)
     }
 

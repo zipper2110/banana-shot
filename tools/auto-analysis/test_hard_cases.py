@@ -83,6 +83,16 @@ class Checks(unittest.TestCase):
         any_far = case({"type": "row", "start": 0, "end": 20, "shot": {"near": False, "t": [8.6, 9.2]}})
         self.assertEqual("pass", hc.judge(any_far, [row(0, 20, shots=[late, {"t": 8.9, "near": False}])])[0])
 
+    def test_shot_check(self):
+        """A105: a chain shot of the given end in a time span, in any row (iPhone point 100, HC19)."""
+        c = case({"type": "shot", "near": False, "start": 4424.3, "end": 4427.1})
+        near = [{"t": 4424.07, "near": True}, {"t": 4427.21, "near": True}]
+        self.assertEqual("fail", hc.judge(c, [row(4418.0, 4430.0, shots=near)])[0])                  # as now
+        self.assertEqual("pass", hc.judge(c, [row(4418.0, 4430.0, shots=near + [{"t": 4426.47, "near": False}])])[0])
+        self.assertEqual("fail", hc.judge(c, [row(4418.0, 4430.0, shots=near + [{"t": 4427.5, "near": False}])])[0])
+        self.assertEqual("fail", hc.judge(c, [])[0])
+        self.assertEqual("skip", hc.judge(c, [], [0, 4000])[0])                                     # outside the range
+
     def test_fault(self):
         c = case({"type": "fault", "start": 1447.0, "end": 1455.0})
         point = row(1448.0, 1454.0, "P1")

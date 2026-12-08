@@ -66,6 +66,10 @@ PRE_SERVE = os.environ.get("CHAIN_PRE_SERVE", "1") == "1"
 LATE_S, LATE_V = 1.5, (0.5, 2.0)    # s after the last sample of the shot; lowest and highest mean ground speed to the bounce, as a factor of the fit speed
 CONT = os.environ.get("CHAIN_CONT", "1") == "1"
 CONT_GAP, CONT_M = float(os.environ.get("CONT_GAP", "0.35")), float(os.environ.get("CONT_M", "4.0"))   # s, m: see continuous()
+# A105 (E294): a flight back that continuous() rejects is a new shot (the return of the other player) when an audio hit
+# is in the gap and the fit is plausible (audio_return). Only 2 lab flights test the limits.
+AUDIO_RETURN = os.environ.get("CHAIN_AUDIO_RETURN", "1") == "1"      # E294: on (manager decision; no lab loss)
+AR_DB, AR_KMH, AR_M = 18.0, 80.0, 15.0     # dB: onset of the audio hit; km/h and m: the highest speed and start distance of the fit
 NET_CONF, NET_DIR = 0.4, 0.3      # lowest confidence of a net event and of its direction (net_events.HINT_DIR)
 # Item 6 group D (found on Igor m1116): the ball is dead after a shot into the net, out or on the side of the hitter. A later
 # "shot" is ball handling, and the shot list stops there (see dead_stop).
@@ -278,6 +282,20 @@ def continuous(cur, f, b0):
     return float(np.hypot(f["p0"][0] - ref[0], f["p0"][1] - ref[1])) <= reach
 
 
+def audio_return(cur, f, audio):
+    """A105: True if an audio hit (hits.npy rows: time, onset dB, ...) with an onset of AR_DB or more is after the last
+    sample of the shot cur and not later than 0.05 s after the start of flight f, and the fit of f is plausible: pos_ok,
+    slower than AR_KMH, and it starts less than AR_M from the end of the last flight of cur. Then f is the return of the
+    other player, not a wrong fit (E39: a wrong fit flies back fast from a far place)."""
+    if audio is None or not len(audio):
+        return False
+    g = cur["fl"][-1]
+    if not (pos_ok(f) and kmh(f) < AR_KMH and np.hypot(f["p0"][0] - g["p1"][0], f["p0"][1] - g["p1"][1]) < AR_M):
+        return False
+    a = np.asarray(audio)
+    return bool(np.any((a[:, 0] > g["t1"]) & (a[:, 0] <= f["t0"] + 0.05) & (a[:, 1] >= AR_DB)))
+
+
 def build(flights, events, nets=(), min_speed=8.0, weak=True, audio=None, serves=None, side=None):
     """The shot chain. flights: the flights of the rally window, in time order. events: the event list
     that "ev0", "ev1" and "bounceEv" of the flights refer to (None = a flights file with no events).
@@ -318,7 +336,7 @@ def build(flights, events, nets=(), min_speed=8.0, weak=True, audio=None, serves
                 # player returned it. The return was not seen (or its fit has the wrong direction).
                 new, how, to_far, s = True, "back", not to_far, -s
         elif cur is not None:
-            if CONT and not continuous(cur, f, b0):
+            if CONT and not continuous(cur, f, b0) and not (AUDIO_RETURN and audio_return(cur, f, audio)):
                 # E39: the fit does not start where the ball was. It is not a new shot. Its bounce event is the bounce of the shot.
                 if b0 is not None and b0["court"] is not None and came_back(cur, [b0]) and to_far != cur["near"]:
                     # The ball bounced on the other side before, and now it bounces on the side of the hitter: the other

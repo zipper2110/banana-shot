@@ -276,6 +276,12 @@
      "title": "A near serve that flies along the view direction gets a wrong 3D fit (low camera behind the near end)",
      "status": "open",
      "detail": "iPhone 2026-03-17, point 25 (33:08, an ace of Andrey, the user 2026-12-08): the serve flight 1990.25 to 1990.80 is two fits with a wrong start depth (p0 y -14.6 and -51.2; 103 to 294 km/h; prior 0). serve_prior (E10d) anchors only a far serve (contact zone y = SERVE_Y of the far end). The chain then takes the flight after the bounce (1990.87, 39 km/h) as the serve, and predicts its bounce at 0.15, 8.21 (behind the service line). The toss 1989.2 to 1990.2 gives the contact point (x 0.0, y -11.8)."
+    },
+    {
+     "id": "M2-I17",
+     "title": "A far serve toward a low camera gets a wrong 3D fit, so no serve event and no first-serve fault",
+     "status": "open",
+     "detail": "iPhone 2026-03-17, point 69 (the user 2026-12-08: the first serve at 56:42 is a fault; the point must have the 2nd serve mark). The far serve flights 3402.24 (p0 y -16.1, v0 y +4.2) and 3408.54 (p0 y 42.1, 288 km/h) are wrong fits (prior 0); the bounce 3402.95 at -1.4, -6.1 is seen. overlay serves has no serve event from 3395 to 3413, so the rally 3408 to 3418 has no fault field. serve_prior (E10d) did not anchor these far serves."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
@@ -2982,9 +2988,12 @@
     "M2-I2"
    ],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E280"
+   ],
+   "outcome": "E280 (d80ffbc3): HC11 and HC12 fixed (CHAIN_STANCE_SIDE: the side from the feet 1 s before the serve; CHAIN_FAULT_NO_END: a row with no server end takes the end of the next row when the feet stand like a server), both on: lab sides right +2, wrong -2, no point lost, no false row. HC13 (CHAIN_SERVE_END_Y) stays off: 2 right sides of m1021 become not known. Hard cases 22 pass, 10 fail, 0 broken. The short-gap rule moves to A100. Merged (d6a30fd1); 86 related tests OK.",
    "expected": {
     "outcome": "A first-serve fault on the iPhone video is a fault, not a point (measures 2 and 6).",
     "impact": 5,
@@ -3037,9 +3046,12 @@
     "M2-I9"
    ],
    "owner": "S5",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E300"
+   ],
+   "outcome": "E300 (b1481732, 585195cf): CHAIN_SERVE_BOX letter \"s\" (off): the box side from sideServe, else the serve flight x0; a serve in play keeps the full-court test. Lab: es 14 serve ends in to out, winners 3 right and 3 wrong (the 3 wrong are serves 0.41 to 0.57 m behind the far service line, inside the far place error), the same winnerMatched; efs a loss. Stays off. Hard cases the same (20 pass, 12 fail, 0 broken). Merged (24d8facc, off); 62 related tests OK.",
    "expected": {
     "outcome": "A serve that lands in the court but out of the service box is a fault (measures 4 and 6).",
     "impact": 4,
@@ -3079,6 +3091,119 @@
     "Lab counts before and after (outcome right, points found); on by default only with no loss; hard_cases.py with no BROKEN case.",
     "Copies and scripts on the existing work files; no detect.py stage remake; no run in the user's app folder.",
     "Tests; journal row (S4 block E290 to E299)."
+   ]
+  },
+  {
+   "id": "A98",
+   "kind": "fix",
+   "title": "Far serve toward a low camera: a right fit, a serve event and the first-serve fault (M2-I17)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I17"
+   ],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A far first-serve fault on the iPhone video is found, and the next point shows the 2nd serve mark (measures 2, 6 and 8).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (A74 review item 21): point 69 should have a 2nd serve mark; the first serve at 56:42 is not recognized."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "The cause is known: why serve_prior does not anchor the far serves 3402.2 and 3408.5 of the iPhone video, and why no serve event is made.",
+    "A fix in ball_3d.py (the far serve part; S5's near_serves part does not change) or serve_ball.py; on a copy, the rally 3408 to 3418 has a fault field at about 3402.",
+    "Lab counts before and after; on by default only with no loss; hard_cases.py with no BROKEN case; a new hard case for point 69 (the user's answer).",
+    "Copies and scripts on the existing work files; no detect.py stage remake; no run in the user's app folder; stop and tell the manager if the session blocks a run.",
+    "Tests; journal row (S2 block E270 to E279)."
+   ]
+  },
+  {
+   "id": "A99",
+   "kind": "fix",
+   "title": "Serve box with a margin for each half, and no in-play exemption past the margin (iPhone points 74 and 75)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I9"
+   ],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A serve that lands clearly long is a fault, also when the players play on (measures 4 and 6).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (A74 review items 22 and 23): point 74 is a first-serve fault; on point 75 the serve is out of the service box too, and the bounce place is right. Both bounces are in the near half, 1.58 and 1.46 m behind the service line (row 3566: 2.68, -7.98; row 3572: 3.81, -7.86). The box rule es (A96) stays off because of 3 wrong outs 0.41 to 0.57 m behind the far service line, and it keeps the full-court test for a serve in play, so point 75 stays in."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "A margin for each half: a serve bounce is out of the box only when it is past the box line by more than the place error of its half (near half: the measured near error; far half: the A49 far error, about 0.6 m or more).",
+    "The in-play exemption applies only inside the margin: a bounce past the margin is out also when the players play on.",
+    "On the iPhone (scripts that call the chain functions on S2's copy; no detect.py run): row 3566 becomes the fault of row 3572, and row 3572 gets a second-serve fault (a double fault: the receiver wins).",
+    "iPhone point 82 (the user, A74 review item 24): the near second serve (3833.81) lands 0.86 m long in the far half (court -1.16, 7.26; sigma 0.19), and the receiver returns it. It must become a double fault (the first serve 3829.28 is in the net), so the far player wins. A far margin of 0.8 m is too near to 0.86 m: check a margin from the sigma of each bounce (the \"m\" letter) too.",
+    "Lab counts (winners right and wrong, fault clips, points found) for margins 0.4, 0.6 and 0.8 m in the far half; on by default only with no loss; hard_cases.py with no BROKEN case; hard cases for points 74 and 75 (the user's answers).",
+    "Tests; journal row (S5 block E300 to E309)."
+   ]
+  },
+  {
+   "id": "A100",
+   "kind": "fix",
+   "title": "Short-gap fault rule: a row followed very soon by a serve of the same server end and side is a first-serve fault",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "done",
+   "waitingFor": null,
+   "journal": [
+    "E281"
+   ],
+   "outcome": "E281 (c27df685): CHAIN_FAULT_GAP (a next row of the same server end and side N s or less after the row: a fault with no shot test). Lab: 3 s no change; 5 s loses 1 real point (m1015 3418, a wrong side of the next row); 7 s loses 3. On at 3 s (no loss; manager decision). Point 74 (gap 4 s) is not joined at 3 s: A99 (the serve 1.58 m long) is its fix. On the iPhone copy, 3 s joins point 87 into point 88 (truth not known yet). Merged (7cad1eed); 88 related tests OK; hard cases 22 pass, 10 fail, 0 broken.",
+   "expected": {
+    "outcome": "Fewer first-serve faults shown as points (measures 4 and 6).",
+    "impact": 4,
+    "text": "The user, 2026-12-08 (A74 review): points 74 and 75 are about 3 s apart; that raises the confidence that both are parts of one point. Decision 2026-12-08 (gap-program.md); it was planned in A94 but not done there."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "A rule with a switch: when the next row has the same server end and side and starts N s or less after the row ends, the row is a first-serve fault, with no shot count test.",
+    "Lab counts for N = 3, 5 and 7 (real points lost, false rows, fault clips); on by default only with no loss.",
+    "The iPhone points 74 and 75 on a copy (chain-function scripts; no detect.py stage): row 3566 becomes the fault of row 3572.",
+    "hard_cases.py: no BROKEN case.",
+    "Tests; journal row (S3 block E280 to E289)."
+   ]
+  },
+  {
+   "id": "A101",
+   "kind": "fix",
+   "title": "Chain winner: a flight right after a bounce is not a shot, and a decision from an early shot yields to a later seen flight (A95 classes 3 and 4)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners; the points with a missed shot show \"Not sure\" (measures 4 and 5).",
+    "impact": 5,
+    "text": "A95 (E290, S4; D:/bananashot-lab/ws/s4/a95/causes.md): of 9 wrong winners in the user's review, 1 is a flight after a bounce taken as a shot (iPhone point 61) and 3 are missed shots (points 40, 60 and 67)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "Class 3 (point 61): in the old rule and back_stop, a flight that starts less than 0.1 s after a bounce event of the flight before it, and is slow (under 25 km/h), is not a shot.",
+    "Class 4 (point 67): when the chain decides from an \"_early\" shot and the old rule has a later flight with a landing (src 1 or 2), the old rule decides.",
+    "Class 4 (points 40 and 60): an \"in\" with no tracking after the bounce, or a serve \"in\" when the rally goes on for more than 3 s after the bounce, keeps its winner with confidence level 0 (\"Not sure\").",
+    "Each rule has a switch; lab counts (winners right and wrong, Not sure count); on by default only with no loss; the iPhone points 40, 60, 61 and 67 on a copy (chain-function scripts; no detect.py stage).",
+    "hard_cases.py: no BROKEN case; hard cases for points 40, 60, 61 and 67 if A90 does not have them yet.",
+    "Do not edit the A99 lines of S5 in _evidence; merge auto-detect after A99 merges. Tests; journal row (S3 block E280 to E289)."
    ]
   }
  ],

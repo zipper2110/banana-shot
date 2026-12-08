@@ -67,6 +67,32 @@ POSE_SIDE = os.environ.get("CHAIN_POSE_SIDE", "1") != "0"
 # is known for 35 and right for 32. E216 (lab): fault rows 15 to 12, 2 points back, no point lost. Default "1" (on:
 # manager decision after E216); "0" gives the old way.
 SERVE_POSE_SIDE = os.environ.get("CHAIN_SERVE_POSE_SIDE", "1") != "0"
+# A94 (HC11 to HC13: first-serve faults of the iPhone dev video that FAULT_SIDE did not see). Three rules, each with
+# its own switch:
+# - CHAIN_SERVE_END_Y=1 (HC13): a "fast" serve event (serve_ball.is_fast_out: a fast flight that starts 5 m or more
+#   from the net) that starts less than SERVE_END_Y m from the net is a hit in the court, not a serve: it gives no
+#   server end and no side (serve_fact). A serve is hit from behind the baseline (11.9 m); 9.0 m is the lower bound
+#   of serve_ball.is_toss.
+# - CHAIN_STANCE_SIDE=1 (HC11): serve_pose_side takes the feet of the server 1 s before the serve event (the seconds
+#   int(t) - 2 and int(t) - 1), not at the serve event: at the hit the server steps into the court and to the middle,
+#   so the x of the serve second is near 0 and the side falls back to the serve flight x.
+# - CHAIN_FAULT_NO_END=1 (HC12): a short row with no server end and no side (no serve event, a weak pose vote) takes
+#   the server end of the next row when the feet of that player at its start stand like a server (SIDE_X to
+#   STANCE_MAX m from the middle; a receiver stands wider); the side is the x of those feet (fault_rallies).
+# Defaults (E280, lab bench of 538 real points, cached flights): STANCE_SIDE and FAULT_NO_END are on (no loss:
+# side right +2, wrong -2; HC11 and HC12 pass). SERVE_END_Y is off: it makes 2 right sides of m1021 not known (fast
+# serves with p0 y -7.25 and -8.13) and adds 2 fault candidates that the lab cannot check (no fault labels); HC13
+# stays a fail.
+SERVE_END_Y_ON = os.environ.get("CHAIN_SERVE_END_Y", "0") != "0"
+SERVE_END_Y = 9.0
+STANCE_SIDE = os.environ.get("CHAIN_STANCE_SIDE", "1") != "0"
+FAULT_NO_END = os.environ.get("CHAIN_FAULT_NO_END", "1") != "0"
+STANCE_MAX = 1.5
+# A94 point 74 (the user's idea through the manager): a row whose next row starts FAULT_GAP s or less after its end,
+# with the same server end and side, is a first-serve fault with no shot test (fault_shots_ok). 0 = off. E281 (lab
+# bench, 538 real points): 3 s no change; 5 s loses 1 real point (m1015 3418: the side of the next row is wrong);
+# 7 s loses 3 and removes 1 false row. On at 3 s (no loss); point 74 (a gap of 4 s) stays a row with a winner.
+FAULT_GAP = float(os.environ.get("CHAIN_FAULT_GAP", "3"))
 # item 10: a rally with no shot in its chain and no server end from the pose has no evidence of a serve: it is not a point.
 NO_SERVE_DROP = os.environ.get("CHAIN_NO_SERVE_DROP", "1") != "0"
 # A48 (E212, E210 cause D: ball play between points). CHAIN_PLAY_DROP=1: a rally with no fact of a point is removed:
@@ -268,6 +294,8 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
             pt["events"] = full["events"]
         if sc.SERVE_START != "0":                    # E164: the serve events of the window for shot_chain.serve_start
             pt["serves"] = [e for e in serves if a - 1.0 <= e[0] <= t_end + 2.5]
+        if "s" in sc.SERVE_BOX:                      # A96: the serve side (A55) for the service box of the chain
+            pt["sideServe"] = serve_pose_side(mid, pose if os.path.exists(os.path.join(out, "court.json")) else None, serves, a, None)
         q, w, old_case = sc.old_rule(pt, T_CUT_E2E, p)    # G7 step 1: the old rule is in the shot chain
         pw = 0.5 if w is None else (md.case_prob(q, p, mid) if w else 1 - md.case_prob(q, p, mid))
         ch = None
@@ -292,7 +320,7 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         xs = nx if srv else fx
         x_srv = float(np.median(xs)) if srv is not None and xs else None
         pose_side = None if x_srv is None or abs(x_srv) < SIDE_X else (srv, x_srv > 0)
-        ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5]
+        ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and (e[2] == "toss" or serve_fact(e))]
         speed = None
         if ev:
             srv = ev[0][1]
@@ -355,6 +383,8 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         if SERVE_POSE_SIDE:                          # A55
             has_court = os.path.exists(os.path.join(out, "court.json"))
             rows[-1]["sideServe"] = serve_pose_side(mid, pose if has_court else None, serves, a, srv)
+            if FAULT_NO_END and has_court:           # A94: the feet x of each end at the start, for fault_rallies
+                rows[-1]["feetX"] = (pose_feet_x(mid, pose, a, True), pose_feet_x(mid, pose, a, False))
         if ch is not None:
             rows[-1]["chainCase"], rows[-1]["chainNearWins"] = ch["case"], ch["nearWins"]
             rows[-1]["chain"] = chain_row
@@ -484,10 +514,18 @@ def serve_side_name(side):
 def serve_side(serves, a):
     """(server near?, x side of the serve flight start > 0?) of the first serve event (not a toss alone) of a rally
     that starts at a, or None."""
-    ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and e[2] != "toss"]
+    ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and serve_fact(e)]
     if not ev or abs(ev[0][3]["p0"][0]) < SIDE_X:
         return None
     return ev[0][1], ev[0][3]["p0"][0] > 0
+
+
+def serve_fact(e):
+    """True for a serve event that gives the server end and the side: not a toss alone; with SERVE_END_Y_ON (A94) not a
+    "fast" event that starts less than SERVE_END_Y m from the net (a hit in the court)."""
+    if e[2] == "toss":
+        return False
+    return not (SERVE_END_Y_ON and e[2] == "fast" and abs(float(e[3]["p0"][1])) < SERVE_END_Y)
 
 
 def start_clamp(a, b, serves):
@@ -520,12 +558,14 @@ def serve_pose_side(mid, pose, serves, a, server_near):
     """A55 (see SERVE_POSE_SIDE): (server near?, x side > 0?) of a rally that starts at a, or None. The server end: the
     first serve event (not a toss alone) from a - 1 to a + 2.5 s, else server_near. The x side: the pose feet x of
     that player at the time of that serve event (else at a), then the x of the serve flight start; known when
-    |x| >= SIDE_X. pose: the poses of each second, or None (no court H)."""
-    ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and e[2] != "toss"]
+    |x| >= SIDE_X. pose: the poses of each second, or None (no court H). A94 (STANCE_SIDE): the feet 1 s before the
+    serve event."""
+    ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and serve_fact(e)]
     near = bool(ev[0][1]) if ev else server_near
     if near is None:
         return None
-    x = None if pose is None else pose_feet_x(mid, pose, float(ev[0][0]) if ev else a, near)
+    t = (float(ev[0][0]) - (1.0 if STANCE_SIDE else 0.0)) if ev else a
+    x = None if pose is None else pose_feet_x(mid, pose, t, near)
     if x is not None and abs(x) >= SIDE_X:
         return near, x > 0
     if ev and abs(ev[0][3]["p0"][0]) >= SIDE_X:
@@ -634,19 +674,31 @@ def fault_shots_ok(shots):
 
 def fault_rallies(rows, serves):
     """E122: removes each rally that is a first-serve fault before the next rally (see FAULT_SIDE). The next rally
-    gets its serve event as the fault candidate when it has none."""
+    gets its serve event as the fault candidate when it has none. A94 (FAULT_NO_END): a row with no server end and no
+    side takes the server end of the next row when the feet of that player stand like a server (see FAULT_NO_END);
+    with no serve event its first chain shot is the fault candidate. FAULT_GAP: a next row that starts FAULT_GAP s or
+    less after the end of the row needs no shot test."""
     out, i = [], 0
     while i < len(rows):
         r = rows[i]
         nxt = rows[i + 1] if i + 1 < len(rows) else None
-        if (nxt is not None and r.get("chain") is not None and fault_shots_ok(r["chain"]["shots"])
-                and nxt["start"] - r["end"] <= FAULT_NEXT):
+        if (nxt is not None and r.get("chain") is not None and nxt["start"] - r["end"] <= FAULT_NEXT
+                and (fault_shots_ok(r["chain"]["shots"]) or nxt["start"] - r["end"] <= FAULT_GAP)):
             s1, s2 = row_side(r, serves), row_side(nxt, serves)
+            no_end = False
+            if FAULT_NO_END and s1 is None and s2 is not None and r.get("serverNear") is None and r.get("feetX"):
+                x = r["feetX"][0 if s2[0] else 1]
+                if x is not None and SIDE_X <= abs(x) <= STANCE_MAX:
+                    s1, no_end = (s2[0], x > 0), True
             if s1 is not None and s1 == s2:
-                e = [x for x in serves if r["start"] - 1.0 <= x[0] <= r["start"] + 2.5 and x[2] != "toss"]
+                e = [x for x in serves if r["start"] - 1.0 <= x[0] <= r["start"] + 2.5 and serve_fact(x)]
                 if nxt.get("fault") is None and e:
                     e = e[0]
                     nxt["fault"] = {"t": e[0], "kind": e[2], "speed": 3.6 * float(np.linalg.norm(e[3]["v0"])), "fromRally": True}
+                elif nxt.get("fault") is None and no_end and r["chain"]["shots"]:
+                    sh = r["chain"]["shots"][0]
+                    nxt["fault"] = {"t": sh["t"], "kind": "chain", "speed": sh.get("kmh"), "fromRally": True,
+                                    "chain": {"shots": [sh]}}
                 i += 1
                 continue
         out.append(r)

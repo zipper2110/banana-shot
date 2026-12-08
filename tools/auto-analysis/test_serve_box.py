@@ -152,6 +152,65 @@ class Build(unittest.TestCase):
 
 
 
+class SideAndPlay(unittest.TestCase):
+    """A96: "s" = the box side from the sideServe of the row (A55), and no box test for a serve in play."""
+
+    def serve(self, x, y, x0=0.1, near=True):
+        sh = shot(10.0, near, [bounce(10.6, x, y)], x0=x0)
+        return sh
+
+    def test_the_side_comes_from_side_serve(self):
+        for x, end in ((1.0, "out"), (-1.0, "in")):              # near server at x > 0: the box is at x < 0
+            sh = self.serve(x, 5.0)                               # x0 0.1: the flight gives no side
+            with Switch("es"):
+                sc.mark_serves([sh], [serve_ev(10.0, True, x0=0.1)], side=(True, True))
+                self.assertEqual(sh["serve"]["side"], 1)
+                self.assertEqual(sc.shot_end(sh)[0], end, x)
+
+    def test_side_serve_of_the_other_end_does_not_count(self):
+        sh = self.serve(-1.0, 5.0, x0=-2.0)
+        with Switch("es"):
+            sc.mark_serves([sh], [serve_ev(10.0, True, x0=-2.0)], side=(False, True))
+            self.assertEqual(sh["serve"]["side"], -1)            # from x0 of the serve flight
+            self.assertEqual(sc.shot_end(sh)[0], "out")
+
+    def test_no_side_known(self):
+        sh = self.serve(1.0, 5.0)
+        with Switch("es"):
+            sc.mark_serves([sh], [serve_ev(10.0, True, x0=0.1)])
+            self.assertIsNone(sh["serve"]["side"])
+            self.assertEqual(sc.shot_end(sh)[0], "in")            # depth and side lines only
+            sh2 = self.serve(1.0, 7.0)
+            sc.mark_serves([sh2], [serve_ev(10.0, True, x0=0.1)])
+            self.assertEqual(sc.shot_end(sh2)[0], "out")
+
+    def test_a_serve_in_play_keeps_the_full_court(self):
+        sh, r, n = self.serve(-1.0, 8.0), shot(11.2, False), shot(12.5, True)
+        with Switch("es"):
+            sc.mark_serves([sh, r, n], [serve_ev(10.0, True)], side=(True, True))
+            self.assertTrue(sh["serve"]["play"])
+            self.assertEqual(sc.shot_end(sh)[0], "in")
+        sh, r = self.serve(-1.0, 8.0), shot(11.2, False)          # a return only: not in play
+        with Switch("es"):
+            sc.mark_serves([sh, r], [serve_ev(10.0, True)], side=(True, True))
+            self.assertFalse(sh["serve"]["play"])
+            self.assertEqual(sc.shot_end(sh)[0], "out")
+
+    def test_without_s_the_old_way(self):
+        sh, r, n = self.serve(-1.0, 8.0), shot(11.2, False), shot(12.5, True)
+        with Switch("e"):
+            sc.mark_serves([sh, r, n], [serve_ev(10.0, True, x0=0.1)], side=(True, True))
+            self.assertEqual(sh["serve"], {"x0": 0.1, "ev": True})
+            self.assertEqual(sc.shot_end(sh)[0], "out")
+
+    def test_serve_start_and_build_pass_the_side(self):
+        sh = self.serve(1.0, 5.0)
+        with Switch("es"):
+            sc.serve_start([sh], [], [serve_ev(10.0, True, x0=0.1)], mode="0", side=(True, False))
+            self.assertEqual(sh["serve"]["side"], -1)
+            self.assertEqual(sc.build([], None, [], serves=[], side=(True, False)), [])
+
+
 class Margins(unittest.TestCase):
     """A34: "m" = out only beyond the place error, the box side only with a clear start, the first bounce only."""
 

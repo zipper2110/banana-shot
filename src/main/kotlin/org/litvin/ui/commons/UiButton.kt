@@ -63,6 +63,14 @@ internal class UiButton(
             repaint()
         }
 
+    /** The key chips of the hotkey after the text, for example listOf("R"). Empty shows no chip. */
+    var keys: List<String> = emptyList()
+        set(value) {
+            field = value
+            revalidate()
+            repaint()
+        }
+
     /** True: the button fills the width that the layout gives it. */
     var stretch = false
 
@@ -89,8 +97,11 @@ internal class UiButton(
 
     private fun detailWidth(): Float = detail?.let { DETAIL_GAP + UiKit.textWidth(it, DETAIL_FONT) } ?: 0f
 
+    private fun keysWidth(): Float =
+        if (keys.isEmpty()) 0f else KEYS_GAP + keys.sumOf { KeyChips.width(it, KEY_STYLE) } + KEY_GAP * (keys.size - 1f)
+
     private fun contentWidth(text: String? = this.text): Float =
-        leadingWidth(text) + UiKit.textWidth(text.orEmpty(), textFont) + detailWidth()
+        leadingWidth(text) + UiKit.textWidth(text.orEmpty(), textFont) + detailWidth() + keysWidth()
 
     /** The preferred width of this button with [text]. An empty text gives the width of the icon button. */
     fun preferredWidthFor(text: String?): Int {
@@ -167,6 +178,13 @@ internal class UiButton(
                 x += UiKit.textWidth(text.orEmpty(), textFont) + DETAIL_GAP
                 UiKit.drawText(g2, it, DETAIL_FONT, Palette.FG_2, x, 0f, height.toFloat())
             }
+            if (keys.isNotEmpty()) {
+                x = (width + contentWidth()) / 2f - keysWidth() + KEYS_GAP
+                for (key in keys) {
+                    KeyChips.paint(g2, key, x.toInt(), (height - KEY_STYLE.height) / 2, KEY_STYLE)
+                    x += KeyChips.width(key, KEY_STYLE) + KEY_GAP
+                }
+            }
             if (isFocusOwner) {
                 g2.composite = AlphaComposite.SrcOver
                 UiKit.paintBox(g2, 0, 0, width, height, 4, null, Palette.LIME_LINE)
@@ -189,6 +207,9 @@ internal class UiButton(
         private const val SWATCH_GAP = 8
         private const val DETAIL_GAP = 8
         private val DETAIL_FONT get() = MonoFont.of(12f)
+        private const val KEYS_GAP = 8
+        private const val KEY_GAP = 3
+        private val KEY_STYLE get() = KeyChipStyle.SMALL
     }
 }
 

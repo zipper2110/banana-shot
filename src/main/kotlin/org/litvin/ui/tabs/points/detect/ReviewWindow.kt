@@ -13,7 +13,6 @@ import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.VideoOverlay
-import org.litvin.points.AutoKind
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.shared.util.Timecode
@@ -144,6 +143,40 @@ internal interface ReviewHost {
      * the review. Null: no board at that time.
      */
     fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
+
+    /**
+     * The outcome markup of the review (A85): the outcome controls of the Points tab for the scoring mode of the
+     * project. The default has the winner buttons of basic mode, with [winnerOf] and [setWinner].
+     */
+    fun markup(): ReviewMarkup = ReviewMarkup(BasicReviewScoring(this))
+
+    /** The review window closed: [markup] does not show any more. */
+    fun markupClosed(markup: ReviewMarkup) {}
+}
+
+/** The scoring of the default markup of [ReviewHost]: basic mode, with the winner of each clip only. */
+internal class BasicReviewScoring(private val host: ReviewHost) : ReviewMarkup.Scoring {
+    override val players: ScorePlayers get() = host.players
+    override val isAdvanced: Boolean = false
+
+    override fun stateOf(pointId: String?): org.litvin.ui.tabs.points.PointControlsState {
+        val points = host.points()
+        val index = points.indexOfFirst { it.id == pointId }
+        val point = points.getOrNull(index) ?: return org.litvin.ui.tabs.points.PointControlsState(total = points.size)
+        return org.litvin.ui.tabs.points.PointControlsState(
+            index = index, total = points.size, outcome = host.winnerOf(point.id), canScore = point.endMs > point.startMs,
+            server = host.serverOf(point.id),
+        )
+    }
+
+    override fun apply(request: org.litvin.ui.tabs.points.ScoreRequest, pointId: String) {
+        if (request is org.litvin.ui.tabs.points.ScoreRequest.Winner) host.setWinner(pointId, request.outcome)
+    }
+
+    override fun answerServer(pointId: String, player: Int) {}
+    override fun overrideScore(pointId: String, parent: JComponent) {}
+    override fun endingOf(pointId: String): org.litvin.scoring.Ending? = null
+    override fun choiceOf(choices: List<org.litvin.scoring.EndingChoice>, pointId: String) = choices.first()
 }
 
 /**
@@ -528,6 +561,17 @@ internal class ReviewWindow(
             isSelected = overlayFile != null && layer.name in host.overlayLayers()
         }
     }
+    /**
+     * Shows or hides the court image over the video, in both tabs (A85, A74 review item 10). The window keeps the
+     * choice. It replaces the switches of the Expert court diagram, so those stay hidden.
+     */
+    private val courtSwitch = SwitchBox("Court image", 12f).apply {
+        name = "review-court-switch"
+        toolTipText = "Shows or hides the court image with the shots over the video"
+        isFocusable = false
+        isSelected = COURT_OFF !in host.overlayLayers()
+    }
+
     /** Opens the window with the switches of the overlay parts. */
     private val overlaySettings = UiButton("Overlay settings", Material2MZ.TUNE, UiButton.Kind.SECONDARY).apply {
         name = "review-overlay-settings"
@@ -647,16 +691,16 @@ internal class ReviewWindow(
         "review-switch-server",
         "The other player serves this point. The next points of the game follow. (S)",
     ) { switchServer() }
-    private val winner = SegmentedChoice(
-        "review-winner",
-        listOf(
-            SegmentedChoice.Option(Outcome.P1, host.players.name(1), tooltip = "Q"),
-            SegmentedChoice.Option(Outcome.NONE, "No winner", tooltip = "W"),
-            SegmentedChoice.Option(Outcome.P2, host.players.name(2), tooltip = "E"),
-        ),
-        // Space and Enter are keys of the window: a winner button never takes the focus.
-        focusable = false,
-    )
+    /**
+     * The outcome markup under the video (A85): the outcome controls of the Points tab for the scoring mode of the
+     * project, with the same look and keys. A change by the markup accepts the point.
+     */
+    internal val markup: ReviewMarkup = host.markup().apply {
+        onChanged = { id ->
+            host.markChecked(listOf(id))
+            reload()
+        }
+    }
     private val acceptButton = button("Accept, next", Material2AL.CHECK, "review-accept", "Accepts the point and goes to the next point (Enter or T)", UiButton.Kind.LIME_OUTLINE) { acceptAndNext() }
     private val deleteButton = button(
         "Delete",
@@ -770,13 +814,14 @@ internal class ReviewWindow(
         list.addListSelectionListener { event ->
             if (!listSync && !event.valueIsAdjusting) list.selectedValue?.let { select(it.point.id, play = true) }
         }
-        winner.onChange { outcome -> setWinner(outcome) }
         expertParts += listOf(pointNote, colorsHelp)
         tabChoice.onChange { setTab(it) }
-        (overlaySwitches.values + overlayMaster).forEach {
+        (overlaySwitches.values + overlayMaster + courtSwitch).forEach {
             it.addActionListener {
                 val names = overlaySwitches.filterValues { switch -> switch.isSelected }.keys.map { layer -> layer.name }.toSet()
-                host.setOverlayLayers(if (overlayMaster.isSelected) names else names + OVERLAY_OFF)
+                host.setOverlayLayers(
+                    names + listOfNotNull(OVERLAY_OFF.takeUnless { overlayMaster.isSelected }, COURT_OFF.takeUnless { courtSwitch.isSelected }),
+                )
                 applyOverlay()
             }
         }
@@ -877,6 +922,7 @@ internal class ReviewWindow(
                 add(hint, BorderLayout.CENTER)
                 add(JPanel(FlowLayout(FlowLayout.RIGHT, 8, 0)).apply {
                     isOpaque = false
+                    add(courtSwitch)
                     add(colorsHelp)
                 }, BorderLayout.EAST)
             }, BorderLayout.NORTH)
@@ -887,8 +933,9 @@ internal class ReviewWindow(
             add(video, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
-                add(controls, BorderLayout.CENTER)
-                add(playbackBar, BorderLayout.SOUTH)
+                add(controls, BorderLayout.NORTH)
+                add(playbackBar, BorderLayout.CENTER)
+                add(markup.panel, BorderLayout.SOUTH)
             }, BorderLayout.SOUTH)
         }
     }
@@ -906,14 +953,19 @@ internal class ReviewWindow(
             })
             add(sub)
             // The warnings of the detection, for example "no court found": they tell why the points have no winners.
-            // G13: all warnings, one on each line.
-            DetectTexts.warnings(host.warnings())?.let { text ->
-                add(JLabel(Html.wrappedTooltip(text, SIDE_WIDTH - 32)).apply {
-                    name = "review-warning"
-                    font = UiKit.font(12f)
-                    foreground = Palette.YELLOW
-                    border = BorderFactory.createEmptyBorder(6, 0, 0, 0)
-                })
+            // G13: all warnings, one on each line. The HDR warning shows only in the Expert tab (A85, A74 review item 9):
+            // the user cannot act on it.
+            val (expertOnly, all) = host.warnings().partition(::isExpertWarning)
+            listOf("review-warning" to all, "review-warning-expert" to expertOnly).forEach { (id, warnings) ->
+                DetectTexts.warnings(warnings)?.let { text ->
+                    add(JLabel(Html.wrappedTooltip(text, SIDE_WIDTH - 32)).apply {
+                        name = id
+                        font = UiKit.font(12f)
+                        foreground = Palette.YELLOW
+                        border = BorderFactory.createEmptyBorder(6, 0, 0, 0)
+                        if (id == "review-warning-expert") expertParts += this
+                    })
+                }
             }
         }
         val scroll = JScrollPane(list).apply {
@@ -941,7 +993,6 @@ internal class ReviewWindow(
                 add(serverLabel, BorderLayout.CENTER)
                 add(serverButton, BorderLayout.EAST)
             })
-            add(winner)
             add(evidenceBox)
             add(JLabel("Detection note").apply {
                 name = "review-note-label"
@@ -1031,9 +1082,9 @@ internal class ReviewWindow(
         bind("V") { if (expert && overlayRow.isVisible && overlayMaster.isEnabled) overlayMaster.doClick() }
         bind("I") { setStartHere() }
         bind("O") { setEndHere() }
-        bind("Q") { setWinner(Outcome.P1) }
-        bind("W") { setWinner(Outcome.NONE) }
-        bind("E") { setWinner(Outcome.P2) }
+        // Q, W, E, the ending keys, X, and L: the keys of the outcome markup, as in the Points tab (A85). The review
+        // does not bind R, Shift+R, Ctrl+R, or Ctrl+Shift+R: no key moves between points.
+        markup.keys().forEach { key -> bind(key.stroke) { key.action() } }
         bind("T") { acceptAndNext() }
         bind("N") { addAtPlayhead() }
         bind("G") { nextLongGap() }
@@ -1070,7 +1121,9 @@ internal class ReviewWindow(
             longGaps = ReviewGaps.longGaps(points, host.gameEnds())
             notSure = points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet()
             val rows = points.mapIndexed { index, point ->
-                Row(index + 1, point, host.winnerOf(point.id), gaps[index], point.id in longGaps, point.id in notSure)
+                host.winnerOf(point.id).let { winner ->
+                    Row(index + 1, point, winner, gaps[index], point.id in longGaps, point.id in notSure, markup.isServeFault(point, winner))
+                }
             }
             if (model.size != rows.size) {
                 model.clear()
@@ -1114,7 +1167,8 @@ internal class ReviewWindow(
             (if (notSure.isNotEmpty()) " · ${notSure.size} not sure" else "")
         pointTitle.text = point?.let {
             "Point ${points.indexOf(it) + 1} · ${Timecode.format(it.startMs.toLong())} · ${seconds(it.endMs - it.startMs)}" +
-                (if (it.id in notSure) " · ${PointConfidence.MARK}" else "")
+                (if (it.id in notSure) " · ${PointConfidence.MARK}" else "") +
+                (if (markup.isServeFault(it, host.winnerOf(it.id))) " · $FAULT_TITLE" else "")
         } ?: "No point selected"
         pointNote.text = when {
             point == null -> " "
@@ -1162,9 +1216,7 @@ internal class ReviewWindow(
             serverLabel.foreground = Palette.FG
         }
         serverButton.isEnabled = point != null && point.endMs > point.startMs
-        val canScore = point != null && point.auto?.kind != AutoKind.FAULT && point.endMs > point.startMs
-        winner.isEnabled = canScore
-        winner.selected = point?.takeIf { canScore }?.let { host.winnerOf(it.id) }
+        markup.pointId = point?.id
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null
         swapButton.isEnabled = auto.isNotEmpty()
@@ -1345,14 +1397,6 @@ internal class ReviewWindow(
         val point = selectedPoint() ?: return
         if (!serverButton.isEnabled) return
         host.switchServer(point.id)
-        reload()
-    }
-
-    private fun setWinner(outcome: Outcome) {
-        val point = selectedPoint() ?: return
-        if (!winner.isEnabled) return
-        host.setWinner(point.id, outcome)
-        host.markChecked(listOf(point.id))
         reload()
     }
 
@@ -1715,8 +1759,10 @@ internal class ReviewWindow(
         overlayShownMs = nowMs
         val detect = overlay?.takeIf { detectOverlayOn }
         val board = host.scoreboardAt(nowMs)
-        val court = courtOverlay.takeIf { it.active }
+        val court = courtOverlay.takeIf { it.active && courtSwitch.isSelected }
         court?.setTime(nowMs)
+        court?.board = board
+        court?.underPanel = detect != null && OverlayLayer.SHOTS in detect.layers
         if (!force && detect == null && court == null && board == shownBoard) return
         shownBoard = board
         if (detect == null && court == null && board == null) {
@@ -1734,6 +1780,9 @@ internal class ReviewWindow(
             .getOrDefault(emptyList())
     }
 
+    /** True for a warning that only the Expert tab shows: the HDR warning of detect.py (A85). */
+    private fun isExpertWarning(text: String): Boolean = text.startsWith(HDR_WARNING)
+
     // ---- Close ---------------------------------------------------------------------------------------
 
     /** Closes the window. The review stays open for the clips that are not accepted (decision 25). */
@@ -1748,6 +1797,7 @@ internal class ReviewWindow(
         player.setPreviewOverlay(null)
         player.pause()
         player.close()
+        host.markupClosed(markup)
         dispose()
         onClosed()
     }
@@ -1765,6 +1815,8 @@ internal class ReviewWindow(
         val gapMs: Long? = null,
         val longGap: Boolean = false,
         val notSure: Boolean = false,
+        /** The point is a serve fault (A85): see [ReviewMarkup.isServeFault]. */
+        val fault: Boolean = false,
     )
 
     /** The color of a player as a round icon. */
@@ -1822,7 +1874,7 @@ internal class ReviewWindow(
                 g2.color = Palette.FG_2
                 g2.drawString(seconds(point.endMs - point.startMs), 132, baseline)
                 val who = when {
-                    point.auto?.kind == AutoKind.FAULT -> "serve fault"
+                    current.fault -> FAULT_TEXT
                     current.winner == Outcome.P1 -> host.players.name(1)
                     current.winner == Outcome.P2 -> host.players.name(2)
                     else -> "no winner"
@@ -1884,6 +1936,16 @@ internal class ReviewWindow(
 
         /** In the saved overlay switches: the master switch is off. */
         const val OVERLAY_OFF = "OFF"
+
+        /** In the saved overlay switches: the court image is off (A85). */
+        const val COURT_OFF = "COURT_OFF"
+
+        /** A serve fault in the list and in the title of the selected point (A85). */
+        const val FAULT_TEXT = "serve fault"
+        const val FAULT_TITLE = "Serve fault"
+
+        /** The start of the HDR warning of detect.py ("The video is HDR (HLG). ..."). */
+        const val HDR_WARNING = "The video is HDR"
 
         /** The height of the detection note field, in text rows. */
         const val NOTE_ROWS = 4

@@ -41,6 +41,7 @@ import kotlin.test.assertTrue
  * A key frame of the detection stands in for the video, and the scoreboard is drawn with Java2D (the app draws the
  * same scene with libass). The player names are test names.
  */
+@org.junit.jupiter.api.extension.ExtendWith(org.litvin.shared.util.PaidEdition::class)
 class ReviewIphoneSnapshotTest {
     private val work = File("D:/bananashot-lab/app/iPhone 2026-03-17 (auto)-00bf91bf")
     private val players = ScorePlayers("Anna", "Bea")
@@ -67,6 +68,10 @@ class ReviewIphoneSnapshotTest {
         override fun detectionOf(pointId: String) = rallies[pointId]
         override fun reviewTab() = ReviewTab.USER.name
         override fun scoreboardAt(timeMs: Long) = board(timeMs)
+
+        /** The markup of the Points tab scoring (A85), or null for the default markup. */
+        var markupOf: (() -> ReviewMarkup)? = null
+        override fun markup() = markupOf?.invoke() ?: super.markup()
     }
 
     /** A player that shows the key frame of the play time, and the scoreboard of the host over it. */
@@ -126,6 +131,79 @@ class ReviewIphoneSnapshotTest {
     fun `the review window on the iPhone project, with a 2nd serve point and a net event`() {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT")
         assumeTrue(folder != null && File(work, "result.json").isFile && File(work, "overlay.json").isFile)
+        val (host, frames, board) = project()
+
+        // Rally 16: a first serve into the net before it; the play time is after the third shot lands in.
+        // Rally 32: its last shot goes into the net at 1781.0 s.
+        val second = shot(host, frames, board, folder!!, "review-iphone-2nd-serve", "r16", 1_248_800)
+        assertTrue(second.secondServeShown)
+        assertTrue(second.eventText.endsWith("The ball bounced in."), second.eventText)
+        // The same point while the third shot is in the air (1247.70 to 1248.69 s): its flight line shows.
+        val air = shot(host, frames, board, folder, "review-iphone-in-air", "r16", 1_248_300)
+        assertTrue(air.eventText.startsWith("Far player"), air.eventText)
+        val net = shot(host, frames, board, folder, "review-iphone-net", "r32", 1_781_300)
+        assertEquals(false, net.secondServeShown)
+        assertTrue(net.eventText.endsWith("The ball went into the net."), net.eventText)
+    }
+
+    /**
+     * A85: the outcome markup of the Points tab under the video, in basic mode and in advanced mode, with the scoring of
+     * the Points tab on a project folder. The selected clip is the fault clip before rally 16, as the import adds it
+     * (A84): basic mode a clip with no winner, advanced mode the ending "serve fault". The list and the title show it.
+     */
+    @Test
+    fun `the outcome markup of the review in basic and in advanced mode`() {
+        val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT")
+        assumeTrue(folder != null && File(work, "result.json").isFile && File(work, "overlay.json").isFile)
+        val (host, frames, board) = project(faultClip = true)
+        val faultTimeMs = host.list.first { it.id == FAULT_ID }.let { (it.startMs + it.endMs) / 2L }
+        for (advanced in listOf(false, true)) {
+            val dir = java.nio.file.Files.createTempDirectory("a85-snapshot").toFile()
+            try {
+                org.litvin.scoring.ScoreIO.writeForProjectDir(
+                    dir.path,
+                    org.litvin.scoring.ScoreV1(
+                        scoringMode = if (advanced) org.litvin.scoring.ScoringMode.ADVANCED else org.litvin.scoring.ScoringMode.BASIC,
+                        outcomes = host.winners.toMap(), serverMarks = mapOf("r0" to Outcome.P1), scoreSettingsReviewed = true,
+                        // The import gives the fault clip the ending "serve fault" in advanced mode only (A84).
+                        details = if (advanced) mapOf(FAULT_ID to org.litvin.scoring.PointDetailV1(org.litvin.scoring.Ending.SERVE_FAULT)) else emptyMap(),
+                        player1Name = players.p1Name, player2Name = players.p2Name,
+                    ),
+                )
+                SwingUtilities.invokeAndWait {
+                    val scoring = org.litvin.ui.tabs.points.PointsScoring(
+                        onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
+                        onScoreRequest = {}, loadFrame = {},
+                    )
+                    scoring.load(dir.path)
+                    scoring.setPoints(host.list)
+                    host.markupOf = { scoring.reviewMarkup {} }
+                }
+                val name = if (advanced) "review-iphone-markup-advanced" else "review-iphone-markup-basic"
+                shot(host, frames, board, folder!!, name, FAULT_ID, faultTimeMs) { window ->
+                    val clip = host.list.first { it.id == FAULT_ID }
+                    assertTrue(window.markup.isServeFault(clip, Outcome.NONE))
+                    assertEquals(advanced, window.markup.controls.endingsRow.isVisible)
+                }
+            } finally {
+                host.markupOf = null
+                dir.deleteRecursively()
+            }
+        }
+    }
+
+    private companion object {
+        const val FAULT_ID = "f16"
+    }
+
+    private data class Project(
+        val host: Host,
+        val frames: List<Pair<Double, File>>,
+        val board: (Long) -> Pair<ScoreboardScene, ScoreboardSettingsV1>?,
+    )
+
+    /** [faultClip]: the fault clip before rally 16 ([FAULT_ID]), as the import adds it (DetectImport, A84). */
+    private fun project(faultClip: Boolean = false): Project {
         val rallies = DetectResult.read(File(work, "result.json")).rallies
         val points = rallies.mapIndexed { index, rally ->
             PointV1(
@@ -153,19 +231,21 @@ class ReviewIphoneSnapshotTest {
         }
         val times = File(work, "kf_times.csv").readLines().mapNotNull { it.trim().toDoubleOrNull() }
         val frames = times.mapIndexed { index, t -> t to File(work, "kf/%05d.jpg".format(index + 1)) }
-        val host = Host(points, rallies.indices.associate { "r$it" to rallies[it] }, winners, players, board)
-
-        // Rally 16: a first serve into the net before it; the play time is after the third shot lands in.
-        // Rally 32: its last shot goes into the net at 1781.0 s.
-        val second = shot(host, frames, board, folder!!, "review-iphone-2nd-serve", "r16", 1_248_800)
-        assertTrue(second.secondServeShown)
-        assertTrue(second.eventText.endsWith("The ball bounced in."), second.eventText)
-        // The same point while the third shot is in the air (1247.70 to 1248.69 s): its flight line shows.
-        val air = shot(host, frames, board, folder, "review-iphone-in-air", "r16", 1_248_300)
-        assertTrue(air.eventText.startsWith("Far player"), air.eventText)
-        val net = shot(host, frames, board, folder, "review-iphone-net", "r32", 1_781_300)
-        assertEquals(false, net.secondServeShown)
-        assertTrue(net.eventText.endsWith("The ball went into the net."), net.eventText)
+        val detections = rallies.indices.associate { "r$it" to rallies[it] }.toMutableMap()
+        val all = points.toMutableList()
+        if (faultClip) {
+            val rally = rallies[16]
+            val fault = DetectImport.faultDetection(rally)!!
+            // Between the end of the rally before it and the start of rally 16, as the import cuts it.
+            val start = maxOf((fault.start * 1000).roundToInt(), points[15].endMs)
+            val end = minOf((fault.end * 1000).roundToInt(), points[16].startMs)
+            all += PointV1(id = FAULT_ID, startMs = start, endMs = end, auto = AutoMarkV1(AutoKind.FAULT, nearPlayer = rally.p1Near?.let { if (it) 1 else 2 }))
+            all.sortBy { it.startMs }
+            winners[FAULT_ID] = Outcome.NONE
+            detections[FAULT_ID] = fault
+        }
+        val host = Host(all, detections, winners, players, board)
+        return Project(host, frames, board)
     }
 
     private class Shown(val secondServeShown: Boolean, val eventText: String)
@@ -178,12 +258,14 @@ class ReviewIphoneSnapshotTest {
         name: String,
         pointId: String,
         timeMs: Long,
+        before: (ReviewWindow) -> Unit = {},
     ): Shown {
         val player = Player(frames, board)
         lateinit var window: ReviewWindow
         SwingUtilities.invokeAndWait {
             window = ReviewWindow(null, player, File("D:/IMG_0004.MOV"), AdjustmentsV1(), host, DetectImport.OverlayInfo(File(work, "overlay.json"), null), pointId) {}
             player.court = { area -> window.courtOverlay.shapes(area) }
+            before(window)
         }
         try {
             // A background thread reads the overlay file (14 MB) for the court image.

@@ -314,6 +314,10 @@ class SwingPointsPanel(
 
         override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
 
+        override fun markup() = scoring.reviewMarkup { scoring.setPoints(dispatcher.getCompletedPoints()) }
+
+        override fun markupClosed(markup: org.litvin.ui.tabs.points.detect.ReviewMarkup) = scoring.reviewClosed(markup)
+
         override fun switchServer(pointId: String) {
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.switchServerOf(pointId)

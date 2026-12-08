@@ -2730,9 +2730,10 @@
    "waitingFor": null,
    "journal": [
     "E235",
-    "E236"
+    "E236",
+    "E237"
    ],
-   "outcome": "E235, E236 (c75ef387, 87c08fd0): result.json rows have serveSide (deuce, ad or null) from sideServe; no other field changes. Right / wrong / not known against the labeled sides: lab 505 / 5 / 28 (99.0 % of the known), Misha 147 / 3 / 16 (98.0 %), Igor 149 / 5 / 40 (96.8 %; 20.6 % not known). Let rule (M2-I14): no rule. Each same-side variant lost real points on the lab (best: 2 false rows removed, 9 real points lost; all losses are side errors of the detection). The m1030 let row stayed because the replay point after it has no row (a missed point), so the fix is in recall. 36 related tests OK on the merged head.",
+   "outcome": "E235, E236 (c75ef387, 87c08fd0): result.json rows have serveSide (deuce, ad or null) from sideServe; no other field changes. Right / wrong / not known against the labeled sides: lab 505 / 5 / 28 (99.0 % of the known), Misha 147 / 3 / 16 (98.0 %), Igor 149 / 5 / 40 (96.8 %; 20.6 % not known). Let rule (M2-I14): no rule. Each same-side variant lost real points on the lab (best: 2 false rows removed, 9 real points lost; all losses are side errors of the detection). The m1030 let row stayed because the replay point after it has no row (a missed point), so the fix is in recall. E237 (0556e612): a conservative same-side let rule (let_rule.py, CHAIN_LET_RULE, default off) removes 3 lab rows: 1 let (m1030 1645) and 2 real points (m1021 1600, 2443); by the rule of the user it stays off. 44 related tests OK on the merged head.",
    "expected": {
     "outcome": "The review can compare the detected serve side with the side that the score gives (A87).",
     "impact": 4,

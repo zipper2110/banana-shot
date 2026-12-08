@@ -64,6 +64,30 @@ class ReviewServeCheckTest {
     }
 
     @Test
+    fun `a reviewed one-off server error does not hide the next run`() {
+        // b is a one-off detection error that the user reviewed; c and d start a new run (a missed game end).
+        val ids = listOf("a", "b", "c", "d", "e")
+        val checks = mapOf(
+            "a" to ReviewServeCheck.check(1, 1, null, null),
+            "b" to ReviewServeCheck.check(1, 2, null, null),
+            "c" to ReviewServeCheck.check(2, 1, null, null),
+            "d" to ReviewServeCheck.check(2, 1, null, null),
+            "e" to ReviewServeCheck.check(2, 2, null, null),
+        )
+        // Not reviewed: b starts the run, so c has no mark of its own.
+        assertEquals(listOf(null, "Server from here", null, null, null), ids.map { ReviewServeCheck.tag(ReviewServeCheck.places(ids, checks).getValue(it)) })
+        // Reviewed: b has no mark, and the run of c shows.
+        val placed = ReviewServeCheck.places(ids, checks, reviewed = setOf("a", "b"))
+        assertEquals(listOf(null, null, "Server from here", null, null), ids.map { ReviewServeCheck.tag(placed.getValue(it)) })
+        assertEquals("The server order broke at point 3.", ReviewServeCheck.noteText("d", placed.getValue("d")) { ids.indexOf(it) + 1 })
+        // The selected point b still says what the detection saw.
+        assertTrue(placed.getValue("b").serverOff)
+        // A reviewed point inside a run ends it: the next point that does not agree gets its own mark.
+        val moved = ReviewServeCheck.places(ids, checks, reviewed = setOf("c"))
+        assertEquals(listOf(null, "Server", null, "Server", null), ids.map { ReviewServeCheck.tag(moved.getValue(it)) })
+    }
+
+    @Test
     fun `the side line says what the detection saw`() {
         assertEquals("Serve side: deuce", ReviewServeCheck.sideText(ServeSide.DEUCE, null))
         assertEquals("Serve side: deuce", ReviewServeCheck.sideText(ServeSide.DEUCE, ServeSide.DEUCE))

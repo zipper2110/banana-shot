@@ -1202,7 +1202,11 @@ internal class ReviewWindow(
                 points, gameEnds, host::detectedServerOf, { host.detectedServeSideOf(it)?.text }, gapClosed,
             )
             if (gapRows.none { it.key == selectedGap }) selectedGap = null
-            val serveChecks = ReviewServeCheck.places(points.map { it.id }, points.associate { it.id to serveCheck(it.id) })
+            val serveChecks = ReviewServeCheck.places(
+                points.map { it.id },
+                points.associate { it.id to serveCheck(it.id) },
+                points.filter { it.auto?.checked == true }.map { it.id }.toSet(),
+            )
             notSure = points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet()
             val rows = points.mapIndexed { index, point ->
                 Row(

@@ -68,7 +68,7 @@ CONT = os.environ.get("CHAIN_CONT", "1") == "1"
 CONT_GAP, CONT_M = float(os.environ.get("CONT_GAP", "0.35")), float(os.environ.get("CONT_M", "4.0"))   # s, m: see continuous()
 # A105 (E294): a flight back that continuous() rejects is a new shot (the return of the other player) when an audio hit
 # is in the gap and the fit is plausible (audio_return). Only 2 lab flights test the limits.
-AUDIO_RETURN = os.environ.get("CHAIN_AUDIO_RETURN", "0") == "1"
+AUDIO_RETURN = os.environ.get("CHAIN_AUDIO_RETURN", "1") == "1"      # E294: on (manager decision; no lab loss)
 AR_DB, AR_KMH, AR_M = 18.0, 80.0, 15.0     # dB: onset of the audio hit; km/h and m: the highest speed and start distance of the fit
 NET_CONF, NET_DIR = 0.4, 0.3      # lowest confidence of a net event and of its direction (net_events.HINT_DIR)
 # Item 6 group D (found on Igor m1116): the ball is dead after a shot into the net, out or on the side of the hitter. A later

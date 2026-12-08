@@ -30,9 +30,9 @@ class Switch(object):
 
 
 class Default(unittest.TestCase):
-    def test_the_default_is_off(self):
+    def test_the_default_is_on(self):
         if "CHAIN_AUDIO_RETURN" not in os.environ:
-            self.assertFalse(sc.AUDIO_RETURN)
+            self.assertTrue(sc.AUDIO_RETURN)
 
 
 class AudioReturn(unittest.TestCase):

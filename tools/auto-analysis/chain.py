@@ -469,7 +469,10 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
     if PLAY_DROP:
         rows = [r for r in rows if not play_between(r, serves)]
     st0 = {(0, 0, 0, 0, -1, srv, True, 0): 0.5 for srv in (1, 2)}
-    near1 = identity.p1_near([r["color"] for r in rows])
+    # A106: with identity.ID_BREAK (CHAIN_ID_BREAK) a clothes change after a pause is a break of the color identity; the
+    # serve end links the two sides (the server changes each game)
+    near1 = identity.p1_near([r["color"] for r in rows], [r["serverNear"] for r in rows],
+                             [None] + [rows[i]["start"] - rows[i - 1]["end"] for i in range(1, len(rows))])
     if ID_ABS:
         md.FLIP, md.P_ID = None, ID_ABS
         ps = [(r["serverNear"], 0 if n1 else 1) for r, n1 in zip(rows, near1)]

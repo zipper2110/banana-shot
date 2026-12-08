@@ -3908,6 +3908,57 @@
     "A ranked list of fixes with the expected time gain; no change to the results (same result.json).",
     "No heavy run while the GPU lock is held by another job; journal row (S5 block)."
    ]
+  },
+  {
+   "id": "A129",
+   "kind": "fix",
+   "title": "detect.py: run independent stages at the same time (speed fixes 1 and 2 of A128)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A full match takes less time with the same result.json: fix 1 up to 3100 s, fix 2 up to 1380 s on Misha.",
+    "impact": 5,
+    "text": "A128 (S5, E307): the stages run in series, mostly on 1 CPU thread; the GPU works only in the ball stage. The user OK 2026-12-08: build fixes 1 to 3, code only now."
+   },
+   "estimate": {
+    "netMin": 300
+   },
+   "doneWhen": [
+    "Fix 1: the ball stage starts as soon as court.json is known; the court chain and court2 run on the CPU beside it.",
+    "Fix 2: pose, image and audio run at the same time after media.",
+    "The @stage lines, the progress, the stop of a run, the stage keys and the cache stay right; result.json is the same (check on the sample later).",
+    "Code only while the user uses the PC (the user, 2026-12-08): no run, bench or test suite until the manager says so; write the tests, check the syntax only.",
+    "Journal row (S5 block)."
+   ]
+  },
+  {
+   "id": "A130",
+   "kind": "fix",
+   "title": "Flights: fit the independent 30 s chunks in a process pool (speed fix 3 of A128)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The flights stage takes less time with the same output: about 900 s on Misha.",
+    "impact": 4,
+    "text": "A128 (S5, E307): flights fits independent 30 s chunks in one thread (1.00 core)."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "A process pool over the chunks in the flights stage; the same fullflights output, byte for byte (check on the sample later); a switch or a worker count to turn it off.",
+    "Only the flights code; detect.py orchestration is S5's (A129): agree any detect.py line with S5.",
+    "Code only while the user uses the PC (the user, 2026-12-08): no run, bench or test suite until the manager says so; write the tests, check the syntax only.",
+    "Journal row (S2 block)."
+   ]
   }
  ],
  "links": [

@@ -263,7 +263,7 @@
      "id": "M2-I14",
      "title": "A let serve becomes a false row",
      "status": "open",
-     "detail": "m1030 1646.3 (s038, the user 2026-12-08): a far serve with a net cord (a let) gives the false row 1645 to 1651. The chain has no let rule. How often this happens on the lab is not measured."
+     "detail": "m1030 1646.3 (s038, the user 2026-12-08): a far serve with a net cord (a let) gives the false row 1645 to 1651. E236 (A86): the cause is a missed point: the replay serve 1658.1 (the same server and side) has no row. A same-side let rule loses real points on the lab (2 false rows removed, 9 real points lost at best), so it is not used; the fix must find the replay point (recall)."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
@@ -2720,9 +2720,13 @@
     "M2-I14"
    ],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E235",
+    "E236"
+   ],
+   "outcome": "E235, E236 (c75ef387, 87c08fd0): result.json rows have serveSide (deuce, ad or null) from sideServe; no other field changes. Right / wrong / not known against the labeled sides: lab 505 / 5 / 28 (99.0 % of the known), Misha 147 / 3 / 16 (98.0 %), Igor 149 / 5 / 40 (96.8 %; 20.6 % not known). Let rule (M2-I14): no rule. Each same-side variant lost real points on the lab (best: 2 false rows removed, 9 real points lost; all losses are side errors of the detection). The m1030 let row stayed because the replay point after it has no row (a missed point), so the fix is in recall. 36 related tests OK on the merged head.",
    "expected": {
     "outcome": "The review can compare the detected serve side with the side that the score gives (A87).",
     "impact": 4,

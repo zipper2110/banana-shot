@@ -275,6 +275,39 @@ class ReviewIphoneSnapshotTest {
         }
     }
 
+    /**
+     * A92: the gap rows of the review list on the iPhone project. The serve sides are in the copy of result.json of A87
+     * (D:/bananashot-lab/ws/s4/a87/result.json). The selected row is the first row with both reasons, else the first
+     * same-side row. The counts and the rows go to review-iphone-gap-rows.txt.
+     */
+    @Test
+    fun `the gap rows of the review list on the iPhone project`() {
+        val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT")
+        val copy = File("D:/bananashot-lab/ws/s4/a87/result.json")
+        assumeTrue(folder != null && copy.isFile && File(work, "overlay.json").isFile)
+        val (host, frames, board) = project()
+        val rows = com.fasterxml.jackson.databind.ObjectMapper().readTree(copy)["rallies"]
+        host.sides = (0 until rows.size()).mapNotNull { index ->
+            ServeSide.of(rows[index]["serveSide"]?.takeIf { it.isTextual }?.asText())?.let { "r$index" to it }
+        }.toMap()
+        val gapRows = ReviewGaps.gapRows(host.list, host.gameEnds(), host::detectedServerOf, { host.sides[it]?.text })
+        val selected = gapRows.firstOrNull { it.long && it.sameSide } ?: gapRows.first { it.sameSide }
+        File(folder!!, "review-iphone-gap-rows.txt").writeText(
+            "points ${host.list.size}, gap rows ${gapRows.size}: long ${gapRows.count { it.long }}, " +
+                "same side ${gapRows.count { it.sameSide }}, both ${gapRows.count { it.long && it.sameSide }}; selected ${selected.key}\n" +
+                gapRows.joinToString("\n") { row ->
+                    val before = host.list[row.afterIndex - 1]
+                    "${row.key} ${before.endMs / 1000} s ${ReviewGaps.text(row.gapMs)}: ${row.reasons.joinToString("; ")}"
+                } + "\n",
+        )
+        shot(host, frames, board, folder, "review-iphone-gap-rows", selected.afterId, host.list[selected.afterIndex - 1].endMs + 2_000L) { window ->
+            assertEquals(gapRows.map { it.key }, window.gapKeys)
+            window.gapAction(selected.key, ReviewWindow.GapAction.PLAY)
+            val list = window.contentPane.find("review-list") as javax.swing.JList<*>
+            assertEquals("GapItem", list.selectedValue!!.javaClass.simpleName)
+        }
+    }
+
     private companion object {
         const val FAULT_ID = "f16"
     }

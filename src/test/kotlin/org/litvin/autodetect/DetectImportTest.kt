@@ -84,8 +84,9 @@ class DetectImportTest {
     @Test
     fun `a fault candidate becomes a fault clip only in advanced mode`() {
         val detected = result(rally(30.0, 40.0, fault = 20.0))
-        val basic = DetectImport.plan(detected, emptyList(), advanced = false, DetectSettings(), ids)
-        val advanced = DetectImport.plan(detected, emptyList(), advanced = true, DetectSettings(), ids)
+        val faults = DetectSettings(addFaults = true)
+        val basic = DetectImport.plan(detected, emptyList(), advanced = false, faults, ids)
+        val advanced = DetectImport.plan(detected, emptyList(), advanced = true, faults, ids)
 
         assertEquals(1, basic.points.size)
         assertEquals(2, advanced.points.size)
@@ -96,8 +97,17 @@ class DetectImportTest {
     }
 
     @Test
+    fun `fault clips are off by default`() {
+        // The user, 2026-12-08: the candidates find only 19 of 30 labeled faults, so the default adds no fault clip.
+        val plan = DetectImport.plan(result(rally(30.0, 40.0, fault = 20.0)), emptyList(), advanced = true, DetectSettings(), ids)
+
+        assertEquals(1, plan.points.size)
+        assertEquals(null, plan.rows.single().faultPointId)
+    }
+
+    @Test
     fun `a fault clip ends at the start of its point`() {
-        val plan = DetectImport.plan(result(rally(22.0, 30.0, fault = 20.0)), emptyList(), advanced = true, DetectSettings(), ids)
+        val plan = DetectImport.plan(result(rally(22.0, 30.0, fault = 20.0)), emptyList(), advanced = true, DetectSettings(addFaults = true), ids)
 
         val fault = plan.points.first { it.auto?.kind == AutoKind.FAULT }
         assertEquals(22_000, fault.endMs)
@@ -227,7 +237,7 @@ class DetectImportTest {
             assertEquals(listOf(serve), fault.chain?.shots)
             assertEquals(null, fault.winner)
             // A new import writes the near player into the mark of the fault clip.
-            val plan = DetectImport.plan(result(point), emptyList(), advanced = true, DetectSettings(), ids)
+            val plan = DetectImport.plan(result(point), emptyList(), advanced = true, DetectSettings(addFaults = true), ids)
             assertEquals(1, plan.points.first { it.auto?.kind == AutoKind.FAULT }.auto?.nearPlayer)
         } finally {
             dir.deleteRecursively()

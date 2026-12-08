@@ -51,7 +51,9 @@ data class DetectLab(
  *   rally. The rally model learned the boundaries from marked projects, so 0 gives clips like those marks.
  * - [addWinners]: the import gives a point the detected winner.
  * - [minWinnerPercent]: a winner with a lower confidence is not used. The point then has no winner.
- * - [addFaults]: the import adds a fault clip for a first-serve fault candidate (only in advanced scoring mode).
+ * - [addFaults]: the import adds a fault clip for a first-serve fault candidate (only in advanced scoring mode). Off by
+ *   default (the user, 2026-12-08): the candidates find only 19 of 30 labeled faults on the lab matches, and a false
+ *   clip is more review work.
  * - [trimOnly]: not used since A81 (the settings files of before have it). The "Before the detection" window sets the
  *   match range, the run detects only there, and the import uses the range of the result ([DetectResult.rangeMs]).
  */
@@ -63,7 +65,7 @@ data class DetectSettings(
     val padAfterMs: Int = 0,
     val addWinners: Boolean = true,
     val minWinnerPercent: Int = 50,
-    val addFaults: Boolean = true,
+    val addFaults: Boolean = false,
     val trimOnly: Boolean = true,
 ) {
     /** The values inside their limits. */

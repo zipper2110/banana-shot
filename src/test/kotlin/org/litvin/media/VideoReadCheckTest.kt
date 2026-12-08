@@ -65,6 +65,17 @@ class VideoReadCheckTest {
     }
 
     @Test
+    fun aVideoStreamWithSideDataIsAVideo() {
+        // An iPhone video with a rotation tag: ffprobe gives "video," (IMG_0004.MOV, 2026-12-08).
+        assertTrue(hasVideoStream(listOf("video,")))
+        assertTrue(hasVideoStream(listOf("video")))
+        assertTrue(hasVideoStream(listOf(" video , ")))
+        assertFalse(hasVideoStream(listOf("audio")))
+        assertFalse(hasVideoStream(listOf("videos")))
+        assertFalse(hasVideoStream(emptyList()))
+    }
+
+    @Test
     fun ffprobeCheckDoesNotStopTheUserWhenFfprobeIsMissing() {
         val video = tempDir.resolve("match.mp4").toFile().apply { writeText("video") }
         val check = FfprobeVideoReadCheck({ File(tempDir.toFile(), "no-ffprobe.exe").absolutePath })

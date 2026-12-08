@@ -224,7 +224,7 @@ def rally_chain(pt, nets, t_end, p, mid, old):
     stop the detection: it is recorded (note_fault) and the result is (None, None, None); the old rule decides."""
     try:
         ch = sc.evidence(pt, nets, T_CUT_E2E, p, p["min_speed"], old=old)      # old: one computation of the old rule
-        pc = sc.case_prob(ch["case"], mid)
+        pc = ch["pGraded"] if ch.get("pGraded") is not None else sc.case_prob(ch["case"], mid)    # A104: pred_line
         return ch, pc, sc.export(ch, t_end, T_CUT_E2E, CHAIN, pc)
     except Exception as e:
         note_fault("shot chain", pt["start"], e)
@@ -396,7 +396,7 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         if ch is not None:
             rows[-1]["chainCase"], rows[-1]["chainNearWins"] = ch["case"], ch["nearWins"]
             rows[-1]["chain"] = chain_row
-            why = doubt(chain_row, b) if DOUBT != "0" and chain_row is not None else None
+            why = doubt(chain_row, b) if chain_row is not None else None
             if why:
                 chain_row["doubt"] = why
         if NETHIT != "0":                            # G7 (c), E146
@@ -469,7 +469,10 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
     if PLAY_DROP:
         rows = [r for r in rows if not play_between(r, serves)]
     st0 = {(0, 0, 0, 0, -1, srv, True, 0): 0.5 for srv in (1, 2)}
-    near1 = identity.p1_near([r["color"] for r in rows])
+    # A106: with identity.ID_BREAK (CHAIN_ID_BREAK) a clothes change after a pause is a break of the color identity; the
+    # serve end links the two sides (the server changes each game)
+    near1 = identity.p1_near([r["color"] for r in rows], [r["serverNear"] for r in rows],
+                             [None] + [rows[i]["start"] - rows[i - 1]["end"] for i in range(1, len(rows))])
     if ID_ABS:
         md.FLIP, md.P_ID = None, ID_ABS
         ps = [(r["serverNear"], 0 if n1 else 1) for r, n1 in zip(rows, near1)]
@@ -517,12 +520,15 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
 
 
 def doubt(chain_row, t_end):
-    """A101 (DOUBT): the letter of the reason why a chain winner is not sure ("a" or "b", see DOUBT), or None.
+    """A101 (DOUBT): the letter of the reason why a chain winner is not sure ("a" or "b", see DOUBT; A104: "c" = the
+    case "pred_line", always), or None.
     chain_row: sc.export of the rally; t_end: the end of the row."""
     li = chain_row["last"] if chain_row else None
     if li is None or chain_row["nearWins"] is None:
         return None
     sh = chain_row["shots"][li]
+    if chain_row["case"] == "pred_line":             # A104: the winner of a predicted landing near a line
+        return "c"
     if "a" in DOUBT and chain_row["case"] in ("in", "in_line") and sh.get("after") == 0.0:
         return "a"
     if "b" in DOUBT and li == 0 and sh["how"] == "first" and sh["end"] == "in" and t_end - sh["tEnd"] > DOUBT_AFTER:

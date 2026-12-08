@@ -1094,6 +1094,33 @@ class ReviewWindowTest {
         }
     }
 
+    @Test
+    fun `fast review plays a point from 7 s before its end, and the window keeps the choice`() {
+        val short = PointV1(id = "c", startMs = 70_000, endMs = 75_000, auto = AutoMarkV1(AutoKind.RALLY, 80, false, 1))
+        var saved = emptySet<String>()
+        review(auto("a", 10_000), auto("b", 30_000), short, tab = ReviewTab.USER.name) {
+            assertTrue(shown("review-fast"))
+            assertEquals(10_000L, player.timeMs)
+            (window.contentPane.find("review-fast") as javax.swing.AbstractButton).doClick()
+            assertTrue("FAST_REVIEW" in host.layers)
+            // Accept, next: point b (30 s to 40 s) plays from 33 s, and pauses at its end.
+            click("review-accept")
+            assertEquals(33_000L, player.timeMs)
+            assertTrue(player.playing)
+            // A point shorter than 7 s plays from its start.
+            key("R")
+            assertEquals(70_000L, player.timeMs)
+            click("review-tab-1")
+            assertTrue(shown("review-fast"))
+            saved = host.layers
+        }
+        review(auto("a", 10_000), auto("b", 30_000), tab = ReviewTab.USER.name, setup = { layers = saved }) {
+            assertTrue((window.contentPane.find("review-fast") as javax.swing.AbstractButton).isSelected)
+            // The first point to review shows from 7 s before its end too.
+            assertEquals(13_000L, player.timeMs)
+        }
+    }
+
     // ---- A87: the server and serve side check ---------------------------------------------------------
 
     @Test

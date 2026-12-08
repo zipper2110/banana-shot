@@ -727,6 +727,18 @@ STOP_BACK, STOP_FWD, STOP_Z = 4.0, 2.0, 1.8     # m before and after the net pla
 # landing 1.6 m and 3.1 m past the net; a later flight over the net at 2.5 m after a net event with dirConf 0.33.
 NET_LAND = os.environ.get("CHAIN_NET_LAND", "0") == "1"
 NET_HI_Z = 1.0        # m: a flight that crosses the net higher than this did not touch the net
+# A103 (E293): net calls from weak evidence. "p" = a net event does not decide when a good flight of the same shot spans
+# the net in its samples (net_pass). "x" = an extrapolated net height (the samples of the run end before the net) of
+# 0.85 m or less does not decide alone: the old rule gives no decision when its landing is in (old_decide).
+NET_WEAK = os.environ.get("CHAIN_NET_WEAK", "x")      # E293: "x" on (no loss), "p" off (lab loss)
+
+
+def net_pass(sh):
+    """A103 "p": True if a good flight of the shot sh that ends before its net event starts on the side of the hitter
+    and ends more than 0.5 m past the net plane (its samples span the net)."""
+    s = 1.0 if sh["near"] else -1.0
+    return any(usable(f) and pos_ok(f) and f["t1"] <= sh["net"]["t"] + 0.1 and f["p0"][1] * s < -0.5 and f["p1"][1] * s > 0.5
+               for f in sh["fl"])
 
 
 def landed_in(f, s):
@@ -800,6 +812,17 @@ BF_DT, BF_KMH = 0.1, 25.0          # s after the bounce event; km/h
 # flight of the last chain shot: the case is "old_" + the case of the old rule (evidence). Off (E282: the lab loses
 # winners).
 EARLY_OLD = os.environ.get("CHAIN_EARLY_OLD", "0") != "0"
+# A104 class 5 (iPhone point 21, S4 A95): with CHAIN_HANDLING=1 a shot that bounces more than HANDLE_BACK m behind a
+# baseline, or a weak shot that comes down on the side of the hitter, starts the ball handling after the point: the
+# chain stops at the shot before it and decides from that shot (handling_start, evidence). Off (E283: the lab loses 5
+# right winners; a ball out by more than 3 m and a weak own shot are often the real end of a lab point).
+HANDLING = os.environ.get("CHAIN_HANDLING", "0") != "0"
+HANDLE_BACK = 3.0
+# A104 class 2 (point 12): with CHAIN_PRED_LINE=1 a rally with no decision (case "none") whose last shot has a predicted
+# landing in the "line" zone (predicted_end: |margin| < PRED_ERR) gets the winner of that landing with the graded
+# probability Phi(|margin| / PRED_ERR) in place of 0.5 (case "pred_line", r["pGraded"]; chain doubt "c": "Not sure").
+# On (E283: no lab row changes; iPhone point 12 gets the right winner). CHAIN_PRED_LINE=0 gives the old way.
+PRED_LINE = os.environ.get("CHAIN_PRED_LINE", "1") != "0"
 
 
 def set_fps(fps):
@@ -887,6 +910,8 @@ def old_decide(q, p):
     if q["src"] == 1 and p.get("z", 0) > 0 and not np.isnan(q.get("sigma", np.nan)) and abs(q["margin"] + p["margin"]) < p["z"] * q["sigma"]:
         return None
     is_in = q["margin"] > -p["margin"] and (np.isnan(q["net_z"]) or q["net_z"] > 0.85 or land_in)
+    if "x" in NET_WEAK and not is_in and q["margin"] > -p["margin"] and q["end_y"] < 0.5:
+        return None                                    # A103 "x": only an extrapolated net height says "not in"
     return q["to_far"] if is_in else not q["to_far"]
 
 
@@ -941,6 +966,21 @@ def evidence(pt, nets, t_cut, p=None, min_speed=8.0, old=None):
     else:
         q, w_old, old_case = old_rule(pt, t_cut, p) if p is not None else (None, None, None)
     r = _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed)
+    k = handling_start(r["shots"], r["last"]) if HANDLING and r["last"] is not None else None
+    if k is not None:                                # A104: decide from the shot before the ball handling
+        sh = r["shots"][k]
+        pt = dict(pt, end=(sh["fl"][0]["t0"] if sh["fl"] else sh["t"]) - t_cut)
+        q, w_old, old_case = old_rule(pt, t_cut, p) if p is not None else (None, None, None)
+        r = _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed)
+        r["handling"] = k
+        if r["last"] == k - 1 and r["case"].endswith("_early"):
+            r["case"] = r["case"][:-len("_early")]   # the next shot is known (the handling): no shot was missed
+    if PRED_LINE and r["case"] == "none" and r["last"] is not None:
+        sh = r["shots"][r["last"]]
+        pe = predicted_end(sh, pt.get("events"))
+        if pe is not None and pe["end"] == "line":   # A104: the winner of the landing, graded
+            r["nearWins"] = sh["near"] if pe["margin"] > 0 else (not sh["near"])
+            r["case"], r["pGraded"] = "pred_line", phi(abs(pe["margin"]) / PRED_ERR)
     if EARLY_OLD and r["case"].endswith("_early") and r["last"] is not None and w_old is not None and q["src"] in (1, 2):
         sh = r["shots"][r["last"]]
         if sh["fl"] and pt["end"] + q["t_rel"] > sh["fl"][-1]["t1"]:     # A101: a later flight with a landing
@@ -948,6 +988,25 @@ def evidence(pt, nets, t_cut, p=None, min_speed=8.0, old=None):
     r["events"] = pt.get("events")
     r["old"] = {"q": q, "nearWins": w_old, "case": old_case}
     return r
+
+
+def handling_start(shots, last):
+    """A104 (HANDLING): the index of the first shot after the serve, up to the last shot, that starts the ball handling
+    (a bounce more than HANDLE_BACK m behind a baseline, or a weak shot that comes down on the side of the hitter), or
+    None."""
+    for k in range(1, last + 1):
+        b = first_bounce(shots[k])
+        if b is not None and abs(b[1]) > BL + HANDLE_BACK:
+            return k
+        if shots[k]["weak"] and shot_end(shots[k])[0] == "own":
+            return k
+    return None
+
+
+def phi(z):
+    """The standard normal distribution function."""
+    import math
+    return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
 
 
 def predicted_end(sh, events):
@@ -998,6 +1057,8 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
     # G7 step 2b: no FIRST_DT override. The kink rule of the old rule does not remove the bounce event of the chain.
     if kind == "net" and NET_LAND and sh["net"]["dirConf"] < 0.7 and crossed_high(pt["flights"], sh["net"]["t"], pt["end"] + t_cut, min_speed):
         kind = "none"                                  # A97 (b): a later flight goes over the net high; the old rule decides
+    if kind == "net" and "p" in NET_WEAK and net_pass(sh):
+        kind = "none"                                  # A103 "p": a flight of the shot passes the net; the old rule decides
     if kind == "net":
         w, case = (not sh["near"]), "net_" + ("hi" if sh["net"]["dirConf"] >= 0.7 else "lo")
     elif kind == "own":
@@ -1064,6 +1125,10 @@ def explain(r, t_end, t_cut):
     if case.startswith("old_"):
         what = "stopped at the net" if "net" in case else "landed in" if "_in" in case else "landed out"
         return txt + f" No bounce event and no net event. The fitted flight {what}." + win
+    pe = predicted_end(sh, r.get("events")) if case == "pred_line" else None
+    if pe is not None:                               # A104
+        side = f"{pe['margin']:.1f} m inside" if pe["margin"] > 0 else f"{-pe['margin']:.1f} m outside"
+        return txt + f" The end of this shot was not seen. The fitted flight lands near a line ({side}): not sure." + win
     prev = [x for x in shots[:li] if x["fl"]]
     if prev and shot_end(prev[-1])[0] == "in" and prev[-1]["near"] != sh["near"]:
         pb = first_bounce(prev[-1])

@@ -3252,7 +3252,7 @@
    "journal": [
     "E293"
    ],
-   "outcome": "E293 (3af1c8d5, 691277e1): the net events with a passing flight are right (25 of 25 labeled decisions); the fit carries the falling ball past the net. CHAIN_NET_WEAK: \"p\" (a spanning flight overrules a net event) off: marked lab points 466 to 461 right; \"x\" (an extrapolated net height does not decide alone) on: no marked lab change, 1 bench row from a wrong winner to no decision. iPhone points 9, 11 and 26 do not change (net_lo; a run that ends 7.8 m past the net; a stop call). Waits for the S3 review.",
+   "outcome": "E293 (3af1c8d5, 691277e1): the net events with a passing flight are right (25 of 25 labeled decisions); the fit carries the falling ball past the net. CHAIN_NET_WEAK: \"p\" (a spanning flight overrules a net event) off: marked lab points 466 to 461 right; \"x\" (an extrapolated net height does not decide alone) on: no marked lab change, 1 bench row from a wrong winner to no decision. iPhone points 9, 11 and 26 do not change (net_lo; a run that ends 7.8 m past the net; a stop call). S3 review OK (CHAIN_NET_WEAK=0: 0 lab row differences; \"x\": m1021 1476.0 wrong to no winner). Merged (6c9e90d2).",
    "expected": {
     "outcome": "Fewer wrong net calls, so fewer wrong winners (measure 4); A95 class 1 (iPhone points 9, 11 and 26).",
     "impact": 4,
@@ -3276,9 +3276,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E283"
+   ],
+   "outcome": "E283 (5b32f8c2): CHAIN_PRED_LINE on (a line prediction gets Phi(|margin|/1.2), doubt \"c\", Not sure; no lab row change; iPhone point 12 right, HC08 pass). CHAIN_HANDLING off (point 21 right, but lab right 451 to 446, wrong 63 to 68). Point 61: no clear rule (a note). Merged (e1979fe9); 119 Python and 13 Kotlin related tests OK; hard cases 23 pass, 13 fail, 0 broken.",
    "expected": {
     "outcome": "Fewer wrong winners and a better Not sure mark (measures 4 and 5).",
     "impact": 4,
@@ -3304,9 +3307,12 @@
     "M2-I5"
    ],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E294"
+   ],
+   "outcome": "E294 (f79dd6a6, d2beec4a): points 40, 60 and 67: the chain cannot see the shot with the existing evidence (40: the return is after the time cut; 60: only audio, no flight; 67: an out 4.7 m wide, and such outs are right on 8 of 9 lab cases). Point 100: an audio hit (18.2 dB) and a usable flight that continuous() drops. CHAIN_AUDIO_RETURN (an audio hit in the gap keeps a slow, near, plausible flight as a shot): no lab change (2 flights accepted; only they test the limits); iPhone point 100 gets the far shot (HC19). Decision (manager): on (apply sound improvements). HC19 and the hard-case check type \"shot\" added. Waits for the default commit and the S3 review.",
    "expected": {
     "outcome": "Fewer wrong winners from a missed return (measure 4).",
     "impact": 5,
@@ -3322,6 +3328,90 @@
     "A rule with a switch that adds a missed shot from the evidence (for example an audio hit at the player end with a swing pose after an \"in\" bounce), or a reason why the chain cannot see it.",
     "Lab counts (winners right and wrong, Not sure count); on by default only with no loss; the iPhone points on a copy (chain-function scripts; no detect.py stage).",
     "shot_chain.py is S3's file: name the lines first and ask the manager; S3 reviews before the merge. hard_cases.py: no BROKEN case. Tests; journal row (S4 block E290 to E299)."
+   ]
+  },
+  {
+   "id": "A106",
+   "kind": "analysis",
+   "title": "Player identity after a clothes change: the iPhone shirt change at point 108, and a simulated change on the lab",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "done",
+   "waitingFor": null,
+   "journal": [
+    "E284"
+   ],
+   "outcome": "E284 (cea2096d): the users of the player look are listed (identity.py, near_identity.py, chain.evidence and winners, server_rule, server_end.py, DetectImport.kt); pNearWins does not use the look. iPhone: both players changed shirts and ends at the set break before point 108; the identity missed the end change, so the near player was wrong from 108 (out_a104def 101 of 126 checked points right). CHAIN_ID_BREAK (a weak color cosine under 0.8 after a pause of 40 s or more is a break; the serve end links the two sides) on: real lab rows no change; simulated changes after a long pause 94.7 to 98.2 %; iPhone 126 of 126; simulated changes after a short pause lose 0.8 to 2.7 points (accepted: a clothes change needs a pause). Merged (39526ea1); 96 related tests OK; hard cases 23 pass, 13 fail, 0 broken.",
+   "expected": {
+    "outcome": "The identity (near player, so winner and server) stays right when the players change clothes during a match (measures 4 and 5).",
+    "impact": 6,
+    "text": "The user, 2026-12-08: players can change their clothes during a match (a new shirt, a layer on or off); the algorithms must be checked against it. In the iPhone video both players changed shirts; at point 108 (about 4752 s) both look different. identity.py (E22) uses the torso color difference near minus far, with a running reference (ALPHA 0.3) and a 2-state HMM (P_SWITCH 0.04)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A list of each algorithm that uses the look of a player (identity.py, near_identity.py, server_end.py, others) and what a clothes change does to it.",
+    "iPhone: the near player of each point from 100 to 125 against the truth (the user's checked points and the end changes of the score); is there a wrong identity flip at the shirt change?",
+    "Lab: a simulated clothes change (for example, swap or shift the torso color of one or both players from a point on) on each singles match; the identity accuracy before and after, with the current method.",
+    "A proposal (for example: a sudden color change of both players at once is not an end change; an end change must agree with the game count of the score), with a switch and lab counts if it is a code change; on by default only with no loss.",
+    "No detect.py stage; scripts on copies. Journal row (S3 block E280 to E289)."
+   ]
+  },
+  {
+   "id": "A107",
+   "kind": "fix",
+   "title": "Missed replay point after a let: why the replay serve has no row (M2-I14, HC01 and HC02), and the same miss on the lab",
+   "milestone": "M2",
+   "issues": [
+    "M2-I14",
+    "M2-I1"
+   ],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A let no longer becomes a point with a winner: the replay point is found, and the let row becomes its fault or let (measures 1 and 4).",
+    "impact": 5,
+    "text": "M2-I14: m1030 1646.3 (the user 2026-12-08): a far serve with a net cord (a let) gives the false row 1645 to 1651; the replay point (serve 1658.1, the same server and side) has no row. A same-side let rule loses real points on the lab (A86, E236: 9 real points lost at best), so the fix must find the replay point (recall)."
+   },
+   "estimate": {
+    "netMin": 300
+   },
+   "doneWhen": [
+    "The cause of the missed row of the replay point in m1030 at 1656.68 to 1661.32 (HC02): which stage drops it (rally candidates, the rally end, a drop rule of the chain) and with which values.",
+    "The same count on the lab: real points with no row, by the stage that drops them (a short list with the main causes).",
+    "A rule with a switch that keeps such a point (for example: a serve event of the same server and side soon after a short row keeps a row), with lab counts (real points found, false rows); on by default only with no loss.",
+    "If the replay row is found, the let row 1645 to 1651 (HC01) becomes its fault or let with the existing rules (FAULT_SIDE, FAULT_GAP, CHAIN_LET_RULE), or a reason why not.",
+    "Scripts on copies; no detect.py stage. Name the lines first if the rule needs chain.py or shot_chain.py (S3's files). hard_cases.py: no BROKEN case. Tests; journal row (S4 block E290 to E299)."
+   ]
+  },
+  {
+   "id": "A108",
+   "kind": "measure",
+   "title": "iPhone full truth from the user's finished review, and an iPhone bench of the detection against it",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The iPhone dev video has a full truth, so each change gets an iPhone count next to the lab count (measures 1, 4, 5 and 6).",
+    "impact": 6,
+    "text": "The user, 2026-12-08: all points of the iPhone project are reviewed, and the points and the score are right. 133 points: 130 automatic points checked, 3 added by the user (points 46, 48 and 117). One score override at point 75 (3571 s): the players counted wrong on court and went to the next game too early; the override gives the right score from there."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A truth file for the iPhone (tools/auto-analysis, beside hard_cases.json) from the user's project (edl.json, score.json; read only): each point with start, end, winner, server, the serve fault marks, the added points, and the detection rows that the user deleted (false rows).",
+    "The score override at point 75 is used: the server order after it follows the override (a counting error of the players, not of the detection).",
+    "An iPhone bench script (no detect.py stage): it compares a chain output with the truth: points found, false rows, winners right and wrong, servers, first-serve fault clips, Not sure precision; the result on the current chain (out_a104def or a newer copy).",
+    "A90 is closed by this truth (the hard cases stay for single cases).",
+    "Tests; journal row (S5 block E300 to E309)."
    ]
   }
  ],

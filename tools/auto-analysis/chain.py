@@ -90,7 +90,7 @@ SERVE_END_Y = 9.0
 # side with that event left out); row_side of fault_rallies uses it. The exported server end and side do not change
 # (SERVE_END_Y in all places lost 2 right lab sides, E280). When this side makes the fault and the fault row has no
 # serve event (HC13: only a toss), its first chain shot is the fault candidate (as with FAULT_NO_END).
-FAULT_END_Y = os.environ.get("CHAIN_FAULT_END_Y", "0") != "0"
+FAULT_END_Y = os.environ.get("CHAIN_FAULT_END_Y", "1") != "0"      # E286: on (no lab change; HC13 passes)
 STANCE_SIDE = os.environ.get("CHAIN_STANCE_SIDE", "1") != "0"
 FAULT_NO_END = os.environ.get("CHAIN_FAULT_NO_END", "1") != "0"
 STANCE_MAX = 1.5

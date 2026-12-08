@@ -914,11 +914,11 @@ HANDLE_BACK = 3.0
 # behind a baseline starts the ball handling only when the shot before it ends "out": the ball was dead, and the deep
 # ball is the return of the ball to the server. The chain decides from the "out" shot (handling_out). It applies only
 # when HANDLING is off.
-HANDLE_OUT = os.environ.get("CHAIN_HANDLE_OUT", "0") != "0"
+HANDLE_OUT = os.environ.get("CHAIN_HANDLE_OUT", "1") != "0"        # E286: on (no lab change; HC09 passes)
 # A111 (HC17, iPhone point 61): with CHAIN_LAND_CONTRA=1 the old rule does not use the fit landing of a flight of the
 # run when the next flight of the same run starts before that landing (BF_DT s margin) and more than PRED_ERR m past it
 # (toward the net): the ball was still in the air there. It takes the fit landing of the next flight (land_flight).
-LAND_CONTRA = os.environ.get("CHAIN_LAND_CONTRA", "0") != "0"
+LAND_CONTRA = os.environ.get("CHAIN_LAND_CONTRA", "0") != "0"      # E286: off (1 lab winner lost: m1030 2344, a toss)
 # A104 class 2 (point 12): with CHAIN_PRED_LINE=1 a rally with no decision (case "none") whose last shot has a predicted
 # landing in the "line" zone (predicted_end: |margin| < PRED_ERR) gets the winner of that landing with the graded
 # probability Phi(|margin| / PRED_ERR) in place of 0.5 (case "pred_line", r["pGraded"]; chain doubt "c": "Not sure").

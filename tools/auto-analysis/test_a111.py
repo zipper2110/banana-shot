@@ -18,6 +18,23 @@ def ev(t, near, kind, x0, y0):
     return (t, near, kind, {"p0": [x0, y0, 2.6], "v0": [0.0, 30.0, -1.0]})
 
 
+class Defaults(unittest.TestCase):
+    def test_fault_end_y_and_handle_out_are_on_and_land_contra_is_off(self):
+        import importlib, os
+        names = ("CHAIN_FAULT_END_Y", "CHAIN_HANDLE_OUT", "CHAIN_LAND_CONTRA")
+        keep = {k: os.environ.pop(k) for k in names if k in os.environ}
+        try:
+            importlib.reload(sc)
+            importlib.reload(chain)
+            self.assertTrue(chain.FAULT_END_Y)
+            self.assertTrue(sc.HANDLE_OUT)
+            self.assertFalse(sc.LAND_CONTRA)
+        finally:
+            os.environ.update(keep)
+            importlib.reload(sc)
+            importlib.reload(chain)
+
+
 class FaultEndY(unittest.TestCase):
     def setUp(self):
         self.keep = (chain.FAULT_END_Y, chain.SERVE_END_Y_ON)

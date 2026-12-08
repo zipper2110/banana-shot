@@ -83,19 +83,29 @@ def net_px(P, z_scale=1.0, n=17):
     return top, base
 
 
+def camera_P(Hm):
+    """The camera matrix P of the court model, or None for a model with no camera (A78, M2-I13: ball_3d.NoCamera).
+    The pictures then have no net lines and no flight lines."""
+    try:
+        return ball_3d.camera(Hm)[0]
+    except ball_3d.NoCamera:
+        return None
+
+
 def draw(src, t0, t1, out=None, zoom=2.0, events=(), frame_t=None, crop=None):
     """Picture: the video frame at t1 (or frame_t), all blobs of [t0, t1] (blue = old, green = new; a small
     number = the time, s modulo 100, at each 6th blob), the kinks (magenta), the net cord and the net base line
     (yellow), the projected flight fits (white), and the net events (cyan diamond)."""
     import net_events
     img = frame_at(src.video, t1 if frame_t is None else frame_t)
-    P = ball_3d.camera(src.H(t0))[0]
-    top, base = net_px(P)
-    cv2.polylines(img, [np.int32(top)], False, (0, 255, 255), 1, cv2.LINE_AA)
-    cv2.polylines(img, [np.int32(base)], False, (0, 200, 255), 1, cv2.LINE_AA)
+    P = camera_P(src.H(t0))
+    if P is not None:
+        top, base = net_px(P)
+        cv2.polylines(img, [np.int32(top)], False, (0, 255, 255), 1, cv2.LINE_AA)
+        cv2.polylines(img, [np.int32(base)], False, (0, 200, 255), 1, cv2.LINE_AA)
     r = src.rows(t0, t1)
     pts = []
-    for f in src.flights(t0, t1):
+    for f in (src.flights(t0, t1) if P is not None else ()):
         ts = np.arange(0, f["t1"] - f["t0"] + 1e-6, 1 / 120)
         px = ball_3d.project(P, ball_3d.simulate(f["p0"], f["v0"], ts))
         for i in range(1, len(px)):
@@ -160,11 +170,12 @@ def tile(src, q, w=250, h=160, zoom=1.6, name=""):
     frames = {dt: frame_at(src.video, t + dt) for dt in (-0.1, 0.1, 0.5)}
     hh = frames[0.5].shape[0]
     x0, y0 = int(np.clip(x - w, 0, 1920 - 2 * w)), int(np.clip(y - h, 0, hh - 2 * h))
-    P = ball_3d.camera(src.H(t))[0]
-    top, base = net_px(P)
+    P = camera_P(src.H(t))
     tr = frames[0.5].copy()
-    cv2.polylines(tr, [np.int32(top)], False, (0, 255, 255), 1, cv2.LINE_AA)
-    cv2.polylines(tr, [np.int32(base)], False, (0, 200, 255), 1, cv2.LINE_AA)
+    if P is not None:
+        top, base = net_px(P)
+        cv2.polylines(tr, [np.int32(top)], False, (0, 255, 255), 1, cv2.LINE_AA)
+        cv2.polylines(tr, [np.int32(base)], False, (0, 200, 255), 1, cv2.LINE_AA)
     for (bt, bx, by, _, _) in src.rows(t - 1.2, t + 1.5):
         a = (bt - t) / 1.2 if bt <= t else (bt - t) / 1.5
         col = (255, int(255 * (1 + a)), int(255 * (1 + a))) if bt <= t else (0, int(255 * (1 - a)), 255)

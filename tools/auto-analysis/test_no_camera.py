@@ -60,6 +60,32 @@ class RunFolder(unittest.TestCase):
         self.assertEqual([e["t"] for e in out], [45.0])
 
 
+class NetLab(unittest.TestCase):
+    """The check pictures of net_lab (draw, tile) for a window with no camera: no net lines, no error (A78)."""
+
+    def src(self, H):
+        f = {"t0": 1.0, "t1": 2.0, "p0": [0.0, -10.0, 1.0], "v0": [0.0, 15.0, 3.0]}
+        return types.SimpleNamespace(video="v", sid="x", H=lambda t: H, rows=lambda a, b: [(1.5, 900.0, 600.0, 1.0, 1.0)],
+                                     flights=lambda a, b: [f], kinks=lambda a, b: [])
+
+    def test_camera_p(self):
+        import net_lab
+        self.assertIsNone(net_lab.camera_P(H_NO_CAM))
+        self.assertEqual(net_lab.camera_P(H_CAM).shape, (3, 4))
+
+    def test_draw_and_tile(self):
+        import net_lab
+        black = lambda video, t: np.zeros((1080, 1920, 3), np.uint8)
+        with mock.patch.object(net_lab, "frame_at", black):
+            no = net_lab.draw(self.src(H_NO_CAM), 0.0, 3.0, crop=(0, 0, 1920, 1080), zoom=0.5)
+            yes = net_lab.draw(self.src(H_CAM), 0.0, 3.0, crop=(0, 0, 1920, 1080), zoom=0.5)
+            q = {"t": 1.5, "px": (900.0, 600.0)}
+            tn, tc = net_lab.tile(self.src(H_NO_CAM), q), net_lab.tile(self.src(H_CAM), q)
+        self.assertLess(no.astype(int).sum(), yes.astype(int).sum())         # the net and flight lines are not drawn
+        self.assertGreater(no.sum(), 0)                                      # the ball blob is drawn
+        self.assertEqual(tn.shape, tc.shape)
+
+
 class Texture(unittest.TestCase):
     def test_a_lab_picture_keeps_the_default_threshold(self):
         rng = np.random.default_rng(0)

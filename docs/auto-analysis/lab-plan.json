@@ -2766,8 +2766,8 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
-   "waitingFor": null,
+   "status": "planned",
+   "waitingFor": "A91 (the same review window files)",
    "journal": [],
    "expected": {
     "outcome": "The user finds a missed or false point, or a wrong server mark, from the first point that does not agree (measures 1, 5 and 8).",
@@ -2794,9 +2794,12 @@
     "M2-I15"
    ],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E238"
+   ],
+   "outcome": "E238 (55fe7e60): the cause is the usable() rms gate of shot_chain (rms 5.79 >= 5). CHAIN_LOB_FIT (default on) takes a flight with rms 5 to 10, 30 samples or more, a start in the court box, a seen bounce and a fit that crosses the net along its speed. iPhone point 22 (a copy): shot 6 is the far lob, out by 0.11 m (out_line); near wins as before, with the right reason. Lab: the same points found; winners 85.32 to 85.69 % (2 more right, 0 lost); Igor and Misha the same numbers. Manager: 386 Python tests OK on the merged head.",
    "expected": {
     "outcome": "Fewer wrong \"no return seen\" outcomes; the review timeline and court image show the return (measures 4 and 8).",
     "impact": 4,
@@ -2853,7 +2856,10 @@
    "owner": "S2",
    "status": "in_progress",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E265"
+   ],
+   "outcome": "E265 (74be0626): hard_cases.json with 10 cases (HC01 to HC10: the m1030 let and missed replay, iPhone lob, near ace, warm-up rows, 5 winners of the review) and hard_cases.py (no stage, 0.4 s; pass, fail or skip; BROKEN and FIXED against the baseline). All 10 fail now. Next: 19 control cases (the checked review points that the detection got right); points 7, 10, 19 wait for the user.",
    "expected": {
     "outcome": "Each fix keeps the hard cases right; a change that breaks one is seen at once (quality control of measures 1 to 6).",
     "impact": 5,
@@ -2868,6 +2874,31 @@
     "The iPhone video is a lab (dev) video, not a held-out one: Misha and Igor stay the held-out sets for the M2 numbers.",
     "The gap program rules say: a fix of a hard case adds the case; a change that breaks a passing case needs a manager decision.",
     "Tests; journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A91",
+   "kind": "fix",
+   "title": "Review window: outcome controls under the video; playback stays in the shown bounds and pauses at the point end",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The review plays and marks a point as the Points tab does (measures 7 and 8).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (A74 review, item 15): the outcome controls must be right below the video, as on the Points tab. Playback must not go outside the bounds of the shown track; now the video plays on with no end. The video pauses at the point end."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "The outcome controls (winner, ending, override) are right below the video, in the same place as on the Points tab.",
+    "Playback and the step keys stay inside the time range that the review timeline shows; the playhead does not go out of it.",
+    "Playback pauses at the end of the selected point (its end bound); play again from there does not run past the shown range.",
+    "Tests; snapshots on the iPhone project; journal row (S4 block)."
    ]
   }
  ],

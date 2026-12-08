@@ -491,6 +491,12 @@ Status 2026-11-26 (manager):
 - **Reports.** At the end of each turn: 2 to 5 lines. What is done, the numbers, what is next, what blocks
   you. Put a question to the user on its own line.
 - **Questions to the user** go through the manager, unless only the user can do the step (marking a video).
+- **Hard cases (A90, the user 2026-12-08).** `tools/auto-analysis/hard_cases.json` lists the points that the detection got
+  wrong at first, each with a right answer from the user, and control cases that the detection got right. `hard_cases.py`
+  gives pass or fail for each case in seconds (no stage). Run it before you ask for a merge of a chain or detection change.
+  A fix of a hard case adds the case, or sets the baseline of its case to pass. A change that breaks a passing case
+  (BROKEN, exit code 1) needs a manager decision. Add a case only with a right answer from the user; agents do not label
+  by eye. No case on a held-out video (Misha, Igor).
 
 ## 5. Decisions
 
@@ -728,3 +734,8 @@ Status 2026-11-26 (manager):
 | 2026-12-08 | A74 review, item 14 (the user): point 25 (33:08) is an ace; the algorithms do not find the ball trajectory until the bounce. Facts (manager): the serve fit has a wrong start depth (two parts, p0 y -14.6 and -51.2); serve_prior anchors only a far serve, and the iPhone camera is low behind the near end; the chain takes the flight after the bounce as the serve (M2-I16). Decision (manager): A89 (S5): anchor a near serve at the near contact zone or the toss point, with lab counts. | user |
 | 2026-12-08 | A85 result (E264, S4; manager review): the review has the Points tab outcome controls (one shared key table), serve fault marks in advanced mode, the HDR warning in the Expert tab only, the court image place and switch. Merged; about 200 scoped tests OK. Not checked in the running app. A87 (S4) starts now (A86 is merged). | S4 |
 | 2026-12-08 | The user: the points that the detection did not get right at first are good for regression; add them to the test set for quality control. Decision (manager): yes. A90 (S2): a hard-case file and a light bench with pass or fail per case; a fix of a hard case adds the case; breaking a passing case needs a manager decision. The iPhone video is a dev video; Misha and Igor stay held-out. | user |
+| 2026-12-08 | A88 result (E238, S3; manager review): the rms gate dropped the lob; the lob path CHAIN_LOB_FIT is on (no loss: winners 2 more right on the lab, Igor and Misha the same). Merged; 386 Python tests OK. | S3 |
+| 2026-12-08 | A85 follow-up (S4, e38ff65d): "serve fault" shows for a detected fault clip, and in advanced mode also for the ending SERVE_FAULT. X sets and W clears the fault, as in the Points tab (manager: keep the Points tab rule; no toggle in the review only). | S4 |
+| 2026-12-08 | A74 review, item 15 (the user): the outcome controls go right below the video, as on the Points tab; playback must not go outside the shown track bounds (now it plays on); the video pauses at the point end. Decision (manager): A91 (S4), before A87. | user |
+| 2026-12-08 | A90 result (E265, S2; manager review): hard_cases.json (10 cases, all fail now) and hard_cases.py (0.4 s, BROKEN and FIXED against the baseline). Merged; the hard-case rule is in section 4. Decision (manager): add the 19 checked review points that the detection got right as control cases (baseline pass), so the set can show a break. Points 7, 10, 19 (no winner in the user project) wait for the user. | S2 |
+| 2026-12-08 | The user: iPhone points 7, 10 and 19 (no winner in the project) are serve faults. Decision (manager): S2 adds them to hard_cases.json as fault cases (right result: a first-serve fault, no point with a winner); the detection gave each a winner, so they fail now. | user |

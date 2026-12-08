@@ -1,8 +1,8 @@
 {
  "about": "Hard cases (gap program A90, the user 2026-12-08): points that the detection got wrong at first, with a right answer from the user. hard_cases.py gives pass or fail for each case. A fix of a hard case adds the case; a change that breaks a passing case needs a manager decision. Add a case only with a right answer from the user (labels, marks, review); agents do not label by eye. Control cases (CC): checked review points that the detection got right (baseline pass), so that the set shows a break before the first fix. Times are seconds of the video. Near and far: the ends of the camera (court y < 0 is the near half).",
  "labRoot": "D:/bananashot-lab/data",
- "labBench": "D:/bananashot-lab/bench/20261208-180817-84d45708-merged-84d45708",
- "labBenchNote": "A114: the pinned lab bench run of the lab cases: a run of the merged auto-detect code (84d45708: A94 to A106 and A98, no switch set; LOMO, no held-out). The manager updates the pin at each merge that changes the lab rows. --bench overrides it.",
+ "labBench": "D:/bananashot-lab/bench/20261208-181058-d4cf3858-merged-d4cf3858",
+ "labBenchNote": "A114: the pinned lab bench run of the lab cases: a run of the merged auto-detect code (d4cf3858: A94 to A108, A114 and A107, no switch set; LOMO, no held-out). The manager updates the pin at each merge that changes the lab rows. --bench overrides it.",
  "videos": {
   "m1030": {
    "kind": "lab",
@@ -29,7 +29,7 @@
    "wrong": "the let serve gives the false row 1645 to 1651",
    "expected": "no row starts in 1644 to 1652 (a let is not a point)",
    "check": {"type": "no_row", "from": 1644.0, "to": 1652.0},
-   "baseline": "fail"
+   "baseline": "pass"
   },
   {
    "id": "HC02",
@@ -40,7 +40,7 @@
    "wrong": "the replay point after the let has no row (the replay serve 1658.1 has the same server and side as the let serve)",
    "expected": "a row matches the marked point 1656.68 to 1661.32",
    "check": {"type": "row", "start": 1656.68, "end": 1661.32},
-   "baseline": "fail"
+   "baseline": "pass"
   },
   {
    "id": "HC03",

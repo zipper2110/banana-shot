@@ -139,6 +139,21 @@ START_C, START_W, START_BEFORE, START_AFTER = 1.3, 1.0, 1.0, 4.0
 # removed the real point (E198).
 SECOND_SERVE = os.environ.get("CHAIN_SECOND_SERVE", "1") != "0"
 SS_SHOTS, SS_NEXT, SS_QUIET, SS_BEFORE, SS_AFTER, SS_GAP = 1, 13.0, 3, 1.5, 1.0, 2.5
+# A107 (M2-I14, HC01 and HC02: the replay point after a let had no row; E295). CHAIN_REPLAY letters: "r" = SECOND_SERVE
+# also takes a row that its old test skips (more than SS_SHOTS chain shots, or no side from a serve event) when the row
+# has REPLAY_SHOTS or fewer chain shots up to its end (end_shots: the shots after the row end are ball play between
+# points); the side of that row is row_side() (A55: the pose side when the serve event gives none). "f" = the shot
+# test of FAULT_SIDE counts only the chain shots up to the row end. E295: lab points found 533 -> 535, false rows 20 ->
+# 17, winners right 450 -> 452, no real point lost. Default "rf" (manager decision); "" gives the old way.
+REPLAY = os.environ.get("CHAIN_REPLAY", "rf")
+REPLAY_SHOTS = 2
+
+
+def end_shots(r):
+    """A107 (REPLAY): the chain shots of row r up to the row end."""
+    return [s for s in r["chain"]["shots"] if s["t"] <= r["end"]]
+
+
 # A46 (cause A of E210: the GRU is silent on a point). CHAIN_SERVE_ANCHOR=1: a serve event ("serve" or "toss+serve") at
 # t starts a new rally when no rally is near it (no rally starts less than SA_BEFORE s after t, and no rally ends less
 # than SA_AFTER s before t), the GRU max is below the threshold in [t, t + SS_QUIET] s and SA_FLOOR or more in
@@ -652,9 +667,13 @@ def second_serve_segs(rows, serves, flights, prob, hi=0.5):
     t0s = [f["t0"] for f in fl]
     out = []
     for i, r in enumerate(rows):
-        if r.get("chain") is None or len(r["chain"]["shots"]) > SS_SHOTS:
+        if r.get("chain") is None:
             continue
         s1 = serve_side(serves, r["start"])
+        if len(r["chain"]["shots"]) > SS_SHOTS or s1 is None:
+            if "r" not in REPLAY or len(end_shots(r)) > REPLAY_SHOTS:
+                continue
+            s1 = row_side(r, serves)                 # A107: the pose side when the serve event gives none
         if s1 is None:
             continue
         ev = [e for e in serves if 0 < e[0] - r["end"] <= SS_NEXT and e[2] in ("serve", "toss+serve") and bool(e[1]) == s1[0]]
@@ -746,7 +765,7 @@ def fault_rallies(rows, serves):
         r = rows[i]
         nxt = rows[i + 1] if i + 1 < len(rows) else None
         if (nxt is not None and r.get("chain") is not None and nxt["start"] - r["end"] <= FAULT_NEXT
-                and (fault_shots_ok(r["chain"]["shots"]) or nxt["start"] - r["end"] <= FAULT_GAP)):
+                and (fault_shots_ok(end_shots(r) if "f" in REPLAY else r["chain"]["shots"]) or nxt["start"] - r["end"] <= FAULT_GAP)):
             s1, s2 = row_side(r, serves), row_side(nxt, serves)
             y_side = FAULT_END_Y and ("sideServeY" in r or "sideServeY" in nxt)     # A111: see FAULT_END_Y
             no_end = False

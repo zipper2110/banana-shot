@@ -2769,7 +2769,7 @@
    "status": "planned",
    "waitingFor": "the run-start change (manager review of E266), after A91",
    "journal": [
-    "E268"
+    "E269"
    ],
    "expected": {
     "outcome": "The user finds a missed or false point, or a wrong server mark, from the first point that does not agree (measures 1, 5 and 8).",
@@ -2944,9 +2944,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E268"
+   ],
+   "outcome": "E268 (78ec9271, 8b15f4ed): \"Add point after this one\" (N) uses ReviewAdd.rangeAfter (5 s in from each end; the full gap at 13 s or less; 15 s after the last point); the new point is selected and plays, with no winner; Ctrl+Z undoes the last delete or add; the add at the playhead is removed; after G the point before the gap is selected, so N fills the gap. A user-added point has no auto mark (decision of A85: no AutoMarkV1 for a clip that the user added). Manager: 94 review tests OK on the merged head 8b15f4ed. Not checked in the running app.",
    "expected": {
     "outcome": "The user adds a missed point in one click and then adjusts its bounds (measures 1 and 8).",
     "impact": 6,

@@ -978,6 +978,8 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
     li = last_shot(shots, pt["end"], t_cut)
     if "s" in SERVE_BOX:                             # A96: a serve is in play only by shots before the time cut
         serve_play_cut(shots, li)
+    if "h" in SERVE_BOX:                             # A99: the point ends at a serve that is out past the margin
+        li = serve_out_last(shots, li)
     old = (lambda pre: (w_old, pre + old_case) if w_old is not None else (None, "none"))
     if li is None:
         # No shot starts before the time cut (a short rally). Then the cut has no sense: the last shot before the

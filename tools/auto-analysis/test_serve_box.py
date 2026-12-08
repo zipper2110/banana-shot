@@ -302,6 +302,45 @@ class HalfMargin(unittest.TestCase):
             sc.mark_serves([sh], [serve_ev(10.0, False, x0=1.3)], side=(False, False))
             self.assertIsNone(sc.serve_half_side(sh))              # the row side and the flight do not agree
 
+    def evidence(self, mode, shots):
+        """_evidence of a rally with these shots (build is replaced: the shots are given)."""
+        old = sc.build
+        try:
+            sc.build = lambda *a, **k: shots
+            with Switch(mode):
+                if mode != "0":
+                    sc.mark_serves(shots, [serve_ev(shots[0]["t"], shots[0]["near"], x0=shots[0]["fl"][0]["p0"][0])])
+                return sc._evidence({"end": 14.0, "flights": [], "events": None}, [], 2.0, None, None, None)
+        finally:
+            sc.build = old
+
+    def play_on(self):
+        """iPhone point 75: a far second serve 1.46 m long (near half), the near return in, a far shot in."""
+        return [self.far_serve(3.81, 7.86), shot(11.0, True, [bounce(11.7, 1.0, 5.0)]),
+                shot(12.4, False, [bounce(13.1, -1.0, -5.0)], x0=-1.0)]
+
+    def test_an_out_serve_played_on_gives_the_receiver_the_win(self):
+        r = self.evidence("efsh", self.play_on())
+        self.assertEqual(r["last"], 0)
+        self.assertTrue(r["nearWins"])                             # the far server loses: the near receiver wins
+
+    def test_off_and_s_keep_the_last_shot(self):
+        for mode in ("0", "efs"):
+            r = self.evidence(mode, self.play_on())
+            self.assertEqual(r["last"], 2, mode)
+            self.assertFalse(r["nearWins"], mode)                  # the last shot (far, in) decides, as before
+
+    def test_the_sigma_margin(self):
+        old = sc.SB_FAR_K
+        try:
+            sc.SB_FAR_K = 3.0
+            self.assertEqual(sc.serve_half_end(-1.16, 7.26, None, False, 0.19)[0], "out")   # point 82: 0.86 > 0.57
+            self.assertEqual(sc.serve_half_end(-1.0, 6.81, None, False, 0.19)[0], "in")    # 0.41 < 0.57
+            self.assertEqual(sc.serve_half_end(-1.0, 6.81, None, False, None)[0], "in")    # no sigma: SB_FAR_Y
+            self.assertEqual(sc.serve_half_end(-1.0, 6.70, None, True, 0.01)[0], "out")   # the near half: fixed
+        finally:
+            sc.SB_FAR_K = old
+
     def test_the_point_ends_at_an_out_serve(self):
         sh, r, n = self.far_serve(3.81, 7.86), shot(11.0, True), shot(12.5, False)
         with Switch("esh"):

@@ -139,6 +139,7 @@ SERVE_BOX = os.environ.get("CHAIN_SERVE_BOX", "0")
 SB_NEAR_Y, SB_NEAR_X = 0.16, 0.04                                   # m: A99, the near-half margin (E222: y p90 0.12 to 0.16, x 0.04)
 SB_FAR_Y = float(os.environ.get("CHAIN_SERVE_FAR_M", "0.6"))        # m: A99, the far-half depth margin (E222: y p90 0.30 to 0.52)
 SB_FAR_X = 0.08                                                     # m: A99 (E222: x p90 0.05 to 0.08)
+SB_FAR_K = float(os.environ.get("CHAIN_SERVE_FAR_K", "0"))           # A99 (lab): > 0 = the far depth margin is k x the bounce sigma
 SB_FAR_PLAY = os.environ.get("CHAIN_SERVE_FAR_PLAY", "0") == "1"
 SB_AT = 0.3            # s: the serve event is this near to the start of the first flight or to the time of the shot
 SIDE_X = 0.3           # m: a serve flight that starts nearer to the middle has no known side (chain.serve_side)
@@ -163,12 +164,15 @@ def serve_margin(x, y, x0=None, side_x=None):
     return m
 
 
-def serve_half_end(x, y, side, near_half):
+def serve_half_end(x, y, side, near_half, sigma=None):
     """A99: (end, margin) of a serve bounce with the margin of its half. x across, y along the serve (m after the net);
     side: the x side sign of the server (+1 / -1) or None (no side test); near_half: the bounce is in the near half (a far
     server). end: "out" when the bounce is past the depth line by more than the y margin of the half, or past a side
-    line (singles line, center line) by more than the x margin; else "in". margin: the plain margin to the box."""
+    line (singles line, center line) by more than the x margin; else "in". margin: the plain margin to the box.
+    sigma: the place sigma of the bounce event (m) or None; with SB_FAR_K > 0 the far depth margin is SB_FAR_K x sigma."""
     ty, tx = (SB_NEAR_Y, SB_NEAR_X) if near_half else (SB_FAR_Y, SB_FAR_X)
+    if not near_half and SB_FAR_K > 0 and sigma:                     # A99 (lab): the margin from the sigma of this bounce
+        ty = SB_FAR_K * float(sigma)
     md = SL - y
     mx = SW - abs(x)
     if side is not None:
@@ -769,7 +773,7 @@ def shot_end(sh, tol=0.0):
         return "own", min(y, 0.0)     # E32: also a bounce right behind the net: the ball touched the net and dropped
     if SERVE_BOX != "0" and sh.get("serve") and serve_first_bounce(sh, b[2]) and not ("s" in SERVE_BOX and sh["serve"].get("play") and serve_play_exempt(sh)):
         if "h" in SERVE_BOX:                        # A99: the margin of the half of the bounce
-            return serve_half_end(x, y, serve_half_side(sh), not sh["near"])
+            return serve_half_end(x, y, serve_half_side(sh), not sh["near"], b[3])
         if "s" in SERVE_BOX:                        # A96: the side sign of the server (serve_side_sign), or no side test
             sd = sh["serve"].get("side")
             m = serve_margin(x, y, None if sd is None else float(sd), 0.5)

@@ -3252,7 +3252,7 @@
    "journal": [
     "E293"
    ],
-   "outcome": "E293 (3af1c8d5, 691277e1): the net events with a passing flight are right (25 of 25 labeled decisions); the fit carries the falling ball past the net. CHAIN_NET_WEAK: \"p\" (a spanning flight overrules a net event) off: marked lab points 466 to 461 right; \"x\" (an extrapolated net height does not decide alone) on: no marked lab change, 1 bench row from a wrong winner to no decision. iPhone points 9, 11 and 26 do not change (net_lo; a run that ends 7.8 m past the net; a stop call). Waits for the S3 review.",
+   "outcome": "E293 (3af1c8d5, 691277e1): the net events with a passing flight are right (25 of 25 labeled decisions); the fit carries the falling ball past the net. CHAIN_NET_WEAK: \"p\" (a spanning flight overrules a net event) off: marked lab points 466 to 461 right; \"x\" (an extrapolated net height does not decide alone) on: no marked lab change, 1 bench row from a wrong winner to no decision. iPhone points 9, 11 and 26 do not change (net_lo; a run that ends 7.8 m past the net; a stop call). S3 review OK (CHAIN_NET_WEAK=0: 0 lab row differences; "x": m1021 1476.0 wrong to no winner). Merged (6c9e90d2).",
    "expected": {
     "outcome": "Fewer wrong net calls, so fewer wrong winners (measure 4); A95 class 1 (iPhone points 9, 11 and 26).",
     "impact": 4,

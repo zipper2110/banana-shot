@@ -721,17 +721,48 @@ def shot_end(sh, tol=0.0):
 # E74 (G7): the net test of the old rule (winner_sweep.decide, match_decode.PARAMS net_back and net_fwd) in the chain.
 NET_STOP = os.environ.get("CHAIN_NET_STOP", "1") == "1"
 STOP_BACK, STOP_FWD, STOP_Z = 4.0, 2.0, 1.8     # m before and after the net plane along the shot; highest end of the flight
+# A97 (E291): a net call must agree with the landing. (a) No "net" (old rule) or "stop" call when the fit landing of the
+# same flight is past the net and in by more than PRED_ERR. (b) No "net_lo" call when a later good flight before the time
+# cut crosses the net higher than NET_HI_Z. iPhone points 9, 11 and 26 (A95): net heights 0.71 m and 0.75 m with an in
+# landing 1.6 m and 3.1 m past the net; a later flight over the net at 2.5 m after a net event with dirConf 0.33.
+NET_LAND = os.environ.get("CHAIN_NET_LAND", "0") == "1"
+NET_HI_Z = 1.0        # m: a flight that crosses the net higher than this did not touch the net
+
+
+def landed_in(f, s):
+    """A97 (a): True if the fit landing of flight f is past the net and in by more than PRED_ERR. s: 1.0 if the shot
+    goes to the far end, else -1.0. The fit must have OLD_LAND_N samples (the usable fit landing of the old rule)."""
+    land = f.get("land")
+    if land is None or f["n"] < OLD_LAND_N or not np.all(np.isfinite(land[:2])):
+        return False
+    x, y = float(land[0]), float(land[1]) * s
+    return min(SW - abs(x), BL - y, y) > PRED_ERR
+
+
+def crossed_high(flights, t_from, t_to, min_speed=8.0):
+    """A97 (b): True if a good flight that starts after t_from and before t_to crosses the net plane (its first and last
+    samples are on the two sides) at a height above NET_HI_Z (netZ of ball_3d.landing)."""
+    for f in flights:
+        z = f.get("netZ")
+        if not t_from < f["t0"] < t_to or z is None or not np.isfinite(z) or z <= NET_HI_Z:
+            continue
+        if f["p0"][1] * f["p1"][1] < 0 and usable(f, min_speed) and pos_ok(f):
+            return True
+    return False
 
 
 def net_stop(sh, t_last):
     """True if the ball of a shot with no net event and no bounce event stopped at the net: the last flight of the shot
-    that starts before t_last ends 4 m before to 2 m after the net plane, lower than 1.8 m (the old rule: "in the net")."""
+    that starts before t_last ends 4 m before to 2 m after the net plane, lower than 1.8 m (the old rule: "in the net").
+    NET_LAND: not if the fit landing of that flight is in (landed_in)."""
     if sh["net"] is not None or sh["bounces"]:
         return False
     fl = [f for f in sh["fl"] if f["t0"] < t_last and pos_ok(f)]
     if not fl:
         return False
     s = 1.0 if sh["near"] else -1.0
+    if NET_LAND and landed_in(fl[-1], s):
+        return False
     return -STOP_BACK < fl[-1]["p1"][1] * s < STOP_FWD and fl[-1]["p1"][2] < STOP_Z
 
 
@@ -825,23 +856,31 @@ def old_decide(q, p):
     p: margin (a bounce out by less than this is in), net_back and net_fwd (the net test), optional z (landing sigma)."""
     if q is None:
         return None
-    if -p["net_back"] < q["end_y"] < p["net_fwd"] and q["end_z"] < 1.8 and not q["src"] == 2:
+    land_in = old_landed_in(q)
+    if -p["net_back"] < q["end_y"] < p["net_fwd"] and q["end_z"] < 1.8 and not q["src"] == 2 and not land_in:
         return not q["to_far"]                         # in the net: the hitter loses
     if q["src"] == 0:
         return None
     if q["src"] == 1 and p.get("z", 0) > 0 and not np.isnan(q.get("sigma", np.nan)) and abs(q["margin"] + p["margin"]) < p["z"] * q["sigma"]:
         return None
-    is_in = q["margin"] > -p["margin"] and (np.isnan(q["net_z"]) or q["net_z"] > 0.85)
+    is_in = q["margin"] > -p["margin"] and (np.isnan(q["net_z"]) or q["net_z"] > 0.85 or land_in)
     return q["to_far"] if is_in else not q["to_far"]
+
+
+def old_landed_in(q):
+    """A97 (a) for the old rule: NET_LAND and the landing of the run (fit or seen) is past the net and in by more than
+    PRED_ERR. Then the net test and the net height (0.85 m) do not make a "net" or "out" decision."""
+    return bool(NET_LAND and q["src"] >= 1 and q["margin"] > PRED_ERR)
 
 
 def old_case_key(q, p):
     """The case of a decision of the old rule (before G7: match_decode.case_key). "early" = the last shot starts more than 4 s
     before the end (a later shot was probably missed)."""
     early = q["t_rel"] < -4
-    if -p["net_back"] < q["end_y"] < p["net_fwd"] and q["end_z"] < 1.8 and q["src"] != 2:
+    land_in = old_landed_in(q)
+    if -p["net_back"] < q["end_y"] < p["net_fwd"] and q["end_z"] < 1.8 and q["src"] != 2 and not land_in:
         return "net_early" if early else "net"
-    is_in = q["margin"] > -p["margin"] and (np.isnan(q["net_z"]) or q["net_z"] > 0.85)
+    is_in = q["margin"] > -p["margin"] and (np.isnan(q["net_z"]) or q["net_z"] > 0.85 or land_in)
     if is_in:
         return "in_seen" if q["src"] == 2 else ("in_early" if early else "in")
     return "out_early" if early else ("out_seen" if q["src"] == 2 else "out")
@@ -930,6 +969,8 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
     # same: the old rule used the first flight of the last shot (else its decision is about a shot before it).
     same = bool(q is not None and sh["fl"] and abs((pt["end"] + q["t_rel"]) - sh["fl"][0]["t0"]) < 1e-6)
     # G7 step 2b: no FIRST_DT override. The kink rule of the old rule does not remove the bounce event of the chain.
+    if kind == "net" and NET_LAND and sh["net"]["dirConf"] < 0.7 and crossed_high(pt["flights"], sh["net"]["t"], pt["end"] + t_cut, min_speed):
+        kind = "none"                                  # A97 (b): a later flight goes over the net high; the old rule decides
     if kind == "net":
         w, case = (not sh["near"]), "net_" + ("hi" if sh["net"]["dirConf"] >= 0.7 else "lo")
     elif kind == "own":

@@ -691,6 +691,9 @@ internal class ProgressLine(componentName: String) : JComponent() {
 internal object PlayerQuestion {
     private const val PICTURE_WIDTH = 640
 
+    /** The wrap width of the question. Swing paints HTML text about 1.3 times wider than the given width. */
+    private const val TEXT_WIDTH = PICTURE_WIDTH * 3 / 4
+
     /** The bright area is the box of the player and this space around it, in px of the shown picture. */
     private const val SPOT_PAD = 10.0
     private const val SPOT_ROUND = 28.0
@@ -746,7 +749,7 @@ internal object PlayerQuestion {
         }
         val body = Stack(pad = Insets(8, DialogKit.PAD_X, 14, DialogKit.PAD_X), gap = 10).apply {
             if (image != null) add(Picture(image, PICTURE_WIDTH, box).apply { name = "detect-player-picture" })
-            add(JLabel(Html.wrappedTooltip(question, PICTURE_WIDTH)).apply {
+            add(JLabel(Html.wrappedTooltip(question, TEXT_WIDTH)).apply {
                 name = "detect-player-question-text"
                 font = UiKit.font(13f)
                 foreground = Palette.FG
@@ -763,8 +766,9 @@ internal object PlayerQuestion {
             }
         }
         val cancel = UiButton("Cancel").apply { addActionListener { dialog.dispose() } }
+        // The dialog is as wide as the picture: a narrower dialog cut the right side of the picture and of the text (A115).
         dialog.contentPane = DialogKit.content(
-            DialogKit.WIDE,
+            PICTURE_WIDTH + 2 * DialogKit.PAD_X,
             DialogKit.head(title),
             body,
             DialogKit.footer(left = listOf(cancel), right = buttons),

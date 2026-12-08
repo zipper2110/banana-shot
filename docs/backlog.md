@@ -686,8 +686,14 @@ The work for the paid version is in `backlog-paid.md`.
   Overall rows tell the user to mark the server.
 - Related item: B-74 (statistics insights) can use the ratings in its
   sentences.
+- Decided by the user on 2026-12-08: all ratings are paid. The free
+  version does not show the Ratings group, and the statistics card and the
+  export do not show a rating row. This replaces the decision of
+  2026-11-18 that the ratings of basic mode are free. The free 1.5.0
+  release has the basic ratings. The release texts did not name them.
+  See `paid-features.md`.
 - Done when: the Stats tab shows the Ratings group with a value for each
-  player, and the free version shows only the ratings of basic mode.
+  player in the paid version, and the free version shows no ratings.
 - Implemented on 2026-11-18. Tests: `PerformanceRatingsTest`. Checked with an
   off-screen image of the Stats tab of a real basic project (171 points, a
   server mark added to a copy). No project with advanced mode was available,

@@ -1,5 +1,6 @@
 package org.litvin.stats
 
+import org.junit.jupiter.api.extension.ExtendWith
 import org.litvin.i18n.DisplayFormats
 import org.litvin.scoring.DetailStats
 import org.litvin.scoring.ErrorKind
@@ -12,11 +13,14 @@ import org.litvin.scoring.Ratio
 import org.litvin.scoring.ServeStats
 import org.litvin.scoring.Sport
 import org.litvin.scoring.TimeStats
+import org.litvin.shared.util.PaidEdition
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** The ratings are a paid feature (docs/paid-features.md). */
+@ExtendWith(PaidEdition::class)
 class PerformanceRatingsTest {
     @Test
     fun theScaleIsAStraightLineBetweenTheAnchors() {

@@ -77,6 +77,27 @@ class FlightsPool(unittest.TestCase):
     def test_no_jobs(self):
         self.assertEqual(ball_full.fit_chunks(MID, [], workers=4, fn="test_flights_pool:probe"), [])
 
+    def test_script_without_main_guard(self):
+        """A worker imports the main script again. A script with no main guard must not run its work again in each
+        worker: the worker stops at its start, and the chunks are fitted once, in the script process."""
+        if ball_full.pool_size(3, 2) < 2:
+            self.skipTest("one core")
+        import subprocess, sys
+        here = os.path.dirname(os.path.abspath(__file__))
+        script = os.path.join(self.dir, "no_guard.py")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write("import sys\n"
+                    f"sys.path.insert(0, {here!r})\n"
+                    "import numpy as np, ball_full\n"
+                    "jobs = [(np.zeros((8, 3)) + i, float(i), float(i) + 34.0, float(i) + 2.0) for i in range(3)]\n"
+                    "res = ball_full.fit_chunks('pooltest', jobs, workers=2, fn='test_flights_pool:probe')\n"
+                    "print('RESULT', [s for s, _ in res], [r['w0'] for _, r in res])\n")
+        p = subprocess.run([sys.executable, script], cwd=here, capture_output=True, text=True, timeout=300)
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertEqual([ln for ln in p.stdout.splitlines() if ln.startswith("RESULT")],
+                         ["RESULT ['ok', 'ok', 'ok'] [0.0, 1.0, 2.0]"])
+        self.assertIn("guard", p.stderr + p.stdout)
+
     @unittest.skipUnless(os.environ.get("FLIGHTS_POOL_WORK"), "FLIGHTS_POOL_WORK is not set")
     def test_run_same_bytes(self):
         work = os.environ["FLIGHTS_POOL_WORK"]

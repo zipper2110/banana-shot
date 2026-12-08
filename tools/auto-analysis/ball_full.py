@@ -83,11 +83,17 @@ def pool_size(n_jobs, workers=None):
 
 def fit_chunks(mid, jobs, workers=None, fn="ball_3d:fit_window"):
     """The fit of each chunk, in the order of jobs: list of ("ok", result) or ("error", text). jobs: (rows, w0, w1, t_ref).
-    With one worker (or a pool that does not start) the chunks are fitted here, one after the other."""
+    With one worker (or a pool that does not start) the chunks are fitted here, one after the other.
+    A worker (spawn) imports the main script again: a script that calls run() needs an `if __name__ == "__main__":`
+    guard (detect.py and bench.py have one). Without it, the worker stops here at its start, and the chunks are fitted
+    in this process with a message (not in each worker again)."""
+    import multiprocessing
+    if getattr(multiprocessing.current_process(), "_inheriting", False):
+        raise RuntimeError("ball_full.run runs while a flights worker starts: the main script needs an "
+                           "'if __name__ == \"__main__\":' guard")
     jobs = [(fn, mid) + tuple(j) for j in jobs]
     k = pool_size(len(jobs), workers)
     if k > 1:
-        import multiprocessing
         from concurrent.futures import ProcessPoolExecutor
         try:
             with ProcessPoolExecutor(k, mp_context=multiprocessing.get_context("spawn"), initializer=pool_init,

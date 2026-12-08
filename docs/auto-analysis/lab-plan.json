@@ -3625,7 +3625,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3689,6 +3689,30 @@
     "For each none row with no end event (pinned lab run and the iPhone output of hard_cases.json): how the last flight ends (out of the picture at the top, at a side, at the far end, or lost in the picture), its speed and height, and the truth winner.",
     "A proposal of a rule (for example: a ball that leaves the picture high or wide and does not come back = the hitter loses) with the rows that it fixes and breaks.",
     "No chain code change; journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A120",
+   "kind": "fix",
+   "title": "Missed return that lands in: the receiver wins (rule B of A117)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners of the missed-shot class: lab +3 -1 of 539, iPhone +1 (point 108).",
+    "impact": 4,
+    "text": "A117 (S4, E297): in a decided \"in\" row with no return, a bounce event inside the court lines in the hitter's half 0.3 to 2.5 s after the last bounce is a missed return of the receiver that lands in, so the receiver wins. Right in principle (rule \"apply sound improvements\"). No audio limit: the 15 dB limit rests on 1 row."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "A switch (on by default if the counts hold) in the winner decision of the \"in\" case; a new function for the test. S4 edits S3's file only in these lines and tells S3 the lines; S3 reviews.",
+    "Lab (pinned run) and iPhone (hard_cases.json output) counts; hard cases with no BROKEN; a new hard case for iPhone point 108.",
+    "Tests; journal row (S4 block)."
    ]
   }
  ],

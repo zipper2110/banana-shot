@@ -12,9 +12,9 @@
    "role": "dev",
    "video": "D:/IMG_0004.MOV",
    "project": "iPhone 2026-03-17 (auto)",
-   "output": "D:/bananashot-lab/ws/s3/a101/out_a106def",
+   "output": "D:/bananashot-lab/ws/s3/a101/out_a109merged",
    "appOutput": "D:/bananashot-lab/app/iPhone 2026-03-17 (auto)-00bf91bf",
-   "note": "A dev video (A90, the user 2026-12-08): streams can look at its results and fix its errors. It is not a held-out set: Misha (m1113) and Igor (m1116) stay the held-out sets for the M2 numbers. It is not in matches.json (prep.py with no ids would decode it). Players: Dima and Andrey. The near end: the nearPlayer of the import (the detection identity; the user did not mark it). Read only: do not run the user's project again. The output is a copy of the app folder (appOutput, the run of the review, before A88) with the rallies and winners stages of the chain at auto-detect 1cb3e8f5 (A88 on); a new chain run on a copy replaces it. A94 (E280, E281) and A101 (E282) and A104 (E283): the output is the chain with the defaults of A104 (BOUNCE_FLIGHT and PRED_LINE on, DOUBT \"ab\") on a copy of S2's work_full (only result.json; with A94 off it gives the same verdicts as work_full). A106 (E284): out_a106def = the same with CHAIN_ID_BREAK on; both players changed shirts and ends at the set break before point 108, and the near player is now right from there (the user corrected the near player in edl.json from point 108; the winners as near or far do not change)."
+   "note": "A dev video (A90, the user 2026-12-08): streams can look at its results and fix its errors. It is not a held-out set: Misha (m1113) and Igor (m1116) stay the held-out sets for the M2 numbers. It is not in matches.json (prep.py with no ids would decode it). Players: Dima and Andrey. The near end: the nearPlayer of the import (the detection identity; the user did not mark it). Read only: do not run the user's project again. The output is a copy of the app folder (appOutput, the run of the review, before A88) with the rallies and winners stages of the chain at auto-detect 1cb3e8f5 (A88 on); a new chain run on a copy replaces it. A94 (E280, E281) and A101 (E282) and A104 (E283): the output is the chain with the defaults of A104 (BOUNCE_FLIGHT and PRED_LINE on, DOUBT \"ab\") on a copy of S2's work_full (only result.json; with A94 off it gives the same verdicts as work_full). A106 (E284): out_a106def = the same with CHAIN_ID_BREAK on; both players changed shirts and ends at the set break before point 108, and the near player is now right from there (the user corrected the near player in edl.json from point 108; the winners as near or far do not change). A109 (E285): out_a109merged = the merged chain of auto-detect 5ca11691 (A94 to A106) on the same copy; HC19 passes (A105)."
   }
  },
  "cases": [
@@ -214,7 +214,7 @@
    "wrong": "the chain of row 4418 has 2 near shots in a row (4424.07 back, in; 4427.21 \"gap\", own, 25 km/h): the far return between them is missing",
    "expected": "a far shot between the two near shots (the flight 4426.47 back to the near end, after an audio hit at 4426.29)",
    "check": {"type": "shot", "near": false, "start": 4424.3, "end": 4427.1},
-   "baseline": "fail"
+   "baseline": "pass"
   },
   {
    "id": "CC01",

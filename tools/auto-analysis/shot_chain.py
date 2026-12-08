@@ -727,6 +727,18 @@ STOP_BACK, STOP_FWD, STOP_Z = 4.0, 2.0, 1.8     # m before and after the net pla
 # landing 1.6 m and 3.1 m past the net; a later flight over the net at 2.5 m after a net event with dirConf 0.33.
 NET_LAND = os.environ.get("CHAIN_NET_LAND", "0") == "1"
 NET_HI_Z = 1.0        # m: a flight that crosses the net higher than this did not touch the net
+# A103 (E293): net calls from weak evidence. "p" = a net event does not decide when a good flight of the same shot spans
+# the net in its samples (net_pass). "x" = an extrapolated net height (the samples of the run end before the net) of
+# 0.85 m or less does not decide alone: the old rule gives no decision when its landing is in (old_decide).
+NET_WEAK = os.environ.get("CHAIN_NET_WEAK", "")
+
+
+def net_pass(sh):
+    """A103 "p": True if a good flight of the shot sh that ends before its net event starts on the side of the hitter
+    and ends more than 0.5 m past the net plane (its samples span the net)."""
+    s = 1.0 if sh["near"] else -1.0
+    return any(usable(f) and pos_ok(f) and f["t1"] <= sh["net"]["t"] + 0.1 and f["p0"][1] * s < -0.5 and f["p1"][1] * s > 0.5
+               for f in sh["fl"])
 
 
 def landed_in(f, s):
@@ -864,6 +876,8 @@ def old_decide(q, p):
     if q["src"] == 1 and p.get("z", 0) > 0 and not np.isnan(q.get("sigma", np.nan)) and abs(q["margin"] + p["margin"]) < p["z"] * q["sigma"]:
         return None
     is_in = q["margin"] > -p["margin"] and (np.isnan(q["net_z"]) or q["net_z"] > 0.85 or land_in)
+    if "x" in NET_WEAK and not is_in and q["margin"] > -p["margin"] and q["end_y"] < 0.5:
+        return None                                    # A103 "x": only an extrapolated net height says "not in"
     return q["to_far"] if is_in else not q["to_far"]
 
 
@@ -971,6 +985,8 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
     # G7 step 2b: no FIRST_DT override. The kink rule of the old rule does not remove the bounce event of the chain.
     if kind == "net" and NET_LAND and sh["net"]["dirConf"] < 0.7 and crossed_high(pt["flights"], sh["net"]["t"], pt["end"] + t_cut, min_speed):
         kind = "none"                                  # A97 (b): a later flight goes over the net high; the old rule decides
+    if kind == "net" and "p" in NET_WEAK and net_pass(sh):
+        kind = "none"                                  # A103 "p": a flight of the shot passes the net; the old rule decides
     if kind == "net":
         w, case = (not sh["near"]), "net_" + ("hi" if sh["net"]["dirConf"] >= 0.7 else "lo")
     elif kind == "own":

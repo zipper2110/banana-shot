@@ -97,9 +97,10 @@ def landing(p0, v0, tmax=3.0):
     return float("nan"), float("nan"), float("nan"), net_z
 
 
-def fit_flight(P, ts, xy, anchors=()):
+def fit_flight(P, ts, xy, anchors=(), init=None):
     """ts: times from the segment start (s), xy: px. anchors: list of (t, x, y, z): known ball
-    positions (a bounce on the ground, from the homography). Returns p0, v0, rms px."""
+    positions (a bounce on the ground, from the homography). init: (p0, v0) to start the solver from (A89), else
+    the linear gravity-only solution. Returns p0, v0, rms px."""
     rows, rhs = [], []
     for t, (x, y) in zip(ts, xy):
         for q, r in ((x, 0), (y, 1)):
@@ -107,6 +108,8 @@ def fit_flight(P, ts, xy, anchors=()):
             rows.append(np.concatenate([m[:3], m[:3] * t]))
             rhs.append(-m[3] + m[2] * 0.5 * G * t * t)
     sol = np.linalg.lstsq(np.array(rows), np.array(rhs), rcond=None)[0]
+    if init is not None:
+        sol = np.concatenate([np.asarray(init[0], float), np.asarray(init[1], float)])
     at = sorted(set([0.0] + [float(a[0]) for a in anchors if a[0] >= 0]))
     t_all = np.array(sorted(set(list(ts) + at)))
     i_obs = np.searchsorted(t_all, ts)
@@ -236,6 +239,109 @@ def serve_prior(P, seg, fl, sc=None):
         fl.update(p0=best[0], v0=best[1], rms=best[2], p1=simulate(best[0], best[1], [best[4][-1]])[0], prior=1, prior_at=best[3])
 
 
+# A89 (S5, M2-I16): a near serve. A camera low behind the near end (the iPhone video IMG_0004: 3.3 m high, 8.5 m
+# behind the baseline) sees a near serve fly along the view direction, so its depth is weak, as for a far serve in
+# E10d. Point 25 (an ace at 1990.2 s): the free fit starts at y -14.6 (part 1, 0.13 s) and the next part at y -51 with
+# 294 km/h; the chain uses neither (too short, too fast). The near rule needs a seen ball toss (a slow flight that goes
+# up, its end at the near contact zone) just before the segment: the start is anchored at the toss point at the start
+# time of the segment (or, if that is not in the contact zone, where the view ray of the first ball crosses the plane
+# y = -SERVE_Y at a height of 1.8 to 3.3 m). Then the next parts join while the anchored fit of all parts is a plausible
+# serve and the ball does not land before the end of a part. A near serve with a plausible free fit (start at the
+# near contact zone) does not change. Fields: prior 2, prior_at, joined (count of parts). SERVE_PRIOR_NEAR=0 gives the
+# fit of before.
+SERVE_PRIOR_NEAR = os.environ.get("SERVE_PRIOR_NEAR", "1") == "1"
+TOSS_GAP_F = 12        # frames (1/60 s) from the end of the toss to the start of the serve segment
+JOIN_GAP_F = 9         # frames from the end of a serve part to the start of the next part
+
+
+def is_toss(fl):
+    """True when the free fit fl is a ball toss at the near end: slow along the court, going up, and its end
+    (p1) at the near contact zone."""
+    return (fl.get("prior", 0) == 0 and fl["rms"] < 5 and float(np.hypot(fl["v0"][0], fl["v0"][1])) < 3.0 and fl["v0"][2] > 2.0
+            and abs(fl["p1"][0]) < 6 and abs(fl["p1"][1] + SERVE_Y) < 3.0 and 1.5 <= fl["p1"][2] <= 4.5)
+
+
+def near_anchor(P, seg, toss):
+    """The start anchor (0, x, y, z) of a near serve segment after the toss flight: the toss position at the time of
+    the first sample of seg if it is in the near contact zone (|x| < 5, |y + SERVE_Y| < 2, z 1.8 to 3.3 m), else the
+    point of the view ray of the first sample at y = -SERVE_Y (z 1.8 to 3.3 m, |x| < 5). None if neither."""
+    X = simulate(np.asarray(toss["p0"], float), np.asarray(toss["v0"], float), [(seg[0, 0] - toss["f0"]) / 60.0])[0]
+    if abs(X[0]) < 5 and abs(X[1] + SERVE_Y) < 2 and 1.8 <= X[2] <= 3.3:
+        return (0.0, float(X[0]), float(X[1]), float(X[2]))
+    M, C = P[:, :3], -np.linalg.inv(P[:, :3]) @ P[:, 3]
+    d = np.linalg.inv(M) @ np.array([seg[0, 1], seg[0, 2], 1.0])
+    if abs(d[1]) < 1e-9:
+        return None
+    k = (-SERVE_Y - C[1]) / d[1]
+    X = C + k * d
+    if k <= 0 or not (1.8 <= X[2] <= 3.3) or abs(X[0]) > 5:
+        return None
+    return (0.0, float(X[0]), -SERVE_Y, float(X[2]))
+
+
+def near_fit(P, seg, X, init=None):
+    """The fit of seg with the start anchored at X: (p0, v0, rms, ts) if it is a plausible near serve, else None.
+    init: (p0, v0) to start the solver from (the fit of the parts before, for a join)."""
+    ts = (seg[:, 0] - seg[0, 0]) / 60.0
+    try:
+        q0, v0, rms = fit_flight(P, ts, seg[:, 1:3].astype(np.float64), [X], init)
+    except Exception:
+        return None
+    sp = 3.6 * float(np.linalg.norm(v0))
+    if rms < 5 and 45 < sp < 240 and v0[1] > 0 and abs(q0[1] - X[2]) < 1.5:
+        return q0, v0, rms, ts
+    return None
+
+
+def near_serves(P, segs, out):
+    """A89: the near serve rule (see SERVE_PRIOR_NEAR) on the free fits out of the segments segs (lists of the same
+    length, changed in place: a joined part leaves both lists)."""
+    i = 1
+    while i < len(out):
+        fl, prev = out[i], out[i - 1]
+        a, b, seg = segs[i]
+        if fl.get("prior") or prev["cut1"] != a or fl["f0"] - prev["f1"] > TOSS_GAP_F or not is_toss(prev):
+            i += 1
+            continue
+        sp, p0 = 3.6 * float(np.linalg.norm(fl["v0"])), fl["p0"]
+        if fl["rms"] < 5 and 45 < sp < 240 and fl["v0"][1] > 0 and abs(p0[1] + SERVE_Y) <= 1.5 and 1.8 <= p0[2] <= 3.3:
+            i += 1                                   # the free fit is a near serve from the contact zone already
+            continue
+        X = near_anchor(P, seg, prev)
+        best = near_fit(P, seg, X) if X is not None else None
+        if best is None or best[2] > fl["rms"] * 1.5 + 1.0:
+            i += 1
+            continue
+        q0, v0, rms, ts = best
+        fl.update(p0=q0, v0=v0, rms=rms, p1=simulate(q0, v0, [ts[-1]])[0], prior=2, prior_at=X, joined=1)
+        while i + 1 < len(out):
+            nxt = out[i + 1]
+            if nxt["cut0"] != b or nxt["f0"] - fl["f1"] > JOIN_GAP_F or nxt["v0"][1] <= 0 or nxt.get("prior"):
+                break
+            both = np.concatenate([seg, segs[i + 1][2]])
+            j = near_fit(P, both, X, (fl["p0"], fl["v0"]))
+            if j is None:
+                break
+            lt = landing(j[0], j[1])[2]
+            if not (np.isfinite(lt) and lt * 60.0 >= both[-1, 0] - both[0, 0] - 3):
+                break                                # the ball lands before the end of the next part: not the same flight
+            q0, v0, rms, ts = j
+            seg = both
+            fl.update(f1=float(seg[-1, 0]), n=len(seg), p0=q0, v0=v0, rms=rms, p1=simulate(q0, v0, [ts[-1]])[0], cut1=segs[i + 1][1],
+                      dRow=float(seg[-1, 2] - seg[0, 2]), joined=fl["joined"] + 1, inner=fl.get("inner", []) + [b])
+            b = segs[i + 1][1]
+            segs[i] = (a, b, seg)
+            del segs[i + 1], out[i + 1]
+        i += 1
+
+
+def event_kinks(kk, fls):
+    """A89: the kinks for the events (ball_bounce.events): without the kinks inside a joined near serve ("inner" of a
+    flight), because the ball is in the air there by the fit (else the test can call that kink a bounce)."""
+    inner = {float(c) for f in fls for c in f.get("inner", ())}
+    return kk[np.array([float(k[0]) not in inner for k in kk], bool)] if inner else kk
+
+
 def flights(path, kk, P, Hm=None, min_pts=8, free=None):
     """Splits the path at the kinks and fits each segment. Returns a list of dicts.
     With Hm (second pass): a kink that is a bounce gives an anchor on the ground for the
@@ -256,6 +362,8 @@ def flights(path, kk, P, Hm=None, min_pts=8, free=None):
                     "cut0": a, "cut1": b, "anchored": 0, "dRow": float(seg[-1, 2] - seg[0, 2])})
     for (a, b, seg), fl in zip(segs, out):               # E10d: serve flights with a degenerate free fit
         serve_prior(P, seg, fl, Scale(Hm) if Hm is not None else None)
+    if SERVE_PRIOR_NEAR:                                 # A89
+        near_serves(P, segs, out)
     if free is not None:
         import copy
         free.extend(copy.deepcopy(out))
@@ -312,7 +420,7 @@ def fit_window(mid, rows, w0, w1, t_ref, debug=None):
     evs = []
     if EVENTS:
         import ball_bounce
-        evs = ball_bounce.events(path, kk, free, P, Hm, debug)
+        evs = ball_bounce.events(path, event_kinks(kk, free), free, P, Hm, debug)
     fls = []
     for i, fl in enumerate(raw):
         lx, ly, lt, nz = landing(fl["p0"], fl["v0"])
@@ -322,6 +430,8 @@ def fit_window(mid, rows, w0, w1, t_ref, debug=None):
              "land": [lx, ly], "landT": land_t, "netZ": nz,
              "anchored": fl["anchored"], "bounce": fl.get("bounce"), "prior": fl.get("prior", 0),
              "dRow": fl.get("dRow")}     # E153: image row of the last blob - row of the first (px, 1920 wide; > 0 = down)
+        if fl.get("joined", 0) > 1:
+            o["joined"] = fl["joined"]                    # A89: a near serve of this many parts
         if EVENTS:
             fe = free[i]
             e1 = evs[fe["e1"]] if fe["e1"] is not None else None

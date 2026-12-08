@@ -491,6 +491,10 @@ Status 2026-11-26 (manager):
 - **Reports.** At the end of each turn: 2 to 5 lines. What is done, the numbers, what is next, what blocks
   you. Put a question to the user on its own line.
 - **Questions to the user** go through the manager, unless only the user can do the step (marking a video).
+- **Parallel delivery (the user 2026-12-08).** The manager gives each user-facing change to an idle stream, so that one change
+  does not wait for another. A stream has at most one open action on its branch: it reports the action, the manager
+  merges it, and only then the stream starts the next one. Streams that work in the same file keep to the parts that
+  their action names, and merge auto-detect before they touch a shared part.
 - **Hard cases (A90, the user 2026-12-08).** `tools/auto-analysis/hard_cases.json` lists the points that the detection got
   wrong at first, each with a right answer from the user, and control cases that the detection got right. `hard_cases.py`
   gives pass or fail for each case in seconds (no stage). Run it before you ask for a merge of a chain or detection change.
@@ -747,3 +751,4 @@ Status 2026-11-26 (manager):
 | 2026-12-08 | A90 part 2 (E266, S2; manager review): 32 cases (10 hard, 19 control, 3 serve fault); HC03 passes with A88 on a copy (20 pass, 12 fail, 0 broken). Merged. Decision (manager): when the user ends the review, S2 adds all checked points (right ones as control cases, wrong ones as hard cases). The A87 journal row of S4 becomes E268 (E266 is A90 part 2, E267 is A91). | S2 |
 | 2026-12-08 | A91 result (E267, S4; manager review of the snapshots): the outcome controls are under the video; playback stays in the point with 8 s before and after (and the gap for G) and pauses at the point end; play at the range end plays the point again (S4 choice, kept); the selected row has the Points tab style. Not merged yet: the branch also has the first A87, so A91 merges with the A87 change. Order for S4: the A87 change, A93, A92. | S4 |
 | 2026-12-08 | A74 review, item 19 (the user): when two points in a row are detected on the same serve side, show a row between them: "a point might be not detected here", with an "Add" button that adds a point in this gap; only when the gap is 7 s or more. Decision (manager): part of A92 (a gap row kind, with the A93 add action); the rule uses the same detected server and the same detected side (no score); the side tags of the A87 list go away (the A87 change keeps the server check only). It needs serveSide, so a new detection run of the project. | user |
+| 2026-12-08 | The user: other workers are idle, but the changes that the user needs wait on one stream. Decision (manager): A93 goes to S2 and A92 to S3 now; S4 does only the A87 change, and the manager merges A87 and A91 at once after it; rule "Parallel delivery" in section 4 (one open action per branch; merge each action alone). | user |

@@ -118,42 +118,42 @@
    "measures": [
     {
      "name": "1 Points found (held out)",
-     "value": "Igor 99.49 % (E216, E106 keys); Misha 94.2 % (E103, old code); lab 96.93 %",
+     "value": "held out on d9a7c654 (E234): Misha 96.5 %, Igor 99.5 % (before 94.2 / 96.4 %, E103); lab 96.93 %",
      "target": "95 % or more on each held-out match",
-     "met": false,
-     "progress": 0.99
+     "met": true,
+     "progress": 1.0
     },
     {
      "name": "2 False rallies (held out)",
-     "value": "precision with faults: Igor 96.04 % with the gate g (E233; before 95.57 %, E216); lab 97.64 % (before 97.11 %); Misha 91.0 % (E103, old code)",
+     "value": "precision with faults, held out on d9a7c654 (E234): Misha 97.6 % (before 91.0 %, E103), Igor 96.0 % (gate g, E233); lab 97.64 %",
      "target": "4 % or less false (96 % or more)",
-     "met": false,
+     "met": true,
      "progress": 1.0
     },
     {
      "name": "3 Bounds right",
-     "value": "lab 86.41 % (464/537), Igor 88.66 % (172/194) with the first-serve fault start as right (E231; fault starts lab 4 of 5, Igor 1 of 1); before 85.7 / 88.1 % (E218)",
+     "value": "held out on d9a7c654 (E234): Misha 92.8 % (met), Igor 88.7 % (not met), with the first-serve fault start as right (1 point on each match); lab 86.41 % (464/537, E231)",
      "target": "start within 1 s and end within 2 s for 90 % of found points; a start at a first-serve fault is accepted for now",
      "met": false,
-     "progress": 0.96
+     "progress": 0.98
     },
     {
      "name": "4 Outcome right",
-     "value": "lab 85.66 %, Igor 84.54 % on the current head (E228 off values); Misha 84.6 % (E103, old code); A72 sound rules and A73 give no gain",
+     "value": "held out on d9a7c654 (E234): Misha 82.5 % (before 84.6 %, E103; 137 right both times, inside 1 SE), Igor 84.5 %; lab 85.66 % (E228); A72 sound rules and A73 give no gain",
      "target": "90 % (85 % accepted if the only open measure)",
      "met": false,
-     "progress": 0.94
+     "progress": 0.92
     },
     {
      "name": "5 Server right",
-     "value": "lab 98.0 %, Igor 97.9 % with CHAIN_SERVER_FILL (E224, head before the start clamp); before 91.4 / 87.6 % (E217)",
+     "value": "held out on d9a7c654 (E234): Misha 98.8 %, Igor 97.9 %; lab 98.0 % (E224)",
      "target": "95 % (90 % at least)",
-     "met": false,
+     "met": true,
      "progress": 1.0
     },
     {
      "name": "6 Double faults found as points",
-     "value": "Igor 13 of 13 (E217); lab: no double-fault marks in gt.json",
+     "value": "held out on d9a7c654 (E234): Misha 9 of 11, Igor 13 of 13; lab: no double-fault marks in gt.json",
      "target": "70 % (does not block)",
      "met": true,
      "progress": 1.0
@@ -174,7 +174,7 @@
     },
     {
      "name": "9 Confident points correct",
-     "value": "best level 3: lab 18.9 % of the rows confident, 86.7 % right; Igor 21.1 %, 90.7 % (E226 b, with the E231 rule); all rows 69 % right. Wrong at level 3: lab start 6, winner 6, end 1, false 1; Igor start 2, end 1, false 1. Level 4 (E227): lab 48 rows (8.6 %), 0 wrong; Igor 26 rows (12.8 %), 2 wrong (92.3 %, lower bound 77.7 %)",
+     "value": "best level 3: lab 18.9 % of the rows confident, 86.7 % right; Igor 21.1 %, 90.7 % (E226 b, with the E231 rule); all rows 69 % right. Wrong at level 3: lab start 6, winner 6, end 1, false 1; Igor start 2, end 1, false 1. Level 4 (E227): lab 48 rows (8.6 %), 0 wrong; Igor 26 rows (12.8 %), 2 wrong (92.3 %, lower bound 77.7 %). Held out Misha (E234): level 3 19.4 % of the rows, 78.8 % right (26 of 33; 6 wrong winners), less than level 2 (82.3 %); Igor level 3 21.7 %, 88.6 %. The winner margin does not separate the winner errors on Misha",
      "target": "98 % or more of the confident points have the right bounds and winner; 60 % or more of the found points are confident (manager proposal)",
      "met": false,
      "progress": 0.3
@@ -269,6 +269,37 @@
      "title": "Medium level not labeled",
      "status": "open",
      "detail": "4 medium fragments (69 points, about 5 h of user time). The medium level is the check of the heavy-stage changes."
+    }
+   ],
+   "result": "Held-out batch done on d9a7c654 (A29, E234): Misha all stages 4.3 h, Igor changed stages 9 min, rc 0. Both matches: recall 95.4 -> 98.1 %, precision 95.4 -> 98.4 %, winners 84.9 -> 83.6 % (n 360, inside the noise), end to end 80.9 -> 82.0 %. Event measures and the program report are open.",
+   "measures": [
+    {
+     "name": "Misha rallies recall / precision (held out)",
+     "value": "96.5 % / 98.8 % (M1, E103: 94.2 / 92.6 %); with the fault rows 97.6 % (before 91.0 %)",
+     "target": "better than M1",
+     "met": true,
+     "progress": 1.0
+    },
+    {
+     "name": "Igor rallies recall / precision (held out)",
+     "value": "99.5 % / 98.0 % (M1, E103: 96.4 / 97.9 %); with the fault rows 96.0 %",
+     "target": "better than M1",
+     "met": true,
+     "progress": 1.0
+    },
+    {
+     "name": "Winners (held out)",
+     "value": "Misha 82.5 % (M1 84.6 %; 137 right both times, on 4 more matched points), Igor 84.5 % (M1 85.1 %); both 83.6 % (M1 84.9 %, n 360, inside the noise)",
+     "target": "not worse than M1 outside the noise",
+     "met": true,
+     "progress": 1.0
+    },
+    {
+     "name": "End to end (held out)",
+     "value": "Misha 79.7 % (M1 79.7 %), Igor 84.1 %; both 82.0 % (M1 80.9 %)",
+     "target": "better than M1",
+     "met": true,
+     "progress": 1.0
     }
    ],
    "goalShort": "Final held-out batch and event measures; program report."
@@ -1624,9 +1655,12 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S3",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E234"
+   ],
+   "status": "done",
    "waitingFor": null,
+   "outcome": "E234 (a73b7fa3): both runs rc 0 on d9a7c654 (02:36 to 07:03). Misha recall 96.5 %, precision 98.8 %, winners 82.5 %; Igor 99.5 / 98.0 %, winners 84.5 %. M2 measures 1, 2, 5 met on both matches; bounds Igor 88.7 % and outcome (82.5 / 84.5 %) not met. Misha confident level 3 is 78.8 % right, less than level 2.",
    "expected": {
     "outcome": "The final held-out numbers against M1.",
     "impact": 9,
@@ -2451,6 +2485,28 @@
    },
    "doneWhen": [
     "The rule in court_track.py with tests; court2 and flights remade on the lab and Igor; M6 measured against E250; journal row."
+   ]
+  },
+  {
+   "id": "A79",
+   "kind": "analysis",
+   "title": "Confident winners: why level 3 fails on Misha",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A fact that separates the wrong winners of the confident levels, or proof that the chain data cannot (M2 measures 4 and 9).",
+    "impact": 6,
+    "text": "E234: Misha level 3 is 78.8 % right (6 wrong winners of 33), less than level 2; the winner margin does not separate them. CPU only, on the cached A29 outputs (ws\\s3\\a29) and the lab rows."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "For each wrong winner of level 3 or 4 (Misha, Igor, lab): the cause stage and the facts of the row; a candidate rule with its effect on the share and the precision of each level on all 3 sets (lab, Igor, Misha); journal row (S4 block)."
    ]
   }
  ],

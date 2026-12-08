@@ -5,8 +5,12 @@ the review). hard_cases.json lists the cases. This bench reads the detection out
 fail for each case and a total. It runs no stage: it only reads rows, so it takes seconds.
 
 The output of a video:
-  lab  the chain rows of a bench run (bench.py run: <lab>/bench/<run>/rows.json). Default: the newest bench run
-       with rows of the match. --bench <run folder> selects one run.
+  lab  the chain rows of a bench run (bench.py run: <lab>/bench/<run>/rows.json). Default: the pinned run
+       ("labBench" of hard_cases.json, A114), so that the bench run of a stream that is not merged does not make
+       cases FIXED or BROKEN. --bench <run folder> selects another run. With no pin: the newest bench run with rows
+       of the match. The report header gives the run and how it was chosen.
+       The pin rule (A114): the manager updates "labBench" at each merge that changes the lab rows, to a bench run
+       of the merged code with no switch set (bench.py snapshot of the merge, then bench.py run).
   app  result.json of a detect.py work folder. Default: the "output" folder of the video in hard_cases.json.
        --work <video>=<folder> selects another folder (for example a copy with a new run).
 
@@ -55,6 +59,8 @@ def load(path=CASES):
             raise ValueError(f"case {c['id']}: check type {c['check'].get('type')}")
         if c["baseline"] not in ("pass", "fail"):
             raise ValueError(f"case {c['id']}: baseline {c['baseline']}")
+    if not isinstance(data.get("labBench", ""), str):
+        raise ValueError("labBench must be the path of a bench run folder")
     return data
 
 
@@ -78,6 +84,8 @@ def bench_runs(root):
 
 def lab_rows(mid, run=None, root=None):
     """(rows, source) of a lab match from a bench run; (None, reason) when no run has the match."""
+    if run and not os.path.isfile(os.path.join(run, "rows.json")):
+        return None, f"no rows.json in {run}"
     runs = [run] if run else bench_runs(root)
     for d in runs:
         sets = json.load(open(os.path.join(d, "rows.json")))
@@ -204,9 +212,20 @@ def judge(case, rows, rng=None):
     return "pass", ", ".join(text)
 
 
+def lab_choice(data, bench=None):
+    """(run folder or None, how): --bench first, then the pinned run of the case file, else the newest run."""
+    if bench:
+        return bench, "--bench"
+    if data.get("labBench"):
+        return data["labBench"], "pinned: labBench of hard_cases.json"
+    return None, "the newest bench run with the match (no pin)"
+
+
 def run(data, bench=None, work=None, root=None):
-    """The verdicts: a list of dicts (id, video, issue, verdict, baseline, flag, text) and the sources of the rows."""
+    """The verdicts: a list of dicts (id, video, issue, verdict, baseline, flag, text) and the sources of the rows.
+    bench: a run folder for the lab videos; None = the pinned run (labBench), else the newest run."""
     work = work or {}
+    bench = lab_choice(data, bench)[0]
     root = root or os.path.join(os.path.dirname(data.get("labRoot", "D:/bananashot-lab/data").rstrip("/\\")), "bench")
     out, sources, cache = [], {}, {}
     for case in data["cases"]:
@@ -232,8 +251,11 @@ def run(data, bench=None, work=None, root=None):
     return out, sources
 
 
-def report(res, sources):
+def report(res, sources, lab=None):
+    """The text report. lab: (run, how) of lab_choice for the header."""
     lines = ["Hard cases (A90)", ""]
+    if lab is not None:
+        lines += [f"Lab bench run: {lab[0] or 'newest'} ({lab[1]})", ""]
     for v, s in sources.items():
         lines.append(f"  {v}: {s}")
     lines.append("")
@@ -252,7 +274,7 @@ def report(res, sources):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--cases", default=CASES)
-    ap.add_argument("--bench", help="a bench run folder with rows.json (default: the newest one with the match)")
+    ap.add_argument("--bench", help="a bench run folder with rows.json (default: labBench of the case file, else the newest run)")
     ap.add_argument("--work", action="append", default=[], help="<video>=<detect.py work folder>")
     ap.add_argument("--json", help="write the verdicts to this file")
     a = ap.parse_args(argv)
@@ -260,9 +282,9 @@ def main(argv=None):
     guard(data)
     work = dict(w.split("=", 1) for w in a.work)
     res, sources = run(data, a.bench, work)
-    print(report(res, sources))
+    print(report(res, sources, lab_choice(data, a.bench)))
     if a.json:
-        json.dump({"sources": sources, "cases": res}, open(a.json, "w", encoding="utf-8"), indent=1)
+        json.dump({"labBench": lab_choice(data, a.bench)[0], "sources": sources, "cases": res}, open(a.json, "w", encoding="utf-8"), indent=1)
     return 1 if any(r["flag"] == "BROKEN" for r in res) else 0
 
 

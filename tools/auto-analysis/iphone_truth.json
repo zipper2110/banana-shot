@@ -1,0 +1,4077 @@
+{
+ "version": 1,
+ "video": "D:/IMG_0004.MOV",
+ "project": "iPhone 2026-03-17 (auto)",
+ "source": "the user's review, 2026-12-08: all 133 points and the score are right (A108)",
+ "players": {
+  "P1": "Dima",
+  "P2": "Andrey"
+ },
+ "detectionSwapped": true,
+ "note": "P1 and P2 are the players of the project. Compare the detection by the near end (winnerNear, serverNear): detectionSwapped true = player 1 of the detection is P2 of the project. nearPlayer is the import's (the detection identity; the user did not mark it). fault: a clip with no point (in basic mode the serve fault mark). The server: the scoring rules of the app with the server marks and the score override at point 75 (a counting error of the players).",
+ "span": [
+  1220.0,
+  5544.0
+ ],
+ "points": [
+  {
+   "n": 1,
+   "id": "e96ed498-73fd-4784-8a26-23d5a6f44737",
+   "start": 1220.0,
+   "end": 1229.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY",
+   "serverMark": "P2"
+  },
+  {
+   "n": 2,
+   "id": "43f7e8df-140c-4640-8cba-36e23c52c274",
+   "start": 1242.0,
+   "end": 1261.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     0,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 3,
+   "id": "6e87c897-3f57-42ca-9018-5b35812bda47",
+   "start": 1285.0,
+   "end": 1299.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     0,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 4,
+   "id": "fcb4cad1-131f-4a27-95ae-9d4140f27a8e",
+   "start": 1313.0,
+   "end": 1346.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 5,
+   "id": "9aa41280-472c-4600-9be5-ca9f6de2828d",
+   "start": 1364.0,
+   "end": 1395.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     2,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 6,
+   "id": "b0c86357-3c65-46c5-9b6a-7835f2c8d1e9",
+   "start": 1412.0,
+   "end": 1419.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     3,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 7,
+   "id": "17926aea-b28c-4c3e-a9a2-79ff00035db2",
+   "start": 1447.0,
+   "end": 1455.0,
+   "outcome": null,
+   "fault": true,
+   "nearPlayer": 2,
+   "winnerNear": null,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 8,
+   "id": "a70854fb-7453-4605-91e4-d8edd165bf73",
+   "start": 1457.0,
+   "end": 1465.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 9,
+   "id": "6cb6ed63-87d0-40ec-a15a-06cb583768d9",
+   "start": 1478.87,
+   "end": 1503.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     0,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 10,
+   "id": "bed090e6-b768-44aa-8c99-e4b413dbb1b7",
+   "start": 1530.0,
+   "end": 1537.0,
+   "outcome": null,
+   "fault": true,
+   "nearPlayer": 2,
+   "winnerNear": null,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     0,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 11,
+   "id": "3aaedc96-7e6c-4ea4-ac95-02f17af63886",
+   "start": 1549.0,
+   "end": 1566.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     0,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 12,
+   "id": "6567f506-39ec-4c22-8568-1ebe88f3b3cf",
+   "start": 1579.3,
+   "end": 1601.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 13,
+   "id": "97237d5c-f825-4b85-9590-0a8efa48f5bb",
+   "start": 1608.0,
+   "end": 1621.96,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     1,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 14,
+   "id": "ae05817c-a136-4909-9ce8-f9935dbf4dde",
+   "start": 1637.0,
+   "end": 1661.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     2,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY",
+   "serverMark": "P1"
+  },
+  {
+   "n": 15,
+   "id": "c9a17342-f3c6-4ddf-b6b1-34ad8acd12b1",
+   "start": 1673.0,
+   "end": 1686.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     3,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 16,
+   "id": "1a807361-052d-448b-bfee-2fb4b77bdccc",
+   "start": 1713.0,
+   "end": 1736.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     4,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 17,
+   "id": "cd6d4159-a796-410b-919a-9563828a9c72",
+   "start": 1750.0,
+   "end": 1758.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     4,
+     4
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 18,
+   "id": "1193bdc9-0a81-419e-a252-95b64c9e40c6",
+   "start": 1769.0,
+   "end": 1785.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     4,
+     5
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 19,
+   "id": "3d23d4ce-c173-4893-9b36-8fe99f2226c1",
+   "start": 1799.0,
+   "end": 1806.0,
+   "outcome": null,
+   "fault": true,
+   "nearPlayer": 2,
+   "winnerNear": null,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     5,
+     5
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY",
+   "serverMark": "P1"
+  },
+  {
+   "n": 20,
+   "id": "6e302a61-33f8-4660-9697-ba90626d3237",
+   "start": 1815.0,
+   "end": 1829.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     5,
+     5
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 21,
+   "id": "2b752dc1-139a-440a-8dc5-225ddc8f3ca1",
+   "start": 1847.17,
+   "end": 1864.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     5,
+     6
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 22,
+   "id": "489e4262-93c9-400d-8a09-89b79e9fef6b",
+   "start": 1898.0,
+   "end": 1913.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     1
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 23,
+   "id": "d8381d6f-612d-40f2-94f0-c90787ff86d7",
+   "start": 1931.0,
+   "end": 1944.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     1
+    ],
+    "points": [
+     0,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 24,
+   "id": "0ede2b4c-ce0d-4501-94ad-0c84741ec4ba",
+   "start": 1960.0,
+   "end": 1979.93,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     1
+    ],
+    "points": [
+     0,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 25,
+   "id": "75e42c88-1fb2-43a6-8a3f-31d1bef23d83",
+   "start": 1988.0,
+   "end": 1996.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     1
+    ],
+    "points": [
+     0,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 26,
+   "id": "88a82a1c-e72c-4d3c-9210-79fd681259b8",
+   "start": 2042.0,
+   "end": 2049.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 27,
+   "id": "75e46821-0ba7-4475-b8dd-8d7a2662ded6",
+   "start": 2059.9,
+   "end": 2070.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     0,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 28,
+   "id": "52f5ced8-766d-4c59-8cde-ccf402da2147",
+   "start": 2088.34,
+   "end": 2101.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     0,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 29,
+   "id": "885aebc8-a5f3-4450-83f6-6d3df7c71e87",
+   "start": 2116.0,
+   "end": 2123.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 30,
+   "id": "b58f8117-a2d0-436a-9d71-9b8ff7cb2f96",
+   "start": 2141.0,
+   "end": 2155.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     2,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 31,
+   "id": "c4757c97-4063-450e-862c-2b08e59166a7",
+   "start": 2169.0,
+   "end": 2179.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     3,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 32,
+   "id": "8568338c-7900-4ecd-8af7-cc295b343224",
+   "start": 2188.0,
+   "end": 2200.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     3,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 33,
+   "id": "e6fa5b65-0a31-42c9-99e1-98a8cff45be8",
+   "start": 2219.0,
+   "end": 2229.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     3,
+     4
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 34,
+   "id": "83fdc14a-3270-451a-9640-60daef57ee8e",
+   "start": 2256.33,
+   "end": 2262.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     3
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 35,
+   "id": "72ce65d7-f4f9-49c4-9303-70dd02b1c920",
+   "start": 2280.0,
+   "end": 2287.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     3
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 36,
+   "id": "dc2e7510-ccc7-4017-bb9b-4343bcf1ae35",
+   "start": 2305.59,
+   "end": 2333.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     3
+    ],
+    "points": [
+     2,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 37,
+   "id": "3fdbd788-8e10-4631-b32a-3221f20ea1ee",
+   "start": 2344.0,
+   "end": 2351.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     3
+    ],
+    "points": [
+     2,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 38,
+   "id": "e829aba5-8e67-4dbc-b470-6b7fcc0f2bde",
+   "start": 2355.0,
+   "end": 2374.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     3
+    ],
+    "points": [
+     2,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 39,
+   "id": "bc93c1c9-a371-4f38-85bb-81feedae9899",
+   "start": 2394.0,
+   "end": 2409.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     1,
+     3
+    ],
+    "points": [
+     3,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 40,
+   "id": "cc1a2b16-8803-4aaf-a59e-2a3a2edce4cf",
+   "start": 2451.0,
+   "end": 2462.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     2,
+     3
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 41,
+   "id": "090821d5-ac9a-4a72-8f20-0af4c476f759",
+   "start": 2474.0,
+   "end": 2485.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     2,
+     3
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 42,
+   "id": "68a1360f-adc1-43a7-9f48-30ed72309253",
+   "start": 2501.0,
+   "end": 2509.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     2,
+     3
+    ],
+    "points": [
+     2,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 43,
+   "id": "4f82f8ad-99f6-4f0e-a994-8b321da14f21",
+   "start": 2529.0,
+   "end": 2538.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     2,
+     3
+    ],
+    "points": [
+     2,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 44,
+   "id": "446252d4-8aae-46bb-ba42-2305da684c94",
+   "start": 2558.66,
+   "end": 2573.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     2,
+     3
+    ],
+    "points": [
+     2,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 45,
+   "id": "5614f047-34ea-4b35-b3e7-65d2d4fbe34a",
+   "start": 2591.0,
+   "end": 2609.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     2,
+     3
+    ],
+    "points": [
+     3,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 46,
+   "id": "e41cb1af-96f6-424d-9295-41c3609a4383",
+   "start": 2632.69,
+   "end": 2636.66,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     3
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": true,
+   "kind": null
+  },
+  {
+   "n": 47,
+   "id": "c873f5ea-9757-4541-9566-f0394af1797e",
+   "start": 2661.83,
+   "end": 2668.83,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     3
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "SHORT"
+  },
+  {
+   "n": 48,
+   "id": "cb7c37c7-08c5-495c-9bb0-bc1fbfdddd0d",
+   "start": 2673.92,
+   "end": 2679.43,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     3
+    ],
+    "points": [
+     1,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": true,
+   "kind": null
+  },
+  {
+   "n": 49,
+   "id": "01874beb-9fd7-42f2-8271-d705d4949fdb",
+   "start": 2687.0,
+   "end": 2702.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     3
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 50,
+   "id": "d802ce09-3adb-4612-9d3f-b2125928c0a0",
+   "start": 2723.0,
+   "end": 2740.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     3
+    ],
+    "points": [
+     1,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 51,
+   "id": "65bea844-285a-4a9e-aa04-9b8d4f1862d1",
+   "start": 2753.0,
+   "end": 2761.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     3
+    ],
+    "points": [
+     2,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 52,
+   "id": "3752003a-3411-47b5-bcbb-434c70ccbcaa",
+   "start": 2799.0,
+   "end": 2810.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     4
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY",
+   "serverMark": "P1"
+  },
+  {
+   "n": 53,
+   "id": "f1388504-fdc6-448a-bf21-9b4ff3eb03f3",
+   "start": 2835.0,
+   "end": 2841.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     4
+    ],
+    "points": [
+     0,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 54,
+   "id": "a9aa1ce8-9be8-4236-a112-0f43ccfe5efb",
+   "start": 2858.0,
+   "end": 2875.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     4
+    ],
+    "points": [
+     0,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 55,
+   "id": "e9713a4a-2979-4eb7-bece-08a485cd4c08",
+   "start": 2888.0,
+   "end": 2915.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     4
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 56,
+   "id": "87d97178-f951-43d3-ba6d-740f56a5e424",
+   "start": 2931.0,
+   "end": 2944.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     4
+    ],
+    "points": [
+     1,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 57,
+   "id": "ad28093e-eb9a-4d6b-84c8-4d8a3b7f6d11",
+   "start": 2968.0,
+   "end": 2977.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     5
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 58,
+   "id": "6a17eac3-66b3-426e-869b-c9eeb25b7ab0",
+   "start": 2993.0,
+   "end": 3010.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     5
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 59,
+   "id": "fdf35724-ee6b-4613-ae01-b4309cea038e",
+   "start": 3036.0,
+   "end": 3046.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     5
+    ],
+    "points": [
+     1,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 60,
+   "id": "fb5ed964-e96d-4ecb-b849-2034fe142145",
+   "start": 3070.0,
+   "end": 3077.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     5
+    ],
+    "points": [
+     2,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 61,
+   "id": "fba2a0eb-d599-475c-8aa0-9140724e82af",
+   "start": 3088.0,
+   "end": 3101.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     3,
+     5
+    ],
+    "points": [
+     3,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 62,
+   "id": "b85b4b8e-1467-4fc9-a1fa-e5d0ccc4a693",
+   "start": 3148.0,
+   "end": 3163.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     4,
+     5
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 63,
+   "id": "506307b3-911e-4530-b398-480bc1566196",
+   "start": 3196.0,
+   "end": 3214.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     4,
+     5
+    ],
+    "points": [
+     0,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 64,
+   "id": "06437571-fd62-4771-a398-5d8da8c8ae7f",
+   "start": 3239.0,
+   "end": 3250.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     4,
+     5
+    ],
+    "points": [
+     1,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 65,
+   "id": "8c4cc9e7-28db-4365-ba3f-ceb58769764a",
+   "start": 3256.0,
+   "end": 3274.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     4,
+     5
+    ],
+    "points": [
+     2,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 66,
+   "id": "53a56a9e-5519-4e98-b608-01cec52971bb",
+   "start": 3288.0,
+   "end": 3300.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     4,
+     5
+    ],
+    "points": [
+     2,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 67,
+   "id": "26a48fff-2040-4c07-a7ad-f8f334859eb7",
+   "start": 3315.0,
+   "end": 3329.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     0
+    ],
+    "games": [
+     4,
+     5
+    ],
+    "points": [
+     2,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 68,
+   "id": "fe1a5642-3256-41b9-9b75-7cf508ff529b",
+   "start": 3383.0,
+   "end": 3391.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 69,
+   "id": "6649f1a2-3771-4113-b8c3-a39e97bce3c8",
+   "start": 3407.0,
+   "end": 3419.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 70,
+   "id": "b887408d-6cde-41ad-9e27-fab7e0feaa64",
+   "start": 3429.54,
+   "end": 3441.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     2,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 71,
+   "id": "05d8cd15-4918-4258-9f01-edb7a51d2841",
+   "start": 3459.0,
+   "end": 3479.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     2,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 72,
+   "id": "5ae9c4ca-c070-4f88-a667-259e40fef429",
+   "start": 3491.0,
+   "end": 3509.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     2,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 73,
+   "id": "adadbee5-f852-4540-bd5d-597652dcd43f",
+   "start": 3536.0,
+   "end": 3543.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     2,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 74,
+   "id": "402a4a12-556b-41c6-911a-3c56d6b8a00a",
+   "start": 3565.0,
+   "end": 3569.0,
+   "outcome": null,
+   "fault": true,
+   "nearPlayer": 1,
+   "winnerNear": null,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     3,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 75,
+   "id": "99750ed8-481b-412f-8e27-ed0203d9e46e",
+   "start": 3571.0,
+   "end": 3581.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     3,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY",
+   "override": {
+    "games": {
+     "p1": 1,
+     "p2": 0
+    },
+    "points": {
+     "p1": 0,
+     "p2": 0
+    },
+    "isEmpty": false
+   }
+  },
+  {
+   "n": 76,
+   "id": "784cf421-6cc6-41e3-841d-91d0a284cf34",
+   "start": 3626.0,
+   "end": 3647.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY",
+   "serverMark": "P1"
+  },
+  {
+   "n": 77,
+   "id": "5f2acabc-2d19-4374-a085-2661bbfb268d",
+   "start": 3661.0,
+   "end": 3673.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 78,
+   "id": "60fa13a6-f808-4493-a7e1-4cc51c76034a",
+   "start": 3697.0,
+   "end": 3708.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     1,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 79,
+   "id": "7357ca4b-394b-4daa-891b-5b7ec86cefac",
+   "start": 3721.0,
+   "end": 3741.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 80,
+   "id": "f2ce19b0-21c9-4e00-9be9-fa9bcd245e0c",
+   "start": 3770.0,
+   "end": 3778.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     2,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 81,
+   "id": "dbfa23c8-18c2-4266-9e1b-efc75252c624",
+   "start": 3792.01,
+   "end": 3805.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     3,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 82,
+   "id": "4d59dac9-f685-4447-af6b-28a53ebf08e7",
+   "start": 3831.0,
+   "end": 3839.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     2,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 83,
+   "id": "d94787b5-e38d-4e28-8355-cebf95429323",
+   "start": 3857.0,
+   "end": 3864.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     2,
+     0
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 84,
+   "id": "53bff71b-698e-4066-a547-e196b3e15aa6",
+   "start": 3888.0,
+   "end": 3907.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     2,
+     0
+    ],
+    "points": [
+     2,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 85,
+   "id": "e5a77b8d-b385-4bc6-9b5f-e1da7ceea005",
+   "start": 3938.0,
+   "end": 3946.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     2,
+     0
+    ],
+    "points": [
+     3,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 86,
+   "id": "ed925202-5fca-48f1-9fa3-0cdab2793e1b",
+   "start": 4003.0,
+   "end": 4012.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     3,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 87,
+   "id": "1616d2d4-454f-4493-80e2-1db1e9f7de7f",
+   "start": 4035.66,
+   "end": 4042.75,
+   "outcome": null,
+   "fault": true,
+   "nearPlayer": 1,
+   "winnerNear": null,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     3,
+     0
+    ],
+    "points": [
+     0,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 88,
+   "id": "341cda8b-b391-455e-863e-9fe2ee3d4083",
+   "start": 4042.75,
+   "end": 4065.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     3,
+     0
+    ],
+    "points": [
+     0,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 89,
+   "id": "d5ea2b2c-502b-4d83-8cc6-f71c4b971bed",
+   "start": 4093.06,
+   "end": 4100.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     3,
+     0
+    ],
+    "points": [
+     1,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 90,
+   "id": "c5443687-5730-4ea2-8481-bef08a0a0c82",
+   "start": 4130.0,
+   "end": 4138.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     3,
+     0
+    ],
+    "points": [
+     2,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 91,
+   "id": "dd457499-9546-42ea-af1f-bf24fa4616d2",
+   "start": 4149.0,
+   "end": 4158.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     3,
+     0
+    ],
+    "points": [
+     3,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 92,
+   "id": "07da7cde-fdb5-4bdd-9cba-17e92a24bef5",
+   "start": 4177.0,
+   "end": 4187.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     4,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 93,
+   "id": "6c51100f-2b11-45ad-aaed-ad8c6ec75866",
+   "start": 4203.0,
+   "end": 4231.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     4,
+     0
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 94,
+   "id": "4cc67970-4d2a-479c-9218-5db1ba5b1df1",
+   "start": 4257.0,
+   "end": 4266.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     4,
+     0
+    ],
+    "points": [
+     1,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 95,
+   "id": "4f25789e-85ee-4801-8979-9d8f1f0c5c92",
+   "start": 4275.74,
+   "end": 4282.74,
+   "outcome": null,
+   "fault": true,
+   "nearPlayer": 1,
+   "winnerNear": null,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     4,
+     0
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "SHORT"
+  },
+  {
+   "n": 96,
+   "id": "fc13e7d3-2fa9-43bb-b510-4ce90994356c",
+   "start": 4287.72,
+   "end": 4293.12,
+   "outcome": null,
+   "fault": true,
+   "nearPlayer": 1,
+   "winnerNear": null,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     4,
+     0
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 97,
+   "id": "c656868e-7e52-4856-b17a-ecdf3a41ee72",
+   "start": 4305.0,
+   "end": 4317.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     4,
+     0
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 98,
+   "id": "571e4343-d737-4a59-97b2-68fdd4128b78",
+   "start": 4331.0,
+   "end": 4342.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     4,
+     0
+    ],
+    "points": [
+     2,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 99,
+   "id": "9df9b16d-23bd-4817-a139-fb897590789e",
+   "start": 4356.0,
+   "end": 4368.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     4,
+     0
+    ],
+    "points": [
+     3,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 100,
+   "id": "c0ccf9de-9863-4682-af2c-58ed03dacad8",
+   "start": 4417.0,
+   "end": 4431.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     5,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 101,
+   "id": "5895e1c2-3c16-431c-b20c-e170d1d71aba",
+   "start": 4451.0,
+   "end": 4465.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     5,
+     0
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 102,
+   "id": "a139b5bd-9d88-46d5-9018-88b941b04e5e",
+   "start": 4501.01,
+   "end": 4515.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     5,
+     0
+    ],
+    "points": [
+     2,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 103,
+   "id": "94af8a30-dca4-4128-b6c0-edc019c9891c",
+   "start": 4545.0,
+   "end": 4557.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     5,
+     0
+    ],
+    "points": [
+     2,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 104,
+   "id": "a82be16d-7bd4-489a-b916-faed605a7aed",
+   "start": 4571.71,
+   "end": 4583.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     5,
+     0
+    ],
+    "points": [
+     2,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 105,
+   "id": "5d965121-a476-45e4-b44c-99fdb4ad0c20",
+   "start": 4602.0,
+   "end": 4618.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     5,
+     0
+    ],
+    "points": [
+     2,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 106,
+   "id": "a0e1c99c-f780-4081-bcff-500a5ebb5ec9",
+   "start": 4652.0,
+   "end": 4673.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     5,
+     0
+    ],
+    "points": [
+     3,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 107,
+   "id": "d1a25676-1630-462c-858f-59de6df32197",
+   "start": 4691.97,
+   "end": 4702.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     0,
+     1
+    ],
+    "games": [
+     5,
+     0
+    ],
+    "points": [
+     4,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 108,
+   "id": "c89bc504-c401-4c59-b853-c51bc30ed38d",
+   "start": 4752.0,
+   "end": 4768.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 109,
+   "id": "5052116b-a1d7-4e40-992b-90644aa96112",
+   "start": 4792.0,
+   "end": 4808.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 110,
+   "id": "25ed4241-c74a-454a-a6d8-9cacdf086528",
+   "start": 4828.0,
+   "end": 4845.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     2,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 111,
+   "id": "07145b3f-8061-479f-8937-b37223db8bb6",
+   "start": 4861.0,
+   "end": 4891.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     0,
+     0
+    ],
+    "points": [
+     3,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 112,
+   "id": "2cf8d641-aa5a-425c-88b2-093221df03cc",
+   "start": 4926.0,
+   "end": 4953.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 113,
+   "id": "4ca264e2-6e02-435d-a720-55e11680ec9f",
+   "start": 4978.0,
+   "end": 4991.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 114,
+   "id": "739f8777-6c92-4710-a690-f7f62ff28ae0",
+   "start": 5004.72,
+   "end": 5015.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     1,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 115,
+   "id": "d62b4b22-d6ca-4f39-8b63-41b7d1b01cb1",
+   "start": 5040.0,
+   "end": 5051.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 116,
+   "id": "66f4ab13-450f-426a-9cb9-a9e0251f4202",
+   "start": 5070.48,
+   "end": 5086.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     0
+    ],
+    "points": [
+     1,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 117,
+   "id": "b9a662f0-f7e2-4f4b-a149-be3d1ef5d720",
+   "start": 5110.0,
+   "end": 5114.32,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     1
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": true,
+   "kind": null
+  },
+  {
+   "n": 118,
+   "id": "75154183-8145-4ec4-b161-aae64167d4fb",
+   "start": 5118.0,
+   "end": 5135.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     1
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 119,
+   "id": "0faf954a-afb9-4f35-8b2a-010d46d58dc3",
+   "start": 5163.0,
+   "end": 5174.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     1
+    ],
+    "points": [
+     2,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 120,
+   "id": "b3dbf101-23bf-447f-bca3-f784f7736e5b",
+   "start": 5189.0,
+   "end": 5204.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     1
+    ],
+    "points": [
+     2,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 121,
+   "id": "b74318c8-6b9d-4a1d-9f07-4114a3421151",
+   "start": 5221.0,
+   "end": 5232.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     1
+    ],
+    "points": [
+     2,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 122,
+   "id": "9727c3c8-6eb8-4dda-9afd-9b2dd15856cf",
+   "start": 5246.0,
+   "end": 5257.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 2,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     1
+    ],
+    "points": [
+     2,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 123,
+   "id": "70e490dc-137e-4be5-a469-570ba8400441",
+   "start": 5299.0,
+   "end": 5311.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 124,
+   "id": "b3c6b6aa-0cc6-49a5-aac8-17ff3043daa7",
+   "start": 5315.0,
+   "end": 5331.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     1,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 125,
+   "id": "a1f19fc1-1095-486b-aae1-7a44a2a7234c",
+   "start": 5342.0,
+   "end": 5350.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     2,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 126,
+   "id": "48341fff-18c6-4ba7-ae1d-56f66990a0be",
+   "start": 5357.0,
+   "end": 5369.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 1,
+   "serverNear": true,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     1,
+     2
+    ],
+    "points": [
+     3,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 127,
+   "id": "cacf9ab1-d997-4a16-9e74-1ba6bca6d4de",
+   "start": 5397.0,
+   "end": 5404.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     2,
+     2
+    ],
+    "points": [
+     0,
+     0
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 128,
+   "id": "9202ec81-401c-4b17-9e03-27a9734ec89d",
+   "start": 5420.0,
+   "end": 5431.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     2,
+     2
+    ],
+    "points": [
+     0,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 129,
+   "id": "fd110853-f215-48a1-9056-ef9fcd474228",
+   "start": 5450.0,
+   "end": 5462.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     2,
+     2
+    ],
+    "points": [
+     1,
+     1
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 130,
+   "id": "95470667-bb28-402b-8a7f-e6c280e83c17",
+   "start": 5470.0,
+   "end": 5479.0,
+   "outcome": "P2",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": false,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     2,
+     2
+    ],
+    "points": [
+     1,
+     2
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 131,
+   "id": "c655d41c-d755-4bd3-a746-fad4f35d4b33",
+   "start": 5504.0,
+   "end": 5512.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     2,
+     2
+    ],
+    "points": [
+     1,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 132,
+   "id": "cd5c10fe-807b-42d1-9779-d653c049aa5d",
+   "start": 5521.0,
+   "end": 5528.0,
+   "outcome": null,
+   "fault": true,
+   "nearPlayer": 1,
+   "winnerNear": null,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     2,
+     2
+    ],
+    "points": [
+     2,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  },
+  {
+   "n": 133,
+   "id": "d8e8dd3c-99d0-4458-b080-f35ef5264ec2",
+   "start": 5533.0,
+   "end": 5544.0,
+   "outcome": "P1",
+   "fault": false,
+   "nearPlayer": 1,
+   "winnerNear": true,
+   "server": 2,
+   "serverNear": false,
+   "before": {
+    "sets": [
+     1,
+     1
+    ],
+    "games": [
+     2,
+     2
+    ],
+    "points": [
+     2,
+     3
+    ],
+    "tiebreak": false
+   },
+   "added": false,
+   "kind": "RALLY"
+  }
+ ],
+ "deleted": [
+  {
+   "start": 553.0,
+   "end": 592.0,
+   "rallyStart": 554.0,
+   "rallyEnd": 591.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 603.0,
+   "end": 658.0,
+   "rallyStart": 604.0,
+   "rallyEnd": 657.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 676.97,
+   "end": 683.97,
+   "rallyStart": 677.965,
+   "rallyEnd": 682.965,
+   "kind": "SHORT",
+   "warmup": true
+  },
+  {
+   "start": 692.0,
+   "end": 718.0,
+   "rallyStart": 693.0,
+   "rallyEnd": 717.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 723.0,
+   "end": 755.0,
+   "rallyStart": 724.0,
+   "rallyEnd": 754.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 762.0,
+   "end": 780.0,
+   "rallyStart": 763.0,
+   "rallyEnd": 779.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 784.0,
+   "end": 824.0,
+   "rallyStart": 785.0,
+   "rallyEnd": 823.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 827.0,
+   "end": 841.0,
+   "rallyStart": 828.0,
+   "rallyEnd": 840.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 845.0,
+   "end": 859.0,
+   "rallyStart": 846.0,
+   "rallyEnd": 858.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 867.6,
+   "end": 896.0,
+   "rallyStart": 868.596667,
+   "rallyEnd": 895.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 938.0,
+   "end": 946.0,
+   "rallyStart": 939.0,
+   "rallyEnd": 945.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 970.99,
+   "end": 981.44,
+   "rallyStart": 971.985,
+   "rallyEnd": 980.438333,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 1020.0,
+   "end": 1029.0,
+   "rallyStart": 1021.0,
+   "rallyEnd": 1028.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 1071.82,
+   "end": 1078.82,
+   "rallyStart": 1072.82,
+   "rallyEnd": 1077.82,
+   "kind": "SHORT",
+   "warmup": true
+  },
+  {
+   "start": 1105.26,
+   "end": 1115.0,
+   "rallyStart": 1106.261667,
+   "rallyEnd": 1114.0,
+   "kind": "RALLY",
+   "warmup": true
+  },
+  {
+   "start": 2813.85,
+   "end": 2820.85,
+   "rallyStart": 2814.85,
+   "rallyEnd": 2819.85,
+   "kind": "SHORT",
+   "warmup": false
+  },
+  {
+   "start": 3163.12,
+   "end": 3170.12,
+   "rallyStart": 3164.123333,
+   "rallyEnd": 3169.123333,
+   "kind": "SHORT",
+   "warmup": false
+  },
+  {
+   "start": 3184.0,
+   "end": 3191.0,
+   "rallyStart": 3185.0,
+   "rallyEnd": 3190.0,
+   "kind": "RALLY",
+   "warmup": false
+  },
+  {
+   "start": 3684.45,
+   "end": 3691.45,
+   "rallyStart": 3685.446667,
+   "rallyEnd": 3690.446667,
+   "kind": "SHORT",
+   "warmup": false
+  },
+  {
+   "start": 4516.8,
+   "end": 4523.8,
+   "rallyStart": 4517.801667,
+   "rallyEnd": 4522.801667,
+   "kind": "SHORT",
+   "warmup": false
+  },
+  {
+   "start": 4633.23,
+   "end": 4640.23,
+   "rallyStart": 4634.231667,
+   "rallyEnd": 4639.231667,
+   "kind": "SHORT",
+   "warmup": false
+  },
+  {
+   "start": 5376.09,
+   "end": 5383.09,
+   "rallyStart": 5377.091667,
+   "rallyEnd": 5382.091667,
+   "kind": "SHORT",
+   "warmup": false
+  },
+  {
+   "start": 5544.1,
+   "end": 5546.0,
+   "rallyStart": 5545.1,
+   "rallyEnd": 5550.1,
+   "kind": "SHORT",
+   "warmup": false
+  }
+ ]
+}

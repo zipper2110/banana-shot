@@ -256,8 +256,8 @@
     {
      "id": "M2-I13",
      "title": "Court fit wrong for a high near camera (iPhone IMG_0004)",
-     "status": "open",
-     "detail": "E260 (A74): the camera is high and near, behind the near baseline; the near doubles corners are out of the picture. The court stage fits the full court (baseline to baseline) on the near half (near baseline to near service line) in all 91 windows; window 0 gives no camera (NaN focal length), and netevents stops with an SVD error (net_events.NetPlane, ball_3d.camera have no guard). Rotation and HDR are not the cause. Pictures: D:\\bananashot-lab\\ws\\s2\\a74\\court_mid.jpg, court_w0.jpg. Fix: A80 (S5)."
+     "status": "fixed",
+     "detail": "E260 (A74): the camera is high and near, behind the near baseline; the near doubles corners are out of the picture. The court stage fits the full court (baseline to baseline) on the near half (near baseline to near service line) in all 91 windows; window 0 gives no camera (NaN focal length), and netevents stops with an SVD error (net_events.NetPlane, ball_3d.camera have no guard). Rotation and HDR are not the cause. Pictures: D:\\bananashot-lab\\ws\\s2\\a74\\court_mid.jpg, court_w0.jpg. Fixed by A80 (S5, E244, 8c40e452): 93 of 93 windows ok (overlay D:\\bananashot-lab\\ws\\s5\\a80\\overlay80.jpg). Open: no guard for a window with no camera in detect.py (overlay), net_lab and the camera copy in net_band_mask."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
@@ -2376,7 +2376,7 @@
    "issues": [],
    "owner": "S2",
    "status": "in_progress",
-   "waitingFor": "A80 (court fit for the high near view)",
+   "waitingFor": null,
    "outcome": "E260 (night run, df4792fd): rc 1 in netevents (no camera in court window 0, NaN focal length, SVD error); the court fit puts the full court on the near half in all 91 windows. Stage times (s): media 83, audio 24, image 71, court 355, court2 138, ball 6702 (1.21 x the video length). Rotation fix works; HDR (HLG) colors look normal. No result.json.",
    "journal": [
     "E260"
@@ -2482,7 +2482,7 @@
    "issues": [],
    "owner": "S5",
    "status": "planned",
-   "waitingFor": "A80 (the same court code)",
+   "waitingFor": null,
    "journal": [],
    "expected": {
     "outcome": "Better in/out and bounce positions in the moments when the camera moves (M6).",
@@ -2530,9 +2530,12 @@
     "M2-I13"
    ],
    "owner": "S5",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E244"
+   ],
+   "outcome": "E244 (8c40e452): the light HDR picture has court texture over the line mask threshold 16, so a model on the near half won; court_auto.detect also tries TEX_K x the median top-hat (only when 32 or more) and keeps the lower polish cost. IMG_0004: 93 of 93 windows ok, cost median 0.12 px (before 0.86). The lab, Igor and Misha keep threshold 16 on all 1830 window frames, so their windows do not change. Guards: ball_3d.NoCamera, net_events skips the window, court_track ok = False; 9 tests.",
    "expected": {
     "outcome": "The court of IMG_0004 fits baseline to baseline, and the run does not stop on a window with no camera; then the A74 run again (the user approves the GPU time).",
     "impact": 7,

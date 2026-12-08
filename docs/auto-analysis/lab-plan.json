@@ -2868,7 +2868,7 @@
     "M2-I16"
    ],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [
     "E265",

@@ -2377,10 +2377,11 @@
    "issues": [],
    "owner": "S2",
    "status": "in_progress",
-   "waitingFor": null,
-   "outcome": "E260 (night run, df4792fd): rc 1 in netevents (no camera in court window 0, NaN focal length, SVD error); the court fit puts the full court on the near half in all 91 windows. Stage times (s): media 83, audio 24, image 71, court 355, court2 138, ball 6702 (1.21 x the video length). Rotation fix works; HDR (HLG) colors look normal. No result.json.",
+   "waitingFor": "the user: make the project in the app",
+   "outcome": "E261 (a07072ea): run again from the court stage after A80 and A78, rc 0, 1829 s (ball adopted with a proof, 6702 s saved). Court 93 of 93 windows ok. 153 points (142 rallies, 11 short) in 92.4 min = 99 points per hour; Not sure 39.9 %; server far 99, near 54 (to check). The project in the app waits for the user. E260 (night run, df4792fd): rc 1 in netevents (no camera in court window 0, NaN focal length, SVD error); the court fit puts the full court on the near half in all 91 windows. Stage times (s): media 83, audio 24, image 71, court 355, court2 138, ball 6702 (1.21 x the video length). Rotation fix works; HDR (HLG) colors look normal. No result.json.",
    "journal": [
-    "E260"
+    "E260",
+    "E261"
    ],
    "expected": {
     "outcome": "The first real-project run of the full app flow on a new phone and venue (measure 7), and a project for the user's test drive (measure 8).",
@@ -2393,8 +2394,7 @@
    "doneWhen": [
     "A project made from D:\\IMG_0004.MOV in the app (dev build of auto-detect), in the app-demo projects folder, with the auto-detection run from the app UI.",
     "A report: the time of each stage, errors and warnings, court found, points found, the share of Not sure points; snapshots of the User and Expert tabs."
-   ],
-   "outcome": "The rotation fix (rotation.py, 3f18f249): CUDA decodes apply a 180 degree tag; other videos keep their keys. Night run queued behind A29 in the app work folder; the UI run waits for the user (computer-use access)."
+   ]
   },
   {
    "id": "A75",

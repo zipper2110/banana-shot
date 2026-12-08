@@ -127,6 +127,23 @@ def is_return(f, flights):
 # gives the old way.
 SERVE_JOIN_CONTACT = os.environ.get("SERVE_JOIN_CONTACT", "1") == "1"
 
+# A113 (S2, E271): a ball between the points does not hide the next far serve. iPhone point 75: the far serve 3573.42 s
+# follows the far toss 3572.45 s, but the flight 3570.25 s (near to far, a ball between the points) ends 0.05 s inside
+# the RETURN_S window, so is_return dropped the serve. When the event before the flight is a far toss of the same end
+# within 1.5 s, a flight that ends before the start of that toss is not a return: the server has the ball at the toss.
+# Far tosses only: a near "toss" is not reliable (E10; with near tosses too, 20 more near events on the iPhone copy).
+# SERVE_TOSS_NO_RETURN=0 gives the filter of before.
+SERVE_TOSS_NO_RETURN = os.environ.get("SERVE_TOSS_NO_RETURN", "1") == "1"
+
+
+def return_pool(flights, i, ev, near, ft):
+    """The flights before flight i that is_return checks: the 12 flights before it; with SERVE_TOSS_NO_RETURN, after a
+    far toss event of the same end within 1.5 s, only the flights that end after the start of that toss."""
+    pool = flights[max(0, i - 12):i]
+    if SERVE_TOSS_NO_RETURN and not near and ev and ev[-1][1] == near and ev[-1][2] == "toss" and ft - ev[-1][0] < 1.5:
+        pool = [g for g in pool if g["t1"] > ev[-1][0]]
+    return pool
+
 
 def serve_events(flights, t0, t1, rally_filter=None):
     """Serve events in [t0, t1]: list of (time, server near?, kind, flight). A toss and the fast
@@ -141,9 +158,9 @@ def serve_events(flights, t0, t1, rally_filter=None):
         kind = "serve" if is_serve(f) else "toss" if is_toss(f) else "fast" if is_fast_out(f) else None
         if kind is None:
             continue
-        if rally_filter and kind != "toss" and is_return(f, flights[max(0, i - 12):i]):
-            continue
         near = f["p0"][1] < 0
+        if rally_filter and kind != "toss" and is_return(f, return_pool(flights, i, ev, near, ft)):
+            continue
         if kind == "toss" and near and not (ev and ev[-1][1] == near and ft - ev[-1][0] < 1.5):
             ev.append((ft, near, "nearToss", f))    # kept only to join a fast flight after it
             continue

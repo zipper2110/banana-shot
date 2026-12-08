@@ -2586,6 +2586,32 @@
     "The project keeps the range; a later run uses it, and the user can change it.",
     "A check on the iPhone project: the range from the user gives no warm-up points; journal row (S2 block)."
    ]
+  },
+  {
+   "id": "A82",
+   "kind": "fix",
+   "title": "Review window: scoreboard, court image with ball marks and flight, last event, 2nd serve",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The user sees the score, where the ball went, and what happened last while reviewing (measures 7 and 8; a first step of the M6 court diagram).",
+    "impact": 6,
+    "text": "A74 review item 2 (the user, 2026-12-08). Data: overlay.json (court, flights, events), result.json chain shots (bounce court positions, last-shot text, fault before the point), the export scoreboard code."
+   },
+   "estimate": {
+    "netMin": 480
+   },
+   "doneWhen": [
+    "The scoreboard over the video in the review window, with the score from the points of the review (it changes when the user changes a winner).",
+    "A court image (top view) next to the video: the bounce marks and the flight of the current point up to the play time.",
+    "Under the court image: the last event before the play time, in plain words.",
+    "A \"2nd serve\" indicator when the point starts after a first-serve fault (if the data allows it).",
+    "Tests; snapshots of the review window on the iPhone project; journal row (S4 block)."
+   ]
   }
  ],
  "links": [

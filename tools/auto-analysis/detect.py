@@ -247,15 +247,9 @@ def run_side(a):
     a.side and prints "@side" lines. The main process decided which stages run (the cache rule) and gave their keys;
     only court2 decides here (its key has the bytes of court_track.json of this run)."""
     import detect_side
+    detect_side.child_setup(say)                    # first: the parent watch and the heartbeat (also during imports)
     job = json.load(open(a.side, encoding="utf-8"))
     work = os.path.abspath(a.work)
-    go, pose_on = threading.Event(), [True]
-
-    def command(line):
-        if line in ("pose", "nopose"):
-            pose_on[0] = line == "pose"
-            go.set()
-    detect_side.watch_stdin(command)
     import platform_cfg, torch, lab                 # torch before ONNX Runtime (CUDA libraries)
     lab.MATCHES[MID] = {"id": MID, "video": os.path.abspath(a.video)}
     lab.mdir = lambda m, _o=lab.mdir: work if m == MID else _o(m)
@@ -274,8 +268,8 @@ def run_side(a):
             elif cur == "image":
                 run(cur, stage_image, keys["image"])
             elif cur == "pose":
-                go.wait()                           # the court stage decides (no pose after a court problem)
-                if pose_on[0]:
+                # the court stage decides (no pose after a court problem)
+                if detect_side.wait_command(a.side) == "pose":
                     run(cur, stage_pose, keys["pose"])
                 else:
                     say("@side pose notrun")
@@ -1458,10 +1452,11 @@ def main():
             return [sys.executable, "-u", os.path.abspath(__file__), "--video", a.video, "--work", work, "--side", f]
         writes = court_runs and (a.force or not os.path.exists(W("court.json")))     # this run writes court.json
         if feats or pose:
-            side.start("features", cmd("features", feats + (["pose"] if pose else [])),
-                       pose_go=(True if pose and not court_runs else None))
+            c = cmd("features", feats + (["pose"] if pose else []))
+            side.start("features", c, c[-1], pose_go=(True if pose and not court_runs else None))
         if courts:
-            side.start("court", cmd("court", courts, courtJson=writes))
+            c = cmd("court", courts, courtJson=writes)
+            side.start("court", c, c[-1])
         if writes:
             side.wait_court_json()                   # the ball stage needs it
             problem = side.cancel

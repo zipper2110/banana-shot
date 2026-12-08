@@ -19,10 +19,20 @@ bench.py do not read them. The protocol of a child (its stdout, one line each):
   @side <stage> failed <text>           court2: the warning text; the run continues with the first court model
   @side court ready                     court.json is final and in its place
   @side error <stage> <ExcName> <text>  the child stops, and the run stops with this error
-The main process sends the features child one line on its stdin: "pose" or "nopose". A child stops when its stdin
-closes (the main process ended, also after a hard stop of the main process only).
+  @side alive <cpu seconds> <run|wait>  each HEARTBEAT_S seconds (a thread): the CPU time of the child process
+The main process gives the features child "pose" or "nopose" in a command file (side_<name>.go, next to the job
+file). A child has no stdin: on Windows a thread that reads a pipe stdin makes "import torch" in the child hang (R3 of
+A129, 2026-12-09). A child stops when the main process ends (a thread waits for the main process). The main process
+stops the run with an error when a child sends no line for SILENT_S seconds, or uses less than 1 s of CPU in STALL_S
+seconds while it runs a stage (a hang), so that a run never waits for ever.
 """
 import os, subprocess, sys, threading, time
+
+HEARTBEAT_S = 15             # a child prints "@side alive" this often
+SILENT_S = 180               # no line from a child for this long: the run stops with an error
+STALL_S = 600                # a running child with less than 1 s of CPU in this time: the run stops with an error
+PARENT_ENV = "BANANASHOT_SIDE_PARENT"
+STATE = ["run"]              # in a child: "wait" while it waits for the main process (the pose command)
 
 
 class BallCancel(Exception):
@@ -84,16 +94,62 @@ def court_pick(known, nwin, step, center, trust, best3):
     return None
 
 
-def watch_stdin(command):
-    """In a child: a thread reads the stdin lines of the main process (command(line)). End of stdin = the main process
-    ended: the child stops at once."""
+def watch_parent(pid):
+    """In a child: a thread waits for the end of the main process pid, then the child stops at once (also after a hard
+    stop of the main process only)."""
     def run():
         try:
-            for line in sys.stdin:
-                command(line.strip())
-        finally:
-            os._exit(3)
-    threading.Thread(target=run, daemon=True, name="side-stdin").start()
+            if os.name == "nt":
+                import ctypes
+                k = ctypes.windll.kernel32
+                h = k.OpenProcess(0x00100000, False, pid)       # SYNCHRONIZE
+                if h:
+                    k.WaitForSingleObject(h, 0xFFFFFFFF)        # INFINITE; ctypes releases the GIL
+            else:
+                while True:
+                    os.kill(pid, 0)
+                    time.sleep(2)
+        except Exception:
+            pass
+        os._exit(3)
+    threading.Thread(target=run, daemon=True, name="side-parent").start()
+
+
+def heartbeat(say):
+    """In a child: a thread prints "@side alive <cpu seconds> <run|wait>" each HEARTBEAT_S seconds."""
+    def run():
+        while True:
+            say("@side alive", round(time.process_time(), 1), STATE[0])
+            time.sleep(HEARTBEAT_S)
+    threading.Thread(target=run, daemon=True, name="side-heartbeat").start()
+
+
+def child_setup(say):
+    """In a child, first: whole lines on stdout (the heartbeat thread also writes), the parent watch, the heartbeat."""
+    if not isinstance(sys.stdout, LineOut):
+        sys.stdout, sys.stderr = LineOut(sys.stdout), LineOut(sys.stderr)
+    pid = os.environ.get(PARENT_ENV, "")
+    if pid.isdigit():
+        watch_parent(int(pid))
+    heartbeat(say)
+
+
+def ctl_file(job_file):
+    """The command file of a child: next to its job file (side_features.json -> side_features.go)."""
+    return os.path.splitext(job_file)[0] + ".go"
+
+
+def wait_command(job_file, poll=0.5):
+    """In a child: waits for the command file of the main process and returns its text ("pose" or "nopose")."""
+    f = ctl_file(job_file)
+    STATE[0] = "wait"
+    try:
+        while not os.path.exists(f):
+            time.sleep(poll)
+        with open(f, encoding="utf-8") as fh:
+            return fh.read().strip()
+    finally:
+        STATE[0] = "run"
 
 
 FINAL = ("done", "skip", "notrun", "failed")
@@ -104,8 +160,13 @@ class Side:
     stage as done (detect: the pending key and time, written at once). on_court(): called on a reader thread when the
     court stage is done; returns the court problem text or None. wrap: sys.stdout and sys.stderr become LineOut streams."""
 
-    def __init__(self, say, record, on_court, wrap=True):
+    def __init__(self, say, record, on_court, wrap=True, silent_s=None, stall_s=None, tick=5.0):
         self.say, self.record, self.on_court = say, record, on_court
+        self.silent_s = SILENT_S if silent_s is None else silent_s
+        self.stall_s = STALL_S if stall_s is None else stall_s
+        self.tick = tick
+        self.ctl, self.life = {}, {}  # child -> command file; child -> {"line": t, "cpu": s, "cpu_t": t, "state"}
+        self.dog = None
         self.cv = threading.Condition()
         self.st = {}                 # stage -> {"status", "s", "key", "text", "announced", "child"}
         self.ready = False           # court.json of this run is final
@@ -125,27 +186,63 @@ class Side:
             for s in stages:
                 self.st.setdefault(s, {"status": "wait", "announced": False})["child"] = name
 
-    def start(self, name, cmd, pose_go=None):
-        """Starts the child name (cmd: python detect.py ... --side <job file>). pose_go: True or False sends "pose" or
-        "nopose" at once; None: the court stage decides (on_court)."""
-        env =dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+    def start(self, name, cmd, job_file, pose_go=None):
+        """Starts the child name (cmd: python detect.py ... --side <job_file>). pose_go: True or False sends "pose" or
+        "nopose" at once; None: the court stage decides (on_court). The child has no stdin (see the module text)."""
+        ctl = ctl_file(job_file)
+        if os.path.exists(ctl):
+            os.remove(ctl)                           # a command file of a run before
+        env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", **{PARENT_ENV: str(os.getpid())})
         flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)   # Windows: the ball stage gets the CPU first
-        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
                              text=True, encoding="utf-8", errors="replace", bufsize=1, creationflags=flags)
-        self.children[name] = p
+        now = time.time()
+        with self.cv:
+            self.children[name], self.ctl[name] = p, ctl
+            self.life[name] = {"line": now, "cpu": 0.0, "cpu_t": now, "state": "run"}
         threading.Thread(target=self._read, args=(name, p), daemon=True, name="side-" + name).start()
+        if self.dog is None:
+            self.dog = threading.Thread(target=self._watch, daemon=True, name="side-watch")
+            self.dog.start()
         if pose_go is not None:
             self.send(name, "pose" if pose_go else "nopose")
 
     def send(self, name, text):
-        p = self.children.get(name)
-        if p is None or p.poll() is not None:
+        """Gives the child name a command: its command file (written whole: a temp file, then a rename)."""
+        f = self.ctl.get(name)
+        if f is None:
             return
-        try:
-            p.stdin.write(text + "\n")
-            p.stdin.flush()
-        except (OSError, ValueError):                # the child ended (its reader closed the pipe)
-            pass
+        tmp = f + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, f)
+
+    def _watch(self):
+        """The watchdog of the main process: a child that sends no line for silent_s seconds, or that runs a stage with
+        less than 1 s of CPU in stall_s seconds, stops the run with an error (a hang must not stop the run for ever)."""
+        while True:
+            time.sleep(self.tick)
+            now, bad = time.time(), None
+            with self.cv:
+                if self.error:
+                    return
+                for name, p in self.children.items():
+                    life = self.life[name]
+                    if p.poll() is not None:
+                        continue
+                    if now - life["line"] > self.silent_s:
+                        bad = f"The side process {name} sent no line for {now - life['line']:.0f} s. It hangs. See run.log."
+                    elif life["state"] == "run" and now - life["cpu_t"] > self.stall_s:
+                        bad = (f"The side process {name} used no CPU for {now - life['cpu_t']:.0f} s while it ran a "
+                               f"stage. It hangs. See run.log.")
+                    if bad:
+                        self.error = ("RuntimeError", bad)
+                        self.cv.notify_all()
+                        break
+            if bad:
+                self.say("side:", bad)
+                self.close()
+                return
 
     def close(self):
         """Stops each child that still runs (an error of the main process, or the end of the run)."""
@@ -158,11 +255,10 @@ class Side:
             for line in p.stdout:
                 self._line(name, line.rstrip("\r\n"))
             rc = p.wait()
-            for f in (p.stdout, p.stdin):
-                try:
-                    f.close()
-                except OSError:
-                    pass
+            try:
+                p.stdout.close()
+            except OSError:
+                pass
             with self.cv:
                 open_ = [s for s, e in self.st.items() if e.get("child") == name and e["status"] not in FINAL]
                 if (rc != 0 or open_) and self.error is None:
@@ -175,8 +271,20 @@ class Side:
                 self.cv.notify_all()
 
     def _line(self, name, line):
-        self.say(line)                                        # run.log: each line of the child as it is
+        now = time.time()
         w = line.split(" ")
+        with self.cv:
+            life = self.life.get(name)
+            if life is not None:
+                life["line"] = now
+                if len(w) == 4 and w[:2] == ["@side", "alive"]:
+                    cpu = float(w[2])
+                    if cpu >= life["cpu"] + 1.0 or w[3] != life["state"]:
+                        life.update(cpu=cpu, cpu_t=now)       # progress (or a new state: the stall time starts again)
+                    life["state"] = w[3]
+        if len(w) == 4 and w[:2] == ["@side", "alive"]:
+            return                                            # not in run.log: one line each 15 s of each child
+        self.say(line)                                        # run.log: each line of the child as it is
         if len(w) < 3 or w[0] != "@side":
             return
         stage, what, court_done = w[1], w[2], False

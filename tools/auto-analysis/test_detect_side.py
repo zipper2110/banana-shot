@@ -1,6 +1,6 @@
 """Tests of the side processes of detect.py (A129, detect_side.py). Usage: python -m unittest test_detect_side
 The Side tests start small Python child processes (no model, no GPU)."""
-import io, json, os, re, sys, tempfile, threading, types, unittest
+import importlib.util, io, json, os, re, subprocess, sys, tempfile, threading, time, types, unittest
 import numpy as np
 import detect, detect_side
 
@@ -80,16 +80,23 @@ class Lines(unittest.TestCase):
         self.assertTrue(all(re.fullmatch(r"@(stage a|side b) \d+", ln) for ln in lines))
 
 
-def child(code):
-    """The command of a small child process that prints the protocol lines of code."""
-    return [sys.executable, "-c", "import sys\ndef p(*a): print(*a, flush=True)\n" + code]
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def child(code, beat=None):
+    """The command of a small child process that prints the protocol lines of code. JOB is its job file (sys.argv[1]).
+    beat: the heartbeat seconds (detect_side.child_setup); None: no child_setup (no heartbeat, no parent watch)."""
+    head = f"import sys, time\nsys.path.insert(0, {HERE!r})\nimport detect_side\nJOB = sys.argv[1]\ndef p(*a): print(*a, flush=True)\n"
+    if beat is not None:
+        head += f"detect_side.HEARTBEAT_S = {beat}\ndetect_side.child_setup(p)\n"
+    return [sys.executable, "-c", head + code]
 
 
 FEATURES = """
 p("@side audio start")
 p("a log line of the child")
 p("@side audio done 1.5 kaudio")
-if sys.stdin.readline().strip() == "pose":
+if detect_side.wait_command(JOB, poll=0.05) == "pose":
     p("@side pose start")
     p("@side pose done 2.0 kpose")
 else:
@@ -105,14 +112,22 @@ p("@side court2 failed No refined court model (ValueError: x). The ground points
 
 
 class SideProtocol(unittest.TestCase):
-    def side(self, problem=None):
+    def side(self, problem=None, **kw):
         self.lines, self.rec = [], []
+        self.dir = tempfile.mkdtemp(prefix="ds_")
         lock = threading.Lock()
 
         def say(*a):
             with lock:
                 self.lines.append(" ".join(str(x) for x in a))
-        return detect_side.Side(say, lambda *r: self.rec.append(r), lambda: problem, wrap=False)
+        s = detect_side.Side(say, lambda *r: self.rec.append(r), lambda: problem, wrap=False, **kw)
+        self.addCleanup(s.close)
+        return s
+
+    def start(self, s, name, cmd, **kw):
+        job = os.path.join(self.dir, f"side_{name}.json")
+        s.start(name, cmd + [job], job, **kw)
+        return job
 
     def test_the_app_lines_keep_the_serial_order_and_pose_waits_for_the_court(self):
         s = self.side()
@@ -120,8 +135,8 @@ class SideProtocol(unittest.TestCase):
         s.plan("court", ["court", "court2"])
         s.announce("audio")
         s.announce("court")
-        s.start("features", child(FEATURES))
-        s.start("court", child(COURT))
+        self.start(s, "features", child(FEATURES))
+        self.start(s, "court", child(COURT))
         s.wait_court_json()
         s.wait_stages(["court", "court2"])
         self.assertEqual(s.announce("court2"), "failed")
@@ -143,8 +158,8 @@ class SideProtocol(unittest.TestCase):
         s = self.side(problem="No tennis court found in the video.")
         s.plan("features", ["audio", "pose"])
         s.plan("court", ["court"])
-        s.start("features", child(FEATURES))
-        s.start("court", child('p("@side court start")\np("@side court done 3.0 kcourt")'))
+        self.start(s, "features", child(FEATURES))
+        self.start(s, "court", child('p("@side court start")\np("@side court done 3.0 kcourt")'))
         s.wait_court_json()
         with self.assertRaises(detect_side.BallCancel):
             s.check()
@@ -153,10 +168,22 @@ class SideProtocol(unittest.TestCase):
         self.assertEqual(s.announce("pose"), "notrun")
         self.assertFalse([ln for ln in self.lines if ln.startswith("@stage pose")])
 
+    def test_a_command_file_of_a_run_before_does_not_count(self):
+        s = self.side()
+        s.plan("features", ["audio", "pose"])
+        job = os.path.join(self.dir, "side_features.json")
+        write(detect_side.ctl_file(job), "pose")                          # a stopped run left it
+        s.start("features", child(FEATURES) + [job], job)
+        time.sleep(1.0)
+        self.assertNotEqual(s.status("pose"), "done")                      # it waits for the command of this run
+        s.send("features", "nopose")
+        s.wait_stages(["audio", "pose"])
+        self.assertEqual(s.status("pose"), "notrun")
+
     def test_an_error_of_a_child_is_the_error_of_the_run(self):
         s = self.side()
         s.plan("features", ["image"])
-        s.start("features", child('p("@side image start")\np("@side error image ValueError a bad picture")\nsys.exit(1)'))
+        self.start(s, "features", child('p("@side image start")\np("@side error image ValueError a bad picture")\nsys.exit(1)'))
         with self.assertRaises(RuntimeError) as c:
             s.wait_stages(["image"])
         self.assertEqual(type(c.exception).__name__, "ValueError")
@@ -165,10 +192,72 @@ class SideProtocol(unittest.TestCase):
     def test_a_child_that_stops_with_no_line_stops_the_run(self):
         s = self.side()
         s.plan("court", ["court"])
-        s.start("court", child("sys.exit(2)"))
+        self.start(s, "court", child("sys.exit(2)"))
         with self.assertRaises(RuntimeError) as c:
             s.wait_stages(["court"])
         self.assertIn("exit code 2", str(c.exception))
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "no torch")
+    def test_a_side_child_can_import_torch(self):
+        # R3 of A129: a child with a thread that read its stdin pipe hung in "import torch" (Windows). The watchdog
+        # (stall_s) turns a hang into an error, so this test cannot hang.
+        s = self.side(stall_s=60, tick=0.5)
+        s.plan("image", ["image"])
+        self.start(s, "image", child('p("@side image start")\nimport torch\np("@side image done 0.1 kimage")', beat=0.5))
+        s.wait_stages(["image"])
+        self.assertEqual(s.status("image"), "done")
+
+    def test_a_child_that_sends_nothing_stops_the_run(self):
+        s = self.side(silent_s=1.0, tick=0.1)
+        s.plan("court", ["court"])
+        self.start(s, "court", child("time.sleep(60)"))
+        t = time.time()
+        with self.assertRaises(RuntimeError) as c:
+            s.wait_stages(["court"])
+        self.assertIn("sent no line", str(c.exception))
+        self.assertLess(time.time() - t, 20)
+        self.assertIsNotNone(s.children["court"].wait(10))               # the watchdog stopped the child
+
+    def test_a_child_that_uses_no_cpu_in_a_stage_stops_the_run(self):
+        s = self.side(stall_s=1.5, tick=0.1)
+        s.plan("court", ["court"])
+        self.start(s, "court", child('p("@side court start")\ntime.sleep(60)', beat=0.1))
+        with self.assertRaises(RuntimeError) as c:
+            s.wait_stages(["court"])
+        self.assertIn("used no CPU", str(c.exception))
+        self.assertTrue([ln for ln in self.lines if "It hangs" in ln])     # run.log tells why
+
+    def test_a_child_that_waits_for_the_pose_command_is_no_hang(self):
+        s = self.side(stall_s=0.5, tick=0.1)
+        s.plan("features", ["audio", "pose"])
+        self.start(s, "features", child(FEATURES, beat=0.1))
+        time.sleep(2.0)                                                    # the court stage of the main process
+        s.check()
+        s.send("features", "pose")
+        s.wait_stages(["audio", "pose"])
+        self.assertEqual(s.status("pose"), "done")
+
+    @unittest.skipUnless(os.name == "nt", "Windows")
+    def test_a_child_stops_when_the_main_process_ends(self):
+        # A middle process (the main process) starts a child with child_setup and ends with no stop of its child.
+        code = child('p("pid", __import__("os").getpid())\ntime.sleep(60)', beat=5)
+        mid = ("import os, subprocess, sys\n"
+               f"env = dict(os.environ, **{{{detect_side.PARENT_ENV!r}: str(os.getpid())}})\n"
+               f"c = subprocess.Popen({code!r} + ['job'], stdout=subprocess.PIPE, text=True, env=env)\n"
+               "for ln in c.stdout:\n"
+               "    if ln.startswith('pid'):\n"
+               "        print(ln.strip(), flush=True)\n"
+               "        os._exit(0)\n")
+        out = subprocess.run([sys.executable, "-c", mid], capture_output=True, text=True, timeout=60).stdout
+        pid = int(re.search(r"pid (\d+)", out).group(1))
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x00100000, False, pid)                          # SYNCHRONIZE
+        if h:
+            try:
+                self.assertEqual(k.WaitForSingleObject(h, 15000), 0)       # WAIT_OBJECT_0: the child ended
+            finally:
+                k.CloseHandle(h)
 
 
 def fake_court_track(order, windows, calls):

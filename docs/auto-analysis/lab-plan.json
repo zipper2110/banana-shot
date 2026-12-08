@@ -3942,7 +3942,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3958,6 +3958,32 @@
     "Only the flights code; detect.py orchestration is S5's (A129): agree any detect.py line with S5.",
     "Code only while the user uses the PC (the user, 2026-12-08): no run, bench or test suite until the manager says so; write the tests, check the syntax only.",
     "Journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A131",
+   "kind": "fix",
+   "title": "Detection on AMD and Intel GPUs on Windows (DirectML)",
+   "milestone": "M3",
+   "issues": [],
+   "owner": null,
+   "status": "planned",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A Windows laptop with no NVIDIA GPU (an AMD GPU, external or internal, or an Intel GPU) runs the ball and pose stages on its GPU, not on the CPU.",
+    "impact": 5,
+    "text": "The user, 2026-12-09: support laptops with an AMD GPU. Now platform_cfg.py uses the GPU only with CUDA (NVIDIA) or MPS (Apple). With no NVIDIA GPU the whole chain runs on the CPU: the ball stage does 0.05 to 0.08 video seconds for each second of run time (CUDA 1.4 to 2.0; mac-setup.md), so a 1-hour match can take 12 hours or more."
+   },
+   "estimate": {
+    "netMin": 600
+   },
+   "doneWhen": [
+    "platform_cfg.py has a DirectML choice: ONNX Runtime DmlExecutionProvider for pose, and a DirectML path for the ball model (torch-directml, or the ball model as ONNX on DirectML); the default order is cuda, directml, cpu on Windows.",
+    "The ball and pose output on DirectML agrees with CUDA within the float tolerance on a lab clip, and the chain gives the same rows on a lab match (or the differences are listed and inside the noise).",
+    "The stage speeds on an AMD or Intel GPU are measured and written in mac-setup.md (or a new platform note).",
+    "The app bundle gets the needed packages; the NVIDIA path does not change.",
+    "Tests; journal row."
    ]
   }
  ],

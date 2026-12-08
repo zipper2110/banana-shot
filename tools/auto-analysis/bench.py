@@ -291,8 +291,9 @@ def band_in(dst):
     return f if os.path.exists(f) else None
 
 
+# FLIGHTS_WORKERS (A130): the process count of the flights stage; the output is the same byte for byte, so it is not a key.
 NOT_SWITCHES = {"APPDATA", "LOCALAPPDATA", "USERPROFILE", "HOME", "HF_HOME", "PATH", "TEMP", "TMP", "HEAVY_LOCK_DIR",
-                "BENCH_WHO", "BENCH_NETBAND_DIR"}
+                "BENCH_WHO", "BENCH_NETBAND_DIR", "FLIGHTS_WORKERS"}
 
 
 def closure(code_dir):
@@ -392,7 +393,9 @@ def app_nets(mids, code_dir=None):
         # use all cores and much memory, so they run under the GPU lock (manager, 2026-11-26): a GPU job next to
         # them can fail.
         import gpu_lock
-        env = dict(os.environ, CUDA_VISIBLE_DEVICES="-1")
+        # A130: each flights1 process fits its chunks with FLIGHTS_WORKERS processes; 3 (not the default 6), because up to
+        # 4 flights1 processes run at the same time (manager, 2026-12-08)
+        env = dict(os.environ, CUDA_VISIBLE_DEVICES="-1", FLIGHTS_WORKERS="3")
         who, what = WHO, f"bench.py: lab flights by code key, {len(remake)} CPU processes (about 25 min)"
         t, procs, bad = time.time(), [], []
         gpu_lock.acquire(who, what)

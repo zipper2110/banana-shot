@@ -141,6 +141,7 @@ SB_FAR_Y = float(os.environ.get("CHAIN_SERVE_FAR_M", "0.6"))        # m: A99, th
 SB_FAR_X = 0.08                                                     # m: A99 (E222: x p90 0.05 to 0.08)
 SB_FAR_K = float(os.environ.get("CHAIN_SERVE_FAR_K", "0"))           # A99 (lab): > 0 = the far depth margin is k x the bounce sigma
 SB_FAR_PLAY = os.environ.get("CHAIN_SERVE_FAR_PLAY", "0") == "1"
+SB_PLAY_ALL = os.environ.get("CHAIN_SERVE_PLAY_ALL", "0") == "1"   # A99 (lab, E301): the in-play exemption in both halves
 SB_AT = 0.3            # s: the serve event is this near to the start of the first flight or to the time of the shot
 SIDE_X = 0.3           # m: a serve flight that starts nearer to the middle has no known side (chain.serve_side)
 SB_SIDE_M = 1.0        # m: "m": the box side only from a serve flight start this far from the middle (E193: 6 of 7 wrong sides had 0.35 to 0.90 m)
@@ -271,7 +272,7 @@ def serve_play_cut(shots, li):
 def serve_play_exempt(sh):
     """A96 / A99: True if a serve in play keeps the full-court test: always with "s" alone; with "h" only in the far half
     with SB_FAR_PLAY (past the margin a serve is out also when the players play on)."""
-    if "h" not in SERVE_BOX:
+    if "h" not in SERVE_BOX or SB_PLAY_ALL:
         return True
     return SB_FAR_PLAY and sh["near"]
 

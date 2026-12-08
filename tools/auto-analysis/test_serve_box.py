@@ -277,6 +277,19 @@ class HalfMargin(unittest.TestCase):
         finally:
             sc.SB_FAR_PLAY = old
 
+    def test_the_play_all_switch(self):
+        sh, r, n = self.far_serve(3.81, 7.86), shot(11.0, True), shot(12.5, False)
+        old = sc.SB_PLAY_ALL
+        try:
+            with Switch("esh"):
+                self.mark([sh, r, n])
+                sc.SB_PLAY_ALL = True
+                self.assertEqual(sc.shot_end(sh)[0], "in")             # in play: the full court in both halves
+                sc.SB_PLAY_ALL = False
+                self.assertEqual(sc.shot_end(sh)[0], "out")
+        finally:
+            sc.SB_PLAY_ALL = old
+
     def test_the_side_margin(self):
         for x, end in ((-0.03, "in"), (-0.06, "out")):            # far server at x < 0: the box is at x > 0
             sh = self.far_serve(x, 5.0)

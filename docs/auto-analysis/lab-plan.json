@@ -2920,7 +2920,7 @@
     "netMin": 240
    },
    "doneWhen": [
-    "A long gap is its own row between the two points, in words: for example \"47 s pause: a point can be missing here\", with a Play button that plays the gap and a \"Nothing missing\" button that closes the row (the choice is kept, as for the game check items).",
+    "A long gap is its own row between the two points, in words (the user's text): \"Unusually long gap (47 s): it can contain missed points\", with a Play button that plays the gap and a \"Nothing missing\" button that closes the row (the choice is kept, as for the game check items).",
     "Next long gap (G) goes to the next open gap row; the gap text in each point row (+14 s) stays, plain.",
     "One doubt mark: the yellow dot (a short clip or a winner below 70 %) and the \"Not sure\" badge (the confidence level) become one sign, the \"Not sure\" badge; the dot shows only the review state (to review, reviewed).",
     "The Colors help of the timeline and a list tooltip say what each mark means.",

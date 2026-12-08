@@ -2706,6 +2706,7 @@
     "The point list and the selected point show when an item is a serve fault (a fault clip of the import or a point that the user marked).",
     "The user can mark the selected point as a serve fault (in advanced mode the ending SERVE_FAULT; in basic mode a no-winner clip), and undo it.",
     "The User tab outcome controls are the Points tab controls for the project's scoring mode (reused, not copied: the same look, keys and behavior), with no conflict with the review keys (Enter accepts and goes to the next point).",
+    "The court overlay sits at the top right of the video; only when the project scoreboard is on the right, it sits under the scoreboard; a switch in both tabs hides or shows the court overlay, and the review keeps the choice (A74 review item 10; it replaces the hidden Expert switches Court diagram and Ball on the court diagram).",
     "The HDR (HLG) warning shows only in the Expert tab, not in the User tab (A74 review item 9).",
     "Tests; snapshots in basic and advanced mode on the iPhone project; journal row (S4 block)."
    ]

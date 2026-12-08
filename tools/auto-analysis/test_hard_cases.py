@@ -83,6 +83,18 @@ class Checks(unittest.TestCase):
         any_far = case({"type": "row", "start": 0, "end": 20, "shot": {"near": False, "t": [8.6, 9.2]}})
         self.assertEqual("pass", hc.judge(any_far, [row(0, 20, shots=[late, {"t": 8.9, "near": False}])])[0])
 
+    def test_fault(self):
+        c = case({"type": "fault", "start": 1447.0, "end": 1455.0})
+        point = row(1448.0, 1454.0, "P1")
+        second = dict(row(1458.0, 1464.0, "P1"), fault={"t": 1449.2})
+        self.assertEqual("fail", hc.judge(c, [point, row(1458.0, 1464.0, "P1")])[0])   # a point, as now
+        self.assertEqual("fail", hc.judge(c, [point, second])[0])                       # a fault, but still a point
+        self.assertEqual("fail", hc.judge(c, [row(1458.0, 1464.0, "P1")])[0])          # no point and no fault
+        self.assertEqual("pass", hc.judge(c, [second])[0])
+        self.assertEqual("pass", hc.judge(c, [row(1448.0, 1454.0), second])[0])        # a row with no winner
+        early = dict(row(1452.0, 1460.0, "P2"), fault={"t": 1448.0})                   # the row of the fault itself
+        self.assertEqual("pass", hc.judge(c, [early])[0])
+
     def test_skip_with_no_output_or_outside_the_range(self):
         c = case({"type": "no_row", "from": 0.0, "to": 1219.0})
         self.assertEqual("skip", hc.judge(c, None)[0])

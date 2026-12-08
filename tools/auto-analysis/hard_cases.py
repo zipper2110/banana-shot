@@ -23,6 +23,8 @@ Checks ("check" of a case; times in seconds of the video):
           shot with "near" (true or false) and t in "t" [t0, t1]; "first": it is the first shot; "end": its end
           ("in", "out", ...); "court": {"x": [lo, hi], "y": [lo, hi]}, its end place on the court (m; y < 0 is the
           near half).
+  fault   {"start", "end"}: a first-serve fault in [start, end]: a row has a "fault" with t in the span (the import
+          makes a fault clip from it), and no row with a winner starts in the span, except the row with that fault.
 
 Usage: python hard_cases.py [--bench <run folder>] [--work <video>=<folder>] [--json <out file>]
 """
@@ -30,7 +32,7 @@ import argparse, glob, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "hard_cases.json")
-CHECKS = ("no_row", "row")
+CHECKS = ("no_row", "row", "fault")
 VERDICTS = ("pass", "fail", "skip")
 
 
@@ -143,6 +145,18 @@ def covers(rng, check):
     return a >= rng[0] and b <= rng[1]
 
 
+def fault_verdict(rows, start, end):
+    """(verdict, text) of a first-serve fault in [start, end]: a row has a "fault" with t in the span (the import makes
+    a fault clip from it), and no row with a winner starts in the span, except the row with that fault."""
+    carrier = next((r for r in rows if (r.get("fault") or {}).get("t") is not None and start <= r["fault"]["t"] <= end), None)
+    points = [r for r in rows if start <= r["start"] <= end and r.get("winner") and r is not carrier]
+    if points:
+        return "fail", "a point with a winner: " + ", ".join(f"{r['start']:.1f}-{r['end']:.1f} {r['winner']}" for r in points[:3])
+    if carrier is None:
+        return "fail", "no fault in the span (no row has a fault with t there)"
+    return "pass", f"fault {carrier['fault']['t']:.2f} before the row {carrier['start']:.1f}"
+
+
 def judge(case, rows, rng=None):
     """(verdict, text) of one case on the rows of its video."""
     c = case["check"]
@@ -155,6 +169,8 @@ def judge(case, rows, rng=None):
         if hits:
             return "fail", f"{len(hits)} row(s): " + ", ".join(f"{r['start']:.1f}-{r['end']:.1f}" for r in hits[:5])
         return "pass", "no row"
+    if c["type"] == "fault":
+        return fault_verdict(rows, c["start"], c["end"])
     row = matched_row(rows, c["start"], c["end"])
     if row is None:
         return "fail", "no row"

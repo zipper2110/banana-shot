@@ -304,53 +304,30 @@ class ReviewWindowTest {
         )
 
     @Test
-    fun `the Expert tab marks the Not sure points, and U plays the next one, and the User tab has no Not sure mark`() {
+    fun `no tab has a Not sure mark, count, button or U key, and the button row has Add and Next gap row (A126)`() {
         val detections = mapOf(level("a", 10_000, 3), level("b", 30_000, 0), level("c", 50_000, 1), level("d", 70_000, 0))
         review(auto("a", 10_000), auto("b", 30_000), auto("c", 50_000), auto("d", 70_000), auto("e", 90_000), tab = ReviewTab.EXPERT.name, detections = detections) {
-            assertEquals("To review: 5 of 5 points · 2 not sure", window.contentPane.find("review-count").let { (it as JLabel).text })
-            assertTrue((window.contentPane.find("review-next-not-sure") as JButton).isEnabled)
-            assertFalse(text("review-point-title").endsWith("Not sure"))
-
-            key("U")
-            assertTrue(text("review-point-title").startsWith("Point 2 ") && text("review-point-title").endsWith(" · Not sure"))
-            assertEquals(30_000L, player.timeMs)
-            assertTrue(player.playing)
-            assertEquals("Not sure 1 of 2: check the bounds and the winner.", text("review-message"))
-            key("U")
-            assertTrue(text("review-point-title").startsWith("Point 4 "))
-            // After the last, the first again.
-            key("U")
-            assertTrue(text("review-point-title").startsWith("Point 2 "))
-            // The User tab (the user, 2026-12-08): no "Not sure" mark, count or button, and U does nothing.
-            click("review-tab-0")
-            assertEquals("To review: 5 of 5 points", window.contentPane.find("review-count").let { (it as JLabel).text })
-            assertFalse(text("review-point-title").contains("Not sure"))
-            assertTrue(window.contentPane.find("review-next-not-sure")?.isShowing != true)
-            key("U")
-            assertTrue(text("review-point-title").startsWith("Point 2 "))
-            // The User tab shows no level.
-            assertFalse(window.contentPane.find("review-evidence-box")!!.isVisible)
-            click("review-tab-1")
-            assertTrue(text("review-point-title").endsWith(" · Not sure"))
-            assertTrue(shown("review-next-not-sure"))
+            for (tab in listOf("review-tab-1", "review-tab-0", "review-tab-1")) {
+                click(tab)
+                assertEquals("To review: 5 of 5 points", window.contentPane.find("review-count").let { (it as JLabel).text }, tab)
+                next()
+                assertTrue(text("review-point-title").startsWith("Point 2 "), tab)
+                assertFalse(text("review-point-title").contains("Not sure"), tab)
+                assertNull(window.contentPane.find("review-next-not-sure"), tab)
+                assertNull(window.rootPane.actionMap.get("review.U"), tab)
+                val more = window.contentPane.find("review-add")!!.parent
+                assertEquals(listOf("review-add", "review-next-gap"), more.components.map { it.name }, tab)
+                previous()
+            }
         }
     }
-
-    @Test
-    fun `an old project with no level has no Not sure mark`() =
-        review(auto("a", 10_000), auto("b", 30_000), tab = ReviewTab.EXPERT.name, detections = mapOf(level("a", 10_000, null))) {
-            assertFalse((window.contentPane.find("review-next-not-sure") as JButton).isEnabled)
-            assertEquals("To review: 2 of 2 points", (window.contentPane.find("review-count") as JLabel).text)
-            key("U")
-            assertEquals("No point is marked \"Not sure\".", text("review-message"))
-        }
 
     @Test
     fun `the Expert tab shows the level and the reason of the selected point`() =
         review(auto("a", 10_000), auto("b", 30_000), detections = mapOf(level("a", 10_000, 0), level("b", 30_000, 2))) {
             val evidence = window.contentPane.find("review-evidence") as javax.swing.JTextArea
             assertEquals(
-                "Confidence: level 0 of 4 (no seen end: the chain case is \"none\") · \"Not sure\" in the review",
+                "Confidence: level 0 of 4 (no seen end: the chain case is \"none\")",
                 evidence.text.lines().first(),
             )
             next()
@@ -993,7 +970,7 @@ class ReviewWindowTest {
     }
 
     @Test
-    fun `the dot shows only the review state, and the Not sure tag is the one doubt sign`() =
+    fun `the dot shows only the review state, and the list has no Not sure tag`() =
         review(auto("weak", 10_000, percent = 50), auto("done", 40_000, checked = true)) {
             @Suppress("UNCHECKED_CAST")
             val renderer = list().cellRenderer as javax.swing.ListCellRenderer<Any>
@@ -1010,7 +987,7 @@ class ReviewWindowTest {
             assertEquals(null, pointTip(1))
             val help = window.colorRows().map { it.second }
             assertTrue(help.contains("Dot: the point is to review"))
-            assertTrue(help.any { it.startsWith("\"Not sure\": ") })
+            assertFalse(help.any { it.contains("Not sure") })
             assertTrue(help.any { it.contains(ReviewGaps.SAME_SIDE_TEXT) })
         }
 

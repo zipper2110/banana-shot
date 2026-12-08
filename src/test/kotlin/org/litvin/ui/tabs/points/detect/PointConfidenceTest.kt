@@ -6,9 +6,7 @@ import org.litvin.autodetect.DetectedRally
 import org.litvin.autodetect.ShotChain
 import java.nio.file.Files
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class PointConfidenceTest {
     private fun rally(
@@ -26,19 +24,9 @@ class PointConfidenceTest {
         )
 
     @Test
-    fun `level 0 is Not sure, a higher level and an old result with no level are not`() {
-        assertTrue(PointConfidence.notSure(rally(0)))
-        assertFalse(PointConfidence.notSure(rally(1)))
-        assertFalse(PointConfidence.notSure(rally(3)))
-        assertFalse(PointConfidence.notSure(rally(4)), "level 4 (top) has no mark in the User tab")
-        assertFalse(PointConfidence.notSure(rally(null)), "an old project has no level: no mark")
-        assertFalse(PointConfidence.notSure(null))
-    }
-
-    @Test
-    fun `the Expert text gives the level and the reason`() {
+    fun `the Expert text gives the level and the reason, with no Not sure mark (A126)`() {
         assertEquals(
-            "Confidence: level 0 of 4 (no seen end: the chain case is \"none\") · \"Not sure\" in the review",
+            "Confidence: level 0 of 4 (no seen end: the chain case is \"none\")",
             PointConfidence.text(rally(0, case = "none")),
         )
         assertEquals("Confidence: level 1 of 4 (winner margin 0.72, under 0.8)", PointConfidence.text(rally(1, p = 0.28)))
@@ -67,15 +55,15 @@ class PointConfidenceTest {
     @Test
     fun `a doubt row of the chain gives its own reason, not no seen end`() {
         assertEquals(
-            "Confidence: level 0 of 4 (the ball is not tracked after the bounce) · \"Not sure\" in the review",
+            "Confidence: level 0 of 4 (the ball is not tracked after the bounce)",
             PointConfidence.text(rally(0, p = 0.88, case = "in", chainWins = true, doubt = "a")),
         )
         assertEquals(
-            "Confidence: level 0 of 4 (the rally goes on after the serve bounce) · \"Not sure\" in the review",
+            "Confidence: level 0 of 4 (the rally goes on after the serve bounce)",
             PointConfidence.text(rally(0, p = 0.12, case = "in", chainWins = false, doubt = "b")),
         )
         assertEquals(
-            "Confidence: level 0 of 4 (the bounce is not seen; the flight lands near a line) · \"Not sure\" in the review",
+            "Confidence: level 0 of 4 (the bounce is not seen; the flight lands near a line)",
             PointConfidence.text(rally(0, p = 0.78, case = "pred_line", chainWins = true, doubt = "c")),
         )
     }

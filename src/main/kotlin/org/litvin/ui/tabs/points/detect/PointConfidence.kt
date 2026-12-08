@@ -4,15 +4,11 @@ import org.litvin.autodetect.DetectedRally
 import java.util.Locale
 
 /**
- * The "Not sure" mark of the review (A68). The detection gives each rally a confidence level from 0 to 3
- * (`confidentLevel`, tools/auto-analysis/confidence.py, E226). A rally with a level of [NOT_SURE_MAX_LEVEL] or less is
- * "Not sure" in the review: at level 0 (no seen end), about 44 % of the rows, only about 55 % are right. A result of
- * an older run has no level: then the point has no mark.
+ * The confidence level of a detected rally for the Expert tab of the review (A68). The detection gives each rally a
+ * confidence level from 0 to 4 (`confidentLevel`, tools/auto-analysis/confidence.py, E226, E227). A result of an older
+ * run has no level. A126 (the user, 2026-12-08): the review has no "Not sure" mark now; M3 (A110) brings a mark back.
  */
 internal object PointConfidence {
-    /** The cutoff: a level up to this level is "Not sure". */
-    const val NOT_SURE_MAX_LEVEL = 0
-
     /** The highest level of confidence.py now. Level 4 is the "top" level (A69, E227). */
     const val MAX_LEVEL = 4
     const val TOP_LEVEL = 4
@@ -20,10 +16,6 @@ internal object PointConfidence {
     /** The winner margins of the levels 2 and 3, as `MARGIN` in confidence.py. Only for the reason text. */
     private const val MARGIN_2 = 0.8
     private const val MARGIN_3 = 0.9
-
-    const val MARK = "Not sure"
-
-    fun notSure(rally: DetectedRally?): Boolean = rally?.confidentLevel?.let { it <= NOT_SURE_MAX_LEVEL } == true
 
     /**
      * The level and the reason for the Expert tab, for example "Confidence: level 1 of 4 (no serve at the start;
@@ -52,9 +44,8 @@ internal object PointConfidence {
             }
             else -> "a seen end, a serve 1.1 to 1.7 s after the start, $marginText, the old ball rule agrees"
         }
-        val mark = if (level <= NOT_SURE_MAX_LEVEL) " · \"$MARK\" in the review" else ""
         val name = if (level >= TOP_LEVEL) "level $level of $MAX_LEVEL, top" else "level $level of $MAX_LEVEL"
-        return "Confidence: $name ($reason)$mark"
+        return "Confidence: $name ($reason)"
     }
 
     private fun doubtText(doubt: String): String = when (doubt) {

@@ -498,9 +498,6 @@ internal class ReviewWindow(
     /** The key of the selected gap row, or null when a point row is selected. */
     private var selectedGap: String? = null
 
-    /** The ids of the points that the detection is not sure of ([PointConfidence]). */
-    private var notSure: Set<String> = emptySet()
-
     /** The server and serve side check of each point against the score (A87), by point id. */
     private var checks: Map<String, ReviewServeCheck.Result> = emptyMap()
 
@@ -790,15 +787,6 @@ internal class ReviewWindow(
             "(a gap of 13 s or less: the full gap; no next point: 15 s). Ctrl+Z removes it.",
         keys = listOf("N"),
     ) { addAfterSelected() }
-    /** The row under Accept and Delete: Add, Next gap row and, in the Expert tab, Next not sure ([applyTab]). */
-    private val moreButtons = JPanel(GridLayout(1, 3, 8, 0)).apply { isOpaque = false }
-    private val notSureButton = button(
-        "Next not sure",
-        Material2AL.HELP_OUTLINE,
-        "review-next-not-sure",
-        "Plays the next point that the detection is not sure of (U)",
-        keys = listOf("U"),
-    ) { nextNotSure() }
     private val gapButton = button(
         "Next gap row",
         Material2MZ.SKIP_NEXT,
@@ -1119,7 +1107,7 @@ internal class ReviewWindow(
                 }, BorderLayout.CENTER)
             })
             add(pair(acceptButton, deleteButton))
-            add(moreButtons)
+            add(pair(addButton, gapButton))
             add(message)
         }
         val footer = Stack(pad = Insets(12, 16, 14, 16), gap = 8).apply {
@@ -1189,7 +1177,6 @@ internal class ReviewWindow(
         bind("R") { acceptAndNext() }
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
-        bind("U") { if (expert) nextNotSure() }
         bind("S") { switchServer() }
         bind("DELETE") { deleteSelected() }
         bind("ctrl Z") { undoLast() }
@@ -1229,12 +1216,9 @@ internal class ReviewWindow(
                 points.associate { it.id to serveCheck(it.id) },
                 points.filter { it.auto?.checked == true }.map { it.id }.toSet(),
             )
-            // The User tab has no "Not sure" mark (the user, 2026-12-08: it does not help the user yet; M3 makes it useful).
-            // The Expert tab keeps it for the work on the detection.
-            notSure = if (expert) points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet() else emptySet()
             val rows = points.mapIndexed { index, point ->
                 Row(
-                    index + 1, point, host.winnerOf(point.id), gaps[index], point.id in notSure,
+                    index + 1, point, host.winnerOf(point.id), gaps[index],
                     markup.isServeFault(point), serveChecks.getValue(point.id),
                 )
             }
@@ -1285,11 +1269,10 @@ internal class ReviewWindow(
         val auto = points.filter { it.auto != null }
         val open = auto.count { it.auto?.checked == false }
         sub.text = (if (open > 0) "To review: $open of ${points.size} points" else "All ${points.size} points are reviewed") +
-            (if (notSure.isNotEmpty()) " · ${notSure.size} not sure" else "") + ReviewServeCheck.headerText(checks.values)
+            ReviewServeCheck.headerText(checks.values)
         sub.toolTipText = ReviewServeCheck.HEADER_TIP.takeIf { checks.values.any { it.marked } }
         pointTitle.text = point?.let {
             "Point ${points.indexOf(it) + 1} · ${Timecode.format(it.startMs.toLong())} · ${seconds(it.endMs - it.startMs)}" +
-                (if (it.id in notSure) " · ${PointConfidence.MARK}" else "") +
                 (if (markup.isServeFault(it)) " · $FAULT_TITLE" else "")
         } ?: "No point selected"
         pointNote.text = when {
@@ -1350,7 +1333,6 @@ internal class ReviewWindow(
         swapButton.isEnabled = auto.isNotEmpty()
         acceptAllButton.isEnabled = points.isNotEmpty()
         gapButton.isEnabled = gapRows.isNotEmpty()
-        notSureButton.isEnabled = notSure.isNotEmpty()
         gapButton.toolTipText = "$GAP_BUTTON_TIP Open gap rows: ${gapRows.size}"
         refreshPlayButton()
     }
@@ -1786,19 +1768,6 @@ internal class ReviewWindow(
         }
     }
 
-    /** U: plays the next point that the detection is not sure of, after the selected point (after the last, the first). */
-    internal fun nextNotSure() {
-        val marked = points.filter { it.id in notSure }
-        if (marked.isEmpty()) {
-            say("No point is marked \"${PointConfidence.MARK}\".")
-            return
-        }
-        val current = selectedPoint()
-        val next = marked.firstOrNull { current == null || it.startMs > current.startMs } ?: marked.first()
-        select(next.id, play = true)
-        say("${PointConfidence.MARK} ${marked.indexOf(next) + 1} of ${marked.size}: check the bounds and the winner.")
-    }
-
     /**
      * Selects the point before the point at [index], and plays the gap between them. The playback pauses at the start
      * of the point at [index]. For the first point, it plays the point.
@@ -1913,7 +1882,6 @@ internal class ReviewWindow(
         null to "List of the points",
         Palette.BLUE to "Dot: the point is to review",
         Palette.GREEN to "Check mark: the point is reviewed",
-        Palette.YELLOW to "\"${PointConfidence.MARK}\": $NOT_SURE_MEANS",
         Palette.RED to "\"Server from here\", \"Server\": $SERVER_TAG_MEANS",
         Palette.YELLOW to "Yellow row between two points: a point can be missing there",
         null to "\"Unusually long gap\": the gap is much longer than the gaps near it",
@@ -1958,14 +1926,9 @@ internal class ReviewWindow(
     private fun applyTab() {
         tabChoice.selected = tab
         expertParts.forEach { it.isVisible = expert }
-        // "Next not sure" only in the Expert tab: in the User tab, Add and Next gap row share the row.
-        moreButtons.removeAll()
-        listOfNotNull(addButton, gapButton, notSureButton.takeIf { expert }).forEach { moreButtons.add(it) }
-        moreButtons.layout = GridLayout(1, moreButtons.componentCount, 8, 0)
         overlayRow.isVisible = expert && overlayInfo != null
         if (!expert) overlayDialog?.isVisible = false
         applyOverlay()
-        // reload, not only refresh: the "Not sure" marks depend on the tab.
         reload()
         contentPane.revalidate()
         contentPane.repaint()
@@ -2115,15 +2078,14 @@ internal class ReviewWindow(
     private data class GapItem(val gap: ReviewGaps.GapRow) : Item
 
     /**
-     * [gapMs]: the gap to the point before it (null for the first point), as plain text. [notSure]: the detection is
-     * not sure of the point ([PointConfidence]). A long gap has its own gap row (A92).
+     * [gapMs]: the gap to the point before it (null for the first point), as plain text. A long gap has its own gap
+     * row (A92).
      */
     private data class Row(
         val number: Int,
         val point: PointV1,
         val winner: Outcome,
         val gapMs: Long? = null,
-        val notSure: Boolean = false,
         /** The point is a serve fault (A85): see [ReviewMarkup.isServeFault]. */
         val fault: Boolean = false,
         /** What does not agree with the score: the server or the serve side (A87). */
@@ -2258,7 +2220,7 @@ internal class ReviewWindow(
                 }
                 g2.color = if (selected) Palette.FG else Palette.FG_3
                 g2.drawString(who, 186, baseline)
-                // "Not sure": a small tag after the winner. Then the tag of the check against the score (A87).
+                // The tag of the check against the score (A87), after the winner.
                 var tagX = 186 + g2.fontMetrics.stringWidth(who)
                 fun tag(text: String, fill: Color, line: Color, color: Color) {
                     g2.font = UiKit.font(10.5f, UiKit.Weight.SEMIBOLD)
@@ -2274,7 +2236,6 @@ internal class ReviewWindow(
                     g2.drawString(text, x + 5, y + g2.fontMetrics.ascent)
                     tagX = x + tagWidth
                 }
-                if (current.notSure) tag(PointConfidence.MARK, Palette.YELLOW_TINT, Palette.YELLOW_LINE, Palette.YELLOW_TEXT)
                 // The check tag stops before the gap text: when the long tag does not fit, the short tag shows.
                 val gapWidth = current.gapMs?.let { gap ->
                     g2.getFontMetrics(UiKit.font(11.5f)).stringWidth(ReviewGaps.text(gap))
@@ -2292,7 +2253,7 @@ internal class ReviewWindow(
                     g2.drawString(text, width - GAP_RIGHT - g2.fontMetrics.stringWidth(text), baseline)
                 }
                 // The state: a dot for a clip to review, a check mark for a reviewed automatic clip. The dot shows only
-                // the review state: the "Not sure" tag is the one doubt sign of the row (A92).
+                // the review state (A92).
                 val mark = point.auto
                 val x = width - 26
                 val y = height / 2
@@ -2369,7 +2330,6 @@ internal class ReviewWindow(
         val GAP_CHIP_FONT: java.awt.Font get() = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
 
         /** What the marks of the list mean: the row tooltips and the Colors help use these texts (A92). */
-        const val NOT_SURE_MEANS = "the detection is not sure of this point (it saw no end of the rally). Check the bounds and the winner."
         const val SERVER_TAG_MEANS = "the detected server does not agree with the server of the score from this point"
         const val GAP_TEXT_MEANS = "the time from the end of the point before it"
         const val GAP_BUTTON_TIP = "Goes to the next open gap row and plays its gap: a point can be missing there (G)."

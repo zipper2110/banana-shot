@@ -38,6 +38,14 @@ NET_NEAR = float(os.environ.get("NET_NEAR", "0.5"))     # m behind the net: a bo
 SLOW = os.environ.get("CHAIN_SLOW", "1") == "1"
 SLOW_V = 4.0          # m/s over the ground: a slower flight does not start a shot (a ball toss, a ball that drops at the net, a ball in the hand)
 FIRST_WEAK = os.environ.get("CHAIN_FIRST_WEAK", "1") == "1"
+# A88 (S3, E238; M2-I15): a long flight with a seen bounce and a fit rms of 5 to LOB_RMS (usable() keeps rms < 5) is a
+# shot of the chain when its fit crosses the net in the direction of its speed: a high lob (iPhone 2026-03-17, 1908.91,
+# rms 5.8, 100 samples, bounce seen) has a larger fit error, but its samples, its bounce and its side are facts.
+# E238 lab: points found the same, winners 2 more right and 0 lost; Igor and Misha the same numbers. Default "1" (on:
+# the rule of the manager, no loss); CHAIN_LOB_FIT=0 gives the old way. usable() (the shot count of chain.py, the
+# overlay, the old rule) does not change.
+LOB_FIT = os.environ.get("CHAIN_LOB_FIT", "1") != "0"
+LOB_RMS, LOB_N = 10.0, 30        # px (2 x the usable() limit); samples (0.5 s at 60 fps): set before the count
 FIRST_DUR, FIRST_GAP = 0.4, 0.6     # s: a weak first shot shorter than FIRST_DUR with no bounce and no net event, and FIRST_GAP before the next shot, is not a shot
 PRED_SIGMA, PRED_AFTER = 1.0, 1.0   # m, s: the fit landing is a "predicted" end of a shot if its 1-sigma error and its time after the last sample are below these
 PRED_ERR = 1.2        # m: the measured error of a fit landing (E33: median 1.1 to 1.6 m against the seen bounces). A predicted landing nearer to a line is "line", not in or out
@@ -200,6 +208,19 @@ def usable(f, min_speed=8.0):
     return f["t1"] - f["t0"] >= MIN_DUR - 1e-6 and f["n"] >= MIN_N and f["rms"] < 5 and min_speed < kmh(f) < 230
 
 
+def lob_ok(f, events, min_speed=8.0):
+    """A88 (see LOB_FIT): a flight that usable() rejects only for its rms (5 to LOB_RMS), with LOB_N samples or more, a
+    seen bounce (bounceEv with a court place), a start in the court box (pos_ok), and a fit that crosses the net in the
+    direction of its speed (p0 and p1 on the two sides, p1 - p0 along v0)."""
+    if not (f["t1"] - f["t0"] >= MIN_DUR - 1e-6 and f["n"] >= max(MIN_N, LOB_N) and 5 <= f["rms"] < LOB_RMS
+            and min_speed < kmh(f) < 230 and pos_ok(f)):
+        return False
+    b = _ev(events, f.get("bounceEv"), "bounce")
+    if b is None or b.get("court") is None:
+        return False
+    return f["p0"][1] * f["p1"][1] < 0 and (f["p1"][1] - f["p0"][1]) * f["v0"][1] > 0
+
+
 def pos_ok(f):
     """The 3D start position is inside a large box around the court (also old_good)."""
     return abs(f["p0"][1]) < 25 and abs(f["p0"][0]) < 12
@@ -241,7 +262,7 @@ def build(flights, events, nets=(), min_speed=8.0, weak=True, audio=None, serves
     Returns a list of shots: {"t", "near", "how", "fl", "bounces", "net", "weak", "serve"}."""
     shots, cur = [], None
     for f in flights:
-        if not usable(f, min_speed) or (not weak and not pos_ok(f)):
+        if not (usable(f, min_speed) or (LOB_FIT and lob_ok(f, events, min_speed))) or (not weak and not pos_ok(f)):
             continue
         to_far = f["v0"][1] > 0
         s = 1.0 if to_far else -1.0

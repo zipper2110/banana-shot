@@ -263,7 +263,13 @@
      "id": "M2-I14",
      "title": "A let serve becomes a false row",
      "status": "open",
-     "detail": "m1030 1646.3 (s038, the user 2026-12-08): a far serve with a net cord (a let) gives the false row 1645 to 1651. The chain has no let rule. How often this happens on the lab is not measured."
+     "detail": "m1030 1646.3 (s038, the user 2026-12-08): a far serve with a net cord (a let) gives the false row 1645 to 1651. E236 (A86): the cause is a missed point: the replay serve 1658.1 (the same server and side) has no row. A same-side let rule loses real points on the lab (2 false rows removed, 9 real points lost at best), so it is not used; the fix must find the replay point (recall)."
+    },
+    {
+     "id": "M2-I15",
+     "title": "A lob return with a seen bounce is not a shot of the chain",
+     "status": "open",
+     "detail": "iPhone 2026-03-17, point 22 (31:38, the user 2026-12-08): the far return 1908.91 to 1910.58 (a high lob, netZ 3.8 m, rms 5.8) has a seen bounce at x 4.22, y -9.69 (bounceEv 1638), but the chain has no shot for it: shot 5 (near, 1907.12) keeps the time to 1911.03 as after its bounce, and the outcome says no return was seen (in_early, Andrey wins). The review shows the bounce only in the Expert overlay (raw events), not on the timeline or the court image (chain shots). The lob bounce is 0.1 m outside the singles line."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
@@ -2720,9 +2726,14 @@
     "M2-I14"
    ],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E235",
+    "E236",
+    "E237"
+   ],
+   "outcome": "E235, E236 (c75ef387, 87c08fd0): result.json rows have serveSide (deuce, ad or null) from sideServe; no other field changes. Right / wrong / not known against the labeled sides: lab 505 / 5 / 28 (99.0 % of the known), Misha 147 / 3 / 16 (98.0 %), Igor 149 / 5 / 40 (96.8 %; 20.6 % not known). Let rule (M2-I14): no rule. Each same-side variant lost real points on the lab (best: 2 false rows removed, 9 real points lost; all losses are side errors of the detection). The m1030 let row stayed because the replay point after it has no row (a missed point), so the fix is in recall. E237 (0556e612): a conservative same-side let rule (let_rule.py, CHAIN_LET_RULE, default off) removes 3 lab rows: 1 let (m1030 1645) and 2 real points (m1021 1600, 2443); by the rule of the user it stays off. 44 related tests OK on the merged head.",
    "expected": {
     "outcome": "The review can compare the detected serve side with the side that the score gives (A87).",
     "impact": 4,
@@ -2734,7 +2745,7 @@
    "doneWhen": [
     "Each result.json rally has \"serveSide\": \"deuce\", \"ad\" or null (not known), from sideServe (the server stands right of the center mark in the deuce court).",
     "The serve side agrees with the labeled serveSide (sides.json) on the lab matches: a count of right, wrong and not known, with no heavy run (no new stage; the chain only).",
-    "M2-I14 (let rule; the user 2026-12-08: serves of the same server from the same side are one point, so each serve before the last one is a fault, a let or a replay): find why FAULT_SIDE did not remove the let row of m1030 1646.3 (side not known, too many shots, or the next serve too late); measure on the lab how many let and fault rows a same-side rule removes and how many real points it loses; propose the rule change with these counts (the manager decides).",
+    "M2-I14 (let rule; the user 2026-12-08: serves of the same server from the same side are one point, so each serve before the last one is a fault, a let or a replay): find why FAULT_SIDE did not remove the let row of m1030 1646.3 (side not known, too many shots, or the next serve too late); measure on the lab how many let and fault rows a same-side rule removes and how many real points it loses; adopt a basic, conservative rule (on by default, with an env switch) when the lab shows no real point lost; else propose it with the counts (the manager decides). Wider rules (replays, a missed point between two serves) are later actions.",
      "No other result.json field changes; the app import ignores the new field until A87.",
     "Tests; journal row (S3 block)."
    ]
@@ -2763,6 +2774,33 @@
     "The selected point says what does not agree (as the server label does now); the list header gives the counts; the highlights update at once when the user changes a point, a winner, a server mark or a game end.",
     "The game check of \"Accept all points and close\" (ReviewGameCheck) keeps its behavior.",
     "Tests; a snapshot on the iPhone project; journal row (S4 block)."
+   ]
+  },
+  {
+   "id": "A88",
+   "kind": "fix",
+   "title": "Chain: a lob return with a seen bounce becomes a shot (M2-I15)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I15"
+   ],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong \"no return seen\" outcomes; the review timeline and court image show the return (measures 4 and 8).",
+    "impact": 4,
+    "text": "The user, 2026-12-08 (A74 review, item 12): on point 22 of the iPhone project the video shows a bounce that the timeline and the court image do not show. The far lob return (1908.9 to 1910.6, bounce seen at 4.22, -9.69) is not a chain shot."
+   },
+   "estimate": {
+    "netMin": 150
+   },
+   "doneWhen": [
+    "The cause is known: which chain step drops the flight 1908.91 to 1910.58 of the iPhone result (hit gate, rms gate, flight join, or the in_early test).",
+    "A fix makes such a return a chain shot, or a reason says why the chain must not use it.",
+    "Lab counts before and after (outcome right, points found; chain only, no new heavy stage); turned on only with no loss.",
+    "Tests; journal row (S3 block)."
    ]
   }
  ],

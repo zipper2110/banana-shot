@@ -21,6 +21,7 @@ import rally_end
 import confidence
 import server_rule
 import serve_gate
+import let_rule
 from serve_ball import serve_events
 from server_end import near_far, wrist_up
 from ball_events import court_H
@@ -453,18 +454,31 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
             "confidence": max(pp, 1 - pp),
             "server": None if r["serverNear"] is None else ("P1" if r["serverNear"] == p1_near else "P2"),
             "serverNear": r["serverNear"], "serveSpeedKmh": r["serveSpeed"], "fault": r["fault"],
+            "serveSide": serve_side_name(r.get("sideServe")),      # A86: deuce, ad or None (from sideServe, A55)
             "shots": r["shots"], "lastShot": r["lastShot"], "endChangeBefore": bool(p1_near != near1[i - 1]) if i else None,     # E64: from the identity, as p1Near (the color flips had 7 false changes, the identity 1)
             # E28: the shot chain of the rally (shot_chain.py). E29: it is also the winner evidence of the
             # score model (CHAIN is on).
             "chain": r.get("chain")})
         if r.get("netHit") is not None:              # G7 (c): CHAIN_NETHIT "A" or "B"
             out[-1]["netHit"] = r["netHit"]
+    sides = [r.get("sideServe") for r in rows]
+    if let_rule.MODE:                                # A86 (E237): the same-side let rule, off by default (CHAIN_LET_RULE)
+        out, sides = let_rule.apply(mid, out, sides, serves)
     if serve_gate.MODE:                              # A71 (E232, E233): the gate on by default, parity off (CHAIN_SERVE_GATE)
-        out = serve_gate.apply(mid, out, [r.get("sideServe") for r in rows])
+        out = serve_gate.apply(mid, out, sides)
     if server_rule.FILL:
         server_rule.apply(mid, out)
     confidence.apply(out, serves)
     return out
+
+
+def serve_side_name(side):
+    """A86: "deuce", "ad" or None of a sideServe (A55: (server near?, x side > 0?)). The server stands right of the
+    center mark in the deuce court (serve_ball.py): right is x > 0 for the near server and x < 0 for the far server."""
+    if side is None:
+        return None
+    near, x_pos = side
+    return "deuce" if bool(near) == bool(x_pos) else "ad"
 
 
 def serve_side(serves, a):

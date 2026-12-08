@@ -3641,6 +3641,31 @@
     "A table of the rows that it fixes and breaks; a proposal of the rule for S3.",
     "No chain code change; journal row (S4 block)."
    ]
+  },
+  {
+   "id": "A118",
+   "kind": "fix",
+   "title": "Net call winners: the wrong winner when the last shot ends at the net",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners of the net call class (iPhone 3 of 15: points 9, 11, 26; lab 8 net cases of 62 wrong).",
+    "impact": 4,
+    "text": "A112 (S4, E296) cause table on the iPhone output of the merged code; A95 has the first look at points 9, 11 and 26."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A cause for each of the iPhone points 9, 11, 26 and the 8 lab net cases (A95, E296).",
+    "A narrow rule behind a switch, if one is right in principle; lab and iPhone counts (pinned lab run and the iPhone output of hard_cases.json).",
+    "Hard cases with no BROKEN; new hard cases for the points that it fixes; tests; journal row (S3 block).",
+    "Leave identity.py looks() and the chain.py \"look\" lines to S5 (A115)."
+   ]
   }
  ],
  "links": [

@@ -261,7 +261,11 @@
                                     <forkCount>1</forkCount>
                                     <reuseForks>true</reuseForks>
                                     <parallel>none</parallel>
-                                    <forkedProcessTimeoutInSeconds>180</forkedProcessTimeoutInSeconds>
+                                    <!-- This limit is for the full fork: all UI flow classes run in one JVM.
+                                         On the macOS runner, the fork needs 165 to 180 s, and Maven stopped
+                                         it at 180 s in most runs (B-64). The job limit of 45 min still stops
+                                         a fork that does not end. -->
+                                    <forkedProcessTimeoutInSeconds>600</forkedProcessTimeoutInSeconds>
                                     <systemPropertyVariables>
                                         <bananashot.uiFlow>true</bananashot.uiFlow>
                                     </systemPropertyVariables>

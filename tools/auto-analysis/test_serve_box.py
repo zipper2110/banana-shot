@@ -196,6 +196,18 @@ class SideAndPlay(unittest.TestCase):
             self.assertFalse(sh["serve"]["play"])
             self.assertEqual(sc.shot_end(sh)[0], "out")
 
+    def test_a_late_shot_does_not_put_the_serve_in_play(self):
+        # E300, iPhone 3566: a long far serve, a weak return, then a late shot of the server (ball handling)
+        sh, r, late = self.serve(2.68, -7.98, x0=-1.0, near=False), shot(11.0, True), shot(14.6, False)
+        with Switch("es"):
+            sc.mark_serves([sh, r, late], [serve_ev(10.0, False, x0=-1.0)])
+            self.assertTrue(sh["serve"]["play"])                 # all shots: in play
+            sc.serve_play_cut([sh, r, late], 1)                    # the last shot before the time cut is r
+            self.assertFalse(sh["serve"]["play"])
+            self.assertEqual(sc.shot_end(sh)[0], "out")
+            sc.serve_play_cut([sh, r, late], None)
+            self.assertFalse(sh["serve"]["play"])
+
     def test_without_s_the_old_way(self):
         sh, r, n = self.serve(-1.0, 8.0), shot(11.2, False), shot(12.5, True)
         with Switch("e"):

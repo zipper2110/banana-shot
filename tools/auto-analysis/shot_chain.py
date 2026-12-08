@@ -212,6 +212,16 @@ def serve_side_sign(sh, side):
     return (1 if x0 > 0 else -1) if abs(x0) >= serve_side_x() else None
 
 
+def serve_play_cut(shots, li):
+    """A96: sets "play" of each serve shot again with only the shots up to the last shot li (last_shot; None = none):
+    a later shot is ball handling after the point (E300 case: iPhone 3566, a long first serve, a weak return and a
+    late shot of the server)."""
+    n = -1 if li is None else li
+    for i, sh in enumerate(shots):
+        if sh.get("serve") and "play" in sh["serve"]:
+            sh["serve"]["play"] = i <= n and serve_play(shots[:n + 1], i)
+
+
 def serve_play(shots, i):
     """A96: True if the serve shots[i] is in play: a shot of the other end comes after it, and one more shot after that."""
     j = next((k for k in range(i + 1, len(shots)) if shots[k]["near"] != shots[i]["near"]), None)
@@ -914,6 +924,8 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
     shot of the chain (it did not use the last flight)."""
     shots = build(pt["flights"], pt.get("events"), nets, min_speed, audio=pt.get("audio"), serves=pt.get("serves"), side=pt.get("sideServe"))
     li = last_shot(shots, pt["end"], t_cut)
+    if "s" in SERVE_BOX:                             # A96: a serve is in play only by shots before the time cut
+        serve_play_cut(shots, li)
     old = (lambda pre: (w_old, pre + old_case) if w_old is not None else (None, "none"))
     if li is None:
         # No shot starts before the time cut (a short rally). Then the cut has no sense: the last shot before the

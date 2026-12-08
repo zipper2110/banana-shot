@@ -2604,9 +2604,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E253"
+   ],
+   "outcome": "E253 (47f77b0a): the project scoreboard over the video in both tabs (a winner change updates it); a court panel with the flights, bounce marks and the speed of each shot; the last-event line with the project names and the speed; the 2nd serve chip only when the fault is before the rally start; the Points tab PlaybackBar as the control row with Start here and End here; Up and Down change the speed, Enter or T accepts and goes to the next point; the buttons take no focus. 135 related tests OK on the merged head. Not run: the Points tab UI-flow tests.",
    "expected": {
     "outcome": "The user sees the score, where the ball went, and what happened last while reviewing (measures 7 and 8; a first step of the M6 court diagram).",
     "impact": 6,

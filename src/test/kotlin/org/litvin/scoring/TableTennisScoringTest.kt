@@ -130,18 +130,18 @@ class TableTennisScoringTest {
     }
 
     @Test
-    fun oneServe_aServeFaultGivesThePointToTheReceiver() {
+    fun theStoredDetailsDoNotChangeTheWinners() {
+        // Only tennis has advanced mode. A table tennis project can store a serve fault from the time when table
+        // tennis had advanced mode with one serve. The fault keeps its stored winner.
         val points = points(1)
         val score = ScoreV1(
             sport = Sport.TABLE_TENNIS,
             rules = bestOf5,
+            outcomes = mapOf("p1" to Outcome.P2),
             serverMarks = mapOf("p1" to Outcome.P1),
             details = mapOf("p1" to PointDetailV1(Ending.SERVE_FAULT)),
         )
-        val packs = ServePacks.of(points, score.outcomes, score.details, Sport.TABLE_TENNIS.servesPerPoint)
-        assertEquals(ClipKind.DOUBLE_FAULT, packs.of("p1")?.kind)
-        assertEquals(Outcome.P2, PointDetails.resolveOutcomes(points, score)["p1"])
-        assertEquals(1, packs.serveAt(points[0].endMs + 1L), "No second serve")
+        assertEquals(score.outcomes, PointDetails.resolveOutcomes(points, score))
     }
 
     @Test

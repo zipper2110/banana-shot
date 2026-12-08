@@ -96,24 +96,6 @@ class EditPointDialogTest {
     }
 
     @Test
-    fun withOneServeTheDialogShowsNoServeNumber() {
-        // Table tennis: the serve fault is a "double fault" clip of the engine, but the dialog names no serve.
-        val form = PointOutcomeForm(
-            current = ClipOutcome(ClipChoice.FAULT),
-            serve = 1, doubleFault = true, server = 1, p1Name = "Ana", p2Name = "Ben", zeroLength = false, oneServe = true,
-        )
-        SwingUtilities.invokeAndWait {
-            val dialog = EditPointDialog.build(JPanel(), PointDto("f", 1_000, 2_000, null), 1, RecordingActions(mutableListOf(), form = form))
-            try {
-                assertTrue(dialog.descendants().none { it.name == "points-edit-serve" })
-                assertEquals("Serve fault", (dialog.find("points-edit-kind") as JComboBox<*>).selectedItem.toString())
-            } finally {
-                dialog.dispose()
-            }
-        }
-    }
-
-    @Test
     fun aClipOfZeroLengthCanOnlyBeAFault() {
         val form = PointOutcomeForm(
             current = ClipOutcome(ClipChoice.FAULT),

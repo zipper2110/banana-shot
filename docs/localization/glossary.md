@@ -111,8 +111,6 @@ A table tennis project has no tennis games, so the two meanings do not mix.
 | game point, match point | punto de juego, punto de partido | The badges "PUNTO DE JUEGO" and "PUNTO DE PARTIDO" |
 | serve, server | saque, quién saca | The same as tennis. The ITTF rules say "servicio", players say "saque" |
 | receive, receiver | recepción, receptor | "Points won on receive" = "Puntos ganados en recepción". Do not use "resto" |
-| serve fault | falta de saque | One serve: not "doble falta" |
-| service winner | saque ganador | The aces and the serves that the receiver touched |
 | serve turn | turno de saque | "Serve turns won 2–0" = "Turnos de saque ganados 2–0" |
 | let | let | The ITTF rules use "let" too |
 | rally | peloteo | |
@@ -271,8 +269,6 @@ Table tennis (B-79). The terms of the ФНТР. A table tennis "game" is a
 | game point, match point | геймбол, матчбол | Video badges. Commentators also say "сетбол", but the app uses "сет" only for a tennis set |
 | serve, server | подача, подающий | |
 | receive, receiver | приём, принимающий | "Points won on receive" = "Очки на приёме" |
-| serve fault | ошибка подачи | Not "двойная ошибка": table tennis has one serve |
-| service winner | выигрышная подача | |
 | serve turn | серия подач | "Serve turns won 2–0" = "Выиграно серий подач 2–0" |
 | let | лет | |
 | rally, point (a marked part of the video) | розыгрыш | As in tennis |
@@ -433,8 +429,6 @@ word for a table tennis game is different in each variant:
 | match point | match point | match point |
 | serve, server | saque, quem saca | serviço, quem serve |
 | receive, receiver | recepção, recebedor | receção, recebedor |
-| serve fault | falta de saque | falta de serviço |
-| service winner | saque vencedor | serviço vencedor |
 | serve turn | vez do saque | vez do serviço |
 | let | let | let |
 | rally | troca de bolas | troca de bolas |
@@ -594,8 +588,6 @@ also says "partie" for the match.
 | game point, match point | balle de manche, balle de match | Video badges "BALLE DE MANCHE", "BALLE DE MATCH" |
 | serve, server | service, serveur | |
 | receive, receiver | relance, relanceur | "Points won on receive" = "Points gagnés à la relance". Tennis uses "retour" |
-| serve fault | faute de service | Not "double faute": table tennis has one serve. Point row short form "Faute de serv." |
-| service winner | service gagnant | |
 | serve turn | tour de service | |
 | let | let | |
 | rally | échange | The app says "point" for a marked point, as in tennis |
@@ -746,8 +738,6 @@ Match). The DTTB also says "Spiel" for the match, but in this catalog
 | game point, match point | Satzball, Matchball | Video badges "SATZBALL", "MATCHBALL" |
 | serve, server | Aufschlag, Aufschläger | |
 | receive, receiver | Rückschlag, Rückschläger | "Points won on receive" = "Punkte bei Rückschlag" |
-| serve fault | Aufschlagfehler | Not "Doppelfehler": table tennis has one serve |
-| service winner | direkter Aufschlagpunkt | Row "Direkte Aufschlagpunkte" |
 | serve turn | Aufschlagserie | "Serve turns won 2–0" = "Aufschlagserien 2:0 gewonnen" |
 | let | Let | Not "Wiederholung": the app uses it for a replay |
 | rally | Ballwechsel | The app says "Punkt" for a marked point, as in tennis |
@@ -887,8 +877,6 @@ Style:
 | deciding game | 最終ゲーム | As "最終セット" |
 | serve (table tennis), server, receiver | サービス, サーバー, レシーバー | 卓球 uses "サービス", not "サーブ". A row of all sports ("Points won on serve") keeps "サーブ" |
 | receive | レシーブ | Not "リターン". "Points won on receive" = "レシーブ時の獲得ポイント" |
-| serve fault | サービスミス | Table tennis has one serve, so it is not a double fault |
-| service winners | サービス得点 | The aces and the serves that the receiver touched |
 | serve turn | サービスの回 | "{count} serves each" = "サービス # 本ずつ", "Serve turns won 2–0" = "サービス 2 本連取" |
 | let | レット | |
 | longest run of points | 最長の連続ポイント | |
@@ -1025,8 +1013,6 @@ Style:
 | game point, match point | 局点, 赛点 | Also the video badges |
 | deciding game | 决胜局 | |
 | serve, server, receive | 发球, 发球方, 接发球 | "Points won on receive" = "接发球得分" |
-| serve fault | 发球失误 | |
-| service winners | 发球直接得分 | The same term as "Unreturned serves" in tennis |
 | serve turn | 发球轮 | "{count} serves each" = "每轮发 # 球", "Serve turns won 2–0" = "发球轮 2–0 全胜" |
 | let | 擦网重发 | |
 | longest run of points | 最长连续得分 | |
@@ -1185,8 +1171,6 @@ B-79. Use these terms in the table tennis texts.
 | game point, match point | 局末點, 賽末點 | As "盤末點" and "賽末點" of tennis. Also the video badges |
 | deciding game | 決勝局 | |
 | serve, server, receive | 發球, 發球方, 接發球 | |
-| serve fault | 發球失誤 | |
-| service winners | 發球直接得分 | |
 | serve turn | 發球輪 | "{count} serves each" = "每輪發 # 球" |
 | let | 觸網重發 | |
 | longest run of points | 最長連續得分 | |

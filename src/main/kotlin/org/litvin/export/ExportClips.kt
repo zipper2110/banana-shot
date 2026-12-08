@@ -55,7 +55,7 @@ class ExportClips private constructor(
         fun of(edl: EdlV1?, score: ScoreV1, includeServeClips: Boolean, filter: PointFilter = PointFilter.NONE): ExportClips {
             if (!score.isAdvanced || edl == null) return ALL
             val points = edl.points
-            val packs = ServePacks.of(points, score.outcomes, score.details, score.sport.servesPerPoint)
+            val packs = ServePacks.of(points, score.outcomes, score.details)
             val byId = points.associateBy { it.id }
             val favorite = HashMap<String, Boolean>()
             packs.packs.filter { it.complete }.forEach { pack ->

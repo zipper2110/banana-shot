@@ -212,8 +212,7 @@ object ScoreboardTimelineBuilder {
         val n1 = sport.videoSideName(player1Name, 1)
         val n2 = sport.videoSideName(player2Name, 2)
         val badge = sport.decidingPointBadge(rules.deuce)
-        // A sport with one serve (table tennis, beach tennis) has no 2nd serve, so it never shows the mark.
-        val serveMark = if (secondServeIds.isEmpty() || sport.servesPerPoint < 2) null else DisplayFormats.upper(tr("video.badge.secondServe"))
+        val serveMark = if (secondServeIds.isEmpty()) null else DisplayFormats.upper(tr("video.badge.secondServe"))
         for (i in ordered.indices) {
             if (!shouldEmit[i]) continue
             val start = startsOut[i]
@@ -286,7 +285,7 @@ object ScoreboardTimelineBuilder {
      */
     fun secondServeIds(points: List<PointV1>, score: ScoreV1): Set<String> {
         if (!score.isAdvanced || score.details.isEmpty()) return emptySet()
-        return ServePacks.of(points, score.outcomes, score.details, score.sport.servesPerPoint).clips.filter { it.serve == 2 }.mapTo(HashSet()) { it.pointId }
+        return ServePacks.of(points, score.outcomes, score.details).clips.filter { it.serve == 2 }.mapTo(HashSet()) { it.pointId }
     }
 
     /**

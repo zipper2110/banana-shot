@@ -131,7 +131,7 @@ object ServerChanges {
         val newOutcomes = PointDetails.resolveOutcomes(sorted, after)
         val changed = PointDetails.changedWinners(oldOutcomes, newOutcomes)
         if (changed.isEmpty()) return null
-        val packs = ServePacks.of(sorted, oldOutcomes, before.details, before.sport.servesPerPoint)
+        val packs = ServePacks.of(sorted, oldOutcomes, before.details)
         val winners = sorted.withIndex().filter { it.value.id in changed }.map { (index, point) ->
             val number = if (before.isAdvanced) packs.of(point.id)?.number ?: (index + 1) else index + 1
             WinnerChange(

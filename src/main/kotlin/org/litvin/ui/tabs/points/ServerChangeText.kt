@@ -26,7 +26,6 @@ internal object ServerChangeText {
         val winners = preview.winners.map { change ->
             val args = arrayOf("number" to change.number, "from" to name(change.from), "to" to name(change.to))
             when {
-                change.doubleFault && sport.servesPerPoint == 1 -> tr("points.serverChange.serveFault", *args)
                 change.doubleFault -> tr("points.serverChange.doubleFault", *args)
                 change.unreturnedServe -> tr("points.serverChange.unreturnedServe", *args)
                 else -> tr("points.serverChange.ace", *args)

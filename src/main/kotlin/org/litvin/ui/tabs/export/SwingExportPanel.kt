@@ -885,7 +885,6 @@ class SwingExportPanel(
         if (projectChanged) pointFilter.clear()
         val score = readCurrentProjectScore()
         pointFilter.setPlayers(score.player1Name, score.player2Name)
-        pointFilter.setSport(score.sport)
         updatePointFilterAvailability()
         updatePointsSummary()
         onContentChanged()

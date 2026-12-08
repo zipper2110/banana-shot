@@ -220,12 +220,11 @@ data class MatchStats(
             range: IntRange = points.indices,
             details: Map<String, PointDetailV1> = emptyMap(),
             advanced: Boolean = false,
-            servesPerPoint: Int = if (rules.isRallyGames) 1 else 2,
         ): MatchStats {
             val indices = range.filter { it in points.indices }
             val winners = points.map { winner(outcomes[it.id]) }
             val scored = indices.filter { winners[it] != null }
-            val packs = ServePacks.of(points, outcomes, details, servesPerPoint)
+            val packs = ServePacks.of(points, outcomes, details)
             val kinds = points.map { packs.of(it.id)?.kind }
             val rally = rules.isRallyGames
             val setsWon = scoreChange(indices, timeline) { state, _ -> PerPlayer(state.setsP1, state.setsP2) }

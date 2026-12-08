@@ -73,18 +73,11 @@ internal class PointOutcomeFields(private val form: PointOutcomeForm) {
         updateEnabled()
     }
 
-    /**
-     * The rows of the dialog: the kind with the serve number, the winner with the ending, and the error kind. With one
-     * serve (table tennis), the kind has no serve number next to it.
-     */
+    /** The rows of the dialog: the kind with the serve number, the winner with the ending, and the error kind. */
     fun rows(): List<JComponent> = listOf(
         DialogKit.pair(
             DialogKit.field(tr("pointEdit.kind"), kind),
-            if (form.oneServe) {
-                JLabel()
-            } else {
-                DialogKit.field(tr("pointEdit.serve"), serve, note = tr("pointEdit.serve.note").takeIf { form.doubleFault })
-            },
+            DialogKit.field(tr("pointEdit.serve"), serve, note = tr("pointEdit.serve.note").takeIf { form.doubleFault }),
         ),
         DialogKit.pair(
             DialogKit.field(tr("pointEdit.winner"), winner),

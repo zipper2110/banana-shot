@@ -204,11 +204,10 @@ enum class MatchStat(
 
         /**
          * The rows in the video of a new table tennis project. Table tennis hides some rows of [defaultVideoKeys], for
-         * example the break points. The basic mode rows fill one page of the card.
+         * example the break points. Table tennis has no advanced mode, so the list has only rows of basic mode.
          */
         val tableTennisVideoKeys: List<String> = listOf(
-            POINTS_WON, LONGEST_RUN, UNRETURNED_SERVES, DOUBLE_FAULTS, SERVICE_POINTS_WON, WINNERS, UNFORCED_ERRORS,
-            SET_POINTS_WON, SHORT_POINTS_WON, LONG_POINTS_WON, DURATION,
+            POINTS_WON, LONGEST_RUN, SERVICE_POINTS_WON, SET_POINTS_WON, SHORT_POINTS_WON, LONG_POINTS_WON, DURATION,
         ).sortedBy { it.ordinal }.map { it.key }
     }
 }
@@ -353,8 +352,6 @@ object StatRows {
             MatchStat.SETS_WON -> tr("stats.row.tt.gamesWon")
             MatchStat.SET_POINTS_WON -> tr("stats.row.tt.gamePointsWon")
             MatchStat.RETURN_POINTS_WON -> tr("stats.row.tt.receivePointsWon")
-            MatchStat.UNRETURNED_SERVES -> tr("stats.row.tt.serviceWinners")
-            MatchStat.DOUBLE_FAULTS -> tr("stats.row.tt.serveFaults")
             MatchStat.DEUCE_GAMES_WON -> tr("stats.row.tt.gamesWonFromDeuce", "score" to deuceScore(gamePoints))
             MatchStat.SERVE_TURNS_WON -> tr("stats.row.tt.serveTurnsWon", "count" to MatchRulesV1.rallyServeTurn(gamePoints))
             else -> null

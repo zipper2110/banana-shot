@@ -30,16 +30,6 @@ enum class Sport {
     /** True for table tennis: the score has games of points (11–7), and no sets or tennis games. */
     val usesRallyScoring: Boolean get() = this == TABLE_TENNIS
 
-    /**
-     * The serves of a point: 2 in tennis and padel, 1 in beach tennis and table tennis. With one serve, a serve fault
-     * gives the point to the receiver.
-     */
-    val servesPerPoint: Int
-        get() = when (this) {
-            TENNIS, PADEL -> 2
-            BEACH_TENNIS, TABLE_TENNIS -> 1
-        }
-
     /** True when the project can use advanced mode (B-68). Only tennis has advanced mode. */
     val hasAdvancedMode: Boolean get() = this == TENNIS
 

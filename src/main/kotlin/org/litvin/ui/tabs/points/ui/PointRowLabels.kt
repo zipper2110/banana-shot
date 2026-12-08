@@ -34,25 +34,17 @@ internal data class PointRowInfo(
     val dimmed: Boolean,
 )
 
-/**
- * The serve part of a row label. [ONLY] is the serve of a sport with one serve (table tennis). The label then shows no
- * serve number.
- */
-internal enum class RowServe { FIRST, SECOND, ONLY, LET, NO_POINT }
+/** The serve part of a row label. */
+internal enum class RowServe { FIRST, SECOND, LET, NO_POINT }
 
-/**
- * The ending part of a row label, in a short form. [SERVE_FAULT] is the fault of a sport with one serve: it gives the
- * point to the receiver.
- */
-internal enum class RowEnding { FAULT, DOUBLE_FAULT, SERVE_FAULT, ACE, UNRETURNED_SERVE, WINNER, FORCED_ERROR, UNFORCED_ERROR }
+/** The ending part of a row label, in a short form. */
+internal enum class RowEnding { FAULT, DOUBLE_FAULT, ACE, UNRETURNED_SERVE, WINNER, FORCED_ERROR, UNFORCED_ERROR }
 
 /**
  * The label of a row in advanced mode (B-68, "Labels"): the serve, then the ending in a short form, then the error
  * kind when the user gave it. For example "1st serve · Fault", "2nd serve · Double fault", or "2nd serve · UE net".
  * A let clip has the label "Let", and a W clip has the label "No point". A point clip with no ending (Q and E) has
  * only its serve.
- * With one serve (table tennis), the label has no serve part: for example "Serve fault", "Ace", or "UE net". A point
- * clip with no ending then has the label "Point".
  */
 internal data class RowLabel(
     val serve: RowServe,
@@ -64,7 +56,6 @@ internal data class RowLabel(
         val serveText = when (serve) {
             RowServe.FIRST -> tr("points.row.serve.first")
             RowServe.SECOND -> tr("points.row.serve.second")
-            RowServe.ONLY -> tr("points.row.point")
             RowServe.LET -> tr("points.row.serve.let")
             RowServe.NO_POINT -> tr("points.row.serve.noPoint")
         }
@@ -72,7 +63,6 @@ internal data class RowLabel(
             null -> return serveText
             RowEnding.FAULT -> tr("points.row.ending.fault")
             RowEnding.DOUBLE_FAULT -> tr("points.row.ending.doubleFault")
-            RowEnding.SERVE_FAULT -> tr("points.row.ending.serveFault")
             RowEnding.ACE -> tr("points.row.ending.ace")
             RowEnding.UNRETURNED_SERVE -> tr("points.row.ending.unreturnedServe")
             RowEnding.WINNER -> tr("points.row.ending.winner")
@@ -85,28 +75,18 @@ internal data class RowLabel(
             ErrorKind.LONG -> tr("points.row.ending.withKind", "ending" to endingText, "kind" to tr("points.row.errorKind.long"))
             ErrorKind.WIDE -> tr("points.row.ending.withKind", "ending" to endingText, "kind" to tr("points.row.errorKind.wide"))
         }
-        // With one serve, the ending is the full label.
-        if (serve == RowServe.ONLY) return withKind
         return tr("points.row.label", "serve" to serveText, "ending" to withKind)
     }
 
     companion object {
-        /**
-         * The label of [clip] with its stored [detail]. With one serve ([servesPerPoint] = 1, table tennis), each fault
-         * is a serve fault that gives the point to the receiver, and the label has no serve number.
-         */
-        fun of(clip: PackedClip, detail: PointDetailV1?, servesPerPoint: Int = 2): RowLabel {
-            val oneServe = servesPerPoint == 1
-            val serve = when {
-                oneServe -> RowServe.ONLY
-                clip.serve == 2 -> RowServe.SECOND
-                else -> RowServe.FIRST
-            }
+        /** The label of [clip] with its stored [detail]. */
+        fun of(clip: PackedClip, detail: PointDetailV1?): RowLabel {
+            val serve = if (clip.serve == 2) RowServe.SECOND else RowServe.FIRST
             return when (clip.kind) {
                 ClipKind.NO_POINT -> RowLabel(RowServe.NO_POINT)
                 ClipKind.LET -> RowLabel(RowServe.LET)
-                ClipKind.FAULT -> RowLabel(serve, if (oneServe) RowEnding.SERVE_FAULT else RowEnding.FAULT)
-                ClipKind.DOUBLE_FAULT -> RowLabel(serve, if (oneServe) RowEnding.SERVE_FAULT else RowEnding.DOUBLE_FAULT)
+                ClipKind.FAULT -> RowLabel(serve, RowEnding.FAULT)
+                ClipKind.DOUBLE_FAULT -> RowLabel(serve, RowEnding.DOUBLE_FAULT)
                 ClipKind.POINT -> {
                     val ending = when (detail?.ending) {
                         Ending.ACE -> RowEnding.ACE

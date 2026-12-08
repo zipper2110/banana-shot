@@ -5,10 +5,14 @@ import org.litvin.export.scoreboard.ScoreboardLayouts
 import org.litvin.i18n.DisplayFormats
 import org.litvin.i18n.tr
 import org.litvin.points.PointV1
+import org.litvin.scoring.Ending
 import org.litvin.scoring.MatchRulesV1
 import org.litvin.scoring.Outcome
+import org.litvin.scoring.PointDetailV1
 import org.litvin.scoring.ScoreboardSettingsV1
+import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoreboardStyleId
+import org.litvin.scoring.ScoringMode
 import org.litvin.scoring.Sport
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -121,13 +125,18 @@ class TableTennisScoreboardTest {
     }
 
     @Test
-    fun tableTennisNeverShowsTheSecondServeMark() {
+    fun tableTennisHasNoSecondServes() {
+        // Two serve faults in a row give a 2nd serve in tennis. Table tennis has no advanced mode, so the stored
+        // details give no 2nd serve.
         val points = points(3)
-        val spans = ScoreboardTimelineBuilder.build(
-            points, outcomes(points, "111"), idleTrim = false, rules = bestOf5, sport = Sport.TABLE_TENNIS,
-            secondServeIds = setOf("p2"),
+        val score = ScoreV1(
+            sport = Sport.TABLE_TENNIS,
+            rules = bestOf5,
+            scoringMode = ScoringMode.ADVANCED,
+            outcomes = outcomes(points, "111"),
+            details = mapOf("p1" to PointDetailV1(Ending.SERVE_FAULT), "p2" to PointDetailV1(Ending.SERVE_FAULT)),
         )
-        assertTrue(spans.all { it.serveMark == null })
+        assertEquals(emptySet(), ScoreboardTimelineBuilder.secondServeIds(points, score))
     }
 
     @Test

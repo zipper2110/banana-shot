@@ -298,8 +298,6 @@ class SwingStatsPanel(
 
     /** The table tennis explanation of a row (TT-9, TT-20, TT-21), or null when the tennis text is correct. */
     private fun tableTennisDescription(stat: MatchStat): String? = when (stat) {
-        MatchStat.UNRETURNED_SERVES -> tr("stats.description.tt.serviceWinners")
-        MatchStat.DOUBLE_FAULTS -> tr("stats.description.tt.serveFaults")
         MatchStat.RETURN_POINTS_WON -> tr("stats.description.tt.receivePoints")
         MatchStat.SET_POINTS_WON -> tr("stats.description.tt.gamePointsWon")
         MatchStat.GAME_POINTS_SAVED -> tr("stats.description.tt.gamePointsSaved")

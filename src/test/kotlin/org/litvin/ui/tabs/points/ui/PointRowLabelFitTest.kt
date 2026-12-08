@@ -29,7 +29,7 @@ class PointRowLabelFitTest {
     }
 
     private fun allLabels(): List<RowLabel> {
-        val serves = listOf(RowServe.FIRST, RowServe.SECOND, RowServe.ONLY)
+        val serves = listOf(RowServe.FIRST, RowServe.SECOND)
         val plain = RowServe.entries.map { RowLabel(it) }
         val endings = serves.flatMap { serve -> RowEnding.entries.map { RowLabel(serve, it) } }
         val errors = serves.flatMap { serve ->

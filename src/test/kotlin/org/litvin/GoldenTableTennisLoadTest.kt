@@ -14,8 +14,6 @@ import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoreboardStyleId
 import org.litvin.scoring.ScoringEngine
 import org.litvin.scoring.ScoringEngine.Stake
-import org.litvin.scoring.ServePacks
-import org.litvin.scoring.ClipKind
 import org.litvin.scoring.ScoringEngine.SetScore
 import org.litvin.scoring.ScoringMode
 import org.litvin.scoring.Sport
@@ -80,15 +78,12 @@ class GoldenTableTennisLoadTest {
     @Test
     fun theStoredWinnersAreTheWinnersThatTheDetailsGive() {
         // The app stores the winners after PointDetails.resolve. A file that the app wrote does not change on a load.
+        // Table tennis has no advanced mode, so the stored details do not change the winners.
         assertEquals(score.outcomes, PointDetails.resolveOutcomes(points, score))
 
-        val packs = ServePacks.of(points, score.outcomes, score.details, score.sport.servesPerPoint)
-        assertEquals(ClipKind.LET, packs.of("g3let")!!.kind)
-        // One serve: the first serve fault ends the pack and gives the point to the receiver (player 1).
-        assertEquals(ClipKind.DOUBLE_FAULT, packs.of("g3p7")!!.kind)
+        // The serve fault of player 2 gave the point to the receiver (player 1).
         assertEquals(2, timeline.serverOfPoint[index("g3p7")])
         assertEquals(Outcome.P1, score.outcomes["g3p7"])
-        assertTrue(packs.clips.none { it.serve == 2 }, "Table tennis has no 2nd serve")
         // The ace and the unreturned serve go to the server.
         assertEquals(1, timeline.serverOfPoint[index("g3p1")])
         assertEquals(Outcome.P1, score.outcomes["g3p1"])

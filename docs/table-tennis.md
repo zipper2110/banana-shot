@@ -28,7 +28,7 @@ Beach tennis uses the tennis engine without changes. Table tennis does not:
 | Match | Best of 3 or 5 sets | Best of 3, 5, or 7 games | Best of 1, 3, 5, or 7 games, or no end |
 | Serve change | After each game | Every 2 points; every point from 10–10 | The engine computes it from one server mark |
 | First server of a game | Alternates per game | The first receiver of the last game serves first | The same |
-| Serves per point | Two | One. A net serve that lands correctly is a let. | One serve: a serve fault gives the point to the receiver |
+| Serves per point | Two | One. A net serve that lands correctly is a let. | Not tracked: table tennis has no advanced mode (decision 7) |
 | Ends | Change after odd games | Change after each game, and at 5 in the deciding game | Not tracked |
 | Doubles | Each player serves a game | A fixed order A1→B1→A2→B2 | Only the side is tracked |
 | Expedite | — | After 10 min in a game, the serve changes every point | Not supported |
@@ -51,8 +51,6 @@ Beach tennis uses the tennis engine without changes. Table tennis does not:
   a game (11 or 21), and `serveTurnPoints` the serves in a row (2 or 5).
 - `ScoreIO` writes `version = 2` for a table tennis file and refuses a
   file with a version above 2 (`NewerScoreFileException`).
-- `Sport.servesPerPoint` is 1 for table tennis (and beach tennis). With one
-  serve, `ServePacks` makes the first serve fault a point for the receiver.
 
 ### User flows
 
@@ -64,7 +62,7 @@ Beach tennis uses the tennis engine without changes. Table tennis does not:
 | Score points | GAME and MATCH badges in the points list. Basic mode only. |
 | Override score | The finished games (points of each game, up to 7) and the points of the current game. |
 | Scoreboard | All styles show the games won and the points. The new "Table Tennis" style also shows the scores of the finished games. GAME POINT and MATCH POINT badges. |
-| Export | Game summaries in place of set summaries. A "Serve faults" filter. |
+| Export | Game summaries in place of set summaries. |
 | Statistics | Table tennis rows and ratings, per-game scope, a table drawing, point length limits of 3 s and 8 s. |
 | Share | "Game N · p–p", up to 7 game scores on a thumbnail, "TABLE TENNIS" as the match kind. |
 | Help | Notes on the rules, the serve, the lead-in, the statistics, and the scoreboard. |
@@ -120,8 +118,11 @@ levels:
    keeps the stored mode in `score.json`, but uses basic mode. Thus the
    rows and the filters that need point endings (service winners, serve
    faults, winners, errors) do not show for table tennis. The one-serve
-   code of advanced mode (`ServePacks`, "Serve fault", "Point start")
-   stays, but no table tennis flow uses it.
+   code of advanced mode (`Sport.servesPerPoint`, the "Serve fault" texts,
+   the table tennis labels and rating anchors of these rows) is removed. A
+   table tennis project can store details from before this change.
+   `PointDetails.resolveOutcomes` does not use them, so the stored winners
+   do not change.
 8. **The tagline and the package description.** "Racket Sports Video
    Editor" and "Turn racket sport match recordings into compact scored
    videos." The old texts named only tennis (and padel).
@@ -151,7 +152,7 @@ levels:
 15. **Statistics rows.** Hidden: games, tiebreaks, first serve, second
     serve, service and return games, break points, deciding points, aces.
     Renamed: Games won, Game points won, Points won on serve, Points won on
-    receive, Service winners (aces included), Serve faults. Deuce games are
+    receive. Deuce games are
     the games from 10–10.
 16. **New statistics rows** (table tennis only): longest run of points,
     game points saved, games won from behind (3 or more points behind),
@@ -159,10 +160,10 @@ levels:
     saved are also correct for tennis.
     - Alternative: show these two rows in all sports.
 17. **Default video rows of table tennis:** points won, longest run,
-    service winners, serve faults, points won on serve, winners, unforced
-    errors, game points won, short points, long points, duration.
-18. **Rating anchors** are estimates: service winners 0–30 %, serve faults
-    10 % → 0, game points won 20–80 %, saved 0–60 %, points from 10–10
+    points won on serve, game points won, short points, long points,
+    duration.
+18. **Rating anchors** are estimates: game points won 20–80 %, saved
+    0–60 %, points from 10–10
     20–80 %. Calibrate them with real matches.
 19. **Point length limits:** short ≤ 3 s, long ≥ 8 s.
 20. **Thumbnails** take up to 7 scores, and the SCORE field takes 48
@@ -191,7 +192,8 @@ levels:
 
 ### LOW
 
-25. The Edit dialog of a table tennis point has no "Serve" field.
+25. Removed: the Edit dialog with no "Serve" field was a part of advanced
+    mode (decision 7).
 26. The serve turn row shows "{count}–0" (5–0 in a game to 21). The deuce
     row says "Games won from 10–10" (20–20 in a game to 21).
 27. A run of points continues into the next game. A serve turn that the end

@@ -20,12 +20,10 @@ class ServerChangeTextTest {
     )
 
     @Test
-    fun `table tennis names the game and the serve fault`() {
+    fun `table tennis names the game`() {
         val message = ServerChangeText.message(preview, players, Sport.TABLE_TENNIS)
         assertTrue(tr("points.serverChange.rallyGame", "game" to 3, "from" to "Ana", "to" to "Ben") in message, message)
-        assertTrue(tr("points.serverChange.serveFault", "number" to 14, "from" to "Ana", "to" to "Ben") in message, message)
         assertFalse(tr("points.serverChange.set", "set" to 3, "from" to "Ana", "to" to "Ben") in message, message)
-        assertFalse(tr("points.serverChange.doubleFault", "number" to 14, "from" to "Ana", "to" to "Ben") in message, message)
     }
 
     @Test

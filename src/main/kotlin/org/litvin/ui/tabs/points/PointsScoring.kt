@@ -560,7 +560,6 @@ internal class PointsScoring(
             current = ClipOutcomes.current(score, pointId),
             serve = clip?.serve,
             doubleFault = clip?.kind == ClipKind.DOUBLE_FAULT,
-            oneServe = oneServe(),
             server = timeline?.serverOfPoint?.getOrNull(index),
             p1Name = players().p1Name,
             p2Name = players().p2Name,
@@ -933,7 +932,7 @@ internal class PointsScoring(
 
     private fun refresh() {
         timeline = runCatching { timelineOf(score) }.getOrNull()
-        packs = ServePacks.of(points, score.outcomes, score.details, score.sport.servesPerPoint)
+        packs = ServePacks.of(points, score.outcomes, score.details)
         serveQuestion.sync(score.isAdvanced, serverKnown())
         syncErrorQuestion()
         controls.setPlayers(players())
@@ -983,18 +982,14 @@ internal class PointsScoring(
         redrawScoreboard()
     }
 
-    /** True for a sport with one serve (table tennis): no "1st serve", "2nd serve", or "Double fault" texts. */
-    private fun oneServe(): Boolean = score.sport.servesPerPoint == 1
-
     /**
      * The serve labels (B-68): the serve number of the start button (null in basic mode), and the serve number of the
      * clip that X changes or ends.
      * - The start button uses the pack at the pending start or at the playhead.
      * - X uses the pending point, else the selected clip, else the playhead.
-     * - With one serve (table tennis), the start button shows "Point start" (null), and X is always on serve 1.
      */
     private fun serveLabels(): Pair<Int?, Int> {
-        if (!score.isAdvanced || oneServe()) return null to 1
+        if (!score.isAdvanced) return null to 1
         val start = packs.serveAt(pendingStart ?: playheadMs)
         val point = points.getOrNull(selectedIndex())
         val fault = when {
@@ -1022,7 +1017,6 @@ internal class PointsScoring(
                 PointControlsState(
                     total = points.size, pending = pending, advanced = advanced, askServer = asking, endingServer = endingServer(),
                     serve = labels.second,
-                    oneServe = oneServe(),
                 ),
             )
             return
@@ -1046,7 +1040,6 @@ internal class PointsScoring(
                 endingServer = endingServer(),
                 ending = EndingChoice.of(score.outcomeOf(point.id), score.detailOf(point.id).ending),
                 serve = labels.second,
-                oneServe = oneServe(),
                 serveEnding = score.detailOf(point.id).ending?.takeIf { it == Ending.SERVE_FAULT || it == Ending.LET },
                 zeroLength = PointEndings.isZeroLength(point),
             ),

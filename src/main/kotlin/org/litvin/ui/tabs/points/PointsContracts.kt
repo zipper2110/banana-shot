@@ -135,8 +135,6 @@ data class PointPatch(
  * - [doubleFault] is true for the second fault of a pack.
  * - [server] (1, 2, or null) is the server of the clip. An ace goes to the server.
  * - [zeroLength] is true for a fault clip of zero length. Only a fault clip can have zero length.
- * - [oneServe] is true for a sport with one serve (table tennis). The dialog then does not show the serve number, and
- *   the kind "Serve fault" gives the point to the receiver.
  */
 data class PointOutcomeForm(
     val current: ClipOutcome,
@@ -146,7 +144,6 @@ data class PointOutcomeForm(
     val p1Name: String,
     val p2Name: String,
     val zeroLength: Boolean,
-    val oneServe: Boolean = false,
 )
 
 /** Partial update to a comment. Fields set to null are not modified. */

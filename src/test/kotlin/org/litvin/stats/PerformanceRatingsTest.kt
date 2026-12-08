@@ -158,14 +158,13 @@ class PerformanceRatingsTest {
     }
 
     @Test
-    fun tableTennisServeUsesThePointsOnServeTheServiceWinnersAndTheServeFaults() {
+    fun tableTennisServeUsesOnlyThePointsOnServe() {
         val stats = basicStats().copy(details = details())
 
         val serve = PerformanceRatings.of(stats, ttRules, Sport.TABLE_TENNIS).areas.getValue(RatingArea.SERVE)
 
-        // Points won on serve (55% and 50%), service winners (6/60 and 3/60 on the scale 0 to 0.3), serve faults
-        // (3/60 and 6/60 on the scale 0.1 to 0). No service games and no 1st or 2nd serve.
-        assertNear(PerPlayer(avg(6.25, 10.0 / 3, 5.0), avg(5.0, 5.0 / 3, 0.0)), serve)
+        // Points won on serve: 55% and 50%. No service games, no 1st or 2nd serve, and no point endings.
+        assertNear(PerPlayer(6.25, 5.0), serve)
     }
 
     @Test

@@ -58,11 +58,6 @@ internal data class PointControlsState(
      * serve and "Double fault" on a 2nd serve.
      */
     val serve: Int = 1,
-    /**
-     * True for a sport with one serve (table tennis). The X button then always shows "Serve fault": the fault gives the
-     * point to the receiver.
-     */
-    val oneServe: Boolean = false,
     /** [Ending.SERVE_FAULT] or [Ending.LET] when the selected point is a fault clip or a let clip, else null. */
     val serveEnding: Ending? = null,
     /** True when the selected point has zero length (B-68). Only X and the serve button change such a fault clip. */
@@ -278,9 +273,9 @@ internal class PointsScoringControls(
      * point shows a hint, so it stays active. L does not work on a fault clip of zero length.
      */
     private fun renderServeEndings(state: PointControlsState) {
-        val label = faultLabel(state.serve, state.oneServe)
+        val label = faultLabel(state.serve)
         if (faultButton.text != label) faultButton.setPlayer(label, Palette.LINE_6)
-        faultButton.toolTipText = faultTooltip(state.oneServe)
+        faultButton.toolTipText = tr("points.fault.tooltip", "key" to AppShortcuts.SERVE_FAULT.display)
         val serveEnding = state.serveEnding.takeIf { state.selected && !state.pending }
         // X needs the server, so it is not active while the bar asks "Who serves?".
         faultButton.update(!state.askServer, serveEnding == Ending.SERVE_FAULT, false)
@@ -364,9 +359,8 @@ internal class PointsScoringControls(
     /** The widths of X, L, and W in advanced mode. */
     private fun middleWidths(): List<Int> = middleButtons.map { button ->
         // X keeps the width of its longer label, so that the bar does not move when the serve number changes.
-        val oneServe = state.oneServe
         if (button === faultButton) {
-            maxOf(button.widthFor(faultLabel(1, oneServe)), button.widthFor(faultLabel(2, oneServe)))
+            maxOf(button.widthFor(faultLabel(1)), button.widthFor(faultLabel(2)))
         } else {
             button.fullWidth()
         }
@@ -429,18 +423,8 @@ internal class PointsScoringControls(
         private const val OUTCOME_MIN = 110
         private val OVERRIDE_TEXT: String get() = tr("points.override")
 
-        /**
-         * The label of the X button. With two serves, a fault on the 2nd serve ([serve] = 2) is a double fault. With one
-         * serve ([oneServe], table tennis), each fault is a "Serve fault".
-         */
-        fun faultLabel(serve: Int, oneServe: Boolean): String =
-            if (serve == 2 && !oneServe) tr("points.fault.double") else tr("points.fault")
-
-        /** The tooltip of the X button. With one serve, it does not name the 2nd serve or the double fault. */
-        fun faultTooltip(oneServe: Boolean): String {
-            val key = AppShortcuts.SERVE_FAULT.display
-            return if (oneServe) tr("points.fault.oneServe.tooltip", "key" to key) else tr("points.fault.tooltip", "key" to key)
-        }
+        /** The label of the X button. A fault on the 2nd serve ([serve] = 2) is a double fault. */
+        fun faultLabel(serve: Int): String = if (serve == 2) tr("points.fault.double") else tr("points.fault")
     }
 }
 

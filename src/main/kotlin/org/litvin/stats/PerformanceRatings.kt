@@ -159,7 +159,6 @@ data class PerformanceRatings(
         /** The inputs of [area] for a table tennis match (TT-21). See [PerformanceRatings]. */
         private fun tableTennisInputs(area: RatingArea, stats: MatchStats, rules: MatchRulesV1): List<PerPlayer<Double>> {
             val serve = stats.serve
-            val details = stats.details?.takeIf { it.detailedPoints > 0 }
             val rally = stats.rally
             val inputs = mutableListOf<PerPlayer<Double>>()
             fun share(ratios: PerPlayer<Ratio>?, min: Int, zero: Double, ten: Double) {
@@ -167,20 +166,8 @@ data class PerformanceRatings(
                 fun value(ratio: Ratio) = scale(100.0 * ratio.won / ratio.total, zero, ten)
                 inputs += PerPlayer(value(ratios.p1), value(ratios.p2))
             }
-            fun rate(count: PerPlayer<Int>, base: PerPlayer<Int>, zero: Double, ten: Double) {
-                if (base.p1 < MIN_POINTS || base.p2 < MIN_POINTS) return
-                inputs += PerPlayer(scale(count.p1.toDouble() / base.p1, zero, ten), scale(count.p2.toDouble() / base.p2, zero, ten))
-            }
             when (area) {
-                RatingArea.SERVE -> {
-                    share(serve?.servicePointsWon, MIN_POINTS, 30.0, 70.0)
-                    if (details != null && serve != null) {
-                        // With one serve, each served point is in firstServeIn.total, also a serve fault.
-                        val served = PerPlayer(details.firstServeIn.p1.total, details.firstServeIn.p2.total)
-                        rate(details.unreturnedServes, served, 0.0, TT_SERVICE_WINNER_TEN)
-                        rate(details.doubleFaults, served, TT_SERVE_FAULT_ZERO, 0.0)
-                    }
-                }
+                RatingArea.SERVE -> share(serve?.servicePointsWon, MIN_POINTS, 30.0, 70.0)
                 RatingArea.RETURN -> share(serve?.returnPointsWon, MIN_POINTS, 30.0, 70.0)
                 RatingArea.ATTACK, RatingArea.CONSISTENCY -> return inputs(area, stats, rules)
                 RatingArea.PRESSURE -> if (rally != null) {
@@ -191,11 +178,5 @@ data class PerformanceRatings(
             }
             return inputs
         }
-
-        /** A service winner rate of this value or more gives 10 in table tennis. A rate of 0 gives 0. */
-        private const val TT_SERVICE_WINNER_TEN = 0.3
-
-        /** A serve fault rate of this value or more gives 0 in table tennis. Serve faults are rare. */
-        private const val TT_SERVE_FAULT_ZERO = 0.1
     }
 }

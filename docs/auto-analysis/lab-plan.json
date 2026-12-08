@@ -125,7 +125,7 @@
     },
     {
      "name": "2 False rallies (held out)",
-     "value": "precision with faults, held out on d9a7c654 (E234): Misha 97.6 % (before 91.0 %, E103), Igor 96.0 % (gate g, E233); lab 97.64 %",
+     "value": "precision with faults, held out on d9a7c654 (E234): Misha 97.6 % (before 91.0 %, E103), Igor 96.0 % (gate g, E233); lab 97.28 % (E246, after A78; before 97.64 %)",
      "target": "4 % or less false (96 % or more)",
      "met": true,
      "progress": 1.0
@@ -139,7 +139,7 @@
     },
     {
      "name": "4 Outcome right",
-     "value": "held out on d9a7c654 (E234): Misha 82.5 % (before 84.6 %, E103; 137 right both times, inside 1 SE), Igor 84.5 %; lab 85.66 % (E228); A72 sound rules and A73 give no gain",
+     "value": "held out on d9a7c654 (E234): Misha 82.5 % (before 84.6 %, E103; 137 right both times, inside 1 SE), Igor 84.5 %; lab 85.47 % (E246, after A78; before 85.66 %, E228); A72 sound rules and A73 give no gain",
      "target": "90 % (85 % accepted if the only open measure)",
      "met": false,
      "progress": 0.92
@@ -342,28 +342,28 @@
    "measures": [
     {
      "name": "Hits found (row chain, 24 fragments)",
-     "value": "191 of 275 = 69.5 % on 40 fragments (E250, head c4c42e6b); the 24 old fragments 126 of 190 (E108: 124)",
+     "value": "193 of 275 = 70.2 % on 40 fragments (E246, after A78; E250: 191); the 24 old fragments 126 of 190 (E108: 124)",
      "target": "75 % or more",
      "met": false,
-     "progress": 0.92
+     "progress": 0.94
     },
     {
      "name": "Shot count right",
-     "value": "41 of 60 points = 68 % on 40 fragments (E250)",
+     "value": "41 of 60 points = 68 % on 40 fragments (E250; E246 the same)",
      "target": "70 % or more",
      "met": false,
      "progress": 0.95
     },
     {
      "name": "In/out right",
-     "value": "173 of 178 = 97 % on 40 fragments (E250)",
+     "value": "174 of 178 = 97.8 % on 40 fragments (E246, after A78; E250: 173)",
      "target": "95 % or more",
      "met": true,
      "progress": 1.0
     },
     {
      "name": "Fault clips (labeled faults found)",
-     "value": "19 of 30 = 63 % on 40 fragments (E250); the old 23: 13 (E108: 11)",
+     "value": "19 of 30 = 63 % on 40 fragments (E250; E246 the same); the old 23: 13 (E108: 11)",
      "target": "70 % or more",
      "met": false,
      "progress": 0.8
@@ -2482,12 +2482,13 @@
    "milestone": "M6",
    "issues": [],
    "owner": "S5",
-   "status": "in_progress",
-   "waitingFor": "the end of the A74 run (heavy lock)",
+   "status": "done",
+   "waitingFor": null,
    "journal": [
-    "E245"
+    "E245",
+    "E246"
    ],
-   "outcome": "Code done (E245, fd0c5e5c, merged): court_track.best3 (COURT_BEST3, default on) changes the E243 windows on m1015 (4), m1021 (5), m1030 (3) and 4 of 30 weak windows on Misha; Igor, m1001, m1016, m1020 have no weak window. Camera guard in net_lab. Open: the lab remake (court_track of the 4 matches, court2, bench flights, about 25 min CPU) together with the A80 key change, then M6 against E250.",
+   "outcome": "Code done (E245, fd0c5e5c, merged): court_track.best3 (COURT_BEST3, default on) changes the E243 windows on m1015 (4), m1021 (5), m1030 (3) and 4 of 30 weak windows on Misha; Igor, m1001, m1016, m1020 have no weak window. Camera guard in net_lab. Lab remake (E246, 41a03326): the null run gives E250 exactly; after the remake M6 hits 191 -> 193, in/out 173 -> 174, net touches 29 -> 28, shot count and fault clips the same; M2 lab precision with faults 97.64 -> 97.28 %, winners 85.66 -> 85.47 %, recall, bounds and server within 1 row. The head court code since 2026-11-22 also changed windows (median 0.7 px), so the result is that code with best3.",
    "expected": {
     "outcome": "Better in/out and bounce positions in the moments when the camera moves (M6).",
     "impact": 3,

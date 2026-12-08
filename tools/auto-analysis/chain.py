@@ -282,6 +282,33 @@ def rallies(prob, serves, hi=0.5, lo=0.35, short=True, t0=0.0, t1=None):
     return sorted(out)
 
 
+# A123 (S2, E275; cause table A121, E274): a short point (prob -1) is ball handling between the points when its serve
+# comes from the other end than the server of the rally rows before and after it (the nearest rally rows with a known
+# server; both the same). The serve end: the first chain shot of the short row (else its serve event; a far "toss" event
+# can come before a near shot). iPhone (A121): 7 of 8 false rows were short rows; 5 of them had a "serve" from the
+# receiving end. Only short rows change; the rally rows do not (the same test on rally rows lost real points: the first
+# chain shot of a short rally is often the return). CHAIN_SHORT_END=0 gives the old way.
+SHORT_END = os.environ.get("CHAIN_SHORT_END", "1") != "0"
+
+
+def short_end_drop(rows, serves):
+    """The rows without the short rows of ball handling (see SHORT_END). rows: the rows of evidence in time order
+    (prob -1 = a short point, "serverNear", "chain" with "shots"); serves: the serve events (t, near, ...)."""
+    known = [i for i, r in enumerate(rows) if r["prob"] >= 0 and r["serverNear"] is not None]
+    out = []
+    for i, r in enumerate(rows):
+        if r["prob"] < 0:
+            shots = (r.get("chain") or {}).get("shots") or []
+            e = [x for x in serves if r["start"] <= x[0] <= r["start"] + 1.0]
+            end = bool(shots[0]["near"]) if shots else (bool(e[0][1]) if e else None)
+            before = [rows[k]["serverNear"] for k in known if k < i][-1:]
+            after = [rows[k]["serverNear"] for k in known if k > i][:1]
+            if end is not None and before and after and before[0] == after[0] and end != before[0]:
+                continue
+        out.append(r)
+    return out
+
+
 def track_fps(flights):
     """Samples in each second of the ball track (30 or 60 for the known videos). A flight with no missing
     sample has exactly this rate; flights with missing samples have a lower rate. So: the 90 % point."""
@@ -492,6 +519,8 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
         rows = [r for r in rows if not (r["prob"] >= 0 and r.get("chain") is not None and not r["chain"]["shots"] and r["serverNear"] is None)]
     if PLAY_DROP:
         rows = [r for r in rows if not play_between(r, serves)]
+    if SHORT_END:                                    # A123: no short row of ball handling
+        rows = short_end_drop(rows, serves)
     st0 = {(0, 0, 0, 0, -1, srv, True, 0): 0.5 for srv in (1, 2)}
     # A106: with identity.ID_BREAK (CHAIN_ID_BREAK) a clothes change after a pause is a break of the color identity; the
     # serve end links the two sides (the server changes each game)

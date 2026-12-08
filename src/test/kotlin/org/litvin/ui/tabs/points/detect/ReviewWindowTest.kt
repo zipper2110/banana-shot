@@ -428,16 +428,50 @@ class ReviewWindowTest {
     }
 
     @Test
-    fun `Add point adds a point at the playhead up to the next point`() = review(auto("a", 10_000), auto("b", 30_000)) {
-        player.timeMs = 27_000
-        key("N")
+    fun `Add point after this one fills a short gap, plays the new point, and Ctrl+Z removes it`() =
+        review(auto("a", 10_000), auto("b", 30_000)) {
+            val button = window.contentPane.find("review-add") as JButton
+            assertEquals("Add point after this one", button.text)
+            assertTrue(button.isEnabled)
+            key("N")                                                      // the gap 20 s to 30 s is 13 s or less
 
-        val added = host.list.first { it.id == "new" }
-        assertEquals(27_000 to 30_000, added.startMs to added.endMs)
+            val added = host.list.first { it.id == "new" }
+            assertEquals(20_000 to 30_000, added.startMs to added.endMs)
+            assertTrue(text("review-point-title").startsWith("Point 2 "))  // the new point is selected
+            assertEquals(20_000L, player.timeMs)
+            assertTrue(player.playing)
+            assertEquals(Outcome.NONE, host.winnerOf("new"))
 
-        player.timeMs = 12_000
+            key("ctrl Z")
+            assertEquals(listOf("a", "b"), host.points().map { it.id })
+            assertEquals("The new point is removed.", text("review-message"))
+            assertTrue(text("review-point-title").startsWith("Point 1 "))
+            key("ctrl Z")
+            assertEquals("No delete or add to undo.", text("review-message"))
+        }
+
+    @Test
+    fun `in a long gap the new point keeps 5 s from each point, and after the last point it is 15 s`() {
+        review(auto("a", 10_000), auto("b", 60_000)) {
+            key("N")
+            assertEquals(25_000 to 55_000, host.list.first { it.id == "new" }.let { it.startMs to it.endMs })
+        }
+        review(auto("a", 10_000)) {
+            click("review-add")
+            assertEquals(25_000 to 40_000, host.list.first { it.id == "new" }.let { it.startMs to it.endMs })
+        }
+        review(auto("z", 590_000)) {                                       // the video ends at 600 s
+            key("N")
+            assertEquals(listOf("z"), host.points().map { it.id })
+            assertEquals("No room for a new point after this one.", text("review-message"))
+        }
+    }
+
+    @Test
+    fun `with no selected point the add button is off`() = review {
+        assertFalse((window.contentPane.find("review-add") as JButton).isEnabled)
         key("N")
-        assertEquals("No room for a new point at the playhead.", text("review-message"))
+        assertTrue(host.points().isEmpty())
     }
 
     @Test
@@ -538,20 +572,6 @@ class ReviewWindowTest {
     }
 
     @Test
-    fun `Add point in a marked gap fills the gap minus a margin`() {
-        val starts = listOf(10_000, 40_000, 70_000, 100_000, 130_000, 200_000, 230_000, 260_000, 290_000)
-        review(*starts.mapIndexed { index, start -> auto("p$index", start) }.toTypedArray()) {
-            key("G")
-            player.timeMs = 150_000
-            key("N")
-
-            val added = host.list.first { it.id == "new" }
-            assertEquals(141_000 to 199_000, added.startMs to added.endMs)
-            assertEquals("New point in the gap: move its edges in on the bar.", text("review-message"))
-        }
-    }
-
-    @Test
     fun `the review window with the gaps, the server and the check panel`() {
         // A match of 3 games: a long gap in game 2 (a missed point), and then the servers do not agree.
         val starts = listOf(10_000, 40_000, 70_000, 100_000, 130_000, 160_000, 190_000, 270_000, 300_000, 330_000, 360_000, 390_000)
@@ -643,7 +663,7 @@ class ReviewWindowTest {
         assertTrue(text("review-point-title").startsWith("Point 1 "))
 
         key("ctrl Z")
-        assertEquals("No deleted point to put back.", text("review-message"))
+        assertEquals("No delete or add to undo.", text("review-message"))
     }
 
     @Test

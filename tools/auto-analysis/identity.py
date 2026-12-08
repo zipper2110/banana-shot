@@ -29,8 +29,10 @@ import numpy as np
 # server stays at the same end only when the players changed ends. A break is taken as a game boundary (players change
 # clothes in a break between games), and it needs a pause of BREAK_GAP or more before it (no break inside a game from
 # sun and shadow). No serve on one side: the sign of the weak cosine, as before.
-ID_BREAK = os.environ.get("CHAIN_ID_BREAK", "0") == "1"
-BREAK_COS = 0.8        # below: not the same two shirts (the blocks of the 4 singles matches with no change: see E284)
+ID_BREAK = os.environ.get("CHAIN_ID_BREAK", "1") == "1"
+BREAK_COS = 0.8        # below: not the same two shirts (0.52 at iPhone point 108). Sun and shadow also give weak
+                       # blocks (4 singles matches, no change: down to 0.12); the pause and the serve link keep them
+                       # harmless: 2 breaks there, no change of the near player (E284)
 BREAK_K = 3            # rallies with a color in each block
 BREAK_GAP = 40.0       # s; a clothes change needs a pause: the 25 s rule between points with a margin (90 s at a
                        # changeover). In the 4 singles matches 7 of 451 gaps inside a game are this long (E284).
@@ -76,9 +78,8 @@ def _cos(a, b):
 
 def breaks(feats, gaps=None):
     """A106: the rally indices where a clothes change starts, with the cosine of the two blocks: [(index, cos)].
-    A candidate needs BREAK_K rallies with a color on each side, and the rallies of each block must agree with their
-    median (each |cos| >= BREAK_COS): one bad color is not a break, and a block before with new shirts in it is not
-    the place of the change. Candidates closer than BREAK_K rallies
+    A candidate needs BREAK_K rallies with a color on each side, and the rallies of the block after it must agree with
+    their median (each |cos| >= BREAK_COS), so that one bad color is not a break. Candidates closer than BREAK_K rallies
     are one change; of them the split with the most uniform blocks is kept (the mean |cos| of each rally to the median
     of its block), so the break is at the first rally with the new shirts. gaps: for each rally the pause in s before
     it (None = not known); with gaps, a break needs a pause of BREAK_GAP or more after the rally with a color before."""
@@ -91,8 +92,6 @@ def breaks(feats, gaps=None):
         after = _aligned_median([feats[i] for i in ak])
         c = _cos(before, after)
         if abs(c) >= BREAK_COS or min(abs(_cos(w[i], after)) for i in ak) < BREAK_COS:
-            continue
-        if min(abs(_cos(w[i], before)) for i in bk) < BREAK_COS:     # new shirts in the block before: not the place
             continue
         if gaps is not None and max((g for g in gaps[idx[k - 1] + 1:idx[k] + 1] if g is not None), default=0) < BREAK_GAP:
             continue

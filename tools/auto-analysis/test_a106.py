@@ -19,6 +19,19 @@ def gaps(n0=6, n1=6, pause=50.0):
     return [None] + [20.0] * (n0 - 1) + [pause] + [20.0] * (n1 - 1)
 
 
+class Defaults(unittest.TestCase):
+    def test_break_is_on(self):
+        import importlib, os
+        keep = os.environ.pop("CHAIN_ID_BREAK", None)
+        try:
+            importlib.reload(identity)
+            self.assertTrue(identity.ID_BREAK)
+        finally:
+            if keep is not None:
+                os.environ["CHAIN_ID_BREAK"] = keep
+            importlib.reload(identity)
+
+
 class Break(unittest.TestCase):
     def setUp(self):
         self.keep = identity.ID_BREAK

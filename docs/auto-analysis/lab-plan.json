@@ -3738,6 +3738,30 @@
     "The same classes on the lab (pinned run) as a count.",
     "A proposal of the next fix with its owner; no chain code change; journal row (S2 block)."
    ]
+  },
+  {
+   "id": "A122",
+   "kind": "measure",
+   "title": "End calls from a bounce far from its flight, and the first serve called in on a double fault (iPhone 114, 115)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A tested gate for the end call from a weak bounce, or a closed item.",
+    "impact": 3,
+    "text": "A112 (S4, E296) class \"other\": point 115 takes its out call from a low-confidence bounce 3.6 m past its flight; point 114 is a double fault in the truth, but the 3D puts the first serve 0.30 m inside the service line and the chain decides from a junk flight."
+   },
+   "estimate": {
+    "netMin": 150
+   },
+   "doneWhen": [
+    "On the lab (pinned run) and the iPhone output of hard_cases.json: how often the end call comes from a bounce far from its flight or with a low confidence, and how often it is right.",
+    "A proposal of a gate (for example: a bounce more than X m from its flight does not decide in or out) with the rows that it fixes and breaks; the same for point 114 if a narrow rule exists.",
+    "No chain code change (S3 A118 and S4 A120 edit the winner code now); journal row (S5 block)."
+   ]
   }
  ],
  "links": [

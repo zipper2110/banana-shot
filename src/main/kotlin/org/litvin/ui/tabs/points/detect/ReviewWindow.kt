@@ -1940,9 +1940,10 @@ internal class ReviewWindow(
             val point = current.point
             val g2 = UiKit.smooth(g)
             try {
-                // A point that does not agree with the score has a red row (A87).
+                // A point that does not agree with the score has a red row (A87). The selected row has the selected
+                // style of the Points tab list (A91, review item 17): a brighter background, a lime outline, bright text.
                 g2.color = when {
-                    selected -> Palette.LIME_ROW
+                    selected -> Palette.SELECTED
                     current.check.any -> Palette.RED_ROW
                     else -> Palette.PANEL
                 }
@@ -1956,9 +1957,10 @@ internal class ReviewWindow(
                     else -> Palette.LINE_3
                 }
                 g2.fillRect(0, 0, 4, height - 1)
+                if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
                 val baseline = (height + g2.getFontMetrics(UiKit.font(13f)).ascent) / 2 - 2
                 g2.font = UiKit.font(12f)
-                g2.color = Palette.FG_3
+                g2.color = if (selected) Palette.FG else Palette.FG_3
                 g2.drawString(current.number.toString(), 14, baseline)
                 g2.font = UiKit.font(13f)
                 g2.color = Palette.FG
@@ -1972,7 +1974,7 @@ internal class ReviewWindow(
                     current.winner == Outcome.P2 -> host.players.name(2)
                     else -> "no winner"
                 }
-                g2.color = Palette.FG_3
+                g2.color = if (selected) Palette.FG else Palette.FG_3
                 g2.drawString(who, 186, baseline)
                 // "Not sure": a small tag after the winner. Then the tag of the check against the score (A87).
                 var tagX = 186 + g2.fontMetrics.stringWidth(who)

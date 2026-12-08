@@ -3601,7 +3601,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3665,6 +3665,30 @@
     "A narrow rule behind a switch, if one is right in principle; lab and iPhone counts (pinned lab run and the iPhone output of hard_cases.json).",
     "Hard cases with no BROKEN; new hard cases for the points that it fixes; tests; journal row (S3 block).",
     "Leave identity.py looks() and the chain.py \"look\" lines to S5 (A115)."
+   ]
+  },
+  {
+   "id": "A119",
+   "kind": "measure",
+   "title": "None rows with a lost last ball: who wins when the last flight leaves the picture",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A tested rule for the rows with no winner where the track of the last ball is lost (lab 11 of 20 none rows, iPhone 72 and 107).",
+    "impact": 3,
+    "text": "A116 (S2, E272): the fit landing does not help the none rows; most of them lose the track of the last ball (high or wide balls, off the picture), and the last flight ends in a hit or other event."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "For each none row with no end event (pinned lab run and the iPhone output of hard_cases.json): how the last flight ends (out of the picture at the top, at a side, at the far end, or lost in the picture), its speed and height, and the truth winner.",
+    "A proposal of a rule (for example: a ball that leaves the picture high or wide and does not come back = the hitter loses) with the rows that it fixes and breaks.",
+    "No chain code change; journal row (S2 block)."
    ]
   }
  ],

@@ -8,12 +8,14 @@ import org.litvin.export.preview.ExportPreviewTimeline
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
 import org.litvin.i18n.AppLanguage
+import org.litvin.i18n.DisplayFormats
 import org.litvin.i18n.I18n
 import org.litvin.i18n.Messages
 import org.litvin.i18n.tr
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoreboardSettingsV1
+import org.litvin.scoring.Sport
 import org.litvin.export.ExportReplay
 import org.litvin.stats.StatsCard
 import org.litvin.stats.StatsCardVideo
@@ -27,6 +29,7 @@ import org.litvin.ui.commons.ScoreboardSceneImage
 import org.litvin.ui.commons.Theme
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.tabs.export.ExportPreviewStrip
+import org.litvin.ui.tabs.stats.StatsCardPreview
 import org.litvin.ui.tabs.projects.components.NewProjectDialog
 import org.litvin.ui.tabs.projects.components.NewProjectRequest
 import org.kordamp.ikonli.feather.Feather
@@ -52,16 +55,18 @@ import javax.swing.SwingUtilities
 import kotlin.random.Random
 
 /**
- * Renders the images of the "What's new" page of 1.5.0 (B-54) with the drawing code of the app:
- * the "New project" dialog with several files (B-49) and the export preview (B-75).
+ * Renders the images of the "What's new" pages (B-54) with the drawing code of the app:
+ * - 1.5.0: the "New project" dialog with several files (B-49) and the export preview (B-75).
+ * - 1.6.0: a table tennis match with the "Table Tennis" scoreboard (B-79).
  * The images are 546 px wide, as the images of 1.4.0, on the background of the popup.
  *
  * Run it from the repository root (not headless, because the dialog needs a window peer):
  * ```
- * mvn -q test-compile exec:java -Dexec.classpathScope=test -Dapp.mainClass=org.litvin.site.WhatsNewImagesMainKt -Dexec.args="--language=de"
+ * mvn -q test-compile exec:java -Dexec.classpathScope=test -Dapp.mainClass=org.litvin.site.WhatsNewImagesMainKt -Dexec.args="--release=1.6.0 --language=de"
  * ```
  * Options:
- * - `--out=<folder>`: the output folder. The default is `site/public/changelog/1.5.0`.
+ * - `--release=<version>`: 1.5.0 or 1.6.0. The default is 1.6.0.
+ * - `--out=<folder>`: the output folder. The default is `site/public/changelog/<version>`.
  * - `--language=<code>`: the app language. The default is English. Other languages get the suffix `.<code>`.
  * - `--frame=<file.png>`: the video frame of the preview image. The default is `target/wn150/hero.png`
  *   (`ffmpeg -i site/public/assets/frames/hero.webp target/wn150/hero.png`).
@@ -69,23 +74,29 @@ import kotlin.random.Random
 fun main(args: Array<String>) {
     Locale.setDefault(Locale.US)
     val options = args.associate { arg ->
-        require(arg.startsWith("--") && "=" in arg) { "Unknown argument: $arg. Use --out=, --language=, or --frame=." }
+        require(arg.startsWith("--") && "=" in arg) { "Unknown argument: $arg. Use --release=, --out=, --language=, or --frame=." }
         arg.removePrefix("--").substringBefore('=') to arg.substringAfter('=')
     }
-    val unknown = options.keys - setOf("out", "language", "frame")
-    require(unknown.isEmpty()) { "Unknown options: $unknown. Use --out=, --language=, or --frame=." }
+    val unknown = options.keys - setOf("release", "out", "language", "frame")
+    require(unknown.isEmpty()) { "Unknown options: $unknown. Use --release=, --out=, --language=, or --frame=." }
+    val release = options["release"] ?: "1.6.0"
+    require(release in setOf("1.5.0", "1.6.0")) { "Unknown release: $release. Use 1.5.0 or 1.6.0." }
     val language = options["language"]?.let { code ->
         requireNotNull(AppLanguage.ofCode(code)) { "Unknown language: $code. Use one of ${AppLanguage.entries.map { it.code }}." }
     }
     language?.let { I18n.install(Messages.of(it)) }
     val suffix = language?.takeIf { it != AppLanguage.ENGLISH }?.let { ".${it.code}" }.orEmpty()
-    val out = File(options["out"] ?: "site/public/changelog/1.5.0").apply { mkdirs() }
-    val frame = ImageIO.read(File(options["frame"] ?: "target/wn150/hero.png"))
+    val out = File(options["out"] ?: "site/public/changelog/$release").apply { mkdirs() }
 
     SwingUtilities.invokeAndWait {
         Theme.start(AppTheme.DARK)
-        write(WhatsNewImages.files(), File(out, "several-files$suffix.png"))
-        write(WhatsNewImages.preview(frame), File(out, "export-preview$suffix.png"))
+        if (release == "1.5.0") {
+            val frame = ImageIO.read(File(options["frame"] ?: "target/wn150/hero.png"))
+            write(WhatsNewImages.files(), File(out, "several-files$suffix.png"))
+            write(WhatsNewImages.preview(frame), File(out, "export-preview$suffix.png"))
+        } else {
+            write(WhatsNewImages.tableTennis(), File(out, "table-tennis$suffix.png"))
+        }
     }
     System.exit(0)
 }
@@ -191,6 +202,48 @@ internal object WhatsNewImages {
             dispose()
         }
         return framed(body, Palette.PANEL, padding = 0)
+    }
+
+    /**
+     * A table tennis match (B-79): the table of the Stats tab as the video frame, and the "Table Tennis" scoreboard
+     * with the finished games 11–7, 9–11, 11–6, and 10–8 with GAME POINT in the fourth game.
+     */
+    fun tableTennis(): BufferedImage {
+        val inner = WIDTH - 2 * PAD
+        val videoH = inner * 9 / 16
+        val video = BufferedImage(inner, videoH, BufferedImage.TYPE_INT_ARGB)
+        video.createGraphics().apply {
+            setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+            val drawTable = StatsCardPreview::class.java.getDeclaredMethod(
+                "drawTable", Graphics2D::class.java,
+                Double::class.javaPrimitiveType, Double::class.javaPrimitiveType,
+                Double::class.javaPrimitiveType, Double::class.javaPrimitiveType,
+            )
+            drawTable.isAccessible = true
+            drawTable.invoke(StatsCardPreview(), this, 0.0, 0.0, inner.toDouble(), videoH.toDouble())
+            val finished = listOf(11 to 7, 9 to 11, 11 to 6)
+            val display = ScoreboardComponent.display(
+                OverlaySpan(
+                    startMs = 0L, endMs = 1L, text = "",
+                    p1Name = "Lena", p2Name = "Marco", p2ColorHex = "#FF3B3B",
+                    sport = Sport.TABLE_TENNIS,
+                    isTiebreak = true, tbP1 = 10, tbP2 = 8, p1Pts = 10, p2Pts = 8,
+                    setsP1 = 2, setsP2 = 1,
+                    completedSets = finished, completedSetTiebreaks = finished.map { null },
+                    server = 1,
+                    badge = DisplayFormats.upper(tr("video.badge.gamePoint")),
+                ),
+            )
+            // The largest size of the app (200 %), so that the scoreboard is easy to read in the popup.
+            val settings = ScoreboardSettingsV1(title = "Club league", sizePercent = ScoreboardSettingsV1.MAX_SIZE_PERCENT)
+                .forNewProject(Sport.TABLE_TENNIS)
+            val scene = ScoreboardLayouts.scene(display, settings)
+            val place = ScoreboardAss.place(scene, settings, 0.0, 0.0, inner.toDouble(), videoH.toDouble())
+            ScoreboardSceneImage.draw(this, scene, place.x, place.y, place.scale)
+            dispose()
+        }
+        return framed(video, Palette.PANEL)
     }
 
     private fun sampleContent() = StatsCard.content(

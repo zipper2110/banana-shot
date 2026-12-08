@@ -113,6 +113,18 @@ class FaultNoEnd(Switches):
 
 
 class FaultGap(Switches):
+    def setUp(self):
+        super().setUp()
+        self.replay, chain.REPLAY = chain.REPLAY, ""     # A107 "f" counts only the shots up to the row end (test_replay)
+
+    def tearDown(self):
+        chain.REPLAY = self.replay
+        super().tearDown()
+
+    def test_replay_f_counts_the_shots_up_to_the_row_end(self):
+        chain.REPLAY = "f"                               # the shot at 3571.36 is after the row end: 2 shots
+        self.assertEqual(len(self.rows(6.0)), 1)
+
     def rows(self, gap, x2=3.81):
         # point 74: a 3-shot far serve row (the first shot "in": no FAULT_SIDE shot test), then the second serve
         r = {"start": 3566.0, "end": 3568.0, "fault": None, "serverNear": False, "sideServe": (False, True),

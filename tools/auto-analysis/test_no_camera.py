@@ -32,6 +32,33 @@ class Camera(unittest.TestCase):
         with self.assertRaises(ball_3d.NoCamera):
             net_events.NetPlane(H_NO_CAM)
 
+    def test_the_court_track_camera_is_the_copy_of_ball_3d(self):
+        P1, f1, C1 = court_track.camera(H_CAM)
+        P2, f2, C2 = ball_3d.camera(H_CAM)
+        np.testing.assert_allclose(P1, P2)
+        np.testing.assert_allclose(C1, C2)
+        self.assertEqual(f1, f2)
+        with self.assertRaises(court_track.NoCamera):
+            court_track.camera(H_NO_CAM)
+        rng = np.random.default_rng(3)
+        for _ in range(20):                                       # the same answer for other models
+            H = H_CAM + rng.normal(0, 1, (3, 3)) * np.abs(H_CAM) * 0.2
+            try:
+                b = ball_3d.camera(H)[0]
+            except (ball_3d.NoCamera, np.linalg.LinAlgError):
+                b = None
+            try:
+                c = court_track.camera(H)[0]
+            except (court_track.NoCamera, np.linalg.LinAlgError):
+                c = None
+            self.assertEqual(b is None, c is None)
+            if b is not None:
+                np.testing.assert_allclose(b, c)
+
+    def test_court_track_does_not_import_ball_3d(self):
+        import code_closure, os
+        self.assertNotIn("ball_3d.py", [os.path.basename(f) for f in code_closure.files("court_track")])
+
     def test_court_track_marks_a_window_with_no_camera(self):
         self.assertFalse(court_track.has_camera(court_auto.to_img(H_NO_CAM, court_track.COURT4)))
         self.assertTrue(court_track.has_camera(court_auto.to_img(H_CAM, court_track.COURT4)))

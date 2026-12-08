@@ -24,7 +24,7 @@ import javax.swing.JPanel
  * ([PointsScoringControls] with its row of the ending buttons) for the clip that the review selects. They have the same
  * look, keys, and behavior as in the Points tab, for the scoring mode of the project:
  * - Basic mode: "Winner:" with Q, W, and E, and Override score. A serve fault is a clip with no winner (the user's
- *   rule, A84): W marks it, and Q or E removes it. The review does not change the mark of the detection (AutoMarkV1).
+ *   rule, A84): the user marks it with W. The review does not change the mark of the detection (AutoMarkV1).
  * - Advanced mode: X, L, W, the ending buttons, and Override score. X gives the ending "serve fault" (on a 2nd serve,
  *   the double fault), and W removes it, as in the Points tab.
  *
@@ -107,12 +107,11 @@ internal class ReviewMarkup(private val scoring: Scoring) {
     )
 
     /**
-     * True when [point] with [winner] is a serve fault. Advanced mode: the clip has the ending "serve fault". Basic
-     * mode: a fault clip of the detection (the kind FAULT) with no winner; a winner makes it a point.
+     * True when [point] is a serve fault (manager decision, A85): a fault clip of the detection (the kind FAULT), and in
+     * advanced mode also a clip with the ending "serve fault".
      */
-    fun isServeFault(point: PointV1, winner: Outcome): Boolean =
-        if (scoring.isAdvanced) scoring.endingOf(point.id) == Ending.SERVE_FAULT
-        else point.auto?.kind == AutoKind.FAULT && winner == Outcome.NONE
+    fun isServeFault(point: PointV1): Boolean =
+        point.auto?.kind == AutoKind.FAULT || (scoring.isAdvanced && scoring.endingOf(point.id) == Ending.SERVE_FAULT)
 
     fun render() {
         val id = pointId

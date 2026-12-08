@@ -182,7 +182,7 @@ class ReviewIphoneSnapshotTest {
                 val name = if (advanced) "review-iphone-markup-advanced" else "review-iphone-markup-basic"
                 shot(host, frames, board, folder!!, name, FAULT_ID, faultTimeMs) { window ->
                     val clip = host.list.first { it.id == FAULT_ID }
-                    assertTrue(window.markup.isServeFault(clip, Outcome.NONE))
+                    assertTrue(window.markup.isServeFault(clip))
                     assertEquals(advanced, window.markup.controls.endingsRow.isVisible)
                 }
             } finally {

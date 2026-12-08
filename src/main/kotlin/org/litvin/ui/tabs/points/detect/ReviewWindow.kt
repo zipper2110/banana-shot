@@ -1122,7 +1122,7 @@ internal class ReviewWindow(
             notSure = points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet()
             val rows = points.mapIndexed { index, point ->
                 host.winnerOf(point.id).let { winner ->
-                    Row(index + 1, point, winner, gaps[index], point.id in longGaps, point.id in notSure, markup.isServeFault(point, winner))
+                    Row(index + 1, point, winner, gaps[index], point.id in longGaps, point.id in notSure, markup.isServeFault(point))
                 }
             }
             if (model.size != rows.size) {
@@ -1168,7 +1168,7 @@ internal class ReviewWindow(
         pointTitle.text = point?.let {
             "Point ${points.indexOf(it) + 1} · ${Timecode.format(it.startMs.toLong())} · ${seconds(it.endMs - it.startMs)}" +
                 (if (it.id in notSure) " · ${PointConfidence.MARK}" else "") +
-                (if (markup.isServeFault(it, host.winnerOf(it.id))) " · $FAULT_TITLE" else "")
+                (if (markup.isServeFault(it)) " · $FAULT_TITLE" else "")
         } ?: "No point selected"
         pointNote.text = when {
             point == null -> " "

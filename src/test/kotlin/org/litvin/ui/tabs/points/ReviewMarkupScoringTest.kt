@@ -40,7 +40,7 @@ class ReviewMarkupScoringTest {
         markup.pointId = "B"
         markup.press("X")
         assertEquals(PointDetailV1(Ending.SERVE_FAULT), ScoreIO.readForProjectDir(dir.path).detailOf("B"))
-        assertTrue(markup.isServeFault(b, Outcome.NONE))
+        assertTrue(markup.isServeFault(b))
         assertTrue(markup.button("points-serve-fault").isVisible)
         // The Points tab keeps its selected point "A".
         assertEquals(label, scoring.controls.pointLabel.text)
@@ -48,7 +48,9 @@ class ReviewMarkupScoringTest {
 
         markup.press("W")
         assertNull(ScoreIO.readForProjectDir(dir.path).detailOf("B").ending)
-        assertFalse(markup.isServeFault(b, Outcome.NONE))
+        assertFalse(markup.isServeFault(b))
+        // A fault clip of the detection stays a serve fault in the list: the review does not change its mark.
+        assertTrue(markup.isServeFault(b.copy(auto = AutoMarkV1(AutoKind.FAULT))))
     }
 
     @Test
@@ -83,9 +85,9 @@ class ReviewMarkupScoringTest {
         assertEquals(Outcome.NONE, score.outcomeOf("B"))
         assertNull(score.detailOf("B").ending)
         val fault = b.copy(auto = AutoMarkV1(AutoKind.FAULT))
-        assertTrue(markup.isServeFault(fault, Outcome.NONE))
-        assertFalse(markup.isServeFault(fault, Outcome.P1))
-        assertFalse(markup.isServeFault(b, Outcome.NONE))
+        // Basic mode: only a fault clip of the detection shows as a serve fault.
+        assertTrue(markup.isServeFault(fault))
+        assertFalse(markup.isServeFault(b))
     }
 
     private fun ReviewMarkup.press(stroke: String) = keys().single { it.stroke == stroke }.action()

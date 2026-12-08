@@ -3008,9 +3008,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E290"
+   ],
+   "outcome": "E290 (f401b78e; D:/bananashot-lab/ws/s4/a95/causes.md): the user checked 65 points; 62 have a winner, 53 right, 9 wrong (HC06 to HC10, 40, and new 60, 61, 67). Causes: a net call against an in landing of the same flight 3 (9, 11, 26); bounce not seen 1 (12); a flight after a bounce used as a shot 1 (61); missed shot 3 (60, 67, probably 40); ball handling after the point 1 (21). Decoder 0, wrong side 0. One proposal for each class.",
    "expected": {
     "outcome": "The causes of the outcome errors on a new camera are known, with a fix proposal for each class (measure 4).",
     "impact": 4,
@@ -3050,6 +3053,32 @@
     "Lab counts before and after (fault clips, outcome right, points found); on by default only with no loss; hard_cases.py with no BROKEN case.",
     "No stage remake that the session cannot run; ask the manager before a lab run of more than 30 min.",
     "Tests; journal row (S5 block)."
+   ]
+  },
+  {
+   "id": "A97",
+   "kind": "fix",
+   "title": "Chain: a net call must agree with the landing of the same flight (A95 class 1)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners from a false net call (3 of the 9 wrong winners of the user's review; measure 4).",
+    "impact": 5,
+    "text": "A95 (E290): points 9, 11 and 26 of the iPhone review get the wrong winner from a net call, but the fit landing of the same flight is in, past the net (net crossing 0.71 and 0.75 m, under the 0.85 m limit)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "No net or stop call when the fit landing of the same flight is on the other side of the net and in by more than PRED_ERR; for a net_lo event, no net call when a later usable flight before the time cut crosses the net high (above 1 m).",
+    "Changes only in the net call parts of shot_chain.py and chain.py (S3 files; S3 works on the fault rows, S5 on the serve box parts); S3 reviews them before the merge.",
+    "Lab counts before and after (outcome right, points found); on by default only with no loss; hard_cases.py with no BROKEN case.",
+    "Copies and scripts on the existing work files; no detect.py stage remake; no run in the user's app folder.",
+    "Tests; journal row (S4 block E290 to E299)."
    ]
   }
  ],

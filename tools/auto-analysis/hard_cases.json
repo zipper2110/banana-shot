@@ -27,7 +27,7 @@
    "wrong": "the let serve gives the false row 1645 to 1651",
    "expected": "no row starts in 1644 to 1652 (a let is not a point)",
    "check": {"type": "no_row", "from": 1644.0, "to": 1652.0},
-   "baseline": "fail"
+   "baseline": "pass"
   },
   {
    "id": "HC02",
@@ -38,7 +38,7 @@
    "wrong": "the replay point after the let has no row (the replay serve 1658.1 has the same server and side as the let serve)",
    "expected": "a row matches the marked point 1656.68 to 1661.32",
    "check": {"type": "row", "start": 1656.68, "end": 1661.32},
-   "baseline": "fail"
+   "baseline": "pass"
   },
   {
    "id": "HC03",

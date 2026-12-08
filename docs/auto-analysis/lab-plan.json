@@ -3674,7 +3674,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3713,6 +3713,30 @@
     "A switch (on by default if the counts hold) in the winner decision of the \"in\" case; a new function for the test. S4 edits S3's file only in these lines and tells S3 the lines; S3 reviews.",
     "Lab (pinned run) and iPhone (hard_cases.json output) counts; hard cases with no BROKEN; a new hard case for iPhone point 108.",
     "Tests; journal row (S4 block)."
+   ]
+  },
+  {
+   "id": "A121",
+   "kind": "measure",
+   "title": "iPhone points found: cause table of the 3 missed points and the 8 false rows",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Known causes of the rows that the user had to add or delete (points found 122 of 125; 8 false rows in the match, precision 91.7 %).",
+    "impact": 4,
+    "text": "iPhone bench on the merged code (iphone_ma04a237e): missed points 47, 48, 117; 8 false rows in the match. The user deleted these rows in the review."
+   },
+   "estimate": {
+    "netMin": 150
+   },
+   "doneWhen": [
+    "For each missed point and each false row: the cause class (for example rally split or join, ball handling taken as a rally, a let, a fault clip as a point, a short point under the limit) and the stage that makes it.",
+    "The same classes on the lab (pinned run) as a count.",
+    "A proposal of the next fix with its owner; no chain code change; journal row (S2 block)."
    ]
   }
  ],

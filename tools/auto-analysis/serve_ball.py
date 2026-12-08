@@ -41,13 +41,27 @@ SERVE_DOWN_IMAGE = os.environ.get("SERVE_DOWN_IMAGE", "1") == "1"
 DOWN_MIN_PX = 10.0
 
 
+# A98 (S2, M2-I17): a far serve with a toss anchor (ball_3d.far_serves, prior 3) has its first sample up to 15 frames
+# after the contact (p0 can be 5 m from the baseline). Its serve tests use the contact (field "contact": time, x, y, z),
+# and its serve event has the contact time. SERVE_FAR_CONTACT=0 gives the tests of before (p0, t0).
+SERVE_FAR_CONTACT = os.environ.get("SERVE_FAR_CONTACT", "1") == "1"
+
+
+def start_of(f):
+    """(t, p): the start of flight f for the serve tests: the contact of a far serve with a toss anchor, else t0 and p0."""
+    c = f.get("contact")
+    if SERVE_FAR_CONTACT and c is not None and f.get("prior") == 3:
+        return c[0], c[1:4]
+    return f["t0"], f["p0"]
+
+
 def far_up(f):
     """True if SERVE_DOWN_IMAGE is on and f is a far flight that does not move down the image (E153)."""
     return SERVE_DOWN_IMAGE and f["p0"][1] > 0 and f.get("dRow") is not None and f["dRow"] < DOWN_MIN_PX
 
 
 def is_serve(f):
-    p0, v0 = f["p0"], f["v0"]
+    p0, v0 = start_of(f)[1], f["v0"]
     sp = 3.6 * float(np.linalg.norm(v0))
     return f["n"] >= 8 and f["rms"] < 5 and abs(p0[1]) > Y_MIN and abs(p0[1]) < 16 and p0[2] > Z_MIN and p0[2] < 3.6 \
         and (V_SLOW if SERVE_V40 else V_MIN) < sp < 240 and v0[1] * p0[1] < 0 and abs(p0[0]) < 6 \
@@ -121,7 +135,8 @@ def serve_events(flights, t0, t1, rally_filter=None):
     ev = []
     rally_filter = RALLY_FILTER if rally_filter is None else rally_filter
     for i, f in enumerate(flights):
-        if not (t0 <= f["t0"] <= t1):
+        ft = start_of(f)[0]
+        if not (t0 <= ft <= t1):
             continue
         kind = "serve" if is_serve(f) else "toss" if is_toss(f) else "fast" if is_fast_out(f) else None
         if kind is None:
@@ -129,14 +144,14 @@ def serve_events(flights, t0, t1, rally_filter=None):
         if rally_filter and kind != "toss" and is_return(f, flights[max(0, i - 12):i]):
             continue
         near = f["p0"][1] < 0
-        if kind == "toss" and near and not (ev and ev[-1][1] == near and f["t0"] - ev[-1][0] < 1.5):
-            ev.append((f["t0"], near, "nearToss", f))    # kept only to join a fast flight after it
+        if kind == "toss" and near and not (ev and ev[-1][1] == near and ft - ev[-1][0] < 1.5):
+            ev.append((ft, near, "nearToss", f))    # kept only to join a fast flight after it
             continue
-        if ev and ev[-1][1] == near and f["t0"] - ev[-1][0] < 1.5:
+        if ev and ev[-1][1] == near and ft - ev[-1][0] < 1.5:
             if kind != "toss" and ev[-1][2] in ("toss", "nearToss"):
-                ev[-1] = (f["t0"] if SERVE_JOIN_CONTACT else ev[-1][0], near, "toss+" + kind, f)
+                ev[-1] = (ft if SERVE_JOIN_CONTACT else ev[-1][0], near, "toss+" + kind, f)
             continue
-        ev.append((f["t0"], near, kind, f))
+        ev.append((ft, near, kind, f))
     # E10 check by eye (m1015): a toss alone at the near end was never a serve (the player walks
     # or bounces the ball). The 3D height of a ball near the camera is not reliable.
     return [e for e in ev if e[2] != "nearToss"]

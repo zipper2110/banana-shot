@@ -3105,9 +3105,12 @@
     "M2-I17"
    ],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E270"
+   ],
+   "outcome": "E270 (59b02db3): ball_3d.far_serves anchors a far serve at the toss point (the ray of the last far toss sample at y 11.7), and serve_ball uses the contact time (SERVE_PRIOR_FAR_TOSS, SERVE_FAR_CONTACT, both on). iPhone copy: the rally 3408 gets the fault 3402.11 (116 km/h); no other change. Lab bench off/on: all counts the same (m1030: one fault time and two row starts move under 1.1 s). Point 69 is HC22 (FIXED on the copy); HC04 also passes with the merged code. Merged (3d026944); 130 related tests OK.",
    "expected": {
     "outcome": "A far first-serve fault on the iPhone video is found, and the next point shows the 2nd serve mark (measures 2, 6 and 8).",
     "impact": 5,

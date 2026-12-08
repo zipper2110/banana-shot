@@ -3326,6 +3326,32 @@
     "Lab counts (winners right and wrong, Not sure count); on by default only with no loss; the iPhone points on a copy (chain-function scripts; no detect.py stage).",
     "shot_chain.py is S3's file: name the lines first and ask the manager; S3 reviews before the merge. hard_cases.py: no BROKEN case. Tests; journal row (S4 block E290 to E299)."
    ]
+  },
+  {
+   "id": "A106",
+   "kind": "analysis",
+   "title": "Player identity after a clothes change: the iPhone shirt change at point 108, and a simulated change on the lab",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The identity (near player, so winner and server) stays right when the players change clothes during a match (measures 4 and 5).",
+    "impact": 6,
+    "text": "The user, 2026-12-08: players can change their clothes during a match (a new shirt, a layer on or off); the algorithms must be checked against it. In the iPhone video both players changed shirts; at point 108 (about 4752 s) both look different. identity.py (E22) uses the torso color difference near minus far, with a running reference (ALPHA 0.3) and a 2-state HMM (P_SWITCH 0.04)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A list of each algorithm that uses the look of a player (identity.py, near_identity.py, server_end.py, others) and what a clothes change does to it.",
+    "iPhone: the near player of each point from 100 to 125 against the truth (the user's checked points and the end changes of the score); is there a wrong identity flip at the shirt change?",
+    "Lab: a simulated clothes change (for example, swap or shift the torso color of one or both players from a point on) on each singles match; the identity accuracy before and after, with the current method.",
+    "A proposal (for example: a sudden color change of both players at once is not an end change; an end change must agree with the game count of the score), with a switch and lab counts if it is a code change; on by default only with no loss.",
+    "No detect.py stage; scripts on copies. Journal row (S3 block E280 to E289)."
+   ]
   }
  ],
  "links": [

@@ -3189,9 +3189,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E282"
+   ],
+   "outcome": "E282 (28ab9c85, 3bd8689a): CHAIN_BOUNCE_FLIGHT on, CHAIN_DOUBT \"ab\" on, CHAIN_EARLY_OLD off (manager decision). Lab: winners 451 right, 63 wrong (no change); Not sure 239 to 255 rows (12 right, 3 wrong, 1 not a real point); sure rows 270 right, 23 wrong (before 282, 26). iPhone: no winner change; points 40 and 41 Not sure. A doubt row gives its own reason in the review. Point 61 needs a second fix (the next flight lands on the own side). HC15 to HC18 added (fail). Merged (7b671be7); 112 Python and 56 Kotlin related tests OK; hard cases 22 pass, 14 fail, 0 broken.",
    "expected": {
     "outcome": "Fewer wrong winners; the points with a missed shot show \"Not sure\" (measures 4 and 5).",
     "impact": 5,

@@ -24,8 +24,15 @@ DRAG = 0.5 * 1.2 * 0.55 * (np.pi * 0.0335 ** 2) / 0.0577     # 1/m: deceleration
 W, HGT = 1920, 1080
 
 
+class NoCamera(ValueError):
+    """A80: the court model gives no camera (no real focal length). Before, the SVD below stopped with "LinAlgError:
+    SVD did not converge"; the callers now skip such a window with a warning (net_events.run_folder; ball_full
+    catches the error of each chunk)."""
+
+
 def camera(Hm, w=W, h=HGT):
-    """Returns P (3x4, court meters -> px of the 1920-wide frame), f (px), camera center (m)."""
+    """Returns P (3x4, court meters -> px of the 1920-wide frame), f (px), camera center (m). A model with no camera:
+    NoCamera."""
     Gm = np.linalg.inv(Hm)
     T = np.array([[1, 0, w / 2], [0, 1, h / 2], [0, 0, 1.0]])
     A = np.linalg.inv(T) @ Gm
@@ -34,6 +41,8 @@ def camera(Hm, w=W, h=HGT):
     b = np.array([-h1[2] * h2[2], h2[2] ** 2 - h1[2] ** 2])
     u = float(a @ b / (a @ a))
     f = 1.0 / np.sqrt(u) if u > 0 else float("nan")
+    if not np.isfinite(f):
+        raise NoCamera(f"the court model gives no camera (u = {u:.3g}, no real focal length)")
     Ki = np.diag([1 / f, 1 / f, 1.0])
     lam = 2.0 / (np.linalg.norm(Ki @ h1) + np.linalg.norm(Ki @ h2))
     r1, r2, t = lam * Ki @ h1, lam * Ki @ h2, lam * Ki @ h3

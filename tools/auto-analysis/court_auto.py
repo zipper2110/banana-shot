@@ -37,6 +37,14 @@ LOW_RULE = True                           # False: the rule is off (the second p
 # (the tracker model of court_track) that is not a low camera, skip that pass. Off by default ("1" = on).
 LOW_SKIP = os.environ.get("COURT_LOW_SKIP", "0") == "1"
 NET_H = 0.95                              # net height m for that rule (0.914 at the center, 1.07 at the posts)
+# A80 (S5, M2-I13): a light, flat picture (the HDR HLG iPhone video IMG_0004) has much court texture over the line mask
+# threshold 16 (median top-hat 11 to 13; the lab matches, Igor and Misha 1 to 7). Then the texture is "clutter" and
+# the right model loses to a smaller one. detect() then also runs with the threshold TEX_K x the median top-hat and
+# keeps the model with the lower polish cost (polish has its own mask). Only when TEX_K x median is at least TEX_MIN
+# (twice the default 16): the lab matches, Igor and Misha (median top-hat at most 7 in 1053 pictures, so 28) run as
+# before; IMG_0004 (11 to 13) gets 44 to 52. COURT_TEX_K=0 gives the rule of before.
+TEX_K = float(os.environ.get("COURT_TEX_K", "4"))
+TEX_MIN = 32.0
 # limits of a trusted detection: (cost, margin) pairs, and the clutter limit.
 # A clear court: cost under 1 px. A dusk or faint court: cost up to 2 px, but
 # then the next different model must be clearly worse.
@@ -433,7 +441,31 @@ def model_dist(H1, H2, w=1920, h=1080):
     return float(np.linalg.norm(a[ok] - b[ok], axis=1).mean())
 
 
+def tex_thr(img):
+    """A80: the line mask threshold for a textured picture: TEX_K x the median top-hat of the smallest channel (the
+    top-hat of line_mask) when that is at least TEX_MIN, else 16 (the default)."""
+    if TEX_K <= 0:
+        return 16.0
+    th = cv2.morphologyEx(img.min(2), cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (17, 17)))
+    t = TEX_K * float(np.median(th))
+    return t if t >= TEX_MIN else 16.0
+
+
 def detect(img, n_h=10, n_s=14, n_refine=8, prior=None, top=30000, coarse_n=24):
+    """Find the court in one BGR frame: detect1() with the line mask threshold 16. A80: a textured picture (tex_thr
+    over 16) also gets detect1() with tex_thr; the result with the lower polish cost wins, an ok result before one
+    that is not ok. info["texThr"]: the threshold of the result."""
+    r = detect1(img, n_h, n_s, n_refine, prior, top, coarse_n)
+    t = tex_thr(img)
+    if t <= 16.0:
+        return r
+    r2 = detect1(img, n_h, n_s, n_refine, prior, top, coarse_n, thr=t)
+    key = lambda x: (x[0] is None, not x[2].get("ok", False), x[1])
+    best = min((r, r2), key=key)
+    return best[0], best[1], dict(best[2], texThr=round(t, 1) if best is r2 else 16.0)
+
+
+def detect1(img, n_h=10, n_s=14, n_refine=8, prior=None, top=30000, coarse_n=24, thr=16):
     """Find the court in one BGR frame. Two passes (E23b):
     1. with the rule for a low camera (hidden()). The result counts only if it is a low-camera model and
        it passes the confidence limits. In the lab matches (camera 3.1 to 3.7 m high) this pass gave
@@ -443,7 +475,7 @@ def detect(img, n_h=10, n_s=14, n_refine=8, prior=None, top=30000, coarse_n=24):
     E187: top (the sorted hypotheses that the candidate search reads) and coarse_n (the points of each model line in
     the coarse score) for the rules of court_track (the defaults give the results of before)."""
     global LOW_RULE
-    prep = prepare(img, n_h, n_s)
+    prep = prepare(img, n_h, n_s, thr)
     if not (LOW_SKIP and prior is not None and not hidden(prior, SAMPLES, img.shape[1], img.shape[0]).any()):
         H, score, info = detect_pass(img, n_h, n_s, n_refine, prior, prep, top, coarse_n)
         if H is not None and info["ok"] and hidden(H, SAMPLES, img.shape[1], img.shape[0]).any():
@@ -511,11 +543,11 @@ def hypotheses(hor, side, ww, hh):
     return np.repeat(P, len(_D60), 0), np.tile(_D60, (len(P), 1, 1))
 
 
-def prepare(img, n_h=10, n_s=14):
+def prepare(img, n_h=10, n_s=14, thr=16):
     """The part of detect_pass that does not depend on LOW_RULE: the line mask, its distance map, the lines and the
-    hypotheses with their homographies."""
+    hypotheses with their homographies. thr: the line mask threshold (A80: tex_thr)."""
     hh, ww = img.shape[:2]
-    mask = line_mask(img)
+    mask = line_mask(img, thr)
     dt = cv2.distanceTransform((~mask).astype(np.uint8), cv2.DIST_L2, 3)
     hor, side, hor_all = lines_hs(find_lines(mask), n_h, n_s, ww, hh)
     out = {"mask": mask, "dt": dt, "hor": hor, "side": side, "hor_all": hor_all, "th": None}

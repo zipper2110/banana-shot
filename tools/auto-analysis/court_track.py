@@ -144,6 +144,17 @@ def check(img, c):
     return (c2, v) if valid(c2) else (c, v)
 
 
+def has_camera(c):
+    """A80: True when the model of the corners c gives a camera (ball_3d.camera). A window with no camera stops the 3D
+    stages (net_events.NetPlane), so it gets ok = False and keeps the model of its neighbor."""
+    import ball_3d
+    try:
+        ball_3d.camera(to_H(c))
+        return True
+    except (ball_3d.NoCamera, np.linalg.LinAlgError):
+        return False
+
+
 def fit_window(mid, t0, n, start, ref_cost, one=False, prev_how=None):
     """Returns (points, track cost, check cost, ok, how). ok = False: no
     trusted fit. how: "track", "detect", "weak" (a faint court: only the
@@ -251,6 +262,8 @@ def run(mid):
         for w in order:
             tw = time.perf_counter()
             c2, v, chk, ok, how = fit_window(mid, w * STEP, n, c, ref, one, prev)
+            if ok and not has_camera(c2):              # A80
+                ok, how = False, "no camera"
             prev = how
             STEP_T["windows " + how] += time.perf_counter() - tw
             if ok:

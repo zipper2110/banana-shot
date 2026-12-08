@@ -3074,9 +3074,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E291"
+   ],
+   "outcome": "E291 (702e05d9, de25b1ea): CHAIN_NET_LAND (a net call must agree with the fit landing of the same flight), off. Lab: winner right on matched points 85.7 to 84.2 % (n 538), end to end 83.2 to 81.8 %; on the marked lab points 0 fixed, 14 broken: the fit landing does not know the net. iPhone copy 53 to 54 of 62. Stays off; S3 review OK (0 lab row differences with the switch off); merged (41491222); probable cause: the 3D net height is low by 0.1 to 0.2 m on this camera (A102).",
    "expected": {
     "outcome": "Fewer wrong winners from a false net call (3 of the 9 wrong winners of the user's review; measure 4).",
     "impact": 5,
@@ -3157,9 +3160,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E281"
+   ],
+   "outcome": "E281 (c27df685): CHAIN_FAULT_GAP (a next row of the same server end and side N s or less after the row: a fault with no shot test). Lab: 3 s no change; 5 s loses 1 real point (m1015 3418, a wrong side of the next row); 7 s loses 3. On at 3 s (no loss; manager decision). Point 74 (gap 4 s) is not joined at 3 s: A99 (the serve 1.58 m long) is its fix. On the iPhone copy, 3 s joins point 87 into point 88 (truth not known yet). Merged (7cad1eed); 88 related tests OK; hard cases 22 pass, 10 fail, 0 broken.",
    "expected": {
     "outcome": "Fewer first-serve faults shown as points (measures 4 and 6).",
     "impact": 4,
@@ -3174,6 +3180,147 @@
     "The iPhone points 74 and 75 on a copy (chain-function scripts; no detect.py stage): row 3566 becomes the fault of row 3572.",
     "hard_cases.py: no BROKEN case.",
     "Tests; journal row (S3 block E280 to E289)."
+   ]
+  },
+  {
+   "id": "A101",
+   "kind": "fix",
+   "title": "Chain winner: a flight right after a bounce is not a shot, and a decision from an early shot yields to a later seen flight (A95 classes 3 and 4)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "done",
+   "waitingFor": null,
+   "journal": [
+    "E282"
+   ],
+   "outcome": "E282 (28ab9c85, 3bd8689a): CHAIN_BOUNCE_FLIGHT on, CHAIN_DOUBT \"ab\" on, CHAIN_EARLY_OLD off (manager decision). Lab: winners 451 right, 63 wrong (no change); Not sure 239 to 255 rows (12 right, 3 wrong, 1 not a real point); sure rows 270 right, 23 wrong (before 282, 26). iPhone: no winner change; points 40 and 41 Not sure. A doubt row gives its own reason in the review. Point 61 needs a second fix (the next flight lands on the own side). HC15 to HC18 added (fail). Merged (7b671be7); 112 Python and 56 Kotlin related tests OK; hard cases 22 pass, 14 fail, 0 broken.",
+   "expected": {
+    "outcome": "Fewer wrong winners; the points with a missed shot show \"Not sure\" (measures 4 and 5).",
+    "impact": 5,
+    "text": "A95 (E290, S4; D:/bananashot-lab/ws/s4/a95/causes.md): of 9 wrong winners in the user's review, 1 is a flight after a bounce taken as a shot (iPhone point 61) and 3 are missed shots (points 40, 60 and 67)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "Class 3 (point 61): in the old rule and back_stop, a flight that starts less than 0.1 s after a bounce event of the flight before it, and is slow (under 25 km/h), is not a shot.",
+    "Class 4 (point 67): when the chain decides from an \"_early\" shot and the old rule has a later flight with a landing (src 1 or 2), the old rule decides.",
+    "Class 4 (points 40 and 60): an \"in\" with no tracking after the bounce, or a serve \"in\" when the rally goes on for more than 3 s after the bounce, keeps its winner with confidence level 0 (\"Not sure\").",
+    "Each rule has a switch; lab counts (winners right and wrong, Not sure count); on by default only with no loss; the iPhone points 40, 60, 61 and 67 on a copy (chain-function scripts; no detect.py stage).",
+    "hard_cases.py: no BROKEN case; hard cases for points 40, 60, 61 and 67 if A90 does not have them yet.",
+    "Do not edit the A99 lines of S5 in _evidence; merge auto-detect after A99 merges. Tests; journal row (S3 block E280 to E289)."
+   ]
+  },
+  {
+   "id": "A102",
+   "kind": "analysis",
+   "title": "Net crossing height: measure the bias of the 3D height at the net for each camera (iPhone and lab)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "done",
+   "waitingFor": null,
+   "journal": [
+    "E292"
+   ],
+   "outcome": "E292 (D:/bananashot-lab/ws/s4/a102/, note s4-a102-net-height.md): no clear camera bias (iPhone minus lab, net-spanning passed flights: median -0.06 m, 90 % interval -0.14 to 0.02; the 4 lab cameras differ by the same amount). Cause: the fit extrapolation on all cameras (netZ < 0.85 m on 4 to 5 % of spanning passed flights, 22 to 49 % of extrapolated ones). A net limit from 0.80 to 0.90 m changes no marked lab point; 0.75 m breaks 2. Decision (manager): no limit for each camera; 0.85 m stays. Side finding: 35 lab and 17 iPhone net events have a flight that passes the net (A103).",
+   "expected": {
+    "outcome": "A known net height bias for each camera, and a proposal to correct it, so that the net call of the chain is right (A95 class 1).",
+    "impact": 4,
+    "text": "A97 (E291): a net call that must agree with the fit landing breaks 14 lab points and fixes 0, so it stays off. On the iPhone, the flights of points 11 and 26 cross the net at 0.71 and 0.75 m (limit 0.85 m), but the ball went over. The probable cause is a 3D net height that is low by 0.1 to 0.2 m on this camera."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "For each camera (the iPhone and each lab match): the distribution of the 3D height at the net crossing of flights that clearly passed the net (a shot of the other end follows, or a bounce in on the other side), and of flights that were labeled or clearly net.",
+    "A bias for each camera with its spread, and the cause if it is clear (court model, camera height, fit model).",
+    "A proposal: a correction (for example a net limit for each camera from the data) with the expected change of the net calls; no chain or ball_3d edit in this action.",
+    "Read only on the existing work files and copies; no detect.py stage. Journal row (S4 block E290 to E299)."
+   ]
+  },
+  {
+   "id": "A103",
+   "kind": "fix",
+   "title": "Net calls from weak evidence: net events with a flight that passes the net, and the net height of an extrapolated flight",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "done",
+   "waitingFor": null,
+   "journal": [
+    "E293"
+   ],
+   "outcome": "E293 (3af1c8d5, 691277e1): the net events with a passing flight are right (25 of 25 labeled decisions); the fit carries the falling ball past the net. CHAIN_NET_WEAK: \"p\" (a spanning flight overrules a net event) off: marked lab points 466 to 461 right; \"x\" (an extrapolated net height does not decide alone) on: no marked lab change, 1 bench row from a wrong winner to no decision. iPhone points 9, 11 and 26 do not change (net_lo; a run that ends 7.8 m past the net; a stop call). Waits for the S3 review.",
+   "expected": {
+    "outcome": "Fewer wrong net calls, so fewer wrong winners (measure 4); A95 class 1 (iPhone points 9, 11 and 26).",
+    "impact": 4,
+    "text": "A102 (E292): no camera bias; low net heights come from the fit extrapolation (22 to 49 % of extrapolated passed flights are under 0.85 m, against 4 to 5 % of net-spanning flights). 35 lab and 17 iPhone net events have a flight that passes the net (median 1.2 m)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "The 35 lab and 17 iPhone net events with a passing flight: how many are wrong net events and how many are a wrong passing flight (lab labels; on the iPhone, the user's outcomes of the checked points).",
+    "A rule with a switch for each finding, for example: a net event does not decide when a usable flight of the same shot passes the net; an extrapolated net height under 0.85 m does not call net alone.",
+    "Lab counts (winners right and wrong on the marked points, Not sure count); on by default only with no loss; the iPhone points 9, 11 and 26 on a copy (chain-function scripts; no detect.py stage).",
+    "shot_chain.py is S3's file: change only the net parts (old_decide, net_stop, the net_lo branch, the net event use); S3 reviews the lines before the merge. hard_cases.py: no BROKEN case.",
+    "Tests; journal row (S4 block E290 to E299)."
+   ]
+  },
+  {
+   "id": "A104",
+   "kind": "fix",
+   "title": "Chain winner: a graded probability for a line prediction, and the ball handling after the point ends the chain (A95 classes 2 and 5)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners and a better Not sure mark (measures 4 and 5).",
+    "impact": 4,
+    "text": "A95 (E290, causes.md): iPhone point 12: a predicted landing in the line zone gives exactly 0.5 (margin 0.94 m, PRED_ERR 1.2 m). Point 21: after a far return out by 0.07 m, a near ball 6.9 m behind the far baseline and a weak own shot (ball handling) are taken as play, and a later ball decides."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "Class 2 (point 12): a predicted landing in the line zone gives a graded probability from the margin and the landing error (for example Phi(margin / PRED_ERR)) in place of 0.5.",
+    "Class 5 (point 21): a shot that lands more than 3 m behind a baseline, or a weak own shot, starts the ball handling; the chain stops at the shot before it and decides from that shot.",
+    "Each rule has a switch; lab counts (winners right and wrong, Not sure count); on by default only with no loss (the rule \"apply sound improvements\" for a rule that is right in principle inside the noise); the iPhone points 12 and 21 on a copy (chain-function scripts; no detect.py stage).",
+    "Point 61 (A101): the second cause (the next near flight lands on the own side, so back_stop) if a rule is clear; else a note.",
+    "Do not edit S5's A99 lines in _evidence or S4's A103 net parts. hard_cases.py: no BROKEN case. Tests; journal row (S3 block E280 to E289)."
+   ]
+  },
+  {
+   "id": "A105",
+   "kind": "fix",
+   "title": "Missed shots in a row: recover the return that the ball tracking did not see (A95 class 4: iPhone points 40, 60 and 67)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I5"
+   ],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners from a missed return (measure 4).",
+    "impact": 5,
+    "text": "A95 (E290): 3 of the 9 wrong winners of the user's review are missed shots. Point 60: the second serve is in, and the return of the near player is not tracked (the rally goes on 2.9 s). Point 67: the later shots are not in the chain. Point 40: probably a far return after the detected end (a late shot at 2462.29 s). A101 only marks some of them Not sure."
+   },
+   "estimate": {
+    "netMin": 300
+   },
+   "doneWhen": [
+    "For points 40, 60 and 67: which evidence of the missed shot exists (audio hits, pose swing, a short ball track, a late flight), and why the chain did not use it.",
+    "The same count on the lab: rows where a labeled shot has no chain shot, by the kind of evidence that exists.",
+    "A rule with a switch that adds a missed shot from the evidence (for example an audio hit at the player end with a swing pose after an \"in\" bounce), or a reason why the chain cannot see it.",
+    "Lab counts (winners right and wrong, Not sure count); on by default only with no loss; the iPhone points on a copy (chain-function scripts; no detect.py stage).",
+    "shot_chain.py is S3's file: name the lines first and ask the manager; S3 reviews before the merge. hard_cases.py: no BROKEN case. Tests; journal row (S4 block E290 to E299)."
    ]
   }
  ],

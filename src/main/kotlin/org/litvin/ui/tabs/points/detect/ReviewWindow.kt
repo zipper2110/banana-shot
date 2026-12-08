@@ -536,8 +536,8 @@ internal class ReviewWindow(
         onCommit = { start, end -> commitBounds(start, end) },
         onSeek = { ms -> seekInRange(ms) },
     )
-    private val startHereButton = button("Start here", Material2AL.FIRST_PAGE, "review-start-here", "Puts the start of the point at the playhead (I)") { setStartHere() }
-    private val endHereButton = button("End here", Material2AL.LAST_PAGE, "review-end-here", "Puts the end of the point at the playhead (O)") { setEndHere() }
+    private val startHereButton = button("Start here", Material2AL.FIRST_PAGE, "review-start-here", "Puts the start of the point at the playhead (I)", keys = listOf("I")) { setStartHere() }
+    private val endHereButton = button("End here", Material2AL.LAST_PAGE, "review-end-here", "Puts the end of the point at the playhead (O)", keys = listOf("O")) { setEndHere() }
 
     /**
      * The playback bar of the Points tab (A82): the same clock, speed, Frame step, seek and play buttons, and the
@@ -750,6 +750,7 @@ internal class ReviewWindow(
         Material2MZ.SWAP_VERT,
         "review-switch-server",
         "The other player serves this point. The next points of the game follow. (S)",
+        keys = listOf("S"),
     ) { switchServer() }
     /**
      * The outcome markup under the video (A85): the outcome controls of the Points tab for the scoring mode of the
@@ -761,13 +762,14 @@ internal class ReviewWindow(
             reload()
         }
     }
-    private val acceptButton = button("Accept, next", Material2AL.CHECK, "review-accept", "Accepts the point and goes to the next point (Enter or T)", UiButton.Kind.LIME_OUTLINE) { acceptAndNext() }
+    private val acceptButton = button("Accept, next", Material2AL.CHECK, "review-accept", "Accepts the point and goes to the next point (R or Enter)", UiButton.Kind.LIME_OUTLINE, listOf("R")) { acceptAndNext() }
     private val deleteButton = button(
         "Delete",
         Material2AL.DELETE_OUTLINE,
         "review-delete",
         "Deletes the point (Delete). An automatic point goes with no question: Ctrl+Z puts it back.",
         UiButton.Kind.DANGER,
+        listOf("Del"),
     ) { deleteSelected() }
     private val addButton = button(
         "Add point after",
@@ -775,18 +777,21 @@ internal class ReviewWindow(
         "review-add",
         "Adds a point to review after the selected point (N): from its end + 5 s to the start of the next point - 5 s " +
             "(a gap of 13 s or less: the full gap; no next point: 15 s). Ctrl+Z removes it.",
+        keys = listOf("N"),
     ) { addAfterSelected() }
     private val notSureButton = button(
         "Next not sure",
         Material2AL.HELP_OUTLINE,
         "review-next-not-sure",
         "Plays the next point that the detection is not sure of (U)",
+        keys = listOf("U"),
     ) { nextNotSure() }
     private val gapButton = button(
         "Next gap row",
         Material2MZ.SKIP_NEXT,
         "review-next-gap",
         GAP_BUTTON_TIP,
+        keys = listOf("G"),
     ) { nextLongGap() }
     private val swapButton = button(
         "Swap players",
@@ -849,7 +854,7 @@ internal class ReviewWindow(
     }
     private val acceptAllButton =
         button("Accept all points and close", Material2AL.DONE_ALL, "review-accept-all", "Completes the review", UiButton.Kind.LIME) { acceptAll() }
-    private val laterButton = button("Continue later", null, "review-later", "Closes the window. The review stays open. (Esc)") { close() }
+    private val laterButton = button("Continue later", null, "review-later", "Closes the window. The review stays open. (Esc)", keys = listOf("Esc")) { close() }
 
     /** The panel of the game check: the games that do not agree with the detected server. */
     private val checkPanel = Stack(gap = 6).apply {
@@ -945,9 +950,12 @@ internal class ReviewWindow(
         componentName: String,
         tooltip: String,
         kind: UiButton.Kind = UiButton.Kind.SECONDARY,
+        keys: List<String> = emptyList(),
         action: () -> Unit,
     ) = UiButton(text, ikon, kind).apply {
         name = componentName
+        // The hotkey shows as key chips on the button, as in the Points tab (A74 review item 25).
+        this.keys = keys
         toolTipText = tooltip
         // Space plays the video, so a button does not take the focus.
         isFocusable = false
@@ -1152,10 +1160,11 @@ internal class ReviewWindow(
         bind("V") { if (expert && overlayRow.isVisible && overlayMaster.isEnabled) overlayMaster.doClick() }
         bind("I") { setStartHere() }
         bind("O") { setEndHere() }
-        // Q, W, E, the ending keys, X, and L: the keys of the outcome markup, as in the Points tab (A85). The review
-        // does not bind R, Shift+R, Ctrl+R, or Ctrl+Shift+R: no key moves between points.
+        // Q, W, E, the ending keys, X, and L: the keys of the outcome markup, as in the Points tab (A85). R accepts the
+        // point and goes to the next point, as R goes to the next point in the Points tab (A74 review item 25). The
+        // review does not bind Shift+R, Ctrl+R, or Ctrl+Shift+R.
         markup.keys().forEach { key -> bind(key.stroke) { key.action() } }
-        bind("T") { acceptAndNext() }
+        bind("R") { acceptAndNext() }
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
         bind("U") { nextNotSure() }

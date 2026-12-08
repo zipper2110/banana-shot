@@ -714,3 +714,31 @@ The work for the paid version is in `backlog-paid.md`.
 - Related items: B-60 (site demos), B-11 (native review of the new texts).
 - Done when: the author reviewed the decisions, and a release has table
   tennis.
+
+### B-80 Ball trail in the exported video
+
+- Added on 2026-12-08. In the exported video, the ball is small and can be
+  difficult to see. A mark on the ball can help the viewer follow the
+  rally.
+- Option A (preferred): draw a short trail behind the ball. The trail
+  shows the last positions of the ball and fades out. The author thinks
+  that this option is safer: a small position error or a missing frame is
+  less visible in a trail.
+- Option B: give the ball a stronger color (or a glow) in each frame. Each
+  frame needs a correct ball position. An error is very visible, because
+  the color moves away from the ball.
+- Both options need the ball position in each frame of the exported
+  points. The ball tracker is research work of the automatic match
+  analysis (`docs/auto-analysis/research/ball-court-tracking.md`, and
+  `backlog-paid.md`).
+- Requirements: the trail must be correct and smooth. When the tracker is
+  not sure of the position, do not draw the trail. Do not draw a wrong
+  position.
+- Decided by the author on 2026-12-08: try it for the next release after
+  1.5.0. Make a prototype first, and compare the two options on real
+  amateur videos.
+- Open questions: free or paid version (`paid-features.md`); an on/off
+  setting on the Export tab; the trail in the export preview (B-75); the
+  encode time with the tracker.
+- Done when: an export with the setting on shows a smooth trail behind the
+  ball in the kept points, and shows no trail at wrong positions.

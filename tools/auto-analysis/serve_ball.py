@@ -172,11 +172,11 @@ def serve_events(flights, t0, t1, rally_filter=None):
         if not (t0 <= ft <= t1):
             continue
         kind = "serve" if is_serve(f) else "toss" if is_toss(f) else "fast" if is_fast_out(f) else None
-        near = f["p0"][1] < 0
-        if kind is None and toss_serve(f, ev, near, ft):
+        if kind is None and toss_serve(f, ev, f["p0"][1] < 0, ft):
             kind = "serve"                           # A125: the serve after a near toss, with a larger fit rms
         if kind is None:
             continue
+        near = f["p0"][1] < 0
         if rally_filter and kind != "toss" and is_return(f, return_pool(flights, i, ev, near, ft)):
             continue
         if kind == "toss" and near and not (ev and ev[-1][1] == near and ft - ev[-1][0] < 1.5):

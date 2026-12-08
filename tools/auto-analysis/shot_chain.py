@@ -124,6 +124,11 @@ TIME_ORDER = os.environ.get("CHAIN_TIME_ORDER", "a")
 # A34 (E194, after E193: 16 serves in play read "out"): the letter "m" ("em", "efm") adds three conditions: out only
 # beyond the place error of the bounce (serve_tol), the box side only when the serve flight starts SB_SIDE_M or more from
 # the middle, and the box test only for the first bounce after the serve contact (serve_first_bounce).
+# A96 (S5, M2-I9): the letter "s" ("es", "efs") adds two conditions: the box side from the sideServe of the row (A55:
+# the pose feet x of the server, else the serve flight; chain.py passes it as build(side=...)) when its server end is
+# the end of the shot, else from x0 as before; and no box test for a serve in play (a shot of the other end and one
+# more shot after the serve: players do not play on after a fault). E300: a plain box rule made 27 serve ends "out" on
+# the A89 lab rows, 18 of them serves in play; the bounces were 0.1 to 3.9 m behind the far service line.
 SERVE_BOX = os.environ.get("CHAIN_SERVE_BOX", "0")
 SB_AT = 0.3            # s: the serve event is this near to the start of the first flight or to the time of the shot
 SIDE_X = 0.3           # m: a serve flight that starts nearer to the middle has no known side (chain.serve_side)
@@ -171,9 +176,12 @@ def serve_first_bounce(sh, tb):
     return not any(tc + SB_GAP < f["t0"] < tb - SB_GAP for f in sh["fl"][1:])
 
 
-def mark_serves(shots, serves, mode=None):
+def mark_serves(shots, serves, mode=None, side=None):
     """A31: sets sh["serve"] = {"x0": x of the serve flight start, "ev": True if a serve event} on each serve shot (see
-    SERVE_BOX). Only the shots before the first shot of the other end can be serves."""
+    SERVE_BOX). Only the shots before the first shot of the other end can be serves. A96 ("s" in mode): also "side"
+    (+1 / -1: the x side of the server, or None: not known) from side = the sideServe of the row (server near?, x > 0?)
+    when its end is the end of the shot, else from x0 (abs(x0) >= serve_side_x()); and "play" (True: the serve is in
+    play, see serve_play)."""
     mode = SERVE_BOX if mode is None else mode
     if mode == "0":
         return
@@ -190,6 +198,24 @@ def mark_serves(shots, serves, mode=None):
             sh["serve"] = {"x0": float(fl["p0"][0]), "ev": True}
         elif "tToss" in sh or sh.get("before") or ("f" in mode and i == 0):
             sh["serve"] = {"x0": float(sh["fl"][0]["p0"][0]), "ev": False}
+        if "s" in mode and sh.get("serve"):
+            sh["serve"]["side"] = serve_side_sign(sh, side)
+            sh["serve"]["play"] = serve_play(shots, i)
+
+
+def serve_side_sign(sh, side):
+    """A96: the x side (+1 / -1) of the server of the serve shot sh, or None. side: the sideServe of the row (server
+    near?, x > 0?) or None; it counts only when its end is the end of the shot. Else the start x of the serve flight."""
+    if side is not None and bool(side[0]) == sh["near"]:
+        return 1 if side[1] else -1
+    x0 = sh["serve"]["x0"]
+    return (1 if x0 > 0 else -1) if abs(x0) >= serve_side_x() else None
+
+
+def serve_play(shots, i):
+    """A96: True if the serve shots[i] is in play: a shot of the other end comes after it, and one more shot after that."""
+    j = next((k for k in range(i + 1, len(shots)) if shots[k]["near"] != shots[i]["near"]), None)
+    return j is not None and j + 1 < len(shots)
 # TO_EPS (manager, after E167): the shortest real time from a contact to a bounce on the side of the hitter is longer.
 # A shot to the other side bounces there first; an overhead near the net can bounce about 0.1 s after the contact,
 # but on the other side, so the side test keeps it. A bounce on the side of the hitter after a contact comes after a
@@ -252,13 +278,14 @@ def continuous(cur, f, b0):
     return float(np.hypot(f["p0"][0] - ref[0], f["p0"][1] - ref[1])) <= reach
 
 
-def build(flights, events, nets=(), min_speed=8.0, weak=True, audio=None, serves=None):
+def build(flights, events, nets=(), min_speed=8.0, weak=True, audio=None, serves=None, side=None):
     """The shot chain. flights: the flights of the rally window, in time order. events: the event list
     that "ev0", "ev1" and "bounceEv" of the flights refer to (None = a flights file with no events).
     nets: net events of the same time range. weak: also use flights with a start position outside the
     court box (their direction is used, their positions are not).
     audio: the audio hit candidates (hits.npy: time, dB, ...) or None (for back_time).
     serves: the serve events of a rally window (serve_ball.serve_events) for serve_start, or None (no serve_start).
+    side: the sideServe of the row (A55) for the service box (A96, SERVE_BOX "s"), or None.
     Returns a list of shots: {"t", "near", "how", "fl", "bounces", "net", "weak", "serve"}."""
     shots, cur = [], None
     for f in flights:
@@ -387,9 +414,9 @@ def build(flights, events, nets=(), min_speed=8.0, weak=True, audio=None, serves
     if "b" in NET_DEAD:
         shots = net_roll(shots)
     if serves is not None and SERVE_START != "0":
-        shots = serve_start(shots, nets, serves)
+        shots = serve_start(shots, nets, serves, side=side)
     if serves is not None:
-        mark_serves(shots, serves)                 # A31 (after serve_start: the serve in play of (a))
+        mark_serves(shots, serves, side=side)      # A31 (after serve_start: the serve in play of (a))
     if "a" in TIME_ORDER:
         time_order(shots)
     return dead_stop(shots) if DEAD_STOP else shots
@@ -420,7 +447,7 @@ def time_order(shots):
             sh.setdefault("early", []).extend(rm)
 
 
-def serve_start(shots, nets, serves, mode=None):
+def serve_start(shots, nets, serves, mode=None, side=None):
     """E164: the shot list starts at the serve in play. serves: the serve events of the window (t, near, kind, ...) of
     serve_ball.serve_events. mode: SERVE_START when None.
     "b" (item 7): the first shot has a flight and a serve event (not a toss alone) of the same end SS_SERVE s after it,
@@ -443,7 +470,7 @@ def serve_start(shots, nets, serves, mode=None):
              and x[0] < t_next - 0.1]
         if e:
             s0["tToss"], s0["t"] = s0["t"], float(e[0][0])
-    mark_serves(shots, serves)                     # A31: (a) tests the end of a serve against the service box
+    mark_serves(shots, serves, side=side)          # A31: (a) tests the end of a serve against the service box
     if "a" in mode and len(shots) >= 2:
         s1 = shots[1]
         t0, t1 = (s0["fl"][0]["t0"], s0["fl"][-1]["t1"]) if s0["fl"] else (s0["t"], s0["t"])
@@ -680,8 +707,12 @@ def shot_end(sh, tol=0.0):
         return "none", None           # behind the baseline of the hitter: not a bounce of a shot that flies to the net
     if y < NET_NEAR:
         return "own", min(y, 0.0)     # E32: also a bounce right behind the net: the ball touched the net and dropped
-    if SERVE_BOX != "0" and sh.get("serve") and serve_first_bounce(sh, b[2]):
-        m = serve_margin(x, y, sh["serve"]["x0"])   # A31: a serve must land in the service box
+    if SERVE_BOX != "0" and sh.get("serve") and serve_first_bounce(sh, b[2]) and not ("s" in SERVE_BOX and sh["serve"].get("play")):
+        if "s" in SERVE_BOX:                        # A96: the side sign of the server (serve_side_sign), or no side test
+            sd = sh["serve"].get("side")
+            m = serve_margin(x, y, None if sd is None else float(sd), 0.5)
+        else:
+            m = serve_margin(x, y, sh["serve"]["x0"])   # A31: a serve must land in the service box
         return serve_end(m, b[3], tol), m
     m = min(SW - abs(x), BL - y)
     return ("in" if m > -tol else "out"), m
@@ -881,7 +912,7 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
     Order of the facts of the last shot: net event; bounce event (on the side of the hitter, out, in);
     else the old rule (kink or fit landing). "back_": the old rule decided from the shot before the last
     shot of the chain (it did not use the last flight)."""
-    shots = build(pt["flights"], pt.get("events"), nets, min_speed, audio=pt.get("audio"), serves=pt.get("serves"))
+    shots = build(pt["flights"], pt.get("events"), nets, min_speed, audio=pt.get("audio"), serves=pt.get("serves"), side=pt.get("sideServe"))
     li = last_shot(shots, pt["end"], t_cut)
     old = (lambda pre: (w_old, pre + old_case) if w_old is not None else (None, "none"))
     if li is None:
@@ -1001,6 +1032,8 @@ def export(r, t_end, t_cut, used, p=None):
             d["weak"] = True              # the 3D start of the flight is not plausible: only the direction is used
         if SERVE_BOX != "0" and sh.get("serve"):
             d["serve"] = {"x0": round(sh["serve"]["x0"], 2), "ev": sh["serve"]["ev"]}   # A31: judged against the box
+            if "s" in SERVE_BOX:
+                d["serve"].update(side=sh["serve"].get("side"), play=sh["serve"].get("play"))   # A96
         if (sh["fl"][0]["t0"] if sh["fl"] else sh["t"]) >= t_end + t_cut:
             d["late"] = True              # after the time cut: ball handling after the point, not used
         out.append(d)

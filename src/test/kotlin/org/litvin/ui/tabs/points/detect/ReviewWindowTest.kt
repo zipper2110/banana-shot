@@ -364,7 +364,7 @@ class ReviewWindowTest {
         assertTrue(text("review-point-title").startsWith("Point 2 "))
         assertTrue(player.playing)
 
-        key("T")
+        key("R")
         assertTrue(host.open().isEmpty())
         assertEquals("All 2 points are reviewed", text("review-count"))
     }
@@ -1046,9 +1046,12 @@ class ReviewWindowTest {
             // Each stroke has one action: the window keys and the markup keys do not share a stroke.
             val all = inputs.keys().orEmpty().toList()
             assertEquals(all.size, all.toSet().size)
-            // Enter accepts the point. No key moves between the points: R and the pack keys are not bound.
+            // Enter and R accept the point and go to the next point (A74 review item 25). Shift+R and the pack keys
+            // are not bound.
             assertEquals("review.ENTER", inputs.get(javax.swing.KeyStroke.getKeyStroke("ENTER")))
-            listOf("R", "shift R", "ctrl R", "ctrl shift R").forEach { assertNull(inputs.get(javax.swing.KeyStroke.getKeyStroke(it)), it) }
+            assertEquals("review.R", inputs.get(javax.swing.KeyStroke.getKeyStroke("R")))
+            assertNull(inputs.get(javax.swing.KeyStroke.getKeyStroke("T")))
+            listOf("shift R", "ctrl R", "ctrl shift R").forEach { assertNull(inputs.get(javax.swing.KeyStroke.getKeyStroke(it)), it) }
         }
 
     @Test

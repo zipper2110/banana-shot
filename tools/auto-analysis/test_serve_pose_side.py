@@ -44,7 +44,11 @@ class ServePoseSide(unittest.TestCase):
 
     def test_the_seconds_of_the_serve_time(self):
         self.feet = {99: (None, 2.0), 100: (None, 2.0), 101: (None, -2.0), 102: (None, -2.0)}
-        self.assertEqual(self.side([ev(102.4, x=2.0)]), (False, False))   # seconds 101 and 102, not the row start
+        keep, chain.STANCE_SIDE = chain.STANCE_SIDE, False                # A94 STANCE_SIDE: see test_fault_a94
+        try:
+            self.assertEqual(self.side([ev(102.4, x=2.0)]), (False, False))   # seconds 101 and 102, not the row start
+        finally:
+            chain.STANCE_SIDE = keep
 
     def test_the_server_end_of_the_serve_event(self):
         self.feet = {100: (1.0, -1.0), 101: (1.0, -1.0)}

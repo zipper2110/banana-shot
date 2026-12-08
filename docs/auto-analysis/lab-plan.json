@@ -3276,9 +3276,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E283"
+   ],
+   "outcome": "E283 (5b32f8c2): CHAIN_PRED_LINE on (a line prediction gets Phi(|margin|/1.2), doubt \"c\", Not sure; no lab row change; iPhone point 12 right, HC08 pass). CHAIN_HANDLING off (point 21 right, but lab right 451 to 446, wrong 63 to 68). Point 61: no clear rule (a note). Merged (e1979fe9); 119 Python and 13 Kotlin related tests OK; hard cases 23 pass, 13 fail, 0 broken.",
    "expected": {
     "outcome": "Fewer wrong winners and a better Not sure mark (measures 4 and 5).",
     "impact": 4,

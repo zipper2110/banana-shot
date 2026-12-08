@@ -48,6 +48,8 @@ paid feature is implemented, add it to that list.
   - Filter and export by point detail (B-69).
   - Advanced scoring for tennis (B-68 in `backlog.md`). Decided on
     2026-11-15. It is implemented. See `paid-features.md`.
+  - Performance ratings (B-77 in `backlog.md`). Decided on 2026-12-08.
+    It is implemented. See `paid-features.md`.
   - Maybe other features.
   - Maybe more than 5 exported videos per month. Probably not.
 - Open questions: the minimum price; whether to offer the lifetime license;

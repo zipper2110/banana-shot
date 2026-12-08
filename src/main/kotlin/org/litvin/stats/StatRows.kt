@@ -13,11 +13,18 @@ import org.litvin.scoring.Sport
 import java.util.Locale
 import org.litvin.i18n.tr
 import org.litvin.i18n.DisplayFormats
+import org.litvin.shared.util.Edition
 
 /** The groups of the statistics table, in display order. */
-enum class StatGroup {
-    /** The performance ratings from 0 to 10 (B-77, experimental). */
-    RATINGS,
+enum class StatGroup(
+    /**
+     * True for a group of the paid version (docs/paid-features.md). The free version does not show its rows in the
+     * table, in the card, or in the export.
+     */
+    val paid: Boolean = false,
+) {
+    /** The performance ratings from 0 to 10 (B-77, experimental). They are paid since 2026-12-08. */
+    RATINGS(paid = true),
     OVERVIEW,
     SERVE,
     /** How the points ended (B-68). Only a project in advanced mode has these rows. */
@@ -26,6 +33,9 @@ enum class StatGroup {
     POINT_LENGTH,
     TIME,
     ;
+
+    /** True when this edition of the app has the group. */
+    val available: Boolean get() = !paid || Edition.isPaid
 
     val title: String
         get() = when (this) {
@@ -106,6 +116,9 @@ enum class MatchStat(
     AVERAGE_POINT("average_point", StatGroup.TIME),
     LONGEST_POINT("longest_point", StatGroup.TIME),
     ;
+
+    /** True when this edition of the app has the statistic. The free version has no row of a paid [group]. */
+    val available: Boolean get() = group.available
 
     /** The name of the statistic in the app language. */
     val label: String
@@ -244,7 +257,8 @@ object StatRows {
     /**
      * The statistics that a table of [stats] shows. In basic mode, the rows of advanced mode are hidden. The deuce rule
      * shows one row for the 40–40 games: the deuce games with advantage scoring, the deciding points with no-ad
-     * scoring. Star point scoring shows the two rows.
+     * scoring. Star point scoring shows the two rows. The free version has no row of a paid group, for example the
+     * ratings ([MatchStat.available]).
      */
     fun shownStats(stats: MatchStats, rules: MatchRulesV1): List<MatchStat> {
         val hidden = when (rules.deuce) {
@@ -252,7 +266,7 @@ object StatRows {
             DeuceRule.NO_AD -> MatchStat.DEUCE_GAMES_WON
             DeuceRule.STAR_POINT -> null
         }
-        return MatchStat.entries.filter { it != hidden && (stats.details != null || !it.advanced) }
+        return MatchStat.entries.filter { it != hidden && it.available && (stats.details != null || !it.advanced) }
     }
 
     /**

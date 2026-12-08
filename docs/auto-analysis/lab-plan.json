@@ -3883,6 +3883,31 @@
     "Counts: lab pin (short points off and on), iPhone output; held-out not run (needs the user's OK).",
     "Hard case for iPhone 117; hard cases with no BROKEN; tests; journal row (S2 block). Note T 3.0 rests on few cases (117 is at 3.08)."
    ]
+  },
+  {
+   "id": "A128",
+   "kind": "measure",
+   "title": "Resource use of detect.py: CPU cores, GPU load and idle time of each stage",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "planned",
+   "waitingFor": "the end of the M2 held-out run (manager, GPU in use)",
+   "journal": [],
+   "expected": {
+    "outcome": "Known waste in the detection run (idle GPU, few CPU cores, serial waits) and a list of fixes with the expected gain.",
+    "impact": 5,
+    "text": "The user, 2026-12-08, during the held-out run: the laptop feels not loaded at all. Seen: the court stage of m1113 ran on about 8 CPU cores with the GPU at 0 % (10 W); the 3-minute Igor sample took 1.9 times its length (ball 222 s of 337 s)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "For each stage of detect.py on the 3-minute sample (D:/bananashot-lab/ws/m/sample): wall time, CPU cores used, GPU load and memory, disk read, and the idle gaps (sampled each second).",
+    "The cause of each low load (one thread, Python loops, decode on the CPU, small GPU batches, serial stages that could overlap).",
+    "A ranked list of fixes with the expected time gain; no change to the results (same result.json).",
+    "No heavy run while the GPU lock is held by another job; journal row (S5 block)."
+   ]
   }
  ],
  "links": [

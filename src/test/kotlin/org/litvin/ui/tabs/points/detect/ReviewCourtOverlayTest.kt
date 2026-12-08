@@ -57,19 +57,43 @@ class ReviewCourtOverlayTest {
     }
 
     @Test
-    fun `the court is at the place of the Expert court diagram, with the chip and the event at its left and no speed labels`() {
+    fun `the court is at the top right of the video, with the chip and the event at its left and no speed labels`() {
         val court = overlay()
         court.setTime(13_500)
         val shapes = court.shapes(area)
-        // The court box: at the right, under the shot panel (14 + 160 + 10 px at a width of 1280 px).
+        // The court box: at the top right (14 px at a width of 1280 px), with the width of the Expert court diagram.
         val box = shapes.filterIsInstance<OverlayShape.Rect>().first()
         assertEquals(1280.0 - 16.0 - DetectOverlay.DIAGRAM_WIDTH, box.x, 1e-9)
-        assertEquals(184.0, box.y, 1e-9)
+        assertEquals(14.0, box.y, 1e-9)
         val texts = shapes.filterIsInstance<OverlayShape.Text>()
         assertEquals(listOf("2", "2nd serve", "Far player (Bea) hit, 72 km/h.", "The ball bounced out."), texts.map { it.text })
         // The texts at the left of the court end at its left edge - 10 px.
         texts.drop(1).forEach { assertTrue(it.x < box.x - 10.0, it.text) }
         assertEquals(1, texts.count { it.text.contains("km/h") })
+    }
+
+    @Test
+    fun `the court goes under a scoreboard at the top right, and under the shot panel of the Expert overlay`() {
+        val court = overlay()
+        court.setTime(13_500)
+        val scene = org.litvin.export.scoreboard.ScoreboardLayouts.scene(
+            org.litvin.ScoreboardComponent.display(org.litvin.ScoreboardTimelineBuilder.build(
+                points = listOf(org.litvin.points.PointV1(id = "a", startMs = 0, endMs = 1_000)),
+                outcomes = emptyMap(), idleTrim = false, player1Name = "Anna", player2Name = "Bea", fullVideo = true, preview = true,
+            ).first()),
+            org.litvin.scoring.ScoreboardSettingsV1(),
+        )
+        for (position in org.litvin.scoring.ScoreboardPosition.entries) {
+            val style = org.litvin.scoring.ScoreboardSettingsV1(position = position)
+            court.board = scene to style
+            val place = org.litvin.export.scoreboard.ScoreboardAss.place(scene, style, 0.0, 0.0, 1280.0, 720.0)
+            val expected = if (position == org.litvin.scoring.ScoreboardPosition.TOP_RIGHT) place.y + scene.height * place.scale + 10.0 else 14.0
+            assertEquals(expected, court.topOf(area), 1e-9, position.name)
+            assertEquals(expected, court.shapes(area).filterIsInstance<OverlayShape.Rect>().first().y, 1e-9, position.name)
+        }
+        court.board = null
+        court.underPanel = true
+        assertEquals(14.0 + DetectOverlay.PANEL_HEIGHT + 10.0, court.topOf(area), 1e-9)
     }
 
     @Test

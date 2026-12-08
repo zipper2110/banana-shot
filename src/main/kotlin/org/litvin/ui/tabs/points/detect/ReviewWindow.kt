@@ -13,7 +13,6 @@ import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.VideoOverlay
-import org.litvin.points.AutoKind
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.shared.util.Timecode
@@ -144,6 +143,46 @@ internal interface ReviewHost {
      * the review. Null: no board at that time.
      */
     fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
+
+    /** The serve side of the clip that the score gives (A87), or null when the score gives no side. */
+    fun scoreServeSideOf(pointId: String): ServeSide? = null
+
+    /** The serve side that the detection saw in the clip (A86, "serveSide" of result.json), or null. */
+    fun detectedServeSideOf(pointId: String): ServeSide? = ServeSide.of(detectionOf(pointId)?.serveSide)
+
+    /**
+     * The outcome markup of the review (A85): the outcome controls of the Points tab for the scoring mode of the
+     * project. The default has the winner buttons of basic mode, with [winnerOf] and [setWinner].
+     */
+    fun markup(): ReviewMarkup = ReviewMarkup(BasicReviewScoring(this))
+
+    /** The review window closed: [markup] does not show any more. */
+    fun markupClosed(markup: ReviewMarkup) {}
+}
+
+/** The scoring of the default markup of [ReviewHost]: basic mode, with the winner of each clip only. */
+internal class BasicReviewScoring(private val host: ReviewHost) : ReviewMarkup.Scoring {
+    override val players: ScorePlayers get() = host.players
+    override val isAdvanced: Boolean = false
+
+    override fun stateOf(pointId: String?): org.litvin.ui.tabs.points.PointControlsState {
+        val points = host.points()
+        val index = points.indexOfFirst { it.id == pointId }
+        val point = points.getOrNull(index) ?: return org.litvin.ui.tabs.points.PointControlsState(total = points.size)
+        return org.litvin.ui.tabs.points.PointControlsState(
+            index = index, total = points.size, outcome = host.winnerOf(point.id), canScore = point.endMs > point.startMs,
+            server = host.serverOf(point.id),
+        )
+    }
+
+    override fun apply(request: org.litvin.ui.tabs.points.ScoreRequest, pointId: String) {
+        if (request is org.litvin.ui.tabs.points.ScoreRequest.Winner) host.setWinner(pointId, request.outcome)
+    }
+
+    override fun answerServer(pointId: String, player: Int) {}
+    override fun overrideScore(pointId: String, parent: JComponent) {}
+    override fun endingOf(pointId: String): org.litvin.scoring.Ending? = null
+    override fun choiceOf(choices: List<org.litvin.scoring.EndingChoice>, pointId: String) = choices.first()
 }
 
 /**
@@ -454,27 +493,40 @@ internal class ReviewWindow(
     /** The ids of the points that the detection is not sure of ([PointConfidence]). */
     private var notSure: Set<String> = emptySet()
 
+    /** The server and serve side check of each point against the score (A87), by point id. */
+    private var checks: Map<String, ReviewServeCheck.Result> = emptyMap()
+
     /** True after "Accept all points and close" found games that do not agree with the server ([ReviewGameCheck]). */
     private var checkShown = false
 
-    /** The id of the point after the gap that G or Go played last. "Add point" in this gap fills the gap. */
+    /** The id of the point after the gap that G or Go played last. */
     private var playedGapBefore: String? = null
 
-    /** The deleted points with their winners, the last at the end: Ctrl+Z puts them back. */
-    private val deleted = ArrayDeque<Pair<PointV1, Outcome>>()
+    /** The deletes and the adds of the review, the last at the end: Ctrl+Z undoes them (A93: also an add). */
+    private val undoSteps = ArrayDeque<UndoStep>()
 
     /** The keys of the check items that the user closed with "No point is missing here". */
     private val checkClosed = HashSet<String>()
     private var checkItems: List<ReviewGameCheck.Item> = emptyList()
     private var closed = false
 
-    /** The playback pauses at this time: the end of the point that plays. Null plays on. */
+    /** The playback pauses at this time: the end of the point that plays, or the end of the shown range. */
     private var stopAtMs: Long? = null
+
+    /**
+     * The time range that the review timeline shows (A91). Playback, the step keys and a click on the bar stay in it.
+     * Null when no point is selected.
+     */
+    internal var shownRange: LongRange? = null
+        private set
+
+    /** The gap that G or Go plays, with the id of the point before it: the timeline also shows the gap (A91). */
+    private var gapView: Pair<String, LongRange>? = null
 
     private val bar = ReviewBoundsBar(
         onPreview = { ms -> stopAtMs = null; player.pause(); player.seek(ms); showTime(ms) },
         onCommit = { start, end -> commitBounds(start, end) },
-        onSeek = { ms -> stopAtMs = null; player.seek(ms); showTime(ms) },
+        onSeek = { ms -> seekInRange(ms) },
     )
     private val startHereButton = button("Start here", Material2AL.FIRST_PAGE, "review-start-here", "Puts the start of the point at the playhead (I)") { setStartHere() }
     private val endHereButton = button("End here", Material2AL.LAST_PAGE, "review-end-here", "Puts the end of the point at the playhead (O)") { setEndHere() }
@@ -528,6 +580,17 @@ internal class ReviewWindow(
             isSelected = overlayFile != null && layer.name in host.overlayLayers()
         }
     }
+    /**
+     * Shows or hides the court image over the video, in both tabs (A85, A74 review item 10). The window keeps the
+     * choice. It replaces the switches of the Expert court diagram, so those stay hidden.
+     */
+    private val courtSwitch = SwitchBox("Court image", 12f).apply {
+        name = "review-court-switch"
+        toolTipText = "Shows or hides the court image with the shots over the video"
+        isFocusable = false
+        isSelected = COURT_OFF !in host.overlayLayers()
+    }
+
     /** Opens the window with the switches of the overlay parts. */
     private val overlaySettings = UiButton("Overlay settings", Material2MZ.TUNE, UiButton.Kind.SECONDARY).apply {
         name = "review-overlay-settings"
@@ -641,22 +704,35 @@ internal class ReviewWindow(
         foreground = Palette.FG
         toolTipText = "The server of this point in the score. S gives the serve to the other player."
     }
+    /** The serve side of the score, and the side that the detection saw when it is another side (A87). */
+    private val sideLabel = JLabel(" ").apply {
+        name = "review-serve-side"
+        font = UiKit.font(12.5f)
+        foreground = Palette.FG
+        toolTipText = "The serve side of this point in the score: deuce after an even count of points in the game, ad after an odd count"
+    }
+    /** What the server mark of the point means, or where its run starts (A87, the manager's review of E266). */
+    private val checkNote = JLabel(" ").apply {
+        name = "review-check-note"
+        font = UiKit.font(12f)
+        foreground = Palette.YELLOW
+    }
     private val serverButton = button(
         "Switch server",
         Material2MZ.SWAP_VERT,
         "review-switch-server",
         "The other player serves this point. The next points of the game follow. (S)",
     ) { switchServer() }
-    private val winner = SegmentedChoice(
-        "review-winner",
-        listOf(
-            SegmentedChoice.Option(Outcome.P1, host.players.name(1), tooltip = "Q"),
-            SegmentedChoice.Option(Outcome.NONE, "No winner", tooltip = "W"),
-            SegmentedChoice.Option(Outcome.P2, host.players.name(2), tooltip = "E"),
-        ),
-        // Space and Enter are keys of the window: a winner button never takes the focus.
-        focusable = false,
-    )
+    /**
+     * The outcome markup under the video (A85): the outcome controls of the Points tab for the scoring mode of the
+     * project, with the same look and keys. A change by the markup accepts the point.
+     */
+    internal val markup: ReviewMarkup = host.markup().apply {
+        onChanged = { id ->
+            host.markChecked(listOf(id))
+            reload()
+        }
+    }
     private val acceptButton = button("Accept, next", Material2AL.CHECK, "review-accept", "Accepts the point and goes to the next point (Enter or T)", UiButton.Kind.LIME_OUTLINE) { acceptAndNext() }
     private val deleteButton = button(
         "Delete",
@@ -666,11 +742,12 @@ internal class ReviewWindow(
         UiButton.Kind.DANGER,
     ) { deleteSelected() }
     private val addButton = button(
-        "Add point",
+        "Add point after this one",
         Material2AL.ADD,
         "review-add",
-        "Adds a point at the playhead (N): in a long gap, the full gap; in other places, 5 s",
-    ) { addAtPlayhead() }
+        "Adds a point to review after the selected point (N): from its end + 5 s to the start of the next point - 5 s " +
+            "(a gap of 13 s or less: the full gap; no next point: 15 s). Ctrl+Z removes it.",
+    ) { addAfterSelected() }
     private val notSureButton = button(
         "Next not sure",
         Material2AL.HELP_OUTLINE,
@@ -770,13 +847,14 @@ internal class ReviewWindow(
         list.addListSelectionListener { event ->
             if (!listSync && !event.valueIsAdjusting) list.selectedValue?.let { select(it.point.id, play = true) }
         }
-        winner.onChange { outcome -> setWinner(outcome) }
         expertParts += listOf(pointNote, colorsHelp)
         tabChoice.onChange { setTab(it) }
-        (overlaySwitches.values + overlayMaster).forEach {
+        (overlaySwitches.values + overlayMaster + courtSwitch).forEach {
             it.addActionListener {
                 val names = overlaySwitches.filterValues { switch -> switch.isSelected }.keys.map { layer -> layer.name }.toSet()
-                host.setOverlayLayers(if (overlayMaster.isSelected) names else names + OVERLAY_OFF)
+                host.setOverlayLayers(
+                    names + listOfNotNull(OVERLAY_OFF.takeUnless { overlayMaster.isSelected }, COURT_OFF.takeUnless { courtSwitch.isSelected }),
+                )
                 applyOverlay()
             }
         }
@@ -877,16 +955,19 @@ internal class ReviewWindow(
                 add(hint, BorderLayout.CENTER)
                 add(JPanel(FlowLayout(FlowLayout.RIGHT, 8, 0)).apply {
                     isOpaque = false
+                    add(courtSwitch)
                     add(colorsHelp)
                 }, BorderLayout.EAST)
             }, BorderLayout.NORTH)
             add(bar, BorderLayout.CENTER)
         }
-        // The bar of the Points tab is under the review timeline, with its own border and background.
+        // The outcome controls are right below the video, as on the Points tab (A91). The playback bar of the Points
+        // tab is under the review timeline, with its own border and background.
         return JPanel(BorderLayout()).apply {
             add(video, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
+                add(markup.panel, BorderLayout.NORTH)
                 add(controls, BorderLayout.CENTER)
                 add(playbackBar, BorderLayout.SOUTH)
             }, BorderLayout.SOUTH)
@@ -906,14 +987,19 @@ internal class ReviewWindow(
             })
             add(sub)
             // The warnings of the detection, for example "no court found": they tell why the points have no winners.
-            // G13: all warnings, one on each line.
-            DetectTexts.warnings(host.warnings())?.let { text ->
-                add(JLabel(Html.wrappedTooltip(text, SIDE_WIDTH - 32)).apply {
-                    name = "review-warning"
-                    font = UiKit.font(12f)
-                    foreground = Palette.YELLOW
-                    border = BorderFactory.createEmptyBorder(6, 0, 0, 0)
-                })
+            // G13: all warnings, one on each line. The HDR warning shows only in the Expert tab (A85, A74 review item 9):
+            // the user cannot act on it.
+            val (expertOnly, all) = host.warnings().partition(::isExpertWarning)
+            listOf("review-warning" to all, "review-warning-expert" to expertOnly).forEach { (id, warnings) ->
+                DetectTexts.warnings(warnings)?.let { text ->
+                    add(JLabel(Html.wrappedTooltip(text, SIDE_WIDTH - 32)).apply {
+                        name = id
+                        font = UiKit.font(12f)
+                        foreground = Palette.YELLOW
+                        border = BorderFactory.createEmptyBorder(6, 0, 0, 0)
+                        if (id == "review-warning-expert") expertParts += this
+                    })
+                }
             }
         }
         val scroll = JScrollPane(list).apply {
@@ -941,7 +1027,8 @@ internal class ReviewWindow(
                 add(serverLabel, BorderLayout.CENTER)
                 add(serverButton, BorderLayout.EAST)
             })
-            add(winner)
+            add(sideLabel)
+            add(checkNote)
             add(evidenceBox)
             add(JLabel("Detection note").apply {
                 name = "review-note-label"
@@ -1031,16 +1118,16 @@ internal class ReviewWindow(
         bind("V") { if (expert && overlayRow.isVisible && overlayMaster.isEnabled) overlayMaster.doClick() }
         bind("I") { setStartHere() }
         bind("O") { setEndHere() }
-        bind("Q") { setWinner(Outcome.P1) }
-        bind("W") { setWinner(Outcome.NONE) }
-        bind("E") { setWinner(Outcome.P2) }
+        // Q, W, E, the ending keys, X, and L: the keys of the outcome markup, as in the Points tab (A85). The review
+        // does not bind R, Shift+R, Ctrl+R, or Ctrl+Shift+R: no key moves between points.
+        markup.keys().forEach { key -> bind(key.stroke) { key.action() } }
         bind("T") { acceptAndNext() }
-        bind("N") { addAtPlayhead() }
+        bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
         bind("U") { nextNotSure() }
         bind("S") { switchServer() }
         bind("DELETE") { deleteSelected() }
-        bind("ctrl Z") { undoDelete() }
+        bind("ctrl Z") { undoLast() }
         bind("ESCAPE") { close() }
     }
 
@@ -1067,11 +1154,17 @@ internal class ReviewWindow(
         listSync = true
         try {
             val gaps = ReviewGaps.gaps(points)
-            longGaps = ReviewGaps.longGaps(points, host.gameEnds())
+            val gameEnds = host.gameEnds()
+            longGaps = ReviewGaps.longGaps(points, gameEnds)
+            val serveChecks = ReviewServeCheck.places(points.map { it.id }, points.associate { it.id to serveCheck(it.id) })
             notSure = points.filter { PointConfidence.notSure(host.detectionOf(it.id)) }.map { it.id }.toSet()
             val rows = points.mapIndexed { index, point ->
-                Row(index + 1, point, host.winnerOf(point.id), gaps[index], point.id in longGaps, point.id in notSure)
+                Row(
+                    index + 1, point, host.winnerOf(point.id), gaps[index], point.id in longGaps, point.id in notSure,
+                    markup.isServeFault(point), serveChecks.getValue(point.id),
+                )
             }
+            checks = rows.associate { it.point.id to it.check }
             if (model.size != rows.size) {
                 model.clear()
                 rows.forEach(model::addElement)
@@ -1093,14 +1186,19 @@ internal class ReviewWindow(
         val point = selectedPoint()
         val total = player.totalDurationMs().takeIf { it > 0 } ?: points.lastOrNull()?.endMs?.toLong()?.plus(WINDOW_PAD_MS) ?: 1L
         if (point == null) {
+            shownRange = null
             bar.setState(0, 1, null, null, 0, 1, emptyList())
         } else {
             val index = points.indexOf(point)
             val minStart = points.getOrNull(index - 1)?.endMs?.toLong() ?: 0L
             val maxEnd = points.getOrNull(index + 1)?.startMs?.toLong() ?: total
+            val gap = gapView?.takeIf { it.first == point.id }?.second
+            val windowStart = (point.startMs - WINDOW_PAD_MS).coerceAtLeast(0)
+            val windowEnd = (maxOf(point.endMs.toLong(), gap?.last ?: 0L) + WINDOW_PAD_MS).coerceAtMost(total.coerceAtLeast(point.endMs.toLong()))
+            shownRange = windowStart..windowEnd
             bar.setState(
-                (point.startMs - WINDOW_PAD_MS).coerceAtLeast(0),
-                (point.endMs + WINDOW_PAD_MS).coerceAtMost(total.coerceAtLeast(point.endMs.toLong())),
+                windowStart,
+                windowEnd,
                 point.startMs.toLong(),
                 point.endMs.toLong(),
                 minStart,
@@ -1111,10 +1209,12 @@ internal class ReviewWindow(
         val auto = points.filter { it.auto != null }
         val open = auto.count { it.auto?.checked == false }
         sub.text = (if (open > 0) "To review: $open of ${points.size} points" else "All ${points.size} points are reviewed") +
-            (if (notSure.isNotEmpty()) " · ${notSure.size} not sure" else "")
+            (if (notSure.isNotEmpty()) " · ${notSure.size} not sure" else "") + ReviewServeCheck.headerText(checks.values)
+        sub.toolTipText = ReviewServeCheck.HEADER_TIP.takeIf { checks.values.any { it.marked } }
         pointTitle.text = point?.let {
             "Point ${points.indexOf(it) + 1} · ${Timecode.format(it.startMs.toLong())} · ${seconds(it.endMs - it.startMs)}" +
-                (if (it.id in notSure) " · ${PointConfidence.MARK}" else "")
+                (if (it.id in notSure) " · ${PointConfidence.MARK}" else "") +
+                (if (markup.isServeFault(it)) " · $FAULT_TITLE" else "")
         } ?: "No point selected"
         pointNote.text = when {
             point == null -> " "
@@ -1161,12 +1261,16 @@ internal class ReviewWindow(
         } else {
             serverLabel.foreground = Palette.FG
         }
+        val scoreSide = point?.let { host.scoreServeSideOf(it.id) }
+        val detectedSide = point?.let { host.detectedServeSideOf(it.id) }
+        sideLabel.text = if (point == null) " " else ReviewServeCheck.sideText(scoreSide, detectedSide)
+        sideLabel.foreground = if (point != null && checks[point.id]?.sideOff == true) Palette.YELLOW else Palette.FG
+        checkNote.text = point?.let { p -> checks[p.id]?.let { ReviewServeCheck.noteText(p.id, it, ::numberOf) } } ?: " "
         serverButton.isEnabled = point != null && point.endMs > point.startMs
-        val canScore = point != null && point.auto?.kind != AutoKind.FAULT && point.endMs > point.startMs
-        winner.isEnabled = canScore
-        winner.selected = point?.takeIf { canScore }?.let { host.winnerOf(it.id) }
+        markup.pointId = point?.id
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null
+        addButton.isEnabled = point != null
         swapButton.isEnabled = auto.isNotEmpty()
         acceptAllButton.isEnabled = points.isNotEmpty()
         gapButton.isEnabled = longGaps.isNotEmpty()
@@ -1205,6 +1309,7 @@ internal class ReviewWindow(
     private fun select(id: String, play: Boolean) {
         val point = points.firstOrNull { it.id == id } ?: return
         selectedId = id
+        gapView = null
         say("")
         listSync = true
         try {
@@ -1227,24 +1332,50 @@ internal class ReviewWindow(
         refreshPlayButton()
     }
 
-    /** Space: pauses, or plays. Inside the selected clip, the playback pauses at the end of the clip. */
+    /**
+     * Space: pauses, or plays (A91). Before the end of the selected clip, the playback pauses at the end of the clip.
+     * From the end of the clip, it plays on to the end of the shown range and pauses there. At the end of the shown
+     * range, Play shows the clip again.
+     */
     private fun togglePlay() {
         if (player.status() == PlayerStatus.PLAYING) {
             stopAtMs = null
             player.pause()
         } else {
             val point = selectedPoint()
+            val range = shownRange
             val now = player.currentTimeMs()
-            if (point != null && now >= point.endMs - END_NEAR_MS && now <= point.endMs + END_NEAR_MS) {
-                // At the end of the clip, Play shows the clip again.
+            if (point != null && range != null && (now >= range.last - END_NEAR_MS || now < range.first)) {
                 player.seek(point.startMs.toLong())
-                stopAtMs = point.endMs.toLong()
+                showTime(point.startMs.toLong())
+                stopAtMs = stopFor(point.startMs.toLong())
             } else {
-                stopAtMs = point?.endMs?.toLong()?.takeIf { now >= point.startMs && now < it }
+                stopAtMs = stopFor(now)
             }
             player.play()
         }
         refreshPlayButton()
+    }
+
+    /**
+     * The time where the playback from [nowMs] pauses (A91): the end of the selected clip when [nowMs] is before it
+     * (more than [END_NEAR_MS]), else the end of the shown range. Null when no point is selected.
+     */
+    private fun stopFor(nowMs: Long): Long? {
+        val point = selectedPoint() ?: return null
+        val end = shownRange?.last
+        return if (nowMs < point.endMs - END_NEAR_MS) point.endMs.toLong() else end
+    }
+
+    /** [ms] in the shown range (A91). */
+    private fun inRange(ms: Long): Long = shownRange?.let { ms.coerceIn(it.first, it.last) } ?: ms.coerceAtLeast(0)
+
+    /** Moves the playhead to [ms] in the shown range. During playback, the stop time changes with it (A91). */
+    private fun seekInRange(ms: Long) {
+        val target = inRange(ms)
+        player.seek(target)
+        showTime(target)
+        stopAtMs = if (player.status() == PlayerStatus.PLAYING) stopFor(target) else null
     }
 
     /** Gives the speed preset [index] to the player and keeps it for the session. */
@@ -1264,25 +1395,37 @@ internal class ReviewWindow(
         playbackBar.frameStep.on = SessionSettings.frameStepWhenPaused
     }
 
+    /** A step of the playhead. It stays in the shown range (A91). */
     private fun nudge(deltaMs: Long) {
-        stopAtMs = null
         // With Frame step on, a step of 1 s is a step of one frame while the video is paused (as in the Points tab).
         if (abs(deltaMs) == STEP_MS && SessionSettings.frameStepWhenPaused && player.status() != PlayerStatus.PLAYING) {
-            showTime(if (deltaMs > 0) player.stepFrameForward() else player.stepFrameBackward())
+            stopAtMs = null
+            val range = shownRange
+            showTime(
+                if (deltaMs > 0) player.stepFrameForward(range?.last ?: Long.MAX_VALUE)
+                else player.stepFrameBackward(range?.first ?: 0L),
+            )
             return
         }
-        val target = (player.currentTimeMs() + deltaMs).coerceAtLeast(0)
-        player.seek(target)
-        showTime(target)
+        seekInRange(player.currentTimeMs() + deltaMs)
     }
 
-    private fun onTime(sourceMs: Long) {
+    /** The time event of the player. Internal for tests. */
+    internal fun onTime(sourceMs: Long) {
         if (closed) return
         showTime(sourceMs)
         val stop = stopAtMs
+        val range = shownRange
         if (stop != null && sourceMs >= stop) {
             stopAtMs = null
             player.pause()
+            refreshPlayButton()
+        } else if (range != null && player.status() == PlayerStatus.PLAYING && sourceMs > range.last) {
+            // A play with no stop time (for example a play that the user started in the player) stays in the range.
+            stopAtMs = null
+            player.pause()
+            player.seek(range.last)
+            showTime(range.last)
             refreshPlayButton()
         }
     }
@@ -1348,14 +1491,6 @@ internal class ReviewWindow(
         reload()
     }
 
-    private fun setWinner(outcome: Outcome) {
-        val point = selectedPoint() ?: return
-        if (!winner.isEnabled) return
-        host.setWinner(point.id, outcome)
-        host.markChecked(listOf(point.id))
-        reload()
-    }
-
     /** Accepts the selected clip, and plays the next clip to review after it. After the last, it goes to the first. */
     private fun acceptAndNext() {
         val current = selectedPoint() ?: return
@@ -1389,60 +1524,71 @@ internal class ReviewWindow(
         val next = points.getOrNull(index + 1) ?: points.getOrNull(index - 1)
         val winner = host.winnerOf(point.id)
         if (point.auto != null) host.declinePoint(point.id) else host.deletePoint(point.id)
-        deleted.addLast(point to winner)
+        undoSteps.addLast(UndoStep.Deleted(point, winner))
         selectedId = next?.id
         reload()
         next?.let { select(it.id, play = false) }
         say("Point ${index + 1} is deleted. Ctrl+Z puts it back.")
     }
 
-    /** Ctrl+Z: puts back the last deleted point, and selects it. */
-    internal fun undoDelete() {
-        val (point, winner) = deleted.removeLastOrNull() ?: run {
-            say("No deleted point to put back.")
-            return
+    /** Ctrl+Z: undoes the last delete (puts the point back) or the last add (removes the new point). */
+    internal fun undoLast() {
+        when (val step = undoSteps.removeLastOrNull()) {
+            null -> say("No delete or add to undo.")
+            is UndoStep.Deleted -> undoDelete(step)
+            is UndoStep.Added -> undoAdd(step)
         }
-        if (!host.restorePoint(point, winner)) {
+    }
+
+    private fun undoDelete(step: UndoStep.Deleted) {
+        if (!host.restorePoint(step.point, step.winner)) {
             say("The point cannot come back: another point is at its time.")
             return
         }
         reload()
-        select(point.id, play = false)
+        select(step.point.id, play = false)
         say("The point is back.")
     }
 
-    /**
-     * N: adds a point at the playhead. In a marked gap (a long gap, or the gap that G or Go played), the point fills
-     * the gap minus [GAP_MARGIN_MS] at each end, so the user only moves the two edges in. In other places it is a
-     * point of [NEW_POINT_MS] from the playhead, up to the next point.
-     */
-    internal fun addAtPlayhead() {
-        val now = player.currentTimeMs()
-        val inside = points.any { now >= it.startMs && now < it.endMs }
-        val nextIndex = points.indexOfFirst { it.startMs > now }
-        val next = points.getOrNull(nextIndex)
-        val before = points.getOrNull(if (nextIndex < 0) points.lastIndex else nextIndex - 1)?.takeIf { it.endMs <= now }
-        val marked = next != null && before != null && (next.id in longGaps || next.id == playedGapBefore)
-        val total = player.totalDurationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
-        var start = now
-        var end = minOf(now + NEW_POINT_MS, next?.startMs?.toLong() ?: Long.MAX_VALUE, total)
-        if (marked) {
-            val gapStart = before!!.endMs + GAP_MARGIN_MS
-            val gapEnd = next!!.startMs - GAP_MARGIN_MS
-            if (gapEnd - gapStart >= MIN_NEW_POINT_MS) {
-                start = gapStart
-                end = gapEnd
-            }
-        }
-        val id = if (inside || end - start < MIN_NEW_POINT_MS) null else host.addPoint(start, end)
-        if (id == null) {
-            say("No room for a new point at the playhead.")
+    private fun undoAdd(step: UndoStep.Added) {
+        player.pause()
+        if (points.none { it.id == step.pointId }) {
+            say("The new point is not there any more.")
             return
         }
+        host.deletePoint(step.pointId)
+        reload()
+        step.afterId.let { if (points.any { p -> p.id == it }) select(it, play = false) }
+        say("The new point is removed.")
+    }
+
+    /**
+     * N, "Add point after this one" (A93): adds a point after the selected point, in the range of
+     * [ReviewAdd.rangeAfter] (up to the next point, or 15 s when no point comes after it). The new point is selected
+     * and plays from its start; it has no winner. Ctrl+Z removes it.
+     */
+    internal fun addAfterSelected() {
+        val point = selectedPoint() ?: return
+        val next = points.getOrNull(points.indexOf(point) + 1)
+        val range = ReviewAdd.rangeAfter(point.endMs.toLong(), next?.startMs?.toLong(), player.totalDurationMs())
+        val id = range?.let { host.addPoint(it.first, it.last) }
+        if (id == null) {
+            say("No room for a new point after this one.")
+            return
+        }
+        undoSteps.addLast(UndoStep.Added(id, point.id))
         playedGapBefore = null
         reload()
-        select(id, play = false)
-        say(if (marked && start != now) "New point in the gap: move its edges in on the bar." else "New point: drag its edges on the bar.")
+        select(id, play = true)
+        say("New point: check its edges on the bar and give the winner. Ctrl+Z removes it.")
+    }
+
+    /** A step that Ctrl+Z undoes. */
+    private sealed interface UndoStep {
+        data class Deleted(val point: PointV1, val winner: Outcome) : UndoStep
+
+        /** [afterId]: the point that was selected when the user added [pointId]. */
+        data class Added(val pointId: String, val afterId: String) : UndoStep
     }
 
     /**
@@ -1489,6 +1635,8 @@ internal class ReviewWindow(
             return
         }
         select(before.id, play = false)
+        gapView = before.id to before.endMs.toLong()..after.startMs.toLong()
+        refresh()
         player.seek(before.endMs.toLong())
         showTime(before.endMs.toLong())
         stopAtMs = after.startMs.toLong()
@@ -1715,8 +1863,10 @@ internal class ReviewWindow(
         overlayShownMs = nowMs
         val detect = overlay?.takeIf { detectOverlayOn }
         val board = host.scoreboardAt(nowMs)
-        val court = courtOverlay.takeIf { it.active }
+        val court = courtOverlay.takeIf { it.active && courtSwitch.isSelected }
         court?.setTime(nowMs)
+        court?.board = board
+        court?.underPanel = detect != null && OverlayLayer.SHOTS in detect.layers
         if (!force && detect == null && court == null && board == shownBoard) return
         shownBoard = board
         if (detect == null && court == null && board == null) {
@@ -1734,6 +1884,17 @@ internal class ReviewWindow(
             .getOrDefault(emptyList())
     }
 
+    /** The server and serve side check of the clip with [pointId] against the score (A87). */
+    /** The number of the point with [pointId] in the list (1 for the first point), or null. */
+    private fun numberOf(pointId: String): Int? = points.indexOfFirst { it.id == pointId }.takeIf { it >= 0 }?.plus(1)
+
+    private fun serveCheck(pointId: String) = ReviewServeCheck.check(
+        host.serverOf(pointId), host.detectedServerOf(pointId), host.scoreServeSideOf(pointId), host.detectedServeSideOf(pointId),
+    )
+
+    /** True for a warning that only the Expert tab shows: the HDR warning of detect.py (A85). */
+    private fun isExpertWarning(text: String): Boolean = text.startsWith(HDR_WARNING)
+
     // ---- Close ---------------------------------------------------------------------------------------
 
     /** Closes the window. The review stays open for the clips that are not accepted (decision 25). */
@@ -1748,6 +1909,7 @@ internal class ReviewWindow(
         player.setPreviewOverlay(null)
         player.pause()
         player.close()
+        host.markupClosed(markup)
         dispose()
         onClosed()
     }
@@ -1765,6 +1927,10 @@ internal class ReviewWindow(
         val gapMs: Long? = null,
         val longGap: Boolean = false,
         val notSure: Boolean = false,
+        /** The point is a serve fault (A85): see [ReviewMarkup.isServeFault]. */
+        val fault: Boolean = false,
+        /** What does not agree with the score: the server or the serve side (A87). */
+        val check: ReviewServeCheck.Result = ReviewServeCheck.Result(),
     )
 
     /** The color of a player as a round icon. */
@@ -1800,7 +1966,13 @@ internal class ReviewWindow(
             val point = current.point
             val g2 = UiKit.smooth(g)
             try {
-                g2.color = if (selected) Palette.LIME_ROW else Palette.PANEL
+                // A point where the server starts to disagree with the score has a red row (A87). The selected row has the selected
+                // style of the Points tab list (A91, review item 17): a brighter background, a lime outline, bright text.
+                g2.color = when {
+                    selected -> Palette.SELECTED
+                    current.check.marked -> Palette.RED_ROW
+                    else -> Palette.PANEL
+                }
                 g2.fillRect(0, 0, width, height)
                 g2.color = Palette.LINE
                 g2.drawLine(0, height - 1, width, height - 1)
@@ -1811,9 +1983,10 @@ internal class ReviewWindow(
                     else -> Palette.LINE_3
                 }
                 g2.fillRect(0, 0, 4, height - 1)
+                if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
                 val baseline = (height + g2.getFontMetrics(UiKit.font(13f)).ascent) / 2 - 2
                 g2.font = UiKit.font(12f)
-                g2.color = Palette.FG_3
+                g2.color = if (selected) Palette.FG else Palette.FG_3
                 g2.drawString(current.number.toString(), 14, baseline)
                 g2.font = UiKit.font(13f)
                 g2.color = Palette.FG
@@ -1822,29 +1995,39 @@ internal class ReviewWindow(
                 g2.color = Palette.FG_2
                 g2.drawString(seconds(point.endMs - point.startMs), 132, baseline)
                 val who = when {
-                    point.auto?.kind == AutoKind.FAULT -> "serve fault"
+                    current.fault -> FAULT_TEXT
                     current.winner == Outcome.P1 -> host.players.name(1)
                     current.winner == Outcome.P2 -> host.players.name(2)
                     else -> "no winner"
                 }
-                g2.color = Palette.FG_3
+                g2.color = if (selected) Palette.FG else Palette.FG_3
                 g2.drawString(who, 186, baseline)
-                // "Not sure": a small tag after the winner.
-                if (current.notSure) {
-                    val whoEnd = 186 + g2.fontMetrics.stringWidth(who)
+                // "Not sure": a small tag after the winner. Then the tag of the check against the score (A87).
+                var tagX = 186 + g2.fontMetrics.stringWidth(who)
+                fun tag(text: String, fill: Color, line: Color, color: Color) {
                     g2.font = UiKit.font(10.5f, UiKit.Weight.SEMIBOLD)
-                    val text = PointConfidence.MARK
                     val tagWidth = g2.fontMetrics.stringWidth(text) + 10
                     val tagHeight = g2.fontMetrics.height
-                    val x = whoEnd + 8
+                    val x = tagX + 8
                     val y = (height - tagHeight) / 2
-                    g2.color = Palette.YELLOW_TINT
+                    g2.color = fill
                     g2.fillRoundRect(x, y, tagWidth, tagHeight, 6, 6)
-                    g2.color = Palette.YELLOW_LINE
+                    g2.color = line
                     g2.drawRoundRect(x, y, tagWidth, tagHeight, 6, 6)
-                    g2.color = Palette.YELLOW_TEXT
+                    g2.color = color
                     g2.drawString(text, x + 5, y + g2.fontMetrics.ascent)
+                    tagX = x + tagWidth
                 }
+                if (current.notSure) tag(PointConfidence.MARK, Palette.YELLOW_TINT, Palette.YELLOW_LINE, Palette.YELLOW_TEXT)
+                // The check tag stops before the gap text: when the long tag does not fit, the short tag shows.
+                val gapWidth = current.gapMs?.let { gap ->
+                    g2.getFontMetrics(UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)).stringWidth(ReviewGaps.text(gap))
+                } ?: 0
+                val limit = width - GAP_RIGHT - gapWidth - 8
+                val tagMetrics = g2.getFontMetrics(UiKit.font(10.5f, UiKit.Weight.SEMIBOLD))
+                listOfNotNull(ReviewServeCheck.tag(current.check), ReviewServeCheck.tag(current.check, short = true))
+                    .firstOrNull { tagX + 8 + tagMetrics.stringWidth(it) + 10 <= limit }
+                    ?.let { tag(it, Palette.RED_TINT, Palette.RED_LINE, Palette.RED_TEXT) }
                 // The gap to the point before it. A long gap has a mark: a line at the top of the row, between the points.
                 current.gapMs?.let { gap ->
                     val text = ReviewGaps.text(gap)
@@ -1885,6 +2068,16 @@ internal class ReviewWindow(
         /** In the saved overlay switches: the master switch is off. */
         const val OVERLAY_OFF = "OFF"
 
+        /** In the saved overlay switches: the court image is off (A85). */
+        const val COURT_OFF = "COURT_OFF"
+
+        /** A serve fault in the list and in the title of the selected point (A85). */
+        const val FAULT_TEXT = "serve fault"
+        const val FAULT_TITLE = "Serve fault"
+
+        /** The start of the HDR warning of detect.py ("The video is HDR (HLG). ..."). */
+        const val HDR_WARNING = "The video is HDR"
+
         /** The height of the detection note field, in text rows. */
         const val NOTE_ROWS = 4
 
@@ -1908,11 +2101,6 @@ internal class ReviewWindow(
 
         /** The bounds bar shows this time before and after the selected clip. */
         const val WINDOW_PAD_MS = 8_000L
-        const val NEW_POINT_MS = 5_000L
-        const val MIN_NEW_POINT_MS = 500L
-
-        /** A new point in a marked gap starts this long after the point before it, and ends this long before the next. */
-        const val GAP_MARGIN_MS = 1_000L
         const val END_NEAR_MS = 250L
         const val OVERLAY_TICK_MS = 33
     }

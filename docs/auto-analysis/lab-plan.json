@@ -2703,9 +2703,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "planned",
-   "waitingFor": "A83 (the same review window files)",
-   "journal": [],
+   "status": "done",
+   "waitingFor": null,
+   "journal": [
+    "E264"
+   ],
+   "outcome": "E264 (da6bf58a): the review reuses the Points tab outcome controls and one shared key table (ScoringKeys) for the project mode; advanced: X sets SERVE_FAULT, W removes it; a fault clip shows \"serve fault\" in the list and the title; the HDR warning only in the Expert tab; the court image at the top right (under the board when the board is at the top right) with a saved \"Court image\" switch in both tabs. Manager: about 200 scoped tests OK on the merged head 491339ab. Not checked in the running app.",
    "expected": {
     "outcome": "The user can mark the outcome in the review with the same power as on the Points tab for the project's scoring mode (measures 7 and 8).",
     "impact": 6,
@@ -2763,9 +2766,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "planned",
-   "waitingFor": "A85 (the same review window files) and A86 (serveSide)",
-   "journal": [],
+   "status": "done",
+   "waitingFor": null,
+   "journal": [
+    "E269"
+   ],
+   "outcome": "E269 (be6d192e, 02e338b9, dae095d5): DetectedRally.serveSide is read; the list marks only where the server order breaks: the first point of a run with another server (\"Server from here\") and a single point (\"Server\"); the selected point has a note in words and its side line; the header counts places. iPhone snapshot: 82 points with another server give 21 marks (17 run starts, 4 single points). No side marks in the list (the same-side rows are A92). Manager: merged with A91; 204 scoped tests OK on the merged head. Not checked in the running app.",
    "expected": {
     "outcome": "The user finds a missed or false point, or a wrong server mark, from the first point that does not agree (measures 1, 5 and 8).",
     "impact": 6,
@@ -2778,6 +2784,8 @@
     "Each point of the review list has a highlight when the detected server is not the server that the score gives for its game.",
     "Each point has a highlight when the detected serve side (A86) is not the side that the score gives: deuce after an even count of points in the game, ad after an odd count; the tie-break uses the same rule with its own point count.",
     "The selected point says what does not agree (as the server label does now); the list header gives the counts; the highlights update at once when the user changes a point, a winner, a server mark or a game end.",
+    "Manager review of E266: a highlight on each point that does not agree is too much (82 of 153 server, 76 side on the iPhone snapshot): one missed or false point makes all later points of the game disagree. Highlight only where a disagreement starts: the first point of a run of points that do not agree (for the side: in its game; for the server: the first point of a game whose server does not agree), with a text that says what it means (for example \"Serve side order breaks here: a point may be missing or extra before\"); a single point that does not agree in a game that agrees gets its own tag. The other points of a run get no red row (a light mark at most). The header counts the places, not the points.",
+    "The user, review item 19: the side check of the list is the same-side row of A92 (from the detection only). The A87 change keeps the server check (the first point of a game whose server does not agree) and drops the side tags of the list; the selected point keeps its side line.",
     "The game check of \"Accept all points and close\" (ReviewGameCheck) keeps its behavior.",
     "Tests; a snapshot on the iPhone project; journal row (S4 block)."
    ]
@@ -2791,9 +2799,12 @@
     "M2-I15"
    ],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E238"
+   ],
+   "outcome": "E238 (55fe7e60): the cause is the usable() rms gate of shot_chain (rms 5.79 >= 5). CHAIN_LOB_FIT (default on) takes a flight with rms 5 to 10, 30 samples or more, a start in the court box, a seen bounce and a fit that crosses the net along its speed. iPhone point 22 (a copy): shot 6 is the far lob, out by 0.11 m (out_line); near wins as before, with the right reason. Lab: the same points found; winners 85.32 to 85.69 % (2 more right, 0 lost); Igor and Misha the same numbers. Manager: 386 Python tests OK on the merged head.",
    "expected": {
     "outcome": "Fewer wrong \"no return seen\" outcomes; the review timeline and court image show the return (measures 4 and 8).",
     "impact": 4,
@@ -2835,6 +2846,125 @@
     "Lab counts before and after (serve speeds, serve bounce in/out against the labels, outcome right, points found); on by default only with no loss.",
     "Lab runs use the heavy lock; ask the manager before a run of more than 30 min. Do not re-run the detection of the user's iPhone project; use a copy.",
     "Tests; journal row (S5 block)."
+   ]
+  },
+  {
+   "id": "A90",
+   "kind": "tool",
+   "title": "Hard-case regression set: the points that the detection got wrong in the user's review",
+   "milestone": "M2",
+   "issues": [
+    "M2-I14",
+    "M2-I15",
+    "M2-I16"
+   ],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [
+    "E265",
+    "E266"
+   ],
+   "outcome": "E265 (74be0626): hard_cases.json with 10 cases (HC01 to HC10: the m1030 let and missed replay, iPhone lob, near ace, warm-up rows, 5 winners of the review) and hard_cases.py (no stage, 0.4 s; pass, fail or skip; BROKEN and FIXED against the baseline). All 10 fail now. E266 (15074e58): 19 control cases (CC01 to CC19) and 3 serve fault cases (HC11 to HC13, points 7, 10, 19); HC03 passes with A88 (the chain on a copy, 38 s). On the copy: 20 pass, 12 fail of 32, 0 broken.",
+   "expected": {
+    "outcome": "Each fix keeps the hard cases right; a change that breaks one is seen at once (quality control of measures 1 to 6).",
+    "impact": 5,
+    "text": "The user, 2026-12-08: the points that the detection did not get right at first are good for regression; add them to the test set and use them for quality control."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A case file (tools/auto-analysis/hard_cases.json) lists each case: the match or video, the time, the issue or action, what is wrong, and the expected right result (from the user's labels or review). First cases: m1030 1646.3 let (M2-I14), iPhone point 22 lob return (M2-I15), iPhone point 25 near ace (M2-I16), and the earlier review cases of A74 with a known right answer.",
+    "A light bench (hard_cases.py) reads the detection output of each case folder and gives pass or fail per case and a total; no heavy stage; it runs in a few minutes.",
+    "The iPhone video is a lab (dev) video, not a held-out one: Misha and Igor stay the held-out sets for the M2 numbers.",
+    "The gap program rules say: a fix of a hard case adds the case; a change that breaks a passing case needs a manager decision.",
+    "Tests; journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A91",
+   "kind": "fix",
+   "title": "Review window: outcome controls under the video; playback stays in the shown bounds and pauses at the point end",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "done",
+   "waitingFor": null,
+   "journal": [
+    "E267"
+   ],
+   "outcome": "E267 (7aff3c5a): the outcome controls are right below the video; playback, the step keys, frame steps and bar clicks stay in the shown range (the point with 8 s before and after it; for G also the gap); play pauses at the point end; play at the range end plays the point again; the selected row has the Points tab selected style. 212 scoped tests OK. Merged with the A87 change.",
+   "expected": {
+    "outcome": "The review plays and marks a point as the Points tab does (measures 7 and 8).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (A74 review, item 15): the outcome controls must be right below the video, as on the Points tab. Playback must not go outside the bounds of the shown track; now the video plays on with no end. The video pauses at the point end."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "The outcome controls (winner, ending, override) are right below the video, in the same place as on the Points tab.",
+    "Playback and the step keys stay inside the time range that the review timeline shows; the playhead does not go out of it.",
+    "Playback pauses at the end of the selected point (its end bound); play again from there does not run past the shown range.",
+    "The selected row of the review list is easy to see (A74 review item 17): now its background LIME_ROW #1D2116 is almost the panel #161616. Use the selected style of the Points tab point list (or a stronger one from Palette): for example a lime bar at the left edge, a brighter background and a bright text.",
+    "Tests; snapshots on the iPhone project; journal row (S4 block)."
+   ]
+  },
+  {
+   "id": "A92",
+   "kind": "fix",
+   "title": "Review list: a long gap is a readable row (\"a point can be missing here\"); one doubt mark",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The user understands each mark of the review list without help, and finds a missed point from a gap row (measures 1 and 8).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (A74 review, item 16): the yellow line between two points (and the yellow +47 s) does not read well; the user cannot tell what it means. It is the long gap mark of A57 (ReviewGaps: a pause of more than 25 s and more than 2 times the median pause of the 10 points around it, not after a game end): a point can be missing there."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A long gap is its own row between the two points, in words (the user's text): \"Unusually long gap (47 s): it can contain missed points\", with a Play button that plays the gap and a \"Nothing missing\" button that closes the row (the choice is kept, as for the game check items).",
+    "A same-side row (A74 review item 19, the user): when two points in a row have the same detected server and the same detected serve side (serveSide, A86) and the gap between them is 7 s or more, a row between them says \"A point might not be detected here\" with an \"Add\" button that adds a point in this gap (the A93 action). It needs no score. A gap of less than 7 s gets no row (it is most probably a fault or a let before the point). When the same gap is also a long gap, one row shows both reasons.",
+    "Next long gap (G) goes to the next open gap row; the gap text in each point row (+14 s) stays, plain.",
+    "One doubt mark: the yellow dot (a short clip or a winner below 70 %) and the \"Not sure\" badge (the confidence level) become one sign, the \"Not sure\" badge; the dot shows only the review state (to review, reviewed).",
+    "The Colors help of the timeline and a list tooltip say what each mark means.",
+    "Tests; snapshots on the iPhone project; journal row (S4 block)."
+   ]
+  },
+  {
+   "id": "A93",
+   "kind": "fix",
+   "title": "Review window: \"Add point after this one\" fills the gap to the next point, 5 s in from each end",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "done",
+   "waitingFor": null,
+   "journal": [
+    "E268"
+   ],
+   "outcome": "E268 (78ec9271, 8b15f4ed): \"Add point after this one\" (N) uses ReviewAdd.rangeAfter (5 s in from each end; the full gap at 13 s or less; 15 s after the last point); the new point is selected and plays, with no winner; Ctrl+Z undoes the last delete or add; the add at the playhead is removed; after G the point before the gap is selected, so N fills the gap. A user-added point has no auto mark (decision of A85: no AutoMarkV1 for a clip that the user added). Manager: 94 review tests OK on the merged head 8b15f4ed. Not checked in the running app.",
+   "expected": {
+    "outcome": "The user adds a missed point in one click and then adjusts its bounds (measures 1 and 8).",
+    "impact": 6,
+    "text": "The user, 2026-12-08 (A74 review, item 18): the add point flow is hard to understand. Now \"Add point\" (N) adds at the playhead: the full gap only after G or Go played that gap, else 5 s. The user wants \"Add point after current\": take the gap between the selected point and the next point, make it 5 s shorter at each end, and add it as a point; then the user reviews it and adjusts the bounds."
+   },
+   "estimate": {
+    "netMin": 150
+   },
+   "doneWhen": [
+    "The button \"Add point after this one\" (and N) adds a point from the end of the selected point + 5 s to the start of the next point - 5 s, selects it and plays it from its start; it is a point to review (no winner).",
+    "A gap of 13 s or less (less than 3 s left after the 5 s cuts): the new point takes the full gap. No next point: the new point is 15 s from the end of the selected point + 5 s (not past the video end). No selected point: the button is off.",
+    "The tooltip says what the button does; Ctrl+Z removes the new point.",
+    "The gap row of A92 gets the same action for its gap (\"Add a point here\").",
+    "Tests; a snapshot on the iPhone project; journal row (S4 block)."
    ]
   }
  ],

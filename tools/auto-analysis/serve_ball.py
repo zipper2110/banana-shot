@@ -135,6 +135,22 @@ SERVE_JOIN_CONTACT = os.environ.get("SERVE_JOIN_CONTACT", "1") == "1"
 # SERVE_TOSS_NO_RETURN=0 gives the filter of before.
 SERVE_TOSS_NO_RETURN = os.environ.get("SERVE_TOSS_NO_RETURN", "1") == "1"
 
+# A125 (S3, E288; lab m1030 2320.2): a near serve after a near toss can have a fit rms a little over the limit of
+# is_serve (5 px): the ball is fast and near the camera. With SERVE_TOSS_RMS=1 a flight that passes is_serve except that
+# its rms is TOSS_RMS_LO to TOSS_RMS_HI px is a serve when a near toss of the same end comes less than 1.5 s before it
+# (toss_serve): the toss anchors the serve, and the event is "toss+serve". Lab: this pattern is at 8 marked point
+# starts and at 1 other place. On by default (manager decision: right in principle and narrow; E288: lab points found
+# +1, no false row). SERVE_TOSS_RMS=0 gives the old way.
+SERVE_TOSS_RMS = os.environ.get("SERVE_TOSS_RMS", "1") == "1"
+TOSS_RMS_LO, TOSS_RMS_HI = 5.0, 8.0
+
+
+def toss_serve(f, ev, near, ft):
+    """A125 (SERVE_TOSS_RMS): True if flight f (start time ft, near end near) is a serve with a fit rms of TOSS_RMS_LO to
+    TOSS_RMS_HI px after a near toss of the same end (the last event of ev, less than 1.5 s before)."""
+    return bool(SERVE_TOSS_RMS and ev and ev[-1][2] == "nearToss" and ev[-1][1] == near and ft - ev[-1][0] < 1.5
+                and TOSS_RMS_LO <= f["rms"] < TOSS_RMS_HI and is_serve(dict(f, rms=0.0)))
+
 
 def return_pool(flights, i, ev, near, ft):
     """The flights before flight i that is_return checks: the 12 flights before it; with SERVE_TOSS_NO_RETURN, after a
@@ -156,9 +172,11 @@ def serve_events(flights, t0, t1, rally_filter=None):
         if not (t0 <= ft <= t1):
             continue
         kind = "serve" if is_serve(f) else "toss" if is_toss(f) else "fast" if is_fast_out(f) else None
+        near = f["p0"][1] < 0
+        if kind is None and toss_serve(f, ev, near, ft):
+            kind = "serve"                           # A125: the serve after a near toss, with a larger fit rms
         if kind is None:
             continue
-        near = f["p0"][1] < 0
         if rally_filter and kind != "toss" and is_return(f, return_pool(flights, i, ev, near, ft)):
             continue
         if kind == "toss" and near and not (ev and ev[-1][1] == near and ft - ev[-1][0] < 1.5):

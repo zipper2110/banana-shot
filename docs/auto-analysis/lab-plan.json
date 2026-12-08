@@ -3216,9 +3216,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E292"
+   ],
+   "outcome": "E292 (D:/bananashot-lab/ws/s4/a102/, note s4-a102-net-height.md): no clear camera bias (iPhone minus lab, net-spanning passed flights: median -0.06 m, 90 % interval -0.14 to 0.02; the 4 lab cameras differ by the same amount). Cause: the fit extrapolation on all cameras (netZ < 0.85 m on 4 to 5 % of spanning passed flights, 22 to 49 % of extrapolated ones). A net limit from 0.80 to 0.90 m changes no marked lab point; 0.75 m breaks 2. Decision (manager): no limit for each camera; 0.85 m stays. Side finding: 35 lab and 17 iPhone net events have a flight that passes the net (A103).",
    "expected": {
     "outcome": "A known net height bias for each camera, and a proposal to correct it, so that the net call of the chain is right (A95 class 1).",
     "impact": 4,
@@ -3232,6 +3235,32 @@
     "A bias for each camera with its spread, and the cause if it is clear (court model, camera height, fit model).",
     "A proposal: a correction (for example a net limit for each camera from the data) with the expected change of the net calls; no chain or ball_3d edit in this action.",
     "Read only on the existing work files and copies; no detect.py stage. Journal row (S4 block E290 to E299)."
+   ]
+  },
+  {
+   "id": "A103",
+   "kind": "fix",
+   "title": "Net calls from weak evidence: net events with a flight that passes the net, and the net height of an extrapolated flight",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong net calls, so fewer wrong winners (measure 4); A95 class 1 (iPhone points 9, 11 and 26).",
+    "impact": 4,
+    "text": "A102 (E292): no camera bias; low net heights come from the fit extrapolation (22 to 49 % of extrapolated passed flights are under 0.85 m, against 4 to 5 % of net-spanning flights). 35 lab and 17 iPhone net events have a flight that passes the net (median 1.2 m)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "The 35 lab and 17 iPhone net events with a passing flight: how many are wrong net events and how many are a wrong passing flight (lab labels; on the iPhone, the user's outcomes of the checked points).",
+    "A rule with a switch for each finding, for example: a net event does not decide when a usable flight of the same shot passes the net; an extrapolated net height under 0.85 m does not call net alone.",
+    "Lab counts (winners right and wrong on the marked points, Not sure count); on by default only with no loss; the iPhone points 9, 11 and 26 on a copy (chain-function scripts; no detect.py stage).",
+    "shot_chain.py is S3's file: change only the net parts (old_decide, net_stop, the net_lo branch, the net event use); S3 reviews the lines before the merge. hard_cases.py: no BROKEN case.",
+    "Tests; journal row (S4 block E290 to E299)."
    ]
   }
  ],

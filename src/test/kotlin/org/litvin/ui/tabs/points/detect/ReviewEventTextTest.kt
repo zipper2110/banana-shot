@@ -81,7 +81,7 @@ class ReviewEventTextTest {
 
     @Test
     fun `the court map puts the far end at the top and the near end at the bottom`() {
-        val map = ReviewCourtPanel.CourtMap.fit(160.0, 310.0)
+        val map = ReviewCourtOverlay.CourtMap.fit(160.0, 310.0)
         assertEquals(10.0, map.scale)
         assertEquals(80.0, map.x(0.0))
         assertEquals(155.0 - 118.85, map.y(11.885), 1e-9)

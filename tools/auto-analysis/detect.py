@@ -17,6 +17,9 @@ Settings (JSON file, all optional):
   shortPoints  true: add short points (ace, double fault) from serve events. Default false: only about 30 % of them
                are real points (E61)
   ballPasses, ballWeights, chain, endModel, courtTrack: see main()
+  parallel     A129: true (default, not in result.json "settings" unless the file sets it): side processes run
+               audio, image, pose and the court stages beside the ball stage (detect_side.py). false: one stage
+               after the other, as before. Both give the same result.json.
 The run reads no lab environment variable (LAB_ENV): a setting replaces each one (G12).
 Cache (G12): video.json holds the identity of the video of the work folder; a work folder of another video stops
 the run. The ball file name has the weights, the passes and a key of the code; stage_keys.json holds the key of
@@ -35,12 +38,20 @@ new name, and writes the adoption to stage_keys.json ("ballAdopted"). The old fi
 that the ball candidates come from the adopted file. There is no automatic reuse.
 Usage: python detect.py --video <file> --work <folder> [--settings <json file>] [--force]
 """
-import argparse, json, os, sys, time, traceback
+import argparse, json, os, sys, threading, time, traceback
 
 MID = "job"
 STAGE_S = {}
 STAGE_KEYS = {}           # G12: the key of the inputs of each keyed stage (stage_keys.json of the work folder)
 KEYS_FILE = None
+TIMES_FILE = None         # stage_times.json of the work folder (main sets it)
+# A129 (detect_side.py): a reader thread of the side processes also writes the keys and the times. LOCK makes each
+# write one complete file. SIDE_KEYS and SIDE_S hold what a side process reported; the main thread moves them into
+# STAGE_KEYS and STAGE_S at the place of the serial order (side_move), so the key order of result.json stays.
+LOCK = threading.RLock()
+SIDE_KEYS, SIDE_S = {}, {}
+PLACED = set()            # A129: the stages that got a placeholder (None) in STAGE_KEYS and STAGE_S at the launch
+MISSING = object()
 HERE = os.path.dirname(os.path.abspath(__file__))
 # G12: the lab switches of the chain. An app run does not read them from the environment: an inherited value made
 # a result with no record of it. The settings ballPasses, ballWeights, chain, endModel and courtTrack replace the
@@ -55,20 +66,240 @@ def say(*a):
     print(*a, flush=True)
 
 
+def save_keys():
+    """Writes stage_keys.json: STAGE_KEYS and the keys that a side process reported (A129), with no placeholder."""
+    with LOCK:
+        data = {k: v for k, v in {**STAGE_KEYS, **SIDE_KEYS}.items() if v is not None}
+        with open(KEYS_FILE, "w") as f:
+            json.dump(data, f, indent=1)
+
+
+def save_times():
+    """Writes stage_times.json (STAGE_S and the times of the side processes, A129)."""
+    with LOCK:
+        data = {k: v for k, v in {**STAGE_S, **SIDE_S}.items() if v is not None}
+        with open(TIMES_FILE, "w") as f:
+            json.dump(data, f)
+
+
+def must_run(name, outputs, force=False, key=None):
+    """The rule of stage(): True if one of the output files is missing, or if key is not the key of the last run."""
+    return force or not ((key is None or STAGE_KEYS.get(name) == key) and all(os.path.exists(o) for o in outputs))
+
+
 def stage(name, outputs, fn, force=False, key=None):
     """Runs fn if one of the output files is missing, or if key (the key of its inputs) is not the key of the last
     run (G12). Records the run time."""
-    if not force and (key is None or STAGE_KEYS.get(name) == key) and all(os.path.exists(o) for o in outputs):
+    if not must_run(name, outputs, force, key):
         say("@stage", name, "skip")
         return
     say("@stage", name, "start")
     t = time.time()
     fn()
-    STAGE_S[name] = round(time.time() - t, 1)
+    with LOCK:
+        STAGE_S[name] = round(time.time() - t, 1)
+        if key is not None:
+            STAGE_KEYS[name] = key
     if key is not None:
-        STAGE_KEYS[name] = key
-        json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+        save_keys()
     say("@stage", name, "done", STAGE_S[name])
+
+
+def side_record(name, seconds, key):
+    """A129: a side process reported the stage name as done (a reader thread). The key and the time go to the files at
+    once (a stopped run then keeps the stage); the main thread moves them into STAGE_KEYS and STAGE_S (side_move). The
+    court stage: then the marker of an early court.json goes (the court stage is complete)."""
+    with LOCK:
+        SIDE_S[name] = seconds
+        if key is not None:
+            SIDE_KEYS[name] = key
+    save_keys()
+    save_times()
+    if name == "court":
+        early = os.path.join(os.path.dirname(KEYS_FILE), COURT_EARLY)
+        if os.path.exists(early):
+            os.remove(early)
+
+
+def side_move(names):
+    """A129: moves the keys and times that the side processes reported for names into STAGE_KEYS and STAGE_S (the
+    main thread, at the place of the serial order). A placeholder of a stage that did not run goes."""
+    with LOCK:
+        for name in names:
+            if name in SIDE_KEYS:
+                STAGE_KEYS[name] = SIDE_KEYS.pop(name)
+            elif name in PLACED and STAGE_KEYS.get(name, MISSING) is None:
+                del STAGE_KEYS[name]
+            if name in SIDE_S:
+                STAGE_S[name] = SIDE_S.pop(name)
+            elif name in PLACED and STAGE_S.get(name, MISSING) is None:
+                del STAGE_S[name]
+            PLACED.discard(name)
+    save_keys()
+    save_times()
+
+
+# ---- the stage bodies (A129: the same code in the main process and in a side process)
+
+def stage_audio():
+    import feat_audio, feat_mel
+    feat_audio.run(MID)
+    feat_mel.run(MID)
+
+
+def stage_image():
+    import platform_cfg, timm, feat_dino
+    model = platform_cfg.to_device(timm.create_model(DINO_MODEL, pretrained=True, img_size=(feat_dino.H, feat_dino.W))).eval()
+    feat_dino.run(MID, model)
+    del model
+    platform_cfg.empty_cache()
+
+
+def stage_pose():
+    import platform_cfg, pose_extract
+    from rtmlib import YOLOX, RTMPose
+    dev = platform_cfg.ort_device()
+    det = YOLOX(platform_cfg.pose_model(pose_extract.DET), model_input_size=(640, 640), backend="onnxruntime", device=dev)
+    ps = RTMPose(platform_cfg.pose_model(pose_extract.POSE), model_input_size=(192, 256), backend="onnxruntime", device=dev)
+    pose_extract.run(MID, det, ps)
+
+
+def stage_court2(work):
+    # E26: the paint centre of each line at sub-pixel accuracy. ball_events.court_windows uses the result
+    # only when the first model has a clear fault at the far end (E26f).
+    import court_refine
+    court_refine.run(work, log=False)
+
+
+def court2_warning(e):
+    return f"No refined court model ({type(e).__name__}: {e}). The ground points use the first court model."
+
+
+# A129: the marker of a court.json that a side process wrote before the end of its court stage (court_body, early).
+# A run that stops before the end of that court stage leaves it; the next run then removes that court.json when the
+# court stage runs again (court_early), so that court_track starts as in a run that did not stop.
+COURT_EARLY = "court_early.txt"
+
+
+def write_court_json(work, m, early=False):
+    """court.json: the H and the cost of the court window m (court_body). early (A129): first the marker COURT_EARLY."""
+    if early:
+        with open(os.path.join(work, COURT_EARLY), "w") as f:
+            f.write("A129: court.json of a court stage that is not complete\n")
+    tmp = os.path.join(work, "court.json.tmp")
+    with open(tmp, "w") as f:
+        json.dump({"H": m["H"], "chamfer_px": max(1.0, m["cost"])}, f)
+    os.replace(tmp, os.path.join(work, "court.json"))
+
+
+def court_early(work, court_runs):
+    """A129: removes the marker COURT_EARLY of an earlier run, and its court.json when the court stage runs again."""
+    f = os.path.join(work, COURT_EARLY)
+    if os.path.exists(f):
+        if court_runs and os.path.exists(os.path.join(work, "court.json")):
+            os.remove(os.path.join(work, "court.json"))
+        os.remove(f)
+
+
+def court_body(work, n, write_json, on_ready=None):
+    """The court stage: court_track.run, then court.json (the ok window nearest to the middle of the video) if
+    write_json. court.json is an input of the ball tag (the crop of the ball stage). A new court key (a code change)
+    must not force a ball run (item 13): an existing court.json stays; --force makes it again. court_track starts from
+    it, so each court run starts from the same court.
+    on_ready (A129, a side process): court.json is written as soon as its window is final (detect_side.court_pick), then
+    on_ready() is called; the ball stage of the main process can start. The file is the same as at the end."""
+    import court_track
+    picked = []
+    orig = court_track.fit_window
+    if on_ready is not None and write_json:
+        import detect_side
+        known = {}
+
+        def fit(mid, t0, n_run, start, ref_cost, one=False, prev_how=None):
+            r = orig(mid, t0, n_run, start, ref_cost, one, prev_how)
+            c2, _, chk, ok, _ = r
+            # the window as court_track.run puts it into the track (A80: a model with no camera is not ok)
+            known[t0 // court_track.STEP] = {"t0": t0, "ok": bool(ok and court_track.has_camera(c2)), "cost": float(chk),
+                                             "H": court_track.to_H(c2).tolist()}
+            if not picked:
+                m = detect_side.court_pick(known, -(-n_run // court_track.STEP), court_track.STEP, n / 2,
+                                           court_track.TRUST, court_track.BEST3)
+                if m is not None:
+                    write_court_json(work, m, early=True)
+                    picked.append(m)
+                    on_ready()
+            return r
+        court_track.fit_window = fit
+    try:
+        tr = court_track.run(MID)
+    finally:
+        court_track.fit_window = orig
+    ok = [w for w in (tr or []) if w["ok"]]
+    if ok and write_json and not picked:
+        m = min(ok, key=lambda w: abs(w["t0"] - n / 2))
+        write_court_json(work, m, early=on_ready is not None)
+        if on_ready is not None:
+            on_ready()
+
+
+def run_side(a):
+    """A129: a side process (detect_side.py) of the run with the work folder a.work: runs the stages of the job file
+    a.side and prints "@side" lines. The main process decided which stages run (the cache rule) and gave their keys;
+    only court2 decides here (its key has the bytes of court_track.json of this run)."""
+    import detect_side
+    job = json.load(open(a.side, encoding="utf-8"))
+    work = os.path.abspath(a.work)
+    go, pose_on = threading.Event(), [True]
+
+    def command(line):
+        if line in ("pose", "nopose"):
+            pose_on[0] = line == "pose"
+            go.set()
+    detect_side.watch_stdin(command)
+    import platform_cfg, torch, lab                 # torch before ONNX Runtime (CUDA libraries)
+    lab.MATCHES[MID] = {"id": MID, "video": os.path.abspath(a.video)}
+    lab.mdir = lambda m, _o=lab.mdir: work if m == MID else _o(m)
+    W = lambda *p: os.path.join(work, *p)
+    keys, cur = job["keys"], "side"
+
+    def run(name, fn, key):
+        say("@side", name, "start")
+        t = time.time()
+        fn()
+        say("@side", name, "done", round(time.time() - t, 1), key or "-")
+    try:
+        for cur in job["stages"]:
+            if cur == "audio":
+                run(cur, stage_audio, keys["audio"])
+            elif cur == "image":
+                run(cur, stage_image, keys["image"])
+            elif cur == "pose":
+                go.wait()                           # the court stage decides (no pose after a court problem)
+                if pose_on[0]:
+                    run(cur, stage_pose, keys["pose"])
+                else:
+                    say("@side pose notrun")
+            elif cur == "court":
+                run(cur, lambda: court_body(work, job["n"], job["courtJson"], on_ready=lambda: say("@side court ready")),
+                    keys["court"])
+            elif cur == "court2":
+                if court_problem(W("court_track.json")):
+                    say("@side court2 notrun")
+                    continue
+                key = stage_key("court2", files=[W("court_track.json")])
+                if not (job["force"] or job.get("court2Recorded") != key or not os.path.exists(W("court_track_refined.json"))):
+                    say("@side court2 skip")
+                    continue
+                try:
+                    run(cur, lambda: stage_court2(work), key)
+                except Exception as e:              # the first model stays
+                    traceback.print_exc()
+                    say("@side court2 failed", court2_warning(e))
+    except Exception as e:
+        traceback.print_exc()
+        say("@side error", cur, type(e).__name__, f"{e}".replace("\n", " "))
+        sys.stdout.flush()
+        os._exit(1)
 
 
 def content_key(*parts, files=()):
@@ -193,7 +424,7 @@ def adopt_flight_parts(work, tag, court_track, court_files, netband=None, folder
     STAGE_KEYS.update(flight_keys(tag, court_track, court_files, netband, folder))
     STAGE_KEYS["flightsSplit"] = {"from": old, "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
     if KEYS_FILE:
-        json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+        save_keys()
     return True
 
 
@@ -212,7 +443,7 @@ def run_flight_parts(work, keys, fns, force=False):
         fns[n]()
         STAGE_KEYS[n] = keys[n]
         if KEYS_FILE:
-            json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+            save_keys()
         say(f"flights part {n} done {time.time() - t1:.1f} s")
     STAGE_S["flights"] = round(time.time() - t, 1)
     say("@stage", "flights", "done", STAGE_S["flights"])
@@ -655,7 +886,7 @@ def adopt_keys(work, weights, passes, n, court_track="", dry=False):
         rec["earlier"] = STAGE_KEYS["keysAdopted"]     # item 16: the record of the adoption before this one stays
     STAGE_KEYS["keysAdopted"] = rec
     if not dry:
-        json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+        save_keys()
     return out
 
 
@@ -691,7 +922,7 @@ def auto_adopt(work):
         if "keysAdopted" in STAGE_KEYS:
             rec["earlier"] = STAGE_KEYS["keysAdopted"]
         STAGE_KEYS["keysAdopted"] = rec
-        json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+        save_keys()
     return done
 
 
@@ -1030,7 +1261,11 @@ def main():
     ap.add_argument("--weights", default=None, help="with --adopt-ball: the weights of the old file")
     ap.add_argument("--passes", default=None, help='with --adopt-ball: the passes of the old file ("dim" or "")')
     ap.add_argument("--adopt-keys", action="store_true", help="item 13: adopt the ball and pose files under the new keys (git check)")
+    ap.add_argument("--side", default="", help=argparse.SUPPRESS)      # A129: a side process (detect_side.py)
     a = ap.parse_args()
+    if a.side:
+        run_side(a)
+        return
     work = os.path.abspath(a.work)
     if a.adopt_ball:
         if a.weights is None or a.passes is None:
@@ -1090,6 +1325,8 @@ def main():
         if done:
             say("stage keys adopted automatically (item 16b):", ", ".join(done))
     times_file = os.path.join(work, "stage_times.json")
+    global TIMES_FILE
+    TIMES_FILE = times_file
     if os.path.exists(times_file) and not a.force:
         STAGE_S.update(json.load(open(times_file)))
     t_all = time.time()
@@ -1124,9 +1361,6 @@ def main():
     import ball_events
     ball_events.COURT_TRACK = cfg["courtTrack"] or None
 
-    def save_times():
-        json.dump(STAGE_S, open(times_file, "w"))
-
     # ---- media
     import prep, frame_times
     media_key = stage_key("media")
@@ -1134,7 +1368,7 @@ def main():
           lambda: (prep.prep(lab.MATCHES[MID], work), frame_times.load(MID)), a.force, media_key)
     if STAGE_KEYS.get("media") == media_key != stage_key("media"):    # M2-I11: prep chose the 1 fps path in this run
         STAGE_KEYS["media"] = stage_key("media")
-        json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+        save_keys()
     save_times()
     kt = lab.kf_times(work)
     n = lab.video_seconds(work)            # G2: the seconds of the video, not the count of pictures
@@ -1150,58 +1384,148 @@ def main():
         say(f"match range: {RANGE[0]} s to {RANGE[1]} s of {n} s (A81)")
 
     # ---- audio and image features
-    import feat_audio, feat_mel
-    stage("audio", [W("feat_audio.npy"), W("feat_mel.npy")], lambda: (feat_audio.run(MID), feat_mel.run(MID)), a.force, stage_key("audio"))
-
-    def image():
-        import timm, feat_dino
-        model = platform_cfg.to_device(timm.create_model(DINO_MODEL, pretrained=True, img_size=(feat_dino.H, feat_dino.W))).eval()
-        feat_dino.run(MID, model)
-        del model
-        platform_cfg.empty_cache()
-    stage("image", [W("feat_dino.npy")], image, a.force, stage_key("image"))
-    save_times()
-
     model_name = "base"
     ball_ok = bool(cfg["ballPass"])
+    # A129 (A128 fixes 1 and 2): side processes (detect_side.py) run audio, image and pose, and the court stages, beside
+    # the main process; the ball stage starts as soon as court.json is known. Only with the ball pass. The setting
+    # "parallel": false (not in the defaults: result.json "settings" stays) gives the serial run.
+    side = None
+    if ball_ok and cfg.get("parallel", True):
+        import detect_side
+        side = detect_side.Side(say, side_record, lambda: court_problem(W("court_track.json")))
+    else:
+        stage("audio", [W("feat_audio.npy"), W("feat_mel.npy")], stage_audio, a.force, stage_key("audio"))
+        stage("image", [W("feat_dino.npy")], stage_image, a.force, stage_key("image"))
+        save_times()
+
+    def court_follow():
+        """After the court stages with no court problem: the court windows and the warning of a camera that moves."""
+        ball_events.court_windows(work, say)
+        track = json.load(open(W("court_track.json")))
+        if any(w.get("onePicture") for w in track):
+            # E55 (G15): the camera moves; court_track found the court only on single pictures.
+            import court_auto
+            Hs = [np.array(w["H"]) for w in track if w["ok"]]
+            move = max([court_auto.model_dist(a, b) for a, b in zip(Hs, Hs[1:])] or [0.0])
+            warn(f"The camera moves during the video (the court lines move up to {move:.0f} px from one minute to "
+                 "the next). The court model is less exact, and so are the ball positions, the serve faults and the "
+                 "winners. A fixed camera gives better results.")
+
+    def side_launch(court_key):
+        """A129: starts the side processes and prints the app lines of the start, in the serial order. Returns the
+        court problem when the court stage is in the cache (as in the serial run: before the ball stage), else None."""
+        out = {"audio": [W("feat_audio.npy"), W("feat_mel.npy")], "image": [W("feat_dino.npy")],
+               "court": [W("court_track.json")], "court2": [W("court_track_refined.json")], "pose": [W("pose.npy")]}
+        keys = {"audio": stage_key("audio"), "image": stage_key("image"), "court": court_key, "pose": pose_key()}
+        feats = [s for s in ("audio", "image") if must_run(s, out[s], a.force, keys[s])]
+        court_runs = must_run("court", out["court"], a.force, court_key)
+        problem = None if court_runs else court_problem(W("court_track.json"))
+        court2 = court_runs
+        if not court_runs and problem is None:
+            court2 = must_run("court2", out["court2"], a.force, stage_key("court2", files=[W("court_track.json")]))
+        pose = problem is None and must_run("pose", out["pose"], a.force, keys["pose"])
+        courts = (["court"] if court_runs else []) + (["court2"] if court2 else [])
+        with LOCK:                                   # the key order of the serial run: the stages before the ball stage
+            for s in feats + courts:
+                if s not in STAGE_KEYS:
+                    STAGE_KEYS[s] = None
+                    PLACED.add(s)
+                if s not in STAGE_S:
+                    STAGE_S[s] = None
+                    PLACED.add(s)
+        side.plan("features", feats + (["pose"] if pose else []))
+        side.plan("court", courts)
+        for s in ("audio", "image"):
+            if s in feats:
+                side.announce(s)
+            else:
+                say("@stage", s, "skip")
+        if court_runs:
+            side.announce("court")                   # the last start line: the app shows the court stage
+        else:
+            say("@stage court skip")
+            if problem is None:
+                if court2:
+                    side.announce("court2")
+                else:
+                    say("@stage court2 skip")
+
+        def cmd(name, stages, **extra):
+            f = W(f"side_{name}.json")
+            with open(f, "w") as fh:
+                json.dump(dict(stages=stages, n=n, force=a.force, keys=keys, court2Recorded=STAGE_KEYS.get("court2"),
+                               **extra), fh, indent=1)
+            return [sys.executable, "-u", os.path.abspath(__file__), "--video", a.video, "--work", work, "--side", f]
+        writes = court_runs and (a.force or not os.path.exists(W("court.json")))     # this run writes court.json
+        if feats or pose:
+            side.start("features", cmd("features", feats + (["pose"] if pose else [])),
+                       pose_go=(True if pose and not court_runs else None))
+        if courts:
+            side.start("court", cmd("court", courts, courtJson=writes))
+        if writes:
+            side.wait_court_json()                   # the ball stage needs it
+            problem = side.cancel
+        return problem
+
+    def court_join(snap):
+        """A129: after the ball stage, the court stages of the court side process, with their app lines and warnings
+        at the place of the serial order (before the warnings of the ball stage). Returns False after a court problem:
+        then the ball stage of this run does not count, as in the serial run (it has no ball stage)."""
+        keys0, ball_s, n_warn = snap
+        side.wait_stages(["court"])
+        tail = warnings[n_warn:]
+        del warnings[n_warn:]
+        problem = court_problem(W("court_track.json"))
+        if problem:
+            with LOCK:
+                for k, v in keys0.items():
+                    if v is MISSING:
+                        STAGE_KEYS.pop(k, None)
+                    else:
+                        STAGE_KEYS[k] = v
+                if ball_s is MISSING:
+                    STAGE_S.pop("ball", None)
+                else:
+                    STAGE_S["ball"] = ball_s
+            side.wait_stages(["court2"])
+            side_move(["court", "court2"])
+            warn(problem + " The result has only the rally boundaries: no winners, no serve faults, no short points.")
+            return False
+        side.wait_stages(["court2"])
+        side.announce("court2")
+        text = side.failed_text("court2")
+        if text:
+            warn(text)
+        side_move(["court", "court2"])
+        court_follow()
+        warnings.extend(tail)
+        save_times()
+        return True
+
     if ball_ok:
         # ---- court
-        def court():
-            import court_track
-            tr = court_track.run(MID)
-            ok = [w for w in (tr or []) if w["ok"]]
-            # court.json is an input of the ball tag (the crop of the ball stage). A new court key (a code change)
-            # must not force a ball run (item 13): an existing court.json stays; --force makes it again. court_track
-            # starts from it, so each court run starts from the same court.
-            if ok and (a.force or not os.path.exists(W("court.json"))):
-                m = min(ok, key=lambda w: abs(w["t0"] - n / 2))
-                json.dump({"H": m["H"], "chamfer_px": max(1.0, m["cost"])}, open(W("court.json"), "w"))
-        stage("court", [W("court_track.json")], court, a.force, stage_key("court"))
-        # The check comes first: with no court model (court_track.json is not written), the steps below fail.
-        problem = court_problem(W("court_track.json"))
-        if not problem:
-            def refine():
-                # E26: the paint centre of each line at sub-pixel accuracy. ball_events.court_windows uses the result
-                # only when the first model has a clear fault at the far end (E26f).
-                import court_refine
-                court_refine.run(work, log=False)
-            try:
-                stage("court2", [W("court_track_refined.json")], refine, a.force, stage_key("court2", files=[W("court_track.json")]))
-            except Exception as e:        # the first model stays
-                traceback.print_exc()
-                warn(f"No refined court model ({type(e).__name__}: {e}). The ground points use the first court model.")
-            ball_events.court_windows(work, say)
-            track = json.load(open(W("court_track.json")))
-            if any(w.get("onePicture") for w in track):
-                # E55 (G15): the camera moves; court_track found the court only on single pictures.
-                import court_auto
-                Hs = [np.array(w["H"]) for w in track if w["ok"]]
-                move = max([court_auto.model_dist(a, b) for a, b in zip(Hs, Hs[1:])] or [0.0])
-                warn(f"The camera moves during the video (the court lines move up to {move:.0f} px from one minute to "
-                     "the next). The court model is less exact, and so are the ball positions, the serve faults and the "
-                     "winners. A fixed camera gives better results.")
+        court_key = stage_key("court")
+        court_early(work, must_run("court", [W("court_track.json")], a.force, court_key))
+        if side is not None:
+            problem = side_launch(court_key)
+        else:
+            stage("court", [W("court_track.json")], lambda: court_body(work, n, a.force or not os.path.exists(W("court.json"))),
+                  a.force, court_key)
+            # The check comes first: with no court model (court_track.json is not written), the steps below fail.
+            problem = court_problem(W("court_track.json"))
+            if not problem:
+                try:
+                    stage("court2", [W("court_track_refined.json")], lambda: stage_court2(work), a.force,
+                          stage_key("court2", files=[W("court_track.json")]))
+                except Exception as e:        # the first model stays
+                    traceback.print_exc()
+                    warn(court2_warning(e))
+                court_follow()
         save_times()
         if problem:
+            if side is not None:                     # A129: the court stage of this run (if it ran): its key
+                side.wait_stages(["court", "court2"])
+                side_move(["court", "court2"])
             # The ball stages need a correct court model. Without it, the result has only the rally boundaries.
             warn(problem + " The result has only the rally boundaries: no winners, no serve faults, no short points.")
             ball_ok = False
@@ -1231,6 +1555,8 @@ def main():
         def frames0(*args, **kw):                    # G13 (E201): count the pictures of each part
             for fr in base(*args, **kw):
                 seen[0] += 1
+                if side is not None and seen[0] % 256 == 0:
+                    side.check()                     # A129: an error of a side process or a court problem stops it
                 yield fr
 
         def mask_writer(step, index):
@@ -1244,7 +1570,7 @@ def main():
 
         def ball():
             if STAGE_KEYS.pop("ballAdopted", None) or STAGE_KEYS.pop("ballCut", None):   # the stage makes the file
-                json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)                    # itself (A81: no cut)
+                save_keys()                    # itself (A81: no cut)
             import cuda_scale
             flog = FfmpegLog([ball_wasb, cuda_scale] + ([dec] if dec is not None else []))
             try:
@@ -1315,7 +1641,7 @@ def main():
                 os.remove(f)
             if net_on:
                 STAGE_KEYS["netmask"] = netmask_key(lab.BLOB_TAG)
-                json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+                save_keys()
                 made.append("netmask")
             platform_cfg.empty_cache()
         if RANGE is not None and not a.force and not os.path.exists(blob):
@@ -1328,12 +1654,22 @@ def main():
                 rows = cut_ball(full_file, blob, pts_all, RANGE)
                 STAGE_KEYS["ballCut"] = {"from": os.path.basename(full_file), "file": os.path.basename(blob),
                                          "range": list(RANGE), "rows": rows}
-                json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+                save_keys()
                 say(f"ball: the ball file of the range is cut from the full-video ball file {os.path.basename(full_file)} "
                     f"({rows} rows, {RANGE[0]} s to {RANGE[1]} s); the ball stage does not run (A81)")
-        stage("ball", [blob], ball, a.force)
+        snap = ({k: STAGE_KEYS.get(k, MISSING) for k in ("netmask", "ballAdopted", "ballCut")}, STAGE_S.get("ball", MISSING),
+                len(warnings))
+        try:
+            stage("ball", [blob], ball, a.force)
+        except Exception as e:
+            if side is None or not isinstance(e, detect_side.BallCancel):
+                raise
+            say(f"ball: the ball stage stops: the court model has a problem ({e})")
         save_times()
+        if side is not None:
+            ball_ok = court_join(snap)
 
+    if ball_ok:
         if net_on:
             # ---- net band (item 6 (b)). Level 1: the masks of the moved pixels near the net. A folder with a ball file
             # and no current mask file decodes only the windows around the net candidates of the ball file (not of the
@@ -1389,17 +1725,22 @@ def main():
         save_times()
 
         # ---- pose
-        def pose():
-            import pose_extract
-            from rtmlib import YOLOX, RTMPose
-            dev = platform_cfg.ort_device()
-            det = YOLOX(platform_cfg.pose_model(pose_extract.DET), model_input_size=(640, 640), backend="onnxruntime", device=dev)
-            ps = RTMPose(platform_cfg.pose_model(pose_extract.POSE), model_input_size=(192, 256), backend="onnxruntime", device=dev)
-            pose_extract.run(MID, det, ps)
-        stage("pose", [W("pose.npy")], pose, a.force, pose_key())
+        if side is None:
+            stage("pose", [W("pose.npy")], stage_pose, a.force, pose_key())
+        elif side.status("pose") is None:            # A129: in the cache
+            say("@stage pose skip")
+        else:
+            side.wait_stages(["pose"])
+            side.announce("pose")
+            side_move(["pose"])
         save_times()
         import rally_model
         model_name = rally_model.ball_name()            # A54: "ballsv" with SERVE_INPUT
+
+    if side is not None:                             # A129: audio and image (and pose) are done
+        side.wait_stages(["audio", "image", "pose"])
+        side_move(["audio", "image", "pose"])
+        side.close()
 
     # ---- rallies (chain.py: the same chain as the lab benchmark, pipeline.py)
     import rally_model, chain
@@ -1409,7 +1750,7 @@ def main():
     full = json.load(open(W("fullflights_s0.35.json"))) if ball_ok else None
     prob = rally_model.predict(MID, model_name, flights=None if full is None else full["flights"])
     STAGE_KEYS["rallies"] = rally_key(model_name)
-    json.dump(STAGE_KEYS, open(KEYS_FILE, "w"), indent=1)
+    save_keys()
     np.save(W(f"rally_prob_{model_name}.npy"), prob.astype(np.float32))
     seg, serves = chain.segments(prob, full, cfg) if RANGE is None else chain.segments(prob, full, cfg, *RANGE)
     STAGE_S["rallies"] = round(time.time() - t, 1)
@@ -1452,8 +1793,8 @@ def main():
     res = {"version": 2, "video": os.path.abspath(a.video), "videoId": vid, "work": work, "videoSeconds": n, "settings": cfg,
            "range": None if RANGE is None else list(RANGE),
            "rallyModel": model_name, "cache": {"ballFile": os.path.basename(lab.blob_file(work, *ball_window(n))) if ball_ok else None,
-                                               "stageKeys": dict(STAGE_KEYS)},
-           "stageSeconds": STAGE_S, "thisRunSeconds": round(time.time() - t_all, 1),
+                                               "stageKeys": {k: v for k, v in STAGE_KEYS.items() if v is not None}},
+           "stageSeconds": {k: v for k, v in STAGE_S.items() if v is not None}, "thisRunSeconds": round(time.time() - t_all, 1),
            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "partial": partial, "warnings": warnings,
            "videoFormat": dict(VIDEO, ballDecode="10-bit decode (decode10.py)" if VIDEO["bits"] > 8 else "ball_wasb"),
            "rallies": out}

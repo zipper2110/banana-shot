@@ -144,7 +144,7 @@ class Side:
         try:
             p.stdin.write(text + "\n")
             p.stdin.flush()
-        except OSError:
+        except (OSError, ValueError):                # the child ended (its reader closed the pipe)
             pass
 
     def close(self):

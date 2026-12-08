@@ -149,8 +149,14 @@ class FfprobeVideoReadCheck(
             return null
         }
         val lines = process.inputStream.bufferedReader().use { it.readLines() }.map { it.trim() }.filter { it.isNotEmpty() }
-        if (process.exitValue() == 0) return if ("video" in lines) null else VideoProblem.NO_VIDEO
+        if (process.exitValue() == 0) return if (hasVideoStream(lines)) null else VideoProblem.NO_VIDEO
         logger.warn { "ffprobe cannot read $file: ${lines.joinToString(" | ")}" }
         return VideoProblem.UNREADABLE
     }
 }
+
+/**
+ * True when the csv lines of ffprobe name a video stream. A stream with side data (for example the rotation of an
+ * iPhone video) gives "video," with an empty column after it, so only the first column counts.
+ */
+internal fun hasVideoStream(lines: List<String>): Boolean = lines.any { it.substringBefore(',').trim() == "video" }

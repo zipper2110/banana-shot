@@ -2192,11 +2192,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [
     "E226"
    ],
+   "outcome": "E226 (confidence.py, CHAIN_CONFIDENT on by default): levels 0 to 4 for each point; \"confident\" is level 3 or more. Best level 3: lab 18.9 % of the rows, 86.7 % right; Igor 21.1 %, 90.7 %. The target (98 % right on 60 % of the points) is not met: the chain data cannot give it. Held out Misha (E234): level 3 78.8 % right.",
    "expected": {
     "outcome": "A confident or questionable flag for each chain row, with its precision for the bounds and the winner (measure 9).",
     "impact": 4,

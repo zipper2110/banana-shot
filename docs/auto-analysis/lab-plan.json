@@ -3794,7 +3794,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3817,7 +3817,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3858,6 +3858,30 @@
     "PointConfidence and the confidence level in result.json stay (M3 uses them); no dead UI code is left.",
     "Tests: ReviewWindowTest updated (no Not sure in both tabs), HardCodedTextScanTest; a snapshot of the Expert tab.",
     "Journal row (S5 block)."
+   ]
+  },
+  {
+   "id": "A127",
+   "kind": "fix",
+   "title": "A serve from the other side long before the next serve is its own point, not a first-serve fault (OS)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer points lost as the fault of the next row: lab 4 fixed, 0 broken; iPhone 117 fixed.",
+    "impact": 3,
+    "text": "A124 (S2, E276): a first-serve fault and its second serve come from the same side within a few seconds. A serve from the other side with |v0 x| >= 3 m/s and 9 s or more before the row serve is the serve of an earlier point."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "A switch in fault_rallies (chain.py, S3 reviews the lines): such a fault becomes its own short row, also with short points off; the row survives the decoder.",
+    "Counts: lab pin (short points off and on), iPhone output; held-out not run (needs the user's OK).",
+    "Hard case for iPhone 117; hard cases with no BROKEN; tests; journal row (S2 block). Note T 3.0 rests on few cases (117 is at 3.08)."
    ]
   }
  ],

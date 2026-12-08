@@ -2930,6 +2930,32 @@
     "The Colors help of the timeline and a list tooltip say what each mark means.",
     "Tests; snapshots on the iPhone project; journal row (S4 block)."
    ]
+  },
+  {
+   "id": "A93",
+   "kind": "fix",
+   "title": "Review window: \"Add point after this one\" fills the gap to the next point, 5 s in from each end",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "planned",
+   "waitingFor": "A91 (the same review window files)",
+   "journal": [],
+   "expected": {
+    "outcome": "The user adds a missed point in one click and then adjusts its bounds (measures 1 and 8).",
+    "impact": 6,
+    "text": "The user, 2026-12-08 (A74 review, item 18): the add point flow is hard to understand. Now \"Add point\" (N) adds at the playhead: the full gap only after G or Go played that gap, else 5 s. The user wants \"Add point after current\": take the gap between the selected point and the next point, make it 5 s shorter at each end, and add it as a point; then the user reviews it and adjusts the bounds."
+   },
+   "estimate": {
+    "netMin": 150
+   },
+   "doneWhen": [
+    "The button \"Add point after this one\" (and N) adds a point from the end of the selected point + 5 s to the start of the next point - 5 s, selects it and plays it from its start; it is a point to review (no winner).",
+    "A gap of 13 s or less (less than 3 s left after the 5 s cuts): the new point takes the full gap. No next point: the new point is 15 s from the end of the selected point + 5 s (not past the video end). No selected point: the button is off.",
+    "The tooltip says what the button does; Ctrl+Z removes the new point.",
+    "The gap row of A92 gets the same action for its gap (\"Add a point here\").",
+    "Tests; a snapshot on the iPhone project; journal row (S4 block)."
+   ]
   }
  ],
  "links": [

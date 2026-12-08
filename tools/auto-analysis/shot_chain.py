@@ -801,6 +801,17 @@ OLD_LAND_N = 20                    # samples of a flight with a usable fit landi
 # G7 step 3: the seen bounce of the old rule. "event" = the bounce event at the end of a flight of the run (ball_bounce, the
 # one bounce fact of the chain); "kink" = the kink rule (a low kink in the court area, before G7 step 3).
 OLD_BOUNCE = os.environ.get("CHAIN_OLD_BOUNCE", "event")
+# A101 class 3 (iPhone point 61, S4 A95): a slow flight that starts right after a bounce event at the end of the flight
+# before it is the same ball after the bounce, not a new shot. With CHAIN_BOUNCE_FLIGHT=1 the old rule (and so the
+# "back_*" cases) does not use it (post_bounce). On by default (manager decision after E282: right in principle; the lab
+# winners do not change, 3 right rows get "Not sure"). CHAIN_BOUNCE_FLIGHT=0 gives the old way.
+BOUNCE_FLIGHT = os.environ.get("CHAIN_BOUNCE_FLIGHT", "1") != "0"
+BF_DT, BF_KMH = 0.1, 25.0          # s after the bounce event; km/h
+# A101 class 4 (point 67): with CHAIN_EARLY_OLD=1 a chain decision from an "_early" case (a later shot was probably not
+# tracked) yields to the old rule when the old rule has a flight with a landing (src 1 or 2) that starts after the last
+# flight of the last chain shot: the case is "old_" + the case of the old rule (evidence). Off (E282: the lab loses
+# winners).
+EARLY_OLD = os.environ.get("CHAIN_EARLY_OLD", "0") != "0"
 
 
 def set_fps(fps):
@@ -814,12 +825,24 @@ def old_good(f, min_speed=8.0):
     return usable(f, min_speed) and pos_ok(f)
 
 
+def post_bounce(flights, i, events):
+    """A101 (BOUNCE_FLIGHT): True when flights[i] starts less than BF_DT s after the bounce event at the end of the
+    flight before it and is slower than BF_KMH: the ball after the bounce, not a new shot."""
+    if i == 0 or not events:
+        return False
+    b = flights[i - 1].get("bounceEv")
+    if b is None:
+        return False
+    return 0.0 <= flights[i]["t0"] - float(events[b]["t"]) < BF_DT and kmh(flights[i]) < BF_KMH
+
+
 def old_quantities(pt, t_cut, min_speed=8.0):
     """The quantities of the last shot of the old rule (before G7: winner_ball.analyse), or None if there is no
     good flight that starts before the end + t_cut. The seen bounce: OLD_BOUNCE; else the fit landing of the first
     flight of the run."""
     T = pt["end"]
-    fl = [f for f in pt["flights"] if old_good(f, min_speed) and f["t0"] < T + t_cut]
+    fl = [f for i, f in enumerate(pt["flights"]) if old_good(f, min_speed) and f["t0"] < T + t_cut
+          and not (BOUNCE_FLIGHT and post_bounce(pt["flights"], i, pt.get("events")))]
     if not fl:
         return None
     run = [fl[-1]]
@@ -932,6 +955,10 @@ def evidence(pt, nets, t_cut, p=None, min_speed=8.0, old=None):
     else:
         q, w_old, old_case = old_rule(pt, t_cut, p) if p is not None else (None, None, None)
     r = _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed)
+    if EARLY_OLD and r["case"].endswith("_early") and r["last"] is not None and w_old is not None and q["src"] in (1, 2):
+        sh = r["shots"][r["last"]]
+        if sh["fl"] and pt["end"] + q["t_rel"] > sh["fl"][-1]["t1"]:     # A101: a later flight with a landing
+            r["nearWins"], r["case"] = w_old, "old_" + old_case
     r["events"] = pt.get("events")
     r["old"] = {"q": q, "nearWins": w_old, "case": old_case}
     return r

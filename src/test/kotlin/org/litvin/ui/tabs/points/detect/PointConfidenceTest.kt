@@ -11,10 +11,17 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PointConfidenceTest {
-    private fun rally(level: Int?, p: Double? = 0.85, case: String? = null, chainWins: Boolean? = null, oldWins: Boolean? = null) =
+    private fun rally(
+        level: Int?,
+        p: Double? = 0.85,
+        case: String? = null,
+        chainWins: Boolean? = null,
+        oldWins: Boolean? = null,
+        doubt: String? = null,
+    ) =
         DetectedRally(
             start = 10.0, end = 20.0, pNearWins = p, confidentLevel = level,
-            chain = (case ?: chainWins)?.let { ShotChain(case = case, nearWins = chainWins) },
+            chain = (case ?: chainWins)?.let { ShotChain(case = case, nearWins = chainWins, doubt = doubt) },
             lastShot = oldWins?.let { org.litvin.autodetect.LastShot(nearWins = it) },
         )
 
@@ -55,6 +62,33 @@ class PointConfidenceTest {
             PointConfidence.text(rally(4, p = 0.95, chainWins = true, oldWins = true)),
         )
         assertNull(PointConfidence.text(rally(null)))
+    }
+
+    @Test
+    fun `a doubt row of the chain gives its own reason, not no seen end`() {
+        assertEquals(
+            "Confidence: level 0 of 4 (the ball is not tracked after the bounce) · \"Not sure\" in the review",
+            PointConfidence.text(rally(0, p = 0.88, case = "in", chainWins = true, doubt = "a")),
+        )
+        assertEquals(
+            "Confidence: level 0 of 4 (the rally goes on after the serve bounce) · \"Not sure\" in the review",
+            PointConfidence.text(rally(0, p = 0.12, case = "in", chainWins = false, doubt = "b")),
+        )
+    }
+
+    @Test
+    fun `the app reads the doubt of the chain`() {
+        val file = Files.createTempFile("result", ".json").toFile()
+        try {
+            file.writeText(
+                """{"version": 2, "videoSeconds": 100, "rallies": [
+                  {"start": 1.0, "end": 9.0, "confidentLevel": 0, "chain": {"case": "in", "nearWins": true, "doubt": "a"}},
+                  {"start": 20.0, "end": 29.0, "chain": {"case": "out", "nearWins": false}}]}""",
+            )
+            assertEquals(listOf("a", null), DetectResult.read(file).rallies.map { it.chain?.doubt })
+        } finally {
+            file.delete()
+        }
     }
 
     @Test

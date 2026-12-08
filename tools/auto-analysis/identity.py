@@ -20,6 +20,23 @@ Usage: python identity.py            (evaluation on the 4 singles matches agains
 import json, os
 import numpy as np
 
+# A106: a clothes change. Players can change shirts during a match (the iPhone video: both players at the set break
+# before point 108, together with an end change). After the change the color difference is new: its cosine to the old
+# reference is weak (0.52 at point 108), the sign stays, and the end change is lost for the rest of the match.
+# The rule: a "break" is a place where the median feature of the BREAK_K rallies after it has a weak cosine
+# (|cos| < BREAK_COS) to the median of the BREAK_K rallies before it (each block aligned to its own sign). The color
+# does not link the two sides of a break. The serve does: the server changes each game, so at a game boundary the
+# server stays at the same end only when the players changed ends. A break is taken as a game boundary (players change
+# clothes in a break between games), and it needs a pause of BREAK_GAP or more before it (no break inside a game from
+# sun and shadow). No serve on one side: the sign of the weak cosine, as before.
+ID_BREAK = os.environ.get("CHAIN_ID_BREAK", "1") == "1"
+BREAK_COS = 0.8        # below: not the same two shirts (0.52 at iPhone point 108). Sun and shadow also give weak
+                       # blocks (4 singles matches, no change: down to 0.12); the pause and the serve link keep them
+                       # harmless: 2 breaks there, no change of the near player (E284)
+BREAK_K = 3            # rallies with a color in each block
+BREAK_GAP = 40.0       # s; a clothes change needs a pause: the 25 s rule between points with a margin (90 s at a
+                       # changeover). In the 4 singles matches 7 of 451 gaps inside a game are this long (E284).
+
 P_SWITCH = 0.04        # probability of an end change between two rallies (about one change each 2 games)
 W_LAB = np.array([0.5, 1.0, 1.0])     # weight of L, a, b: sun and shadow change the lightness most
 ALPHA = 0.3            # update rate of the running reference
@@ -49,8 +66,69 @@ def signs(feats, alpha=None):
     return out
 
 
-def p1_near(feats):
-    """For each rally: True if player 1 (the near player of the first rally) is at the near end."""
+def _aligned_median(ds):
+    """Median of the weighted features ds, each turned to the sign of the first one."""
+    ds = [np.asarray(d, float) * W_LAB for d in ds]
+    return np.median([d if d @ ds[0] >= 0 else -d for d in ds], 0)
+
+
+def _cos(a, b):
+    return float(a @ b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9)
+
+
+def breaks(feats, gaps=None):
+    """A106: the rally indices where a clothes change starts, with the cosine of the two blocks: [(index, cos)].
+    A candidate needs BREAK_K rallies with a color on each side, and the rallies of the block after it must agree with
+    their median (each |cos| >= BREAK_COS), so that one bad color is not a break. Candidates closer than BREAK_K rallies
+    are one change; of them the split with the most uniform blocks is kept (the mean |cos| of each rally to the median
+    of its block), so the break is at the first rally with the new shirts. gaps: for each rally the pause in s before
+    it (None = not known); with gaps, a break needs a pause of BREAK_GAP or more after the rally with a color before."""
+    idx = [i for i, f in enumerate(feats) if f is not None]
+    w = {i: np.asarray(feats[i], float) * W_LAB for i in idx}
+    groups = []
+    for k in range(BREAK_K, len(idx) - BREAK_K + 1):
+        bk, ak = idx[k - BREAK_K:k], idx[k:k + BREAK_K]
+        before = _aligned_median([feats[i] for i in bk])
+        after = _aligned_median([feats[i] for i in ak])
+        c = _cos(before, after)
+        if abs(c) >= BREAK_COS or min(abs(_cos(w[i], after)) for i in ak) < BREAK_COS:
+            continue
+        if gaps is not None and max((g for g in gaps[idx[k - 1] + 1:idx[k] + 1] if g is not None), default=0) < BREAK_GAP:
+            continue
+        fit = np.mean([abs(_cos(w[i], before)) for i in bk] + [abs(_cos(w[i], after)) for i in ak])
+        if groups and k - groups[-1][-1][0] < BREAK_K:
+            groups[-1].append((k, fit, c))
+        else:
+            groups.append([(k, fit, c)])
+    return [(idx[k], c) for k, _, c in (max(g, key=lambda x: x[1]) for g in groups)]
+
+
+def p1_near(feats, server_near=None, gaps=None):
+    """For each rally: True if player 1 (the near player of the first rally) is at the near end.
+    server_near: for each rally True / False / None, the server end of the serve detection; gaps: the pause in s before
+    each rally (both used only with ID_BREAK)."""
+    brk = breaks(feats, gaps) if ID_BREAK else []
+    if not brk:
+        return _p1_near(feats)
+    out, start = [], 0
+    for b, c in brk + [(len(feats), None)]:
+        local = _p1_near(feats[start:b])
+        if start == 0:
+            out = local
+        else:
+            prev = out[-1]
+            sb = next((server_near[j] for j in range(start - 1, -1, -1) if server_near and server_near[j] is not None), None)
+            sa = next((server_near[j] for j in range(start, b) if server_near and server_near[j] is not None), None)
+            change = (sb == sa) if sb is not None and sa is not None else cs < 0
+            first = (not prev) if change else prev
+            out += [first if x else not first for x in local]
+        start, cs = b, c
+    return out
+
+
+def _p1_near(feats):
+    """The 2-state model on one stretch of rallies with the same shirts: True if the near player of the first rally of
+    the stretch is at the near end."""
     sg = signs(feats)
     n = len(sg)
     if n == 0:

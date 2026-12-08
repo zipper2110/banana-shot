@@ -3722,7 +3722,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3761,6 +3761,53 @@
     "On the lab (pinned run) and the iPhone output of hard_cases.json: how often the end call comes from a bounce far from its flight or with a low confidence, and how often it is right.",
     "A proposal of a gate (for example: a bounce more than X m from its flight does not decide in or out) with the rows that it fixes and breaks; the same for point 114 if a narrow rule exists.",
     "No chain code change (S3 A118 and S4 A120 edit the winner code now); journal row (S5 block)."
+   ]
+  },
+  {
+   "id": "A123",
+   "kind": "fix",
+   "title": "Drop a short row whose serve comes from the other end than the server around it (SR)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer false short rows of ball handling (iPhone 5 of 8 false rows, 0 real rows lost).",
+    "impact": 5,
+    "text": "A121 (S2, E274): 7 of the 8 iPhone false rows are short rows of ball handling between points (a \"serve\" from the receiving end). The same test on rally rows is bad (lab 7 real lost for 1 false)."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "A switch in the short-row part of chain.py only (S3's file: send S3 the line ranges; S3 reviews). Rally rows do not change.",
+    "Counts: a lab chain-only run with shortPoints on (the lab has no short rows by default), and the iPhone output of hard_cases.json.",
+    "Hard cases with no BROKEN; a hard case for a dropped iPhone false row; tests; journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A124",
+   "kind": "measure",
+   "title": "Fault side test by the serve direction (iPhone 117; lab points taken as faults)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "planned",
+   "waitingFor": "A123 (S2's open action)",
+   "journal": [],
+   "expected": {
+    "outcome": "A tested rule that keeps a serve with the other side as its own point, not as the fault of the next row.",
+    "impact": 3,
+    "text": "A121 (S2, E274): the serve direction fixes iPhone 117; on the lab 4 of the 6 points taken as faults have the other side, but 15 more lab fault candidates also have the other side."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "Check the 15 lab fault candidates with the other side against the fault answers.",
+    "A rule proposal with fix and break counts; journal row (S2 block)."
    ]
   }
  ],

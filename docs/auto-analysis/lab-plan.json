@@ -276,6 +276,12 @@
      "title": "A near serve that flies along the view direction gets a wrong 3D fit (low camera behind the near end)",
      "status": "open",
      "detail": "iPhone 2026-03-17, point 25 (33:08, an ace of Andrey, the user 2026-12-08): the serve flight 1990.25 to 1990.80 is two fits with a wrong start depth (p0 y -14.6 and -51.2; 103 to 294 km/h; prior 0). serve_prior (E10d) anchors only a far serve (contact zone y = SERVE_Y of the far end). The chain then takes the flight after the bounce (1990.87, 39 km/h) as the serve, and predicts its bounce at 0.15, 8.21 (behind the service line). The toss 1989.2 to 1990.2 gives the contact point (x 0.0, y -11.8)."
+    },
+    {
+     "id": "M2-I17",
+     "title": "A far serve toward a low camera gets a wrong 3D fit, so no serve event and no first-serve fault",
+     "status": "open",
+     "detail": "iPhone 2026-03-17, point 69 (the user 2026-12-08: the first serve at 56:42 is a fault; the point must have the 2nd serve mark). The far serve flights 3402.24 (p0 y -16.1, v0 y +4.2) and 3408.54 (p0 y 42.1, 288 km/h) are wrong fits (prior 0); the bounce 3402.95 at -1.4, -6.1 is seen. overlay serves has no serve event from 3395 to 3413, so the rally 3408 to 3418 has no fault field. serve_prior (E10d) did not anchor these far serves."
     }
    ],
    "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
@@ -3008,9 +3014,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E290"
+   ],
+   "outcome": "E290 (f401b78e; D:/bananashot-lab/ws/s4/a95/causes.md): the user checked 65 points; 62 have a winner, 53 right, 9 wrong (HC06 to HC10, 40, and new 60, 61, 67). Causes: a net call against an in landing of the same flight 3 (9, 11, 26); bounce not seen 1 (12); a flight after a bounce used as a shot 1 (61); missed shot 3 (60, 67, probably 40); ball handling after the point 1 (21). Decoder 0, wrong side 0. One proposal for each class.",
    "expected": {
     "outcome": "The causes of the outcome errors on a new camera are known, with a fix proposal for each class (measure 4).",
     "impact": 4,
@@ -3034,9 +3043,12 @@
     "M2-I9"
    ],
    "owner": "S5",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E300"
+   ],
+   "outcome": "E300 (b1481732, 585195cf): CHAIN_SERVE_BOX letter \"s\" (off): the box side from sideServe, else the serve flight x0; a serve in play keeps the full-court test. Lab: es 14 serve ends in to out, winners 3 right and 3 wrong (the 3 wrong are serves 0.41 to 0.57 m behind the far service line, inside the far place error), the same winnerMatched; efs a loss. Stays off. Hard cases the same (20 pass, 12 fail, 0 broken). Merged (24d8facc, off); 62 related tests OK.",
    "expected": {
     "outcome": "A serve that lands in the court but out of the service box is a fault (measures 4 and 6).",
     "impact": 4,
@@ -3050,6 +3062,88 @@
     "Lab counts before and after (fault clips, outcome right, points found); on by default only with no loss; hard_cases.py with no BROKEN case.",
     "No stage remake that the session cannot run; ask the manager before a lab run of more than 30 min.",
     "Tests; journal row (S5 block)."
+   ]
+  },
+  {
+   "id": "A97",
+   "kind": "fix",
+   "title": "Chain: a net call must agree with the landing of the same flight (A95 class 1)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners from a false net call (3 of the 9 wrong winners of the user's review; measure 4).",
+    "impact": 5,
+    "text": "A95 (E290): points 9, 11 and 26 of the iPhone review get the wrong winner from a net call, but the fit landing of the same flight is in, past the net (net crossing 0.71 and 0.75 m, under the 0.85 m limit)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "No net or stop call when the fit landing of the same flight is on the other side of the net and in by more than PRED_ERR; for a net_lo event, no net call when a later usable flight before the time cut crosses the net high (above 1 m).",
+    "Changes only in the net call parts of shot_chain.py and chain.py (S3 files; S3 works on the fault rows, S5 on the serve box parts); S3 reviews them before the merge.",
+    "Lab counts before and after (outcome right, points found); on by default only with no loss; hard_cases.py with no BROKEN case.",
+    "Copies and scripts on the existing work files; no detect.py stage remake; no run in the user's app folder.",
+    "Tests; journal row (S4 block E290 to E299)."
+   ]
+  },
+  {
+   "id": "A98",
+   "kind": "fix",
+   "title": "Far serve toward a low camera: a right fit, a serve event and the first-serve fault (M2-I17)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I17"
+   ],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A far first-serve fault on the iPhone video is found, and the next point shows the 2nd serve mark (measures 2, 6 and 8).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (A74 review item 21): point 69 should have a 2nd serve mark; the first serve at 56:42 is not recognized."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "The cause is known: why serve_prior does not anchor the far serves 3402.2 and 3408.5 of the iPhone video, and why no serve event is made.",
+    "A fix in ball_3d.py (the far serve part; S5's near_serves part does not change) or serve_ball.py; on a copy, the rally 3408 to 3418 has a fault field at about 3402.",
+    "Lab counts before and after; on by default only with no loss; hard_cases.py with no BROKEN case; a new hard case for point 69 (the user's answer).",
+    "Copies and scripts on the existing work files; no detect.py stage remake; no run in the user's app folder; stop and tell the manager if the session blocks a run.",
+    "Tests; journal row (S2 block E270 to E279)."
+   ]
+  },
+  {
+   "id": "A99",
+   "kind": "fix",
+   "title": "Serve box with a margin for each half, and no in-play exemption past the margin (iPhone points 74 and 75)",
+   "milestone": "M2",
+   "issues": [
+    "M2-I9"
+   ],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A serve that lands clearly long is a fault, also when the players play on (measures 4 and 6).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (A74 review items 22 and 23): point 74 is a first-serve fault; on point 75 the serve is out of the service box too, and the bounce place is right. Both bounces are in the near half, 1.58 and 1.46 m behind the service line (row 3566: 2.68, -7.98; row 3572: 3.81, -7.86). The box rule es (A96) stays off because of 3 wrong outs 0.41 to 0.57 m behind the far service line, and it keeps the full-court test for a serve in play, so point 75 stays in."
+   },
+   "estimate": {
+    "netMin": 180
+   },
+   "doneWhen": [
+    "A margin for each half: a serve bounce is out of the box only when it is past the box line by more than the place error of its half (near half: the measured near error; far half: the A49 far error, about 0.6 m or more).",
+    "The in-play exemption applies only inside the margin: a bounce past the margin is out also when the players play on.",
+    "On the iPhone (scripts that call the chain functions on S2's copy; no detect.py run): row 3566 becomes the fault of row 3572, and row 3572 gets a second-serve fault (a double fault: the receiver wins).",
+    "Lab counts (winners right and wrong, fault clips, points found) for margins 0.4, 0.6 and 0.8 m in the far half; on by default only with no loss; hard_cases.py with no BROKEN case; hard cases for points 74 and 75 (the user's answers).",
+    "Tests; journal row (S5 block E300 to E309)."
    ]
   }
  ],

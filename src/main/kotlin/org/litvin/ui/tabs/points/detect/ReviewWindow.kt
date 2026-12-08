@@ -2095,32 +2095,6 @@ internal class ReviewWindow(
         }
     }
 
-    /** The tooltip of a point row: what each mark of the row means (A92). The Expert tab adds the detection note. */
-    private fun rowTip(row: Row): String {
-        val mark = row.point.auto
-        val lines = listOfNotNull(
-            // The note has the winner confidence: only the Expert tab shows it.
-            mark?.takeIf { expert }?.let(DetectTexts::rowNote),
-            when {
-                mark == null -> "Added by you"
-                mark.checked -> "Green check: reviewed"
-                else -> "Blue dot: to review"
-            },
-            if (row.notSure) "\"${PointConfidence.MARK}\": $NOT_SURE_MEANS" else null,
-            ReviewServeCheck.tag(row.check)?.let { "\"$it\": $SERVER_TAG_MEANS" },
-            if (row.fault) "\"$FAULT_TEXT\": the detection saw a serve fault" else null,
-            row.gapMs?.let { "${ReviewGaps.text(it)}: $GAP_TEXT_MEANS" },
-        )
-        return Html.wrappedTooltip(lines.joinToString("\n"), SIDE_WIDTH - 40)
-    }
-
-    /** The tooltip of a gap row: its reasons and what they mean (A92). */
-    private fun gapTip(gap: ReviewGaps.GapRow): String =
-        Html.wrappedTooltip(
-            (gap.reasons + listOfNotNull(if (gap.sameSide) ReviewGaps.SAME_SIDE_HINT else null)).joinToString("\n"),
-            SIDE_WIDTH - 40,
-        )
-
     /** The height of the gap row [gap]: a text line for each reason, and a line of buttons. */
     private fun gapRowHeight(gap: ReviewGaps.GapRow): Int =
         GAP_ROW_TOP + gap.reasons.size * GAP_ROW_LINE + GAP_CHIP_HEIGHT + 2 * GAP_CHIP_BOTTOM
@@ -2132,10 +2106,9 @@ internal class ReviewWindow(
         override fun getListCellRendererComponent(list: JList<out Item>, value: Item, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component {
             item = value
             selected = isSelected
-            toolTipText = when (value) {
-                is PointItem -> rowTip(value.row)
-                is GapItem -> gapTip(value.gap)
-            }
+            // No tooltip on a row (A74 review item 20, the user): a tooltip is not the place to explain the marks. The
+            // Colors help explains them; the buttons of a gap row keep their tooltips.
+            toolTipText = null
             return this
         }
 

@@ -927,7 +927,8 @@ class ReviewWindowTest {
             key("G")
             assertEquals("No open gap row between the points.", text("review-message"))
             // The point rows keep their plain gap text.
-            assertTrue(pointTip(5).contains("+60 s: the time from the end of the point before it"), pointTip(5))
+            // A74 review item 20: a row has no tooltip.
+            assertEquals(null, pointTip(5))
         }
 
     @Test
@@ -948,7 +949,7 @@ class ReviewWindowTest {
                     list() as javax.swing.JList<Any>, list().model.getElementAt(1)!!, 1, false, false,
                 )
             } as javax.swing.JComponent).toolTipText
-            assertTrue(tip.contains(ReviewGaps.SAME_SIDE_TEXT), tip)
+            assertEquals(null, tip)
 
             pressGapButton(1, ReviewWindow.GapAction.ADD)
             // A93: the gap of 20 s with 5 s cut at each end. The new point is selected and plays.
@@ -973,7 +974,7 @@ class ReviewWindowTest {
         }
 
     /** The tooltip of the point row at the list index [index]. */
-    private fun Opened.pointTip(index: Int): String {
+    private fun Opened.pointTip(index: Int): String? {
         @Suppress("UNCHECKED_CAST")
         val renderer = list().cellRenderer as javax.swing.ListCellRenderer<Any>
         @Suppress("UNCHECKED_CAST")
@@ -995,8 +996,8 @@ class ReviewWindowTest {
             g.dispose()
             // A winner of 50 % had a yellow dot. Now the dot is blue: to review.
             assertEquals(org.litvin.ui.commons.Palette.BLUE.rgb and 0xFFFFFF, image.getRGB(420 - 22, 16) and 0xFFFFFF)
-            assertTrue(pointTip(0).contains("Blue dot: to review"), pointTip(0))
-            assertTrue(pointTip(1).contains("Green check: reviewed"), pointTip(1))
+            assertEquals(null, pointTip(0))
+            assertEquals(null, pointTip(1))
             val help = window.colorRows().map { it.second }
             assertTrue(help.contains("Dot: the point is to review"))
             assertTrue(help.any { it.startsWith("\"Not sure\": ") })

@@ -510,13 +510,23 @@ internal class ReviewWindow(
     private var checkItems: List<ReviewGameCheck.Item> = emptyList()
     private var closed = false
 
-    /** The playback pauses at this time: the end of the point that plays. Null plays on. */
+    /** The playback pauses at this time: the end of the point that plays, or the end of the shown range. */
     private var stopAtMs: Long? = null
+
+    /**
+     * The time range that the review timeline shows (A91). Playback, the step keys and a click on the bar stay in it.
+     * Null when no point is selected.
+     */
+    internal var shownRange: LongRange? = null
+        private set
+
+    /** The gap that G or Go plays, with the id of the point before it: the timeline also shows the gap (A91). */
+    private var gapView: Pair<String, LongRange>? = null
 
     private val bar = ReviewBoundsBar(
         onPreview = { ms -> stopAtMs = null; player.pause(); player.seek(ms); showTime(ms) },
         onCommit = { start, end -> commitBounds(start, end) },
-        onSeek = { ms -> stopAtMs = null; player.seek(ms); showTime(ms) },
+        onSeek = { ms -> seekInRange(ms) },
     )
     private val startHereButton = button("Start here", Material2AL.FIRST_PAGE, "review-start-here", "Puts the start of the point at the playhead (I)") { setStartHere() }
     private val endHereButton = button("End here", Material2AL.LAST_PAGE, "review-end-here", "Puts the end of the point at the playhead (O)") { setEndHere() }
@@ -944,14 +954,15 @@ internal class ReviewWindow(
             }, BorderLayout.NORTH)
             add(bar, BorderLayout.CENTER)
         }
-        // The bar of the Points tab is under the review timeline, with its own border and background.
+        // The outcome controls are right below the video, as on the Points tab (A91). The playback bar of the Points
+        // tab is under the review timeline, with its own border and background.
         return JPanel(BorderLayout()).apply {
             add(video, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
-                add(controls, BorderLayout.NORTH)
-                add(playbackBar, BorderLayout.CENTER)
-                add(markup.panel, BorderLayout.SOUTH)
+                add(markup.panel, BorderLayout.NORTH)
+                add(controls, BorderLayout.CENTER)
+                add(playbackBar, BorderLayout.SOUTH)
             }, BorderLayout.SOUTH)
         }
     }
@@ -1165,14 +1176,19 @@ internal class ReviewWindow(
         val point = selectedPoint()
         val total = player.totalDurationMs().takeIf { it > 0 } ?: points.lastOrNull()?.endMs?.toLong()?.plus(WINDOW_PAD_MS) ?: 1L
         if (point == null) {
+            shownRange = null
             bar.setState(0, 1, null, null, 0, 1, emptyList())
         } else {
             val index = points.indexOf(point)
             val minStart = points.getOrNull(index - 1)?.endMs?.toLong() ?: 0L
             val maxEnd = points.getOrNull(index + 1)?.startMs?.toLong() ?: total
+            val gap = gapView?.takeIf { it.first == point.id }?.second
+            val windowStart = (point.startMs - WINDOW_PAD_MS).coerceAtLeast(0)
+            val windowEnd = (maxOf(point.endMs.toLong(), gap?.last ?: 0L) + WINDOW_PAD_MS).coerceAtMost(total.coerceAtLeast(point.endMs.toLong()))
+            shownRange = windowStart..windowEnd
             bar.setState(
-                (point.startMs - WINDOW_PAD_MS).coerceAtLeast(0),
-                (point.endMs + WINDOW_PAD_MS).coerceAtMost(total.coerceAtLeast(point.endMs.toLong())),
+                windowStart,
+                windowEnd,
                 point.startMs.toLong(),
                 point.endMs.toLong(),
                 minStart,
@@ -1281,6 +1297,7 @@ internal class ReviewWindow(
     private fun select(id: String, play: Boolean) {
         val point = points.firstOrNull { it.id == id } ?: return
         selectedId = id
+        gapView = null
         say("")
         listSync = true
         try {
@@ -1303,24 +1320,50 @@ internal class ReviewWindow(
         refreshPlayButton()
     }
 
-    /** Space: pauses, or plays. Inside the selected clip, the playback pauses at the end of the clip. */
+    /**
+     * Space: pauses, or plays (A91). Before the end of the selected clip, the playback pauses at the end of the clip.
+     * From the end of the clip, it plays on to the end of the shown range and pauses there. At the end of the shown
+     * range, Play shows the clip again.
+     */
     private fun togglePlay() {
         if (player.status() == PlayerStatus.PLAYING) {
             stopAtMs = null
             player.pause()
         } else {
             val point = selectedPoint()
+            val range = shownRange
             val now = player.currentTimeMs()
-            if (point != null && now >= point.endMs - END_NEAR_MS && now <= point.endMs + END_NEAR_MS) {
-                // At the end of the clip, Play shows the clip again.
+            if (point != null && range != null && (now >= range.last - END_NEAR_MS || now < range.first)) {
                 player.seek(point.startMs.toLong())
-                stopAtMs = point.endMs.toLong()
+                showTime(point.startMs.toLong())
+                stopAtMs = stopFor(point.startMs.toLong())
             } else {
-                stopAtMs = point?.endMs?.toLong()?.takeIf { now >= point.startMs && now < it }
+                stopAtMs = stopFor(now)
             }
             player.play()
         }
         refreshPlayButton()
+    }
+
+    /**
+     * The time where the playback from [nowMs] pauses (A91): the end of the selected clip when [nowMs] is before it
+     * (more than [END_NEAR_MS]), else the end of the shown range. Null when no point is selected.
+     */
+    private fun stopFor(nowMs: Long): Long? {
+        val point = selectedPoint() ?: return null
+        val end = shownRange?.last
+        return if (nowMs < point.endMs - END_NEAR_MS) point.endMs.toLong() else end
+    }
+
+    /** [ms] in the shown range (A91). */
+    private fun inRange(ms: Long): Long = shownRange?.let { ms.coerceIn(it.first, it.last) } ?: ms.coerceAtLeast(0)
+
+    /** Moves the playhead to [ms] in the shown range. During playback, the stop time changes with it (A91). */
+    private fun seekInRange(ms: Long) {
+        val target = inRange(ms)
+        player.seek(target)
+        showTime(target)
+        stopAtMs = if (player.status() == PlayerStatus.PLAYING) stopFor(target) else null
     }
 
     /** Gives the speed preset [index] to the player and keeps it for the session. */
@@ -1340,25 +1383,37 @@ internal class ReviewWindow(
         playbackBar.frameStep.on = SessionSettings.frameStepWhenPaused
     }
 
+    /** A step of the playhead. It stays in the shown range (A91). */
     private fun nudge(deltaMs: Long) {
-        stopAtMs = null
         // With Frame step on, a step of 1 s is a step of one frame while the video is paused (as in the Points tab).
         if (abs(deltaMs) == STEP_MS && SessionSettings.frameStepWhenPaused && player.status() != PlayerStatus.PLAYING) {
-            showTime(if (deltaMs > 0) player.stepFrameForward() else player.stepFrameBackward())
+            stopAtMs = null
+            val range = shownRange
+            showTime(
+                if (deltaMs > 0) player.stepFrameForward(range?.last ?: Long.MAX_VALUE)
+                else player.stepFrameBackward(range?.first ?: 0L),
+            )
             return
         }
-        val target = (player.currentTimeMs() + deltaMs).coerceAtLeast(0)
-        player.seek(target)
-        showTime(target)
+        seekInRange(player.currentTimeMs() + deltaMs)
     }
 
-    private fun onTime(sourceMs: Long) {
+    /** The time event of the player. Internal for tests. */
+    internal fun onTime(sourceMs: Long) {
         if (closed) return
         showTime(sourceMs)
         val stop = stopAtMs
+        val range = shownRange
         if (stop != null && sourceMs >= stop) {
             stopAtMs = null
             player.pause()
+            refreshPlayButton()
+        } else if (range != null && player.status() == PlayerStatus.PLAYING && sourceMs > range.last) {
+            // A play with no stop time (for example a play that the user started in the player) stays in the range.
+            stopAtMs = null
+            player.pause()
+            player.seek(range.last)
+            showTime(range.last)
             refreshPlayButton()
         }
     }
@@ -1557,6 +1612,8 @@ internal class ReviewWindow(
             return
         }
         select(before.id, play = false)
+        gapView = before.id to before.endMs.toLong()..after.startMs.toLong()
+        refresh()
         player.seek(before.endMs.toLong())
         showTime(before.endMs.toLong())
         stopAtMs = after.startMs.toLong()

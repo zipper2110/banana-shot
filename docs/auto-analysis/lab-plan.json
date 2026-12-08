@@ -3307,9 +3307,12 @@
     "M2-I5"
    ],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E294"
+   ],
+   "outcome": "E294 (f79dd6a6, d2beec4a): points 40, 60 and 67: the chain cannot see the shot with the existing evidence (40: the return is after the time cut; 60: only audio, no flight; 67: an out 4.7 m wide, and such outs are right on 8 of 9 lab cases). Point 100: an audio hit (18.2 dB) and a usable flight that continuous() drops. CHAIN_AUDIO_RETURN (an audio hit in the gap keeps a slow, near, plausible flight as a shot): no lab change (2 flights accepted; only they test the limits); iPhone point 100 gets the far shot (HC19). Decision (manager): on (apply sound improvements). HC19 and the hard-case check type \"shot\" added. Waits for the default commit and the S3 review.",
    "expected": {
     "outcome": "Fewer wrong winners from a missed return (measure 4).",
     "impact": 5,

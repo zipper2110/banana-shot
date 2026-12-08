@@ -817,6 +817,16 @@ BALL_NEAR_PX = 25.0        # a detection is the ball of a flight if it is this n
 BALL_WEIGHTS = "ball_e38.pth"   # the default weights of the ball detector (E38)
 
 
+def flight_camera(Hm):
+    """A74 (E261): the 3x4 camera of the court model Hm for the curve of a flight in the overlay, or None when the
+    model gives no camera (ball_3d.NoCamera, A80). Then the flight has no curve, and the other data of the overlay stay."""
+    import ball_3d
+    try:
+        return ball_3d.camera(Hm)[0]
+    except ball_3d.NoCamera:
+        return None
+
+
 def write_overlay(work, n, full, serves, net_ev=()):
     """Writes <work>/overlay.json: the data that the app draws on the preview (decision 19 of
     app-integration.md). Image points are px of a 1920 x 1080 frame. Times are seconds of the video.
@@ -870,7 +880,9 @@ def write_overlay(work, n, full, serves, net_ev=()):
         end = events[be]["t"] if be is not None else (land_t if land_t is not None else f["t1"])
         end = min(max(end, f["t0"]), f["t0"] + 4.0)
         ts = np.append(np.arange(0.0, end - f["t0"] - 1e-6, 1 / 30.0), end - f["t0"])
-        P = ball_3d.camera(H_at(f["t0"]))[0]
+        P = flight_camera(H_at(f["t0"]))
+        if P is None:                                                    # A74: a court window with no camera
+            return []
         fit = f.get("evFit", f)
         X = ball_3d.simulate(np.array(fit["p0"], float), np.array(fit["v0"], float), ts)
         h = (P @ np.concatenate([X, np.ones((len(X), 1))], 1).T).T

@@ -3,7 +3,6 @@ package org.litvin.ui.tabs.points.detect
 import org.junit.jupiter.api.Test
 import org.litvin.points.PointV1
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The gap rows of the review list (A92): long gaps and same-side gaps, and the range of "Add a point here". */
@@ -80,17 +79,5 @@ class ReviewGapRowsTest {
     fun `a closed row does not show`() {
         val gaps = List(12) { 20_000L }.toMutableList().apply { this[6] = 47_000 }
         assertEquals(emptyList(), ReviewGaps.gapRows(points(gaps), emptySet(), normalServer, normalSide, closed = setOf("p6|p7")))
-    }
-
-    @Test
-    fun `add a point here takes the gap with 5 s cut at each end, or the full gap of 13 s or less`() {
-        assertEquals(25_000L..55_000L, ReviewGaps.addRange(20_000, 60_000))
-        assertEquals(20_000L..33_000L, ReviewGaps.addRange(20_000, 33_000))
-        assertEquals(20_000L..33_001L - 1, ReviewGaps.addRange(20_000, 33_000))
-        assertEquals(25_000L..(34_001L - 5_000), ReviewGaps.addRange(20_000, 34_001))
-        assertEquals(25_000L..40_000L, ReviewGaps.addRange(20_000, null))
-        assertEquals(25_000L..30_000L, ReviewGaps.addRange(20_000, null, videoEndMs = 30_000))
-        assertNull(ReviewGaps.addRange(20_000, 20_000))
-        assertNull(ReviewGaps.addRange(20_000, null, videoEndMs = 24_000))
     }
 }

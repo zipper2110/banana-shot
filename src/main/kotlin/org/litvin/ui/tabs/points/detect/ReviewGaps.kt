@@ -110,25 +110,6 @@ internal object ReviewGaps {
         }
     }
 
-    /**
-     * The new point of "Add a point here" after a point that ends at [endMs] (A93, the rule of ReviewAdd.rangeAfter of
-     * S2; a local copy until that file is in this branch): from [endMs] + [ADD_CUT_MS] to [nextStartMs] - [ADD_CUT_MS];
-     * a gap of [ADD_FULL_MS] or less: the full gap; no next point: [ADD_ALONE_MS] from [endMs] + [ADD_CUT_MS], not past
-     * [videoEndMs]. Null when there is no room.
-     */
-    fun addRange(endMs: Long, nextStartMs: Long?, videoEndMs: Long? = null): LongRange? {
-        val range = when {
-            nextStartMs == null -> (endMs + ADD_CUT_MS).let { it..minOf(it + ADD_ALONE_MS, videoEndMs ?: Long.MAX_VALUE) }
-            nextStartMs - endMs <= ADD_FULL_MS -> endMs..nextStartMs
-            else -> (endMs + ADD_CUT_MS)..(nextStartMs - ADD_CUT_MS)
-        }
-        return range.takeIf { it.last > it.first }
-    }
-
-    const val ADD_CUT_MS = 5_000L
-    const val ADD_FULL_MS = 13_000L
-    const val ADD_ALONE_MS = 15_000L
-
     /** True when the two points have the same known detected server and the same known detected serve side. */
     fun sameServeSide(firstId: String, secondId: String, serverOf: (String) -> Int?, sideOf: (String) -> String?): Boolean {
         val server = serverOf(firstId) ?: return false

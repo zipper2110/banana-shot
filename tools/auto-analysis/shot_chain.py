@@ -730,7 +730,7 @@ NET_HI_Z = 1.0        # m: a flight that crosses the net higher than this did no
 # A103 (E293): net calls from weak evidence. "p" = a net event does not decide when a good flight of the same shot spans
 # the net in its samples (net_pass). "x" = an extrapolated net height (the samples of the run end before the net) of
 # 0.85 m or less does not decide alone: the old rule gives no decision when its landing is in (old_decide).
-NET_WEAK = os.environ.get("CHAIN_NET_WEAK", "")
+NET_WEAK = os.environ.get("CHAIN_NET_WEAK", "x")      # E293: "x" on (no loss), "p" off (lab loss)
 
 
 def net_pass(sh):

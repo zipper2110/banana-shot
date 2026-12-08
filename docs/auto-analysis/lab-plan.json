@@ -2652,6 +2652,56 @@
     "No speed labels on the court image; the last-event line keeps the speed.",
     "Tests; snapshots on the iPhone project; journal row (S4 block)."
    ]
+  },
+  {
+   "id": "A84",
+   "kind": "fix",
+   "title": "Serve fault switch by scoring mode: basic off (no-winner clips), advanced on (serve fault clips)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The detection gives each scoring mode the serve fault items that the mode can use (measures 7 and 8).",
+    "impact": 5,
+    "text": "The user, 2026-12-08 (replaces the default off of 33556e75): basic mode: the switch is off by default; when on, a detected first-serve fault becomes a clip with no winner. Advanced mode: on by default; a detected fault becomes a serve fault clip (ending SERVE_FAULT), as before."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "The detection dialog switch default depends on the scoring mode of the project: basic off, advanced on; the label says what each mode gets.",
+    "Basic mode with the switch on: the import adds a fault clip with outcome no winner (no ending); advanced: a serve fault clip as now.",
+    "A saved settings file of before (one addFaults value) does not override the mode defaults; the saved choice is kept for each mode.",
+    "Tests (DetectImportTest, DetectDialogTest); journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A85",
+   "kind": "fix",
+   "title": "Review window: serve faults visible and markable; User tab outcome controls as on the Points tab",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "planned",
+   "waitingFor": "A83 (the same review window files)",
+   "journal": [],
+   "expected": {
+    "outcome": "The user can mark the outcome in the review with the same power as on the Points tab for the project's scoring mode (measures 7 and 8).",
+    "impact": 6,
+    "text": "The user, 2026-12-08: in the review window the user sees which items are serve faults and can mark a point as a serve fault; the User tab gets the same outcome markup controls as the Points tab (basic: winner; advanced: winner and ending, serve fault)."
+   },
+   "estimate": {
+    "netMin": 360
+   },
+   "doneWhen": [
+    "The point list and the selected point show when an item is a serve fault (a fault clip of the import or a point that the user marked).",
+    "The user can mark the selected point as a serve fault (in advanced mode the ending SERVE_FAULT; in basic mode a no-winner clip), and undo it.",
+    "The User tab outcome controls are the Points tab controls for the project's scoring mode (reused, not copied: the same look, keys and behavior), with no conflict with the review keys (Enter accepts and goes to the next point).",
+    "Tests; snapshots in basic and advanced mode on the iPhone project; journal row (S4 block)."
+   ]
   }
  ],
  "links": [

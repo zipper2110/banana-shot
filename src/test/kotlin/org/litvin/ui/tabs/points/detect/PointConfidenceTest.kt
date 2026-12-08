@@ -74,6 +74,10 @@ class PointConfidenceTest {
             "Confidence: level 0 of 4 (the rally goes on after the serve bounce) · \"Not sure\" in the review",
             PointConfidence.text(rally(0, p = 0.12, case = "in", chainWins = false, doubt = "b")),
         )
+        assertEquals(
+            "Confidence: level 0 of 4 (the bounce is not seen; the flight lands near a line) · \"Not sure\" in the review",
+            PointConfidence.text(rally(0, p = 0.78, case = "pred_line", chainWins = true, doubt = "c")),
+        )
     }
 
     @Test

@@ -60,6 +60,7 @@ internal object PointConfidence {
     private fun doubtText(doubt: String): String = when (doubt) {
         "a" -> "the ball is not tracked after the bounce"
         "b" -> "the rally goes on after the serve bounce"
+        "c" -> "the bounce is not seen; the flight lands near a line"
         else -> "the detection is not sure of the winner"
     }
 }

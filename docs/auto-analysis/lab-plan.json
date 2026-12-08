@@ -3649,7 +3649,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -3808,6 +3808,31 @@
    "doneWhen": [
     "Check the 15 lab fault candidates with the other side against the fault answers.",
     "A rule proposal with fix and break counts; journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A125",
+   "kind": "fix",
+   "title": "Lab missed points with no row (18, 10 of them short points)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Points found up from 97.3 % on the lab, with no new false rows.",
+    "impact": 4,
+    "text": "A121 (S2, E274): of the 25 lab missed points, 18 have no row at all (10 of them short points; short points are off on the lab), 6 are taken as the fault of a later row, 1 overlaps a row. iPhone 48: the near toss is seen, but the serve flight has a bad fit (no serve event, the GRU is 0)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A cause for each of the 18 lab no-row points and iPhone 48: the stage that loses it (GRU, serve event, short-row rule).",
+    "A narrow rule behind a switch if one is right in principle; counts with short points off and on (lab pin, iPhone output of hard_cases.json).",
+    "S2's A123 (SR) edits the short-row part of chain.py now: agree the lines with S2 before you edit there.",
+    "Hard cases with no BROKEN; tests; journal row (S3 block)."
    ]
   }
  ],

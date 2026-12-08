@@ -3384,6 +3384,32 @@
     "If the replay row is found, the let row 1645 to 1651 (HC01) becomes its fault or let with the existing rules (FAULT_SIDE, FAULT_GAP, CHAIN_LET_RULE), or a reason why not.",
     "Scripts on copies; no detect.py stage. Name the lines first if the rule needs chain.py or shot_chain.py (S3's files). hard_cases.py: no BROKEN case. Tests; journal row (S4 block E290 to E299)."
    ]
+  },
+  {
+   "id": "A108",
+   "kind": "measure",
+   "title": "iPhone full truth from the user's finished review, and an iPhone bench of the detection against it",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The iPhone dev video has a full truth, so each change gets an iPhone count next to the lab count (measures 1, 4, 5 and 6).",
+    "impact": 6,
+    "text": "The user, 2026-12-08: all points of the iPhone project are reviewed, and the points and the score are right. 133 points: 130 automatic points checked, 3 added by the user (points 46, 48 and 117). One score override at point 75 (3571 s): the players counted wrong on court and went to the next game too early; the override gives the right score from there."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "A truth file for the iPhone (tools/auto-analysis, beside hard_cases.json) from the user's project (edl.json, score.json; read only): each point with start, end, winner, server, the serve fault marks, the added points, and the detection rows that the user deleted (false rows).",
+    "The score override at point 75 is used: the server order after it follows the override (a counting error of the players, not of the detection).",
+    "An iPhone bench script (no detect.py stage): it compares a chain output with the truth: points found, false rows, winners right and wrong, servers, first-serve fault clips, Not sure precision; the result on the current chain (out_a104def or a newer copy).",
+    "A90 is closed by this truth (the hard cases stay for single cases).",
+    "Tests; journal row (S5 block E300 to E309)."
+   ]
   }
  ],
  "links": [

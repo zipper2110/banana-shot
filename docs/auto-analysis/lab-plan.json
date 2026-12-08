@@ -2769,7 +2769,7 @@
    "status": "planned",
    "waitingFor": "the run-start change (manager review of E266), after A91",
    "journal": [
-    "E267"
+    "E268"
    ],
    "expected": {
     "outcome": "The user finds a missed or false point, or a wrong server mark, from the first point that does not agree (measures 1, 5 and 8).",
@@ -2887,9 +2887,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E267"
+   ],
+   "outcome": "E267 (7aff3c5a): the outcome controls are right below the video; playback, the step keys, frame steps and bar clicks stay in the shown range (the point with 8 s before and after it; for G also the gap); play pauses at the point end; play at the range end plays the point again; the selected row has the Points tab selected style. 212 scoped tests OK. Merge waits for the A87 change (the same branch).",
    "expected": {
     "outcome": "The review plays and marks a point as the Points tab does (measures 7 and 8).",
     "impact": 5,

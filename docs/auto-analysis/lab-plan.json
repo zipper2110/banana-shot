@@ -2710,7 +2710,58 @@
     "The HDR (HLG) warning shows only in the Expert tab, not in the User tab (A74 review item 9).",
     "Tests; snapshots in basic and advanced mode on the iPhone project; journal row (S4 block)."
    ]
-  }
+  },
+ {
+  "id": "A86",
+  "kind": "fix",
+  "title": "Export the detected serve side (deuce or ad) of each point in result.json",
+  "milestone": "M2",
+  "issues": [],
+  "owner": "S3",
+  "status": "planned",
+  "waitingFor": null,
+  "journal": [],
+  "expected": {
+   "outcome": "The review can compare the detected serve side with the side that the score gives (A87).",
+   "impact": 4,
+   "text": "The user, 2026-12-08 (A74 review, item 11): check that the serve side agrees with the current score, and highlight the points where it does not. The chain has the side of each rally (sideServe of A55: the server end and the x side of the server feet; E223: right for 48 of 48 labeled serves), but result.json does not have it."
+  },
+  "estimate": {
+   "netMin": 90
+  },
+  "doneWhen": [
+   "Each result.json rally has \"serveSide\": \"deuce\", \"ad\" or null (not known), from sideServe (the server stands right of the center mark in the deuce court).",
+   "The serve side agrees with the labeled serveSide (sides.json) on the lab matches: a count of right, wrong and not known, with no heavy run (no new stage; the chain only).",
+   "No other result.json field changes; the app import ignores the new field until A87.",
+   "Tests; journal row (S3 block)."
+  ]
+ },
+ {
+  "id": "A87",
+  "kind": "fix",
+  "title": "Review window: highlight the points where the server or the serve side does not agree with the score",
+  "milestone": "M2",
+  "issues": [],
+  "owner": "S4",
+  "status": "planned",
+  "waitingFor": "A85 (the same review window files) and A86 (serveSide)",
+  "journal": [],
+  "expected": {
+   "outcome": "The user finds a missed or false point, or a wrong server mark, from the first point that does not agree (measures 1, 5 and 8).",
+   "impact": 6,
+   "text": "The user, 2026-12-08 (A74 review, item 11): cross-check the server with the game and the serve side with the current score; highlight the points where they do not agree with the expectation."
+  },
+  "estimate": {
+   "netMin": 300
+  },
+  "doneWhen": [
+   "Each point of the review list has a highlight when the detected server is not the server that the score gives for its game.",
+   "Each point has a highlight when the detected serve side (A86) is not the side that the score gives: deuce after an even count of points in the game, ad after an odd count; the tie-break uses the same rule with its own point count.",
+   "The selected point says what does not agree (as the server label does now); the list header gives the counts; the highlights update at once when the user changes a point, a winner, a server mark or a game end.",
+   "The game check of \"Accept all points and close\" (ReviewGameCheck) keeps its behavior.",
+   "Tests; a snapshot on the iPhone project; journal row (S4 block)."
+  ]
+ }
  ],
  "links": [
   {

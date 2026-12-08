@@ -3178,6 +3178,33 @@
     "hard_cases.py: no BROKEN case.",
     "Tests; journal row (S3 block E280 to E289)."
    ]
+  },
+  {
+   "id": "A101",
+   "kind": "fix",
+   "title": "Chain winner: a flight right after a bounce is not a shot, and a decision from an early shot yields to a later seen flight (A95 classes 3 and 4)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer wrong winners; the points with a missed shot show \"Not sure\" (measures 4 and 5).",
+    "impact": 5,
+    "text": "A95 (E290, S4; D:/bananashot-lab/ws/s4/a95/causes.md): of 9 wrong winners in the user's review, 1 is a flight after a bounce taken as a shot (iPhone point 61) and 3 are missed shots (points 40, 60 and 67)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "Class 3 (point 61): in the old rule and back_stop, a flight that starts less than 0.1 s after a bounce event of the flight before it, and is slow (under 25 km/h), is not a shot.",
+    "Class 4 (point 67): when the chain decides from an \"_early\" shot and the old rule has a later flight with a landing (src 1 or 2), the old rule decides.",
+    "Class 4 (points 40 and 60): an \"in\" with no tracking after the bounce, or a serve \"in\" when the rally goes on for more than 3 s after the bounce, keeps its winner with confidence level 0 (\"Not sure\").",
+    "Each rule has a switch; lab counts (winners right and wrong, Not sure count); on by default only with no loss; the iPhone points 40, 60, 61 and 67 on a copy (chain-function scripts; no detect.py stage).",
+    "hard_cases.py: no BROKEN case; hard cases for points 40, 60, 61 and 67 if A90 does not have them yet.",
+    "Do not edit the A99 lines of S5 in _evidence; merge auto-detect after A99 merges. Tests; journal row (S3 block E280 to E289)."
+   ]
   }
  ],
  "links": [

@@ -3834,6 +3834,31 @@
     "S2's A123 (SR) edits the short-row part of chain.py now: agree the lines with S2 before you edit there.",
     "Hard cases with no BROKEN; tests; journal row (S3 block)."
    ]
+  },
+  {
+   "id": "A126",
+   "kind": "fix",
+   "title": "Remove the Not sure mark from the Expert tab of the review window too",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "No Not sure mark anywhere in the UI until M3 makes it useful (A110).",
+    "impact": 2,
+    "text": "The user, 2026-12-08: remove the Not sure mark from the UI for now and move it to the next milestone. The User tab has none already; the Expert tab still has the tag, the count, the \"Next not sure\" button and the U key."
+   },
+   "estimate": {
+    "netMin": 60
+   },
+   "doneWhen": [
+    "ReviewWindow: no Not sure tag, header count, button or U key in either tab; the moreButtons row has Add and Gap only.",
+    "PointConfidence and the confidence level in result.json stay (M3 uses them); no dead UI code is left.",
+    "Tests: ReviewWindowTest updated (no Not sure in both tabs), HardCodedTextScanTest; a snapshot of the Expert tab.",
+    "Journal row (S5 block)."
+   ]
   }
  ],
  "links": [

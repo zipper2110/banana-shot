@@ -515,8 +515,12 @@ internal class ReviewWindow(
         isEnabled = overlayFile != null
     }
 
-    /** One switch for each part of the detection overlay (debug view). The window keeps their state for the next time. */
-    private val overlaySwitches = OverlayLayer.entries.associateWith { layer ->
+    /**
+     * One switch for each part of the detection overlay (debug view). The window keeps their state for the next time.
+     * The court image of the review ([courtOverlay]) is at the place of the court diagram, so the diagram parts have no
+     * switch (A83).
+     */
+    private val overlaySwitches = OverlayLayer.entries.filter { it !in ReviewCourtOverlay.REPLACED_LAYERS }.associateWith { layer ->
         SwitchBox(layer.text, 12f).apply {
             name = "review-overlay-${layer.name.lowercase(Locale.ROOT)}"
             toolTipText = "Draws this part of the detection data on the video (debug view)"
@@ -589,13 +593,13 @@ internal class ReviewWindow(
     /** The scoreboard that the video shows now (A82). The overlay changes only when the board changes. */
     private var shownBoard: Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
 
-    /** The court, the flights and the last event of the selected point, next to the video (A82). */
-    internal val courtPanel = ReviewCourtPanel()
+    /** The court image, the last event and the 2nd serve chip of the selected point, over the video (A82, A83). */
+    internal val courtOverlay = ReviewCourtOverlay()
 
     /** The fitted flights of the overlay file. A background thread reads the file one time. */
     private var overlayData: DetectOverlayData? = null
 
-    /** True when the court panel has the flights of the overlay file. For tests. */
+    /** True when the court image has the flights of the overlay file. For tests. */
     internal val courtReady: Boolean get() = overlayData != null
 
     private val sub = JLabel().apply {
@@ -797,7 +801,7 @@ internal class ReviewWindow(
         overlayFile?.let(::readOverlayData)
     }
 
-    /** Reads the overlay file in a background thread, for the court panel and the overlay of the Expert tab. */
+    /** Reads the overlay file in a background thread, for the court image and the overlay of the Expert tab. */
     private fun readOverlayData(file: File) {
         Thread({
             val data = runCatching { DetectOverlayData.read(file) }.getOrNull()
@@ -814,10 +818,11 @@ internal class ReviewWindow(
     private fun refreshCourt() {
         val point = selectedPoint()
         if (point == null) {
-            courtPanel.setPoint(null, emptyList(), emptyList(), 0, 0)
-            return
+            courtOverlay.setPoint(null, emptyList(), emptyList(), 0, 0)
+        } else {
+            courtOverlay.setPoint(host.detectionOf(point.id), shotViews, overlayData?.flights.orEmpty(), point.startMs.toLong(), point.endMs.toLong())
         }
-        courtPanel.setPoint(host.detectionOf(point.id), shotViews, overlayData?.flights.orEmpty(), point.startMs.toLong(), point.endMs.toLong())
+        if (!closed) drawOverlay(player.currentTimeMs(), force = true)
     }
 
     // ---- Layout --------------------------------------------------------------------------------------
@@ -879,10 +884,7 @@ internal class ReviewWindow(
         }
         // The bar of the Points tab is under the review timeline, with its own border and background.
         return JPanel(BorderLayout()).apply {
-            add(JPanel(BorderLayout()).apply {
-                add(video, BorderLayout.CENTER)
-                add(courtPanel, BorderLayout.EAST)
-            }, BorderLayout.CENTER)
+            add(video, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
                 add(controls, BorderLayout.CENTER)
@@ -1194,7 +1196,7 @@ internal class ReviewWindow(
     private fun showTime(ms: Long) {
         bar.setPlayhead(ms)
         playbackBar.setTime(ms, player.totalDurationMs())
-        courtPanel.setTime(ms)
+        courtOverlay.setTime(ms)
     }
 
     // ---- Actions -------------------------------------------------------------------------------------
@@ -1713,13 +1715,17 @@ internal class ReviewWindow(
         overlayShownMs = nowMs
         val detect = overlay?.takeIf { detectOverlayOn }
         val board = host.scoreboardAt(nowMs)
-        if (!force && detect == null && board == shownBoard) return
+        val court = courtOverlay.takeIf { it.active }
+        court?.setTime(nowMs)
+        if (!force && detect == null && court == null && board == shownBoard) return
         shownBoard = board
-        if (detect == null && board == null) {
+        if (detect == null && court == null && board == null) {
             player.setPreviewOverlay(null)
             return
         }
-        player.setPreviewOverlay(VideoOverlay { area -> detect?.events(nowMs, area).orEmpty() + boardEvents(board, area) })
+        player.setPreviewOverlay(VideoOverlay { area ->
+            detect?.events(nowMs, area).orEmpty() + court?.events(area).orEmpty() + boardEvents(board, area)
+        })
     }
 
     private fun boardEvents(board: Pair<ScoreboardScene, ScoreboardSettingsV1>?, area: java.awt.geom.Rectangle2D.Double): List<String> {

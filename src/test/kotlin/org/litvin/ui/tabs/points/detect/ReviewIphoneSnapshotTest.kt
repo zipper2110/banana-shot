@@ -72,6 +72,8 @@ class ReviewIphoneSnapshotTest {
     /** A player that shows the key frame of the play time, and the scoreboard of the host over it. */
     private class Player(val frames: List<Pair<Double, File>>, val board: (Long) -> Pair<ScoreboardScene, ScoreboardSettingsV1>?) : SwingMediaPlayer {
         var timeMs = 0L
+        /** The shapes of the court image of the review in a video area (the app draws them with libass). */
+        var court: ((java.awt.geom.Rectangle2D.Double) -> List<org.litvin.media.OverlayShape>)? = null
         override val component: Component = object : JPanel() {
             override fun paintComponent(g: Graphics) {
                 val g2 = g as Graphics2D
@@ -87,6 +89,7 @@ class ReviewIphoneSnapshotTest {
                 val y = (height - h) / 2
                 g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
                 g2.drawImage(image, x.roundToInt(), y.roundToInt(), w.roundToInt(), h.roundToInt(), null)
+                court?.invoke(java.awt.geom.Rectangle2D.Double(x, y, w, h))?.let { drawShapes(g2, it) }
                 board(timeMs)?.let { (scene, style) ->
                     val place = ScoreboardAss.place(scene, style, x, y, w, h)
                     ScoreboardSceneImage.draw(g2, scene, place.x, place.y, place.scale)
@@ -157,6 +160,9 @@ class ReviewIphoneSnapshotTest {
         val second = shot(host, frames, board, folder!!, "review-iphone-2nd-serve", "r16", 1_248_800)
         assertTrue(second.secondServeShown)
         assertTrue(second.eventText.endsWith("The ball bounced in."), second.eventText)
+        // The same point while the third shot is in the air (1247.70 to 1248.69 s): its flight line shows.
+        val air = shot(host, frames, board, folder, "review-iphone-in-air", "r16", 1_248_300)
+        assertTrue(air.eventText.startsWith("Far player"), air.eventText)
         val net = shot(host, frames, board, folder, "review-iphone-net", "r32", 1_781_300)
         assertEquals(false, net.secondServeShown)
         assertTrue(net.eventText.endsWith("The ball went into the net."), net.eventText)
@@ -177,9 +183,10 @@ class ReviewIphoneSnapshotTest {
         lateinit var window: ReviewWindow
         SwingUtilities.invokeAndWait {
             window = ReviewWindow(null, player, File("D:/IMG_0004.MOV"), AdjustmentsV1(), host, DetectImport.OverlayInfo(File(work, "overlay.json"), null), pointId) {}
+            player.court = { area -> window.courtOverlay.shapes(area) }
         }
         try {
-            // A background thread reads the overlay file (14 MB) for the court panel.
+            // A background thread reads the overlay file (14 MB) for the court image.
             val deadline = System.currentTimeMillis() + 120_000
             var ready = false
             while (!ready && System.currentTimeMillis() < deadline) {
@@ -200,10 +207,11 @@ class ReviewIphoneSnapshotTest {
                 pane.printAll(g)
                 g.dispose()
                 ImageIO.write(image, "png", File(folder, "$name.png"))
-                shown = Shown(window.courtPanel.secondServeShown, window.courtPanel.eventText)
-                listOf("review-court", "review-last-event").forEach { part ->
-                    assertTrue((window.courtPanel.find(part)?.height ?: 0) > 0, "$part has no height")
-                }
+                shown = Shown(window.courtOverlay.secondServeShown, window.courtOverlay.eventText)
+                // No speed labels on the court image (A83): the speed is only in the event line.
+                val texts = window.courtOverlay.shapes(java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0))
+                    .filterIsInstance<org.litvin.media.OverlayShape.Text>().map { it.text }
+                assertEquals(1, texts.count { it.contains("km/h") }, texts.toString())
             }
             return shown
         } finally {
@@ -218,4 +226,38 @@ private fun java.awt.Container.find(name: String): Component? {
         if (child is java.awt.Container) child.find(name)?.let { return it }
     }
     return null
+}
+
+/** Draws overlay shapes with Java2D, close to the libass result of the app. For the snapshot only. */
+private fun drawShapes(g: Graphics2D, shapes: List<org.litvin.media.OverlayShape>) {
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+    g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+    shapes.forEach { shape ->
+        when (shape) {
+            is org.litvin.media.OverlayShape.Rect -> {
+                val r = java.awt.geom.RoundRectangle2D.Double(shape.x, shape.y, shape.width, shape.height, 2 * shape.radius, 2 * shape.radius)
+                shape.fill?.let { g.color = it; g.fill(r) }
+                shape.stroke?.let { g.color = it; g.stroke = java.awt.BasicStroke(shape.strokeWidth.toFloat()); g.draw(r) }
+            }
+            is org.litvin.media.OverlayShape.Circle -> {
+                val c = java.awt.geom.Ellipse2D.Double(shape.centerX - shape.radius, shape.centerY - shape.radius, 2 * shape.radius, 2 * shape.radius)
+                shape.fill?.let { g.color = it; g.fill(c) }
+                shape.stroke?.let { g.color = it; g.stroke = java.awt.BasicStroke(shape.strokeWidth.toFloat()); g.draw(c) }
+            }
+            is org.litvin.media.OverlayShape.Line -> {
+                g.color = shape.color
+                g.stroke = java.awt.BasicStroke(shape.width.toFloat(), java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
+                g.draw(java.awt.geom.Line2D.Double(shape.x1, shape.y1, shape.x2, shape.y2))
+            }
+            is org.litvin.media.OverlayShape.Text -> {
+                // The size is the height of the line box (ascent + descent).
+                var font = java.awt.Font(shape.font, if (shape.bold) java.awt.Font.BOLD else java.awt.Font.PLAIN, 100)
+                val metrics = g.getFontMetrics(font)
+                font = font.deriveFont((100.0 * shape.size / (metrics.ascent + metrics.descent)).toFloat())
+                g.font = font
+                g.color = shape.color
+                g.drawString(shape.text, shape.x.toFloat(), (shape.y + g.fontMetrics.ascent).toFloat())
+            }
+        }
+    }
 }

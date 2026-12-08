@@ -217,7 +217,9 @@ class ReviewWindowTest {
         assertTrue(dialog.isVisible)
         assertFalse(dialog.isModal)
         OverlayLayer.entries.forEach { layer ->
-            assertNotNull(dialog.contentPane.find("review-overlay-${layer.name.lowercase()}"), layer.name)
+            // The court image of the review replaces the court diagram (A83): the diagram parts have no switch.
+            val switch = dialog.contentPane.find("review-overlay-${layer.name.lowercase()}")
+            if (layer in ReviewCourtOverlay.REPLACED_LAYERS) assertNull(switch, layer.name) else assertNotNull(switch, layer.name)
         }
         // The switch of all parts stays in the review window.
         assertNotNull(window.contentPane.find("review-overlay-all"))
@@ -694,7 +696,10 @@ class ReviewWindowTest {
         // A fault candidate after the start of the rally is not a first-serve fault of this point.
         val rallyB = org.litvin.autodetect.DetectedRally(start = 30.0, end = 40.0, fault = fault.copy(t = 31.0))
         review(auto("a", 10_000), auto("b", 30_000), detections = mapOf("a" to rallyA, "b" to rallyB)) {
-            val court = window.courtPanel
+            val court = window.courtOverlay
+            // The court image is over the video (A83): the overlay of the player has its events.
+            assertTrue(player.overlay?.assEvents(java.awt.geom.Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)).orEmpty().isNotEmpty())
+            assertNull(window.contentPane.find("review-court-panel"))
             assertTrue(court.secondServeShown)
             assertEquals("No shot yet.", court.eventText)
             court.setTime(11_500)

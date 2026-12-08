@@ -3157,9 +3157,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E281"
+   ],
+   "outcome": "E281 (c27df685): CHAIN_FAULT_GAP (a next row of the same server end and side N s or less after the row: a fault with no shot test). Lab: 3 s no change; 5 s loses 1 real point (m1015 3418, a wrong side of the next row); 7 s loses 3. On at 3 s (no loss; manager decision). Point 74 (gap 4 s) is not joined at 3 s: A99 (the serve 1.58 m long) is its fix. On the iPhone copy, 3 s joins point 87 into point 88 (truth not known yet). Merged (7cad1eed); 88 related tests OK; hard cases 22 pass, 10 fail, 0 broken.",
    "expected": {
     "outcome": "Fewer first-serve faults shown as points (measures 4 and 6).",
     "impact": 4,

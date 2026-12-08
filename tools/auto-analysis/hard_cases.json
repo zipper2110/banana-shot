@@ -12,9 +12,9 @@
    "role": "dev",
    "video": "D:/IMG_0004.MOV",
    "project": "iPhone 2026-03-17 (auto)",
-   "output": "D:/bananashot-lab/ws/s3/a94/out_sn",
+   "output": "D:/bananashot-lab/ws/s3/a94/out_gap3",
    "appOutput": "D:/bananashot-lab/app/iPhone 2026-03-17 (auto)-00bf91bf",
-   "note": "A dev video (A90, the user 2026-12-08): streams can look at its results and fix its errors. It is not a held-out set: Misha (m1113) and Igor (m1116) stay the held-out sets for the M2 numbers. It is not in matches.json (prep.py with no ids would decode it). Players: Dima and Andrey. The near end: the nearPlayer of the import (the detection identity; the user did not mark it). Read only: do not run the user's project again. The output is a copy of the app folder (appOutput, the run of the review, before A88) with the rallies and winners stages of the chain at auto-detect 1cb3e8f5 (A88 on); a new chain run on a copy replaces it. A94 (E280): the output is the chain of A94 (STANCE_SIDE and FAULT_NO_END on) on a copy of S2's work_full (only result.json; with A94 off it gives the same verdicts as work_full)."
+   "note": "A dev video (A90, the user 2026-12-08): streams can look at its results and fix its errors. It is not a held-out set: Misha (m1113) and Igor (m1116) stay the held-out sets for the M2 numbers. It is not in matches.json (prep.py with no ids would decode it). Players: Dima and Andrey. The near end: the nearPlayer of the import (the detection identity; the user did not mark it). Read only: do not run the user's project again. The output is a copy of the app folder (appOutput, the run of the review, before A88) with the rallies and winners stages of the chain at auto-detect 1cb3e8f5 (A88 on); a new chain run on a copy replaces it. A94 (E280, E281): the output is the chain of A94 (STANCE_SIDE, FAULT_NO_END and FAULT_GAP 3 s on) on a copy of S2's work_full (only result.json; with A94 off it gives the same verdicts as work_full)."
   }
  },
  "cases": [

@@ -257,10 +257,13 @@ def serve_side_sign(sh, side):
 
 def serve_out_last(shots, li):
     """A99: the last shot li, or the first serve shot before it that ends out (shot_end with "h": past the margin of its
-    half): the point ends at that serve, and the shots after it are play after a fault (point 75: a double fault)."""
+    half) and has no later serve up to li: the point ends at that serve, and the shots after it are play after a fault
+    (point 75: a double fault). A first-serve fault before a second serve does not end the point (S3 review): with two
+    out serves, the point ends at the second serve."""
     if li is None:
         return li
-    return next((i for i in range(li) if shots[i].get("serve") and shot_end(shots[i])[0] == "out"), li)
+    return next((i for i in range(li) if shots[i].get("serve") and shot_end(shots[i])[0] == "out"
+                 and not any(shots[k].get("serve") for k in range(i + 1, li + 1))), li)
 
 
 def serve_play_cut(shots, li):

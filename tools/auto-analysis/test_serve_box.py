@@ -329,14 +329,14 @@ class HalfMargin(unittest.TestCase):
             sc.mark_serves([sh], [serve_ev(10.0, False, x0=1.3)], side=(False, False))
             self.assertIsNone(sc.serve_half_side(sh))              # the row side and the flight do not agree
 
-    def evidence(self, mode, shots):
-        """_evidence of a rally with these shots (build is replaced: the shots are given)."""
+    def evidence(self, mode, shots, at=(0,)):
+        """_evidence of a rally with these shots (build is replaced: the shots are given). at: the serve shots."""
         old = sc.build
         try:
             sc.build = lambda *a, **k: shots
             with Switch(mode):
                 if mode != "0":
-                    sc.mark_serves(shots, [serve_ev(shots[0]["t"], shots[0]["near"], x0=shots[0]["fl"][0]["p0"][0])])
+                    sc.mark_serves(shots, [serve_ev(shots[i]["t"], shots[i]["near"], x0=shots[i]["fl"][0]["p0"][0]) for i in at])
                 return sc._evidence({"end": 14.0, "flights": [], "events": None}, [], 2.0, None, None, None)
         finally:
             sc.build = old
@@ -350,6 +350,25 @@ class HalfMargin(unittest.TestCase):
         r = self.evidence("efsh", self.play_on())
         self.assertEqual(r["last"], 0)
         self.assertTrue(r["nearWins"])                             # the far server loses: the near receiver wins
+
+    def test_a_first_serve_fault_before_the_second_serve_does_not_end_the_point(self):
+        """S3 review of A99: a far first serve 1.46 m long, a far second serve in the box, a near return 2 m out: the
+        point ends at the return (the near player loses), not at the first serve."""
+        shots = [self.far_serve(1.0, 7.86, t=8.0), self.far_serve(2.0, 5.0, t=10.0),
+                 shot(11.0, True, [bounce(11.7, 1.0, 13.9)])]
+        for mode in ("0", "esh", "efsh"):
+            r = self.evidence(mode, shots, at=(0, 1))
+            self.assertEqual(r["last"], 2, mode)
+            self.assertFalse(r["nearWins"], mode)
+
+    def test_two_out_serves_end_at_the_second_serve(self):
+        """A double fault: the point ends at the second serve, and the receiver wins."""
+        shots = [self.far_serve(1.0, 7.86, t=8.0), self.far_serve(1.0, 7.86, t=10.0),
+                 shot(11.0, True, [bounce(11.7, 1.0, 5.0)])]
+        for mode in ("esh", "efsh"):
+            r = self.evidence(mode, shots, at=(0, 1))
+            self.assertEqual(r["last"], 1, mode)
+            self.assertTrue(r["nearWins"], mode)
 
     def test_off_and_s_keep_the_last_shot(self):
         for mode in ("0", "efs"):

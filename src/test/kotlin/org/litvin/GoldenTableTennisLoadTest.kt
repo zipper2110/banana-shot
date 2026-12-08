@@ -17,6 +17,7 @@ import org.litvin.scoring.ScoringEngine.Stake
 import org.litvin.scoring.ServePacks
 import org.litvin.scoring.ClipKind
 import org.litvin.scoring.ScoringEngine.SetScore
+import org.litvin.scoring.ScoringMode
 import org.litvin.scoring.Sport
 import org.litvin.shared.util.PaidEdition
 import org.litvin.stats.MatchStat
@@ -65,7 +66,9 @@ class GoldenTableTennisLoadTest {
         assertEquals("Mia Hoffmann", score.player1Name)
         assertEquals("Sara Lindqvist", score.player2Name)
         assertEquals(ScoreboardStyleId.TABLE_TENNIS, score.scoreboard.style)
-        assertTrue(score.isAdvanced)
+        // The file stores advanced mode, but only tennis has advanced mode. The project uses basic mode.
+        assertEquals(ScoringMode.ADVANCED, score.scoringMode)
+        assertFalse(score.isAdvanced)
         assertEquals(mapOf("g1p1" to Outcome.P1), score.serverMarks)
 
         assertEquals(75, points.size, "74 points and one let")
@@ -175,23 +178,24 @@ class GoldenTableTennisLoadTest {
         assertTrue(
             shown.containsAll(
                 listOf(
-                    MatchStat.SETS_WON, MatchStat.LONGEST_RUN, MatchStat.UNRETURNED_SERVES, MatchStat.DOUBLE_FAULTS,
+                    MatchStat.SETS_WON, MatchStat.LONGEST_RUN,
                     MatchStat.SERVICE_POINTS_WON, MatchStat.RETURN_POINTS_WON, MatchStat.SERVE_TURNS_WON,
                     MatchStat.SET_POINTS_WON, MatchStat.GAME_POINTS_SAVED, MatchStat.MATCH_POINTS_WON,
                     MatchStat.DEUCE_GAMES_WON, MatchStat.GAMES_WON_FROM_BEHIND, MatchStat.DECIDING_GAME_WON,
-                    MatchStat.WINNERS, MatchStat.UNFORCED_ERRORS, MatchStat.FORCED_ERRORS,
                 ),
             ),
             "$shown",
         )
+        // Table tennis has no advanced mode. Thus the rows of the point endings do not show.
+        listOf(
+            MatchStat.UNRETURNED_SERVES, MatchStat.DOUBLE_FAULTS, MatchStat.WINNERS, MatchStat.UNFORCED_ERRORS,
+            MatchStat.FORCED_ERRORS,
+        ).forEach { assertFalse(it in shown, "$it") }
         assertEquals(tr("stats.row.tt.gamesWon"), rows.of(MatchStat.SETS_WON).label)
 
         assertEquals(PerPlayer(StatValue("40", "54%"), StatValue("34", "46%")), rows.of(MatchStat.POINTS_WON).values)
         assertEquals(PerPlayer(StatValue("3"), StatValue("1")), rows.of(MatchStat.SETS_WON).values)
         assertEquals(PerPlayer(StatValue("3"), StatValue("3")), rows.of(MatchStat.LONGEST_RUN).values)
-        // Service winners: the ace of player 1 and the unreturned serve of player 2. The serve fault of player 2.
-        assertEquals(PerPlayer(StatValue("1"), StatValue("1")), rows.of(MatchStat.UNRETURNED_SERVES).values)
-        assertEquals(PerPlayer(StatValue("0"), StatValue("1")), rows.of(MatchStat.DOUBLE_FAULTS).values)
         // Each player serves 37 of the 74 points. The let is not a point.
         assertEquals(PerPlayer(StatValue("51%", "19/37"), StatValue("43%", "16/37")), rows.of(MatchStat.SERVICE_POINTS_WON).values)
         assertEquals(PerPlayer(StatValue("57%", "21/37"), StatValue("49%", "18/37")), rows.of(MatchStat.RETURN_POINTS_WON).values)
@@ -204,9 +208,6 @@ class GoldenTableTennisLoadTest {
         assertEquals(PerPlayer(StatValue("0/0"), StatValue("0/2", "0%")), rows.of(MatchStat.GAMES_WON_FROM_BEHIND).values)
         // A 3–1 match in a best of 5 has no deciding game.
         assertEquals(StatRows.NO_DECIDING_GAME, rows.of(MatchStat.DECIDING_GAME_WON).unavailableReason)
-        assertEquals(PerPlayer(StatValue("1"), StatValue("2")), rows.of(MatchStat.WINNERS).values)
-        assertEquals(PerPlayer(StatValue("1"), StatValue("0")), rows.of(MatchStat.FORCED_ERRORS).values)
-        assertEquals(PerPlayer(StatValue("1"), StatValue("2")), rows.of(MatchStat.UNFORCED_ERRORS).values)
     }
 
     @Test

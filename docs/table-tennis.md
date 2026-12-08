@@ -59,9 +59,9 @@ Beach tennis uses the tennis engine without changes. Table tennis does not:
 | Flow | What table tennis gets |
 |---|---|
 | New project | Table tennis in the sport switch. A "Games" row: best of 3, 5, or 7, or "No end". The app remembers the last table tennis rules. |
-| Scoring rules | Table tennis formats, a "Games" row and a "Game to 11 / 21" row. No deuce, set, tiebreak, or manual scoring rows. Advanced mode is available. |
+| Scoring rules | Table tennis formats, a "Games" row and a "Game to 11 / 21" row. No deuce, set, tiebreak, manual scoring, or scoring mode rows. Advanced mode is for tennis only (decision 7). |
 | Mark points | A point that the user marks with the keys starts 1.0 s before the playhead and ends 0.5 s after it (`PointPadding`). |
-| Score points | GAME and MATCH badges in the points list. In advanced mode: "Serve fault" (one serve), "Point start", and no 1st or 2nd serve labels. |
+| Score points | GAME and MATCH badges in the points list. Basic mode only. |
 | Override score | The finished games (points of each game, up to 7) and the points of the current game. |
 | Scoreboard | All styles show the games won and the points. The new "Table Tennis" style also shows the scores of the finished games. GAME POINT and MATCH POINT badges. |
 | Export | Game summaries in place of set summaries. A "Serve faults" filter. |
@@ -114,8 +114,14 @@ levels:
    and beach tennis get 0 s.
    - Alternatives: other values; a setting; padding for all sports;
      padding at export time.
-7. **Advanced mode (paid) for table tennis.** Available, with one serve.
-   - Alternatives: tennis only, as before.
+7. **Advanced mode (paid) for table tennis.** Decided on 2026-12-08:
+   advanced mode is for tennis only (`Sport.hasAdvancedMode`). A table
+   tennis project uses basic mode. A project that stores advanced mode
+   keeps the stored mode in `score.json`, but uses basic mode. Thus the
+   rows and the filters that need point endings (service winners, serve
+   faults, winners, errors) do not show for table tennis. The one-serve
+   code of advanced mode (`ServePacks`, "Serve fault", "Point start")
+   stays, but no table tennis flow uses it.
 8. **The tagline and the package description.** "Racket Sports Video
    Editor" and "Turn racket sport match recordings into compact scored
    videos." The old texts named only tennis (and padel).
@@ -165,8 +171,7 @@ levels:
     hint with "Don't show again", for all sports.
     - Alternative: table tennis only.
 22. **The points list** shows "GAME" (with the outline style of the SET
-    badge) and "MATCH". In advanced mode the start button says "Point
-    start", and a row has no serve part ("Serve fault", "UE net", "Ace").
+    badge) and "MATCH".
 23. **The words of each language** for a table tennis game: es "juego",
     pt (Brazil) "set", pt-PT "jogo", fr "manche", de "Satz", ru "партия",
     ja "ゲーム", zh "局". See the glossary. Points to check:

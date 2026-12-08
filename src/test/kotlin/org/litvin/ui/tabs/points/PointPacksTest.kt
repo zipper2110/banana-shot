@@ -85,7 +85,7 @@ class PointPacksTest {
     }
 
     @Test
-    fun `with one serve (table tennis), the labels have no serve number, and each fault is a serve fault`() {
+    fun `a table tennis project has no packs, also with the stored advanced mode`() {
         val tt = PointPacks(
             listOf(PointV1("F", 1_000, 1_000), PointV1("L", 2_000, 3_000), PointV1("P", 4_000, 6_000), PointV1("Q", 7_000, 9_000)),
             ScoreV1(
@@ -101,10 +101,8 @@ class PointPacksTest {
                 serverMarks = mapOf("F" to Outcome.P1),
             ),
         )
-        assertEquals(listOf("Serve fault", "Let", "UE net", "Point"), listOf("F", "L", "P", "Q").map { tt.row(it)!!.label.text() })
-        // The serve fault gives the point to the receiver, so it is a pack of its own and is not dimmed.
-        assertEquals(listOf(1, 2, 2, 3), listOf("F", "L", "P", "Q").map { tt.row(it)!!.number })
-        assertFalse(tt.isDimmed("F"))
+        // Only tennis has advanced mode. Packs and their labels are a part of advanced mode.
+        listOf("F", "L", "P", "Q").forEach { assertNull(tt.row(it), it) }
     }
 
     @Test

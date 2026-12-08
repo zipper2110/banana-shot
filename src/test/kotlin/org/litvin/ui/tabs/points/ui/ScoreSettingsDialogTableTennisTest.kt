@@ -50,7 +50,7 @@ class ScoreSettingsDialogTableTennisTest {
     }
 
     @Test
-    fun `table tennis hides the tennis rules and manual scoring and shows the scoring mode`() =
+    fun `table tennis hides the tennis rules, manual scoring, and the scoring mode`() =
         onDialog(settings(Sport.TABLE_TENNIS)) { dialog ->
             dialog.button("score-settings-custom-rules").doClick()
             assertFalse(dialog.find("score-settings-deuce")!!.isShowingInTree())
@@ -60,7 +60,8 @@ class ScoreSettingsDialogTableTennisTest {
             assertTrue(dialog.find("score-settings-tt-best-of")!!.isShowingInTree())
             assertTrue(dialog.find("score-settings-tt-game-points")!!.isShowingInTree())
             assertFalse(dialog.find("score-settings-manual-group")!!.isVisible)
-            assertTrue(dialog.find("score-settings-mode-group")!!.isVisible)
+            // Only tennis has advanced mode.
+            assertFalse(dialog.find("score-settings-mode-group")!!.isVisible)
         }
 
     @Test

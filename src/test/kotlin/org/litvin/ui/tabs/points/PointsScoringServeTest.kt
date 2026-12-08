@@ -132,18 +132,11 @@ class PointsScoringServeTest {
     }
 
     @Test
-    fun `table tennis has one serve - Point start, Serve fault, and a fault gives the point to the receiver`() {
+    fun `a table tennis project with the stored advanced mode uses basic mode`() {
+        // Only tennis has advanced mode.
         val tt = advanced.copy(sport = Sport.TABLE_TENNIS, rules = Sport.TABLE_TENNIS.defaultRules())
-        withScoring(tt) { dir, scoring, _, _, serves ->
-            scoring.score(ScoreRequest.Fault, "F")
-            assertEquals(Outcome.P2, ScoreIO.readForProjectDir(dir.path).outcomeOf("F"), "the serve fault goes to the receiver")
-            scoring.select(null)
-            scoring.moveTo(13_000)
-            // The start button shows "Point start", not "1st serve" or "2nd serve".
-            assertNull(serves.last())
-            assertEquals("Serve fault", scoring.controls.button("points-serve-fault").text)
-            val form = scoring.outcomeForm("F")!!
-            assertTrue(form.oneServe)
+        withScoring(tt) { _, scoring, _, _, _ ->
+            assertNull(scoring.outcomeForm("F"))
         }
     }
 

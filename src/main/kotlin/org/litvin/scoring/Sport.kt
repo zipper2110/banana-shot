@@ -40,8 +40,8 @@ enum class Sport {
             BEACH_TENNIS, TABLE_TENNIS -> 1
         }
 
-    /** True when the project can use advanced mode (B-68): tennis, and table tennis (one serve). */
-    val hasAdvancedMode: Boolean get() = this == TENNIS || this == TABLE_TENNIS
+    /** True when the project can use advanced mode (B-68). Only tennis has advanced mode. */
+    val hasAdvancedMode: Boolean get() = this == TENNIS
 
     val title: String
         get() = when (this) {

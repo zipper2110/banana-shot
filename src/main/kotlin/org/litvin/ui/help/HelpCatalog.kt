@@ -225,8 +225,6 @@ object HelpCatalog {
                 tr("help.points.note.18"),
                 tr("help.points.note.19"),
                 tr("help.points.note.20"),
-                // The serve fault is a part of advanced mode (a paid feature).
-                *(if (advanced) arrayOf(tr("help.points.note.21")) else emptyArray()),
                 tr("help.points.note.22"),
             ),
             shortcuts = listOf(

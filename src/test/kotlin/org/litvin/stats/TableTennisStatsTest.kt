@@ -115,14 +115,10 @@ class TableTennisStatsTest {
     @Test
     fun aTableTennisProjectHidesTheRowsWithNoMeaningAndShowsItsOwnRows() {
         val basic = rows(report(match)).map { it.stat }
-        val advanced = rows(report(match, details = mapOf("p1" to PointDetailV1(Ending.WINNER)))).map { it.stat }
 
         for (hidden in StatRows.TABLE_TENNIS_HIDDEN) {
-            assertFalse(hidden in advanced, "$hidden is hidden")
+            assertFalse(hidden in basic, "$hidden is hidden")
         }
-        assertTrue(MatchStat.ACES in StatRows.TABLE_TENNIS_HIDDEN, "The service winners include the aces")
-        assertTrue(MatchStat.UNRETURNED_SERVES in advanced)
-        assertTrue(MatchStat.DOUBLE_FAULTS in advanced)
         val ownRows = MatchStat.entries.filter { it.tableTennisOnly }
         assertEquals(
             setOf(
@@ -173,14 +169,12 @@ class TableTennisStatsTest {
 
     @Test
     fun theRowsUseTheTableTennisWords() {
-        val rows = rows(report(match, details = mapOf("p1" to PointDetailV1(Ending.WINNER))))
+        val rows = rows(report(match))
 
         assertEquals(tr("stats.row.tt.gamesWon"), rows.of(MatchStat.SETS_WON).label)
         assertEquals(tr("stats.row.tt.gamePointsWon"), rows.of(MatchStat.SET_POINTS_WON).label)
         assertEquals(tr("stats.row.servicePointsWon"), rows.of(MatchStat.SERVICE_POINTS_WON).label)
         assertEquals(tr("stats.row.tt.receivePointsWon"), rows.of(MatchStat.RETURN_POINTS_WON).label)
-        assertEquals(tr("stats.row.tt.serviceWinners"), rows.of(MatchStat.UNRETURNED_SERVES).label)
-        assertEquals(tr("stats.row.tt.serveFaults"), rows.of(MatchStat.DOUBLE_FAULTS).label)
         assertEquals(tr("stats.row.tt.gamesWonFromDeuce", "score" to "10–10"), rows.of(MatchStat.DEUCE_GAMES_WON).label)
         assertEquals(tr("stats.row.tt.serveTurnsWon", "count" to 2), rows.of(MatchStat.SERVE_TURNS_WON).label)
         // A game to 21 has turns of 5 serves and reaches deuce at 20–20.
@@ -190,19 +184,19 @@ class TableTennisStatsTest {
     }
 
     @Test
-    fun aServeFaultIsADoubleFaultOfTheServerAndTheServiceWinnersIncludeTheAces() {
-        // p1: player 1 serves a fault. p2: player 1 serves an ace. p3 and p4: player 2 serves an unreturned serve and
-        // a point with a winner.
+    fun aTableTennisProjectWithStoredDetailsShowsNoRowsOfAdvancedMode() {
+        // Only tennis has advanced mode. A table tennis project that stores advanced mode and point details uses
+        // basic mode.
         val details = mapOf(
             "p1" to PointDetailV1(Ending.SERVE_FAULT),
             "p2" to PointDetailV1(Ending.ACE),
             "p3" to PointDetailV1(Ending.UNRETURNED_SERVE),
             "p4" to PointDetailV1(Ending.WINNER),
         )
-        val rows = rows(report("2122", details = details))
+        val shown = rows(report("2122", details = details)).map { it.stat }
 
-        assertEquals(PerPlayer(StatValue("1"), StatValue("0")), rows.of(MatchStat.DOUBLE_FAULTS).values)
-        assertEquals(PerPlayer(StatValue("1"), StatValue("1")), rows.of(MatchStat.UNRETURNED_SERVES).values)
+        assertEquals(rows(report("2122")).map { it.stat }, shown)
+        assertTrue(shown.none { it.advanced }, "$shown")
     }
 
     @Test
@@ -270,7 +264,7 @@ class TableTennisStatsTest {
         rules: MatchRulesV1 = bestOf3,
         sport: Sport = Sport.TABLE_TENNIS,
         serverMarks: Map<String, Outcome> = mapOf("p1" to Outcome.P1),
-        /** The point details of a project in advanced mode, or null for a project in basic mode. */
+        /** The point details that the project stores with advanced mode, or null for no details. */
         details: Map<String, PointDetailV1>? = null,
     ): StatsReport {
         val points = (1..winners.length).map { PointV1(id = "p$it", startMs = it * 10_000, endMs = it * 10_000 + 5_000) }

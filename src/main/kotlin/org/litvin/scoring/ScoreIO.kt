@@ -79,8 +79,8 @@ data class ScoreV1(
     fun manualMarks(): ManualScoreMarks = ManualScoreMarks(manualGameWins, manualSetWins, scoreOverrides)
 
     /**
-     * True when the project uses advanced mode (B-68). Only tennis and table tennis projects have advanced mode
-     * ([Sport.hasAdvancedMode]). A padel or beach tennis project uses basic mode, and keeps the stored mode for a later
+     * True when the project uses advanced mode (B-68). Only tennis projects have advanced mode
+     * ([Sport.hasAdvancedMode]). A project of another sport uses basic mode, and keeps the stored mode for a later
      * change of the sport. The free version also uses
      * basic mode, because advanced mode is a paid feature (docs/paid-features.md). The project keeps the stored mode.
      */

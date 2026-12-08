@@ -2610,6 +2610,7 @@
     "A court image (top view) next to the video: the bounce marks and the flight of the current point up to the play time.",
     "Under the court image: the last event before the play time, in plain words.",
     "A \"2nd serve\" indicator when the point starts after a first-serve fault (if the data allows it).",
+    "The playback controls of the review window are the existing playback controls of the app (the same look, keys and behavior); Start here and End here stay (A74 review item 3).",
     "Tests; snapshots of the review window on the iPhone project; journal row (S4 block)."
    ]
   }

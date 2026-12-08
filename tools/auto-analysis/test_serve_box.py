@@ -31,9 +31,14 @@ class Switch(object):
 
 
 class Default(unittest.TestCase):
-    def test_the_default_is_off(self):
+    def test_the_default_is_esh(self):
+        # E301: "esh" (the box side, the margin of each half, the in-play exemption in both halves) is on by default
         if "CHAIN_SERVE_BOX" not in os.environ:
-            self.assertEqual(sc.SERVE_BOX, "0")
+            self.assertEqual(sc.SERVE_BOX, "esh")
+        if "CHAIN_SERVE_PLAY_ALL" not in os.environ:
+            self.assertTrue(sc.SB_PLAY_ALL)
+        if "CHAIN_SERVE_FAR_M" not in os.environ:
+            self.assertEqual(sc.SB_FAR_Y, 0.6)
 
 
 class ServeMargin(unittest.TestCase):
@@ -224,7 +229,16 @@ class SideAndPlay(unittest.TestCase):
 
 
 class HalfMargin(unittest.TestCase):
-    """A99: "h" = a margin for each half; past it a serve is out also in play, and the point ends at that serve."""
+    """A99: "h" = a margin for each half; past it a serve is out also in play, and the point ends at that serve. These
+    tests turn the in-play exemption off (SB_PLAY_ALL False: the rule as the manager ordered it); the default keeps it
+    (E301), see PlayAllDefault."""
+
+    def setUp(self):
+        self.old_play = sc.SB_PLAY_ALL
+        sc.SB_PLAY_ALL = False
+
+    def tearDown(self):
+        sc.SB_PLAY_ALL = self.old_play
 
     def far_serve(self, x, y_along, t=10.0):
         """A far server: the bounce is in the near half (raw court y = -y_along)."""
@@ -363,6 +377,35 @@ class HalfMargin(unittest.TestCase):
             ok = self.far_serve(2.0, 5.0)
             self.mark([ok, r, n])
             self.assertEqual(sc.serve_out_last([ok, r, n], 2), 2)
+
+
+class PlayAllDefault(HalfMargin):
+    """E301: the default (SB_PLAY_ALL): a serve in play keeps the full court in both halves; one return before the time
+    cut is not play (iPhone points 75 and 82)."""
+
+    def setUp(self):
+        self.old_play = sc.SB_PLAY_ALL
+        sc.SB_PLAY_ALL = True
+
+    def test_past_the_margin_out_also_in_play(self):
+        pass
+
+    def test_the_far_play_switch(self):
+        pass
+
+    def test_an_out_serve_played_on_gives_the_receiver_the_win(self):
+        r = self.evidence("esh", self.play_on())                  # a return and one more shot: in play
+        self.assertEqual(r["last"], 2)
+        self.assertFalse(r["nearWins"])
+
+    def test_one_return_is_not_play(self):
+        shots = [self.far_serve(3.81, 7.86), shot(11.0, True, [bounce(11.7, 1.0, 5.0)])]
+        r = self.evidence("esh", shots)
+        self.assertEqual(r["last"], 0)
+        self.assertTrue(r["nearWins"])                             # the far server loses (point 75)
+
+    def test_the_point_ends_at_an_out_serve(self):
+        pass
 
 
 class Margins(unittest.TestCase):

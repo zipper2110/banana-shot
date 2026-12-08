@@ -135,13 +135,17 @@ TIME_ORDER = os.environ.get("CHAIN_TIME_ORDER", "a")
 # (point 75: a double fault, played on), and the point ends at that serve (_evidence). Inside the margin it is in.
 # SB_FAR_PLAY (lab switch): the in-play exemption stays in the far half (E300: the wrong outs in play were 1 to 4 m
 # behind the far service line).
-SERVE_BOX = os.environ.get("CHAIN_SERVE_BOX", "0")
+# E301 (lab, 9 + 4 runs): with no in-play exemption every far margin loses 10 to 13 winners net (16 near-half serves in
+# play go out); "esh", far 0.6 m, the exemption in both halves (SB_PLAY_ALL) gains 1 (5 right, 3 wrong), and fault
+# clips, in/out and points found stay the same; "efsh" loses 4. The default is "esh" (manager rule: on with no loss).
+# "0" gives the full court as before.
+SERVE_BOX = os.environ.get("CHAIN_SERVE_BOX", "esh")
 SB_NEAR_Y, SB_NEAR_X = 0.16, 0.04                                   # m: A99, the near-half margin (E222: y p90 0.12 to 0.16, x 0.04)
 SB_FAR_Y = float(os.environ.get("CHAIN_SERVE_FAR_M", "0.6"))        # m: A99, the far-half depth margin (E222: y p90 0.30 to 0.52)
 SB_FAR_X = 0.08                                                     # m: A99 (E222: x p90 0.05 to 0.08)
 SB_FAR_K = float(os.environ.get("CHAIN_SERVE_FAR_K", "0"))           # A99 (lab): > 0 = the far depth margin is k x the bounce sigma
 SB_FAR_PLAY = os.environ.get("CHAIN_SERVE_FAR_PLAY", "0") == "1"
-SB_PLAY_ALL = os.environ.get("CHAIN_SERVE_PLAY_ALL", "0") == "1"   # A99 (lab, E301): the in-play exemption in both halves
+SB_PLAY_ALL = os.environ.get("CHAIN_SERVE_PLAY_ALL", "1") == "1"   # A99 (E301): the in-play exemption in both halves (default)
 SB_AT = 0.3            # s: the serve event is this near to the start of the first flight or to the time of the shot
 SIDE_X = 0.3           # m: a serve flight that starts nearer to the middle has no known side (chain.serve_side)
 SB_SIDE_M = 1.0        # m: "m": the box side only from a serve flight start this far from the middle (E193: 6 of 7 wrong sides had 0.35 to 0.90 m)

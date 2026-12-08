@@ -491,6 +491,12 @@ Status 2026-11-26 (manager):
 - **Reports.** At the end of each turn: 2 to 5 lines. What is done, the numbers, what is next, what blocks
   you. Put a question to the user on its own line.
 - **Questions to the user** go through the manager, unless only the user can do the step (marking a video).
+- **Hard cases (A90, the user 2026-12-08).** `tools/auto-analysis/hard_cases.json` lists the points that the detection got
+  wrong at first, each with a right answer from the user, and control cases that the detection got right. `hard_cases.py`
+  gives pass or fail for each case in seconds (no stage). Run it before you ask for a merge of a chain or detection change.
+  A fix of a hard case adds the case, or sets the baseline of its case to pass. A change that breaks a passing case
+  (BROKEN, exit code 1) needs a manager decision. Add a case only with a right answer from the user; agents do not label
+  by eye. No case on a held-out video (Misha, Igor).
 
 ## 5. Decisions
 
@@ -731,3 +737,4 @@ Status 2026-11-26 (manager):
 | 2026-12-08 | A88 result (E238, S3; manager review): the rms gate dropped the lob; the lob path CHAIN_LOB_FIT is on (no loss: winners 2 more right on the lab, Igor and Misha the same). Merged; 386 Python tests OK. | S3 |
 | 2026-12-08 | A85 follow-up (S4, e38ff65d): "serve fault" shows for a detected fault clip, and in advanced mode also for the ending SERVE_FAULT. X sets and W clears the fault, as in the Points tab (manager: keep the Points tab rule; no toggle in the review only). | S4 |
 | 2026-12-08 | A74 review, item 15 (the user): the outcome controls go right below the video, as on the Points tab; playback must not go outside the shown track bounds (now it plays on); the video pauses at the point end. Decision (manager): A91 (S4), before A87. | user |
+| 2026-12-08 | A90 result (E265, S2; manager review): hard_cases.json (10 cases, all fail now) and hard_cases.py (0.4 s, BROKEN and FIXED against the baseline). Merged; the hard-case rule is in section 4. Decision (manager): add the 19 checked review points that the detection got right as control cases (baseline pass), so the set can show a break. Points 7, 10, 19 (no winner in the user project) wait for the user. | S2 |

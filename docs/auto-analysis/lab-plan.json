@@ -2856,7 +2856,10 @@
    "owner": "S2",
    "status": "in_progress",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E265"
+   ],
+   "outcome": "E265 (74be0626): hard_cases.json with 10 cases (HC01 to HC10: the m1030 let and missed replay, iPhone lob, near ace, warm-up rows, 5 winners of the review) and hard_cases.py (no stage, 0.4 s; pass, fail or skip; BROKEN and FIXED against the baseline). All 10 fail now. Next: 19 control cases (the checked review points that the detection got right); points 7, 10, 19 wait for the user.",
    "expected": {
     "outcome": "Each fix keeps the hard cases right; a change that breaks one is seen at once (quality control of measures 1 to 6).",
     "impact": 5,

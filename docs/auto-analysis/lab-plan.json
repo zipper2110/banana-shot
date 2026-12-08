@@ -174,7 +174,7 @@
     },
     {
      "name": "9 Confident points correct",
-     "value": "best level 3: lab 18.9 % of the rows confident, 86.7 % right; Igor 21.1 %, 90.7 % (E226 b, with the E231 rule); all rows 69 % right. Wrong at level 3: lab start 6, winner 6, end 1, false 1; Igor start 2, end 1, false 1. Level 4 (E227): lab 48 rows (8.6 %), 0 wrong; Igor 26 rows (12.8 %), 2 wrong (92.3 %, lower bound 77.7 %). Held out Misha (E234): level 3 19.4 % of the rows, 78.8 % right (26 of 33; 6 wrong winners), less than level 2 (82.3 %); Igor level 3 21.7 %, 88.6 %. The winner margin does not separate the winner errors on Misha",
+     "value": "best level 3: lab 18.9 % of the rows confident, 86.7 % right; Igor 21.1 %, 90.7 % (E226 b, with the E231 rule); all rows 69 % right. Wrong at level 3: lab start 6, winner 6, end 1, false 1; Igor start 2, end 1, false 1. Level 4 (E227): lab 48 rows (8.6 %), 0 wrong; Igor 26 rows (12.8 %), 2 wrong (92.3 %, lower bound 77.7 %). Held out Misha (E234): level 3 19.4 % of the rows, 78.8 % right (26 of 33; 6 wrong winners), less than level 2 (82.3 %); Igor level 3 21.7 %, 88.6 %. The winner margin does not separate the winner errors on Misha. A79 (E252): the 6 are near winners where the chain lands the last ball too late; a landing check fixes Misha (92.0 %) but removes only right rows on the lab and Igor, so not used; Misha is no longer clean for this measure",
      "target": "98 % or more of the confident points have the right bounds and winner; 60 % or more of the found points are confident (manager proposal)",
      "met": false,
      "progress": 0.3
@@ -2494,9 +2494,12 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E252"
+   ],
+   "outcome": "E252 (eaa73a92): the 6 Misha errors are near winners or aces where the chain lands the last ball too late (second bounce 3, late net touch 3). A landing check flags 5 of 6 on Misha but only right rows (8) on the lab and Igor; not used. No code change.",
    "expected": {
     "outcome": "A fact that separates the wrong winners of the confident levels, or proof that the chain data cannot (M2 measures 4 and 9).",
     "impact": 6,

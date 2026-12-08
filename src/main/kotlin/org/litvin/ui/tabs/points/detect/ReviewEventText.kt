@@ -1,0 +1,86 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.litvin.autodetect.DetectedRally
+import kotlin.math.roundToInt
+
+/**
+ * The texts of the court panel of the review window (A82): the last event of the point before the play time, in plain
+ * words, and the "2nd serve" chip.
+ */
+internal object ReviewEventText {
+    const val NEAR = "Near player"
+    const val FAR = "Far player"
+
+    /**
+     * The last event of the point at or before [timeMs], from the shots of the shot chain. A shot gives two events:
+     * the hit (the first shot is the serve) and its end (the bounce or the net). Null: no shot started yet.
+     * Example: "Far player (Anna) hit. The ball bounced in."
+     */
+    fun at(shots: List<ShotView>, timeMs: Long): String? {
+        val shot = shots.lastOrNull { !it.afterPoint && it.startMs <= timeMs } ?: return null
+        val hit = "${hitter(shot)} ${if (shot.number == 1) "served" else "hit"}" + (speedText(shot.kmh)?.let { ", $it" } ?: "") + "."
+        val end = shot.endMs?.takeIf { it <= timeMs }?.let { endText(shot) }
+        return if (end == null) hit else "$hit $end"
+    }
+
+    /**
+     * The ball speed as text, for example "72 km/h". Null for no speed, and for a speed under [MIN_KMH] or over
+     * [MAX_KMH]: the accuracy of the speed is not measured yet (M6-I1).
+     */
+    fun speedText(kmh: Double?): String? {
+        if (kmh == null || kmh.isNaN() || kmh < MIN_KMH || kmh > MAX_KMH) return null
+        return "${kmh.roundToInt()} km/h"
+    }
+
+    const val MIN_KMH = 10.0
+    const val MAX_KMH = 200.0
+
+    /** The hitter: the end of the court, with the player name of the project when the detection knows the player. */
+    fun hitter(shot: ShotView): String {
+        val side = when (shot.near) {
+            true -> NEAR
+            false -> FAR
+            null -> null
+        }
+        val name = shot.who.takeIf { side != null && it != NEAR && it != FAR && it.isNotBlank() }
+        return when {
+            side != null && name != null -> "$side ($name)"
+            side != null -> side
+            else -> "A player"
+        }
+    }
+
+    /** The end of the shot in words. Null: the end was not seen and the flight gives no end. */
+    fun endText(shot: ShotView): String? {
+        val text = when (shot.end) {
+            "in" -> "bounced in"
+            "out" -> "bounced out"
+            "own" -> "bounced on the side of the hitter"
+            "net" -> "went into the net"
+            "line" -> "bounced near a line"
+            else -> return null
+        }
+        return if (shot.predicted) "The end was not seen: the flight shows that the ball $text." else "The ball $text."
+    }
+
+    /**
+     * True when the point starts after a first-serve fault: the rally has a fault candidate (the fault field of the
+     * shot chain) and the candidate is before the start of the rally. A gap alone is not a fault.
+     */
+    fun secondServe(rally: DetectedRally?): Boolean {
+        val fault = rally?.fault ?: return false
+        return fault.t < rally.start
+    }
+
+    /** The end of the first serve, when the detection saw it: for example "1st serve: net". Null: not seen. */
+    fun firstServeEnd(rally: DetectedRally?): String? {
+        if (!secondServe(rally)) return null
+        val serve = rally?.fault?.chain?.shots?.firstOrNull() ?: return null
+        val end = serve.end?.takeIf { it != "none" } ?: serve.predicted?.end
+        return when (end) {
+            "net" -> "1st serve: net"
+            "out" -> "1st serve: out"
+            else -> null
+        }
+    }
+}

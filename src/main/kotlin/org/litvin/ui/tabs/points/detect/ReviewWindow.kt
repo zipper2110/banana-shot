@@ -6,6 +6,10 @@ import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.adjustments.GeometryTimeline
 import org.litvin.autodetect.DetectOverlayData
 import org.litvin.autodetect.DetectedRally
+import org.litvin.autodetect.OverlayFlight
+import org.litvin.export.scoreboard.ScoreboardAss
+import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.VideoOverlay
@@ -17,13 +21,12 @@ import org.litvin.ui.commons.MessageDialog
 import org.litvin.ui.commons.Html
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SegmentedChoice
-import org.litvin.ui.commons.SpeedControl
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.SwitchBox
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import org.litvin.SessionSettings
-import org.litvin.ui.tabs.points.ui.FrameStepToggle
+import org.litvin.ui.tabs.points.ui.PlaybackBar
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.BorderLayout
 import java.awt.Color
@@ -135,6 +138,12 @@ internal interface ReviewHost {
      */
     fun detectedServerOf(pointId: String): Int? =
         detectionOf(pointId)?.serverNear?.let { serverNear -> nearPlayerOf(pointId)?.let { if (serverNear) it else 3 - it } }
+
+    /**
+     * The scoreboard at [timeMs] (A82): the scene and the style of the project board, with the score of the points of
+     * the review. Null: no board at that time.
+     */
+    fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
 }
 
 /**
@@ -467,30 +476,26 @@ internal class ReviewWindow(
         onCommit = { start, end -> commitBounds(start, end) },
         onSeek = { ms -> stopAtMs = null; player.seek(ms); showTime(ms) },
     )
-    private val clock = JLabel().apply {
-        name = "review-clock"
-        font = UiKit.font(15f)
-        foreground = Palette.FG
-    }
-    private val playButton = button("Play point", Material2MZ.PLAY_ARROW, "review-play", "Space", UiButton.Kind.LIME) { togglePlay() }
-    /** The frame step toggle of the Points tab, with the same setting: Left and Right then step one frame while paused. */
-    private val frameStep = FrameStepToggle().apply {
-        name = "review-frame-step"
-        on = SessionSettings.frameStepWhenPaused
-        addActionListener { toggleFrameStep() }
-    }
+    private val startHereButton = button("Start here", Material2AL.FIRST_PAGE, "review-start-here", "Puts the start of the point at the playhead (I)") { setStartHere() }
+    private val endHereButton = button("End here", Material2AL.LAST_PAGE, "review-end-here", "Puts the end of the point at the playhead (O)") { setEndHere() }
 
     /**
-     * The speed list of the Points tab. It is compact: Up and Down select the points in this window, and do not
-     * change the speed. The speed stays for the session.
+     * The playback bar of the Points tab (A82): the same clock, speed, Frame step, seek and play buttons, and the
+     * same keys. "Start here" and "End here" are on its right side, in the place of Comment and Replay.
+     * Up and Down change the speed, as in the Points tab. No key moves between the points: a click in the list
+     * selects a point, and Enter accepts the point and goes to the next point (the user, 2026-12-08).
      */
-    private val speed = SpeedControl("review-speed") { index -> setSpeedIndex(index); focusVideo() }.apply {
-        compact = true
-        setSpeedIndex(SessionSettings.clampIndex(SessionSettings.playbackSpeedIndex))
-    }
-    private val speedCaption = JLabel(SpeedControl.CAPTION).apply {
-        font = UiKit.font(12f)
-        foreground = Palette.FG_2
+    private val playbackBar = PlaybackBar(
+        onTogglePlay = { togglePlay(); focusVideo() },
+        onNudge = { delta -> nudge(delta); focusVideo() },
+        onAddComment = {},
+        onSpeedIndex = { index -> setSpeedIndex(index); focusVideo() },
+        onToggleFrameStep = { toggleFrameStep(); focusVideo() },
+        actions = listOf(startHereButton, endHereButton),
+    ).apply {
+        name = "review-playback-bar"
+        frameStep.on = SessionSettings.frameStepWhenPaused
+        speed.setSpeedIndex(SessionSettings.clampIndex(SessionSettings.playbackSpeedIndex))
     }
 
     /** Shows what the colors of the timeline mean. */
@@ -578,6 +583,21 @@ internal class ReviewWindow(
         if (now != overlayShownMs) drawOverlay(now)
     }
 
+    /** True when the Expert tab shows the detection overlay ([overlay]) on the video. */
+    private var detectOverlayOn = false
+
+    /** The scoreboard that the video shows now (A82). The overlay changes only when the board changes. */
+    private var shownBoard: Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
+
+    /** The court, the flights and the last event of the selected point, next to the video (A82). */
+    internal val courtPanel = ReviewCourtPanel()
+
+    /** The fitted flights of the overlay file. A background thread reads the file one time. */
+    private var overlayData: DetectOverlayData? = null
+
+    /** True when the court panel has the flights of the overlay file. For tests. */
+    internal val courtReady: Boolean get() = overlayData != null
+
     private val sub = JLabel().apply {
         name = "review-count"
         font = UiKit.font(12f)
@@ -630,8 +650,10 @@ internal class ReviewWindow(
             SegmentedChoice.Option(Outcome.NONE, "No winner", tooltip = "W"),
             SegmentedChoice.Option(Outcome.P2, host.players.name(2), tooltip = "E"),
         ),
+        // Space and Enter are keys of the window: a winner button never takes the focus.
+        focusable = false,
     )
-    private val acceptButton = button("Accept, next", Material2AL.CHECK, "review-accept", "T", UiButton.Kind.LIME_OUTLINE) { acceptAndNext() }
+    private val acceptButton = button("Accept, next", Material2AL.CHECK, "review-accept", "Accepts the point and goes to the next point (Enter or T)", UiButton.Kind.LIME_OUTLINE) { acceptAndNext() }
     private val deleteButton = button(
         "Delete",
         Material2AL.DELETE_OUTLINE,
@@ -771,6 +793,31 @@ internal class ReviewWindow(
             ?: points.firstOrNull { it.auto?.checked == false }
             ?: points.firstOrNull()
         first?.let { select(it.id, play = false) }
+        overlayTicker.start()
+        overlayFile?.let(::readOverlayData)
+    }
+
+    /** Reads the overlay file in a background thread, for the court panel and the overlay of the Expert tab. */
+    private fun readOverlayData(file: File) {
+        Thread({
+            val data = runCatching { DetectOverlayData.read(file) }.getOrNull()
+            EventQueue.invokeLater {
+                if (!closed && data != null && overlayData == null) {
+                    overlayData = data
+                    refreshCourt()
+                }
+            }
+        }, "review-overlay-read").apply { isDaemon = true }.start()
+    }
+
+    /** Gives the court panel the selected point. */
+    private fun refreshCourt() {
+        val point = selectedPoint()
+        if (point == null) {
+            courtPanel.setPoint(null, emptyList(), emptyList(), 0, 0)
+            return
+        }
+        courtPanel.setPoint(host.detectionOf(point.id), shotViews, overlayData?.flights.orEmpty(), point.startMs.toLong(), point.endMs.toLong())
     }
 
     // ---- Layout --------------------------------------------------------------------------------------
@@ -808,16 +855,6 @@ internal class ReviewWindow(
             background = Palette.VIDEO_BG
             add(player.component, BorderLayout.CENTER)
         }
-        val transport = JPanel(FlowLayout(FlowLayout.CENTER, 8, 0)).apply {
-            isOpaque = false
-            add(button("−5 s", null, "review-back-long", "Shift+Left") { nudge(-LONG_STEP_MS) })
-            add(button("−1 s", null, "review-back", "Left") { nudge(-STEP_MS) })
-            add(button("Start here", null, "review-start-here", "Puts the start of the point at the playhead (I)") { setStartHere() })
-            add(playButton)
-            add(button("End here", null, "review-end-here", "Puts the end of the point at the playhead (O)") { setEndHere() })
-            add(button("+1 s", null, "review-forward", "Right") { nudge(STEP_MS) })
-            add(button("+5 s", null, "review-forward-long", "Shift+Right") { nudge(LONG_STEP_MS) })
-        }
         val hint = JLabel("Drag an edge of the point to move its start or its end. Click the bar to move the playhead.").apply {
             font = UiKit.font(11.5f)
             foreground = Palette.FG_3
@@ -833,28 +870,24 @@ internal class ReviewWindow(
                 isOpaque = false
                 add(overlayRow, BorderLayout.NORTH)
                 add(hint, BorderLayout.CENTER)
-                // The frame step toggle is at the right of the hint line: the transport row has no space for it.
                 add(JPanel(FlowLayout(FlowLayout.RIGHT, 8, 0)).apply {
                     isOpaque = false
-                    add(speedCaption)
-                    add(speed)
                     add(colorsHelp)
-                    add(frameStep)
                 }, BorderLayout.EAST)
             }, BorderLayout.NORTH)
             add(bar, BorderLayout.CENTER)
-            add(JPanel(BorderLayout(16, 0)).apply {
-                isOpaque = false
-                add(clock, BorderLayout.WEST)
-                add(transport, BorderLayout.CENTER)
-                // The same width as the clock, so the transport is in the center.
-                add(JLabel().apply { preferredSize = Dimension(CLOCK_WIDTH, 1) }, BorderLayout.EAST)
-            }, BorderLayout.SOUTH)
         }
-        clock.preferredSize = Dimension(CLOCK_WIDTH, 22)
+        // The bar of the Points tab is under the review timeline, with its own border and background.
         return JPanel(BorderLayout()).apply {
-            add(video, BorderLayout.CENTER)
-            add(controls, BorderLayout.SOUTH)
+            add(JPanel(BorderLayout()).apply {
+                add(video, BorderLayout.CENTER)
+                add(courtPanel, BorderLayout.EAST)
+            }, BorderLayout.CENTER)
+            add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                add(controls, BorderLayout.CENTER)
+                add(playbackBar, BorderLayout.SOUTH)
+            }, BorderLayout.SOUTH)
         }
     }
 
@@ -982,12 +1015,16 @@ internal class ReviewWindow(
             })
         }
         bind("SPACE") { togglePlay() }
-        bind("UP") { step(-1) }
-        bind("DOWN") { step(1) }
-        bind("LEFT") { nudge(-STEP_MS) }
-        bind("RIGHT") { nudge(STEP_MS) }
-        bind("shift LEFT") { nudge(-LONG_STEP_MS) }
-        bind("shift RIGHT") { nudge(LONG_STEP_MS) }
+        // Up and Down change the speed, as in the Points tab (presets go from high to low).
+        bind("UP") { changeSpeedBy(-1) }
+        bind("DOWN") { changeSpeedBy(1) }
+        // Enter accepts the selected point and goes to the next point. The buttons of the window do not take the
+        // focus, so Enter presses no button. In the note field, Enter is a new line.
+        bind("ENTER") { acceptAndNext() }
+        bind("LEFT") { playbackBar.flashSeek(-STEP_MS); nudge(-STEP_MS) }
+        bind("RIGHT") { playbackBar.flashSeek(STEP_MS); nudge(STEP_MS) }
+        bind("shift LEFT") { playbackBar.flashSeek(-LONG_STEP_MS); nudge(-LONG_STEP_MS) }
+        bind("shift RIGHT") { playbackBar.flashSeek(LONG_STEP_MS); nudge(LONG_STEP_MS) }
         bind("F") { toggleFrameStep() }
         bind("V") { if (expert && overlayRow.isVisible && overlayMaster.isEnabled) overlayMaster.doClick() }
         bind("I") { setStartHere() }
@@ -1045,6 +1082,8 @@ internal class ReviewWindow(
             listSync = false
         }
         if (checkShown) refreshCheck()
+        // A new winner changes the score on the board.
+        if (!closed) drawOverlay(player.currentTimeMs(), force = true)
         refresh()
     }
 
@@ -1085,6 +1124,7 @@ internal class ReviewWindow(
         val rally = point?.let { host.detectionOf(it.id) }
         shotViews = rally?.let { ShotViews.of(it, near, host.players) }.orEmpty()
         refreshShots()
+        refreshCourt()
         evidence.text = when {
             rally != null -> (listOfNotNull(PointConfidence.text(rally)) + EvidenceTexts.lines(rally, near, host.players)).joinToString("\n")
             point?.auto != null -> "No detection data for this point."
@@ -1135,7 +1175,7 @@ internal class ReviewWindow(
     }
 
     private fun refreshPlayButton() {
-        playButton.text = if (player.status() == PlayerStatus.PLAYING) "Pause" else "Play point"
+        playbackBar.setPlaying(player.status() == PlayerStatus.PLAYING)
     }
 
     /** Saves the text of the note field for its point, when the text is new. */
@@ -1153,7 +1193,8 @@ internal class ReviewWindow(
 
     private fun showTime(ms: Long) {
         bar.setPlayhead(ms)
-        clock.text = Timecode.format(ms)
+        playbackBar.setTime(ms, player.totalDurationMs())
+        courtPanel.setTime(ms)
     }
 
     // ---- Actions -------------------------------------------------------------------------------------
@@ -1184,11 +1225,6 @@ internal class ReviewWindow(
         refreshPlayButton()
     }
 
-    private fun step(delta: Int) {
-        val index = points.indexOfFirst { it.id == selectedId }
-        points.getOrNull(if (index < 0) 0 else index + delta)?.let { select(it.id, play = true) }
-    }
-
     /** Space: pauses, or plays. Inside the selected clip, the playback pauses at the end of the clip. */
     private fun togglePlay() {
         if (player.status() == PlayerStatus.PLAYING) {
@@ -1214,12 +1250,16 @@ internal class ReviewWindow(
         val clamped = SessionSettings.clampIndex(index)
         SessionSettings.playbackSpeedIndex = clamped
         player.setRate(SessionSettings.toRate(clamped))
-        speed.setSpeedIndex(clamped)
+        playbackBar.speed.setSpeedIndex(clamped)
+    }
+
+    private fun changeSpeedBy(delta: Int) {
+        setSpeedIndex(SessionSettings.playbackSpeedIndex + delta)
     }
 
     private fun toggleFrameStep() {
         SessionSettings.frameStepWhenPaused = !SessionSettings.frameStepWhenPaused
-        frameStep.on = SessionSettings.frameStepWhenPaused
+        playbackBar.frameStep.on = SessionSettings.frameStepWhenPaused
     }
 
     private fun nudge(deltaMs: Long) {
@@ -1623,12 +1663,12 @@ internal class ReviewWindow(
         overlaySwitches.values.forEach { it.isEnabled = overlayMaster.isSelected }
         refreshShots()
         if (layers.isEmpty() || file == null) {
-            overlayTicker.stop()
-            player.setPreviewOverlay(null)
+            detectOverlayOn = false
+            drawOverlay(player.currentTimeMs(), force = true)
             return
         }
-        // The window reads the data one time, at the first switch.
-        val current = overlay ?: runCatching { DetectOverlayData.read(file) }
+        // The window reads the data one time: in the background at the start, or here at the first switch.
+        val current = overlay ?: runCatching { overlayData ?: DetectOverlayData.read(file).also { overlayData = it } }
             .map { data ->
                 DetectOverlay(data) {
                     player.videoSize()?.let { size -> GeometryTimeline.planAt(adjustments, player.currentTimeMs(), size.width, size.height) }
@@ -1661,14 +1701,31 @@ internal class ReviewWindow(
                 }
             }
         }
-        overlayTicker.start()
-        drawOverlay(player.currentTimeMs())
+        detectOverlayOn = true
+        drawOverlay(player.currentTimeMs(), force = true)
     }
 
-    private fun drawOverlay(nowMs: Long) {
-        val current = overlay ?: return
+    /**
+     * Draws the overlay of [nowMs] on the video: the detection overlay of the Expert tab, and the scoreboard on top of
+     * it (both tabs, A82). With only the scoreboard, the overlay changes only when the board changes.
+     */
+    private fun drawOverlay(nowMs: Long, force: Boolean = false) {
         overlayShownMs = nowMs
-        player.setPreviewOverlay(VideoOverlay { area -> current.events(nowMs, area) })
+        val detect = overlay?.takeIf { detectOverlayOn }
+        val board = host.scoreboardAt(nowMs)
+        if (!force && detect == null && board == shownBoard) return
+        shownBoard = board
+        if (detect == null && board == null) {
+            player.setPreviewOverlay(null)
+            return
+        }
+        player.setPreviewOverlay(VideoOverlay { area -> detect?.events(nowMs, area).orEmpty() + boardEvents(board, area) })
+    }
+
+    private fun boardEvents(board: Pair<ScoreboardScene, ScoreboardSettingsV1>?, area: java.awt.geom.Rectangle2D.Double): List<String> {
+        val (scene, style) = board ?: return emptyList()
+        return runCatching { ScoreboardAss.events(scene, ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height)) }
+            .getOrDefault(emptyList())
     }
 
     // ---- Close ---------------------------------------------------------------------------------------
@@ -1840,7 +1897,6 @@ internal class ReviewWindow(
 
         /** The gap text of a row ends this far from the right edge, before the state mark. */
         const val GAP_RIGHT = 40
-        const val CLOCK_WIDTH = 110
         const val STEP_MS = 1_000L
         const val LONG_STEP_MS = 5_000L
 

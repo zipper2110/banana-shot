@@ -35,6 +35,8 @@ internal data class ShotView(
     val court: List<Double>? = null,
     /** True: the hitter is at the near end. Null: not known. */
     val near: Boolean? = null,
+    /** The ball speed of the shot in km/h (for the first shot, the serve speed of the rally when the shot has none). */
+    val kmh: Double? = null,
 ) {
     /** The color of the end of the shot: green for in, red for out, yellow for net. Null: the end was not seen. */
     val endColor: Color?
@@ -120,6 +122,7 @@ internal object ShotViews {
                 afterPoint = after,
                 court = court?.takeIf { it.size >= 2 },
                 near = shot.near,
+                kmh = shot.kmh ?: rally.serveSpeedKmh?.takeIf { index == 0 },
             )
         }
     }

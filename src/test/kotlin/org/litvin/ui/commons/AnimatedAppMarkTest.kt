@@ -59,6 +59,44 @@ class AnimatedAppMarkTest {
     }
 
     @Test
+    fun withTwoBallsTheMarkShowsEachBallForSixSeconds() {
+        val rotating = AnimatedAppMark(84, listOf(MarkBall.TENNIS, MarkBall.TABLE_TENNIS)) { nanos }
+        nanos = 0
+        assertEquals(0, rotating.ballIndex)
+        nanos = 5_900_000_000
+        assertEquals(0, rotating.ballIndex)
+        nanos = 6_000_000_000
+        assertEquals(1, rotating.ballIndex)
+        nanos = 12_100_000_000
+        assertEquals(0, rotating.ballIndex)
+    }
+
+    @Test
+    fun theTableTennisBallHasNoSeamAndBounces() {
+        val rotating = AnimatedAppMark(84, listOf(MarkBall.TABLE_TENNIS)) { nanos }.apply { setSize(84, 84) }
+        fun render(seconds: Double): BufferedImage {
+            nanos = (seconds * 1_000_000_000).toLong()
+            return BufferedImage(84, 84, BufferedImage.TYPE_INT_ARGB).also { image ->
+                val g = image.createGraphics()
+                rotating.paint(g)
+                g.dispose()
+            }
+        }
+        // At rest, the ball stands on the bottom: the top of the view box is empty, and the bottom center is ball.
+        val rest = render(5.0)
+        val top = pixel(32.0, 12.0)
+        assertEquals(0, rest.rgbAt(top).alpha, "the top is empty at rest")
+        assertEquals(255, rest.rgbAt(pixel(32.0, 51.0)).alpha, "the bottom is ball at rest")
+        // No seam: the place of the tennis seam is ball color, not dark.
+        assertFalse(rest.rgbAt(pixel(19.4, 36.0)).isDark(), "no seam")
+        // The play triangle is on the ball.
+        assertEquals(DETAIL, rest.rgbAt(pixel(32.0, 34.5)), "triangle at rest")
+        // At the top of the first hop, the ball touches the top of the view box.
+        val high = render(0.25)
+        assertEquals(255, high.rgbAt(top).alpha, "the ball is up during the bounce")
+    }
+
+    @Test
     fun doesNotAnimateWhileNotShowing() {
         assertFalse(AnimatedAppMark(44).isAnimating)
     }

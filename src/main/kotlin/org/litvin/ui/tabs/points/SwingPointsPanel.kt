@@ -93,6 +93,8 @@ class SwingPointsPanel(
     // The scoreboard style defaults and the app credit request of the scoring.
     styleDefaults: ScoreboardStyleDefaults = ScoreboardStyleDefaults.NONE,
     appCreditRequest: AppCreditRequest = AppCreditRequest.NONE,
+    /** The popup of the first project of an experimental sport, for example table tennis. */
+    experimentalSportNotice: ExperimentalSportNotice = ExperimentalSportNotice.NONE,
     // Creates the player of the replay editor (B-50). The editor closes it.
     private val replayPlayers: () -> SwingMediaPlayer = { MpvSwingMediaPlayerAdapter() },
     // The default scoring mode of new projects (B-68).
@@ -232,6 +234,7 @@ class SwingPointsPanel(
         },
         // In advanced mode, Point start shows the serve number (B-68).
         onServeNumber = { markPanel.serve = it },
+        onFirstScoreSettings = { sport -> experimentalSportNotice.showOnce(this, sport) },
     )
     private val frameLoader = VideoFrameLoader()
 

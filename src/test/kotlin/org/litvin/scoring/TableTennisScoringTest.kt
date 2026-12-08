@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
  * (player 1, 1, 2, 2).
  */
 class TableTennisScoringTest {
-    private val bestOf5 = Sport.TABLE_TENNIS.defaultRules()
+    private val bestOf5 = MatchRulesV1.rallyGames(bestOf = 5)
 
     @Test
     fun theDefaultRulesAreBestOf5GamesTo11() {

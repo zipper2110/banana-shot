@@ -269,7 +269,7 @@ class DefaultProjectsPresenterTest {
     }
 
     @Test
-    fun aTableTennisProjectKeepsItsRulesNextToTheLastPadelRules() {
+    fun aTableTennisProjectDoesNotKeepItsRules() {
         val repository = FakeProjectsRepository()
         val view = RecordingProjectsView()
         val presenter = presenter(repository)
@@ -289,7 +289,8 @@ class DefaultProjectsPresenterTest {
                 "match",
                 video.absolutePath,
                 Sport.TABLE_TENNIS,
-                mapOf(Sport.PADEL to goldenPoint, Sport.TABLE_TENNIS to bestOf7),
+                // Table tennis has no rules group, so the next project gets the default rules (no match end).
+                mapOf(Sport.PADEL to goldenPoint),
             ),
             view.effects.last(),
         )

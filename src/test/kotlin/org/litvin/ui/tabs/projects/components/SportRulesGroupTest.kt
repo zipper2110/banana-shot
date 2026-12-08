@@ -3,7 +3,6 @@ package org.litvin.ui.tabs.projects.components
 import org.litvin.scoring.DeuceRule
 import org.litvin.scoring.MatchRulesV1
 import org.litvin.scoring.Sport
-import org.litvin.ui.commons.SegmentedChoice
 import java.awt.Component
 import java.awt.Container
 import javax.swing.AbstractButton
@@ -18,52 +17,18 @@ import kotlin.test.assertNull
 /** The rules group of each sport in the "New project" dialog. */
 class SportRulesGroupTest {
     @Test
-    fun `only padel and table tennis have a rules group`() {
-        assertEquals(setOf(Sport.PADEL, Sport.TABLE_TENNIS), SportRulesGroup.SPORTS)
+    fun `only padel has a rules group`() {
+        // Table tennis has no rules group since 2026-12-08: a new project gets games with no match end.
+        assertEquals(setOf(Sport.PADEL), SportRulesGroup.SPORTS)
         assertFailsWith<IllegalArgumentException> { SportRulesGroup(Sport.TENNIS, MatchRulesV1()) }
+        assertFailsWith<IllegalArgumentException> { SportRulesGroup(Sport.TABLE_TENNIS, Sport.TABLE_TENNIS.defaultRules()) }
     }
 
     @Test
-    fun `the table tennis group offers best of 3, 5, and 7 games and no end, and starts with best of 5`() = onEdt {
-        val group = SportRulesGroup(Sport.TABLE_TENNIS, Sport.TABLE_TENNIS.defaultRules())
-        assertEquals(listOf(3, 5, 7, MatchRulesV1.NO_MATCH_END), SportRulesGroup.TABLE_TENNIS_BEST_OF)
-        assertEquals(MatchRulesV1.rallyGames(bestOf = 5), group.rules)
-        assertNotNull(group.component.find("new-project-table-tennis-best-of-3"))
-        assertNull(group.component.find("new-project-table-tennis-best-of-4"))
-        // Table tennis shows no padel rows.
-        assertNull(group.component.find("new-project-padel-deuce"))
-    }
-
-    @Test
-    fun `a click on best of 7 gives table tennis rules of 7 games`() = onEdt {
-        val group = SportRulesGroup(Sport.TABLE_TENNIS, Sport.TABLE_TENNIS.defaultRules())
-        group.component.button("new-project-table-tennis-best-of-2").doClick()
-        assertEquals(MatchRulesV1.rallyGames(bestOf = 7), group.rules)
-        group.component.button("new-project-table-tennis-best-of-0").doClick()
-        assertEquals(MatchRulesV1.rallyGames(bestOf = 3), group.rules)
-    }
-
-    @Test
-    fun `a click on no end gives table tennis games with no match end`() = onEdt {
-        val group = SportRulesGroup(Sport.TABLE_TENNIS, Sport.TABLE_TENNIS.defaultRules())
-        group.component.button("new-project-table-tennis-best-of-3").doClick()
-        assertEquals(MatchRulesV1.rallyGames(bestOf = MatchRulesV1.NO_MATCH_END), group.rules)
-        assertFalse(group.rules.hasMatchEnd())
-    }
-
-    @Test
-    fun `remembered rules with no match end select no end`() = onEdt {
-        val group = SportRulesGroup(Sport.TABLE_TENNIS, MatchRulesV1.rallyGames(bestOf = MatchRulesV1.NO_MATCH_END))
-        val bestOf = group.component.find("new-project-table-tennis-best-of") as SegmentedChoice<*>
-        assertEquals(MatchRulesV1.NO_MATCH_END, bestOf.selected)
-    }
-
-    @Test
-    fun `a new best of keeps games to 21 points`() = onEdt {
-        val group = SportRulesGroup(Sport.TABLE_TENNIS, MatchRulesV1.rallyGames(bestOf = 5, gamePoints = 21))
-        group.component.button("new-project-table-tennis-best-of-0").doClick()
-        assertEquals(MatchRulesV1.rallyGames(bestOf = 3, gamePoints = 21), group.rules)
-        assertEquals(5, group.rules.serveTurnPoints)
+    fun `a new table tennis project gets games to 11 with no match end`() {
+        assertEquals(MatchRulesV1.rallyGames(bestOf = MatchRulesV1.NO_MATCH_END), Sport.TABLE_TENNIS.defaultRules())
+        assertFalse(Sport.TABLE_TENNIS.defaultRules().hasMatchEnd())
+        assertEquals(11, Sport.TABLE_TENNIS.defaultRules().tiebreakPoints)
     }
 
     @Test

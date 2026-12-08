@@ -4,8 +4,8 @@ Table tennis is the fourth sport of the app (B-79 in `backlog.md`), after
 tennis, padel (`padel.md`), and beach tennis (`beach-tennis.md`).
 
 Status: implemented on 2026-11-30, not released. The author reviewed the
-decisions on 2026-12-08. The section "Review of 2026-12-08" gives the result
-and the changes to make before the release. The section "Decisions for
+decisions on 2026-12-08. The section "Review of 2026-12-08" gives the result.
+The changes of the review are implemented on 2026-12-09. The section "Decisions for
 review" lists each decision that the implementation took, from the highest
 impact to the lowest.
 
@@ -58,16 +58,17 @@ Beach tennis uses the tennis engine without changes. Table tennis does not:
 
 | Flow | What table tennis gets |
 |---|---|
-| New project | Table tennis in the sport switch. A "Games" row: best of 3, 5, or 7, or "No end". The app remembers the last table tennis rules. |
-| Scoring rules | Table tennis formats, a "Games" row and a "Game to 11 / 21" row. No deuce, set, tiebreak, manual scoring, or scoring mode rows. Advanced mode is for tennis only (decision 7). |
-| Mark points | A point that the user marks with the keys starts 1.0 s before the playhead and ends 0.5 s after it (`PointPadding`). |
+| New project | Table tennis in the sport switch. No table tennis rule rows: a new project gets games to 11 with no match end (`Sport.defaultRules`). The first table tennis project shows the popup "Table tennis is experimental" with "Send feedback" (`ExperimentalSportNotice`). |
+| Scoring rules | The sport shows, but it does not change. Table tennis formats ("No end" first), a "Games" row and a "Game to 11 / 21" row. No deuce, set, tiebreak, manual scoring, or scoring mode rows. Advanced mode is for tennis only (decision 7). |
+| Mark points | No lead-in and no tail: the points stay as the user marks them (`PointPadding` gives 0 s). |
 | Score points | GAME and MATCH badges in the points list. Basic mode only. |
-| Override score | The finished games (points of each game, up to 7) and the points of the current game. |
+| Override score | The finished games (points of each game) and the points of the current game. Best of N allows N games. "No end" allows up to 99 games, and the dialog scrolls from left to right. |
 | Scoreboard | All styles show the games won and the points. The new "Table Tennis" style also shows the scores of the finished games. GAME POINT and MATCH POINT badges. |
 | Export | Game summaries in place of set summaries. |
-| Statistics | Table tennis rows and ratings, per-game scope, a table drawing, point length limits of 3 s and 8 s. |
-| Share | "Game N · p–p", up to 7 game scores on a thumbnail, "TABLE TENNIS" as the match kind. |
-| Help | Notes on the rules, the serve, the lead-in, the statistics, and the scoreboard. |
+| Statistics | Table tennis rows, per-game scope, a table drawing. No short and long point rows, and no ratings (decisions 18 and 19). |
+| Share | "Game N · p–p", up to 7 game scores on a thumbnail and 48 characters in the SCORE field (only table tennis), "TABLE TENNIS" as the match kind. |
+| Help | Notes on the rules, the serve, the marks of short points, the statistics, and the scoreboard. |
+| Projects tab | The tagline and the app mark show the sports one after the other. Table tennis gets a table tennis ball that bounces (`AnimatedAppMark`, `MarkBall`). |
 | Texts | All new texts in the 11 app languages, with the table tennis terms of each language in `localization/glossary.md`. |
 
 ## Review of 2026-12-08
@@ -109,8 +110,9 @@ New items:
 - An existing project cannot change its sport. The Scoring rules dialog
   shows the sport, but the user cannot change it. Decision 31 is then not
   necessary.
-- Check decision 32 with the new "No end" default: Override score allows
-  only 7 finished games, but a long practice can have more games.
+- Decision 32 with the new "No end" default: Override score allowed only 7
+  finished games. Since 2026-12-09, "No end" allows up to 99 games, and the
+  dialog scrolls from left to right.
 
 Kept as implemented: 2, 5, 9 (2 × 2), 12 to 16, 21, 22, 24, and the LOW
 decisions 26 to 35. Decision 7 was decided earlier on 2026-12-08.
@@ -294,8 +296,8 @@ Found in the off-screen check of 2026-11-30 (golden project
 - Deploy the analytics Worker, the cockpit, and the site (privacy page)
   with `table_tennis` before the first app build that sends it. The Worker
   refuses an unknown sport.
-- Release notes: name table tennis, and warn that an older version opens a
-  table tennis project as tennis (decision 1).
+- Release notes: name table tennis, and say that it is experimental. No
+  warning about older versions (decision 1, review of 2026-12-08).
 - The site: the sports page, the FAQ, and the demos (B-60) name only the
   sports that the app scores by their rules (decision 47 of
   `site/b-10-tasks.md`). Add table tennis after the release.

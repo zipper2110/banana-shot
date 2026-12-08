@@ -230,10 +230,10 @@ data class ScoreboardSettingsV1(
     }
 
     /**
-     * The settings of a new project of [sport], from the default settings of the user. A new table tennis project gets
-     * the [ScoreboardStyleId.TABLE_TENNIS] style. A new project of another sport does not get that style from a
-     * default that the user saved in a table tennis project: it gets [ScoreboardStyleId.BROADCAST]. The other values
-     * stay.
+     * The settings of a new project of [sport] when the user saved no default style for [sport]: from the settings of
+     * the project, or from the one default of all sports of a version before 2026-12-08. A new table tennis project
+     * gets the [ScoreboardStyleId.TABLE_TENNIS] style. A new project of another sport does not get that style: it gets
+     * [ScoreboardStyleId.BROADCAST]. The other values stay.
      */
     fun forNewProject(sport: Sport): ScoreboardSettingsV1 = when {
         sport.usesRallyScoring -> copy(style = ScoreboardStyleId.TABLE_TENNIS)

@@ -46,15 +46,24 @@ enum class ThumbnailField(val key: String, private val labelKey: String, private
 
     /**
      * The score, for example "6-4 7-5". It is never a preset, because many users do not want to show the result.
-     * The limit fits the 7 games of a table tennis match, for example "11-9 12-10 9-11 11-7 13-11 8-11 11-6".
+     * A table tennis project has a longer limit ([maxLength]).
      */
-    SCORE("score", "share.field.score", "share.source.none", 48),
+    SCORE("score", "share.field.score", "share.source.none", 24),
     ;
+
+    /**
+     * The maximum length of the field in a project. The score of a table tennis project fits 7 games, for example
+     * "11-9 12-10 9-11 11-7 13-11 8-11 11-6" (decision 20 in docs/table-tennis.md).
+     */
+    fun maxLength(tableTennis: Boolean): Int = if (this == SCORE && tableTennis) TABLE_TENNIS_SCORE_LENGTH else maxLength
 
     val label: String get() = tr(labelKey)
     val source: String get() = tr(sourceKey)
 
     companion object {
+        /** The maximum length of the score of a table tennis project. */
+        const val TABLE_TENNIS_SCORE_LENGTH = 48
+
         fun byKey(key: String): ThumbnailField? = entries.firstOrNull { it.key == key }
     }
 }

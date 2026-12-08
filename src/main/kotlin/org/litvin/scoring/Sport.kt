@@ -21,7 +21,7 @@ enum class Sport {
     BEACH_TENNIS,
 
     /**
-     * Table tennis is usually singles. A game is to 11 points, and a match is best of 3, 5, or 7 games. The engine
+     * Table tennis is usually singles. A game is to 11 points, and a match is best of 3, 5, or 7 games, or has no end. The engine
      * stores each game as a set (docs/table-tennis.md).
      */
     TABLE_TENNIS,
@@ -53,8 +53,9 @@ enum class Sport {
         PADEL -> MatchRulesV1(deuce = DeuceRule.STAR_POINT)
         // The ITF rules: two tiebreak sets, a 10-point match tiebreak in place of the third set, and no-ad (beach-tennis.md).
         BEACH_TENNIS -> MatchRulesV1(finalSet = FinalSetRule.MATCH_TIEBREAK, deuce = DeuceRule.NO_AD)
-        // The usual club and league format: best of 5 games to 11 points (docs/table-tennis.md).
-        TABLE_TENNIS -> MatchRulesV1.rallyGames(bestOf = 5)
+        // Games to 11 points with no match end (the author's review of 2026-12-08, docs/table-tennis.md). The user
+        // selects another format in the scoring rules.
+        TABLE_TENNIS -> MatchRulesV1.rallyGames(bestOf = MatchRulesV1.NO_MATCH_END)
     }
 
     /**

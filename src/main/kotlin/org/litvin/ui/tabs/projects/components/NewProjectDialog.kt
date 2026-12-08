@@ -43,8 +43,8 @@ data class NewProjectRequest(
     /** All video files of the match in play order (B-49). The first is [sourceVideoPath]. */
     val sourceVideoPaths: List<String> = listOf(sourceVideoPath),
     /**
-     * The start rules of the rules group of each sport, for example the rules of the last padel project and of the last
-     * table tennis project. [rules] has priority for [sport]. A sport that is not in the map starts with its default rules.
+     * The start rules of the rules group of each sport, for example the rules of the last padel project. [rules] has
+     * priority for [sport]. A sport that is not in the map starts with its default rules.
      */
     val sportRules: Map<Sport, MatchRulesV1> = emptyMap(),
 )
@@ -66,7 +66,7 @@ fun interface NewProjectEditor {
 
 /**
  * Modal "New project" dialog: the project name, the match video, and the sport.
- * For padel and table tennis, the dialog also shows the rules of the sport ([SportRulesGroup]).
+ * For padel, the dialog also shows the rules of the sport ([SportRulesGroup]).
  *
  * "Create project" is disabled while the name is empty or the path is not a supported video file.
  * A message under each field tells the user what to correct.

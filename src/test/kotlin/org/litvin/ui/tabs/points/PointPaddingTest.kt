@@ -10,9 +10,10 @@ class PointPaddingTest {
     private val points = listOf(PointV1("A", 10_000, 14_000), PointV1("B", 20_000, 24_000))
 
     @Test
-    fun `only table tennis has a lead-in and a tail`() {
-        assertEquals(1_000L, PointPadding.leadInMs(Sport.TABLE_TENNIS))
-        assertEquals(500L, PointPadding.tailMs(Sport.TABLE_TENNIS))
+    fun `no sport has a lead-in or a tail`() {
+        // No padding for any sport since 2026-12-08.
+        assertEquals(0L, PointPadding.leadInMs(Sport.TABLE_TENNIS))
+        assertEquals(0L, PointPadding.tailMs(Sport.TABLE_TENNIS))
         listOf(Sport.TENNIS, Sport.PADEL, Sport.BEACH_TENNIS).forEach { sport ->
             assertEquals(0L, PointPadding.leadInMs(sport), "$sport")
             assertEquals(0L, PointPadding.tailMs(sport), "$sport")

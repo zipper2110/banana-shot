@@ -9,6 +9,7 @@ import java.awt.Component
 import java.awt.Container
 import javax.swing.AbstractButton
 import javax.swing.JComboBox
+import javax.swing.JLabel
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,15 +39,15 @@ class ScoreSettingsDialogTableTennisTest {
         }
     }
 
-    private val tableTennisIndex = Sport.entries.indexOf(Sport.TABLE_TENNIS)
-    private val tennisIndex = Sport.entries.indexOf(Sport.TENNIS)
 
     @Test
     fun `table tennis shows the table tennis formats`() = onDialog(settings(Sport.TABLE_TENNIS)) { dialog ->
         val format = dialog.find("score-settings-format") as JComboBox<*>
         val shown = (0 until format.itemCount).map { format.getItemAt(it).toString() }
         assertEquals(MatchFormatPreset.forSport(Sport.TABLE_TENNIS).map { it.title(Sport.TABLE_TENNIS) }, shown)
-        assertEquals(MatchFormatPreset.TT_BEST_OF_5.title(Sport.TABLE_TENNIS), format.selectedItem.toString())
+        // The default format (no match end) is the first item.
+        assertEquals(MatchFormatPreset.TT_GAMES_NO_END.title(Sport.TABLE_TENNIS), shown.first())
+        assertEquals(MatchFormatPreset.TT_GAMES_NO_END.title(Sport.TABLE_TENNIS), format.selectedItem.toString())
     }
 
     @Test
@@ -90,19 +91,13 @@ class ScoreSettingsDialogTableTennisTest {
     }
 
     @Test
-    fun `a change to table tennis and back resets the rules to the defaults of the sport`() =
-        onDialog(settings(Sport.TENNIS, MatchRulesV1(bestOfSets = 5, manualScoring = true))) { dialog ->
-            dialog.button("score-settings-sport-$tableTennisIndex").doClick()
-            assertFalse(dialog.find("score-settings-deuce")!!.isShowingInTree())
+    fun `the dialog shows the sport, and the user cannot change it`() =
+        onDialog(settings(Sport.TABLE_TENNIS)) { dialog ->
+            val sport = dialog.find("score-settings-sport") as JLabel
+            assertEquals(Sport.TABLE_TENNIS.title, sport.text)
+            assertTrue((0 until Sport.entries.size).none { dialog.find("score-settings-sport-$it") != null })
             dialog.button("score-settings-save").doClick()
             assertEquals(Sport.TABLE_TENNIS, dialog.result!!.sport)
-            assertEquals(Sport.TABLE_TENNIS.defaultRules(), dialog.result!!.rules)
-
-            dialog.button("score-settings-sport-$tennisIndex").doClick()
-            assertTrue(dialog.find("score-settings-deuce")!!.isShowingInTree())
-            assertTrue(dialog.find("score-settings-manual-group")!!.isVisible)
-            dialog.button("score-settings-save").doClick()
-            assertEquals(Sport.TENNIS.defaultRules(), dialog.result!!.rules)
         }
 
     /** True when the component and all its parents up to the dialog are visible. */

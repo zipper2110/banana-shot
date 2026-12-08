@@ -11,16 +11,17 @@ import org.litvin.scoring.Sport
  * removes the serve toss and the last bounce. For table tennis, the start key thus puts the start [leadInMs] before the
  * playhead, and an end key puts the end [tailMs] after the playhead.
  *
- * Tennis, padel, and beach tennis have no lead-in and no tail: their points stay as they are.
+ * Decided by the author on 2026-12-08: no lead-in and no tail for now, also for table tennis. All sports get 0 s, so
+ * the points stay as the user marks them. The code stays for a later change of this decision.
  *
  * The start and the end stay in the video (or in the trim), and a point never goes into the previous or the next point.
  */
 internal object PointPadding {
-    /** The lead-in of table tennis: the start moves back by 1.0 s. */
-    const val TABLE_TENNIS_LEAD_IN_MS = 1_000L
+    /** The lead-in of table tennis: 0 s since 2026-12-08 (it was 1.0 s). */
+    const val TABLE_TENNIS_LEAD_IN_MS = 0L
 
-    /** The tail of table tennis: the end moves forward by 0.5 s. */
-    const val TABLE_TENNIS_TAIL_MS = 500L
+    /** The tail of table tennis: 0 s since 2026-12-08 (it was 0.5 s). */
+    const val TABLE_TENNIS_TAIL_MS = 0L
 
     /** The time that the start key moves the start back for [sport]. */
     fun leadInMs(sport: Sport): Long = when (sport) {

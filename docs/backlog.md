@@ -703,14 +703,15 @@ The work for the paid version is in `backlog-paid.md`.
   (games to 11, best of 3, 5, or 7 games, the server changes every 2
   points). The engine got a new match structure, `RALLY_GAMES`.
 - Implemented on 2026-11-30, not released. The decisions, grouped by
-  impact, are in `docs/table-tennis.md`, "Decisions for review". The author
-  must review them.
+  impact, are in `docs/table-tennis.md`, "Decisions for review".
+- The author reviewed the decisions on 2026-12-08 ("Review of 2026-12-08"
+  in `docs/table-tennis.md`). The changes of the review are implemented on
+  2026-12-09.
 - Before the release: deploy the analytics Worker, the cockpit, and the
-  site with `table_tennis`, and warn in the release notes that an older
-  version opens a table tennis project as tennis.
+  site with `table_tennis`. The release notes say that table tennis is
+  experimental. They do not warn about older versions (decision 1).
 - Related items: B-60 (site demos), B-11 (native review of the new texts).
-- Done when: the author reviewed the decisions, and a release has table
-  tennis.
+- Done when: a release has table tennis.
 
 ### B-80 Ball trail in the exported video
 

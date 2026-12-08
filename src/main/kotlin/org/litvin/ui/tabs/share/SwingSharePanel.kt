@@ -481,6 +481,7 @@ class SwingSharePanel(
         logo = logo.takeIf { style.showsLogo },
         brandFace = ThumbnailFace.byKey(shareDefaults.brandFont),
         brandRgb = ThumbnailLooks.parseHex(shareDefaults.brandColor),
+        tableTennis = project.sport.usesRallyScoring,
     )
 
     /** The zoom stops when the frame has less than 1280 px of the video: 150 % for a 1080p video, 200 % for 4K. */

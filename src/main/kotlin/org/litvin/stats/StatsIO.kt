@@ -73,9 +73,6 @@ data class StatsSettingsV1(
         // Beach tennis points are usually shorter than tennis points: one serve and no bounce (beach-tennis.md).
         const val BEACH_TENNIS_SHORT_POINT_MAX_SECONDS = 7
         const val BEACH_TENNIS_LONG_POINT_MIN_SECONDS = 10
-        // Table tennis rallies are very short: often 2–6 s (table-tennis.md).
-        const val TABLE_TENNIS_SHORT_POINT_MAX_SECONDS = 3
-        const val TABLE_TENNIS_LONG_POINT_MIN_SECONDS = 8
         const val MIN_POINT_LIMIT_SECONDS = 1
         const val MAX_POINT_LIMIT_SECONDS = 120
         const val DEFAULT_CARD_TRANSPARENCY_PERCENT = 18
@@ -93,11 +90,8 @@ data class StatsSettingsV1(
                 shortPointMaxSeconds = BEACH_TENNIS_SHORT_POINT_MAX_SECONDS,
                 longPointMinSeconds = BEACH_TENNIS_LONG_POINT_MIN_SECONDS,
             )
-            Sport.TABLE_TENNIS -> StatsSettingsV1(
-                videoStats = MatchStat.tableTennisVideoKeys,
-                shortPointMaxSeconds = TABLE_TENNIS_SHORT_POINT_MAX_SECONDS,
-                longPointMinSeconds = TABLE_TENNIS_LONG_POINT_MIN_SECONDS,
-            )
+            // Table tennis has no point length rows (decision 19 in docs/table-tennis.md), so it keeps the default limits.
+            Sport.TABLE_TENNIS -> StatsSettingsV1(videoStats = MatchStat.tableTennisVideoKeys)
         }
     }
 }

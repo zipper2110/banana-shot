@@ -55,7 +55,7 @@ class SetSummaryCardTest {
 
     @Test
     fun aTableTennisMatchHasACardForEachGame() {
-        val rules = org.litvin.scoring.Sport.TABLE_TENNIS.defaultRules()
+        val rules = org.litvin.scoring.MatchRulesV1.rallyGames(bestOf = 5)
         val (edl, tennis) = project("1".repeat(11) + "2".repeat(11) + "1111", rules)
         val score = tennis.copy(sport = org.litvin.scoring.Sport.TABLE_TENNIS)
 

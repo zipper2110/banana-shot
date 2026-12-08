@@ -4,6 +4,7 @@ import org.litvin.scoring.ScoreOverrideV1
 import org.litvin.scoring.ScorePairV1
 import org.litvin.scoring.SetGamesV1
 import org.litvin.ui.commons.DialogKit
+import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.UiButton
@@ -25,6 +26,7 @@ import javax.swing.JComponent
 import javax.swing.JDialog
 import javax.swing.JLabel
 import javax.swing.JPanel
+import javax.swing.JScrollPane
 import javax.swing.JTextField
 import javax.swing.SwingUtilities
 import javax.swing.event.DocumentEvent
@@ -84,6 +86,9 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
 
     companion object {
         private const val DIALOG_WIDTH = 520
+
+        /** The widest dialog. A wider grid scrolls from left to right. */
+        private const val MAX_DIALOG_WIDTH = 900
         private const val CELL = 52
         private val POINT_LABELS = listOf("0", "15", "30", "40", "Ad")
 
@@ -240,12 +245,13 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
         )
         val body = Stack(pad = Insets(8, DialogKit.PAD_X, 14, DialogKit.PAD_X), gap = 14).apply {
             add(help)
-            add(grid)
+            add(GridScroll(grid))
         }
-        // The dialog gets wider when the grid needs more width, for example with many sets or long names.
+        // The dialog gets wider when the grid needs more width, for example with many sets or long names. A grid wider
+        // than MAX_DIALOG_WIDTH scrolls, for example the games of a table tennis practice with no match end.
         contentPane = object : Stack(background = Palette.OVERLAY) {
             override fun getPreferredSize(): Dimension {
-                val w = maxOf(DIALOG_WIDTH, grid.preferredSize.width + DialogKit.PAD_X * 2)
+                val w = (grid.preferredSize.width + DialogKit.PAD_X * 2).coerceIn(DIALOG_WIDTH, MAX_DIALOG_WIDTH)
                 return Dimension(w, heightForWidth(w))
             }
         }.apply {
@@ -516,4 +522,29 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
             super.replace(fb, offset, length, digits.take(allowed.coerceAtLeast(0)), attrs)
         }
     }
+}
+
+/**
+ * The grid of the dialog in a scroll pane that scrolls only from left to right. Its height is the height of the grid,
+ * and the height of the scroll bar when the grid is wider than the dialog.
+ */
+private class GridScroll(private val view: JComponent) : JPanel(BorderLayout()), HeightForWidth {
+    private val scroll = JScrollPane(view, JScrollPane.VERTICAL_SCROLLBAR_NEVER, JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED).apply {
+        border = null
+        isOpaque = false
+        viewport.isOpaque = false
+        horizontalScrollBar.unitIncrement = 16
+    }
+
+    init {
+        isOpaque = false
+        add(scroll, BorderLayout.CENTER)
+    }
+
+    override fun heightForWidth(width: Int): Int {
+        val bar = if (view.preferredSize.width > width) scroll.horizontalScrollBar.preferredSize.height else 0
+        return view.preferredSize.height + bar
+    }
+
+    override fun getPreferredSize(): Dimension = Dimension(view.preferredSize.width, heightForWidth(view.preferredSize.width))
 }

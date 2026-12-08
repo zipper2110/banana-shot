@@ -221,11 +221,12 @@ enum class MatchFormatPreset(
     private val rules: MatchRulesV1?,
     private val sports: Set<Sport> = Sport.TENNIS_FAMILY,
 ) {
+    /** The default of table tennis, thus the first table tennis format. */
+    TT_GAMES_NO_END(MatchRulesV1.rallyGames(bestOf = MatchRulesV1.NO_MATCH_END), sports = setOf(Sport.TABLE_TENNIS)),
     TT_BEST_OF_5(MatchRulesV1.rallyGames(bestOf = 5), sports = setOf(Sport.TABLE_TENNIS)),
     TT_BEST_OF_7(MatchRulesV1.rallyGames(bestOf = 7), sports = setOf(Sport.TABLE_TENNIS)),
     TT_BEST_OF_3(MatchRulesV1.rallyGames(bestOf = 3), sports = setOf(Sport.TABLE_TENNIS)),
     TT_ONE_GAME(MatchRulesV1.rallyGames(bestOf = 1), sports = setOf(Sport.TABLE_TENNIS)),
-    TT_GAMES_NO_END(MatchRulesV1.rallyGames(bestOf = MatchRulesV1.NO_MATCH_END), sports = setOf(Sport.TABLE_TENNIS)),
     BEST_OF_3(MatchRulesV1()),
     BEST_OF_3_MATCH_TIEBREAK(MatchRulesV1(finalSet = FinalSetRule.MATCH_TIEBREAK)),
     BEST_OF_5(MatchRulesV1(bestOfSets = 5), sports = setOf(Sport.TENNIS)),

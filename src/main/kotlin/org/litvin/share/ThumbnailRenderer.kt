@@ -39,7 +39,12 @@ data class ThumbnailScene(
     val brandFace: ThumbnailFace? = null,
     /** The color of the brand name. Null: the text color of the style. */
     val brandRgb: Int? = null,
+    /** True for a table tennis project: the score can have 7 games, not only 5 sets. */
+    val tableTennis: Boolean = false,
 ) {
+    /** The most sets (or games) that the score of the thumbnail shows. */
+    val maxSets: Int get() = if (tableTennis) ThumbnailDesigns.MAX_SETS_TABLE_TENNIS else ThumbnailDesigns.MAX_SETS
+
     fun text(field: ThumbnailField): String = texts[field]?.trim()?.let(DrawnText::composed).orEmpty()
 }
 

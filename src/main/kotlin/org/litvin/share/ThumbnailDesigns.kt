@@ -94,17 +94,23 @@ internal object ThumbnailDesigns {
     }
 
     /**
-     * The sets of a score such as "6-4 7-5" or "7–6, 4–6, 11–9", at most [MAX_SETS] sets. A text with other words, for
+     * The sets of a score such as "6-4 7-5" or "7–6, 4–6, 11–9", at most [maxSets] sets. A text with other words, for
      * example "6-4 ret." or "Close match", has no sets: the styles then show the text as the user types it.
      */
-    fun sets(score: String): List<Pair<String, String>> {
+    fun sets(score: String, maxSets: Int = MAX_SETS): List<Pair<String, String>> {
         if (!SCORE_ONLY.matches(score)) return emptyList()
         val sets = SET.findAll(score).map { it.groupValues[1] to it.groupValues[2] }.toList()
-        return if (sets.size <= MAX_SETS) sets else emptyList()
+        return if (sets.size <= maxSets) sets else emptyList()
     }
 
-    /** The most sets of a score: a table tennis match can have 7 games (a tennis match has at most 5 sets). */
-    const val MAX_SETS = 7
+    /** The most sets of a score of tennis, padel, and beach tennis. */
+    const val MAX_SETS = 5
+
+    /**
+     * The most games of a table tennis score: a match can have 7 games. Only table tennis gets this limit (the
+     * author's review of 2026-12-08, decision 20 in docs/table-tennis.md).
+     */
+    const val MAX_SETS_TABLE_TENNIS = 7
 
     private val SET = Regex("(\\d+)\\s*[-–—:]\\s*(\\d+)")
     private val SCORE_ONLY = Regex("\\s*\\d+\\s*[-–—:]\\s*\\d+(\\s*[,;/]?\\s*\\d+\\s*[-–—:]\\s*\\d+)*\\s*")
@@ -954,7 +960,7 @@ internal object ThumbnailDesigns {
             y += 1.05 * font.size2D
         }
         val scoreText = raw(ThumbnailField.SCORE)
-        val score = sets(scoreText)
+        val score = sets(scoreText, scene.maxSets)
         if (scoreText.isNotEmpty()) {
             // A score of sets has accent dashes. Another text shows as the user types it.
             val runs = if (score.isEmpty()) listOf(Run(scoreText, c.text)) else score.flatMapIndexed { index, (a, z) ->
@@ -1181,7 +1187,7 @@ internal object ThumbnailDesigns {
         val w = 740.0
         val top = 96.0
         val scoreText = raw(ThumbnailField.SCORE)
-        val sets = sets(scoreText)
+        val sets = sets(scoreText, scene.maxSets)
         // A score that is not sets shows as the user types it, in one cell at the right of the team rows.
         val freeScore = scoreText.takeIf { it.isNotEmpty() && sets.isEmpty() }
         val freeFont = freeScore?.let { b.fitted(ThumbnailFace.EXO_ITALIC, 64.0, it, 320.0) }
@@ -1334,7 +1340,7 @@ internal object ThumbnailDesigns {
         val names = listOf(raw(ThumbnailField.TEAM1), raw(ThumbnailField.TEAM2))
         val shown = names.indices.filter { names[it].isNotEmpty() }
         val scoreText = raw(ThumbnailField.SCORE)
-        val sets = if (shown.isEmpty()) emptyList() else sets(scoreText)
+        val sets = if (shown.isEmpty()) emptyList() else sets(scoreText, scene.maxSets)
         // More than 5 sets (table tennis games) get narrower cells, so that the names keep their space.
         val cellW = if (sets.size > 5) 66.0 else 84.0
         // A score that is not sets shows as the user types it, in one cell at the right of the team rows.

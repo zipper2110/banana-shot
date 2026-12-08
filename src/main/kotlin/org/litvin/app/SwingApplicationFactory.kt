@@ -38,6 +38,7 @@ import org.litvin.ui.tabs.adjustments.presenter.DefaultAdjustVideoPresenter
 import org.litvin.ui.tabs.export.ExportSettingsPreferences
 import org.litvin.ui.tabs.export.SwingExportPanel
 import org.litvin.ui.tabs.points.PreferencesAppCreditRequest
+import org.litvin.ui.tabs.points.PreferencesExperimentalSportNotice
 import org.litvin.ui.tabs.points.PreferencesScoreboardStyleDefaults
 import org.litvin.ui.tabs.points.PreferencesScoringModeDefaults
 import org.litvin.ui.tabs.points.ScoringModeDefaults
@@ -347,6 +348,9 @@ object SwingApplicationFactory {
                 commentStyles,
                 PreferencesScoreboardStyleDefaults(scoreboardPreferences),
                 PreferencesAppCreditRequest(scoreboardPreferences),
+                experimentalSportNotice = PreferencesExperimentalSportNotice(scoreboardPreferences, services.dialogs) { message ->
+                    feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message))
+                },
                 replayPlayers = { services.mediaPlayers.create(MediaScreen.REPLAY_EDITOR) },
                 modeDefaults = scoringModeDefaults,
             )

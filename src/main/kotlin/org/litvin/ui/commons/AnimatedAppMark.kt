@@ -24,20 +24,64 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** The ball of the app mark. */
+enum class MarkBall {
+    /** A tennis ball with its seam. Tennis, padel, and beach tennis use it. The ball spins. */
+    TENNIS,
+
+    /** A table tennis ball: smaller, with no seam. The ball bounces. */
+    TABLE_TENNIS,
+}
+
 /**
- * The app mark (a tennis ball that is also a play button) with a gradient that moves across the ball.
- * The ball spins one full turn around a diagonal axis, then stays still, and then spins again.
+ * The app mark (a ball that is also a play button) with a gradient that moves across the ball.
+ * The tennis ball spins one full turn around a diagonal axis, then stays still, and then spins again.
  * The play triangle is printed on the ball and turns with it. At rest, the mark is close to `icons/app-icon.svg`.
+ *
+ * With more than one ball in [balls], the mark shows the balls one after the other, each for [TURN_NANOS]. Each ball
+ * moves at the start of its turn (a spin or a bounce), and [onBallChange] gets the index of the new ball, for
+ * example to change the tagline (the author's review of 2026-12-08, decision 8 in docs/table-tennis.md).
  * The animation runs only while the mark is on screen.
  */
 class AnimatedAppMark(
     private val size: Int,
+    private val balls: List<MarkBall> = listOf(MarkBall.TENNIS),
+    private val onBallChange: (index: Int) -> Unit = {},
     private val nanoClock: () -> Long = System::nanoTime,
 ) : JComponent() {
+    init {
+        require(balls.isNotEmpty()) { "The mark needs a ball." }
+    }
+
     private val startNanos = nanoClock()
+    private var shownIndex = 0
     private val timer = Timer(REST_FRAME_MILLIS) {
-        (it.source as Timer).delay = if (isSpinning()) SPIN_FRAME_MILLIS else REST_FRAME_MILLIS
+        val elapsed = elapsedNanos()
+        val index = ballIndexAt(elapsed)
+        if (index != shownIndex) {
+            shownIndex = index
+            onBallChange(index)
+        }
+        (it.source as Timer).delay = if (isMoving(elapsed)) SPIN_FRAME_MILLIS else REST_FRAME_MILLIS
         repaint()
+    }
+
+    /** The index in [balls] of the ball that the mark shows now. */
+    val ballIndex: Int get() = ballIndexAt(elapsedNanos())
+
+    private val rotating get() = balls.size > 1
+
+    /** The time of one turn of a ball: the spin cycle with one ball, [TURN_NANOS] with more balls. */
+    private val cycleNanos get() = if (rotating) TURN_NANOS else SPIN_CYCLE_NANOS
+
+    private fun ballIndexAt(elapsed: Long): Int =
+        if (rotating) Math.floorMod(Math.floorDiv(elapsed, TURN_NANOS), balls.size.toLong()).toInt() else 0
+
+    private fun inCycle(elapsed: Long): Long = Math.floorMod(elapsed, cycleNanos)
+
+    private fun isMoving(elapsed: Long): Boolean {
+        val motion = if (balls[ballIndexAt(elapsed)] == MarkBall.TABLE_TENNIS) BOUNCE_NANOS else SPIN_NANOS
+        return inCycle(elapsed) < motion
     }
 
     init {
@@ -68,8 +112,6 @@ class AnimatedAppMark(
 
     private fun elapsedNanos(): Long = nanoClock() - startNanos
 
-    private fun isSpinning(): Boolean = Math.floorMod(elapsedNanos(), SPIN_CYCLE_NANOS) < SPIN_NANOS
-
     override fun paintComponent(g: Graphics) {
         val g2 = g.create() as Graphics2D
         try {
@@ -80,11 +122,15 @@ class AnimatedAppMark(
             g2.scale(scale, scale)
             g2.translate(-VIEW_ORIGIN, -VIEW_ORIGIN)
             val elapsed = elapsedNanos()
+            if (balls[ballIndexAt(elapsed)] == MarkBall.TABLE_TENNIS) {
+                paintTableTennisBall(g2, elapsed)
+                return
+            }
 
             g2.paint = ballPaint(elapsed)
             g2.fill(BALL)
 
-            val angle = spinAngle(elapsed)
+            val angle = spinAngle(inCycle(elapsed))
             g2.color = DETAIL
             g2.stroke = DETAIL_STROKE
             g2.clip(BALL)
@@ -104,9 +150,55 @@ class AnimatedAppMark(
         return LinearGradientPaint(start, end, STOPS, COLORS, MultipleGradientPaint.CycleMethod.REPEAT)
     }
 
+    /**
+     * A table tennis ball with the same gradient and play triangle, and no seam. It is smaller than the tennis ball, and
+     * at rest it stands on the bottom of the view box. In the first [BOUNCE_NANOS] of its turn, it bounces: three hops
+     * that get lower, and a short squash at each contact.
+     */
+    private fun paintTableTennisBall(g2: Graphics2D, elapsed: Long) {
+        val (lift, squash) = bounce(inCycle(elapsed))
+        val scaleX = 1 + squash * SQUASH
+        val scaleY = 1 - squash * SQUASH
+        val radius = TT_RADIUS
+        val bottom = VIEW_ORIGIN + VIEW_SIZE
+        val centerY = bottom - radius * scaleY - lift
+        g2.translate(BALL_CENTER, centerY)
+        g2.scale(scaleX * radius / BALL_RADIUS, scaleY * radius / BALL_RADIUS)
+        g2.translate(-BALL_CENTER, -BALL_CENTER)
+
+        g2.paint = ballPaint(elapsed)
+        g2.fill(BALL)
+        // A soft light at the top left: the ball is smooth plastic.
+        g2.color = TT_LIGHT
+        g2.fill(TT_LIGHT_SHAPE)
+        g2.color = DETAIL
+        g2.clip(BALL)
+        playPath(0.0)?.let(g2::fill)
+    }
+
+    /**
+     * The height of the table tennis ball above its rest place (in view units) and its squash (0 to 1) at [inCycle].
+     * The hops get lower. The time of a hop is in proportion to the square root of its height, as for a real ball.
+     */
+    private fun bounce(inCycle: Long): Pair<Double, Double> {
+        if (inCycle >= BOUNCE_NANOS) return 0.0 to 0.0
+        val durations = HOPS.map { sqrt(it) }
+        var t = inCycle.toDouble() / BOUNCE_NANOS * durations.sum()
+        for ((index, height) in HOPS.withIndex()) {
+            val duration = durations[index]
+            if (t <= duration) {
+                val u = t / duration
+                val lift = 4 * height * u * (1 - u)
+                val squash = (1 - minOf(u, 1 - u) / SQUASH_PART).coerceAtLeast(0.0) * height / HOPS.first()
+                return lift to squash
+            }
+            t -= duration
+        }
+        return 0.0 to 0.0
+    }
+
     /** The ball turns once in the first [SPIN_NANOS] of each cycle, with ease-in and ease-out. */
-    private fun spinAngle(elapsed: Long): Double {
-        val inCycle = Math.floorMod(elapsed, SPIN_CYCLE_NANOS)
+    private fun spinAngle(inCycle: Long): Double {
         if (inCycle >= SPIN_NANOS) return 0.0
         val t = inCycle.toDouble() / SPIN_NANOS
         val eased = if (t < 0.5) 4 * t * t * t else 1 - (-2 * t + 2).pow(3) / 2
@@ -188,6 +280,27 @@ class AnimatedAppMark(
         const val GRADIENT_CYCLE_NANOS = 6_000_000_000L
         const val SPIN_NANOS = 1_000_000_000L
         const val SPIN_CYCLE_NANOS = SPIN_NANOS + 15_000_000_000L
+
+        /** The time that the mark shows each ball when it shows more than one ball. */
+        const val TURN_NANOS = 6_000_000_000L
+
+        /** The time of the bounce of the table tennis ball at the start of its turn. */
+        const val BOUNCE_NANOS = 1_200_000_000L
+
+        /** The radius of the table tennis ball, in view units. The tennis ball has [BALL_RADIUS]. */
+        const val TT_RADIUS = 18.5
+
+        /** The heights of the hops of the bounce, in view units. The first hop goes to the top of the view box. */
+        val HOPS = listOf(VIEW_SIZE - 2 * TT_RADIUS, 2.2, 0.8)
+
+        /** The part of a hop at each end where the ball is squashed. */
+        const val SQUASH_PART = 0.12
+
+        /** The most squash: the ball gets 10 % wider and 10 % lower. */
+        const val SQUASH = 0.10
+
+        val TT_LIGHT get() = Palette.BRAND_BALL_LIGHT
+        val TT_LIGHT_SHAPE = Ellipse2D.Double(18.0, 15.0, 13.0, 8.0)
         const val VIEW_ORIGIN = 11.0
         const val VIEW_SIZE = 42.0
         const val GRADIENT_LENGTH = 42f

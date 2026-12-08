@@ -308,8 +308,8 @@ class DefaultProjectsPresenter(
     }
 
     /**
-     * The next new project starts with the same sport. A project of a sport with a rules group, for example padel or
-     * table tennis, also keeps its rules for the next project of that sport.
+     * The next new project starts with the same sport. A project of a sport with a rules group (padel) also keeps its
+     * rules for the next project of that sport.
      */
     private fun rememberMatchSetup(sport: Sport, rules: MatchRulesV1) {
         preferences.put(LAST_SPORT_KEY, sport.name)
@@ -360,12 +360,11 @@ class DefaultProjectsPresenter(
         private const val LAST_VIDEO_DIR_KEY = "lastVideoDir"
         private const val LAST_SPORT_KEY = "lastSport"
         /**
-         * The preference keys of the last rules of each sport with a rules group. The padel key is older than the other
-         * keys, so it has no sport code.
+         * The preference keys of the last rules of each sport with a rules group. Table tennis has no rules group
+         * since 2026-12-08: a new table tennis project always gets the default rules.
          */
         private val LAST_RULES_KEYS = mapOf(
             Sport.PADEL to "lastPadelRules",
-            Sport.TABLE_TENNIS to "lastTableTennisRules",
         )
         private const val UNKNOWN = "—"
     }

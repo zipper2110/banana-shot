@@ -275,6 +275,9 @@ internal object Palette {
     /** The warm stop of the app mark gradient. */
     val BRAND_GOLD = Color(0xEDE450)
 
+    /** The soft light on the table tennis ball of the app mark: white with 25 % opacity. */
+    val BRAND_BALL_LIGHT = Color(255, 255, 255, 64)
+
     // ---- Fixed colors for color math. A theme does not change them. ----
 
     val PURE_BLACK: Color = Color.BLACK

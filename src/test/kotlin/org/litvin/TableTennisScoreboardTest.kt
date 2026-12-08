@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
  * string, for example "1122" (player 1, 1, 2, 2).
  */
 class TableTennisScoreboardTest {
-    private val bestOf5 = Sport.TABLE_TENNIS.defaultRules()
+    private val bestOf5 = MatchRulesV1.rallyGames(bestOf = 5)
     private val game1 = "1".repeat(11)
     private val game2 = "2".repeat(11)
 

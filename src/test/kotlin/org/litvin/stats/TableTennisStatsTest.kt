@@ -239,17 +239,32 @@ class TableTennisStatsTest {
     }
 
     @Test
+    fun tableTennisShowsNoPointLengthRowsAndNoRatings() {
+        val shown = rows(report(match)).map { it.stat }
+
+        assertTrue(MatchStat.SHORT_POINTS_WON !in shown && MatchStat.LONG_POINTS_WON !in shown, shown.toString())
+        // The average length of the points won stays.
+        assertTrue(MatchStat.AVERAGE_POINT_WON in shown)
+        // The ratings of table tennis wait for a calibration with real matches (decision 18).
+        assertTrue(shown.none { it.group == StatGroup.RATINGS }, shown.toString())
+        assertTrue(MatchStat.LONGEST_RUN in shown)
+    }
+
+    @Test
     fun theDefaultVideoRowsOfTableTennisAreRowsThatTableTennisShows() {
         val defaults = StatsSettingsV1.defaults(Sport.TABLE_TENNIS)
         val keys = defaults.videoStats.map { assertNotNull(MatchStat.ofKey(it), it) }
 
         assertTrue(keys.none { it in StatRows.TABLE_TENNIS_HIDDEN })
-        assertTrue(MatchStat.LONGEST_RUN in keys)
-        assertEquals(3, defaults.shortPointMaxSeconds)
-        assertEquals(8, defaults.longPointMinSeconds)
-        // In basic mode, the default rows fill one page of the card when they all have a value.
+        // The author's review of 2026-12-08: no point length rows (decision 19).
+        assertEquals(
+            listOf(MatchStat.POINTS_WON, MatchStat.LONGEST_RUN, MatchStat.SERVICE_POINTS_WON, MatchStat.SET_POINTS_WON, MatchStat.DURATION),
+            keys,
+        )
+        // In basic mode, each default row has a value, and the rows fit one page of the card.
         val basicRows = rows(report(match)).filter { defaults.inVideo(it.stat) }
-        assertEquals(StatsCard.ROWS_PER_PAGE, basicRows.size)
+        assertEquals(keys, basicRows.map { it.stat })
+        assertTrue(basicRows.size <= StatsCard.ROWS_PER_PAGE)
         // Tennis keeps its default rows.
         assertEquals(MatchStat.defaultVideoKeys, StatsSettingsV1.defaults(Sport.TENNIS).videoStats)
     }

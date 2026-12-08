@@ -93,7 +93,7 @@ sealed class ProjectsViewEffect {
     /**
      * Asks the user to confirm or change the name, the video, and the sport of the new project.
      * [sport] is the sport of the last new project. [lastRules] has the rules of the last new project of each sport
-     * that has a rules group, for example padel and table tennis. A sport that is not in the map uses its default rules.
+     * that has a rules group (padel). A sport that is not in the map uses its default rules.
      */
     data class ConfirmNewProject(
         val name: String,

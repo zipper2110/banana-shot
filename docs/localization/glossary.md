@@ -1166,7 +1166,7 @@ B-79. Use these terms in the table tennis texts.
 
 | English | Traditional Chinese (Taiwan) | Note |
 |---|---|---|
-| table tennis | 桌球 | The Taiwan name (中華民國桌球協會). Also the style name. Not "乒乓球" |
+| table tennis | 乒乓球 | Decided by the author on 2026-12-08: readers in Taiwan and in Hong Kong know it. "桌球" is the Taiwan name, but it is billiards in Hong Kong. Also the style name |
 | game (table tennis) | 局 | "Game {number}" = "第 {number} 局", "Best of 3/5/7 games" = "三局兩勝", "五局三勝", "七局四勝" |
 | game point, match point | 局末點, 賽末點 | As "盤末點" and "賽末點" of tennis. Also the video badges |
 | deciding game | 決勝局 | |
@@ -1195,8 +1195,6 @@ B-79. Use these terms in the table tennis texts.
 - "應用程式" in all texts, or "App" in short texts.
 - A reviewer from Hong Kong checks if the Taiwan terms are clear there
   (for example "影片" and "視頻", "滑鼠" and "鼠標").
-- "桌球" is table tennis in Taiwan, but billiards in Hong Kong. A
-  reviewer from Hong Kong checks if "乒乓球" is necessary.
 - "局末點" and "賽末點" (as the tennis terms) or "局點" and "賽點".
 - The app has "擦網重發" and "觸網重發" for a let. The table tennis help uses
   "觸網重發" (this table).

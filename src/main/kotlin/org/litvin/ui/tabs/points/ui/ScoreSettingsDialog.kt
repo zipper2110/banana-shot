@@ -76,7 +76,7 @@ fun interface ScoreSettingsEditor {
  * A change to a rule selects the matching format, or "Custom". The unused rules stay visible, but dim.
  *
  * The sport sets the formats in the list, the deuce rules, and the names of the sides ("Player" or "Team").
- * A change of the sport resets the rules to the defaults of the new sport.
+ * The dialog shows the sport, but the user cannot change it: the New project dialog sets it (2026-12-08).
  *
  * Table tennis has its own rule rows: the games of the match and the points of a game. It has no deuce rule, no sets,
  * no tiebreak, and no manual scoring, so the dialog hides these rows.
@@ -108,7 +108,8 @@ class ScoreSettingsDialog internal constructor(
     }
 
     private var rules = initial.rules.normalized()
-    private var sport = initial.sport
+    /** The sport of the project. The user cannot change it (the author's review of 2026-12-08). */
+    private val sport = initial.sport
     private var mode = initial.scoringMode
     private var player1Color = initial.player1ColorHex
     private var player2Color = initial.player2ColorHex
@@ -123,15 +124,13 @@ class ScoreSettingsDialog internal constructor(
     private val player2Count = countLabel()
     private val player1ColorButton = colorButton("score-settings-player-1-color", sport.defaultSideName(1), player1Color)
     private val player2ColorButton = colorButton("score-settings-player-2-color", sport.defaultSideName(2), player2Color)
-    private var player1Label: JLabel? = null
-    private var player2Label: JLabel? = null
 
-    private val sportChoice = SegmentedChoice(
-        "score-settings-sport",
-        Sport.entries.map { SegmentedChoice.Option(it, it.title) },
-        // Four sport names do not fit in one row next to the label.
-        columns = 2,
-    )
+    /** The sport of the project, as text. The New project dialog sets the sport, and it does not change later. */
+    private val sportLabel = JLabel(sport.title).apply {
+        name = "score-settings-sport"
+        font = UiKit.font(13f)
+        foreground = Palette.FG
+    }
     private val format = JComboBox<Choice<MatchFormatPreset>>().apply {
         name = "score-settings-format"
         DialogKit.styleCombo(this)
@@ -242,7 +241,6 @@ class ScoreSettingsDialog internal constructor(
         defaultCloseOperation = DISPOSE_ON_CLOSE
 
         fillFormats()
-        sportChoice.onChange { value -> changeSport(value) }
         format.addActionListener {
             @Suppress("UNCHECKED_CAST")
             val preset = (format.selectedItem as? Choice<MatchFormatPreset>)?.value ?: return@addActionListener
@@ -326,12 +324,12 @@ class ScoreSettingsDialog internal constructor(
     }
 
     private fun playersGroup() = DialogGroup(tr("scoreSettings.players"), Material2AL.GROUP).apply {
-        player1Label = row(sport.defaultSideName(1), playerRow(player1ColorButton, player1Name, player1Count))
-        player2Label = row(sport.defaultSideName(2), playerRow(player2ColorButton, player2Name, player2Count))
+        row(sport.defaultSideName(1), playerRow(player1ColorButton, player1Name, player1Count))
+        row(sport.defaultSideName(2), playerRow(player2ColorButton, player2Name, player2Count))
     }
 
     private fun formatGroup() = formatGroup.apply {
-        row(tr("projects.new.sport"), sportChoice)
+        row(tr("projects.new.sport"), sportLabel)
         ruleLabels[format] = row(tr("rules.format"), format)
         text(formatDescription, indent = true, lineAbove = true, top = 8)
         ruleLabels[deuce] = row(tr("rules.deuce"), deuce, line = true)
@@ -434,31 +432,6 @@ class ScoreSettingsDialog internal constructor(
         }
     }
 
-    /**
-     * Changes the sport. The rules get the defaults of the new sport, because the old format can be one that the new
-     * sport does not have. Manual scoring stays. A default side name changes too, for example "Player 1" to "Team 1".
-     */
-    private fun changeSport(value: Sport) {
-        if (updatingControls || value == sport) return
-        val old = sport
-        sport = value
-        // Table tennis has no manual scoring: normalized() turns it off.
-        rules = value.defaultRules().copy(manualScoring = rules.manualScoring).normalized()
-        listOf(player1Name to 1, player2Name to 2).forEach { (field, side) ->
-            val text = field.text.trim()
-            if (text.isEmpty() || text == old.defaultSideName(side)) field.text = value.defaultSideName(side)
-        }
-        player1Label?.text = value.defaultSideName(1)
-        player2Label?.text = value.defaultSideName(2)
-        player1ColorButton.getAccessibleContext().accessibleName = tr("scoreSettings.sideColor", "side" to value.defaultSideName(1))
-        player2ColorButton.getAccessibleContext().accessibleName = tr("scoreSettings.sideColor", "side" to value.defaultSideName(2))
-        fillFormats()
-        syncControls()
-        showSportRows()
-        // A tennis or table tennis project shows the scoring mode, and the other sports do not.
-        if (isShowing) packKeepingTop()
-    }
-
     private fun manualGroup() = manualGroup.apply {
         wide(manualScoring)
         text(manualHint, top = 2)
@@ -486,7 +459,6 @@ class ScoreSettingsDialog internal constructor(
     private fun syncControls() {
         updatingControls = true
         try {
-            sportChoice.selected = sport
             val preset = MatchFormatPreset.of(rules, sport)
             for (i in 0 until format.itemCount) {
                 if (format.getItemAt(i).value == preset && format.selectedIndex != i) format.selectedIndex = i

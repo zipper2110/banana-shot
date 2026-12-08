@@ -123,6 +123,8 @@ internal class PointsScoring(
     private val onServeNumber: (Int?) -> Unit = {},
     /** Opens the Scoring rules dialog. Tests give a fake. */
     private val scoreSettingsEditor: ScoreSettingsEditor = ScoreSettingsDialog,
+    /** Before the first Scoring rules of a project: the popup of an experimental sport, once for each sport. */
+    private val onFirstScoreSettings: (Sport) -> Unit = {},
 ) {
     /**
      * The serve button and the outcome buttons, in the point bar under the video.
@@ -275,7 +277,7 @@ internal class PointsScoring(
 
     /**
      * Reads score.json of the project again, for example when the tab opens. A new project gets the scoreboard style
-     * that the user saved last. The scoreboard on the video shows the texts in [videoLanguage].
+     * that the user saved last for the sport of the project. The scoreboard on the video shows the texts in [videoLanguage].
      */
     fun load(dir: String?, videoLanguage: AppLanguage = I18n.language) {
         projectDir = dir
@@ -286,14 +288,15 @@ internal class PointsScoring(
         score = readScore() ?: ScoreV1()
         refresh()
         if (dir != null && (!exists || score.useDefaultScoreboard)) {
-            val style = runCatching { styleDefaults.load() }.getOrNull()
+            val style = runCatching { styleDefaults.load(score.sport) }.getOrNull()
             // The free version gives a new project basic mode, also when the default of the paid version is advanced.
             val mode = runCatching { modeDefaults.load() }.getOrDefault(ScoringMode.BASIC).orAvailable()
             val askErrorKind = runCatching { modeDefaults.loadAskErrorKind() }.getOrDefault(false)
             change {
                 it.copy(
-                    // A new table tennis project gets the table tennis style (TT-24).
-                    scoreboard = (style ?: it.scoreboard).forNewProject(it.sport), scoringMode = mode, askErrorKind = askErrorKind,
+                    // Each sport has its own default style. Without a default, a new table tennis project gets the
+                    // table tennis style (TT-24).
+                    scoreboard = style ?: it.scoreboard.forNewProject(it.sport), scoringMode = mode, askErrorKind = askErrorKind,
                     useDefaultScoreboard = false,
                 )
             }
@@ -685,6 +688,7 @@ internal class PointsScoring(
         if (projectDir == null || score.scoreSettingsReviewed) return
         // Set the flag first, so that a Cancel does not open the dialog again.
         change { it.copy(scoreSettingsReviewed = true) }
+        onFirstScoreSettings(score.sport)
         openScoreSettings()
         if (isActive()) hints.show(HintId.SCORE_SETTINGS, scoreSettingsButton, SCORE_SETTINGS_HINT, HintBalloon.Placement.ABOVE)
     }
@@ -857,7 +861,7 @@ internal class PointsScoring(
         }
         change { it.copy(scoreboard = result) }
         try {
-            styleDefaults.save(result)
+            styleDefaults.save(score.sport, result)
         } catch (_: Throwable) {
             // The default style is a convenience; the project keeps its own style.
         }
@@ -1065,8 +1069,11 @@ internal class PointsScoring(
         /** The most sets that Override score offers in manual scoring. */
         const val MAX_SETS = 5
 
-        /** The most finished table tennis games that Override score offers in a match without an end. */
-        const val MAX_GAMES = 7
+        /**
+         * The most finished table tennis games that Override score offers in a match without an end. A practice with
+         * no match end is the default since 2026-12-08, and it can have many games. The dialog then scrolls.
+         */
+        const val MAX_GAMES = 99
 
         val SCORE_SETTINGS_HINT: String get() = tr("points.hint.scoreSettings")
         val SCORING_KEYS_HINT: String get() = tr("points.hint.scoringKeys")

@@ -191,10 +191,11 @@ enum class MatchStat(
 
         /**
          * The rows in the video of a new table tennis project. Table tennis hides some rows of [defaultVideoKeys], for
-         * example the break points. Table tennis has no advanced mode, so the list has only rows of basic mode.
+         * example the break points and the point length rows. Table tennis has no advanced mode, so the list has only
+         * rows of basic mode.
          */
         val tableTennisVideoKeys: List<String> = listOf(
-            POINTS_WON, LONGEST_RUN, SERVICE_POINTS_WON, SET_POINTS_WON, SHORT_POINTS_WON, LONG_POINTS_WON, DURATION,
+            POINTS_WON, LONGEST_RUN, SERVICE_POINTS_WON, SET_POINTS_WON, DURATION,
         ).sortedBy { it.ordinal }.map { it.key }
     }
 }
@@ -260,13 +261,17 @@ object StatRows {
     /**
      * The rows that a table tennis project does not show (TT-9). The rows have no meaning in table tennis, or another
      * row has the same values: the aces are in the service winners ([MatchStat.UNRETURNED_SERVES]).
+     *
+     * The author's review of 2026-12-08 also hides the short and long points (decision 19) and the ratings (decision
+     * 18: the anchors of table tennis are estimates until real matches calibrate them).
      */
     val TABLE_TENNIS_HIDDEN: Set<MatchStat> = setOf(
         MatchStat.GAMES_WON, MatchStat.TIEBREAKS_WON, MatchStat.ACES, MatchStat.FIRST_SERVE_IN,
         MatchStat.FIRST_SERVE_POINTS_WON, MatchStat.SECOND_SERVE_POINTS_WON, MatchStat.FIRST_SERVE_RETURN_POINTS_WON,
         MatchStat.SECOND_SERVE_RETURN_POINTS_WON, MatchStat.SERVICE_GAMES_WON, MatchStat.RETURN_GAMES_WON,
         MatchStat.BREAK_POINTS_WON, MatchStat.BREAK_POINTS_SAVED, MatchStat.DECIDING_POINTS_WON,
-    )
+        MatchStat.SHORT_POINTS_WON, MatchStat.LONG_POINTS_WON,
+    ) + MatchStat.entries.filter { it.group == StatGroup.RATINGS }
 
     /**
      * The rows of [stats]. The rows of advanced mode ([MatchStat.advanced]) are only in a result with details.

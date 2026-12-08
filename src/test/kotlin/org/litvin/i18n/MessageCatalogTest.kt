@@ -171,10 +171,10 @@ class MessageCatalogTest {
     @Test
     fun `Latin American Spanish uses its own words and the other Spanish texts`() {
         val latinAmerica = Messages.of(AppLanguage.SPANISH_LATIN_AMERICA)
-        assertEquals("Videos de deportes de raqueta", latinAmerica.text("app.tagline"))
+        assertEquals("Videos de tenis", latinAmerica.text("app.tagline.tennis"))
         assertEquals("Enter", latinAmerica.text("key.enter"))
         assertEquals("Exportaciones", latinAmerica.text("export.table.title"))
-        assertEquals("Vídeos de deportes de raqueta", Messages.of(AppLanguage.SPANISH_SPAIN).text("app.tagline"))
+        assertEquals("Vídeos de tenis", Messages.of(AppLanguage.SPANISH_SPAIN).text("app.tagline.tennis"))
     }
 
     @Test

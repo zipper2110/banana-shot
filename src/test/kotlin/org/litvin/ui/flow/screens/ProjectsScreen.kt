@@ -3,7 +3,6 @@ package org.litvin.ui.flow.screens
 import org.litvin.scoring.DeuceRule
 import org.litvin.scoring.Sport
 import org.litvin.ui.flow.fakes.FilePickerOutcome
-import org.litvin.ui.tabs.projects.components.SportRulesGroup
 
 internal class ProjectsScreen(application: ApplicationScreen) : UserFlowScreen(application) {
     fun open(): ProjectsScreen = apply { open("nav-projects", "projects-import-match") }
@@ -29,17 +28,19 @@ internal class ProjectsScreen(application: ApplicationScreen) : UserFlowScreen(a
     }
 
     /**
-     * Imports the fixture video as a table tennis project of best of [bestOf] games. The Scoring rules open the first
-     * time. [checkScoringRules] examines them before Cancel closes them.
+     * Imports the fixture video as a table tennis project. The New project dialog shows no rules for table tennis.
+     * The first table tennis project shows the popup "Table tennis is experimental", and Close closes it. Then the
+     * Scoring rules open the first time. [checkScoringRules] examines them before Cancel closes them.
      */
-    fun importTableTennisMatch(projectName: String, bestOf: Int, checkScoringRules: () -> Unit = {}): ProjectsScreen = apply {
+    fun importTableTennisMatch(projectName: String, checkScoringRules: () -> Unit = {}): ProjectsScreen = apply {
         startImport()
         context.driver.setText("new-project-name", projectName)
         context.driver.click("new-project-sport-${Sport.entries.indexOf(Sport.TABLE_TENNIS)}")
-        assertVisible("new-project-table-tennis-best-of")
         context.driver.requireShowing("new-project-padel-deuce", false)
-        context.driver.click("new-project-table-tennis-best-of-${SportRulesGroup.TABLE_TENNIS_BEST_OF.indexOf(bestOf)}")
         context.driver.click("new-project-create")
+        assertVisible("message-dialog")
+        // The buttons are Close (0) and Send feedback (1).
+        context.driver.click("message-button-0")
         assertVisible("score-settings-cancel")
         checkScoringRules()
         context.driver.click("score-settings-cancel")

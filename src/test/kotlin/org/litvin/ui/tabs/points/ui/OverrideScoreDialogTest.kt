@@ -179,6 +179,39 @@ class OverrideScoreDialogTest {
         }
     }
 
+    @Test
+    fun aPracticeWithManyGamesScrollsAndKeepsTheDialogOnTheScreen() {
+        SwingUtilities.invokeAndWait {
+            // A table tennis practice with no match end: 20 finished games.
+            val many = tableTennis.copy(sets = List(20) { SetGamesV1(11, it % 10) })
+            val dialog = OverrideScoreDialog(
+                null,
+                OverrideScoreInput(
+                    pointNumber = 300,
+                    computed = many,
+                    current = ScoreOverrideV1(),
+                    p1Name = "Lena",
+                    p2Name = "Mia",
+                    p1Color = Color.RED,
+                    p2Color = Color.GREEN,
+                    showSets = true,
+                    showGames = false,
+                    maxSets = 99,
+                    tiebreakOf = { false },
+                    rallyGames = true,
+                ),
+            )
+            val add = find(dialog, "override-add-set") as AbstractButton
+            assertEquals(20, dialog.setFields.size)
+            assertTrue(add.isEnabled)
+            add.doClick()
+            assertEquals(21, dialog.buildOverride().sets?.size)
+            assertTrue(dialog.width <= 900 + 40, "The dialog has a width of ${dialog.width} px")
+            assertTrue(find(dialog.contentPane, "override-set-21-1") != null)
+            dialog.dispose()
+        }
+    }
+
     private fun find(root: java.awt.Component, name: String): java.awt.Component? {
         if (root.name == name) return root
         if (root is Container) root.components.forEach { child -> find(child, name)?.let { return it } }

@@ -2,6 +2,7 @@ package org.litvin.share
 
 import org.litvin.points.EdlV1
 import org.litvin.points.PointV1
+import org.litvin.scoring.MatchRulesV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoreboardSettingsV1
@@ -106,7 +107,7 @@ class ShareModelTest {
         // Player 1 wins game 1 (11–0), then player 2 wins game 2 (11–0).
         val many = points(count = 22)
         val outcomes = many.mapIndexed { index, point -> point.id to if (index < 11) Outcome.P1 else Outcome.P2 }.toMap()
-        val score = ScoreV1(outcomes = outcomes, sport = Sport.TABLE_TENNIS, rules = Sport.TABLE_TENNIS.defaultRules())
+        val score = ScoreV1(outcomes = outcomes, sport = Sport.TABLE_TENNIS, rules = MatchRulesV1.rallyGames(bestOf = 5))
         val project = project(many, score)
 
         assertEquals(org.litvin.i18n.tr("share.game", "number" to 1) + " · 10–0", project.points[10].scoreLabel)
@@ -116,10 +117,14 @@ class ShareModelTest {
     }
 
     @Test
-    fun theScoreFieldFitsSevenTableTennisGames() {
+    fun onlyTheTableTennisScoreFieldFitsSevenGames() {
         val seven = "11-9 12-10 9-11 11-7 13-11 8-11 11-6"
-        assertTrue(seven.length <= ThumbnailField.SCORE.maxLength)
-        assertEquals(7, ThumbnailDesigns.sets(seven).size)
+        assertTrue(seven.length <= ThumbnailField.SCORE.maxLength(tableTennis = true))
+        assertEquals(7, ThumbnailDesigns.sets(seven, ThumbnailDesigns.MAX_SETS_TABLE_TENNIS).size)
+        // The other sports keep the limit of 1.5.0: 24 characters and 5 sets.
+        assertEquals(24, ThumbnailField.SCORE.maxLength(tableTennis = false))
+        assertEquals(emptyList(), ThumbnailDesigns.sets("6-4 6-4 6-4 6-4 6-4 6-4"))
+        assertEquals(32, ThumbnailField.CLUB.maxLength(tableTennis = true))
     }
 
     @Test

@@ -117,9 +117,9 @@ class TranslationCheckTest {
         }
         val parent = TranslationCheck.texts(spanishFiles)
         assertTrue(TranslationCheck.check(AppLanguage.SPANISH_LATIN_AMERICA, english, own, parent).isClean)
-        val report = TranslationCheck.check(AppLanguage.SPANISH_LATIN_AMERICA, english + ("app.tagline" to "Tennis videos"), own, parent - "common.save")
+        val report = TranslationCheck.check(AppLanguage.SPANISH_LATIN_AMERICA, english + ("app.tagline.tennis" to "Tennis videos"), own, parent - "common.save")
         assertEquals(listOf("common.save"), report.missing)
-        assertEquals(listOf(Stale("app.tagline", Reason.ENGLISH_CHANGED)), report.stale)
+        assertEquals(listOf(Stale("app.tagline.tennis", Reason.ENGLISH_CHANGED)), report.stale)
     }
 
     @Test

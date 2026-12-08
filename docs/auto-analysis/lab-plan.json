@@ -2988,9 +2988,12 @@
     "M2-I2"
    ],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E280"
+   ],
+   "outcome": "E280 (d80ffbc3): HC11 and HC12 fixed (CHAIN_STANCE_SIDE: the side from the feet 1 s before the serve; CHAIN_FAULT_NO_END: a row with no server end takes the end of the next row when the feet stand like a server), both on: lab sides right +2, wrong -2, no point lost, no false row. HC13 (CHAIN_SERVE_END_Y) stays off: 2 right sides of m1021 become not known. Hard cases 22 pass, 10 fail, 0 broken. The short-gap rule moves to A100. Merged (d6a30fd1); 86 related tests OK.",
    "expected": {
     "outcome": "A first-serve fault on the iPhone video is a fault, not a point (measures 2 and 6).",
     "impact": 5,
@@ -3142,8 +3145,35 @@
     "A margin for each half: a serve bounce is out of the box only when it is past the box line by more than the place error of its half (near half: the measured near error; far half: the A49 far error, about 0.6 m or more).",
     "The in-play exemption applies only inside the margin: a bounce past the margin is out also when the players play on.",
     "On the iPhone (scripts that call the chain functions on S2's copy; no detect.py run): row 3566 becomes the fault of row 3572, and row 3572 gets a second-serve fault (a double fault: the receiver wins).",
+    "iPhone point 82 (the user, A74 review item 24): the near second serve (3833.81) lands 0.86 m long in the far half (court -1.16, 7.26; sigma 0.19), and the receiver returns it. It must become a double fault (the first serve 3829.28 is in the net), so the far player wins. A far margin of 0.8 m is too near to 0.86 m: check a margin from the sigma of each bounce (the \"m\" letter) too.",
     "Lab counts (winners right and wrong, fault clips, points found) for margins 0.4, 0.6 and 0.8 m in the far half; on by default only with no loss; hard_cases.py with no BROKEN case; hard cases for points 74 and 75 (the user's answers).",
     "Tests; journal row (S5 block E300 to E309)."
+   ]
+  },
+  {
+   "id": "A100",
+   "kind": "fix",
+   "title": "Short-gap fault rule: a row followed very soon by a serve of the same server end and side is a first-serve fault",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Fewer first-serve faults shown as points (measures 4 and 6).",
+    "impact": 4,
+    "text": "The user, 2026-12-08 (A74 review): points 74 and 75 are about 3 s apart; that raises the confidence that both are parts of one point. Decision 2026-12-08 (gap-program.md); it was planned in A94 but not done there."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "A rule with a switch: when the next row has the same server end and side and starts N s or less after the row ends, the row is a first-serve fault, with no shot count test.",
+    "Lab counts for N = 3, 5 and 7 (real points lost, false rows, fault clips); on by default only with no loss.",
+    "The iPhone points 74 and 75 on a copy (chain-function scripts; no detect.py stage): row 3566 becomes the fault of row 3572.",
+    "hard_cases.py: no BROKEN case.",
+    "Tests; journal row (S3 block E280 to E289)."
    ]
   }
  ],

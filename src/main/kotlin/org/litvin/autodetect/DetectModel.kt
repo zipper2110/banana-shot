@@ -79,8 +79,13 @@ data class DetectSettings(
          */
         const val RUN_THRESHOLD = 0.5
 
-        /** A149: each run adds the short points (an ace, a double fault is a point). */
-        const val RUN_SHORT_POINTS = true
+        /**
+         * The separate short-point step of detect.py (short points from the serve events of the ball): off for each
+         * run (the user, 2026-12-09, gap-program.md "Short points step"). The rally detector finds the same marked
+         * points without it (lab LOMO set: recall 98.2 % with and without the step), and the step adds only false
+         * clips (22 more short rows on 4 matches, no more marked points; journal E299, E330).
+         */
+        const val RUN_SHORT_POINTS = false
 
         /**
          * A149: the import sets each decided winner. On the lab matches (bench a418b87b) a higher limit removes more

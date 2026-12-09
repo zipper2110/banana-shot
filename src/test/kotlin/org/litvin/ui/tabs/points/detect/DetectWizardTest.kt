@@ -150,7 +150,7 @@ class DetectWizardTest {
         val runner = DetectRunner(DetectLab("python", "detect.py", "work"), Files.createTempDirectory("detect-runner").toFile())
         val settings = DetectSettings(ballPass = true)
         assertEquals(
-            mapOf<String, Any>("ballPass" to true, "threshold" to 0.5, "shortPoints" to true, "range" to listOf(1_200.0, 5_546.0)),
+            mapOf<String, Any>("ballPass" to true, "threshold" to 0.5, "shortPoints" to false, "range" to listOf(1_200.0, 5_546.0)),
             runner.settingsJson(settings, 1_200_000L..5_546_000L),
         )
         assertEquals(setOf("ballPass", "threshold", "shortPoints"), runner.settingsJson(settings, null).keys)

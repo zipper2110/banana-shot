@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test
 import org.litvin.adjustments.TrimRange
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectLab
+import org.litvin.autodetect.DetectPlan
+import org.litvin.autodetect.PlanStage
+import org.litvin.autodetect.PlanState
 import org.litvin.autodetect.DetectRunner
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectStage
@@ -115,10 +118,11 @@ class DetectWizardFlowTest {
         check: ((File?, Double?) -> ComputerCheckSlot)? = null,
         playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = null,
         liveLoad: (() -> JComponent)? = null,
+        plan: ((File, File, Map<String, Any>) -> DetectPlan?)? = null,
         block: (DetectWizard, JDialog) -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
-            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad)
+            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad, plan)
             val dialog = wizard.build()
             try {
                 block(wizard, dialog)
@@ -325,6 +329,7 @@ class DetectWizardFlowTest {
             assertEquals(3, wizard.steps.current)
             assertTrue(dialog.find("detect-load-note") is Callout)
             assertEquals(setOf("detect-stop", "detect-close", "detect-maximize"), buttons(dialog))
+            assertEquals("Close and continue the detection", dialog.button("detect-close").text)   // the run goes on
             snapshot(dialog, "wizard-5-progress")
         }
     }
@@ -347,6 +352,7 @@ class DetectWizardFlowTest {
             assertEquals("CUDA out of memory", text(dialog, "detect-failed-error"))
             assertEquals("2 of 9", text(dialog, "detect-failed-done"))
             assertEquals(setOf("detect-close", "detect-try-again", "detect-maximize"), buttons(dialog))
+            assertEquals("Close", dialog.button("detect-close").text)
             assertNull(dialog.find("detect-near-player-1"))                     // not the players step
             snapshot(dialog, "wizard-failed")
         }
@@ -358,7 +364,7 @@ class DetectWizardFlowTest {
         lateinit var wizard: DetectWizard
         lateinit var dialog: JDialog
         SwingUtilities.invokeAndWait {
-            wizard = DetectWizard(JPanel(), root.runner, Host(root.project, root.video), null, null, null)
+            wizard = DetectWizard(JPanel(), root.runner, Host(root.project, root.video), null, null, null, null)
             dialog = wizard.build()
             assertEquals(DetectWizard.Step.PROGRESS, wizard.step)
         }
@@ -377,8 +383,13 @@ class DetectWizardFlowTest {
     @Test
     fun `an unfinished earlier run opens step 0 with its facts, and Reset all deletes its cache only at the start`() = withRoot { root ->
         val work = root.work.apply { mkdirs() }
-        File(work, "run.log").writeText("@stage media start\n@stage media done 5\n@stage ball start\n@progress ball 0.5\n")
-        File(work, "stage_times.json").writeText("""{"media": 5.0, "audio": 2.0, "court": 3600.0}""")
+        File(work, "run.log").writeText(
+            "@stage media skip\n@stage audio skip\n@stage court start\n@stage court done 3600\n@stage ball start\n@progress ball 0.5\n",
+        )
+        // A152: the stage times are of an older run with all steps. Step 0 counts the steps of the log of the last run.
+        File(work, "stage_times.json").writeText(
+            """{"media": 5.0, "audio": 2.0, "court": 3600.0, "ball": 900.0, "flights": 60.0, "pose": 300.0, "rallies": 1.0, "winners": 1.0}""",
+        )
         wizard(root, Host(root.project, root.video)) { wizard, dialog ->
             assertEquals(DetectWizard.Step.EARLIER, wizard.step)
             assertEquals(0, wizard.steps.firstNumber)
@@ -511,6 +522,76 @@ class DetectWizardFlowTest {
         File(work, "run.log").delete()
         File(work, "result.json").writeText("{}")
         assertTrue(EarlierRun.read(root.project, work)!!.finished)
+    }
+
+    @Test
+    fun `step 0 takes the done steps, the steps that run again and the run time from the plan (A152)`() = withRoot { root ->
+        val work = root.work.apply { mkdirs() }
+        File(work, "run.log").writeText("@stage media skip\n@stage audio skip\n@stage image skip\n@stage court skip\n")
+        File(work, "stage_times.json").writeText(
+            """{"media": 5.0, "audio": 60.0, "image": 600.0, "court": 235.0, "ball": 3000.0, "flights": 60.0, "pose": 900.0, "rallies": 1.0, "winners": 1.0}""",
+        )
+        fun line(stage: String, step: DetectStage?, state: PlanState, reason: String, after: String? = null) =
+            PlanStage(stage, step, state, reason, after, if (state == PlanState.VALID) 0.0 else 10.0)
+        val plan = DetectPlan(listOf(
+            line("media", DetectStage.MEDIA, PlanState.VALID, PlanStage.Reason.CACHE),
+            line("audio", DetectStage.AUDIO, PlanState.VALID, PlanStage.Reason.CACHE),
+            line("image", DetectStage.IMAGE, PlanState.RERUN, PlanStage.Reason.KEY),
+            line("court", DetectStage.COURT, PlanState.VALID, PlanStage.Reason.CACHE),
+            line("court2", DetectStage.COURT, PlanState.VALID, PlanStage.Reason.CACHE),
+            line("ball", DetectStage.BALL, PlanState.MISSING, PlanStage.Reason.NO_FILE),
+            line("flights", DetectStage.FLIGHTS, PlanState.MISSING, PlanStage.Reason.NO_FILE),
+            line("pose", DetectStage.POSE, PlanState.RERUN, PlanStage.Reason.FOLLOWS, after = "image"),
+            line("rallies", DetectStage.RALLIES, PlanState.RERUN, PlanStage.Reason.ALWAYS),
+            line("winners", DetectStage.WINNERS, PlanState.RERUN, PlanStage.Reason.ALWAYS),
+        ))
+        val asked = mutableListOf<Map<String, Any>>()
+        wizard(root, Host(root.project, root.video), plan = { _, _, settings -> asked += settings; plan }) { wizard, dialog ->
+            // Before the plan: the facts of the log, and a note that the cache is checked.
+            assertEquals("4 of 9", text(dialog, "detect-earlier-done"))
+            assertEquals("Not finished: stopped before \"Ball detection\"", text(dialog, "detect-earlier-state"))
+            assertNotNull(dialog.find("detect-earlier-checking"))
+            wizard.applyPlan(wizard.earlierRun!!, plan)
+            assertNull(dialog.find("detect-earlier-checking"))
+            assertEquals("3 of 9", text(dialog, "detect-earlier-done"))                  // media, audio, court
+            assertEquals("Not finished: stopped before \"Picture analysis\"", text(dialog, "detect-earlier-state"))
+            assertEquals(
+                "Picture analysis (the code or a setting changed), Player poses (after \"Picture analysis\")",
+                text(dialog, "detect-earlier-again"),
+            )
+            assertEquals("5 min", text(dialog, "detect-earlier-time"))                    // 5 + 60 + 235 s
+            snapshot(dialog, "wizard-0-earlier-plan")
+        }
+        SwingUtilities.invokeAndWait { }
+        assertEquals(true, asked.single()["ballPass"] != null)                             // the settings of a run
+
+        // A finished run: rally detection and winners run in each run, so they are done steps of the result.
+        File(work, "run.log").appendText("@result ${File(work, "result.json")}\n")
+        val finished = EarlierRun.read(root.project, work)!!.withPlan(plan)
+        assertEquals(listOf(DetectStage.MEDIA, DetectStage.AUDIO, DetectStage.COURT, DetectStage.RALLIES, DetectStage.WINNERS), finished.doneStages)
+        // No plan (detect.py without --plan): the facts of the log stay.
+        wizard(root, Host(root.project, root.video), plan = { _, _, _ -> null }) { wizard, dialog ->
+            wizard.applyPlan(wizard.earlierRun!!, null)
+            assertNull(dialog.find("detect-earlier-checking"))
+            assertNull(dialog.find("detect-earlier-again"))
+            assertEquals("Finished", text(dialog, "detect-earlier-state"))
+        }
+    }
+
+    @Test
+    fun `an unfinished run never has all steps done, also with stage times of an older full run (A152)`() = withRoot { root ->
+        val work = root.work.apply { mkdirs() }
+        File(work, "stage_times.json").writeText(
+            """{"media": 5.0, "audio": 2.0, "image": 3.0, "court": 3.0, "ball": 9.0, "flights": 6.0, "pose": 9.0, "rallies": 1.0, "winners": 1.0}""",
+        )
+        val all = DetectStage.entries.joinToString("") { "@stage ${it.code} skip\n" }
+        File(work, "run.log").writeText(all)                                                // no @result: not finished
+        EarlierRun.read(root.project, work)!!.let { run ->
+            assertFalse(run.finished)
+            assertNull(run.openStage)
+            assertEquals(7, run.doneStages.size)
+            assertEquals(DetectStage.RALLIES, run.nextStage)
+        }
     }
 
     @Test

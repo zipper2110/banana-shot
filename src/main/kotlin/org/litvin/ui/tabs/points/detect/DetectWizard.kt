@@ -4,6 +4,7 @@ import org.kordamp.ikonli.Ikon
 import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectPlan
 import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectResult
 import org.litvin.autodetect.DetectRunner
@@ -12,7 +13,9 @@ import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.DetectedRally
 import org.litvin.autodetect.ImportPlan
+import org.litvin.autodetect.PlanStage
 import org.litvin.autodetect.SkipReason
+import org.litvin.i18n.tr
 import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.HeightForWidth
@@ -41,6 +44,7 @@ import java.awt.event.ComponentEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.File
+import kotlin.concurrent.thread
 import javax.swing.BorderFactory
 import javax.swing.Box
 import javax.swing.DefaultListCellRenderer
@@ -87,6 +91,23 @@ internal object WizardTexts {
     const val EARLIER_DETECTED = "Detected"
     const val EARLIER_ADDED = "Points added"
     const val EARLIER_TIME = "Run time"
+    const val EARLIER_AGAIN = "Runs again"
+    const val EARLIER_CHECKING = "Checking which steps of the cache are still valid..."
+    fun stoppedBefore(stage: String) = "Not finished: stopped before \"$stage\""
+
+    /** A152: the reason of a step that runs again, from the reason code of its plan stage. */
+    fun againReason(stage: PlanStage): String = when (stage.reason) {
+        PlanStage.Reason.KEY -> "the code or a setting changed"
+        PlanStage.Reason.RANGE -> "the match range changed"
+        PlanStage.Reason.FOLLOWS -> stage.after?.let(EarlierRun::stage)?.let { "after \"${DetectTexts.stage(it)}\"" } ?: "an earlier step runs again"
+        PlanStage.Reason.FORCE -> "forced"
+        PlanStage.Reason.NO_FILE -> "a file is missing"
+        else -> stage.reason
+    }
+
+    /** The "Runs again" line: each step with its reason. */
+    fun runsAgain(steps: List<Pair<DetectStage, PlanStage>>) =
+        steps.joinToString(", ") { (step, stage) -> "${DetectTexts.stage(step)} (${againReason(stage)})" }
     const val CONTINUE = "Continue the run"
     const val CONTINUE_TIP = "Continues the earlier run after its last complete step, with the settings of that run."
     const val USE_RESULT = "Use this result"
@@ -266,6 +287,10 @@ internal class DetectWizard(
     private val computerCheckPart: ((File?, Double?) -> ComputerCheckSlot)? = WizardParts.computerCheck,
     private val playersScorePart: ((PlayersScoreContext) -> PlayersScorePage)? = WizardParts.playersScore,
     private val liveLoadPart: (() -> JComponent)? = WizardParts.liveLoad,
+    /** A152: the plan of `detect.py --plan` for a video, a work folder and the settings of a run; null: no plan. */
+    private val planReader: ((File, File, Map<String, Any>) -> DetectPlan?)? = { video, work, settings ->
+        DetectPlan.read(runner.lab, video, work, settings)
+    },
 ) {
     /** The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. */
     enum class Step { EARLIER, NOTICE, RANGE, PLAYERS_SCORE, SETTINGS, PROGRESS, IDENTIFY, FAILED, NO_POINTS }
@@ -297,6 +322,10 @@ internal class DetectWizard(
     private var earlier: EarlierRun? = null
     private var showsEarlier = false
     private var fresh = false
+    private var checkingPlan = false
+
+    /** The earlier run of step 0, or null. */
+    internal val earlierRun: EarlierRun? get() = earlier
 
     // Step 1: the computer check.
     private val computerCheck: ComputerCheckSlot? by lazy {
@@ -443,9 +472,38 @@ internal class DetectWizard(
                 show(Step.NOTICE)
                 askPlayers(pending.first, pending.second.answers.map { it.look to it.swapped })
             }
-            earlier != null -> show(Step.EARLIER)
+            earlier != null -> {
+                checkPlan()
+                show(Step.EARLIER)
+            }
             else -> show(Step.NOTICE)
         }
+    }
+
+    /**
+     * A152: reads the plan of the earlier run outside the event thread (some seconds), with the saved settings and the
+     * range of that run, as "Continue the run" uses them. Step 0 shows the facts of the log until the plan is there, and
+     * keeps them when there is no plan.
+     */
+    private fun checkPlan() {
+        val run = earlier ?: return
+        val read = planReader ?: return
+        val video = host.video ?: return
+        val work = run.work ?: return
+        val settings = runner.settingsJson(settings(), run.rangeMs)
+        checkingPlan = true
+        thread(name = "autodetect-plan", isDaemon = true) {
+            val plan = runCatching { read(video, work, settings) }.getOrNull()
+            EventQueue.invokeLater { applyPlan(run, plan) }
+        }
+    }
+
+    /** Step 0 with the plan of [run] (null: no plan, the facts of the log stay). */
+    internal fun applyPlan(run: EarlierRun, plan: DetectPlan?) {
+        checkingPlan = false
+        if (earlier !== run) return
+        if (plan != null) earlier = run.withPlan(plan)
+        if (step == Step.EARLIER && dialog.isDisplayable) show(Step.EARLIER)
     }
 
     /** The work folder of the project video in the lab, or null when the project has no single video file. */
@@ -627,12 +685,15 @@ internal class DetectWizard(
                 }
             }
             Step.PROGRESS -> {
-                if (runner.state is DetectState.Running && mine(runner.state)) {
+                // The user (2026-12-09): during a run, the Close text says that the detection does not stop.
+                val running = runner.state is DetectState.Running && mine(runner.state)
+                if (running) {
                     left += button(WizardTexts.STOP, "detect-stop", UiButton.Kind.DANGER, WizardTexts.STOP_TIP) { runner.stop() }
                 } else {
                     right += back(Step.SETTINGS)
                 }
-                right += button(WizardTexts.CLOSE, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { dialog.dispose() }
+                val close = if (running) tr("detect.wizard.closeContinue") else WizardTexts.CLOSE
+                right += button(close, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { dialog.dispose() }
             }
             Step.IDENTIFY -> {
                 // A147 (10): no "Later". The question stays open after a close, also after an app exit.
@@ -697,12 +758,16 @@ internal class DetectWizard(
             run.finished && run.partial -> WizardTexts.STATE_PARTIAL
             run.finished -> WizardTexts.STATE_FINISHED
             run.failed -> WizardTexts.stateFailed(stage)
+            stage == null && run.nextStage != null -> WizardTexts.stoppedBefore(DetectTexts.stage(run.nextStage))
             else -> WizardTexts.stateStopped(stage)
         }
         val facts = DialogGroup(WizardTexts.ROW_EARLIER, Material2AL.HISTORY).apply {
             row(WizardTexts.EARLIER_STATE, fact(state, "detect-earlier-state", if (run.failed) Palette.RED_TEXT else Palette.FG))
             run.error?.let { row(WizardTexts.EARLIER_ERROR, fact(it, "detect-earlier-error", Palette.RED_TEXT)) }
             row(WizardTexts.EARLIER_DONE, fact(WizardTexts.doneSteps(run.doneStages.size, DetectStage.entries.size), "detect-earlier-done"))
+            if (run.runAgain.isNotEmpty()) {
+                row(WizardTexts.EARLIER_AGAIN, fact(WizardTexts.runsAgain(run.runAgain), "detect-earlier-again", Palette.YELLOW_TEXT))
+            }
             run.rallies?.let { row(WizardTexts.EARLIER_DETECTED, fact(WizardTexts.rallies(it), "detect-earlier-rallies")) }
             if (run.finished) {
                 row(WizardTexts.EARLIER_ADDED, fact(if (run.imported) WizardTexts.YES else WizardTexts.NOT_YET, "detect-earlier-added"))
@@ -714,6 +779,11 @@ internal class DetectWizard(
             add(WrapText(WizardTexts.EARLIER_TITLE, UiKit.font(20f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, NOTICE_WIDTH)
                 .apply { name = "detect-earlier-title" })
             add(facts)
+            if (checkingPlan) add(JLabel(WizardTexts.EARLIER_CHECKING).apply {
+                name = "detect-earlier-checking"
+                font = UiKit.font(12.5f)
+                foreground = Palette.FG_3
+            })
         }
     }
 

@@ -69,6 +69,27 @@ def say(*a):
     print(*a, flush=True)
 
 
+# A148 (the user, 2026-12-09, item 8: steady progress bars): "@progress" lines of the long stages with no lines of their
+# own (the court windows, the pose frames, the flights parts). Only the main process of an app run says them (main()
+# sets APP_PROGRESS): a side process (A129) must not move the stage of the app.
+APP_PROGRESS = False
+
+
+def progress_say(name, step=0.005):
+    """A function f(done, total) that says "@progress <name> <part>" when the part grew by step or more (A148). The part
+    stays below 1: the "@stage ... done" line ends the stage."""
+    last = [-1.0]
+
+    def f(done, total):
+        if not APP_PROGRESS or total <= 0:
+            return
+        part = min(0.999, done / total)
+        if part - last[0] >= step:
+            last[0] = part
+            say("@progress %s %.3f" % (name, part))
+    return f
+
+
 def save_keys():
     """Writes stage_keys.json: STAGE_KEYS and the keys that a side process reported (A129), with no placeholder."""
     with LOCK:
@@ -159,12 +180,30 @@ def stage_image():
 
 
 def stage_pose():
-    import platform_cfg, pose_extract
+    import glob, platform_cfg, pose_extract
     from rtmlib import YOLOX, RTMPose
     dev = platform_cfg.ort_device()
     det = YOLOX(platform_cfg.pose_model(pose_extract.DET), model_input_size=(640, 640), backend="onnxruntime", device=dev)
     ps = RTMPose(platform_cfg.pose_model(pose_extract.POSE), model_input_size=(192, 256), backend="onnxruntime", device=dev)
+    if APP_PROGRESS:      # A148: the progress of the frames, from the calls of the person detector (one for each tile)
+        det = counted_calls(det, len(glob.glob(os.path.join(lab.mdir(MID), "kf", "*.jpg"))), progress_say("pose"),
+                            lambda img: len(pose_extract.tiles(img.shape[1], img.shape[0])))
     pose_extract.run(MID, det, ps)
+
+
+def counted_calls(fn, total, tick, per_frame):
+    """A148: fn with a count of its calls; tick(frames, total) after each call. per_frame(first argument of the first
+    call) is the count of calls for each frame (pose_extract.detect calls the detector once for each tile, and the first
+    tile is the full frame). The calls and their results do not change."""
+    seen = {"calls": 0, "per": None}
+
+    def call(img, *args, **kw):
+        if seen["per"] is None:
+            seen["per"] = max(1, per_frame(img))
+        seen["calls"] += 1
+        tick(seen["calls"] / seen["per"], total)
+        return fn(img, *args, **kw)
+    return call
 
 
 def stage_court2(work):
@@ -221,6 +260,14 @@ def court_body(work, n, write_json, on_ready=None):
     import court_track
     picked = []
     orig = court_track.fit_window
+    tick = progress_say("court")     # A148: one window each court_track.STEP s (main process only)
+    fitted = [0]
+
+    def counted(mid, t0, n_run, start, ref_cost, one=False, prev_how=None):
+        r = orig(mid, t0, n_run, start, ref_cost, one, prev_how)
+        fitted[0] += 1
+        tick(fitted[0], -(-n_run // court_track.STEP))
+        return r
     if on_ready is not None and write_json:
         import detect_side
         known = {}
@@ -240,6 +287,8 @@ def court_body(work, n, write_json, on_ready=None):
                     on_ready()
             return r
         court_track.fit_window = fit
+    elif APP_PROGRESS:
+        court_track.fit_window = counted
     try:
         tr = court_track.run(MID)
     finally:
@@ -436,6 +485,9 @@ def adopt_flight_parts(work, tag, court_track, court_files, netband=None, folder
     return True
 
 
+FLIGHT_PART_SHARE = {"flights": 0.87, "netevents": 0.13}      # A148: the parts of the flights stage (E312 times)
+
+
 def run_flight_parts(work, keys, fns, force=False):
     """Runs the parts of flight_parts_to_run with fns[part] and records the key of each part after it. The app sees one
     stage "flights" (DetectStage.FLIGHTS); the run time of each part is only in run.log (the app adds the values of
@@ -446,6 +498,9 @@ def run_flight_parts(work, keys, fns, force=False):
         return todo
     say("@stage", "flights", "start")
     t = time.time()
+    # A148: a progress line after each part, by the part times of E312 (flights 290 s, netevents 43 s, wasbf 0.2 s)
+    share = {n: FLIGHT_PART_SHARE.get(n, 0.01) for n in todo}
+    tick, done = progress_say("flights", step=0.0), 0.0
     for n in todo:
         t1 = time.time()
         fns[n]()
@@ -453,6 +508,9 @@ def run_flight_parts(work, keys, fns, force=False):
         if KEYS_FILE:
             save_keys()
         say(f"flights part {n} done {time.time() - t1:.1f} s")
+        done += share[n]
+        if n != todo[-1]:
+            tick(done, sum(share.values()))
     STAGE_S["flights"] = round(time.time() - t, 1)
     say("@stage", "flights", "done", STAGE_S["flights"])
     return todo
@@ -1274,6 +1332,8 @@ def main():
     if a.side:
         run_side(a)
         return
+    global APP_PROGRESS
+    APP_PROGRESS = True
     work = os.path.abspath(a.work)
     if a.adopt_ball:
         if a.weights is None or a.passes is None:

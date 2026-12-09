@@ -44,15 +44,52 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             DetectStage.WINNERS to 0.002,
         )
 
-        /** The sub-stages of the script and the part of the time of their stage (E312: court2 243 s of 2003 s). */
-        val SUB_STAGES = mapOf(
+        /**
+         * The sub-stages of the script, in run order, and the part of the time of their stage with no plan (E312: court2
+         * 243 s of 2003 s). Each sub-stage has a slot in the bar of its stage after the own part and the sub-stages
+         * before it ([slotStart], [subShare]).
+         */
+        val SUB_STAGES = linkedMapOf(
             "court2" to SubStage(DetectStage.COURT, 0.12),
-            "netband" to SubStage(DetectStage.BALL, 0.01),
             "netmask" to SubStage(DetectStage.BALL, 0.01),
+            "netband" to SubStage(DetectStage.BALL, 0.01),
         )
 
-        /** The part of the bar of [stage] for its own progress lines: the rest is for its sub-stages (court: 0.88). */
+        /** The part of the bar of [stage] for its own progress lines with no plan: the rest is for its sub-stages (court: 0.88). */
         fun ownShare(stage: DetectStage): Double = 1 - SUB_STAGES.values.filter { it.parent == stage }.sumOf { it.share }
+
+        /** The seconds of the stage [name] of the script in the plan of [state], or null (no plan, or no time). */
+        private fun planSeconds(state: DetectState.Running, name: String): Double? =
+            state.plan?.stages?.firstOrNull { it.stage == name }?.seconds
+
+        /**
+         * A152: the part of the bar of its stage for the sub-stage [name]: with a plan, its plan seconds of the plan
+         * seconds of the stage (the iPhone run of 2026-12-09: court2 195 s of 415 s, not 0.12); else the fixed share.
+         */
+        fun subShare(state: DetectState.Running, name: String): Double {
+            val sub = SUB_STAGES[name] ?: return 0.0
+            val step = state.plan?.stepSeconds(sub.parent)?.takeIf { it > 0 }
+            val own = planSeconds(state, name)
+            return if (step != null && own != null) (own / step).coerceIn(0.0, 1.0) else sub.share
+        }
+
+        /** A152: the part of the bar of [stage] for its own progress lines (with the plan: its own plan seconds). */
+        fun ownShare(state: DetectState.Running, stage: DetectStage): Double =
+            (1 - SUB_STAGES.filterValues { it.parent == stage }.keys.sumOf { subShare(state, it) }).coerceIn(0.0, 1.0)
+
+        /** A152: the part of the bar of its stage where the slot of the sub-stage [name] starts. */
+        fun slotStart(state: DetectState.Running, name: String): Double {
+            val parent = SUB_STAGES[name]?.parent ?: return 0.0
+            val before = SUB_STAGES.filterValues { it.parent == parent }.keys.takeWhile { it != name }
+            return (ownShare(state, parent) + before.sumOf { subShare(state, it) }).coerceIn(0.0, 1.0)
+        }
+
+        /** A152: the expected seconds of the sub-stage [name] before the speed factor, or null. */
+        private fun subSeconds(state: DetectState.Running, name: String): Double? {
+            val parent = SUB_STAGES[name]?.parent ?: return null
+            return planSeconds(state, name)?.takeIf { it > 0 }
+                ?: expectedSeconds(state, parent, running = true)?.let { it * (SUB_STAGES.getValue(name).share) }
+        }
 
         /** The stages of a run without the ball analysis ("Rallies only"). */
         private val FAST = listOf(DetectStage.MEDIA, DetectStage.AUDIO, DetectStage.IMAGE, DetectStage.RALLIES)
@@ -124,7 +161,8 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             val reported = state.progress
             // The part of the stage that this run did (E119: a stopped run did the parts before progressAtStart).
             val doneNow = reported?.let { it - (state.progressAtStart ?: 0.0) }
-            val sub = state.subStage?.let { SUB_STAGES[it] }?.takeIf { it.parent == current }
+            val subName = state.subStage?.takeIf { SUB_STAGES[it]?.parent == current }
+            val sub = subName?.let { SUB_STAGES[it] }
 
             // The seconds for one second of base: the expected value, corrected by the measured speed of this stage.
             val measured = doneNow?.takeIf { it >= MIN_MEASURED_PART && sub == null }?.let { elapsed / (own * it) }
@@ -134,11 +172,13 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
                 else -> expected
             }
             val stepPart = when {
-                reported != null && sub == null -> maxOf(reported + ahead(state, doneNow!!, nowMs), state.floor)
+                reported != null && sub == null -> maxOf(reported + ahead(state, doneNow!!, nowMs, expected?.let { own * it }), state.floor)
                 reported != null -> reported
                 sub != null && expected != null -> {
+                    // A152: the slot of the sub-stage moves on its expected time (the plan time), never below the floor
                     val subElapsed = ((nowMs - state.subStartedAtMs) / 1000.0).coerceAtLeast(0.0)
-                    state.floor + (1 - state.floor) * timedPart(subElapsed / (own * expected * sub.share))
+                    val subOwn = (subSeconds(state, subName!!) ?: own * sub.share).coerceAtLeast(1e-6)
+                    maxOf(state.floor, slotStart(state, subName) + subShare(state, subName) * timedPart(subElapsed / (subOwn * expected)))
                 }
                 expected != null -> timedPart(elapsed / (own * expected))
                 else -> null
@@ -159,16 +199,22 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
          * The part that the stage did since its last progress line, at the speed of the lines so far. At most 1.5 mean
          * steps (or [MIN_AHEAD]), so that the bar never runs far ahead of the next line, and never to 100 %.
          */
-        private fun ahead(state: DetectState.Running, doneNow: Double, nowMs: Long): Double {
+        private fun ahead(state: DetectState.Running, doneNow: Double, nowMs: Long, stageSeconds: Double? = null): Double {
             val at = state.progressAtMs ?: return 0.0
             val reported = state.progress ?: return 0.0
-            if (doneNow < MIN_MEASURED_PART || state.reports < 2) return 0.0
-            val measuredS = (at - state.stageStartedAtMs) / 1000.0
-            if (measuredS <= 0) return 0.0
-            val rate = doneNow / measuredS
             val since = ((nowMs - at) / 1000.0).coerceAtLeast(0.0)
-            val cap = maxOf(MIN_AHEAD, 1.5 * doneNow / state.reports)
-            return minOf(rate * since, cap, (0.999 - reported).coerceAtLeast(0.0))
+            val room = (0.999 - reported).coerceAtLeast(0.0)
+            val measuredS = (at - state.stageStartedAtMs) / 1000.0
+            if (doneNow < MIN_MEASURED_PART || state.reports < 1 || measuredS <= 0) {
+                // A152: no measured speed (a resumed stage): the rest of the stage moves on its expected time, more and
+                // more slowly after it (timedPart), so the bar never stands until the next line.
+                val rest = stageSeconds?.let { it * (1 - reported) }?.takeIf { it > 0 } ?: return 0.0
+                return room * timedPart(since / rest)
+            }
+            // At the measured speed, up to the cap; A152: near the cap more and more slowly (timedPart), not a stop.
+            val rate = doneNow / measuredS
+            val cap = minOf(room, maxOf(MIN_AHEAD, 1.5 * doneNow / state.reports))
+            return if (cap <= 0) 0.0 else cap * timedPart(rate * since / cap)
         }
     }
 }

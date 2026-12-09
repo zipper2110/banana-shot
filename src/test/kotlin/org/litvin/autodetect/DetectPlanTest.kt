@@ -6,26 +6,28 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
+/** The plan of the iPhone work folder at the stop of 2026-12-09 23:35 (detect.py --plan, the court stage not ended). */
+internal val IPHONE_PLAN_LINES = listOf(
+    "platform: torch cuda fp16",
+    """@plan {"stage": "media", "step": "media", "state": "valid", "reason": "cache", "after": null, "seconds": 0.0}""",
+    """@plan {"stage": "audio", "step": "audio", "state": "valid", "reason": "cache", "after": null, "seconds": 0.0}""",
+    """@plan {"stage": "image", "step": "image", "state": "valid", "reason": "cache", "after": null, "seconds": 0.0}""",
+    """@plan {"stage": "court", "step": "court", "state": "rerun", "reason": "key", "after": null, "seconds": 220.1}""",
+    """@plan {"stage": "court2", "step": "court", "state": "rerun", "reason": "follows", "after": "court", "seconds": 194.6}""",
+    """@plan {"stage": "ball", "step": "ball", "state": "valid", "reason": "cut", "after": null, "seconds": 2.0}""",
+    """@plan {"stage": "netmask", "step": "ball", "state": "rerun", "reason": "key", "after": null, "seconds": 342.8}""",
+    """@plan {"stage": "netband", "step": "ball", "state": "rerun", "reason": "key", "after": null, "seconds": 16.6}""",
+    """@plan {"stage": "flights", "step": "flights", "state": "rerun", "reason": "follows", "after": "court", "seconds": 402.9}""",
+    """@plan {"stage": "netevents", "step": "flights", "state": "rerun", "reason": "follows", "after": "flights", "seconds": 60.2}""",
+    """@plan {"stage": "wasbf", "step": "flights", "state": "rerun", "reason": "follows", "after": "flights", "seconds": 4.6}""",
+    """@plan {"stage": "pose", "step": "pose", "state": "valid", "reason": "cache", "after": null, "seconds": 0.0}""",
+    """@plan {"stage": "rallies", "step": "rallies", "state": "rerun", "reason": "always", "after": null, "seconds": 1.3}""",
+    """@plan {"stage": "winners", "step": "winners", "state": "rerun", "reason": "always", "after": null, "seconds": 1.9}""",
+    """@plan-end {"videoSeconds": 5546, "range": [1184, 5546], "seconds": 1247.0, "unknown": []}""",
+)
+
 class DetectPlanTest {
-    /** The plan of the iPhone work folder at the stop of 2026-12-09 23:35 (detect.py --plan, the court stage not ended). */
-    private val iphone = listOf(
-        "platform: torch cuda fp16",
-        """@plan {"stage": "media", "step": "media", "state": "valid", "reason": "cache", "after": null, "seconds": 0.0}""",
-        """@plan {"stage": "audio", "step": "audio", "state": "valid", "reason": "cache", "after": null, "seconds": 0.0}""",
-        """@plan {"stage": "image", "step": "image", "state": "valid", "reason": "cache", "after": null, "seconds": 0.0}""",
-        """@plan {"stage": "court", "step": "court", "state": "rerun", "reason": "key", "after": null, "seconds": 220.1}""",
-        """@plan {"stage": "court2", "step": "court", "state": "rerun", "reason": "follows", "after": "court", "seconds": 194.6}""",
-        """@plan {"stage": "ball", "step": "ball", "state": "valid", "reason": "cut", "after": null, "seconds": 2.0}""",
-        """@plan {"stage": "netmask", "step": "ball", "state": "rerun", "reason": "key", "after": null, "seconds": 342.8}""",
-        """@plan {"stage": "netband", "step": "ball", "state": "rerun", "reason": "key", "after": null, "seconds": 16.6}""",
-        """@plan {"stage": "flights", "step": "flights", "state": "rerun", "reason": "follows", "after": "court", "seconds": 402.9}""",
-        """@plan {"stage": "netevents", "step": "flights", "state": "rerun", "reason": "follows", "after": "flights", "seconds": 60.2}""",
-        """@plan {"stage": "wasbf", "step": "flights", "state": "rerun", "reason": "follows", "after": "flights", "seconds": 4.6}""",
-        """@plan {"stage": "pose", "step": "pose", "state": "valid", "reason": "cache", "after": null, "seconds": 0.0}""",
-        """@plan {"stage": "rallies", "step": "rallies", "state": "rerun", "reason": "always", "after": null, "seconds": 1.3}""",
-        """@plan {"stage": "winners", "step": "winners", "state": "rerun", "reason": "always", "after": null, "seconds": 1.9}""",
-        """@plan-end {"videoSeconds": 5546, "range": [1184, 5546], "seconds": 1247.0, "unknown": []}""",
-    )
+    private val iphone = IPHONE_PLAN_LINES
 
     @Test
     fun `the plan lines give the valid steps, the steps that run and their times`() {

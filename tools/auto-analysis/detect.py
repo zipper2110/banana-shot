@@ -214,8 +214,24 @@ def counted_calls(fn, total, tick, per_frame):
 def stage_court2(work):
     # E26: the paint centre of each line at sub-pixel accuracy. ball_events.court_windows uses the result
     # only when the first model has a clear fault at the far end (E26f).
+    # A152: a progress line after each refined window (main process only; the iPhone run of 2026-12-09: 319 s with no
+    # line). The wrap is here, not in court_refine.py, so that the court2 key does not change.
     import court_refine
-    court_refine.run(work, log=False)
+    orig = court_refine.refine
+    if APP_PROGRESS:
+        track = json.load(open(os.path.join(work, "court_track.json")))
+        total, done, tick = max(1, sum(1 for w in track if w.get("ok", True))), [0], progress_say("court2")
+
+        def counted(*args, **kw):
+            r = orig(*args, **kw)
+            done[0] += 1
+            tick(done[0], total)
+            return r
+        court_refine.refine = counted
+    try:
+        court_refine.run(work, log=False)
+    finally:
+        court_refine.refine = orig
 
 
 def court2_warning(e):

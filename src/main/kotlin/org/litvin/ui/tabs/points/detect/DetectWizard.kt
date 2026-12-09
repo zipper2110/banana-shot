@@ -658,8 +658,11 @@ internal class DetectWizard(
                     show(Step.NOTICE)
                 }
                 if (run != null && run.finished && run.result != null) {
-                    right += button(WizardTexts.USE_RESULT, "detect-use-result", UiButton.Kind.LIME, WizardTexts.USE_RESULT_TIP) {
-                        askPlayers(run.result)
+                    // A155 detail: only while the result is not added; a second import adds nothing.
+                    if (!run.imported) {
+                        right += button(WizardTexts.USE_RESULT, "detect-use-result", UiButton.Kind.LIME, WizardTexts.USE_RESULT_TIP) {
+                            askPlayers(run.result)
+                        }
                     }
                 } else {
                     right += button(WizardTexts.CONTINUE, "detect-continue", UiButton.Kind.LIME, WizardTexts.CONTINUE_TIP) {

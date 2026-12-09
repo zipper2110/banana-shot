@@ -325,6 +325,7 @@ class DetectWizardFlowTest {
             assertEquals(3, wizard.steps.current)
             assertTrue(dialog.find("detect-load-note") is Callout)
             assertEquals(setOf("detect-stop", "detect-close", "detect-maximize"), buttons(dialog))
+            assertEquals("Close and continue the detection", dialog.button("detect-close").text)   // the run goes on
             snapshot(dialog, "wizard-5-progress")
         }
     }
@@ -347,6 +348,7 @@ class DetectWizardFlowTest {
             assertEquals("CUDA out of memory", text(dialog, "detect-failed-error"))
             assertEquals("2 of 9", text(dialog, "detect-failed-done"))
             assertEquals(setOf("detect-close", "detect-try-again", "detect-maximize"), buttons(dialog))
+            assertEquals("Close", dialog.button("detect-close").text)
             assertNull(dialog.find("detect-near-player-1"))                     // not the players step
             snapshot(dialog, "wizard-failed")
         }

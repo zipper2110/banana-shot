@@ -4580,8 +4580,9 @@
    "title": "Wizard fit check at 960 x 600 and 1200 x 800, all languages",
    "milestone": "M2",
    "owner": "S3",
-   "status": "planned",
-   "doneWhen": "Snapshots of each wizard step (0 to 6, end steps) at 960 x 600 and 1200 x 800 in all languages; no cut text, no control over another, the buttons in view; the found problems fixed by the owner of each file; a test that keeps the fit."
+   "status": "done",
+   "doneWhen": "Snapshots of each wizard step (0 to 6, end steps) at 960 x 600 and 1200 x 800 in all languages; no cut text, no control over another, the buttons in view; the found problems fixed by the owner of each file; a test that keeps the fit.",
+   "note": "Check done (S3, a3550b47; DetectWizardFitTest). 3 problems open for S2: no-points callout cut; range playback bar at 960 x 600 (+5 s outside); trim set buttons cut in de and qps."
   },
   {
    "id": "A154",

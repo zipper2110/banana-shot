@@ -4142,6 +4142,31 @@
     "A decision for each part: build (a switch, default on only with a clear gain on the lab and held out, and a known time cost) or close; the time cost goes into the A134 sizing.",
     "Journal rows; no labels by eye from agents."
    ]
+  },
+  {
+   "id": "A138",
+   "kind": "ui",
+   "title": "Wizard step 2 (match range) is the Trim sub-tab UI: one shared trim editor",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The user trims the match in the wizard with the same UI as in the Trim sub-tab of the Adjust tab (video, playback bar, trim timeline, summary and end cards); only the notes and the wizard buttons differ.",
+    "impact": 3,
+    "text": "The user, 2026-12-09: the trim UI of the detection should not differ from the Trim tab, except for additional notes; it is the same task, so reuse the UI the user knows. Now step 2 shares only TrimTimeline and TrimEndCard; it has no playback bar (no play, step or speed), no summary card, and the cards are under the video, not at the side."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "One trim editor in ui.commons (the video, the VideoPlaybackBar without its seek row, the TrimTimeline, the summary card and the end cards, in the layout of the Trim sub-tab); the Trim sub-tab and wizard step 2 both use it (no import from one tab into another).",
+    "Step 2 differs only by its notes (the match range reason), \"Use the full video\" and the wizard buttons; the wizard window is as wide as step 2 needs and fits a 1536 x 912 screen.",
+    "The Trim sub-tab looks and works as before (its tests pass; a PNG before and after).",
+    "Scoped tests: the Adjust trim tests, DetectWizardTest, BeforeDetectionTest, HardCodedTextScanTest, ArchitectureDependencyHygieneTest; no window shown. PNGs of step 2 and of the Trim sub-tab at the screen scale."
+   ]
   }
  ],
  "links": [

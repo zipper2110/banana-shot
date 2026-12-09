@@ -31,11 +31,13 @@ import javax.imageio.ImageIO
 import javax.swing.JButton
 import javax.swing.JComboBox
 import javax.swing.JComponent
-import javax.swing.JDialog
+import javax.swing.JFrame
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.SwingUtilities
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -119,7 +121,7 @@ class DetectWizardFlowTest {
         playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = null,
         liveLoad: (() -> JComponent)? = null,
         plan: ((File, File, Map<String, Any>) -> DetectPlan?)? = null,
-        block: (DetectWizard, JDialog) -> Unit,
+        block: (DetectWizard, JFrame) -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
             val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad, plan)
@@ -140,7 +142,7 @@ class DetectWizardFlowTest {
             assertEquals(listOf("Before you start", "Match range", "Settings", "Detection", "Identify players", "Review"), wizard.steps.labels)
             assertEquals(1, wizard.steps.firstNumber)
             assertTrue(dialog.find("detect-notice-time") != null)                 // no computer check: the time line
-            assertEquals(setOf("detect-cancel", "detect-next", "detect-maximize"), buttons(dialog))
+            assertEquals(setOf("detect-cancel", "detect-next"), buttons(dialog))
             assertTrue(dialog.isResizable)
             val area = dialog.graphicsConfiguration.bounds
             val insets = dialog.toolkit.getScreenInsets(dialog.graphicsConfiguration)
@@ -153,11 +155,13 @@ class DetectWizardFlowTest {
 
             wizard.show(DetectWizard.Step.SETTINGS)                              // the window keeps its size and place
             assertEquals(place, dialog.bounds)
-            dialog.button("detect-maximize").doClick()
-            assertTrue(wizard.maximized)
-            assertEquals(w, dialog.width)
-            dialog.button("detect-maximize").doClick()
-            assertFalse(wizard.maximized)
+            // The user (2026-12-10): the maximize button is in the title bar, as in the review window. FlatLaf shows it
+            // for a resizable frame (not for a dialog), and a double click on the title maximizes the frame too.
+            assertNull(dialog.find("detect-maximize"))
+            assertTrue(dialog.isResizable)
+            assertNotEquals(false, dialog.rootPane.getClientProperty("JRootPane.titleBarShowMaximize"))
+            dialog.extendedState = JFrame.MAXIMIZED_BOTH                         // the system maximizes; the page follows
+            dialog.extendedState = JFrame.NORMAL
             assertEquals(place, dialog.bounds)
         }
     }
@@ -251,6 +255,9 @@ class DetectWizardFlowTest {
 
             root.state(DetectState.Running(root.project, DetectStage.BALL, 0.4, System.currentTimeMillis() - 600_000, videoSeconds = 600.0))
             wizard.show(DetectWizard.Step.PROGRESS)
+            // The user (2026-12-10): the run time is in the Total line, before the estimate; no small grey line.
+            assertTrue(Regex("""\d+ % · run time 10 min · .+""").matches(text(dialog, "detect-total-percent")), text(dialog, "detect-total-percent"))
+            assertNull(dialog.find("detect-run-note"))
             repeat(30) { i -> strip.add(LoadSample(0.3 + 0.02 * i, 4_000L + 20 * i, 6_100, null)) }
             assertTrue(SwingUtilities.isDescendingFrom(strip, dialog.find("detect-run")))
             snapshot(dialog, "wizard-5-progress-load")
@@ -328,14 +335,14 @@ class DetectWizardFlowTest {
             assertEquals(DetectWizard.Step.PROGRESS, wizard.step)
             assertEquals(3, wizard.steps.current)
             assertTrue(dialog.find("detect-load-note") is Callout)
-            assertEquals(setOf("detect-stop", "detect-close", "detect-maximize"), buttons(dialog))
+            assertEquals(setOf("detect-stop", "detect-close"), buttons(dialog))
             assertEquals("Close and continue the detection", dialog.button("detect-close").text)   // the run goes on
             snapshot(dialog, "wizard-5-progress")
         }
     }
 
     @Test
-    fun `a failed run ends at the failed step with a summary, and the detection step is crossed out`() = withRoot { root ->
+    fun `a failed run ends at the failed step with a summary, and the detection step has a red cross`() = withRoot { root ->
         val work = root.work.apply { mkdirs() }
         File(work, "run.log").writeText(
             "# 2026-12-09T10:00 python detect.py\n@stage media start\n@stage media done 5.7\n@stage court start\n@stage court done 72\n" +
@@ -351,7 +358,7 @@ class DetectWizardFlowTest {
             assertEquals("Ball detection", text(dialog, "detect-failed-stage"))
             assertEquals("CUDA out of memory", text(dialog, "detect-failed-error"))
             assertEquals("2 of 9", text(dialog, "detect-failed-done"))
-            assertEquals(setOf("detect-close", "detect-try-again", "detect-maximize"), buttons(dialog))
+            assertEquals(setOf("detect-close", "detect-try-again"), buttons(dialog))
             assertEquals("Close", dialog.button("detect-close").text)
             assertNull(dialog.find("detect-near-player-1"))                     // not the players step
             snapshot(dialog, "wizard-failed")
@@ -359,10 +366,10 @@ class DetectWizardFlowTest {
     }
 
     /** A wizard during a run of [root] that fails: the failure comes while the wizard is open. */
-    private fun withFailedStep(root: Root, work: File, block: (DetectWizard, JDialog) -> Unit) {
+    private fun withFailedStep(root: Root, work: File, block: (DetectWizard, JFrame) -> Unit) {
         root.state(DetectState.Running(root.project, DetectStage.BALL, 0.3))
         lateinit var wizard: DetectWizard
-        lateinit var dialog: JDialog
+        lateinit var dialog: JFrame
         SwingUtilities.invokeAndWait {
             wizard = DetectWizard(JPanel(), root.runner, Host(root.project, root.video), null, null, null, null)
             dialog = wizard.build()
@@ -398,7 +405,7 @@ class DetectWizardFlowTest {
             assertEquals("3 of 9", text(dialog, "detect-earlier-done"))
             assertEquals("1 h 00 min", text(dialog, "detect-earlier-time"))
             assertNull(dialog.find("detect-earlier-rallies"))
-            assertEquals(setOf("detect-reset", "detect-continue", "detect-maximize"), buttons(dialog))
+            assertEquals(setOf("detect-reset", "detect-continue"), buttons(dialog))
             snapshot(dialog, "wizard-0-earlier")
             dialog.button("detect-reset").doClick()
             assertEquals(DetectWizard.Step.NOTICE, wizard.step)
@@ -473,6 +480,79 @@ class DetectWizardFlowTest {
         assertEquals(listOf<Pair<Boolean, List<Boolean>?>>(true to listOf(true, false)), host.swaps.toList())
     }
 
+    /**
+     * Opens the wizard of [host] (off the screen) over a main window, runs [exit] (a way out of the wizard), and checks
+     * that the main window was disabled while the wizard was open and is enabled again after [exit].
+     */
+    private fun wayOut(root: Root, way: String, host: Host = Host(root.project, root.video), exit: (DetectWizard, JFrame) -> Unit) {
+        val main = JFrame()
+        try {
+            lateinit var frame: JFrame
+            SwingUtilities.invokeAndWait {
+                val wizard = DetectWizard(main, root.runner, host, null, null, null, null)
+                frame = wizard.open(visible = false)
+                assertFalse(main.isEnabled, "$way: the main window is disabled while the wizard is open")
+                exit(wizard, frame)
+            }
+            SwingUtilities.invokeAndWait { }                                         // the event of the closed window
+            assertFalse(frame.isDisplayable, way)
+            assertTrue(main.isEnabled, "$way: the main window is enabled again")
+        } finally {
+            SwingUtilities.invokeAndWait { main.dispose() }
+        }
+    }
+
+    @Test
+    fun `the main window is disabled while the wizard is open, and enabled again on each way out`() = withRoot { root ->
+        wayOut(root, "Cancel") { _, frame -> frame.button("detect-cancel").doClick() }
+        wayOut(root, "the X and Alt+F4") { _, frame -> frame.dispatchEvent(java.awt.event.WindowEvent(frame, java.awt.event.WindowEvent.WINDOW_CLOSING)) }
+        wayOut(root, "Escape") { _, frame -> frame.rootPane.actionMap["detect-escape"].actionPerformed(null) }
+        wayOut(root, "Close and continue the detection") { wizard, frame ->
+            root.state(DetectState.Running(root.project, DetectStage.BALL, 0.4))
+            wizard.show(DetectWizard.Step.PROGRESS)
+            frame.button("detect-close").doClick()
+        }
+        root.state(DetectState.Idle)
+
+        // The run ends with a result: the answer adds the points and opens the review.
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
+        root.state(DetectState.Finished(root.project, file))
+        val host = Host(root.project)
+        wayOut(root, "the run end and the review", host) { wizard, frame ->
+            assertEquals(DetectWizard.Step.IDENTIFY, wizard.step)
+            frame.button("detect-near-player-1").doClick()
+        }
+        assertEquals(1, host.reviews)
+
+        // "Open review" on the end step of an import with no new point.
+        val second = root.result("""{"videoSeconds": 600, "rallies": [{"start": 30.0, "end": 40.0, "p1Near": true}]}""", "result-20261210-010203.json")
+        root.state(DetectState.Finished(root.project, second))
+        val noPoints = Host(root.project).apply {
+            plan = ImportPlan(emptyList(), emptyMap(), emptyMap(), listOf(ImportRow(0, skipped = SkipReason.OVERLAP)))
+            points = listOf(auto("old", 10_000))
+        }
+        wayOut(root, "Open review", noPoints) { wizard, frame ->
+            frame.button("detect-near-player-1").doClick()
+            assertEquals(DetectWizard.Step.NO_POINTS, wizard.step)
+            frame.button("detect-open-review").doClick()
+        }
+        SwingUtilities.invokeAndWait { }
+        assertEquals(1, noPoints.reviews)
+        root.state(DetectState.Idle)
+
+        // A build that fails: the main window is enabled again, and the error goes on.
+        val main = JFrame()
+        try {
+            SwingUtilities.invokeAndWait {
+                val wizard = DetectWizard(main, root.runner, Host(File(root.root, "empty").apply { mkdirs() }), { _, _ -> error("broken check") }, null, null, null)
+                assertFailsWith<IllegalStateException> { wizard.open(visible = false) }
+                assertTrue(main.isEnabled)
+            }
+        } finally {
+            SwingUtilities.invokeAndWait { main.dispose() }
+        }
+    }
+
     @Test
     fun `an import that adds no point shows why, and never goes back to the settings`() = withRoot { root ->
         val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
@@ -487,7 +567,7 @@ class DetectWizardFlowTest {
             assertEquals("Identify players", wizard.steps.labels[wizard.steps.current])
             assertEquals(WizardTexts.NO_POINTS_TITLE, text(dialog, "detect-load-text"))
             assertTrue(text(dialog, "detect-callout-second").contains("already has a clip"))
-            assertEquals(setOf("detect-open-review", "detect-close", "detect-maximize"), buttons(dialog))
+            assertEquals(setOf("detect-open-review", "detect-close"), buttons(dialog))
             snapshot(dialog, "wizard-no-points")
             dialog.button("detect-open-review").doClick()
         }
@@ -623,14 +703,14 @@ class DetectWizardFlowTest {
         }
     }
 
-    private fun text(dialog: JDialog, name: String): String = when (val c = dialog.find(name)) {
+    private fun text(dialog: JFrame, name: String): String = when (val c = dialog.find(name)) {
         is WrapText -> c.text
         is JLabel -> c.text
         else -> error("no text $name")
     }
 
     /** Writes a picture of the content of [dialog] when the property `detect.snapshot` names a folder. For a check by eye. */
-    private fun snapshot(dialog: JDialog, name: String) {
+    private fun snapshot(dialog: JFrame, name: String) {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return
         val component = dialog.contentPane
         dialog.validate()
@@ -647,10 +727,10 @@ class DetectWizardFlowTest {
         ImageIO.write(image, "png", File(folder, "$name.png"))
     }
 
-    private fun JDialog.button(name: String) = find(name) as JButton
+    private fun JFrame.button(name: String) = find(name) as JButton
 
     /** The names of the shown buttons of the wizard. */
-    private fun buttons(dialog: JDialog): Set<String> {
+    private fun buttons(dialog: JFrame): Set<String> {
         val out = HashSet<String>()
         fun walk(c: Container): Unit = c.components.forEach { child ->
             if (child is JButton && child.isVisible && child.name?.startsWith("detect-") == true) out += child.name

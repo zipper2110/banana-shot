@@ -39,24 +39,30 @@ import java.awt.Graphics
 import java.awt.GraphicsEnvironment
 import java.awt.Insets
 import java.awt.Rectangle
+import java.awt.Window
+import java.awt.event.ActionEvent
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.File
 import kotlin.concurrent.thread
+import javax.swing.AbstractAction
 import javax.swing.BorderFactory
 import javax.swing.Box
 import javax.swing.DefaultListCellRenderer
 import javax.swing.JComboBox
 import javax.swing.JComponent
-import javax.swing.JDialog
+import javax.swing.JFrame
 import javax.swing.JLabel
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.JScrollPane
+import javax.swing.KeyStroke
 import javax.swing.SwingConstants
+import javax.swing.SwingUtilities
 import javax.swing.Timer
+import javax.swing.WindowConstants
 
 /** The English texts of the detection wizard (A136, A147). Casual and simple words, as in the site copy. */
 internal object WizardTexts {
@@ -80,8 +86,6 @@ internal object WizardTexts {
     const val CANCEL = "Cancel"
     const val CLOSE = "Close"
     const val STOP = "Stop"
-    const val MAXIMIZE = "Make the window as large as the screen"
-    const val RESTORE = "Make the window smaller again"
 
     // Step 0: an earlier run (A147 (7), (14)).
     const val EARLIER_TITLE = "This video has an earlier detection run"
@@ -165,7 +169,6 @@ internal object WizardTexts {
     const val RUN_CLOSE = "You can close this window. The detection keeps going."
     const val STOP_TIP = "Stops the detection. A new start continues after the last complete step."
     const val CLOSE_RUN_TIP = "Closes this window. The detection keeps going."
-    fun runTime(time: String) = "Run time $time."
 
     // Step 6: identify the players.
     fun noResultFile(message: String?) = "The result file does not open: $message"
@@ -266,7 +269,9 @@ internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : Com
  * row. A failed or stopped run ends at the end step "Failed" (or "Stopped"), and the step row crosses out the
  * detection step. An import that adds no point ends at a page that tells why.
  *
- * The window is 80 % of the screen, can be as large as the screen, and keeps its size and place on each step. The
+ * The window is 80 % of the screen and keeps its size and place on each step. It is a frame with the title bar of the
+ * system, as the review window: the maximize button and a double click on the title make it as large as the screen.
+ * While it is open, the main window is disabled ([OwnerBlock]), as under a modal dialog. The
  * pages are in a column that grows with the window. The buttons of each step are in one row right under the page, at
  * the left edge of the page (A151). A page that is taller than the window scrolls, and its buttons stay in view.
  *
@@ -274,7 +279,7 @@ internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : Com
  * at step 6 when the run has a result or when a player question is open (also after an app exit), at step 0 when the
  * project has an earlier run, and else at step 1.
  *
- * Component IDs: detect-wizard, detect-wizard-steps, detect-maximize, detect-actions, detect-button-row, detect-earlier (step 0), detect-notice (step 1),
+ * Component IDs: detect-wizard, detect-wizard-steps, detect-actions, detect-button-row, detect-earlier (step 0), detect-notice (step 1),
  * before-detect (step 2), detect-players-score (step 3), detect-settings (step 4), detect-run (step 5),
  * detect-identify (step 6), detect-failed, detect-no-points, detect-next, detect-back, detect-cancel, detect-full,
  * detect-start, detect-continue, detect-use-result, detect-reset, detect-stop, detect-close, detect-try-again,
@@ -295,7 +300,19 @@ internal class DetectWizard(
     /** The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. */
     enum class Step { EARLIER, NOTICE, RANGE, PLAYERS_SCORE, SETTINGS, PROGRESS, IDENTIFY, FAILED, NO_POINTS }
 
-    private val dialog = DialogKit.modal(parent, WizardTexts.TITLE)
+    /** The main window of the app: disabled while the wizard is open. */
+    private val owner: Window? = parent as? Window ?: SwingUtilities.getWindowAncestor(parent)
+
+    /** The wizard window: a frame, so that its title bar has the maximize button, as the review window has. */
+    private val frame = JFrame(WizardTexts.TITLE).apply {
+        defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
+        owner?.iconImages?.takeIf { it.isNotEmpty() }?.let { iconImages = it }
+        rootPane.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke("ESCAPE"), "detect-escape")
+        rootPane.actionMap.put("detect-escape", object : AbstractAction() {
+            override fun actionPerformed(e: ActionEvent?) = dispose()
+        })
+    }
+    private val block = OwnerBlock(owner, frame)
     private val saved = runner.loadSettings()
 
     /** The step that the wizard shows. */
@@ -311,12 +328,6 @@ internal class DetectWizard(
         name = "detect-actions"
         border = BorderFactory.createEmptyBorder(ACTIONS_TOP, DialogKit.PAD_X, ACTIONS_BOTTOM, DialogKit.PAD_X)
     }
-    private val maximize = UiButton("", Material2AL.FULLSCREEN, UiButton.Kind.GHOST).apply {
-        name = "detect-maximize"
-        toolTipText = WizardTexts.MAXIMIZE
-        addActionListener { toggleMaximized() }
-    }
-    private var normalBounds: Rectangle? = null
 
     // Step 0: the earlier run, and "Reset all" (the work folder is deleted at the start of the new run).
     private var earlier: EarlierRun? = null
@@ -358,11 +369,6 @@ internal class DetectWizard(
     private val totalText = progressLabel("detect-total")
     private val totalPercent = progressLabel("detect-total-percent")
     private val totalBar = ProgressLine("detect-total-bar")
-    private val runNote = JLabel(" ").apply {
-        name = "detect-run-note"
-        font = UiKit.font(12f)
-        foreground = Palette.FG_3
-    }
     private val runState = JLabel(" ").apply {
         name = "detect-run-state"
         font = UiKit.font(13f)
@@ -398,25 +404,33 @@ internal class DetectWizard(
     private val ticker = Timer(1000) { render() }
     private var unlisten: (() -> Unit)? = null
 
-    /** Opens the wizard (modal) at the step of the state of the runner. */
+    /** Opens the wizard at the step of the state of the runner. The main window is disabled until the wizard closes. */
     fun open() {
-        build()
-        DialogKit.showModal(dialog)
+        open(visible = true)
+    }
+
+    /**
+     * Disables the main window, builds the wizard and shows it when [visible] (the tests build it off the screen). When
+     * the build fails, the main window is enabled again.
+     */
+    internal fun open(visible: Boolean): JFrame {
+        block.block()
+        try {
+            build()
+            if (visible) frame.isVisible = true
+        } catch (e: Throwable) {
+            frame.dispose()
+            block.release()
+            throw e
+        }
+        return frame
     }
 
     /** Builds the wizard at the step of the state of the runner, 80 % of the screen and in its middle, without showing it. */
-    internal fun build(): JDialog {
-        dialog.name = "detect-wizard"
-        dialog.isResizable = true
-        val title = JPanel(BorderLayout()).apply {
-            isOpaque = false
-            add(DialogKit.head(WizardTexts.TITLE, WizardTexts.SUB), BorderLayout.CENTER)
-            add(JPanel(FlowLayout(FlowLayout.RIGHT, 0, 0)).apply {
-                isOpaque = false
-                border = BorderFactory.createEmptyBorder(12, 0, 0, DialogKit.PAD_X - 8)
-                add(maximize)
-            }, BorderLayout.EAST)
-        }
+    internal fun build(): JFrame {
+        frame.name = "detect-wizard"
+        frame.isResizable = true
+        val title = DialogKit.head(WizardTexts.TITLE, WizardTexts.SUB)
         val head = Stack(gap = 0).apply {
             add(title)
             add(JPanel(BorderLayout()).apply {
@@ -432,24 +446,29 @@ internal class DetectWizard(
         scroll.viewport.view.addComponentListener(object : ComponentAdapter() {
             override fun componentResized(event: ComponentEvent?) = center.revalidate()
         })
-        dialog.contentPane = JPanel(BorderLayout()).apply {
+        frame.contentPane = JPanel(BorderLayout()).apply {
             background = Palette.OVERLAY
             add(head, BorderLayout.NORTH)
             add(center, BorderLayout.CENTER)
         }
-        dialog.addWindowListener(object : WindowAdapter() {
+        // Each way out (a button, the X, Alt+F4, Escape, "Open review") disposes the frame: the main window is enabled again.
+        frame.addWindowListener(object : WindowAdapter() {
             override fun windowClosed(event: WindowEvent?) {
-                unlisten?.invoke()
-                ticker.stop()
-                releaseVideo()
-                runner.saveSettings(settings())
+                try {
+                    unlisten?.invoke()
+                    ticker.stop()
+                    releaseVideo()
+                    runner.saveSettings(settings())
+                } finally {
+                    block.release()
+                }
             }
         })
         unlisten = runner.listen { EventQueue.invokeLater(::render) }
         startStep()
-        dialog.pack()
+        frame.pack()
         placeOnScreen()
-        return dialog
+        return frame
     }
 
     /** The first step: the state of the runner, an open player question, an earlier run, or the notice. */
@@ -503,7 +522,7 @@ internal class DetectWizard(
         checkingPlan = false
         if (earlier !== run) return
         if (plan != null) earlier = run.withPlan(plan)
-        if (step == Step.EARLIER && dialog.isDisplayable) show(Step.EARLIER)
+        if (step == Step.EARLIER && frame.isDisplayable) show(Step.EARLIER)
     }
 
     /** The work folder of the project video in the lab, or null when the project has no single video file. */
@@ -527,16 +546,16 @@ internal class DetectWizard(
         val area = screenArea()
         val w = (area.width * SCREEN_PART).toInt()
         val h = (area.height * SCREEN_PART).toInt()
-        dialog.minimumSize = Dimension(minOf(MIN_WIDTH, area.width), minOf(MIN_HEIGHT, area.height))
-        dialog.setBounds(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h)
-        dialog.validate()
+        frame.minimumSize = Dimension(minOf(MIN_WIDTH, area.width), minOf(MIN_HEIGHT, area.height))
+        frame.setBounds(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h)
+        frame.validate()
     }
 
     private fun screenArea(): Rectangle = runCatching {
-        val config = dialog.owner?.graphicsConfiguration
+        val config = owner?.graphicsConfiguration
             ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
         val bounds = config.bounds
-        val insets = dialog.toolkit.getScreenInsets(config)
+        val insets = frame.toolkit.getScreenInsets(config)
         Rectangle(
             bounds.x + insets.left,
             bounds.y + insets.top,
@@ -544,27 +563,6 @@ internal class DetectWizard(
             bounds.height - insets.top - insets.bottom,
         )
     }.getOrElse { Rectangle(0, 0, 1280, 800) }
-
-    /** True when the window is as large as the screen. */
-    internal val maximized: Boolean get() = normalBounds != null
-
-    /** Makes the window as large as the screen area, or gives it its size and place of before. */
-    internal fun toggleMaximized() {
-        val before = normalBounds
-        if (before == null) {
-            normalBounds = dialog.bounds
-            dialog.bounds = screenArea()
-            maximize.ikon = Material2AL.FULLSCREEN_EXIT
-            maximize.toolTipText = WizardTexts.RESTORE
-        } else {
-            normalBounds = null
-            dialog.bounds = before
-            maximize.ikon = Material2AL.FULLSCREEN
-            maximize.toolTipText = WizardTexts.MAXIMIZE
-        }
-        dialog.validate()
-        dialog.repaint()
-    }
 
     // ---- The steps.
 
@@ -625,8 +623,8 @@ internal class DetectWizard(
         render()
         setButtons()
         page.revalidate()
-        dialog.validate()
-        dialog.repaint()
+        frame.validate()
+        frame.repaint()
     }
 
     /**
@@ -655,7 +653,7 @@ internal class DetectWizard(
                 }
             }
             Step.NOTICE -> {
-                if (showsEarlier) left += back(Step.EARLIER) else left += button(WizardTexts.CANCEL, "detect-cancel") { dialog.dispose() }
+                if (showsEarlier) left += back(Step.EARLIER) else left += button(WizardTexts.CANCEL, "detect-cancel") { frame.dispose() }
                 val below = computerCheck?.belowMinimum == true
                 right += button(if (below) ComputerCheckTexts.PROCEED_ANYWAY else WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) {
                     show(Step.RANGE)
@@ -693,7 +691,7 @@ internal class DetectWizard(
                     right += back(Step.SETTINGS)
                 }
                 val close = if (running) tr("detect.wizard.closeContinue") else WizardTexts.CLOSE
-                right += button(close, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { dialog.dispose() }
+                right += button(close, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { frame.dispose() }
             }
             Step.IDENTIFY -> {
                 // A147 (10): no "Later". The question stays open after a close, also after an app exit.
@@ -706,7 +704,7 @@ internal class DetectWizard(
                 }
             }
             Step.FAILED -> {
-                left += button(WizardTexts.CLOSE, "detect-close") { dialog.dispose() }
+                left += button(WizardTexts.CLOSE, "detect-close") { frame.dispose() }
                 right += button(WizardTexts.TRY_AGAIN, "detect-try-again", UiButton.Kind.LIME, WizardTexts.TRY_AGAIN_TIP) {
                     startRun()
                 }.apply { isEnabled = !runner.isRunning }
@@ -714,11 +712,11 @@ internal class DetectWizard(
             Step.NO_POINTS -> {
                 if (host.autoPoints().isNotEmpty()) {
                     left += button(WizardTexts.OPEN_REVIEW, "detect-open-review") {
-                        dialog.dispose()
+                        frame.dispose()
                         EventQueue.invokeLater { host.openReview() }
                     }
                 }
-                right += button(WizardTexts.CLOSE, "detect-close", UiButton.Kind.LIME) { dialog.dispose() }
+                right += button(WizardTexts.CLOSE, "detect-close", UiButton.Kind.LIME) { frame.dispose() }
             }
         }
         val row = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
@@ -968,7 +966,6 @@ internal class DetectWizard(
             add(totalBar, gapAfter = 18)
             liveLoadPart?.let { add(it(), gapAfter = 12) }
             add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.RUN_CLOSE).apply { name = "detect-load-note" })
-            add(runNote)
         }
     }
 
@@ -1052,7 +1049,7 @@ internal class DetectWizard(
             runner.reset()
             if (plan.points.isNotEmpty()) {
                 // The review of the new points is the last item of the step row: a window of its own.
-                dialog.dispose()
+                frame.dispose()
                 EventQueue.invokeLater { host.openReview() }
             } else {
                 emptyPlan = plan
@@ -1065,7 +1062,7 @@ internal class DetectWizard(
 
     // ---- The end steps.
 
-    /** The end step of a failed or stopped run (A147 (9)): what happened, and the failed step crossed out in the row. */
+    /** The end step of a failed or stopped run (A147 (9)): what happened, and a red cross on the failed step in the row. */
     private fun failedPage(): JComponent {
         val run = failure
         val stage = run?.openStage?.let(DetectTexts::stage)
@@ -1137,9 +1134,11 @@ internal class DetectWizard(
             stepPercent.text = DetectTexts.percent(progress.stepPart)
             stepBar.part = progress.stepPart
             totalText.text = WizardTexts.TOTAL
-            totalPercent.text = "${DetectTexts.percent(progress.totalPart)} · ${DetectTexts.left(progress.leftSeconds)}"
+            // The user (2026-12-10): the run time is in the Total line, before the time estimate, in the normal color.
+            val runTime = tr("detect.wizard.runTime", "time" to DetectTexts.duration((System.currentTimeMillis() - state.startedAtMs) / 1000))
+            totalPercent.text = listOf(DetectTexts.percent(progress.totalPart), runTime, DetectTexts.left(progress.leftSeconds))
+                .filter { it.isNotBlank() }.joinToString(" · ")
             totalBar.part = progress.totalPart
-            runNote.text = WizardTexts.runTime(DetectTexts.duration((System.currentTimeMillis() - state.startedAtMs) / 1000))
         } else if (step == Step.PROGRESS) {
             runState.isVisible = true
             runState.text = status.text
@@ -1152,7 +1151,7 @@ internal class DetectWizard(
             showFailure(state)
             return
         }
-        if (step == Step.PROGRESS && !running && actions.componentCount > 0 && dialog.isDisplayable) setButtons()
+        if (step == Step.PROGRESS && !running && actions.componentCount > 0 && frame.isDisplayable) setButtons()
         if (running) ticker.start() else ticker.stop()
     }
 
@@ -1262,7 +1261,8 @@ internal class DetectWizard(
  * The step row of the wizard (A136, A147): a numbered circle and a label for each item, joined by a line. The items
  * before [current] are done (a check), the [current] one is filled, and the last item (the review window) has an
  * icon. [firstNumber] is the number of the first item (0 when the row starts with step 0). The [crossed] item has a red
- * cross and a line through its label (the failed step), and with [failedEnd] the last item is the red end step.
+ * cross and a red label (the failed step; no line through the label), and with [failedEnd] the last item is the red
+ * end step.
  */
 internal class StepRow(labels: List<String>) : JComponent() {
     var labels: List<String> = labels
@@ -1364,8 +1364,8 @@ internal class StepRow(labels: List<String>) : JComponent() {
                 val fm = g2.fontMetrics
                 val tw = fm.stringWidth(labels[i])
                 val ty = cy + RADIUS + 8 + fm.ascent
+                // The user (2026-12-10): no line through the label of the failed step; the red cross and color stay.
                 g2.drawString(labels[i], cx - tw / 2, ty)
-                if (cross) g2.fillRect(cx - tw / 2, ty - fm.ascent / 2 + 1, tw, 1)
             }
         } finally {
             g2.dispose()
@@ -1380,17 +1380,32 @@ internal class StepRow(labels: List<String>) : JComponent() {
 }
 
 /** A box with a tinted background, an icon, a main line and a second line: a note that the user must see. */
-internal class Callout(icon: Ikon, text: String, second: String? = null) : JPanel(BorderLayout(12, 0)) {
+internal class Callout(icon: Ikon, text: String, second: String? = null) : JPanel(BorderLayout(ICON_GAP, 0)), HeightForWidth {
+    private val iconLabel = JLabel(UiKit.icon(icon, 26, Palette.YELLOW)).apply { verticalAlignment = SwingConstants.TOP }
+    private val texts = Stack(gap = 4).apply {
+        add(WrapText(text, UiKit.font(14.5f, UiKit.Weight.SEMIBOLD), Palette.YELLOW_TEXT, 1.4f, TEXT_WIDTH).apply {
+            name = "detect-load-text"
+        })
+        if (second != null) add(WrapText(second, UiKit.font(13f), Palette.FG_2, 1.4f, TEXT_WIDTH).apply { name = "detect-callout-second" })
+    }
+
     init {
         isOpaque = false
         border = BorderFactory.createEmptyBorder(12, 14, 12, 14)
-        add(JLabel(UiKit.icon(icon, 26, Palette.YELLOW)).apply { verticalAlignment = SwingConstants.TOP }, BorderLayout.WEST)
-        add(Stack(gap = 4).apply {
-            add(WrapText(text, UiKit.font(14.5f, UiKit.Weight.SEMIBOLD), Palette.YELLOW_TEXT, 1.4f, TEXT_WIDTH).apply {
-                name = "detect-load-text"
-            })
-            if (second != null) add(WrapText(second, UiKit.font(13f), Palette.FG_2, 1.4f, TEXT_WIDTH).apply { name = "detect-callout-second" })
-        }, BorderLayout.CENTER)
+        add(iconLabel, BorderLayout.WEST)
+        add(texts, BorderLayout.CENTER)
+    }
+
+    /** A153: the height of the texts at the real width of their column, so that a second line of a text is not cut. */
+    override fun heightForWidth(width: Int): Int {
+        val pad = insets
+        val textWidth = (width - pad.left - pad.right - iconLabel.preferredSize.width - ICON_GAP).coerceAtLeast(1)
+        return pad.top + pad.bottom + maxOf(iconLabel.preferredSize.height, heightAtWidth(texts, textWidth))
+    }
+
+    override fun getPreferredSize(): Dimension {
+        val size = super.getPreferredSize()
+        return if (width > 0) Dimension(size.width, heightForWidth(width)) else size
     }
 
     override fun paintComponent(g: Graphics) {
@@ -1407,5 +1422,41 @@ internal class Callout(icon: Ikon, text: String, second: String? = null) : JPane
 
     private companion object {
         const val TEXT_WIDTH = 540
+        const val ICON_GAP = 12
+    }
+}
+
+/**
+ * The modal behavior of the wizard frame (the user, 2026-12-10: the maximize button of the title bar, as the review
+ * window has, needs a frame; a dialog has no such button). While the wizard is open, [owner] is disabled, so it takes
+ * no input, also not in its native video. When the system activates [owner] (the taskbar, Alt+Tab), [front] comes to
+ * the front. [release] enables [owner] again; the wizard calls it on each way out.
+ */
+internal class OwnerBlock(private val owner: Window?, private val front: Window) {
+    /** True while [owner] is disabled by this block. */
+    var blocked = false
+        private set
+
+    private val bringFront = object : WindowAdapter() {
+        override fun windowActivated(event: WindowEvent?) {
+            if (front.isShowing) EventQueue.invokeLater { front.toFront() }
+        }
+    }
+
+    fun block() {
+        val window = owner ?: return
+        if (blocked) return
+        blocked = true
+        window.isEnabled = false
+        window.addWindowListener(bringFront)
+    }
+
+    fun release() {
+        val window = owner ?: return
+        if (!blocked) return
+        blocked = false
+        window.removeWindowListener(bringFront)
+        window.isEnabled = true
+        if (window.isShowing) window.toFront()
     }
 }

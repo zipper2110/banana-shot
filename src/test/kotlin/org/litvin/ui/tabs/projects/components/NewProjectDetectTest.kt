@@ -10,6 +10,10 @@ import javax.swing.AbstractButton
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import org.litvin.i18n.AppLanguage
+import org.litvin.i18n.I18n
+import org.litvin.i18n.Messages
+import org.litvin.ui.tabs.points.detect.DetectWizardFitTest
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -72,6 +76,32 @@ class NewProjectDetectTest {
         }
     }
 
+    @Test
+    fun `the New project window with the detect button fits in each language (A153)`() = withVideos { video, _ ->
+        val languages = AppLanguage.entries.map { it.code to Messages.of(it) } + ("qps" to Messages.of(AppLanguage.ENGLISH, pseudo = true))
+        val problems = mutableListOf<String>()
+        try {
+            for ((code, messages) in languages) {
+                I18n.install(messages)
+                SwingUtilities.invokeAndWait {
+                    val dialog = NewProjectDialog.build(NewProjectRequest("Final", video.path, offerDetection = true))
+                    try {
+                        dialog.pack()
+                        dialog.validate()
+                        val content = dialog.contentPane as Container
+                        problems += (DetectWizardFitTest.fitProblems(content) + DetectWizardFitTest.buttonsOutOfView(content)).map { "$code: $it" }
+                        snapshot(dialog, "a153/new-project/$code")
+                    } finally {
+                        dialog.dispose()
+                    }
+                }
+            }
+        } finally {
+            I18n.install(Messages.english())
+        }
+        assertTrue(problems.isEmpty(), "${problems.size} fit problems:\n" + problems.joinToString("\n"))
+    }
+
     /** Writes a picture of the packed [dialog] when the property `detect.snapshot` names a folder. For a check by eye. */
     private fun snapshot(dialog: NewProjectDialog, name: String) {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return
@@ -86,7 +116,7 @@ class NewProjectDetectTest {
         g.transform(java.awt.geom.AffineTransform.getScaleInstance(scale.scaleX, scale.scaleY))
         root.printAll(g)
         g.dispose()
-        ImageIO.write(image, "png", File(folder, "$name.png"))
+        ImageIO.write(image, "png", File(folder, "$name.png").apply { parentFile.mkdirs() })
     }
 
     private fun Container.find(name: String): Component? {

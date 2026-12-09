@@ -683,3 +683,38 @@ The work for the paid version is in `backlog-paid.md`.
   off-screen image of the Stats tab of a real basic project (171 points, a
   server mark added to a copy). No project with advanced mode was available,
   thus the Attack and Consistency rows were not checked in the app.
+
+### B-78 Auto straighten and frame from the court
+
+- Added on 2026-12-09 by the user. A button in the Adjust tab sets the
+  rotation and the zoom from the detected court, so that the court is
+  level and fills the picture well.
+- Decided by the user on 2026-12-09: the court check takes a sample once
+  for each minute of the video, so that the adjustment follows a change of
+  the camera angle in time.
+- Decided by the user on 2026-12-09: the button uses the change points of
+  B-47 (`geometryKeys`). It adds a change point only where the court moves
+  significantly. It does not add a change point for each minute, because
+  then a change by hand is too long. A noise filter removes small changes
+  of the court fit.
+- Proposal of the agent (not decided):
+  - The rotation comes from the angle of the baselines. The zoom and the
+    pan come from the court with a margin for the run-off area and for
+    lobs.
+  - A change counts only when it is larger than a limit (for example 0.5
+    degree, or a few percent of the zoom or the pan) and stays for 2
+    samples or more. The court of each sample is a median of its near
+    samples.
+  - After a detection run, `court_track.json` already has the court of
+    each 60 s window, so the button works at once. With no detection run,
+    the button runs the court stage alone. Its time is not measured; a
+    court detect from no start takes about 7 to 20 s for each picture.
+  - A shift happens between two samples. A few more court checks between
+    them can find the time of the shift within a few seconds.
+- Open questions: a cut or the B-47 blend of 1 s at a sudden shift (a
+  camera that was moved); what the button does with change points that
+  the user set by hand; free or paid.
+- Done when: on a video with a camera that moved one time, the button sets
+  a level court before and after the move, with one change point at the
+  move and no other change point; and on a video with a fixed camera, it
+  sets one level framing with no change point.

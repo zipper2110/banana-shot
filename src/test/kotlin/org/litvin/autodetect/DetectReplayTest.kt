@@ -125,4 +125,25 @@ class DetectReplayTest {
         val first = samples.first { it.atS == 10.0 }.leftS!!
         assertTrue(kotlin.math.abs(first - 885.0) <= 0.25 * 885, "first estimate $first s, real 885 s")
     }
+
+    /**
+     * The same run with the flights lines of the A152 fix (detect.counted_fits): one line after each of its 146 chunk
+     * fits in the 253.5 s of the fit, in place of one line at its end.
+     */
+    private val resumeFlights = (
+        resume.filterNot { it.second == "@progress flights 0.861" } +
+            (1..146).map { k -> (605_400L + 253_500L * k / 146) to String.format(Locale.ROOT, "@progress flights %.3f", 0.861 * k / 146) }
+        ).sortedBy { it.first }
+
+    @Test
+    fun `with the flights lines the flights bar moves during the chunk fits`() {
+        for (plan in listOf(resumePlan, null)) {
+            val what = if (plan == null) "no plan" else "plan"
+            val samples = DetectReplay.run(resumeFlights, plan, 4362.0)
+            val flights = samples.filter { it.atS in 610.0..885.0 }
+            assertTrue(flights.all { it.step == 6 }, what)
+            assertTrue(DetectReplay.longestStand(flights) { it.stepPart } <= 30.0, "$what: flights bar")
+            assertEquals(0.4, samples.first { it.atS == 730.0 }.stepPart!!, 0.1, "$what: half of the fits")
+        }
+    }
 }

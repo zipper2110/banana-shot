@@ -13,6 +13,7 @@ import org.litvin.autodetect.DetectedRally
 import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.SkipReason
 import org.litvin.i18n.DisplayFormats
+import org.litvin.i18n.tr
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
@@ -157,6 +158,12 @@ internal object DetectTexts {
         else -> "$seconds s"
     }
 
+    /**
+     * A154 (the user, 2026-12-09): the text of the "Detect points" button during a run of the project, with the total
+     * done part ([DetectProgress.totalPart], the number of the Total bar of the wizard).
+     */
+    fun runButton(part: Double): String = tr("detect.bar.running", "percent" to (part * 100).toInt().coerceIn(0, 100))
+
     /** The state of a run in one line, for the bar under the points list. */
     fun running(state: DetectState.Running, nowMs: Long = System.currentTimeMillis()): String {
         val progress = DetectProgress.of(state, nowMs)
@@ -258,8 +265,12 @@ internal class ReasonField(current: ScoreReason?, private val onSave: (ScoreReas
  * under the row, only when there is one.
  * The Points tab calls [refresh] when the clips or the project change.
  */
-internal class DetectBar(private val runner: DetectRunner, private val host: DetectHost) : Stack(gap = 6) {
-    private val button = UiButton("Detect points", Material2AL.INSIGHTS).apply { name = "points-detect" }
+internal class DetectBar(
+    private val runner: DetectRunner,
+    private val host: DetectHost,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) : Stack(gap = 6) {
+    private val button = UiButton(DETECT, Material2AL.INSIGHTS).apply { name = "points-detect" }
     private val status = JLabel().apply {
         font = UiKit.font(11.5f)
         foreground = Palette.FG_3
@@ -337,6 +348,24 @@ internal class DetectBar(private val runner: DetectRunner, private val host: Det
             revalidate()
         }
         if (state is DetectState.Running) ticker.start() else ticker.stop()
+        // A154: a run of this project shows its progress on the button (also with the wizard closed).
+        val run = (state as? DetectState.Running)?.takeIf { it.projectDir == host.projectDir }
+        showRun(run?.let { DetectProgress.of(it, nowMs()).totalPart })
+    }
+
+    /**
+     * The "Detect points" button for the done part [part] of a run (A154): a progress fill and the text
+     * "Detecting points · 37 %". Null: the normal button. A click opens the wizard at the progress step in both cases.
+     */
+    internal fun showRun(part: Double?) {
+        button.progress = part
+        button.text = if (part == null) DETECT else DetectTexts.runButton(part)
+        button.widthText = if (part == null) null else DetectTexts.runButton(1.0)
+        button.toolTipText = if (part == null) null else tr("detect.bar.running.tooltip")
+    }
+
+    private companion object {
+        const val DETECT = "Detect points"
     }
 }
 

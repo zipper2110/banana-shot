@@ -4392,6 +4392,30 @@
     "Adopt only with no loss outside the noise in rallies, faults and events; then the stage order of detect.py and the stage keys (with A134 sizing); journal rows.",
     "Depends on A139 (round 1), A140 (dense pose rate), A141 (serves from the pose)."
    ]
+  },
+  {
+   "id": "A144",
+   "kind": "tool",
+   "title": "The Mac worker: a new self-check reference and Mac pack on the current head; then the self-check on the Mac (S6)",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The user's Mac runs lengthy lab runs as worker S6, with a checked setup and known speed and result differences.",
+    "impact": 5,
+    "text": "The user, 2026-12-09: use the Mac for lengthy runs, as a worker (a Claude Code session on the Mac with Remote Control). mac-setup.md (E24): the port is ready but never tested on a Mac; the reference and the pack in D:/bananashot-lab/mac-port are of 2026-11-23 (the chain changed since, for example A37)."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "S2: selfcheck.py make-ref on the current auto-detect head (the two 14 s clips, under gpu_lock), and pack_for_mac.py into D:/bananashot-lab/mac-pack (MANIFEST.txt); the old folders stay.",
+    "S6 on the Mac: setup_mac.sh, the pack in ~/bananashot-lab, selfcheck.py check; report.json in the journal (the speed of each stage, OK or DIFF for each stage).",
+    "Rules for Mac runs: a lock on the Mac, detached runs, the results copied back; journal row."
+   ]
   }
  ],
  "links": [

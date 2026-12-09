@@ -193,5 +193,42 @@ class FlightsPool(unittest.TestCase):
         self.assertEqual(out[1], out[3])
 
 
+class MacFreeMemory(unittest.TestCase):
+    """A148 follow-up: free_memory.commit_free_mb on macOS, with a fake vm_stat."""
+    VM_STAT = "\n".join(["Mach Virtual Memory Statistics: (page size of 16384 bytes)",
+                         "Pages free:                               12800.",
+                         "Pages active:                            200000.",
+                         "Pages inactive:                           51200.",
+                         "Pages speculative:                         3000."])
+
+    def setUp(self):
+        import free_memory
+        self.fm = free_memory
+        self.saved = (free_memory.sys.platform, free_memory.subprocess.run)
+        free_memory.sys.platform = "darwin"
+
+    def tearDown(self):
+        self.fm.sys.platform, self.fm.subprocess.run = self.saved
+
+    def fake(self, rc, text):
+        import types
+        self.fm.subprocess.run = lambda *a, **k: types.SimpleNamespace(returncode=rc, stdout=text)
+
+    def test_free_and_inactive_pages(self):
+        self.fake(0, self.VM_STAT)
+        self.assertEqual(self.fm.commit_free_mb(), (12800 + 51200) * 16384 // 2 ** 20)     # 1000 MB
+
+    def test_none_when_vm_stat_fails(self):
+        self.fake(1, "")
+        self.assertIsNone(self.fm.commit_free_mb())
+        self.fake(0, "no values")
+        self.assertIsNone(self.fm.commit_free_mb())
+
+        def boom(*a, **k):
+            raise FileNotFoundError("vm_stat")
+        self.fm.subprocess.run = boom
+        self.assertIsNone(self.fm.commit_free_mb())
+
+
 if __name__ == "__main__":
     unittest.main()

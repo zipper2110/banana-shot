@@ -213,6 +213,12 @@ def reach(*entries, folder=HERE):
     return sorted(m for m in ran if done.get(m) or want.get(m))
 
 
+# A148 follow-up (S2 found it, the manager decided): modules that only size the resources of a run (the number of pool
+# workers) and never change an output. files() leaves them out, so a change of them makes no stage run again.
+# free_memory: ball_full.free_mb() imports it; the worker count does not change the bytes (A130, A133).
+NO_OUTPUT = {"free_memory"}
+
+
 def files(*entries, folder=HERE):
-    """The paths of reach(*entries) (A39; before A39: of modules(*entries))."""
-    return [os.path.join(folder, m + ".py") for m in reach(*entries, folder=folder)]
+    """The paths of reach(*entries) (A39; before A39: of modules(*entries)), without the NO_OUTPUT modules."""
+    return [os.path.join(folder, m + ".py") for m in reach(*entries, folder=folder) if m not in NO_OUTPUT]

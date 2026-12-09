@@ -104,6 +104,20 @@ internal interface DetectHost {
      * each look of the players, or null for one look.
      */
     fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>? = null): ImportPlan?
+
+    /**
+     * A150: the names, the colors and the final score of the project, for the "Players and score" step. The default
+     * (for the test hosts): the names and the colors of [players], and no final score.
+     */
+    val playersScore: PlayersScore
+        get() = PlayersScore(players.p1Name, players.p2Name, players.p1Color, players.p2Color)
+
+    /** A150: the scoring rules of the project: the final score of the "Players and score" step follows them. */
+    val matchRules: org.litvin.scoring.MatchRulesV1
+        get() = org.litvin.scoring.MatchRulesV1()
+
+    /** A150: writes the names, the colors and the final score of the "Players and score" step to the project. */
+    fun savePlayersScore(value: PlayersScore) {}
 }
 
 /** The English texts of the detection UI. */
@@ -271,8 +285,16 @@ internal class DetectBar(private val runner: DetectRunner, private val host: Det
             add(review, BorderLayout.CENTER)
         })
         add(status)
-        button.addActionListener { DetectWizard(this, runner, host).open() }
+        button.addActionListener { openWizard() }
         review.addActionListener { host.openReview() }
+    }
+
+    /**
+     * Opens the detection wizard: the "Detect points" button, and the "Create and detect points" button of the New
+     * project window (A150, through the Points tab). One wizard for both starts (decision (1)).
+     */
+    fun openWizard() {
+        DetectWizard(this, runner, host).open()
     }
 
     override fun addNotify() {

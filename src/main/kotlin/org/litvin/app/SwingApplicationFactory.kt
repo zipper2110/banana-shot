@@ -495,6 +495,7 @@ object SwingApplicationFactory {
                 services.filePicker,
                 services.dialogs,
                 themeSettings = themeSettings,
+                offerDetection = { pointsPanel.hasDetection },
             ).apply {
                 // B-49: the warning about different video formats opens the feedback form with the formats.
                 onRequestFormatSupport = { text -> feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = text)) }
@@ -517,6 +518,8 @@ object SwingApplicationFactory {
                     showTitle(tr("tab.points"))
                     goTo(CARD_POINTS)
                 }
+                // A150: "Create and detect points" in the New project window: the wizard opens on the Points tab.
+                onStartDetection = { pointsPanel.startDetection() }
                 onCurrentProjectNameChanged = { name ->
                     projectName = name
                     updateTitle()

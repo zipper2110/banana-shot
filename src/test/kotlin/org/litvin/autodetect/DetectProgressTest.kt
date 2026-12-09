@@ -82,10 +82,11 @@ class DetectProgressTest {
         // 0.1 of the ball stage in 1,000 s, in 10 lines; the last line came 60 s ago.
         val base = running(DetectStage.BALL, 0.1, 1_060).copy(progressAtMs = 1_000_000 - 60_000, reports = 10)
         assertEquals(0.106, of(base).stepPart!!, 1e-6)
-        // Long after the last line: at most max(0.02, 1.5 mean steps) ahead.
-        assertEquals(0.12, of(base, nowMs = 2_000_000).stepPart!!, 1e-6)
-        // A first line: no speed yet, the bar shows the line.
-        assertEquals(0.1, of(base.copy(reports = 1)).stepPart!!, 1e-6)
+        // Long after the last line: near max(0.02, 1.5 mean steps) ahead (A152: more and more slowly, no stop).
+        assertEquals(0.1 + 0.02 * DetectProgress.timedPart(0.106 / 0.02), of(base, nowMs = 2_000_000).stepPart!!, 1e-6)
+        assertTrue(of(base, nowMs = 2_000_000).stepPart!! < 0.12)
+        // A first line (A152): its speed counts too; the cap is 1.5 times its step.
+        assertEquals(0.106, of(base.copy(reports = 1)).stepPart!!, 1e-6)
     }
 
     @Test

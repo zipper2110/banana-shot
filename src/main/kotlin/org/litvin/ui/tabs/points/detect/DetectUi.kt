@@ -103,6 +103,9 @@ internal interface DetectHost {
 
 /** The English texts of the detection UI. */
 internal object DetectTexts {
+    /** A135: the note on the system load in the view of a run. */
+    const val RUN_LOAD = "Your computer can be slow until the detection ends."
+
     /** The note in place of the video of the Points tab while the review window is open. */
     const val REVIEW_BUSY = "The review window uses the video."
 
@@ -365,6 +368,11 @@ internal class DetectDialog(parent: Component, private val runner: DetectRunner,
         font = UiKit.font(12f)
         foreground = Palette.FG_3
     }
+    private val loadNote = JLabel(DetectTexts.RUN_LOAD).apply {
+        name = "detect-load-note"
+        font = UiKit.font(12f)
+        foreground = Palette.FG_2
+    }
     private val settingsPanel = Stack(gap = 12).apply { name = "detect-settings" }
     private val runPanel = Stack(pad = Insets(10, 0, 6, 0), gap = 8).apply { name = "detect-run" }
     private var runView = false
@@ -426,6 +434,7 @@ internal class DetectDialog(parent: Component, private val runner: DetectRunner,
         runPanel.add(JPanel().apply { isOpaque = false; preferredSize = Dimension(1, 4) })
         runPanel.add(line(totalText, totalPercent))
         runPanel.add(totalBar)
+        runPanel.add(loadNote)
         runPanel.add(runNote)
         runPanel.isVisible = false
         val body = Stack(pad = Insets(8, DialogKit.PAD_X, 14, DialogKit.PAD_X), gap = 12).apply {

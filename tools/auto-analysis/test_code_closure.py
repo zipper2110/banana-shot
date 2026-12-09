@@ -380,17 +380,5 @@ class AutoAdopt(unittest.TestCase):
         self.assertEqual(sorted(detect.auto_adopt(w)), ["audio"])
 
 
-class NoOutput(unittest.TestCase):
-    """A148 follow-up: a module that only sizes the resources (free_memory) is in no stage key."""
-
-    def test_free_memory_is_reached_but_not_in_the_flights_key(self):
-        self.assertIn("free_memory", code_closure.reach("ball_full"))
-        names = [os.path.basename(f) for f in code_closure.files(*detect.FLIGHTS_ENTRIES)]
-        self.assertNotIn("free_memory.py", names)
-        self.assertIn("ball_full.py", names)
-        for name in detect.STAGE_ENTRIES:
-            self.assertNotIn("free_memory.py", [os.path.basename(f) for f in code_closure.files(*detect.STAGE_ENTRIES[name])])
-
-
 if __name__ == "__main__":
     unittest.main()

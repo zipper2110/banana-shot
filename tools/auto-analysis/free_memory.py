@@ -4,7 +4,7 @@ The same code as detect_side.commit_free_mb (A132, S5). It is a module of its ow
 must not make the flights again. The number of workers does not change the output (byte checks of A130 and A133)."""
 import os, subprocess, sys
 
-# A148 follow-up: free_memory is not in the code key of a stage (code_closure.NO_OUTPUT): a change here runs no stage again.
+# A148 follow-up: the manager's decision: code_closure skips this module (S2), so a change here runs no stage again.
 
 
 def mac_available_mb(vm_stat):

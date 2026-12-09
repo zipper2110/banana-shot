@@ -47,6 +47,10 @@ STAGE_S = {}
 STAGE_KEYS = {}           # G12: the key of the inputs of each keyed stage (stage_keys.json of the work folder)
 KEYS_FILE = None
 READ_ONLY = False         # A152: detect.py --plan writes nothing (save_keys, save_times, check_video)
+MACHINE = None            # A134 (a): machine.probe at the run start (result.json "machine")
+LEVEL = 0                 # A134 (b): the safety level of this try (BANANASHOT_LEVEL from detect_guard.py, E340)
+FAILED_STAGE = None       # A134 (b): the stage that did not end in the try before (BANANASHOT_FAILED_STAGE)
+CPU_STAGES = []           # A134 (b): the stages that ran on the CPU at level 2 (result.json "recovery")
 TIMES_FILE = None         # stage_times.json of the work folder (main sets it)
 # A129 (detect_side.py): a reader thread of the side processes also writes the keys and the times. LOCK makes each
 # write one complete file. SIDE_KEYS and SIDE_S hold what a side process reported; the main thread moves them into
@@ -124,7 +128,10 @@ def stage(name, outputs, fn, force=False, key=None):
         return
     say("@stage", name, "start")
     t = time.time()
-    fn()
+    if LEVEL == 2 and name == FAILED_STAGE:
+        on_cpu(name, fn)
+    else:
+        fn()
     with LOCK:
         STAGE_S[name] = round(time.time() - t, 1)
         if key is not None:
@@ -132,6 +139,37 @@ def stage(name, outputs, fn, force=False, key=None):
     if key is not None:
         save_keys()
     say("@stage", name, "done", STAGE_S[name])
+
+
+def on_cpu(name, fn):
+    """A134 level 2: the stage that did not end in the try before runs on the CPU (torch and onnxruntime). Its key stays
+    (the manager, 2026-12-10: the output is valid in the cache; the device goes to result.json "recovery"). The decode
+    stays: it is in the key of the ball stage."""
+    import platform_cfg
+    saved = {k: platform_cfg._cache.get(k) for k in ("device", "ort")}
+    platform_cfg._cache.update(device="cpu", ort="cpu")
+    say(f"recovery: the stage {name} runs on the CPU (safety level 2)")
+    CPU_STAGES.append(name)
+    try:
+        fn()
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                platform_cfg._cache.pop(k, None)
+            else:
+                platform_cfg._cache[k] = v
+
+
+def recovery(work):
+    """A134: result.json "recovery" after a try of the guard on a level over 0: the level, the stages on the CPU and the
+    tries before (recover.json of detect_guard.py). None at level 0."""
+    if LEVEL == 0:
+        return None
+    try:
+        tries = json.load(open(os.path.join(work, "recover.json"), encoding="utf-8")).get("tries", [])
+    except Exception:
+        tries = []
+    return {"level": LEVEL, "failedStage": FAILED_STAGE, "cpuStages": list(CPU_STAGES), "tries": tries}
 
 
 def side_record(name, seconds, key):
@@ -185,7 +223,7 @@ def stage_image():
 
 
 def stage_pose():
-    import glob, platform_cfg, pose_extract
+    import glob, lab, platform_cfg, pose_extract     # lab: the progress lines of the main process (A148)
     from rtmlib import YOLOX, RTMPose
     dev = platform_cfg.ort_device()
     det = YOLOX(platform_cfg.pose_model(pose_extract.DET), model_input_size=(640, 640), backend="onnxruntime", device=dev)
@@ -509,6 +547,50 @@ def adopt_flight_parts(work, tag, court_track, court_files, netband=None, folder
 FLIGHT_PART_SHARE = {"flights": 0.87, "netevents": 0.13}      # A148: the parts of the flights stage (E312 times)
 
 
+class counted_fits:
+    """A152 fix (the resumed iPhone run of 2026-12-10: the flights part fitted 146 chunks in 253 s with no line): calls
+    on_part(part of the chunks that ended) after each chunk fit of ball_full. Main process only, and a wrap here, not in
+    ball_full.py, so the flights key and the output do not change. The pool path: the results of ProcessPoolExecutor.map
+    come in the order of the chunks; the path with no pool: ball_full.fit_one. The wrap of fit_one keeps its name, so a
+    pool still pickles ball_full.fit_one (a worker imports ball_full and gets the original)."""
+
+    def __init__(self, on_part):
+        self.on_part = on_part
+
+    def __enter__(self):
+        import concurrent.futures, ball_full
+        self.saved = (ball_full.fit_chunks, ball_full.fit_one, concurrent.futures.ProcessPoolExecutor)
+        orig_chunks, orig_one, orig_pool = self.saved
+        state = {"n": 1, "done": 0}
+
+        def tick():
+            state["done"] += 1
+            self.on_part(min(1.0, state["done"] / state["n"]))
+
+        def fit_chunks(mid, jobs, *a, **k):
+            state.update(n=max(1, len(jobs)), done=0)
+            return orig_chunks(mid, jobs, *a, **k)
+
+        def fit_one(job):
+            r = orig_one(job)
+            tick()
+            return r
+        fit_one.__module__, fit_one.__name__, fit_one.__qualname__ = orig_one.__module__, orig_one.__name__, orig_one.__qualname__
+
+        class Pool(orig_pool):
+            def map(self, fn, *iterables, **kw):
+                for r in super().map(fn, *iterables, **kw):
+                    tick()
+                    yield r
+        ball_full.fit_chunks, ball_full.fit_one, concurrent.futures.ProcessPoolExecutor = fit_chunks, fit_one, Pool
+        return self
+
+    def __exit__(self, *exc):
+        import concurrent.futures, ball_full
+        ball_full.fit_chunks, ball_full.fit_one, concurrent.futures.ProcessPoolExecutor = self.saved
+        return False
+
+
 def run_flight_parts(work, keys, fns, force=False):
     """Runs the parts of flight_parts_to_run with fns[part] and records the key of each part after it. The app sees one
     stage "flights" (DetectStage.FLIGHTS); the run time of each part is only in run.log (the app adds the values of
@@ -522,16 +604,21 @@ def run_flight_parts(work, keys, fns, force=False):
     # A148: a progress line after each part, by the part times of E312 (flights 290 s, netevents 43 s, wasbf 0.2 s)
     share = {n: FLIGHT_PART_SHARE.get(n, 0.01) for n in todo}
     tick, done = progress_say("flights", step=0.0), 0.0
+    total = sum(share.values())
     for n in todo:
         t1 = time.time()
-        fns[n]()
+        if n == "flights":                            # A152 fix: a line after the chunk fits (the long part)
+            with counted_fits(lambda part, d=done: tick(d + share["flights"] * part, total)):
+                fns[n]()
+        else:
+            fns[n]()
         STAGE_KEYS[n] = keys[n]
         if KEYS_FILE:
             save_keys()
         say(f"flights part {n} done {time.time() - t1:.1f} s")
         done += share[n]
         if n != todo[-1]:
-            tick(done, sum(share.values()))
+            tick(done, total)
     STAGE_S["flights"] = round(time.time() - t, 1)
     say("@stage", "flights", "done", STAGE_S["flights"])
     return todo
@@ -1375,6 +1462,14 @@ def write_overlay(work, n, full, serves, net_ev=()):
     say("@overlay", W("overlay.json"))
 
 
+def safety_level(text):
+    """A134: the safety level 0 to 3 of BANANASHOT_LEVEL (detect_guard.py); 0 for no value or a bad value."""
+    try:
+        return min(3, max(0, int(text or 0)))
+    except ValueError:
+        return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--video", required=True)
@@ -1395,8 +1490,12 @@ def main():
         import detect_plan
         detect_plan.plan(a, sys.modules[__name__])
         return
-    global APP_PROGRESS
+    global APP_PROGRESS, LEVEL, FAILED_STAGE
     APP_PROGRESS = True
+    LEVEL = safety_level(os.environ.get("BANANASHOT_LEVEL"))
+    FAILED_STAGE = os.environ.get("BANANASHOT_FAILED_STAGE") or None
+    if LEVEL >= 1:                                    # A134: one flights worker (ball_full reads it at the import)
+        os.environ["FLIGHTS_WORKERS"] = "1"
     work = os.path.abspath(a.work)
     if a.adopt_ball:
         if a.weights is None or a.passes is None:
@@ -1462,6 +1561,10 @@ def main():
     import torch                                    # before ONNX Runtime (CUDA libraries)
     import lab
     say(platform_cfg.summary())
+    global MACHINE
+    import machine                                    # A134 (a): the facts of the machine (E340)
+    MACHINE = machine.probe(work, platform_cfg.device(), platform_cfg.ort_device())
+    say(machine.line(MACHINE))
     if VIDEO["bits"] > 8:                          # E200: the switch is in run.log and in result.json (videoFormat)
         say(f"video: {VIDEO['bits']}-bit ({VIDEO['pixFmt']}), 10-bit decode (decode10.py)")
         import prep, prep10                        # M2-I11: the 1 fps CUDA pictures convert p010 to nv12
@@ -1512,12 +1615,18 @@ def main():
     # ---- audio and image features
     model_name = "base"
     ball_ok = bool(cfg["ballPass"])
+    if LEVEL >= 1:
+        say(f"recovery: safety level {LEVEL} (detect_guard.py; the stage before: {FAILED_STAGE or '-'})")
+    if LEVEL >= 3 and ball_ok:                        # A134: the last level: only the stages that the rallies need
+        warn("The detection stopped more than once on this computer, so the result has only the rally boundaries: no "
+             "winners, no serve faults, no short points. Run the detection again to try the other steps.")
+        ball_ok = False
     # A129 (A128 fixes 1 and 2): side processes (detect_side.py) run audio, image and pose, and the court stages, beside
     # the main process; the ball stage starts as soon as court.json is known. Only with the ball pass. The setting
     # "parallel": false (not in the defaults: result.json "settings" stays) gives the serial run.
     side = None
     mode = {"features": False, "court": False}        # A132: the side processes that run (admission, fallback)
-    if ball_ok and cfg.get("parallel", True):
+    if ball_ok and cfg.get("parallel", True) and LEVEL < 1:     # A134: from level 1 on, serial
         import detect_side
         side = detect_side.Side(say, side_record, lambda: court_problem(W("court_track.json")))
     else:
@@ -1972,12 +2081,14 @@ def main():
     # cache, partial, view.picture. Increase it when the app cannot read the file in the old way.
     res = {"version": 2, "video": os.path.abspath(a.video), "videoId": vid, "work": work, "videoSeconds": n, "settings": cfg,
            "range": None if RANGE is None else list(RANGE),
-           "rallyModel": model_name, "cache": {"ballFile": os.path.basename(lab.blob_file(work, *ball_window(n))) if ball_ok else None,
+           "machine": MACHINE, "rallyModel": model_name, "cache": {"ballFile": os.path.basename(lab.blob_file(work, *ball_window(n))) if ball_ok else None,
                                                "stageKeys": {k: v for k, v in STAGE_KEYS.items() if v is not None}},
            "stageSeconds": {k: v for k, v in STAGE_S.items() if v is not None}, "thisRunSeconds": round(time.time() - t_all, 1),
            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "partial": partial, "warnings": warnings,
            "videoFormat": dict(VIDEO, ballDecode="10-bit decode (decode10.py)" if VIDEO["bits"] > 8 else "ball_wasb"),
            "rallies": out}
+    if recovery(work):                                 # A134: the tries of the guard (lab data, not a user warning)
+        res["recovery"] = recovery(work)
     if FALLBACK:                                       # A132: for the lab (not a user warning); only after a fallback
         res["parallelFallback"] = dict(FALLBACK)
     # A115: the looks of the players (a clothes change starts a new look); the app asks who is who once for each

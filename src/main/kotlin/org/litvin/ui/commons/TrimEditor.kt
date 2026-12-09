@@ -3,11 +3,13 @@ package org.litvin.ui.commons
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.adjustments.TrimRange
 import java.awt.BorderLayout
+import java.awt.Component
+import java.awt.Container
 import java.awt.Dimension
+import java.awt.LayoutManager
 import java.awt.event.ActionEvent
 import javax.swing.AbstractAction
 import javax.swing.BorderFactory
-import javax.swing.BoxLayout
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.KeyStroke
@@ -124,19 +126,51 @@ internal class TrimEditor(
     }
 
     /** The video with the timeline and the playback bar under it. */
-    fun videoColumn(video: JComponent): JPanel = JPanel(BorderLayout()).apply {
+    fun videoColumn(video: JComponent): JPanel = JPanel(VideoColumnLayout(video, listOf(timeline, playbackBar))).apply {
         isOpaque = true
         background = Palette.BG
-        add(video, BorderLayout.CENTER)
-        add(
-            JPanel().apply {
-                layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                isOpaque = false
-                add(timeline)
-                add(playbackBar)
-            },
-            BorderLayout.SOUTH,
-        )
+        add(video)
+        add(timeline)
+        add(playbackBar)
+    }
+
+    /**
+     * The video on top, and the [bottom] parts under it in the full width. A part gives its height for the width of the
+     * column ([HeightForWidth]): the playback bar is taller when its times go to a second row (A153). So the height is
+     * correct in the same layout pass as the new width. Hidden parts take no space.
+     */
+    private class VideoColumnLayout(private val video: Component, private val bottom: List<Component>) : LayoutManager {
+        override fun addLayoutComponent(name: String?, comp: Component) = Unit
+        override fun removeLayoutComponent(comp: Component) = Unit
+
+        private fun bottomHeight(width: Int) = bottom.filter { it.isVisible }
+            .sumOf { if (it is HeightForWidth) it.heightForWidth(width) else it.preferredSize.height }
+
+        private fun size(parent: Container, videoSize: Dimension): Dimension {
+            val insets = parent.insets
+            val inner = if (parent.width > 0) parent.width - insets.left - insets.right else 0
+            val width = maxOf(videoSize.width, bottom.filter { it.isVisible }.maxOfOrNull { it.preferredSize.width } ?: 0)
+            return Dimension(
+                width + insets.left + insets.right,
+                videoSize.height + bottomHeight(if (inner > 0) inner else width) + insets.top + insets.bottom,
+            )
+        }
+
+        override fun preferredLayoutSize(parent: Container) = size(parent, video.preferredSize)
+        override fun minimumLayoutSize(parent: Container) = size(parent, video.minimumSize)
+
+        override fun layoutContainer(parent: Container) {
+            val insets = parent.insets
+            val width = parent.width - insets.left - insets.right
+            var y = parent.height - insets.bottom
+            for (part in bottom.reversed()) {
+                if (!part.isVisible) continue
+                val h = if (part is HeightForWidth) part.heightForWidth(width) else part.preferredSize.height
+                y -= h
+                part.setBounds(insets.left, y, width, h)
+            }
+            video.setBounds(insets.left, insets.top, width, maxOf(0, y - insets.top))
+        }
     }
 
     /** The side panel with its width and the line on its left, as on the Colors & Transform tab. */

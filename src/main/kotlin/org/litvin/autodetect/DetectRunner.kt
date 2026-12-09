@@ -78,6 +78,8 @@ sealed interface DetectState {
         val floor: Double = 0.0,
         val speedFactor: Double? = null,
         val plan: DetectPlan? = null,
+        /** The stages of the script that printed "skip" in this run (their cache is valid; DetectProgress counts them 0). */
+        val skipped: Set<String> = emptySet(),
     ) : DetectState
 
     /** The run ended. [resultFile] is the copy of the result in the project folder. */
@@ -103,6 +105,12 @@ private const val REVIEW_TAB_FILE = "autodetect-review-tab.txt"
 
 /** A152: the file beside run.log with the time of each line (ms after the start, one line for each line of run.log). */
 const val TIMES_FILE = "run.times"
+
+/**
+ * A134: the guard of a run (`detect_guard.py` beside `detect.py`). It starts `detect.py` again after a crash or a
+ * freeze, and it prints a line each 30 s. The app starts it in place of `detect.py` when it is there.
+ */
+const val GUARD_SCRIPT = "detect_guard.py"
 
 class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     private val logger = KotlinLogging.logger {}
@@ -176,8 +184,10 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         val runSettings = settingsJson(settings, rangeMs)
         JsonFileIO.writeAtomically(DetectJson.mapper, settingsFile.absolutePath, runSettings)
         val logFile = File(work, "run.log")
+        // A134: the guard, when the lab has it (it passes the arguments on to detect.py)
+        val guard = File(File(lab.script).parentFile, GUARD_SCRIPT).takeIf { it.isFile }
         val command = listOf(
-            lab.python, "-u", lab.script, "--video", video.absolutePath, "--work", work.absolutePath,
+            lab.python, "-u", guard?.absolutePath ?: lab.script, "--video", video.absolutePath, "--work", work.absolutePath,
             "--settings", settingsFile.absolutePath,
         )
         val builder = ProcessBuilder(command).directory(File(lab.script).parentFile).redirectErrorStream(true)
@@ -254,12 +264,29 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         try {
             val p = builder.start()
             process = p
+            // A134: the last resort: the guard prints a line each 30 s, so a long silence means that it is gone or frozen
+            val guarded = builder.command().any { it.endsWith(GUARD_SCRIPT) }
+            lastLineMs = System.currentTimeMillis()
+            silent = false
+            if (guarded) {
+                thread(name = "autodetect-silence", isDaemon = true) {
+                    while (p.isAlive) {
+                        Thread.sleep(minOf(10_000L, silenceLimitMs / 4).coerceAtLeast(10L))
+                        if (p.isAlive && System.currentTimeMillis() - lastLineMs > silenceLimitMs) {
+                            silent = true
+                            p.descendants().forEach { it.destroyForcibly() }
+                            p.destroyForcibly()
+                        }
+                    }
+                }
+            }
             // A152: run.times has the time of each line of run.log in ms after the start (for a replay of the progress)
             val t0 = System.currentTimeMillis()
             logFile.bufferedWriter().use { log -> File(logFile.parentFile, TIMES_FILE).bufferedWriter().use { times ->
                 log.appendLine("# ${LocalDateTime.now()} ${builder.command().joinToString(" ")}")
                 times.appendLine("0")
                 p.inputStream.bufferedReader().forEachLine { line ->
+                    lastLineMs = System.currentTimeMillis()
                     log.appendLine(line)
                     times.appendLine((System.currentTimeMillis() - t0).toString())
                     times.flush()
@@ -267,7 +294,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
                     log.flush()
                     val args = script.args
                     when (script.kind) {
-                        "@stage" -> if (args.getOrNull(1) == "start") stageStart(args.getOrNull(0).orEmpty())
+                        "@stage" -> stageLine(args)
                         // "@progress <stage> <part> start": the part that an earlier run did (E119)
                         "@progress" -> progressLine(args.getOrNull(0).orEmpty(), args.getOrNull(1)?.toDoubleOrNull(), args.getOrNull(2) == "start")
                         "@result" -> result = File(script.text)
@@ -277,6 +304,9 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
                 }
             } }
             val exit = p.waitFor()
+            if (silent && !stopped) {
+                error = "The detection stopped: no message from it for ${silenceLimitMs / 60_000} min."
+            }
             if (exit != 0 && error == null && !stopped) error = "exit code $exit"
         } catch (t: Exception) {
             logger.warn(t) { "Detection run failed" }
@@ -337,6 +367,16 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     }
 
     /** "@stage <name> start": a stage of the app, or a sub-stage of the stage that runs (A148). Other names: no change. */
+    /** An "@stage <name> start|done|skip" line. */
+    private fun stageLine(args: List<String>) {
+        val name = args.getOrNull(0).orEmpty()
+        when (args.getOrNull(1)) {
+            "start" -> stageStart(name)
+            // A152 fix: a resumed run skips the main stages (the iPhone run of 2026-12-10 00:43: only the net masks ran)
+            "skip" -> (state as? DetectState.Running)?.takeIf { name !in it.skipped }?.let { publish(it.copy(skipped = it.skipped + name)) }
+        }
+    }
+
     private fun stageStart(name: String) {
         val running = state as? DetectState.Running ?: return
         val now = nowMs()
@@ -418,12 +458,21 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     /** The clock of the progress (tests can set it). */
     internal var nowMs: () -> Long = System::currentTimeMillis
 
+    /** A134: a guarded run with no line for this long fails (the guard prints a line each 30 s). */
+    internal var silenceLimitMs: Long = 5 * 60_000L
+
+    @Volatile
+    private var lastLineMs = 0L
+
+    @Volatile
+    private var silent = false
+
     /** Feeds one line of the script, as the run does (tests). */
     internal fun feed(line: String) {
         val script = ScriptLine.parse(line) ?: return
         val args = script.args
         when (script.kind) {
-            "@stage" -> if (args.getOrNull(1) == "start") stageStart(args.getOrNull(0).orEmpty())
+            "@stage" -> stageLine(args)
             "@progress" -> progressLine(args.getOrNull(0).orEmpty(), args.getOrNull(1)?.toDoubleOrNull(), args.getOrNull(2) == "start")
         }
     }

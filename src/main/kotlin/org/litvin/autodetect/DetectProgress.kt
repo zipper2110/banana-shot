@@ -51,8 +51,9 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
          */
         val SUB_STAGES = linkedMapOf(
             "court2" to SubStage(DetectStage.COURT, 0.12),
-            "netmask" to SubStage(DetectStage.BALL, 0.01),
-            "netband" to SubStage(DetectStage.BALL, 0.01),
+            // The iPhone runs: net masks 343 to 704 s, net band 17 to 26 s for 4362 s of video (ball weight 1.245)
+            "netmask" to SubStage(DetectStage.BALL, 0.065),
+            "netband" to SubStage(DetectStage.BALL, 0.004),
         )
 
         /** The part of the bar of [stage] for its own progress lines with no plan: the rest is for its sub-stages (court: 0.88). */
@@ -70,7 +71,23 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             val sub = SUB_STAGES[name] ?: return 0.0
             val step = state.plan?.stepSeconds(sub.parent)?.takeIf { it > 0 }
             val own = planSeconds(state, name)
-            return if (step != null && own != null) (own / step).coerceIn(0.0, 1.0) else sub.share
+            if (step != null && own != null) return (own / step).coerceIn(0.0, 1.0)
+            if (!mainSkipped(state, sub.parent)) return sub.share
+            // No plan, and the main stage skipped: its sub-stages share the bar (the skipped ones count 0)
+            val running = SUB_STAGES.filter { it.value.parent == sub.parent && it.key !in state.skipped }.values.sumOf { it.share }
+            return if (name in state.skipped || running <= 0) 0.0 else sub.share / running
+        }
+
+        /** A152 fix: the main stage of [stage] printed "skip" in this run, and the run has no plan time for the stage. */
+        private fun mainSkipped(state: DetectState.Running, stage: DetectStage) = stage.code in state.skipped
+
+        /**
+         * A152 fix: with no plan, the size of [stage] in video seconds: its weight; a stage that printed "skip" counts 0,
+         * except its sub-stages that did not skip (the resumed iPhone run: ball skip, then the net masks).
+         */
+        private fun noPlanWeight(state: DetectState.Running, stage: DetectStage): Double {
+            if (!mainSkipped(state, stage)) return weight(stage)
+            return weight(stage) * SUB_STAGES.filter { it.value.parent == stage && it.key !in state.skipped }.values.sumOf { it.share }
         }
 
         /** A152: the part of the bar of [stage] for its own progress lines (with the plan: its own plan seconds). */
@@ -88,7 +105,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
         private fun subSeconds(state: DetectState.Running, name: String): Double? {
             val parent = SUB_STAGES[name]?.parent ?: return null
             return planSeconds(state, name)?.takeIf { it > 0 }
-                ?: expectedSeconds(state, parent, running = true)?.let { it * (SUB_STAGES.getValue(name).share) }
+                ?: state.videoSeconds?.takeIf { it > 0 }?.let { weight(parent) * SUB_STAGES.getValue(name).share * it }
         }
 
         /** The stages of a run without the ball analysis ("Rallies only"). */
@@ -118,7 +135,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
         fun expectedSeconds(state: DetectState.Running, stage: DetectStage, running: Boolean = false): Double? {
             val video = state.videoSeconds?.takeIf { it > 0 }
             val planned = state.plan?.takeIf { it.stepState(stage) != null }?.stepSeconds(stage)
-            val byWeight = video?.let { weight(stage) * it }
+            val byWeight = video?.let { noPlanWeight(state, stage) * it }
             return when {
                 planned == null -> byWeight
                 running && planned <= 0.0 -> byWeight ?: planned
@@ -146,7 +163,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             // The size of each stage in seconds before the factor (A152: from the plan). With no known seconds, the
             // weights give the size of the stages in the bar, and only a measured speed gives a time.
             val known = stages.all { expectedSeconds(state, it) != null }
-            val base = { s: DetectStage -> if (known) expectedSeconds(state, s, s == stage)!! else weight(s) }
+            val base = { s: DetectStage -> if (known) expectedSeconds(state, s, s == stage)!! else noPlanWeight(state, s) }
             if (index < 0) {
                 val left = if (known) (stages.sumOf(base) * factor).toLong() else null
                 return DetectProgress(1, stages.size, null, 0.0, left)

@@ -3552,9 +3552,8 @@
    "title": "A useful \"Not sure\" mark: \"sure\" points right at least 97 %, so the user can skip them",
    "milestone": "M3",
    "issues": [],
-   "owner": null,
-   "status": "planned",
-   "waitingFor": null,
+   "status": "waiting",
+   "waitingFor": "a hitter check (A112/A117); the rule level 4 or net_hi failed on Misha (E332)",
    "journal": [],
    "expected": {
     "outcome": "The user reviews only the Not sure points and can trust the sure ones (measure 8, review time).",
@@ -4068,7 +4067,6 @@
    "title": "Detection on AMD and Intel GPUs on Windows (DirectML)",
    "milestone": "M3",
    "issues": [],
-   "owner": null,
    "status": "planned",
    "waitingFor": null,
    "journal": [],
@@ -4145,7 +4143,6 @@
    "title": "Runs that adapt to each machine and always end: GPU and memory adaptation, freeze and crash detection, recovery, a guaranteed result",
    "milestone": "M3",
    "issues": [],
-   "owner": null,
    "status": "planned",
    "waitingFor": null,
    "journal": [],
@@ -4227,7 +4224,6 @@
    "title": "Ball and court detection: a zoom from the court size, and the effect of a tilted picture",
    "milestone": "M3",
    "issues": [],
-   "owner": null,
    "status": "planned",
    "waitingFor": null,
    "journal": [],
@@ -4277,7 +4273,6 @@
    "title": "Round 1 of the staged detection: players on the court once each second; skip the stretches with a player not on the court",
    "milestone": "M3",
    "issues": [],
-   "owner": null,
    "status": "planned",
    "waitingFor": null,
    "journal": [],
@@ -4303,7 +4298,6 @@
    "title": "Dense pose: the cost and quality of pose at 10 to 30 fps on tracked player crops",
    "milestone": "M3",
    "issues": [],
-   "owner": null,
    "status": "planned",
    "waitingFor": null,
    "journal": [],
@@ -4327,7 +4321,6 @@
    "title": "Serves and hits from the pose, with the ball: pose around the ball hits, and hits from the pose",
    "milestone": "M3",
    "issues": [],
-   "owner": null,
    "status": "planned",
    "waitingFor": null,
    "journal": [],
@@ -4352,7 +4345,6 @@
    "title": "Player features (feat_players) in the rally detector",
    "milestone": "M3",
    "issues": [],
-   "owner": null,
    "status": "planned",
    "waitingFor": null,
    "journal": [],
@@ -4375,7 +4367,6 @@
    "title": "Staged detection: round 1 players (A139), round 2 dense pose in its ranges (A140, A141), the ball only where it is needed",
    "milestone": "M3",
    "issues": [],
-   "owner": null,
    "status": "planned",
    "waitingFor": null,
    "journal": [],
@@ -4450,7 +4441,6 @@
    "title": "Court fit of a window with a high cost: two solutions, a small picture change moves the fit",
    "milestone": "M3",
    "issues": [],
-   "owner": null,
    "status": "planned",
    "waitingFor": null,
    "journal": [],
@@ -4582,7 +4572,7 @@
    "owner": "S3",
    "status": "done",
    "doneWhen": "Snapshots of each wizard step (0 to 6, end steps) at 960 x 600 and 1200 x 800 in all languages; no cut text, no control over another, the buttons in view; the found problems fixed by the owner of each file; a test that keeps the fit.",
-   "note": "Check done (S3, a3550b47; DetectWizardFitTest). 3 problems open for S2: no-points callout cut; range playback bar at 960 x 600 (+5 s outside); trim set buttons cut in de and qps."
+   "note": "Check done (S3); all 3 fit problems fixed by S2 (e181065a, bd746894); the KNOWN list is empty."
   },
   {
    "id": "A154",
@@ -4591,6 +4581,37 @@
    "owner": "S4",
    "status": "done",
    "doneWhen": "While a run goes on and the wizard is closed, the Detect points button has a progress-bar background (total part) and a label such as \"Detecting points… 37 %\"; a click opens the wizard at the progress step; after the end the normal button comes back; translations; tests and snapshots."
+  },
+  {
+   "id": "A155",
+   "title": "One Detect points button with 3 states; step 0 of a finished run with a review block",
+   "milestone": "M2",
+   "owner": "S4, S2",
+   "status": "done",
+   "doneWhen": "Points tab: one button only (no review button, no status line), states no run / running with progress / done; a click on done opens the identify-players step if pending, else step 0; step 0 of a finished run says finished and has a review block (detected and reviewed counts, Start/Continue review, or review finished with Go back to review); Reset all stays; tests and snapshots."
+  },
+  {
+   "id": "A156",
+   "title": "A serve fault taken as the point end (the first tracked ball out or into the net)",
+   "milestone": "M3",
+   "owner": "S4",
+   "status": "planned",
+   "doneWhen": "Cause and rule on the lab rows (8 wrong rows, 2 false sure rows); a held-out check; a proposal with the numbers."
+  },
+  {
+   "id": "A157",
+   "title": "A net cord after a net_hi call (the ball goes over)",
+   "milestone": "M3",
+   "status": "planned",
+   "doneWhen": "Cause and a signal for net_hi rows where the ball goes over; numbers on the lab rows."
+  },
+  {
+   "id": "A158",
+   "title": "iPhone contact labels for the sound hitter check (about 20 contacts, 10 min)",
+   "milestone": "M3",
+   "owner": "user",
+   "status": "planned",
+   "doneWhen": "About 20 iPhone contacts labeled near/far, so S4 can check that the sound tells the hitter on another camera."
   }
  ],
  "links": [

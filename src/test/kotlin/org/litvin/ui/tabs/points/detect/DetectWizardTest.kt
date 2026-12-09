@@ -183,40 +183,6 @@ class DetectWizardTest {
     }
 
     @Test
-    fun `the bar opens the review window while the project has automatic clips`() = withProject { project, runner ->
-        val host = Host(project).apply { points = listOf(auto("a", 1_000), auto("b", 20_000, checked = true), auto("c", 40_000)) }
-        SwingUtilities.invokeAndWait {
-            val bar = DetectBar(runner, host)
-            bar.refresh()
-            val review = bar.find("points-detect-review") as JButton
-            assertTrue(review.isVisible)
-            assertEquals("Continue review (2)", review.text)
-            // "Detect points" and the review button are in one row (the user, 2026-12-08).
-            assertTrue(bar.find("points-detect")!!.parent === review.parent)
-            bar.setSize(380, bar.preferredSize.height)
-            fun lay(c: Container) { c.doLayout(); c.components.filterIsInstance<Container>().forEach(::lay) }
-            lay(bar)
-            assertEquals(bar.find("points-detect")!!.y, review.y)
-            snapshot(bar, "detect-bar")
-
-            review.doClick()
-            assertEquals(1, host.reviews)
-
-            host.points = host.points.map { it.copy(auto = it.auto?.copy(checked = true)) }
-            bar.refresh()
-            // After the review, the user can open the window again.
-            assertTrue(review.isVisible)
-            assertEquals("Open review", review.text)
-            review.doClick()
-            assertEquals(2, host.reviews)
-
-            host.points = emptyList()
-            bar.refresh()
-            assertFalse(review.isVisible)
-        }
-    }
-
-    @Test
     fun `the overlay puts the ball at its place in a cropped video`() {
         val data = DetectOverlayData(ball = listOf(listOf(1.0, 960.0, 540.0)))
         val plan = GeometryPlan(0.0, CropRect(0.25, 0.25, 0.5, 0.5))

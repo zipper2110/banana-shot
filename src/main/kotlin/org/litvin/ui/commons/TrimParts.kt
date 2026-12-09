@@ -47,6 +47,8 @@ internal class TrimEndCard(val end: TrimEnd, onSet: () -> Unit, onGoTo: () -> Un
         fontSize = 13.5f,
     ).apply {
         name = "trim-$key-set"
+        // A long translation (de, qps) shows in 2 lines in a narrow column (A153).
+        wrap = true
         toolTipText = tr("adjust.trim.setHere.tooltip")
         isFocusable = false
         addActionListener { onSet() }

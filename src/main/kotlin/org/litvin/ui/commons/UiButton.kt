@@ -87,6 +87,27 @@ internal class UiButton(
         }
 
     /**
+     * True: a text that is wider than the button shows in 2 lines, split at a space (A153, long translations). Only for a
+     * button with a text and no icon, detail or keys. The preferred width is then the width of the 2 lines, and a text
+     * that fits shows in 1 line as before.
+     */
+    var wrap = false
+        set(value) {
+            if (field == value) return
+            field = value
+            revalidate()
+            repaint()
+        }
+
+    /** The 2 lines of the text with the smallest width, or null when the text has no space or [wrap] is off. */
+    private fun twoLines(text: String?): Pair<String, String>? {
+        if (!wrap || text.isNullOrBlank() || ikon != null || swatch != null || detail != null || keys.isNotEmpty()) return null
+        val spaces = text.indices.filter { text[it] == ' ' }
+        return spaces.map { text.substring(0, it) to text.substring(it + 1) }
+            .minByOrNull { (a, b) -> maxOf(UiKit.textWidth(a, textFont), UiKit.textWidth(b, textFont)) }
+    }
+
+    /**
      * A text that sets the smallest width of the button. A text that changes often, for example a percent, then does not
      * move the layout. Null: the width of the text.
      */
@@ -133,8 +154,15 @@ internal class UiButton(
         return ceil(contentWidth(text)).toInt() + padding * 2 + 2
     }
 
-    override fun getPreferredSize() =
-        Dimension(maxOf(preferredWidthFor(text), widthText?.let(::preferredWidthFor) ?: 0), buttonHeight)
+    override fun getPreferredSize(): Dimension {
+        val lines = twoLines(text)
+        val textWidth = if (lines != null) {
+            maxOf(preferredWidthFor(lines.first), preferredWidthFor(lines.second))
+        } else {
+            preferredWidthFor(text)
+        }
+        return Dimension(maxOf(textWidth, widthText?.let(::preferredWidthFor) ?: 0), buttonHeight)
+    }
 
     override fun getMinimumSize() = preferredSize
     override fun getMaximumSize() = if (stretch) Dimension(Int.MAX_VALUE, buttonHeight) else preferredSize
@@ -209,7 +237,19 @@ internal class UiButton(
                 icon.paintIcon(this, g2, x.toInt(), (height - icon.iconHeight) / 2)
                 x += ICON_SIZE + GAP
             }
-            UiKit.drawText(g2, text.orEmpty(), textFont, fg, x, 0f, height.toFloat())
+            // 2 lines only when the 1-line text does not fit in the button; a text that fits looks as before.
+            val lines = twoLines(text)?.takeIf { contentWidth() + WRAP_MARGIN * 2 > width }
+            if (lines != null) {
+                // Two lines in the center of the button (A153).
+                val lineHeight = height / 2f - 2f
+                val top = (height - 2 * lineHeight) / 2f
+                listOf(lines.first, lines.second).forEachIndexed { i, line ->
+                    val lx = (width - UiKit.textWidth(line, textFont)) / 2f
+                    UiKit.drawText(g2, line, textFont, fg, lx, top + i * lineHeight + (if (i == 0) 2f else -2f), lineHeight)
+                }
+            } else {
+                UiKit.drawText(g2, text.orEmpty(), textFont, fg, x, 0f, height.toFloat())
+            }
             detail?.let {
                 x += UiKit.textWidth(text.orEmpty(), textFont) + DETAIL_GAP
                 UiKit.drawText(g2, it, DETAIL_FONT, Palette.FG_2, x, 0f, height.toFloat())
@@ -231,6 +271,9 @@ internal class UiButton(
     }
 
     companion object {
+        /** The smallest space on each side of a text in 1 line, before the text of a [wrap] button goes to 2 lines. */
+        private const val WRAP_MARGIN = 4
+
         /** The height of a dialog button. */
         const val HEIGHT = 30
 

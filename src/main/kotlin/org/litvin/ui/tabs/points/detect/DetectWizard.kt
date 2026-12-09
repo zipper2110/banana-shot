@@ -105,7 +105,6 @@ internal object WizardTexts {
     const val NOTICE_TIME = "It takes a while: about 1 to 3 hours for each hour of video."
     const val NOTICE_CLOSE = "You can close this window during the run. The detection keeps going, and \"Detect " +
         "points\" brings you back here."
-    const val PROCEED_ANYWAY = "Proceed anyway"
 
     // Step 2: the match range (A81).
     const val FULL_VIDEO = "Use the full video"
@@ -214,9 +213,24 @@ internal data class PlayersScoreContext(
  * then the wizard works without it (no computer check, no players and score step, no live load).
  */
 internal object WizardParts {
-    val computerCheck: ((Double?) -> ComputerCheckSlot)? = null
+    /** A148 (S5): the computer check for the lab work root (its free disk) and the seconds of video of the run. */
+    val computerCheck: ((File?, Double?) -> ComputerCheckSlot)? = { workRoot, seconds ->
+        ComputerCheckAdapter(ComputerCheckPanel(workRoot, seconds))
+    }
     val playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = { PlayersScoreStep.create(it, it.host, it.lab) }
-    val liveLoad: (() -> JComponent)? = null
+
+    /** A148 (S5): the live CPU, RAM and GPU load under the bars of the progress step. */
+    val liveLoad: (() -> JComponent)? = { LoadStrip() }
+}
+
+/** The computer check of A148 in the slot of step 1. */
+internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : ComputerCheckSlot {
+    override val component: JComponent get() = panel.component
+    override val belowMinimum: Boolean get() = panel.belowMinimum
+    override fun setVideoSeconds(seconds: Double?) = panel.setRangeSeconds(seconds)
+    override fun whenChanged(action: () -> Unit) {
+        panel.onResult = { action() }
+    }
 }
 
 /**
@@ -244,7 +258,7 @@ internal class DetectWizard(
     parent: Component,
     private val runner: DetectRunner,
     private val host: DetectHost,
-    private val computerCheckPart: ((Double?) -> ComputerCheckSlot)? = WizardParts.computerCheck,
+    private val computerCheckPart: ((File?, Double?) -> ComputerCheckSlot)? = WizardParts.computerCheck,
     private val playersScorePart: ((PlayersScoreContext) -> PlayersScorePage)? = WizardParts.playersScore,
     private val liveLoadPart: (() -> JComponent)? = WizardParts.liveLoad,
 ) {
@@ -276,7 +290,7 @@ internal class DetectWizard(
 
     // Step 1: the computer check.
     private val computerCheck: ComputerCheckSlot? by lazy {
-        computerCheckPart?.invoke(detectSeconds())?.also { check -> check.whenChanged { if (step == Step.NOTICE) setFooter() } }
+        computerCheckPart?.invoke(runner.lab.workRoot.takeIf { it.isNotBlank() }?.let(::File), detectSeconds())?.also { check -> check.whenChanged { if (step == Step.NOTICE) setFooter() } }
     }
 
     // Step 3: the players and the score.
@@ -569,7 +583,7 @@ internal class DetectWizard(
             Step.NOTICE -> {
                 if (showsEarlier) left += back(Step.EARLIER) else left += button(WizardTexts.CANCEL, "detect-cancel") { dialog.dispose() }
                 val below = computerCheck?.belowMinimum == true
-                right += button(if (below) WizardTexts.PROCEED_ANYWAY else WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) {
+                right += button(if (below) ComputerCheckTexts.PROCEED_ANYWAY else WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) {
                     show(Step.RANGE)
                 }
             }

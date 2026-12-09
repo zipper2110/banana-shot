@@ -504,5 +504,54 @@ class Keys(unittest.TestCase):
         self.assertFalse(detect.must_run("y", [out]))
 
 
+class ProgressLines(unittest.TestCase):
+    """A148: the "@progress" lines of the court windows, the pose frames and the flights parts (main process only)."""
+
+    def setUp(self):
+        self.said, self.saved = [], (detect.say, detect.APP_PROGRESS)
+        detect.say = lambda *a: self.said.append(" ".join(str(x) for x in a))
+
+    def tearDown(self):
+        detect.say, detect.APP_PROGRESS = self.saved
+
+    def test_no_lines_outside_the_main_process_of_an_app_run(self):
+        detect.APP_PROGRESS = False
+        f = detect.progress_say("court")
+        for i in range(10):
+            f(i + 1, 10)
+        self.assertEqual(self.said, [])
+
+    def test_lines_at_each_step_and_below_one(self):
+        detect.APP_PROGRESS = True
+        f = detect.progress_say("pose", step=0.1)
+        for i in range(1000):
+            f(i + 1, 1000)
+        parts = [float(s.split()[2]) for s in self.said]
+        self.assertTrue(all(s.startswith("@progress pose ") for s in self.said))
+        self.assertEqual(len(parts), 10)
+        self.assertEqual(parts, sorted(parts))
+        self.assertLess(parts[-1], 1.0)
+
+    def test_counted_calls_give_the_frames_and_the_same_results(self):
+        detect.APP_PROGRESS = True
+        ticks = []
+        det = detect.counted_calls(lambda img, k=1: ("box", img, k), 4, lambda d, n: ticks.append((d, n)), lambda img: 3)
+        out = [det(i) for i in range(12)]
+        self.assertEqual(out, [("box", i, 1) for i in range(12)])
+        self.assertEqual(ticks[2], (1.0, 4))                 # 3 calls (tiles) are one frame
+        self.assertEqual(ticks[-1], (4.0, 4))
+
+    def test_the_court_windows_give_lines_and_the_same_court_json(self):
+        windows = {w: (True, 0.4) for w in range(10)}
+        detect.APP_PROGRESS = False
+        _, quiet, _ = CourtBody.body(CourtBody(), windows, early=False)
+        self.assertEqual(self.said, [])
+        detect.APP_PROGRESS = True
+        _, loud, _ = CourtBody.body(CourtBody(), windows, early=False)
+        self.assertEqual(loud, quiet)
+        parts = [float(s.split()[2]) for s in self.said if s.startswith("@progress court")]
+        self.assertEqual(parts, [round(0.1 * (i + 1), 3) if i < 9 else 0.999 for i in range(10)])
+
+
 if __name__ == "__main__":
     unittest.main()

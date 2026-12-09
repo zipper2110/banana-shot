@@ -639,7 +639,7 @@ class DetectWizardFlowTest {
                 "Picture analysis (the code or a setting changed), Player poses (after \"Picture analysis\")",
                 text(dialog, "detect-earlier-again"),
             )
-            assertEquals("5 min", text(dialog, "detect-earlier-time"))                    // 5 + 60 + 235 s
+            assertNull(dialog.find("detect-earlier-time"))                                  // the last run ran no stage
             snapshot(dialog, "wizard-0-earlier-plan")
         }
         SwingUtilities.invokeAndWait { }
@@ -699,7 +699,7 @@ class DetectWizardFlowTest {
         ))
         run.withPlan(plan).let { planned ->
             assertEquals(DetectStage.BALL, planned.openStage)
-            assertEquals(7005L, planned.runSeconds)                      // the valid stages only: media + ball
+            assertEquals(9040L, planned.runSeconds)                      // the plan keeps the time of the last run
         }
     }
 
@@ -782,6 +782,34 @@ class DetectWizardFlowTest {
                 assertEquals(WizardTexts.EARLIER_TITLE_FINISHED, text(dialog, "detect-earlier-title"))
                 assertNotNull(dialog.find("detect-earlier-review"))
             }
+        }
+    }
+
+    @Test
+    fun `step 0 shows the time of the last run, also with a plan (the iPhone run of 12-10)`() = withRoot { root ->
+        val work = root.work.apply { mkdirs() }
+        // The stage times of 3 runs: the cache skipped media to ball and pose; this run took 891 s of stages.
+        File(work, "stage_times.json").writeText(
+            """{"media": 83.1, "audio": 24.4, "image": 70.7, "court": 269.7, "court2": 319.2, "ball": 6702.4, "netband": 26.0, """ +
+                """"netmask": 575.8, "flights": 284.4, "pose": 742.8, "rallies": 1.9, "winners": 3.0}""",
+        )
+        val skipped = listOf("media", "audio", "image", "court", "court2", "ball").joinToString("") { "@stage $it skip\n" }
+        val ran = listOf("netmask" to 575.8, "netband" to 26.0, "flights" to 284.4).joinToString("") { (s, t) -> "@stage $s start\n@stage $s done $t\n" }
+        File(work, "run.log").writeText(
+            skipped + ran + "@stage pose skip\n@stage rallies start\n@stage rallies done 1.9\n@stage winners start\n@stage winners done 3.0\n" +
+                "@result ${File(work, "result.json")}\n",
+        )
+        val valid = listOf("media", "audio", "image", "court", "court2", "ball", "netmask", "netband", "flights", "pose")
+        val plan = DetectPlan(valid.map { PlanStage(it, EarlierRun.stage(it), PlanState.VALID, PlanStage.Reason.CACHE) } + listOf(
+            PlanStage("rallies", DetectStage.RALLIES, PlanState.RERUN, PlanStage.Reason.ALWAYS),
+            PlanStage("winners", DetectStage.WINNERS, PlanState.RERUN, PlanStage.Reason.ALWAYS),
+        ))
+        val run = EarlierRun.read(root.project, work)!!
+        assertEquals(891L, run.runSeconds)
+        assertEquals(891L, run.withPlan(plan).runSeconds)                  // not 9098 s (2 h 31 min) of all valid stages
+        wizard(root, Host(root.project, root.video), plan = { _, _, _ -> plan }) { wizard, dialog ->
+            wizard.applyPlan(wizard.earlierRun!!, plan)
+            assertEquals("14 min", text(dialog, "detect-earlier-time"))
         }
     }
 

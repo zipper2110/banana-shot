@@ -71,7 +71,11 @@ internal object WizardTexts {
     const val NO_VIDEO = "Another window uses the video now, for example the review window. Close it to set the " +
         "match range, or use the full video."
 
-    // Step 3: the settings.
+    // Step 3: the settings. Step 1 has the only time estimate (A136): the scope hints have no numbers.
+    const val RALLIES_ONLY = "Rallies only"
+    const val RALLIES_WINNERS = "Rallies and winners"
+    const val FASTER = "faster"
+    const val SLOWER = "slower"
     const val START = "Start detection"
     const val ADD = "Add points"
     const val ADD_TIP = "Adds the points of the last result again, for example with other settings"
@@ -129,8 +133,8 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
     private val scope = SegmentedChoice(
         "detect-scope",
         listOf(
-            SegmentedChoice.Option(false, "Rallies only", "fast: about 0.15 × the video length"),
-            SegmentedChoice.Option(true, "Rallies and winners", "about 0.65 × the video length"),
+            SegmentedChoice.Option(false, WizardTexts.RALLIES_ONLY, WizardTexts.FASTER),
+            SegmentedChoice.Option(true, WizardTexts.RALLIES_WINNERS, WizardTexts.SLOWER),
         ),
     ).apply { selected = saved.ballPass }
     private val advanced = host.advancedScoring
@@ -684,7 +688,8 @@ internal class StepRow(val labels: List<String>) : JComponent() {
 
     private companion object {
         const val RADIUS = 12
-        const val ROW_HEIGHT = 48
+        /** The circles, the labels under them, and the space for the letters under the line (g, p, y). */
+        const val ROW_HEIGHT = 54
     }
 }
 

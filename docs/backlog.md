@@ -713,7 +713,8 @@ The work for the paid version is in `backlog-paid.md`.
     them can find the time of the shift within a few seconds.
 - Open questions: a cut or the B-47 blend of 1 s at a sudden shift (a
   camera that was moved); what the button does with change points that
-  the user set by hand; free or paid.
+  the user set by hand. Free or paid is decided when the work goes into
+  master (the user, 2026-12-09).
 - Done when: on a video with a camera that moved one time, the button sets
   a level court before and after the move, with one change point at the
   move and no other change point; and on a video with a fixed camera, it
@@ -730,7 +731,8 @@ The work for the paid version is in `backlog-paid.md`.
   enough for a first version of the heat maps, the net play, and an
   estimate of the distance. Denser pose (lab items A140 and A141 in M3)
   makes the distance and the net play at the hit more exact.
-- Open questions: free or paid; where the statistics show (the Stats tab,
-  the statistics card, the export); how to show a heat map.
+- Open questions: where the statistics show (the Stats tab,
+  the statistics card, the export); how to show a heat map. Free or paid
+  is decided when the work goes into master (the user, 2026-12-09).
 - Done when: the Stats tab shows the net play, the distance, and a heat
   map for each player of a project with an auto-detection result.

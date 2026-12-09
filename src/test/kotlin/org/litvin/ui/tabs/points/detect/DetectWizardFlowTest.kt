@@ -704,6 +704,48 @@ class DetectWizardFlowTest {
     }
 
     @Test
+    fun `step 0 of a finished run has the review block with the counts and the review button (A155)`() = withRoot { root ->
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}, {"start": 30.0, "end": 40.0}, {"start": 50.0, "end": 60.0}]}""")
+        File(root.project, "${DetectImport.FOLDER}/import-20261210-010000.json")
+            .writeText("""{"created": "x", "resultFile": "${file.name}", "settings": {}, "rows": []}""")
+        // The run of now is finished and its result is added: the click on the done button opens step 0, not the players step.
+        root.state(DetectState.Finished(root.project, file))
+        val host = Host(root.project)
+        fun points(reviewed: Int) = (0 until 3).map { i ->
+            auto("p$i", 10_000 * (i + 1)).let { it.copy(auto = it.auto!!.copy(checked = i < reviewed)) }
+        }
+        host.points = points(0)
+        wizard(root, host) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.EARLIER, wizard.step)
+            assertEquals(WizardTexts.EARLIER_TITLE_FINISHED, text(dialog, "detect-earlier-title"))
+            assertEquals("3 detected · 0 reviewed", text(dialog, "detect-earlier-review-counts"))
+            assertEquals(WizardTexts.REVIEW_ASK, text(dialog, "detect-earlier-review-text"))
+            assertEquals(WizardTexts.START_REVIEW, dialog.button("detect-earlier-review-open").text)
+            assertTrue(dialog.button("detect-reset").isVisible)                            // the rest of step 0 stays
+            snapshot(dialog, "wizard-0-finished-review-start")
+        }
+        host.points = points(1)
+        wizard(root, host) { _, dialog ->
+            assertEquals("3 detected · 1 reviewed", text(dialog, "detect-earlier-review-counts"))
+            assertEquals(WizardTexts.CONTINUE_REVIEW, dialog.button("detect-earlier-review-open").text)
+        }
+        host.points = points(3)
+        wizard(root, host) { _, dialog ->
+            assertEquals("3 detected · 3 reviewed", text(dialog, "detect-earlier-review-counts"))
+            assertEquals(WizardTexts.REVIEW_DONE, text(dialog, "detect-earlier-review-text"))
+            assertEquals(WizardTexts.BACK_TO_REVIEW, dialog.button("detect-earlier-review-open").text)
+            snapshot(dialog, "wizard-0-finished-review-done")
+            dialog.button("detect-earlier-review-open").doClick()
+            assertFalse(dialog.isDisplayable)
+        }
+        SwingUtilities.invokeAndWait { }
+        assertEquals(1, host.reviews)
+        // No automatic points (the result is not added): no review block.
+        host.points = emptyList()
+        wizard(root, host) { _, dialog -> assertNull(dialog.find("detect-earlier-review")) }
+    }
+
+    @Test
     fun `Reset all deletes only a work folder directly in the work root`() = withRoot { root ->
         val work = File(root.workRoot, "p-1234").apply { mkdirs() }
         File(work, "kf").mkdirs()

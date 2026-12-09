@@ -199,7 +199,8 @@ internal data class EarlierRun(
         }.getOrNull()
 
         /** True when an import record of the project names [result]. */
-        private fun imported(projectDir: File, result: File): Boolean {
+        /** True when the project has an import record of the result file [result]. */
+        fun imported(projectDir: File, result: File): Boolean {
             val records = File(projectDir, DetectImport.FOLDER)
                 .listFiles { f -> f.isFile && f.name.startsWith("import-") && f.name.endsWith(".json") } ?: return false
             return records.any { file ->

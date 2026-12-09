@@ -79,9 +79,19 @@ def path(name, fold=None, seed=0):
     return os.path.join(SEED_DIR or MODEL_DIR or os.path.join(lab.ROOT, "models"), f"{base}_s{seed}.pt")
 
 
+def seeds(name, fold=None):
+    """The seeds that predict() reads (A37): 0, and each k of 1 .. SEEDS - 1 whose file exists. A144: the "base" model
+    had no seed files k > 0, so each run with "ballPass" false stopped at the rallies (FileNotFoundError); now it uses the
+    files that exist (only seed 0: the output of before A37). A missing seed-0 file stops with a clear error."""
+    p0 = path(name, fold)
+    if not os.path.exists(p0):
+        raise FileNotFoundError(f"rally model {name}: the model file {p0} is missing")
+    return [0] + [k for k in range(1, SEEDS) if os.path.exists(path(name, fold, k))]
+
+
 def model_files(name, fold=None):
-    """The model files that predict() reads: one file, or SEEDS files (A37)."""
-    return [path(name, fold)] + [path(name, fold, k) for k in range(1, SEEDS)]
+    """The model files that predict() reads: the files of seeds() (A37, A144)."""
+    return [path(name, fold, k) for k in seeds(name, fold)]
 
 
 def stack(parts, prep):
@@ -191,9 +201,17 @@ def predict(mid, name, fold=None, wasbf=None, flights=None):
     """Per-second rally probability of match mid (its feat_<name>.npy files must exist). fold: use the fold
     model that did not see that match. wasbf: a folder of feat_wasbf.npy (None = the folder of mid).
     flights: the flights list for the "serve" part (load_parts). SEEDS > 1: the mean of the seed models (A37)."""
-    if SEEDS <= 1:
+    ks = seeds(name, fold)
+    if len(ks) < SEEDS and (name, fold) not in _FEWER:          # A144: one line for each model in a run
+        _FEWER.add((name, fold))
+        print(f"rally model {name}{'' if fold is None else ' x' + fold}: {len(ks)} of {SEEDS} seed files (A37); the mean "
+              f"of the files that exist", flush=True)
+    if len(ks) == 1:
         return predict_one(mid, name, fold, wasbf, flights=flights)
-    return mean_prob([predict_one(mid, name, fold, wasbf, k, flights) for k in range(SEEDS)])
+    return mean_prob([predict_one(mid, name, fold, wasbf, k, flights) for k in ks])
+
+
+_FEWER = set()
 
 
 def predict_one(mid, name, fold=None, wasbf=None, seed=0, flights=None):

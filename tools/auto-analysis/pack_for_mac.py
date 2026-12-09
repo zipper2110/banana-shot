@@ -26,11 +26,20 @@ FILES = [
      "{rtmlib}/rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504.onnx",
      "RTMPose-m (ONNX) from the OpenMMLab download server, through rtmlib, Apache-2.0"),
     (DINO, "{lab}/" + DINO, "DINOv2 ViT-S/14 (timm/vit_small_patch14_dinov2.lvd142m) from the Hugging Face hub, Apache-2.0"),
-    ("data/models/rally_ball_t2_h.pt", "{data}/models/rally_ball_t2_h.pt", "own rally model (rally_model.py, trained on the 4 marked singles matches, head input E192)"),
-    ("data/models/rally_ball_t2_h_s1.pt", "{data}/models/rally_ball_t2_h_s1.pt", "own rally model, seed 1 (rally_model.SEEDS 3, E196)"),
-    ("data/models/rally_ball_t2_h_s2.pt", "{data}/models/rally_ball_t2_h_s2.pt", "own rally model, seed 2 (rally_model.SEEDS 3, E196)"),
-    ("data/models/rally_base_t2.pt", "{data}/models/rally_base_t2.pt", "own rally model, no ball features (rally_model.py)"),
 ]
+
+
+def rally_files():
+    """A144: the rally model files that the app reads, from rally_model (model_files: the seed files of SEEDS, A37; the
+    "_h" names of HEAD_INPUT, E192; the model with the ball pass, ball_name(), A54), not a fixed list: the old list had
+    no base seed files and old names. (path in the pack, source, note)."""
+    import lab, rally_model
+    rows = []
+    for name, what in ((rally_model.ball_name(), "with the ball features"), ("base", "no ball features (setting ballPass false)")):
+        for f in rally_model.model_files(name):
+            rows.append(("data/models/" + os.path.basename(f), f, f"own rally model {what} (rally_model.py, trained on the "
+                         f"4 marked singles matches; SEEDS {rally_model.SEEDS}, HEAD_INPUT {rally_model.HEAD_INPUT})"))
+    return rows
 
 
 def sha(path):
@@ -63,7 +72,7 @@ def main():
     import lab
     root = os.path.join(a.out, "bananashot-lab")
     rows = []
-    for rel, src, note in FILES:
+    for rel, src, note in FILES + rally_files():
         src = src.format(lab=platform_cfg.lab_root(), data=lab.ROOT, rtmlib=RTMLIB)
         if not os.path.exists(src):
             raise SystemExit(f"Missing: {src}")

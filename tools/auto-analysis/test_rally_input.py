@@ -156,5 +156,70 @@ class SeedMean(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+class MissingSeedFiles(unittest.TestCase):
+    """A144: predict() reads seed 0 and each seed file k > 0 that exists ("base" had no seed files: each run with
+    "ballPass" false stopped at the rallies). A missing seed-0 file stops with a clear error."""
+    def setUp(self):
+        self.old = rm.SEEDS, rm.predict_one, rm.path
+        self.d = tempfile.mkdtemp(prefix="seeds_")
+        rm.path = lambda name, fold=None, seed=0: os.path.join(self.d, f"rally_{name}_{fold}_s{seed}.pt")
+        rm.SEEDS = 3
+        self.got = []
+
+        def one(mid, name, fold=None, wasbf=None, seed=0, flights=None):
+            self.got.append(seed)
+            return np.array([0.1, 0.9, 0.5], np.float32) * (seed + 1)
+        rm.predict_one = one
+        rm._FEWER.clear()
+
+    def tearDown(self):
+        rm.SEEDS, rm.predict_one, rm.path = self.old
+        rm._FEWER.clear()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def files(self, name, ks):
+        for k in ks:
+            open(rm.path(name, None, k), "wb").write(b"m")
+
+    def predict(self, name):
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            p = rm.predict(MID, name)
+        return p, out.getvalue()
+
+    def test_only_seed_0_is_the_model_of_before_a37(self):
+        self.files("base", [0])
+        self.assertEqual(rm.seeds("base"), [0])
+        self.assertEqual(rm.model_files("base"), [rm.path("base")])
+        p, log = self.predict("base")
+        self.assertEqual(self.got, [0])
+        self.assertEqual(p.tobytes(), np.array([0.1, 0.9, 0.5], np.float32).tobytes())   # predict_one itself, no mean
+        self.assertIn("rally model base: 1 of 3 seed files (A37); the mean of the files that exist", log)
+
+    def test_all_seed_files(self):
+        self.files("ball", [0, 1, 2])
+        p, log = self.predict("ball")
+        self.assertEqual(self.got, [0, 1, 2])
+        np.testing.assert_allclose(p, [0.2, 1.8, 1.0], rtol=1e-6)
+        self.assertEqual(log, "")
+
+    def test_one_seed_file_missing(self):
+        self.files("ball", [0, 2])
+        self.assertEqual(rm.model_files("ball"), [rm.path("ball", None, 0), rm.path("ball", None, 2)])
+        p, log = self.predict("ball")
+        self.assertEqual(self.got, [0, 2])
+        np.testing.assert_allclose(p, [0.2, 1.8, 1.0], rtol=1e-6)                 # the mean of seeds 0 and 2
+        self.assertIn("rally model ball: 2 of 3 seed files", log)
+        self.assertEqual(self.predict("ball")[1], "")                            # one line in a run
+
+    def test_seed_0_missing_stops(self):
+        self.files("ball", [1, 2])
+        with self.assertRaises(FileNotFoundError) as e:
+            rm.predict(MID, "ball")
+        self.assertIn("rally model ball: the model file", str(e.exception))
+        self.assertEqual(self.got, [])
+
+
 if __name__ == "__main__":
     unittest.main()

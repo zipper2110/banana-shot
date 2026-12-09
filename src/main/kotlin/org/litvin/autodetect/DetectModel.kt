@@ -112,7 +112,8 @@ data class DetectSettings(
         const val MIN_WINNER_PERCENT = 50
         const val MIN_THRESHOLD = 0.2
         const val MAX_THRESHOLD = 0.9
-        const val MAX_PAD_MS = 5_000
+        /** The longest clip time before and after a rally: the drop-downs of the wizard go to 6 s (A147, A149). */
+        const val MAX_PAD_MS = 6_000
 
         /** The settings that the user used last, or the defaults. */
         fun load(appDataRoot: File): DetectSettings {

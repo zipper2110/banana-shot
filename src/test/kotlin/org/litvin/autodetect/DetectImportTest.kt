@@ -77,6 +77,13 @@ class DetectImportTest {
     }
 
     @Test
+    fun `the clip times go up to 6 seconds`() {
+        // A147, A149: the drop-downs of the wizard go to 6 s in 0.5 s steps.
+        assertEquals(6_000 to 6_000, DetectSettings(padBeforeMs = 6_000, padAfterMs = 6_000).normalized().let { it.padBeforeMs to it.padAfterMs })
+        assertEquals(6_000, DetectSettings(padAfterMs = 9_000).normalized().padAfterMs)
+    }
+
+    @Test
     fun `each run has the fixed threshold and the short points, whatever the saved settings`() {
         // A149: no "fewer rallies" and no "short points" choice.
         val runner = DetectRunner(DetectLab("python", "detect.py", "work"), Files.createTempDirectory("detect-runner").toFile())

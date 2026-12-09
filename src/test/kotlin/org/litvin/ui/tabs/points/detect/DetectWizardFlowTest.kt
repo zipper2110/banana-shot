@@ -7,6 +7,9 @@ import org.litvin.autodetect.DetectLab
 import org.litvin.autodetect.DetectRunner
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectStage
+import org.litvin.autodetect.GpuKind
+import org.litvin.autodetect.LoadSample
+import org.litvin.autodetect.MachineFacts
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.ImportRow
@@ -109,12 +112,13 @@ class DetectWizardFlowTest {
     private fun wizard(
         root: Root,
         host: Host = Host(root.project),
-        check: ((Double?) -> ComputerCheckSlot)? = null,
+        check: ((File?, Double?) -> ComputerCheckSlot)? = null,
         playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = null,
+        liveLoad: (() -> JComponent)? = null,
         block: (DetectWizard, JDialog) -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
-            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, null)
+            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad)
             val dialog = wizard.build()
             try {
                 block(wizard, dialog)
@@ -171,8 +175,9 @@ class DetectWizardFlowTest {
     fun `below the minimum Next is Proceed anyway, and the computer check takes the place of the time line`() = withRoot { root ->
         val seen = mutableListOf<Double?>()
         var check: FakeCheck? = null
+        val workRoots = mutableListOf<File?>()
         val host = Host(root.project).apply { trimRangeMs = 60_000L..3_660_000L }
-        wizard(root, host, { seconds -> seen += seconds; FakeCheck(seen).also { check = it } }) { _, dialog ->
+        wizard(root, host, { root2, seconds -> seen += seconds; workRoots += root2; FakeCheck(seen).also { check = it } }) { _, dialog ->
             assertEquals("Next", dialog.button("detect-next").text)        // the check runs: not known yet
             check!!.belowMinimum = true
             check!!.changed!!()                                             // the check ends below the minimum
@@ -180,6 +185,32 @@ class DetectWizardFlowTest {
             assertNotNull(dialog.find("fake-check"))
             assertNull(dialog.find("detect-notice-time"))
             assertEquals(listOf<Double?>(3_600.0), seen)                       // the estimate is for the trim
+            assertEquals(listOf<File?>(root.workRoot), workRoots)              // the free disk of the work root
+        }
+    }
+
+    @Test
+    fun `the computer check and the load strip of A148 are on the steps 1 and 5`() = withRoot { root ->
+        // A weak computer of the A148 tests, with a fixed probe: no nvidia-smi and no load sampler in the test.
+        val weak = MachineFacts("Windows", 6_100, 1_200, 3 * 1024L, "C:/work", "Intel(R) UHD Graphics 620", GpuKind.OTHER)
+        var panel: ComputerCheckPanel? = null
+        val check = { workRoot: File?, seconds: Double? ->
+            ComputerCheckAdapter(ComputerCheckPanel(workRoot, seconds, probe = { weak }, probeNow = false).also { panel = it })
+        }
+        val strip = LoadStrip { null }
+        wizard(root, Host(root.project), check, liveLoad = { strip }) { wizard, dialog ->
+            assertNotNull(dialog.find("detect-computer-check"))
+            assertNull(dialog.find("detect-notice-time"))                    // the panel has the run time
+            assertEquals("Next", dialog.button("detect-next").text)
+            panel!!.show(weak)                                              // the probe ends
+            assertEquals(ComputerCheckTexts.PROCEED_ANYWAY, dialog.button("detect-next").text)
+            snapshot(dialog, "wizard-1-notice-check")
+
+            root.state(DetectState.Running(root.project, DetectStage.BALL, 0.4, System.currentTimeMillis() - 600_000, videoSeconds = 600.0))
+            wizard.show(DetectWizard.Step.PROGRESS)
+            repeat(30) { i -> strip.add(LoadSample(0.3 + 0.02 * i, 4_000L + 20 * i, 6_100, null)) }
+            assertTrue(SwingUtilities.isDescendingFrom(strip, dialog.find("detect-run")))
+            snapshot(dialog, "wizard-5-progress-load")
         }
     }
 

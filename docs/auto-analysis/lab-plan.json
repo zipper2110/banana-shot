@@ -4519,9 +4519,11 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S4",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E299"
+   ],
    "expected": {
     "outcome": "Simple mode detection: no serve fault points; all points and all rallies always on; no winner confidence option",
     "impact": 4,

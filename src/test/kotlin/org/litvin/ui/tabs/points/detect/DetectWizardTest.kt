@@ -16,6 +16,7 @@ import java.awt.geom.Rectangle2D
 import javax.swing.JLabel
 import org.litvin.autodetect.DetectLab
 import org.litvin.autodetect.DetectRunner
+import org.litvin.adjustments.TrimRange
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
@@ -29,6 +30,7 @@ import java.io.File
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import javax.swing.JButton
+import javax.swing.JDialog
 import javax.swing.JPanel
 import javax.swing.JTextField
 import javax.swing.SwingUtilities
@@ -36,7 +38,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class DetectDialogTest {
+class DetectWizardTest {
     private class Host(override val projectDir: File?, override val video: File? = null) : DetectHost {
         val imports = mutableListOf<Pair<File, DetectSettings>>()
         val ranges = mutableListOf<LongRange?>()
@@ -53,14 +55,22 @@ class DetectDialogTest {
             reviews++
         }
 
-        /** A81: the answer of the "Before the detection" window, and the number of times it opened. */
-        var matchChoice: MatchRangeChoice? = null
+        /** A136: the video of the match range step, the number of times the wizard asked for it, and the trims. */
+        var rangeVideo: RangeVideo? = null
         var rangeAsked = 0
+        val applied = mutableListOf<TrimRange>()
 
-        override fun chooseMatchRange(owner: Component): MatchRangeChoice? {
+        override fun openRangeVideo(): RangeVideo? {
             rangeAsked++
-            return matchChoice
+            return rangeVideo
         }
+
+        override fun applyMatchRange(range: TrimRange, durationMs: Long) {
+            applied += range
+        }
+
+        /** The plan that the import gives. */
+        var plan = ImportPlan(emptyList(), emptyMap(), emptyMap(), emptyList())
 
         /** A115: the answers of the player questions that the import got. */
         val swaps = mutableListOf<Pair<Boolean, List<Boolean>?>>()
@@ -75,7 +85,7 @@ class DetectDialogTest {
             imports += resultFile to settings
             ranges += rangeMs
             swaps += swapped to lookSwaps
-            return ImportPlan(emptyList(), emptyMap(), emptyMap(), emptyList())
+            return plan
         }
     }
 
@@ -96,13 +106,95 @@ class DetectDialogTest {
         writeText("""{"videoSeconds": 600, "stageSeconds": {"ball": 3000.0}, "rallies": [{"start": 10.0, "end": 20.0}]}""")
     }
 
+    private fun runningState(runner: DetectRunner, state: DetectState) {
+        // The state setter of the runner is private, and a real run needs the lab script.
+        DetectRunner::class.java.getDeclaredField("state").apply { isAccessible = true }.set(runner, state)
+    }
+
+    private fun JDialog.button(name: String) = find(name) as JButton
+
+    @Test
+    fun `the wizard starts at the notice, with the load and the time as its main content`() = withProject { project, runner ->
+        SwingUtilities.invokeAndWait {
+            val wizard = DetectWizard(JPanel(), runner, Host(project))
+            val dialog = wizard.build()
+            try {
+                assertEquals(DetectWizard.Step.NOTICE, wizard.step)
+                assertEquals(0, wizard.steps.current)
+                assertEquals(listOf("Before you start", "Match range", "Settings", "Detection", "Players", "Review"), wizard.steps.labels)
+                assertTrue(dialog.find("detect-notice-icon") != null)
+                assertTrue(dialog.find("detect-notice-apps") != null)
+                assertTrue(WizardTexts.NOTICE_TIME.contains("1 to 3 hours for each hour of video"))
+                // Only Cancel and Next: the notice is the content of the step.
+                assertEquals(setOf("detect-cancel", "detect-next"), buttons(dialog))
+                snapshot(dialog.contentPane, "wizard-1-notice")
+            } finally {
+                dialog.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun `Next goes to the match range with the video of the tab, and Next gives the range`() = withProject { project, runner ->
+        val player = FakeMediaPlayer(DURATION)
+        var released = 0
+        val host = Host(project).apply {
+            rangeVideo = RangeVideo(player, File("match.mov"), DURATION, TrimRange(554_000, 5_320_000)) { released++ }
+        }
+        SwingUtilities.invokeAndWait {
+            val wizard = DetectWizard(JPanel(), runner, host)
+            val dialog = wizard.build()
+            try {
+                dialog.button("detect-next").doClick()
+                assertEquals(DetectWizard.Step.RANGE, wizard.step)
+                assertEquals(1, host.rangeAsked)
+                assertEquals(File("match.mov"), player.loaded)
+                assertEquals(554_000, player.timeMs)                          // the video shows the match start
+                snapshot(dialog.contentPane, "wizard-2-range")
+                dialog.button("detect-next").doClick()
+                assertEquals(DetectWizard.Step.SETTINGS, wizard.step)
+                assertEquals(MatchRangeChoice.Range(TrimRange(554_000, 5_320_000)), wizard.choice)
+                dialog.button("detect-back").doClick()                       // the same video again
+                assertEquals(DetectWizard.Step.RANGE, wizard.step)
+                assertEquals(1, host.rangeAsked)
+                dialog.button("detect-full").doClick()
+                assertEquals(MatchRangeChoice.FullVideo, wizard.choice)
+                assertTrue(host.applied.isEmpty())                            // the trim changes only at the start
+            } finally {
+                dialog.dispose()
+            }
+        }
+        SwingUtilities.invokeAndWait { }                                      // the window-closed event
+        assertTrue(player.closed)                                             // the wizard gives the video back
+        assertEquals(1, released)
+    }
+
+    @Test
+    fun `with no video for the match range only the full video goes on`() = withProject { project, runner ->
+        SwingUtilities.invokeAndWait {
+            val wizard = DetectWizard(JPanel(), runner, Host(project))
+            val dialog = wizard.build()
+            try {
+                wizard.show(DetectWizard.Step.RANGE)
+                assertTrue(dialog.find("detect-range-none") != null)
+                assertFalse(dialog.button("detect-next").isEnabled)
+                dialog.button("detect-full").doClick()
+                assertEquals(DetectWizard.Step.SETTINGS, wizard.step)
+            } finally {
+                dialog.dispose()
+            }
+        }
+    }
+
     @Test
     fun `Add points does not show for a project with no result`() = withProject { project, runner ->
         SwingUtilities.invokeAndWait {
-            val dialog = DetectDialog(JPanel(), runner, Host(project)).build()
+            val wizard = DetectWizard(JPanel(), runner, Host(project))
+            val dialog = wizard.build()
             try {
-                assertFalse((dialog.find("detect-add") as JButton).isVisible)
-                assertTrue((dialog.find("detect-start") as JButton).isEnabled)
+                wizard.show(DetectWizard.Step.SETTINGS)
+                assertEquals(null, dialog.find("detect-add"))
+                assertTrue(dialog.button("detect-start").isEnabled)
             } finally {
                 dialog.dispose()
             }
@@ -110,73 +202,20 @@ class DetectDialogTest {
     }
 
     @Test
-    fun `the player question highlights the player when the result has a picture with the two players`() {
-        val folder = Files.createTempDirectory("detect-question").toFile()
-        try {
-            val picture = File(folder, "00046.jpg")
-            val light = BufferedImage(1920, 1080, BufferedImage.TYPE_INT_RGB)
-            light.createGraphics().apply { color = Palette.FG; fillRect(0, 0, 1920, 1080); dispose() }
-            ImageIO.write(light, "jpg", picture)
-            val view = RallyView(45, near = listOf(800.0, 500.0, 1000.0, 1000.0), far = listOf(900.0, 300.0, 950.0, 400.0))
-            SwingUtilities.invokeAndWait {
-                val marked = PlayerQuestion.build(JPanel(), picture, DetectedRally(start = 40.0, end = 50.0, p1Near = true, view = view), ScorePlayers("Anna", "Bea")) {}
-                val plain = PlayerQuestion.build(JPanel(), picture, DetectedRally(start = 40.0, end = 50.0, p1Near = true), ScorePlayers("Anna", "Bea")) {}
-                try {
-                    assertEquals("Who is at the near end?", marked.title)
-                    assertTrue((marked.contentPane.find("detect-player-question-text") as JLabel).text.contains("highlighted"))
-                    // The picture is bright at the player (x 800 to 1000, y 500 to 1000 of 1920 × 1080) and darker around.
-                    val shown = marked.contentPane.find("detect-player-picture")!!
-                    val painted = BufferedImage(shown.preferredSize.width, shown.preferredSize.height, BufferedImage.TYPE_INT_RGB)
-                    painted.createGraphics().apply { shown.size = shown.preferredSize; shown.paint(this); dispose() }
-                    val atPlayer = painted.getRGB(300, 250) and 0xFF
-                    val around = painted.getRGB(40, 40) and 0xFF
-                    assertTrue(atPlayer > 200, "at the player: $atPlayer")
-                    assertTrue(around < atPlayer / 2, "around the player: $around")
-                    assertTrue((marked.contentPane.find("detect-player-question-text") as JLabel).text.contains("00:00:45.0"))
-                    assertEquals("Who is at the near end?", plain.title)
-                    snapshot(marked.contentPane, "player-question")
-                } finally {
-                    marked.dispose()
-                    plain.dispose()
-                }
-            }
-        } finally {
-            folder.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun `the view of a run says that the computer can be slow until the detection ends`() = withProject { project, runner ->
-        // A135: the state setter of the runner is private, and a real run needs the lab script.
-        DetectRunner::class.java.getDeclaredField("state").apply { isAccessible = true }
-            .set(runner, DetectState.Running(project, DetectStage.BALL, 0.4, System.currentTimeMillis() - 600_000, videoSeconds = 600.0))
-        SwingUtilities.invokeAndWait {
-            val dialog = DetectDialog(JPanel(), runner, Host(project)).build()
-            try {
-                assertTrue(dialog.find("detect-run")?.isVisible == true)
-                val note = dialog.find("detect-load-note") as JLabel
-                assertTrue(note.isVisible)
-                assertEquals(DetectTexts.RUN_LOAD, note.text)
-                snapshot(dialog.contentPane, "detect-run")
-            } finally {
-                dialog.dispose()
-            }
-        }
-    }
-
-    @Test
-    fun `Add points gives the newest result and the settings of the dialog to the tab`() = withProject { project, runner ->
+    fun `Add points gives the newest result and the settings of the wizard to the tab`() = withProject { project, runner ->
         val file = result(project)
         val host = Host(project)
         SwingUtilities.invokeAndWait {
-            val dialog = DetectDialog(JPanel(), runner, host).build()
+            val wizard = DetectWizard(JPanel(), runner, host)
+            val dialog = wizard.build()
             try {
+                wizard.show(DetectWizard.Step.SETTINGS)
                 (dialog.find("detect-pad-after") as JTextField).text = "1.5"
-                (dialog.find("detect-add") as JButton).doClick()
+                snapshot(dialog.contentPane, "wizard-3-settings")
+                dialog.button("detect-add").doClick()
 
                 assertEquals(file, host.imports.single().first)
                 assertEquals(1_500, host.imports.single().second.padAfterMs)
-                snapshot(dialog.contentPane, "detect-dialog")
             } finally {
                 dialog.dispose()
             }
@@ -191,8 +230,10 @@ class DetectDialogTest {
             File(project.parentFile, "appdata/${DetectSettings.FILE_NAME}").writeText("""{"ballPass": true, "addFaults": true}""")
             fun open(advanced: Boolean, change: (SwitchBox) -> Unit) {
                 SwingUtilities.invokeAndWait {
-                    val dialog = DetectDialog(JPanel(), runner, Host(project).apply { advancedScoring = advanced }).build()
+                    val wizard = DetectWizard(JPanel(), runner, Host(project).apply { advancedScoring = advanced })
+                    val dialog = wizard.build()
                     try {
+                        wizard.show(DetectWizard.Step.SETTINGS)
                         change(dialog.find("detect-faults") as SwitchBox)
                     } finally {
                         dialog.dispose()
@@ -221,12 +262,13 @@ class DetectDialogTest {
         // The trim of the video is not the filter: the range of the run is (A81).
         val host = Host(project).apply { trimRangeMs = 5_000L..90_000L }
         SwingUtilities.invokeAndWait {
-            val dialog = DetectDialog(JPanel(), runner, host).build()
+            val wizard = DetectWizard(JPanel(), runner, host)
+            val dialog = wizard.build()
             try {
-                assertEquals(null, dialog.find("detect-trim-only"))
-                (dialog.find("detect-add") as JButton).doClick()
+                wizard.show(DetectWizard.Step.SETTINGS)
+                dialog.button("detect-add").doClick()
                 file.writeText("""{"videoSeconds": 600, "range": [12, 480], "rallies": [{"start": 20.0, "end": 30.0}]}""")
-                (dialog.find("detect-add") as JButton).doClick()
+                dialog.button("detect-add").doClick()                         // the footer of the step is new
 
                 assertEquals(listOf<LongRange?>(null, 12_000L..480_000L), host.ranges)
             } finally {
@@ -236,19 +278,80 @@ class DetectDialogTest {
     }
 
     @Test
-    fun `Detect points asks the match range first, and Cancel starts no run`() = withProject { project, runner ->
-        val host = Host(project, video = File(project, "match.mp4").apply { writeText("x") })
+    fun `during a run the wizard opens at the progress, with the load note in a callout`() = withProject { project, runner ->
+        runningState(runner, DetectState.Running(project, DetectStage.BALL, 0.4, System.currentTimeMillis() - 600_000, videoSeconds = 600.0))
         SwingUtilities.invokeAndWait {
-            val dialog = DetectDialog(JPanel(), runner, host).build()
+            val wizard = DetectWizard(JPanel(), runner, Host(project))
+            val dialog = wizard.build()
             try {
-                (dialog.find("detect-start") as JButton).doClick()
-
-                assertEquals(1, host.rangeAsked)
-                assertFalse(runner.isRunning)
-                assertEquals("No detection started.", (dialog.find("detect-detail") as JLabel).text)
+                assertEquals(DetectWizard.Step.PROGRESS, wizard.step)
+                assertEquals(3, wizard.steps.current)
+                assertTrue(dialog.find("detect-load-note") is Callout)
+                assertTrue(dialog.find("detect-load-text") != null)
+                assertEquals(setOf("detect-stop", "detect-close"), buttons(dialog))
+                snapshot(dialog.contentPane, "wizard-4-progress")
             } finally {
                 dialog.dispose()
             }
+        }
+    }
+
+    @Test
+    fun `after a run the wizard opens at the player question, and the answer adds the points and opens the review`() =
+        withProject { project, runner ->
+            val file = File(project, DetectImport.FOLDER).apply { mkdirs() }.resolve("result-20261209-010203.json").apply {
+                writeText("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
+            }
+            runningState(runner, DetectState.Finished(project, file))
+            val host = Host(project).apply { plan = ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), emptyList()) }
+            SwingUtilities.invokeAndWait {
+                val wizard = DetectWizard(JPanel(), runner, host)
+                val dialog = wizard.build()
+                try {
+                    assertEquals(DetectWizard.Step.PLAYERS, wizard.step)
+                    assertEquals(4, wizard.steps.current)
+                    assertEquals("Who is at the near end?", (dialog.find("detect-player-question-title") as JLabel).text)
+                    snapshot(dialog.contentPane, "wizard-5-players")
+                    dialog.button("detect-near-player-2").doClick()
+
+                    assertEquals(file, host.imports.single().first)
+                    assertEquals(true, host.swaps.single().first)              // player 1 of the detection is Bea
+                    assertFalse(dialog.isDisplayable)                         // the review is a window of its own
+                } finally {
+                    dialog.dispose()
+                }
+            }
+            SwingUtilities.invokeAndWait { }
+            assertEquals(1, host.reviews)
+        }
+
+    @Test
+    fun `the player question highlights the player when the result has a picture with the two players`() {
+        val folder = Files.createTempDirectory("detect-question").toFile()
+        try {
+            val picture = File(folder, "00046.jpg")
+            val light = BufferedImage(1920, 1080, BufferedImage.TYPE_INT_RGB)
+            light.createGraphics().apply { color = Palette.FG; fillRect(0, 0, 1920, 1080); dispose() }
+            ImageIO.write(light, "jpg", picture)
+            val view = RallyView(45, near = listOf(800.0, 500.0, 1000.0, 1000.0), far = listOf(900.0, 300.0, 950.0, 400.0))
+            SwingUtilities.invokeAndWait {
+                val marked = PlayerQuestion.body(picture, DetectedRally(start = 40.0, end = 50.0, p1Near = true, view = view))
+                val plain = PlayerQuestion.body(picture, DetectedRally(start = 40.0, end = 50.0, p1Near = true))
+                assertEquals("Who is at the near end?", PlayerQuestion.title())
+                assertTrue((marked.find("detect-player-question-text") as JLabel).text.contains("highlighted"))
+                // The picture is bright at the player (x 800 to 1000, y 500 to 1000 of 1920 × 1080) and darker around.
+                val shown = marked.find("detect-player-picture")!!
+                val painted = BufferedImage(shown.preferredSize.width, shown.preferredSize.height, BufferedImage.TYPE_INT_RGB)
+                painted.createGraphics().apply { shown.size = shown.preferredSize; shown.paint(this); dispose() }
+                val atPlayer = painted.getRGB(300, 250) and 0xFF
+                val around = painted.getRGB(40, 40) and 0xFF
+                assertTrue(atPlayer > 200, "at the player: $atPlayer")
+                assertTrue(around < atPlayer / 2, "around the player: $around")
+                assertTrue((marked.find("detect-player-question-text") as JLabel).text.contains("00:00:45.0"))
+                assertFalse((plain.find("detect-player-question-text") as JLabel).text.contains("highlighted"))
+            }
+        } finally {
+            folder.deleteRecursively()
         }
     }
 
@@ -267,17 +370,12 @@ class DetectDialogTest {
     fun `after a clothes change the question tells which look it is about`() {
         SwingUtilities.invokeAndWait {
             val rally = DetectedRally(start = 75.0, end = 82.0, p1Near = true, look = 1)
-            val first = PlayerQuestion.build(JPanel(), null, rally, ScorePlayers("Anna", "Bea"), PlayerQuestion.Part(1, 2, 0.0)) {}
-            val second = PlayerQuestion.build(JPanel(), null, rally, ScorePlayers("Anna", "Bea"), PlayerQuestion.Part(2, 2, 3_725.0)) {}
-            try {
-                assertEquals("Who is at the near end? (1 of 2)", first.title)
-                assertTrue((first.contentPane.find("detect-player-question-text") as JLabel).text.contains("first look"))
-                assertEquals("Who is at the near end? (2 of 2)", second.title)
-                assertTrue((second.contentPane.find("detect-player-question-text") as JLabel).text.contains("From 01:02:05.0"))
-            } finally {
-                first.dispose()
-                second.dispose()
-            }
+            val first = PlayerQuestion.body(null, rally, PlayerQuestion.Part(1, 2, 0.0))
+            val second = PlayerQuestion.body(null, rally, PlayerQuestion.Part(2, 2, 3_725.0))
+            assertEquals("Who is at the near end? (1 of 2)", PlayerQuestion.title(PlayerQuestion.Part(1, 2, 0.0)))
+            assertEquals("Who is at the near end? (2 of 2)", (second.find("detect-player-question-title") as JLabel).text)
+            assertTrue((first.find("detect-player-question-text") as JLabel).text.contains("first look"))
+            assertTrue((second.find("detect-player-question-text") as JLabel).text.contains("From 01:02:05.0"))
         }
     }
 
@@ -285,17 +383,12 @@ class DetectDialogTest {
     fun `the player question gives the clicked player`() {
         SwingUtilities.invokeAndWait {
             var answer: Int? = null
-            val rally = DetectedRally(start = 75.0, end = 82.0, p1Near = true)
-            val dialog = PlayerQuestion.build(JPanel(), null, rally, ScorePlayers("Anna", "Bea")) { answer = it }
-            try {
-                val second = dialog.find("detect-near-player-2") as JButton
-                assertEquals("Bea", second.text)
-                second.doClick()
+            val buttons = PlayerQuestion.answers(ScorePlayers("Anna", "Bea")) { answer = it }
+            val second = buttons.single { it.name == "detect-near-player-2" }
+            assertEquals("Bea", second.text)
+            second.doClick()
 
-                assertEquals(2, answer)
-            } finally {
-                dialog.dispose()
-            }
+            assertEquals(2, answer)
         }
     }
 
@@ -373,10 +466,12 @@ class DetectDialogTest {
         result(project)
         val host = Host(project)
         SwingUtilities.invokeAndWait {
-            val dialog = DetectDialog(JPanel(), runner, host).build()
+            val wizard = DetectWizard(JPanel(), runner, host)
+            val dialog = wizard.build()
             try {
+                wizard.show(DetectWizard.Step.SETTINGS)
                 (dialog.find("detect-pad-before") as JTextField).text = "abc"
-                (dialog.find("detect-add") as JButton).doClick()
+                dialog.button("detect-add").doClick()
 
                 assertTrue(host.imports.isEmpty())
             } finally {
@@ -404,11 +499,26 @@ class DetectDialogTest {
         ImageIO.write(image, "png", File(folder, "$name.png"))
     }
 
+    /** The names of the shown buttons of the wizard footer. */
+    private fun buttons(dialog: JDialog): Set<String> {
+        val out = HashSet<String>()
+        fun walk(c: Container): Unit = c.components.forEach { child ->
+            if (child is JButton && child.isVisible && child.name?.startsWith("detect-") == true) out += child.name
+            if (child is Container) walk(child)
+        }
+        walk(dialog.contentPane)
+        return out
+    }
+
     private fun Container.find(name: String): Component? {
         for (child in components) {
             if (child.name == name) return child
             if (child is Container) child.find(name)?.let { return it }
         }
         return null
+    }
+
+    private companion object {
+        const val DURATION = 5_546_000L
     }
 }

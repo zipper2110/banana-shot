@@ -204,7 +204,9 @@ class SwingPointsPanel(
 
         override fun openReview() = openDetectReview()
 
-        override fun chooseMatchRange(owner: java.awt.Component) = chooseDetectRange(owner)
+        override fun openRangeVideo() = openDetectRangeVideo()
+
+        override fun applyMatchRange(range: TrimRange, durationMs: Long) = applyDetectRange(range, durationMs)
 
         override fun importResult(
             resultFile: File,
@@ -1532,45 +1534,44 @@ class SwingPointsPanel(
     }
 
     /**
-     * A81: the "Before the detection" window. It uses the video while it is open, as the review window does. For a
-     * range, the project trim becomes that range (the snap rule of the Adjust tab: an end within 100 ms of the video
-     * start or end is no trim at that end). Returns the choice, or null.
+     * A136: the video of the match range step of the detection wizard. The step uses the video while it is open, as
+     * the review window does. Returns null while the review window or the replay editor has the video.
      */
-    private fun chooseDetectRange(owner: java.awt.Component): org.litvin.ui.tabs.points.detect.MatchRangeChoice? {
+    private fun openDetectRangeVideo(): org.litvin.ui.tabs.points.detect.RangeVideo? {
         if (detectReview != null || replayEditor != null) return null
         val file = pendingMediaFile ?: return null
         val total = player.totalDurationMs().takeIf { it > 0L } ?: return null
         val playhead = player.currentTimeMs()
         player.pause()
         applyReplay(replays.stop())
-        player.deactivatePreview("before the detection")
+        player.deactivatePreview("detection wizard")
         busyNote.text = org.litvin.ui.tabs.points.detect.BEFORE_DETECTION_BUSY
         videoCards.show(videoArea, BUSY_CARD)
-        try {
-            val choice = org.litvin.ui.tabs.points.detect.BeforeDetection(
-                owner = owner,
-                player = replayPlayers(),
-                video = file,
-                durationMs = total,
-                initial = trimRange(),
-                adjustments = adjustments.get(),
-            ).open()
-            if (choice is org.litvin.ui.tabs.points.detect.MatchRangeChoice.Range) {
-                val range = choice.range
-                adjustments.set {
-                    it.copy(
-                        trimStartMs = range.startMs.takeIf { ms -> ms >= TRIM_SNAP_MS },
-                        trimEndMs = range.endMs.takeIf { ms -> total - ms >= TRIM_SNAP_MS },
-                    )
-                }
-            }
-            return choice
-        } finally {
+        return org.litvin.ui.tabs.points.detect.RangeVideo(
+            player = replayPlayers(),
+            video = file,
+            durationMs = total,
+            initial = trimRange(),
+            adjustments = adjustments.get(),
+        ) {
             videoCards.show(videoArea, VIDEO_CARD)
             if (active) {
-                player.activatePreview("before the detection closed")
+                player.activatePreview("detection wizard video closed")
                 player.seek(insideTrim(playhead))
             }
+        }
+    }
+
+    /**
+     * A81: the project trim becomes [range] (the snap rule of the Adjust tab: an end within 100 ms of the video start
+     * or end is no trim at that end).
+     */
+    private fun applyDetectRange(range: TrimRange, total: Long) {
+        adjustments.set {
+            it.copy(
+                trimStartMs = range.startMs.takeIf { ms -> ms >= TRIM_SNAP_MS },
+                trimEndMs = range.endMs.takeIf { ms -> total - ms >= TRIM_SNAP_MS },
+            )
         }
     }
 

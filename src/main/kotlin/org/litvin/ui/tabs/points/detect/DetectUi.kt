@@ -75,11 +75,16 @@ internal interface DetectHost {
     val trimRangeMs: LongRange?
 
     /**
-     * A81: opens the "Before the detection" window ([BeforeDetection]) over [owner], with a video of its own. For a
-     * range, the project trim becomes that range. Returns the choice, or null after Cancel (or when the tab cannot
-     * open the window).
+     * A136: the video of the match range step of the wizard, with a player of its own. The tab stops its own video
+     * until [RangeVideo.close]. Null when the tab cannot give the video (for example while the review window has it).
      */
-    fun chooseMatchRange(owner: Component): MatchRangeChoice?
+    fun openRangeVideo(): RangeVideo?
+
+    /**
+     * A81: the project trim becomes [range] of a video of [durationMs] (the snap rule of the Adjust tab: an end near
+     * the video start or end is no trim at that end).
+     */
+    fun applyMatchRange(range: org.litvin.adjustments.TrimRange, durationMs: Long)
 
     /** True when the project uses the advanced scoring mode. The serve fault switch has a choice for each mode (A84). */
     val advancedScoring: Boolean
@@ -266,7 +271,7 @@ internal class DetectBar(private val runner: DetectRunner, private val host: Det
             add(review, BorderLayout.CENTER)
         })
         add(status)
-        button.addActionListener { DetectDialog(this, runner, host).open() }
+        button.addActionListener { DetectWizard(this, runner, host).open() }
         review.addActionListener { host.openReview() }
     }
 
@@ -313,346 +318,7 @@ internal class DetectBar(private val runner: DetectRunner, private val host: Det
     }
 }
 
-/**
- * The dialog of the detection: the settings, the state of the run, and one action, "Detect points". The action runs
- * the detection, asks which player is at the near end, adds the points (decisions 14 and 15), and opens the review
- * window (decision 21).
- */
-internal class DetectDialog(parent: Component, private val runner: DetectRunner, private val host: DetectHost) {
-    private val dialog = DialogKit.modal(parent, "Detect points")
-    private val saved = runner.loadSettings()
-
-    private val scope = SegmentedChoice(
-        "detect-scope",
-        listOf(
-            SegmentedChoice.Option(false, "Rallies only", "fast: about 0.15 × the video length"),
-            SegmentedChoice.Option(true, "Rallies and winners", "about 0.65 × the video length"),
-        ),
-    ).apply { selected = saved.ballPass }
-    private val advanced = host.advancedScoring
-    private val addFaults = SwitchBox(DetectTexts.faults(advanced)).apply {
-        name = "detect-faults"
-        toolTipText = DetectTexts.FAULTS_TIP
-        isSelected = saved.faults(advanced)
-    }
-    private val shortPoints = SwitchBox("Short points: ace, double fault").apply { isSelected = saved.shortPoints }
-    private val threshold = SegmentedChoice(
-        "detect-threshold",
-        listOf(
-            SegmentedChoice.Option(0.6, "Fewer", "only clear rallies"),
-            SegmentedChoice.Option(0.5, "Normal"),
-            SegmentedChoice.Option(0.4, "More", "also doubtful ones"),
-        ),
-    ).apply { selected = listOf(0.6, 0.5, 0.4).minBy { kotlin.math.abs(it - saved.threshold) } }
-    private val padBefore = JTextField(seconds(saved.padBeforeMs)).apply { name = "detect-pad-before" }
-    private val padAfter = JTextField(seconds(saved.padAfterMs)).apply { name = "detect-pad-after" }
-    private val minWinner = SegmentedChoice(
-        "detect-min-winner",
-        listOf(50, 60, 70, 80).map { SegmentedChoice.Option(it, if (it == 50) "All" else "$it %+") },
-    ).apply { selected = listOf(50, 60, 70, 80).minBy { kotlin.math.abs(it - saved.minWinnerPercent) } }
-
-    private val status = JLabel(" ").apply {
-        font = UiKit.font(12.5f)
-        foreground = Palette.FG
-    }
-
-    // The view of a run: the two progress bars. It replaces the settings while the run is active.
-    private val stepText = progressLabel("detect-step")
-    private val stepPercent = progressLabel("detect-step-percent")
-    private val stepBar = ProgressLine("detect-step-bar")
-    private val totalText = progressLabel("detect-total")
-    private val totalPercent = progressLabel("detect-total-percent")
-    private val totalBar = ProgressLine("detect-total-bar")
-    private val runNote = JLabel(" ").apply {
-        name = "detect-run-note"
-        font = UiKit.font(12f)
-        foreground = Palette.FG_3
-    }
-    private val loadNote = JLabel(DetectTexts.RUN_LOAD).apply {
-        name = "detect-load-note"
-        font = UiKit.font(12f)
-        foreground = Palette.FG_2
-    }
-    private val settingsPanel = Stack(gap = 12).apply { name = "detect-settings" }
-    private val runPanel = Stack(pad = Insets(10, 0, 6, 0), gap = 8).apply { name = "detect-run" }
-    private var runView = false
-    private val detail = DialogKit.errorLine("detect-detail")
-    private val start = UiButton("Detect points", Material2MZ.PLAY_ARROW, UiButton.Kind.LIME).apply { name = "detect-start" }
-    private val stop = UiButton("Stop", kind = UiButton.Kind.DANGER).apply { name = "detect-stop" }
-    private val add = UiButton("Add points").apply {
-        name = "detect-add"
-        toolTipText = "Adds the points of the last result again, for example with other settings"
-    }
-    private val review = UiButton("Review points").apply {
-        name = "detect-review-open"
-        toolTipText = "Opens the review window of the automatic points"
-    }
-    private val close = UiButton("Close")
-    private val ticker = Timer(1000) { render() }
-    private var unlisten: (() -> Unit)? = null
-
-    /** The result file that "Add points" uses: of this run, or the newest one of the project. */
-    private var resultFile: File? = null
-
-    /** True while the dialog adds the points of a result, so that a second state event does not add them again. */
-    private var adding = false
-
-    fun open() {
-        build()
-        dialog.setLocationRelativeTo(dialog.owner)
-        // A run that ended while the dialog was closed continues here with the player question.
-        EventQueue.invokeLater(::continueAfterRun)
-        DialogKit.showModal(dialog)
-    }
-
-    /** Builds the packed dialog without showing it. */
-    internal fun build(): javax.swing.JDialog {
-        val detect = DialogGroup("What to detect", Material2AL.INSIGHTS).apply {
-            wide(scope)
-            wide(addFaults)
-            wide(shortPoints)
-            row("Rallies", threshold)
-        }
-        val clips = DialogGroup("Clips", Material2AL.ADD).apply {
-            row("Seconds before", DialogKit.inputBox(padBefore))
-            row("Seconds after", DialogKit.inputBox(padAfter))
-            row("Set winners", minWinner)
-        }
-        val state = Stack(gap = 2).apply {
-            add(status)
-            add(detail)
-        }
-        settingsPanel.add(detect)
-        settingsPanel.add(clips)
-        fun line(left: JComponent, right: JComponent) = JPanel(BorderLayout(8, 0)).apply {
-            isOpaque = false
-            add(left, BorderLayout.CENTER)
-            add(right, BorderLayout.EAST)
-        }
-        runPanel.add(line(stepText, stepPercent))
-        runPanel.add(stepBar)
-        runPanel.add(JPanel().apply { isOpaque = false; preferredSize = Dimension(1, 4) })
-        runPanel.add(line(totalText, totalPercent))
-        runPanel.add(totalBar)
-        runPanel.add(loadNote)
-        runPanel.add(runNote)
-        runPanel.isVisible = false
-        val body = Stack(pad = Insets(8, DialogKit.PAD_X, 14, DialogKit.PAD_X), gap = 12).apply {
-            add(settingsPanel)
-            add(runPanel)
-            add(state)
-        }
-        dialog.contentPane = DialogKit.content(
-            DialogKit.WIDE,
-            DialogKit.head("Detect points", "lab feature · singles, one video file"),
-            DialogKit.scrollBody(body),
-            DialogKit.footer(left = listOf(stop, review), right = listOf(close, add, start)),
-        )
-        scope.onChange { syncScope() }
-        start.addActionListener { startRun() }
-        stop.addActionListener { runner.stop() }
-        add.addActionListener { addPoints() }
-        review.addActionListener { toReview() }
-        close.addActionListener { dialog.dispose() }
-        dialog.addWindowListener(object : WindowAdapter() {
-            override fun windowClosed(event: WindowEvent?) {
-                unlisten?.invoke()
-                ticker.stop()
-                runner.saveSettings(settings() ?: saved)
-            }
-        })
-        unlisten = runner.listen {
-            EventQueue.invokeLater {
-                render()
-                continueAfterRun()
-            }
-        }
-        syncScope()
-        render()
-        DialogKit.packToScreen(dialog)
-        return dialog
-    }
-
-    /** The winner settings work only with the ball analysis. */
-    private fun syncScope() {
-        val winners = scope.selected == true
-        addFaults.isEnabled = winners
-        shortPoints.isEnabled = winners
-        minWinner.isEnabled = winners
-    }
-
-    private fun seconds(ms: Int): String = DisplayFormats.decimal(ms / 1000.0, 1)
-
-    /** The settings of the controls, or null when a time does not parse (the dialog then shows the error). */
-    private fun settings(): DetectSettings? {
-        val before = DisplayFormats.parseDecimal(padBefore.text)
-        val after = DisplayFormats.parseDecimal(padAfter.text)
-        if (before == null || after == null) {
-            say("Type the seconds as a number, for example 1.5", Palette.RED)
-            return null
-        }
-        return DetectSettings(
-            ballPass = scope.selected == true,
-            threshold = threshold.selected ?: 0.5,
-            shortPoints = shortPoints.isSelected,
-            padBeforeMs = (before * 1000).toInt(),
-            padAfterMs = (after * 1000).toInt(),
-            addWinners = true,
-            minWinnerPercent = minWinner.selected ?: 50,
-            basicFaults = saved.basicFaults,
-            advancedFaults = saved.advancedFaults,
-        ).withFaults(advanced, addFaults.isSelected).normalized()
-    }
-
-    private fun say(text: String, color: java.awt.Color = Palette.FG_2) {
-        detail.foreground = color
-        detail.text = text
-    }
-
-    private fun startRun() {
-        val settings = settings() ?: return
-        val dir = host.projectDir
-        val video = host.video
-        if (dir == null || video == null) {
-            say("The detection needs a project with one video file.", Palette.RED)
-            return
-        }
-        runner.saveSettings(settings)
-        say(" ")
-        val workName = runCatching { DetectRunner.workName(dir, video) }.getOrElse {
-            say("The video file does not open: ${it.message}", Palette.RED)
-            return
-        }
-        if (runner.isRunning) {
-            say("A detection is already running.", Palette.RED)
-            return
-        }
-        // A81: first the match range ("Before the detection"); the run then detects only there.
-        val choice = host.chooseMatchRange(dialog)
-        if (choice == null) {
-            say("No detection started.")
-            return
-        }
-        val rangeMs = (choice as? MatchRangeChoice.Range)?.range?.let { it.startMs..it.endMs }
-        if (!runner.start(dir, workName, video, settings, host.videoSeconds, rangeMs)) say("A detection is already running.", Palette.RED)
-    }
-
-    /** After a run for this project ended with a result: asks the player question and adds the points. */
-    private fun continueAfterRun() {
-        val state = runner.state as? DetectState.Finished ?: return
-        if (state.projectDir != host.projectDir || !dialog.isDisplayable) return
-        resultFile = state.resultFile
-        addPoints()
-    }
-
-    private fun addPoints() {
-        if (adding) return
-        val settings = settings() ?: return
-        val file = resultFile ?: return
-        val dir = host.projectDir ?: return
-        adding = true
-        try {
-            runner.saveSettings(settings)
-            val result = runCatching { DetectResult.read(file) }.getOrElse {
-                say("The result file does not open: ${it.message}", Palette.RED)
-                return
-            }
-            DetectImport.check(result, host.video)?.let { problem ->
-                say(problem, Palette.RED)
-                return
-            }
-            // A81: the import skips the rallies outside the match range of the run (none for the full video).
-            val range = result.rangeMs()
-            // A115: one question for each look of the players (a clothes change starts a new look); one look: one question.
-            val questions = DetectImport.questionRallies(result, range)
-            val answers = ArrayList<Pair<Int?, Boolean>>()
-            questions.forEachIndexed { k, (look, rally) ->
-                val picture = runner.frameFile(result, dir, rally.view?.pictureIndex() ?: (rally.start.toInt() + 1))
-                val part = if (look != null) PlayerQuestion.Part(k + 1, questions.size, result.looks[look].start) else null
-                val near = PlayerQuestion.ask(dialog, picture, rally, host.players, part)
-                if (near == null) {
-                    say("No points added. \"Add points\" asks again.")
-                    return
-                }
-                answers += look to DetectImport.isSwapped(rally, near)
-            }
-            val swapped = answers.firstOrNull()?.second ?: false
-            val lookSwaps = DetectImport.lookSwaps(result.looks.size, answers)
-            val plan = host.importResult(file, settings, swapped, range, lookSwaps) ?: return
-            say(DetectTexts.imported(plan))
-            runner.reset()
-            // The review of the new points is the next step of the flow.
-            if (plan.points.isNotEmpty()) toReview()
-        } finally {
-            adding = false
-            render()
-        }
-    }
-
-    /** Closes the dialog and opens the review window. */
-    private fun toReview() {
-        dialog.dispose()
-        EventQueue.invokeLater { host.openReview() }
-    }
-
-    private fun render() {
-        val state = runner.state
-        val dir = host.projectDir
-        val running = state is DetectState.Running
-        val mine = when (state) {
-            is DetectState.Running -> state.projectDir == dir
-            is DetectState.Finished -> state.projectDir == dir
-            is DetectState.Failed -> state.projectDir == dir
-            DetectState.Idle -> true
-        }
-        resultFile = (state as? DetectState.Finished)?.takeIf { mine }?.resultFile ?: dir?.let(DetectImport::latestResult)
-        status.text = when {
-            state is DetectState.Running && !mine -> "A detection runs for the project \"${state.projectDir.name}\"."
-            state is DetectState.Running -> DetectTexts.running(state)
-            state is DetectState.Failed && mine && state.message != null -> "The detection failed: ${state.message}"
-            state is DetectState.Failed && mine -> "The detection was stopped. A new start continues after the last complete step."
-            else -> resultFile?.let { file -> runCatching { DetectTexts.result(DetectResult.read(file)) }.getOrNull() }
-                ?: "No result for this project yet. The run continues when you close this dialog."
-        }
-        if (state is DetectState.Failed && mine && state.logFile != null) status.toolTipText = state.logFile.absolutePath
-        // The warnings of the result, for example a court model that is not usable. Another message has priority.
-        val warning = resultFile?.takeIf { !running }?.let { file -> runCatching { DetectTexts.warnings(DetectResult.read(file).warnings) }.getOrNull() }
-        if (warning != null && detail.text.isBlank()) say(Html.wrappedTooltip(warning, 380), Palette.YELLOW)
-        // During a run of this project, the dialog shows only the progress and "Stop": the settings have no use then.
-        val showRun = state is DetectState.Running && mine
-        if (state is DetectState.Running && mine) {
-            val progress = DetectProgress.of(state)
-            stepText.text = DetectTexts.step(state, progress)
-            stepPercent.text = DetectTexts.percent(progress.stepPart)
-            stepBar.part = progress.stepPart
-            totalText.text = "Total"
-            totalPercent.text = "${DetectTexts.percent(progress.totalPart)} · ${DetectTexts.left(progress.leftSeconds)}"
-            totalBar.part = progress.totalPart
-            val time = DetectTexts.duration((System.currentTimeMillis() - state.startedAtMs) / 1000)
-            runNote.text = "Run time $time. The run continues when you close this window."
-        }
-        status.isVisible = !showRun
-        start.isEnabled = !running
-        start.isVisible = !showRun
-        close.isVisible = !showRun
-        stop.isVisible = showRun
-        add.isVisible = !running && resultFile != null
-        review.isVisible = !running && host.autoPoints().isNotEmpty()
-        if (showRun != runView) {
-            runView = showRun
-            settingsPanel.isVisible = !showRun
-            runPanel.isVisible = showRun
-            if (showRun) say(" ")
-            if (dialog.isDisplayable) {
-                DialogKit.packToScreen(dialog)
-                dialog.setLocationRelativeTo(dialog.owner)
-            }
-        }
-        if (running) ticker.start() else ticker.stop()
-    }
-}
-
-private fun progressLabel(componentName: String) = JLabel(" ").apply {
+internal fun progressLabel(componentName: String) = JLabel(" ").apply {
     name = componentName
     font = UiKit.font(12.5f)
     foreground = Palette.FG
@@ -689,7 +355,8 @@ internal class ProgressLine(componentName: String) : JComponent() {
 }
 
 /**
- * The question after a run: which player of the project is the player at the near end in one rally? The detection
+ * The question after a run (the players step of the wizard, A136): which player of the project is the player at the
+ * near end in one rally? The detection
  * calls the player at the near end of the first rally "player 1", and it follows that player through the end changes.
  * The answer gives its players the names of the project (decision 15).
  *
@@ -718,30 +385,18 @@ internal object PlayerQuestion {
      */
     data class Part(val index: Int, val count: Int, val lookStart: Double)
 
-    /** Shows the question. Returns the player of the project (1 or 2) at the near end in [rally], or null for no answer. */
-    fun ask(parent: Component, picture: File?, rally: DetectedRally, players: ScorePlayers, part: Part? = null): Int? {
-        var answer: Int? = null
-        val dialog = build(parent, picture, rally, players, part) { answer = it }
-        dialog.setLocationRelativeTo(parent)
-        DialogKit.showModal(dialog)
-        return answer
-    }
+    /** The title of the question: "Who is at the near end?", with "(1 of 2)" for a look of [part]. */
+    fun title(part: Part? = null): String =
+        if (part == null) "Who is at the near end?" else "Who is at the near end? (${part.index} of ${part.count})"
 
-    /** Builds the packed dialog without showing it. [onAnswer] gets the clicked player. */
-    internal fun build(
-        parent: Component,
-        picture: File?,
-        rally: DetectedRally,
-        players: ScorePlayers,
-        part: Part? = null,
-        onAnswer: (Int) -> Unit,
-    ): javax.swing.JDialog {
+    /**
+     * The picture and the text of the question (A136: the content of the players step of the wizard). The picture is
+     * one of [rally], from [picture], or none when the file does not open.
+     */
+    fun body(picture: File?, rally: DetectedRally, part: Part? = null): JComponent {
         val image = picture?.let { file -> runCatching { ImageIO.read(file) }.getOrNull() }
         // The highlight of the player shows only with a picture and a box of the detection.
         val box = rally.view?.near?.takeIf { it.size == 4 && image != null }
-        val title = if (part == null) "Who is at the near end?" else "Who is at the near end? (${part.index} of ${part.count})"
-        val dialog = DialogKit.modal(parent, title)
-        dialog.name = "detect-player-question"
         val time = Timecode.format(((rally.view?.second?.toDouble() ?: rally.start) * 1000).toLong())
         val looks = when {
             part == null -> ""
@@ -756,7 +411,13 @@ internal object PlayerQuestion {
         } else {
             "This is the first detected rally (at $time). Which player is at the near end, the one closer to the camera?"
         }
-        val body = Stack(pad = Insets(8, DialogKit.PAD_X, 14, DialogKit.PAD_X), gap = 10).apply {
+        return Stack(gap = 10).apply {
+            name = "detect-player-question"
+            add(JLabel(title(part)).apply {
+                name = "detect-player-question-title"
+                font = UiKit.font(15f, UiKit.Weight.SEMIBOLD)
+                foreground = Palette.FG_STRONG
+            })
             if (image != null) add(Picture(image, PICTURE_WIDTH, box).apply { name = "detect-player-picture" })
             add(JLabel(Html.wrappedTooltip(question, TEXT_WIDTH)).apply {
                 name = "detect-player-question-text"
@@ -764,26 +425,15 @@ internal object PlayerQuestion {
                 foreground = Palette.FG
             })
         }
-        val buttons = (1..2).map { player ->
-            UiButton(players.name(player)).apply {
-                name = "detect-near-player-$player"
-                icon = Dot(players.color(player))
-                addActionListener {
-                    onAnswer(player)
-                    dialog.dispose()
-                }
-            }
+    }
+
+    /** A button for each player of [players], with the name and the color of the player. [onAnswer] gets the player. */
+    fun answers(players: ScorePlayers, onAnswer: (Int) -> Unit): List<UiButton> = (1..2).map { player ->
+        UiButton(players.name(player)).apply {
+            name = "detect-near-player-$player"
+            icon = Dot(players.color(player))
+            addActionListener { onAnswer(player) }
         }
-        val cancel = UiButton("Cancel").apply { addActionListener { dialog.dispose() } }
-        // The dialog is as wide as the picture: a narrower dialog cut the right side of the picture and of the text (A115).
-        dialog.contentPane = DialogKit.content(
-            PICTURE_WIDTH + 2 * DialogKit.PAD_X,
-            DialogKit.head(title),
-            body,
-            DialogKit.footer(left = listOf(cancel), right = buttons),
-        )
-        DialogKit.packToScreen(dialog)
-        return dialog
     }
 
     /**

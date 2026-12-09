@@ -110,7 +110,7 @@ class DetectWizardFlowTest {
         root: Root,
         host: Host = Host(root.project),
         check: ((Double?) -> ComputerCheckSlot)? = null,
-        playersScore: ((PlayersScoreContext) -> PlayersScoreSlot)? = null,
+        playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = null,
         block: (DetectWizard, JDialog) -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
@@ -190,7 +190,7 @@ class DetectWizardFlowTest {
         var context: PlayersScoreContext? = null
         val part = { c: PlayersScoreContext ->
             context = c
-            object : PlayersScoreSlot {
+            object : PlayersScorePage {
                 override val component: JComponent = JLabel("players and score").apply { name = "fake-players-score" }
                 override fun check() = problem
                 override fun save() {

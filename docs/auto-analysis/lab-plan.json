@@ -4167,6 +4167,31 @@
     "The Trim sub-tab looks and works as before (its tests pass; a PNG before and after).",
     "Scoped tests: the Adjust trim tests, DetectWizardTest, BeforeDetectionTest, HardCodedTextScanTest, ArchitectureDependencyHygieneTest; no window shown. PNGs of step 2 and of the Trim sub-tab at the screen scale."
    ]
+  },
+  {
+   "id": "A139",
+   "kind": "experiment",
+   "title": "Skip the ball stage where no player is on the court (changeovers, set breaks)",
+   "milestone": "M3",
+   "issues": [],
+   "owner": null,
+   "status": "planned",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The ball stage skips the long breaks with no player on the court, with no lost rally, serve fault or event; perhaps 10 to 15 % less ball stage time (not measured).",
+    "impact": 4,
+    "text": "The user, 2026-12-09: do we have to detect the ball for the whole video? E84 (P1, two-pass) was closed: a ball pass only in the windows of a sparse pass lost about 5 % of the events in found rallies and most serve faults before a rally (short points give the sparse pass almost no signal), for only about 20 % less time. The user's idea: use the player detection; if no player is on the court, it is safe not to track the ball. The serve faults depend on the ball pass (the serve event, the flight end, E122 rule), so the skip must never cover the time between a fault and the second serve. Now pose runs after the ball stage; the check needs a player signal before it (for example a light person detector on the 1 fps keyframes of the media stage, or the DINO features)."
+   },
+   "estimate": {
+    "netMin": 480
+   },
+   "doneWhen": [
+    "A player-on-court signal for each second before the ball stage: a person whose feet are inside the court with its run-off area (a player at the bench or behind a fence does not count); its time cost.",
+    "A skip rule: only stretches of N s or more (for example 30 s) with no player on the court, with a pad at each end; the share of the match time that it skips on the lab matches and the held-out matches.",
+    "Against the full ball pass (cached blobs, a simulation as in E84): no lost rally, serve fault, bounce, hit or net event in the labeled points; the time saved.",
+    "A decision: a switch, default on only with no loss; journal rows."
+   ]
   }
  ],
  "links": [

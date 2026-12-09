@@ -4465,6 +4465,97 @@
    "doneWhen": [
     "Find the lab windows with a high fit cost or two near solutions; a rule that keeps the fit of the near windows (or asks for help) in such a window; the m1113 1800 to 2400 s window right; no loss on the lab rallies and winners."
    ]
+  },
+  {
+   "id": "A147",
+   "kind": "ui",
+   "title": "Detection wizard flow and pages: one wizard from both starts, step 0 (earlier run, reuse or reset), failed end step, players step (colors, large buttons, no Later, resume after exit), window 80 % and centered and scaling, the jump back to settings fixed",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Detection wizard flow and pages: one wizard from both starts, step 0 (earlier run, reuse or reset), failed end step, players step (colors, large buttons, no Later, resume after exit), window 80 % and centered and scaling, the jump back to settings fixed",
+    "impact": 4,
+    "text": "The user's wizard feedback of 2026-12-09 for the M2 usability test: gap-program.md, the 2026-12-09 rows \"M2 UX, the user's wizard feedback\" (1) to (14)."
+   },
+   "estimate": {
+    "netMin": 600
+   },
+   "doneWhen": [
+    "The steps 0 to 6 as decided ((1), (3), (7), (9), (10), (12), (14)); the settings page without the removed options and with the clip drop-downs ((5)); the pages of A148 and A150 placed in the flow.",
+    "Tests and off-screen snapshots of each step; no GUI window tests without the user's OK."
+   ]
+  },
+  {
+   "id": "A148",
+   "kind": "ui",
+   "title": "Computer check, run time estimate, steady progress and live load",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Computer check, run time estimate, steady progress and live load",
+    "impact": 4,
+    "text": "The user's wizard feedback of 2026-12-09 for the M2 usability test: gap-program.md, the 2026-12-09 rows \"M2 UX, the user's wizard feedback\" (1) to (14)."
+   },
+   "estimate": {
+    "netMin": 480
+   },
+   "doneWhen": [
+    "Step 1 panel: total and free RAM, free disk, GPU, speed class and estimated run time of the range ((2), (13)); macOS values included (no commit memory number there; A134).",
+    "Progress that moves steadily in each stage (no long stop at 95 %), and live CPU, RAM, GPU load at low cost ((8))."
+   ]
+  },
+  {
+   "id": "A149",
+   "kind": "ui",
+   "title": "Simple mode detection: no serve fault points; all points and all rallies always on; no winner confidence option",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Simple mode detection: no serve fault points; all points and all rallies always on; no winner confidence option",
+    "impact": 4,
+    "text": "The user's wizard feedback of 2026-12-09 for the M2 usability test: gap-program.md, the 2026-12-09 rows \"M2 UX, the user's wizard feedback\" (1) to (14)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "The detected points of the simple mode have no serve fault clips; short points and the full rally recall are always on; the winner confidence limit is fixed ((5)); lab check that the rallies and winners do not get worse."
+   ]
+  },
+  {
+   "id": "A150",
+   "kind": "ui",
+   "title": "New project with auto-detection; the players and score step",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "New project with auto-detection; the players and score step",
+    "impact": 4,
+    "text": "The user's wizard feedback of 2026-12-09 for the M2 usability test: gap-program.md, the 2026-12-09 rows \"M2 UX, the user's wizard feedback\" (1) to (14)."
+   },
+   "estimate": {
+    "netMin": 480
+   },
+   "doneWhen": [
+    "The New project window has a button that creates the project and starts the wizard on the Points tab ((1)).",
+    "The players and score page: names, colors from a short shirt-color check (under about 1 min) or defaults, a structured final score (sets, games, tie-breaks) stored in the project ((4), (11), (14)); S2 places the page in the wizard."
+   ]
   }
  ],
  "links": [

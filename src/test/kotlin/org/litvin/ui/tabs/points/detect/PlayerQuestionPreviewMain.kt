@@ -46,11 +46,14 @@ fun main(args: Array<String>) {
         questions.forEachIndexed { k, (look, rally) ->
             val picture = File(work, "kf/%05d.jpg".format(Locale.ROOT, (rally.view?.pictureIndex() ?: rally.start.toInt()) + 1))
             val part = look?.let { PlayerQuestion.Part(k + 1, questions.size, result.looks[it].start) }
-            // A136: the question is the players step of the wizard; this window shows only that step.
-            val body = PlayerQuestion.body(picture.takeIf { it.isFile }, rally, part)
-            val answers = PlayerQuestion.answers(ScorePlayers(names[0], names[1])) {}
+            // A136, A147: the question is the players step of the wizard, with the large answers in the page; this
+            // window shows only that step.
+            val body = org.litvin.ui.commons.Stack(gap = 18).apply {
+                add(PlayerQuestion.body(picture.takeIf { it.isFile }, rally, part))
+                add(PlayerQuestion.bigAnswers(ScorePlayers(names[0], names[1])) {})
+            }
             val dialog = javax.swing.JDialog().apply {
-                contentPane = DialogKit.content(DetectWizard.BODY_WIDTH + 2 * DialogKit.PAD_X, null, body, DialogKit.footer(right = answers))
+                contentPane = DialogKit.content(DetectWizard.BODY_WIDTH + 2 * DialogKit.PAD_X, null, body, null)
                 pack()
             }
             try {

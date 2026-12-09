@@ -141,15 +141,22 @@ These decisions replace the review row and the overlay switch of the Points tab 
   data).
 - **Result.** `<project>/autodetect/result-<time>.json`: the detected rallies and the run time of each stage.
   `<project>/autodetect/overlay-<time>.json`: the data of the detection overlay.
-- **Player question.** When the run ends, the dialog asks "Who is at the near end?" with the picture of the first
-  rally from the work files. If the dialog is closed at that time, the bar shows "Result ready", and the dialog
-  asks when the user opens it. A result with no winners gets no question.
+- **Player question.** When the run ends, the wizard step "Identify players" asks "Who is at the near end?" with
+  the picture of the first rally from the work files, and a large button for each player in the player color. The
+  open question and its answers are in `<project>/autodetect/players-pending.json`, so "Detect points" opens the
+  same question again, also after an app exit (A147). A result with no winners gets no question.
+- **Earlier run (A147).** When the video has an earlier run (its work folder, or a result in the project), the
+  wizard starts at step 0 with the facts of that run: finished or not, the failed stage and the error, the done
+  steps, the rallies, if the points were added, and the run time. "Continue the run" continues an unfinished run
+  from its cache; "Use this result" opens a finished result at "Identify players"; "Reset all" deletes the work
+  folder when the new run starts. A failed or stopped run ends at the step "Failed" (or "Stopped") with a summary.
 - **Import.** After the answer, the app adds the rallies as normal clips with the mark `auto` (`PointV1.auto`), the
   winners (`score.json` outcomes), and in advanced scoring mode a fault clip for each first-serve fault candidate.
   A rally at the time of a clip of the project is skipped, so a second import adds nothing twice. With "Only inside
   the trim of the video", a rally that is not fully inside the trim is skipped.
   `<project>/autodetect/import-<time>.json` records which clip each rally became, and if the players were swapped.
-  "Add points" in the dialog does the import of the newest result again, for example with other settings.
+  An import that adds no point shows why (for example: the project already has a clip at each rally); it does not
+  go back to the settings (A147).
   "Swap players" gives each automatic point with no ending kind the other winner.
 - **Mark in the list.** A dot after the length of an automatic clip that is not reviewed: blue, or yellow for a
   clip to check first (a short point, no winner, or a winner confidence under 70 %). The tooltip gives the

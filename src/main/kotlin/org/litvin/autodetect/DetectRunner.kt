@@ -182,9 +182,16 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         return true
     }
 
-    /** The settings file of a run: the settings of detect.py and, with a match range (A81), "range" in seconds. */
+    /**
+     * The settings file of a run: the settings of detect.py and, with a match range (A81), "range" in seconds. The
+     * threshold and the short points are fixed (A149).
+     */
     internal fun settingsJson(settings: DetectSettings, rangeMs: LongRange?): Map<String, Any> =
-        mapOf<String, Any>("ballPass" to settings.ballPass, "threshold" to settings.threshold, "shortPoints" to settings.shortPoints) +
+        mapOf<String, Any>(
+            "ballPass" to settings.ballPass,
+            "threshold" to DetectSettings.RUN_THRESHOLD,
+            "shortPoints" to DetectSettings.RUN_SHORT_POINTS,
+        ) +
             (rangeMs?.let { mapOf("range" to listOf(it.first / 1000.0, it.last / 1000.0)) } ?: emptyMap())
 
     /**

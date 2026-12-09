@@ -47,6 +47,7 @@ STAGE_S = {}
 STAGE_KEYS = {}           # G12: the key of the inputs of each keyed stage (stage_keys.json of the work folder)
 KEYS_FILE = None
 READ_ONLY = False         # A152: detect.py --plan writes nothing (save_keys, save_times, check_video)
+MACHINE = None            # A134 (a): machine.probe at the run start (result.json "machine")
 TIMES_FILE = None         # stage_times.json of the work folder (main sets it)
 # A129 (detect_side.py): a reader thread of the side processes also writes the keys and the times. LOCK makes each
 # write one complete file. SIDE_KEYS and SIDE_S hold what a side process reported; the main thread moves them into
@@ -1462,6 +1463,10 @@ def main():
     import torch                                    # before ONNX Runtime (CUDA libraries)
     import lab
     say(platform_cfg.summary())
+    global MACHINE
+    import machine                                    # A134 (a): the facts of the machine (E331)
+    MACHINE = machine.probe(work, platform_cfg.device(), platform_cfg.ort_device())
+    say(machine.line(MACHINE))
     if VIDEO["bits"] > 8:                          # E200: the switch is in run.log and in result.json (videoFormat)
         say(f"video: {VIDEO['bits']}-bit ({VIDEO['pixFmt']}), 10-bit decode (decode10.py)")
         import prep, prep10                        # M2-I11: the 1 fps CUDA pictures convert p010 to nv12
@@ -1972,7 +1977,7 @@ def main():
     # cache, partial, view.picture. Increase it when the app cannot read the file in the old way.
     res = {"version": 2, "video": os.path.abspath(a.video), "videoId": vid, "work": work, "videoSeconds": n, "settings": cfg,
            "range": None if RANGE is None else list(RANGE),
-           "rallyModel": model_name, "cache": {"ballFile": os.path.basename(lab.blob_file(work, *ball_window(n))) if ball_ok else None,
+           "machine": MACHINE, "rallyModel": model_name, "cache": {"ballFile": os.path.basename(lab.blob_file(work, *ball_window(n))) if ball_ok else None,
                                                "stageKeys": {k: v for k, v in STAGE_KEYS.items() if v is not None}},
            "stageSeconds": {k: v for k, v in STAGE_S.items() if v is not None}, "thisRunSeconds": round(time.time() - t_all, 1),
            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "partial": partial, "warnings": warnings,

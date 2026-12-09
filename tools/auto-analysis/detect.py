@@ -260,7 +260,9 @@ def run_side(a):
     detect_side.child_setup(say)                    # first: the parent watch and the heartbeat (also during imports)
     job = json.load(open(a.side, encoding="utf-8"))
     work = os.path.abspath(a.work)
-    import platform_cfg, torch, lab                 # torch before ONNX Runtime (CUDA libraries)
+    if {"audio", "image", "pose"} & set(job["stages"]):
+        import platform_cfg, torch                  # torch before ONNX Runtime (CUDA libraries)
+    import lab                                      # A132: the court side process does not load torch (0.7 GB less)
     lab.MATCHES[MID] = {"id": MID, "video": os.path.abspath(a.video)}
     lab.mdir = lambda m, _o=lab.mdir: work if m == MID else _o(m)
     W = lambda *p: os.path.join(work, *p)

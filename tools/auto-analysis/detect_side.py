@@ -48,8 +48,9 @@ SILENT_S = 180               # no line from a child for this long: the run stops
 STALL_S = 600                # a running child with less than 1 s of CPU in this time: the run stops with an error
 PARENT_ENV = "BANANASHOT_SIDE_PARENT"
 STATE = ["run"]              # in a child: "wait" while it waits for the main process (the pose command)
-NEED_MB = {"ball": 4000, "features": 3500, "court": 2500}   # A132: the peak private memory (MB) of each process, with
-                                                            # a reserve (see the module text; detect.py may scale them)
+# A132: the peak private memory (MB) of each process + 25 % (sample, 4K: ball 4.3 GB in the main process, the features
+# process 4.1 GB in pose, the court process 3.2 GB with torch loaded; it no longer loads torch).
+NEED_MB = {"ball": 5400, "features": 5100, "court": 4000}
 MARGIN_MB = 1500             # commit memory that stays free for the system and the other programs
 LOW_MB = 1000                # less free commit memory than this while a side process runs: stop one (fallback)
 STOP_GAP_S = 30              # after a low-memory stop, the next stop waits this long (the memory must come free first)

@@ -3553,8 +3553,8 @@
    "milestone": "M3",
    "issues": [],
    "owner": null,
-   "status": "planned",
-   "waitingFor": null,
+   "status": "waiting",
+   "waitingFor": "a hitter check (A112/A117); the rule level 4 or net_hi failed on Misha (E332)",
    "journal": [],
    "expected": {
     "outcome": "The user reviews only the Not sure points and can trust the sure ones (measure 8, review time).",

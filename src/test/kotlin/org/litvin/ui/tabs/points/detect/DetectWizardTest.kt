@@ -492,8 +492,16 @@ class DetectWizardTest {
     /** Writes a picture of [component] when the property `detect.snapshot` names a folder. For a check by eye. */
     private fun snapshot(component: Container, name: String) {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return
-        val image = BufferedImage(component.width.coerceAtLeast(1), component.height.coerceAtLeast(1), BufferedImage.TYPE_INT_RGB)
+        // A136: the picture uses the scale of the screen (for example 2.5). Swing measures the text of a packed window
+        // at that scale; a picture at scale 1 paints the text a few px wider, and labels then lose their last letters.
+        val scale = component.graphicsConfiguration?.defaultTransform ?: java.awt.geom.AffineTransform()
+        val image = BufferedImage(
+            kotlin.math.ceil(component.width * scale.scaleX).toInt().coerceAtLeast(1),
+            kotlin.math.ceil(component.height * scale.scaleY).toInt().coerceAtLeast(1),
+            BufferedImage.TYPE_INT_RGB,
+        )
         val g = image.createGraphics()
+        g.transform(java.awt.geom.AffineTransform.getScaleInstance(scale.scaleX, scale.scaleY))
         component.printAll(g)
         g.dispose()
         ImageIO.write(image, "png", File(folder, "$name.png"))

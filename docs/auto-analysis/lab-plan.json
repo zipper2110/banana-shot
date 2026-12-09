@@ -4574,6 +4574,14 @@
    "owner": "S5",
    "status": "planned",
    "doneWhen": "detect.py --plan (read-only) gives valid / runs again (reason) / missing for each stage with the run's own key functions; DetectProgress uses it (valid stages weight 0, ball cut small); S2 changes step 0 to use it (done steps = valid, a Runs again line, run time of valid stages); the iPhone case shows about 22 min, not 2 h."
+  },
+  {
+   "id": "A153",
+   "title": "Wizard fit check at 960 x 600 and 1200 x 800, all languages",
+   "milestone": "M2",
+   "owner": "S3",
+   "status": "planned",
+   "doneWhen": "Snapshots of each wizard step (0 to 6, end steps) at 960 x 600 and 1200 x 800 in all languages; no cut text, no control over another, the buttons in view; the found problems fixed by the owner of each file; a test that keeps the fit."
   }
  ],
  "links": [

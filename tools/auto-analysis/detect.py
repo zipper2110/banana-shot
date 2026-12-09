@@ -20,6 +20,8 @@ Settings (JSON file, all optional):
   parallel     A129: true (default, not in result.json "settings" unless the file sets it): side processes run
                audio, image, pose and the court stages beside the ball stage (detect_side.py). false: one stage
                after the other, as before. Both give the same result.json.
+               A132: a side process starts only with enough free memory (detect_side.admit_plan), else its
+               stages run in the main process; "always" (lab, to measure the memory needs): no such check.
 The run reads no lab environment variable (LAB_ENV): a setting replaces each one (G12).
 Cache (G12): video.json holds the identity of the video of the work folder; a work folder of another video stops
 the run. The ball file name has the weights, the passes and a key of the code; stage_keys.json holds the key of
@@ -51,6 +53,7 @@ TIMES_FILE = None         # stage_times.json of the work folder (main sets it)
 LOCK = threading.RLock()
 SIDE_KEYS, SIDE_S = {}, {}
 PLACED = set()            # A129: the stages that got a placeholder (None) in STAGE_KEYS and STAGE_S at the launch
+FALLBACK = {}             # A132: stage -> why the main process ran it, not a side process (result.json parallelFallback)
 MISSING = object()
 HERE = os.path.dirname(os.path.abspath(__file__))
 # G12: the lab switches of the chain. An app run does not read them from the environment: an inherited value made
@@ -192,6 +195,13 @@ def write_court_json(work, m, early=False):
     os.replace(tmp, os.path.join(work, "court.json"))
 
 
+def court_marker_off(work):
+    """A132: the court stage ended in the main process (a fallback): court.json is complete, so its marker goes."""
+    f = os.path.join(work, COURT_EARLY)
+    if os.path.exists(f):
+        os.remove(f)
+
+
 def court_early(work, court_runs):
     """A129: removes the marker COURT_EARLY of an earlier run, and its court.json when the court stage runs again."""
     f = os.path.join(work, COURT_EARLY)
@@ -287,6 +297,8 @@ def run_side(a):
                 try:
                     run(cur, lambda: stage_court2(work), key)
                 except Exception as e:              # the first model stays
+                    if detect_side.is_memory_error(type(e).__name__, f"{e}"):
+                        raise                       # A132: not a court2 failure: the main process runs court2 again
                     traceback.print_exc()
                     say("@side court2 failed", court2_warning(e))
     except Exception as e:
@@ -1384,6 +1396,7 @@ def main():
     # the main process; the ball stage starts as soon as court.json is known. Only with the ball pass. The setting
     # "parallel": false (not in the defaults: result.json "settings" stays) gives the serial run.
     side = None
+    mode = {"features": False, "court": False}        # A132: the side processes that run (admission, fallback)
     if ball_ok and cfg.get("parallel", True):
         import detect_side
         side = detect_side.Side(say, side_record, lambda: court_problem(W("court_track.json")))
@@ -1427,22 +1440,18 @@ def main():
                 if s not in STAGE_S:
                     STAGE_S[s] = None
                     PLACED.add(s)
-        side.plan("features", feats + (["pose"] if pose else []))
-        side.plan("court", courts)
-        for s in ("audio", "image"):
-            if s in feats:
-                side.announce(s)
-            else:
-                say("@stage", s, "skip")
-        if court_runs:
-            side.announce("court")                   # the last start line: the app shows the court stage
-        else:
-            say("@stage court skip")
-            if problem is None:
-                if court2:
-                    side.announce("court2")
-                else:
-                    say("@stage court2 skip")
+        # A132: admission. A side process starts only if the free commit memory keeps the need of the ball stage and
+        # the margin; the court side process first (fix 1: the ball stage starts before the end of the court stage).
+        # "parallel": "always" (lab: a measurement of the needs): no admission check (the fallback stays).
+        free = None if cfg.get("parallel") == "always" else side.free_mb()
+        ok, why = detect_side.admit_plan(free, [("court", courts), ("features", feats + (["pose"] if pose else []))])
+        for name, stages in (("court", courts), ("features", feats + (["pose"] if pose else []))):
+            if name in why:
+                for s in stages:
+                    FALLBACK[s] = why[name]
+                say(f"side: the side process {name} does not start ({why[name]}); the main process runs "
+                    f"{', '.join(stages)} at the serial place (parallel fallback)")
+        mode.update(ok)
 
         def cmd(name, stages, **extra):
             f = W(f"side_{name}.json")
@@ -1451,16 +1460,44 @@ def main():
                                **extra), fh, indent=1)
             return [sys.executable, "-u", os.path.abspath(__file__), "--video", a.video, "--work", work, "--side", f]
         writes = court_runs and (a.force or not os.path.exists(W("court.json")))     # this run writes court.json
-        if feats or pose:
+        if mode["court"]:
+            side.plan("court", courts)
+            c = cmd("court", courts, courtJson=writes)
+            side.start("court", c, c[-1])            # first: it works while the main process runs audio and image
+        if mode["features"]:
+            side.plan("features", feats + (["pose"] if pose else []))
+            for s in ("audio", "image"):
+                if s in feats:
+                    side.announce(s)
+                else:
+                    say("@stage", s, "skip")
             c = cmd("features", feats + (["pose"] if pose else []))
             side.start("features", c, c[-1], pose_go=(True if pose and not court_runs else None))
-        if courts:
-            c = cmd("court", courts, courtJson=writes)
-            side.start("court", c, c[-1])
+        else:                                        # the serial stages, in the serial order
+            stage("audio", out["audio"], stage_audio, a.force, keys["audio"])
+            stage("image", out["image"], stage_image, a.force, keys["image"])
+        if not mode["court"]:
+            return None                              # main: the serial court stages
+        if court_runs:
+            side.announce("court")                   # the last start line: the app shows the court stage
+        else:
+            say("@stage court skip")
+            if problem is None:
+                side.announce("court2")
         if writes:
             side.wait_court_json()                   # the ball stage needs it
+            if side.status("court") == "fallback":   # A132: the court side process stopped before court.json
+                mode["court"] = False
+                return None                          # main: the serial court stages
             problem = side.cancel
         return problem
+
+    def side_serial(name, outputs, fn, key):
+        """A132: a stage of a side process that the main process runs at its serial place (a fallback)."""
+        why = (side.fallback_reason(name) if side is not None else None) or FALLBACK.get(name) or "-"
+        FALLBACK[name] = why
+        say(f"side: {name} runs in the main process (parallel fallback: {why})")
+        stage(name, outputs, fn, a.force, key)
 
     def court_join(snap):
         """A129: after the ball stage, the court stages of the court side process, with their app lines and warnings
@@ -1468,6 +1505,10 @@ def main():
         then the ball stage of this run does not count, as in the serial run (it has no ball stage)."""
         keys0, ball_s, n_warn = snap
         side.wait_stages(["court"])
+        if side.status("court") == "fallback":       # A132: the court side process stopped during the ball stage
+            side_serial("court", [W("court_track.json")],
+                        lambda: court_body(work, n, a.force or not os.path.exists(W("court.json"))), court_key)
+            court_marker_off(work)
         tail = warnings[n_warn:]
         del warnings[n_warn:]
         problem = court_problem(W("court_track.json"))
@@ -1487,10 +1528,18 @@ def main():
             warn(problem + " The result has only the rally boundaries: no winners, no serve faults, no short points.")
             return False
         side.wait_stages(["court2"])
-        side.announce("court2")
-        text = side.failed_text("court2")
-        if text:
-            warn(text)
+        if side.status("court2") == "fallback":      # A132
+            try:
+                side_serial("court2", [W("court_track_refined.json")], lambda: stage_court2(work),
+                            stage_key("court2", files=[W("court_track.json")]))
+            except Exception as e:                   # the first model stays
+                traceback.print_exc()
+                warn(court2_warning(e))
+        else:
+            side.announce("court2")
+            text = side.failed_text("court2")
+            if text:
+                warn(text)
         side_move(["court", "court2"])
         court_follow()
         warnings.extend(tail)
@@ -1503,19 +1552,29 @@ def main():
         court_early(work, must_run("court", [W("court_track.json")], a.force, court_key))
         if side is not None:
             problem = side_launch(court_key)
-        else:
-            stage("court", [W("court_track.json")], lambda: court_body(work, n, a.force or not os.path.exists(W("court.json"))),
-                  a.force, court_key)
+        if side is None or not mode["court"]:          # A132: also when the court side process did not start or stopped
+            court_fn = lambda: court_body(work, n, a.force or not os.path.exists(W("court.json")))
+            fb = side is not None                    # A132: a fallback (the court stage of a side process before)
+            if fb and must_run("court", [W("court_track.json")], a.force, court_key):
+                side_serial("court", [W("court_track.json")], court_fn, court_key)
+            else:
+                stage("court", [W("court_track.json")], court_fn, a.force, court_key)
+            court_marker_off(work)
             # The check comes first: with no court model (court_track.json is not written), the steps below fail.
             problem = court_problem(W("court_track.json"))
             if not problem:
                 try:
-                    stage("court2", [W("court_track_refined.json")], lambda: stage_court2(work), a.force,
-                          stage_key("court2", files=[W("court_track.json")]))
+                    k2 = stage_key("court2", files=[W("court_track.json")])
+                    if fb and must_run("court2", [W("court_track_refined.json")], a.force, k2):
+                        side_serial("court2", [W("court_track_refined.json")], lambda: stage_court2(work), k2)
+                    else:
+                        stage("court2", [W("court_track_refined.json")], lambda: stage_court2(work), a.force, k2)
                 except Exception as e:        # the first model stays
                     traceback.print_exc()
                     warn(court2_warning(e))
                 court_follow()
+            if mode["features"]:
+                side.court_known(not problem)  # the features side process: pose after the ball stage, or no pose
         save_times()
         if problem:
             if side is not None:                     # A129: the court stage of this run (if it ran): its key
@@ -1663,7 +1722,8 @@ def main():
         save_times()
         if side is not None:
             side.ball_done()                         # pose (features side process) starts now: the GPU is free
-            ball_ok = court_join(snap)
+            if mode["court"]:                        # A132: else the main process ran the court stages before
+                ball_ok = court_join(snap)
 
     if ball_ok:
         if net_on:
@@ -1721,13 +1781,16 @@ def main():
         save_times()
 
         # ---- pose
-        if side is None:
+        if side is None or not mode["features"]:      # A132: also when the features side process did not start
             stage("pose", [W("pose.npy")], stage_pose, a.force, pose_key())
         elif side.status("pose") is None:            # A129: in the cache
             say("@stage pose skip")
         else:
             side.wait_stages(["pose"])
-            side.announce("pose")
+            if side.status("pose") == "fallback":    # A132
+                side_serial("pose", [W("pose.npy")], stage_pose, pose_key())
+            else:
+                side.announce("pose")
             side_move(["pose"])
         save_times()
         import rally_model
@@ -1735,7 +1798,12 @@ def main():
 
     if side is not None:                             # A129: audio and image (and pose) are done
         side.wait_stages(["audio", "image", "pose"])
+        for s_, outs, fn in (("audio", [W("feat_audio.npy"), W("feat_mel.npy")], stage_audio),
+                             ("image", [W("feat_dino.npy")], stage_image)):
+            if side.status(s_) == "fallback":        # A132: the features side process stopped
+                side_serial(s_, outs, fn, stage_key(s_))
         side_move(["audio", "image", "pose"])
+        side.memory_report()
         side.close()
 
     # ---- rallies (chain.py: the same chain as the lab benchmark, pipeline.py)
@@ -1794,6 +1862,8 @@ def main():
            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "partial": partial, "warnings": warnings,
            "videoFormat": dict(VIDEO, ballDecode="10-bit decode (decode10.py)" if VIDEO["bits"] > 8 else "ball_wasb"),
            "rallies": out}
+    if FALLBACK:                                       # A132: for the lab (not a user warning); only after a fallback
+        res["parallelFallback"] = dict(FALLBACK)
     # A115: the looks of the players (a clothes change starts a new look); the app asks who is who once for each
     import looks
     res["looks"] = looks.segments(out, n)

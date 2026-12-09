@@ -27,6 +27,19 @@ file). A child has no stdin: on Windows a thread that reads a pipe stdin makes "
 A129, 2026-12-09). A child stops when the main process ends (a thread waits for the main process). The main process
 stops the run with an error when a child sends no line for SILENT_S seconds, or uses less than 1 s of CPU in STALL_S
 seconds while it runs a stage (a hang), so that a run never waits for ever.
+
+Memory (A132; E310: a full match failed when the ball, image and court processes together used all the commit memory
+of a PC with 16 GB RAM and many other programs). A side process must never make a run fail that a serial run passes:
+  admission  a side process starts only if the free commit memory (RAM + page file) minus the need of the ball stage and
+             MARGIN_MB is at least its need (NEED_MB, measured peaks with a reserve); else its stages run in the main
+             process at their serial places
+  fallback   a side stage that fails with a memory error (is_memory_error), and each stage of that side process that did
+             not end, runs in the main process at its serial place; the run does not stop
+  low memory while side processes run, free commit memory under LOW_MB stops the side process with the most memory;
+             its stages that did not end run in the main process (the same fallback)
+The main process prints one "side:" line for each fallback (run.log), and result.json has "parallelFallback" (stage ->
+reason), not a user warning. Each heartbeat has the private memory of the child; at the end the main process prints the
+memory peaks of each process and the lowest free commit memory.
 """
 import os, subprocess, sys, threading, time
 
@@ -35,6 +48,96 @@ SILENT_S = 180               # no line from a child for this long: the run stops
 STALL_S = 600                # a running child with less than 1 s of CPU in this time: the run stops with an error
 PARENT_ENV = "BANANASHOT_SIDE_PARENT"
 STATE = ["run"]              # in a child: "wait" while it waits for the main process (the pose command)
+NEED_MB = {"ball": 4000, "features": 3500, "court": 2500}   # A132: the peak private memory (MB) of each process, with
+                                                            # a reserve (see the module text; detect.py may scale them)
+MARGIN_MB = 1500             # commit memory that stays free for the system and the other programs
+LOW_MB = 1000                # less free commit memory than this while a side process runs: stop one (fallback)
+STOP_GAP_S = 30              # after a low-memory stop, the next stop waits this long (the memory must come free first)
+MEMORY_TEXTS = ("insufficient memory", "out of memory", "outofmemory", "cudaerrorunknown", "cuda error: unknown error",
+                "cudaerrormemoryallocation", "failed to allocate", "bad_alloc", "not enough memory", "cannot allocate",
+                "unable to allocate", "paging file is too small")
+
+
+def is_memory_error(exc_name, text):
+    """True for an error that comes from too little memory (RAM, commit memory or GPU memory): MemoryError, the CUDA
+    out-of-memory errors, OpenCV "Insufficient memory", numpy "Unable to allocate", and "CUDA error: unknown error" (E310:
+    the CUDA form of a failed host allocation). A side stage with such an error runs again in the main process."""
+    t = f"{exc_name} {text}".lower()
+    return exc_name in ("MemoryError", "OutOfMemoryError", "_ArrayMemoryError") or any(m in t for m in MEMORY_TEXTS)
+
+
+def admit_plan(free, wanted, need=None, margin=None):
+    """A132: which side processes may start. free: the free commit memory MB (None: no check: all start). wanted: [(name,
+    stages)] in the order of priority (court first: fix 1). The need of the ball stage and the margin stay free first.
+    Returns ({name: True|False}, {name: the reason of a refusal})."""
+    need = NEED_MB if need is None else need
+    reserve = need["ball"] + (MARGIN_MB if margin is None else margin)
+    ok, why = {}, {}
+    for name, stages in wanted:
+        if not stages:
+            ok[name] = False
+            continue
+        if free is None or free - reserve >= need[name]:
+            ok[name] = True
+            reserve += need[name]
+        else:
+            ok[name] = False
+            why[name] = (f"not started: {free} MB free commit memory; the need is {need[name]} MB, and {reserve} MB stay "
+                         f"for the ball stage, the margin and the side processes before it")
+    return ok, why
+
+
+def commit_free_mb():
+    """The free commit memory in MB: what new allocations of all programs can still get (Windows: the commit limit,
+    RAM + page file, minus the commit charge; Linux: MemAvailable + SwapFree). None: unknown (macOS): no check."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong)] + [
+                    (n, ctypes.c_ulonglong) for n in ("total", "avail", "totalPage", "availPage", "totalVirt", "availVirt",
+                                                      "availExt")]
+            m = MS()
+            m.dwLength = ctypes.sizeof(MS)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                return m.availPage // 2 ** 20
+            return None
+        if os.path.exists("/proc/meminfo"):
+            v = {ln.split(":")[0]: int(ln.split()[1]) for ln in open("/proc/meminfo") if ln.split()[1:2]}
+            return (v.get("MemAvailable", 0) + v.get("SwapFree", 0)) // 1024
+    except Exception:
+        pass
+    return None
+
+
+def private_mb():
+    """The private (commit) memory of this process in MB, or None."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+
+            class PMC(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+                    (n, ctypes.c_size_t) for n in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+                                                   "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage",
+                                                   "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage",
+                                                   "PrivateUsage")]
+            c = PMC()
+            c.cb = ctypes.sizeof(PMC)
+            k = ctypes.windll.kernel32
+            k.GetCurrentProcess.restype = wintypes.HANDLE
+            fn = getattr(ctypes.windll, "psapi").GetProcessMemoryInfo
+            fn.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+            if fn(k.GetCurrentProcess(), ctypes.byref(c), c.cb):
+                return c.PrivateUsage // 2 ** 20
+            return None
+        import resource
+        r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return r // (2 ** 20 if sys.platform == "darwin" else 1024)
+    except Exception:
+        return None
 
 
 class BallCancel(Exception):
@@ -118,10 +221,10 @@ def watch_parent(pid):
 
 
 def heartbeat(say):
-    """In a child: a thread prints "@side alive <cpu seconds> <run|wait>" each HEARTBEAT_S seconds."""
+    """In a child: a thread prints "@side alive <cpu seconds> <run|wait> <private MB>" each HEARTBEAT_S seconds."""
     def run():
         while True:
-            say("@side alive", round(time.process_time(), 1), STATE[0])
+            say("@side alive", round(time.process_time(), 1), STATE[0], private_mb() or 0)
             time.sleep(HEARTBEAT_S)
     threading.Thread(target=run, daemon=True, name="side-heartbeat").start()
 
@@ -154,7 +257,7 @@ def wait_command(job_file, poll=0.5):
         STATE[0] = "run"
 
 
-FINAL = ("done", "skip", "notrun", "failed")
+FINAL = ("done", "skip", "notrun", "failed", "fallback")   # fallback: the main process runs the stage (A132)
 
 
 class Side:
@@ -162,11 +265,18 @@ class Side:
     stage as done (detect: the pending key and time, written at once). on_court(): called on a reader thread when the
     court stage is done; returns the court problem text or None. wrap: sys.stdout and sys.stderr become LineOut streams."""
 
-    def __init__(self, say, record, on_court, wrap=True, silent_s=None, stall_s=None, tick=5.0):
+    def __init__(self, say, record, on_court, wrap=True, silent_s=None, stall_s=None, tick=5.0, low_mb=None,
+                 free_mb=commit_free_mb):
         self.say, self.record, self.on_court = say, record, on_court
         self.silent_s = SILENT_S if silent_s is None else silent_s
         self.stall_s = STALL_S if stall_s is None else stall_s
         self.tick = tick
+        self.low_mb = LOW_MB if low_mb is None else low_mb
+        self.free_mb = free_mb       # the free commit memory (tests: a fake)
+        self.fb = {}                 # child -> the reason of its fallback (its stages that did not end: "fallback")
+        self.peak = {}               # process (main or child) -> the peak private memory MB
+        self.min_free = None         # the lowest free commit memory MB while side processes ran
+        self.last_stop = 0.0
         self.ctl, self.life = {}, {}  # child -> command file; child -> {"line": t, "cpu": s, "cpu_t": t, "state"}
         self.dog = None
         self.pose_ok = None          # True: the court is good (pose may run); False: no pose
@@ -229,6 +339,7 @@ class Side:
         while True:
             time.sleep(self.tick)
             now, bad = time.time(), None
+            self._memory(now)
             with self.cv:
                 if self.error:
                     return
@@ -250,6 +361,54 @@ class Side:
                 self.close()
                 return
 
+    def _memory(self, now):
+        """The memory part of the watchdog: the peaks, and the low-memory stop (see the module text)."""
+        free, own = self.free_mb(), private_mb()
+        victim = None
+        with self.cv:
+            if own is not None:
+                self.peak["main"] = max(self.peak.get("main", 0), own)
+            running = [n for n, p in self.children.items() if p.poll() is None and n not in self.fb
+                       and any(e.get("child") == n and e["status"] not in FINAL for e in self.st.values())]
+            if free is None or not running:
+                return
+            self.min_free = free if self.min_free is None else min(self.min_free, free)
+            if free < self.low_mb and now - self.last_stop > STOP_GAP_S:
+                victim = max(running, key=lambda n: self.life[n].get("mb", 0))
+                self.last_stop = now
+        if victim:
+            self.fallback(victim, f"low memory: {free} MB free commit memory, under {self.low_mb} MB")
+
+    def fallback(self, name, reason, kill=True):
+        """The child name stops (kill), and each of its stages that did not end gets the status "fallback": the main
+        process runs them at their serial places (A132). One "side:" line for run.log."""
+        with self.cv:
+            if name in self.fb:
+                return
+            self.fb[name] = reason
+            stages = [s for s, e in self.st.items() if e.get("child") == name and e["status"] not in FINAL]
+            for s in stages:
+                self.st[s].update(status="fallback", text=reason)
+            self.cv.notify_all()
+        self.say(f"side: the side process {name} stops ({reason}); the main process runs "
+                 f"{', '.join(stages) or 'no stage'} at the serial place (parallel fallback)")
+        p = self.children.get(name)
+        if kill and p is not None and p.poll() is None:
+            p.kill()
+
+    def fallback_reason(self, stage):
+        with self.cv:
+            e = self.st.get(stage, {})
+            return e.get("text") if e.get("status") == "fallback" else None
+
+    def memory_report(self):
+        """One line for run.log: the memory peaks of each process and the lowest free commit memory (A132)."""
+        with self.cv:
+            peaks = ", ".join(f"{k} {v} MB" for k, v in sorted(self.peak.items()))
+            low = self.min_free
+        self.say(f"side: memory peaks (private): {peaks or '-'}; lowest free commit memory with side processes: "
+                 f"{'-' if low is None else str(low) + ' MB'}")
+
     def close(self):
         """Stops each child that still runs (an error of the main process, or the end of the run)."""
         for p in self.children.values():
@@ -267,7 +426,10 @@ class Side:
                 pass
             with self.cv:
                 open_ = [s for s, e in self.st.items() if e.get("child") == name and e["status"] not in FINAL]
-                if (rc != 0 or open_) and self.error is None:
+                if name in self.fb:                   # a fallback: the stop was expected (or the stages end in main)
+                    for s in open_:
+                        self.st[s].update(status="fallback", text=self.fb[name])
+                elif (rc != 0 or open_) and self.error is None:
                     self.error = ("RuntimeError", f"The side process {name} stopped (exit code {rc}) before the "
                                                   f"stages {', '.join(open_) or '-'} ended. See run.log.")
                 self.cv.notify_all()
@@ -283,17 +445,24 @@ class Side:
             life = self.life.get(name)
             if life is not None:
                 life["line"] = now
-                if len(w) == 4 and w[:2] == ["@side", "alive"]:
+                if len(w) in (4, 5) and w[:2] == ["@side", "alive"]:
                     cpu = float(w[2])
                     if cpu >= life["cpu"] + 1.0 or w[3] != life["state"]:
                         life.update(cpu=cpu, cpu_t=now)       # progress (or a new state: the stall time starts again)
                     life["state"] = w[3]
-        if len(w) == 4 and w[:2] == ["@side", "alive"]:
+                    if len(w) == 5:
+                        life["mb"] = int(float(w[4]))
+                        self.peak[name] = max(self.peak.get(name, 0), life["mb"])
+        if len(w) in (4, 5) and w[:2] == ["@side", "alive"]:
             return                                            # not in run.log: one line each 15 s of each child
         self.say(line)                                        # run.log: each line of the child as it is
         if len(w) < 3 or w[0] != "@side":
             return
         stage, what, court_done = w[1], w[2], False
+        if stage == "error" and is_memory_error(w[3] if len(w) > 3 else "", " ".join(w[4:])):
+            self.fallback(name, f"memory error in {what}: {w[3] if len(w) > 3 else ''} {' '.join(w[4:])}"[:300],
+                          kill=False)                 # the child ends by itself after its error line
+            return
         with self.cv:
             if stage == "error":
                 self.error = (w[3] if len(w) > 3 else "RuntimeError", " ".join(w[4:]))
@@ -336,6 +505,11 @@ class Side:
             text = "pose" if self.pose_ok else "nopose"
         self.send(pose["child"], text)
 
+    def court_known(self, ok):
+        """The main process ran the court stages (no court side process, A132): ok = no court problem. Pose then runs
+        after the ball stage, or not at all."""
+        self._pose(bool(ok))
+
     def ball_done(self):
         """The main process: the ball stage ended (also after BallCancel). Pose can now use the GPU."""
         with self.cv:
@@ -374,7 +548,8 @@ class Side:
     def wait_court_json(self):
         """Waits until court.json of this run is final, or the court stage is done and checked (cancel then has the
         court problem, for example no court.json: no court)."""
-        self.wait(lambda: self.ready or self.checked, "court.json")
+        self.wait(lambda: self.ready or self.checked or self.st.get("court", {}).get("status") == "fallback",
+                  "court.json")
 
     def announce(self, stage):
         """Prints the app line of a side stage at its place of the serial order: start (and done when it is done),
@@ -383,6 +558,8 @@ class Side:
             e = self.st.get(stage)
             if e is None or e["announced"]:
                 return None if e is None else e["status"]
+            if e["status"] == "fallback":
+                return "fallback"                    # the main process runs it: its own app lines (not announced)
             if e["status"] == "skip":
                 self.say("@stage", stage, "skip")
             elif e["status"] != "notrun":

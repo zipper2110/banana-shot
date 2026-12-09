@@ -278,6 +278,108 @@ class SideProtocol(unittest.TestCase):
                 k.CloseHandle(h)
 
 
+# A132 (E310: a full match failed when the ball, image and court processes together used all the commit memory).
+MEMORY_ERRORS = [
+    ("error", "OpenCV(5.0.0) alloc.cpp:73: error: (-4:Insufficient memory) Failed to allocate 8294400 bytes in function 'cv::OutOfMemoryError'"),
+    ("AcceleratorError", "CUDA error: unknown error Search for `cudaErrorUnknown' in https://docs.nvidia.com"),
+    ("OutOfMemoryError", "CUDA out of memory. Tried to allocate 20.00 MiB"),
+    ("MemoryError", ""),
+    ("_ArrayMemoryError", "Unable to allocate 1.98 GiB for an array with shape (8758, 270, 480)"),
+    ("RuntimeError", "[enforce fail at alloc_cpu.cpp:121] data. DefaultCPUAllocator: not enough memory"),
+]
+
+
+class Memory(unittest.TestCase):
+    NEED = {"ball": 4000, "features": 3000, "court": 2000}
+
+    def side(self, **kw):
+        self.lines = []
+        lock = threading.Lock()
+
+        def say(*a):
+            with lock:
+                self.lines.append(" ".join(str(x) for x in a))
+        self.dir = tempfile.mkdtemp(prefix="ds_")
+        s = detect_side.Side(say, lambda *r: None, lambda: None, wrap=False, **kw)
+        self.addCleanup(s.close)
+        return s
+
+    def start(self, s, name, cmd):
+        job = os.path.join(self.dir, f"side_{name}.json")
+        s.start(name, cmd + [job], job)
+
+    def test_the_admission_keeps_the_need_of_the_ball_stage(self):
+        wanted = [("court", ["court", "court2"]), ("features", ["audio", "image", "pose"])]
+        plan = lambda free: detect_side.admit_plan(free, wanted, self.NEED, 1000)
+        self.assertEqual(plan(None)[0], {"court": True, "features": True})              # no check (macOS)
+        self.assertEqual(plan(10000)[0], {"court": True, "features": True})             # 4000 + 1000 + 2000 + 3000
+        ok, why = plan(9999)
+        self.assertEqual(ok, {"court": True, "features": False})                         # court first (fix 1)
+        self.assertIn("9999 MB free", why["features"])
+        ok, why = plan(6999)
+        self.assertEqual(ok, {"court": False, "features": False})
+        self.assertEqual(set(why), {"court", "features"})
+        ok, why = detect_side.admit_plan(8000, [("court", []), ("features", ["pose"])], self.NEED, 1000)
+        self.assertEqual(ok, {"court": False, "features": True})                         # no court stage: no need
+        self.assertEqual(why, {})
+
+    def test_memory_errors_and_other_errors(self):
+        for name, text in MEMORY_ERRORS:
+            self.assertTrue(detect_side.is_memory_error(name, text), name)
+        for name, text in (("ValueError", "a bad picture"), ("RuntimeError", "No tennis court found"),
+                           ("error", "OpenCV(5.0.0) (-215:Assertion failed) !_src.empty()")):
+            self.assertFalse(detect_side.is_memory_error(name, text), name)
+
+    def test_a_memory_error_of_a_side_stage_is_a_fallback_and_no_run_error(self):
+        for name, text in MEMORY_ERRORS:
+            with self.subTest(name):
+                s = self.side()
+                s.plan("features", ["audio", "image", "pose"])
+                self.start(s, "features", child('p("@side audio start")\np("@side audio done 1.0 ka")\np("@side image start")\n'
+                                                f'p("@side error image {name} " + {text!r})\nsys.exit(1)'))
+                s.wait_stages(["audio", "image", "pose"])                          # no error
+                s.check()
+                self.assertEqual([s.status(x) for x in ("audio", "image", "pose")], ["done", "fallback", "fallback"])
+                self.assertIn("memory error in image", s.fallback_reason("pose"))
+                self.assertTrue([ln for ln in self.lines if ln.startswith("side: the side process features stops")])
+                s.children["features"].wait(10)
+                time.sleep(0.2)                                                    # the reader thread sees the exit code
+                s.check()
+
+    def test_an_other_error_of_a_side_stage_still_stops_the_run(self):
+        s = self.side()
+        s.plan("features", ["image"])
+        self.start(s, "features", child('p("@side image start")\np("@side error image ValueError a bad picture")\nsys.exit(1)'))
+        with self.assertRaises(RuntimeError):
+            s.wait_stages(["image"])
+
+    def test_low_memory_stops_the_side_process_with_the_most_memory(self):
+        s = self.side(free_mb=lambda: 500, low_mb=1000, tick=0.1)
+        s.plan("court", ["court", "court2"])
+        s.plan("features", ["image"])
+        self.start(s, "court", child('p("@side court start")\nwhile True:\n    p("@side alive 1.0 run 3000")\n    time.sleep(0.05)'))
+        self.start(s, "features", child('p("@side image start")\nwhile True:\n    p("@side alive 1.0 run 900")\n    time.sleep(0.05)'))
+        s.wait_court_json()                                                        # it returns after the court fallback
+        s.wait_stages(["court", "court2"])
+        self.assertEqual([s.status(x) for x in ("court", "court2", "image")], ["fallback", "fallback", "run"])
+        self.assertIn("low memory: 500 MB free", s.fallback_reason("court"))
+        self.assertIsNotNone(s.children["court"].wait(10))                        # stopped
+        self.assertIsNone(s.children["features"].poll())                          # STOP_GAP_S: one stop, then a wait
+        s.check()
+        s.memory_report()
+        line = [ln for ln in self.lines if ln.startswith("side: memory peaks")][0]
+        self.assertIn("court 3000 MB", line)
+        self.assertIn("lowest free commit memory with side processes: 500 MB", line)
+
+    def test_enough_memory_stops_nothing(self):
+        s = self.side(free_mb=lambda: 50000, low_mb=1000, tick=0.1)
+        s.plan("court", ["court"])
+        self.start(s, "court", child('p("@side court start")\nfor i in range(20):\n    p("@side alive 1.0 run 3000")\n'
+                                     '    time.sleep(0.05)\np("@side court done 1.0 kc")'))
+        s.wait_stages(["court"])
+        self.assertEqual(s.status("court"), "done")
+
+
 def fake_court_track(order, windows, calls):
     """A court_track module for court_body: run() fits the windows in order with fit_window (module attribute, as
     court_track.run) and gives the track."""

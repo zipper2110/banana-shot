@@ -10,6 +10,7 @@ Writes into <match>/:
 Usage: python feat_dino.py [match id ...]
 """
 import glob, os, sys, time
+from concurrent.futures import ThreadPoolExecutor
 import platform_cfg
 os.environ.setdefault("HF_HOME", platform_cfg.hf_home())
 import numpy as np
@@ -38,10 +39,24 @@ class Frames(torch.utils.data.Dataset):
         return torch.from_numpy(x.transpose(2, 0, 1))
 
 
+def batches(files, size=32, threads=6):
+    """The batches of Frames in file order, as torch.utils.data.DataLoader(batch_size=size) gives them. A132 (E310): a
+    thread pool in this process loads the pictures (PIL decodes without the GIL), not 6 DataLoader worker processes:
+    on Windows each worker process imported torch, about 1.3 GB of commit memory each (7.8 GB in all). The next batch
+    loads while the model works on this one."""
+    ds = Frames(files)
+    with ThreadPoolExecutor(threads) as ex:
+        sub = lambda b: [ex.submit(ds.__getitem__, i) for i in range(b, min(b + size, len(files)))]
+        todo = sub(0)
+        for b in range(0, len(files), size):
+            cur, todo = todo, sub(b + size)
+            yield torch.stack([f.result() for f in cur])
+
+
 def run(mid, model):
     out = lab.mdir(mid)
     files = sorted(glob.glob(os.path.join(out, "kf", "*.jpg")))
-    dl = torch.utils.data.DataLoader(Frames(files), batch_size=32, num_workers=6)
+    dl = batches(files)
     cls_mean, grid = [], []
     t = time.time()
     with torch.no_grad(), torch.autocast("cuda", dtype=torch.float16, enabled=platform_cfg.half()):   # 16-bit floats only on CUDA

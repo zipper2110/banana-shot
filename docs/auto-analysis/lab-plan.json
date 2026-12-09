@@ -4090,6 +4090,33 @@
     "The texts are named constants (no literal text in panel code); casual and simple words (site copy style).",
     "Tests: the scoped UI tests of the changed views, HardCodedTextScanTest and ArchitectureDependencyHygieneTest; a PNG of each changed view (off-screen snapshot) for the manager."
    ]
+  },
+  {
+   "id": "A136",
+   "kind": "ui",
+   "title": "Detection wizard: 1 notice (load and time), 2 match range, 3 settings, 4 progress, 5 players; then the review",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The user goes through the detection in clear numbered steps and sees and understands the load and time notice first, as the main content of a step.",
+    "impact": 4,
+    "text": "The user, 2026-12-09 (after A135): the notices must be the main thing the user sees and understands. A wizard for the detection: step 1 the notice (the detection uses a lot of the computer's resources; close apps; open nothing during the run; it takes significant time, 1 to 3 hours for each hour of video); step 2 trimming (the A81 match range); step 3 parameters (the settings of the detect dialog); step 4 progress; step 5 player identification (the A115 player question); step 6 the review (the user was not sure that it is a wizard step). Manager decision: the review stays its own window (long work, its own size); the wizard shows it as the end of the step row and step 5 opens it."
+   },
+   "estimate": {
+    "netMin": 600
+   },
+   "doneWhen": [
+    "One wizard window with a step row (1 to 5, the review at the end) and Back and Next where they make sense; the start of the detection opens step 1.",
+    "Step 1: the notice is the main content (large text, an icon, no other controls but Next and Cancel): the load (the A135 text), close other apps, open nothing during the run, and the time: 1 to 3 hours for each hour of video.",
+    "Step 2: the match range (the A81 content of BeforeDetection, with its video); step 3: the settings; step 4: the progress with the A135 run note in a clear place (a callout, not small grey text); step 5: the player question (A115, each look); then the review window opens.",
+    "A closed wizard during the run: the run goes on (as now), and the Detect button opens the wizard again at step 4 (or at step 5 when the run ended).",
+    "The texts are named constants; casual and simple words.",
+    "Tests: scoped UI tests of the wizard and the changed views, HardCodedTextScanTest, ArchitectureDependencyHygieneTest; ask the manager before tests that show windows. A PNG of each step (off-screen snapshot) for the manager and the user."
+   ]
   }
  ],
  "links": [

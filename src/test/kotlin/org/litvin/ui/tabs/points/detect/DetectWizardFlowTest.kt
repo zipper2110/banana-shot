@@ -237,8 +237,8 @@ class DetectWizardFlowTest {
         assertEquals(false, saved.ballPass)
         assertEquals(1_000, saved.padBeforeMs)
         assertEquals(minOf(6_000, DetectSettings.MAX_PAD_MS), saved.padAfterMs)
-        assertEquals(DetectSettings().threshold, saved.threshold)
-        assertEquals(DetectSettings().shortPoints, saved.shortPoints)
+        val text = File(root.root, "appdata/${DetectSettings.FILE_NAME}").readText()
+        assertTrue("\"threshold\"" !in text && "\"shortPoints\"" !in text, text)
     }
 
     @Test

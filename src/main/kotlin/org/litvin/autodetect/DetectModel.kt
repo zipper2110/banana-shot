@@ -44,52 +44,30 @@ data class DetectLab(
 /**
  * The settings of a detection run and of the import of its result.
  *
- * A149 (the user, 2026-12-09, gap-program.md "M2 UX, the user's wizard feedback" (5)): the wizard keeps only
- * [ballPass], [padBeforeMs] and [padAfterMs]. The run and the import do not use [threshold], [shortPoints],
- * [minWinnerPercent] and [basicFaults]: they use the fixed values [RUN_THRESHOLD], [RUN_SHORT_POINTS] and
- * [MIN_WINNER_PERCENT], and the basic (simple) scoring mode has no serve fault clips. The fields stay, so that the
- * settings files of before load.
+ * A149 (the user, 2026-12-09, gap-program.md "M2 UX, the user's wizard feedback" (5)): the wizard sets only
+ * [ballPass], [padBeforeMs] and [padAfterMs]. The run uses the fixed values [RUN_THRESHOLD] and [RUN_SHORT_POINTS],
+ * the import the fixed winner limit [MIN_WINNER_PERCENT], and the basic (simple) scoring mode has no serve fault clips.
+ * A settings file of before can have the keys "threshold", "shortPoints", "minWinnerPercent", "basicFaults",
+ * "trimOnly" and "addFaults": the load ignores them.
  *
  * - [ballPass]: false skips the ball stage, the slow one. Then the result has only the boundaries of the rallies.
- * - [threshold]: not used since A149. The rally probability that starts a rally. A lower value gives more rallies.
- * - [shortPoints]: not used since A149 (always on). Adds short points (an ace, a double fault) from the serve events
- *   of the ball.
  * - [padBeforeMs], [padAfterMs]: the time that the import adds before the start and after the end of a detected
  *   rally. The rally model learned the boundaries from marked projects, so 0 gives clips like those marks.
  * - [addWinners]: the import gives a point the detected winner.
- * - [minWinnerPercent]: not used since A149 ([MIN_WINNER_PERCENT]). A winner with a lower confidence is not used.
- * - [basicFaults], [advancedFaults]: the import adds a clip for a first-serve fault candidate, in basic or in advanced
- *   scoring mode (A84, the user, 2026-12-08). Since A149 the basic mode has no fault clips ([basicFaults] is not used),
- *   and the advanced mode uses [advancedFaults] (on by default, no switch in the wizard). A settings file of before
- *   has one key "addFaults": the load ignores it.
- * - [trimOnly]: not used since A81 (the settings files of before have it). The "Before the detection" window sets the
- *   match range, the run detects only there, and the import uses the range of the result ([DetectResult.rangeMs]).
+ * - [advancedFaults]: the import adds a serve fault clip for a first-serve fault candidate in the advanced scoring
+ *   mode (A84, the user, 2026-12-08). On by default; the wizard has no switch (A149).
  */
 data class DetectSettings(
     val ballPass: Boolean = true,
-    val threshold: Double = 0.5,
-    val shortPoints: Boolean = false,
     val padBeforeMs: Int = 0,
     val padAfterMs: Int = 0,
     val addWinners: Boolean = true,
-    val minWinnerPercent: Int = 50,
-    val basicFaults: Boolean = false,
     val advancedFaults: Boolean = true,
-    val trimOnly: Boolean = true,
 ) {
-    /** True when the import adds the serve fault clips in the scoring mode ([advanced] or basic). */
-    fun faults(advanced: Boolean): Boolean = if (advanced) advancedFaults else basicFaults
-
-    /** These settings with the serve fault choice [on] for the scoring mode ([advanced] or basic). */
-    fun withFaults(advanced: Boolean, on: Boolean): DetectSettings =
-        if (advanced) copy(advancedFaults = on) else copy(basicFaults = on)
-
     /** The values inside their limits. */
     fun normalized(): DetectSettings = copy(
-        threshold = threshold.coerceIn(MIN_THRESHOLD, MAX_THRESHOLD),
         padBeforeMs = padBeforeMs.coerceIn(-MAX_PAD_MS, MAX_PAD_MS),
         padAfterMs = padAfterMs.coerceIn(-MAX_PAD_MS, MAX_PAD_MS),
-        minWinnerPercent = minWinnerPercent.coerceIn(50, 100),
     )
 
     companion object {
@@ -110,8 +88,7 @@ data class DetectSettings(
          * review window marks a winner under 70 % with "check first".
          */
         const val MIN_WINNER_PERCENT = 50
-        const val MIN_THRESHOLD = 0.2
-        const val MAX_THRESHOLD = 0.9
+
         /** The longest clip time before and after a rally: the drop-downs of the wizard go to 6 s (A147, A149). */
         const val MAX_PAD_MS = 6_000
 

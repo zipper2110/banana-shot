@@ -4604,9 +4604,10 @@
    "id": "A157",
    "title": "A net cord after a net_hi call (the ball goes over)",
    "milestone": "M3",
-   "status": "planned",
+   "status": "waiting",
    "doneWhen": "Cause and a signal for net_hi rows where the ball goes over; numbers on the lab rows.",
-   "owner": "S4"
+   "owner": "S4",
+   "note": "Switch CHAIN_NET_OVER (E339), off by default: +3 winners (the same 3 rows used to choose it), no loss. Goes on after a check on a new match. Open: chain.net_hit still writes a netHit fact on a net_over row (chain.py, S3)."
   },
   {
    "id": "A158",

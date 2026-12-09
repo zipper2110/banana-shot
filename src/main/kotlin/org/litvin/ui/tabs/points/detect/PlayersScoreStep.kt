@@ -3,6 +3,7 @@ package org.litvin.ui.tabs.points.detect
 import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.ScoreboardComponent
+import org.litvin.autodetect.DetectLab
 import org.litvin.autodetect.ShirtColorCheck
 import org.litvin.autodetect.ShirtColorSource
 import org.litvin.scoring.FinalScoreRules
@@ -110,8 +111,8 @@ internal object PlayersScoreTexts {
 }
 
 /**
- * The "Players and score" step of the detection wizard (A150, gap-program.md decisions (4), (11) and (14)). S2 places
- * it in the wizard (A147) as step 3.
+ * The "Players and score" step of the detection wizard (A150, gap-program.md decisions (4), (11) and (14)): the
+ * [PlayersScorePage] of step 3 of the wizard (A147). [create] makes it for the wizard.
  *
  * - The names and the colors of the players. The default colors come from a short check of the shirts in the match
  *   range ([startColorCheck], about 1 min at most), when the project has the default colors of the app. Two shirts
@@ -124,11 +125,12 @@ internal object PlayersScoreTexts {
  * detect-player-2-color, detect-colors-status, detect-score-row-<n>-p1, detect-score-row-<n>-p2,
  * detect-score-row-<n>-tb1, detect-score-row-<n>-tb2, detect-score-status.
  */
-internal class PlayersScorePage(
+internal class PlayersScoreStep(
     initial: PlayersScore,
     private val rules: MatchRulesV1,
     private val colors: ShirtColorSource?,
-) {
+    private val onSave: (PlayersScore) -> Unit = {},
+) : PlayersScorePage {
     private val p1Name = nameField("detect-player-1-name", initial.p1Name)
     private val p2Name = nameField("detect-player-2-name", initial.p2Name)
     private val p1Swatch = swatch("detect-player-1-color", initial.p1Color, 1)
@@ -154,7 +156,7 @@ internal class PlayersScorePage(
     private val scoreStatus = WrapText(" ", UiKit.font(12f), Palette.FG_3, 1.4f, TEXT_WIDTH).apply { name = "detect-score-status" }
 
     /** The page: the players card and the score card. */
-    val component: JComponent = Stack(gap = 12).apply {
+    override val component: JComponent = Stack(gap = 12).apply {
         name = "detect-players-score"
         add(DialogGroup(PlayersScoreTexts.PLAYERS, Material2MZ.PEOPLE).apply {
             row(PlayersScoreTexts.player(1), playerRow(p1Swatch, p1Name))
@@ -177,7 +179,7 @@ internal class PlayersScorePage(
     }
 
     init {
-        check()
+        recheck()
         syncHeads()
         listOf(p1Name, p2Name).forEach { field ->
             field.document.addDocumentListener(object : DocumentListener {
@@ -253,6 +255,16 @@ internal class PlayersScorePage(
         )
     }
 
+    /** The problem of the score (the page also shows it), or null when the step can go on. */
+    override fun check(): String? = readScore()?.problem
+
+    /** Writes the names, the colors and the final score into the project. Stops a running shirt check. */
+    override fun save() {
+        val value = value() ?: return
+        close()
+        onSave(value)
+    }
+
     private fun hasDefaultColors(): Boolean =
         p1Swatch.color.rgb and RGB == ScoreboardComponent.DEFAULT_PLAYER1_RGB &&
             p2Swatch.color.rgb and RGB == ScoreboardComponent.DEFAULT_PLAYER2_RGB
@@ -312,7 +324,7 @@ internal class PlayersScorePage(
     }
 
     /** Checks the score after each change, and shows the tiebreak fields of a tiebreak set. */
-    private fun check() {
+    private fun recheck() {
         rows.forEach { it.syncTiebreak() }
         readScore()
     }
@@ -416,9 +428,9 @@ internal class PlayersScorePage(
             horizontalAlignment = JTextField.CENTER
             (document as? AbstractDocument)?.documentFilter = DigitsFilter
             document.addDocumentListener(object : DocumentListener {
-                override fun insertUpdate(e: DocumentEvent?) = check()
-                override fun removeUpdate(e: DocumentEvent?) = check()
-                override fun changedUpdate(e: DocumentEvent?) = check()
+                override fun insertUpdate(e: DocumentEvent?) = recheck()
+                override fun removeUpdate(e: DocumentEvent?) = recheck()
+                override fun changedUpdate(e: DocumentEvent?) = recheck()
             })
         }.also { it.preferredSize = Dimension(NUMBER_WIDTH, it.preferredSize.height) }
     }
@@ -436,6 +448,23 @@ internal class PlayersScorePage(
     }
 
     internal companion object {
+        /** The step that runs a shirt check now. A new step (for example after a new match range) stops its check. */
+        private var running: PlayersScoreStep? = null
+
+        /**
+         * The step for the wizard (A147 places it): the values of the project from [host], and a shirt check (with
+         * [lab]) of the match range of step 2 ([PlayersScoreContext.rangeMs]) when the project has the default colors.
+         * [PlayersScorePage.save] writes through [DetectHost.savePlayersScore], so the Points tab has the new names and
+         * colors at once ([DetectHost.players]).
+         */
+        fun create(context: PlayersScoreContext, host: DetectHost, lab: DetectLab?): PlayersScoreStep {
+            val step = PlayersScoreStep(host.playersScore, host.matchRules, lab?.let(::ShirtColorCheck), host::savePlayersScore)
+            running?.close()
+            running = step
+            context.video?.let { step.startColorCheck(it, context.rangeMs) }
+            return step
+        }
+
         const val TEXT_WIDTH = DetectWizard.BODY_WIDTH - 60
         private const val NAME_COLUMNS = 18
         private const val NUMBER_WIDTH = 46

@@ -28,7 +28,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** A150: the "Players and score" step of the detection wizard. */
-class PlayersScorePageTest {
+class PlayersScoreStepTest {
     private val blue = Color(ScoreboardComponent.DEFAULT_PLAYER1_RGB)
     private val red = Color(ScoreboardComponent.DEFAULT_PLAYER2_RGB)
     private val start = PlayersScore("Player 1", "Player 2", blue, red)
@@ -57,13 +57,13 @@ class PlayersScorePageTest {
         return out as T
     }
 
-    private fun PlayersScorePage.field(name: String) = component.find(name) as JTextField
-    private fun PlayersScorePage.swatch(name: String) = component.find(name) as SwatchButton
-    private fun PlayersScorePage.status(name: String) = (component.find(name) as WrapText).runs.joinToString("") { it.text }
+    private fun PlayersScoreStep.field(name: String) = component.find(name) as JTextField
+    private fun PlayersScoreStep.swatch(name: String) = component.find(name) as SwatchButton
+    private fun PlayersScoreStep.status(name: String) = (component.find(name) as WrapText).runs.joinToString("") { it.text }
 
     @Test
     fun `the names, the colors and an empty score give the value`() = edt {
-        val page = PlayersScorePage(start, MatchRulesV1(), null)
+        val page = PlayersScoreStep(start, MatchRulesV1(), null)
         page.field("detect-player-1-name").text = "  Anna "
         page.field("detect-player-2-name").text = "Ben"
         val value = assertNotNull(page.value())
@@ -75,7 +75,7 @@ class PlayersScorePageTest {
 
     @Test
     fun `the score columns show the names`() = edt {
-        val page = PlayersScorePage(start, MatchRulesV1(), null)
+        val page = PlayersScoreStep(start, MatchRulesV1(), null)
         page.field("detect-player-1-name").text = "Anna"
         page.field("detect-player-2-name").text = " "
         assertEquals("Anna", (page.component.find("detect-score-head-1") as javax.swing.JLabel).text)
@@ -84,7 +84,7 @@ class PlayersScorePageTest {
 
     @Test
     fun `a typed score with a tiebreak is the final score`() = edt {
-        val page = PlayersScorePage(start, MatchRulesV1(), null)
+        val page = PlayersScoreStep(start, MatchRulesV1(), null)
         assertFalse(page.component.find("detect-score-row-1-tb1")!!.parent.parent.isVisible)
         page.field("detect-score-row-1-p1").text = "7"
         page.field("detect-score-row-1-p2").text = "6"
@@ -102,7 +102,7 @@ class PlayersScorePageTest {
 
     @Test
     fun `a wrong score keeps the step, and says what is wrong`() = edt {
-        val page = PlayersScorePage(start, MatchRulesV1(), null)
+        val page = PlayersScoreStep(start, MatchRulesV1(), null)
         page.field("detect-score-row-1-p1").text = "6"
         page.field("detect-score-row-1-p2").text = "5"
         page.field("detect-score-row-2-p1").text = "6"
@@ -125,7 +125,7 @@ class PlayersScorePageTest {
 
     @Test
     fun `an unfinished last set is good, with a note`() = edt {
-        val page = PlayersScorePage(start, MatchRulesV1(), null)
+        val page = PlayersScoreStep(start, MatchRulesV1(), null)
         page.field("detect-score-row-1-p1").text = "6"
         page.field("detect-score-row-1-p2").text = "4"
         page.field("detect-score-row-2-p1").text = "3"
@@ -136,7 +136,7 @@ class PlayersScorePageTest {
 
     @Test
     fun `the match tiebreak row and the fields take only 2 digits`() = edt {
-        val page = PlayersScorePage(start, MatchRulesV1(finalSet = FinalSetRule.MATCH_TIEBREAK), null)
+        val page = PlayersScoreStep(start, MatchRulesV1(finalSet = FinalSetRule.MATCH_TIEBREAK), null)
         val field = page.field("detect-score-row-1-p1")
         field.text = "a1b23"
         assertEquals("12", field.text)
@@ -145,7 +145,7 @@ class PlayersScorePageTest {
     @Test
     fun `the shirt colors become the default colors`() {
         val source = Source(ShirtColorCheck.Outcome.Colors(Color.WHITE, Color(30, 80, 200), 90.0))
-        val page = edt { PlayersScorePage(start, MatchRulesV1(), source) }
+        val page = edt { PlayersScoreStep(start, MatchRulesV1(), source) }
         edt { page.startColorCheck(File("video.mp4"), 1000L..60_000L) }
         assertTrue(source.done.await(5, TimeUnit.SECONDS))
         // The result comes on the event thread after the run.
@@ -159,7 +159,7 @@ class PlayersScorePageTest {
 
     @Test
     fun `shirts that look alike, or no shirts, keep the default colors`() = edt {
-        val page = PlayersScorePage(start, MatchRulesV1(), null)
+        val page = PlayersScoreStep(start, MatchRulesV1(), null)
         page.onColors(ShirtColorCheck.Outcome.Colors(Color.WHITE, Color(235, 235, 235), 12.0))
         assertEquals(blue, page.swatch("detect-player-1-color").color)
         assertEquals(PlayersScoreTexts.COLORS_ALIKE, page.status("detect-colors-status"))
@@ -173,7 +173,7 @@ class PlayersScorePageTest {
     @Test
     fun `a project with its own colors does not run the shirt check`() {
         val source = Source(ShirtColorCheck.Outcome.Colors(Color.WHITE, Color.BLACK, 200.0))
-        val page = edt { PlayersScorePage(start.copy(p1Color = Color.GREEN), MatchRulesV1(), source) }
+        val page = edt { PlayersScoreStep(start.copy(p1Color = Color.GREEN), MatchRulesV1(), source) }
         edt { page.startColorCheck(File("video.mp4"), null) }
         assertFalse(source.done.await(300, TimeUnit.MILLISECONDS))
         assertEquals(0, source.runs)
@@ -195,7 +195,7 @@ class PlayersScorePageTest {
     fun `snapshot of the step`() {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return
         edt {
-            val page = PlayersScorePage(start.copy(p1Name = "Anna", p2Name = "Ben"), MatchRulesV1(), null)
+            val page = PlayersScoreStep(start.copy(p1Name = "Anna", p2Name = "Ben"), MatchRulesV1(), null)
             page.onColors(ShirtColorCheck.Outcome.Colors(Color(237, 223, 231), Color(79, 142, 202), 90.6))
             page.field("detect-score-row-1-p1").text = "6"
             page.field("detect-score-row-1-p2").text = "4"
@@ -206,7 +206,7 @@ class PlayersScorePageTest {
             page.field("detect-score-row-3-p1").text = "3"
             page.field("detect-score-row-3-p2").text = "2"
             snapshot(page.component, File(folder, "players-score.png"))
-            val wrong = PlayersScorePage(start, MatchRulesV1(finalSet = FinalSetRule.MATCH_TIEBREAK), null)
+            val wrong = PlayersScoreStep(start, MatchRulesV1(finalSet = FinalSetRule.MATCH_TIEBREAK), null)
             wrong.field("detect-score-row-1-p1").text = "6"
             wrong.field("detect-score-row-1-p2").text = "5"
             wrong.field("detect-score-row-2-p1").text = "6"

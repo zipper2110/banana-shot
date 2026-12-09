@@ -4416,6 +4416,30 @@
     "S6 on the Mac: setup_mac.sh, the pack in ~/bananashot-lab, selfcheck.py check; report.json in the journal (the speed of each stage, OK or DIFF for each stage).",
     "Rules for Mac runs: a lock on the Mac, detached runs, the results copied back; journal row."
    ]
+  },
+  {
+   "id": "A145",
+   "kind": "measure",
+   "title": "Mac against PC on the same 2 min clip: the same detection?",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Known differences of the full chain result (rallies, winners, ball, pose) between the Mac (S6) and the PC on one identical clip.",
+    "impact": 4,
+    "text": "The user, 2026-12-09: update the Mac setup, send a small test video (1 to 2 min), run it, and check that the detection is the same. The self-check (A144) showed small ball picture and pose differences; their effect on the result is not known."
+   },
+   "estimate": {
+    "netMin": 90
+   },
+   "doneWhen": [
+    "S6: the Mac on auto-detect f8fcbdf0 or later, the pack files checked, the local MPS pool fix kept.",
+    "S2: one 2 min clip of m1113 (stream copy, the same file on both machines), the PC run with the default settings, the Mac run with the same settings and BANANASHOT_ORT=cpu.",
+    "S2: a comparison of result.json (rallies: start and end, kind; winners; serve faults) and of the ball and pose files; journal row."
+   ]
   }
  ],
  "links": [

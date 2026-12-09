@@ -65,10 +65,9 @@ class DetectImportTest {
     }
 
     @Test
-    fun `the import sets each decided winner, also with a saved limit of before`() {
+    fun `the import sets each decided winner`() {
         // A149 (the user, 2026-12-09): no winner limit option; the fixed limit keeps each decided winner.
-        val settings = DetectSettings(minWinnerPercent = 70)
-        val plan = DetectImport.plan(result(rally(10.0, 20.0, "P1", 0.62)), emptyList(), advanced = false, settings, ids)
+        val plan = DetectImport.plan(result(rally(10.0, 20.0, "P1", 0.62)), emptyList(), advanced = false, DetectSettings(), ids)
 
         val point = plan.points.single()
         assertEquals(Outcome.P1, plan.outcomes[point.id])
@@ -87,7 +86,7 @@ class DetectImportTest {
     fun `each run has the fixed threshold and the short points, whatever the saved settings`() {
         // A149: no "fewer rallies" and no "short points" choice.
         val runner = DetectRunner(DetectLab("python", "detect.py", "work"), Files.createTempDirectory("detect-runner").toFile())
-        val json = runner.settingsJson(DetectSettings(ballPass = false, threshold = 0.6, shortPoints = false), null)
+        val json = runner.settingsJson(DetectSettings(ballPass = false), null)
         assertEquals(mapOf<String, Any>("ballPass" to false, "threshold" to 0.5, "shortPoints" to true), json)
     }
 
@@ -103,7 +102,7 @@ class DetectImportTest {
         // A84 (the user, 2026-12-08); A149 (the user, 2026-12-09): the simple mode has no serve faults, also with
         // the basic switch of before on.
         val detected = result(rally(30.0, 40.0, fault = 20.0))
-        val faults = DetectSettings(basicFaults = true, advancedFaults = true)
+        val faults = DetectSettings(advancedFaults = true)
         val basic = DetectImport.plan(detected, emptyList(), advanced = false, faults, ids)
         val advanced = DetectImport.plan(detected, emptyList(), advanced = true, faults, ids)
 
@@ -129,21 +128,27 @@ class DetectImportTest {
         assertEquals(1, basic.points.size)
         assertNotNull(advanced.rows.single().faultPointId)
         assertEquals(2, advanced.points.size)
-        // The switch of one mode does not change the other mode.
-        assertEquals(DetectSettings(basicFaults = true), DetectSettings().withFaults(advanced = false, on = true))
-        assertEquals(false, DetectSettings(basicFaults = true).withFaults(advanced = true, on = false).faults(advanced = true))
     }
 
     @Test
-    fun `a settings file of before with one fault key keeps the defaults of the modes`() {
+    fun `a settings file of before loads, and the save drops its old keys`() {
+        // A149 cleanup: the old keys of the removed options are ignored; the other values stay.
         val root = Files.createTempDirectory("detect-settings").toFile()
         try {
-            File(root, DetectSettings.FILE_NAME).writeText("""{"threshold": 0.4, "addFaults": true}""")
+            val file = File(root, DetectSettings.FILE_NAME)
+            file.writeText(
+                """{"ballPass": false, "threshold": 0.4, "shortPoints": false, "padBeforeMs": 1500, "padAfterMs": 2500,
+                   "addWinners": true, "minWinnerPercent": 70, "basicFaults": true, "advancedFaults": false,
+                   "trimOnly": true, "addFaults": true}""",
+            )
             val loaded = DetectSettings.load(root)
-            assertEquals(0.4, loaded.threshold)
-            assertEquals(false to true, loaded.basicFaults to loaded.advancedFaults)
-            DetectSettings.save(root, loaded.withFaults(advanced = false, on = true))
-            assertEquals(true to true, DetectSettings.load(root).let { it.basicFaults to it.advancedFaults })
+            assertEquals(DetectSettings(ballPass = false, padBeforeMs = 1_500, padAfterMs = 2_500, advancedFaults = false), loaded)
+            DetectSettings.save(root, loaded)
+            val text = file.readText()
+            for (key in listOf("threshold", "shortPoints", "minWinnerPercent", "basicFaults", "trimOnly", "addFaults")) {
+                assertTrue("\"$key\"" !in text, key)
+            }
+            assertEquals(loaded, DetectSettings.load(root))
         } finally {
             root.deleteRecursively()
         }

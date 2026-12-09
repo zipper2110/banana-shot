@@ -112,7 +112,7 @@ internal object PlayersScoreTexts {
 
 /**
  * The "Players and score" step of the detection wizard (A150, gap-program.md decisions (4), (11) and (14)): the
- * [PlayersScorePage] of step 3 of the wizard (A147). [create] makes it for the wizard.
+ * [PlayersScoreSlot] of step 3 of the wizard (A147). [create] makes it for the wizard.
  *
  * - The names and the colors of the players. The default colors come from a short check of the shirts in the match
  *   range ([startColorCheck], about 1 min at most), when the project has the default colors of the app. Two shirts
@@ -130,7 +130,7 @@ internal class PlayersScoreStep(
     private val rules: MatchRulesV1,
     private val colors: ShirtColorSource?,
     private val onSave: (PlayersScore) -> Unit = {},
-) : PlayersScorePage {
+) : PlayersScoreSlot {
     private val p1Name = nameField("detect-player-1-name", initial.p1Name)
     private val p2Name = nameField("detect-player-2-name", initial.p2Name)
     private val p1Swatch = swatch("detect-player-1-color", initial.p1Color, 1)
@@ -454,7 +454,7 @@ internal class PlayersScoreStep(
         /**
          * The step for the wizard (A147 places it): the values of the project from [host], and a shirt check (with
          * [lab]) of the match range of step 2 ([PlayersScoreContext.rangeMs]) when the project has the default colors.
-         * [PlayersScorePage.save] writes through [DetectHost.savePlayersScore], so the Points tab has the new names and
+         * [PlayersScoreSlot.save] writes through [DetectHost.savePlayersScore], so the Points tab has the new names and
          * colors at once ([DetectHost.players]).
          */
         fun create(context: PlayersScoreContext, host: DetectHost, lab: DetectLab?): PlayersScoreStep {

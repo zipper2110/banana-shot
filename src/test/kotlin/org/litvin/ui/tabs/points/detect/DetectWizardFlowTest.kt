@@ -109,8 +109,8 @@ class DetectWizardFlowTest {
     private fun wizard(
         root: Root,
         host: Host = Host(root.project),
-        check: ((Double?) -> ComputerCheck)? = null,
-        playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = null,
+        check: ((Double?) -> ComputerCheckSlot)? = null,
+        playersScore: ((PlayersScoreContext) -> PlayersScoreSlot)? = null,
         block: (DetectWizard, JDialog) -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
@@ -154,24 +154,30 @@ class DetectWizardFlowTest {
         }
     }
 
+    /** A computer check of the test: its result comes later, as from the thread of the real check. */
+    private class FakeCheck(val seen: MutableList<Double?>) : ComputerCheckSlot {
+        override val component: JComponent = JLabel("check").apply { name = "fake-check" }
+        override var belowMinimum = false
+        var changed: (() -> Unit)? = null
+        override fun setVideoSeconds(seconds: Double?) {
+            seen += seconds
+        }
+        override fun whenChanged(action: () -> Unit) {
+            changed = action
+        }
+    }
+
     @Test
     fun `below the minimum Next is Proceed anyway, and the computer check takes the place of the time line`() = withRoot { root ->
         val seen = mutableListOf<Double?>()
-        val check = { seconds: Double? ->
-            seen += seconds
-            object : ComputerCheck {
-                override val component: JComponent = JLabel("check").apply { name = "fake-check" }
-                override val belowMinimum = true
-                override fun setVideoSeconds(seconds: Double?) {
-                    seen += seconds
-                }
-            }
-        }
+        var check: FakeCheck? = null
         val host = Host(root.project).apply { trimRangeMs = 60_000L..3_660_000L }
-        wizard(root, host, check) { _, dialog ->
+        wizard(root, host, { seconds -> seen += seconds; FakeCheck(seen).also { check = it } }) { _, dialog ->
+            assertEquals("Next", dialog.button("detect-next").text)        // the check runs: not known yet
+            check!!.belowMinimum = true
+            check!!.changed!!()                                             // the check ends below the minimum
             assertEquals("Proceed anyway", dialog.button("detect-next").text)
             assertNotNull(dialog.find("fake-check"))
-            assertNotNull(dialog.find("detect-not-supported"))
             assertNull(dialog.find("detect-notice-time"))
             assertEquals(listOf<Double?>(3_600.0), seen)                       // the estimate is for the trim
         }
@@ -184,7 +190,7 @@ class DetectWizardFlowTest {
         var context: PlayersScoreContext? = null
         val part = { c: PlayersScoreContext ->
             context = c
-            object : PlayersScorePage {
+            object : PlayersScoreSlot {
                 override val component: JComponent = JLabel("players and score").apply { name = "fake-players-score" }
                 override fun check() = problem
                 override fun save() {
@@ -237,8 +243,8 @@ class DetectWizardFlowTest {
         assertEquals(false, saved.ballPass)
         assertEquals(1_000, saved.padBeforeMs)
         assertEquals(minOf(6_000, DetectSettings.MAX_PAD_MS), saved.padAfterMs)
-        assertEquals(DetectSettings().threshold, saved.threshold)
-        assertEquals(DetectSettings().shortPoints, saved.shortPoints)
+        val text = File(root.root, "appdata/${DetectSettings.FILE_NAME}").readText()
+        assertTrue("\"threshold\"" !in text && "\"shortPoints\"" !in text, text)
     }
 
     @Test

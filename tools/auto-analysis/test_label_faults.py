@@ -1,5 +1,7 @@
 """E159: the rule of label_faults.infer_faults on made-up marks . Usage: python -m unittest test_label_faults"""
 import unittest
+import json, os, tempfile
+import label_faults as lf
 from label_faults import infer_faults
 
 
@@ -50,6 +52,31 @@ class LabelFaults(unittest.TestCase):
         assert res([sv(0), net(0.5, "cord"), b(0.7, 2.0, -8.0, out=True), sv(6)])[0][0] is True
         r = res([sv(0), net(0.5), sv(6), b(6.8, 2.0, -8.0, out=True)])           # fault, then a double fault, no later serve
         assert r[0][0] is True and r[1][0] is False and r[1][1].startswith("the second serve")
+
+
+
+class UserChecks(unittest.TestCase):
+    """label_checks.json (the user, 2026-12-09): a checked "no fault serve in the span" wins over the rule."""
+    CHECK = {"fragment": "s999", "noFaultServe": True, "span": [99.0, 110.0], "checked": "2026-12-09"}
+
+    def test_s048_is_in_the_file(self):
+        c = lf.user_check("s048")
+        self.assertEqual((c["match"], c["noFaultServe"], c["checked"]), ("m1021", True, "2026-12-09"))
+        self.assertIsNone(lf.user_check("s000"))
+
+    def test_a_missing_file_gives_no_check(self):
+        self.assertIsNone(lf.user_check("s048", os.path.join(tempfile.gettempdir(), "no-such-checks.json")))
+
+    def test_a_checked_span_has_no_fault(self):
+        ev = [{"kind": "serve", "end": "far", "fault": False, "t": 100.0}, {"kind": "net", "net": "stop", "t": 100.5},
+              {"kind": "serve", "end": "far", "fault": False, "t": 106.0}, {"kind": "serve", "end": "far", "fault": False, "t": 120.0},
+              {"kind": "net", "net": "stop", "t": 120.5}, {"kind": "serve", "end": "far", "fault": False, "t": 126.0}]
+        before = [r["fault"] for r in infer_faults(ev)]
+        got = infer_faults(ev, check=self.CHECK)
+        self.assertEqual((before[0], before[2]), (True, True))
+        self.assertEqual((got[0]["fault"], got[2]["fault"]), (False, True))       # 120 s is outside the span
+        self.assertIn("user check 2026-12-09", got[0]["reason"])
+        json.dumps(got)
 
 
 if __name__ == "__main__":

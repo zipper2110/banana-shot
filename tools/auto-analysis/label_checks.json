@@ -1,0 +1,15 @@
+{
+ "about": "The user's own checks of label facts that the marks alone do not show (gap program S4). One row for each fact. label_faults.user_check reads it; infer_faults and label_measure.fault_clips use it. Add a row each time the user states such a fact. Never change the label files for it.",
+ "version": 1,
+ "checks": [
+  {
+   "fragment": "s048",
+   "match": "m1021",
+   "noFaultServe": true,
+   "span": [5913.0, 5929.71],
+   "checked": "2026-12-09",
+   "by": "user",
+   "text": "No fault serve in the span. The only serve is the one that starts p2 (98:48.906)."
+  }
+ ]
+}

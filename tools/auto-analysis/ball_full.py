@@ -10,7 +10,8 @@ refers to its events by index: ev0, ev1, bounceEv.
 Times are in seconds of the video (true frame times: clock()). The fit of a chunk counts in frames of
 1/60 s. to_true() puts each time of the result back on the true time of its frame (E17d).
 A130 (S2): the chunks are independent, so a process pool fits them (FLIGHTS_WORKERS); the merge stays in the chunk
-order, so the output file is the same byte for byte.
+order, so the output file is the same byte for byte. A133 (S2): the number of workers comes from the free commit
+memory, and a worker uses one BLAS thread (about 0.15 GB, not 1.1 GB).
 Usage: python ball_full.py [--out <file name>] [--old] [match id ...]
   --out   another file name (the lab matches keep their validated file until a new one is validated)
   --old   no events (ball_3d.EVENTS = False)
@@ -29,6 +30,16 @@ CHUNK, PAD = 30.0, 2.0
 # FLIGHTS_WORKERS: the number of processes (default 6; never more than the cores - 1 or the chunks); 0 or 1 = the old
 # way (one process, no pool). A worker is a new process (spawn): it gets the state of this process (pool_state).
 WORKERS = int(os.environ.get("FLIGHTS_WORKERS", "6"))
+# A133 (S2, E279): the A130 workers took 1.1 GB of commit memory each (6.7 GB with 6 workers; the free commit memory
+# fell to 333 MB in a sample run). Cause: OpenBLAS (numpy and scipy each have a copy) commits a buffer for each of its
+# threads (16 on this PC) at the import: 0.5 GB each. A worker gets one BLAS thread (WORKER_ENV, set only while the
+# pool starts its workers): 124 MB at the import. The pool fits many chunks at the same time, so more BLAS threads in
+# a worker give no gain. The number of workers is then min(FLIGHTS_WORKERS, cores - 1, chunks, (free commit memory -
+# MARGIN_MB) // WORKER_NEED_MB); below 2 the chunks are fitted in this process (no pool). WORKER_NEED_MB: the peak
+# private memory of a worker on the sample + 25 % (as A132 NEED_MB). MARGIN_MB is the margin of A132 (detect_side).
+WORKER_ENV = {"OPENBLAS_NUM_THREADS": "1"}
+WORKER_NEED_MB = 200
+MARGIN_MB = 1500
 STATE_MODULES = ("lab", "ball_3d", "ball_bounce", "ball_events", "ball_tracks", "frame_times", "ball_full")
 _SIMPLE = (bool, int, float, str, type(None))
 
@@ -66,23 +77,36 @@ def pool_init(state):
 
 
 def fit_one(job):
-    """One chunk in a worker: ("ok", result) or ("error", text). job: (function "module:name", mid, rows, w0, w1, t_ref)."""
+    """One chunk in a worker: ("ok", result), ("memory", text) (A133: a MemoryError, also numpy "Unable to allocate") or
+    ("error", text). job: (function "module:name", mid, rows, w0, w1, t_ref)."""
     fn, mid, rows, w0, w1, t_ref = job
     mod, name = fn.split(":")
     try:
         return "ok", getattr(importlib.import_module(mod), name)(mid, rows, w0, w1, t_ref)
+    except MemoryError as e:
+        return "memory", f"{type(e).__name__} {e}"
     except Exception as e:                           # a chunk with no usable path
         return "error", f"{type(e).__name__} {e}"
 
 
-def pool_size(n_jobs, workers=None):
-    """The number of worker processes for n_jobs chunks: 1 (no pool) when WORKERS is 0 or 1."""
+def pool_size(n_jobs, workers=None, free_mb=None):
+    """The number of worker processes for n_jobs chunks: 1 (no pool) when WORKERS is 0 or 1. free_mb: the free commit
+    memory in MB (None: unknown, no memory limit); fewer than 2 workers fit in it: 1 (no pool)."""
     w = WORKERS if workers is None else workers
-    return max(1, min(w, (os.cpu_count() or 1) - 1, n_jobs))
+    k = min(w, (os.cpu_count() or 1) - 1, n_jobs)
+    if free_mb is not None:
+        k = min(k, (free_mb - MARGIN_MB) // WORKER_NEED_MB)
+    return int(k) if k >= 2 else 1
+
+
+def free_mb():
+    """The free commit memory in MB, or None (unknown). free_memory.py, not detect_side.py: see there."""
+    import free_memory
+    return free_memory.commit_free_mb()
 
 
 def fit_chunks(mid, jobs, workers=None, fn="ball_3d:fit_window"):
-    """The fit of each chunk, in the order of jobs: list of ("ok", result) or ("error", text). jobs: (rows, w0, w1, t_ref).
+    """The fit of each chunk, in the order of jobs: list of ("ok", result), ("memory", text) or ("error", text). jobs: (rows, w0, w1, t_ref).
     With one worker (or a pool that does not start) the chunks are fitted here, one after the other.
     A worker (spawn) imports the main script again: a script that calls run() needs an `if __name__ == "__main__":`
     guard (detect.py and bench.py have one). Without it, the worker stops here at its start, and the chunks are fitted
@@ -92,15 +116,35 @@ def fit_chunks(mid, jobs, workers=None, fn="ball_3d:fit_window"):
         raise RuntimeError("ball_full.run runs while a flights worker starts: the main script needs an "
                            "'if __name__ == \"__main__\":' guard")
     jobs = [(fn, mid) + tuple(j) for j in jobs]
-    k = pool_size(len(jobs), workers)
+    w = WORKERS if workers is None else workers
+    free = free_mb() if w > 1 and len(jobs) > 1 else None
+    k = pool_size(len(jobs), w, free)
+    print(f"{mid}: flights workers {k} ({'no pool' if k < 2 else 'pool'}; FLIGHTS_WORKERS {w}, {len(jobs)} chunks, "
+          f"{os.cpu_count()} cores, free commit memory {free if free is not None else 'unknown'} MB, "
+          f"{WORKER_NEED_MB} MB a worker + {MARGIN_MB} MB margin)", flush=True)
     if k > 1:
         from concurrent.futures import ProcessPoolExecutor
+        old = {v: os.environ.get(v) for v in WORKER_ENV}
         try:
+            os.environ.update(WORKER_ENV)            # a spawn worker gets the environment at its start (in ex.map)
             with ProcessPoolExecutor(k, mp_context=multiprocessing.get_context("spawn"), initializer=pool_init,
                                      initargs=(pool_state(mid),)) as ex:
-                return list(ex.map(fit_one, jobs))
+                res = list(ex.map(fit_one, jobs))
+            # A133: a chunk with a memory error in a worker is fitted again here (in this process, as with no pool)
+            again = [i for i, (st, r) in enumerate(res) if st == "memory"]
+            if again:
+                print(f"{mid}: {len(again)} chunks had a memory error in a worker; they are fitted in this process", flush=True)
+            for i in again:
+                res[i] = fit_one(jobs[i])
+            return res
         except (OSError, RuntimeError) as e:         # BrokenProcessPool is a RuntimeError: fit here
             print(f"{mid}: the flights pool failed ({type(e).__name__} {e}); the chunks are fitted in one process", flush=True)
+        finally:
+            for v, x in old.items():
+                if x is None:
+                    os.environ.pop(v, None)
+                else:
+                    os.environ[v] = x
     return [fit_one(j) for j in jobs]
 
 

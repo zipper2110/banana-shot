@@ -4566,6 +4566,14 @@
    "owner": "S2",
    "status": "done",
    "doneWhen": "On each wizard step (0 to 6, and the Failed/Stopped end step) the buttons are right under the step content, close together; the bottom button panel is gone; the wizard tests and snapshots are updated."
+  },
+  {
+   "id": "A152",
+   "title": "One rule for valid stages: detect.py --plan for step 0 and the progress estimate",
+   "milestone": "M2",
+   "owner": "S5",
+   "status": "planned",
+   "doneWhen": "detect.py --plan (read-only) gives valid / runs again (reason) / missing for each stage with the run's own key functions; DetectProgress uses it (valid stages weight 0, ball cut small); S2 changes step 0 to use it (done steps = valid, a Runs again line, run time of valid stages); the iPhone case shows about 22 min, not 2 h."
   }
  ],
  "links": [

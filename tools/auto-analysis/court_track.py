@@ -143,6 +143,14 @@ TRUST, LOOSE = 1.0, 3.0      # check cost (court_auto.polish px): trusted, and s
 # COURT_BEST3=0 gives the rule of before.
 BEST3 = os.environ.get("COURT_BEST3", "1") != "0"
 BEST3_MARGIN, BEST3_N, BEST3_CAP = 0.3, 6, 14.0
+# A146 (E289): B and A are stale when the camera drifts, and on a court with a faded near service line the window fit can
+# put the far baseline on the net tape (m1113 1800 to 1920 s). Then W fits the pictures better than the stale B and A,
+# or only by about BEST3_MARGIN: a small picture difference (the PC and the Mac, E321) changes the choice. So B and A
+# also come refined on the window ("B'", "A'": the track chamfer with a limit of BEST3_LIMIT px around the neighbor,
+# then the check polish). A refined model already has the drift of the window, so it needs only BEST3_REFINED_MARGIN.
+# COURT_BEST3_REFINE=0 gives the rule of A78.
+BEST3_REFINE = os.environ.get("COURT_BEST3_REFINE", "1") != "0"
+BEST3_LIMIT, BEST3_REFINED_MARGIN = 25.0, 0.1
 
 
 def check(img, c):
@@ -177,10 +185,37 @@ def best3_fit(dt, H):
     return float(np.minimum(d, BEST3_CAP).mean())
 
 
-def best3(mid, track, n, dts_of=None):
+def best3_refine(mid, n):
+    """A146: refine_of for best3: refine_of(w, m) gives the trusted model m refined on the median picture of the weak
+    window w (as fit_window: the track chamfer, with a limit of BEST3_LIMIT px around m, then the check polish), as
+    {"t0", "H", "corners"}, or None when the refined model is not valid or has no camera."""
+    cache = {}
+
+    def refine_of(w, m):
+        if w["t0"] not in cache:
+            img = window_frame(mid, w["t0"], n)
+            cache[w["t0"]] = (img, track_mask(img))
+        img, mask = cache[w["t0"]]
+        c0 = np.array(m["corners"], np.float32)
+        c1, _ = refine(make_cost(mask, c0, limit=BEST3_LIMIT), c0)
+        if not valid(c1):
+            return None
+        c2, _ = check(img, c1)
+        if not has_camera(c2):
+            return None
+        return {"t0": m["t0"], "H": to_H(c2).tolist(), "corners": np.asarray(c2).tolist()}
+    return refine_of
+
+
+def best3(mid, track, n, dts_of=None, refine_of=None):
     """A78: the rule of BEST3 on the windows of track (in place). A changed window gets the H and the corners of B or A
     and "best3": {"from": t0 of that window, "fit": {"W", "B", "A": median px}}; a kept weak window gets "best3" with
-    "from": None. dts_of(t0, t1): the distance maps (tests); default best3_dts. Returns the t0 of the changed windows."""
+    "from": None. dts_of(t0, t1): the distance maps (tests); default best3_dts. Returns the t0 of the changed windows.
+    A146: with BEST3_REFINE, the candidates "B'" and "A'" are B and A refined on the window (refine_of(w, m), default
+    best3_refine when the pictures come from the match; tests with their own dts_of give refine_of or get no refined
+    candidates). A refined candidate wins with BEST3_REFINED_MARGIN; then "best3" also has "refined": True."""
+    if refine_of is None and dts_of is None and BEST3_REFINE:
+        refine_of = best3_refine(mid, n)
     dts_of = dts_of or (lambda t0, t1: best3_dts(mid, t0, t1, n))
     trusted = [w for w in track if w["ok"] and w["cost"] < TRUST]
     changed = []
@@ -193,10 +228,18 @@ def best3(mid, track, n, dts_of=None):
         dts = dts_of(w["t0"], w["t1"])
         if not dts:
             continue
+        if refine_of is not None and BEST3_REFINE:
+            for k in ("B", "A"):
+                if src[k] is not None:
+                    src[k + "'"] = refine_of(w, src[k])
         fit = {k: float(np.median([best3_fit(dt, m["H"]) for dt in dts])) for k, m in src.items() if m is not None}
-        k = min(fit, key=fit.get)
-        use = k != "W" and fit[k] < fit["W"] - BEST3_MARGIN
+        margin = {k: BEST3_REFINED_MARGIN if k.endswith("'") else BEST3_MARGIN for k in fit}
+        better = [k for k in fit if k != "W" and fit[k] < fit["W"] - margin[k]]
+        k = min(better, key=fit.get) if better else "W"
+        use = k != "W"
         w["best3"] = {"from": src[k]["t0"] if use else None, "fit": {x: round(v, 3) for x, v in fit.items()}}
+        if use and k.endswith("'"):
+            w["best3"]["refined"] = True
         if use:
             w["H"], w["corners"] = [list(r) for r in src[k]["H"]], [list(r) for r in src[k]["corners"]]
             changed.append(w["t0"])

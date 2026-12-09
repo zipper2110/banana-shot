@@ -4,6 +4,7 @@ import org.litvin.scoring.ScoreOverrideV1
 import org.litvin.scoring.ScorePairV1
 import org.litvin.scoring.SetGamesV1
 import org.litvin.ui.commons.DialogKit
+import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.UiButton
@@ -25,6 +26,7 @@ import javax.swing.JComponent
 import javax.swing.JDialog
 import javax.swing.JLabel
 import javax.swing.JPanel
+import javax.swing.JScrollPane
 import javax.swing.JTextField
 import javax.swing.SwingUtilities
 import javax.swing.event.DocumentEvent
@@ -38,6 +40,7 @@ import org.litvin.i18n.DisplayFormats
 /**
  * The score after a point, as the app computes it without the override of that point.
  * [points] are the engine points (0, 1, 2, 3 for 0, 15, 30, 40; one more for advantage) or tiebreak points.
+ * In table tennis, [sets] are the finished games with their points, and [points] are the points of the current game.
  */
 internal data class ComputedScore(
     val sets: List<SetGamesV1>,
@@ -63,10 +66,17 @@ internal data class OverrideScoreInput(
     val maxSets: Int = 5,
     /** True when the score with [ScoreOverrideV1] is in a tiebreak: the points are then plain numbers. */
     val tiebreakOf: (ScoreOverrideV1) -> Boolean = { false },
+    /**
+     * True for table tennis ([org.litvin.scoring.MatchStructure.RALLY_GAMES]). The first part then holds the finished
+     * games with their points, for example 11–7, and [maxSets] is the most finished games. The points are always plain
+     * numbers. The caller also sets [showGames] to false, because table tennis has no games inside a set.
+     */
+    val rallyGames: Boolean = false,
 )
 
 /**
  * The modal "Override score" dialog: the sets, the games and the points after a point.
+ * In table tennis, the dialog shows the finished games with their points, and the points of the current game.
  * Each part starts as "Auto" with the computed value. A change of a value makes its part "Typed".
  * A typed part stays as the user typed it; an auto part follows the points before it.
  * Save returns the override (an empty override removes it); Cancel returns null.
@@ -76,6 +86,9 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
 
     companion object {
         private const val DIALOG_WIDTH = 520
+
+        /** The widest dialog. A wider grid scrolls from left to right. */
+        private const val MAX_DIALOG_WIDTH = 900
         private const val CELL = 52
         private val POINT_LABELS = listOf("0", "15", "30", "40", "Ad")
 
@@ -132,7 +145,8 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
         }
     }
 
-    internal val setsPart = Part(tr("override.part.sets"))
+    /** The sets, or the finished games in table tennis. */
+    internal val setsPart = Part(if (input.rallyGames) tr("override.part.games") else tr("override.part.sets"))
     internal val gamesPart = Part(tr("override.part.games"))
     internal val pointsPart = Part(tr("override.part.points"))
 
@@ -148,13 +162,19 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
 
     private var updating = false
     private val grid = JPanel(GridBagLayout()).apply { isOpaque = false }
-    private val addSet = UiButton(tr("override.addSet"), kind = UiButton.Kind.QUIET, buttonHeight = 26, fontSize = 12f).apply {
+    private val addSet = UiButton(
+        if (input.rallyGames) tr("override.addGame") else tr("override.addSet"),
+        kind = UiButton.Kind.QUIET, buttonHeight = 26, fontSize = 12f,
+    ).apply {
         name = "override-add-set"
-        toolTipText = tr("override.addSet.tooltip")
+        toolTipText = if (input.rallyGames) tr("override.addGame.tooltip") else tr("override.addSet.tooltip")
     }
-    private val removeSet = UiButton(tr("override.removeSet"), kind = UiButton.Kind.QUIET, buttonHeight = 26, fontSize = 12f).apply {
+    private val removeSet = UiButton(
+        if (input.rallyGames) tr("override.removeGame") else tr("override.removeSet"),
+        kind = UiButton.Kind.QUIET, buttonHeight = 26, fontSize = 12f,
+    ).apply {
         name = "override-remove-set"
-        toolTipText = tr("override.removeSet.tooltip")
+        toolTipText = if (input.rallyGames) tr("override.removeGame.tooltip") else tr("override.removeSet.tooltip")
     }
 
     // The tiebreak points of the sets that the dialog shows. A set keeps them while its games stay the same.
@@ -225,12 +245,13 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
         )
         val body = Stack(pad = Insets(8, DialogKit.PAD_X, 14, DialogKit.PAD_X), gap = 14).apply {
             add(help)
-            add(grid)
+            add(GridScroll(grid))
         }
-        // The dialog gets wider when the grid needs more width, for example with many sets or long names.
+        // The dialog gets wider when the grid needs more width, for example with many sets or long names. A grid wider
+        // than MAX_DIALOG_WIDTH scrolls, for example the games of a table tennis practice with no match end.
         contentPane = object : Stack(background = Palette.OVERLAY) {
             override fun getPreferredSize(): Dimension {
-                val w = maxOf(DIALOG_WIDTH, grid.preferredSize.width + DialogKit.PAD_X * 2)
+                val w = (grid.preferredSize.width + DialogKit.PAD_X * 2).coerceIn(DIALOG_WIDTH, MAX_DIALOG_WIDTH)
                 return Dimension(w, heightForWidth(w))
             }
         }.apply {
@@ -275,9 +296,12 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
         }
     }
 
-    /** The points change between tiebreak numbers and 0, 15, 30, 40, Ad when the sets or the games change. */
+    /**
+     * The points change between tiebreak numbers and 0, 15, 30, 40, Ad when the sets or the games change.
+     * Table tennis points are always numbers.
+     */
     private fun refreshPointsMode() {
-        val tiebreak = input.tiebreakOf(
+        val tiebreak = input.rallyGames || input.tiebreakOf(
             ScoreOverrideV1(
                 sets = if (setsPart.typed) currentSets() else null,
                 games = if (gamesPart.typed) readPair(gamesFields) else null,
@@ -376,7 +400,8 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
         if (input.showSets) {
             val first = column
             setFields.forEachIndexed { i, (f1, f2) ->
-                at(column, 1, caption(tr("override.set", "number" to i + 1), Palette.FG_3))
+                val setCaption = if (input.rallyGames) tr("override.game", "number" to i + 1) else tr("override.set", "number" to i + 1)
+                at(column, 1, caption(setCaption, Palette.FG_3))
                 at(column, 2, cell(f1))
                 at(column, 3, cell(f2))
                 column++
@@ -397,7 +422,8 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
                 insets = Insets(0, 0, 6, 6)
             })
             column++
-            at(first, 0, caption(DisplayFormats.upper(tr("override.sets"))), width = column - first)
+            val setsCaption = if (input.rallyGames) tr("override.games") else tr("override.sets")
+            at(first, 0, caption(DisplayFormats.upper(setsCaption)), width = column - first)
             at(first, 4, setsPart.status, width = column - first)
         }
         if (input.showGames) {
@@ -496,4 +522,29 @@ internal class OverrideScoreDialog(owner: Window?, private val input: OverrideSc
             super.replace(fb, offset, length, digits.take(allowed.coerceAtLeast(0)), attrs)
         }
     }
+}
+
+/**
+ * The grid of the dialog in a scroll pane that scrolls only from left to right. Its height is the height of the grid,
+ * and the height of the scroll bar when the grid is wider than the dialog.
+ */
+private class GridScroll(private val view: JComponent) : JPanel(BorderLayout()), HeightForWidth {
+    private val scroll = JScrollPane(view, JScrollPane.VERTICAL_SCROLLBAR_NEVER, JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED).apply {
+        border = null
+        isOpaque = false
+        viewport.isOpaque = false
+        horizontalScrollBar.unitIncrement = 16
+    }
+
+    init {
+        isOpaque = false
+        add(scroll, BorderLayout.CENTER)
+    }
+
+    override fun heightForWidth(width: Int): Int {
+        val bar = if (view.preferredSize.width > width) scroll.horizontalScrollBar.preferredSize.height else 0
+        return view.preferredSize.height + bar
+    }
+
+    override fun getPreferredSize(): Dimension = Dimension(view.preferredSize.width, heightForWidth(view.preferredSize.width))
 }

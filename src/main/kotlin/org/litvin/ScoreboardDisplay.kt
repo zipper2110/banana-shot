@@ -16,6 +16,10 @@ data class ScoreboardDisplay(
     val player2PointText: String,
     val player1Games: Int,
     val player2Games: Int,
+    /**
+     * All the finished sets of the match, in order. A scoreboard always shows every finished set:
+     * the model and the styles never select or drop sets.
+     */
     val completedSets: List<Pair<Int, Int>>,
     /** 1 or 2 when that player leads the current game, 0 when the points are equal. */
     val pointLeader: Int,
@@ -30,8 +34,18 @@ data class ScoreboardDisplay(
      * The list can be shorter than [completedSets].
      */
     val completedSetTiebreaks: List<Pair<Int, Int>?> = emptyList(),
-    /** False after the end of the match. The board then has no point column, and the games column is the last set. */
+    /**
+     * False after the end of the match. The board then has no point column, and the games column is the last set.
+     * In table tennis, the games column then has the games won.
+     */
     val showsPoints: Boolean = true,
+    /** The sport of the project. The "Table Tennis" style and the scoreboard settings use it. */
+    val sport: Sport = Sport.TENNIS,
+    /**
+     * Table tennis: the points of each finished game, in order, for example 11–7 and 9–11. Empty for the other sports.
+     * The usual styles do not show them. Only the "Table Tennis" style shows them small, before the games won.
+     */
+    val gameScores: List<Pair<Int, Int>> = emptyList(),
 ) {
     val player1Leading: Boolean
         get() = pointLeader == 1
@@ -45,11 +59,48 @@ object ScoreboardComponent {
     /** The scoring settings accept names of this length. The scoreboard shortens longer names, for example from an old file. */
     const val PLAYER_NAME_MAX_CHARS = 24
 
-    /** The number of completed sets that a scoreboard shows during a match. Older sets are not shown. */
-    const val VISIBLE_COMPLETED_SETS = 2
+    fun display(span: OverlaySpan): ScoreboardDisplay = when {
+        span.sport.usesRallyScoring -> rallyDisplay(span)
+        span.matchEnded && span.completedSets.isNotEmpty() -> finalDisplay(span)
+        else -> liveDisplay(span)
+    }
 
-    fun display(span: OverlaySpan): ScoreboardDisplay =
-        if (span.matchEnded && span.completedSets.isNotEmpty()) finalDisplay(span) else liveDisplay(span)
+    /**
+     * Table tennis (docs/table-tennis.md). The engine keeps each game as a set. The board shows the points of the
+     * current game as plain numbers, and the games won in the games column. The usual styles have no columns for the
+     * finished games: [ScoreboardDisplay.gameScores] has them for the "Table Tennis" style. After the end of the match,
+     * the board shows the games won (for example 3–1) and no points.
+     */
+    private fun rallyDisplay(span: OverlaySpan): ScoreboardDisplay {
+        val p1 = if (span.isTiebreak) span.tbP1 else span.p1Pts
+        val p2 = if (span.isTiebreak) span.tbP2 else span.p2Pts
+        val live = liveDisplay(span).copy(
+            player1PointText = p1.toString(),
+            player2PointText = p2.toString(),
+            player1Games = span.setsP1,
+            player2Games = span.setsP2,
+            completedSets = emptyList(),
+            completedSetTiebreaks = emptyList(),
+            pointLeader = leaderOf(compareValues(p1, p2)),
+            gameScores = span.completedSets,
+        )
+        if (!span.matchEnded || span.completedSets.isEmpty()) return live
+        return live.copy(
+            player1PointText = "",
+            player2PointText = "",
+            pointLeader = 0,
+            server = 0,
+            badge = null,
+            serveMark = null,
+            showsPoints = false,
+        )
+    }
+
+    private fun leaderOf(comparison: Int): Int = when {
+        comparison > 0 -> 1
+        comparison < 0 -> 2
+        else -> 0
+    }
 
     /**
      * The final score after the last point. The board shows all the sets. The last set is in the games column,
@@ -94,17 +145,14 @@ object ScoreboardComponent {
             // A set tiebreak keeps the games (for example 6–6). A match tiebreak starts at 0–0.
             player1Games = span.gamesP1,
             player2Games = span.gamesP2,
-            completedSets = span.completedSets.takeLast(VISIBLE_COMPLETED_SETS),
-            completedSetTiebreaks = span.completedSets.indices.map { span.completedSetTiebreaks.getOrNull(it) }
-                .takeLast(VISIBLE_COMPLETED_SETS),
-            pointLeader = when {
-                leader > 0 -> 1
-                leader < 0 -> 2
-                else -> 0
-            },
+            // All the finished sets. The board never hides a set (user reports: a 3-set match with no match end).
+            completedSets = span.completedSets,
+            completedSetTiebreaks = span.completedSets.indices.map { span.completedSetTiebreaks.getOrNull(it) },
+            pointLeader = leaderOf(leader),
             server = span.server?.takeIf { it == 1 || it == 2 } ?: 0,
             badge = span.badge?.takeIf { it.isNotBlank() },
             serveMark = span.serveMark?.takeIf { it.isNotBlank() },
+            sport = span.sport,
         )
     }
 

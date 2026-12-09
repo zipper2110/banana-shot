@@ -22,7 +22,7 @@ import org.litvin.i18n.tr
 /**
  * Shows one page of the statistics card in a 16:9 frame, as the exported video shows it.
  * The export puts the card on a frozen frame of the video. The preview shows the same frame when it has it,
- * and a drawn court of the project sport until then.
+ * and a drawn court of the project sport until then (a table for table tennis).
  */
 class StatsCardPreview : JComponent() {
     var pages: List<ScoreboardScene> = emptyList()
@@ -77,6 +77,7 @@ class StatsCardPreview : JComponent() {
                     Sport.TENNIS -> drawCourt(g, x, y, frameWidth, frameHeight)
                     Sport.PADEL -> drawPadelCourt(g, x, y, frameWidth, frameHeight)
                     Sport.BEACH_TENNIS -> drawBeachCourt(g, x, y, frameWidth, frameHeight)
+                    Sport.TABLE_TENNIS -> drawTable(g, x, y, frameWidth, frameHeight)
                 }
             } else drawFrame(g, frame, x, y, frameWidth, frameHeight)
             val scene = pages.getOrNull(page)
@@ -203,27 +204,86 @@ class StatsCardPreview : JComponent() {
     }
 
     /**
+     * A simple table tennis table in perspective (TT-19): a blue top of 2.74 m × 1.525 m on a dark floor, with white
+     * edge lines, a center line, and a net. The camera is behind one end of the table.
+     */
+    private fun drawTable(g: Graphics2D, x: Double, y: Double, w: Double, h: Double) {
+        g.color = Palette.COURT_TABLE_FLOOR
+        g.fill(Rectangle2D.Double(x, y, w, h))
+        val view = CourtView(x, y, w, h, Outline.TABLE)
+        val top = view.area(0.0, 1.0, 0.0, 1.0)
+
+        // The front edge of the top shows under the near end.
+        val nearLeft = view.point(1.0, 0.0)
+        val nearRight = view.point(1.0, 1.0)
+        val thickness = h * TABLE_THICKNESS
+        g.color = Palette.COURT_TABLE_EDGE
+        g.fill(Rectangle2D.Double(nearLeft.x, nearLeft.y, nearRight.x - nearLeft.x, thickness))
+        g.color = Palette.COURT_TABLE
+        g.fill(top)
+
+        g.color = Palette.COURT_TABLE_LINE
+        g.stroke = BasicStroke((h / 150).toFloat().coerceAtLeast(1f))
+        g.draw(top)
+        g.stroke = BasicStroke((h / 300).toFloat().coerceAtLeast(1f))
+        g.draw(view.line(0.0, 0.5, 1.0, 0.5))
+
+        // The net is 15.25 cm high, and its posts are 15.25 cm outside the sides.
+        val overhang = TABLE_NET_HEIGHT / TABLE_WIDTH
+        val net = view.wall(0.5, 0.5, -overhang, 1.0 + overhang, overhang)
+        g.color = Palette.COURT_NET
+        g.fill(net)
+        g.color = Palette.COURT_TABLE_LINE
+        g.stroke = BasicStroke((h / 200).toFloat().coerceAtLeast(1f))
+        g.draw(net)
+    }
+
+    /**
+     * The shape of a court in the frame: the screen y of the far and near ends ([top], [bottom]), and the screen x of
+     * the corners, as parts of the frame. [farShrink] sets the screen y of the middle (the net).
+     */
+    private enum class Outline(
+        val top: Double,
+        val bottom: Double,
+        val farLeft: Double,
+        val farRight: Double,
+        val nearLeft: Double,
+        val nearRight: Double,
+        val farShrink: Double,
+    ) {
+        /** The tennis court. [farShrink] puts the net at the same screen height as the net of [drawCourt] (0.5 of the frame). */
+        COURT(0.22, 0.94, 0.33, 0.67, 0.14, 0.86, 1.571),
+
+        /** A table tennis table: smaller, in the middle of the frame. The net is at 0.56 of the frame. */
+        TABLE(0.36, 0.86, 0.36, 0.64, 0.19, 0.81, 1.5),
+    }
+
+    /**
      * The perspective of a court in the frame. A court point has a depth (0 at the far baseline or back wall,
      * 1 at the near one) and a side position (0 at the left side, 1 at the right side).
-     * The court has the same outline in the frame as the tennis court.
+     * [outline] gives the shape of the court in the frame. The default is the outline of the tennis court.
      */
-    private class CourtView(val x: Double, val y: Double, val w: Double, val h: Double) {
+    private class CourtView(val x: Double, val y: Double, val w: Double, val h: Double, val outline: Outline = Outline.COURT) {
+        private val top get() = outline.top
+        private val bottom get() = outline.bottom
+
         /** The screen y of a depth. The far half of the court is shorter on the screen than the near half. */
         fun screenY(depth: Double): Double {
-            val t = depth / (depth + FAR_SHRINK * (1 - depth))
-            return y + h * (TOP + (BOTTOM - TOP) * t)
+            val t = depth / (depth + outline.farShrink * (1 - depth))
+            return y + h * (top + (bottom - top) * t)
         }
 
         /** The court width in pixels at a screen y. */
         private fun widthAt(sy: Double): Double {
-            val t = (sy - y - h * TOP) / (h * (BOTTOM - TOP))
-            return w * ((FAR_RIGHT - FAR_LEFT) + ((NEAR_RIGHT - NEAR_LEFT) - (FAR_RIGHT - FAR_LEFT)) * t)
+            val t = (sy - y - h * top) / (h * (bottom - top))
+            val far = outline.farRight - outline.farLeft
+            return w * (far + ((outline.nearRight - outline.nearLeft) - far) * t)
         }
 
         fun point(depth: Double, side: Double): java.awt.geom.Point2D.Double {
             val sy = screenY(depth)
-            val t = (sy - y - h * TOP) / (h * (BOTTOM - TOP))
-            val left = x + w * (FAR_LEFT + (NEAR_LEFT - FAR_LEFT) * t)
+            val t = (sy - y - h * top) / (h * (bottom - top))
+            val left = x + w * (outline.farLeft + (outline.nearLeft - outline.farLeft) * t)
             return java.awt.geom.Point2D.Double(left + widthAt(sy) * side, sy)
         }
 
@@ -254,17 +314,6 @@ class StatsCardPreview : JComponent() {
                 closePath()
             }
         }
-
-        private companion object {
-            const val TOP = 0.22
-            const val BOTTOM = 0.94
-            const val FAR_LEFT = 0.33
-            const val FAR_RIGHT = 0.67
-            const val NEAR_LEFT = 0.14
-            const val NEAR_RIGHT = 0.86
-            /** Puts the net at the same screen height as the net of the tennis court (0.5 of the frame). */
-            const val FAR_SHRINK = 1.571
-        }
     }
 
     private companion object {
@@ -276,5 +325,10 @@ class StatsCardPreview : JComponent() {
         const val PADEL_SIDE_GLASS = 4.0 / 20.0
         const val BEACH_WIDTH = 8.0
         const val BEACH_NET_HEIGHT = 1.7
+        /** The table is 2.74 m × 1.525 m. [Outline.TABLE] has about this ratio. */
+        const val TABLE_WIDTH = 1.525
+        const val TABLE_NET_HEIGHT = 0.1525
+        /** The thickness of the front edge of the table top, as a part of the frame height. */
+        const val TABLE_THICKNESS = 0.02
     }
 }

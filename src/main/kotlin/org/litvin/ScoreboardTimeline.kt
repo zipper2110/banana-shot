@@ -11,6 +11,7 @@ import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoreboardEnd
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.scoring.ScoreboardStart
+import org.litvin.scoring.ScoringEngine
 import org.litvin.scoring.ScoringRules
 import org.litvin.scoring.ServePacks
 import org.litvin.scoring.Sport
@@ -62,6 +63,11 @@ data class OverlaySpan(
     val fadeInMs: Long = 0,
     /** The length of the fade at the end of the span, in ms. 0 hides the board at once. */
     val fadeOutMs: Long = 0,
+    /**
+     * The sport of the project. A saved export job without this field is tennis. In table tennis, [completedSets] are
+     * the finished games, [setsP1] and [setsP2] are the games won, and the points are plain numbers.
+     */
+    val sport: Sport = Sport.TENNIS,
 )
 
 data class CommentOverlaySpan(
@@ -194,10 +200,11 @@ object ScoreboardTimelineBuilder {
         // Produce unified scoring snapshots (Task 3.21 — includes tiebreak support)
         val snaps = ScoringRules.computeSnapshotsBefore(ordered, outcomes, rules, manualMarks, serverMarks)
 
-        fun displayPoints(pMine: Int, pOther: Int): String {
-            val base = arrayOf("0", "15", "30", "40")
-            return if (pMine < 4 && pOther < 4) base[pMine.coerceIn(0, 3)]
-            else if (pMine == pOther) "40" else if (pMine > pOther) "Ad" else "40"
+        // Table tennis points are plain numbers (1, 2, 3 …), not 15, 30, 40.
+        fun displayPoints(pMine: Int, pOther: Int): String = if (sport.usesRallyScoring) {
+            pMine.toString()
+        } else {
+            ScoreboardComponent.pointsLabel(pMine, pOther)
         }
 
         val out = ArrayList<OverlaySpan>(ordered.size)
@@ -252,12 +259,23 @@ object ScoreboardTimelineBuilder {
                 completedSets = completedSets,
                 completedSetTiebreaks = st?.completedSetTiebreaks ?: emptyList(),
                 server = st?.server,
-                badge = badge?.takeIf { st?.decidingPoint == true },
+                badge = if (sport.usesRallyScoring) st?.let(::stakesBadge) else badge?.takeIf { st?.decidingPoint == true },
                 serveMark = serveMark?.takeIf { ordered[i].id in secondServeIds },
                 matchEnded = st?.matchEnded ?: false,
+                sport = sport,
             )
         }
         return out
+    }
+
+    /**
+     * The badge of a table tennis point: "MATCH POINT" when a player can win the match with the point, "GAME POINT"
+     * when a player can win the game, else null. Tennis, padel, and beach tennis show only the deciding point badge.
+     */
+    internal fun stakesBadge(snapshot: ScoringRules.Snapshot): String? = when (snapshot.topStake) {
+        ScoringEngine.Stake.MATCH -> DisplayFormats.upper(tr("video.badge.matchPoint"))
+        ScoringEngine.Stake.SET -> DisplayFormats.upper(tr("video.badge.gamePoint"))
+        ScoringEngine.Stake.GAME, ScoringEngine.Stake.NONE -> null
     }
 
     /**

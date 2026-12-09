@@ -32,7 +32,8 @@ import org.litvin.i18n.tr
 
 /**
  * The name, the source video, the sport, and the match rules of a new project.
- * The dialog edits [rules] only for padel. A tennis project gets the tennis default rules.
+ * The dialog edits [rules] only for a sport with a rules group ([SportRulesGroup.SPORTS]). The other sports get their
+ * default rules.
  */
 data class NewProjectRequest(
     val name: String,
@@ -41,6 +42,11 @@ data class NewProjectRequest(
     val rules: MatchRulesV1 = sport.defaultRules(),
     /** All video files of the match in play order (B-49). The first is [sourceVideoPath]. */
     val sourceVideoPaths: List<String> = listOf(sourceVideoPath),
+    /**
+     * The start rules of the rules group of each sport, for example the rules of the last padel project. [rules] has
+     * priority for [sport]. A sport that is not in the map starts with its default rules.
+     */
+    val sportRules: Map<Sport, MatchRulesV1> = emptyMap(),
 )
 
 /** Opens the "New project" dialog and returns the confirmed values, or null after Cancel. Tests replace the dialog with a fake. */
@@ -60,7 +66,7 @@ fun interface NewProjectEditor {
 
 /**
  * Modal "New project" dialog: the project name, the match video, and the sport.
- * For padel, the dialog also shows the padel rules: the format, the deuce rule, and the Americano points.
+ * For padel, the dialog also shows the rules of the sport ([SportRulesGroup]).
  *
  * "Create project" is disabled while the name is empty or the path is not a supported video file.
  * A message under each field tells the user what to correct.
@@ -146,14 +152,20 @@ class NewProjectDialog private constructor(
     private val sportChoice = SegmentedChoice(
         "new-project-sport",
         Sport.entries.map { SegmentedChoice.Option(it, it.title) },
+        // Four long names, for example "Настольный теннис", do not fit in one row.
+        columns = SPORT_COLUMNS,
     ).apply {
         selected = sport
         onChange { selectSport(it) }
     }
 
-    /** The padel rules. The dialog keeps them while the user looks at tennis, so a switch back shows them again. */
-    private val padelRules = PadelRulesGroup(if (initial.sport == Sport.PADEL) initial.rules else Sport.PADEL.defaultRules()).apply {
-        component.isVisible = sport == Sport.PADEL
+    /**
+     * The rules group of each sport that has one. The dialog keeps the rules of each group while the user looks at
+     * another sport, so a switch back shows them again.
+     */
+    private val rulesGroups: Map<Sport, SportRulesGroup> = SportRulesGroup.SPORTS.associateWith { groupSport ->
+        val start = if (groupSport == initial.sport) initial.rules else initial.sportRules[groupSport] ?: groupSport.defaultRules()
+        SportRulesGroup(groupSport, start).apply { component.isVisible = groupSport == initial.sport }
     }
 
     init {
@@ -213,15 +225,15 @@ class NewProjectDialog private constructor(
             videoError,
             videoExplanation,
             DialogKit.field(tr("projects.new.sport"), sportChoice),
-            padelRules.component,
+            *rulesGroups.values.map { it.component }.toTypedArray(),
             gap = 6,
         )
     }
 
     private fun selectSport(selected: Sport) {
         sport = selected
-        padelRules.component.isVisible = selected == Sport.PADEL
-        // The padel rules make the dialog taller. Tennis makes it short again.
+        rulesGroups.forEach { (groupSport, group) -> group.component.isVisible = groupSport == selected }
+        // A rules group makes the dialog taller. A sport without a group makes it short again.
         minimumSize = null
         pack()
         minimumSize = size
@@ -356,7 +368,7 @@ class NewProjectDialog private constructor(
             name = nameField.text.trim(),
             sourceVideoPath = paths.first(),
             sport = sport,
-            rules = if (sport == Sport.PADEL) padelRules.rules else sport.defaultRules(),
+            rules = rulesGroups[sport]?.rules ?: sport.defaultRules(),
             sourceVideoPaths = paths,
         )
     }
@@ -378,3 +390,6 @@ class NewProjectDialog private constructor(
 
 private const val CARD_ONE_FILE = "one-file"
 private const val CARD_FILES = "files"
+
+/** The sport choice shows two sports in each row. */
+private const val SPORT_COLUMNS = 2

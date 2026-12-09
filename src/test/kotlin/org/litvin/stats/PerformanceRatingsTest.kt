@@ -1,6 +1,5 @@
 package org.litvin.stats
 
-import org.junit.jupiter.api.extension.ExtendWith
 import org.litvin.i18n.DisplayFormats
 import org.litvin.scoring.DetailStats
 import org.litvin.scoring.ErrorKind
@@ -8,17 +7,16 @@ import org.litvin.scoring.MatchRulesV1
 import org.litvin.scoring.MatchStats
 import org.litvin.scoring.MatchStructure
 import org.litvin.scoring.PerPlayer
+import org.litvin.scoring.RallyStats
 import org.litvin.scoring.Ratio
 import org.litvin.scoring.ServeStats
+import org.litvin.scoring.Sport
 import org.litvin.scoring.TimeStats
-import org.litvin.shared.util.PaidEdition
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The ratings are a paid feature (docs/paid-features.md). */
-@ExtendWith(PaidEdition::class)
 class PerformanceRatingsTest {
     @Test
     fun theScaleIsAStraightLineBetweenTheAnchors() {
@@ -154,6 +152,65 @@ class PerformanceRatingsTest {
         }
         assertEquals(StatRows.NO_VALUE, StatRows.build(fewPoints, MatchRulesV1()).single { it.stat == MatchStat.RATING_SERVE }.unavailableReason)
     }
+
+    @Test
+    fun tableTennisServeUsesOnlyThePointsOnServe() {
+        val stats = basicStats().copy(details = details())
+
+        val serve = PerformanceRatings.of(stats, ttRules, Sport.TABLE_TENNIS).areas.getValue(RatingArea.SERVE)
+
+        // Points won on serve: 55% and 50%. No service games, no 1st or 2nd serve, and no point endings.
+        assertNear(PerPlayer(6.25, 5.0), serve)
+    }
+
+    @Test
+    fun tableTennisReturnUsesOnlyThePointsOnReceive() {
+        val stats = basicStats().copy(details = details())
+
+        val ratings = PerformanceRatings.of(stats, ttRules, Sport.TABLE_TENNIS)
+
+        // Points won on receive: 50% and 45%. No return games and no 1st or 2nd serve return points.
+        assertNear(PerPlayer(5.0, 3.75), ratings.areas.getValue(RatingArea.RETURN))
+        // Attack and Consistency are the same as in tennis.
+        assertEquals(
+            PerformanceRatings.of(stats, MatchRulesV1()).areas.getValue(RatingArea.ATTACK),
+            ratings.areas.getValue(RatingArea.ATTACK),
+        )
+    }
+
+    @Test
+    fun tableTennisPressureUsesTheGamePointsAndThePointsFrom10All() {
+        // The break points, the deuce games, and the tiebreaks of basicStats() have values. Table tennis ignores them.
+        val stats = basicStats().copy(
+            setPointsWon = PerPlayer(Ratio(6, 8), Ratio(3, 6)),
+            deuceGamesWon = PerPlayer(Ratio(3, 4), Ratio(1, 4)),
+            tiebreaksWon = PerPlayer(Ratio(2, 3), Ratio(1, 3)),
+            rally = RallyStats(
+                gamesWonFromBehind = PerPlayer(Ratio(1, 1), Ratio(0, 1)),
+                decidingGameWon = PerPlayer(Ratio(0, 0), Ratio(0, 0)),
+                pointsFromDeuceWon = PerPlayer(Ratio(3, 5), Ratio(2, 5)),
+                serveTurnsWonAll = null,
+                serveTurnPoints = 2,
+                gamePoints = 11,
+            ),
+        )
+
+        val pressure = PerformanceRatings.of(stats, ttRules, Sport.TABLE_TENNIS).areas.getValue(RatingArea.PRESSURE)
+
+        // Game points won: 75% and 50% (20 to 80). Game points saved: 3/6 and 2/8 (0 to 60). Points from 10–10:
+        // 60% and 40% (20 to 80).
+        assertNear(PerPlayer(avg(55.0 / 6, 50.0 / 6, 40.0 / 6), avg(30.0 / 6, 25.0 / 6, 20.0 / 6)), pressure)
+    }
+
+    @Test
+    fun tableTennisWithoutGamesHasNoPressureRating() {
+        val ratings = PerformanceRatings.of(basicStats(), MatchRulesV1(structure = MatchStructure.PLAIN_POINTS), Sport.TABLE_TENNIS)
+
+        assertNull(ratings.areas[RatingArea.PRESSURE])
+        assertNear(PerPlayer(6.25, 5.0), ratings.areas.getValue(RatingArea.SERVE))
+    }
+
+    private val ttRules = MatchRulesV1.rallyGames()
 
     private fun avg(vararg values: Double) = values.average()
 

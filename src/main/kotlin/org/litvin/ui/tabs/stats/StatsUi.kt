@@ -289,8 +289,16 @@ internal class StatsButton(
     }
 }
 
-/** One button of the [ScopeControl]: "Match" or "Set 2", with the score in a small line under it. */
-internal class ScopeButton(componentName: String, private val title: String, private val small: String) : JToggleButton() {
+/**
+ * One button of the [ScopeControl]: "Match" or "Set 2", with the score in a small line under it. When [title] does not
+ * fit in the button, the button shows [shortTitle], for example "G7" for "Game 7".
+ */
+internal class ScopeButton(
+    componentName: String,
+    private val title: String,
+    private val small: String,
+    private val shortTitle: String? = null,
+) : JToggleButton() {
     init {
         name = componentName
         plain()
@@ -303,6 +311,13 @@ internal class ScopeButton(componentName: String, private val title: String, pri
         HEIGHT,
     )
 
+    /** The title that the button shows at its current width: [title], or [shortTitle] when [title] does not fit. */
+    val shownTitle: String
+        get() {
+            val space = (width - PAD_X * 2).toFloat()
+            return if (shortTitle != null && UiKit.textWidth(title, TITLE_FONT) > space) shortTitle else title
+        }
+
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
@@ -314,7 +329,7 @@ internal class ScopeButton(componentName: String, private val title: String, pri
             val titleColor = if (isSelected || hover) Palette.FG else Palette.FG_2
             val smallColor = if (isSelected) Palette.FG_2 else Palette.FG_3
             val top = (height - TITLE_LINE - SMALL_LINE) / 2f
-            val titleText = UiKit.ellipsize(title, TITLE_FONT, (width - PAD_X * 2).toFloat())
+            val titleText = UiKit.ellipsize(shownTitle, TITLE_FONT, (width - PAD_X * 2).toFloat())
             val smallText = UiKit.ellipsize(small, SMALL_FONT, (width - PAD_X * 2).toFloat())
             UiKit.drawText(g2, titleText, TITLE_FONT, titleColor, (width - UiKit.textWidth(titleText, TITLE_FONT)) / 2f, top, TITLE_LINE)
             UiKit.drawText(
@@ -337,7 +352,10 @@ internal class ScopeButton(componentName: String, private val title: String, pri
     }
 }
 
-/** The Match / Set control: buttons of equal width in a dark rounded frame. Only one button can be selected. */
+/**
+ * The Match / Set control: buttons of equal width in a dark rounded frame. Only one button can be selected. A table
+ * tennis match shows the games ("Game 2") in place of the sets.
+ */
 internal class ScopeControl(private val onSelect: (Int) -> Unit) : JPanel(null) {
     private var group = ButtonGroup()
     private var scores: List<String> = emptyList()
@@ -347,16 +365,25 @@ internal class ScopeControl(private val onSelect: (Int) -> Unit) : JPanel(null) 
         isOpaque = false
     }
 
-    /** Shows "Match" and one button for each set, with [scope] selected. The buttons are made again only for new scores. */
-    fun show(setScores: List<String>, scope: Int) {
-        if (setScores != scores) {
+    private var games = false
+
+    /**
+     * Shows "Match" and one button for each set, with [scope] selected. With [games], the buttons are the table tennis
+     * games. The buttons are made again only for new scores.
+     */
+    fun show(setScores: List<String>, scope: Int, games: Boolean = false) {
+        if (setScores != scores || games != this.games) {
             scores = setScores
+            this.games = games
             removeAll()
             group = ButtonGroup()
-            val entries = listOf(tr("stats.scope.match") to tr("stats.scope.allSets")) +
-                setScores.mapIndexed { index, score -> tr("override.set", "number" to index + 1) to score }
-            entries.forEachIndexed { index, (title, small) ->
-                val button = ScopeButton("stats-scope-$index", title, small)
+            val match = ScopeEntry(tr("stats.scope.match"), if (games) tr("stats.scope.allGames") else tr("stats.scope.allSets"))
+            val entries = listOf(match) + setScores.mapIndexed { index, score ->
+                if (games) ScopeEntry(tr("stats.scope.game", "number" to index + 1), score, tr("stats.scope.gameShort", "number" to index + 1))
+                else ScopeEntry(tr("override.set", "number" to index + 1), score)
+            }
+            entries.forEachIndexed { index, (title, small, shortTitle) ->
+                val button = ScopeButton("stats-scope-$index", title, small, shortTitle)
                 button.addActionListener { onSelect(index) }
                 group.add(button)
                 add(button)
@@ -390,6 +417,8 @@ internal class ScopeControl(private val onSelect: (Int) -> Unit) : JPanel(null) 
             g2.dispose()
         }
     }
+
+    private data class ScopeEntry(val title: String, val small: String, val shortTitle: String? = null)
 
     private companion object {
         // The 1 px border and the 2 px padding.

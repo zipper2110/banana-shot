@@ -12,6 +12,7 @@ import org.litvin.scoring.ScoreboardPosition
 import org.litvin.scoring.ScoreboardStart
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.scoring.ScoreboardStyleId
+import org.litvin.scoring.Sport
 import org.litvin.ui.commons.AuthorPortrait
 import org.litvin.ui.commons.ColorPickerDialog
 import org.litvin.ui.commons.DialogGroup
@@ -90,6 +91,7 @@ class ScoreboardSettingsDialog private constructor(
     private val onPreview: (ScoreboardSettingsV1) -> Unit,
     private val videoLanguage: AppLanguage,
     private val timing: TimingContext,
+    sport: Sport,
 ) : JDialog(owner, tr("points.scoreboardSettings"), Dialog.ModalityType.APPLICATION_MODAL) {
 
     companion object {
@@ -114,6 +116,7 @@ class ScoreboardSettingsDialog private constructor(
          * and then marks the request as done. The dialog asks when the user turns the line off.
          * The previews show the texts in [videoLanguage] (B-11 E5-T4).
          * [timing] gives the preview position for "Use the current position", and the points for the timing hint.
+         * [sport] sets the text of the badge option: table tennis has the game point and match point badges.
          */
         fun show(
             parent: Component,
@@ -123,12 +126,13 @@ class ScoreboardSettingsDialog private constructor(
             takeCreditRequest: () -> Boolean = { false },
             videoLanguage: AppLanguage = I18n.language,
             timing: TimingContext = TimingContext(),
+            sport: Sport = sample.sport,
             onPreview: (ScoreboardSettingsV1) -> Unit = {},
         ): ScoreboardSettingsV1? {
             val previewSample = if (sample.server == 0) sample.copy(server = 1) else sample
             val dialog = ScoreboardSettingsDialog(
                 SwingUtilities.getWindowAncestor(parent), initial.normalized(), previewSample, loadFrame, takeCreditRequest, onPreview, videoLanguage,
-                timing,
+                timing, sport,
             )
             DialogKit.centerOnScreen(dialog)
             dialog.isVisible = true
@@ -173,9 +177,13 @@ class ScoreboardSettingsDialog private constructor(
         name = "scoreboard-show-serve"
         toolTipText = tr("scoreboard.serve.tooltip")
     }
-    private val showDecidingPoint = SwitchBox(tr("scoreboard.decidingPoint")).apply {
+    // The same setting turns the badges of each sport on or off: the deciding point in tennis, padel, and beach tennis,
+    // and the game point and match point in table tennis.
+    private val showDecidingPoint = SwitchBox(
+        if (sport.usesRallyScoring) tr("scoreboard.stakesBadge") else tr("scoreboard.decidingPoint"),
+    ).apply {
         name = "scoreboard-show-deciding-point"
-        toolTipText = tr("scoreboard.decidingPoint.tooltip")
+        toolTipText = if (sport.usesRallyScoring) tr("scoreboard.stakesBadge.tooltip") else tr("scoreboard.decidingPoint.tooltip")
     }
     private val showAppCredit = SwitchBox(tr("scoreboard.appCredit", "credit" to ScoreboardSettingsV1.APP_CREDIT)).apply {
         name = "scoreboard-show-app-credit"

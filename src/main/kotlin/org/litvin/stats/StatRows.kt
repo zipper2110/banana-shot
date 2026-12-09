@@ -13,18 +13,11 @@ import org.litvin.scoring.Sport
 import java.util.Locale
 import org.litvin.i18n.tr
 import org.litvin.i18n.DisplayFormats
-import org.litvin.shared.util.Edition
 
 /** The groups of the statistics table, in display order. */
-enum class StatGroup(
-    /**
-     * True for a group of the paid version (docs/paid-features.md). The free version does not show its rows in the
-     * table, in the card, or in the export.
-     */
-    val paid: Boolean = false,
-) {
-    /** The performance ratings from 0 to 10 (B-77, experimental). They are paid since 2026-12-08. */
-    RATINGS(paid = true),
+enum class StatGroup {
+    /** The performance ratings from 0 to 10 (B-77, experimental). */
+    RATINGS,
     OVERVIEW,
     SERVE,
     /** How the points ended (B-68). Only a project in advanced mode has these rows. */
@@ -33,9 +26,6 @@ enum class StatGroup(
     POINT_LENGTH,
     TIME,
     ;
-
-    /** True when this edition of the app has the group. */
-    val available: Boolean get() = !paid || Edition.isPaid
 
     val title: String
         get() = when (this) {
@@ -53,12 +43,14 @@ enum class StatGroup(
  * The statistics that the app can show, in display order.
  * [key] is stored in stats.json. Do not change a key after a release.
  * [advanced] is true for a row from the point details (B-68). Only a project in advanced mode shows these rows.
+ * [tableTennisOnly] is true for a row that only a table tennis project shows (TT-20).
  */
 enum class MatchStat(
     val key: String,
     val group: StatGroup,
     val inVideoByDefault: Boolean = false,
     val advanced: Boolean = false,
+    val tableTennisOnly: Boolean = false,
 ) {
     /** The performance ratings (B-77). [PerformanceRatings] has the formulas. Attack and Consistency need advanced mode. */
     RATING_OVERALL("rating_overall", StatGroup.RATINGS),
@@ -72,6 +64,11 @@ enum class MatchStat(
     SETS_WON("sets_won", StatGroup.OVERVIEW),
     /** The set tiebreaks, the match tiebreaks, and the single tiebreak that the player won (B-76). */
     TIEBREAKS_WON("tiebreaks_won", StatGroup.OVERVIEW),
+    /**
+     * The most points in a row that the player won (TT-20). It is a new key: the app ignores the removed key
+     * "longest_point_run".
+     */
+    LONGEST_RUN("longest_run_of_points", StatGroup.OVERVIEW, tableTennisOnly = true),
     ACES("aces", StatGroup.SERVE, inVideoByDefault = true, advanced = true),
     /** The aces and the unreturned serves (B-76). */
     UNRETURNED_SERVES("unreturned_serves", StatGroup.SERVE, advanced = true),
@@ -85,6 +82,8 @@ enum class MatchStat(
     SECOND_SERVE_RETURN_POINTS_WON("second_serve_return_points_won", StatGroup.SERVE, advanced = true),
     SERVICE_GAMES_WON("service_games_won", StatGroup.SERVE, inVideoByDefault = true),
     RETURN_GAMES_WON("return_games_won", StatGroup.SERVE),
+    /** The serve turns where the server won all points, for example 2–0 (TT-20). See [org.litvin.scoring.RallyStats]. */
+    SERVE_TURNS_WON("serve_turns_won", StatGroup.SERVE, tableTennisOnly = true),
     WINNERS("winners", StatGroup.ENDINGS, inVideoByDefault = true, advanced = true),
     FORCED_ERRORS("forced_errors", StatGroup.ENDINGS, advanced = true),
     UNFORCED_ERRORS("unforced_errors", StatGroup.ENDINGS, inVideoByDefault = true, advanced = true),
@@ -97,6 +96,8 @@ enum class MatchStat(
     BREAK_POINTS_WON("break_points_won", StatGroup.PRESSURE, inVideoByDefault = true),
     BREAK_POINTS_SAVED("break_points_saved", StatGroup.PRESSURE),
     SET_POINTS_WON("set_points_won", StatGroup.PRESSURE),
+    /** The game points of the opponent that the player saved (TT-20). Match points count too. */
+    GAME_POINTS_SAVED("game_points_saved", StatGroup.PRESSURE, tableTennisOnly = true),
     MATCH_POINTS_WON("match_points_won", StatGroup.PRESSURE),
     /**
      * The games that reached deuce. With no-ad scoring, the table does not show this row, because it has the same
@@ -108,6 +109,10 @@ enum class MatchStat(
      * With advantage scoring, the table does not show this row.
      */
     DECIDING_POINTS_WON("deciding_points_won", StatGroup.PRESSURE),
+    /** The games where the player trailed by 3 points or more, and that the player won (TT-20). */
+    GAMES_WON_FROM_BEHIND("games_won_from_behind", StatGroup.PRESSURE, tableTennisOnly = true),
+    /** The last possible game of the match: game 3, 5, or 7 (TT-20). */
+    DECIDING_GAME_WON("deciding_game_won", StatGroup.PRESSURE, tableTennisOnly = true),
     AVERAGE_POINT_WON("average_point_won", StatGroup.POINT_LENGTH),
     SHORT_POINTS_WON("short_points_won", StatGroup.POINT_LENGTH, inVideoByDefault = true),
     LONG_POINTS_WON("long_points_won", StatGroup.POINT_LENGTH, inVideoByDefault = true),
@@ -116,9 +121,6 @@ enum class MatchStat(
     AVERAGE_POINT("average_point", StatGroup.TIME),
     LONGEST_POINT("longest_point", StatGroup.TIME),
     ;
-
-    /** True when this edition of the app has the statistic. The free version has no row of a paid [group]. */
-    val available: Boolean get() = group.available
 
     /** The name of the statistic in the app language. */
     val label: String
@@ -133,6 +135,7 @@ enum class MatchStat(
             GAMES_WON -> tr("stats.row.gamesWon")
             SETS_WON -> tr("stats.row.setsWon")
             TIEBREAKS_WON -> tr("stats.row.tiebreaksWon")
+            LONGEST_RUN -> tr("stats.row.tt.longestRun")
             ACES -> tr("stats.row.aces")
             UNRETURNED_SERVES -> tr("stats.row.unreturnedServes")
             DOUBLE_FAULTS -> tr("stats.row.doubleFaults")
@@ -145,6 +148,8 @@ enum class MatchStat(
             SECOND_SERVE_RETURN_POINTS_WON -> tr("stats.row.secondServeReturnPointsWon")
             SERVICE_GAMES_WON -> tr("stats.row.serviceGamesWon")
             RETURN_GAMES_WON -> tr("stats.row.returnGamesWon")
+            // A game to 11 has turns of 2 serves. StatRows.label gives the turn of the project rules.
+            SERVE_TURNS_WON -> tr("stats.row.tt.serveTurnsWon", "count" to MatchRulesV1.rallyServeTurn(GAME_POINTS))
             WINNERS -> tr("stats.row.winners")
             FORCED_ERRORS -> tr("stats.row.forcedErrors")
             UNFORCED_ERRORS -> tr("stats.row.unforcedErrors")
@@ -155,9 +160,12 @@ enum class MatchStat(
             BREAK_POINTS_WON -> tr("stats.row.breakPointsWon")
             BREAK_POINTS_SAVED -> tr("stats.row.breakPointsSaved")
             SET_POINTS_WON -> tr("stats.row.setPointsWon")
+            GAME_POINTS_SAVED -> tr("stats.row.tt.gamePointsSaved")
             MATCH_POINTS_WON -> tr("stats.row.matchPointsWon")
             DEUCE_GAMES_WON -> tr("stats.row.deuceGamesWon")
             DECIDING_POINTS_WON -> tr("stats.row.decidingPointsWon")
+            GAMES_WON_FROM_BEHIND -> tr("stats.row.tt.gamesWonFromBehind")
+            DECIDING_GAME_WON -> tr("stats.row.tt.decidingGameWon")
             AVERAGE_POINT_WON -> tr("stats.row.averagePointWon")
             SHORT_POINTS_WON -> tr("stats.row.shortPointsWon")
             LONG_POINTS_WON -> tr("stats.row.longPointsWon")
@@ -174,9 +182,21 @@ enum class MatchStat(
      */
         val REPLACED_KEYS: Map<String, String> = mapOf("deuce_points_won" to "deuce_games_won")
 
+        /** The points of the default table tennis game. */
+        private val GAME_POINTS = MatchRulesV1.RALLY_GAME_POINTS_OPTIONS.first()
+
         fun ofKey(key: String): MatchStat? = entries.firstOrNull { it.key == key }
 
         val defaultVideoKeys: List<String> = entries.filter { it.inVideoByDefault }.map { it.key }
+
+        /**
+         * The rows in the video of a new table tennis project. Table tennis hides some rows of [defaultVideoKeys], for
+         * example the break points and the point length rows. Table tennis has no advanced mode, so the list has only
+         * rows of basic mode.
+         */
+        val tableTennisVideoKeys: List<String> = listOf(
+            POINTS_WON, LONGEST_RUN, SERVICE_POINTS_WON, SET_POINTS_WON, DURATION,
+        ).sortedBy { it.ordinal }.map { it.key }
     }
 }
 
@@ -235,6 +255,23 @@ object StatRows {
     val NO_DETAILS: String get() = tr("stats.reason.noDetails")
     val NO_ERROR_KIND: String get() = tr("stats.reason.noErrorKind")
     val NO_TIEBREAKS: String get() = tr("stats.reason.noTiebreaks")
+    val NO_GAME_FROM_BEHIND: String get() = tr("stats.reason.tt.noGameFromBehind")
+    val NO_DECIDING_GAME: String get() = tr("stats.reason.tt.noDecidingGame")
+
+    /**
+     * The rows that a table tennis project does not show (TT-9). The rows have no meaning in table tennis, or another
+     * row has the same values: the aces are in the service winners ([MatchStat.UNRETURNED_SERVES]).
+     *
+     * The author's review of 2026-12-08 also hides the short and long points (decision 19) and the ratings (decision
+     * 18: the anchors of table tennis are estimates until real matches calibrate them).
+     */
+    val TABLE_TENNIS_HIDDEN: Set<MatchStat> = setOf(
+        MatchStat.GAMES_WON, MatchStat.TIEBREAKS_WON, MatchStat.ACES, MatchStat.FIRST_SERVE_IN,
+        MatchStat.FIRST_SERVE_POINTS_WON, MatchStat.SECOND_SERVE_POINTS_WON, MatchStat.FIRST_SERVE_RETURN_POINTS_WON,
+        MatchStat.SECOND_SERVE_RETURN_POINTS_WON, MatchStat.SERVICE_GAMES_WON, MatchStat.RETURN_GAMES_WON,
+        MatchStat.BREAK_POINTS_WON, MatchStat.BREAK_POINTS_SAVED, MatchStat.DECIDING_POINTS_WON,
+        MatchStat.SHORT_POINTS_WON, MatchStat.LONG_POINTS_WON,
+    ) + MatchStat.entries.filter { it.group == StatGroup.RATINGS }
 
     /**
      * The rows of [stats]. The rows of advanced mode ([MatchStat.advanced]) are only in a result with details.
@@ -247,8 +284,8 @@ object StatRows {
         sport: Sport = Sport.TENNIS,
     ): List<StatRow> {
         val normalized = settings.normalized()
-        val ratings by lazy { PerformanceRatings.of(stats, rules) }
-        return shownStats(stats, rules).map { stat ->
+        val ratings by lazy { PerformanceRatings.of(stats, rules, sport) }
+        return shownStats(stats, rules, sport).map { stat ->
             if (stat.group == StatGroup.RATINGS) ratingRow(stat, ratings, stats.serve != null).copy(label = label(stat, normalized, rules, sport))
             else row(stat, stats, rules, normalized, sport)
         }
@@ -257,28 +294,37 @@ object StatRows {
     /**
      * The statistics that a table of [stats] shows. In basic mode, the rows of advanced mode are hidden. The deuce rule
      * shows one row for the 40–40 games: the deuce games with advantage scoring, the deciding points with no-ad
-     * scoring. Star point scoring shows the two rows. The free version has no row of a paid group, for example the
-     * ratings ([MatchStat.available]).
+     * scoring. Star point scoring shows the two rows.
+     *
+     * A table tennis project hides [TABLE_TENNIS_HIDDEN] and shows its own rows ([MatchStat.tableTennisOnly]). The
+     * other sports do not show the table tennis rows.
      */
-    fun shownStats(stats: MatchStats, rules: MatchRulesV1): List<MatchStat> {
-        val hidden = when (rules.deuce) {
-            DeuceRule.ADVANTAGE -> MatchStat.DECIDING_POINTS_WON
-            DeuceRule.NO_AD -> MatchStat.DEUCE_GAMES_WON
-            DeuceRule.STAR_POINT -> null
+    fun shownStats(stats: MatchStats, rules: MatchRulesV1, sport: Sport = Sport.TENNIS): List<MatchStat> {
+        val tableTennis = sport == Sport.TABLE_TENNIS
+        val hidden = when {
+            tableTennis -> TABLE_TENNIS_HIDDEN
+            else -> when (rules.deuce) {
+                DeuceRule.ADVANTAGE -> setOf(MatchStat.DECIDING_POINTS_WON)
+                DeuceRule.NO_AD -> setOf(MatchStat.DEUCE_GAMES_WON)
+                DeuceRule.STAR_POINT -> emptySet()
+            }
         }
-        return MatchStat.entries.filter { it != hidden && it.available && (stats.details != null || !it.advanced) }
+        return MatchStat.entries.filter {
+            it !in hidden && (stats.details != null || !it.advanced) && (tableTennis || !it.tableTennisOnly)
+        }
     }
 
     /**
      * The text of a row with its setting, for example "Short points won (≤ 7 s)".
      * With [rules], the deciding points row gets the name of the deuce rule in [sport], for example "Golden points won".
+     * Table tennis uses its own words, for example "Games won" for the sets and "Serve faults" for the double faults.
      */
     fun label(
         stat: MatchStat,
         settings: StatsSettingsV1,
         rules: MatchRulesV1? = null,
         sport: Sport = Sport.TENNIS,
-    ): String = when (stat) {
+    ): String = (if (sport == Sport.TABLE_TENNIS) tableTennisLabel(stat, rules) else null) ?: when (stat) {
         MatchStat.SHORT_POINTS_WON -> tr("stats.row.shortPointsWon.limit", "seconds" to settings.normalized().shortPointMaxSeconds)
         MatchStat.LONG_POINTS_WON -> tr("stats.row.longPointsWon.limit", "seconds" to settings.normalized().longPointMinSeconds)
         MatchStat.DECIDING_POINTS_WON -> when (rules?.deuce) {
@@ -289,17 +335,38 @@ object StatRows {
         else -> stat.label
     }
 
+    /** The table tennis name of [stat], or null when the name is the same as in tennis. */
+    private fun tableTennisLabel(stat: MatchStat, rules: MatchRulesV1?): String? {
+        val gamePoints = rules?.normalized()?.takeIf { it.isRallyGames }?.tiebreakPoints
+            ?: MatchRulesV1.RALLY_GAME_POINTS_OPTIONS.first()
+        return when (stat) {
+            MatchStat.SETS_WON -> tr("stats.row.tt.gamesWon")
+            MatchStat.SET_POINTS_WON -> tr("stats.row.tt.gamePointsWon")
+            MatchStat.RETURN_POINTS_WON -> tr("stats.row.tt.receivePointsWon")
+            MatchStat.DEUCE_GAMES_WON -> tr("stats.row.tt.gamesWonFromDeuce", "score" to deuceScore(gamePoints))
+            MatchStat.SERVE_TURNS_WON -> tr("stats.row.tt.serveTurnsWon", "count" to MatchRulesV1.rallyServeTurn(gamePoints))
+            else -> null
+        }
+    }
+
+    /** The first deuce score of a table tennis game, for example "10–10" in a game to 11. */
+    fun deuceScore(gamePoints: Int): String = "${gamePoints - 1}–${gamePoints - 1}"
+
     private fun row(stat: MatchStat, stats: MatchStats, rules: MatchRulesV1, settings: StatsSettingsV1, sport: Sport): StatRow {
         val structure = rules.structure
+        // A table tennis game is an engine set (RALLY_GAMES). The table tennis rows say "game", not "set".
+        val rally = structure == MatchStructure.RALLY_GAMES
         val hasGames = structure == MatchStructure.SETS || structure == MatchStructure.GAMES_ONLY
-        val hasSets = structure == MatchStructure.SETS
-        val hasEnd = structure == MatchStructure.SETS || structure == MatchStructure.SINGLE_TIEBREAK
+        val hasSets = structure == MatchStructure.SETS || rally
+        val hasEnd = structure == MatchStructure.SETS || structure == MatchStructure.SINGLE_TIEBREAK || rally
         // A total points match has an end, but no sets.
         val hasMatchEnd = hasEnd || structure == MatchStructure.TOTAL_POINTS
         val manual = rules.manualScoring
         val serve = stats.serve
         val time = stats.time
         val details = stats.details
+        val rallyStats = stats.rally
+        val noSets = if (sport == Sport.TABLE_TENNIS) NO_GAMES else NO_SETS
 
         fun unavailable(reason: String) = StatRow(stat, unavailableReason = reason)
         fun perPlayer(values: PerPlayer<StatValue>, bar: PerPlayer<Double>? = null) = StatRow(stat, values = values, bar = bar)
@@ -329,7 +396,7 @@ object StatRows {
                     stats.gamesWon.map { it.toDouble() },
                 )
             }
-            MatchStat.SETS_WON -> if (!hasSets) unavailable(NO_SETS) else counts(stats.setsWon)
+            MatchStat.SETS_WON -> if (!hasSets) unavailable(noSets) else counts(stats.setsWon)
             MatchStat.TIEBREAKS_WON -> when {
                 !hasEnd -> unavailable(NO_SETS)
                 manual -> unavailable(MANUAL_SCORING)
@@ -361,9 +428,14 @@ object StatRows {
                 else -> fractions(serve.breakPointsSaved)
             }
             MatchStat.SET_POINTS_WON -> when {
-                !hasEnd -> unavailable(NO_SETS)
+                !hasEnd -> unavailable(noSets)
                 manual -> unavailable(MANUAL_SCORING)
                 else -> fractions(stats.setPointsWon)
+            }
+            MatchStat.GAME_POINTS_SAVED -> when {
+                !hasEnd -> unavailable(noSets)
+                manual -> unavailable(MANUAL_SCORING)
+                else -> fractions(stats.setPointsSaved)
             }
             MatchStat.MATCH_POINTS_WON -> when {
                 !hasMatchEnd -> unavailable(NO_MATCH_END)
@@ -371,7 +443,7 @@ object StatRows {
                 else -> fractions(stats.matchPointsWon)
             }
             MatchStat.DEUCE_GAMES_WON -> when {
-                !hasGames -> unavailable(NO_GAMES)
+                !hasGames && !rally -> unavailable(NO_GAMES)
                 manual -> unavailable(MANUAL_SCORING)
                 else -> fractions(stats.deuceGamesWon)
             }
@@ -379,6 +451,23 @@ object StatRows {
                 !hasGames -> unavailable(NO_GAMES)
                 manual -> unavailable(MANUAL_SCORING)
                 else -> fractions(stats.decidingPointsWon)
+            }
+            MatchStat.LONGEST_RUN -> if (stats.scoredPoints == 0) unavailable(NO_VALUE) else counts(stats.longestRun)
+            MatchStat.GAMES_WON_FROM_BEHIND -> when {
+                rallyStats == null -> unavailable(NO_GAMES)
+                rallyStats.gamesWonFromBehind.let { it.p1.total + it.p2.total } == 0 -> unavailable(NO_GAME_FROM_BEHIND)
+                else -> fractions(rallyStats.gamesWonFromBehind)
+            }
+            MatchStat.DECIDING_GAME_WON -> when {
+                rallyStats == null -> unavailable(NO_GAMES)
+                !rules.hasMatchEnd() -> unavailable(NO_MATCH_END)
+                rallyStats.decidingGameWon.p1.total == 0 -> unavailable(NO_DECIDING_GAME)
+                else -> fractions(rallyStats.decidingGameWon)
+            }
+            MatchStat.SERVE_TURNS_WON -> when {
+                rallyStats == null -> unavailable(NO_GAMES)
+                rallyStats.serveTurnsWonAll == null -> unavailable(NEEDS_SERVER)
+                else -> shares(rallyStats.serveTurnsWonAll)
             }
             MatchStat.DURATION -> shared(time.durationMs.takeIf { stats.scoredPoints > 0 }?.let { StatValue(clock(it)) })
             MatchStat.PLAYING_TIME -> shared(time.playingMs.takeIf { stats.points > 0 }?.let { StatValue(clock(it)) })

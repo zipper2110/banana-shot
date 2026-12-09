@@ -90,6 +90,8 @@ data class StatsSettingsV1(
                 shortPointMaxSeconds = BEACH_TENNIS_SHORT_POINT_MAX_SECONDS,
                 longPointMinSeconds = BEACH_TENNIS_LONG_POINT_MIN_SECONDS,
             )
+            // Table tennis has no point length rows (decision 19 in docs/table-tennis.md), so it keeps the default limits.
+            Sport.TABLE_TENNIS -> StatsSettingsV1(videoStats = MatchStat.tableTennisVideoKeys)
         }
     }
 }

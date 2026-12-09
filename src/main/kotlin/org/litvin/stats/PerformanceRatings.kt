@@ -6,6 +6,7 @@ import org.litvin.scoring.MatchStats
 import org.litvin.scoring.MatchStructure
 import org.litvin.scoring.PerPlayer
 import org.litvin.scoring.Ratio
+import org.litvin.scoring.Sport
 
 /** The areas of play that get a performance rating (B-77). */
 enum class RatingArea {
@@ -32,6 +33,11 @@ enum class RatingArea {
  * An input counts only when both players have sufficient data for it. Thus the two players always have the same
  * inputs. A rating without an input has no value. [overall] is the weighted average of the ratings, and it needs two
  * ratings or more.
+ *
+ * Table tennis (TT-21) has its own inputs: it has no service games, no break points, no tiebreaks, and one serve. Serve
+ * uses the points won on serve, the service winners, and the serve faults. Return uses the points won on receive.
+ * Pressure uses the game points won and saved, and the points from 10–10. The anchors are an estimate for club play,
+ * not a measurement.
  */
 data class PerformanceRatings(
     val areas: Map<RatingArea, PerPlayer<Double>>,
@@ -58,9 +64,9 @@ data class PerformanceRatings(
             RatingArea.PRESSURE to 0.5,
         )
 
-        fun of(stats: MatchStats, rules: MatchRulesV1): PerformanceRatings {
+        fun of(stats: MatchStats, rules: MatchRulesV1, sport: Sport = Sport.TENNIS): PerformanceRatings {
             val areas = RatingArea.entries.mapNotNull { area ->
-                val inputs = inputs(area, stats, rules)
+                val inputs = if (sport == Sport.TABLE_TENNIS) tableTennisInputs(area, stats, rules) else inputs(area, stats, rules)
                 if (inputs.isEmpty()) null else area to PerPlayer(inputs.map { it.p1 }.average(), inputs.map { it.p2 }.average())
             }.toMap()
             val overall = if (areas.size < 2) {
@@ -145,6 +151,29 @@ data class PerformanceRatings(
                         if (rules.deuce != DeuceRule.ADVANTAGE) share(stats.decidingPointsWon, MIN_EVENTS, 20.0, 80.0)
                     }
                     if (hasEnd) share(stats.tiebreaksWon, 2, 20.0, 80.0)
+                }
+            }
+            return inputs
+        }
+
+        /** The inputs of [area] for a table tennis match (TT-21). See [PerformanceRatings]. */
+        private fun tableTennisInputs(area: RatingArea, stats: MatchStats, rules: MatchRulesV1): List<PerPlayer<Double>> {
+            val serve = stats.serve
+            val rally = stats.rally
+            val inputs = mutableListOf<PerPlayer<Double>>()
+            fun share(ratios: PerPlayer<Ratio>?, min: Int, zero: Double, ten: Double) {
+                if (ratios == null || ratios.p1.total < min || ratios.p2.total < min) return
+                fun value(ratio: Ratio) = scale(100.0 * ratio.won / ratio.total, zero, ten)
+                inputs += PerPlayer(value(ratios.p1), value(ratios.p2))
+            }
+            when (area) {
+                RatingArea.SERVE -> share(serve?.servicePointsWon, MIN_POINTS, 30.0, 70.0)
+                RatingArea.RETURN -> share(serve?.returnPointsWon, MIN_POINTS, 30.0, 70.0)
+                RatingArea.ATTACK, RatingArea.CONSISTENCY -> return inputs(area, stats, rules)
+                RatingArea.PRESSURE -> if (rally != null) {
+                    share(stats.setPointsWon, MIN_EVENTS, 20.0, 80.0)
+                    share(stats.setPointsSaved, MIN_EVENTS, 0.0, 60.0)
+                    share(rally.pointsFromDeuceWon, MIN_EVENTS, 20.0, 80.0)
                 }
             }
             return inputs

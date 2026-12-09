@@ -27,6 +27,9 @@ enum class HintId(val key: String) {
 
     /** A toast (B-68): X with no pending point in a pack that already has a fault clip or a let clip adds nothing. */
     FAULT_IN_SERVE_PACK("fault-in-serve-pack"),
+
+    /** A toast (TT-17): an end key (Q, W, E, or an ending key) with no pending point and no active clip does nothing. */
+    END_WITHOUT_START("end-without-start"),
 }
 
 /** Keeps which hints the user closed. A closed hint never shows again until [resetAll]. */

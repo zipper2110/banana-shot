@@ -266,9 +266,17 @@ internal object Palette {
     val COURT_TAPE = Color(0x1F4F8F)
     /** A net that shows the court behind it. */
     val COURT_NET = withAlpha(Color(0x10151C), 110)
+    /** A table tennis table: the blue top, its darker front edge, the dark floor, and the white lines (TT-19). */
+    val COURT_TABLE = Color(0x1F5A9E)
+    val COURT_TABLE_EDGE = Color(0x143C6B)
+    val COURT_TABLE_FLOOR = Color(0x24282E)
+    val COURT_TABLE_LINE = withAlpha(Color.WHITE, 230)
 
     /** The warm stop of the app mark gradient. */
     val BRAND_GOLD = Color(0xEDE450)
+
+    /** The soft light on the table tennis ball of the app mark: white with 25 % opacity. */
+    val BRAND_BALL_LIGHT = Color(255, 255, 255, 64)
 
     // ---- Fixed colors for color math. A theme does not change them. ----
 

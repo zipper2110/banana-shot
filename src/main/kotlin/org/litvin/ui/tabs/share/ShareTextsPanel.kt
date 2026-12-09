@@ -61,6 +61,8 @@ internal data class TextsState(
     val brandFont: ThumbnailFace? = null,
     /** The color of the brand name: "#RRGGBB" or [ThumbnailLooks.AUTO]. */
     val brandColor: String = ThumbnailLooks.AUTO,
+    /** True for a table tennis project: the example of the score has game points. */
+    val tableTennis: Boolean = false,
 )
 
 /**
@@ -87,6 +89,8 @@ internal class ShareTextsPanel(
         "share-type",
         ThumbnailVideoType.entries.map { SegmentedChoice.Option(it, it.title) },
     )
+    /** The length filter of the score field. It must exist before [inputs], which sets it. */
+    private var scoreLength: MaxLength? = null
     private val inputs = ThumbnailField.entries.associateWith { field -> input(field) }
     private val rows = HashMap<ThumbnailField, JComponent>()
     private val sources = HashMap<ThumbnailField, JLabel>()
@@ -234,7 +238,7 @@ internal class ShareTextsPanel(
     private fun input(field: ThumbnailField) = JTextField().apply {
         name = "share-field-${field.key}"
         getAccessibleContext().accessibleName = field.label
-        (document as AbstractDocument).documentFilter = MaxLength(field.maxLength)
+        (document as AbstractDocument).documentFilter = MaxLength(field.maxLength).also { if (field == ThumbnailField.SCORE) scoreLength = it }
         document.addDocumentListener(object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent) = changed()
             override fun removeUpdate(e: DocumentEvent) = changed()
@@ -305,6 +309,9 @@ internal class ShareTextsPanel(
             tr("share.finalScore.tooltip.value", "score" to state.finalScore)
         }
         finalScore = state.finalScore
+        inputs.getValue(ThumbnailField.SCORE).toolTipText =
+            if (state.tableTennis) tr("share.field.score.tooltip.tableTennis") else tr("share.field.score.tooltip")
+        scoreLength?.max = ThumbnailField.SCORE.maxLength(state.tableTennis)
         val score = state.fields[ThumbnailField.SCORE]?.value.orEmpty()
         scoreFinalChip.isEnabled = state.finalScore != null
         scoreFinalChip.chosen = state.finalScore != null && score == state.finalScore
@@ -371,8 +378,8 @@ internal class ShareTextsPanel(
         override fun toString(): String = face?.title ?: tr("share.brand.font.auto")
     }
 
-    /** Stops a field at its maximum length. */
-    private class MaxLength(private val max: Int) : DocumentFilter() {
+    /** Stops a field at its maximum length. The score field changes [max] with the sport of the project. */
+    private class MaxLength(var max: Int) : DocumentFilter() {
         override fun insertString(fb: FilterBypass, offset: Int, text: String?, attr: AttributeSet?) =
             replace(fb, offset, 0, text, attr)
 

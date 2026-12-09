@@ -61,13 +61,11 @@ class ScoreSettingsDialogModeTest {
         }
 
     @Test
-    fun `only a tennis project shows the scoring mode`() = onDialog(settings()) { dialog ->
-        val group = dialog.find("score-settings-mode-group")!!
-        assertTrue(group.isVisible)
-        dialog.button("score-settings-sport-1").doClick()
-        assertFalse(group.isVisible)
-        dialog.button("score-settings-sport-0").doClick()
-        assertTrue(group.isVisible)
+    fun `only a tennis project shows the scoring mode`() {
+        onDialog(settings()) { dialog -> assertTrue(dialog.find("score-settings-mode-group")!!.isVisible) }
+        for (sport in Sport.entries - Sport.TENNIS) {
+            onDialog(settings(sport = sport)) { dialog -> assertFalse(dialog.find("score-settings-mode-group")!!.isVisible, "$sport") }
+        }
     }
 
     @Test

@@ -131,7 +131,7 @@ ARGS=(
   --main-class org.litvin.SwingMainApp
   --app-version "$PACKAGE_VERSION"
   --vendor BananaShot
-  --description "Turn tennis match recordings into compact scored videos."
+  --description "Turn racket sport match recordings into compact scored videos."
   --copyright "Copyright (c) 2026 BananaShot"
   --icon "$ICON"
   --mac-package-identifier "$BUNDLE_ID"

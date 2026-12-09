@@ -1,0 +1,31 @@
+acc=0.6 server+gap, score-call prob=0.0, final=0        MPM-acc 0.604  full-score 0.129  games-sets 0.228
+acc=0.6 server+gap, score-call prob=0.0, final=1        MPM-acc 0.649  full-score 0.408  games-sets 0.642
+acc=0.6 server+gap, score-call prob=0.2, final=0        MPM-acc 0.685  full-score 0.188  games-sets 0.252
+acc=0.6 server+gap, score-call prob=0.2, final=1        MPM-acc 0.723  full-score 0.476  games-sets 0.622
+acc=0.6 server+gap, score-call prob=0.5, final=0        MPM-acc 0.793  full-score 0.466  games-sets 0.544
+acc=0.6 server+gap, score-call prob=0.5, final=1        MPM-acc 0.803  full-score 0.695  games-sets 0.802
+acc=0.7 server+gap, score-call prob=0.0, final=0        MPM-acc 0.704  full-score 0.119  games-sets 0.204
+acc=0.7 server+gap, score-call prob=0.0, final=1        MPM-acc 0.728  full-score 0.449  games-sets 0.655
+acc=0.7 server+gap, score-call prob=0.2, final=0        MPM-acc 0.764  full-score 0.346  games-sets 0.427
+acc=0.7 server+gap, score-call prob=0.2, final=1        MPM-acc 0.789  full-score 0.569  games-sets 0.691
+acc=0.7 server+gap, score-call prob=0.5, final=0        MPM-acc 0.839  full-score 0.443  games-sets 0.501
+acc=0.7 server+gap, score-call prob=0.5, final=1        MPM-acc 0.844  full-score 0.765  games-sets 0.857
+acc=0.8 server+gap, score-call prob=0.0, final=0        MPM-acc 0.817  full-score 0.298  games-sets 0.398
+acc=0.8 server+gap, score-call prob=0.0, final=1        MPM-acc 0.823  full-score 0.563  games-sets 0.749
+acc=0.8 server+gap, score-call prob=0.2, final=0        MPM-acc 0.854  full-score 0.487  games-sets 0.555
+acc=0.8 server+gap, score-call prob=0.2, final=1        MPM-acc 0.863  full-score 0.686  games-sets 0.792
+acc=0.8 server+gap, score-call prob=0.5, final=0        MPM-acc 0.896  full-score 0.525  games-sets 0.572
+acc=0.8 server+gap, score-call prob=0.5, final=1        MPM-acc 0.898  full-score 0.854  games-sets 0.915
+acc=.7 server+gap final=1, ask K=0 (entropy)            MPM-acc 0.730  full-score 0.475  games-sets 0.668
+acc=.7 server+gap final=1, ask K=5 (entropy)            MPM-acc 0.751  full-score 0.506  games-sets 0.689
+acc=.7 server+gap final=1, ask K=5 (random)             MPM-acc 0.746  full-score 0.486  games-sets 0.673
+acc=.7 server+gap final=1, ask K=10 (entropy)           MPM-acc 0.781  full-score 0.513  games-sets 0.683
+acc=.7 server+gap final=1, ask K=10 (random)            MPM-acc 0.757  full-score 0.541  games-sets 0.741
+acc=.7 server+gap final=1, ask K=20 (entropy)           MPM-acc 0.818  full-score 0.636  games-sets 0.800
+acc=.7 server+gap final=1, ask K=20 (random)            MPM-acc 0.771  full-score 0.532  games-sets 0.724
+
+real	4m23.067s
+user	4m14.787s
+sys	0m7.616s
+
+[exited with code 0]

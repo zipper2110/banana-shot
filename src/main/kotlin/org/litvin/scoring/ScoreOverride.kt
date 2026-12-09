@@ -33,7 +33,8 @@ data class SetGamesV1(
  * A score that the user typed for the end of a point. The engine uses this score after the point and counts the next
  * points from it. Each part is optional: a null part stays computed from the points, so it changes when the points
  * before it change.
- * - [sets]: the games of each completed set, in order. The set count comes from these sets.
+ * - [sets]: the games of each completed set, in order. The set count comes from these sets. In table tennis
+ *   ([MatchStructure.RALLY_GAMES]), each item is a completed game with its points, for example 11–7.
  * - [games]: the games of the current set.
  * - [points]: the points of the current game, as the engine counts them (0, 1, 2, 3 for 0, 15, 30, 40; one more for
  *   advantage), or the points of a tiebreak.

@@ -242,7 +242,7 @@ class DefaultProjectsPresenterTest {
 
         assertEquals(listOf(Sport.PADEL to americano), repository.createdSetups)
         assertEquals(
-            ProjectsViewEffect.ConfirmNewProject("match", video.absolutePath, Sport.PADEL, americano),
+            ProjectsViewEffect.ConfirmNewProject("match", video.absolutePath, Sport.PADEL, mapOf(Sport.PADEL to americano)),
             view.effects.last(),
         )
     }
@@ -263,9 +263,76 @@ class DefaultProjectsPresenterTest {
 
         assertEquals(Sport.TENNIS to MatchRulesV1(), repository.createdSetups.last())
         assertEquals(
-            ProjectsViewEffect.ConfirmNewProject("match", video.absolutePath, Sport.TENNIS, goldenPoint),
+            ProjectsViewEffect.ConfirmNewProject("match", video.absolutePath, Sport.TENNIS, mapOf(Sport.PADEL to goldenPoint)),
             view.effects.last(),
         )
+    }
+
+    @Test
+    fun aTableTennisProjectDoesNotKeepItsRules() {
+        val repository = FakeProjectsRepository()
+        val view = RecordingProjectsView()
+        val presenter = presenter(repository)
+        val video = tempDir.resolve("match.mp4").toFile().apply { writeText("video") }
+        val goldenPoint = MatchRulesV1(deuce = DeuceRule.NO_AD)
+        val bestOf7 = MatchRulesV1.rallyGames(bestOf = 7)
+
+        presenter.attach(view)
+        presenter.onIntent(ProjectsIntent.CreateProject("Padel", video.absolutePath, Sport.PADEL, goldenPoint))
+        presenter.onIntent(ProjectsIntent.CreateProject("Table tennis", video.absolutePath, Sport.TABLE_TENNIS, bestOf7))
+        presenter.onIntent(ProjectsIntent.SourceVideoSelected(video.absolutePath))
+        drainEdt()
+
+        assertEquals(Sport.TABLE_TENNIS to bestOf7, repository.createdSetups.last())
+        assertEquals(
+            ProjectsViewEffect.ConfirmNewProject(
+                "match",
+                video.absolutePath,
+                Sport.TABLE_TENNIS,
+                // Table tennis has no rules group, so the next project gets the default rules (no match end).
+                mapOf(Sport.PADEL to goldenPoint),
+            ),
+            view.effects.last(),
+        )
+    }
+
+    @Test
+    fun theStoredPadelRulesOfAnOlderVersionStayReadable() {
+        val view = RecordingProjectsView()
+        val goldenPoint = MatchRulesV1(deuce = DeuceRule.NO_AD)
+        val presenter = presenter(
+            FakeProjectsRepository(),
+            stored = mapOf("lastSport" to "PADEL", "lastPadelRules" to ScoreIO.rulesToJson(goldenPoint)),
+        )
+        val video = tempDir.resolve("match.mp4").toString()
+
+        presenter.attach(view)
+        presenter.onIntent(ProjectsIntent.SourceVideoSelected(video))
+        drainEdt()
+
+        assertEquals(
+            ProjectsViewEffect.ConfirmNewProject("match", video, Sport.PADEL, mapOf(Sport.PADEL to goldenPoint)),
+            view.effects.last(),
+        )
+    }
+
+    @Test
+    fun storedRulesThatDoNotFitTheSportAreNotUsed() {
+        val view = RecordingProjectsView()
+        val presenter = presenter(
+            FakeProjectsRepository(),
+            stored = mapOf(
+                "lastPadelRules" to ScoreIO.rulesToJson(MatchRulesV1.rallyGames()),
+                "lastTableTennisRules" to ScoreIO.rulesToJson(MatchRulesV1()),
+            ),
+        )
+        val video = tempDir.resolve("match.mp4").toString()
+
+        presenter.attach(view)
+        presenter.onIntent(ProjectsIntent.SourceVideoSelected(video))
+        drainEdt()
+
+        assertEquals(ProjectsViewEffect.ConfirmNewProject("match", video), view.effects.last())
     }
 
     @Test
@@ -577,10 +644,12 @@ class DefaultProjectsPresenterTest {
         repository: ProjectsRepository,
         analytics: Analytics = DisabledAnalytics,
         lastVideoDir: String? = null,
+        stored: Map<String, String> = emptyMap(),
     ): DefaultProjectsPresenter {
         val prefs = Preferences.userNodeForPackage(DefaultProjectsPresenterTest::class.java)
             .node("test-${UUID.randomUUID()}")
         lastVideoDir?.let { prefs.put("lastVideoDir", it) }
+        stored.forEach { (key, value) -> prefs.put(key, value) }
         return DefaultProjectsPresenter(
             repository = repository,
             preferences = prefs,

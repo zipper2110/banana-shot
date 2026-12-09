@@ -1,25 +1,12 @@
 package org.litvin.ui.tabs.points.ui
 
 import org.junit.jupiter.api.Test
-import org.litvin.scoring.ScoringEngine.MatchState
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.litvin.ui.commons.Palette
 
 class ScoringUiTest {
-    @Test
-    fun pointsTextFollowsTheScoreboard() {
-        fun state(p1: Int, p2: Int, tiebreak: Boolean = false) = MatchState(p1, p2, 0, 0, 0, 0, null, null, tiebreak)
-        assertEquals("40", ScoringUi.pointsText(state(3, 3), 1))
-        assertEquals("Ad", ScoringUi.pointsText(state(5, 4), 1))
-        assertEquals("40", ScoringUi.pointsText(state(5, 4), 2))
-        assertEquals("7", ScoringUi.pointsText(state(7, 5, tiebreak = true), 1))
-        assertTrue(ScoringUi.leads(state(5, 4), 1))
-        assertFalse(ScoringUi.leads(state(4, 4), 1))
-        assertFalse(ScoringUi.leads(state(0, 0), 2))
-    }
-
     @Test
     fun svgPathReadsTheScoreboardGlyph() {
         // A square with relative moves, lines and a smooth quadratic curve.

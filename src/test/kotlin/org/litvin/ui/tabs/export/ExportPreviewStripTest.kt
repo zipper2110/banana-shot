@@ -34,4 +34,10 @@ class ExportPreviewStripTest {
         assertEquals(tr("export.preview.item.setCard", "set" to 2), strip.describe(setCard))
         assertEquals(tr("export.preview.item.matchCard"), strip.describe(matchCard))
     }
+
+    @Test
+    fun aTableTennisCardHasTheNameOfItsGame() {
+        val gameCard = ExportPreviewTimeline.Card(8_000L, card, 14_000L, 3, game = true)
+        assertEquals(tr("export.preview.item.gameCard", "game" to 3), strip.describe(gameCard))
+    }
 }

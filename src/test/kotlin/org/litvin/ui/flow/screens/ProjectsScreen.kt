@@ -1,8 +1,10 @@
 package org.litvin.ui.flow.screens
 
+import org.litvin.i18n.tr
 import org.litvin.scoring.DeuceRule
 import org.litvin.scoring.Sport
 import org.litvin.ui.flow.fakes.FilePickerOutcome
+import kotlin.test.assertEquals
 
 internal class ProjectsScreen(application: ApplicationScreen) : UserFlowScreen(application) {
     fun open(): ProjectsScreen = apply { open("nav-projects", "projects-import-match") }
@@ -25,6 +27,26 @@ internal class ProjectsScreen(application: ApplicationScreen) : UserFlowScreen(a
         context.driver.click("new-project-padel-deuce-${rules.indexOf(deuce)}")
         context.driver.click("new-project-create")
         closeFirstScoreSettings()
+    }
+
+    /**
+     * Imports the fixture video as a table tennis project. The New project dialog shows no rules for table tennis.
+     * The first table tennis project shows the popup "Table tennis is experimental", and Close closes it. Then the
+     * Scoring rules open the first time. [checkScoringRules] examines them before Cancel closes them.
+     */
+    fun importTableTennisMatch(projectName: String, checkScoringRules: () -> Unit = {}): ProjectsScreen = apply {
+        startImport()
+        context.driver.setText("new-project-name", projectName)
+        context.driver.click("new-project-sport-${Sport.entries.indexOf(Sport.TABLE_TENNIS)}")
+        context.driver.requireShowing("new-project-padel-deuce", false)
+        // The first table tennis project shows the popup "Table tennis is experimental". Close it (no feedback).
+        context.dialogs.answerNextConfirmation(false)
+        context.driver.click("new-project-create")
+        assertVisible("score-settings-cancel")
+        val notice = context.dialogs.calls.single { it.kind == "confirm" }
+        assertEquals(tr("tableTennis.notice.title"), notice.title)
+        checkScoringRules()
+        context.driver.click("score-settings-cancel")
     }
 
     fun cancelNewProjectDialog(): ProjectsScreen = apply {

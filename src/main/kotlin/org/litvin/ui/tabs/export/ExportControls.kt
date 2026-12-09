@@ -213,6 +213,15 @@ internal class IncludeTile(componentName: String, label: String) : JCheckBox(), 
         addItemListener { repaint() }
     }
 
+    /** Changes the label, for example for the sport of the project. */
+    fun changeLabel(label: String) {
+        if (labelText.text == label) return
+        labelText.setText(label, ExportUi.font(12.5f, Weight.SEMIBOLD), Palette.FG)
+        getAccessibleContext().accessibleName = label
+        revalidate()
+        repaint()
+    }
+
     /** The note under the label. [ok] shows it in green, for example when all points are scored. */
     fun setNote(text: String, ok: Boolean = false) {
         noteText.setText(text.ifEmpty { " " }, ExportUi.font(11f), if (ok) Palette.LIME else Palette.FG_2)

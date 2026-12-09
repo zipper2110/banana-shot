@@ -103,6 +103,42 @@ data class DetailStats(
     val errorsWithKind: Int get() = errorKinds.values.sumOf { it.p1 + it.p2 }
 }
 
+/**
+ * Statistics of a [MatchStructure.RALLY_GAMES] match (table tennis, TT-20 and TT-21). The engine stores each table
+ * tennis game as an engine set (see [ScoringEngine.SetScore]).
+ */
+data class RallyStats(
+    /**
+     * The games where the player trailed by [FROM_BEHIND_LEAD] points or more, and that ended in the range. [Ratio.won]
+     * is the games of these that the player won.
+     */
+    val gamesWonFromBehind: PerPlayer<Ratio>,
+    /**
+     * The deciding game (the last possible game of the match: game 3, 5, or 7) when it ended in the range. Both players
+     * have the same total: 0 or 1. A match without an end has no deciding game.
+     */
+    val decidingGameWon: PerPlayer<Ratio>,
+    /**
+     * The points that started at 10–10 or at a later equal score (20–20 in a game to 21), and the player won.
+     * Both players have the same total.
+     */
+    val pointsFromDeuceWon: PerPlayer<Ratio>,
+    /**
+     * The complete serve turns of the player (for example 2 serves in a row in a game to 11), and the turns where
+     * the player won all points. The turns from 10–10 have one serve, so they do not count. Null without a server mark.
+     */
+    val serveTurnsWonAll: PerPlayer<Ratio>?,
+    /** The serves in one turn: [MatchRulesV1.serveTurnPoints]. */
+    val serveTurnPoints: Int,
+    /** The points that win a game: [MatchRulesV1.tiebreakPoints], 11 or 21. */
+    val gamePoints: Int,
+) {
+    companion object {
+        /** A player who trailed by this number of points or more in a game played from behind. */
+        const val FROM_BEHIND_LEAD = 3
+    }
+}
+
 /** The duration of a point that has a winner. [winner] is 1 or 2. */
 data class ScoredDuration(val durationMs: Long, val winner: Int)
 
@@ -122,7 +158,10 @@ data class MatchStats(
      * for the match, so a game that the user sets with a score override counts, also when no marked point wins it.
      */
     val gamesWon: PerPlayer<Int>,
-    /** The sets that the player won in the range. They come from the score, as [gamesWon]. */
+    /**
+     * The sets that the player won in the range. They come from the score, as [gamesWon]. In a
+     * [MatchStructure.RALLY_GAMES] match, these are the table tennis games, and [gamesWon] has the same values.
+     */
     val setsWon: PerPlayer<Int>,
     /** Null when the user did not mark a server. */
     val serve: ServeStats?,
@@ -149,7 +188,21 @@ data class MatchStats(
     val time: TimeStats,
     /** The statistics from the point details, or null for a project in basic mode (B-68). */
     val details: DetailStats? = null,
+    /** The most points in a row that the player won in the range. Points without a winner do not stop a run. */
+    val longestRun: PerPlayer<Int> = PerPlayer(0, 0),
+    /** The table tennis statistics, or null when the match structure is not [MatchStructure.RALLY_GAMES]. */
+    val rally: RallyStats? = null,
 ) {
+    /**
+     * The set points (in table tennis, the game points) of the opponent that the player saved: the player won the
+     * point. Match points count too.
+     */
+    val setPointsSaved: PerPlayer<Ratio>
+        get() = PerPlayer(
+            Ratio(setPointsWon.p2.total - setPointsWon.p2.won, setPointsWon.p2.total),
+            Ratio(setPointsWon.p1.total - setPointsWon.p1.won, setPointsWon.p1.total),
+        )
+
     companion object {
         /**
          * Calculates the statistics for the points in [range].
@@ -173,14 +226,17 @@ data class MatchStats(
             val scored = indices.filter { winners[it] != null }
             val packs = ServePacks.of(points, outcomes, details)
             val kinds = points.map { packs.of(it.id)?.kind }
+            val rally = rules.isRallyGames
+            val setsWon = scoreChange(indices, timeline) { state, _ -> PerPlayer(state.setsP1, state.setsP2) }
 
             return MatchStats(
                 points = indices.size,
                 scoredPoints = scored.size,
                 pointsWon = count(scored) { winners[it] },
-                gamesWon = scoreChange(indices, timeline, ::gamesInScore),
-                setsWon = scoreChange(indices, timeline) { state, _ -> PerPlayer(state.setsP1, state.setsP2) },
-                serve = serveStats(indices, scored, winners, timeline),
+                // A table tennis game is an engine set. Its SetScore has the points of the game, not games.
+                gamesWon = if (rally) setsWon else scoreChange(indices, timeline, ::gamesInScore),
+                setsWon = setsWon,
+                serve = serveStats(indices, scored, winners, timeline, hasServiceGames = !rally),
                 setPointsWon = chances(scored, winners, timeline, Stake.SET),
                 matchPointsWon = chances(scored, winners, timeline, Stake.MATCH),
                 deuceGamesWon = deuceGames(indices, timeline, rules),
@@ -189,9 +245,12 @@ data class MatchStats(
                         fun wonBy(player: Int) = Ratio(deciding.count { winners[it] == player }, deciding.size)
                         PerPlayer(wonBy(1), wonBy(2))
                     },
-                tiebreaksWon = tiebreaks(indices, timeline),
+                // Each table tennis game uses the tiebreak counter of the engine, but it is not a tiebreak.
+                tiebreaksWon = if (rally) PerPlayer(Ratio(0, 0), Ratio(0, 0)) else tiebreaks(indices, timeline),
                 time = timeStats(indices.map { points[it] }, indices.map { winners[it] }, indices.map { kinds[it] }),
                 details = if (advanced) detailStats(points, outcomes, details, packs, indices, timeline) else null,
+                longestRun = longestRun(scored, winners),
+                rally = if (rally) rallyStats(indices, scored, winners, timeline, rules.normalized()) else null,
             )
         }
 
@@ -203,7 +262,7 @@ data class MatchStats(
             if (rules.manualScoring) return null
             val normalized = rules.normalized()
             val setsToWin = when (rules.structure) {
-                MatchStructure.SETS -> normalized.setsToWin()
+                MatchStructure.SETS, MatchStructure.RALLY_GAMES -> normalized.setsToWin()
                 MatchStructure.SINGLE_TIEBREAK -> 1
                 MatchStructure.TOTAL_POINTS -> return timeline.statesAfterPoint
                     .indexOfFirst { it.p1Pts + it.p2Pts >= normalized.totalPoints }
@@ -277,6 +336,7 @@ data class MatchStats(
             scored: List<Int>,
             winners: List<Int?>,
             timeline: ScoringEngine.Timeline,
+            hasServiceGames: Boolean,
         ): ServeStats? {
             if (indices.none { timeline.serverOfPoint[it] != null }) return null
             val served = IntArray(3)
@@ -289,7 +349,8 @@ data class MatchStats(
                 val winner = winners[i]!!
                 served[server]++
                 if (winner == server) servedWon[server]++
-                val isBreakPoint = !timeline.stateBefore(i).isTiebreak && timeline.stakesOfPoint[i].of(receiver) >= Stake.GAME
+                // A table tennis game has no service games, thus no break points.
+                val isBreakPoint = hasServiceGames && !timeline.stateBefore(i).isTiebreak && timeline.stakesOfPoint[i].of(receiver) >= Stake.GAME
                 if (isBreakPoint) {
                     breakChances[receiver]++
                     if (winner == receiver) breaksWon[receiver]++
@@ -298,6 +359,7 @@ data class MatchStats(
             val serviceGames = IntArray(3)
             val holds = IntArray(3)
             for (i in indices) {
+                if (!hasServiceGames) break
                 val gameWinner = timeline.statesAfterPoint[i].lastGameWonBy ?: continue
                 val server = timeline.serverOfPoint[i] ?: continue
                 if (timeline.stateBefore(i).isTiebreak) continue
@@ -343,12 +405,25 @@ data class MatchStats(
             return PerPlayer(Ratio(won[1], total), Ratio(won[2], total))
         }
 
-        private fun isDeucePoint(before: ScoringEngine.MatchState, rules: MatchRulesV1): Boolean =
-            !rules.manualScoring && !before.isTiebreak && before.p1Pts == before.p2Pts && before.p1Pts >= 3
+        /**
+         * True when the point starts at deuce: 40–40 or a later equal score in a tennis game. In a table tennis game,
+         * 10–10 or a later equal score (20–20 in a game to 21).
+         */
+        private fun isDeucePoint(before: ScoringEngine.MatchState, rules: MatchRulesV1): Boolean {
+            if (rules.manualScoring || before.p1Pts != before.p2Pts) return false
+            if (rules.isRallyGames) return before.isTiebreak && before.p1Pts >= rules.normalized().tiebreakPoints - 1
+            return !before.isTiebreak && before.p1Pts >= 3
+        }
+
+        /** The player who won a game with the point at [index], or null. A table tennis game is an engine set. */
+        private fun gameWinner(timeline: ScoringEngine.Timeline, index: Int, rules: MatchRulesV1): Int? {
+            val after = timeline.statesAfterPoint[index]
+            return if (rules.isRallyGames) after.lastSetWonBy else after.lastGameWonBy
+        }
 
         /**
          * The games that reached deuce and ended in [indices], and the winner of each. A game reaches deuce when a point
-         * starts at 40–40 or at a later equal score.
+         * starts at 40–40 or at a later equal score. A table tennis game reaches deuce at 10–10.
          */
         private fun deuceGames(indices: List<Int>, timeline: ScoringEngine.Timeline, rules: MatchRulesV1): PerPlayer<Ratio> {
             val won = IntArray(3)
@@ -356,7 +431,7 @@ data class MatchStats(
             var reachedDeuce = false
             for (i in indices) {
                 if (isDeucePoint(timeline.stateBefore(i), rules)) reachedDeuce = true
-                val gameWinner = timeline.statesAfterPoint[i].lastGameWonBy ?: continue
+                val gameWinner = gameWinner(timeline, i, rules) ?: continue
                 if (reachedDeuce) {
                     total++
                     won[gameWinner]++
@@ -364,6 +439,124 @@ data class MatchStats(
                 reachedDeuce = false
             }
             return PerPlayer(Ratio(won[1], total), Ratio(won[2], total))
+        }
+
+        /** The most points in a row that each player won. [scored] has only points with a winner. */
+        private fun longestRun(scored: List<Int>, winners: List<Int?>): PerPlayer<Int> {
+            val longest = IntArray(3)
+            var player = 0
+            var run = 0
+            for (i in scored) {
+                val winner = winners[i]!!
+                run = if (winner == player) run + 1 else 1
+                player = winner
+                if (run > longest[player]) longest[player] = run
+            }
+            return PerPlayer(longest[1], longest[2])
+        }
+
+        /** The statistics of a table tennis match in [indices]. See [RallyStats]. [rules] are normalized. */
+        private fun rallyStats(
+            indices: List<Int>,
+            scored: List<Int>,
+            winners: List<Int?>,
+            timeline: ScoringEngine.Timeline,
+            rules: MatchRulesV1,
+        ): RallyStats {
+            val deuce = rules.tiebreakPoints - 1
+            val fromBehind = IntArray(3)
+            val fromBehindWon = IntArray(3)
+            val deciding = IntArray(3)
+            var decidingTotal = 0
+            // The largest deficit of each player in the current game.
+            val deficit = IntArray(3)
+            for (i in indices) {
+                val before = timeline.stateBefore(i)
+                if (before.isTiebreak) {
+                    deficit[1] = maxOf(deficit[1], before.p2Pts - before.p1Pts)
+                    deficit[2] = maxOf(deficit[2], before.p1Pts - before.p2Pts)
+                }
+                val winner = timeline.statesAfterPoint[i].lastSetWonBy ?: continue
+                for (player in 1..2) {
+                    if (deficit[player] >= RallyStats.FROM_BEHIND_LEAD) {
+                        fromBehind[player]++
+                        if (winner == player) fromBehindWon[player]++
+                    }
+                }
+                deficit.fill(0)
+                if (rules.hasMatchEnd() && before.setsP1 + before.setsP2 == rules.bestOfSets - 1) {
+                    decidingTotal++
+                    deciding[winner]++
+                }
+            }
+            val fromDeuce = scored.filter { i ->
+                val before = timeline.stateBefore(i)
+                before.isTiebreak && minOf(before.p1Pts, before.p2Pts) >= deuce
+            }
+            fun ratios(won: IntArray, total: IntArray) = PerPlayer(Ratio(won[1], total[1]), Ratio(won[2], total[2]))
+            fun shared(won: IntArray, total: Int) = PerPlayer(Ratio(won[1], total), Ratio(won[2], total))
+            return RallyStats(
+                gamesWonFromBehind = ratios(fromBehindWon, fromBehind),
+                decidingGameWon = shared(deciding, decidingTotal),
+                pointsFromDeuceWon = PerPlayer(
+                    Ratio(fromDeuce.count { winners[it] == 1 }, fromDeuce.size),
+                    Ratio(fromDeuce.count { winners[it] == 2 }, fromDeuce.size),
+                ),
+                serveTurnsWonAll = serveTurns(scored, winners, timeline, rules),
+                serveTurnPoints = rules.serveTurnPoints,
+                gamePoints = rules.tiebreakPoints,
+            )
+        }
+
+        /**
+         * The complete serve turns of each player in [scored], and the turns where the server won all points. A turn is
+         * a sequence of points in one game with the same server, before 10–10. A turn that the end of the game or of the
+         * range cuts is not complete. Returns null without a server mark.
+         */
+        private fun serveTurns(
+            scored: List<Int>,
+            winners: List<Int?>,
+            timeline: ScoringEngine.Timeline,
+            rules: MatchRulesV1,
+        ): PerPlayer<Ratio>? {
+            if (scored.none { timeline.serverOfPoint[it] != null }) return null
+            val deuce = rules.tiebreakPoints - 1
+            val turns = IntArray(3)
+            val wonAll = IntArray(3)
+            // The game, the server, the points, and the points that the server won of the current turn.
+            var game = -1
+            var server = 0
+            var played = 0
+            var won = 0
+            fun close() {
+                if (played == rules.serveTurnPoints) {
+                    turns[server]++
+                    if (won == played) wonAll[server]++
+                }
+                server = 0
+                played = 0
+                won = 0
+            }
+            for (i in scored) {
+                val before = timeline.stateBefore(i)
+                val pointServer = timeline.serverOfPoint[i]
+                val pointGame = before.setsP1 + before.setsP2
+                if (pointServer == null || !before.isTiebreak || minOf(before.p1Pts, before.p2Pts) >= deuce) {
+                    close()
+                    continue
+                }
+                if (pointGame != game || pointServer != server) {
+                    close()
+                    game = pointGame
+                    server = pointServer
+                }
+                played++
+                if (winners[i] == pointServer) won++
+                // A turn ends after its serves, also when the next turn has the same server (after a server mark).
+                if (played == rules.serveTurnPoints) close()
+            }
+            // A turn that is not complete at the end of the range does not count.
+            return PerPlayer(Ratio(wonAll[1], turns[1]), Ratio(wonAll[2], turns[2]))
         }
 
         /**

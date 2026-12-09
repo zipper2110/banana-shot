@@ -190,9 +190,14 @@ class ServePacks private constructor(
 
         /**
          * Computes the packs of [points]. The order is the time order: the start, then the end, so that a clip of zero
-         * length comes before a clip that starts at the same time.
+         * length comes before a clip that starts at the same time. A point has 2 serves: the second serve fault in a row
+         * is a [ClipKind.DOUBLE_FAULT].
          */
-        fun of(points: List<PointV1>, outcomes: Map<String, Outcome>, details: Map<String, PointDetailV1>): ServePacks {
+        fun of(
+            points: List<PointV1>,
+            outcomes: Map<String, Outcome>,
+            details: Map<String, PointDetailV1>,
+        ): ServePacks {
             val sorted = points.sortedWith(compareBy({ it.startMs }, { it.endMs }))
             val kinds = ArrayList<ClipKind>(sorted.size)
             var faults = 0
@@ -254,9 +259,13 @@ object PointDetails {
      *
      * When the server of a clip is not known, these endings keep their stored outcome. The server of a point
      * depends only on the points before it, so the loop ends after at most one round for each derived winner.
+     *
+     * A sport with no advanced mode ([Sport.hasAdvancedMode]) keeps its stored outcomes. A table tennis project can
+     * store details from the time when table tennis had advanced mode with one serve. With two serves, these details
+     * give other winners.
      */
     fun resolveOutcomes(points: List<PointV1>, score: ScoreV1): Map<String, Outcome> {
-        if (score.details.isEmpty()) return score.outcomes
+        if (score.details.isEmpty() || !score.sport.hasAdvancedMode) return score.outcomes
         val sorted = points.sortedWith(compareBy({ it.startMs }, { it.endMs }))
         var outcomes = score.outcomes
         repeat(sorted.size + 1) {

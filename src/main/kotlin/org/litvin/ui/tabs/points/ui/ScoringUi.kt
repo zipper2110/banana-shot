@@ -1,7 +1,6 @@
 package org.litvin.ui.tabs.points.ui
 
 import org.kordamp.ikonli.Ikon
-import org.litvin.scoring.ScoringEngine.MatchState
 import java.awt.AlphaComposite
 import java.awt.Color
 import java.awt.Component
@@ -71,25 +70,6 @@ internal object ScoringUi {
         val text = hex?.trim()?.removePrefix("#") ?: return fallback
         if (text.length != 6) return fallback
         return text.toIntOrNull(16)?.let(::Color) ?: fallback
-    }
-
-    /** The points of [player] (1 or 2) as the scoreboard shows them: 0, 15, 30, 40, Ad, or the tiebreak count. */
-    fun pointsText(state: MatchState, player: Int): String {
-        val mine = if (player == 1) state.p1Pts else state.p2Pts
-        val other = if (player == 1) state.p2Pts else state.p1Pts
-        if (state.isTiebreak) return mine.toString()
-        if (mine < 4 && other < 4) return arrayOf("0", "15", "30", "40")[mine.coerceIn(0, 3)]
-        return if (mine > other) "Ad" else "40"
-    }
-
-    /** True when the points of [player] are ahead in the current game, as the lime value in the design. */
-    fun leads(state: MatchState, player: Int): Boolean {
-        val mine = pointsText(state, player)
-        val other = pointsText(state, 3 - player)
-        if (mine == other) return false
-        if (mine == "Ad") return true
-        if (other == "Ad") return false
-        return (mine.toIntOrNull() ?: 0) > (other.toIntOrNull() ?: 0)
     }
 
     /**

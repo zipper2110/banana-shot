@@ -55,7 +55,7 @@ data class ScoreSettings(
     val player2ColorHex: String,
     val rules: MatchRulesV1,
     val sport: Sport = Sport.TENNIS,
-    /** The scoring mode of the project (B-68). Only tennis projects show it (B-73). */
+    /** The scoring mode of the project (B-68). Only the sports with [Sport.hasAdvancedMode] show it (B-73). */
     val scoringMode: ScoringMode = ScoringMode.BASIC,
     /** The option "Ask error kind" of advanced mode (B-68, "Follow-up questions"). */
     val askErrorKind: Boolean = false,
@@ -68,7 +68,7 @@ fun interface ScoreSettingsEditor {
 
 /**
  * Modal "Scoring settings" dialog: player names and colors, the sport, the match format (point counting rules),
- * the scoring mode of a tennis project (B-73), and the fully manual scoring option. The layout comes from design/dialogs-redesign/scoring-settings.html.
+ * the scoring mode of a tennis or table tennis project (B-73), and the fully manual scoring option. The layout comes from design/dialogs-redesign/scoring-settings.html.
  *
  * The format list holds popular formats. The deuce rule shows under the format, because the formats do not set it.
  * The other rule controls are under "Custom scoring rules". They show the rules of the selected format.
@@ -76,7 +76,10 @@ fun interface ScoreSettingsEditor {
  * A change to a rule selects the matching format, or "Custom". The unused rules stay visible, but dim.
  *
  * The sport sets the formats in the list, the deuce rules, and the names of the sides ("Player" or "Team").
- * A change of the sport resets the rules to the defaults of the new sport.
+ * The dialog shows the sport, but the user cannot change it: the New project dialog sets it (2026-12-08).
+ *
+ * Table tennis has its own rule rows: the games of the match and the points of a game. It has no deuce rule, no sets,
+ * no tiebreak, and no manual scoring, so the dialog hides these rows.
  */
 class ScoreSettingsDialog internal constructor(
     owner: Window?,
@@ -105,7 +108,8 @@ class ScoreSettingsDialog internal constructor(
     }
 
     private var rules = initial.rules.normalized()
-    private var sport = initial.sport
+    /** The sport of the project. The user cannot change it (the author's review of 2026-12-08). */
+    private val sport = initial.sport
     private var mode = initial.scoringMode
     private var player1Color = initial.player1ColorHex
     private var player2Color = initial.player2ColorHex
@@ -120,13 +124,13 @@ class ScoreSettingsDialog internal constructor(
     private val player2Count = countLabel()
     private val player1ColorButton = colorButton("score-settings-player-1-color", sport.defaultSideName(1), player1Color)
     private val player2ColorButton = colorButton("score-settings-player-2-color", sport.defaultSideName(2), player2Color)
-    private var player1Label: JLabel? = null
-    private var player2Label: JLabel? = null
 
-    private val sportChoice = SegmentedChoice(
-        "score-settings-sport",
-        Sport.entries.map { SegmentedChoice.Option(it, it.title) },
-    )
+    /** The sport of the project, as text. The New project dialog sets the sport, and it does not change later. */
+    private val sportLabel = JLabel(sport.title).apply {
+        name = "score-settings-sport"
+        font = UiKit.font(13f)
+        foreground = Palette.FG
+    }
     private val format = JComboBox<Choice<MatchFormatPreset>>().apply {
         name = "score-settings-format"
         DialogKit.styleCombo(this)
@@ -162,6 +166,34 @@ class ScoreSettingsDialog internal constructor(
         "score-settings-serve-turn",
         MatchRulesV1.SERVE_TURN_POINTS_OPTIONS.map { SegmentedChoice.Option(it, tr("rules.serveTurn.points", "count" to it)) },
     )
+    /**
+     * Table tennis: the games of the match. The 5 choices are in 2 rows of 3, because "One game" does not fit in one
+     * fifth of the row.
+     */
+    private val rallyBestOf = SegmentedChoice(
+        "score-settings-tt-best-of",
+        MatchRulesV1.RALLY_BEST_OF_OPTIONS.map { games ->
+            val label = when (games) {
+                1 -> tr("rules.tt.oneGame")
+                MatchRulesV1.NO_MATCH_END -> tr("scoreSettings.sets.noEnd")
+                else -> tr("rules.tt.bestOf", "count" to games)
+            }
+            SegmentedChoice.Option(games, label)
+        },
+        columns = 3,
+    )
+
+    /** Table tennis: the points that win a game. The serve turn follows from them. */
+    private val rallyGamePoints = SegmentedChoice(
+        "score-settings-tt-game-points",
+        MatchRulesV1.RALLY_GAME_POINTS_OPTIONS.map { points ->
+            SegmentedChoice.Option(
+                points,
+                tr("rules.serveTurn.points", "count" to points),
+                tr("rules.tt.serveTurn", "count" to MatchRulesV1.rallyServeTurn(points)),
+            )
+        },
+    )
     private val modeChoice = SegmentedChoice(
         "score-settings-mode",
         ScoringMode.entries.map {
@@ -177,7 +209,7 @@ class ScoreSettingsDialog internal constructor(
     }
     private val askErrorKindHint = WrapText(ASK_ERROR_KIND_HINT, UiKit.font(12f), Palette.FG_2, 1.5f, WIDTH)
 
-    /** The scoring mode: only for tennis projects (B-68, B-73). */
+    /** The scoring mode: only for the sports with [Sport.hasAdvancedMode] (B-68, B-73). */
     private val modeGroup = DialogGroup(tr("points.mode.caption"), Material2MZ.SPORTS_TENNIS, "score-settings-mode-group")
 
     private val manualScoring = SwitchBox(tr("scoreSettings.manual")).apply {
@@ -186,13 +218,22 @@ class ScoreSettingsDialog internal constructor(
     }
     private val manualHint = WrapText(MANUAL_HINT, UiKit.font(12f), Palette.FG_2, 1.5f, WIDTH)
 
+    /** Manual scoring: not for table tennis. */
+    private val manualGroup = DialogGroup(tr("scoreSettings.manualGroup"), Material2MZ.TOUCH_APP, "score-settings-manual-group")
+
     private val formatGroup = DialogGroup(tr("scoreSettings.formatGroup"), Material2MZ.RULE, "score-settings-format-group")
 
     /** The label of each rule control, so that a disabled rule also dims its label. */
     private val ruleLabels = mutableMapOf<Component, JLabel>()
 
-    /** The rows under "Custom scoring rules". */
+    /** The rows under "Custom scoring rules" of the tennis family (tennis, padel, beach tennis). */
     private val customRuleRows = mutableListOf<Component>()
+
+    /** The rows under "Custom scoring rules" of table tennis. */
+    private val rallyRuleRows = mutableListOf<Component>()
+
+    /** The deuce row. Table tennis does not show it. */
+    private var deuceRow: Component? = null
     private val customRulesToggle = DisclosureRow(tr("scoreSettings.customRules"), "score-settings-custom-rules")
 
     init {
@@ -200,7 +241,6 @@ class ScoreSettingsDialog internal constructor(
         defaultCloseOperation = DISPOSE_ON_CLOSE
 
         fillFormats()
-        sportChoice.onChange { value -> changeSport(value) }
         format.addActionListener {
             @Suppress("UNCHECKED_CAST")
             val preset = (format.selectedItem as? Choice<MatchFormatPreset>)?.value ?: return@addActionListener
@@ -223,6 +263,8 @@ class ScoreSettingsDialog internal constructor(
         deuce.onChange { value -> update { it.copy(deuce = value) } }
         totalPoints.onChange { value -> update { it.copy(totalPoints = value) } }
         serveTurn.onChange { value -> update { it.copy(serveTurnPoints = value) } }
+        rallyBestOf.onChange { value -> update { MatchRulesV1.rallyGames(bestOf = value, gamePoints = it.tiebreakPoints) } }
+        rallyGamePoints.onChange { value -> update { MatchRulesV1.rallyGames(bestOf = it.bestOfSets, gamePoints = value) } }
         manualScoring.addActionListener { update { it.copy(manualScoring = manualScoring.isSelected) } }
         modeChoice.onChange { value ->
             if (updatingControls) return@onChange
@@ -282,16 +324,25 @@ class ScoreSettingsDialog internal constructor(
     }
 
     private fun playersGroup() = DialogGroup(tr("scoreSettings.players"), Material2AL.GROUP).apply {
-        player1Label = row(sport.defaultSideName(1), playerRow(player1ColorButton, player1Name, player1Count))
-        player2Label = row(sport.defaultSideName(2), playerRow(player2ColorButton, player2Name, player2Count))
+        row(sport.defaultSideName(1), playerRow(player1ColorButton, player1Name, player1Count))
+        row(sport.defaultSideName(2), playerRow(player2ColorButton, player2Name, player2Count))
     }
 
     private fun formatGroup() = formatGroup.apply {
-        row(tr("projects.new.sport"), sportChoice)
+        row(tr("projects.new.sport"), sportLabel)
         ruleLabels[format] = row(tr("rules.format"), format)
         text(formatDescription, indent = true, lineAbove = true, top = 8)
         ruleLabels[deuce] = row(tr("rules.deuce"), deuce, line = true)
+        deuceRow = ruleLabels.getValue(deuce).parent
         wide(customRulesToggle)
+        listOf(
+            rallyBestOf to tr("rules.tt.games"),
+            rallyGamePoints to tr("rules.tt.gamePoints"),
+        ).forEach { (control, label) ->
+            val rowLabel = row(label, control)
+            ruleLabels[control] = rowLabel
+            rallyRuleRows += rowLabel.parent
+        }
         listOf(
             bestOf to tr("scoreSettings.sets"),
             gamesPerSet to tr("scoreSettings.gamesPerSet"),
@@ -336,7 +387,18 @@ class ScoreSettingsDialog internal constructor(
 
     private fun setCustomRulesVisible(open: Boolean) {
         customRulesToggle.open = open
-        customRuleRows.forEach { it.isVisible = open }
+        showSportRows()
+    }
+
+    /** Shows the rows of the current sport. The custom rows show only while "Custom scoring rules" is open. */
+    private fun showSportRows() {
+        val rally = sport.usesRallyScoring
+        val open = customRulesToggle.open
+        customRuleRows.forEach { it.isVisible = open && !rally }
+        rallyRuleRows.forEach { it.isVisible = open && rally }
+        deuceRow?.isVisible = !rally
+        // Table tennis has no manual scoring: the engine counts each game. The user corrects a score with Override score.
+        manualGroup.isVisible = !rally
         formatGroup.revalidate()
     }
 
@@ -370,30 +432,7 @@ class ScoreSettingsDialog internal constructor(
         }
     }
 
-    /**
-     * Changes the sport. The rules get the defaults of the new sport, because the old format can be one that the new
-     * sport does not have. Manual scoring stays. A default side name changes too, for example "Player 1" to "Team 1".
-     */
-    private fun changeSport(value: Sport) {
-        if (updatingControls || value == sport) return
-        val old = sport
-        sport = value
-        rules = value.defaultRules().copy(manualScoring = rules.manualScoring)
-        listOf(player1Name to 1, player2Name to 2).forEach { (field, side) ->
-            val text = field.text.trim()
-            if (text.isEmpty() || text == old.defaultSideName(side)) field.text = value.defaultSideName(side)
-        }
-        player1Label?.text = value.defaultSideName(1)
-        player2Label?.text = value.defaultSideName(2)
-        player1ColorButton.getAccessibleContext().accessibleName = tr("scoreSettings.sideColor", "side" to value.defaultSideName(1))
-        player2ColorButton.getAccessibleContext().accessibleName = tr("scoreSettings.sideColor", "side" to value.defaultSideName(2))
-        fillFormats()
-        syncControls()
-        // A tennis project shows the scoring mode, and the other sports do not.
-        if (isShowing) packKeepingTop()
-    }
-
-    private fun manualGroup() = DialogGroup(tr("scoreSettings.manualGroup"), Material2MZ.TOUCH_APP).apply {
+    private fun manualGroup() = manualGroup.apply {
         wide(manualScoring)
         text(manualHint, top = 2)
     }
@@ -420,7 +459,6 @@ class ScoreSettingsDialog internal constructor(
     private fun syncControls() {
         updatingControls = true
         try {
-            sportChoice.selected = sport
             val preset = MatchFormatPreset.of(rules, sport)
             for (i in 0 until format.itemCount) {
                 if (format.getItemAt(i).value == preset && format.selectedIndex != i) format.selectedIndex = i
@@ -441,6 +479,8 @@ class ScoreSettingsDialog internal constructor(
             deuce.selected = rules.deuce
             totalPoints.selected = rules.totalPoints
             serveTurn.selected = rules.serveTurnPoints
+            rallyBestOf.selected = rules.bestOfSets.takeIf { rules.isRallyGames }
+            rallyGamePoints.selected = rules.tiebreakPoints.takeIf { rules.isRallyGames }
             manualScoring.isSelected = rules.manualScoring
 
             val automatic = !rules.manualScoring
@@ -459,6 +499,9 @@ class ScoreSettingsDialog internal constructor(
             val totalPointsMatch = automatic && rules.structure == MatchStructure.TOTAL_POINTS
             setRuleEnabled(totalPoints, totalPointsMatch)
             setRuleEnabled(serveTurn, totalPointsMatch)
+            // "Plain points" in table tennis has no games: the table tennis rows are dim.
+            setRuleEnabled(rallyBestOf, rules.isRallyGames)
+            setRuleEnabled(rallyGamePoints, rules.isRallyGames)
             formatDescription.runs = listOf(
                 TextRun(preset.description(sport), UiKit.font(12f), if (automatic) Palette.FG_2 else Palette.FG_3),
             )
@@ -466,7 +509,7 @@ class ScoreSettingsDialog internal constructor(
             manualHint.runs = listOf(TextRun(MANUAL_HINT, UiKit.font(12f), if (rules.manualScoring) Palette.FG_2 else Palette.FG_3))
 
             // Advanced mode is a paid feature. The free version does not show the group and keeps the stored mode.
-            modeGroup.isVisible = sport == Sport.TENNIS && ScoringMode.ADVANCED.available
+            modeGroup.isVisible = sport.hasAdvancedMode && ScoringMode.ADVANCED.available
             modeChoice.selected = mode
             modeDescription.runs = listOf(TextRun(ScoringModeDefaults.tooltip(mode), UiKit.font(12f), Palette.FG_2))
             // "Ask error kind" is an option of advanced mode. In basic mode, it keeps its value but is dim.

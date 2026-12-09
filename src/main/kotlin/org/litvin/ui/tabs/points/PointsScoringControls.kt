@@ -274,17 +274,13 @@ internal class PointsScoringControls(
      */
     private fun renderServeEndings(state: PointControlsState) {
         val label = faultLabel(state.serve)
-        if (faultButton.text != label) {
-            faultButton.setPlayer(label, Palette.LINE_6)
-            faultButton.toolTipText = tr("points.fault.tooltip", "key" to AppShortcuts.SERVE_FAULT.display)
-        }
+        if (faultButton.text != label) faultButton.setPlayer(label, Palette.LINE_6)
+        faultButton.toolTipText = tr("points.fault.tooltip", "key" to AppShortcuts.SERVE_FAULT.display)
         val serveEnding = state.serveEnding.takeIf { state.selected && !state.pending }
         // X needs the server, so it is not active while the bar asks "Who serves?".
         faultButton.update(!state.askServer, serveEnding == Ending.SERVE_FAULT, false)
         letButton.update(state.pending || !(state.selected && state.zeroLength), serveEnding == Ending.LET, false)
     }
-
-    private fun faultLabel(serve: Int): String = if (serve == 2) tr("points.fault.double") else tr("points.fault")
 
     /**
      * Shows the buttons of the mode: Q, W, E in basic mode; X, L, W, and the row of the ending buttons in advanced mode.
@@ -363,7 +359,11 @@ internal class PointsScoringControls(
     /** The widths of X, L, and W in advanced mode. */
     private fun middleWidths(): List<Int> = middleButtons.map { button ->
         // X keeps the width of its longer label, so that the bar does not move when the serve number changes.
-        if (button === faultButton) maxOf(button.widthFor(faultLabel(1)), button.widthFor(faultLabel(2))) else button.fullWidth()
+        if (button === faultButton) {
+            maxOf(button.widthFor(faultLabel(1)), button.widthFor(faultLabel(2)))
+        } else {
+            button.fullWidth()
+        }
     }
 
     override fun doLayout() {
@@ -422,6 +422,9 @@ internal class PointsScoringControls(
         private const val OUTCOME_GAP = 6
         private const val OUTCOME_MIN = 110
         private val OVERRIDE_TEXT: String get() = tr("points.override")
+
+        /** The label of the X button. A fault on the 2nd serve ([serve] = 2) is a double fault. */
+        fun faultLabel(serve: Int): String = if (serve == 2) tr("points.fault.double") else tr("points.fault")
     }
 }
 

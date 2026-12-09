@@ -10,6 +10,7 @@ import org.litvin.scoring.PointDetailV1
 import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoringMode
+import org.litvin.scoring.Sport
 import org.litvin.ui.commons.AppShortcuts
 import org.litvin.ui.tabs.points.ui.PackPosition
 import java.awt.event.ActionEvent
@@ -81,6 +82,27 @@ class PointPacksTest {
         assertEquals("1st serve", plain.row("Q")!!.label.text())
         assertEquals("1st serve · FE long", plain.row("E")!!.label.text())
         assertEquals("1st serve · Winner", plain.row("X")!!.label.text())
+    }
+
+    @Test
+    fun `a table tennis project has no packs, also with the stored advanced mode`() {
+        val tt = PointPacks(
+            listOf(PointV1("F", 1_000, 1_000), PointV1("L", 2_000, 3_000), PointV1("P", 4_000, 6_000), PointV1("Q", 7_000, 9_000)),
+            ScoreV1(
+                sport = Sport.TABLE_TENNIS,
+                rules = Sport.TABLE_TENNIS.defaultRules(),
+                scoringMode = ScoringMode.ADVANCED,
+                outcomes = mapOf("P" to Outcome.P1, "Q" to Outcome.P2),
+                details = mapOf(
+                    "F" to PointDetailV1(Ending.SERVE_FAULT),
+                    "L" to PointDetailV1(Ending.LET),
+                    "P" to PointDetailV1(Ending.UNFORCED_ERROR, ErrorKind.NET),
+                ),
+                serverMarks = mapOf("F" to Outcome.P1),
+            ),
+        )
+        // Only tennis has advanced mode. Packs and their labels are a part of advanced mode.
+        listOf("F", "L", "P", "Q").forEach { assertNull(tt.row(it), it) }
     }
 
     @Test

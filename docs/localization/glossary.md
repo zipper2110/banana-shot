@@ -93,6 +93,31 @@ Style:
 | no point (outcome) | sin punto | |
 | point with a winner | punto con ganador | Do not say "scored" for it: each point has an outcome. |
 
+#### Table tennis
+
+Table tennis (B-79) uses these terms in place of the tennis terms. The
+RFETM and the Spanish ITTF rules use "juego" for a table tennis game, and
+"partido" for the match. Thus "juego" has the same word as the tennis game.
+A table tennis project has no tennis games, so the two meanings do not mix.
+"Set" is also common in speech. Do not use it in a table tennis text.
+
+| English | Spanish | Note |
+|---|---|---|
+| table tennis | tenis de mesa | The sport name and the scoreboard style |
+| game (table tennis) | juego | "Al mejor de 5 juegos", "Juego 3", short form "J3" |
+| best of {count} (short choice) | mejor de {count} | The short choice of the "Juegos" row. The format names use "al mejor de" |
+| game to 11 points | juego a 11 puntos | |
+| deciding game | juego decisivo | |
+| game point, match point | punto de juego, punto de partido | The badges "PUNTO DE JUEGO" and "PUNTO DE PARTIDO" |
+| serve, server | saque, quién saca | The same as tennis. The ITTF rules say "servicio", players say "saque" |
+| receive, receiver | recepción, receptor | "Points won on receive" = "Puntos ganados en recepción". Do not use "resto" |
+| serve turn | turno de saque | "Serve turns won 2–0" = "Turnos de saque ganados 2–0" |
+| let | let | The ITTF rules use "let" too |
+| rally | peloteo | |
+| longest run of points | racha de puntos más larga | |
+| won from behind | ganados remontando | "Juegos ganados remontando" |
+| racket sports | deportes de raqueta | The tagline |
+
 ### App terms
 
 | English | Spanish | Note |
@@ -230,6 +255,26 @@ Style:
 | momentum | динамика | |
 | point with a winner | розыгрыш с победителем | Do not say "scored" for it: each point has an outcome. |
 
+Table tennis (B-79). The terms of the ФНТР. A table tennis "game" is a
+"партия" (feminine), not a "гейм" and not a "сет". The match is "матч".
+
+| English | Russian | Note |
+|---|---|---|
+| table tennis | настольный теннис | Sport name and style name |
+| game | партия | "Game {number}" = "Партия {number}", short form "П{number}" |
+| match | матч | "Матч по настольному теннису" |
+| best of 5 games | из 5 партий | The rules choice "Из {count}", as for tennis sets |
+| game to 11 points | партия до 11 очков | Row label "Партия до" |
+| deciding game | решающая партия | |
+| game point, match point | геймбол, матчбол | Video badges. Commentators also say "сетбол", but the app uses "сет" only for a tennis set |
+| serve, server | подача, подающий | |
+| receive, receiver | приём, принимающий | "Points won on receive" = "Очки на приёме" |
+| serve turn | серия подач | "Serve turns won 2–0" = "Выиграно серий подач 2–0" |
+| let | лет | |
+| rally, point (a marked part of the video) | розыгрыш | As in tennis |
+| longest run of points | самая длинная серия очков | |
+| games won from behind | выиграно партий при отставании | |
+
 ### App terms
 
 | English | Russian | Note |
@@ -361,6 +406,36 @@ Style:
 | no point (outcome) | sem ponto | |
 | point with a winner | ponto com vencedor | Do not say "scored" for it: each point has an outcome. |
 
+##### Table tennis
+
+Table tennis (B-79) uses these terms in place of the tennis terms. The
+word for a table tennis game is different in each variant:
+
+- Brazil (`pt`): "set". The CBTM regulations and the Brazilian media say
+  "melhor de 5 sets", "o primeiro set". The match is "partida". A table
+  tennis project has no tennis sets, so the two meanings do not mix. "Game"
+  is not usual in Brazilian table tennis.
+- Portugal (`pt-PT`): "jogo". The FPTM rules say "jogo (set)" and "partida
+  à melhor de 5 jogos". "Encontro" is a team match. The app does not use it.
+
+| English | Brazil (`pt`) | Portugal (`pt-PT`) |
+|---|---|---|
+| table tennis | tênis de mesa | ténis de mesa |
+| game (table tennis) | set ("Set 3", short form "S3") | jogo ("Jogo 3", short form "J3") |
+| best of 5 games | melhor de 5 sets | melhor de 5 jogos |
+| game to 11 points | set de 11 pontos | jogo de 11 pontos |
+| deciding game | set decisivo | jogo decisivo |
+| game point | set point | ponto de jogo |
+| match point | match point | match point |
+| serve, server | saque, quem saca | serviço, quem serve |
+| receive, receiver | recepção, recebedor | receção, recebedor |
+| serve turn | vez do saque | vez do serviço |
+| let | let | let |
+| rally | troca de bolas | troca de bolas |
+| longest run of points | maior sequência de pontos | maior sequência de pontos |
+| won from behind | ganhos de virada | ganhos em reviravolta |
+| racket sports | esportes de raquete | desportos de raquete |
+
 #### App terms
 
 | English | Brazil (`pt`) | Portugal (`pt-PT`) |
@@ -429,6 +504,8 @@ Style:
 #### Open questions for the reviewers
 
 - "game" (Brazil) or "jogo" in all texts.
+- Table tennis: "set" (Brazil) and "jogo" (Portugal) for a table tennis game,
+  and "set point" (Brazil) for a game point.
 - "placar" for both the scoreboard and the score in Brazil.
 - "Dê cada ponto" for "Score each point" (step 3 of the workflow).
 - The CLDR rule of Brazil gives "0 ponto", not "0 pontos".
@@ -494,6 +571,28 @@ Style:
 | momentum | dynamique | |
 | no point (outcome) | sans point | |
 | point with a winner | point avec un gagnant | Do not say "scored" for it: each point has an outcome. |
+
+Table tennis (B-79). The terms of the FFTT. A table tennis "game" is a
+"manche" (feminine), not a "jeu" and not a "set". The match stays "match",
+as in all other texts ("balle de match", the scope button Match). The FFTT
+also says "partie" for the match.
+
+| English | French | Note |
+|---|---|---|
+| table tennis | tennis de table | Sport name "Tennis de table", also the style name |
+| game | manche | "Game {number}" = "Manche {number}", short form "M{number}" |
+| match | match | "Match de tennis de table" |
+| best of 5 games | au meilleur des 5 manches | The rules choice is the short form "{count} manches" |
+| game to 11 points | manche en 11 points | Row label "Manche en" |
+| deciding game | manche décisive | |
+| game point, match point | balle de manche, balle de match | Video badges "BALLE DE MANCHE", "BALLE DE MATCH" |
+| serve, server | service, serveur | |
+| receive, receiver | relance, relanceur | "Points won on receive" = "Points gagnés à la relance". Tennis uses "retour" |
+| serve turn | tour de service | |
+| let | let | |
+| rally | échange | The app says "point" for a marked point, as in tennis |
+| longest run of points | plus longue série de points | |
+| games won from behind | manches gagnées en remontant | |
 
 #### App terms
 
@@ -621,6 +720,30 @@ Style:
 | no point (outcome) | Kein Punkt | |
 | point with a winner | Punkt mit Gewinner | Do not say "scored" for it: each point has an outcome. |
 
+Table tennis (B-79). The terms of the DTTB. A table tennis "game" is a
+"Satz", not a "Spiel". Thus the table tennis texts can use the tennis set
+words: "Satzübersichten", "Gewonnene Sätze", "Satzbälle genutzt". The
+match stays "Match", as in all other texts ("Matchball", the scope button
+Match). The DTTB also says "Spiel" for the match, but in this catalog
+"Spiel" is the tennis game.
+
+| English | German | Note |
+|---|---|---|
+| table tennis | Tischtennis | Sport name and style name |
+| game | Satz | Plural "Sätze". "Game {number}" = "Satz {number}", short form "S{number}" |
+| match | Match | "Tischtennis-Match" |
+| best of 5 games | Best of 5 Sätze | The rules choice "Best of {count}" |
+| game to 11 points | Satz bis 11 Punkte | Row label "Satz bis" |
+| deciding game | Entscheidungssatz | |
+| game point, match point | Satzball, Matchball | Video badges "SATZBALL", "MATCHBALL" |
+| serve, server | Aufschlag, Aufschläger | |
+| receive, receiver | Rückschlag, Rückschläger | "Points won on receive" = "Punkte bei Rückschlag" |
+| serve turn | Aufschlagserie | "Serve turns won 2–0" = "Aufschlagserien 2:0 gewonnen" |
+| let | Let | Not "Wiederholung": the app uses it for a replay |
+| rally | Ballwechsel | The app says "Punkt" for a marked point, as in tennis |
+| longest run of points | Längste Punkteserie | |
+| games won from behind | Sätze nach Rückstand gewonnen | |
+
 #### App terms
 
 | English | German | Note |
@@ -747,6 +870,16 @@ Style:
 | momentum | 流れ | |
 | no point (outcome) | 得点なし | |
 | point with a winner | 勝者のいるポイント | Do not say "scored" for it: each point has an outcome. |
+| **Table tennis** | | B-79. Use these terms in the table tennis texts. |
+| table tennis | 卓球 | The style name stays "Table Tennis", as the other style names |
+| game (table tennis) | ゲーム | JTTA term. "Game {number}" = "ゲーム {number}", "Best of 5 games" = "5 ゲームマッチ" |
+| game point, match point | ゲームポイント, マッチポイント | Also the video badges |
+| deciding game | 最終ゲーム | As "最終セット" |
+| serve (table tennis), server, receiver | サービス, サーバー, レシーバー | 卓球 uses "サービス", not "サーブ". A row of all sports ("Points won on serve") keeps "サーブ" |
+| receive | レシーブ | Not "リターン". "Points won on receive" = "レシーブ時の獲得ポイント" |
+| serve turn | サービスの回 | "{count} serves each" = "サービス # 本ずつ", "Serve turns won 2–0" = "サービス 2 本連取" |
+| let | レット | |
+| longest run of points | 最長の連続ポイント | |
 
 #### App terms
 
@@ -804,6 +937,10 @@ Style:
 - "流れ" for momentum. Another option: "モメンタム".
 - "記録済み" for a scored point.
 - The arrows as key names ("←") in place of words ("左").
+- Table tennis: "サービス" in the table tennis texts, but "サーブ" in the
+  rows that all sports share ("サーブ時の獲得ポイント"). Another option:
+  "サービス" in all table tennis rows.
+- "サービス得点" for "Service winners". Another option: "サービスエース".
 
 ### Simplified Chinese (`zh-Hans`)
 
@@ -870,6 +1007,16 @@ Style:
 | no point (outcome) | 不计分 | |
 | point with a winner | 有得分方的回合 | Do not say "scored" for it: each point has an outcome. 得分方 is the winner of a point. |
 | scored | 已计分 | "Score each point" = "为每个回合计分" |
+| **Table tennis** | | B-79. Use these terms in the table tennis texts. |
+| table tennis | 乒乓球 | Also the style name |
+| game (table tennis) | 局 | "Game {number}" = "第 {number} 局", "Best of 3/5/7 games" = "三局两胜", "五局三胜", "七局四胜", "Best of {count}" = "{count} 局制" |
+| game point, match point | 局点, 赛点 | Also the video badges |
+| deciding game | 决胜局 | |
+| serve, server, receive | 发球, 发球方, 接发球 | "Points won on receive" = "接发球得分" |
+| serve turn | 发球轮 | "{count} serves each" = "每轮发 # 球", "Serve turns won 2–0" = "发球轮 2–0 全胜" |
+| let | 擦网重发 | |
+| longest run of points | 最长连续得分 | |
+| game summaries | 局总结 | As "盘总结" |
 
 #### App terms
 
@@ -935,6 +1082,9 @@ Style:
 - "组合" for a padel team.
 - "封面" for the thumbnail, and "视频平台" in place of YouTube.
 - "长盘" for the pro set.
+- "{count} 局制" for "Best of {count}" (table tennis) in a short choice.
+  The format names use "五局三胜".
+- "{number} 局" for the short game button ("G3"). Another option: "G3".
 
 ### Traditional Chinese (`zh-Hant`)
 
@@ -1010,6 +1160,22 @@ Style:
 | duration | 时长 | 長度, 持續時間 |
 | Smart App Control | 智能应用控制 | 智慧型應用程式控制 |
 
+#### Table tennis terms
+
+B-79. Use these terms in the table tennis texts.
+
+| English | Traditional Chinese (Taiwan) | Note |
+|---|---|---|
+| table tennis | 乒乓球 | Decided by the author on 2026-12-08: readers in Taiwan and in Hong Kong know it. "桌球" is the Taiwan name, but it is billiards in Hong Kong. Also the style name |
+| game (table tennis) | 局 | "Game {number}" = "第 {number} 局", "Best of 3/5/7 games" = "三局兩勝", "五局三勝", "七局四勝" |
+| game point, match point | 局末點, 賽末點 | As "盤末點" and "賽末點" of tennis. Also the video badges |
+| deciding game | 決勝局 | |
+| serve, server, receive | 發球, 發球方, 接發球 | |
+| serve turn | 發球輪 | "{count} serves each" = "每輪發 # 球" |
+| let | 觸網重發 | |
+| longest run of points | 最長連續得分 | |
+| game summaries | 局總結 | |
+
 #### Tab names
 
 | English | Traditional Chinese |
@@ -1029,3 +1195,6 @@ Style:
 - "應用程式" in all texts, or "App" in short texts.
 - A reviewer from Hong Kong checks if the Taiwan terms are clear there
   (for example "影片" and "視頻", "滑鼠" and "鼠標").
+- "局末點" and "賽末點" (as the tennis terms) or "局點" and "賽點".
+- The app has "擦網重發" and "觸網重發" for a let. The table tennis help uses
+  "觸網重發" (this table).

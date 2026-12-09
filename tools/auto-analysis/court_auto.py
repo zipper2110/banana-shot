@@ -730,5 +730,6 @@ if __name__ == "__main__":
         H, sc, info = detect(img)
         print(mid, t, "cost %.2f" % sc, info)
         out = os.path.join(lab.ROOT, "court", f"{mid}_auto_{t}.jpg")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
         cv2.imwrite(out, cv2.resize(draw(img, H), (960, 540)), [cv2.IMWRITE_JPEG_QUALITY, 80])
         print("overlay:", out)

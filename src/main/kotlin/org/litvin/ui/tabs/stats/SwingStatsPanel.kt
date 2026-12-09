@@ -8,6 +8,8 @@ import org.litvin.adjustments.AdjustmentsIO
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.projects.ManifestIO
 import org.litvin.scoring.PerPlayer
+import org.litvin.scoring.RallyStats
+import org.litvin.scoring.Sport
 import org.litvin.stats.CardStyle
 import org.litvin.stats.MatchStat
 import org.litvin.stats.Momentum
@@ -223,7 +225,7 @@ class SwingStatsPanel(
         header.show(names, colors)
         // One set is the same as the match, so the Match / Set control shows only when there are two sets or more.
         if (report.sets.size < 2) scope = 0
-        table.showScopes(report.setScores(), scope)
+        table.showScopes(report.setScores(), scope, report.hasRallyGames)
         val stats = if (scope == 0) report.match else report.sets[scope - 1]
         coverage.lines = listOfNotNull(
             tr("stats.coverage.scored", "scored" to stats.scoredPoints, "total" to stats.points)
@@ -234,6 +236,7 @@ class SwingStatsPanel(
         overridesNote.lines = listOfNotNull(tr("stats.coverage.overrides").takeIf { report.hasScoreOverrides })
         table.chart.names = names
         table.chart.colors = colors
+        table.chart.games = report.hasRallyGames
         table.chart.momentum = Momentum.of(report, scope)
         table.momentumCheck.isSelected = settings.videoMomentum
         cardColumn.showTransparency(settings.normalized().cardTransparencyPercent)
@@ -254,7 +257,7 @@ class SwingStatsPanel(
         val rows = StatRows.build(stats, report.score.rules.normalized(), settings, report.score.sport)
         table.showStats(rows.map { it.stat })
         for (row in rows) {
-            table.rows[row.stat]?.show(row, description(row.stat), settings.inVideo(row.stat), colors)
+            table.rows[row.stat]?.show(row, description(row.stat, report.score.sport), settings.inVideo(row.stat), colors)
         }
         table.showGroupCounts(settings::inVideo)
         table.revalidate()
@@ -272,8 +275,9 @@ class SwingStatsPanel(
         rebuild()
     }
 
-    /** A longer explanation of a row, or null when the label is sufficient. */
-    private fun description(stat: MatchStat): String? = when (stat) {
+    /** A longer explanation of a row, or null when the label is sufficient. Table tennis has its own texts for some rows. */
+    private fun description(stat: MatchStat, sport: Sport): String? =
+        (if (sport == Sport.TABLE_TENNIS) tableTennisDescription(stat) else null) ?: when (stat) {
         MatchStat.SHORT_POINTS_WON -> tr("stats.description.short", "seconds" to settings.normalized().shortPointMaxSeconds)
         MatchStat.LONG_POINTS_WON -> tr("stats.description.long", "seconds" to settings.normalized().longPointMinSeconds)
         MatchStat.RETURN_GAMES_WON -> tr("stats.description.returnGames")
@@ -289,6 +293,22 @@ class SwingStatsPanel(
         MatchStat.RATING_ATTACK -> tr("stats.description.ratingAttack")
         MatchStat.RATING_CONSISTENCY -> tr("stats.description.ratingConsistency")
         MatchStat.RATING_PRESSURE -> tr("stats.description.ratingPressure")
+        else -> null
+    }
+
+    /** The table tennis explanation of a row (TT-9, TT-20, TT-21), or null when the tennis text is correct. */
+    private fun tableTennisDescription(stat: MatchStat): String? = when (stat) {
+        MatchStat.RETURN_POINTS_WON -> tr("stats.description.tt.receivePoints")
+        MatchStat.SET_POINTS_WON -> tr("stats.description.tt.gamePointsWon")
+        MatchStat.GAME_POINTS_SAVED -> tr("stats.description.tt.gamePointsSaved")
+        MatchStat.DEUCE_GAMES_WON -> tr("stats.description.tt.gamesWonFromDeuce")
+        MatchStat.LONGEST_RUN -> tr("stats.description.tt.longestRun")
+        MatchStat.GAMES_WON_FROM_BEHIND -> tr("stats.description.tt.gamesWonFromBehind", "count" to RallyStats.FROM_BEHIND_LEAD)
+        MatchStat.DECIDING_GAME_WON -> tr("stats.description.tt.decidingGame")
+        MatchStat.SERVE_TURNS_WON -> tr("stats.description.tt.serveTurns")
+        MatchStat.RATING_SERVE -> tr("stats.description.tt.ratingServe")
+        MatchStat.RATING_RETURN -> tr("stats.description.tt.ratingReturn")
+        MatchStat.RATING_PRESSURE -> tr("stats.description.tt.ratingPressure")
         else -> null
     }
 

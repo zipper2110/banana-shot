@@ -103,6 +103,7 @@ object HelpCatalog {
                 tr("help.projects.note.2"),
                 tr("help.projects.note.3"),
                 tr("help.projects.note.4"),
+                tr("help.projects.note.5"),
             ),
             shortcuts = listOf(
                 HelpShortcut(AppShortcuts.HELP, tr("help.projects.shortcut.help")),
@@ -224,6 +225,7 @@ object HelpCatalog {
                 tr("help.points.note.18"),
                 tr("help.points.note.19"),
                 tr("help.points.note.20"),
+                tr("help.points.note.22"),
             ),
             shortcuts = listOf(
                 HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.points.shortcut.playPause")),
@@ -292,6 +294,7 @@ object HelpCatalog {
                 tr("help.statistics.note.14"),
                 tr("help.statistics.note.15"),
                 tr("help.statistics.note.16"),
+                tr("help.statistics.note.17"),
             ),
             shortcuts = listOf(
                 HelpShortcut(AppShortcuts.HELP, tr("help.statistics.shortcut.help")),
@@ -330,6 +333,7 @@ object HelpCatalog {
                 tr("help.export.note.12"),
                 tr("help.export.note.13"),
                 tr("help.export.note.14"),
+                tr("help.export.note.15"),
             ),
             shortcuts = listOf(
                 HelpShortcut(AppShortcuts.HELP, tr("help.export.shortcut.help")),

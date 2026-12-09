@@ -41,6 +41,13 @@ class MomentumChart(private val onOpenPoint: (String) -> Unit) : JComponent() {
     var names: PerPlayer<String> = PerPlayer(Sport.TENNIS.defaultSideName(1), Sport.TENNIS.defaultSideName(2))
     var colors: PerPlayer<Color> = PerPlayer(Palette.FG, Palette.FG_2)
 
+    /** True when the units of the match are table tennis games: the lines say "Game 2", not "Set 2". */
+    var games: Boolean = false
+        set(value) {
+            field = value
+            repaint()
+        }
+
     /** The position in [Momentum.points] under the mouse, or -1. */
     private var hover = -1
 
@@ -73,7 +80,8 @@ class MomentumChart(private val onOpenPoint: (String) -> Unit) : JComponent() {
             point.difference < 0 -> tr("stats.momentum.leads", "name" to names.p2, "count" to -point.difference)
             else -> tr("stats.momentum.equal")
         }
-        val title = tr("stats.momentum.point", "number" to point.number, "set" to point.set, "name" to winner)
+        val title = if (games) tr("stats.momentum.point.game", "number" to point.number, "game" to point.set, "name" to winner)
+        else tr("stats.momentum.point", "number" to point.number, "set" to point.set, "name" to winner)
         return "<html>$title<br>$lead<br>${tr("stats.momentum.open")}</html>"
     }
 
@@ -107,13 +115,25 @@ class MomentumChart(private val onOpenPoint: (String) -> Unit) : JComponent() {
 
             // The set lines, with the set number at the top.
             g.stroke = BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, floatArrayOf(4f, 4f), 0f)
+            // A table tennis match has up to 7 games: a game label gets short ("G3") or is left out when it covers the
+            // label before it. The first label before it is the label of player 1.
+            var labelRight = plot.x + metrics.stringWidth("${names.p1} +${lead.p1}")
             for (start in momentum.setStarts) {
                 val lineX = x(start)
                 g.color = Palette.FG_3
                 g.draw(Line2D.Double(lineX, plot.y, lineX, plot.maxY))
-                val label = tr("override.set", "number" to points[start].set)
+                val number = points[start].set
+                if (!games) {
+                    val label = tr("override.set", "number" to number)
+                    g.color = Palette.FG_2
+                    g.drawString(label, (lineX - metrics.stringWidth(label) / 2).toFloat(), (plot.y - 6).toFloat())
+                    continue
+                }
+                val label = listOf(tr("stats.scope.game", "number" to number), tr("stats.scope.gameShort", "number" to number))
+                    .firstOrNull { lineX - metrics.stringWidth(it) / 2.0 > labelRight + LABEL_GAP } ?: continue
                 g.color = Palette.FG_2
                 g.drawString(label, (lineX - metrics.stringWidth(label) / 2).toFloat(), (plot.y - 6).toFloat())
+                labelRight = lineX + metrics.stringWidth(label) / 2.0
             }
 
             // The line starts at 0 before the first point.
@@ -186,5 +206,7 @@ class MomentumChart(private val onOpenPoint: (String) -> Unit) : JComponent() {
         const val PREFERRED_HEIGHT = 160
         const val PADDING = 4.0
         const val AREA_ALPHA = 90
+        /** The smallest space between two labels at the top of the chart. */
+        const val LABEL_GAP = 8.0
     }
 }

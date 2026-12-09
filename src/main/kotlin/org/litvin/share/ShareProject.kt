@@ -34,7 +34,7 @@ data class SharePoint(
     val lengthMs: Long get() = (endMs - startMs).coerceAtLeast(0)
     val middleMs: Long get() = startMs + lengthMs / 2
 
-    /** "Point 11 · 6:42 · Set 1 · 2–2", for the point list. */
+    /** "Point 11 · 6:42 · Set 1 · 2–2", for the point list. Table tennis: "Point 11 · 6:42 · Game 2 · 7–5". */
     val label: String get() = listOfNotNull(tr("share.point", "number" to number), ShareProject.clock(startMs), scoreLabel).joinToString(" · ")
 }
 
@@ -84,7 +84,7 @@ data class ShareProject(
      */
     fun matchKind(): String = DisplayFormats.upper(
         when (sport) {
-            Sport.PADEL, Sport.BEACH_TENNIS -> sport.title
+            Sport.PADEL, Sport.BEACH_TENNIS, Sport.TABLE_TENNIS -> sport.title
             Sport.TENNIS -> if (isTeam(score.player1Name) && isTeam(score.player2Name)) tr("share.kind.doubles") else tr("share.kind.singles")
         },
     )
@@ -150,11 +150,15 @@ data class ShareProject(
             return ShareProject(projectDir, name, sourcePath, score.sport, score, points, finalScore, videoDate)
         }
 
-        /** "Set 2 · 3–1" before the point, or "4–3" for a match of points without games. */
+        /**
+         * "Set 2 · 3–1" before the point, or "4–3" for a match of points without games. A table tennis game is an engine
+         * set with plain points: "Game 2 · 7–5".
+         */
         private fun scoreLabel(report: StatsReport, index: Int): String? {
             val state = report.timeline.stateBefore(index)
             return when (report.score.rules.structure) {
                 MatchStructure.TOTAL_POINTS, MatchStructure.PLAIN_POINTS -> "${state.p1Pts}–${state.p2Pts}"
+                MatchStructure.RALLY_GAMES -> tr("share.game", "number" to state.setsP1 + state.setsP2 + 1) + " · ${state.p1Pts}–${state.p2Pts}"
                 else -> tr("override.set", "number" to state.setsP1 + state.setsP2 + 1) + " · ${state.gamesP1}–${state.gamesP2}"
             }
         }

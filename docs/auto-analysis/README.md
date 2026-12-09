@@ -23,6 +23,15 @@ Wanted features, in the order of priority:
    diagram.
 5. Other statistics on top.
 
+Product tiers (idea, 2026-12-06, P-4 in
+[../backlog-paid.md](../backlog-paid.md)): items 1 and 3 (rallies and
+score) are the basic tier in the free version. Items 2, 4, and 5 (serve
+faults, shots, speed, court diagram, other statistics) are the advanced
+tier in the paid version. Note: the score (item 3) needs the ball tracker,
+the same heavy pipeline as the paid items. Decided on 2026-12-06: the
+score is fully automatic, with an optional final score from the user (a
+limit for the score decoder, E14).
+
 Scope now (user decision, 2026-11-16):
 
 - Local processing on the desktop of the user. Cloud processing is a later
@@ -42,6 +51,9 @@ Scope now (user decision, 2026-11-16):
 | `docs/auto-analysis/research/ball-court-tracking.md` | Research: ball trackers, court detection, bounces, 3D and speed |
 | `docs/auto-analysis/research/rally-events-strokes.md` | Research: rally segmentation, event spotting, strokes, pose, audio, foundation models |
 | `docs/auto-analysis/research/products-and-open-source.md` | Research: how the rival products work, open-source projects, inference runtimes |
+| `docs/auto-analysis/research/scan-2026-12/report.md` | Research update of 2026-12-06: new building blocks, corrections to the reports above, licence and patent watch list, hypotheses H40 to H58, plans E19 to E36 |
+| `docs/auto-analysis/research/scan-2026-12/log.md` | Research log of the 2026-12-06 scan: request, method, limits, researcher contributions |
+| `docs/auto-analysis/research/scan-2026-12/notes/` | The 8 researcher notes (01 to 08) of the 2026-12-06 scan, and `06-sim/` (score-decoder simulation on synthetic matches) |
 | `tools/auto-analysis/` | The lab scripts (Python) |
 | `tools/auto-analysis/bounce_labels.json` | E17d: hand labels of 62 bounces, 13 hits and 26 places with no event in the 5 videos (time, pixel, quality) |
 | `tools/auto-analysis/label_hits.html`, `label_clips.py`, `hit_worklist.json`, `hit_labels_<match>.json` | E70: the labeling page for hits (time, near or far player), shot count and first-serve faults; the work list (180 rallies from the marked points) and the rally clips; the label files of the user. How-to: [hit-labels-howto.md](hit-labels-howto.md) |
@@ -192,6 +204,33 @@ they can help. Order: largest expected gain first.
 | U5 | 4 court corners on one frame when the automatic court model fails or after a camera move | All 3D geometry depends on the court model (m1030 after 3700 s) | E19, E10b |
 | U6 | Select the same player in some rallies (as SwingVision does) | Player identity when the shirt colors are similar or a player changes the shirt | E11, E14e |
 | U7 | The user clicks the 4 corners of the court (or 4 line crossings) in one frame | The court model for a camera position that the detector does not know (E23). All ball stages (winner, fault, speed, landing point) need it | E23: wrong model on the low-camera video |
+
+### 5.6 From the 2026-12 scan
+
+Source: [research/scan-2026-12/report.md](research/scan-2026-12/report.md)
+section 5. Evidence for each hypothesis is in that report. The H ids are the same as in the report.
+
+| Id | Hypothesis | Cost |
+|---|---|---|
+| H40 | Amateurs call the score audibly before a useful share of points (target 20 % or more). A local speech model with a score phrase grammar parses these calls. | T-audio, CPU |
+| H41 | Serve-side parity (deuce or ad) from the server's foot position agrees with `sides.json` and detects missed points, extra points, and first-serve faults. | T1 pose near starts |
+| H42 | An exact forward-backward + Viterbi decoder over the `ScoringEngine` states, with calibrated evidence, a final-score mask, edit transitions, and 3 to 5 "what was the score here?" questions, gives most of the score right on real matches. | CPU |
+| H43 | Duration-aware decoding (HSMM with the states idle, serve attempt, rally) on the GRU output recovers short points and separates faults better than thresholds. | CPU |
+| H44 | A masked "fault zone" loss (ignore short bursts in the 30 s before a marked start) stops the GRU from hiding faults and lets a serve-attempt head learn. | CPU |
+| H45 | Per-match feature normalisation, Freq-MixStyle, room impulse response augmentation, and ensemble self-training improve the transfer to a new venue (m1030, m1017). | CPU |
+| H46 | A fine-tune on the first N user-marked points of a match lifts the recall on that match to the level of known venues. | CPU |
+| H47 | An audio reliability gate and boundaries anchored to the first and last hit improve precision in multi-court halls and the end error. | T-audio, CPU |
+| H48 | After an A/V offset calibration from bounces, the sound delay of a hit gives the distance of the hitter (near or far) and rejects hits from other courts. | T3 in points |
+| H49 | A median-background input channel improves the WASB recall and position error on our video. | T3, GPU |
+| H50 | Audio onsets labelled from ball-track kinks train a hit / bounce / other classifier with no manual labels. | T3 in points, CPU |
+| H51 | Our event layer (kinks, rules, audio) reaches the published RallyArb bounce F1 on the public bounce-hit benchmark. | CPU |
+| H52 | A model trained only on physics-simulated tennis flights, projected with our camera matrices, gives 3D position, in/out, and bounce on real tracks. | CPU, GPU |
+| H53 | Balls composited into dead-time frames improve the WASB coverage at night, in doubles, and near the camera. | T3, GPU |
+| H54 | PE-Core small is a better 1 fps keyframe feature than DINOv2-S (mainly on a new venue). CED-Tiny embeddings are better than hand log-mel. | T1, T-audio |
+| H55 | DTW or 1-NN on pose windows, with templates from the marked point starts, detects serve attempts. | Dense pose near starts |
+| H56 | Per-row (rolling-shutter) times, lens distortion k1, a bounce model with friction, and audio event times fix the short-segment failure of E17a. | CPU |
+| H57 | A session with 3 phones and a radar gun gives a ground truth that measures our speed and landing error. | 1 day of play |
+| H58 | A cloud VLM, asked short closed questions on candidate windows, gives coarse fault labels with a useful precision on our own lab video. | Cloud, under 5 USD |
 
 ## 6. Experiment log
 
@@ -551,6 +590,74 @@ end error in seconds. AUC = quality of the per-second curve. All tests are
 | E147 | 2026-11-26 | Gap program S3 (G7 follow-up of E146): a false shot after a net touch hides the net touch (m1015 1424.68, m1030 3632.93, case list kind 4). **Found on Igor**: nothing; no Igor rows (--no-heldout) and no Igor net labels. Image facts (frames `D:\bananashot-lab\ws\s3\e147\m1015_*.png`, `m1030_*.png`; flights: the file that the bench gives the chain, `<lab>\bench\nets\<key>\lab_<match>\fullflights_s0.35.json`): m1015: the far player hits at 1424.4, the ball touches the net at 1424.7, drops to the net base on the far side at 1425.0 and rolls along the net to 1425.7; it does not cross. The flight of the far shot (start y 3.3 m, a wrong depth 0.07 s after the hit event) is dropped by `continuous()` (E39); the net event then conflicts with the direction of the shot before and is lost ("netConflict"); the roll (start y -1.06 m, 33 km/h) is a new "back" shot. s002 (m1020 2653.95): the same mechanism. m1030: the chain has the net shot; the next "shot" starts at x -10.9 m, at the left frame edge on the next court (a player there hits her own ball); dead_stop does not cut (gap 0.61 s against DEAD_GAP 1.0). New switch `CHAIN_NET_DEAD` (shot_chain.py, commit 92deb936, default "0"): "a" = a conflicting net event after the last sample of the shot in the air starts its own net shot; "b" = after a shot with a net event, the next shots that start less than 1.5 m from the net and slower than 40 km/h are removed (`net_roll`); "ab". Paired bench `bench.py run --no-heldout --frozen-flights`, snapshot 92deb936, CPU, netBand off, netHit B: `<lab>\bench\20261126-2238..-e147-netdead-0`, `-a`, `-b`, `-ab`. Script `D:\bananashot-lab\ws\s3\e147\measure147.py` (m0913 as E146). (c) "a flight that starts more than 8 m to the side is not a ball of this court": count only (`court_x.py`, `court_x_img.py`, `cx_frames.py`): in the lab row windows 387 usable flights start at |x| > 8 m by the fit, 131 of them start a chain shot, 18 the last chain shot. Their image start (the fit projected with `ball_3d.camera`): 68 at the frame edge (x < 150 or > 1770 px), 26 at 150 to 300 or 1620 to 1770 px, 37 inside 300 to 1620 px, most of these with a fit far out of the court (y -614 to 932 m: a wrong depth). Image examples: m1015 3605.09 (188 km/h, last shot) and m1021 5110.15 (last shot): the image start is on the next court, not our ball; m1015 2116.98 (fit x -12.0 m, y 30.2 m): the far player of our rally hits a wide ball near the side fence, a real shot with a wrong depth | Rallies: the same in all 4 runs (recall 95.13 %, precision 97.96 %). Winner right on matched points: 0: 84.44 %, a: 84.25 %, b: 84.63 %, ab: 84.82 % (SE 1.6). Chain case changes against "0" (lab; other changed rows have only a small pNearWins change from the LOMO refit of the case table): a 5 (1 right to wrong: m1020 3287, a net event at 3291.82 that belongs to the next near shot, which goes over and bounces in; the new net shot ends the chain by dead_stop), b 1 (m1030 3627: stop to net_hi, pNearWins 0.05 to 0.97, the marked winner is near: wrong to right), ab 8 (3 wrong to right: m1015 1422, m1021 3303, m1030 3627; 1 right to wrong: m1020 3287). netHit at the 33 lab net labels: 13, 13, 14, 13 (ab loses m1015 1424.68: the new net shot is after the time cut, the case is in_early, a fact, so variant B uses no winner_hint); at "no" labels 4 in all; m0913 7 of 12 in all. s002: netHit only with a and ab (2653.95, far hitter). m1030 3632.93: b and ab give net_hi and the right winner; 0 and a give stop and the wrong winner | Proposal: b on (1 wrong to right, no right to wrong, +1 net label). a stays off: its net shot must not take a net event that belongs to the next shot of the same hitter (m1020 3287), and the time of a net shot with no flight is after the time cut (m1015). (c) not with the fit x: a real wide ball has a wrong depth (m1015 2116.98); a test with the image x of the start against the image of the next courts needs its own measure. |
 | E148 | 2026-11-26 | Gap program S3: miss table of the net labels with the defaults (netHit B, CHAIN_NET_DEAD b; snapshot c8d77e6c). A "net" label (`net_labels.json`) is found if a netHit is within 0.5 s. Lab rows: `<lab>\bench\20261126-224251--e147-default-b\rows.json` (identical to the E147 b run); m0913: the row windows of `D:\bananashot-lab\app\m0913\result.json` and the chain window again; net events and flights of `bench.app_nets`. Script `D:\bananashot-lab\ws\s3\e147\miss.py`, table `miss.json`. CPU, read only. **Found on Igor**: nothing (no Igor net labels) | Lab 33: found 14; no row 8 (5 are serve faults: m1020 4618.93, m1021 1328.43, 3055.76, m1030 1483.37, 3408.5, all with a net event; also m1015 2569.42, m1021 2177.56, 3819.54); no net event 6 (m1015 2709.96, m1021 2552.67, 2701.2, m1030 800.86, 1685.02, 3952.56; 4 have the note "net moves", the net band item); net event but no chain shot owns it 4 (netConflict: m1015 3086.51 "ball after the point", m1020 633.42 cord drop, case own, m1020 1021.74, the event is before the last sample of the near shot; dirConf 0.17 < 0.3: m1015 3729.64); a chain shot owns it, but it is not the decided shot 1 (m1030 1231.51: net shot 7 of 8, decided shot 5; the label is 1.5 s after the row end). m0913 12: found 7; no row 3 (458.27, 1042.37, 2789.27); no net event 1 (3801.37); chain net case at another net event 1 (405.47, the label is not at the row end) | Most of the rest is not in the chain: 8 of 19 lab misses have no row (5 serve faults: the fault clips, not netHit), 6 have no net event (net band, S5). Only 5 are chain items: 3 netConflict (fix (a) of E147 helps 2 at most: m1020 1021.74 is before the last sample), 1 low dirConf, 1 net shot after the decided shot. |
 | E149 | 2026-11-26 | Gap program S3: the two fixes of CHAIN_NET_DEAD part "a" (E147), commit b54c60dd. Fix 1 (the hit time): the net shot that "a" adds starts at the last hit event in the 1.5 s before the net event (else the net event time - 0.5 s), not at the net event time. Before, the time cut of last_shot (end - 2.5 s) dropped this shot (m1015 1424.68). Fix 2 (the next owner): "a" adds no net shot when the next seen shot is on the side that the net event goes to and starts not later than 0.5 s after the net event (not a roll at the net). This is the E147 fault m1020 3287 (net event 3291.82). Frozen paired bench from the snapshot `D:\bananashot-lab\ws\s3\code\b54c60dd`: `<lab>\bench\20261126-224536--e149-netdead-b`, `-224551--e149-netdead-a`, `-224606--e149-netdead-ab` (rows.json). The b run is identical to `20261126-224251--e147-default-b`. m0913: the row windows of `D:\bananashot-lab\app\m0913\result.json` and the chain window again; net events and flights of `bench.app_nets`. Script `D:\bananashot-lab\ws\s3\e149\measure149.py`, result `measure149.json`. CPU. **Found on Igor**: nothing (not run; Igor is test only) | Base b. Net labels, lab 33: b found 14 (14 hitter right), a 13, ab 14; hits at a "no" or "cord" label: b 4, a 5, ab 5; netHits b 101, a 105, ab 107. m0913 12: 7 found in all. ab against b: 183 rows change pNearWins (9 by more than 0.05), 7 chain cases go to net (in_early 4, in 1, out 1, back_in 1); wrong->right 2 (m1015 1422 back_in -> net_hi, pNearWins 0.13 -> 0.96, the E147 example, now at the hit event 1424.26; m1021 3303 back_in 0.50 -> 0.62), right->wrong 0. m1020 3287 stays out_line (fix 2 works). m1030 3632.93 stays net_hi (part b). New netHits of ab: 6, all far hitter; 1 is at a "no" label (m1020 1855.39), 5 have no label near. s002 (m1020 2653.92): the net shot is now in the chain (shot 12, 2653.36), but the time cut of last_shot drops it (the decided shot is 11, case in). m1015 3086.51 and m1020 633.42 do not change. Winners (check): b 84.6 %, a 84.4 %, ab 85.0 % (SE 1.6). | The two fixes remove the E147 fault (m1020 3287) and keep the E147 gain (m1015 1424.68). ab is better than b by 2 rows and has no right->wrong row, but the gain is in the noise and adds 1 hit at a "no" label. The default stays b; the manager decides. s002 needs a third item (the time cut for a net shot); it is not part of these fixes. |
+| E18 | 2026-12-08 | Speed test on the MacBook Air M1 (8 GB): the best rally pipeline (E6b/E8: audio + mel + DINO + GRU) on MPS and on the CPU only, and the ball detector at scale 0.35. 10 min of m1113 (unmarked) | Rally pipeline: 51 s for 600 s of video on MPS (12x real time, about 12 min for a 146-min match). CPU only: 136 s (4.4x real time, about 33 min). Ball detector: 0.36x real time on MPS (RTX 3060: 1.6x). The VideoToolbox decode of 4K60 HEVC alone is 1.4x real time | The rally pipeline is practical on an M1 with no change. A dense ball pass is not: about 110 min for the rallies of a 146-min match. See "E18: details" |
+
+### E18: details (MacBook Air M1)
+
+Machine: MacBook Air M1, 8 GB RAM, macOS, ffmpeg 9.0 (VideoToolbox),
+Python 3.12 venv in `~/bananashot-lab/venv`, PyTorch 2.15 (MPS). Video:
+`m1113t` = m1113 from 1800 s to 2400 s, stream copy. This Mac has no marked
+match, no trained GRU, and no WASB weights. Thus E18 measures speed only.
+The ball network used random weights (the speed does not depend on the
+weight values). The crop was the full frame at scale 0.35 (672 x 352), an
+upper limit: the court crop is smaller.
+
+The scripts now run on the Mac. Set `BANANASHOT_LAB_CONFIG` to a local
+match registry (here `~/bananashot-lab/matches.json`, labRoot
+`~/bananashot-lab/data`). `lab.device()` selects cuda, mps, or cpu
+(`BANANASHOT_DEVICE=cpu` forces the CPU). `lab.hwaccel()` selects cuda or
+videotoolbox.
+
+Rally pipeline, 600 s of video:
+
+| Stage | MPS + VideoToolbox | CPU only |
+|---|---|---|
+| Audio extraction (`prep.py`) | 3.9 s | 3.9 s |
+| Keyframe list (ffprobe) | about 2 s | about 2 s |
+| Keyframe decode, 600 JPEG (`prep.py`) | 9.0 s (66x real time) | 61.9 s (9.7x) |
+| Audio hits (`feat_audio.py`) | 3.3 s | 3.3 s |
+| Log-mel (`feat_mel.py`) | 3.3 s | 3.3 s |
+| DINOv2 ViT-S (`feat_dino.py`) | 29 s (fp16) | 61 s (fp32) |
+| GRU, full 146-min match (`seq_eval.Net`) | 0.3 s on the CPU | 0.3 s |
+| Total | 51 s (12x real time) | 136 s (4.4x real time) |
+
+Ball detector (`ball_wasb.py`), scale 0.35:
+
+| Measure | Speed |
+|---|---|
+| VideoToolbox decode only, frames stay on the GPU (ffmpeg to null) | 1.4x real time |
+| Decode + `scale_vt` + download into Python, full frame | 0.92x real time |
+| Network only, MPS fp16, 672 x 352 | 0.42x real time |
+| Network only, MPS fp16, 512 x 288 | 0.54x real time |
+| Network only, MPS fp32, 672 x 352 | 0.27x real time |
+| Network only, CPU fp32, 672 x 352 | 0.02x real time |
+| Full run (`run()`), MPS fp16, 672 x 352 | 0.36x real time |
+
+Findings:
+
+- On MPS, DINOv2 features in fp16 agree with the CPU fp32 features
+  (cosine 1.0000 on all 600 rows). A GRU trained on the Windows features
+  can run on the Mac.
+- macOS starts each DataLoader worker as a new process. With 4 workers
+  DINOv2 took 57 s, with 0 workers 28 s. `feat_dino.py` now uses 0 workers
+  on macOS.
+- MPS has no adaptive pool for 32 columns into 3 cells. `feat_dino.py`
+  does this pool on the CPU on MPS.
+- The ffmpeg output format for VideoToolbox frames is `videotoolbox_vld`
+  (not `videotoolbox`).
+- The M1 hardware decoder limits all dense passes: 4K60 HEVC decodes at
+  1.4x real time with no other work. Thus T3 on the M1 is about 4 times
+  slower than on the RTX 3060 (6x real time, E0b).
+- Peak memory: 540 MB (DINOv2 on MPS). 8 GB is enough for the rally
+  pipeline.
+- `court_auto.py` failed on m1113t at 100 s and at 300 s (`ok: False`; at
+  300 s the model fits only the left half of the court). The script
+  wrote no overlay when `<labRoot>/court` did not exist. It now makes the
+  folder.
+- The hardware target (section 1): rally detection works on an Apple
+  silicon Mac with no GPU work at the app side. The ball track needs a
+  faster decoder or a smaller decode (for example T2 bursts, or a
+  1280-wide stream if the phone records one).
 
 ### E4b: details (camera moves)
 
@@ -705,6 +812,7 @@ Findings:
 | 2026-11-23 | Truth data, winner (the user): in the older projects the marked winner is what the players counted, not always what the video shows (a wrong call, a replayed point, a lost score, a forgotten end change). No detector can get these right, so the winner accuracy has a ceiling below 100 %. The size is not known. In the app: the winner of a point means "by the video"; the score override means "what the players counted"; a point can have a reason (players' call, replayed, score lost). The lab learns only from winner corrections with no such reason. |
 | 2026-11-25 | One chain (the user, E42): the lab measures the chain that the app runs. The chain is in `chain.py` only. `pipeline.py` is the benchmark: it runs `chain.py` with fold models and scores the rows with `score.py`. It has no chain setup of its own. A fold model is trained together with its full model, with the same method. |
 | 2026-11-23 | Mac port (E24): a computer with no NVIDIA GPU must give the same pictures to the models as the lab PC. So the software scaler of ffmpeg is not used for the ball pictures and the 1 fps keyframes; `cuda_scale.py` calculates the `scale_cuda` kernel on the CPU. Default on a Mac: software decode (bit-exact), MPS with 32-bit floats, the rally model on the CPU. VideoToolbox decode is an option only after `selfcheck.py` passes with it. |
+| 2026-12-08 | Mac lab (MacBook Air M1): data and the venv are in `~/bananashot-lab`. The scripts read the local match registry from `BANANASHOT_LAB_CONFIG`. |
 
 ## 8. Experiment plans (next)
 
@@ -728,4 +836,52 @@ experiment log.
 | E14f | Score decoder: say why it changes a winner (same notes). Case 1087 s: the ball rule is right (72 % for the far player: his shot is in, no shot back), and the decoder gives 55 % to the near player. The next rally (1106 s) is the false short point of E25 with the server at the other end, so the decoder possibly sees a game end here. Plan: (1) write for each rally the best score path with and without the change (score before, server, game end), so the app can show the reason; (2) measure how many decoder changes are right on the lab matches, by ball case; (3) lower the weight of a server change that comes from a rally with a high pNotPoint | E14b, E25 | H21 |
 | E17c | Stroke type from the pose sequence around each hit (needs poses at 30 frames/s near the hits) | E16 | H33 |
 | E26e | Court model, next steps. (1) `ball_events.court_H`, `ball_3d.camera` and the winner rule read `court_track_refined.json` (`court_refine.to_court`); measure the winner accuracy again. A court with two planes also changes the 3D flights. (2) The 21 windows where the model moved too far keep the old model: fit shorter windows there. (3) Better reference marks for the far service line than 1.5 px need a frame with no net mesh in front, or a survey of the court. (4) A click of the user on 4 far points (far baseline and far service line on the singles side lines) gives a check and a start value where the automatic far lines are few (`refine.far_lines` < 2) | E26d | H31 |
-| E18 | Speed test of the best rally pipeline on the MacBook Air M1 and on the CPU only. Include the ball detector at scale 0.35 | E8 pipeline | Hardware target |
+
+New plans from the 2026-12 scan, in the order of expected value per
+effort. Details, costs, and go/no-go metrics are in
+[research/scan-2026-12/report.md](research/scan-2026-12/report.md)
+section 5. The report names these plans E19 to E36; here they are E419 to E436 (E19 to E36 are
+older journal ids of this file).
+
+| Id | Plan | Needs | Tests |
+|---|---|---|---|
+| E419 | Score-call speech test: Whisper and Vosk (score phrase grammar) on the 10 s before each marked point start of the 7 matches. Count the parsed calls and their accuracy against `score.json` | Audio only | H40 |
+| E420 | Serve-side parity check: the server's foot position at the point start (left or right of the center mark) against the expected side in `sides.json`. List side breaks and same-side repeats | E12 pose, E4b court track | H41 |
+| E421 | Score decoder on the real marks: states from `ScoringEngine`, final-score mask, fault and edit arcs, forward-backward + Viterbi. Synthetic winner noise first, then E13 with temperature scaling. Simulate 3 and 5 checkpoint questions | `sides.json`, `ends.json`, E12, E13 | H42 |
+| E422 | HSMM decoding (idle, serve attempt, rally) on the E6b GRU output, with duration histograms from the marks. Retrain the GRU with an "ignore" mask on bursts in the 30 s before marked starts, plus a serve-attempt head | E6b | H43, H44 |
+| E423 | Per-match z-score of all features, Freq-MixStyle and room impulse responses on the mel branch, then ensemble self-training on m0913 and m1113 | E6b | H45 |
+| E424 | Personalisation curve: leave-one-match-out plus the first N = 0, 20, 50, 100 marked points of the test match | E6b | H46 |
+| E425 | Audio reliability gate (hit coverage and hit rate per window) and boundaries anchored to the first and last hit, tuned leave-one-venue-out | E1 hit peaks, E6b | H47 |
+| E426 | A/V offset from bounces of known position (median of onset minus bounce time minus distance / 343 m/s), drift check, then near / far labels for audio onsets from the sound delay | E16 tracks, E17a fits | H48 |
+| E427 | WASB retrain with a median-background input (12 channels); calibrate the heatmap threshold on our video | E15b pseudo-labels | H49 |
+| E428 | Audio hit / bounce / other classifier: label the onsets from the nearest delay-corrected ball-track kink; train a 15 to 30 ms mel CNN | E426, E16 | H50 |
+| E429 | Run our event layer on the public tennis-bounce-hit-benchmark (arXiv 2610.38042) and score it with its matcher | Licence check of the benchmark files, E16 | H51 |
+| E430 | Own physics simulator (drag, Magnus, bounce with friction); project with the 6 camera matrices and E15 noise; train a 3D / bounce / in-out model | E17a cameras, E15 noise statistics | H52 |
+| E431 | Composite balls into dead-time frames: real ball crops along simulated flights first, Blender with motion blur and rolling shutter later; fine-tune WASB | E430, E4b, E15 | H53 |
+| E432 | Encoder swap: PE-Core-S16 and T16, DINOv2-small with registers against DINOv2-S; CED-Tiny embeddings against log-mel. Same GRU, same tests, CPU speed | E6b | H54 |
+| E433 | DTW or 1-NN serve detector with pose templates from the 2 s before each marked start; search the 30 s before each start | Dense pose near starts (E9) | H55 |
+| E434 | Camera model upgrade: GeoCalib distortion prior and k1 in the chamfer fit, per-row ball times, one fit for flight-bounce-flight with audio event times | E17a, E426 | H56 |
+| E435 | Ground-truth session: 3 phones (both baselines and one side) and a radar gun, clay court if possible; triangulate 50 serves and 50 rally shots | Written consent of the players, radar gun (about 100 to 200 USD, not verified) | H57 |
+| E436 | Cloud VLM fault labels for one lab match (batch, frame indices burned in); check 100 answers by eye | Consent of the filmed players | H58 |
+
+Notes from the 2026-12 scan on the plans above (see the report, section
+5.4):
+
+- E9: add E433 (pose templates) and E420 (parity). Reject balls hit between
+  points with a "legal server position" rule (behind the baseline, near
+  the center mark on the expected side).
+- E10: E422, E436, and E420 are new label sources for faults.
+- E14: use the E421 design. The server change shows the game end, not the
+  game winner (correction of `rally-events-strokes.md` 8.3). Add score
+  calls (E419). A patent (Wingfield US11908190B2) needs a review by a
+  patent attorney before a score decoder ships.
+- E15b: add the median-background input (E427) and composited balls (E431).
+- E16: use rules for recall and a small classifier for precision, and
+  select the ball path over the full rally. Test on the public benchmark
+  (E429).
+- E17b: add a bounce model with friction, audio event times (E426), and
+  per-row times (E434). A patent (Maiden AI US11615540B2) needs a review
+  before ball speed or 3D landing ships. E435 measures the error.
+- E17c: the Tennis Player Actions dataset (CC BY 4.0) can be a check set.
+- E18: add the ONNX Runtime Java plugin execution providers (TensorRT-RTX,
+  WebGPU), the NVDEC decoder-side resize, and an audio-first cascade.

@@ -1,6 +1,7 @@
 package org.litvin.scoring
 
 import org.litvin.points.PointV1
+import org.litvin.scoring.ScoringEngine.Stake
 
 /**
  * Shared scoring rules engine snapshot generator (v0.1.0, task 3.21).
@@ -26,7 +27,15 @@ object ScoringRules {
         val decidingPoint: Boolean = false,
         /** True when the match ended before this point. */
         val matchEnded: Boolean = false,
-    )
+        /**
+         * What each player wins with this point ([ScoringEngine.Timeline.stakesOfPoint]). In table tennis, [Stake.SET] is a
+         * game point and [Stake.MATCH] is a match point.
+         */
+        val stakes: ScoringEngine.PointStakes = ScoringEngine.PointStakes.NONE,
+    ) {
+        /** The highest stake of the point for either player. */
+        val topStake: Stake get() = maxOf(stakes.p1, stakes.p2)
+    }
 
     /**
      * Returns a list of state snapshots BEFORE each point outcome is applied.
@@ -59,6 +68,7 @@ object ScoringRules {
                 server = timeline.serverOfPoint.getOrNull(i),
                 decidingPoint = ScoringEngine.isDecidingPoint(state, rules),
                 matchEnded = state.matchEnded,
+                stakes = timeline.stakesOfPoint.getOrNull(i) ?: ScoringEngine.PointStakes.NONE,
             )
         }
     }

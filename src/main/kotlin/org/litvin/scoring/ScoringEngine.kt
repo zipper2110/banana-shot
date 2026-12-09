@@ -35,7 +35,8 @@ object ScoringEngine {
     }
 
     /**
-     * The games of a completed set. When [tiebreak] is true, [tiebreakP1] and [tiebreakP2] are the tiebreak points,
+     * The games of a completed set. In [MatchStructure.RALLY_GAMES], a set is a table tennis game, and [p1] and [p2]
+     * are its points, for example 11–7. When [tiebreak] is true, [tiebreakP1] and [tiebreakP2] are the tiebreak points,
      * for example 8–6 for a 7–6 set. A set that the user marks as won in manual scoring has no tiebreak points.
      */
     data class SetScore(val p1: Int, val p2: Int, val tiebreak: Boolean, val tiebreakP1: Int = 0, val tiebreakP2: Int = 0)
@@ -91,6 +92,8 @@ object ScoringEngine {
      *   then the players serve two points each. The player who received first in a set tiebreak
      *   serves the first game of the next set.
      * - In a [MatchStructure.TOTAL_POINTS] match, each side serves [MatchRulesV1.serveTurnPoints] points in a row.
+     * - In a [MatchStructure.RALLY_GAMES] match (table tennis), each side serves [MatchRulesV1.serveTurnPoints] points
+     *   in a row, and from 10–10 one point each. The player who received first in a game serves first in the next game.
      * - A mark sets the server of its point. The next points of the same game (or tiebreak) continue from the mark.
      * - The points before the first mark get the servers that lead to the first mark.
      *
@@ -198,6 +201,8 @@ object ScoringEngine {
                     MatchStructure.SINGLE_TIEBREAK -> startTiebreak(rules.tiebreakPoints, replacesSet = true)
                     MatchStructure.PLAIN_POINTS, MatchStructure.TOTAL_POINTS ->
                         startTiebreak(ENDLESS_TIEBREAK_TARGET, replacesSet = true)
+                    // Each table tennis game uses the tiebreak counter: the points are 1, 2, 3, with a two-point lead.
+                    MatchStructure.RALLY_GAMES -> startTiebreak(rules.tiebreakPoints, replacesSet = true)
                     MatchStructure.SETS, MatchStructure.GAMES_ONLY -> Unit
                 }
             }
@@ -265,12 +270,26 @@ object ScoringEngine {
         /** True when the next point is served by the player who did not serve the first point of the game or tiebreak. */
         private fun receiverServes(): Boolean = when {
             rules.structure == MatchStructure.TOTAL_POINTS && !rules.manualScoring -> otherSideServeTurn()
+            rules.isRallyGames -> rallyReceiverServes()
             isTiebreak -> tiebreakReceiverServes()
             else -> false
         }
 
         /** [MatchStructure.TOTAL_POINTS]: each side serves [MatchRulesV1.serveTurnPoints] points in a row. */
         private fun otherSideServeTurn(): Boolean = ((p1Pts + p2Pts) / rules.serveTurnPoints) % 2 == 1
+
+        /**
+         * [MatchStructure.RALLY_GAMES]: each side serves [MatchRulesV1.serveTurnPoints] points in a row. When both sides
+         * have one point less than the game (10–10 in a game to 11), the serve changes after each point.
+         */
+        private fun rallyReceiverServes(): Boolean {
+            val deuce = tiebreakTarget - 1
+            val played = p1Pts + p2Pts
+            if (minOf(p1Pts, p2Pts) < deuce) return (played / rules.serveTurnPoints) % 2 == 1
+            // The turn at the first deuce continues from the serve turns before it, then the serve alternates.
+            val atDeuce = (2 * deuce / rules.serveTurnPoints) % 2 == 1
+            return atDeuce != ((played - 2 * deuce) % 2 == 1)
+        }
 
         /** Tiebreak: the first server serves point 1, then each player serves two points (2–3, 4–5, ...). */
         private fun tiebreakReceiverServes(): Boolean = ((p1Pts + p2Pts + 1) / 2) % 2 == 1
@@ -308,7 +327,9 @@ object ScoringEngine {
 
         /** After a change of the sets or the games: the match ends, a tiebreak starts, or the match goes on. */
         private fun refreshPhase() {
-            if (rules.manualScoring || rules.structure != MatchStructure.SETS) return
+            if (rules.manualScoring) return
+            if (rules.isRallyGames) return refreshRallyPhase()
+            if (rules.structure != MatchStructure.SETS) return
             val setsToWin = rules.setsToWin()
             ended = max(setsP1, setsP2) >= setsToWin
             matchWonBy = if (!ended) null else if (setsP1 > setsP2) 1 else 2
@@ -326,6 +347,17 @@ object ScoringEngine {
                 }
                 else -> isTiebreak = false
             }
+        }
+
+        /** [MatchStructure.RALLY_GAMES]: after a change of the games, the match ends, or the next game starts. */
+        private fun refreshRallyPhase() {
+            val setsToWin = rules.setsToWin()
+            ended = max(setsP1, setsP2) >= setsToWin
+            matchWonBy = if (!ended) null else if (setsP1 > setsP2) 1 else 2
+            isTiebreak = !ended
+            tiebreakTarget = rules.tiebreakPoints
+            tiebreakReplacesSet = true
+            gamesP1 = 0; gamesP2 = 0
         }
 
         /** [MatchStructure.TOTAL_POINTS]: after a change of the points, the match ends at the total points or goes on. */
@@ -394,7 +426,11 @@ object ScoringEngine {
             // Keep the tiebreak points before the game and the set reset them.
             val tiebreakP1 = p1Pts
             val tiebreakP2 = p2Pts
-            if (tiebreakReplacesSet) {
+            if (rules.isRallyGames) {
+                // The player who received first in this game serves first in the next game.
+                changeServer()
+                completeSet(player, SetScore(tiebreakP1, tiebreakP2, false))
+            } else if (tiebreakReplacesSet) {
                 changeServer()
                 val games = if (player == 1) 1 to 0 else 0 to 1
                 completeSet(player, SetScore(games.first, games.second, true, tiebreakP1, tiebreakP2))
@@ -421,6 +457,8 @@ object ScoringEngine {
             if (max(setsP1, setsP2) >= setsToWin) {
                 matchWonBy = player
                 ended = true
+            } else if (rules.isRallyGames) {
+                startTiebreak(rules.tiebreakPoints, replacesSet = true)
             } else if (rules.hasMatchTiebreakDecider() && setsP1 == setsToWin - 1 && setsP2 == setsToWin - 1) {
                 startTiebreak(MatchRulesV1.MATCH_TIEBREAK_POINTS, replacesSet = true)
             }

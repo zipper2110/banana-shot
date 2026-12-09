@@ -1,6 +1,5 @@
 package org.litvin.ui.tabs.projects
 
-import org.litvin.scoring.Sport
 import org.litvin.ui.commons.FilePicker
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SystemFilePicker
@@ -142,8 +141,9 @@ class SwingProjectsPanel(
                         name = effect.name,
                         sourceVideoPath = effect.sourceVideoPath,
                         sport = effect.sport,
-                        rules = if (effect.sport == Sport.PADEL) effect.padelRules else effect.sport.defaultRules(),
+                        rules = effect.lastRules[effect.sport] ?: effect.sport.defaultRules(),
                         sourceVideoPaths = effect.sourceVideoPaths,
+                        sportRules = effect.lastRules,
                     ),
                     chooseVideo = { dialog, current ->
                         // "Add videos" gives a folder: the picker opens in it and selects no file (B-49).

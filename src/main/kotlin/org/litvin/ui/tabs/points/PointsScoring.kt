@@ -125,6 +125,8 @@ internal class PointsScoring(
     private val onServeNumber: (Int?) -> Unit = {},
     /** Opens the Scoring rules dialog. Tests give a fake. */
     private val scoreSettingsEditor: ScoreSettingsEditor = ScoreSettingsDialog,
+    /** Before the first Scoring rules of a project: the popup of an experimental sport, once for each sport. */
+    private val onFirstScoreSettings: (Sport) -> Unit = {},
 ) {
     /**
      * The serve button and the outcome buttons, in the point bar under the video.
@@ -210,6 +212,9 @@ internal class PointsScoring(
     // The language of the texts in the video. The scoreboard on the video shows it (B-11 E5-T4).
     private var videoLanguage: AppLanguage = I18n.language
     private var score = ScoreV1()
+
+    /** The sport of the project. */
+    val sport: Sport get() = score.sport
     private var points: List<PointV1> = emptyList()
     private var selectedId: String? = null
     private var pending = false
@@ -294,7 +299,7 @@ internal class PointsScoring(
 
     /**
      * Reads score.json of the project again, for example when the tab opens. A new project gets the scoreboard style
-     * that the user saved last. The scoreboard on the video shows the texts in [videoLanguage].
+     * that the user saved last for the sport of the project. The scoreboard on the video shows the texts in [videoLanguage].
      */
     fun load(dir: String?, videoLanguage: AppLanguage = I18n.language) {
         projectDir = dir
@@ -305,13 +310,16 @@ internal class PointsScoring(
         score = readScore() ?: ScoreV1()
         refresh()
         if (dir != null && (!exists || score.useDefaultScoreboard)) {
-            val style = runCatching { styleDefaults.load() }.getOrNull()
+            val style = runCatching { styleDefaults.load(score.sport) }.getOrNull()
             // The free version gives a new project basic mode, also when the default of the paid version is advanced.
             val mode = runCatching { modeDefaults.load() }.getOrDefault(ScoringMode.BASIC).orAvailable()
             val askErrorKind = runCatching { modeDefaults.loadAskErrorKind() }.getOrDefault(false)
             change {
                 it.copy(
-                    scoreboard = style ?: it.scoreboard, scoringMode = mode, askErrorKind = askErrorKind, useDefaultScoreboard = false,
+                    // Each sport has its own default style. Without a default, a new table tennis project gets the
+                    // table tennis style (TT-24).
+                    scoreboard = style ?: it.scoreboard.forNewProject(it.sport), scoringMode = mode, askErrorKind = askErrorKind,
+                    useDefaultScoreboard = false,
                 )
             }
         }
@@ -411,8 +419,10 @@ internal class PointsScoring(
         val afterMatch = timeline?.stateBefore(index)?.matchEnded == true
         val matchPoint = state?.matchEnded == true && !afterMatch
         // The match point also wins a set and a game, so it shows MATCH only. A point that wins the set shows SET only.
+        // The engine stores a table tennis game as a set: that point shows GAME, with the outline badge of a set.
         val milestone = when {
             matchPoint -> Milestone.MATCH to matchWinner(state)
+            state?.lastSetWonBy != null && score.sport.usesRallyScoring -> Milestone.RALLY_GAME to state.lastSetWonBy
             state?.lastSetWonBy != null -> Milestone.SET to state.lastSetWonBy
             state?.lastGameWonBy != null -> Milestone.GAME to state.lastGameWonBy
             else -> null
@@ -432,7 +442,7 @@ internal class PointsScoring(
                     when (kind) {
                         Milestone.MATCH -> tr("points.badge.match")
                         Milestone.SET -> tr("points.badge.set")
-                        Milestone.GAME -> tr("points.badge.game")
+                        Milestone.GAME, Milestone.RALLY_GAME -> tr("points.badge.game")
                     },
                 )
             },
@@ -444,6 +454,7 @@ internal class PointsScoring(
                     player == null -> tr("points.badge.match.draw.tooltip")
                     kind == Milestone.MATCH -> tr("points.badge.match.tooltip", "name" to players.name(player))
                     kind == Milestone.SET -> tr("points.badge.set.tooltip", "name" to players.name(player))
+                    kind == Milestone.RALLY_GAME -> tr("points.badge.game.tooltip", "name" to players.name(player))
                     else -> tr("points.badge.game.tooltip", "name" to players.name(player))
                 }
             }.orEmpty(),
@@ -456,7 +467,8 @@ internal class PointsScoring(
         )
     }
 
-    private enum class Milestone { GAME, SET, MATCH }
+    /** [RALLY_GAME] is a table tennis game. It has the text of [GAME] and the outline badge of [SET]. */
+    private enum class Milestone { GAME, RALLY_GAME, SET, MATCH }
 
     /** The side that won the match, or null for a draw. The sets decide; without sets, the points decide. */
     private fun matchWinner(state: ScoringEngine.MatchState): Int? = when {
@@ -690,6 +702,7 @@ internal class PointsScoring(
         if (projectDir == null || score.scoreSettingsReviewed) return
         // Set the flag first, so that a Cancel does not open the dialog again.
         change { it.copy(scoreSettingsReviewed = true) }
+        onFirstScoreSettings(score.sport)
         openScoreSettings()
         if (isActive()) hints.show(HintId.SCORE_SETTINGS, scoreSettingsButton, SCORE_SETTINGS_HINT, HintBalloon.Placement.ABOVE)
     }
@@ -758,7 +771,7 @@ internal class PointsScoring(
         val next = if (timeline?.serverOfPoint?.getOrNull(index) == 1) Outcome.P2 else Outcome.P1
         val preview = runCatching { ServerChanges.preview(points, score, withServer(score, index, point, next)) }.getOrNull()
         if (preview != null) {
-            val message = ServerChangeText.message(preview, players())
+            val message = ServerChangeText.message(preview, players(), score.sport)
             if (!confirmServerChange(tr("points.serverChange.title"), message)) return
         }
         change { withServer(it, index, point, next) }
@@ -803,9 +816,15 @@ internal class PointsScoring(
             p2Name = players.p2Name,
             p1Color = players.p1Color,
             p2Color = players.p2Color,
-            showSets = rules.manualScoring || rules.structure == MatchStructure.SETS,
+            // Table tennis: the "sets" are the finished games with their points. A game has no games inside it.
+            showSets = rules.manualScoring || rules.structure == MatchStructure.SETS || rules.isRallyGames,
             showGames = rules.manualScoring || rules.structure == MatchStructure.SETS || rules.structure == MatchStructure.GAMES_ONLY,
-            maxSets = if (rules.manualScoring || !rules.hasMatchEnd()) MAX_SETS else rules.bestOfSets,
+            maxSets = when {
+                rules.isRallyGames -> if (rules.hasMatchEnd()) rules.bestOfSets else MAX_GAMES
+                rules.manualScoring || !rules.hasMatchEnd() -> MAX_SETS
+                else -> rules.bestOfSets
+            },
+            rallyGames = rules.isRallyGames,
             tiebreakOf = { candidate ->
                 val trial = withoutThis.copy(scoreOverrides = withoutThis.scoreOverrides + (point.id to candidate))
                 runCatching { timelineOf(trial).statesAfterPoint.getOrNull(index)?.isTiebreak }.getOrNull() ?: state.isTiebreak
@@ -862,11 +881,12 @@ internal class PointsScoring(
     private fun openScoreboardStyle() {
         val sample = I18n.inVideo(videoLanguage) {
             ScoreboardComponent.display(
-                shownSpan ?: OverlaySpan(
-                    startMs = 0L, endMs = 1L, text = "",
-                    p1Name = score.sport.videoSideName(score.player1Name, 1), p2Name = score.sport.videoSideName(score.player2Name, 2),
-                    p1ColorHex = score.player1ColorHex, p2ColorHex = score.player2ColorHex,
-                    p1Pts = 3, p2Pts = 1, gamesP1 = 4, gamesP2 = 3, completedSets = listOf(6 to 4),
+                shownSpan ?: ScoreboardSample.of(
+                    sport = score.sport,
+                    p1Name = score.sport.videoSideName(score.player1Name, 1),
+                    p2Name = score.sport.videoSideName(score.player2Name, 2),
+                    p1ColorHex = score.player1ColorHex,
+                    p2ColorHex = score.player2ColorHex,
                 ),
             )
         }
@@ -879,6 +899,7 @@ internal class PointsScoring(
             )
             ScoreboardSettingsDialog.show(
                 controls, score.scoreboard, sample, loadFrame, takeCreditRequest, videoLanguage = videoLanguage, timing = timing,
+                sport = score.sport,
             ) { preview ->
                 previewStyle = preview
                 // The start and the end settings change the spans, so the preview builds them again.
@@ -893,7 +914,7 @@ internal class PointsScoring(
         }
         change { it.copy(scoreboard = result) }
         try {
-            styleDefaults.save(result)
+            styleDefaults.save(score.sport, result)
         } catch (_: Throwable) {
             // The default style is a convenience; the project keeps its own style.
         }
@@ -1234,6 +1255,12 @@ internal class PointsScoring(
         /** The most sets that Override score offers in manual scoring. */
         const val MAX_SETS = 5
 
+        /**
+         * The most finished table tennis games that Override score offers in a match without an end. A practice with
+         * no match end is the default since 2026-12-08, and it can have many games. The dialog then scrolls.
+         */
+        const val MAX_GAMES = 99
+
         val SCORE_SETTINGS_HINT: String get() = tr("points.hint.scoreSettings")
         val SCORING_KEYS_HINT: String get() = tr("points.hint.scoringKeys")
         val SERVE_MARK_HINT: String get() = tr("points.hint.serveMark")
@@ -1248,6 +1275,7 @@ private fun Sport.analyticsSport(): AnalyticsEvent.Sport = when (this) {
     Sport.TENNIS -> AnalyticsEvent.Sport.TENNIS
     Sport.PADEL -> AnalyticsEvent.Sport.PADEL
     Sport.BEACH_TENNIS -> AnalyticsEvent.Sport.BEACH_TENNIS
+    Sport.TABLE_TENNIS -> AnalyticsEvent.Sport.TABLE_TENNIS
 }
 
 /** A scoring key or button (B-68). */

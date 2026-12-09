@@ -79,7 +79,7 @@ internal class ExportPreviewStrip(
             ?.let { tr("export.preview.item.replay", "number" to it) }
             ?: tr("export.preview.item.replayOnly")
         is ExportPreviewTimeline.Card -> item.setNumber
-            ?.let { tr("export.preview.item.setCard", "set" to it) }
+            ?.let { if (item.game) tr("export.preview.item.gameCard", "game" to it) else tr("export.preview.item.setCard", "set" to it) }
             ?: tr("export.preview.item.matchCard")
     }
 

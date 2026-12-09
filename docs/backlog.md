@@ -114,6 +114,30 @@ The work for the paid version is in `backlog-paid.md`.
   `pullCommandBufferWrapper`, and check if a newer JDK fixes it. For CI
   only, try `JAVA_TOOL_OPTIONS=-Dsun.java2d.metal=false` in the job
   `macos-test`, if the JDK 25 still has another pipeline on macOS.
+- Found on 2026-12-09: the job `ui-flow-macos` of "UI flow on macOS" has
+  a similar symptom. Since 2026-11-19, it fails in most runs on `master`
+  (for example 9 of the 10 runs on 2026-12-08). All tests pass, and then
+  failsafe says "There was a timeout or other error in the fork".
+- Cause of the `ui-flow-macos` failure (2026-12-09): it is not a JVM
+  crash, and it is not the Metal problem of `macos-test`. It is the fork
+  timeout of the `ui-flow` profile in `pom.xml`
+  (`forkedProcessTimeoutInSeconds` = 180). This limit is for the full
+  fork, because all UI flow classes run in one JVM. The proof:
+  - In run 48161099595 (attempt 2), the fork started at 21:28:57 and
+    Maven stopped it at 21:31:58. The `.dump` file says "Killing self
+    fork JVM. Received SHUTDOWN command from Maven shutdown hook", and
+    `failsafe-summary.xml` has `timeout="true"`. No `hs_err` file.
+  - Passing runs needed 165 to 177 s for the fork. Failing runs stopped
+    at 180 s, in the last class `AssertJSwingCompatibilityUiFlowIT`.
+    The slow classes are `ExportConfigurationUiFlowIT` (41 s),
+    `ApplicationShellUiFlowIT` (29 s), and `AllWindowsUiFlowIT` (29 s).
+- Fix (commit eb0e3298): the fork timeout of the `ui-flow` profile is now
+  600 s. The job limit of 45 min still stops a fork that does not end.
+- Result: on 2026-12-09, 5 of 5 runs of `ui-flow-macos` on eb0e3298
+  passed (runs 48170042161, 48170052643, 48170063984, 48170071287,
+  48170077764). The fork needed 172, 190, 195, 193, and 188 s. Thus 4 of
+  these 5 runs fail with the old limit of 180 s. The `ui-flow-macos`
+  part of B-64 is done. The `macos-test` crash stays open.
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 
@@ -455,6 +479,21 @@ The work for the paid version is in `backlog-paid.md`.
 - Done when: after a native crash, the next start shows the popup, the report
   has the crash stack, and the cockpit shows the crash type.
 
+### B-78 OS crash reports
+
+- Added on 2026-11-21. Continues B-67.
+- On 2026-11-21, 2 crashes of 1.5.0 were `crash_unknown`: no JVM crash
+  file and no freeze. A native `abort()` (libmpv, FFmpeg) or a Windows
+  fail-fast stop gives no JVM crash file, but the OS writes a crash report.
+- At the next start, read the OS crash report of the old process (macOS
+  `.ips`, Windows event 1000). Keep the safe part, and send the library with
+  the keys of B-67. No new analytics keys.
+- The plan, the decisions, and the status are in
+  `docs/crashes/b-78-os-crash-reports.md`.
+- Done when: after a native `abort()` on a packaged build, the next start
+  shows the popup, the report has the stack, and the cockpit shows
+  `crash_native` with the library.
+
 ### B-68 Point details
 
 - Added on 2026-11-13. Tennis only. Other sports can get the same or an
@@ -671,12 +710,9 @@ The work for the paid version is in `backlog-paid.md`.
   Overall rows tell the user to mark the server.
 - Related item: B-74 (statistics insights) can use the ratings in its
   sentences.
-- Decided by the user on 2026-12-08: all ratings are paid. The free
-  version does not show the Ratings group, and the statistics card and the
-  export do not show a rating row. This replaces the decision of
-  2026-11-18 that the ratings of basic mode are free. The free 1.5.0
-  release has the basic ratings. The release texts did not name them.
-  See `paid-features.md`.
+- Decided by the user on 2026-12-08: the ratings of basic mode stay free,
+  as in 1.5.0. A change that made all ratings paid (0112d2bf) was reverted
+  on the same day, because the free 1.5.0 release has these ratings.
 - Done when: the Stats tab shows the Ratings group with a value for each
   player in the paid version, and the free version shows no ratings.
 - Implemented on 2026-11-18. Tests: `PerformanceRatingsTest`. Checked with an
@@ -684,7 +720,52 @@ The work for the paid version is in `backlog-paid.md`.
   server mark added to a copy). No project with advanced mode was available,
   thus the Attack and Consistency rows were not checked in the app.
 
-### B-78 Auto straighten and frame from the court
+### B-79 Table tennis
+
+- Added on 2026-11-30.
+- Add table tennis as the fourth sport. Table tennis uses rally scoring
+  (games to 11, best of 3, 5, or 7 games, the server changes every 2
+  points). The engine got a new match structure, `RALLY_GAMES`.
+- Implemented on 2026-11-30, not released. The decisions, grouped by
+  impact, are in `docs/table-tennis.md`, "Decisions for review".
+- The author reviewed the decisions on 2026-12-08 ("Review of 2026-12-08"
+  in `docs/table-tennis.md`). The changes of the review are implemented on
+  2026-12-09.
+- Before the release: deploy the analytics Worker, the cockpit, and the
+  site with `table_tennis`. The release notes say that table tennis is
+  experimental. They do not warn about older versions (decision 1).
+- Related items: B-60 (site demos), B-11 (native review of the new texts).
+- Done when: a release has table tennis.
+
+### B-80 Ball trail in the exported video
+
+- Added on 2026-12-08. In the exported video, the ball is small and can be
+  difficult to see. A mark on the ball can help the viewer follow the
+  rally.
+- Option A (preferred): draw a short trail behind the ball. The trail
+  shows the last positions of the ball and fades out. The author thinks
+  that this option is safer: a small position error or a missing frame is
+  less visible in a trail.
+- Option B: give the ball a stronger color (or a glow) in each frame. Each
+  frame needs a correct ball position. An error is very visible, because
+  the color moves away from the ball.
+- Both options need the ball position in each frame of the exported
+  points. The ball tracker is research work of the automatic match
+  analysis (`docs/auto-analysis/research/ball-court-tracking.md`, and
+  `backlog-paid.md`).
+- Requirements: the trail must be correct and smooth. When the tracker is
+  not sure of the position, do not draw the trail. Do not draw a wrong
+  position.
+- Decided by the author on 2026-12-08: try it for the next release after
+  1.5.0. Make a prototype first, and compare the two options on real
+  amateur videos.
+- Open questions: free or paid version (`paid-features.md`); an on/off
+  setting on the Export tab; the trail in the export preview (B-75); the
+  encode time with the tracker.
+- Done when: an export with the setting on shows a smooth trail behind the
+  ball in the kept points, and shows no trail at wrong positions.
+
+### B-81 Auto straighten and frame from the court
 
 - Added on 2026-12-09 by the user. A button in the Adjust tab sets the
   rotation and the zoom from the detected court, so that the court is
@@ -720,7 +801,7 @@ The work for the paid version is in `backlog-paid.md`.
   move and no other change point; and on a video with a fixed camera, it
   sets one level framing with no change point.
 
-### B-79 Player movement statistics: net play, distance, heat maps
+### B-82 Player movement statistics: net play, distance, heat maps
 
 - Added on 2026-12-09 by the user. Statistics from the positions of the
   players that the auto-detection finds: net play (how often and when a

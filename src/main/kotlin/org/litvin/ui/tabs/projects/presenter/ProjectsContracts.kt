@@ -92,13 +92,14 @@ sealed class ProjectsViewEffect {
 
     /**
      * Asks the user to confirm or change the name, the video, and the sport of the new project.
-     * [sport] and [padelRules] are the choices of the last new project.
+     * [sport] is the sport of the last new project. [lastRules] has the rules of the last new project of each sport
+     * that has a rules group (padel). A sport that is not in the map uses its default rules.
      */
     data class ConfirmNewProject(
         val name: String,
         val sourceVideoPath: String,
         val sport: Sport = Sport.TENNIS,
-        val padelRules: MatchRulesV1 = Sport.PADEL.defaultRules(),
+        val lastRules: Map<Sport, MatchRulesV1> = emptyMap(),
         /** All video files of the match, sorted by name (B-49). The first is [sourceVideoPath]. */
         val sourceVideoPaths: List<String> = listOf(sourceVideoPath),
     ) : ProjectsViewEffect()

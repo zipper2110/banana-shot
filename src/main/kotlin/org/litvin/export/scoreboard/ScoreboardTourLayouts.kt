@@ -436,6 +436,92 @@ if (pointColW > 0.0) items += SceneItem.Box(pointX - 1.0, glassH, 2.0, 2 * rowH,
     }
 
     /**
+     * Table Tennis (docs/table-tennis.md, TT-24): a board in the blue of a table, with the white edge lines of the
+     * table and a white net line between the rows. Small columns show the points of each finished game, an accent
+     * column shows the games won, and a large column shows the points of the current game. A project of another sport
+     * shows its completed sets in the small columns.
+     */
+    fun tableTennis(display: ScoreboardDisplay, look: Look): ScoreboardScene {
+        // A table tennis match has up to 7 games. The usual styles do not show them, so the display keeps them apart.
+        val shown = if (display.sport.usesRallyScoring) {
+            display.copy(completedSets = display.gameScores, completedSetTiebreaks = emptyList())
+        } else {
+            display
+        }
+        val rows = rows(shown, look)
+        val blue = 0x123A7A
+        val deep = 0x0A2452
+        val lost = 0x8FA6CC
+        val title = look.title?.let(DisplayFormats::upper)
+        val edge = 3.0
+        val padX = 16.0
+        val headerH = if (title != null) 40.0 else 0.0
+        val rowH = 54.0
+        val nameSize = 25.0
+        val gameSize = 20.0
+        val wonSize = 27.0
+        val pointSize = 32.0
+        val titleSize = 18.0
+        val titleSpacing = 1.6
+        val square = 12.0
+        val nameX = edge + padX + if (look.playerColors) square + 12.0 else 0.0
+        // Narrow columns, so that 7 finished games stay small next to the name.
+        val gameColW = 34.0
+        val gamesPad = 6.0
+        val wonColW = 50.0
+        val pointColW = pointColumnWidth(display, 74.0)
+        val count = shown.completedSets.size
+        val gamesW = if (count > 0) count * gameColW + 2 * gamesPad else 0.0
+        val serveW = serveColumnWidth(display, look, 26.0)
+
+        val contentW = nameX + nameWidth(rows, INTER, nameSize, 130.0) + 14.0 + serveW + gamesW + wonColW + pointColW + edge
+        val titleW = if (title != null) 2 * (edge + padX) + ScoreboardFonts.textWidth(title, INTER, true, titleSize, titleSpacing) else 0.0
+        val width = max(contentW, titleW)
+        val top = edge + headerH
+        val rowsBottom = top + 2 * rowH
+        val footerH = if (look.credit != null) 28.0 else 0.0
+        val height = rowsBottom + footerH + edge
+        val pointX = width - edge - pointColW
+        val wonX = pointX - wonColW
+        val gamesX = wonX - gamesW
+        val items = mutableListOf<SceneItem>()
+
+        items += SceneItem.Box(0.0, 0.0, width, height, blue, look.opacity)
+        if (title != null) {
+            items += SceneItem.Box(0.0, 0.0, width, top, deep, look.opacity)
+            items += centered(edge + padX, edge + headerH / 2, title, INTER, titleSize, WHITE, TextAnchor.MIDDLE_LEFT, spacing = titleSpacing)
+            items += SceneItem.Box(edge, top - 1.0, width - 2 * edge, 2.0, WHITE, 0.9)
+        }
+        if (pointColW > 0.0) items += SceneItem.Box(pointX, top, pointColW, 2 * rowH, deep, look.opacity * 0.7)
+        items += SceneItem.Box(wonX, top, wonColW, 2 * rowH, look.accentRgb, 1.0)
+        // The net: a white line between the rows.
+        items += SceneItem.Box(edge, top + rowH - 1.0, width - 2 * edge, 2.0, WHITE, 0.9)
+
+        rows.forEachIndexed { index, row ->
+            val cy = top + index * rowH + rowH / 2
+            if (look.playerColors) items += SceneItem.Box(edge + padX, cy - square / 2, square, square, row.rgb, 1.0, Corners.all(2.0))
+            items += centered(nameX, cy, row.name, INTER, nameSize, WHITE, TextAnchor.MIDDLE_LEFT)
+            if (row.serving) items += serveBall(gamesX - serveW / 2, cy, 13.0, look.accentRgb)
+            row.sets.indices.forEach { setIndex ->
+                items += setGames(gamesX + gamesPad + setIndex * gameColW + gameColW / 2, cy, row, setIndex, INTER, gameSize, WHITE, lost)
+            }
+            items += centered(wonX + wonColW / 2, cy, row.games.toString(), INTER, wonSize, inkOn(look.accentRgb, deep), TextAnchor.CENTER)
+            if (pointColW == 0.0) return@forEachIndexed
+            items += centered(
+                pointX + pointColW / 2, cy, row.points, INTER, pointSize, if (row.leading) look.accentRgb else WHITE, TextAnchor.CENTER,
+                opacity = if (row.trailing) 0.6 else 1.0,
+            )
+        }
+        if (look.credit != null) {
+            items += SceneItem.Box(edge, rowsBottom, width - 2 * edge, footerH, deep, look.opacity * 0.6)
+            items += centered(width / 2, rowsBottom + footerH / 2, look.credit, INTER, 15.0, lost, TextAnchor.CENTER, bold = false, spacing = 0.6)
+        }
+        // The white edge lines of the table.
+        items += frame(0.0, 0.0, width, height, edge, WHITE, 0.95)
+        return ScoreboardScene(width, height, items)
+    }
+
+    /**
      * Stadium: the full board of tour TV graphics. A dark body in a thin accent frame, an accent title bar,
      * the current games in an accent column, and yellow games for the set winner. The first name is regular
      * and the last name is bold. The player color is a flag after the name, and a yellow dot before the name

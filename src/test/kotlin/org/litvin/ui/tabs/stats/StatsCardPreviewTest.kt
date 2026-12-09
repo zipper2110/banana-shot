@@ -34,5 +34,17 @@ class StatsCardPreviewTest {
 
         assertEquals(Palette.COURT_HARD.rgb, paint(Sport.TENNIS).getRGB(x, y))
         assertEquals(Palette.COURT_PADEL.rgb, paint(Sport.PADEL).getRGB(x, y))
+        assertEquals(Palette.COURT_TABLE.rgb, paint(Sport.TABLE_TENNIS).getRGB(x, y))
+    }
+
+    @Test
+    fun theTableTennisTableIsOnADarkFloorWithACenterLine() {
+        val image = paint(Sport.TABLE_TENNIS)
+
+        // The corners of the frame show the floor.
+        assertEquals(Palette.COURT_TABLE_FLOOR.rgb, image.getRGB(20, 20))
+        // The center line goes along the table, from the far end to the near end.
+        val centerLine = (300..340).any { image.getRGB(it, (360 * 0.75).toInt()) != Palette.COURT_TABLE.rgb }
+        kotlin.test.assertTrue(centerLine, "The center line shows on the near half of the table")
     }
 }

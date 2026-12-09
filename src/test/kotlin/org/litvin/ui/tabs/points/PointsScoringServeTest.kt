@@ -11,6 +11,7 @@ import org.litvin.scoring.PointDetailV1
 import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoringMode
+import org.litvin.scoring.Sport
 import org.litvin.ui.tabs.points.ui.ScoreSettingsEditor
 import java.awt.Component
 import java.awt.Container
@@ -140,8 +141,35 @@ class PointsScoringServeTest {
         assertTrue(scoring.packAtHasServeClip(13_000))
     }
 
+    @Test
+    fun `a table tennis project with the stored advanced mode uses basic mode`() {
+        // Only tennis has advanced mode.
+        val tt = advanced.copy(sport = Sport.TABLE_TENNIS, rules = Sport.TABLE_TENNIS.defaultRules())
+        withScoring(tt) { _, scoring, _, _, _ ->
+            assertNull(scoring.outcomeForm("F"))
+        }
+    }
+
+    @Test
+    fun `a point that wins a table tennis game shows the GAME badge`() {
+        // Game to 11: P1 wins 11 points in a row.
+        val points = (1..11).map { PointV1(id = "p$it", startMs = it * 10_000, endMs = it * 10_000 + 2_000) }
+        val tt = ScoreV1(
+            sport = Sport.TABLE_TENNIS,
+            rules = Sport.TABLE_TENNIS.defaultRules(),
+            outcomes = points.associate { it.id to Outcome.P1 },
+        )
+        withScoring(tt, points) { _, scoring, _, _, _ ->
+            assertNull(scoring.pointMarks("p10")?.milestone)
+            val marks = scoring.pointMarks("p11")!!
+            assertEquals("GAME", marks.milestone)
+            assertTrue(marks.milestoneIsSet, "a table tennis game has the outline badge of a set")
+        }
+    }
+
     private fun withScoring(
         initial: ScoreV1,
+        points: List<PointV1> = listOf(fault, zero),
         block: (File, PointsScoring, MutableList<ScoreRequest>, PointsScoringEndingsTest.Keys, MutableList<Int?>) -> Unit,
     ) {
         val dir = Files.createTempDirectory("b68-serve").toFile()
@@ -156,8 +184,8 @@ class PointsScoringServeTest {
                     scoreSettingsEditor = ScoreSettingsEditor { _, current -> current.copy(scoringMode = ScoringMode.ADVANCED) },
                 )
                 scoring.load(dir.path)
-                scoring.setPoints(listOf(fault, zero))
-                scoring.select("F")
+                scoring.setPoints(points)
+                scoring.select(points.first().id)
                 val target = JPanel()
                 scoring.installKeys(target) { false }
                 block(dir, scoring, requests, PointsScoringEndingsTest.Keys(target), serves)

@@ -1,0 +1,407 @@
+{
+  "points" : [ {
+    "id" : "g1p1",
+    "startMs" : 12000,
+    "endMs" : 16200,
+    "favorite" : false
+  }, {
+    "id" : "g1p2",
+    "startMs" : 24500,
+    "endMs" : 27100,
+    "favorite" : false
+  }, {
+    "id" : "g1p3",
+    "startMs" : 36700,
+    "endMs" : 42800,
+    "favorite" : false
+  }, {
+    "id" : "g1p4",
+    "startMs" : 53700,
+    "endMs" : 57000,
+    "favorite" : false
+  }, {
+    "id" : "g1p5",
+    "startMs" : 69200,
+    "endMs" : 78600,
+    "favorite" : false
+  }, {
+    "id" : "g1p6",
+    "startMs" : 86100,
+    "endMs" : 91300,
+    "favorite" : false
+  }, {
+    "id" : "g1p7",
+    "startMs" : 100100,
+    "endMs" : 103000,
+    "favorite" : false
+  }, {
+    "id" : "g1p8",
+    "startMs" : 113100,
+    "endMs" : 117800,
+    "favorite" : false
+  }, {
+    "id" : "g1p9",
+    "startMs" : 129200,
+    "endMs" : 133000,
+    "favorite" : true
+  }, {
+    "id" : "g1p10",
+    "startMs" : 145700,
+    "endMs" : 153300,
+    "favorite" : false
+  }, {
+    "id" : "g1p11",
+    "startMs" : 161300,
+    "endMs" : 166800,
+    "favorite" : false
+  }, {
+    "id" : "g1p12",
+    "startMs" : 176100,
+    "endMs" : 178500,
+    "favorite" : false
+  }, {
+    "id" : "g1p13",
+    "startMs" : 189100,
+    "endMs" : 197400,
+    "favorite" : false
+  }, {
+    "id" : "g1p14",
+    "startMs" : 209300,
+    "endMs" : 212900,
+    "favorite" : false
+  }, {
+    "id" : "g1p15",
+    "startMs" : 220100,
+    "endMs" : 224500,
+    "favorite" : false
+  }, {
+    "id" : "g1p16",
+    "startMs" : 233000,
+    "endMs" : 237200,
+    "favorite" : false
+  }, {
+    "id" : "g1p17",
+    "startMs" : 247000,
+    "endMs" : 249600,
+    "favorite" : false
+  }, {
+    "id" : "g1p18",
+    "startMs" : 260700,
+    "endMs" : 266800,
+    "favorite" : false
+  }, {
+    "id" : "g2p1",
+    "startMs" : 334200,
+    "endMs" : 337500,
+    "favorite" : false
+  }, {
+    "id" : "g2p2",
+    "startMs" : 345200,
+    "endMs" : 354600,
+    "favorite" : false
+  }, {
+    "id" : "g2p3",
+    "startMs" : 363600,
+    "endMs" : 368800,
+    "favorite" : false
+  }, {
+    "id" : "g2p4",
+    "startMs" : 379100,
+    "endMs" : 382000,
+    "favorite" : false
+  }, {
+    "id" : "g2p5",
+    "startMs" : 393600,
+    "endMs" : 398300,
+    "favorite" : false
+  }, {
+    "id" : "g2p6",
+    "startMs" : 411200,
+    "endMs" : 415000,
+    "favorite" : false
+  }, {
+    "id" : "g2p7",
+    "startMs" : 423200,
+    "endMs" : 430800,
+    "favorite" : false
+  }, {
+    "id" : "g2p8",
+    "startMs" : 440300,
+    "endMs" : 445800,
+    "favorite" : false
+  }, {
+    "id" : "g2p9",
+    "startMs" : 456600,
+    "endMs" : 459000,
+    "favorite" : false
+  }, {
+    "id" : "g2p10",
+    "startMs" : 471100,
+    "endMs" : 479400,
+    "favorite" : false
+  }, {
+    "id" : "g2p11",
+    "startMs" : 486800,
+    "endMs" : 490400,
+    "favorite" : false
+  }, {
+    "id" : "g2p12",
+    "startMs" : 499100,
+    "endMs" : 503500,
+    "favorite" : false
+  }, {
+    "id" : "g2p13",
+    "startMs" : 513500,
+    "endMs" : 517700,
+    "favorite" : false
+  }, {
+    "id" : "g2p14",
+    "startMs" : 529000,
+    "endMs" : 531600,
+    "favorite" : false
+  }, {
+    "id" : "g2p15",
+    "startMs" : 544200,
+    "endMs" : 550300,
+    "favorite" : false
+  }, {
+    "id" : "g2p16",
+    "startMs" : 558200,
+    "endMs" : 561500,
+    "favorite" : false
+  }, {
+    "id" : "g2p17",
+    "startMs" : 570700,
+    "endMs" : 580100,
+    "favorite" : false
+  }, {
+    "id" : "g2p18",
+    "startMs" : 590600,
+    "endMs" : 595800,
+    "favorite" : false
+  }, {
+    "id" : "g2p19",
+    "startMs" : 607600,
+    "endMs" : 610500,
+    "favorite" : false
+  }, {
+    "id" : "g2p20",
+    "startMs" : 617600,
+    "endMs" : 622300,
+    "favorite" : false
+  }, {
+    "id" : "g2p21",
+    "startMs" : 630700,
+    "endMs" : 634500,
+    "notes" : "10-10: the serve now changes after each point",
+    "favorite" : false
+  }, {
+    "id" : "g2p22",
+    "startMs" : 644200,
+    "endMs" : 651800,
+    "favorite" : false
+  }, {
+    "id" : "g2p23",
+    "startMs" : 662800,
+    "endMs" : 668300,
+    "favorite" : false
+  }, {
+    "id" : "g2p24",
+    "startMs" : 680600,
+    "endMs" : 683000,
+    "favorite" : false
+  }, {
+    "id" : "g2p25",
+    "startMs" : 690600,
+    "endMs" : 698900,
+    "favorite" : false
+  }, {
+    "id" : "g2p26",
+    "startMs" : 707800,
+    "endMs" : 711400,
+    "favorite" : true
+  }, {
+    "id" : "g3p1",
+    "startMs" : 776600,
+    "endMs" : 781000,
+    "favorite" : false
+  }, {
+    "id" : "g3p2",
+    "startMs" : 792500,
+    "endMs" : 796700,
+    "favorite" : false
+  }, {
+    "id" : "g3p3",
+    "startMs" : 809500,
+    "endMs" : 812100,
+    "favorite" : false
+  }, {
+    "id" : "g3let",
+    "startMs" : 820200,
+    "endMs" : 822000,
+    "favorite" : false
+  }, {
+    "id" : "g3p4",
+    "startMs" : 826000,
+    "endMs" : 832100,
+    "favorite" : false
+  }, {
+    "id" : "g3p5",
+    "startMs" : 841500,
+    "endMs" : 844800,
+    "favorite" : false
+  }, {
+    "id" : "g3p6",
+    "startMs" : 855500,
+    "endMs" : 864900,
+    "favorite" : false
+  }, {
+    "id" : "g3p7",
+    "startMs" : 876900,
+    "endMs" : 882100,
+    "favorite" : false
+  }, {
+    "id" : "g3p8",
+    "startMs" : 889400,
+    "endMs" : 892300,
+    "favorite" : false
+  }, {
+    "id" : "g3p9",
+    "startMs" : 900900,
+    "endMs" : 905600,
+    "favorite" : false
+  }, {
+    "id" : "g3p10",
+    "startMs" : 915500,
+    "endMs" : 919300,
+    "favorite" : false
+  }, {
+    "id" : "g3p11",
+    "startMs" : 930500,
+    "endMs" : 938100,
+    "favorite" : false
+  }, {
+    "id" : "g3p12",
+    "startMs" : 950600,
+    "endMs" : 956100,
+    "favorite" : false
+  }, {
+    "id" : "g3p13",
+    "startMs" : 963900,
+    "endMs" : 966300,
+    "favorite" : false
+  }, {
+    "id" : "g3p14",
+    "startMs" : 975400,
+    "endMs" : 983700,
+    "favorite" : false
+  }, {
+    "id" : "g3p15",
+    "startMs" : 994100,
+    "endMs" : 997700,
+    "favorite" : false
+  }, {
+    "id" : "g3p16",
+    "startMs" : 1009400,
+    "endMs" : 1013800,
+    "favorite" : false
+  }, {
+    "id" : "g3p17",
+    "startMs" : 1020800,
+    "endMs" : 1025000,
+    "favorite" : false
+  }, {
+    "id" : "g3p18",
+    "startMs" : 1033300,
+    "endMs" : 1035900,
+    "favorite" : false
+  }, {
+    "id" : "g3p19",
+    "startMs" : 1045500,
+    "endMs" : 1051600,
+    "favorite" : false
+  }, {
+    "id" : "g3p20",
+    "startMs" : 1062500,
+    "endMs" : 1065800,
+    "favorite" : true
+  }, {
+    "id" : "g4p1",
+    "startMs" : 1133000,
+    "endMs" : 1142400,
+    "favorite" : false
+  }, {
+    "id" : "g4p2",
+    "startMs" : 1149900,
+    "endMs" : 1155100,
+    "favorite" : false
+  }, {
+    "id" : "g4p3",
+    "startMs" : 1163900,
+    "endMs" : 1166800,
+    "favorite" : false
+  }, {
+    "id" : "g4p4",
+    "startMs" : 1176900,
+    "endMs" : 1181600,
+    "favorite" : false
+  }, {
+    "id" : "g4p5",
+    "startMs" : 1193000,
+    "endMs" : 1196800,
+    "favorite" : false
+  }, {
+    "id" : "g4p6",
+    "startMs" : 1209500,
+    "endMs" : 1217100,
+    "favorite" : false
+  }, {
+    "id" : "g4p7",
+    "startMs" : 1225100,
+    "endMs" : 1230600,
+    "favorite" : false
+  }, {
+    "id" : "g4p8",
+    "startMs" : 1239900,
+    "endMs" : 1242300,
+    "favorite" : false
+  }, {
+    "id" : "g4p9",
+    "startMs" : 1252900,
+    "endMs" : 1261200,
+    "favorite" : false
+  }, {
+    "id" : "g4p10",
+    "startMs" : 1273100,
+    "endMs" : 1276700,
+    "favorite" : true
+  } ],
+  "version" : 1,
+  "comments" : [ {
+    "id" : 1,
+    "startMs" : 630700,
+    "durationMs" : 3000,
+    "text" : "10–10",
+    "colorHex" : "#FFFFFF",
+    "style" : "OUTLINE",
+    "sizePercent" : 100,
+    "opacityPercent" : 100,
+    "rotationDeg" : 0,
+    "animation" : "NONE"
+  }, {
+    "id" : 2,
+    "startMs" : 1275200,
+    "durationMs" : 3000,
+    "text" : "Match point!",
+    "colorHex" : "#FFD54F",
+    "style" : "OUTLINE",
+    "sizePercent" : 100,
+    "opacityPercent" : 100,
+    "rotationDeg" : 0,
+    "animation" : "NONE"
+  } ],
+  "commentDefaults" : {
+    "colorHex" : "#FFFFFF"
+  },
+  "nextCommentId" : 3
+}

@@ -9,9 +9,7 @@ import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.ScoreOverrideV1
 import org.litvin.scoring.ScorePairV1
 import org.litvin.scoring.ScoreV1
-import org.litvin.shared.util.PaidEdition
 import org.litvin.stats.MatchStat
-import org.litvin.stats.StatGroup
 import org.litvin.stats.StatRows
 import org.litvin.stats.StatsIO
 import org.litvin.stats.StatsSettingsV1
@@ -265,26 +263,6 @@ class SwingStatsPanelTest {
         }
 
         assertEquals(listOf("p5"), opened)
-    }
-
-    @Test
-    fun onlyThePaidVersionShowsTheRatings() {
-        writeProject("1111")
-        val ratings = MatchStat.entries.filter { it.group == StatGroup.RATINGS && !it.advanced }
-
-        for (paid in listOf(false, true)) {
-            PaidEdition.with(paid) {
-                onEdt {
-                    val panel = openPanel()
-
-                    assertEquals(paid, panel.find<GroupHeaderRow>("stats-group-ratings")!!.isVisible, "paid=$paid")
-                    for (stat in ratings) {
-                        assertEquals(paid, panel.find<StatRowView>("stats-row-${stat.key}")!!.isVisible, "${stat.key}, paid=$paid")
-                    }
-                    assertTrue(panel.find<StatRowView>("stats-row-${MatchStat.POINTS_WON.key}")!!.isVisible)
-                }
-            }
-        }
     }
 
     @Test

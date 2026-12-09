@@ -812,6 +812,7 @@ internal class StatsTable(
     )
     val rows: Map<MatchStat, StatRowView> = MatchStat.entries.associateWith { StatRowView(it, onInVideo, onOpenPoint) }
     val groups: Map<StatGroup, GroupHeaderRow> = StatGroup.entries.associateWith { GroupHeaderRow(it) }
+    private val limitsRow = LimitsRow(LimitsBox(shortLimit, longLimit)).apply { name = "stats-point-limits" }
 
     private val hoverListener = AWTEventListener { event -> if (event is MouseEvent) updateHover(event) }
 
@@ -824,15 +825,15 @@ internal class StatsTable(
             val groupRows = MatchStat.entries.filter { it.group == group }
             if (groupRows.isEmpty()) continue
             add(groups.getValue(group))
-            if (group == StatGroup.POINT_LENGTH) add(LimitsRow(LimitsBox(shortLimit, longLimit)))
+            if (group == StatGroup.POINT_LENGTH) add(limitsRow)
             groupRows.forEach { add(rows.getValue(it)) }
         }
     }
 
-    /** Shows the Match / Set control for two sets or more. */
-    fun showScopes(setScores: List<String>, scope: Int) {
+    /** Shows the Match / Set control for two sets or more. With [games], the control shows table tennis games. */
+    fun showScopes(setScores: List<String>, scope: Int, games: Boolean = false) {
         scopeRow.isVisible = setScores.size > 1
-        if (scopeRow.isVisible) this.scope.show(setScores, scope)
+        if (scopeRow.isVisible) this.scope.show(setScores, scope, games)
         scopeRow.parent?.revalidate()
         revalidate()
     }
@@ -844,6 +845,8 @@ internal class StatsTable(
     fun showStats(shown: Collection<MatchStat>) {
         for ((stat, view) in rows) view.isVisible = stat in shown
         for ((group, header) in groups) header.isVisible = shown.any { it.group == group }
+        // A project with no short and long point rows, for example table tennis, has no limits either.
+        limitsRow.isVisible = MatchStat.SHORT_POINTS_WON in shown || MatchStat.LONG_POINTS_WON in shown
         revalidate()
     }
 

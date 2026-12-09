@@ -1,0 +1,9 @@
+acc=.7 server+gap final=1, ask score after K=0 points (entropy): MPM 0.730 full-score 0.475 games-sets 0.668
+acc=.7 server+gap final=1, ask score after K=3 points (entropy): MPM 0.754 full-score 0.649 games-sets 0.860
+acc=.7 server+gap final=1, ask score after K=3 points (uniform): MPM 0.741 full-score 0.630 games-sets 0.877
+acc=.7 server+gap final=1, ask score after K=5 points (entropy): MPM 0.764 full-score 0.708 games-sets 0.928
+acc=.7 server+gap final=1, ask score after K=5 points (uniform): MPM 0.754 full-score 0.664 games-sets 0.909
+acc=.7 server+gap final=1, ask score after K=10 points (entropy): MPM 0.795 full-score 0.771 games-sets 0.997
+acc=.7 server+gap final=1, ask score after K=10 points (uniform): MPM 0.774 full-score 0.760 games-sets 0.969
+
+[exited with code 0]

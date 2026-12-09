@@ -4233,7 +4233,7 @@
    "expected": {
     "outcome": "We know if a zoom from the court size (a far court, a far ball) and a level picture give more found balls and better court fits; only a change with a clear gain is built.",
     "impact": 4,
-    "text": "The user, 2026-12-09: for detection, zoom in when the court is far away, and rotate the pictures so that the court is level? Facts: ball_wasb.py already gives the model the court crop (roi_mask), but at a fixed scale of 0.35 of the 1920 x 1080 frame; the model was trained on TV video (input 512 x 288 of 1280 x 720), so a far camera gives a smaller ball than in the training. The GPU time grows with the square of the scale (1.5x zoom: about 2.2x the ball stage time). The court homography takes any tilt; the court line search (horizontal and side line hypotheses) may be weaker on a strongly tilted picture. Related: B-78 (auto straighten and frame in the Adjust tab), A134 (the GPU time on each machine)."
+    "text": "The user, 2026-12-09: for detection, zoom in when the court is far away, and rotate the pictures so that the court is level? Facts: ball_wasb.py already gives the model the court crop (roi_mask), but at a fixed scale of 0.35 of the 1920 x 1080 frame; the model was trained on TV video (input 512 x 288 of 1280 x 720), so a far camera gives a smaller ball than in the training. The GPU time grows with the square of the scale (1.5x zoom: about 2.2x the ball stage time). The court homography takes any tilt; the court line search (horizontal and side line hypotheses) may be weaker on a strongly tilted picture. Related: B-81 (auto straighten and frame in the Adjust tab), A134 (the GPU time on each machine)."
    },
    "estimate": {
     "netMin": 480

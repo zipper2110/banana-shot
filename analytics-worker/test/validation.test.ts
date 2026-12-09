@@ -70,6 +70,11 @@ describe('attributes', () => {
     for (const key of ARRAY_ATTRIBUTES) expect(((full!.attributes as Record<string, string[]>)[key]).length).toBe(ATTRIBUTE_VALUES[key].length);
   });
 
+  it('accepts table tennis as a sport', () => {
+    const result = validateSummary(v3({ sport: ['table_tennis', 'tennis'] }));
+    expect('summary' in result && result.summary.attributes).toEqual({ sport: ['tennis', 'table_tennis'] });
+  });
+
   it('returns the array values in the order of the list', () => {
     const result = validateSummary(v3({ sport: ['padel', 'tennis'], theme: 'mid' }));
     expect('summary' in result && result.summary.attributes).toEqual({ theme: 'mid', sport: ['tennis', 'padel'] });

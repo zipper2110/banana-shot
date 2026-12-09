@@ -3,17 +3,20 @@ package org.litvin.ui.tabs.points
 import org.litvin.i18n.tr
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ServerChangePreview
+import org.litvin.scoring.Sport
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 
 /**
  * The message of the confirmation before a server change (B-68, "The server"): the points that get a new winner, for
  * example "Point 14: ace, Ana → Ben", and the games and sets that then go to the other player.
+ * Table tennis has one serve and no sets: a fault is a "serve fault", and the engine stores each game as a set, so a
+ * set change shows as "Game 3: Ana → Ben".
  */
 internal object ServerChangeText {
     /** The most lines of each list. A longer list ends with a line that gives the number of the other changes. */
     const val MAX_LINES = 6
 
-    fun message(preview: ServerChangePreview, players: ScorePlayers): String {
+    fun message(preview: ServerChangePreview, players: ScorePlayers, sport: Sport = Sport.TENNIS): String {
         fun name(outcome: Outcome) = when (outcome) {
             Outcome.P1 -> players.p1Name
             Outcome.P2 -> players.p2Name
@@ -29,7 +32,9 @@ internal object ServerChangeText {
             }
         }
         val scores = preview.scoreChanges.map { change ->
-            if (change.game == null) {
+            if (sport.usesRallyScoring) {
+                tr("points.serverChange.rallyGame", "game" to change.set, "from" to name(change.from), "to" to name(change.to))
+            } else if (change.game == null) {
                 tr("points.serverChange.set", "set" to change.set, "from" to name(change.from), "to" to name(change.to))
             } else {
                 tr("points.serverChange.game", "set" to change.set, "game" to change.game, "from" to name(change.from), "to" to name(change.to))

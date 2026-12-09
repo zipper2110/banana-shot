@@ -16,9 +16,6 @@ internal enum class ScoreKeyAction {
 
     /** The key does nothing and shows a toast. */
     HINT,
-
-    /** The key does nothing. */
-    NONE,
 }
 
 /**
@@ -31,12 +28,19 @@ internal enum class KeyHint(val id: HintId) {
 
     /** X with no pending point and no active clip, in a pack that already has a fault clip or a let clip. */
     FAULT_IN_SERVE_PACK(HintId.FAULT_IN_SERVE_PACK),
+
+    /**
+     * Q, W, E, or an ending key with no pending point and no active clip (TT-17). The user probably did not press the
+     * start key. The toast tells the user to press it first.
+     */
+    END_WITHOUT_START(HintId.END_WITHOUT_START),
     ;
 
     val message: String
         get() = when (this) {
             LET_WITHOUT_POINT -> tr("points.hint.letWithoutPoint")
             FAULT_IN_SERVE_PACK -> tr("points.hint.faultInServePack")
+            END_WITHOUT_START -> tr("dispatch.point.noStart")
         }
 }
 
@@ -51,7 +55,7 @@ internal object ScoreKeys {
      * - With no pending point and an active clip ([hasActiveClip]), each key changes that clip.
      * - With no pending point and no active clip, X adds a fault clip of zero length at the playhead. When the pack at
      *   the playhead already has a fault clip or a let clip ([packHasServeClip]), X adds nothing and shows a hint. L
-     *   shows a hint. The other keys do nothing.
+     *   shows a hint. The other keys (the end keys) do nothing and show the hint to press the start key first (TT-17).
      */
     fun decide(request: ScoreRequest, pending: Boolean, hasActiveClip: Boolean, packHasServeClip: () -> Boolean): ScoreKeyDecision =
         when {
@@ -63,6 +67,6 @@ internal object ScoreKeys {
                 ScoreKeyDecision(ScoreKeyAction.ADD_ZERO_LENGTH_FAULT)
             }
             request is ScoreRequest.Let -> ScoreKeyDecision(ScoreKeyAction.HINT, KeyHint.LET_WITHOUT_POINT)
-            else -> ScoreKeyDecision(ScoreKeyAction.NONE)
+            else -> ScoreKeyDecision(ScoreKeyAction.HINT, KeyHint.END_WITHOUT_START)
         }
 }

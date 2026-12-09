@@ -3,13 +3,13 @@ package org.litvin.ui.tabs.points.detect
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectResult
 import org.litvin.ui.commons.AppTheme
+import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.Theme
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.image.BufferedImage
 import java.io.File
 import java.util.Locale
 import javax.imageio.ImageIO
-import javax.swing.JPanel
 import javax.swing.SwingUtilities
 
 /**
@@ -46,7 +46,13 @@ fun main(args: Array<String>) {
         questions.forEachIndexed { k, (look, rally) ->
             val picture = File(work, "kf/%05d.jpg".format(Locale.ROOT, (rally.view?.pictureIndex() ?: rally.start.toInt()) + 1))
             val part = look?.let { PlayerQuestion.Part(k + 1, questions.size, result.looks[it].start) }
-            val dialog = PlayerQuestion.build(JPanel(), picture.takeIf { it.isFile }, rally, ScorePlayers(names[0], names[1]), part) {}
+            // A136: the question is the players step of the wizard; this window shows only that step.
+            val body = PlayerQuestion.body(picture.takeIf { it.isFile }, rally, part)
+            val answers = PlayerQuestion.answers(ScorePlayers(names[0], names[1])) {}
+            val dialog = javax.swing.JDialog().apply {
+                contentPane = DialogKit.content(DetectWizard.WIDTH, null, body, DialogKit.footer(right = answers))
+                pack()
+            }
             try {
                 dialog.addNotify()
                 dialog.validate()
@@ -57,7 +63,7 @@ fun main(args: Array<String>) {
                 g.dispose()
                 val file = File(out, "question-${k + 1}.png")
                 ImageIO.write(image, "png", file)
-                println("${dialog.title}: rally at ${rally.start} s, picture ${picture.name} -> $file")
+                println("${PlayerQuestion.title(part)}: rally at ${rally.start} s, picture ${picture.name} -> $file")
             } finally {
                 dialog.dispose()
             }

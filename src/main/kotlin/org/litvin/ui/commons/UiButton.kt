@@ -23,11 +23,21 @@ import kotlin.math.ceil
 internal class UiButton(
     text: String,
     ikon: Ikon? = null,
-    private val kind: Kind = Kind.SECONDARY,
+    kind: Kind = Kind.SECONDARY,
     private val buttonHeight: Int = HEIGHT,
     private val fontSize: Float = 12.5f,
 ) : JButton(text) {
     enum class Kind { SECONDARY, LIME, DANGER, GHOST, QUIET, LIME_OUTLINE }
+
+    /** The look of the button. A change can show a new state, for example a done task (A155). */
+    var kind: Kind = kind
+        set(value) {
+            if (field == value) return
+            field = value
+            cachedIcon = null
+            revalidate()
+            repaint()
+        }
 
     private val textFont
         get() = when (kind) {

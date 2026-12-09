@@ -259,10 +259,14 @@ internal class ReasonField(current: ScoreReason?, private val onSave: (ScoreReas
 }
 
 /**
- * The row under the points list: the "Detect points" button and, in the same row, "Continue review (N)" while
- * automatic clips are not reviewed (decision 25; one row: the user, 2026-12-08). When all automatic clips are
- * reviewed, the button is "Open review". The state of a run (the run continues when the user leaves the tab) shows
- * under the row, only when there is one.
+ * The row under the points list: one "Detect points" button (A155, the user, 2026-12-10: no review button and no
+ * status line). The button has 3 looks:
+ * - [Look.IDLE]: no run, or a stopped or failed run of the project: "Detect points".
+ * - [Look.RUNNING]: a run of the project goes on: a progress fill and "Detecting points · 37 %" (A154).
+ * - [Look.DONE]: the run of the project is finished, the players are not named yet, or the project has automatic
+ *   points: a check icon and "Points detected".
+ * A click opens the wizard. The wizard opens at the step of the state: the progress, the player question, or step 0
+ * of the earlier run (with its review block, S2).
  * The Points tab calls [refresh] when the clips or the project change.
  */
 internal class DetectBar(
@@ -270,17 +274,18 @@ internal class DetectBar(
     private val host: DetectHost,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) : Stack(gap = 6) {
+    internal enum class Look { IDLE, RUNNING, DONE }
+
     private val button = UiButton(DETECT, Material2AL.INSIGHTS).apply { name = "points-detect" }
-    private val status = JLabel().apply {
-        font = UiKit.font(11.5f)
-        foreground = Palette.FG_3
-    }
-    private val review = UiButton("Continue review", Material2AL.FACT_CHECK, UiButton.Kind.LIME_OUTLINE).apply {
-        name = "points-detect-review"
-        toolTipText = "Opens the review window of the automatic points"
-    }
     private val ticker = Timer(1000) { render() }
     private var unlisten: (() -> Unit)? = null
+
+    /** True when the project has automatic points or a player question that waits (read in [refresh]). */
+    private var detected = false
+
+    /** The look of the button now. */
+    internal var look = Look.IDLE
+        private set
 
     init {
         name = "points-detect-bar"
@@ -293,11 +298,8 @@ internal class DetectBar(
         add(JPanel(BorderLayout(8, 0)).apply {
             isOpaque = false
             add(button, BorderLayout.WEST)
-            add(review, BorderLayout.CENTER)
         })
-        add(status)
         button.addActionListener { openWizard() }
-        review.addActionListener { host.openReview() }
     }
 
     /**
@@ -321,51 +323,55 @@ internal class DetectBar(
         super.removeNotify()
     }
 
-    /** Shows the state of the run and the count of the clips to review of the open project. */
+    /** Reads the facts of the project (automatic points, a player question that waits) and shows the look. */
     fun refresh() {
-        val auto = host.autoPoints()
-        val open = auto.count { it.auto?.checked == false }
-        // After the review, the button stays: the user can open the window again to look at the detection.
-        review.text = if (open > 0) "Continue review ($open)" else "Open review"
-        if (review.isVisible != auto.isNotEmpty()) {
-            review.isVisible = auto.isNotEmpty()
-            revalidate()
-        }
+        val dir = host.projectDir
+        detected = dir != null && (host.autoPoints().isNotEmpty() || PendingPlayers.read(dir) != null)
         render()
     }
 
     private fun render() {
         val state = runner.state
-        status.text = when (state) {
-            is DetectState.Running -> DetectTexts.running(state)
-            is DetectState.Finished -> "Result ready: click \"Detect points\" to add the points"
-            is DetectState.Failed -> if (state.message == null) "Stopped" else "Failed"
-            DetectState.Idle -> ""
-        }
-        status.toolTipText = status.text.takeIf { it.isNotEmpty() }
-        if (status.isVisible != status.text.isNotEmpty()) {
-            status.isVisible = status.text.isNotEmpty()
-            revalidate()
-        }
         if (state is DetectState.Running) ticker.start() else ticker.stop()
-        // A154: a run of this project shows its progress on the button (also with the wizard closed).
-        val run = (state as? DetectState.Running)?.takeIf { it.projectDir == host.projectDir }
-        showRun(run?.let { DetectProgress.of(it, nowMs()).totalPart })
+        val next = lookOf(state, host.projectDir, detected)
+        show(next, if (next == Look.RUNNING) DetectProgress.of(state as DetectState.Running, nowMs()).totalPart else null)
     }
 
-    /**
-     * The "Detect points" button for the done part [part] of a run (A154): a progress fill and the text
-     * "Detecting points · 37 %". Null: the normal button. A click opens the wizard at the progress step in both cases.
-     */
-    internal fun showRun(part: Double?) {
-        button.progress = part
-        button.text = if (part == null) DETECT else DetectTexts.runButton(part)
-        button.widthText = if (part == null) null else DetectTexts.runButton(1.0)
-        button.toolTipText = if (part == null) null else tr("detect.bar.running.tooltip")
+    /** Shows [next]; [part] is the done part of a run for [Look.RUNNING] (A154). */
+    internal fun show(next: Look, part: Double? = null) {
+        look = next
+        button.progress = if (next == Look.RUNNING) part ?: 0.0 else null
+        button.kind = if (next == Look.DONE) UiButton.Kind.LIME_OUTLINE else UiButton.Kind.SECONDARY
+        button.ikon = if (next == Look.DONE) Material2AL.CHECK_CIRCLE else Material2AL.INSIGHTS
+        button.text = when (next) {
+            Look.IDLE -> DETECT
+            Look.RUNNING -> DetectTexts.runButton(part ?: 0.0)
+            Look.DONE -> tr("detect.bar.done")
+        }
+        button.widthText = if (next == Look.RUNNING) DetectTexts.runButton(1.0) else null
+        button.toolTipText = when (next) {
+            Look.IDLE -> null
+            Look.RUNNING -> tr("detect.bar.running.tooltip")
+            Look.DONE -> tr("detect.bar.done.tooltip")
+        }
     }
 
-    private companion object {
-        const val DETECT = "Detect points"
+    internal companion object {
+        private const val DETECT = "Detect points"
+
+        /**
+         * The look for the run [state] and the project [dir]. [detected]: the project has automatic points or a player
+         * question that waits. A stopped or failed run of the project shows [Look.IDLE] (A155). A run of another
+         * project does not change the look of this project.
+         */
+        fun lookOf(state: DetectState, dir: File?, detected: Boolean): Look = when {
+            dir == null -> Look.IDLE
+            state is DetectState.Running && state.projectDir == dir -> Look.RUNNING
+            state is DetectState.Failed && state.projectDir == dir -> Look.IDLE
+            state is DetectState.Finished && state.projectDir == dir -> Look.DONE
+            detected -> Look.DONE
+            else -> Look.IDLE
+        }
     }
 }
 

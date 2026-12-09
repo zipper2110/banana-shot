@@ -4562,8 +4562,9 @@
    "title": "One rule for valid stages: detect.py --plan for step 0 and the progress estimate",
    "milestone": "M2",
    "owner": "S5",
-   "status": "planned",
-   "doneWhen": "detect.py --plan (read-only) gives valid / runs again (reason) / missing for each stage with the run's own key functions; DetectProgress uses it (valid stages weight 0, ball cut small); S2 changes step 0 to use it (done steps = valid, a Runs again line, run time of valid stages); the iPhone case shows about 22 min, not 2 h."
+   "status": "done",
+   "doneWhen": "detect.py --plan (read-only) gives valid / runs again (reason) / missing for each stage with the run's own key functions; DetectProgress uses it (valid stages weight 0, ball cut small); S2 changes step 0 to use it (done steps = valid, a Runs again line, run time of valid stages); the iPhone case shows about 22 min, not 2 h.",
+   "note": "Plan check try 3 (S5): 0 faults in 4 real runs (old, again, range, lost); the plan time of \"old\" was 21 % high (an old flights time)."
   },
   {
    "id": "A153",

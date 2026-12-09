@@ -190,6 +190,45 @@ class DetectWizardFlowTest {
     }
 
     @Test
+    fun `the buttons are in one row right under the page, and stay in view on a tall page (A151)`() = withRoot { root ->
+        val weak = MachineFacts("Windows", 6_100, 1_200, 3 * 1024L, "C:/work", "Intel(R) UHD Graphics 620", GpuKind.OTHER)
+        val check = { workRoot: File?, seconds: Double? ->
+            ComputerCheckAdapter(ComputerCheckPanel(workRoot, seconds, probe = { weak }, probeNow = false).also { it.show(weak) })
+        }
+        wizard(root, check = check) { _, dialog ->
+            val content = dialog.contentPane
+            fun top(c: Component) = SwingUtilities.convertPoint(c.parent, c.x, c.y, content).y
+            fun left(c: Component) = SwingUtilities.convertPoint(c.parent, c.x, c.y, content).x
+            dialog.minimumSize = java.awt.Dimension(0, 0)
+            dialog.setSize(1200, 1000)
+            dialog.validate()
+            val row = dialog.find("detect-button-row")!!
+            val cancel = dialog.button("detect-cancel")
+            val next = dialog.button("detect-next")
+            assertTrue(SwingUtilities.isDescendingFrom(cancel, row) && SwingUtilities.isDescendingFrom(next, row))
+            assertEquals(top(cancel), top(next))                                // one row
+            assertTrue(left(next) - (left(cancel) + cancel.width) in 0..12)     // close together
+            assertTrue(left(cancel) < left(next))                               // the main button is the last one
+            val page = dialog.find("detect-notice")!!
+            assertEquals(left(page), left(row))                                 // at the left edge of the page
+            val under = top(row) - (top(page) + page.height)
+            assertTrue(under in 0..40, "the row is $under px under the page")
+            assertTrue(content.height - (top(row) + row.height) > 0)
+            snapshot(dialog, "a151-notice-tall-window")
+
+            // A window lower than the page: the page scrolls, and the buttons stay in view at the bottom edge.
+            dialog.setSize(1200, 560)
+            dialog.validate()
+            val scroll = SwingUtilities.getAncestorOfClass(javax.swing.JScrollPane::class.java, page) as javax.swing.JScrollPane
+            assertTrue(scroll.viewport.view.height > scroll.viewport.height)
+            assertFalse(SwingUtilities.isDescendingFrom(row, scroll))
+            assertTrue(top(row) + row.height <= content.height)
+            assertTrue(content.height - (top(row) + row.height) < 40)
+            snapshot(dialog, "a151-notice-low-window")
+        }
+    }
+
+    @Test
     fun `the computer check and the load strip of A148 are on the steps 1 and 5`() = withRoot { root ->
         // A weak computer of the A148 tests, with a fixed probe: no nvidia-smi and no load sampler in the test.
         val weak = MachineFacts("Windows", 6_100, 1_200, 3 * 1024L, "C:/work", "Intel(R) UHD Graphics 620", GpuKind.OTHER)

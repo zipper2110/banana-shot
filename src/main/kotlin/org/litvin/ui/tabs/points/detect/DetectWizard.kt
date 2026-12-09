@@ -36,10 +36,13 @@ import java.awt.Graphics
 import java.awt.GraphicsEnvironment
 import java.awt.Insets
 import java.awt.Rectangle
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.File
 import javax.swing.BorderFactory
+import javax.swing.Box
 import javax.swing.DefaultListCellRenderer
 import javax.swing.JComboBox
 import javax.swing.JComponent
@@ -47,6 +50,7 @@ import javax.swing.JDialog
 import javax.swing.JLabel
 import javax.swing.JList
 import javax.swing.JPanel
+import javax.swing.JScrollPane
 import javax.swing.SwingConstants
 import javax.swing.Timer
 
@@ -242,13 +246,14 @@ internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : Com
  * detection step. An import that adds no point ends at a page that tells why.
  *
  * The window is 80 % of the screen, can be as large as the screen, and keeps its size and place on each step. The
- * pages are in a column that grows with the window.
+ * pages are in a column that grows with the window. The buttons of each step are in one row right under the page, at
+ * the left edge of the page (A151). A page that is taller than the window scrolls, and its buttons stay in view.
  *
  * A closed wizard does not stop a run. "Detect points" opens the wizard again at step 5 during a run of the project,
  * at step 6 when the run has a result or when a player question is open (also after an app exit), at step 0 when the
  * project has an earlier run, and else at step 1.
  *
- * Component IDs: detect-wizard, detect-wizard-steps, detect-maximize, detect-earlier (step 0), detect-notice (step 1),
+ * Component IDs: detect-wizard, detect-wizard-steps, detect-maximize, detect-actions, detect-button-row, detect-earlier (step 0), detect-notice (step 1),
  * before-detect (step 2), detect-players-score (step 3), detect-settings (step 4), detect-run (step 5),
  * detect-identify (step 6), detect-failed, detect-no-points, detect-next, detect-back, detect-cancel, detect-full,
  * detect-start, detect-continue, detect-use-result, detect-reset, detect-stop, detect-close, detect-try-again,
@@ -275,7 +280,12 @@ internal class DetectWizard(
     internal val steps = StepRow(emptyList()).apply { name = "detect-wizard-steps" }
     private val page = Stack().apply { name = "detect-wizard-page" }
     private val detail = DialogKit.errorLine("detect-detail")
-    private val foot = JPanel(BorderLayout()).apply { isOpaque = false }
+    /** A151: the buttons of the step, in one row right under the page. The wizard has no bottom button panel. */
+    private val actions = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        name = "detect-actions"
+        border = BorderFactory.createEmptyBorder(ACTIONS_TOP, DialogKit.PAD_X, ACTIONS_BOTTOM, DialogKit.PAD_X)
+    }
     private val maximize = UiButton("", Material2AL.FULLSCREEN, UiButton.Kind.GHOST).apply {
         name = "detect-maximize"
         toolTipText = WizardTexts.MAXIMIZE
@@ -290,7 +300,7 @@ internal class DetectWizard(
 
     // Step 1: the computer check.
     private val computerCheck: ComputerCheckSlot? by lazy {
-        computerCheckPart?.invoke(runner.lab.workRoot.takeIf { it.isNotBlank() }?.let(::File), detectSeconds())?.also { check -> check.whenChanged { if (step == Step.NOTICE) setFooter() } }
+        computerCheckPart?.invoke(runner.lab.workRoot.takeIf { it.isNotBlank() }?.let(::File), detectSeconds())?.also { check -> check.whenChanged { if (step == Step.NOTICE) setButtons() } }
     }
 
     // Step 3: the players and the score.
@@ -386,15 +396,17 @@ internal class DetectWizard(
                 add(steps, BorderLayout.CENTER)
             })
         }
-        val body = Stack(pad = Insets(8, DialogKit.PAD_X, 14, DialogKit.PAD_X), gap = 10).apply {
-            add(page)
-            add(detail)
-        }
+        val body = Stack(pad = Insets(8, DialogKit.PAD_X, 0, DialogKit.PAD_X), gap = 0).apply { add(page) }
+        val scroll = DialogKit.scrollBody(body)
+        val center = PageAndActions(scroll, actions)
+        // The scroll pane is a validate root: a page that grows or shrinks must also move the buttons.
+        scroll.viewport.view.addComponentListener(object : ComponentAdapter() {
+            override fun componentResized(event: ComponentEvent?) = center.revalidate()
+        })
         dialog.contentPane = JPanel(BorderLayout()).apply {
             background = Palette.OVERLAY
             add(head, BorderLayout.NORTH)
-            add(DialogKit.scrollBody(body), BorderLayout.CENTER)
-            add(foot, BorderLayout.SOUTH)
+            add(center, BorderLayout.CENTER)
         }
         dialog.addWindowListener(object : WindowAdapter() {
             override fun windowClosed(event: WindowEvent?) {
@@ -553,13 +565,17 @@ internal class DetectWizard(
             },
         )
         render()
-        setFooter()
+        setButtons()
         page.revalidate()
         dialog.validate()
         dialog.repaint()
     }
 
-    private fun setFooter() {
+    /**
+     * The buttons of the step (A151): one row right under the page, close together, at the left edge of the page.
+     * The main button is the last one and has the accent color. The message line of the step is over the row.
+     */
+    private fun setButtons() {
         val left = ArrayList<JComponent>()
         val right = ArrayList<JComponent>()
         fun back(to: Step) = button(WizardTexts.BACK, "detect-back") { show(to) }
@@ -588,11 +604,11 @@ internal class DetectWizard(
                 }
             }
             Step.RANGE -> {
+                left += back(Step.NOTICE)
                 left += button(WizardTexts.FULL_VIDEO, "detect-full", tip = WizardTexts.FULL_VIDEO_TIP) {
                     rangeChoice = MatchRangeChoice.FullVideo
                     afterRange()
                 }
-                right += back(Step.NOTICE)
                 right += button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME, WizardTexts.RANGE_NEXT_TIP) {
                     rangeView?.let { rangeChoice = MatchRangeChoice.Range(it.range) }
                     afterRange()
@@ -644,10 +660,25 @@ internal class DetectWizard(
                 right += button(WizardTexts.CLOSE, "detect-close", UiButton.Kind.LIME) { dialog.dispose() }
             }
         }
-        foot.removeAll()
-        foot.add(DialogKit.footer(left = left, right = right), BorderLayout.CENTER)
-        foot.revalidate()
-        foot.repaint()
+        val row = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+            isOpaque = false
+            name = "detect-button-row"
+            (left + right).forEachIndexed { i, b ->
+                if (i > 0) add(Box.createHorizontalStrut(BUTTON_GAP))
+                add(b)
+            }
+            isVisible = componentCount > 0
+        }
+        val inner = JPanel(BorderLayout(0, DETAIL_GAP)).apply {
+            isOpaque = false
+            add(detail, BorderLayout.NORTH)
+            add(row, BorderLayout.CENTER)
+        }
+        actions.removeAll()
+        // The row is at the left edge of the page: of the column, or of the full width of the trim editor.
+        actions.add(if (step == Step.RANGE && rangeView != null) inner else Column(inner), BorderLayout.CENTER)
+        actions.revalidate()
+        actions.repaint()
     }
 
     private fun button(text: String, id: String, kind: UiButton.Kind? = null, tip: String? = null, action: () -> Unit) =
@@ -1051,13 +1082,15 @@ internal class DetectWizard(
             showFailure(state)
             return
         }
-        if (step == Step.PROGRESS && !running && foot.componentCount > 0 && dialog.isDisplayable) setFooter()
+        if (step == Step.PROGRESS && !running && actions.componentCount > 0 && dialog.isDisplayable) setButtons()
         if (running) ticker.start() else ticker.stop()
     }
 
     private fun say(text: String, color: Color = Palette.FG_2) {
         detail.foreground = color
         detail.text = if (color == Palette.RED || text.isBlank()) text else Html.wrappedTooltip(text, BODY_WIDTH * 3 / 4)
+        detail.isVisible = text.isNotBlank()
+        actions.revalidate()
     }
 
     /** [box] at its own width, at the left of its row. */
@@ -1101,7 +1134,40 @@ internal class DetectWizard(
         }
     }
 
+    /**
+     * The page and, right under it, the buttons of the step (A151). A page that is taller than the window scrolls, and
+     * the buttons then stay at the bottom edge of the window, in view. Under a short page the rest of the window is
+     * empty.
+     */
+    private class PageAndActions(private val scroll: JScrollPane, private val actions: JComponent) : JPanel(null) {
+        init {
+            isOpaque = false
+            add(scroll)
+            add(actions)
+        }
+
+        override fun getPreferredSize(): Dimension {
+            val page = scroll.preferredSize
+            val buttons = actions.preferredSize
+            return Dimension(maxOf(page.width, buttons.width), page.height + buttons.height)
+        }
+
+        override fun doLayout() {
+            val buttons = heightAtWidth(actions, width).coerceAtMost(height)
+            val page = scroll.viewport.view?.let { heightAtWidth(it, width) } ?: 0
+            val pageHeight = minOf(page, height - buttons).coerceAtLeast(0)
+            scroll.setBounds(0, 0, width, pageHeight)
+            actions.setBounds(0, pageHeight, width, buttons)
+        }
+    }
+
     internal companion object {
+        /** The space between the page and the buttons, between two buttons, and between the message line and the buttons. */
+        const val ACTIONS_TOP = 18
+        const val ACTIONS_BOTTOM = 16
+        const val BUTTON_GAP = 10
+        const val DETAIL_GAP = 8
+
         /** The least width of the pages in a column: the picture of step 6 is 640 px wide at least. */
         const val BODY_WIDTH = 640
         const val MAX_BODY_WIDTH = 1000

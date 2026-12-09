@@ -255,6 +255,9 @@ class DetectWizardFlowTest {
 
             root.state(DetectState.Running(root.project, DetectStage.BALL, 0.4, System.currentTimeMillis() - 600_000, videoSeconds = 600.0))
             wizard.show(DetectWizard.Step.PROGRESS)
+            // The user (2026-12-10): the run time is in the Total line, before the estimate; no small grey line.
+            assertTrue(Regex("""\d+ % · run time 10 min · .+""").matches(text(dialog, "detect-total-percent")), text(dialog, "detect-total-percent"))
+            assertNull(dialog.find("detect-run-note"))
             repeat(30) { i -> strip.add(LoadSample(0.3 + 0.02 * i, 4_000L + 20 * i, 6_100, null)) }
             assertTrue(SwingUtilities.isDescendingFrom(strip, dialog.find("detect-run")))
             snapshot(dialog, "wizard-5-progress-load")
@@ -339,7 +342,7 @@ class DetectWizardFlowTest {
     }
 
     @Test
-    fun `a failed run ends at the failed step with a summary, and the detection step is crossed out`() = withRoot { root ->
+    fun `a failed run ends at the failed step with a summary, and the detection step has a red cross`() = withRoot { root ->
         val work = root.work.apply { mkdirs() }
         File(work, "run.log").writeText(
             "# 2026-12-09T10:00 python detect.py\n@stage media start\n@stage media done 5.7\n@stage court start\n@stage court done 72\n" +

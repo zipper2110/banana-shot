@@ -83,11 +83,11 @@ class DetectImportTest {
     }
 
     @Test
-    fun `each run has the fixed threshold and the short points, whatever the saved settings`() {
-        // A149: no "fewer rallies" and no "short points" choice.
+    fun `each run has the fixed threshold and no short-point step, whatever the saved settings`() {
+        // A149: no "fewer rallies" and no "short points" choice; the short-point step is off (the user, 2026-12-09).
         val runner = DetectRunner(DetectLab("python", "detect.py", "work"), Files.createTempDirectory("detect-runner").toFile())
         val json = runner.settingsJson(DetectSettings(ballPass = false), null)
-        assertEquals(mapOf<String, Any>("ballPass" to false, "threshold" to 0.5, "shortPoints" to true), json)
+        assertEquals(mapOf<String, Any>("ballPass" to false, "threshold" to 0.5, "shortPoints" to false), json)
     }
 
     @Test

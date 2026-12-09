@@ -4558,6 +4558,14 @@
     "The New project window has a button that creates the project and starts the wizard on the Points tab ((1)).",
     "The players and score page: names, colors from a short shirt-color check (under about 1 min) or defaults, a structured final score (sets, games, tie-breaks) stored in the project ((4), (11), (14)); S2 places the page in the wizard."
    ]
+  },
+  {
+   "id": "A151",
+   "title": "Wizard: buttons under the content, no bottom panel",
+   "milestone": "M2",
+   "owner": "S2",
+   "status": "planned",
+   "doneWhen": "On each wizard step (0 to 6, and the Failed/Stopped end step) the buttons are right under the step content, close together; the bottom button panel is gone; the wizard tests and snapshots are updated."
   }
  ],
  "links": [

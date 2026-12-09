@@ -360,11 +360,18 @@ class Memory(unittest.TestCase):
             s.wait_stages(["image"])
 
     def test_low_memory_stops_the_side_process_with_the_most_memory(self):
-        s = self.side(free_mb=lambda: 500, low_mb=1000, tick=0.1)
+        # The memory goes low only after both children sent their memory. Before (flaky under machine load): low from
+        # the first tick, so a court child that started late (no heartbeat yet) lost to the features child.
+        low = threading.Event()
+        s = self.side(free_mb=lambda: 500 if low.is_set() else 50000, low_mb=1000, tick=0.1)
         s.plan("court", ["court", "court2"])
         s.plan("features", ["image"])
         self.start(s, "court", child('p("@side court start")\nwhile True:\n    p("@side alive 1.0 run 3000")\n    time.sleep(0.05)'))
         self.start(s, "features", child('p("@side image start")\nwhile True:\n    p("@side alive 1.0 run 900")\n    time.sleep(0.05)'))
+        end = time.time() + 30
+        while not all(s.life.get(n, {}).get("mb") for n in ("court", "features")) and time.time() < end:
+            time.sleep(0.05)
+        low.set()
         s.wait_court_json()                                                        # it returns after the court fallback
         s.wait_stages(["court", "court2"])
         self.assertEqual([s.status(x) for x in ("court", "court2", "image")], ["fallback", "fallback", "run"])

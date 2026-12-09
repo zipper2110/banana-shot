@@ -307,11 +307,7 @@ class DetectWizardFitTest {
          * The open fit problems that the owners know (A153, sent to S2 on 2026-12-09). Remove a line when its fix is in.
          * Each pattern matches the text of one problem.
          */
-        val KNOWN = listOf(
-            // VideoPlaybackBar in one row, 480 px wide at 960 x 600: the seek buttons go out of the bar.
-            Regex(""".* 960x600 2-range: detect-range-seek-forward-[15]s is outside its parent detect-range-transport .*"""),
-            // TrimControls: the long texts of de and qps do not fit the set buttons (the right column has a fixed width).
-            Regex("""(de|qps) \d+x\d+ 2-range: trim-(start|end)-set .* cuts its text .*"""),
+        val KNOWN = listOf<Regex>(
         )
 
         /** The shown buttons of the window that are not in the scrolled page must be in the window. */

@@ -9,6 +9,8 @@ import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.ImportPlan
+import org.litvin.points.AutoKind
+import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.tabs.points.ui.ScorePlayers
@@ -19,14 +21,17 @@ import java.io.File
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import javax.swing.JFrame
+import javax.swing.JLabel
 import javax.swing.SwingUtilities
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
  * A154 (the user, 2026-12-09): during a run of the project the "Detect points" button shows the progress, also with the
- * wizard closed. No window is shown: the bar is painted off screen.
+ * wizard closed. A155 (the user, 2026-12-10): one button only, with 3 looks (no run, a run, done). No window is shown:
+ * the bar is painted off screen.
  */
 class DetectBarTest {
     private class Host(override val projectDir: File?) : DetectHost {
@@ -37,17 +42,20 @@ class DetectBarTest {
         override val players = ScorePlayers("Anna", "Bea")
         override fun openRangeVideo(): RangeVideo? = null
         override fun applyMatchRange(range: TrimRange, durationMs: Long) {}
-        override fun autoPoints() = emptyList<PointV1>()
+        var points = emptyList<PointV1>()
+        override fun autoPoints() = points
         override fun openReview() {}
         override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>?): ImportPlan? = null
     }
 
-    private fun withBar(block: (DetectBar, DetectRunner, File) -> Unit) {
+    private fun withBar(block: (DetectBar, DetectRunner, File) -> Unit) = withBarHost { bar, runner, host -> block(bar, runner, host.projectDir!!) }
+
+    private fun withBarHost(block: (DetectBar, DetectRunner, Host) -> Unit) {
         val root = Files.createTempDirectory("detect-bar").toFile()
         try {
-            val project = File(root, "project").apply { mkdirs() }
+            val host = Host(File(root, "project").apply { mkdirs() })
             val runner = DetectRunner(DetectLab("python", "detect.py", File(root, "work").path), File(root, "appdata").apply { mkdirs() })
-            SwingUtilities.invokeAndWait { block(DetectBar(runner, Host(project)) { NOW }, runner, project) }
+            SwingUtilities.invokeAndWait { block(DetectBar(runner, host) { NOW }, runner, host) }
         } finally {
             root.deleteRecursively()
         }
@@ -77,10 +85,10 @@ class DetectBarTest {
         assertEquals("The detection runs. Click to see its progress.", button.toolTipText)
         // The width is the width of "100 %": a new percent does not move the layout.
         val width = button.preferredSize.width
-        bar.showRun(0.05)
+        bar.show(DetectBar.Look.RUNNING, 0.05)
         assertEquals(width, button.preferredSize.width)
 
-        // A run of another project: the normal button (the status line tells about the run).
+        // A run of another project: the normal button.
         runner.setRunning(state.copy(projectDir = File(project.parentFile, "other")))
         bar.refresh()
         assertEquals("Detect points", button.text)
@@ -88,23 +96,77 @@ class DetectBarTest {
     }
 
     @Test
-    fun `the button at 0 and 37 percent and after the run`() = withBar { bar, _, _ ->
+    fun `the look follows the run and the facts of the project`() {
+        val dir = File("project")
+        val other = File("other")
+        val run = DetectState.Running(dir, DetectStage.BALL)
+        assertEquals(DetectBar.Look.IDLE, DetectBar.lookOf(DetectState.Idle, dir, detected = false))
+        assertEquals(DetectBar.Look.DONE, DetectBar.lookOf(DetectState.Idle, dir, detected = true))
+        assertEquals(DetectBar.Look.RUNNING, DetectBar.lookOf(run, dir, detected = true))
+        assertEquals(DetectBar.Look.DONE, DetectBar.lookOf(DetectState.Finished(dir, File("result.json")), dir, detected = false))
+        // A stopped or failed run shows the no-run look, also when an earlier run left automatic points.
+        assertEquals(DetectBar.Look.IDLE, DetectBar.lookOf(DetectState.Failed(dir, null, null), dir, detected = true))
+        assertEquals(DetectBar.Look.IDLE, DetectBar.lookOf(DetectState.Failed(dir, "error", null), dir, detected = false))
+        // A run of another project does not change the look of this project.
+        assertEquals(DetectBar.Look.DONE, DetectBar.lookOf(run.copy(projectDir = other), dir, detected = true))
+        assertEquals(DetectBar.Look.IDLE, DetectBar.lookOf(DetectState.Finished(other, File("result.json")), dir, detected = false))
+        assertEquals(DetectBar.Look.IDLE, DetectBar.lookOf(DetectState.Idle, null, detected = true))
+    }
+
+    @Test
+    fun `automatic points or a player question show the done button, and the bar has one button only`() = withBarHost { bar, _, host ->
+        val button = bar.find("points-detect") as UiButton
+        bar.refresh()
+        assertEquals(DetectBar.Look.IDLE, bar.look)
+
+        host.points = listOf(PointV1(id = "a", startMs = 1_000, endMs = 6_000, auto = AutoMarkV1(AutoKind.RALLY, 80, false)))
+        bar.refresh()
+        assertEquals(DetectBar.Look.DONE, bar.look)
+        assertEquals("Points detected", button.text)
+        assertEquals(UiButton.Kind.LIME_OUTLINE, button.kind)
+        assertEquals("The detection is finished. Click to see the result.", button.toolTipText)
+        assertNull(button.progress)
+
+        host.points = emptyList()
+        PendingPlayers.write(host.projectDir!!, PendingPlayers("result.json"))
+        bar.refresh()
+        assertEquals(DetectBar.Look.DONE, bar.look)
+
+        // No review button and no status line (A155).
+        assertNull(bar.find("points-detect-review"))
+        assertEquals(listOf(button), all(bar).filter { it is javax.swing.AbstractButton })
+        assertFalse(all(bar).any { it is JLabel })
+    }
+
+    @Test
+    fun `the button with no run, at 0 and 37 percent, and done`() = withBar { bar, _, _ ->
         val button = bar.find("points-detect") as UiButton
         val frame = JFrame().apply { contentPane.add(bar); setSize(520, 120) }
         frame.addNotify()                                                  // a peer for the fonts, not shown
         try {
-            for ((name, part) in listOf("detect-bar-run-0" to 0.0, "detect-bar-run-37" to 0.37, "detect-bar-run-end" to null)) {
-                bar.showRun(part)
+            val looks = listOf(
+                Triple("detect-bar-idle", DetectBar.Look.IDLE, null),
+                Triple("detect-bar-run-0", DetectBar.Look.RUNNING, 0.0),
+                Triple("detect-bar-run-37", DetectBar.Look.RUNNING, 0.37),
+                Triple("detect-bar-done", DetectBar.Look.DONE, null),
+            )
+            for ((name, look, part) in looks) {
+                bar.show(look, part)
                 bar.setSize(520, bar.preferredSize.height)
                 lay(bar)
                 assertEquals(part, button.progress)
                 snapshot(bar, name)
             }
+            assertEquals("Points detected", button.text)
+            bar.show(DetectBar.Look.IDLE)
             assertEquals("Detect points", button.text)
+            assertEquals(UiButton.Kind.SECONDARY, button.kind)
         } finally {
             frame.dispose()
         }
     }
+
+    private fun all(c: Container): List<Component> = c.components.flatMap { listOf(it) + if (it is Container) all(it) else emptyList() }
 
     private fun lay(c: Container) {
         c.doLayout()

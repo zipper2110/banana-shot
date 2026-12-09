@@ -19,7 +19,8 @@ import kotlin.math.max
  * The components are named "<namePrefix>-play-pause", "-current-time", "-total-time", "-seek",
  * "-seek-back-5s", "-seek-back-1s", "-seek-forward-1s" and "-seek-forward-5s".
  * Without [onNudge], the bar has no seek buttons. Without the seek row ([seekRowVisible] is false), the bar is
- * one row, and the times show as "0:42:10 / 1:32:40" on the left of the buttons.
+ * one row, and the times show as "0:42:10 / 1:32:40" on the left of the buttons. When the buttons do not fit on the
+ * right of the times (a narrow bar, A153), the times go to a second row under the buttons.
  */
 internal class VideoPlaybackBar(
     namePrefix: String,
@@ -27,7 +28,7 @@ internal class VideoPlaybackBar(
     onTogglePlay: () -> Unit,
     private val onSeek: (targetMs: Long) -> Unit,
     onNudge: ((deltaMs: Long) -> Unit)? = null,
-) : JPanel(null) {
+) : JPanel(null), HeightForWidth {
 
     val playButton = PlayButton(PlayButtonStyle.COMPACT).apply {
         name = "$namePrefix-play-pause"
@@ -116,10 +117,10 @@ internal class VideoPlaybackBar(
         if (seconds < 0) tr("playback.seekBack.label", "seconds" to -seconds) else tr("playback.seekForward.label", "seconds" to seconds)
 
     /** The width of the seek buttons and the play button with the gaps between them. */
-    private fun transportWidth(direction: Boolean): Int {
+    private fun transportWidth(direction: Boolean, keys: Boolean = true): Int {
         val play = playButton.preferredSize.width
         if (seekButtons.isEmpty()) return play
-        return seekButtons.sumOf { it.preferredWidth(direction) } + SEEK_GAP * 2 + (SEEK_GAP + PLAY_MARGIN) * 2 + play
+        return seekButtons.sumOf { it.preferredWidth(direction, keys) } + SEEK_GAP * 2 + (SEEK_GAP + PLAY_MARGIN) * 2 + play
     }
 
     /** Shows marks on the seek bar at these times, for example the change points of the Colors & Transform tab. */
@@ -180,9 +181,31 @@ internal class VideoPlaybackBar(
         val insets = insets
         return Dimension(
             insets.left + insets.right + max(transportWidth(direction = true), TIME_WIDTH * 2 + GAP * 2 + 200),
-            insets.top + insets.bottom + playButton.preferredSize.height + if (seekRowVisible) ROW_GAP + SEEK_ROW else 0,
+            if (width > 0) heightForWidth(width) else heightOf(timesBelow = false),
         )
     }
+
+    override fun heightForWidth(width: Int): Int = heightOf(timesBelow(width))
+
+    private fun heightOf(timesBelow: Boolean): Int {
+        val insets = insets
+        val second = when {
+            seekRowVisible -> ROW_GAP + SEEK_ROW
+            timesBelow -> ROW_GAP + TIME_LINE
+            else -> 0
+        }
+        return insets.top + insets.bottom + playButton.preferredSize.height + second
+    }
+
+    /** In one row, true when the buttons (without their direction icons) do not fit on the right of the times. */
+    private fun timesBelow(width: Int): Boolean {
+        if (seekRowVisible || width <= 0) return false
+        val inner = width - insets.left - insets.right
+        return transportWidth(direction = false) > inner - timesWidth() - GAP
+    }
+
+    /** The row mode of the last layout: a change asks the parent for a new height. */
+    private var laidOutTimesBelow = false
 
     override fun getMinimumSize(): Dimension = Dimension(0, preferredSize.height)
 
@@ -195,16 +218,29 @@ internal class VideoPlaybackBar(
         val insets = insets
         val inner = width - insets.left - insets.right
         // In one row, the times are on the left: the buttons use the width on their right (A138, a narrow video).
-        val times = if (seekRowVisible) 0 else timesWidth() + GAP
+        // When the buttons do not fit there, the times go under the buttons (A153).
+        val timesBelow = timesBelow(width)
+        if (timesBelow != laidOutTimesBelow) {
+            laidOutTimesBelow = timesBelow
+            // The parents are in their layout now: a change of their size cache shows only after it. So the new height
+            // asks for a new layout when this one ends.
+            SwingUtilities.invokeLater { revalidate(); repaint() }
+        }
+        val times = if (seekRowVisible || timesBelow) 0 else timesWidth() + GAP
         val showDirection = transportWidth(direction = true) <= inner - times
-        seekButtons.forEach { it.showDirection = showDirection }
+        // Still too wide without the direction icons and with the times under them: no key chips (the tooltips name the keys).
+        val showKeys = showDirection || transportWidth(direction = false) <= inner - times
+        seekButtons.forEach {
+            it.showDirection = showDirection
+            it.showKeys = showKeys
+        }
 
         // The top row: -5s, -1s, play, +1s, +5s.
         val play = playButton.preferredSize
         val buttonsTop = insets.top
         fun placeButton(component: java.awt.Component, x: Int, size: Dimension) =
             component.setBounds(x, buttonsTop + (play.height - size.height) / 2, size.width, size.height)
-        var x = insets.left + max(times, (inner - transportWidth(showDirection)) / 2)
+        var x = insets.left + max(times, (inner - transportWidth(showDirection, showKeys)) / 2)
         if (seekButtons.isEmpty()) placeButton(playButton, x, play)
         seekButtons.forEachIndexed { index, button ->
             if (index == 2) {
@@ -223,6 +259,17 @@ internal class VideoPlaybackBar(
                 val w = timeWidth(component)
                 component.setBounds(x, buttonsTop + (play.height - TIME_LINE) / 2, w, TIME_LINE)
                 return x + w
+            }
+            if (timesBelow) {
+                // The second row: the times in the center, under the buttons.
+                val top = buttonsTop + play.height + ROW_GAP
+                var tx = insets.left + max(0, (inner - timesWidth()) / 2)
+                for ((index, label) in listOf(nowLabel, timeSlash, totalLabel).withIndex()) {
+                    val w = timeWidth(label)
+                    label.setBounds(tx, top, w, TIME_LINE)
+                    tx += w + if (index < 2) 4 else 0
+                }
+                return
             }
             x = placeTime(nowLabel, insets.left) + 4
             x = placeTime(timeSlash, x) + 4

@@ -675,6 +675,117 @@ class DetectWizardFlowTest {
     }
 
     @Test
+    fun `a stopped sub-stage names the step of the progress, and the run time is of the last run only (S5, 12-10)`() = withRoot { root ->
+        val work = root.work.apply { mkdirs() }
+        // The times of an older full run, and the court times of this run.
+        File(work, "stage_times.json").writeText(
+            """{"media": 5.0, "audio": 2.0, "image": 3.0, "court": 1800.0, "court2": 240.0, "ball": 7000.0, "netmask": 20.0, "flights": 60.0}""",
+        )
+        File(work, "run.log").writeText(
+            "@stage media skip\n@stage audio skip\n@stage image skip\n@stage court start\n@stage court done 1800\n" +
+                "@stage court2 start\n@stage court2 done 240\n@stage ball start\n@stage ball done 7000\n@stage netmask start\n",
+        )
+        val run = EarlierRun.read(root.project, work)!!
+        assertEquals(DetectStage.BALL, run.openStage)                    // netmask is in "Ball detection", as in the progress
+        assertEquals(9040L, run.runSeconds)                              // court + court2 + ball of this run, no media/audio/image
+        assertEquals(DetectStage.FLIGHTS, EarlierRun.stage("wasbf"))
+        assertEquals(DetectStage.FLIGHTS, EarlierRun.stage("netevents"))
+        assertEquals(DetectStage.BALL, EarlierRun.stage("netband"))
+        // With a plan, the step of the open stage is the "step" of its plan line.
+        val plan = DetectPlan(listOf(
+            PlanStage("media", DetectStage.MEDIA, PlanState.VALID, PlanStage.Reason.CACHE),
+            PlanStage("ball", DetectStage.BALL, PlanState.VALID, PlanStage.Reason.CACHE),
+            PlanStage("netmask", DetectStage.BALL, PlanState.MISSING, PlanStage.Reason.NO_FILE),
+        ))
+        run.withPlan(plan).let { planned ->
+            assertEquals(DetectStage.BALL, planned.openStage)
+            assertEquals(7005L, planned.runSeconds)                      // the valid stages only: media + ball
+        }
+    }
+
+    @Test
+    fun `step 0 of a finished run has the review block with the counts and the review button (A155)`() = withRoot { root ->
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}, {"start": 30.0, "end": 40.0}, {"start": 50.0, "end": 60.0}]}""")
+        File(root.project, "${DetectImport.FOLDER}/import-20261210-010000.json")
+            .writeText("""{"created": "x", "resultFile": "${file.name}", "settings": {}, "rows": []}""")
+        // The run of now is finished and its result is added: the click on the done button opens step 0, not the players step.
+        root.state(DetectState.Finished(root.project, file))
+        val host = Host(root.project)
+        fun points(reviewed: Int) = (0 until 3).map { i ->
+            auto("p$i", 10_000 * (i + 1)).let { it.copy(auto = it.auto!!.copy(checked = i < reviewed)) }
+        }
+        host.points = points(0)
+        wizard(root, host) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.EARLIER, wizard.step)
+            assertEquals(WizardTexts.EARLIER_TITLE_FINISHED, text(dialog, "detect-earlier-title"))
+            assertEquals("3 detected · 0 reviewed", text(dialog, "detect-earlier-review-counts"))
+            assertEquals(WizardTexts.REVIEW_ASK, text(dialog, "detect-earlier-review-text"))
+            assertEquals(WizardTexts.START_REVIEW, dialog.button("detect-earlier-review-open").text)
+            assertTrue(dialog.button("detect-reset").isVisible)                            // the rest of step 0 stays
+            assertNull(dialog.find("detect-use-result"))                                    // the points are added
+            snapshot(dialog, "wizard-0-finished-review-start")
+        }
+        host.points = points(1)
+        wizard(root, host) { _, dialog ->
+            assertEquals("3 detected · 1 reviewed", text(dialog, "detect-earlier-review-counts"))
+            assertEquals(WizardTexts.CONTINUE_REVIEW, dialog.button("detect-earlier-review-open").text)
+        }
+        host.points = points(3)
+        wizard(root, host) { _, dialog ->
+            assertEquals("3 detected · 3 reviewed", text(dialog, "detect-earlier-review-counts"))
+            assertEquals(WizardTexts.REVIEW_DONE, text(dialog, "detect-earlier-review-text"))
+            assertEquals(WizardTexts.BACK_TO_REVIEW, dialog.button("detect-earlier-review-open").text)
+            snapshot(dialog, "wizard-0-finished-review-done")
+            dialog.button("detect-earlier-review-open").doClick()
+            assertFalse(dialog.isDisplayable)
+        }
+        SwingUtilities.invokeAndWait { }
+        assertEquals(1, host.reviews)
+        // No automatic points (the result is not added): no review block.
+        host.points = emptyList()
+        wizard(root, host) { _, dialog -> assertNull(dialog.find("detect-earlier-review")) }
+    }
+
+    @Test
+    fun `open picks the step by the state of the run (A155)`() = withRoot { root ->
+        val work = root.work.apply { mkdirs() }
+        File(work, "run.log").writeText("@stage media start\n@stage media done 5\n@stage court start\n")
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
+        val host = Host(root.project, root.video)
+        // A run goes on: the progress step.
+        root.state(DetectState.Running(root.project, DetectStage.BALL, 0.4))
+        wizard(root, host) { wizard, _ -> assertEquals(DetectWizard.Step.PROGRESS, wizard.step) }
+        // A stopped or failed run: step 0 with the facts of the stop.
+        root.state(DetectState.Failed(root.project, null, File(work, "run.log")))
+        wizard(root, host) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.EARLIER, wizard.step)
+            assertEquals(WizardTexts.EARLIER_TITLE, text(dialog, "detect-earlier-title"))
+        }
+        // A finished run whose result is not added: the identify-players step.
+        root.state(DetectState.Finished(root.project, file))
+        wizard(root, host) { wizard, _ -> assertEquals(DetectWizard.Step.IDENTIFY, wizard.step) }
+        // Open player answers (the app closed during the players step): the identify-players step.
+        root.state(DetectState.Idle)
+        PendingPlayers.write(root.project, PendingPlayers(file.name, emptyList()))
+        wizard(root, host) { wizard, _ -> assertEquals(DetectWizard.Step.IDENTIFY, wizard.step) }
+        // The players are done (the result is added, no open answers): step 0 with the review block, also while the
+        // runner still has the finished run.
+        File(root.project, "${DetectImport.FOLDER}/${PendingPlayers.FILE_NAME}").delete()
+        File(root.project, "${DetectImport.FOLDER}/import-20261210-010000.json")
+            .writeText("""{"created": "x", "resultFile": "${file.name}", "settings": {}, "rows": []}""")
+        File(work, "run.log").appendText("@stage court done 9\n@result ${file}\n")
+        host.points = listOf(auto("a", 10_000))
+        for (state in listOf(DetectState.Idle, DetectState.Finished(root.project, file))) {
+            root.state(state)
+            wizard(root, host) { wizard, dialog ->
+                assertEquals(DetectWizard.Step.EARLIER, wizard.step)
+                assertEquals(WizardTexts.EARLIER_TITLE_FINISHED, text(dialog, "detect-earlier-title"))
+                assertNotNull(dialog.find("detect-earlier-review"))
+            }
+        }
+    }
+
+    @Test
     fun `Reset all deletes only a work folder directly in the work root`() = withRoot { root ->
         val work = File(root.workRoot, "p-1234").apply { mkdirs() }
         File(work, "kf").mkdirs()

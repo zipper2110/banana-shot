@@ -61,7 +61,7 @@ class GuardTest(unittest.TestCase):
         os.environ["FAKE_PIDS"] = self.pids
         lines = []
         rc = detect_guard.main(["--child", self.child, "--no-parent-watch", "--heart-s", "0.5", "--sample-s", "0.25",
-                                *opts, "--", "--video", "v.mp4", "--work", self.work], out=lines.append)
+                                "--wait-s", "0", *opts, "--", "--video", "v.mp4", "--work", self.work], out=lines.append)
         with open(os.path.join(self.work, detect_guard.RECOVER_FILE), encoding="utf-8") as f:
             tries = json.load(f)["tries"]
         return rc, lines, tries

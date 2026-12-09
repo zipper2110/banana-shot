@@ -10,12 +10,14 @@ After a crash or a freeze, the guard starts detect.py again on the next safety l
 ended, so the new try continues the run. detect.py reads the level from BANANASHOT_LEVEL and the stage that did not end
 from BANANASHOT_FAILED_STAGE:
   0  normal
-  1  serial (no side processes), one flights worker, small GPU batches
+  1  serial (no side processes), one flights worker, small GPU batches, LOW_THREADS threads for OpenBLAS, OpenMP and
+     torch (each OpenBLAS thread holds its own buffer: the native crash at 2.2 GB free commit memory, E342)
   2  the stage that failed runs on the CPU
   3  the optional stages (pose, net band, player pictures, overlay) are skipped; the result has a warning, and a stage
      that is skipped is not recorded as done (the next run tries it again)
 The guard holds back the "@error" line of a try that it starts again; it prints "@guard restart <level> <stage> <cause>"
-in place of it. Each HEART_S seconds it prints "@guard alive <seconds>", so the app knows that the guard lives
+in place of it. Before each new try it waits for WAIT_MB MB of free commit memory, at most WAIT_S seconds ("@guard wait
+memory <free MB> <need MB>" each HEART_S seconds), and then starts the try anyway. Each HEART_S seconds it prints "@guard alive <seconds>", so the app knows that the guard lives
 (DetectRunner shows Failed after some minutes with no line). recover.json in the work folder has each try (level,
 stage, cause, seconds); detect.py copies it to result.json "recovery".
 
@@ -29,6 +31,10 @@ STALL_S = 600
 HARD_S = 3600
 MAX_LEVEL = 3
 RECOVER_FILE = "recover.json"
+LOW_THREADS = 2          # A134 level 1: the threads of OpenBLAS, OpenMP (torch) and MKL
+WAIT_MB = 3000           # A134 level 1: the free commit memory that a new try waits for (MB)
+WAIT_S = 180             # A134 level 1: the longest wait for it (s); under the 5 min silence limit of DetectRunner
+THREAD_VARS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS")
 
 
 def say(*a):
@@ -255,6 +261,40 @@ def watch_parent(pid):
     threading.Thread(target=run, daemon=True, name="guard-parent").start()
 
 
+def level_env(base, level, failed, threads=LOW_THREADS):
+    """The environment of a try: BANANASHOT_LEVEL, BANANASHOT_FAILED_STAGE, and from level 1 on `threads` threads for
+    OpenBLAS, OpenMP (torch reads OMP_NUM_THREADS at its start) and MKL. Level 0 keeps the environment as it is."""
+    env = dict(base, BANANASHOT_LEVEL=str(level), PYTHONUNBUFFERED="1")
+    env.pop("BANANASHOT_FAILED_STAGE", None)
+    if failed:
+        env["BANANASHOT_FAILED_STAGE"] = failed
+    if level >= 1:
+        env.update({k: str(threads) for k in THREAD_VARS})
+    return env
+
+
+def wait_memory(need_mb, limit_s, out, free_mb=None, sleep=time.sleep, clock=time.monotonic, every=HEART_S, step=5.0):
+    """A134 level 1: waits until the free commit memory is need_mb or more, at most limit_s seconds. Prints "@guard wait
+    memory <free> <need>" at the start and each `every` seconds (the app sees a line). Gives the seconds of the wait.
+    An unknown free memory (None) is no wait."""
+    if free_mb is None:
+        import free_memory
+        free_mb = free_memory.commit_free_mb
+    t0 = clock()
+    last = None
+    while True:
+        free = free_mb()
+        if free is None or free >= need_mb:
+            return round(clock() - t0, 1)
+        if clock() - t0 >= limit_s:
+            out(f"@guard wait memory {free:.0f} {need_mb:.0f}: the time limit of {limit_s:.0f} s; the try starts")
+            return round(clock() - t0, 1)
+        if last is None or clock() - last >= every:
+            out(f"@guard wait memory {free:.0f} {need_mb:.0f}")
+            last = clock()
+        sleep(step)
+
+
 def main(argv=None, out=say):
     ap = argparse.ArgumentParser(description="The guard of detect.py (A134).", allow_abbrev=False)
     ap.add_argument("--child", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "detect.py"))
@@ -264,6 +304,8 @@ def main(argv=None, out=say):
     ap.add_argument("--hard-s", type=float, default=HARD_S)
     ap.add_argument("--sample-s", type=float, default=15.0)
     ap.add_argument("--max-level", type=int, default=MAX_LEVEL)
+    ap.add_argument("--wait-mb", type=float, default=WAIT_MB)
+    ap.add_argument("--wait-s", type=float, default=WAIT_S)
     ap.add_argument("--no-parent-watch", action="store_true")
     a, rest = ap.parse_known_args(argv)
     if rest[:1] == ["--"]:
@@ -280,10 +322,7 @@ def main(argv=None, out=say):
     level, failed = 0, None
     record()
     while True:
-        env = dict(os.environ, BANANASHOT_LEVEL=str(level), PYTHONUNBUFFERED="1")
-        env.pop("BANANASHOT_FAILED_STAGE", None)
-        if failed:
-            env["BANANASHOT_FAILED_STAGE"] = failed
+        env = level_env(os.environ, level, failed)
         t0 = time.monotonic()
         rc, result, error, stage, freeze = one_try([sys.executable, "-u", a.child] + rest, env,
                                                    os.path.dirname(os.path.abspath(a.child)), a, out)
@@ -297,6 +336,8 @@ def main(argv=None, out=say):
             return 1
         level, failed = level + 1, stage or failed
         out(f"@guard restart {level} {stage or '-'} {cause}".replace("\n", " "))
+        tries[-1]["waitS"] = wait_memory(a.wait_mb, a.wait_s, out)
+        record()
 
 
 if __name__ == "__main__":

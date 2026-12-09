@@ -49,6 +49,7 @@ KEYS_FILE = None
 READ_ONLY = False         # A152: detect.py --plan writes nothing (save_keys, save_times, check_video)
 MACHINE = None            # A134 (a): machine.probe at the run start (result.json "machine")
 LEVEL = 0                 # A134 (b): the safety level of this try (BANANASHOT_LEVEL from detect_guard.py, E340)
+SMALL_BATCH, SMALL_THREADS = 8, 2   # A134 level 1: the image stage batches (feat_dino: 32 pictures, 6 threads)
 FAILED_STAGE = None       # A134 (b): the stage that did not end in the try before (BANANASHOT_FAILED_STAGE)
 CPU_STAGES = []           # A134 (b): the stages that ran on the CPU at level 2 (result.json "recovery")
 TIMES_FILE = None         # stage_times.json of the work folder (main sets it)
@@ -242,10 +243,25 @@ def stage_audio():
     feat_mel.run(MID)
 
 
+def small_batches(batches, level):
+    """A134 level 1: feat_dino.batches with SMALL_BATCH pictures and SMALL_THREADS loader threads (less GPU and commit
+    memory). Level 0: batches as it is (the same output). The key stays: a batch size changes no picture, but on the GPU
+    the last bits of a feature can differ (as for the CPU stages of level 2)."""
+    if level < 1:
+        return batches
+    import functools
+    return functools.partial(batches, size=SMALL_BATCH, threads=SMALL_THREADS)
+
+
 def stage_image():
     import platform_cfg, timm, feat_dino
     model = platform_cfg.to_device(timm.create_model(DINO_MODEL, pretrained=True, img_size=(feat_dino.H, feat_dino.W))).eval()
-    feat_dino.run(MID, model)
+    before = feat_dino.batches
+    feat_dino.batches = small_batches(before, LEVEL)
+    try:
+        feat_dino.run(MID, model)
+    finally:
+        feat_dino.batches = before
     del model
     platform_cfg.empty_cache()
 

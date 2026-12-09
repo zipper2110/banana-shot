@@ -43,5 +43,33 @@ class AfterPoint(unittest.TestCase):
         self.assertEqual(ch.after_point([104.0, 130.0], gaps), 0)   # at a labeled event: not after the point
 
 
+class UserCheck(unittest.TestCase):
+    """The user's check of s048 (label_checks.json, 2026-12-09: no fault serve in the span) reaches the measures."""
+    def setUp(self):
+        self.old = ch.window, ch.se.chain_shots, ch.lm.event_errors
+        ch.window = lambda row, L=None: (5912.0, 5931.0)                 # the label window of s048 (about)
+        ch.se.chain_shots = lambda data, a, b: []                         # no flights: only the fault clip is measured
+        ch.lm.event_errors = lambda *a: {}
+
+    def tearDown(self):
+        ch.window, ch.se.chain_shots, ch.lm.event_errors = self.old
+
+    def clips(self, fid):
+        # the user's marks of s048: the serve that starts p2 and its bounce in; a chain fault clip at 5916.2 s
+        L = {"events": [{"kind": "serve", "end": "near", "fault": False, "t": 5928.9063},
+                        {"kind": "bounce", "out": False, "seen": True, "t": 5929.7895, "court": [-2.9, 3.1]}]}
+        rows = [{"start": 5920.0, "end": 5924.0, "chain": {"shots": []}, "fault": {"t": 5916.0, "chain": {"shots": [{"t": 5916.2}]}}}]
+        return ch.fragment({"id": fid, "match": "m1021", "points": []}, L, {"full": {"events": []}, "nets": []}, rows)["faultClips"]
+
+    def test_a_checked_fragment_counts_the_clip_with_no_serve_as_wrong(self):
+        fc = self.clips("s048")
+        self.assertEqual((fc["clips"], fc["wrong"], fc["noServe"]), (1, 1, 0))
+        self.assertEqual(fc["detail"][0]["userCheck"], "2026-12-09")
+
+    def test_a_fragment_with_no_check_keeps_no_serve_label(self):
+        fc = self.clips("s999")
+        self.assertEqual((fc["clips"], fc["wrong"], fc["noServe"]), (1, 0, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

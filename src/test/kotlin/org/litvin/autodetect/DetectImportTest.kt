@@ -65,13 +65,23 @@ class DetectImportTest {
     }
 
     @Test
-    fun `a winner under the minimum confidence is not set`() {
+    fun `the import sets each decided winner, also with a saved limit of before`() {
+        // A149 (the user, 2026-12-09): no winner limit option; the fixed limit keeps each decided winner.
         val settings = DetectSettings(minWinnerPercent = 70)
         val plan = DetectImport.plan(result(rally(10.0, 20.0, "P1", 0.62)), emptyList(), advanced = false, settings, ids)
 
         val point = plan.points.single()
-        assertEquals(Outcome.NONE, plan.outcomes[point.id])
-        assertNull(point.auto?.winnerPercent)
+        assertEquals(Outcome.P1, plan.outcomes[point.id])
+        assertEquals(62, point.auto?.winnerPercent)
+        assertEquals(50, DetectSettings.MIN_WINNER_PERCENT)
+    }
+
+    @Test
+    fun `each run has the fixed threshold and the short points, whatever the saved settings`() {
+        // A149: no "fewer rallies" and no "short points" choice.
+        val runner = DetectRunner(DetectLab("python", "detect.py", "work"), Files.createTempDirectory("detect-runner").toFile())
+        val json = runner.settingsJson(DetectSettings(ballPass = false, threshold = 0.6, shortPoints = false), null)
+        assertEquals(mapOf<String, Any>("ballPass" to false, "threshold" to 0.5, "shortPoints" to true), json)
     }
 
     @Test
@@ -82,8 +92,9 @@ class DetectImportTest {
     }
 
     @Test
-    fun `a fault candidate becomes a serve fault clip in advanced mode and a clip with no winner in basic mode`() {
-        // A84 (the user, 2026-12-08).
+    fun `a fault candidate becomes a serve fault clip in advanced mode and no clip in basic mode`() {
+        // A84 (the user, 2026-12-08); A149 (the user, 2026-12-09): the simple mode has no serve faults, also with
+        // the basic switch of before on.
         val detected = result(rally(30.0, 40.0, fault = 20.0))
         val faults = DetectSettings(basicFaults = true, advancedFaults = true)
         val basic = DetectImport.plan(detected, emptyList(), advanced = false, faults, ids)
@@ -95,12 +106,9 @@ class DetectImportTest {
         assertEquals(Ending.SERVE_FAULT, advanced.details[fault.id]?.ending)
         assertEquals(fault.id, advanced.rows.single().faultPointId)
 
-        assertEquals(2, basic.points.size)
-        val clip = basic.points.first { it.auto?.kind == AutoKind.FAULT }
-        assertEquals(19_000 to 22_500, clip.startMs to clip.endMs)
-        assertEquals(Outcome.NONE, basic.outcomes[clip.id])                    // no winner
-        assertNull(basic.details[clip.id])                                     // no ending
-        assertEquals(clip.id, basic.rows.single().faultPointId)
+        assertEquals(1, basic.points.size)
+        assertTrue(basic.points.none { it.auto?.kind == AutoKind.FAULT })
+        assertNull(basic.rows.single().faultPointId)
     }
 
     @Test

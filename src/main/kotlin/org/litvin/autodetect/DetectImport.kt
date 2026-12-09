@@ -175,7 +175,8 @@ object DetectImport {
                 end - from < MIN_CLIP_MS -> rows += ImportRow(index, skipped = SkipReason.TOO_SHORT)
                 !free(from, end) -> rows += ImportRow(index, skipped = SkipReason.OVERLAP)
                 else -> {
-                    val faultId = rally.fault?.takeIf { s.faults(advanced) }?.let { fault ->
+                    // A149: the basic (simple) mode has no serve fault clips.
+                    val faultId = rally.fault?.takeIf { advanced && s.advancedFaults }?.let { fault ->
                         val t = (fault.t * 1000).roundToLong()
                         val fs = maxOf(Timecode.roundTo10ms(maxOf(0L, t - FAULT_BEFORE_MS)), lastEnd)
                         val fe = minOf(Timecode.roundTo10ms(t + FAULT_AFTER_MS), from)
@@ -187,7 +188,7 @@ object DetectImport {
                         id
                     }
                     val percent = rally.confidence?.let { (it * 100).roundToInt().coerceIn(50, 100) }
-                    val winner = when (rally.winner.takeIf { s.addWinners && percent != null && percent >= s.minWinnerPercent }) {
+                    val winner = when (rally.winner.takeIf { s.addWinners && percent != null && percent >= DetectSettings.MIN_WINNER_PERCENT }) {
                         "P1" -> if (swap) Outcome.P2 else Outcome.P1
                         "P2" -> if (swap) Outcome.P1 else Outcome.P2
                         else -> Outcome.NONE

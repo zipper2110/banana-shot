@@ -43,19 +43,25 @@ data class DetectLab(
 
 /**
  * The settings of a detection run and of the import of its result.
+ *
+ * A149 (the user, 2026-12-09, gap-program.md "M2 UX, the user's wizard feedback" (5)): the wizard keeps only
+ * [ballPass], [padBeforeMs] and [padAfterMs]. The run and the import do not use [threshold], [shortPoints],
+ * [minWinnerPercent] and [basicFaults]: they use the fixed values [RUN_THRESHOLD], [RUN_SHORT_POINTS] and
+ * [MIN_WINNER_PERCENT], and the basic (simple) scoring mode has no serve fault clips. The fields stay, so that the
+ * settings files of before load.
+ *
  * - [ballPass]: false skips the ball stage, the slow one. Then the result has only the boundaries of the rallies.
- * - [threshold]: the rally probability that starts a rally. A lower value gives more rallies.
- * - [shortPoints]: adds short points (an ace, a double fault) from the serve events of the ball. Off by default: only
- *   about 30 % of them are real points (auto-analysis journal E61).
+ * - [threshold]: not used since A149. The rally probability that starts a rally. A lower value gives more rallies.
+ * - [shortPoints]: not used since A149 (always on). Adds short points (an ace, a double fault) from the serve events
+ *   of the ball.
  * - [padBeforeMs], [padAfterMs]: the time that the import adds before the start and after the end of a detected
  *   rally. The rally model learned the boundaries from marked projects, so 0 gives clips like those marks.
  * - [addWinners]: the import gives a point the detected winner.
- * - [minWinnerPercent]: a winner with a lower confidence is not used. The point then has no winner.
+ * - [minWinnerPercent]: not used since A149 ([MIN_WINNER_PERCENT]). A winner with a lower confidence is not used.
  * - [basicFaults], [advancedFaults]: the import adds a clip for a first-serve fault candidate, in basic or in advanced
- *   scoring mode (A84, the user, 2026-12-08). Basic mode: a clip with no winner, off by default (the candidates find
- *   only 19 of 30 labeled faults on the lab matches, and a false clip is more review work). Advanced mode: a serve
- *   fault clip, on by default. Each mode keeps its own saved choice. A settings file of before has one key
- *   "addFaults": the load ignores it, so it does not change the defaults of the modes.
+ *   scoring mode (A84, the user, 2026-12-08). Since A149 the basic mode has no fault clips ([basicFaults] is not used),
+ *   and the advanced mode uses [advancedFaults] (on by default, no switch in the wizard). A settings file of before
+ *   has one key "addFaults": the load ignores it.
  * - [trimOnly]: not used since A81 (the settings files of before have it). The "Before the detection" window sets the
  *   match range, the run detects only there, and the import uses the range of the result ([DetectResult.rangeMs]).
  */
@@ -88,6 +94,22 @@ data class DetectSettings(
 
     companion object {
         const val FILE_NAME = "autodetect-settings.json"
+
+        /**
+         * A149: the rally probability that starts a rally, for each run. The lab default (pipeline.py, detect.py);
+         * there is no "fewer rallies" choice.
+         */
+        const val RUN_THRESHOLD = 0.5
+
+        /** A149: each run adds the short points (an ace, a double fault is a point). */
+        const val RUN_SHORT_POINTS = true
+
+        /**
+         * A149: the import sets each decided winner. On the lab matches (bench a418b87b) a higher limit removes more
+         * right winners than wrong ones (60 %: 2.8 % fewer winners for 0.7 fewer wrong winners in 100 points), and the
+         * review window marks a winner under 70 % with "check first".
+         */
+        const val MIN_WINNER_PERCENT = 50
         const val MIN_THRESHOLD = 0.2
         const val MAX_THRESHOLD = 0.9
         const val MAX_PAD_MS = 5_000

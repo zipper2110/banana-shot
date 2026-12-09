@@ -44,7 +44,7 @@ internal sealed interface MatchRangeChoice {
  * "Use the full video" starts the detection on the full video and keeps the trim. Cancel starts nothing.
  *
  * The window owns [player] and closes it. [initial] is the trim of the project, or null for the full video.
- * Component IDs: before-detect, before-detect-reason, before-detect-full, before-detect-start, before-detect-cancel,
+ * Component IDs: before-detect, before-detect-reason, before-detect-load (A135), before-detect-full, before-detect-start, before-detect-cancel,
  * and the IDs of the timeline (trim-timeline) and of the end cards (trim-start-card, trim-end-card, ...).
  */
 internal class BeforeDetection(
@@ -74,6 +74,7 @@ internal class BeforeDetection(
     }
 
     private val reason = WrapText(REASON, UiKit.font(13f), Palette.FG_2).apply { name = "before-detect-reason" }
+    private val load = WrapText(LOAD_NOTE, UiKit.font(13f), Palette.FG_2).apply { name = "before-detect-load" }
     private val full = UiButton("Use the full video").apply {
         name = "before-detect-full"
         toolTipText = "Detects the points of the full video. The trim of the video does not change."
@@ -118,6 +119,7 @@ internal class BeforeDetection(
             add(video)
             add(timeline)
             add(ends)
+            add(load)
         }
         dialog.contentPane = DialogKit.content(
             VIDEO_WIDTH + 2 * DialogKit.PAD_X,
@@ -172,6 +174,10 @@ internal class BeforeDetection(
         const val TITLE = "Before the detection"
         const val REASON = "Set where the match starts and ends. The detection is then faster, and it finds no " +
             "warm-up points."
+
+        /** A135: the note on the system load, over the start buttons. */
+        const val LOAD_NOTE = "The detection uses a lot of your computer's power. If you can, close the apps you " +
+            "don't need, and don't open new ones until the detection ends."
         const val VIDEO_WIDTH = 640
     }
 }

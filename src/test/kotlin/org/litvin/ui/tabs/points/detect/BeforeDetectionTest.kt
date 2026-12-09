@@ -78,6 +78,7 @@ class BeforeDetectionTest {
                 assertEquals(TrimClock.clock(554_000), before.cards.getValue(TrimEnd.START).timeText)
                 assertEquals(554_000, player.timeMs)                          // the video shows the match start
                 assertTrue(dialog.contentPane.find("before-detect-reason") != null)
+                assertTrue(dialog.contentPane.find("before-detect-load")?.isVisible == true)  // A135: the load note
                 snapshot(dialog, "before-detection")
             } finally {
                 dialog.dispose()

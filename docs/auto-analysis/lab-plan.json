@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-09 13:00",
+ "updated": "2026-12-09 16:00",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -112,7 +112,7 @@
    "title": "MVP value box 1: a points list that is fast to review and correct",
    "status": "current",
    "period": "2026-11-27 to 2026-12-05",
-   "goal": "Value box 1 (the user, 2026-11-28, gap-program section 1 \"Business value\"): the review and correction of the auto-detection must be much faster than marking by hand. Targets on each held-out match (Igor, Misha): 1 points found 95 % or more (double faults count as points); 2 false rallies 4 % or less (precision with the fault rows 96 % or more; a first-serve fault shown as a point is false); 3 bounds: start within 1 s and end within 2 s for 90 % of the found real points (a start at a first-serve fault before the second serve of the mark counts as right, the user 2026-11-29); 4 outcome right 90 % (85 % is accepted when it is the only open measure); 5 server right 95 % (90 % at least); 6 double faults found as points 70 % (push it, but it does not block the milestone); 7 the review UI supports the full flow (bounds, outcome, server, decline, add a missing point, clues for missed points: the game check and time gaps); 8 the user's test drive: review and correction take half the time of marking by hand, or less. First-serve faults do not have to be found. 9 confident points (the user, 2026-11-29): each point is confident or questionable; the confident points have the right bounds and winner as close to 100 % as possible.",
+   "goal": "Value box 1 (the user, 2026-11-28, gap-program section 1 \"Business value\"): the review and correction of the auto-detection must be much faster than marking by hand. Targets on each held-out match (Igor, Misha): 1 points found 95 % or more (double faults count as points); 2 false rallies 4 % or less (precision with the fault rows 96 % or more; a first-serve fault shown as a point is false); 3 bounds: start within 1 s and end within 2 s for 90 % of the found real points (a start at a first-serve fault before the second serve of the mark counts as right, the user 2026-11-29); 4 outcome right 90 % (85 % is accepted when it is the only open measure); 5 server right 95 % (90 % at least); 6 double faults found as points 70 % (push it, but it does not block the milestone); 7 the review UI supports the full flow (bounds, outcome, server, decline, add a missing point, clues for missed points: the game check and time gaps); 8 the user's test drive: review and correction take half the time of marking by hand, or less. First-serve faults do not have to be found. 9 confident points (the user, 2026-11-29): each point is confident or questionable; the confident points have the right bounds and winner as close to 100 % as possible. The user, 2026-12-09: the rest of M2 is the user experience: the user runs the iPhone video again in the app, and we refine the flow with it. The user does not judge the accuracy in M2, only the usability. Measures 3 and 4 are accepted for M2 as they are; their improvement moves to M3.",
    "goalStatus": "targets agreed with the user (2026-11-28); 1, 2, 7 and 8 as proposed, 3 to 6 as the user set them",
    "result": null,
    "measures": [
@@ -132,17 +132,19 @@
     },
     {
      "name": "3 Bounds right",
-     "value": "held out on 700c0289: Misha 92.4 % (157 of 170, met), Igor 88.7 % (172 of 194, not met), both 90.4 % (329 of 364); the first-serve fault start rule counts 1 on each match",
+     "value": "held out on 700c0289: Misha 92.4 % (157 of 170, met), Igor 88.7 % (172 of 194, not met), both 90.4 % (329 of 364); the first-serve fault start rule counts 1 on each match (accepted for M2 by the user, 2026-12-09; the improvement is in M3)",
      "target": "start within 1 s and end within 2 s for 90 % of found points; a start at a first-serve fault is accepted for now",
      "met": false,
-     "progress": 0.98
+     "progress": 0.98,
+     "accepted": true
     },
     {
      "name": "4 Outcome right",
-     "value": "held out on 700c0289: Misha 81.2 % (before 82.5 %), Igor 85.6 % (before 84.5 %); both inside 1 SE of the old run; lab 85.8 % matched, 84.3 % end to end; iPhone 112 of 125 right",
+     "value": "held out on 700c0289: Misha 81.2 % (before 82.5 %), Igor 85.6 % (before 84.5 %); both inside 1 SE of the old run; lab 85.8 % matched, 84.3 % end to end; iPhone 112 of 125 right (accepted for M2 by the user, 2026-12-09; the improvement is in M3)",
      "target": "90 % (85 % accepted if the only open measure)",
      "met": false,
-     "progress": 0.93
+     "progress": 0.93,
+     "accepted": true
     },
     {
      "name": "5 Server right",
@@ -168,7 +170,7 @@
     {
      "name": "8 The user's test drive",
      "value": "not done",
-     "target": "review and correction take half the time of manual marking or less",
+     "target": "review and correction take half the time of manual marking or less; the user judges the usability of the flow on the iPhone video (not the accuracy), and the found usability problems are fixed",
      "met": false,
      "progress": 0.0
     },
@@ -181,6 +183,125 @@
     }
    ],
    "issues": [
+    {
+     "id": "M2-I1",
+     "title": "Points with no row (double faults, short points)",
+     "status": "moved",
+     "detail": "9 labeled points have no rally row, and 5 second serves of a double fault are outside the rows (E173). The rally GRU is below the threshold in 6 of 7 (E169). A double fault has no rally, so the GRU is the wrong detector; the serve-event rule finds 1 of 36 (E190), limited by M2-I3. Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I2",
+     "title": "First-serve faults not found as fault clips",
+     "status": "moved",
+     "detail": "13 missed hits are first-serve faults, 6 of them have a fault clip (E173). Fault clips find 4 of 11 labeled faults (E170); held out 72 of 121 marked faults. The true precision of the fault clips waits for the Faults step (27 rows). Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I3",
+     "title": "Serve event recall",
+     "status": "moved",
+     "detail": "17 of 24 labeled fault serves have a serve event (E190). The far serve events at a + 2.5 s: about 198 of 291 lab far starts (E154). This limits M2-I1 and M2-I2. Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I4",
+     "title": "False events after the point",
+     "status": "moved",
+     "detail": "case_history now reports them apart (E139 a). Bounces after the point on the fragments 94 to 69 with BOUNCE_GROUND_UP (E183). They can change the last shot and the winner (m1021 6623). Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I5",
+     "title": "Shot count and missed hits inside the rows",
+     "status": "moved",
+     "detail": "Inside the rows: time error over 0.3 s 8, unusable flight 5, chain rule 5, track gap 4, no shot 3, hitter 2 (E173). The shot chain is not the main gap. Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I6",
+     "title": "Too few labels for the event measures",
+     "status": "moved",
+     "detail": "40 of 56 small fragments labeled (the user added s023 to s039 on 2026-12-08; A75 uses them), 0 of 4 medium. The Faults step (27 rows) and the Sides step (5 matches) are not done. Counts are small, so most results are \"inside the noise\". Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I7",
+     "title": "Court stage slow on Misha",
+     "status": "moved",
+     "detail": "Court 2835 s on Misha against 267 s on Igor (E103). A speed item for the app. Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I8",
+     "title": "m1030 is the weakest lab match",
+     "status": "moved",
+     "detail": "m1030 rallies recall 89.9 % against 94.6 % for the lab (186e4244). Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I9",
+     "title": "Serve in/out judged on the full court, not the service box",
+     "status": "moved",
+     "detail": "A serve that lands behind the service line or in the wrong box is 'in' for the shot chain. Seen in E76 (Igor double fault, wrong winner), E170 (2 of 54 in/out errors), E171 (e), E190 (s007 1891.1). Only the fault candidate tests the service line (E39). Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I10",
+     "title": "Start at a first-serve fault",
+     "status": "accepted",
+     "detail": "A detected rally can start at a first-serve fault while the mark starts at the second serve (lab 5, Igor 1). The user accepts it for now (2026-11-29): a bit less value, but fine. Later: start at the serve in play."
+    },
+    {
+     "id": "M2-I11",
+     "title": "1 fps CUDA path fails on 10-bit video",
+     "status": "fixed",
+     "detail": "prep.py:110 (the 1 fps CUDA path for a video with no keyframe each second) fails on each 10-bit video: 'Invalid output format nv12 for hwframe download'; scale_cuda needs :format=nv12, as in decode10 (A74, S2). IMG_0004 is not affected (a keyframe each 0.93 s). Fixed by S5 (E242, 258fc26e and d4edaa60 on claude/s5-speed-741909): the failing 10-bit clip gives 8 of 8 pictures; m1030 frames byte-identical; keys change only for >8-bit videos on the 1 fps path. Note: merged by mistake in 4ca684d3 and taken out again in e3728ee8; brought back by the revert 111012d2 (2026-12-08, after the A74 night run; 23 tests OK)."
+    },
+    {
+     "id": "M2-I12",
+     "title": "Decode shims in detect.py (tech debt)",
+     "status": "moved",
+     "detail": "The rotation fix (A74, rotation.py) and the 10-bit fix (M2-I11, prep10.py) wrap the subprocess calls of prep, ball_wasb and decode10 from detect.py, so that the stage keys of other videos stay the same. Move them into prep.py and the decoders at the next planned full re-run of all matches. Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I13",
+     "title": "Court fit wrong for a high near camera (iPhone IMG_0004)",
+     "status": "fixed",
+     "detail": "E260 (A74): the camera is high and near, behind the near baseline; the near doubles corners are out of the picture. The court stage fits the full court (baseline to baseline) on the near half (near baseline to near service line) in all 91 windows; window 0 gives no camera (NaN focal length), and netevents stops with an SVD error (net_events.NetPlane, ball_3d.camera have no guard). Rotation and HDR are not the cause. Pictures: D:\\bananashot-lab\\ws\\s2\\a74\\court_mid.jpg, court_w0.jpg. Fixed by A80 (S5, E244, 8c40e452): 93 of 93 windows ok (overlay D:\\bananashot-lab\\ws\\s5\\a80\\overlay80.jpg). Guards added later: the detect.py overlay (E261) and net_lab (E245); net_band_mask needs none after A80 (E245)."
+    },
+    {
+     "id": "M2-I14",
+     "title": "A let serve becomes a false row",
+     "status": "moved",
+     "detail": "m1030 1646.3 (s038, the user 2026-12-08): a far serve with a net cord (a let) gives the false row 1645 to 1651. E236 (A86): the cause is a missed point: the replay serve 1658.1 (the same server and side) has no row. A same-side let rule loses real points on the lab (2 false rows removed, 9 real points lost at best), so it is not used; the fix must find the replay point (recall). Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I15",
+     "title": "A lob return with a seen bounce is not a shot of the chain",
+     "status": "moved",
+     "detail": "iPhone 2026-03-17, point 22 (31:38, the user 2026-12-08): the far return 1908.91 to 1910.58 (a high lob, netZ 3.8 m, rms 5.8) has a seen bounce at x 4.22, y -9.69 (bounceEv 1638), but the chain has no shot for it: shot 5 (near, 1907.12) keeps the time to 1911.03 as after its bounce, and the outcome says no return was seen (in_early, Andrey wins). The review shows the bounce only in the Expert overlay (raw events), not on the timeline or the court image (chain shots). The lob bounce is 0.1 m outside the singles line. Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I16",
+     "title": "A near serve that flies along the view direction gets a wrong 3D fit (low camera behind the near end)",
+     "status": "moved",
+     "detail": "iPhone 2026-03-17, point 25 (33:08, an ace of Andrey, the user 2026-12-08): the serve flight 1990.25 to 1990.80 is two fits with a wrong start depth (p0 y -14.6 and -51.2; 103 to 294 km/h; prior 0). serve_prior (E10d) anchors only a far serve (contact zone y = SERVE_Y of the far end). The chain then takes the flight after the bounce (1990.87, 39 km/h) as the serve, and predicts its bounce at 0.15, 8.21 (behind the service line). The toss 1989.2 to 1990.2 gives the contact point (x 0.0, y -11.8). Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    },
+    {
+     "id": "M2-I17",
+     "title": "A far serve toward a low camera gets a wrong 3D fit, so no serve event and no first-serve fault",
+     "status": "moved",
+     "detail": "iPhone 2026-03-17, point 69 (the user 2026-12-08: the first serve at 56:42 is a fault; the point must have the 2nd serve mark). The far serve flights 3402.24 (p0 y -16.1, v0 y +4.2) and 3408.54 (p0 y 42.1, 288 km/h) are wrong fits (prior 0); the bounce 3402.95 at -1.4, -6.1 is seen. overlay serves has no serve event from 3395 to 3413, so the rally 3408 to 3418 has no fault field. serve_prior (E10d) did not anchor these far serves. Moved to M3 (the user, 2026-12-09: M2 is the user experience)."
+    }
+   ],
+   "goalShort": "A usable detection flow in the app (the iPhone video); measures 3 and 4 accepted, their improvement in M3."
+  },
+  {
+   "id": "M3",
+   "title": "Detection improvements, stability and broad hardware support; the shape of the preview feature",
+   "status": "next",
+   "period": "after M2",
+   "goal": "The user, 2026-12-09: after M2, (1) follow up on the improvement ideas (the staged detection with players, dense pose and the ball only where needed: A139 to A143; zoom and tilt A137; the open accuracy issues and measures 3 and 4 of M2; A109, A110), (2) stability: each run ends with a result on any machine, with no freeze or crash (A134), and broad hardware support (AMD and Intel GPUs, A131; memory), (3) choose the shape of the features that go to the users. The plan: a preview feature with only the rallies and the winner detection for the users; ship it, gather feedback and improve it. The advanced detection (all the other events) comes later in the paid mode. After M3: the plan of the first release.",
+   "goalStatus": "proposed",
+   "issues": [
+    {
+     "id": "M3-I1",
+     "title": "Medium level not labeled",
+     "status": "open",
+     "detail": "4 medium fragments (69 points, about 5 h of user time). The medium level is the check of the heavy-stage changes."
+    },
     {
      "id": "M2-I1",
      "title": "Points with no row (double faults, short points)",
@@ -236,28 +357,10 @@
      "detail": "A serve that lands behind the service line or in the wrong box is 'in' for the shot chain. Seen in E76 (Igor double fault, wrong winner), E170 (2 of 54 in/out errors), E171 (e), E190 (s007 1891.1). Only the fault candidate tests the service line (E39)."
     },
     {
-     "id": "M2-I10",
-     "title": "Start at a first-serve fault",
-     "status": "accepted",
-     "detail": "A detected rally can start at a first-serve fault while the mark starts at the second serve (lab 5, Igor 1). The user accepts it for now (2026-11-29): a bit less value, but fine. Later: start at the serve in play."
-    },
-    {
-     "id": "M2-I11",
-     "title": "1 fps CUDA path fails on 10-bit video",
-     "status": "fixed",
-     "detail": "prep.py:110 (the 1 fps CUDA path for a video with no keyframe each second) fails on each 10-bit video: 'Invalid output format nv12 for hwframe download'; scale_cuda needs :format=nv12, as in decode10 (A74, S2). IMG_0004 is not affected (a keyframe each 0.93 s). Fixed by S5 (E242, 258fc26e and d4edaa60 on claude/s5-speed-741909): the failing 10-bit clip gives 8 of 8 pictures; m1030 frames byte-identical; keys change only for >8-bit videos on the 1 fps path. Note: merged by mistake in 4ca684d3 and taken out again in e3728ee8; brought back by the revert 111012d2 (2026-12-08, after the A74 night run; 23 tests OK)."
-    },
-    {
      "id": "M2-I12",
      "title": "Decode shims in detect.py (tech debt)",
      "status": "open",
      "detail": "The rotation fix (A74, rotation.py) and the 10-bit fix (M2-I11, prep10.py) wrap the subprocess calls of prep, ball_wasb and decode10 from detect.py, so that the stage keys of other videos stay the same. Move them into prep.py and the decoders at the next planned full re-run of all matches."
-    },
-    {
-     "id": "M2-I13",
-     "title": "Court fit wrong for a high near camera (iPhone IMG_0004)",
-     "status": "fixed",
-     "detail": "E260 (A74): the camera is high and near, behind the near baseline; the near doubles corners are out of the picture. The court stage fits the full court (baseline to baseline) on the near half (near baseline to near service line) in all 91 windows; window 0 gives no camera (NaN focal length), and netevents stops with an SVD error (net_events.NetPlane, ball_3d.camera have no guard). Rotation and HDR are not the cause. Pictures: D:\\bananashot-lab\\ws\\s2\\a74\\court_mid.jpg, court_w0.jpg. Fixed by A80 (S5, E244, 8c40e452): 93 of 93 windows ok (overlay D:\\bananashot-lab\\ws\\s5\\a80\\overlay80.jpg). Guards added later: the detect.py overlay (E261) and net_lab (E245); net_band_mask needs none after A80 (E245)."
     },
     {
      "id": "M2-I14",
@@ -282,23 +385,6 @@
      "title": "A far serve toward a low camera gets a wrong 3D fit, so no serve event and no first-serve fault",
      "status": "open",
      "detail": "iPhone 2026-03-17, point 69 (the user 2026-12-08: the first serve at 56:42 is a fault; the point must have the 2nd serve mark). The far serve flights 3402.24 (p0 y -16.1, v0 y +4.2) and 3408.54 (p0 y 42.1, 288 km/h) are wrong fits (prior 0); the bounce 3402.95 at -1.4, -6.1 is seen. overlay serves has no serve event from 3395 to 3413, so the rally 3408 to 3418 has no fault field. serve_prior (E10d) did not anchor these far serves."
-    }
-   ],
-   "goalShort": "Few missed and false points, right bounds, outcome and server; a review UI; the user's test drive."
-  },
-  {
-   "id": "M3",
-   "title": "Program end check",
-   "status": "next",
-   "period": "2026-12-06 to 2026-12-09",
-   "goal": "One final held-out batch on the final head (Igor and Misha, full videos, about 5 h GPU, the user approves), the event measures on the small and medium levels, and a program report: what is covered, what is open, the numbers against the M1 numbers.",
-   "goalStatus": "proposed",
-   "issues": [
-    {
-     "id": "M3-I1",
-     "title": "Medium level not labeled",
-     "status": "open",
-     "detail": "4 medium fragments (69 points, about 5 h of user time). The medium level is the check of the heavy-stage changes."
     }
    ],
    "result": "Held-out batch done on d9a7c654 (A29, E234): Misha all stages 4.3 h, Igor changed stages 9 min, rc 0. Both matches: recall 95.4 -> 98.1 %, precision 95.4 -> 98.4 %, winners 84.9 -> 83.6 % (n 360, inside the noise), end to end 80.9 -> 82.0 %. Event measures and the program report are open.",
@@ -332,7 +418,12 @@
      "progress": 1.0
     }
    ],
-   "goalShort": "Final held-out batch and event measures; program report."
+   "goalShort": "Improvement ideas, then stability and hardware support, then the shape of the preview feature (rallies and winners).",
+   "previousGoal": {
+    "title": "Program end check",
+    "goal": "One final held-out batch on the final head (Igor and Misha, full videos, about 5 h GPU, the user approves), the event measures on the small and medium levels, and a program report: what is covered, what is open, the numbers against the M1 numbers.",
+    "goalShort": "Final held-out batch and event measures; program report."
+   }
   },
   {
    "id": "M4",
@@ -408,6 +499,17 @@
      "detail": "The app shows the shot and serve speeds (A82, the user 2026-12-08). Their accuracy is not measured: iPhone 735 of 740 chain shots have kmh (median 63, max 206), serve speed on 118 of 153 points. The event labels have frame-exact hit times and bounce positions, so a check of the speed from hit to bounce is possible. Not in the current milestone (the user, 2026-12-08)."
     }
    ]
+  },
+  {
+   "id": "M7",
+   "title": "First release of the detection as a preview feature (plan after M3)",
+   "status": "later",
+   "period": "after M3",
+   "goal": "The user, 2026-12-09: after M3 we plan the first release. The detection ships as a preview feature with only the rallies and the winner detection; we gather feedback and improve it. The advanced detection (M6 value box 2 and the other events) comes later in the paid mode. Free or paid is decided when the work goes into master.",
+   "goalStatus": "direction from the user",
+   "issues": [],
+   "measures": [],
+   "goalShort": "Plan and ship the preview feature: rallies and winners; feedback; then improve."
   }
  ],
  "actions": [
@@ -854,7 +956,7 @@
    "id": "A21",
    "kind": "labeling",
    "title": "Label the rest of the small level (s034, s045 next)",
-   "milestone": "M2",
+   "milestone": "M3",
    "issues": [
     "M2-I6"
    ],
@@ -908,7 +1010,7 @@
    "id": "A23",
    "kind": "labeling",
    "title": "Faults step (27 rows before a marked point)",
-   "milestone": "M2",
+   "milestone": "M3",
    "issues": [
     "M2-I2"
    ],
@@ -934,7 +1036,7 @@
    "id": "A24",
    "kind": "labeling",
    "title": "Sides step (who is near, 5 matches)",
-   "milestone": "M2",
+   "milestone": "M3",
    "issues": [],
    "owner": "user",
    "journal": [],
@@ -2197,7 +2299,7 @@
    "id": "A66",
    "kind": "labels",
    "title": "Labels: hits after the decisive shot at the 47 E219 rows (lab 40, Igor 7)",
-   "milestone": "M2",
+   "milestone": "M3",
    "issues": [],
    "owner": "user",
    "status": "in_progress",
@@ -3424,7 +3526,7 @@
    "id": "A109",
    "kind": "analysis",
    "title": "Triage of the hard cases that still fail: cause, owner and next step for each one",
-   "milestone": "M2",
+   "milestone": "M3",
    "issues": [],
    "owner": "S3",
    "status": "in_progress",

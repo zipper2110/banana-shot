@@ -196,8 +196,18 @@ internal interface PlayersScorePage {
     fun save()
 }
 
-/** What the players and score page gets: the project, its video, the match range of step 2, and the players. */
-internal data class PlayersScoreContext(val projectDir: File, val video: File?, val rangeMs: LongRange?, val players: ScorePlayers)
+/**
+ * What the players and score page gets: the project, its video, the match range of step 2, and the players. A150: also
+ * the [host] (the rules, the values of the project and their save) and the [lab] (the shirt color check).
+ */
+internal data class PlayersScoreContext(
+    val projectDir: File,
+    val video: File?,
+    val rangeMs: LongRange?,
+    val players: ScorePlayers,
+    val host: DetectHost,
+    val lab: org.litvin.autodetect.DetectLab?,
+)
 
 /**
  * The parts of other streams in the wizard (A147). Each part is a factory, or null when the part is not there yet:
@@ -205,7 +215,7 @@ internal data class PlayersScoreContext(val projectDir: File, val video: File?, 
  */
 internal object WizardParts {
     val computerCheck: ((Double?) -> ComputerCheckSlot)? = null
-    val playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = null
+    val playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = { PlayersScoreStep.create(it, it.host, it.lab) }
     val liveLoad: (() -> JComponent)? = null
 }
 
@@ -735,7 +745,7 @@ internal class DetectWizard(
     private fun playersScorePage(): JComponent {
         val dir = host.projectDir ?: return JPanel()
         val factory = playersScorePart ?: return JPanel()
-        val part = playersScore ?: factory(PlayersScoreContext(dir, host.video, rangeMs(), host.players)).also { playersScore = it }
+        val part = playersScore ?: factory(PlayersScoreContext(dir, host.video, rangeMs(), host.players, host, runner.lab)).also { playersScore = it }
         return part.component.apply { if (name == null) name = "detect-players-score" }
     }
 

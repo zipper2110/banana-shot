@@ -975,6 +975,41 @@ internal class PointsScoring(
     /** The names and the colors of the players now. */
     val scorePlayers: ScorePlayers get() = players()
 
+    /** The scoring rules of the project. */
+    val matchRules: org.litvin.scoring.MatchRulesV1 get() = score.rules
+
+    /** A150: the final score that the user typed in the detection wizard, or null. */
+    val finalScore: org.litvin.scoring.FinalScoreV1? get() = score.finalScore
+
+    /**
+     * A150: the names, the colors and the final score of the "Players and score" step of the detection wizard. A blank
+     * name is the default name of the side. The step asked the names, so the Scoring settings do not open by themselves
+     * for this project after it.
+     */
+    fun savePlayersScore(p1Name: String, p2Name: String, p1Color: Color, p2Color: Color, finalScore: org.litvin.scoring.FinalScoreV1?) {
+        change {
+            it.copy(
+                player1Name = p1Name.trim().ifBlank { it.sport.defaultSideName(1) },
+                player2Name = p2Name.trim().ifBlank { it.sport.defaultSideName(2) },
+                player1ColorHex = org.litvin.ui.commons.ColorPickerDialog.hex(p1Color),
+                player2ColorHex = org.litvin.ui.commons.ColorPickerDialog.hex(p2Color),
+                finalScore = finalScore?.takeUnless { score -> score.isEmpty },
+                scoreSettingsReviewed = true,
+            )
+        }
+    }
+
+    /**
+     * A150: the New project window started the detection. The wizard asks the names, so the Scoring settings do not
+     * open by themselves for this project.
+     */
+    fun skipScoreSettingsPrompt() {
+        if (projectDir == null || score.scoreSettingsReviewed) return
+        change { it.copy(scoreSettingsReviewed = true) }
+        // The notice of an experimental sport shows as at the first Scoring settings.
+        onFirstScoreSettings(score.sport)
+    }
+
     val isAdvanced: Boolean get() = score.isAdvanced
 
     /** The winner of the clip with [pointId] in the score file. */

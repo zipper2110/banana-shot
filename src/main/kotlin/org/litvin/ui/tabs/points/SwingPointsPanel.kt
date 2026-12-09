@@ -202,6 +202,16 @@ class SwingPointsPanel(
 
         override val players get() = scoring.scorePlayers
 
+        override val playersScore: org.litvin.ui.tabs.points.detect.PlayersScore
+            get() = scoring.scorePlayers.let {
+                org.litvin.ui.tabs.points.detect.PlayersScore(it.p1Name, it.p2Name, it.p1Color, it.p2Color, scoring.finalScore)
+            }
+
+        override val matchRules get() = scoring.matchRules
+
+        override fun savePlayersScore(value: org.litvin.ui.tabs.points.detect.PlayersScore) =
+            scoring.savePlayersScore(value.p1Name, value.p2Name, value.p1Color, value.p2Color, value.finalScore)
+
         override fun autoPoints(): List<PointV1> = dispatcher.getCompletedPoints().filter { it.auto != null }.sortedBy { it.startMs }
 
         override fun openReview() = openDetectReview()
@@ -950,6 +960,19 @@ class SwingPointsPanel(
         player.seek(target)
         updateTimeUI(target)
         timeline.repaint()
+    }
+
+    /** True when this PC has the automatic detection (the lab). */
+    val hasDetection: Boolean get() = detect != null
+
+    /**
+     * A150: the New project window started the detection of the new project, which this tab shows now. The Scoring
+     * settings do not open by themselves (the wizard asks the names), and the detection wizard opens.
+     */
+    fun startDetection() {
+        if (detect == null || projectDir == null) return
+        scoring.skipScoreSettingsPrompt()
+        EventQueue.invokeLater { detectBar?.openWizard() }
     }
 
     fun setProjectManifest(path: String) {

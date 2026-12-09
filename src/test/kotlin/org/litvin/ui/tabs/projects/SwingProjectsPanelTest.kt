@@ -125,6 +125,32 @@ class SwingProjectsPanelTest {
     }
 
     @Test
+    fun createAndDetectPointsStartsTheDetectionAfterTheOpen() {
+        // A150: the New project window gets the detection offer, and its answer goes to the presenter and to the app.
+        val presenter = RecordingPresenter()
+        val offers = mutableListOf<Boolean>()
+        val events = mutableListOf<String>()
+        SwingUtilities.invokeAndWait {
+            val panel = SwingProjectsPanel(
+                presenter,
+                newProjectEditor = { _, initial, _ ->
+                    offers += initial.offerDetection
+                    initial.copy(startDetection = true)
+                },
+                offerDetection = { true },
+            )
+            panel.onProjectOpened = { events += "opened $it" }
+            panel.onStartDetection = { events += "detect" }
+            panel.renderEffect(ProjectsViewEffect.ConfirmNewProject("Final", "D:/video/a.mp4"))
+            panel.renderEffect(ProjectsViewEffect.ProjectOpened("C:/p/a/project.json", startDetection = true))
+            panel.renderEffect(ProjectsViewEffect.ProjectOpened("C:/p/b/project.json"))
+        }
+        assertEquals(listOf(true), offers)
+        assertEquals(true, (presenter.intents.single() as ProjectsIntent.CreateProject).startDetection)
+        assertEquals(listOf("opened C:/p/a/project.json", "detect", "opened C:/p/b/project.json"), events)
+    }
+
+    @Test
     fun onlyAConfirmedDeletionDeletesTheProject() {
         val presenter = RecordingPresenter()
         val asked = mutableListOf<String>()

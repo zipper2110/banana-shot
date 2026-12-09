@@ -202,7 +202,8 @@ def find_lines(mask):
             continue
         E = np.array(ends)
         c = E.mean(0)
-        _, _, vt = np.linalg.svd(E - c)
+        # A146: full_matrices=False: only vt is used; the full U of N mask pixels took N x N x 8 bytes (850 MB).
+        _, _, vt = np.linalg.svd(E - c, full_matrices=False)
         d = vt[0]
         lo, hi = ((E - c) @ d).min(), ((E - c) @ d).max()
         rel = pix - c
@@ -210,7 +211,7 @@ def find_lines(mask):
         if sel.sum() > 50:                             # refit on the mask pixels
             P = pix[sel]
             c = P.mean(0)
-            _, _, vt = np.linalg.svd(P - c)
+            _, _, vt = np.linalg.svd(P - c, full_matrices=False)
             d = vt[0]
         # a court line is thin: few mask pixels beside it (rejects the net mesh, trees, text)
         t = np.linspace(lo, hi, 60)

@@ -105,7 +105,7 @@ def _contact(f):
     return shots[0]["t"] if shots else f["t"]
 
 
-def fault_clips(crow, ev, fault, hidden, window=None):
+def fault_clips(crow, ev, fault, hidden, window=None, check=None):
     """The fault clips the user sees: the "fault" record of each chain row of the window (crow). Its serve contact
     (fault.chain.shots[0].t, else fault.t) is paired with the labeled serves within TOL_HIT (one to one). right = a
     labeled first-serve fault (fault map True); doubleFault = a second-serve fault (no first-serve fault, but the next
@@ -113,7 +113,9 @@ def fault_clips(crow, ev, fault, hidden, window=None):
     fault; unsure; noServe = no labeled serve (false). found = the labeled first-serve faults with a fault clip. hidden: the rows of the window that the bench
     hides as first-serve faults (bench.hidden_fault_rows); hiddenWithFault = those with a labeled first-serve fault
     inside the row (from its start - TOL_HIT). window: (a, b) source s, the label window of the fragment (A32): a clip
-    whose serve contact is outside it is not counted (the user does not label there)."""
+    whose serve contact is outside it is not counted (the user does not label there). check: the user check of the
+    fragment (label_faults.user_check): a clip with no labeled serve inside a span with "no fault serve" is wrong (a
+    false clip that the user checked), not noServe (no serve label, not known)."""
     serves = [(e["t"], fault.get(round(e["t"], 6))) for e in ev if e["kind"] == "serve"]
     dbl = {round(e["t"], 6) for k, e in enumerate(ev) if e["kind"] == "serve" and _out_or_stop(lf._after_serve(ev, k)[1])}
     clips = [(r, _contact(r["fault"])) for r in crow if r.get("fault")]
@@ -129,8 +131,11 @@ def fault_clips(crow, ev, fault, hidden, window=None):
         st = next((serves[j][0] for ii, j in m if ii == i), None)
         k = ("right" if f is True else ("doubleFault" if round(st, 6) in dbl else "wrong") if f is False
              else "unsure" if f == "unsure" else "noServe")
+        checked = k == "noServe" and lf.no_fault_at(check, t)
+        if checked:
+            k = "wrong"
         out[k] += 1
-        out["detail"].append({"t": _r(t), "row": [r["start"], r["end"]], "result": k})
+        out["detail"].append({"t": _r(t), "row": [r["start"], r["end"]], "result": k, **({"userCheck": check["checked"]} if checked else {})})
     out["hiddenWithFault"] = sum(any(f is True and x["start"] - TOL_HIT <= t <= x["end"] for t, f in serves) for x in hidden)
     return out
 

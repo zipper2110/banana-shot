@@ -97,6 +97,11 @@ class LabelMeasure(unittest.TestCase):
         ev2 = [sv(100.0), net(100.5), sv(106.0), b(106.8, 2.0, -8.0, out=True), sv(125.0)]
         r2 = lm.fault_clips([{"start": 105.0, "end": 108.0, "fault": {"t": 106.05}}], ev2, fmap(ev2), [])
         self.assertEqual((r2["doubleFault"], r2["wrong"]), (1, 0))
+        # a user check "no fault serve in the span" (label_checks.json): the clip with no labeled serve is wrong
+        chk = {"noFaultServe": True, "span": [128.0, 135.0], "checked": "2026-12-09"}
+        r3 = lm.fault_clips(rows, EV, fmap(EV), [], check=chk)
+        self.assertEqual((r3["right"], r3["noServe"], r3["wrong"]), (1, 0, 1))
+        self.assertEqual(r3["detail"][1]["userCheck"], "2026-12-09")
         t = lm.totals([{"faultClips": r, "borders": {"dPlay": [0.5, -1.5], "detail": []}}, {}])
         self.assertEqual((t["faultClips"]["clips"], t["faultClips"]["right"], t["rallyStartPlay"]["n"]), (2, 1, 2))
         self.assertEqual(t["rallyStartPlay"]["med"], -0.5)

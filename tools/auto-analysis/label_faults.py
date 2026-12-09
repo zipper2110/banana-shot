@@ -26,8 +26,10 @@ The limits are measured on the user's labels s001 to s008 (E159), not guessed:
   serve to second serve after an X: 5.45 to 12.60 s (8 serves);
   serve to the next point after a second-serve fault (net stop or out): 14.63 to 22.70 s (5 serves).
   (serve to the next point after a rally: 16.61 to 29.93 s, 6 serves; not used for the limits.)
+User checks (label_checks.json, 2026-12-09): a fact that the user states about a fragment, for example "no fault serve
+in the span" (s048). With such a check, a serve inside the checked span is no first-serve fault, whatever the rule says.
 """
-import json
+import json, os
 
 # The limits are measured on 8 fragments (E159; in-sample, a margin of 2 s between the two groups).
 # Measure again when more fragments are labeled.
@@ -35,6 +37,24 @@ SECOND_MAX = 12.6       # s, the longest serve-to-second-serve gap of the labels
 NEW_MIN = 14.6          # s, the shortest serve-to-next-point gap after a second-serve fault (E159)
 BOX_MIN_X = 0.3         # m, a bounce nearer to the center line than this does not tell the side (label px accuracy)
 SW, SL = 4.115, 6.40    # m, singles half width and service line (court_fit.py)
+CHECKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "label_checks.json")
+
+
+def user_check(fragment, path=CHECKS):
+    """The user check of the fragment id (a row of label_checks.json), or None."""
+    try:
+        rows = json.load(open(path, encoding="utf-8"))["checks"]
+    except FileNotFoundError:
+        return None
+    return next((r for r in rows if r["fragment"] == fragment), None)
+
+
+def no_fault_at(check, t):
+    """True when the user check says that the source time t has no first-serve fault (inside its span)."""
+    if not check or not check.get("noFaultServe"):
+        return False
+    a, b = check.get("span") or (float("-inf"), float("inf"))
+    return a <= t <= b
 
 
 def _after_serve(E, i):
@@ -67,11 +87,12 @@ def _fmt(t):
     return f"{m}:{t - 60 * m:06.3f}"
 
 
-def infer_faults(events, use_x=True):
+def infer_faults(events, use_x=True, check=None):
     """events: the "events" of a <fragment>.events.json (source time t). Returns one dict for each serve, in time order:
     {row (1-based place in the time-sorted event list, as the page list), t, time (m:ss.fff of t, as the page), end,
     x (the X mark), fault (True, False or "unsure"), reason, gap (s to the next serve of the same end, or None)}.
-    use_x=False ignores the X marks (for the test of the rule)."""
+    use_x=False ignores the X marks (for the test of the rule). check: the user check of the fragment (user_check), or
+    None: a serve that it covers is no fault."""
     E = sorted(events, key=lambda e: e["t"])
     S = [i for i, e in enumerate(E) if e["kind"] == "serve"]
     out = []
@@ -85,6 +106,9 @@ def infer_faults(events, use_x=True):
             elif r["fault"] is False or "no later serve" in r["reason"]:
                 r.update(fault=False, reason="the second serve (the serve before is a first-serve fault)" +
                          ("; " + r["reason"] if r["reason"].startswith(("out", "net")) else ""))
+    for r in out:
+        if r["fault"] is not False and no_fault_at(check, r["t"]):
+            r.update(fault=False, reason=f"user check {check['checked']}: no fault serve in the span (rule: {r['reason']})")
     return out
 
 

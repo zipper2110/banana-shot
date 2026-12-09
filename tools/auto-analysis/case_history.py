@@ -45,6 +45,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lab, case_lib, score_events as se, shot_chain as sc
+import label_faults
 from label_faults import infer_faults
 import label_measure as lm
 TOL_HIT, TOL_BOUNCE, TOL_NET = se.TOL_HIT, se.TOL_BOUNCE, se.TOL_NET
@@ -170,7 +171,8 @@ def fragment(row, L, data, rows, hidden=()):
     # serves and the last shot of each matched point: the labeled events from the point start - 25 s (the fault
     # serve before it), but not before the end of the marked point before it, to the point end + 1 s
     sv = {"points": 0, "serverOk": 0, "faultOk": 0, "faultN": 0, "faultUnsure": 0, "lastOk": 0, "lastN": 0, "detail": []}
-    fault = {round(x["t"], 6): x["fault"] for x in infer_faults(ev)}      # over the events of the label window (the next serve)
+    chk = label_faults.user_check(row["id"])            # the user's checks (label_checks.json, S4 2026-12-09)
+    fault = {round(x["t"], 6): x["fault"] for x in infer_faults(ev, check=chk)}      # over the events of the label window (the next serve)
     points = []                                        # the point windows for label_measure
     for gi, j in pairs:
         p, r = pts[gi], crow[j]
@@ -200,7 +202,7 @@ def fragment(row, L, data, rows, hidden=()):
     out["serves"] = sv
     out["borders"] = lm.borders(points)
     out["shotCount"] = lm.shot_count(points, (a, b))     # A41: the label window (a point after its end: not comparable)
-    out["faultClips"] = lm.fault_clips(crow, ev, fault, [r for r in hidden if r["end"] > a and r["start"] < b], (a, b))
+    out["faultClips"] = lm.fault_clips(crow, ev, fault, [r for r in hidden if r["end"] > a and r["start"] < b], (a, b), check=chk)
     out["errors"] = lm.event_errors(ev, fault, data, shots, lh, m, bev, lb, mb, nev, ln, mn)
     gaps = dead_gaps(points_all(row, pts, ev), ev)
     for k in KINDS:

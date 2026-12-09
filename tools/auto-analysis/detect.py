@@ -128,6 +128,7 @@ def stage(name, outputs, fn, force=False, key=None):
         return
     say("@stage", name, "start")
     t = time.time()
+    fault(name, os.environ.get("BANANASHOT_FAULT", ""))
     if LEVEL == 2 and name == FAILED_STAGE:
         on_cpu(name, fn)
     else:
@@ -139,6 +140,33 @@ def stage(name, outputs, fn, force=False, key=None):
     if key is not None:
         save_keys()
     say("@stage", name, "done", STAGE_S[name])
+
+
+def fault(name, spec):
+    """A134 (f), E340: a test fault (a test flag, not a lab setting). spec "<stage>:<kind>[:<last level>]" from
+    BANANASHOT_FAULT: at the start of that stage, while the safety level is not above the last level (default 0, so the
+    next try of the guard runs well), the fault comes. Kinds: oom (a MemoryError), device (a CUDA error text), crash (a
+    native access violation: no Python error, no line), hang (no line and no CPU, as a frozen GPU driver)."""
+    part = spec.split(":")
+    if len(part) < 2 or part[0] != name or LEVEL > int(part[2] if len(part) > 2 else 0):
+        return
+    say(f"fault test: {part[1]} in the stage {name} (safety level {LEVEL})")
+    if part[1] == "oom":
+        raise MemoryError("CUDA out of memory (fault test)")
+    if part[1] == "device":
+        raise RuntimeError("CUDA error: an illegal memory access was encountered (fault test)")
+    if part[1] == "crash":                  # the exit of a native crash (ctypes on Windows turns a real one into OSError)
+        sys.stdout.flush()
+        if os.name == "nt":
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            k32.TerminateProcess(ctypes.c_void_p(k32.GetCurrentProcess()), 0xC0000005)
+        import signal
+        os.kill(os.getpid(), signal.SIGSEGV)
+    if part[1] == "hang":
+        while True:
+            time.sleep(3600)
+    raise ValueError(f"BANANASHOT_FAULT: no fault kind {part[1]!r} (oom, device, crash, hang)")
 
 
 def on_cpu(name, fn):

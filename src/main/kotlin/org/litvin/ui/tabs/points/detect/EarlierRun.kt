@@ -5,6 +5,7 @@ import org.litvin.JsonFileIO
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectJson
 import org.litvin.autodetect.DetectPlan
+import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectResult
 import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.ImportRecord
@@ -54,6 +55,8 @@ internal data class EarlierRun(
     val runAgain: List<Pair<DetectStage, PlanStage>> = emptyList(),
     /** The stage times of the work folder (stage code: seconds), for [withPlan]. */
     val stageTimes: Map<String, Double> = emptyMap(),
+    /** The script stage that started and did not end in the log (for example "netmask"), or null. */
+    val openCode: String? = null,
     /** True when [doneStages] come from a plan of `detect.py --plan`. */
     val fromPlan: Boolean = false,
 ) {
@@ -77,7 +80,10 @@ internal data class EarlierRun(
             (run.firstOrNull { it.reason != PlanStage.Reason.FOLLOWS } ?: run.firstOrNull())?.let { step to it }
         }
         val seconds = plan.stages.filter { it.state == PlanState.VALID }.sumOf { stageTimes[it.stage] ?: 0.0 }
+        // S5 (12-10): the step of a stage is the "step" of its plan line, the same step as the progress of the run.
+        val open = openCode?.let { code -> plan.stages.firstOrNull { it.stage == code }?.step } ?: openStage
         return copy(
+            openStage = open,
             doneStages = done,
             runSeconds = seconds.toLong().takeIf { it > 0 },
             nextStage = DetectStage.entries.firstOrNull { it !in done && plan.stepState(it) != PlanState.NONE },
@@ -87,16 +93,16 @@ internal data class EarlierRun(
     }
 
     companion object {
-        /** The stages of the script that the app shows as one of its [DetectStage] steps. */
-        private val SUB_STAGES = mapOf(
-            "court2" to DetectStage.COURT,
-            "netmask" to DetectStage.FLIGHTS,
-            "netband" to DetectStage.FLIGHTS,
-            "netevents" to DetectStage.FLIGHTS,
-        )
+        /**
+         * The stages of the script after the flights stage that the app shows in the flights step. The other sub-stages
+         * (court2, netmask, netband) are in [DetectProgress.SUB_STAGES], so the summary names the same step as the
+         * progress of the run (S5, 12-10: netmask is in "Ball detection", not in "Ball flights").
+         */
+        private val FLIGHT_STAGES = setOf("netevents", "wasbf")
 
-        /** The step of the app that shows the stage [code] of the script. */
-        fun stage(code: String): DetectStage? = DetectStage.of(code) ?: SUB_STAGES[code]
+        /** The step of the app that shows the stage [code] of the script, for a run with no plan. */
+        fun stage(code: String): DetectStage? = DetectStage.of(code) ?: DetectProgress.SUB_STAGES[code]?.parent
+            ?: DetectStage.FLIGHTS.takeIf { code in FLIGHT_STAGES }
 
         /** The steps that run in each run (the plan has them as "always"). */
         private val EACH_RUN = setOf(DetectStage.RALLIES, DetectStage.WINNERS)
@@ -118,6 +124,7 @@ internal data class EarlierRun(
             var gotResult = false
             val started = LinkedHashSet<String>()
             val ended = LinkedHashSet<String>()
+            val ran = LinkedHashSet<String>()
             log?.let { file ->
                 runCatching {
                     file.forEachLine { line ->
@@ -127,7 +134,8 @@ internal data class EarlierRun(
                                 val code = script.args.getOrNull(0) ?: return@forEachLine
                                 when (script.args.getOrNull(1)) {
                                     "start" -> started += code
-                                    "done", "skip" -> ended += code
+                                    "done" -> { ended += code; ran += code }
+                                    "skip" -> ended += code
                                 }
                             }
                             "@result" -> gotResult = true
@@ -142,7 +150,8 @@ internal data class EarlierRun(
                 folder != null && File(folder, "result.json").isFile -> true
                 else -> read != null
             }
-            val open = if (finished) null else started.lastOrNull { it !in ended }?.let(::stage)
+            val openCode = if (finished) null else started.lastOrNull { it !in ended }
+            val open = openCode?.let(::stage)
             // A152: the stage times can be of an older run (all stages), so a run with a log counts the stages that
             // ended in its log. A step of more stages is done when all its started stages ended.
             val doneCodes = if (log != null) ended.filter { stage(it) != null } else times.keys
@@ -150,8 +159,11 @@ internal data class EarlierRun(
                 doneCodes.any { stage(it) == s } && s != open && started.none { stage(it) == s && it !in ended } &&
                     (finished || s !in EACH_RUN)
             }
+            // S5 (12-10): with no plan, the run time is the time of the stages that ran in the last run ("done" in its
+            // log), not the sum of all keys of stage_times.json, which has the times of older runs.
             val seconds = when {
-                times.isNotEmpty() -> doneCodes.sumOf { times[it] ?: 0.0 }
+                times.isNotEmpty() && log != null -> ran.sumOf { times[it] ?: 0.0 }
+                times.isNotEmpty() -> times.values.sum()
                 read != null -> read.stageSeconds.values.sum()
                 else -> null
             }?.toLong()?.takeIf { it > 0 }
@@ -168,6 +180,7 @@ internal data class EarlierRun(
                 imported = result != null && imported(projectDir, result),
                 rangeMs = folder?.let { readRange(File(it, "settings.json")) },
                 stageTimes = times,
+                openCode = openCode,
             )
         }
 
@@ -186,7 +199,8 @@ internal data class EarlierRun(
         }.getOrNull()
 
         /** True when an import record of the project names [result]. */
-        private fun imported(projectDir: File, result: File): Boolean {
+        /** True when the project has an import record of the result file [result]. */
+        fun imported(projectDir: File, result: File): Boolean {
             val records = File(projectDir, DetectImport.FOLDER)
                 .listFiles { f -> f.isFile && f.name.startsWith("import-") && f.name.endsWith(".json") } ?: return false
             return records.any { file ->

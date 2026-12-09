@@ -89,6 +89,18 @@ internal object WizardTexts {
 
     // Step 0: an earlier run (A147 (7), (14)).
     const val EARLIER_TITLE = "This video has an earlier detection run"
+    const val EARLIER_TITLE_FINISHED = "The detection of this video is finished"
+
+    // Step 0 of a finished run: the review of its points (A155).
+    const val REVIEW_GROUP = "Review"
+    const val REVIEW_POINTS = "Points"
+    const val REVIEW_STATE = "Review"
+    fun reviewCounts(detected: Int, reviewed: Int) = "$detected detected · $reviewed reviewed"
+    const val REVIEW_ASK = "Review the detected points now. In the review, you accept, correct or delete each point."
+    const val REVIEW_DONE = "The review is finished."
+    const val START_REVIEW = "Start review"
+    const val CONTINUE_REVIEW = "Continue review"
+    const val BACK_TO_REVIEW = "Go back to review"
     const val EARLIER_STATE = "State"
     const val EARLIER_ERROR = "Error"
     const val EARLIER_DONE = "Done steps"
@@ -478,12 +490,15 @@ internal class DetectWizard(
         val pending = dir?.let(PendingPlayers::read)
             ?.let { p -> File(File(dir, DetectImport.FOLDER), p.resultFile).takeIf { it.isFile }?.let { it to p } }
         earlier = dir?.let { EarlierRun.read(it, workDir()) }
+        // A155: a finished run of now whose result is added to the project is at its review: the wizard opens step 0.
+        val finishedNow = state is DetectState.Finished && state.projectDir == dir &&
+            !EarlierRun.imported(dir!!, state.resultFile)
         // Step 0 is in the step row only when the wizard starts there: a run of now is not an earlier run.
         showsEarlier = earlier != null && !(state is DetectState.Running && state.projectDir == dir) &&
-            !(state is DetectState.Finished && state.projectDir == dir) && pending == null
+            !finishedNow && pending == null
         when {
             state is DetectState.Running && state.projectDir == dir -> show(Step.PROGRESS)
-            state is DetectState.Finished && state.projectDir == dir -> {
+            finishedNow && state is DetectState.Finished -> {
                 show(Step.NOTICE)
                 askPlayers(state.resultFile)
             }
@@ -772,15 +787,49 @@ internal class DetectWizard(
             }
             run.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-earlier-time")) }
         }
+        val title = if (run.finished) WizardTexts.EARLIER_TITLE_FINISHED else WizardTexts.EARLIER_TITLE
         return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
             name = "detect-earlier"
-            add(WrapText(WizardTexts.EARLIER_TITLE, UiKit.font(20f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, NOTICE_WIDTH)
+            add(WrapText(title, UiKit.font(20f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, NOTICE_WIDTH)
                 .apply { name = "detect-earlier-title" })
+            if (run.finished) reviewGroup()?.let { add(it) }
             add(facts)
             if (checkingPlan) add(JLabel(WizardTexts.EARLIER_CHECKING).apply {
                 name = "detect-earlier-checking"
                 font = UiKit.font(12.5f)
                 foreground = Palette.FG_3
+            })
+        }
+    }
+
+    /**
+     * A155: the review of the points of a finished run, or null when the project has no automatic points (the result
+     * is not added). The counts are the counts of the review button of the Points tab: the automatic clips, and the
+     * reviewed ones.
+     */
+    private fun reviewGroup(): JComponent? {
+        val auto = host.autoPoints()
+        if (auto.isEmpty()) return null
+        val reviewed = auto.count { it.auto?.checked == true }
+        val done = reviewed == auto.size
+        val label = when {
+            done -> WizardTexts.BACK_TO_REVIEW
+            reviewed == 0 -> WizardTexts.START_REVIEW
+            else -> WizardTexts.CONTINUE_REVIEW
+        }
+        val open = button(label, "detect-earlier-review-open", if (done) UiButton.Kind.SECONDARY else UiButton.Kind.LIME_OUTLINE) {
+            frame.dispose()
+            EventQueue.invokeLater { host.openReview() }
+        }
+        return DialogGroup(WizardTexts.REVIEW_GROUP, Material2AL.FACT_CHECK, "detect-earlier-review").apply {
+            row(WizardTexts.REVIEW_POINTS, fact(WizardTexts.reviewCounts(auto.size, reviewed), "detect-earlier-review-counts"))
+            row(WizardTexts.REVIEW_STATE, Stack(pad = Insets(2, 0, 2, 0), gap = 10).apply {
+                val text = if (done) WizardTexts.REVIEW_DONE else WizardTexts.REVIEW_ASK
+                add(fact(text, "detect-earlier-review-text", if (done) Palette.FG else Palette.YELLOW_TEXT))
+                add(JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+                    isOpaque = false
+                    add(open)
+                })
             })
         }
     }

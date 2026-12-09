@@ -4591,6 +4591,14 @@
    "owner": "S4",
    "status": "done",
    "doneWhen": "While a run goes on and the wizard is closed, the Detect points button has a progress-bar background (total part) and a label such as \"Detecting points… 37 %\"; a click opens the wizard at the progress step; after the end the normal button comes back; translations; tests and snapshots."
+  },
+  {
+   "id": "A155",
+   "title": "One Detect points button with 3 states; step 0 of a finished run with a review block",
+   "milestone": "M2",
+   "owner": "S4, S2",
+   "status": "planned",
+   "doneWhen": "Points tab: one button only (no review button, no status line), states no run / running with progress / done; a click on done opens the identify-players step if pending, else step 0; step 0 of a finished run says finished and has a review block (detected and reviewed counts, Start/Continue review, or review finished with Go back to review); Reset all stays; tests and snapshots."
   }
  ],
  "links": [

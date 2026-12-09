@@ -322,6 +322,12 @@ class Memory(unittest.TestCase):
         ok, why = detect_side.admit_plan(8000, [("court", []), ("features", ["pose"])], self.NEED, 1000)
         self.assertEqual(ok, {"court": False, "features": True})                         # no court stage: no need
         self.assertEqual(why, {})
+        # the main process holds 1500 MB of the ball need already: only 2500 MB of it stay free
+        self.assertEqual(plan(8500)[0], {"court": True, "features": False})
+        self.assertEqual(detect_side.admit_plan(8500, wanted, self.NEED, 1000, main_mb=1500)[0],
+                         {"court": True, "features": True})
+        self.assertEqual(detect_side.admit_plan(3000, [("court", ["court"])], self.NEED, 1000, main_mb=9000)[0],
+                         {"court": True})                                           # the reserve is not below 0
 
     def test_memory_errors_and_other_errors(self):
         for name, text in MEMORY_ERRORS:

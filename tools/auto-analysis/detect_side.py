@@ -67,12 +67,13 @@ def is_memory_error(exc_name, text):
     return exc_name in ("MemoryError", "OutOfMemoryError", "_ArrayMemoryError") or any(m in t for m in MEMORY_TEXTS)
 
 
-def admit_plan(free, wanted, need=None, margin=None):
+def admit_plan(free, wanted, need=None, margin=None, main_mb=0):
     """A132: which side processes may start. free: the free commit memory MB (None: no check: all start). wanted: [(name,
     stages)] in the order of priority (court first: fix 1). The need of the ball stage and the margin stay free first.
-    Returns ({name: True|False}, {name: the reason of a refusal})."""
+    main_mb: the private memory of the main process now; it is a part of the ball need already (it is committed), so only
+    the rest stays free. Returns ({name: True|False}, {name: the reason of a refusal})."""
     need = NEED_MB if need is None else need
-    reserve = need["ball"] + (MARGIN_MB if margin is None else margin)
+    reserve = max(0, need["ball"] - (main_mb or 0)) + (MARGIN_MB if margin is None else margin)
     ok, why = {}, {}
     for name, stages in wanted:
         if not stages:

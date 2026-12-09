@@ -1446,7 +1446,8 @@ def main():
         # the margin; the court side process first (fix 1: the ball stage starts before the end of the court stage).
         # "parallel": "always" (lab: a measurement of the needs): no admission check (the fallback stays).
         free = None if cfg.get("parallel") == "always" else side.free_mb()
-        ok, why = detect_side.admit_plan(free, [("court", courts), ("features", feats + (["pose"] if pose else []))])
+        ok, why = detect_side.admit_plan(free, [("court", courts), ("features", feats + (["pose"] if pose else []))],
+                                         main_mb=detect_side.private_mb())
         for name, stages in (("court", courts), ("features", feats + (["pose"] if pose else []))):
             if name in why:
                 for s in stages:

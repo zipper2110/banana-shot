@@ -256,7 +256,7 @@ def watch_parent(pid):
 
 
 def main(argv=None, out=say):
-    ap = argparse.ArgumentParser(description="The guard of detect.py (A134).")
+    ap = argparse.ArgumentParser(description="The guard of detect.py (A134).", allow_abbrev=False)
     ap.add_argument("--child", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "detect.py"))
     ap.add_argument("--heart-s", type=float, default=HEART_S)
     ap.add_argument("--silent-s", type=float, default=SILENT_S)

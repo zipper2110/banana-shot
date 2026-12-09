@@ -140,5 +140,47 @@ class WatchTest(unittest.TestCase):
             kid.wait()
 
 
+
+class DetectLevelTest(unittest.TestCase):
+    """The safety levels in detect.py (the guard sets BANANASHOT_LEVEL)."""
+
+    def setUp(self):
+        import detect
+        self.d = detect
+        self.saved = (detect.LEVEL, detect.FAILED_STAGE, list(detect.CPU_STAGES))
+
+    def tearDown(self):
+        self.d.LEVEL, self.d.FAILED_STAGE, self.d.CPU_STAGES[:] = self.saved
+
+    def test_the_level_text(self):
+        self.assertEqual([0, 0, 2, 3, 0], [self.d.safety_level(x) for x in (None, "", "2", "7", "x")])
+
+    def test_a_stage_on_the_cpu_gets_the_device_back_after_it(self):
+        import platform_cfg
+        before = dict(platform_cfg._cache)
+        seen = []
+        self.d.on_cpu("ball", lambda: seen.append((platform_cfg.device(), platform_cfg.ort_device(), platform_cfg.half())))
+        self.assertEqual([("cpu", "cpu", False)], seen)
+        self.assertEqual(before, platform_cfg._cache)
+        self.assertEqual(["ball"], self.d.CPU_STAGES)
+
+    def test_the_device_comes_back_also_after_an_error(self):
+        import platform_cfg
+        before = dict(platform_cfg._cache)
+        with self.assertRaises(ValueError):
+            self.d.on_cpu("pose", lambda: (_ for _ in ()).throw(ValueError("x")))
+        self.assertEqual(before, platform_cfg._cache)
+
+    def test_the_recovery_of_result_json(self):
+        with tempfile.TemporaryDirectory() as work:
+            self.d.LEVEL = 0
+            self.assertIsNone(self.d.recovery(work))
+            with open(os.path.join(work, "recover.json"), "w", encoding="utf-8") as f:
+                json.dump({"tries": [{"level": 0, "stage": "ball", "cause": "exit code 3"}]}, f)
+            self.d.LEVEL, self.d.FAILED_STAGE, self.d.CPU_STAGES[:] = 2, "ball", ["ball"]
+            self.assertEqual({"level": 2, "failedStage": "ball", "cpuStages": ["ball"],
+                              "tries": [{"level": 0, "stage": "ball", "cause": "exit code 3"}]}, self.d.recovery(work))
+
+
 if __name__ == "__main__":
     unittest.main()

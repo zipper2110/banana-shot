@@ -4474,7 +4474,7 @@
    "issues": [],
    "owner": "S2",
    "status": "in_progress",
-   "waitingFor": null,
+   "waitingFor": "A148 (S5) and A150 (S3) parts; then S2 wires them in DetectWizard.kt",
    "journal": [],
    "expected": {
     "outcome": "Detection wizard flow and pages: one wizard from both starts, step 0 (earlier run, reuse or reset), failed end step, players step (colors, large buttons, no Later, resume after exit), window 80 % and centered and scaling, the jump back to settings fixed",

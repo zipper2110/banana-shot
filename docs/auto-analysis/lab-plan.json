@@ -4165,7 +4165,8 @@
     "A guaranteed result: when a stage cannot finish, the run still ends with the best result it can give and a clear warning, not an error.",
     "Tests with forced faults (memory errors, a killed process, a frozen stage, no GPU, low disk) and a run on a low-memory setup (a limited page file or a memory hog), each with rc 0 and a result.json.",
     "The app shows the progress and a short note when a run adapted or recovered; run.log has the details for support.",
-    "Journal rows."
+    "Journal rows.",
+    "macOS: free_memory gives a free memory value (no commit memory number there); with no value the admission must not start all side processes (A145, S6 on an 8 GB Mac)."
    ]
   },
   {
@@ -4424,9 +4425,11 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S2",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E321"
+   ],
    "expected": {
     "outcome": "Known differences of the full chain result (rallies, winners, ball, pose) between the Mac (S6) and the PC on one identical clip.",
     "impact": 4,
@@ -4439,6 +4442,28 @@
     "S6: the Mac on auto-detect f8fcbdf0 or later, the pack files checked, the local MPS pool fix kept.",
     "S2: one 2 min clip of m1113 (stream copy, the same file on both machines), the PC run with the default settings, the Mac run with the same settings and BANANASHOT_ORT=cpu.",
     "S2: a comparison of result.json (rallies: start and end, kind; winners; serve faults) and of the ball and pose files; journal row."
+   ]
+  },
+  {
+   "id": "A146",
+   "kind": "fix",
+   "title": "Court fit of a window with a high cost: two solutions, a small picture change moves the fit",
+   "milestone": "M3",
+   "issues": [],
+   "owner": null,
+   "status": "planned",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A stable court model in windows where two fits cost about the same; the lab m1113 court at 1800 to 1920 s corrected.",
+    "impact": 3,
+    "text": "A145 (E321): on the same clip, the Mac and the PC gave other court fits for 60 to 120 s (31 to 78 px); the Mac fit was right, the PC fit (and the lab court_track of m1113 at 1800 to 1920 s) was wrong (the net line below the net). Both fits cost about 1.5. The court changes the shots, the last-shot text and the serve speed and side."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "Find the lab windows with a high fit cost or two near solutions; a rule that keeps the fit of the near windows (or asks for help) in such a window; the m1113 1800 to 2400 s window right; no loss on the lab rallies and winners."
    ]
   }
  ],

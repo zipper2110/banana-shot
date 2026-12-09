@@ -675,6 +675,35 @@ class DetectWizardFlowTest {
     }
 
     @Test
+    fun `a stopped sub-stage names the step of the progress, and the run time is of the last run only (S5, 12-10)`() = withRoot { root ->
+        val work = root.work.apply { mkdirs() }
+        // The times of an older full run, and the court times of this run.
+        File(work, "stage_times.json").writeText(
+            """{"media": 5.0, "audio": 2.0, "image": 3.0, "court": 1800.0, "court2": 240.0, "ball": 7000.0, "netmask": 20.0, "flights": 60.0}""",
+        )
+        File(work, "run.log").writeText(
+            "@stage media skip\n@stage audio skip\n@stage image skip\n@stage court start\n@stage court done 1800\n" +
+                "@stage court2 start\n@stage court2 done 240\n@stage ball start\n@stage ball done 7000\n@stage netmask start\n",
+        )
+        val run = EarlierRun.read(root.project, work)!!
+        assertEquals(DetectStage.BALL, run.openStage)                    // netmask is in "Ball detection", as in the progress
+        assertEquals(9040L, run.runSeconds)                              // court + court2 + ball of this run, no media/audio/image
+        assertEquals(DetectStage.FLIGHTS, EarlierRun.stage("wasbf"))
+        assertEquals(DetectStage.FLIGHTS, EarlierRun.stage("netevents"))
+        assertEquals(DetectStage.BALL, EarlierRun.stage("netband"))
+        // With a plan, the step of the open stage is the "step" of its plan line.
+        val plan = DetectPlan(listOf(
+            PlanStage("media", DetectStage.MEDIA, PlanState.VALID, PlanStage.Reason.CACHE),
+            PlanStage("ball", DetectStage.BALL, PlanState.VALID, PlanStage.Reason.CACHE),
+            PlanStage("netmask", DetectStage.BALL, PlanState.MISSING, PlanStage.Reason.NO_FILE),
+        ))
+        run.withPlan(plan).let { planned ->
+            assertEquals(DetectStage.BALL, planned.openStage)
+            assertEquals(7005L, planned.runSeconds)                      // the valid stages only: media + ball
+        }
+    }
+
+    @Test
     fun `Reset all deletes only a work folder directly in the work root`() = withRoot { root ->
         val work = File(root.workRoot, "p-1234").apply { mkdirs() }
         File(work, "kf").mkdirs()

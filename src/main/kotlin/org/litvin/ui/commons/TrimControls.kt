@@ -1,18 +1,9 @@
-package org.litvin.ui.tabs.adjustments
+package org.litvin.ui.commons
 
 import org.kordamp.ikonli.material2.Material2OutlinedMZ
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.adjustments.TrimRange
 import org.litvin.i18n.tr
-import org.litvin.ui.commons.CardColumn
-import org.litvin.ui.commons.Palette
-import org.litvin.ui.commons.ResetAllButton
-import org.litvin.ui.commons.SidePanelHeader
-import org.litvin.ui.commons.TrimClock
-import org.litvin.ui.commons.TrimEnd
-import org.litvin.ui.commons.TrimEndCard
-import org.litvin.ui.commons.UiKit
-import org.litvin.ui.commons.WrapText
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.Graphics
@@ -21,16 +12,19 @@ import javax.swing.JLabel
 import javax.swing.JPanel
 
 /**
- * The Trim sub-tab of the Colors & Transform tab (B-62): a header with the changed count and "Reset all", a card with
+ * The side panel of the trim editor ([TrimEditor]), on the Trim sub-tab of the Colors & Transform tab (B-62) and in
+ * the match range step of the detection wizard (A138): a header with the changed count and "Reset all", a card with
  * the length that the video keeps, and a card for each end of the trim. An end card shows the time, a large button
  * that sets the end to the playhead, and a "Go" button that seeks to the end. The trim has no change points.
- * Component IDs: trim-panel, trim-reset, trim-status, trim-summary, trim-start-card, trim-end-card, trim-start-set,
- * trim-end-set, trim-start-go, trim-end-go, trim-outside-banner, trim-hint
+ * [note] is a text above the cards, for example why the wizard asks for the range.
+ * Component IDs: trim-panel, trim-reset, trim-status, trim-note, trim-summary, trim-start-card, trim-end-card,
+ * trim-start-set, trim-end-set, trim-start-go, trim-end-go, trim-outside-banner, trim-hint
  */
-class TrimControls(
+internal class TrimControls(
     private val onSet: (TrimEnd) -> Unit,
     private val onGoTo: (TrimEnd) -> Unit,
     private val onReset: () -> Unit,
+    note: String? = null,
 ) : JPanel(BorderLayout()) {
     internal val resetButton = ResetAllButton("trim-reset", tr("adjust.trim.reset")).apply { addActionListener { onReset() } }
 
@@ -47,7 +41,7 @@ class TrimControls(
     private var outsideCount = 0
 
     /** The yellow banner: the trim cuts off points. The points stay in the project (B-62). */
-    internal val outsideBanner = LivePreviewNotice(
+    internal val outsideBanner = NoticeBox(
         text = { tr("adjust.trim.outside", "count" to outsideCount) },
         ikon = Material2OutlinedMZ.WARNING,
     ).apply {
@@ -64,6 +58,7 @@ class TrimControls(
         background = Palette.BG
         val hint = WrapText(tr("adjust.trim.hint"), UiKit.font(12f), Palette.FG_3).apply { name = "trim-hint" }
         val column = CardColumn().apply {
+            if (note != null) add(WrapText(note, UiKit.font(13f), Palette.FG_2).apply { name = "trim-note" })
             add(summary)
             add(outsideBanner)
             TrimEnd.entries.forEach { add(cards.getValue(it)) }

@@ -3,16 +3,48 @@ package org.litvin.ui.tabs.points.detect
 import org.litvin.adjustments.TrimRange
 import org.litvin.ui.commons.TrimClock
 import org.litvin.ui.commons.TrimEnd
+import java.awt.Component
+import java.awt.Container
 import java.io.File
+import javax.swing.AbstractButton
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** Tests of the match range step of the detection wizard (A81, A136). */
+/** Tests of the match range step of the detection wizard (A81, A136, A138). */
 class BeforeDetectionTest {
-    private fun step(initial: TrimRange? = null, player: FakeMediaPlayer = FakeMediaPlayer(DURATION), onClose: () -> Unit = {}) =
-        BeforeDetection(RangeVideo(player, File("match.mov"), DURATION, initial, onClose = onClose))
+    private fun step(
+        initial: TrimRange? = null,
+        player: FakeMediaPlayer = FakeMediaPlayer(DURATION),
+        points: List<Pair<Long, Long>> = emptyList(),
+        onClose: () -> Unit = {},
+    ) = BeforeDetection(RangeVideo(player, File("match.mov"), DURATION, initial, points = points, onClose = onClose))
+
+    @Test
+    fun `the step is the trim editor of the Trim sub-tab with the reason as a note`() {
+        val player = FakeMediaPlayer(DURATION)
+        SwingUtilities.invokeAndWait {
+            val before = step(TrimRange(554_000, 5_320_000), player, points = listOf(100_000L to 150_000L, 3_000_000L to 3_050_000L))
+            val view = before.component
+            for (id in listOf("trim-panel", "trim-summary", "trim-start-card", "trim-end-card", "trim-reset", "detect-range-transport")) {
+                assertNotNull(view.find(id), id)
+            }
+            assertTrue(view.find("trim-note") != null)
+            // The playback bar of the Trim sub-tab: play and the seek buttons, no seek row.
+            (view.find("detect-range-seek-forward-5s") as AbstractButton).doClick()
+            assertTrue(player.timeMs > 554_000)
+            // The range cuts off 1 of the 2 points: the banner of the Trim sub-tab shows.
+            assertTrue(before.editor.controls.outsideBanner.isVisible)
+            // "Reset all" gives the full video, as on the Trim sub-tab.
+            before.editor.controls.resetButton.doClick()
+            assertEquals(TrimRange(0, DURATION), before.range)
+            assertFalse(before.editor.controls.outsideBanner.isVisible)
+            assertEquals("All at default", before.editor.controls.statusText)
+        }
+    }
 
     @Test
     fun `the step starts with the trim of the project and shows it on the cards`() {
@@ -63,6 +95,12 @@ class BeforeDetectionTest {
         video.close()
         assertTrue(player.closed)
         assertEquals(1, released)
+    }
+
+    private fun Component.find(name: String): Component? {
+        if (this.name == name) return this
+        if (this is Container) components.forEach { child -> child.find(name)?.let { return it } }
+        return null
     }
 
     private companion object {

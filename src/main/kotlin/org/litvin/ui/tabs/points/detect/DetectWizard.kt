@@ -26,6 +26,7 @@ import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
 import java.awt.Dimension
+import org.litvin.ui.commons.SIDE_PANEL_WIDTH
 import java.awt.EventQueue
 import java.awt.Graphics
 import java.awt.Insets
@@ -257,13 +258,14 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         steps.current = next.ordinal
         say(" ")
         page.removeAll()
+        // Step 2 is the trim editor and uses the full width. The other steps are a column in the middle (A138).
         page.add(
             when (next) {
-                Step.NOTICE -> noticePage
+                Step.NOTICE -> Column(noticePage)
                 Step.RANGE -> rangePage()
-                Step.SETTINGS -> settingsPage
-                Step.PROGRESS -> runPage
-                Step.PLAYERS -> questionPage()
+                Step.SETTINGS -> Column(settingsPage)
+                Step.PROGRESS -> Column(runPage)
+                Step.PLAYERS -> Column(questionPage())
             },
         )
         render()
@@ -373,8 +375,9 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
             rangeVideo = host.openRangeVideo()
             rangeView = rangeVideo?.let(::BeforeDetection)
         }
-        return rangeView?.component ?: WrapText(WizardTexts.NO_VIDEO, UiKit.font(14f), Palette.FG_2, 1.45f, BODY_WIDTH)
-            .apply { name = "detect-range-none" }
+        return rangeView?.component ?: Column(
+            WrapText(WizardTexts.NO_VIDEO, UiKit.font(14f), Palette.FG_2, 1.45f, BODY_WIDTH).apply { name = "detect-range-none" },
+        )
     }
 
     /** Closes the video of step 2, so that the Points tab has it again. */
@@ -605,10 +608,27 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         detail.text = if (color == Palette.RED || text.isBlank()) text else Html.wrappedTooltip(text, BODY_WIDTH * 3 / 4)
     }
 
+    /** A page in a column of [BODY_WIDTH] in the middle of the window. */
+    private class Column(private val child: JComponent) : JPanel(null) {
+        init {
+            isOpaque = false
+            add(child)
+        }
+
+        override fun getPreferredSize() = Dimension(BODY_WIDTH, child.preferredSize.height)
+
+        override fun doLayout() {
+            val w = minOf(BODY_WIDTH, width)
+            child.setBounds((width - w) / 2, 0, w, height)
+        }
+    }
+
     internal companion object {
-        /** The width of the window: the video of step 2 and the picture of step 5 are 640 px wide. */
-        const val BODY_WIDTH = BeforeDetection.VIDEO_WIDTH
-        const val WIDTH = BODY_WIDTH + 2 * DialogKit.PAD_X
+        /** The width of the steps other than step 2: the picture of step 5 is 640 px wide. */
+        const val BODY_WIDTH = 640
+
+        /** The width of the window: step 2 is the trim editor, the video and the side panel of the Trim sub-tab. */
+        const val WIDTH = BeforeDetection.VIDEO_WIDTH + SIDE_PANEL_WIDTH + 2 * DialogKit.PAD_X
         const val NOTICE_WIDTH = BODY_WIDTH - 48
     }
 }

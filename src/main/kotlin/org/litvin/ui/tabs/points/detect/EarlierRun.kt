@@ -4,9 +4,12 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import org.litvin.JsonFileIO
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectJson
+import org.litvin.autodetect.DetectPlan
 import org.litvin.autodetect.DetectResult
 import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.ImportRecord
+import org.litvin.autodetect.PlanStage
+import org.litvin.autodetect.PlanState
 import org.litvin.autodetect.ScriptLine
 import java.io.File
 
@@ -16,6 +19,11 @@ import java.io.File
  *
  * The facts come from the files: `run.log`, `stage_times.json` and `settings.json` of the work folder of the run, and
  * the newest result file and the import records in the `autodetect` folder of the project.
+ *
+ * A152: the done steps are the steps that are valid in the cache for the code and the settings of now. The plan of
+ * `detect.py --plan` ([withPlan]) gives them; it uses the same keys as the run. Without a plan, the done steps are the
+ * steps that ended in the log of the last run. Rally detection and winners run in each run, so an unfinished run never
+ * has them as done steps ("9 of 9" with "Not finished" was the bug of the user's app test).
  */
 internal data class EarlierRun(
     /** The work folder of the run, or null when it is not there (for example a project with no single video file). */
@@ -40,12 +48,43 @@ internal data class EarlierRun(
     val imported: Boolean,
     /** The match range of the last run in ms (its settings file), or null for the full video. */
     val rangeMs: LongRange?,
+    /** The first step that is not done (the run continues there), or null when all steps are done. */
+    val nextStage: DetectStage? = DetectStage.entries.firstOrNull { it !in doneStages },
+    /** A152: the steps that run again although the last run did them, each with the reason code of its plan stage. */
+    val runAgain: List<Pair<DetectStage, PlanStage>> = emptyList(),
+    /** The stage times of the work folder (stage code: seconds), for [withPlan]. */
+    val stageTimes: Map<String, Double> = emptyMap(),
+    /** True when [doneStages] come from a plan of `detect.py --plan`. */
+    val fromPlan: Boolean = false,
 ) {
     /** True when the last run did not end with a result: it can continue from its cache. */
     val unfinished: Boolean get() = !finished
 
     /** True when the last run failed with an error (not a stop). */
     val failed: Boolean get() = !finished && error != null
+
+    /**
+     * A152: these facts with the plan of `detect.py --plan`. The done steps are the valid steps (and, for a finished
+     * run, rally detection and winners, which run in each run). The run time is the time of the valid stages.
+     * "Runs again" has the steps that the run does again for another reason than "always".
+     */
+    fun withPlan(plan: DetectPlan): EarlierRun {
+        val always = plan.stages.filter { it.reason == PlanStage.Reason.ALWAYS }.mapNotNull { it.step }.toSet()
+        val valid = plan.validSteps
+        val done = if (finished) DetectStage.entries.filter { it in valid || it in always } else valid
+        val again = DetectStage.entries.filter { it !in always && plan.stepState(it) == PlanState.RERUN }.mapNotNull { step ->
+            val run = plan.runStages(step)
+            (run.firstOrNull { it.reason != PlanStage.Reason.FOLLOWS } ?: run.firstOrNull())?.let { step to it }
+        }
+        val seconds = plan.stages.filter { it.state == PlanState.VALID }.sumOf { stageTimes[it.stage] ?: 0.0 }
+        return copy(
+            doneStages = done,
+            runSeconds = seconds.toLong().takeIf { it > 0 },
+            nextStage = DetectStage.entries.firstOrNull { it !in done && plan.stepState(it) != PlanState.NONE },
+            runAgain = again,
+            fromPlan = true,
+        )
+    }
 
     companion object {
         /** The stages of the script that the app shows as one of its [DetectStage] steps. */
@@ -56,7 +95,11 @@ internal data class EarlierRun(
             "netevents" to DetectStage.FLIGHTS,
         )
 
-        private fun stage(code: String): DetectStage? = DetectStage.of(code) ?: SUB_STAGES[code]
+        /** The step of the app that shows the stage [code] of the script. */
+        fun stage(code: String): DetectStage? = DetectStage.of(code) ?: SUB_STAGES[code]
+
+        /** The steps that run in each run (the plan has them as "always"). */
+        private val EACH_RUN = setOf(DetectStage.RALLIES, DetectStage.WINNERS)
 
         /**
          * The earlier run of the project in [projectDir], with the work folder [work] (null when the project has no
@@ -100,10 +143,15 @@ internal data class EarlierRun(
                 else -> read != null
             }
             val open = if (finished) null else started.lastOrNull { it !in ended }?.let(::stage)
-            val doneCodes = if (times.isNotEmpty()) times.keys else ended
-            val done = DetectStage.entries.filter { s -> doneCodes.any { stage(it) == s } && s != open }
+            // A152: the stage times can be of an older run (all stages), so a run with a log counts the stages that
+            // ended in its log. A step of more stages is done when all its started stages ended.
+            val doneCodes = if (log != null) ended.filter { stage(it) != null } else times.keys
+            val done = DetectStage.entries.filter { s ->
+                doneCodes.any { stage(it) == s } && s != open && started.none { stage(it) == s && it !in ended } &&
+                    (finished || s !in EACH_RUN)
+            }
             val seconds = when {
-                times.isNotEmpty() -> times.values.sum()
+                times.isNotEmpty() -> doneCodes.sumOf { times[it] ?: 0.0 }
                 read != null -> read.stageSeconds.values.sum()
                 else -> null
             }?.toLong()?.takeIf { it > 0 }
@@ -119,6 +167,7 @@ internal data class EarlierRun(
                 partial = read?.partial == true && finished,
                 imported = result != null && imported(projectDir, result),
                 rangeMs = folder?.let { readRange(File(it, "settings.json")) },
+                stageTimes = times,
             )
         }
 

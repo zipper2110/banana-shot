@@ -4,13 +4,11 @@ import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.kordamp.ikonli.material2.Material2OutlinedMZ
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.adjustments.ColorTimeline
-import org.litvin.adjustments.TrimRange
 import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.relativeSeekDeltaMs
+import org.litvin.ui.commons.TrimEditor
 import org.litvin.ui.commons.TrimEnd
-import org.litvin.ui.commons.TrimTimeline
-import org.litvin.ui.commons.AppShortcuts
 import org.litvin.ui.commons.CardColumn
 import org.litvin.ui.commons.ChangePointsCard
 import org.litvin.ui.commons.MessageDialog
@@ -19,7 +17,6 @@ import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SIDE_PANEL_WIDTH
 import org.litvin.ui.commons.HeaderTabs
 import org.litvin.ui.commons.UiKit
-import org.litvin.ui.commons.VideoPlaybackBar
 import org.litvin.ui.tabs.adjustments.presenter.AdjustSection
 import org.litvin.ui.tabs.adjustments.presenter.AdjustVideoIntent
 import org.litvin.ui.tabs.adjustments.presenter.AdjustVideoPresenter
@@ -32,17 +29,13 @@ import java.awt.CardLayout
 import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.Graphics
-import java.awt.event.ActionEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
-import javax.swing.AbstractAction
 import javax.swing.BorderFactory
-import javax.swing.BoxLayout
 import javax.swing.JComponent
 import javax.swing.JPanel
-import javax.swing.KeyStroke
 import javax.swing.SwingUtilities
 import org.litvin.i18n.tr
 
@@ -102,24 +95,28 @@ class SwingAdjustVideoPanel(
         onBackgroundChanged = { color -> presenter.onIntent(AdjustVideoIntent.ChangeBackground(color)) },
     )
 
-    private val trimControls = TrimControls(
-        onSet = { end -> presenter.onIntent(AdjustVideoIntent.SetTrim(end, player.totalDurationMs())) },
-        onGoTo = { end -> presenter.onIntent(AdjustVideoIntent.GoToTrim(end, player.totalDurationMs())) },
-        onReset = { presenter.onIntent(AdjustVideoIntent.ResetTrim) },
-    )
+    /**
+     * The trim editor of the Trim sub-tab (A138): the same editor as in the match range step of the detection wizard.
+     * Its timeline and playback bar are under the video of all sub-tabs; its side panel is the Trim card.
+     */
+    private val trimEditor = TrimEditor(
+        namePrefix = "adjust",
+        barName = "adjust-transport",
+        actions = object : TrimEditor.Actions {
+            override fun setEnd(end: TrimEnd) = presenter.onIntent(AdjustVideoIntent.SetTrim(end, player.totalDurationMs()))
+            override fun goTo(end: TrimEnd) = presenter.onIntent(AdjustVideoIntent.GoToTrim(end, player.totalDurationMs()))
+            override fun commit(end: TrimEnd, ms: Long) =
+                presenter.onIntent(AdjustVideoIntent.SetTrimAt(end, ms, player.totalDurationMs()))
+            override fun reset() = presenter.onIntent(AdjustVideoIntent.ResetTrim)
+            override fun seek(ms: Long) = player.seek(ms)
+            override fun togglePlay() = togglePlayPause()
+            override fun nudge(deltaMs: Long) = this@SwingAdjustVideoPanel.nudge(deltaMs)
+        },
+    ).apply { trimMode = false }
 
-    private val trimTimeline = TrimTimeline(
-        onSeek = { ms ->
-            player.seek(ms)
-            val duration = player.totalDurationMs()
-            if (duration > 0) playbackBar.setTime(ms, duration)
-        },
-        onCommit = { end, ms -> presenter.onIntent(AdjustVideoIntent.SetTrimAt(end, ms, player.totalDurationMs())) },
-        onPreview = { end, ms ->
-            dragTrim = ms?.let { end to it }
-            renderTrimControls()
-        },
-    ).apply { isVisible = false }
+    private val trimControls get() = trimEditor.controls
+    private val trimTimeline get() = trimEditor.timeline
+    private val playbackBar get() = trimEditor.playbackBar
 
     private val changePointsCard = ChangePointsCard(
         namePrefix = "adjust",
@@ -128,14 +125,6 @@ class SwingAdjustVideoPanel(
         onRemove = { presenter.onIntent(AdjustVideoIntent.RemoveChangePoint) },
         onPrevious = { presenter.onIntent(AdjustVideoIntent.GoToPreviousChangePoint) },
         onNext = { presenter.onIntent(AdjustVideoIntent.GoToNextChangePoint) },
-    )
-
-    private val playbackBar = VideoPlaybackBar(
-        namePrefix = "adjust",
-        barName = "adjust-transport",
-        onTogglePlay = { togglePlayPause() },
-        onSeek = { target -> player.seek(target) },
-        onNudge = { delta -> nudge(delta) },
     )
 
     /** The sub-tabs, as headings across the top of the tab. Trim is first: the user trims the video first. */
@@ -168,21 +157,9 @@ class SwingAdjustVideoPanel(
         add(player.component, BorderLayout.CENTER)
     }
 
-    private val leftPanel = JPanel(BorderLayout()).apply {
+    private val leftPanel = trimEditor.videoColumn(viewportPanel).apply {
         name = "adjust-left"
         minimumSize = Dimension(640, 360)
-        isOpaque = true
-        background = Palette.BG
-        add(viewportPanel, BorderLayout.CENTER)
-        add(
-            JPanel().apply {
-                layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                isOpaque = false
-                add(trimTimeline)
-                add(playbackBar)
-            },
-            BorderLayout.SOUTH,
-        )
     }
 
     private val changePointsColumn = CardColumn().apply { add(changePointsCard) }
@@ -197,26 +174,20 @@ class SwingAdjustVideoPanel(
         add(changePointsColumn, BorderLayout.CENTER)
     }
 
-    /** The end of the trim that the user drags on the trim timeline, and its time. Null while no drag. */
-    private var dragTrim: Pair<TrimEnd, Long>? = null
-
-    private val rightPanel = JPanel(BorderLayout()).apply {
-        name = "adjust-right"
-        isOpaque = true
-        background = Palette.BG
-        border = BorderFactory.createMatteBorder(0, 1, 0, 0, Palette.LINE)
-        preferredSize = Dimension(SIDE_PANEL_WIDTH, 600)
-        minimumSize = Dimension(SIDE_PANEL_WIDTH, 360)
-        add(sectionCards, BorderLayout.CENTER)
-        add(
-            JPanel(BorderLayout()).apply {
-                isOpaque = false
-                add(changePointsArea, BorderLayout.CENTER)
-                add(SavedFooter(), BorderLayout.SOUTH)
-            },
-            BorderLayout.SOUTH,
-        )
-    }
+    private val rightPanel = trimEditor.sidePanel(
+        JPanel(BorderLayout()).apply {
+            isOpaque = false
+            add(sectionCards, BorderLayout.CENTER)
+            add(
+                JPanel(BorderLayout()).apply {
+                    isOpaque = false
+                    add(changePointsArea, BorderLayout.CENTER)
+                    add(SavedFooter(), BorderLayout.SOUTH)
+                },
+                BorderLayout.SOUTH,
+            )
+        },
+    ).apply { name = "adjust-right" }
 
     init {
         name = "adjust-root"
@@ -342,8 +313,7 @@ class SwingAdjustVideoPanel(
         changePointsCard.setHint(changePointsHint(section))
         val trim = section == AdjustSection.TRIM
         changePointsArea.isVisible = !trim
-        trimTimeline.isVisible = trim
-        playbackBar.seekRowVisible = !trim
+        trimEditor.trimMode = trim
         rightPanel.revalidate()
         leftPanel.revalidate()
         renderTrim()
@@ -354,25 +324,7 @@ class SwingAdjustVideoPanel(
      * player calls this again when it knows it.
      */
     private fun renderTrim() {
-        val duration = player.totalDurationMs()
-        renderTrimControls()
-        val range = if (duration > 0) TrimRange.of(state.adjustments, duration) else null
-        trimTimeline.render(duration.coerceAtLeast(0L), range, state.points.map { it.startMs.toLong() to it.endMs.toLong() })
-    }
-
-    /**
-     * Shows the trim on the right panel. While the user drags a handle, it shows the trim with the dragged time, so
-     * the length, the points and the warning change during the drag.
-     */
-    private fun renderTrimControls() {
-        val drag = dragTrim
-        val adjustments = when (drag?.first) {
-            null -> state.adjustments
-            TrimEnd.START -> state.adjustments.copy(trimStartMs = drag.second)
-            TrimEnd.END -> state.adjustments.copy(trimEndMs = drag.second)
-        }
-        val outside = TrimRange.outside(adjustments, state.points, { it.startMs.toLong() }, { it.endMs.toLong() }).size
-        trimControls.render(adjustments, player.totalDurationMs(), state.points.size, outside)
+        trimEditor.render(state.adjustments, player.totalDurationMs(), state.points.map { it.startMs.toLong() to it.endMs.toLong() })
     }
 
     /** The hint of the change points card. Each sub-tab has its own change points and its own question. */
@@ -514,32 +466,13 @@ class SwingAdjustVideoPanel(
         if (duration > 0) playbackBar.setTime(target, duration)
     }
 
-    /** A seek hotkey seeks and briefly marks the matching button. */
-    private fun nudgeFromKey(deltaMs: Long) {
-        playbackBar.flashSeek(deltaMs)
-        nudge(deltaMs)
-    }
-
     private fun updatePlayPauseUi() {
         playbackBar.setPlaying(player.status() == PlayerStatus.PLAYING)
     }
 
     private fun installKeyBindings() {
-        fun bind(target: JComponent, keyStroke: String, actionName: String, conditions: IntArray, action: () -> Unit) {
-            conditions.forEach { condition ->
-                target.getInputMap(condition).put(KeyStroke.getKeyStroke(keyStroke), actionName)
-            }
-            target.actionMap.put(actionName, object : AbstractAction() {
-                override fun actionPerformed(e: ActionEvent) = action()
-            })
-        }
-        val anywhere = intArrayOf(WHEN_IN_FOCUSED_WINDOW, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
-        bind(this, AppShortcuts.PLAY_PAUSE.keyStroke, "adjustTogglePlayPause", anywhere) { togglePlayPause() }
-        // Left and Right seek 1 second, and with Shift 5 seconds, as on the Points tab. This is the same on both sub-tabs.
-        bind(this, AppShortcuts.LEFT.keyStroke, "adjustSeekBack", anywhere) { nudgeFromKey(-1_000) }
-        bind(this, AppShortcuts.RIGHT.keyStroke, "adjustSeekForward", anywhere) { nudgeFromKey(1_000) }
-        bind(this, AppShortcuts.SHIFT_LEFT.keyStroke, "adjustSeekBackFast", anywhere) { nudgeFromKey(-5_000) }
-        bind(this, AppShortcuts.SHIFT_RIGHT.keyStroke, "adjustSeekForwardFast", anywhere) { nudgeFromKey(5_000) }
+        // Left and Right seek 1 second, and with Shift 5 seconds, as on the Points tab. This is the same on all sub-tabs.
+        trimEditor.installKeys(this, "adjust")
     }
 
     /** "Saved to the project. Export uses these values." with a save icon, under a line. */

@@ -50,7 +50,7 @@ fun main(args: Array<String>) {
             val body = PlayerQuestion.body(picture.takeIf { it.isFile }, rally, part)
             val answers = PlayerQuestion.answers(ScorePlayers(names[0], names[1])) {}
             val dialog = javax.swing.JDialog().apply {
-                contentPane = DialogKit.content(DetectWizard.WIDTH, null, body, DialogKit.footer(right = answers))
+                contentPane = DialogKit.content(DetectWizard.BODY_WIDTH + 2 * DialogKit.PAD_X, null, body, DialogKit.footer(right = answers))
                 pack()
             }
             try {

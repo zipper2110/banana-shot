@@ -2,18 +2,17 @@ package org.litvin.ui.tabs.points.detect
 
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.adjustments.TrimRange
+import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
+import org.litvin.media.relativeSeekDeltaMs
 import org.litvin.ui.commons.Palette
-import org.litvin.ui.commons.Stack
+import org.litvin.ui.commons.TrimEditor
 import org.litvin.ui.commons.TrimEnd
 import org.litvin.ui.commons.TrimEndCard
 import org.litvin.ui.commons.TrimTimeline
-import org.litvin.ui.commons.UiKit
-import org.litvin.ui.commons.WrapText
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.EventQueue
-import java.awt.GridLayout
 import java.io.File
 import javax.swing.JComponent
 import javax.swing.JPanel
@@ -33,6 +32,7 @@ internal sealed interface MatchRangeChoice {
 /**
  * The video of the match range step (A136), from the Points tab. The tab stops its own video until [close].
  * [player] is a player of its own for [video]; [initial] is the trim of the project, or null for the full video.
+ * [points] are the start and end times of the points of the project: the step marks them, as the Trim sub-tab does.
  */
 internal class RangeVideo(
     val player: SwingMediaPlayer,
@@ -40,6 +40,7 @@ internal class RangeVideo(
     val durationMs: Long,
     val initial: TrimRange?,
     val adjustments: AdjustmentsV1 = AdjustmentsV1(),
+    val points: List<Pair<Long, Long>> = emptyList(),
     private val onClose: () -> Unit = {},
 ) {
     private var closed = false
@@ -49,18 +50,24 @@ internal class RangeVideo(
         if (closed) return
         closed = true
         player.onTimeChanged = null
+        player.onStatusChanged = null
         player.close()
         onClose()
     }
 }
 
 /**
- * The match range step of the detection wizard (A81, A136): the user sets where the match starts and ends, with the
- * trim timeline and the two end cards of the Adjust tab and a video of its own. The detection then runs only on that
- * range: it is faster, and it finds no warm-up points.
+ * The match range step of the detection wizard (A81, A136, A138): the user sets where the match starts and ends, with
+ * the trim editor of the Trim sub-tab ([TrimEditor]) and a video of its own. Only the note on the right (why the
+ * wizard asks) is new. The detection then runs only on that range: it is faster, and it finds no warm-up points.
+ * When the detection starts, the range becomes the trim of the project.
  *
- * Component IDs: before-detect, before-detect-reason, before-detect-video, and the IDs of the timeline
- * (trim-timeline) and of the end cards (trim-start-card, trim-end-card, ...).
+ * As on the Trim sub-tab: "Reset all" gives the full video, and the yellow banner shows when the range cuts off
+ * points of the project (the points stay in the project).
+ *
+ * Component IDs: before-detect, before-detect-video, trim-note (the reason), the IDs of the trim editor
+ * (trim-timeline, trim-start-card, trim-end-card, trim-reset, ...) and of its playback bar (detect-range-play-pause,
+ * detect-range-seek-back-5s, ...).
  */
 internal class BeforeDetection(private val source: RangeVideo) {
     private val player = source.player
@@ -69,14 +76,33 @@ internal class BeforeDetection(private val source: RangeVideo) {
     private var startMs = (source.initial?.startMs ?: 0L).coerceIn(0L, durationMs)
     private var endMs = (source.initial?.endMs ?: durationMs).coerceIn(startMs, durationMs)
 
-    internal val timeline = TrimTimeline(
-        onSeek = { ms -> player.seek(ms) },
-        onCommit = { end, ms -> setEnd(end, ms) },
+    internal val editor: TrimEditor = TrimEditor(
+        namePrefix = "detect-range",
+        barName = "detect-range-transport",
+        note = REASON,
+        actions = object : TrimEditor.Actions {
+            override fun setEnd(end: TrimEnd) = setEnd(end, player.currentTimeMs())
+            override fun goTo(end: TrimEnd) = this@BeforeDetection.goTo(end)
+            override fun commit(end: TrimEnd, ms: Long) = setEnd(end, ms)
+            override fun reset() {
+                startMs = 0L
+                endMs = durationMs
+                render()
+            }
+            override fun seek(ms: Long) = seekTo(ms)
+            override fun togglePlay() {
+                if (player.status() == PlayerStatus.PLAYING) player.pause() else player.play()
+                editor.setPlaying(player.status() == PlayerStatus.PLAYING)
+            }
+            override fun nudge(deltaMs: Long) {
+                val playing = player.status() == PlayerStatus.PLAYING
+                seekTo(player.currentTimeMs() + relativeSeekDeltaMs(deltaMs, playing))
+            }
+        },
     )
 
-    internal val cards: Map<TrimEnd, TrimEndCard> = TrimEnd.entries.associateWith { end ->
-        TrimEndCard(end, onSet = { setEnd(end, player.currentTimeMs()) }, onGoTo = { goTo(end) })
-    }
+    internal val timeline: TrimTimeline get() = editor.timeline
+    internal val cards: Map<TrimEnd, TrimEndCard> get() = editor.controls.cards
 
     /** The range that the step shows now. */
     internal val range: TrimRange get() = TrimRange(startMs, endMs)
@@ -85,32 +111,23 @@ internal class BeforeDetection(private val source: RangeVideo) {
     val component: JComponent by lazy { build() }
 
     private fun build(): JComponent {
-        val reason = WrapText(REASON, UiKit.font(13f), Palette.FG_2).apply { name = "before-detect-reason" }
         val video = JPanel(BorderLayout()).apply {
             name = "before-detect-video"
             isOpaque = true
-            background = Palette.BG
+            background = Palette.VIDEO_BG
             preferredSize = Dimension(VIDEO_WIDTH, VIDEO_HEIGHT)
             add(player.component, BorderLayout.CENTER)
         }
-        val ends = JPanel(GridLayout(1, 2, 10, 0)).apply {
-            isOpaque = false
-            TrimEnd.entries.forEach { add(cards.getValue(it)) }
-        }
-        val body = Stack(gap = 10).apply {
-            name = "before-detect"
-            add(reason)
-            add(video)
-            add(timeline)
-            add(ends)
-        }
-        player.onTimeChanged = { t -> EventQueue.invokeLater { timeline.setPlayhead(t) } }
+        val body = editor.layout(video).apply { name = "before-detect" }
+        editor.installKeys(body, "detectRange")
+        player.onTimeChanged = { t -> EventQueue.invokeLater { editor.setPlayhead(t) } }
+        player.onStatusChanged = { _ -> EventQueue.invokeLater { editor.setPlaying(player.status() == PlayerStatus.PLAYING) } }
         player.load(source.video)
         player.pause()
         player.applyPreviewAdjustments(source.adjustments)
         render()
         player.seek(startMs)
-        timeline.setPlayhead(startMs)
+        editor.setPlayhead(startMs)
         return body
     }
 
@@ -124,26 +141,38 @@ internal class BeforeDetection(private val source: RangeVideo) {
     }
 
     /** Stops the video of the step, for example when the user goes to another step. */
-    fun pause() = player.pause()
+    fun pause() {
+        player.pause()
+        editor.setPlaying(false)
+    }
 
     private fun goTo(end: TrimEnd) {
         player.pause()
-        player.seek(if (end == TrimEnd.START) startMs else (endMs - 1).coerceAtLeast(startMs))
+        editor.setPlaying(false)
+        seekTo(if (end == TrimEnd.START) startMs else (endMs - 1).coerceAtLeast(startMs))
     }
 
+    private fun seekTo(ms: Long) {
+        val target = ms.coerceIn(0L, (durationMs - 1).coerceAtLeast(0L))
+        player.seek(target)
+        editor.setPlayhead(target)
+    }
+
+    /** The range as a trim: an end at the end of the video is no trim at that end, as on the Trim sub-tab. */
     private fun render() {
-        val range = range
-        timeline.render(durationMs, range, emptyList())
-        cards.getValue(TrimEnd.START).show(range.startMs, changed = range.startMs > 0L)
-        cards.getValue(TrimEnd.END).show(range.endMs, changed = range.endMs < durationMs)
+        val trim = source.adjustments.copy(
+            trimStartMs = startMs.takeIf { it > 0L },
+            trimEndMs = endMs.takeIf { it < durationMs },
+        )
+        editor.render(trim, durationMs, source.points)
     }
 
     internal companion object {
         const val REASON = "Set where the match starts and ends. The detection is then faster, and it finds no " +
             "warm-up points."
-        const val VIDEO_WIDTH = 640
 
-        /** A136: a little lower than 16:9, so that the step with the step row fits on a screen of 912 px height. */
-        const val VIDEO_HEIGHT = VIDEO_WIDTH * 9 / 16 - 40
+        /** The video of the step: 16:9, so that the step with the side panel fits on a screen of 1536 x 912. */
+        const val VIDEO_WIDTH = 720
+        const val VIDEO_HEIGHT = VIDEO_WIDTH * 9 / 16
     }
 }

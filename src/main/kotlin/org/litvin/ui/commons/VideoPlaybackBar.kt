@@ -194,7 +194,9 @@ internal class VideoPlaybackBar(
     override fun doLayout() {
         val insets = insets
         val inner = width - insets.left - insets.right
-        val showDirection = transportWidth(direction = true) <= inner
+        // In one row, the times are on the left: the buttons use the width on their right (A138, a narrow video).
+        val times = if (seekRowVisible) 0 else timesWidth() + GAP
+        val showDirection = transportWidth(direction = true) <= inner - times
         seekButtons.forEach { it.showDirection = showDirection }
 
         // The top row: -5s, -1s, play, +1s, +5s.
@@ -202,7 +204,7 @@ internal class VideoPlaybackBar(
         val buttonsTop = insets.top
         fun placeButton(component: java.awt.Component, x: Int, size: Dimension) =
             component.setBounds(x, buttonsTop + (play.height - size.height) / 2, size.width, size.height)
-        var x = insets.left + max(0, (inner - transportWidth(showDirection)) / 2)
+        var x = insets.left + max(times, (inner - transportWidth(showDirection)) / 2)
         if (seekButtons.isEmpty()) placeButton(playButton, x, play)
         seekButtons.forEachIndexed { index, button ->
             if (index == 2) {
@@ -218,7 +220,7 @@ internal class VideoPlaybackBar(
         if (!seekRowVisible) {
             // One row: "0:42:10 / 1:32:40" on the left of the buttons.
             fun placeTime(component: java.awt.Component, x: Int): Int {
-                val w = component.preferredSize.width + 2
+                val w = timeWidth(component)
                 component.setBounds(x, buttonsTop + (play.height - TIME_LINE) / 2, w, TIME_LINE)
                 return x + w
             }
@@ -241,6 +243,11 @@ internal class VideoPlaybackBar(
         place(totalLabel, right - totalWidth, totalWidth, TIME_LINE)
         place(seekSlider, x, max(0, right - totalWidth - GAP - x), SEEK_HEIGHT)
     }
+
+    private fun timeWidth(component: java.awt.Component) = component.preferredSize.width + 2
+
+    /** The width of "0:42:10 / 1:32:40" in one row. */
+    private fun timesWidth() = timeWidth(nowLabel) + 4 + timeWidth(timeSlash) + 4 + timeWidth(totalLabel)
 
     private companion object {
         const val PAD_X = 16

@@ -1553,6 +1553,7 @@ class SwingPointsPanel(
             durationMs = total,
             initial = trimRange(),
             adjustments = adjustments.get(),
+            points = dispatcher.getCompletedPoints().map { it.startMs.toLong() to it.endMs.toLong() },
         ) {
             videoCards.show(videoArea, VIDEO_CARD)
             if (active) {

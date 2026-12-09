@@ -547,6 +547,50 @@ def adopt_flight_parts(work, tag, court_track, court_files, netband=None, folder
 FLIGHT_PART_SHARE = {"flights": 0.87, "netevents": 0.13}      # A148: the parts of the flights stage (E312 times)
 
 
+class counted_fits:
+    """A152 fix (the resumed iPhone run of 2026-12-10: the flights part fitted 146 chunks in 253 s with no line): calls
+    on_part(part of the chunks that ended) after each chunk fit of ball_full. Main process only, and a wrap here, not in
+    ball_full.py, so the flights key and the output do not change. The pool path: the results of ProcessPoolExecutor.map
+    come in the order of the chunks; the path with no pool: ball_full.fit_one. The wrap of fit_one keeps its name, so a
+    pool still pickles ball_full.fit_one (a worker imports ball_full and gets the original)."""
+
+    def __init__(self, on_part):
+        self.on_part = on_part
+
+    def __enter__(self):
+        import concurrent.futures, ball_full
+        self.saved = (ball_full.fit_chunks, ball_full.fit_one, concurrent.futures.ProcessPoolExecutor)
+        orig_chunks, orig_one, orig_pool = self.saved
+        state = {"n": 1, "done": 0}
+
+        def tick():
+            state["done"] += 1
+            self.on_part(min(1.0, state["done"] / state["n"]))
+
+        def fit_chunks(mid, jobs, *a, **k):
+            state.update(n=max(1, len(jobs)), done=0)
+            return orig_chunks(mid, jobs, *a, **k)
+
+        def fit_one(job):
+            r = orig_one(job)
+            tick()
+            return r
+        fit_one.__module__, fit_one.__name__, fit_one.__qualname__ = orig_one.__module__, orig_one.__name__, orig_one.__qualname__
+
+        class Pool(orig_pool):
+            def map(self, fn, *iterables, **kw):
+                for r in super().map(fn, *iterables, **kw):
+                    tick()
+                    yield r
+        ball_full.fit_chunks, ball_full.fit_one, concurrent.futures.ProcessPoolExecutor = fit_chunks, fit_one, Pool
+        return self
+
+    def __exit__(self, *exc):
+        import concurrent.futures, ball_full
+        ball_full.fit_chunks, ball_full.fit_one, concurrent.futures.ProcessPoolExecutor = self.saved
+        return False
+
+
 def run_flight_parts(work, keys, fns, force=False):
     """Runs the parts of flight_parts_to_run with fns[part] and records the key of each part after it. The app sees one
     stage "flights" (DetectStage.FLIGHTS); the run time of each part is only in run.log (the app adds the values of
@@ -560,16 +604,21 @@ def run_flight_parts(work, keys, fns, force=False):
     # A148: a progress line after each part, by the part times of E312 (flights 290 s, netevents 43 s, wasbf 0.2 s)
     share = {n: FLIGHT_PART_SHARE.get(n, 0.01) for n in todo}
     tick, done = progress_say("flights", step=0.0), 0.0
+    total = sum(share.values())
     for n in todo:
         t1 = time.time()
-        fns[n]()
+        if n == "flights":                            # A152 fix: a line after the chunk fits (the long part)
+            with counted_fits(lambda part, d=done: tick(d + share["flights"] * part, total)):
+                fns[n]()
+        else:
+            fns[n]()
         STAGE_KEYS[n] = keys[n]
         if KEYS_FILE:
             save_keys()
         say(f"flights part {n} done {time.time() - t1:.1f} s")
         done += share[n]
         if n != todo[-1]:
-            tick(done, sum(share.values()))
+            tick(done, total)
     STAGE_S["flights"] = round(time.time() - t, 1)
     say("@stage", "flights", "done", STAGE_S["flights"])
     return todo

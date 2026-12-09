@@ -169,7 +169,6 @@ internal object WizardTexts {
     const val RUN_CLOSE = "You can close this window. The detection keeps going."
     const val STOP_TIP = "Stops the detection. A new start continues after the last complete step."
     const val CLOSE_RUN_TIP = "Closes this window. The detection keeps going."
-    fun runTime(time: String) = "Run time $time."
 
     // Step 6: identify the players.
     fun noResultFile(message: String?) = "The result file does not open: $message"
@@ -370,11 +369,6 @@ internal class DetectWizard(
     private val totalText = progressLabel("detect-total")
     private val totalPercent = progressLabel("detect-total-percent")
     private val totalBar = ProgressLine("detect-total-bar")
-    private val runNote = JLabel(" ").apply {
-        name = "detect-run-note"
-        font = UiKit.font(12f)
-        foreground = Palette.FG_3
-    }
     private val runState = JLabel(" ").apply {
         name = "detect-run-state"
         font = UiKit.font(13f)
@@ -972,7 +966,6 @@ internal class DetectWizard(
             add(totalBar, gapAfter = 18)
             liveLoadPart?.let { add(it(), gapAfter = 12) }
             add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.RUN_CLOSE).apply { name = "detect-load-note" })
-            add(runNote)
         }
     }
 
@@ -1069,7 +1062,7 @@ internal class DetectWizard(
 
     // ---- The end steps.
 
-    /** The end step of a failed or stopped run (A147 (9)): what happened, and the failed step crossed out in the row. */
+    /** The end step of a failed or stopped run (A147 (9)): what happened, and a red cross on the failed step in the row. */
     private fun failedPage(): JComponent {
         val run = failure
         val stage = run?.openStage?.let(DetectTexts::stage)
@@ -1141,9 +1134,11 @@ internal class DetectWizard(
             stepPercent.text = DetectTexts.percent(progress.stepPart)
             stepBar.part = progress.stepPart
             totalText.text = WizardTexts.TOTAL
-            totalPercent.text = "${DetectTexts.percent(progress.totalPart)} · ${DetectTexts.left(progress.leftSeconds)}"
+            // The user (2026-12-10): the run time is in the Total line, before the time estimate, in the normal color.
+            val runTime = tr("detect.wizard.runTime", "time" to DetectTexts.duration((System.currentTimeMillis() - state.startedAtMs) / 1000))
+            totalPercent.text = listOf(DetectTexts.percent(progress.totalPart), runTime, DetectTexts.left(progress.leftSeconds))
+                .filter { it.isNotBlank() }.joinToString(" · ")
             totalBar.part = progress.totalPart
-            runNote.text = WizardTexts.runTime(DetectTexts.duration((System.currentTimeMillis() - state.startedAtMs) / 1000))
         } else if (step == Step.PROGRESS) {
             runState.isVisible = true
             runState.text = status.text
@@ -1266,7 +1261,8 @@ internal class DetectWizard(
  * The step row of the wizard (A136, A147): a numbered circle and a label for each item, joined by a line. The items
  * before [current] are done (a check), the [current] one is filled, and the last item (the review window) has an
  * icon. [firstNumber] is the number of the first item (0 when the row starts with step 0). The [crossed] item has a red
- * cross and a line through its label (the failed step), and with [failedEnd] the last item is the red end step.
+ * cross and a red label (the failed step; no line through the label), and with [failedEnd] the last item is the red
+ * end step.
  */
 internal class StepRow(labels: List<String>) : JComponent() {
     var labels: List<String> = labels
@@ -1368,8 +1364,8 @@ internal class StepRow(labels: List<String>) : JComponent() {
                 val fm = g2.fontMetrics
                 val tw = fm.stringWidth(labels[i])
                 val ty = cy + RADIUS + 8 + fm.ascent
+                // The user (2026-12-10): no line through the label of the failed step; the red cross and color stay.
                 g2.drawString(labels[i], cx - tw / 2, ty)
-                if (cross) g2.fillRect(cx - tw / 2, ty - fm.ascent / 2 + 1, tw, 1)
             }
         } finally {
             g2.dispose()
@@ -1384,17 +1380,32 @@ internal class StepRow(labels: List<String>) : JComponent() {
 }
 
 /** A box with a tinted background, an icon, a main line and a second line: a note that the user must see. */
-internal class Callout(icon: Ikon, text: String, second: String? = null) : JPanel(BorderLayout(12, 0)) {
+internal class Callout(icon: Ikon, text: String, second: String? = null) : JPanel(BorderLayout(ICON_GAP, 0)), HeightForWidth {
+    private val iconLabel = JLabel(UiKit.icon(icon, 26, Palette.YELLOW)).apply { verticalAlignment = SwingConstants.TOP }
+    private val texts = Stack(gap = 4).apply {
+        add(WrapText(text, UiKit.font(14.5f, UiKit.Weight.SEMIBOLD), Palette.YELLOW_TEXT, 1.4f, TEXT_WIDTH).apply {
+            name = "detect-load-text"
+        })
+        if (second != null) add(WrapText(second, UiKit.font(13f), Palette.FG_2, 1.4f, TEXT_WIDTH).apply { name = "detect-callout-second" })
+    }
+
     init {
         isOpaque = false
         border = BorderFactory.createEmptyBorder(12, 14, 12, 14)
-        add(JLabel(UiKit.icon(icon, 26, Palette.YELLOW)).apply { verticalAlignment = SwingConstants.TOP }, BorderLayout.WEST)
-        add(Stack(gap = 4).apply {
-            add(WrapText(text, UiKit.font(14.5f, UiKit.Weight.SEMIBOLD), Palette.YELLOW_TEXT, 1.4f, TEXT_WIDTH).apply {
-                name = "detect-load-text"
-            })
-            if (second != null) add(WrapText(second, UiKit.font(13f), Palette.FG_2, 1.4f, TEXT_WIDTH).apply { name = "detect-callout-second" })
-        }, BorderLayout.CENTER)
+        add(iconLabel, BorderLayout.WEST)
+        add(texts, BorderLayout.CENTER)
+    }
+
+    /** A153: the height of the texts at the real width of their column, so that a second line of a text is not cut. */
+    override fun heightForWidth(width: Int): Int {
+        val pad = insets
+        val textWidth = (width - pad.left - pad.right - iconLabel.preferredSize.width - ICON_GAP).coerceAtLeast(1)
+        return pad.top + pad.bottom + maxOf(iconLabel.preferredSize.height, heightAtWidth(texts, textWidth))
+    }
+
+    override fun getPreferredSize(): Dimension {
+        val size = super.getPreferredSize()
+        return if (width > 0) Dimension(size.width, heightForWidth(width)) else size
     }
 
     override fun paintComponent(g: Graphics) {
@@ -1411,6 +1422,7 @@ internal class Callout(icon: Ikon, text: String, second: String? = null) : JPane
 
     private companion object {
         const val TEXT_WIDTH = 540
+        const val ICON_GAP = 12
     }
 }
 

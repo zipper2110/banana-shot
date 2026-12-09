@@ -308,8 +308,6 @@ class DetectWizardFitTest {
          * Each pattern matches the text of one problem.
          */
         val KNOWN = listOf(
-            // DetectWizard.kt Callout: the second text is cut after its first line.
-            Regex(""".* no-points: detect-callout-second is outside its parent Stack .*"""),
             // VideoPlaybackBar in one row, 480 px wide at 960 x 600: the seek buttons go out of the bar.
             Regex(""".* 960x600 2-range: detect-range-seek-forward-[15]s is outside its parent detect-range-transport .*"""),
             // TrimControls: the long texts of de and qps do not fit the set buttons (the right column has a fixed width).

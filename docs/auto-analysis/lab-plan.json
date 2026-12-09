@@ -4474,7 +4474,7 @@
    "issues": [],
    "owner": "S2",
    "status": "in_progress",
-   "waitingFor": "S2 wires the A148 parts (merged); A150 (S3) wires itself",
+   "waitingFor": "S2 wires the A148 panel and the load strip",
    "journal": [],
    "expected": {
     "outcome": "Detection wizard flow and pages: one wizard from both starts, step 0 (earlier run, reuse or reset), failed end step, players step (colors, large buttons, no Later, resume after exit), window 80 % and centered and scaling, the jump back to settings fixed",
@@ -4543,7 +4543,7 @@
    "milestone": "M2",
    "issues": [],
    "owner": "S3",
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {

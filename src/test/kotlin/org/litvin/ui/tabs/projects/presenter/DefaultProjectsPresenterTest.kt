@@ -212,6 +212,21 @@ class DefaultProjectsPresenterTest {
     }
 
     @Test
+    fun createAndDetectPointsOpensTheProjectWithTheDetectionStart() {
+        // A150: "Create and detect points" in the New project window.
+        val repository = FakeProjectsRepository()
+        val view = RecordingProjectsView()
+        val presenter = presenter(repository)
+        val video = tempDir.resolve("match.mp4").toFile().apply { writeText("video") }
+
+        presenter.attach(view)
+        presenter.onIntent(ProjectsIntent.CreateProject("Final", video.absolutePath, startDetection = true))
+        drainEdt()
+
+        assertEquals(ProjectsViewEffect.ProjectOpened("created.trproj", startDetection = true), view.effects.last())
+    }
+
+    @Test
     fun confirmedProjectIsCreatedWithTheTypedNameAndOpened() {
         val repository = FakeProjectsRepository()
         val view = RecordingProjectsView()

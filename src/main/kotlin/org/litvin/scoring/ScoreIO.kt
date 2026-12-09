@@ -81,6 +81,11 @@ data class ScoreV1(
      */
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val reasons: Map<String, ScoreReason> = emptyMap(),
+    /**
+     * A150: the final score of the match that the user typed before the detection (the "Players and score" step), or
+     * null when the user gave none. The app only keeps it now: its use by the detection is later work.
+     */
+    val finalScore: FinalScoreV1? = null,
 ) {
     /** A copy with [reason] for the point with [pointId]. A null reason removes the entry. */
     fun withReason(pointId: String, reason: ScoreReason?): ScoreV1 =

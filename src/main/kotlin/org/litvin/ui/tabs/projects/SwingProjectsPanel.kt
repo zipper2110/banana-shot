@@ -62,6 +62,8 @@ class SwingProjectsPanel(
     private val deleteConfirmer: ProjectDeleteConfirmer = DeleteProjectDialog,
     private val themeSettings: ThemeSettings? = null,
     private val videosViewer: ProjectVideosViewer = ProjectVideosDialog,
+    /** A150: true when this PC has the automatic detection: the New project window offers "Create and detect points". */
+    private val offerDetection: () -> Boolean = { false },
 ) : JPanel(BorderLayout()), ProjectsView {
     private val startPanel = StartPanel(onImportNewMatch = { presenter.onIntent(ProjectsIntent.ImportNewMatch) })
     private val rows = RowsPanel()
@@ -81,6 +83,9 @@ class SwingProjectsPanel(
     private var shownCurrentProject: ProjectCardState? = null
 
     var onProjectOpened: ((String) -> Unit)? = null
+
+    /** A150: after [onProjectOpened] of a project that the user created with "Create and detect points". */
+    var onStartDetection: (() -> Unit)? = null
 
     /** Opens the feedback form with a text, to ask for the support of video files with different formats (B-49). */
     var onRequestFormatSupport: ((String) -> Unit)? = null
@@ -144,6 +149,7 @@ class SwingProjectsPanel(
                         rules = effect.lastRules[effect.sport] ?: effect.sport.defaultRules(),
                         sourceVideoPaths = effect.sourceVideoPaths,
                         sportRules = effect.lastRules,
+                        offerDetection = offerDetection(),
                     ),
                     chooseVideo = { dialog, current ->
                         // "Add videos" gives a folder: the picker opens in it and selects no file (B-49).
@@ -163,6 +169,7 @@ class SwingProjectsPanel(
                             request.sport,
                             request.rules,
                             request.sourceVideoPaths,
+                            request.startDetection,
                         )
                     )
                 }
@@ -176,7 +183,10 @@ class SwingProjectsPanel(
                 }
             }
             is ProjectsViewEffect.LocateMovedSourceVideo -> locateMovedSourceVideo(effect)
-            is ProjectsViewEffect.ProjectOpened -> onProjectOpened?.invoke(effect.manifestPath)
+            is ProjectsViewEffect.ProjectOpened -> {
+                onProjectOpened?.invoke(effect.manifestPath)
+                if (effect.startDetection) onStartDetection?.invoke()
+            }
             is ProjectsViewEffect.ShowFormatWarning -> showFormatWarning(effect)
             is ProjectsViewEffect.ShowError ->
                 if (effect.warning) dialogs.showWarning(this, effect.message, effect.title)

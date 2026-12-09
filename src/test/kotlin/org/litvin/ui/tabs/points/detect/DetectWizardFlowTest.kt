@@ -238,7 +238,7 @@ class DetectWizardFlowTest {
             assertEquals(DetectWizard.Step.PLAYERS_SCORE, wizard.step)
             assertEquals(2, wizard.steps.current)
             assertNotNull(dialog.find("fake-players-score"))
-            assertEquals(PlayersScoreContext(root.project, root.video, null, host.players), context)
+            assertEquals(PlayersScoreContext(root.project, root.video, null, host.players, host, null), context?.copy(lab = null))
             snapshot(dialog, "wizard-3-players-score")
             dialog.button("detect-next").doClick()
             assertEquals(DetectWizard.Step.PLAYERS_SCORE, wizard.step)         // the page has a problem

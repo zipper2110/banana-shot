@@ -190,7 +190,7 @@ internal interface ComputerCheckSlot {
  * A150 (S3): the page of step 3, the players and the final score. [check] gives an error text, or null when the page
  * can go on. [save] writes the names, the colors and the final score into the project.
  */
-internal interface PlayersScoreSlot {
+internal interface PlayersScorePage {
     val component: JComponent
     fun check(): String?
     fun save()
@@ -215,7 +215,7 @@ internal data class PlayersScoreContext(
  */
 internal object WizardParts {
     val computerCheck: ((Double?) -> ComputerCheckSlot)? = null
-    val playersScore: ((PlayersScoreContext) -> PlayersScoreSlot)? = { PlayersScoreStep.create(it, it.host, it.lab) }
+    val playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = { PlayersScoreStep.create(it, it.host, it.lab) }
     val liveLoad: (() -> JComponent)? = null
 }
 
@@ -245,7 +245,7 @@ internal class DetectWizard(
     private val runner: DetectRunner,
     private val host: DetectHost,
     private val computerCheckPart: ((Double?) -> ComputerCheckSlot)? = WizardParts.computerCheck,
-    private val playersScorePart: ((PlayersScoreContext) -> PlayersScoreSlot)? = WizardParts.playersScore,
+    private val playersScorePart: ((PlayersScoreContext) -> PlayersScorePage)? = WizardParts.playersScore,
     private val liveLoadPart: (() -> JComponent)? = WizardParts.liveLoad,
 ) {
     /** The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. */
@@ -280,7 +280,7 @@ internal class DetectWizard(
     }
 
     // Step 3: the players and the score.
-    private var playersScore: PlayersScoreSlot? = null
+    private var playersScore: PlayersScorePage? = null
 
     // Step 4: the settings.
     private val scope = SegmentedChoice(

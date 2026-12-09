@@ -53,8 +53,6 @@ internal data class EarlierRun(
     val nextStage: DetectStage? = DetectStage.entries.firstOrNull { it !in doneStages },
     /** A152: the steps that run again although the last run did them, each with the reason code of its plan stage. */
     val runAgain: List<Pair<DetectStage, PlanStage>> = emptyList(),
-    /** The stage times of the work folder (stage code: seconds), for [withPlan]. */
-    val stageTimes: Map<String, Double> = emptyMap(),
     /** The script stage that started and did not end in the log (for example "netmask"), or null. */
     val openCode: String? = null,
     /** True when [doneStages] come from a plan of `detect.py --plan`. */
@@ -68,7 +66,8 @@ internal data class EarlierRun(
 
     /**
      * A152: these facts with the plan of `detect.py --plan`. The done steps are the valid steps (and, for a finished
-     * run, rally detection and winners, which run in each run). The run time is the time of the valid stages.
+     * run, rally detection and winners, which run in each run). The run time stays the time of the last run (manager,
+     * 2026-12-10: the recorded times of all valid stages add up older runs; the iPhone run of 15 min showed 2 h 31 min).
      * "Runs again" has the steps that the run does again for another reason than "always".
      */
     fun withPlan(plan: DetectPlan): EarlierRun {
@@ -79,13 +78,11 @@ internal data class EarlierRun(
             val run = plan.runStages(step)
             (run.firstOrNull { it.reason != PlanStage.Reason.FOLLOWS } ?: run.firstOrNull())?.let { step to it }
         }
-        val seconds = plan.stages.filter { it.state == PlanState.VALID }.sumOf { stageTimes[it.stage] ?: 0.0 }
         // S5 (12-10): the step of a stage is the "step" of its plan line, the same step as the progress of the run.
         val open = openCode?.let { code -> plan.stages.firstOrNull { it.stage == code }?.step } ?: openStage
         return copy(
             openStage = open,
             doneStages = done,
-            runSeconds = seconds.toLong().takeIf { it > 0 },
             nextStage = DetectStage.entries.firstOrNull { it !in done && plan.stepState(it) != PlanState.NONE },
             runAgain = again,
             fromPlan = true,
@@ -179,7 +176,6 @@ internal data class EarlierRun(
                 partial = read?.partial == true && finished,
                 imported = result != null && imported(projectDir, result),
                 rangeMs = folder?.let { readRange(File(it, "settings.json")) },
-                stageTimes = times,
                 openCode = openCode,
             )
         }

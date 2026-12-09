@@ -17,6 +17,8 @@ import javax.swing.JLabel
 import org.litvin.autodetect.DetectLab
 import org.litvin.autodetect.DetectRunner
 import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectStage
+import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.ImportPlan
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
@@ -140,6 +142,25 @@ class DetectDialogTest {
             }
         } finally {
             folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the view of a run says that the computer can be slow until the detection ends`() = withProject { project, runner ->
+        // A135: the state setter of the runner is private, and a real run needs the lab script.
+        DetectRunner::class.java.getDeclaredField("state").apply { isAccessible = true }
+            .set(runner, DetectState.Running(project, DetectStage.BALL, 0.4, System.currentTimeMillis() - 600_000, videoSeconds = 600.0))
+        SwingUtilities.invokeAndWait {
+            val dialog = DetectDialog(JPanel(), runner, Host(project)).build()
+            try {
+                assertTrue(dialog.find("detect-run")?.isVisible == true)
+                val note = dialog.find("detect-load-note") as JLabel
+                assertTrue(note.isVisible)
+                assertEquals(DetectTexts.RUN_LOAD, note.text)
+                snapshot(dialog.contentPane, "detect-run")
+            } finally {
+                dialog.dispose()
+            }
         }
     }
 

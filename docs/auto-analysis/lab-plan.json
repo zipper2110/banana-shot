@@ -3985,6 +3985,32 @@
     "The app bundle gets the needed packages; the NVIDIA path does not change.",
     "Tests; journal row."
    ]
+  },
+  {
+   "id": "A132",
+   "kind": "fix",
+   "title": "detect.py side processes: a memory admission check and a serial fallback",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S5",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Parallel mode never makes a run fail where the serial run passes; the full Misha run with parallel on ends.",
+    "impact": 5,
+    "text": "E310 (S5, 2026-12-09): the full fresh Misha run with parallel on failed after 593 s: the PC ran out of commit memory (RAM + page file) when the ball (main), image (DINO, CUDA) and court (4K pictures) processes ran at the same time. The base load was 18 of 23 GB. Fix 1 worked: the ball stage started at 521 s (serial about 3770 s)."
+   },
+   "estimate": {
+    "netMin": 240
+   },
+   "doneWhen": [
+    "Admission: a side process starts only if the free commit memory is above its measured need plus the headroom of the ball stage; else its stage runs serially.",
+    "Fallback: a side stage that fails with a memory error, or a side process stopped on low memory, runs again at its serial place; one run.log line and a parallelFallback record.",
+    "The profiler logs the commit memory of each process.",
+    "Tests (forced low memory, each memory error type, a side stop); the sample check with parallel on and off gives the same result.json; a low-memory test.",
+    "Then the full Misha run A again (detached, under gpu_lock). Journal row (S5 block)."
+   ]
   }
  ],
  "links": [

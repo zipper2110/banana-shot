@@ -4164,7 +4164,8 @@
     "The app shows the progress and a short note when a run adapted or recovered; run.log has the details for support.",
     "Journal rows.",
     "macOS: free_memory gives a free memory value (no commit memory number there); with no value the admission must not start all side processes (A145, S6 on an 8 GB Mac)."
-   ]
+   ],
+   "note": "Parts a and b merged; guarded app-path check and 3 real fault runs passed (crash, hang, GPU error; E342). Open: level 1 cuts threads and waits for memory, small GPU batches at level 1, the level of each machine in app data, the disk check (e), bench.py use."
   },
   {
    "id": "A135",

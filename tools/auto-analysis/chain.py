@@ -173,6 +173,11 @@ FAULT_BEFORE, FAULT_AFTER = 1.0, 2.5    # the window of the shots of a fault can
 # fault chain had no serve events (the contact of the fault clip of s014 70:26.567 was 0.45 s early). Default "1" (on: manager decision after S4 E221);
 # "0" gives the old way.
 FAULT_SERVES = os.environ.get("CHAIN_FAULT_SERVES", "1") != "0"
+# A156 R1 (S4 E336/E337): CHAIN_FAULT_ALL_SERVES=1: the fault candidate search uses the serve events without the return
+# filter (serve_ball.serve_events rally_filter=False). The filter can remove a far first serve (lab m1020 1951, m1021
+# 1545: a far serve flight that is_return takes for a return), and then a double fault looks like one serve. The serve
+# events of the rallies do not change. Default "0" (off) until the manager decides on the numbers.
+FAULT_ALL_SERVES = os.environ.get("CHAIN_FAULT_ALL_SERVES", "0") == "1"
 SHORT_WAIT, P_NULL_SHORT = 12.0, 0.5
 T_CUT_E2E = -2.5      # time cut of the winner rule for a detected end (E21b): the end is less exact than a mark (-1.5 there)
 ID_ABS = 0.97         # E22b: probability that the color identity of a rally is right (None = use the local flips, E21)
@@ -321,6 +326,12 @@ FAULT_OWN = os.environ.get("CHAIN_FAULT_OWN", "1") != "0"
 FAULT_OWN_V, FAULT_OWN_GAP = 3.0, 9.0                # m/s; s
 
 
+def fault_events(full, serves):
+    """The serve events of the fault candidate search: serves (the rally serve events), or with FAULT_ALL_SERVES
+    (A156 R1) all serve events of the flights with no return filter."""
+    return serve_events(full["flights"], 0.0, 1e9, rally_filter=False) if FAULT_ALL_SERVES else serves
+
+
 def side_fault_segs(rows, flights):
     """A127 (see FAULT_OWN): the new short segments (start, end, -1.0) at the fault serves with the other side.
     rows: the rows of evidence ("fault", "chain"); flights: the flights (t0, v0)."""
@@ -366,6 +377,7 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
     fl_t0 = np.array([f["t0"] for f in full["flights"]])
     kk_t = np.array([k[0] for k in full["kinks"]])
     rows, feats, prev_end = [], [], -1e9
+    fault_serves = fault_events(full, serves)
     cp = os.path.join(out, COLOR_CACHE)
     cache = json.load(open(cp)) if os.path.exists(cp) else {}
     dirty = False
@@ -421,7 +433,7 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         # fault candidate: the last serve event from the server end before this rally
         fault = None
         if srv is not None:
-            c = [e for e in serves if max(prev_end + 1.0, a - 22.0) <= e[0] <= a - MIN_GAP and e[1] == srv]
+            c = [e for e in fault_serves if max(prev_end + 1.0, a - 22.0) <= e[0] <= a - MIN_GAP and e[1] == srv]
             if c:
                 fault = {"t": c[-1][0], "kind": c[-1][2], "speed": 3.6 * float(np.linalg.norm(c[-1][3]["v0"]))}
                 if "events" in full:

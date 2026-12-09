@@ -13,6 +13,7 @@ import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.DetectedRally
 import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.SkipReason
+import org.litvin.i18n.tr
 import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.HeightForWidth
@@ -627,12 +628,15 @@ internal class DetectWizard(
                 }
             }
             Step.PROGRESS -> {
-                if (runner.state is DetectState.Running && mine(runner.state)) {
+                // The user (2026-12-09): during a run, the Close text says that the detection does not stop.
+                val running = runner.state is DetectState.Running && mine(runner.state)
+                if (running) {
                     left += button(WizardTexts.STOP, "detect-stop", UiButton.Kind.DANGER, WizardTexts.STOP_TIP) { runner.stop() }
                 } else {
                     right += back(Step.SETTINGS)
                 }
-                right += button(WizardTexts.CLOSE, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { dialog.dispose() }
+                val close = if (running) tr("detect.wizard.closeContinue") else WizardTexts.CLOSE
+                right += button(close, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { dialog.dispose() }
             }
             Step.IDENTIFY -> {
                 // A147 (10): no "Later". The question stays open after a close, also after an app exit.

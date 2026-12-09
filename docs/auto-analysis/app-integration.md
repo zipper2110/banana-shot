@@ -150,6 +150,11 @@ These decisions replace the review row and the overlay switch of the Points tab 
   steps, the rallies, if the points were added, and the run time. "Continue the run" continues an unfinished run
   from its cache; "Use this result" opens a finished result at "Identify players"; "Reset all" deletes the work
   folder when the new run starts. A failed or stopped run ends at the step "Failed" (or "Stopped") with a summary.
+  A152: the done steps are the steps that are valid in the cache for the code and the settings of now, from
+  `detect.py --plan` (read outside the event thread; until it is there, and when it fails, the steps that ended in
+  the log of the last run). A "Runs again" row names each step that runs again with its reason (rally detection and
+  winners run in each run and are not in it). The run time is the time of the valid stages. A stopped run with no
+  open stage says "stopped before" its first step that is not valid; an unfinished run never has all 9 steps done.
 - **Import.** After the answer, the app adds the rallies as normal clips with the mark `auto` (`PointV1.auto`), the
   winners (`score.json` outcomes), and in advanced scoring mode a fault clip for each first-serve fault candidate.
   A rally at the time of a clip of the project is skipped, so a second import adds nothing twice. With "Only inside

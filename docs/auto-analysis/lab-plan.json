@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-08 03:00",
+ "updated": "2026-12-09 13:00",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -4010,6 +4010,60 @@
     "The profiler logs the commit memory of each process.",
     "Tests (forced low memory, each memory error type, a side stop); the sample check with parallel on and off gives the same result.json; a low-memory test.",
     "Then the full Misha run A again (detached, under gpu_lock). Journal row (S5 block)."
+   ]
+  },
+  {
+   "id": "A133",
+   "kind": "fix",
+   "title": "Flights pool (ball_full.py): the number of workers from the free commit memory",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S2",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The flights stage never uses up the commit memory of the PC; run A can start safely on this PC with its normal load.",
+    "impact": 4,
+    "text": "S5, 2026-12-09 (A132 sample checks): the A130 pool starts 6 workers of about 1.1 GB each (6.7 GB), also in serial runs; in the serial sample run the free commit memory fell to 333 MB in the flights stage. With no run, this PC has only 4 to 5 GB free. A failed pool falls back to one process, but a full commit charge can also make other programs fail. The user, 2026-12-09: we do not close apps; the analysis must adapt to the memory of each machine."
+   },
+   "estimate": {
+    "netMin": 120
+   },
+   "doneWhen": [
+    "fit_chunks takes the number of workers from the free commit memory (the A132 helper detect_side.commit_free_mb, a measured need for each worker, and a margin): 0 or 1 worker = serial when the memory is low; FLIGHTS_WORKERS stays the upper limit.",
+    "One run.log line with the free memory and the chosen number of workers.",
+    "The output stays the same byte for byte (1, 3 and 6 workers, as in A130); tests for the choice with a fake free memory.",
+    "Journal row (S2 block)."
+   ]
+  },
+  {
+   "id": "A134",
+   "kind": "fix",
+   "title": "Runs that adapt to each machine and always end: GPU and memory adaptation, freeze and crash detection, recovery, a guaranteed result",
+   "milestone": "M3",
+   "issues": [],
+   "owner": null,
+   "status": "planned",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "On a user's machine (any GPU, any free memory, other apps open) each detection run ends with a result and no error, with no help from us; parallel work only where the machine has room.",
+    "impact": 8,
+    "text": "The user, 2026-12-09: we do not close apps to make room. The analysis must adapt to the runtime environment (GPU, memory), detect freezes and crashes, recover from them and deliver the result. It is fine to run serial when the memory is low. It runs on users' machines, so we cannot monitor or fix it there; we must prepare in advance. Facts so far: E310 (a parallel run used up the commit memory and failed), the A129 R3 hang (import torch with a stdin reader), the run C freeze (the parent session crashed), A132 (admission and fallback of the side processes), A133 (flights pool workers). A131 (DirectML) is the GPU part for AMD and Intel."
+   },
+   "estimate": {
+    "netMin": 2400
+   },
+   "doneWhen": [
+    "A written plan (tasks) at the start of M3: each failure class with its detection and its recovery.",
+    "Environment probe at the run start: GPU kind and free GPU memory, RAM, free commit memory, CPU count, disk space; each stage and pool sizes itself from it (batch sizes, worker counts, side processes, CPU fallback when the GPU fails or has no memory). One run.log line with the probe and the choices.",
+    "Freeze detection in every stage, also in the main process (a heartbeat and a CPU and progress watchdog), with a time limit from the video length and the probe.",
+    "Recovery: a stage that fails (memory error, GPU error, a crashed or frozen process) runs again with fewer resources (smaller batch, fewer workers, serial, CPU); the stage cache lets a new run go on from the last done stage after a crash of the app or the PC.",
+    "A guaranteed result: when a stage cannot finish, the run still ends with the best result it can give and a clear warning, not an error.",
+    "Tests with forced faults (memory errors, a killed process, a frozen stage, no GPU, low disk) and a run on a low-memory setup (a limited page file or a memory hog), each with rc 0 and a result.json.",
+    "The app shows the progress and a short note when a run adapted or recovered; run.log has the details for support.",
+    "Journal rows."
    ]
   }
  ],

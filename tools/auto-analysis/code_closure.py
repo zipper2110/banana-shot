@@ -216,7 +216,7 @@ def reach(*entries, folder=HERE):
 # A148 follow-up (S2 found it, the manager decided): modules that only size the resources of a run (the number of pool
 # workers) and never change an output. files() leaves them out, so a change of them makes no stage run again.
 # free_memory: ball_full.free_mb() imports it; the worker count does not change the bytes (A130, A133).
-NO_OUTPUT = {"free_memory"}
+NO_OUTPUT = {"free_memory", "machine"}   # A134: the machine probe does not change an output
 
 
 def files(*entries, folder=HERE):

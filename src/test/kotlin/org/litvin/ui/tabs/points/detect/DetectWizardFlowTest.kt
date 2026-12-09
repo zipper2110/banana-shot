@@ -746,6 +746,45 @@ class DetectWizardFlowTest {
     }
 
     @Test
+    fun `open picks the step by the state of the run (A155)`() = withRoot { root ->
+        val work = root.work.apply { mkdirs() }
+        File(work, "run.log").writeText("@stage media start\n@stage media done 5\n@stage court start\n")
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
+        val host = Host(root.project, root.video)
+        // A run goes on: the progress step.
+        root.state(DetectState.Running(root.project, DetectStage.BALL, 0.4))
+        wizard(root, host) { wizard, _ -> assertEquals(DetectWizard.Step.PROGRESS, wizard.step) }
+        // A stopped or failed run: step 0 with the facts of the stop.
+        root.state(DetectState.Failed(root.project, null, File(work, "run.log")))
+        wizard(root, host) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.EARLIER, wizard.step)
+            assertEquals(WizardTexts.EARLIER_TITLE, text(dialog, "detect-earlier-title"))
+        }
+        // A finished run whose result is not added: the identify-players step.
+        root.state(DetectState.Finished(root.project, file))
+        wizard(root, host) { wizard, _ -> assertEquals(DetectWizard.Step.IDENTIFY, wizard.step) }
+        // Open player answers (the app closed during the players step): the identify-players step.
+        root.state(DetectState.Idle)
+        PendingPlayers.write(root.project, PendingPlayers(file.name, emptyList()))
+        wizard(root, host) { wizard, _ -> assertEquals(DetectWizard.Step.IDENTIFY, wizard.step) }
+        // The players are done (the result is added, no open answers): step 0 with the review block, also while the
+        // runner still has the finished run.
+        File(root.project, "${DetectImport.FOLDER}/${PendingPlayers.FILE_NAME}").delete()
+        File(root.project, "${DetectImport.FOLDER}/import-20261210-010000.json")
+            .writeText("""{"created": "x", "resultFile": "${file.name}", "settings": {}, "rows": []}""")
+        File(work, "run.log").appendText("@stage court done 9\n@result ${file}\n")
+        host.points = listOf(auto("a", 10_000))
+        for (state in listOf(DetectState.Idle, DetectState.Finished(root.project, file))) {
+            root.state(state)
+            wizard(root, host) { wizard, dialog ->
+                assertEquals(DetectWizard.Step.EARLIER, wizard.step)
+                assertEquals(WizardTexts.EARLIER_TITLE_FINISHED, text(dialog, "detect-earlier-title"))
+                assertNotNull(dialog.find("detect-earlier-review"))
+            }
+        }
+    }
+
+    @Test
     fun `Reset all deletes only a work folder directly in the work root`() = withRoot { root ->
         val work = File(root.workRoot, "p-1234").apply { mkdirs() }
         File(work, "kf").mkdirs()

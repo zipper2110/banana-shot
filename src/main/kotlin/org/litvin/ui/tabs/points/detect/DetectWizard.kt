@@ -105,8 +105,6 @@ internal object WizardTexts {
     const val NOTICE_TIME = "It takes a while: about 1 to 3 hours for each hour of video."
     const val NOTICE_CLOSE = "You can close this window during the run. The detection keeps going, and \"Detect " +
         "points\" brings you back here."
-    const val NOT_SUPPORTED = "This computer is below the minimum. The detection is not supported on it: it can be " +
-        "very slow, or it can fail."
     const val PROCEED_ANYWAY = "Proceed anyway"
 
     // Step 2: the match range (A81).
@@ -179,17 +177,20 @@ internal object WizardTexts {
  * A148 (S5): the computer check of step 1. The wizard puts [component] under the notice. [belowMinimum] changes the
  * Next button to "Proceed anyway". [setVideoSeconds] gives the length of video that the run detects.
  */
-internal interface ComputerCheck {
+internal interface ComputerCheckSlot {
     val component: JComponent
     val belowMinimum: Boolean
     fun setVideoSeconds(seconds: Double?)
+
+    /** Runs [action] on the EDT when [belowMinimum] can have changed (the check runs on a thread of its own). */
+    fun whenChanged(action: () -> Unit) {}
 }
 
 /**
  * A150 (S3): the page of step 3, the players and the final score. [check] gives an error text, or null when the page
  * can go on. [save] writes the names, the colors and the final score into the project.
  */
-internal interface PlayersScorePage {
+internal interface PlayersScoreSlot {
     val component: JComponent
     fun check(): String?
     fun save()
@@ -203,8 +204,8 @@ internal data class PlayersScoreContext(val projectDir: File, val video: File?, 
  * then the wizard works without it (no computer check, no players and score step, no live load).
  */
 internal object WizardParts {
-    val computerCheck: ((Double?) -> ComputerCheck)? = null
-    val playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = null
+    val computerCheck: ((Double?) -> ComputerCheckSlot)? = null
+    val playersScore: ((PlayersScoreContext) -> PlayersScoreSlot)? = null
     val liveLoad: (() -> JComponent)? = null
 }
 
@@ -233,8 +234,8 @@ internal class DetectWizard(
     parent: Component,
     private val runner: DetectRunner,
     private val host: DetectHost,
-    private val computerCheckPart: ((Double?) -> ComputerCheck)? = WizardParts.computerCheck,
-    private val playersScorePart: ((PlayersScoreContext) -> PlayersScorePage)? = WizardParts.playersScore,
+    private val computerCheckPart: ((Double?) -> ComputerCheckSlot)? = WizardParts.computerCheck,
+    private val playersScorePart: ((PlayersScoreContext) -> PlayersScoreSlot)? = WizardParts.playersScore,
     private val liveLoadPart: (() -> JComponent)? = WizardParts.liveLoad,
 ) {
     /** The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. */
@@ -264,10 +265,12 @@ internal class DetectWizard(
     private var fresh = false
 
     // Step 1: the computer check.
-    private val computerCheck: ComputerCheck? by lazy { computerCheckPart?.invoke(detectSeconds()) }
+    private val computerCheck: ComputerCheckSlot? by lazy {
+        computerCheckPart?.invoke(detectSeconds())?.also { check -> check.whenChanged { if (step == Step.NOTICE) setFooter() } }
+    }
 
     // Step 3: the players and the score.
-    private var playersScore: PlayersScorePage? = null
+    private var playersScore: PlayersScoreSlot? = null
 
     // Step 4: the settings.
     private val scope = SegmentedChoice(
@@ -684,8 +687,8 @@ internal class DetectWizard(
         if (check == null) {
             add(noticeLine(Material2AL.HOURGLASS_TOP, WizardTexts.NOTICE_TIME, "detect-notice-time"))
         } else {
+            // The computer check shows its own note when the computer is below the minimum (A148).
             add(check.component)
-            if (check.belowMinimum) add(noticeLine(Material2AL.ERROR_OUTLINE, WizardTexts.NOT_SUPPORTED, "detect-not-supported", Palette.RED_TEXT))
         }
         add(noticeLine(Material2AL.INFO, WizardTexts.NOTICE_CLOSE, "detect-notice-close", Palette.FG_2, 13.5f))
     }

@@ -223,7 +223,7 @@ def stage_image():
 
 
 def stage_pose():
-    import glob, platform_cfg, pose_extract
+    import glob, lab, platform_cfg, pose_extract     # lab: the progress lines of the main process (A148)
     from rtmlib import YOLOX, RTMPose
     dev = platform_cfg.ort_device()
     det = YOLOX(platform_cfg.pose_model(pose_extract.DET), model_input_size=(640, 640), backend="onnxruntime", device=dev)

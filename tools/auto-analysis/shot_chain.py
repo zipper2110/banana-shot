@@ -834,6 +834,15 @@ NET_WEAK = os.environ.get("CHAIN_NET_WEAK", "x")      # E293: "x" on (no loss), 
 # point 11 gets the right winner).
 NET_CALL = os.environ.get("CHAIN_NET_CALL", "ry")
 NET_POST_X = 5.485 + 0.914     # m: the net posts, 0.914 m outside the doubles sidelines (ITF rules)
+# A157 (S4 E338/E339): a net cord. CHAIN_NET_OVER=1: a net call of the last shot (kind "net") with a ball bounce event
+# NET_OVER_Y m past the net (on the side of the receiver, |x| <= NET_OVER_X) in NET_OVER_S s after the net event gives
+# the case "net_over_hi" or "net_over_lo": the ball went over the net after the touch, and the hitter wins. The bounce
+# position does not decide (Igor 5842: x 6.4 m, the hitter won). E338: 3 wrong net rows (lab m1020 4122, Misha 2655,
+# Igor 5842; the hitter won in all 3) and no right row; the thresholds were chosen with all rows in view. The case has
+# no measured probability: case_prob gives it the value of the net case that it replaces (net_hi or net_lo).
+# Default "0" (off) until a check on a match that was not used to choose it.
+NET_OVER = os.environ.get("CHAIN_NET_OVER", "0") == "1"
+NET_OVER_S, NET_OVER_Y, NET_OVER_X = 1.5, (1.0, 13.0), 6.5
 
 
 def net_pass(sh):
@@ -878,6 +887,18 @@ def returned_over_net(flights, sh, t_to, min_speed=8.0):
         if f["v0"][1] * s < 0 and f["p0"][1] * f["p1"][1] < 0 and usable(f, min_speed) and pos_ok(f):
             a = f["p0"][1] / (f["p0"][1] - f["p1"][1])
             if abs(f["p0"][0] + a * (f["p1"][0] - f["p0"][0])) < NET_POST_X:
+                return True
+    return False
+
+
+def net_over(sh, events):
+    """A157 (NET_OVER): True if a ball bounce event is NET_OVER_Y m past the net on the side of the receiver of shot sh,
+    with |x| <= NET_OVER_X, in NET_OVER_S s after the net event of sh."""
+    s, tn = (1.0 if sh["near"] else -1.0), sh["net"]["t"]
+    for e in events or []:
+        c = e.get("court")
+        if e.get("kind") == "bounce" and tn < e["t"] <= tn + NET_OVER_S and c is not None and c[0] is not None and c[1] is not None:
+            if NET_OVER_Y[0] <= c[1] * s <= NET_OVER_Y[1] and abs(c[0]) <= NET_OVER_X:
                 return True
     return False
 
@@ -1277,6 +1298,8 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
         kind = "none"                                  # A103 "p": a flight of the shot passes the net; the old rule decides
     if kind == "net":
         w, case = (not sh["near"]), "net_" + ("hi" if sh["net"]["dirConf"] >= 0.7 else "lo")
+        if NET_OVER and net_over(sh, pt.get("events")):
+            w, case = sh["near"], "net_over_" + case[len("net_"):]    # A157: a net cord; the hitter wins
     elif kind == "own":
         w, case = (not sh["near"]), "own" + e
     elif kind == "out":
@@ -1460,6 +1483,8 @@ def case_prob(case, mid=None):
     """Probability that the decision of the case is right. A case that the table does not have: P_DEC."""
     from score_decode import P_DEC
     t = CASES_BY_MATCH[mid] if (CASES_BY_MATCH and mid in CASES_BY_MATCH) else CASE_P
+    if case.startswith("net_over_"):                 # A157: not measured; the value of the net case that it replaces
+        case = "net_" + case[len("net_over_"):]
     return t.get(case, P_DEC)
 
 

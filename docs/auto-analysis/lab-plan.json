@@ -4595,15 +4595,17 @@
    "title": "A serve fault taken as the point end (the first tracked ball out or into the net)",
    "milestone": "M3",
    "owner": "S4",
-   "status": "planned",
-   "doneWhen": "Cause and rule on the lab rows (8 wrong rows, 2 false sure rows); a held-out check; a proposal with the numbers."
+   "status": "done",
+   "doneWhen": "Cause and rule on the lab rows (8 wrong rows, 2 false sure rows); a held-out check; a proposal with the numbers.",
+   "note": "No safe rule (E335 to E337); R1 switch stays off."
   },
   {
    "id": "A157",
    "title": "A net cord after a net_hi call (the ball goes over)",
    "milestone": "M3",
    "status": "planned",
-   "doneWhen": "Cause and a signal for net_hi rows where the ball goes over; numbers on the lab rows."
+   "doneWhen": "Cause and a signal for net_hi rows where the ball goes over; numbers on the lab rows.",
+   "owner": "S4"
   },
   {
    "id": "A158",

@@ -1131,7 +1131,35 @@ def evidence(pt, nets, t_cut, p=None, min_speed=8.0, old=None):
             r["nearWins"], r["case"] = w_old, "old_" + old_case
     r["events"] = pt.get("events")
     r["old"] = {"q": q, "nearWins": w_old, "case": old_case}
+    r["hitDoubt"] = hit_doubt(r["shots"], r["last"], pt.get("audio"))
     return r
+
+
+# E333 (A112 P1, manager 2026-12-10): a doubt about the hitter of the deciding shot. Only a field of the export: no
+# decision reads it. Labels (the user's 292 contacts, lab camera): a near shot has an audio hit of 14 dB or more in 92 %,
+# a far shot in 10 %. Lab rows (A110): "quiet" 19 rows, 9 wrong; "fast" 31 rows, 11 wrong (all rows: 96 wrong of 551).
+HD_DB, HD_WIN, HD_FAST = 14.0, 0.12, 0.9     # dB of the audio onset; s around the shot time; s from the contact before
+
+
+def hit_doubt(shots, li, audio):
+    """The doubt about the hitter of the deciding shot shots[li] (E333), or None.
+    "fast": the shot is less than HD_FAST s after the shot before it (the ball needs about 1 s to cross the court: one of
+    the 2 contacts is a false shot). "quiet": the chain says near, and no audio hit (hits.npy rows: time, onset dB, ...)
+    of HD_DB dB or more is within HD_WIN s of the shot time. None: no doubt, no deciding shot, or no audio for "quiet"."""
+    if li is None or not 0 <= li < len(shots):
+        return None
+    t = shots[li].get("t")                     # .get: a shot of a test stub can have only some keys
+    t0 = shots[li - 1].get("t") if li > 0 else None
+    if t is None:
+        return None
+    if t0 is not None and t - t0 < HD_FAST:
+        return "fast"
+    if shots[li].get("near") and audio is not None and len(audio):
+        a = np.asarray(audio)
+        k = (a[:, 0] >= t - HD_WIN) & (a[:, 0] <= t + HD_WIN)
+        if not k.any() or a[k, 1].max() < HD_DB:
+            return "quiet"
+    return None
 
 
 def handling_out(shots, last):
@@ -1364,7 +1392,7 @@ def export(r, t_end, t_cut, used, p=None):
             d["late"] = True              # after the time cut: ball handling after the point, not used
         out.append(d)
     return {"case": r["case"], "nearWins": r["nearWins"], "p": None if (p is None or r["nearWins"] is None) else round(p, 2), "used": bool(used),
-            "last": li, "text": explain(r, t_end, t_cut), "shots": out}
+            "last": li, "text": explain(r, t_end, t_cut), "shots": out, "hitDoubt": r.get("hitDoubt")}
 
 
 def point_evidence(pt, nets, p, t_cut=None):

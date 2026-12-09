@@ -165,7 +165,18 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             val sub = subName?.let { SUB_STAGES[it] }
 
             // The seconds for one second of base: the expected value, corrected by the measured speed of this stage.
-            val measured = doneNow?.takeIf { it >= MIN_MEASURED_PART && sub == null }?.let { elapsed / (own * it) }
+            // A152: a sub-stage with lines measures its own speed (the iPhone run: the net masks at 2.3 times the plan time).
+            val subElapsed = ((nowMs - state.subStartedAtMs) / 1000.0).coerceAtLeast(0.0)
+            val subOwn = subName?.let { (subSeconds(state, it) ?: own * sub!!.share).coerceAtLeast(1e-6) }
+            val subPart = if (subName != null && reported != null) {
+                ((reported - slotStart(state, subName)) / subShare(state, subName).coerceAtLeast(1e-6)).coerceIn(0.0, 1.0)
+            } else {
+                null
+            }
+            val measured = when {
+                sub == null -> doneNow?.takeIf { it >= MIN_MEASURED_PART }?.let { elapsed / (own * it) }
+                else -> subPart?.takeIf { it >= MIN_MEASURED_PART && subElapsed > 0 }?.let { subElapsed / (subOwn!! * it) }
+            }
             val speed = when {
                 measured != null && expected != null -> measured.coerceIn(expected / MAX_SPEED_FACTOR, expected * MAX_SPEED_FACTOR)
                 measured != null -> measured
@@ -176,15 +187,13 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
                 reported != null -> reported
                 sub != null && expected != null -> {
                     // A152: the slot of the sub-stage moves on its expected time (the plan time), never below the floor
-                    val subElapsed = ((nowMs - state.subStartedAtMs) / 1000.0).coerceAtLeast(0.0)
-                    val subOwn = (subSeconds(state, subName!!) ?: own * sub.share).coerceAtLeast(1e-6)
-                    maxOf(state.floor, slotStart(state, subName) + subShare(state, subName) * timedPart(subElapsed / (subOwn * expected)))
+                    maxOf(state.floor, slotStart(state, subName!!) + subShare(state, subName) * timedPart(subElapsed / (subOwn!! * expected)))
                 }
                 expected != null -> timedPart(elapsed / (own * expected))
                 else -> null
             }?.coerceIn(0.0, 1.0)
             val left = speed?.let { s ->
-                val stepLeft = if (measured != null) {
+                val stepLeft = if (measured != null && sub == null) {
                     elapsed / doneNow!! * (1 - stepPart!!)
                 } else {
                     own * s * (1 - (stepPart ?: 0.0))

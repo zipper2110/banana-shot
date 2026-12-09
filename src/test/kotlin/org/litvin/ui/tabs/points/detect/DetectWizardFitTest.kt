@@ -34,7 +34,7 @@ import javax.imageio.ImageIO
 import javax.swing.AbstractButton
 import javax.swing.JButton
 import javax.swing.JComponent
-import javax.swing.JDialog
+import javax.swing.JFrame
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JViewport
@@ -99,11 +99,11 @@ class DetectWizardFitTest {
     }
 
     /** One wizard page of the check: its name and how the test gets the wizard to it. */
-    private class Case(val name: String, val open: (Root) -> Pair<DetectWizard, JDialog>)
+    private class Case(val name: String, val open: (Root) -> Pair<DetectWizard, JFrame>)
 
     private val weak = MachineFacts("Windows", 6_100, 1_200, 3 * 1024L, "C:/work", "Intel(R) UHD Graphics 620", GpuKind.OTHER, "Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz")
 
-    private fun build(root: Root, host: Host = Host(root.project, root.video), check: Boolean = false, load: LoadStrip? = null): Pair<DetectWizard, JDialog> {
+    private fun build(root: Root, host: Host = Host(root.project, root.video), check: Boolean = false, load: LoadStrip? = null): Pair<DetectWizard, JFrame> {
         val checkPart = if (check) {
             { workRoot: File?, seconds: Double? ->
                 ComputerCheckAdapter(ComputerCheckPanel(workRoot, seconds, probe = { weak }, probeNow = false).also { it.show(weak) })
@@ -157,14 +157,14 @@ class DetectWizardFitTest {
     )
 
     /** The wizard at the failed step: the failure comes while the wizard is open, as in a run. */
-    private fun failed(root: Root, inside: (DetectWizard, JDialog) -> Unit) {
+    private fun failed(root: Root, inside: (DetectWizard, JFrame) -> Unit) {
         val work = root.work.apply { mkdirs() }
         File(work, "run.log").writeText(
             "@stage media start\n@stage media done 5.7\n@stage court start\n@stage court done 72\n" +
                 "@stage ball start\n@progress ball 0.300\n@error CUDA out of memory. Tried to allocate 2.00 GiB (GPU 0; 4.00 GiB total capacity)\n",
         )
         root.state(DetectState.Running(root.project, DetectStage.BALL, 0.3))
-        lateinit var built: Pair<DetectWizard, JDialog>
+        lateinit var built: Pair<DetectWizard, JFrame>
         SwingUtilities.invokeAndWait { built = build(root) }
         root.publish(DetectState.Failed(root.project, "CUDA out of memory. Tried to allocate 2.00 GiB", File(work, "run.log")))
         SwingUtilities.invokeAndWait { }
@@ -210,7 +210,7 @@ class DetectWizardFitTest {
     }
 
     /** Sets the window to [size], writes the snapshot, and gives the fit problems of the shown page. */
-    private fun check(wizard: DetectWizard, dialog: JDialog, size: Pair<Int, Int>, language: String, name: String): List<String> {
+    private fun check(wizard: DetectWizard, dialog: JFrame, size: Pair<Int, Int>, language: String, name: String): List<String> {
         dialog.minimumSize = java.awt.Dimension(0, 0)
         dialog.setSize(size.first - FRAME_WIDTH, size.second - FRAME_HEIGHT)
         // A shown window lays out again after the wrapped texts know their width: two passes do the same here.

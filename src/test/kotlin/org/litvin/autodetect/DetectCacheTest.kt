@@ -23,6 +23,18 @@ class DetectCacheTest {
     }
 
     @Test
+    fun `the video identity does not change with the default locale`() {
+        // The identity is in the cache keys: other digits (here Arabic-Indic) would make each cache run again.
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG-u-nu-arab"))
+            assertEquals("c1330d6024ad321e3cb274a568501a83beafd4fd", VideoIdentity.of(file(1000)))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
+
+    @Test
     fun `the work name has the project name and the short video identity`() {
         val project = Files.createTempDirectory("Dima Ilya").toFile()
         val a = file(5 shl 19)

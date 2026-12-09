@@ -3,6 +3,7 @@ package org.litvin.autodetect
 import java.io.File
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.Locale
 
 /**
  * The identity of a video file for the work folder of the detection (chain-inventory G12). It is SHA-1 of the size
@@ -24,7 +25,7 @@ object VideoIdentity {
                 sha.update(read(file, from, (size - from).toInt()))
             }
         }
-        return sha.digest().joinToString("") { "%02x".format(it) }
+        return sha.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
     }
 
     /** The short identity in the name of a work folder: 8 hex digits. */

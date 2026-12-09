@@ -27,14 +27,21 @@ if [ -z "$PY" ]; then
   exit 1
 fi
 
-# the weights and models from the lab PC
-for f in ext/weights/wasb_tennis.pth.tar data/models/rally_ball_t2.pt data/models/rally_base_t2.pt hf/hub; do
-  if [ ! -e "$LAB/$f" ]; then
-    echo "Missing: $LAB/$f"
-    echo "Copy the folder bananashot-lab from the lab PC (pack_for_mac.py) to $LAB first."
-    exit 1
-  fi
-done
+# the weights and models from the lab PC: each file of MANIFEST.txt (A144: not a fixed list of names; the model
+# files change with the code, for example the rally seed files of A37)
+if [ ! -f "$LAB/MANIFEST.txt" ]; then
+  echo "Missing: $LAB/MANIFEST.txt"
+  echo "Copy the folder bananashot-lab from the lab PC (pack_for_mac.py) to $LAB first."
+  exit 1
+fi
+MISSING="$(tail -n +5 "$LAB/MANIFEST.txt" | cut -f3 | while IFS= read -r f; do [ -n "$f" ] && [ ! -e "$LAB/$f" ] && echo "$f"; done || true)"
+if [ -n "$MISSING" ]; then
+  echo "Missing in $LAB (listed in MANIFEST.txt):"
+  echo "$MISSING"
+  echo "Copy the folder bananashot-lab from the lab PC (pack_for_mac.py) to $LAB again."
+  exit 1
+fi
+echo "All $(tail -n +5 "$LAB/MANIFEST.txt" | grep -c .) files of MANIFEST.txt are in $LAB."
 
 # venv and packages
 if [ ! -x "$LAB/venv/bin/python" ]; then

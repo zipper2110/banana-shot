@@ -1,7 +1,8 @@
 # Automatic point detection on a Mac with Apple Silicon
 
 Status: 2026-11-23. The code is ready. **No test on a Mac was done.** The Mac run is not verified until
-`selfcheck.py` passes on the Mac (section 5).
+`selfcheck.py` passes on the Mac (section 5). 2026-12-09 (A144): a new reference and a new pack on commit
+94ac679b (section 5); the reference and the pack of 2026-11-23 are old.
 
 The detection chain (`tools/auto-analysis/detect.py`) was made on a Windows PC with an NVIDIA GPU. This
 document tells how the chain runs on a computer with no NVIDIA GPU, what was measured on the PC, and what the
@@ -118,12 +119,16 @@ software path converts it to 8 bits; that path was not tested.
 
 On the lab PC (one time):
 
-1. Make the reference (done on 2026-11-23, in `D:\bananashot-lab\mac-port\ref`). To make it again:
-   `python selfcheck.py make-ref --name <name> --video <clip> --court <court.json> --out <folder> --rally-from <work folder of a full run>`.
-2. Pack the files: `D:\bananashot-lab\venv\Scripts\python.exe pack_for_mac.py --out D:\bananashot-lab\mac-pack --ref D:\bananashot-lab\mac-port\ref`
+1. Make the reference (done on 2026-12-09 on commit 94ac679b, in `D:\bananashot-lab\mac-port\ref_94ac679b`, with the
+   clips, the court files and the rally inputs of the reference of 2026-11-23 in `D:\bananashot-lab\mac-port\ref`;
+   `selfcheck.py check` of the new reference on the PC: all SAME). To make it again on a new commit (one clip at a time):
+   `python selfcheck.py make-ref --name <a_30fps or b_60fps> --video <old ref>\<name>\clip.mp4 --court <old ref>\<name>\court.json --out <new folder> --rally-from <old ref>\<name>\rally`.
+2. Pack the files: `D:\bananashot-lab\venv\Scripts\python.exe pack_for_mac.py --out D:\bananashot-lab\mac-pack --ref D:\bananashot-lab\mac-port\ref_94ac679b`
    (add `--zip` for one archive). The result is `D:\bananashot-lab\mac-pack\bananashot-lab`.
-   A pack of 2026-11-23 is ready in `D:\bananashot-lab\mac-port\pack\bananashot-lab` (518 MB, 83 files).
-   `MANIFEST.txt` in it lists each file with size, SHA-256, source and license.
+   The pack of 2026-12-09 is ready there (527 MB, 88 files; the rally models: 3 seed files for "ball" and for
+   "base", A37 and A144). Do not use the old pack of 2026-11-23 in `D:\bananashot-lab\mac-port\pack`: it has
+   old rally model files. `MANIFEST.txt` lists each file with size, SHA-256, source and license. `pack_for_mac.py`
+   takes the rally model files from `rally_model.py`, so a new pack follows the code.
 3. Copy the folder `bananashot-lab` to the home folder of the Mac (`~/bananashot-lab`). The clips are private
    video: do not put them on a public service.
 
@@ -131,8 +136,9 @@ On the Mac:
 
 1. Install Homebrew, then `brew install ffmpeg python@3.13`.
 2. Get the repository (branch with this document).
-3. `cd tools/auto-analysis`, then `bash setup_mac.sh`. The script makes `~/bananashot-lab/venv`, installs
-   `requirements-mac.txt`, and prints the text of `autodetect.json`.
+3. `cd tools/auto-analysis`, then `bash setup_mac.sh`. The script checks that each file of `MANIFEST.txt` is in
+   `~/bananashot-lab`, makes `~/bananashot-lab/venv`, installs `requirements-mac.txt`, and prints the text of
+   `autodetect.json`.
 4. Run the self-check: `~/bananashot-lab/venv/bin/python selfcheck.py check`. It runs the stages on the two
    clips, compares each result with the reference, and prints the speed of each stage. The report is
    `~/bananashot-lab/selfcheck/work/report.json`. Send this file back for the journal.
@@ -176,4 +182,6 @@ Measured on the lab PC (laptop, RTX 3060, another GPU job was active, so the tim
 The software picture path decodes 4K video on the CPU and scales it in numpy (4 threads): about 17 to 31
 frames each second on the PC. On the CPU, the ball model is the limit (2 to 3 frames each second). On the Mac,
 the ball stage will be the slow stage. If it is too slow, the setting "ballPass: false" gives the rally
-boundaries only (no ball stage, no pose stage).
+boundaries only (no ball stage, no pose stage). This setting uses the rally model "base". Before A144 (2026-12-09)
+a run with this setting stopped at the rallies (A37 needed 3 seed files of "base", and only one existed). Now "base"
+is the mean of 3 seeds; held out on the 4 lab matches: recall 92.4 %, precision 93.2 % (one seed: 91.2 %, 91.0 %).

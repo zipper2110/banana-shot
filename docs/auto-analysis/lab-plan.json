@@ -4192,6 +4192,78 @@
     "Against the full ball pass (cached blobs, a simulation as in E84): no lost rally, serve fault, bounce, hit or net event in the labeled points; the time saved.",
     "A decision: a switch, default on only with no loss; journal rows."
    ]
+  },
+  {
+   "id": "A140",
+   "kind": "experiment",
+   "title": "Dense pose: the cost and quality of pose at 10 to 30 fps on tracked player crops",
+   "milestone": "M3",
+   "issues": [],
+   "owner": null,
+   "status": "planned",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "We know how often we can afford the pose of the players (the base of A141), and at what cost on each kind of machine.",
+    "impact": 5,
+    "text": "The user, 2026-12-09: with complete or more frequent pose data we could detect shots from it, the serve first; later the shot kind; pose can give a better shot detection; net play (offense), distance and heat maps are of interest. Two ways: check the pose around a ball hit, or detect hits from the pose (optionally with the ball). Now: pose (YOLOX-m with tiles + RTMPose-m, 17 points) only on the 1 fps keyframes, about 11 % of the run time; used for the server end, the serve side (A55), the serve gate (A71), the fault side rules (A94, A111) and the shirt colors (A115). No player position at the hit time (chain inventory: the hitter and the shot count come from the ball path only). feat_players.py makes per-second player features that nothing reads. Pose on every frame with the person detector and tiles is too slow (60 times the 1 fps cost); the detector at 1 to 2 fps with box tracking and RTMPose on the 2 (or 4) player crops can be much cheaper."
+   },
+   "estimate": {
+    "netMin": 480
+   },
+   "doneWhen": [
+    "Pose of the players at 10, 15 and 30 fps (and all frames in the rally windows only): the detector rate, the box tracking, the crop pose; the time for each video hour on this PC (CUDA) and on the CPU.",
+    "Quality against the 1 fps pose of the same frames (the keypoint shift) and the far player (small) found rate.",
+    "A recommendation of the rate (and a rally-window mode) for A141, with its time cost for A134. Journal row."
+   ]
+  },
+  {
+   "id": "A141",
+   "kind": "experiment",
+   "title": "Serves and hits from the pose, with the ball: pose around the ball hits, and hits from the pose",
+   "milestone": "M3",
+   "issues": [],
+   "owner": null,
+   "status": "planned",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Better serve and hit detection (the hitter, the shot count, the faults) and the base for the shot kind (forehand, backhand, volley, smash) later.",
+    "impact": 7,
+    "text": "The user, 2026-12-09: with complete or more frequent pose data we could detect shots from it, the serve first; later the shot kind; pose can give a better shot detection; net play (offense), distance and heat maps are of interest. Two ways: check the pose around a ball hit, or detect hits from the pose (optionally with the ball). Now: pose (YOLOX-m with tiles + RTMPose-m, 17 points) only on the 1 fps keyframes, about 11 % of the run time; used for the server end, the serve side (A55), the serve gate (A71), the fault side rules (A94, A111) and the shirt colors (A115). No player position at the hit time (chain inventory: the hitter and the shot count come from the ball path only). feat_players.py makes per-second player features that nothing reads. Depends on A140 (the dense pose rate)."
+   },
+   "estimate": {
+    "netMin": 1200
+   },
+   "doneWhen": [
+    "Way 1: the pose around each ball hit event (a few frames): the hitter, a check of the hit (a player near the ball, a racket-arm motion); the measure: hit precision and hitter against the event labels.",
+    "Way 2: serves and hits from the dense pose alone (the serve motion: the toss arm up and the racket arm swing; a swing for a hit), then fused with the ball events; the measure: serve and hit recall and precision against the event labels (s023 to s039 and the lab), also where the ball is not seen.",
+    "The effect on the M2 measures (winners, shot counts, serve faults) on the lab and held out.",
+    "A decision for each way; a plan for the shot kind (labels needed: the user labels, agents do not label by eye). Journal rows."
+   ]
+  },
+  {
+   "id": "A142",
+   "kind": "experiment",
+   "title": "Player features (feat_players) in the rally detector",
+   "milestone": "M3",
+   "issues": [],
+   "owner": null,
+   "status": "planned",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "A better rally curve, mostly for short points and serve faults where the ball signal is weak.",
+    "impact": 4,
+    "text": "The user, 2026-12-09: with complete or more frequent pose data we could detect shots from it, the serve first; later the shot kind; pose can give a better shot detection; net play (offense), distance and heat maps are of interest. Two ways: check the pose around a ball hit, or detect hits from the pose (optionally with the ball). Now: pose (YOLOX-m with tiles + RTMPose-m, 17 points) only on the 1 fps keyframes, about 11 % of the run time; used for the server end, the serve side (A55), the serve gate (A71), the fault side rules (A94, A111) and the shirt colors (A115). No player position at the hit time (chain inventory: the hitter and the shot count come from the ball path only). feat_players.py makes per-second player features that nothing reads. feat_players.npy (per second: x, |y|, speed, wrist_up, arm_out, crouch for each slot) is made but no model reads it; the rally GRU uses audio, mel, DINO and ball features."
+   },
+   "estimate": {
+    "netMin": 360
+   },
+   "doneWhen": [
+    "Fold models with the player features added (the method of rally_model.py), against the same folds without them: rally recall and precision on the lab and held out, short points and fault rows apart.",
+    "A decision (default on only with a gain outside the noise and no loss); journal row."
+   ]
   }
  ],
  "links": [

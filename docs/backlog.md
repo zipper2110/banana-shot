@@ -718,3 +718,19 @@ The work for the paid version is in `backlog-paid.md`.
   a level court before and after the move, with one change point at the
   move and no other change point; and on a video with a fixed camera, it
   sets one level framing with no change point.
+
+### B-79 Player movement statistics: net play, distance, heat maps
+
+- Added on 2026-12-09 by the user. Statistics from the positions of the
+  players that the auto-detection finds: net play (how often and when a
+  player comes to the net, an indicator of offense), the distance that each
+  player runs, and heat maps of the player positions on the court.
+- The detection already has the court position of each player once each
+  second (`feat_players.py`, from the pose and the court model). That is
+  enough for a first version of the heat maps, the net play, and an
+  estimate of the distance. Denser pose (lab items A140 and A141 in M3)
+  makes the distance and the net play at the hit more exact.
+- Open questions: free or paid; where the statistics show (the Stats tab,
+  the statistics card, the export); how to show a heat map.
+- Done when: the Stats tab shows the net play, the distance, and a heat
+  map for each player of a project with an auto-detection result.

@@ -4171,7 +4171,7 @@
   {
    "id": "A139",
    "kind": "experiment",
-   "title": "Skip the ball stage where no player is on the court (changeovers, set breaks)",
+   "title": "Round 1 of the staged detection: players on the court once each second; skip the stretches with a player not on the court",
    "milestone": "M3",
    "issues": [],
    "owner": null,
@@ -4187,6 +4187,7 @@
     "netMin": 480
    },
    "doneWhen": [
+    "The user, 2026-12-09 (staged design): round 1 tracks the players once each second; when a player is not on the court, the second is not part of a rally, and the later stages (dense pose, ball) do not have to run there. Before use: the share of real rally seconds where the 1 fps detector misses a player (the small far player, the near player cut by the frame edge, occlusion); the rule needs a stretch of several seconds, not one picture.",
     "A player-on-court signal for each second before the ball stage: a person whose feet are inside the court with its run-off area (a player at the bench or behind a fence does not count); its time cost.",
     "A skip rule: only stretches of N s or more (for example 30 s) with no player on the court, with a pad at each end; the share of the match time that it skips on the lab matches and the held-out matches.",
     "Against the full ball pass (cached blobs, a simulation as in E84): no lost rally, serve fault, bounce, hit or net event in the labeled points; the time saved.",
@@ -4263,6 +4264,31 @@
    "doneWhen": [
     "Fold models with the player features added (the method of rally_model.py), against the same folds without them: rally recall and precision on the lab and held out, short points and fault rows apart.",
     "A decision (default on only with a gain outside the noise and no loss); journal row."
+   ]
+  },
+  {
+   "id": "A143",
+   "kind": "experiment",
+   "title": "Staged detection: round 1 players (A139), round 2 dense pose in its ranges (A140, A141), the ball only where it is needed",
+   "milestone": "M3",
+   "issues": [],
+   "owner": null,
+   "status": "planned",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "Much less run time (the ball stage is about 2/3 of the run: Misha E312 about 2.9 h of about 4.5 h) with no loss of rallies, serve faults or events; the pose serve and hit signal also makes the rallies more certain.",
+    "impact": 8,
+    "text": "The user, 2026-12-09: round 1 tracks the players once each second (a second with a player not on the court is not a rally); round 2 tracks the poses more closely in the ranges of round 1 to find the serves (also the fault serves) and to make the rally confidence stronger; the ball detection runs only where it makes sense. Manager: E84 (P1) failed because its windows came from a sparse ball pass that gives almost no signal at short points and fault serves; a serve found from the pose (the toss and the swing are visible also when the serve is a fault) can place those windows. Rallies are 25 to 30 % of a match. Now pose runs after the ball stage (GPU); this design runs it before."
+   },
+   "estimate": {
+    "netMin": 1800
+   },
+   "doneWhen": [
+    "A simulation on cached data first (as E84): the windows from rounds 1 and 2 (the serve events of the pose, the rally curve, pads), then the ball stage only in the windows; against the full run on the lab and held out: rallies, serve faults, bounces, hits and net events kept, and the winners.",
+    "The time of each round and of the ball stage in the windows, against the full run (this PC and the CPU), and the share of the match time in the windows.",
+    "Adopt only with no loss outside the noise in rallies, faults and events; then the stage order of detect.py and the stage keys (with A134 sizing); journal rows.",
+    "Depends on A139 (round 1), A140 (dense pose rate), A141 (serves from the pose)."
    ]
   }
  ],

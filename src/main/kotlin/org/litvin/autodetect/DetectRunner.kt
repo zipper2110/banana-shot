@@ -78,6 +78,8 @@ sealed interface DetectState {
         val floor: Double = 0.0,
         val speedFactor: Double? = null,
         val plan: DetectPlan? = null,
+        /** The stages of the script that printed "skip" in this run (their cache is valid; DetectProgress counts them 0). */
+        val skipped: Set<String> = emptySet(),
     ) : DetectState
 
     /** The run ended. [resultFile] is the copy of the result in the project folder. */
@@ -292,7 +294,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
                     log.flush()
                     val args = script.args
                     when (script.kind) {
-                        "@stage" -> if (args.getOrNull(1) == "start") stageStart(args.getOrNull(0).orEmpty())
+                        "@stage" -> stageLine(args)
                         // "@progress <stage> <part> start": the part that an earlier run did (E119)
                         "@progress" -> progressLine(args.getOrNull(0).orEmpty(), args.getOrNull(1)?.toDoubleOrNull(), args.getOrNull(2) == "start")
                         "@result" -> result = File(script.text)
@@ -365,6 +367,16 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     }
 
     /** "@stage <name> start": a stage of the app, or a sub-stage of the stage that runs (A148). Other names: no change. */
+    /** An "@stage <name> start|done|skip" line. */
+    private fun stageLine(args: List<String>) {
+        val name = args.getOrNull(0).orEmpty()
+        when (args.getOrNull(1)) {
+            "start" -> stageStart(name)
+            // A152 fix: a resumed run skips the main stages (the iPhone run of 2026-12-10 00:43: only the net masks ran)
+            "skip" -> (state as? DetectState.Running)?.takeIf { name !in it.skipped }?.let { publish(it.copy(skipped = it.skipped + name)) }
+        }
+    }
+
     private fun stageStart(name: String) {
         val running = state as? DetectState.Running ?: return
         val now = nowMs()
@@ -460,7 +472,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         val script = ScriptLine.parse(line) ?: return
         val args = script.args
         when (script.kind) {
-            "@stage" -> if (args.getOrNull(1) == "start") stageStart(args.getOrNull(0).orEmpty())
+            "@stage" -> stageLine(args)
             "@progress" -> progressLine(args.getOrNull(0).orEmpty(), args.getOrNull(1)?.toDoubleOrNull(), args.getOrNull(2) == "start")
         }
     }

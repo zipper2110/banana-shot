@@ -39,6 +39,20 @@ internal object DetectReplay {
     }
 
     /** The longest time in s in which the value of [part] did not grow by [eps] (from the first sample with a value). */
+    /** The state of the runner at [atS] seconds of the replay of [lines] (the lines up to that time are fed). */
+    fun stateAt(lines: List<Pair<Long, String>>, plan: DetectPlan?, videoSeconds: Double?, atS: Double): DetectState.Running {
+        var now = 0L
+        val runner = DetectRunner(DetectLab(), File("unused")).apply {
+            nowMs = { now }
+            setRunning(DetectState.Running(File("project"), startedAtMs = 0, stageStartedAtMs = 0, videoSeconds = videoSeconds, plan = plan))
+        }
+        for ((ms, line) in lines.takeWhile { it.first <= atS * 1000 }) {
+            now = ms
+            runner.feed(line)
+        }
+        return runner.state as DetectState.Running
+    }
+
     fun longestStand(samples: List<Sample>, eps: Double = 0.001, part: (Sample) -> Double?): Double {
         var longest = 0.0
         var since: Sample? = null

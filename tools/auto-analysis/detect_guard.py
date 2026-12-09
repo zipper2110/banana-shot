@@ -1,4 +1,4 @@
-"""A134 (b) (S5): the guard of a detection run (journal E331, the manager's design answers of 2026-12-10).
+"""A134 (b) (S5): the guard of a detection run (journal E340, the manager's design answers of 2026-12-10).
 
 The app and the lab start this script in place of detect.py, with the same arguments. The guard starts detect.py, passes
 each line on, and watches it. A run always ends: with "@result", or with one "@error" after the last safety level.

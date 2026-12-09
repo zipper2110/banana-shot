@@ -48,7 +48,7 @@ STAGE_KEYS = {}           # G12: the key of the inputs of each keyed stage (stag
 KEYS_FILE = None
 READ_ONLY = False         # A152: detect.py --plan writes nothing (save_keys, save_times, check_video)
 MACHINE = None            # A134 (a): machine.probe at the run start (result.json "machine")
-LEVEL = 0                 # A134 (b): the safety level of this try (BANANASHOT_LEVEL from detect_guard.py, E331)
+LEVEL = 0                 # A134 (b): the safety level of this try (BANANASHOT_LEVEL from detect_guard.py, E340)
 FAILED_STAGE = None       # A134 (b): the stage that did not end in the try before (BANANASHOT_FAILED_STAGE)
 CPU_STAGES = []           # A134 (b): the stages that ran on the CPU at level 2 (result.json "recovery")
 TIMES_FILE = None         # stage_times.json of the work folder (main sets it)
@@ -1513,7 +1513,7 @@ def main():
     import lab
     say(platform_cfg.summary())
     global MACHINE
-    import machine                                    # A134 (a): the facts of the machine (E331)
+    import machine                                    # A134 (a): the facts of the machine (E340)
     MACHINE = machine.probe(work, platform_cfg.device(), platform_cfg.ort_device())
     say(machine.line(MACHINE))
     if VIDEO["bits"] > 8:                          # E200: the switch is in run.log and in result.json (videoFormat)

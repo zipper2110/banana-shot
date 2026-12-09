@@ -1,4 +1,4 @@
-"""A134 (a) (S5): the probe of the machine at the start of a run (journal E331).
+"""A134 (a) (S5): the probe of the machine at the start of a run (journal E340).
 
 probe(work) gives the facts that the guard and the sizing of the stages use: the system, the cores, the RAM, the free
 commit memory (free_memory.commit_free_mb), the free disk of the work folder, and the device of the run with its GPU

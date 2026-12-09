@@ -1,5 +1,6 @@
 package org.litvin.autodetect
 
+import java.io.File
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -80,4 +81,48 @@ class DetectReplayTest {
         assertEquals(5, samples.first { it.atS == 900.0 }.step)
     }
 
+
+    /**
+     * The resumed iPhone run of 2026-12-10 00:43 (the app had the code before A152: "Step 1 of 9: Starting · 0 %" for
+     * the whole run): each main stage up to the ball stage prints "skip", and only the net masks (500 lines, 575.8 s),
+     * the net band (26 s), the flights (two lines, the parts 253.5 s and 30.8 s), the rallies and the winners run. The
+     * script lines of its run.log; the times come from the stage times of the log.
+     */
+    private val resume = DetectReplay.read(File(javaClass.getResource("/autodetect/iphone-resume-2026-12-10.times")!!.toURI()))
+
+    /** The plan of this run: as the 23:40 plan, with the court stages valid (they ended in the run before). */
+    private val resumePlan = DetectPlan.parse(
+        IPHONE_PLAN_LINES.map { line ->
+            if (line.contains("\"step\": \"court\"")) {
+                line.replace(Regex("\"state\": \"rerun\", \"reason\": \"[a-z]+\", \"after\": [^,]+, \"seconds\": [0-9.]+"),
+                    "\"state\": \"valid\", \"reason\": \"cache\", \"after\": null, \"seconds\": 0.0")
+            } else {
+                line
+            }
+        },
+    )
+
+    @Test
+    fun `a resumed run with only sub-stages shows the ball step and moves both bars`() {
+        assertEquals(PlanState.VALID, resumePlan!!.stepState(DetectStage.COURT))
+        for (plan in listOf(resumePlan, null)) {
+            val samples = DetectReplay.run(resume, plan, 4362.0)
+            val what = if (plan == null) "no plan" else "plan"
+            assertEquals(5, samples.first { it.atS == 30.0 }.step, what)
+            // The net masks: about linear over their 576 s (the step bar 20, 40 and 60 % at 120, 240 and 360 s)
+            listOf(120.0 to 0.2, 240.0 to 0.4, 360.0 to 0.6).forEach { (at, part) ->
+                assertEquals(part, samples.first { it.atS == at }.stepPart!!, 0.08, "$what at $at s")
+            }
+            assertTrue(DetectReplay.longestStand(samples) { it.stepPart } <= 60.0, "$what: step bar")
+            assertTrue(DetectReplay.longestStand(samples) { it.totalPart } <= 60.0, "$what: total bar")
+            samples.zipWithNext().forEach { (a, b) -> assertTrue(b.totalPart >= a.totalPart - 1e-9, "$what: total at ${b.atS} s") }
+        }
+    }
+
+    @Test
+    fun `with the plan the first estimate of the resumed run is near its real time`() {
+        val samples = DetectReplay.run(resume, resumePlan, 4362.0)
+        val first = samples.first { it.atS == 10.0 }.leftS!!
+        assertTrue(kotlin.math.abs(first - 885.0) <= 0.25 * 885, "first estimate $first s, real 885 s")
+    }
 }

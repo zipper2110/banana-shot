@@ -8,6 +8,7 @@ import java.awt.Dimension
 import java.awt.Font
 import java.awt.Graphics
 import java.awt.GraphicsEnvironment
+import java.awt.geom.RoundRectangle2D
 import javax.swing.Icon
 import javax.swing.JButton
 import kotlin.math.ceil
@@ -74,6 +75,29 @@ internal class UiButton(
     /** True: the button fills the width that the layout gives it. */
     var stretch = false
 
+    /**
+     * The done part (0 to 1) of a task that the button stands for, painted as a lime fill from the left edge under the
+     * text, for example a detection run (A154). Null: no fill.
+     */
+    var progress: Double? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            repaint()
+        }
+
+    /**
+     * A text that sets the smallest width of the button. A text that changes often, for example a percent, then does not
+     * move the layout. Null: the width of the text.
+     */
+    var widthText: String? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            revalidate()
+            repaint()
+        }
+
     init {
         isContentAreaFilled = false
         isBorderPainted = false
@@ -109,7 +133,8 @@ internal class UiButton(
         return ceil(contentWidth(text)).toInt() + padding * 2 + 2
     }
 
-    override fun getPreferredSize() = Dimension(preferredWidthFor(text), buttonHeight)
+    override fun getPreferredSize() =
+        Dimension(maxOf(preferredWidthFor(text), widthText?.let(::preferredWidthFor) ?: 0), buttonHeight)
 
     override fun getMinimumSize() = preferredSize
     override fun getMaximumSize() = if (stretch) Dimension(Int.MAX_VALUE, buttonHeight) else preferredSize
@@ -162,7 +187,18 @@ internal class UiButton(
             }
             val alpha = if (isEnabled) 1f else 0.35f
             if (alpha < 1f) g2.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha)
-            UiKit.paintBox(g2, 0, 0, width, height, 4, fill, border)
+            val part = progress
+            if (part == null) {
+                UiKit.paintBox(g2, 0, 0, width, height, 4, fill, border)
+            } else {
+                UiKit.paintBox(g2, 0, 0, width, height, 4, fill, null)
+                val clip = g2.clip
+                g2.clip(RoundRectangle2D.Float(0f, 0f, width.toFloat(), height.toFloat(), 8f, 8f))
+                g2.color = Palette.LIME_GLOW
+                g2.fillRect(0, 0, (width * part.coerceIn(0.0, 1.0)).toInt(), height)
+                g2.clip = clip
+                UiKit.paintBox(g2, 0, 0, width, height, 4, null, Palette.LIME_LINE)
+            }
             var x = (width - contentWidth()) / 2f
             val color = swatch
             val icon = iconFor(iconColor)

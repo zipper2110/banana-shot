@@ -547,6 +547,56 @@ def adopt_flight_parts(work, tag, court_track, court_files, netband=None, folder
 FLIGHT_PART_SHARE = {"flights": 0.87, "netevents": 0.13}      # A148: the parts of the flights stage (E312 times)
 
 
+def refilled(frames, want, warn, free=None, wait_s=5.0, tries=2):
+    """E341: the frames function of the netmask fill-in (net_band_mask.fill_in), with a count for each window. A window
+    that gives fewer pictures than want(start, dur) (the check_decode rule) is decoded again: `tries` times on the GPU,
+    then one time on the CPU path (platform_cfg.decode "software": the cuda_scale path of the same module). Each try
+    gives only the pictures after the ones that the window already has, so the mask writer gets each picture once. A
+    good decode is not changed (the same pictures, the same bytes): the netmask key stays. A window that stays short
+    gives a warning; the run goes on (a mask with a gap is better than no run). free(): called before each try (the
+    torch cache: a CUDA decoder context needs GPU memory; the resumed iPhone run of 2026-12-10 had cuCtxCreate
+    CUDA_ERROR_OUT_OF_MEMORY)."""
+    import platform_cfg
+
+    def on_cpu(*a, **k):
+        saved = platform_cfg._cache.get("decode")
+        platform_cfg._cache["decode"] = "software"
+        try:
+            yield from frames(*a, **k)
+        finally:
+            if saved is None:
+                platform_cfg._cache.pop("decode", None)
+            else:
+                platform_cfg._cache["decode"] = saved
+
+    def wrapped(mid, start, dur, *a, **k):
+        need = want(start, dur)
+        enough = lambda n: n >= 0.9 * need - 3
+        got = 0
+        for fr in frames(mid, start, dur, *a, **k):
+            got += 1
+            yield fr
+        for i, fn in enumerate([frames] * tries + [on_cpu]):
+            if enough(got):
+                return
+            say(f"decode: the window {start:.1f} s to {start + dur:.1f} s gave {got} pictures of about {need:.0f}: "
+                f"try {i + 2} ({'GPU' if fn is frames else 'CPU'})")
+            if free is not None:
+                free()
+            time.sleep(wait_s)
+            n = 0
+            for fr in fn(mid, start, dur, *a, **k):
+                n += 1
+                if n > got:
+                    got += 1
+                    yield fr
+        if not enough(got):
+            warn(f"The net mask decode gave {got} pictures of about {need:.0f} ({start:.0f} s to {start + dur:.0f} s "
+                 f"of the video), also after {tries + 1} more tries. The net band has a gap there. See the ffmpeg lines "
+                 f"in run.log.")
+    return wrapped
+
+
 class counted_fits:
     """A152 fix (the resumed iPhone run of 2026-12-10: the flights part fitted 146 chunks in 253 s with no line): calls
     on_part(part of the chunks that ended) after each chunk fit of ball_full. Main process only, and a wrap here, not in
@@ -1975,9 +2025,20 @@ def main():
                         times += [q["t"] for q in net_events.candidates(rows[i0:i1], H(c + step / 2)) if c <= q["t"] < c + step]
                     c += step
                 say("@netmask candidates", len(times))
-                net_band_mask.fill_in(MID, pts, times, json.load(open(W("court.json")))["H"], mask_file,
-                                      fps30=os.path.exists(W("pts_video.npy")),
-                                      progress=lambda j, m: say("@progress netmask %.3f" % (j / max(1, m))))
+                # E341: a window with too few pictures (a failed CUDA decoder start) is decoded again
+                video_t = np.load(W("pts_video.npy") if os.path.exists(W("pts_video.npy")) else W("pts.npy"))
+                if os.path.exists(W("pts_video.npy")):                   # fill_in decodes at 30 fps
+                    want = lambda s, d: max(0.0, min(s + d, float(video_t[-1])) - s) * 30
+                else:
+                    want = lambda s, d: float(np.count_nonzero((video_t >= s - 1e-6) & (video_t < s + d)))
+                frames_before = ball_wasb.frames
+                ball_wasb.frames = refilled(frames_before, want, warn, free=platform_cfg.empty_cache)
+                try:
+                    net_band_mask.fill_in(MID, pts, times, json.load(open(W("court.json")))["H"], mask_file,
+                                          fps30=os.path.exists(W("pts_video.npy")),
+                                          progress=lambda j, m: say("@progress netmask %.3f" % (j / max(1, m))))
+                finally:
+                    ball_wasb.frames = frames_before
                 platform_cfg.empty_cache()
             if "netmask" not in made:
                 stage("netmask", [mask_file], netmask, a.force, netmask_key(lab.BLOB_TAG))

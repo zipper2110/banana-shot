@@ -4065,6 +4065,31 @@
     "The app shows the progress and a short note when a run adapted or recovered; run.log has the details for support.",
     "Journal rows."
    ]
+  },
+  {
+   "id": "A135",
+   "kind": "ui",
+   "title": "A note on the system load of the auto-detection: close other apps before the run; the computer can be slow during the run",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S4",
+   "status": "in_progress",
+   "waitingFor": null,
+   "journal": [],
+   "expected": {
+    "outcome": "The user knows before and during the detection that it uses much of the computer, closes the apps that are not needed, and does not open new ones during the run.",
+    "impact": 3,
+    "text": "The user, 2026-12-09: add a note when the user starts the auto-detection: it uses significant system resources, and the computer can be slow during the run; it needs a lot of resources, so ask the user to close running apps where possible and not to open anything during the run. Related: A132, A133, A134 (runs adapt to the free memory; the note lowers the load from other apps)."
+   },
+   "estimate": {
+    "netMin": 60
+   },
+   "doneWhen": [
+    "The \"Before the detection\" window (BeforeDetection.kt) shows the note before the start: the detection needs a lot of the computer's resources; close the apps that you do not need, if you can, and do not open new apps until the detection ends.",
+    "The detection progress view shows a short note during the run: the computer can be slow until the detection ends.",
+    "The texts are named constants (no literal text in panel code); casual and simple words (site copy style).",
+    "Tests: the scoped UI tests of the changed views, HardCodedTextScanTest and ArchitectureDependencyHygieneTest; a PNG of each changed view (off-screen snapshot) for the manager."
+   ]
   }
  ],
  "links": [

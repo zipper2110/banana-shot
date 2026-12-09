@@ -4564,7 +4564,7 @@
    "title": "Wizard: buttons under the content, no bottom panel",
    "milestone": "M2",
    "owner": "S2",
-   "status": "planned",
+   "status": "done",
    "doneWhen": "On each wizard step (0 to 6, and the Failed/Stopped end step) the buttons are right under the step content, close together; the bottom button panel is gone; the wizard tests and snapshots are updated."
   }
  ],

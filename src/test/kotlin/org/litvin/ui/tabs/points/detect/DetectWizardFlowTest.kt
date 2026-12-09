@@ -1,0 +1,517 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.junit.jupiter.api.Test
+import org.litvin.adjustments.TrimRange
+import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectLab
+import org.litvin.autodetect.DetectRunner
+import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectStage
+import org.litvin.autodetect.DetectState
+import org.litvin.autodetect.ImportPlan
+import org.litvin.autodetect.ImportRow
+import org.litvin.autodetect.SkipReason
+import org.litvin.points.AutoKind
+import org.litvin.points.AutoMarkV1
+import org.litvin.points.PointV1
+import org.litvin.ui.commons.WrapText
+import org.litvin.ui.tabs.points.ui.ScorePlayers
+import java.awt.Component
+import java.awt.Container
+import java.awt.image.BufferedImage
+import java.io.File
+import java.nio.file.Files
+import javax.imageio.ImageIO
+import javax.swing.JButton
+import javax.swing.JComboBox
+import javax.swing.JComponent
+import javax.swing.JDialog
+import javax.swing.JLabel
+import javax.swing.JPanel
+import javax.swing.SwingUtilities
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** A147: the steps of the detection wizard (the user's wizard feedback of 2026-12-09). No window shows on the screen. */
+class DetectWizardFlowTest {
+    private class Host(override val projectDir: File?, override val video: File? = null) : DetectHost {
+        val imports = mutableListOf<Pair<File, DetectSettings>>()
+        val ranges = mutableListOf<LongRange?>()
+        val swaps = mutableListOf<Pair<Boolean, List<Boolean>?>>()
+        var points = listOf<PointV1>()
+        var reviews = 0
+        var rangeVideo: RangeVideo? = null
+        val applied = mutableListOf<TrimRange>()
+        var plan = ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), listOf(ImportRow(0, pointId = "a")))
+
+        override val videoSeconds: Double? = 600.0
+        override var trimRangeMs: LongRange? = null
+        override val advancedScoring = false
+        override val players = ScorePlayers("Anna", "Bea")
+        override fun autoPoints() = points
+        override fun openReview() {
+            reviews++
+        }
+        override fun openRangeVideo(): RangeVideo? = rangeVideo
+        override fun applyMatchRange(range: TrimRange, durationMs: Long) {
+            applied += range
+        }
+        override fun importResult(
+            resultFile: File,
+            settings: DetectSettings,
+            swapped: Boolean,
+            rangeMs: LongRange?,
+            lookSwaps: List<Boolean>?,
+        ): ImportPlan? {
+            imports += resultFile to settings
+            ranges += rangeMs
+            swaps += swapped to lookSwaps
+            return plan
+        }
+    }
+
+    private class Root(val root: File) {
+        val project = File(root, "project").apply { mkdirs() }
+        val workRoot = File(root, "work").apply { mkdirs() }
+        val runner = DetectRunner(DetectLab("python", "detect.py", workRoot.path), File(root, "appdata").apply { mkdirs() })
+
+        /** A small video file: the work folder name uses its identity. */
+        val video = File(root, "match.mp4").apply { writeBytes(ByteArray(4096) { (it % 251).toByte() }) }
+        val work get() = File(workRoot, DetectRunner.workName(project, video))
+
+        fun result(json: String, name: String = "result-20261209-010203.json"): File =
+            File(project, DetectImport.FOLDER).apply { mkdirs() }.resolve(name).apply { writeText(json) }
+
+        fun state(state: DetectState) {
+            // The state setter of the runner is private, and a real run needs the lab script.
+            DetectRunner::class.java.getDeclaredField("state").apply { isAccessible = true }.set(runner, state)
+        }
+
+        /** Gives [state] to the listeners of the runner, as a run does. */
+        fun publish(state: DetectState) {
+            DetectRunner::class.java.getDeclaredMethod("publish", DetectState::class.java).apply { isAccessible = true }.invoke(runner, state)
+        }
+    }
+
+    private fun withRoot(block: (Root) -> Unit) {
+        val root = Files.createTempDirectory("detect-wizard").toFile()
+        try {
+            block(Root(root))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    /** Builds the wizard on the EDT, runs [block], and closes the wizard. */
+    private fun wizard(
+        root: Root,
+        host: Host = Host(root.project),
+        check: ((Double?) -> ComputerCheck)? = null,
+        playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = null,
+        block: (DetectWizard, JDialog) -> Unit,
+    ) {
+        SwingUtilities.invokeAndWait {
+            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, null)
+            val dialog = wizard.build()
+            try {
+                block(wizard, dialog)
+            } finally {
+                dialog.dispose()
+            }
+        }
+        SwingUtilities.invokeAndWait { }
+    }
+
+    @Test
+    fun `the wizard starts at the notice in a window of 80 percent of the screen, which can be as large as the screen`() = withRoot { root ->
+        wizard(root) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.NOTICE, wizard.step)
+            assertEquals(listOf("Before you start", "Match range", "Settings", "Detection", "Identify players", "Review"), wizard.steps.labels)
+            assertEquals(1, wizard.steps.firstNumber)
+            assertTrue(dialog.find("detect-notice-time") != null)                 // no computer check: the time line
+            assertEquals(setOf("detect-cancel", "detect-next", "detect-maximize"), buttons(dialog))
+            assertTrue(dialog.isResizable)
+            val area = dialog.graphicsConfiguration.bounds
+            val insets = dialog.toolkit.getScreenInsets(dialog.graphicsConfiguration)
+            val w = area.width - insets.left - insets.right
+            val h = area.height - insets.top - insets.bottom
+            assertEquals((w * 0.8).toInt(), dialog.width)
+            assertEquals((h * 0.8).toInt(), dialog.height)
+            val place = dialog.bounds
+            snapshot(dialog, "wizard-1-notice")
+
+            wizard.show(DetectWizard.Step.SETTINGS)                              // the window keeps its size and place
+            assertEquals(place, dialog.bounds)
+            dialog.button("detect-maximize").doClick()
+            assertTrue(wizard.maximized)
+            assertEquals(w, dialog.width)
+            dialog.button("detect-maximize").doClick()
+            assertFalse(wizard.maximized)
+            assertEquals(place, dialog.bounds)
+        }
+    }
+
+    @Test
+    fun `below the minimum Next is Proceed anyway, and the computer check takes the place of the time line`() = withRoot { root ->
+        val seen = mutableListOf<Double?>()
+        val check = { seconds: Double? ->
+            seen += seconds
+            object : ComputerCheck {
+                override val component: JComponent = JLabel("check").apply { name = "fake-check" }
+                override val belowMinimum = true
+                override fun setVideoSeconds(seconds: Double?) {
+                    seen += seconds
+                }
+            }
+        }
+        val host = Host(root.project).apply { trimRangeMs = 60_000L..3_660_000L }
+        wizard(root, host, check) { _, dialog ->
+            assertEquals("Proceed anyway", dialog.button("detect-next").text)
+            assertNotNull(dialog.find("fake-check"))
+            assertNotNull(dialog.find("detect-not-supported"))
+            assertNull(dialog.find("detect-notice-time"))
+            assertEquals(listOf<Double?>(3_600.0), seen)                       // the estimate is for the trim
+        }
+    }
+
+    @Test
+    fun `the players and score step comes after the match range, checks its page, and saves it`() = withRoot { root ->
+        var problem: String? = "Type the final score"
+        var saved = 0
+        var context: PlayersScoreContext? = null
+        val part = { c: PlayersScoreContext ->
+            context = c
+            object : PlayersScorePage {
+                override val component: JComponent = JLabel("players and score").apply { name = "fake-players-score" }
+                override fun check() = problem
+                override fun save() {
+                    saved++
+                }
+            }
+        }
+        val host = Host(root.project, root.video)
+        wizard(root, host, playersScore = part) { wizard, dialog ->
+            assertEquals(listOf("Before you start", "Match range", "Players and score", "Settings", "Detection", "Identify players", "Review"),
+                wizard.steps.labels)
+            wizard.show(DetectWizard.Step.RANGE)
+            dialog.button("detect-full").doClick()
+            assertEquals(DetectWizard.Step.PLAYERS_SCORE, wizard.step)
+            assertEquals(2, wizard.steps.current)
+            assertNotNull(dialog.find("fake-players-score"))
+            assertEquals(PlayersScoreContext(root.project, root.video, null, host.players), context)
+            snapshot(dialog, "wizard-3-players-score")
+            dialog.button("detect-next").doClick()
+            assertEquals(DetectWizard.Step.PLAYERS_SCORE, wizard.step)         // the page has a problem
+            assertEquals("Type the final score", (dialog.find("detect-detail") as JLabel).text)
+            problem = null
+            dialog.button("detect-next").doClick()
+            assertEquals(DetectWizard.Step.SETTINGS, wizard.step)
+            assertEquals(1, saved)
+            dialog.button("detect-back").doClick()
+            assertEquals(DetectWizard.Step.PLAYERS_SCORE, wizard.step)
+        }
+    }
+
+    @Test
+    fun `the settings have only the scope and the clip times, as drop-downs of 0 to 6 s in 0_5 s steps`() = withRoot { root ->
+        // An old settings file: its threshold and short point values are not kept (A149: fixed in the simple mode).
+        File(root.root, "appdata/${DetectSettings.FILE_NAME}")
+            .writeText("""{"ballPass": false, "threshold": 0.7, "shortPoints": false, "padBeforeMs": 1200, "padAfterMs": 2500}""")
+        wizard(root) { wizard, dialog ->
+            wizard.show(DetectWizard.Step.SETTINGS)
+            for (id in listOf("detect-faults", "detect-threshold", "detect-min-winner", "detect-add")) assertNull(dialog.find(id), id)
+            @Suppress("UNCHECKED_CAST")
+            val before = dialog.find("detect-pad-before") as JComboBox<Int>
+            @Suppress("UNCHECKED_CAST")
+            val after = dialog.find("detect-pad-after") as JComboBox<Int>
+            assertEquals((0..6_000 step 500).toList(), (0 until before.itemCount).map { before.getItemAt(it) })
+            assertEquals(1_000, before.selectedItem)                           // 1.2 s: the nearest step
+            assertEquals(2_500, after.selectedItem)
+            after.selectedItem = 6_000
+            snapshot(dialog, "wizard-4-settings")
+        }
+        val saved = root.runner.loadSettings()
+        assertEquals(false, saved.ballPass)
+        assertEquals(1_000, saved.padBeforeMs)
+        assertEquals(minOf(6_000, DetectSettings.MAX_PAD_MS), saved.padAfterMs)
+        assertEquals(DetectSettings().threshold, saved.threshold)
+        assertEquals(DetectSettings().shortPoints, saved.shortPoints)
+    }
+
+    @Test
+    fun `during a run the wizard opens at the progress`() = withRoot { root ->
+        root.state(DetectState.Running(root.project, DetectStage.BALL, 0.4, System.currentTimeMillis() - 600_000, videoSeconds = 600.0))
+        wizard(root) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.PROGRESS, wizard.step)
+            assertEquals(3, wizard.steps.current)
+            assertTrue(dialog.find("detect-load-note") is Callout)
+            assertEquals(setOf("detect-stop", "detect-close", "detect-maximize"), buttons(dialog))
+            snapshot(dialog, "wizard-5-progress")
+        }
+    }
+
+    @Test
+    fun `a failed run ends at the failed step with a summary, and the detection step is crossed out`() = withRoot { root ->
+        val work = root.work.apply { mkdirs() }
+        File(work, "run.log").writeText(
+            "# 2026-12-09T10:00 python detect.py\n@stage media start\n@stage media done 5.7\n@stage court start\n@stage court done 72\n" +
+                "@stage ball start\n@progress ball 0.300\n@error CUDA out of memory\n",
+        )
+        File(work, "stage_times.json").writeText("""{"media": 5.7, "court": 72.5}""")
+        withFailedStep(root, work) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.FAILED, wizard.step)
+            assertEquals(listOf("Before you start", "Match range", "Settings", "Detection", "Failed"), wizard.steps.labels)
+            assertEquals(3, wizard.steps.crossed)                               // "Detection"
+            assertTrue(wizard.steps.failedEnd)
+            assertEquals(wizard.steps.labels.lastIndex, wizard.steps.current)
+            assertEquals("Ball detection", text(dialog, "detect-failed-stage"))
+            assertEquals("CUDA out of memory", text(dialog, "detect-failed-error"))
+            assertEquals("2 of 9", text(dialog, "detect-failed-done"))
+            assertEquals(setOf("detect-close", "detect-try-again", "detect-maximize"), buttons(dialog))
+            assertNull(dialog.find("detect-near-player-1"))                     // not the players step
+            snapshot(dialog, "wizard-failed")
+        }
+    }
+
+    /** A wizard during a run of [root] that fails: the failure comes while the wizard is open. */
+    private fun withFailedStep(root: Root, work: File, block: (DetectWizard, JDialog) -> Unit) {
+        root.state(DetectState.Running(root.project, DetectStage.BALL, 0.3))
+        lateinit var wizard: DetectWizard
+        lateinit var dialog: JDialog
+        SwingUtilities.invokeAndWait {
+            wizard = DetectWizard(JPanel(), root.runner, Host(root.project, root.video), null, null, null)
+            dialog = wizard.build()
+            assertEquals(DetectWizard.Step.PROGRESS, wizard.step)
+        }
+        root.publish(DetectState.Failed(root.project, "CUDA out of memory", File(work, "run.log")))
+        SwingUtilities.invokeAndWait { }                                        // the render of the listener
+        SwingUtilities.invokeAndWait {
+            try {
+                block(wizard, dialog)
+            } finally {
+                dialog.dispose()
+            }
+        }
+        SwingUtilities.invokeAndWait { }
+    }
+
+    @Test
+    fun `an unfinished earlier run opens step 0 with its facts, and Reset all deletes its cache only at the start`() = withRoot { root ->
+        val work = root.work.apply { mkdirs() }
+        File(work, "run.log").writeText("@stage media start\n@stage media done 5\n@stage ball start\n@progress ball 0.5\n")
+        File(work, "stage_times.json").writeText("""{"media": 5.0, "audio": 2.0, "court": 3600.0}""")
+        wizard(root, Host(root.project, root.video)) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.EARLIER, wizard.step)
+            assertEquals(0, wizard.steps.firstNumber)
+            assertEquals("Earlier run", wizard.steps.labels.first())
+            assertEquals("Not finished: stopped during \"Ball detection\"", text(dialog, "detect-earlier-state"))
+            assertEquals("3 of 9", text(dialog, "detect-earlier-done"))
+            assertEquals("1 h 00 min", text(dialog, "detect-earlier-time"))
+            assertNull(dialog.find("detect-earlier-rallies"))
+            assertEquals(setOf("detect-reset", "detect-continue", "detect-maximize"), buttons(dialog))
+            snapshot(dialog, "wizard-0-earlier")
+            dialog.button("detect-reset").doClick()
+            assertEquals(DetectWizard.Step.NOTICE, wizard.step)
+            assertTrue(work.isDirectory)                                       // deleted only when the new run starts
+            wizard.show(DetectWizard.Step.SETTINGS)
+            assertEquals(WizardTexts.RESET_NOTE, (dialog.find("detect-status") as JLabel).text)
+        }
+    }
+
+    @Test
+    fun `a finished earlier result opens at the players step with Use this result`() = withRoot { root ->
+        val file = root.result("""{"videoSeconds": 600, "range": [12, 480], "stageSeconds": {"ball": 3000.0},""" +
+            """ "rallies": [{"start": 20.0, "end": 30.0, "p1Near": true}, {"start": 40.0, "end": 50.0}]}""")
+        val host = Host(root.project)
+        wizard(root, host) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.EARLIER, wizard.step)
+            assertEquals("Finished", text(dialog, "detect-earlier-state"))
+            assertEquals("2 rallies", text(dialog, "detect-earlier-rallies"))
+            assertEquals("Not yet", text(dialog, "detect-earlier-added"))
+            assertEquals("50 min", text(dialog, "detect-earlier-time"))
+            dialog.button("detect-use-result").doClick()
+            assertEquals(DetectWizard.Step.IDENTIFY, wizard.step)
+            dialog.button("detect-near-player-1").doClick()
+            assertEquals(file, host.imports.single().first)
+            assertEquals(listOf<LongRange?>(12_000L..480_000L), host.ranges)  // the range of the result (A81)
+        }
+        assertEquals(1, host.reviews)
+    }
+
+    @Test
+    fun `after a run the players step has large buttons with the colors in the middle and no Later`() = withRoot { root ->
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
+        root.state(DetectState.Finished(root.project, file))
+        val host = Host(root.project)
+        wizard(root, host) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.IDENTIFY, wizard.step)
+            assertEquals("Identify players", wizard.steps.labels[wizard.steps.current])
+            assertNull(dialog.find("detect-later"))
+            val anna = dialog.button("detect-near-player-1")
+            assertTrue(anna.preferredSize.height >= 48 && anna.preferredSize.width >= 200, "${anna.preferredSize}")
+            assertTrue(SwingUtilities.isDescendingFrom(anna, dialog.find("detect-identify")))  // in the page, not the footer
+            assertTrue(File(root.project, "${DetectImport.FOLDER}/${PendingPlayers.FILE_NAME}").isFile)
+            snapshot(dialog, "wizard-6-identify")
+            dialog.button("detect-near-player-2").doClick()
+            assertEquals(true, host.swaps.single().first)                       // player 1 of the detection is Bea
+            assertFalse(dialog.isDisplayable)                                  // the review is a window of its own
+        }
+        assertEquals(1, host.reviews)
+        assertNull(PendingPlayers.read(root.project))                           // the question is answered
+    }
+
+    @Test
+    fun `an open player question opens again in the same state, also after an app exit`() = withRoot { root ->
+        val file = root.result(
+            """{"videoSeconds": 600, "looks": [{"start": 0}, {"start": 300}], "rallies": [""" +
+                """{"start": 10.0, "end": 20.0, "p1Near": true, "look": 0}, {"start": 310.0, "end": 320.0, "p1Near": true, "look": 1}]}""",
+        )
+        root.state(DetectState.Finished(root.project, file))
+        wizard(root) { wizard, dialog ->
+            dialog.button("detect-near-player-2").doClick()                    // the first of two looks
+            assertEquals(DetectWizard.Step.IDENTIFY, wizard.step)
+        }
+        assertEquals(PendingPlayers(file.name, listOf(PendingPlayers.PendingAnswer(0, true))), PendingPlayers.read(root.project))
+
+        root.state(DetectState.Idle)                                            // a new start of the app
+        val host = Host(root.project)
+        wizard(root, host) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.IDENTIFY, wizard.step)
+            assertEquals("Who is at the near end? (2 of 2)", (dialog.find("detect-player-question-title") as JLabel).text)
+            dialog.button("detect-near-player-1").doClick()
+        }
+        assertEquals(listOf<Pair<Boolean, List<Boolean>?>>(true to listOf(true, false)), host.swaps.toList())
+    }
+
+    @Test
+    fun `an import that adds no point shows why, and never goes back to the settings`() = withRoot { root ->
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
+        root.state(DetectState.Finished(root.project, file))
+        val host = Host(root.project).apply {
+            plan = ImportPlan(emptyList(), emptyMap(), emptyMap(), listOf(ImportRow(0, skipped = SkipReason.OVERLAP)))
+            points = listOf(auto("old", 10_000))
+        }
+        wizard(root, host) { wizard, dialog ->
+            dialog.button("detect-near-player-1").doClick()
+            assertEquals(DetectWizard.Step.NO_POINTS, wizard.step)
+            assertEquals("Identify players", wizard.steps.labels[wizard.steps.current])
+            assertEquals(WizardTexts.NO_POINTS_TITLE, text(dialog, "detect-load-text"))
+            assertTrue(text(dialog, "detect-callout-second").contains("already has a clip"))
+            assertEquals(setOf("detect-open-review", "detect-close", "detect-maximize"), buttons(dialog))
+            snapshot(dialog, "wizard-no-points")
+            dialog.button("detect-open-review").doClick()
+        }
+        assertEquals(1, host.reviews)
+    }
+
+    @Test
+    fun `the facts of an earlier run come from its log, its stage times and the result of the project`() = withRoot { root ->
+        assertNull(EarlierRun.read(root.project, root.work))
+        val work = root.work.apply { mkdirs() }
+        File(work, "settings.json").writeText("""{"ballPass": true, "range": [12.5, 480]}""")
+        File(work, "run.log").writeText("@stage media start\n@stage media done 5\n@stage court start\n@stage court done 9\n@stage court2 start\n")
+        EarlierRun.read(root.project, work)!!.let { run ->
+            assertFalse(run.finished)
+            assertNull(run.error)
+            assertEquals(DetectStage.COURT, run.openStage)                       // court2 is a part of the court step
+            assertEquals(listOf(DetectStage.MEDIA), run.doneStages)
+            assertEquals(12_500L..480_000L, run.rangeMs)
+        }
+        File(work, "run.log").appendText("@stage court2 done 2\n@result ${File(work, "result.json")}\n")
+        val result = root.result("""{"videoSeconds": 600, "rallies": [{"start": 1, "end": 2}], "partial": true}""")
+        File(root.project, "${DetectImport.FOLDER}/import-20261209-020000.json")
+            .writeText("""{"created": "x", "resultFile": "${result.name}", "settings": {}, "rows": []}""")
+        EarlierRun.read(root.project, work)!!.let { run ->
+            assertTrue(run.finished)
+            assertNull(run.openStage)
+            assertEquals(1, run.rallies)
+            assertTrue(run.partial)
+            assertTrue(run.imported)
+        }
+        // A lab work folder with no log of the app is finished when it has its result.
+        File(work, "run.log").delete()
+        File(work, "result.json").writeText("{}")
+        assertTrue(EarlierRun.read(root.project, work)!!.finished)
+    }
+
+    @Test
+    fun `Reset all deletes only a work folder directly in the work root`() = withRoot { root ->
+        val work = File(root.workRoot, "p-1234").apply { mkdirs() }
+        File(work, "kf").mkdirs()
+        File(work, "kf/00001.jpg").writeText("x")
+        assertFalse(EarlierRun.clearWork(root.workRoot, root.project))          // not in the work root
+        assertTrue(root.project.isDirectory)
+        assertTrue(EarlierRun.clearWork(root.workRoot, work))
+        assertFalse(work.exists())
+    }
+
+    @Test
+    fun `the picture of the players step grows with the column and keeps the answers in the window`() {
+        val folder = Files.createTempDirectory("detect-picture").toFile()
+        try {
+            val file = File(folder, "00001.jpg")
+            ImageIO.write(BufferedImage(1920, 1080, BufferedImage.TYPE_INT_RGB), "jpg", file)
+            SwingUtilities.invokeAndWait {
+                val body = PlayerQuestion.body(file, org.litvin.autodetect.DetectedRally(start = 1.0, end = 2.0, p1Near = true))
+                val picture = body.find("detect-player-picture") as org.litvin.ui.commons.HeightForWidth
+                assertEquals(360, picture.heightForWidth(640))
+                assertEquals(450, picture.heightForWidth(800))
+                assertEquals(460, picture.heightForWidth(1000))                   // the highest picture
+            }
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun text(dialog: JDialog, name: String): String = when (val c = dialog.find(name)) {
+        is WrapText -> c.text
+        is JLabel -> c.text
+        else -> error("no text $name")
+    }
+
+    /** Writes a picture of the content of [dialog] when the property `detect.snapshot` names a folder. For a check by eye. */
+    private fun snapshot(dialog: JDialog, name: String) {
+        val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return
+        val component = dialog.contentPane
+        dialog.validate()
+        val scale = component.graphicsConfiguration?.defaultTransform ?: java.awt.geom.AffineTransform()
+        val image = BufferedImage(
+            kotlin.math.ceil(component.width * scale.scaleX).toInt().coerceAtLeast(1),
+            kotlin.math.ceil(component.height * scale.scaleY).toInt().coerceAtLeast(1),
+            BufferedImage.TYPE_INT_RGB,
+        )
+        val g = image.createGraphics()
+        g.transform(java.awt.geom.AffineTransform.getScaleInstance(scale.scaleX, scale.scaleY))
+        component.printAll(g)
+        g.dispose()
+        ImageIO.write(image, "png", File(folder, "$name.png"))
+    }
+
+    private fun JDialog.button(name: String) = find(name) as JButton
+
+    /** The names of the shown buttons of the wizard. */
+    private fun buttons(dialog: JDialog): Set<String> {
+        val out = HashSet<String>()
+        fun walk(c: Container): Unit = c.components.forEach { child ->
+            if (child is JButton && child.isVisible && child.name?.startsWith("detect-") == true) out += child.name
+            if (child is Container) walk(child)
+        }
+        walk(dialog.contentPane)
+        return out
+    }
+
+    private fun Container.find(name: String): Component? {
+        for (child in components) {
+            if (child.name == name) return child
+            if (child is Container) child.find(name)?.let { return it }
+        }
+        return null
+    }
+
+    private companion object {
+        fun auto(id: String, startMs: Int) = PointV1(id = id, startMs = startMs, endMs = startMs + 5_000, auto = AutoMarkV1(AutoKind.RALLY, 80, false))
+    }
+}

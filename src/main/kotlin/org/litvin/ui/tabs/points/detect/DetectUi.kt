@@ -271,8 +271,16 @@ internal class DetectBar(private val runner: DetectRunner, private val host: Det
             add(review, BorderLayout.CENTER)
         })
         add(status)
-        button.addActionListener { DetectWizard(this, runner, host).open() }
+        button.addActionListener { openWizard() }
         review.addActionListener { host.openReview() }
+    }
+
+    /**
+     * Opens the detection wizard: the "Detect points" button, and the New project window with the automatic detection
+     * (A147, A150 (1)). One wizard for both starts.
+     */
+    fun openWizard() {
+        DetectWizard(this, runner, host).open()
     }
 
     override fun addNotify() {
@@ -305,7 +313,7 @@ internal class DetectBar(private val runner: DetectRunner, private val host: Det
         val state = runner.state
         status.text = when (state) {
             is DetectState.Running -> DetectTexts.running(state)
-            is DetectState.Finished -> "Result ready: click to add the points"
+            is DetectState.Finished -> "Result ready: click \"Detect points\" to add the points"
             is DetectState.Failed -> if (state.message == null) "Stopped" else "Failed"
             DetectState.Idle -> ""
         }
@@ -437,17 +445,91 @@ internal object PlayerQuestion {
     }
 
     /**
-     * A picture of the video, scaled to [shownWidth]. With a [box] (x1, y1, x2, y2 in px of the picture), the picture
-     * is darker around the box. The edge of the bright area is soft.
+     * A147 (10): the answers of the players step in the middle of the page: a large button for each player of
+     * [players], with the name and the color of the player. [onAnswer] gets the player.
      */
-    private class Picture(private val image: Image, private val shownWidth: Int, private val box: List<Double>? = null) : JComponent() {
-        private val shownHeight = (shownWidth.toDouble() * image.getHeight(null) / image.getWidth(null).coerceAtLeast(1)).toInt()
+    fun bigAnswers(players: ScorePlayers, onAnswer: (Int) -> Unit): JComponent =
+        JPanel(java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 24, 4)).apply {
+            name = "detect-near-players"
+            isOpaque = false
+            (1..2).forEach { player ->
+                add(PlayerButton(players.name(player), players.color(player)).apply {
+                    name = "detect-near-player-$player"
+                    toolTipText = "${players.name(player)} is at the near end"
+                    addActionListener { onAnswer(player) }
+                })
+            }
+        }
 
-        override fun getPreferredSize() = Dimension(shownWidth, shownHeight)
+    private const val BIG_BUTTON_HEIGHT = 56
+    private const val BIG_BUTTON_WIDTH = 240
+    private const val BIG_DOT = 22
+
+    /** A large answer button: a round mark in the color of the player, and the name. */
+    private class PlayerButton(text: String, private val color: java.awt.Color) : javax.swing.JButton(text) {
+        private val textFont = UiKit.font(17f, UiKit.Weight.SEMIBOLD)
+
+        init {
+            isContentAreaFilled = false
+            isBorderPainted = false
+            isFocusPainted = false
+            isOpaque = false
+            isRolloverEnabled = true
+            cursor = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
+        }
+
+        override fun getPreferredSize(): Dimension {
+            val content = BIG_DOT + 14 + kotlin.math.ceil(UiKit.textWidth(text, textFont)).toInt() + 48
+            return Dimension(maxOf(BIG_BUTTON_WIDTH, content), BIG_BUTTON_HEIGHT)
+        }
+
+        override fun getMinimumSize() = preferredSize
+        override fun getMaximumSize() = preferredSize
 
         override fun paintComponent(g: Graphics) {
             val g2 = UiKit.smooth(g)
             try {
+                val hover = model.isRollover && isEnabled
+                g2.color = if (hover) Palette.RAISED_2 else Palette.RAISED
+                g2.fillRoundRect(0, 0, width - 1, height - 1, 12, 12)
+                g2.color = if (hover) Palette.HOVER_LINE else Palette.LINE_2
+                g2.drawRoundRect(0, 0, width - 1, height - 1, 12, 12)
+                g2.font = textFont
+                val fm = g2.fontMetrics
+                val textWidth = fm.stringWidth(text)
+                val x = (width - (BIG_DOT + 14 + textWidth)) / 2
+                g2.color = color
+                g2.fillOval(x, (height - BIG_DOT) / 2, BIG_DOT, BIG_DOT)
+                g2.color = Palette.FG_STRONG
+                g2.drawString(text, x + BIG_DOT + 14, (height + fm.ascent - fm.descent) / 2)
+            } finally {
+                g2.dispose()
+            }
+        }
+    }
+
+    /** The highest picture of the question, so that the answers stay in the window (A147 (3)). */
+    private const val MAX_PICTURE_HEIGHT = 460
+
+    /**
+     * A picture of the video, [shownWidth] wide before the layout. It grows with the width of its column up to
+     * [MAX_PICTURE_HEIGHT] (A147 (3)), in the middle of its space. With a [box] (x1, y1, x2, y2 in px of the picture),
+     * the picture is darker around the box. The edge of the bright area is soft.
+     */
+    private class Picture(private val image: Image, private val shownWidth: Int, private val box: List<Double>? = null) :
+        JComponent(), org.litvin.ui.commons.HeightForWidth {
+        private val aspect = image.getHeight(null).toDouble() / image.getWidth(null).coerceAtLeast(1)
+
+        override fun getPreferredSize() = Dimension(shownWidth, (shownWidth * aspect).toInt())
+
+        override fun heightForWidth(width: Int): Int = minOf((width * aspect).toInt(), maxOf(preferredSize.height, MAX_PICTURE_HEIGHT))
+
+        override fun paintComponent(g: Graphics) {
+            val shownWidth = minOf(width, (height / aspect).toInt()).coerceAtLeast(1)
+            val shownHeight = (shownWidth * aspect).toInt()
+            val g2 = UiKit.smooth(g)
+            try {
+                g2.translate((width - shownWidth) / 2, 0)
                 g2.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
                 g2.drawImage(image, 0, 0, shownWidth, shownHeight, null)
                 if (box != null) {
@@ -475,14 +557,14 @@ internal object PlayerQuestion {
     }
 
     /** The color of a player as a round icon. */
-    private class Dot(private val color: java.awt.Color) : javax.swing.Icon {
-        override fun getIconWidth() = 12
-        override fun getIconHeight() = 12
+    private class Dot(private val color: java.awt.Color, private val size: Int = 12) : javax.swing.Icon {
+        override fun getIconWidth() = size
+        override fun getIconHeight() = size
         override fun paintIcon(component: Component?, g: Graphics, x: Int, y: Int) {
             val g2 = UiKit.smooth(g)
             try {
                 g2.color = color
-                g2.fillOval(x + 1, y + 1, 10, 10)
+                g2.fillOval(x + 1, y + 1, size - 2, size - 2)
             } finally {
                 g2.dispose()
             }

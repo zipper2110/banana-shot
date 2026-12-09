@@ -8,61 +8,106 @@ import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectResult
 import org.litvin.autodetect.DetectRunner
 import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.DetectedRally
-import org.litvin.i18n.DisplayFormats
+import org.litvin.autodetect.ImportPlan
+import org.litvin.autodetect.SkipReason
 import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.DialogKit
+import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Html
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.Stack
-import org.litvin.ui.commons.SwitchBox
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.commons.WrapText
+import org.litvin.ui.commons.heightAtWidth
+import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.BasicStroke
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
 import java.awt.Dimension
-import org.litvin.ui.commons.SIDE_PANEL_WIDTH
 import java.awt.EventQueue
+import java.awt.FlowLayout
 import java.awt.Graphics
+import java.awt.GraphicsEnvironment
 import java.awt.Insets
+import java.awt.Rectangle
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.File
 import javax.swing.BorderFactory
+import javax.swing.DefaultListCellRenderer
+import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JDialog
 import javax.swing.JLabel
+import javax.swing.JList
 import javax.swing.JPanel
-import javax.swing.JTextField
 import javax.swing.SwingConstants
 import javax.swing.Timer
 
-/** The English texts of the detection wizard (A136). Casual and simple words, as in the site copy. */
+/** The English texts of the detection wizard (A136, A147). Casual and simple words, as in the site copy. */
 internal object WizardTexts {
     const val TITLE = "Detect points"
     const val SUB = "lab feature · singles, one video file"
 
-    /** The labels of the step row: the five steps of the wizard, then the review window. */
-    val STEPS = listOf("Before you start", "Match range", "Settings", "Detection", "Players", "Review")
+    // The labels of the step row (A147).
+    const val ROW_EARLIER = "Earlier run"
+    const val ROW_NOTICE = "Before you start"
+    const val ROW_RANGE = "Match range"
+    const val ROW_PLAYERS_SCORE = "Players and score"
+    const val ROW_SETTINGS = "Settings"
+    const val ROW_DETECTION = "Detection"
+    const val ROW_IDENTIFY = "Identify players"
+    const val ROW_REVIEW = "Review"
+    const val ROW_FAILED = "Failed"
+    const val ROW_STOPPED = "Stopped"
 
     const val NEXT = "Next"
     const val BACK = "Back"
     const val CANCEL = "Cancel"
     const val CLOSE = "Close"
     const val STOP = "Stop"
+    const val MAXIMIZE = "Make the window as large as the screen"
+    const val RESTORE = "Make the window smaller again"
 
-    // Step 1: the notice (A135, A136).
+    // Step 0: an earlier run (A147 (7), (14)).
+    const val EARLIER_TITLE = "This video has an earlier detection run"
+    const val EARLIER_STATE = "State"
+    const val EARLIER_ERROR = "Error"
+    const val EARLIER_DONE = "Done steps"
+    const val EARLIER_DETECTED = "Detected"
+    const val EARLIER_ADDED = "Points added"
+    const val EARLIER_TIME = "Run time"
+    const val CONTINUE = "Continue the run"
+    const val CONTINUE_TIP = "Continues the earlier run after its last complete step, with the settings of that run."
+    const val USE_RESULT = "Use this result"
+    const val USE_RESULT_TIP = "Opens the result of the earlier run at the step \"Identify players\"."
+    const val RESET = "Reset all"
+    const val RESET_TIP = "Starts a new run from the start. The saved steps of the earlier run are deleted when the new run starts."
+    const val YES = "Yes"
+    const val NOT_YET = "Not yet"
+    const val STATE_FINISHED = "Finished"
+    const val STATE_PARTIAL = "Finished with a partial result"
+    fun stateStopped(stage: String?) = if (stage == null) "Not finished" else "Not finished: stopped during \"$stage\""
+    fun stateFailed(stage: String?) = if (stage == null) "Failed" else "Failed during \"$stage\""
+    fun doneSteps(done: Int, all: Int) = "$done of $all"
+    fun rallies(count: Int) = if (count == 1) "1 rally" else "$count rallies"
+
+    // Step 1: the notice (A135, A136) and the computer check (A148).
     const val NOTICE_TITLE = "The detection needs a lot of your computer's power"
     const val NOTICE_APPS = "If you can, close the apps you don't need, and don't open new ones until the detection " +
         "ends. Your computer can be slow during the run."
     const val NOTICE_TIME = "It takes a while: about 1 to 3 hours for each hour of video."
     const val NOTICE_CLOSE = "You can close this window during the run. The detection keeps going, and \"Detect " +
         "points\" brings you back here."
+    const val NOT_SUPPORTED = "This computer is below the minimum. The detection is not supported on it: it can be " +
+        "very slow, or it can fail."
+    const val PROCEED_ANYWAY = "Proceed anyway"
 
     // Step 2: the match range (A81).
     const val FULL_VIDEO = "Use the full video"
@@ -72,51 +117,128 @@ internal object WizardTexts {
     const val NO_VIDEO = "Another window uses the video now, for example the review window. Close it to set the " +
         "match range, or use the full video."
 
-    // Step 3: the settings. Step 1 has the only time estimate (A136): the scope hints have no numbers.
+    // Step 4: the settings (A147 (5)).
     const val RALLIES_ONLY = "Rallies only"
     const val RALLIES_WINNERS = "Rallies and winners"
     const val FASTER = "faster"
     const val SLOWER = "slower"
+    const val WHAT = "What to detect"
+    const val CLIPS = "Clips"
+    const val BEFORE = "Time before the rally"
+    const val AFTER = "Time after the rally"
     const val START = "Start detection"
-    const val ADD = "Add points"
-    const val ADD_TIP = "Adds the points of the last result again, for example with other settings"
+    const val RESET_NOTE = "The saved steps of the earlier run are deleted when the detection starts."
     const val NO_RESULT = "No result for this project yet."
-    const val BAD_SECONDS = "Type the seconds as a number, for example 1.5"
     const val NEEDS_VIDEO = "The detection needs a project with one video file."
     const val ALREADY_RUNNING = "A detection is already running."
+    const val NOT_CLEARED = "The saved steps of the earlier run cannot be deleted. Close the apps that use them, and try again."
     const val STOPPED = "The detection was stopped. A new start continues after the last complete step."
+    fun seconds(value: Double) = if (value == value.toLong().toDouble()) "${value.toLong()} s" else "$value s"
     fun failed(message: String) = "The detection failed: $message"
     fun otherProject(name: String) = "A detection runs for the project \"$name\"."
     fun noVideoFile(message: String?) = "The video file does not open: $message"
 
-    // Step 4: the progress.
+    // Step 5: the progress.
     const val TOTAL = "Total"
     const val RUN_CLOSE = "You can close this window. The detection keeps going."
     const val STOP_TIP = "Stops the detection. A new start continues after the last complete step."
     const val CLOSE_RUN_TIP = "Closes this window. The detection keeps going."
     fun runTime(time: String) = "Run time $time."
 
-    // Step 5: the players.
-    const val LATER = "Later"
-    const val LATER_TIP = "Closes this window. \"Detect points\" asks again."
+    // Step 6: identify the players.
     fun noResultFile(message: String?) = "The result file does not open: $message"
+
+    // The end steps: failed (A147 (9)) and no new point (A147 (12)).
+    const val FAILED_TITLE = "The detection failed"
+    const val STOPPED_TITLE = "The detection stopped"
+    const val WHAT_HAPPENED = "What happened"
+    const val FAILED_STEP = "Failed step"
+    const val STOPPED_STEP = "Stopped step"
+    const val LOG_FILE = "Log file"
+    const val SAVED_NOTE = "The done steps are saved. \"Try again\" continues after the last complete step."
+    const val TRY_AGAIN = "Try again"
+    const val TRY_AGAIN_TIP = "Starts the detection again. It continues after the last complete step."
+    const val NO_POINTS_TITLE = "No new point was added"
+    const val OPEN_REVIEW = "Open review"
+    fun noPointsWhy(plan: ImportPlan): String {
+        val there = plan.rows.count { it.skipped == SkipReason.OVERLAP }
+        val outside = plan.rows.count { it.skipped == SkipReason.OUTSIDE_TRIM }
+        return when {
+            plan.rows.isEmpty() -> "The result has no rally in the match range."
+            there > 0 && outside > 0 -> "The project already has a clip at the place of $there detected rallies (for " +
+                "example from an earlier import of this result), and $outside rallies are outside the trim of the video."
+            there > 0 -> "The project already has a clip at the place of each detected rally ($there), for example " +
+                "from an earlier import of this result."
+            outside > 0 -> "All detected rallies ($outside) are outside the trim of the video."
+            else -> "The import found no rally to add."
+        }
+    }
 }
 
 /**
- * The detection wizard (A136, the user 2026-12-09): one window with a step row. 1 the notice on the load and the
- * time, 2 the match range (A81), 3 the settings, 4 the progress, 5 the player question (A115, one for each look).
- * Then the review window opens: it stays a window of its own, and it is the end of the step row.
- *
- * A closed wizard does not stop a run. The "Detect points" button opens the wizard again at step 4 during a run of
- * the project, and at step 5 when the run has a result; else at step 1.
- *
- * Component IDs: detect-wizard, detect-wizard-steps, detect-notice (step 1), before-detect (step 2),
- * detect-settings (step 3), detect-run (step 4), detect-player-question (step 5), detect-next, detect-back,
- * detect-cancel, detect-full, detect-start, detect-add, detect-stop, detect-close, detect-later, detect-detail.
+ * A148 (S5): the computer check of step 1. The wizard puts [component] under the notice. [belowMinimum] changes the
+ * Next button to "Proceed anyway". [setVideoSeconds] gives the length of video that the run detects.
  */
-internal class DetectWizard(parent: Component, private val runner: DetectRunner, private val host: DetectHost) {
-    /** The steps of the wizard, in order. */
-    enum class Step { NOTICE, RANGE, SETTINGS, PROGRESS, PLAYERS }
+internal interface ComputerCheck {
+    val component: JComponent
+    val belowMinimum: Boolean
+    fun setVideoSeconds(seconds: Double?)
+}
+
+/**
+ * A150 (S3): the page of step 3, the players and the final score. [check] gives an error text, or null when the page
+ * can go on. [save] writes the names, the colors and the final score into the project.
+ */
+internal interface PlayersScorePage {
+    val component: JComponent
+    fun check(): String?
+    fun save()
+}
+
+/** What the players and score page gets: the project, its video, the match range of step 2, and the players. */
+internal data class PlayersScoreContext(val projectDir: File, val video: File?, val rangeMs: LongRange?, val players: ScorePlayers)
+
+/**
+ * The parts of other streams in the wizard (A147). Each part is a factory, or null when the part is not there yet:
+ * then the wizard works without it (no computer check, no players and score step, no live load).
+ */
+internal object WizardParts {
+    val computerCheck: ((Double?) -> ComputerCheck)? = null
+    val playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = null
+    val liveLoad: (() -> JComponent)? = null
+}
+
+/**
+ * The detection wizard (A136, A147; the user's wizard feedback of 2026-12-09). One window with a step row:
+ * 0 an earlier run (only when there is one: reuse it or reset all), 1 the notice and the computer check, 2 the match
+ * range (A81), 3 the players and the score (A150), 4 the settings, 5 the progress, 6 identify the players (A115, one
+ * question for each look). Then the review window opens: it stays a window of its own, and it is the end of the step
+ * row. A failed or stopped run ends at the end step "Failed" (or "Stopped"), and the step row crosses out the
+ * detection step. An import that adds no point ends at a page that tells why.
+ *
+ * The window is 80 % of the screen, can be as large as the screen, and keeps its size and place on each step. The
+ * pages are in a column that grows with the window.
+ *
+ * A closed wizard does not stop a run. "Detect points" opens the wizard again at step 5 during a run of the project,
+ * at step 6 when the run has a result or when a player question is open (also after an app exit), at step 0 when the
+ * project has an earlier run, and else at step 1.
+ *
+ * Component IDs: detect-wizard, detect-wizard-steps, detect-maximize, detect-earlier (step 0), detect-notice (step 1),
+ * before-detect (step 2), detect-players-score (step 3), detect-settings (step 4), detect-run (step 5),
+ * detect-identify (step 6), detect-failed, detect-no-points, detect-next, detect-back, detect-cancel, detect-full,
+ * detect-start, detect-continue, detect-use-result, detect-reset, detect-stop, detect-close, detect-try-again,
+ * detect-open-review, detect-pad-before, detect-pad-after, detect-detail.
+ */
+internal class DetectWizard(
+    parent: Component,
+    private val runner: DetectRunner,
+    private val host: DetectHost,
+    private val computerCheckPart: ((Double?) -> ComputerCheck)? = WizardParts.computerCheck,
+    private val playersScorePart: ((PlayersScoreContext) -> PlayersScorePage)? = WizardParts.playersScore,
+    private val liveLoadPart: (() -> JComponent)? = WizardParts.liveLoad,
+) {
+    /** The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. */
+    enum class Step { EARLIER, NOTICE, RANGE, PLAYERS_SCORE, SETTINGS, PROGRESS, IDENTIFY, FAILED, NO_POINTS }
 
     private val dialog = DialogKit.modal(parent, WizardTexts.TITLE)
     private val saved = runner.loadSettings()
@@ -125,12 +247,29 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
     var step = Step.NOTICE
         private set
 
-    internal val steps = StepRow(WizardTexts.STEPS).apply { name = "detect-wizard-steps" }
+    internal val steps = StepRow(emptyList()).apply { name = "detect-wizard-steps" }
     private val page = Stack().apply { name = "detect-wizard-page" }
     private val detail = DialogKit.errorLine("detect-detail")
     private val foot = JPanel(BorderLayout()).apply { isOpaque = false }
+    private val maximize = UiButton("", Material2AL.FULLSCREEN, UiButton.Kind.GHOST).apply {
+        name = "detect-maximize"
+        toolTipText = WizardTexts.MAXIMIZE
+        addActionListener { toggleMaximized() }
+    }
+    private var normalBounds: Rectangle? = null
 
-    // Step 3: the settings.
+    // Step 0: the earlier run, and "Reset all" (the work folder is deleted at the start of the new run).
+    private var earlier: EarlierRun? = null
+    private var showsEarlier = false
+    private var fresh = false
+
+    // Step 1: the computer check.
+    private val computerCheck: ComputerCheck? by lazy { computerCheckPart?.invoke(detectSeconds()) }
+
+    // Step 3: the players and the score.
+    private var playersScore: PlayersScorePage? = null
+
+    // Step 4: the settings.
     private val scope = SegmentedChoice(
         "detect-scope",
         listOf(
@@ -138,34 +277,15 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
             SegmentedChoice.Option(true, WizardTexts.RALLIES_WINNERS, WizardTexts.SLOWER),
         ),
     ).apply { selected = saved.ballPass }
-    private val advanced = host.advancedScoring
-    private val addFaults = SwitchBox(DetectTexts.faults(advanced)).apply {
-        name = "detect-faults"
-        toolTipText = DetectTexts.FAULTS_TIP
-        isSelected = saved.faults(advanced)
-    }
-    private val shortPoints = SwitchBox("Short points: ace, double fault").apply { isSelected = saved.shortPoints }
-    private val threshold = SegmentedChoice(
-        "detect-threshold",
-        listOf(
-            SegmentedChoice.Option(0.6, "Fewer", "only clear rallies"),
-            SegmentedChoice.Option(0.5, "Normal"),
-            SegmentedChoice.Option(0.4, "More", "also doubtful ones"),
-        ),
-    ).apply { selected = listOf(0.6, 0.5, 0.4).minBy { kotlin.math.abs(it - saved.threshold) } }
-    private val padBefore = JTextField(seconds(saved.padBeforeMs)).apply { name = "detect-pad-before" }
-    private val padAfter = JTextField(seconds(saved.padAfterMs)).apply { name = "detect-pad-after" }
-    private val minWinner = SegmentedChoice(
-        "detect-min-winner",
-        listOf(50, 60, 70, 80).map { SegmentedChoice.Option(it, if (it == 50) "All" else "$it %+") },
-    ).apply { selected = listOf(50, 60, 70, 80).minBy { kotlin.math.abs(it - saved.minWinnerPercent) } }
+    private val padBefore = padChoice("detect-pad-before", saved.padBeforeMs)
+    private val padAfter = padChoice("detect-pad-after", saved.padAfterMs)
     private val status = JLabel(" ").apply {
         name = "detect-status"
         font = UiKit.font(12.5f)
         foreground = Palette.FG
     }
 
-    // Step 4: the progress.
+    // Step 5: the progress.
     private val stepText = progressLabel("detect-step")
     private val stepPercent = progressLabel("detect-step-percent")
     private val stepBar = ProgressLine("detect-step-bar")
@@ -195,11 +315,16 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
     /** The choice of step 2, or null before the user leaves step 2. */
     internal val choice: MatchRangeChoice? get() = rangeChoice
 
-    // Step 5: the result, its questions (one for each look of the players), and the answers so far.
+    // Step 6: the result, its questions (one for each look of the players), and the answers so far.
     private var resultFile: File? = null
     private var result: DetectResult? = null
     private var questions: List<Pair<Int?, DetectedRally>> = emptyList()
     private val answers = ArrayList<Pair<Int?, Boolean>>()
+
+    // The end steps: the facts of the failed run, and the plan of an import with no new point.
+    private var failure: EarlierRun? = null
+    private var failureStopped = false
+    private var emptyPlan: ImportPlan? = null
 
     /** True while the wizard adds the points of a result, so that a second state event does not add them again. */
     private var adding = false
@@ -210,15 +335,24 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
     /** Opens the wizard (modal) at the step of the state of the runner. */
     fun open() {
         build()
-        dialog.setLocationRelativeTo(dialog.owner)
         DialogKit.showModal(dialog)
     }
 
-    /** Builds the packed wizard at the step of the state of the runner, without showing it. */
+    /** Builds the wizard at the step of the state of the runner, 80 % of the screen and in its middle, without showing it. */
     internal fun build(): JDialog {
         dialog.name = "detect-wizard"
+        dialog.isResizable = true
+        val title = JPanel(BorderLayout()).apply {
+            isOpaque = false
+            add(DialogKit.head(WizardTexts.TITLE, WizardTexts.SUB), BorderLayout.CENTER)
+            add(JPanel(FlowLayout(FlowLayout.RIGHT, 0, 0)).apply {
+                isOpaque = false
+                border = BorderFactory.createEmptyBorder(12, 0, 0, DialogKit.PAD_X - 8)
+                add(maximize)
+            }, BorderLayout.EAST)
+        }
         val head = Stack(gap = 0).apply {
-            add(DialogKit.head(WizardTexts.TITLE, WizardTexts.SUB))
+            add(title)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
                 border = BorderFactory.createEmptyBorder(6, DialogKit.PAD_X, 10, DialogKit.PAD_X)
@@ -229,56 +363,172 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
             add(page)
             add(detail)
         }
-        dialog.contentPane = DialogKit.content(WIDTH, head, DialogKit.scrollBody(body), foot)
+        dialog.contentPane = JPanel(BorderLayout()).apply {
+            background = Palette.OVERLAY
+            add(head, BorderLayout.NORTH)
+            add(DialogKit.scrollBody(body), BorderLayout.CENTER)
+            add(foot, BorderLayout.SOUTH)
+        }
         dialog.addWindowListener(object : WindowAdapter() {
             override fun windowClosed(event: WindowEvent?) {
                 unlisten?.invoke()
                 ticker.stop()
                 releaseVideo()
-                runner.saveSettings(settings(quiet = true) ?: saved)
+                runner.saveSettings(settings())
             }
         })
         unlisten = runner.listen { EventQueue.invokeLater(::render) }
-        val state = runner.state
-        when {
-            state is DetectState.Running && state.projectDir == host.projectDir -> show(Step.PROGRESS)
-            state is DetectState.Finished && state.projectDir == host.projectDir -> {
-                show(Step.NOTICE)
-                askPlayers(state.resultFile)
-            }
-            else -> show(Step.NOTICE)
-        }
+        startStep()
+        dialog.pack()
+        placeOnScreen()
         return dialog
     }
 
-    /** Goes to [next]: the step row, the page and the buttons of that step. */
+    /** The first step: the state of the runner, an open player question, an earlier run, or the notice. */
+    private fun startStep() {
+        val state = runner.state
+        val dir = host.projectDir
+        val pending = dir?.let(PendingPlayers::read)
+            ?.let { p -> File(File(dir, DetectImport.FOLDER), p.resultFile).takeIf { it.isFile }?.let { it to p } }
+        earlier = dir?.let { EarlierRun.read(it, workDir()) }
+        // Step 0 is in the step row only when the wizard starts there: a run of now is not an earlier run.
+        showsEarlier = earlier != null && !(state is DetectState.Running && state.projectDir == dir) &&
+            !(state is DetectState.Finished && state.projectDir == dir) && pending == null
+        when {
+            state is DetectState.Running && state.projectDir == dir -> show(Step.PROGRESS)
+            state is DetectState.Finished && state.projectDir == dir -> {
+                show(Step.NOTICE)
+                askPlayers(state.resultFile)
+            }
+            pending != null -> {
+                show(Step.NOTICE)
+                askPlayers(pending.first, pending.second.answers.map { it.look to it.swapped })
+            }
+            earlier != null -> show(Step.EARLIER)
+            else -> show(Step.NOTICE)
+        }
+    }
+
+    /** The work folder of the project video in the lab, or null when the project has no single video file. */
+    private fun workDir(): File? {
+        val dir = host.projectDir ?: return null
+        val video = host.video ?: return null
+        return runCatching { File(runner.lab.workRoot, DetectRunner.workName(dir, video)) }.getOrNull()
+    }
+
+    /** The length of the video that the run detects: the match range, the trim, or the full video. */
+    private fun detectSeconds(): Double? {
+        (rangeChoice as? MatchRangeChoice.Range)?.range?.let { return (it.endMs - it.startMs) / 1000.0 }
+        host.trimRangeMs?.let { return (it.last - it.first) / 1000.0 }
+        return host.videoSeconds
+    }
+
+    // ---- The window.
+
+    /** 80 % of the screen area of the owner (no taskbar), in the middle of it. */
+    private fun placeOnScreen() {
+        val area = screenArea()
+        val w = (area.width * SCREEN_PART).toInt()
+        val h = (area.height * SCREEN_PART).toInt()
+        dialog.minimumSize = Dimension(minOf(MIN_WIDTH, area.width), minOf(MIN_HEIGHT, area.height))
+        dialog.setBounds(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h)
+        dialog.validate()
+    }
+
+    private fun screenArea(): Rectangle = runCatching {
+        val config = dialog.owner?.graphicsConfiguration
+            ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+        val bounds = config.bounds
+        val insets = dialog.toolkit.getScreenInsets(config)
+        Rectangle(
+            bounds.x + insets.left,
+            bounds.y + insets.top,
+            bounds.width - insets.left - insets.right,
+            bounds.height - insets.top - insets.bottom,
+        )
+    }.getOrElse { Rectangle(0, 0, 1280, 800) }
+
+    /** True when the window is as large as the screen. */
+    internal val maximized: Boolean get() = normalBounds != null
+
+    /** Makes the window as large as the screen area, or gives it its size and place of before. */
+    internal fun toggleMaximized() {
+        val before = normalBounds
+        if (before == null) {
+            normalBounds = dialog.bounds
+            dialog.bounds = screenArea()
+            maximize.ikon = Material2AL.FULLSCREEN_EXIT
+            maximize.toolTipText = WizardTexts.RESTORE
+        } else {
+            normalBounds = null
+            dialog.bounds = before
+            maximize.ikon = Material2AL.FULLSCREEN
+            maximize.toolTipText = WizardTexts.MAXIMIZE
+        }
+        dialog.validate()
+        dialog.repaint()
+    }
+
+    // ---- The steps.
+
+    /** The steps of the step row, for the end step of the wizard now. */
+    private fun rowSteps(): List<Step> {
+        val list = ArrayList<Step>()
+        if (showsEarlier) list += Step.EARLIER
+        list += listOf(Step.NOTICE, Step.RANGE)
+        if (playersScorePart != null) list += Step.PLAYERS_SCORE
+        list += listOf(Step.SETTINGS, Step.PROGRESS)
+        list += if (step == Step.FAILED) Step.FAILED else Step.IDENTIFY
+        return list
+    }
+
+    private fun rowLabel(s: Step): String = when (s) {
+        Step.EARLIER -> WizardTexts.ROW_EARLIER
+        Step.NOTICE -> WizardTexts.ROW_NOTICE
+        Step.RANGE -> WizardTexts.ROW_RANGE
+        Step.PLAYERS_SCORE -> WizardTexts.ROW_PLAYERS_SCORE
+        Step.SETTINGS -> WizardTexts.ROW_SETTINGS
+        Step.PROGRESS -> WizardTexts.ROW_DETECTION
+        Step.IDENTIFY, Step.NO_POINTS -> WizardTexts.ROW_IDENTIFY
+        Step.FAILED -> if (failureStopped) WizardTexts.ROW_STOPPED else WizardTexts.ROW_FAILED
+    }
+
+    private fun syncRow() {
+        val row = rowSteps()
+        val failed = step == Step.FAILED
+        // The review window is the last item of the row, but not after a failed run.
+        steps.labels = row.map(::rowLabel) + if (failed) emptyList() else listOf(WizardTexts.ROW_REVIEW)
+        steps.firstNumber = if (showsEarlier) 0 else 1
+        steps.crossed = if (failed) row.indexOf(Step.PROGRESS) else null
+        steps.failedEnd = failed
+        steps.current = row.indexOf(if (step == Step.NO_POINTS) Step.IDENTIFY else step).coerceAtLeast(0)
+    }
+
+    /** Goes to [next]: the step row, the page and the buttons of that step. The window keeps its size and place. */
     internal fun show(next: Step) {
         if (step == Step.RANGE && next != Step.RANGE) rangeView?.pause()
         step = next
-        steps.current = next.ordinal
+        syncRow()
         say(" ")
         page.removeAll()
-        // Step 2 is the trim editor and uses the full width. The other steps are a column in the middle (A138).
+        // Step 2 is the trim editor and uses the full width. The other steps are a column in the middle (A138, A147).
         page.add(
             when (next) {
+                Step.EARLIER -> Column(earlierPage())
                 Step.NOTICE -> Column(noticePage)
                 Step.RANGE -> rangePage()
+                Step.PLAYERS_SCORE -> Column(playersScorePage())
                 Step.SETTINGS -> Column(settingsPage)
                 Step.PROGRESS -> Column(runPage)
-                Step.PLAYERS -> Column(questionPage())
+                Step.IDENTIFY -> Column(identifyPage())
+                Step.FAILED -> Column(failedPage())
+                Step.NO_POINTS -> Column(noPointsPage())
             },
         )
         render()
         setFooter()
-        fit()
-    }
-
-    /** Packs the window. A step never makes the window lower: the buttons stay where they are. */
-    private fun fit() {
-        val before = dialog.height
-        DialogKit.packToScreen(dialog)
-        if (dialog.height < before) dialog.setSize(dialog.width, before)
-        dialog.revalidate()
+        page.revalidate()
+        dialog.validate()
         dialog.repaint()
     }
 
@@ -287,27 +537,46 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         val right = ArrayList<JComponent>()
         fun back(to: Step) = button(WizardTexts.BACK, "detect-back") { show(to) }
         when (step) {
+            Step.EARLIER -> {
+                val run = earlier
+                left += button(WizardTexts.RESET, "detect-reset", tip = WizardTexts.RESET_TIP) {
+                    fresh = true
+                    show(Step.NOTICE)
+                }
+                if (run != null && run.finished && run.result != null) {
+                    right += button(WizardTexts.USE_RESULT, "detect-use-result", UiButton.Kind.LIME, WizardTexts.USE_RESULT_TIP) {
+                        askPlayers(run.result)
+                    }
+                } else {
+                    right += button(WizardTexts.CONTINUE, "detect-continue", UiButton.Kind.LIME, WizardTexts.CONTINUE_TIP) {
+                        continueRun()
+                    }.apply { isEnabled = !runner.isRunning }
+                }
+            }
             Step.NOTICE -> {
-                left += button(WizardTexts.CANCEL, "detect-cancel") { dialog.dispose() }
-                right += button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) { show(Step.RANGE) }
+                if (showsEarlier) left += back(Step.EARLIER) else left += button(WizardTexts.CANCEL, "detect-cancel") { dialog.dispose() }
+                val below = computerCheck?.belowMinimum == true
+                right += button(if (below) WizardTexts.PROCEED_ANYWAY else WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) {
+                    show(Step.RANGE)
+                }
             }
             Step.RANGE -> {
                 left += button(WizardTexts.FULL_VIDEO, "detect-full", tip = WizardTexts.FULL_VIDEO_TIP) {
                     rangeChoice = MatchRangeChoice.FullVideo
-                    show(Step.SETTINGS)
+                    afterRange()
                 }
                 right += back(Step.NOTICE)
                 right += button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME, WizardTexts.RANGE_NEXT_TIP) {
                     rangeView?.let { rangeChoice = MatchRangeChoice.Range(it.range) }
-                    show(Step.SETTINGS)
+                    afterRange()
                 }.apply { isEnabled = rangeView != null }
             }
-            Step.SETTINGS -> {
-                val last = host.projectDir?.let(DetectImport::latestResult)
-                if (last != null && !runner.isRunning) {
-                    left += button(WizardTexts.ADD, "detect-add", tip = WizardTexts.ADD_TIP) { askPlayers(last) }
-                }
+            Step.PLAYERS_SCORE -> {
                 right += back(Step.RANGE)
+                right += button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) { savePlayersScore() }
+            }
+            Step.SETTINGS -> {
+                right += back(if (playersScorePart != null) Step.PLAYERS_SCORE else Step.RANGE)
                 right += UiButton(WizardTexts.START, Material2MZ.PLAY_ARROW, UiButton.Kind.LIME).apply {
                     name = "detect-start"
                     isEnabled = !runner.isRunning
@@ -322,15 +591,30 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
                 }
                 right += button(WizardTexts.CLOSE, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { dialog.dispose() }
             }
-            Step.PLAYERS -> {
-                left += button(WizardTexts.LATER, "detect-later", tip = WizardTexts.LATER_TIP) { dialog.dispose() }
+            Step.IDENTIFY -> {
+                // A147 (10): no "Later". The question stays open after a close, also after an app exit.
                 if (answers.isNotEmpty()) {
                     right += button(WizardTexts.BACK, "detect-back") {
                         answers.removeAt(answers.lastIndex)
-                        show(Step.PLAYERS)
+                        keepPending()
+                        show(Step.IDENTIFY)
                     }
                 }
-                right += PlayerQuestion.answers(host.players, ::answer)
+            }
+            Step.FAILED -> {
+                left += button(WizardTexts.CLOSE, "detect-close") { dialog.dispose() }
+                right += button(WizardTexts.TRY_AGAIN, "detect-try-again", UiButton.Kind.LIME, WizardTexts.TRY_AGAIN_TIP) {
+                    startRun()
+                }.apply { isEnabled = !runner.isRunning }
+            }
+            Step.NO_POINTS -> {
+                if (host.autoPoints().isNotEmpty()) {
+                    left += button(WizardTexts.OPEN_REVIEW, "detect-open-review") {
+                        dialog.dispose()
+                        EventQueue.invokeLater { host.openReview() }
+                    }
+                }
+                right += button(WizardTexts.CLOSE, "detect-close", UiButton.Kind.LIME) { dialog.dispose() }
             }
         }
         foot.removeAll()
@@ -346,9 +630,48 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
             addActionListener { action() }
         }
 
-    // ---- Step 1: the notice.
+    // ---- Step 0: the earlier run.
 
-    private fun noticePage(): JComponent = Stack(pad = Insets(18, 24, 8, 24), gap = 18).apply {
+    private fun earlierPage(): JComponent {
+        val run = earlier ?: return JPanel()
+        val stage = run.openStage?.let(DetectTexts::stage)
+        val state = when {
+            run.finished && run.partial -> WizardTexts.STATE_PARTIAL
+            run.finished -> WizardTexts.STATE_FINISHED
+            run.failed -> WizardTexts.stateFailed(stage)
+            else -> WizardTexts.stateStopped(stage)
+        }
+        val facts = DialogGroup(WizardTexts.ROW_EARLIER, Material2AL.HISTORY).apply {
+            row(WizardTexts.EARLIER_STATE, fact(state, "detect-earlier-state", if (run.failed) Palette.RED_TEXT else Palette.FG))
+            run.error?.let { row(WizardTexts.EARLIER_ERROR, fact(it, "detect-earlier-error", Palette.RED_TEXT)) }
+            row(WizardTexts.EARLIER_DONE, fact(WizardTexts.doneSteps(run.doneStages.size, DetectStage.entries.size), "detect-earlier-done"))
+            run.rallies?.let { row(WizardTexts.EARLIER_DETECTED, fact(WizardTexts.rallies(it), "detect-earlier-rallies")) }
+            if (run.finished) {
+                row(WizardTexts.EARLIER_ADDED, fact(if (run.imported) WizardTexts.YES else WizardTexts.NOT_YET, "detect-earlier-added"))
+            }
+            run.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-earlier-time")) }
+        }
+        return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
+            name = "detect-earlier"
+            add(WrapText(WizardTexts.EARLIER_TITLE, UiKit.font(20f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, NOTICE_WIDTH)
+                .apply { name = "detect-earlier-title" })
+            add(facts)
+        }
+    }
+
+    private fun fact(text: String, id: String, color: Color = Palette.FG) =
+        WrapText(text, UiKit.font(13.5f), color, 1.4f, NOTICE_WIDTH / 2).apply { name = id }
+
+    /** Step 0 "Continue the run": the earlier run again, with the saved settings and the range of that run. */
+    private fun continueRun() {
+        val run = earlier ?: return
+        rangeChoice = null
+        launch(settings(), run.rangeMs)
+    }
+
+    // ---- Step 1: the notice and the computer check.
+
+    private fun noticePage(): JComponent = Stack(pad = Insets(18, 0, 8, 0), gap = 18).apply {
         name = "detect-notice"
         add(JLabel(UiKit.icon(Material2MZ.SPEED, 56, Palette.YELLOW)).apply {
             name = "detect-notice-icon"
@@ -357,7 +680,13 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         add(WrapText(WizardTexts.NOTICE_TITLE, UiKit.font(22f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, NOTICE_WIDTH)
             .apply { name = "detect-notice-title" })
         add(noticeLine(Material2AL.APPS, WizardTexts.NOTICE_APPS, "detect-notice-apps"))
-        add(noticeLine(Material2AL.HOURGLASS_TOP, WizardTexts.NOTICE_TIME, "detect-notice-time"))
+        val check = computerCheck
+        if (check == null) {
+            add(noticeLine(Material2AL.HOURGLASS_TOP, WizardTexts.NOTICE_TIME, "detect-notice-time"))
+        } else {
+            add(check.component)
+            if (check.belowMinimum) add(noticeLine(Material2AL.ERROR_OUTLINE, WizardTexts.NOT_SUPPORTED, "detect-not-supported", Palette.RED_TEXT))
+        }
         add(noticeLine(Material2AL.INFO, WizardTexts.NOTICE_CLOSE, "detect-notice-close", Palette.FG_2, 13.5f))
     }
 
@@ -380,6 +709,17 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         )
     }
 
+    /** After step 2: the players and score step, or the settings when that step is not there. */
+    private fun afterRange() {
+        computerCheck?.setVideoSeconds(detectSeconds())
+        if (playersScorePart != null) {
+            playersScore = null
+            show(Step.PLAYERS_SCORE)
+        } else {
+            show(Step.SETTINGS)
+        }
+    }
+
     /** Closes the video of step 2, so that the Points tab has it again. */
     private fun releaseVideo() {
         rangeVideo?.close()
@@ -387,22 +727,33 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         rangeView = null
     }
 
-    // ---- Step 3: the settings.
+    // ---- Step 3: the players and the score (A150).
+
+    private fun playersScorePage(): JComponent {
+        val dir = host.projectDir ?: return JPanel()
+        val factory = playersScorePart ?: return JPanel()
+        val part = playersScore ?: factory(PlayersScoreContext(dir, host.video, rangeMs(), host.players)).also { playersScore = it }
+        return part.component.apply { if (name == null) name = "detect-players-score" }
+    }
+
+    private fun savePlayersScore() {
+        val part = playersScore ?: return show(Step.SETTINGS)
+        part.check()?.let { problem ->
+            say(problem, Palette.RED)
+            return
+        }
+        part.save()
+        show(Step.SETTINGS)
+    }
+
+    // ---- Step 4: the settings.
 
     private fun settingsPage(): JComponent {
-        val detect = DialogGroup("What to detect", Material2AL.INSIGHTS).apply {
-            wide(scope)
-            wide(addFaults)
-            wide(shortPoints)
-            row("Rallies", threshold)
+        val detect = DialogGroup(WizardTexts.WHAT, Material2AL.INSIGHTS).apply { wide(scope) }
+        val clips = DialogGroup(WizardTexts.CLIPS, Material2AL.ADD).apply {
+            row(WizardTexts.BEFORE, leftAligned(padBefore))
+            row(WizardTexts.AFTER, leftAligned(padAfter))
         }
-        val clips = DialogGroup("Clips", Material2AL.ADD).apply {
-            row("Seconds before", DialogKit.inputBox(padBefore))
-            row("Seconds after", DialogKit.inputBox(padAfter))
-            row("Set winners", minWinner)
-        }
-        scope.onChange { syncScope() }
-        syncScope()
         return Stack(gap = 12).apply {
             name = "detect-settings"
             add(detect)
@@ -411,68 +762,67 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         }
     }
 
-    /** The winner settings work only with the ball analysis. */
-    private fun syncScope() {
-        val winners = scope.selected == true
-        addFaults.isEnabled = winners
-        shortPoints.isEnabled = winners
-        minWinner.isEnabled = winners
-    }
+    /**
+     * The settings of the controls (A147 (5), A149): the scope and the clip times. The other fields keep the values
+     * of the simple mode: the defaults of [DetectSettings], not the values of an old settings file.
+     */
+    private fun settings(): DetectSettings = DetectSettings(
+        ballPass = scope.selected == true,
+        padBeforeMs = padBefore.selectedItem as? Int ?: 0,
+        padAfterMs = padAfter.selectedItem as? Int ?: 0,
+    ).normalized()
 
-    private fun seconds(ms: Int): String = DisplayFormats.decimal(ms / 1000.0, 1)
-
-    /** The settings of the controls, or null when a time does not parse (then the wizard shows the error). */
-    private fun settings(quiet: Boolean = false): DetectSettings? {
-        val before = DisplayFormats.parseDecimal(padBefore.text)
-        val after = DisplayFormats.parseDecimal(padAfter.text)
-        if (before == null || after == null) {
-            if (!quiet) say(WizardTexts.BAD_SECONDS, Palette.RED)
-            return null
-        }
-        return DetectSettings(
-            ballPass = scope.selected == true,
-            threshold = threshold.selected ?: 0.5,
-            shortPoints = shortPoints.isSelected,
-            padBeforeMs = (before * 1000).toInt(),
-            padAfterMs = (after * 1000).toInt(),
-            addWinners = true,
-            minWinnerPercent = minWinner.selected ?: 50,
-            basicFaults = saved.basicFaults,
-            advancedFaults = saved.advancedFaults,
-        ).withFaults(advanced, addFaults.isSelected).normalized()
-    }
+    private fun rangeMs(): LongRange? = (rangeChoice as? MatchRangeChoice.Range)?.range?.let { it.startMs..it.endMs }
 
     private fun startRun() {
-        val settings = settings() ?: return
+        // A81: the run detects only in the match range, and the project trim becomes that range.
+        val choice = rangeChoice ?: MatchRangeChoice.FullVideo
+        val duration = rangeVideo?.durationMs
+        val rangeMs = rangeMs() ?: if (step == Step.FAILED) failure?.rangeMs else null
+        launch(settings(), rangeMs) { if (choice is MatchRangeChoice.Range && duration != null) host.applyMatchRange(choice.range, duration) }
+    }
+
+    /**
+     * Starts a run with [settings] in [rangeMs], and goes to the progress. [beforeStart] runs after the checks, just
+     * before the start. After "Reset all", the work folder of the earlier run is deleted first. False when the run did
+     * not start (the wizard then shows why).
+     */
+    private fun launch(settings: DetectSettings, rangeMs: LongRange?, beforeStart: () -> Unit = {}): Boolean {
         val dir = host.projectDir
         val video = host.video
         if (dir == null || video == null) {
             say(WizardTexts.NEEDS_VIDEO, Palette.RED)
-            return
+            return false
         }
         runner.saveSettings(settings)
         val workName = runCatching { DetectRunner.workName(dir, video) }.getOrElse {
             say(WizardTexts.noVideoFile(it.message), Palette.RED)
-            return
+            return false
         }
         if (runner.isRunning) {
             say(WizardTexts.ALREADY_RUNNING, Palette.RED)
-            return
+            return false
         }
-        // A81: the run detects only in the match range, and the project trim becomes that range.
-        val choice = rangeChoice ?: MatchRangeChoice.FullVideo
-        val duration = rangeVideo?.durationMs
+        if (fresh) {
+            if (!EarlierRun.clearWork(File(runner.lab.workRoot), File(runner.lab.workRoot, workName))) {
+                say(WizardTexts.NOT_CLEARED, Palette.RED)
+                return false
+            }
+            PendingPlayers.clear(dir)
+            fresh = false
+        }
         releaseVideo()
-        if (choice is MatchRangeChoice.Range && duration != null) host.applyMatchRange(choice.range, duration)
-        val rangeMs = (choice as? MatchRangeChoice.Range)?.range?.let { it.startMs..it.endMs }
+        beforeStart()
         if (!runner.start(dir, workName, video, settings, host.videoSeconds, rangeMs)) {
             say(WizardTexts.ALREADY_RUNNING, Palette.RED)
-            return
+            return false
         }
+        failure = null
         show(Step.PROGRESS)
+        return true
     }
 
-    // ---- Step 4: the progress.
+    // ---- Step 5: the progress.
 
     private fun runPage(): JComponent {
         fun line(left: JComponent, right: JComponent) = JPanel(BorderLayout(8, 0)).apply {
@@ -488,17 +838,21 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
             add(JPanel().apply { isOpaque = false; preferredSize = Dimension(1, 4) })
             add(line(totalText, totalPercent))
             add(totalBar, gapAfter = 18)
+            liveLoadPart?.let { add(it(), gapAfter = 12) }
             add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.RUN_CLOSE).apply { name = "detect-load-note" })
             add(runNote)
         }
     }
 
-    // ---- Step 5: the players.
+    // ---- Step 6: identify the players.
 
-    /** Reads the result [file] and asks the player questions of its looks (A115), or adds the points at once. */
-    private fun askPlayers(file: File) {
+    /**
+     * Reads the result [file] and asks the player questions of its looks (A115), with the [given] answers so far, or
+     * adds the points at once when there is no question.
+     */
+    private fun askPlayers(file: File, given: List<Pair<Int?, Boolean>> = emptyList()) {
         if (adding) return
-        if (host.projectDir == null || settings() == null) return
+        val dir = host.projectDir ?: return
         val read = runCatching { DetectResult.read(file) }.getOrElse {
             say(WizardTexts.noResultFile(it.message), Palette.RED)
             return
@@ -511,17 +865,34 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         result = read
         questions = DetectImport.questionRallies(read, read.rangeMs())
         answers.clear()
-        if (questions.isEmpty()) addPoints() else show(Step.PLAYERS)
+        answers += given.take(questions.size)
+        if (questions.isEmpty() || answers.size >= questions.size) {
+            addPoints()
+        } else {
+            if (file.parentFile?.canonicalFile == File(dir, DetectImport.FOLDER).canonicalFile) keepPending()
+            show(Step.IDENTIFY)
+        }
     }
 
-    private fun questionPage(): JComponent {
+    /** Writes the open question into the project, so that it opens again after an app exit (A147 (10)). */
+    private fun keepPending() {
+        val dir = host.projectDir ?: return
+        val file = resultFile ?: return
+        PendingPlayers.write(dir, PendingPlayers(file.name, answers.map { PendingPlayers.PendingAnswer(it.first, it.second) }))
+    }
+
+    private fun identifyPage(): JComponent {
         val read = result ?: return JPanel()
         val dir = host.projectDir ?: return JPanel()
         val k = answers.size.coerceAtMost(questions.lastIndex)
         val (look, rally) = questions[k]
         val picture = runner.frameFile(read, dir, rally.view?.pictureIndex() ?: (rally.start.toInt() + 1))
         val part = if (look != null) PlayerQuestion.Part(k + 1, questions.size, read.looks[look].start) else null
-        return PlayerQuestion.body(picture, rally, part)
+        return Stack(gap = 18).apply {
+            name = "detect-identify"
+            add(PlayerQuestion.body(picture, rally, part))
+            add(PlayerQuestion.bigAnswers(host.players, ::answer))
+        }
     }
 
     private fun answer(near: Int) {
@@ -529,33 +900,80 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         if (k >= questions.size) return
         val (look, rally) = questions[k]
         answers += look to DetectImport.isSwapped(rally, near)
-        if (answers.size < questions.size) show(Step.PLAYERS) else addPoints()
+        keepPending()
+        if (answers.size < questions.size) show(Step.IDENTIFY) else addPoints()
     }
 
-    /** Adds the points of the result with the answers, and opens the review window when it added points. */
+    /**
+     * Adds the points of the result with the answers. It opens the review window when it added points, and else the
+     * end page that tells why no point was added (A147 (12): never back to the settings).
+     */
     private fun addPoints() {
         val file = resultFile ?: return
         val read = result ?: return
-        val settings = settings() ?: return
+        val dir = host.projectDir ?: return
         if (adding) return
         adding = true
         try {
+            val settings = settings()
             runner.saveSettings(settings)
             val swapped = answers.firstOrNull()?.second ?: false
             val lookSwaps = DetectImport.lookSwaps(read.looks.size, answers)
             val plan = host.importResult(file, settings, swapped, read.rangeMs(), lookSwaps) ?: return
+            PendingPlayers.clear(dir)
             runner.reset()
             if (plan.points.isNotEmpty()) {
                 // The review of the new points is the last item of the step row: a window of its own.
                 dialog.dispose()
                 EventQueue.invokeLater { host.openReview() }
             } else {
-                show(Step.SETTINGS)
-                say(DetectTexts.imported(plan))
+                emptyPlan = plan
+                show(Step.NO_POINTS)
             }
         } finally {
             adding = false
         }
+    }
+
+    // ---- The end steps.
+
+    /** The end step of a failed or stopped run (A147 (9)): what happened, and the failed step crossed out in the row. */
+    private fun failedPage(): JComponent {
+        val run = failure
+        val stage = run?.openStage?.let(DetectTexts::stage)
+        val state = runner.state as? DetectState.Failed
+        val error = state?.message ?: run?.error
+        val facts = DialogGroup(WizardTexts.WHAT_HAPPENED, Material2AL.ERROR_OUTLINE).apply {
+            stage?.let { row(if (failureStopped) WizardTexts.STOPPED_STEP else WizardTexts.FAILED_STEP, fact(it, "detect-failed-stage")) }
+            if (!failureStopped && error != null) row(WizardTexts.EARLIER_ERROR, fact(error, "detect-failed-error", Palette.RED_TEXT))
+            run?.let { row(WizardTexts.EARLIER_DONE, fact(WizardTexts.doneSteps(it.doneStages.size, DetectStage.entries.size), "detect-failed-done")) }
+            run?.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-failed-time")) }
+            state?.logFile?.let { row(WizardTexts.LOG_FILE, fact(it.absolutePath, "detect-failed-log", Palette.FG_2)) }
+        }
+        return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
+            name = "detect-failed"
+            add(JLabel(UiKit.icon(Material2AL.ERROR_OUTLINE, 48, Palette.RED)).apply { horizontalAlignment = SwingConstants.LEFT })
+            add(WrapText(if (failureStopped) WizardTexts.STOPPED_TITLE else WizardTexts.FAILED_TITLE, UiKit.font(20f, UiKit.Weight.BOLD),
+                Palette.FG_STRONG, 1.3f, NOTICE_WIDTH).apply { name = "detect-failed-title" })
+            add(facts)
+            add(WrapText(WizardTexts.SAVED_NOTE, UiKit.font(13.5f), Palette.FG_2, 1.45f, NOTICE_WIDTH).apply { name = "detect-failed-note" })
+        }
+    }
+
+    /** The end page of an import that added no point (A147 (12)). */
+    private fun noPointsPage(): JComponent {
+        val plan = emptyPlan ?: return JPanel()
+        return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
+            name = "detect-no-points"
+            add(Callout(Material2AL.INFO, WizardTexts.NO_POINTS_TITLE, WizardTexts.noPointsWhy(plan)))
+        }
+    }
+
+    /** Goes to the end step of a failed or stopped run of the wizard. */
+    private fun showFailure(state: DetectState.Failed) {
+        failureStopped = state.message == null
+        failure = state.logFile?.parentFile?.let { work -> host.projectDir?.let { EarlierRun.read(it, work) } }
+        show(Step.FAILED)
     }
 
     // ---- The state of the runner.
@@ -567,7 +985,10 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         DetectState.Idle -> true
     }
 
-    /** Shows the state of the run on the steps 3 and 4. At the end of a run of step 4, goes to the player question. */
+    /**
+     * Shows the state of the run on the steps 4 and 5. At the end of a run of step 5, goes to the player question, or
+     * to the end step of a failed run.
+     */
     private fun render() {
         val state = runner.state
         val running = state is DetectState.Running
@@ -576,11 +997,11 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
             state is DetectState.Running -> DetectTexts.running(state)
             state is DetectState.Failed && mine(state) && state.message != null -> WizardTexts.failed(state.message)
             state is DetectState.Failed && mine(state) -> WizardTexts.STOPPED
+            fresh -> WizardTexts.RESET_NOTE
             else -> host.projectDir?.let(DetectImport::latestResult)
                 ?.let { file -> runCatching { DetectTexts.result(DetectResult.read(file)) }.getOrNull() }
                 ?: WizardTexts.NO_RESULT
         }
-        if (state is DetectState.Failed && mine(state) && state.logFile != null) status.toolTipText = state.logFile.absolutePath
         if (state is DetectState.Running && mine(state)) {
             val progress = DetectProgress.of(state)
             runState.isVisible = false
@@ -599,6 +1020,10 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
             askPlayers(state.resultFile)
             return
         }
+        if (step == Step.PROGRESS && state is DetectState.Failed && mine(state)) {
+            showFailure(state)
+            return
+        }
         if (step == Step.PROGRESS && !running && foot.componentCount > 0 && dialog.isDisplayable) setFooter()
         if (running) ticker.start() else ticker.stop()
     }
@@ -608,37 +1033,96 @@ internal class DetectWizard(parent: Component, private val runner: DetectRunner,
         detail.text = if (color == Palette.RED || text.isBlank()) text else Html.wrappedTooltip(text, BODY_WIDTH * 3 / 4)
     }
 
-    /** A page in a column of [BODY_WIDTH] in the middle of the window. */
-    private class Column(private val child: JComponent) : JPanel(null) {
+    /** [box] at its own width, at the left of its row. */
+    private fun leftAligned(box: JComponent): JComponent = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        box.preferredSize = Dimension(PAD_BOX_WIDTH, box.preferredSize.height)
+        add(box, BorderLayout.WEST)
+    }
+
+    /** A drop-down of the clip time: 0 to 6 s in steps of 0.5 s (A147 (5)). The items are ms. */
+    private fun padChoice(id: String, ms: Int): JComboBox<Int> = JComboBox((0..MAX_PAD_MS step PAD_STEP_MS).toList().toTypedArray()).apply {
+        name = id
+        DialogKit.styleCombo(this)
+        renderer = object : DefaultListCellRenderer() {
+            override fun getListCellRendererComponent(list: JList<*>?, value: Any?, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component =
+                super.getListCellRendererComponent(list, (value as? Int)?.let { WizardTexts.seconds(it / 1000.0) } ?: value, index, isSelected, cellHasFocus)
+        }
+        selectedItem = padItem(ms)
+        maximumRowCount = 13
+    }
+
+    /**
+     * A page in a column in the middle of the window. The column grows with the window (A147 (3)): [BODY_WIDTH] at
+     * least, [SCREEN_PART_BODY] of the window width, and [MAX_BODY_WIDTH] at most.
+     */
+    private class Column(private val child: JComponent) : JPanel(null), HeightForWidth {
         init {
             isOpaque = false
             add(child)
         }
 
-        override fun getPreferredSize() = Dimension(BODY_WIDTH, child.preferredSize.height)
+        private fun columnWidth(width: Int) = minOf(width, (width * SCREEN_PART_BODY).toInt().coerceIn(BODY_WIDTH, MAX_BODY_WIDTH))
+
+        override fun getPreferredSize() = Dimension(BODY_WIDTH, heightAtWidth(child, BODY_WIDTH))
+
+        override fun heightForWidth(width: Int): Int = heightAtWidth(child, columnWidth(width))
 
         override fun doLayout() {
-            val w = minOf(BODY_WIDTH, width)
+            val w = columnWidth(width)
             child.setBounds((width - w) / 2, 0, w, height)
         }
     }
 
     internal companion object {
-        /** The width of the steps other than step 2: the picture of step 5 is 640 px wide. */
+        /** The least width of the pages in a column: the picture of step 6 is 640 px wide at least. */
         const val BODY_WIDTH = 640
-
-        /** The width of the window: step 2 is the trim editor, the video and the side panel of the Trim sub-tab. */
-        const val WIDTH = BeforeDetection.VIDEO_WIDTH + SIDE_PANEL_WIDTH + 2 * DialogKit.PAD_X
+        const val MAX_BODY_WIDTH = 1000
+        const val SCREEN_PART_BODY = 0.62
         const val NOTICE_WIDTH = BODY_WIDTH - 48
+
+        /** The part of the screen that the window takes (A147 (3)). */
+        const val SCREEN_PART = 0.8
+        const val MIN_WIDTH = 960
+        const val MIN_HEIGHT = 600
+
+        const val MAX_PAD_MS = 6_000
+        const val PAD_STEP_MS = 500
+        const val PAD_BOX_WIDTH = 110
+
+        /** The item of the clip time drop-down for [ms]: the nearest 0.5 s step from 0 to 6 s. */
+        fun padItem(ms: Int): Int = ((ms.coerceIn(0, MAX_PAD_MS) + PAD_STEP_MS / 2) / PAD_STEP_MS) * PAD_STEP_MS
     }
 }
 
 /**
- * The step row of the wizard (A136): a numbered circle and a label for each item, joined by a line. The items before
- * [current] are done (a check), the [current] one is filled, and the last item (the review window) has an icon.
+ * The step row of the wizard (A136, A147): a numbered circle and a label for each item, joined by a line. The items
+ * before [current] are done (a check), the [current] one is filled, and the last item (the review window) has an
+ * icon. [firstNumber] is the number of the first item (0 when the row starts with step 0). The [crossed] item has a red
+ * cross and a line through its label (the failed step), and with [failedEnd] the last item is the red end step.
  */
-internal class StepRow(val labels: List<String>) : JComponent() {
+internal class StepRow(labels: List<String>) : JComponent() {
+    var labels: List<String> = labels
+        set(value) {
+            field = value
+            repaint()
+        }
     var current = 0
+        set(value) {
+            field = value
+            repaint()
+        }
+    var firstNumber = 1
+        set(value) {
+            field = value
+            repaint()
+        }
+    var crossed: Int? = null
+        set(value) {
+            field = value
+            repaint()
+        }
+    var failedEnd = false
         set(value) {
             field = value
             repaint()
@@ -647,6 +1131,7 @@ internal class StepRow(val labels: List<String>) : JComponent() {
     override fun getPreferredSize() = Dimension(400, ROW_HEIGHT)
 
     override fun paintComponent(g: Graphics) {
+        if (labels.isEmpty()) return
         val g2 = UiKit.smooth(g)
         try {
             val slot = width.toDouble() / labels.size
@@ -658,11 +1143,23 @@ internal class StepRow(val labels: List<String>) : JComponent() {
                     g2.color = if (i < current) Palette.LIME_LINE else Palette.LINE_2
                     g2.fillRect(cx + RADIUS + 4, cy - 1, next - cx - 2 * RADIUS - 8, 2)
                 }
-                val review = i == labels.lastIndex
-                val done = i < current
+                val last = i == labels.lastIndex
+                val cross = i == crossed
+                val failEnd = failedEnd && last
+                val done = i < current && !cross
                 val now = i == current
                 g2.stroke = BasicStroke(1.5f)
                 when {
+                    cross || (failEnd && !now) -> {
+                        g2.color = Palette.RED_TINT
+                        g2.fillOval(cx - RADIUS, cy - RADIUS, 2 * RADIUS, 2 * RADIUS)
+                        g2.color = Palette.RED
+                        g2.drawOval(cx - RADIUS, cy - RADIUS, 2 * RADIUS, 2 * RADIUS)
+                    }
+                    failEnd -> {
+                        g2.color = Palette.RED
+                        g2.fillOval(cx - RADIUS, cy - RADIUS, 2 * RADIUS, 2 * RADIUS)
+                    }
                     now -> {
                         g2.color = Palette.LIME_FILL
                         g2.fillOval(cx - RADIUS, cy - RADIUS, 2 * RADIUS, 2 * RADIUS)
@@ -679,8 +1176,10 @@ internal class StepRow(val labels: List<String>) : JComponent() {
                     }
                 }
                 val mark = when {
+                    cross -> UiKit.icon(Material2AL.CLOSE, 14, Palette.RED)
+                    failEnd -> UiKit.icon(Material2MZ.PRIORITY_HIGH, 14, if (now) Palette.ON_LIME else Palette.RED)
                     done -> UiKit.icon(Material2AL.CHECK, 14, Palette.LIME)
-                    review -> UiKit.icon(Material2MZ.OPEN_IN_NEW, 13, if (now) Palette.ON_LIME else Palette.FG_3)
+                    last -> UiKit.icon(Material2MZ.OPEN_IN_NEW, 13, if (now) Palette.ON_LIME else Palette.FG_3)
                     else -> null
                 }
                 if (mark != null) {
@@ -688,18 +1187,22 @@ internal class StepRow(val labels: List<String>) : JComponent() {
                 } else {
                     g2.font = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
                     g2.color = if (now) Palette.ON_LIME else Palette.FG_3
-                    val number = "${i + 1}"
+                    val number = "${i + firstNumber}"
                     val fm = g2.fontMetrics
                     g2.drawString(number, cx - fm.stringWidth(number) / 2, cy + (fm.ascent - fm.descent) / 2)
                 }
                 g2.font = UiKit.font(11.5f, if (now) UiKit.Weight.SEMIBOLD else UiKit.Weight.REGULAR)
                 g2.color = when {
+                    cross || failEnd -> Palette.RED_TEXT
                     now -> Palette.FG_STRONG
                     done -> Palette.FG_2
                     else -> Palette.FG_3
                 }
                 val fm = g2.fontMetrics
-                g2.drawString(labels[i], cx - fm.stringWidth(labels[i]) / 2, cy + RADIUS + 8 + fm.ascent)
+                val tw = fm.stringWidth(labels[i])
+                val ty = cy + RADIUS + 8 + fm.ascent
+                g2.drawString(labels[i], cx - tw / 2, ty)
+                if (cross) g2.fillRect(cx - tw / 2, ty - fm.ascent / 2 + 1, tw, 1)
             }
         } finally {
             g2.dispose()
@@ -723,7 +1226,7 @@ internal class Callout(icon: Ikon, text: String, second: String? = null) : JPane
             add(WrapText(text, UiKit.font(14.5f, UiKit.Weight.SEMIBOLD), Palette.YELLOW_TEXT, 1.4f, TEXT_WIDTH).apply {
                 name = "detect-load-text"
             })
-            if (second != null) add(WrapText(second, UiKit.font(13f), Palette.FG_2, 1.4f, TEXT_WIDTH))
+            if (second != null) add(WrapText(second, UiKit.font(13f), Palette.FG_2, 1.4f, TEXT_WIDTH).apply { name = "detect-callout-second" })
         }, BorderLayout.CENTER)
     }
 

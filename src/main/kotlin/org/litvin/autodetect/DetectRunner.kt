@@ -58,6 +58,9 @@ sealed interface DetectState {
      * netband, netmask: [DetectProgress.SUB_STAGES]); it started at [subStartedAtMs], when [floor] of [stage] was done.
      * [speedFactor] is the time of the stages that ended in this run divided by their reference time (null: no stage
      * ended yet).
+     *
+     * A152: [plan] is the plan of the run (`detect.py --plan`, [DetectPlan]): the expected time of each stage in this run
+     * from the cache. Null: no plan (the weights of [DetectProgress]).
      */
     data class Running(
         val projectDir: File,
@@ -74,6 +77,7 @@ sealed interface DetectState {
         val subStartedAtMs: Long = stageStartedAtMs,
         val floor: Double = 0.0,
         val speedFactor: Double? = null,
+        val plan: DetectPlan? = null,
     ) : DetectState
 
     /** The run ended. [resultFile] is the copy of the result in the project folder. */
@@ -160,12 +164,14 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         settings: DetectSettings,
         videoSeconds: Double? = null,
         rangeMs: LongRange? = null,
+        plan: DetectPlan? = null,
     ): Boolean {
         if (isRunning) return false
         stopped = false
         val work = File(lab.workRoot, workName).apply { mkdirs() }
         val settingsFile = File(work, "settings.json")
-        JsonFileIO.writeAtomically(DetectJson.mapper, settingsFile.absolutePath, settingsJson(settings, rangeMs))
+        val runSettings = settingsJson(settings, rangeMs)
+        JsonFileIO.writeAtomically(DetectJson.mapper, settingsFile.absolutePath, runSettings)
         val logFile = File(work, "run.log")
         val command = listOf(
             lab.python, "-u", lab.script, "--video", video.absolutePath, "--work", work.absolutePath,
@@ -177,8 +183,16 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: videoSeconds
         endedSeconds = 0.0
         endedReference = 0.0
-        publish(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = settings.ballPass))
-        thread(name = "autodetect-run", isDaemon = true) { run(builder, projectDir, work, logFile) }
+        publish(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = settings.ballPass, plan = plan))
+        thread(name = "autodetect-run", isDaemon = true) {
+            // A152: with no plan from the caller, the plan of the cache before the run (a few seconds)
+            if (plan == null && !stopped) {
+                DetectPlan.read(lab, video, work, runSettings)?.let { p ->
+                    (state as? DetectState.Running)?.takeIf { it.stage == null }?.let { publish(it.copy(plan = p)) }
+                }
+            }
+            if (!stopped) run(builder, projectDir, work, logFile) else publish(DetectState.Failed(projectDir, null, null))
+        }
         return true
     }
 
@@ -342,11 +356,11 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     /** The state at the start of [stage]: the time of the stage that ended goes into the speed factor. */
     private fun nextStage(running: DetectState.Running, stage: DetectStage, now: Long): DetectState.Running {
         val ended = running.stage
-        val video = running.videoSeconds
-        if (ended != null && video != null && video > 0) {
+        val reference = ended?.let { DetectProgress.expectedSeconds(running, it, running = true) }   // A152: the plan time
+        if (ended != null && reference != null && reference > 0) {
             endedSeconds += (now - running.stageStartedAtMs) / 1000.0
             // a resumed stage (E119) did only the part after progressAtStart in this run
-            endedReference += DetectProgress.weight(ended) * video * (1 - (running.progressAtStart ?: 0.0))
+            endedReference += reference * (1 - (running.progressAtStart ?: 0.0))
         }
         val factor = if (endedReference >= MIN_FACTOR_REFERENCE_S) {
             (endedSeconds / endedReference).coerceIn(1 / MAX_FACTOR, MAX_FACTOR)

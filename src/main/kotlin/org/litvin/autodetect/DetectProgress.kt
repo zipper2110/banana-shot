@@ -17,6 +17,10 @@ package org.litvin.autodetect
  *   more slowly to 100 %: it never stops at a fixed value.
  * - The sub-stages of the script (court2, netband, netmask: [SUB_STAGES]) continue the bar of their stage from where it
  *   was; before A148 they let the bar go back to the time part.
+ *
+ * A152: with the plan of the run ([DetectState.Running.plan], `detect.py --plan`), each step expects the time of the
+ * plan: 0 for a step that is valid in the cache, the time of its last run on this computer for a step that runs again.
+ * The weights stay for a run with no plan and for a step with no time in the plan.
  */
 data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, val totalPart: Double, val leftSeconds: Long?) {
     /** A sub-stage of the script: it runs in [parent], and it takes about [share] of the time of [parent]. */
@@ -70,6 +74,22 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
         fun weight(stage: DetectStage) = WEIGHT.getValue(stage)
 
         /**
+         * A152: the expected seconds of [stage] in the run [state] before the speed factor: the time of the plan, else
+         * [weight] times the video seconds; null when neither is known. [running]: the stage runs now, so a plan time of
+         * 0 (the plan expected the cache) gives the weight time.
+         */
+        fun expectedSeconds(state: DetectState.Running, stage: DetectStage, running: Boolean = false): Double? {
+            val video = state.videoSeconds?.takeIf { it > 0 }
+            val planned = state.plan?.takeIf { it.stepState(stage) != null }?.stepSeconds(stage)
+            val byWeight = video?.let { weight(stage) * it }
+            return when {
+                planned == null -> byWeight
+                running && planned <= 0.0 -> byWeight ?: planned
+                else -> planned
+            }
+        }
+
+        /**
          * The part of a stage from the time alone: [x] is the time so far divided by the expected time. Up to [KNEE]
          * the part is x; then it goes on to 1 more and more slowly (the same slope at the knee, so no visible bend):
          * 0.9 at x = 1, 0.97 at x = 2, 0.99 at x = 5.
@@ -86,24 +106,28 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             // A stage that is not in the list of this run (the script decides) counts as the nearest stage before it.
             val index = if (stage == null) -1 else stages.indexOfLast { it.ordinal <= stage.ordinal }
             val factor = state.speedFactor ?: 1.0
+            // The size of each stage in seconds before the factor (A152: from the plan). With no known seconds, the
+            // weights give the size of the stages in the bar, and only a measured speed gives a time.
+            val known = stages.all { expectedSeconds(state, it) != null }
+            val base = { s: DetectStage -> if (known) expectedSeconds(state, s, s == stage)!! else weight(s) }
             if (index < 0) {
-                val left = state.videoSeconds?.let { video -> (stages.sumOf(::weight) * video * factor).toLong() }
+                val left = if (known) (stages.sumOf(base) * factor).toLong() else null
                 return DetectProgress(1, stages.size, null, 0.0, left)
             }
             val current = stages[index]
-            val total = stages.sumOf(::weight)
-            val done = stages.take(index).sumOf(::weight)
-            val later = stages.drop(index + 1).sumOf(::weight)
+            val own = base(current).coerceAtLeast(1e-6)
+            val total = stages.sumOf(base).coerceAtLeast(1e-6)
+            val done = stages.take(index).sumOf(base)
+            val later = stages.drop(index + 1).sumOf(base)
             val elapsed = ((nowMs - state.stageStartedAtMs) / 1000.0).coerceAtLeast(0.0)
-            val video = state.videoSeconds?.takeIf { it > 0 }
-            val expected = video?.let { it * factor }
+            val expected = if (known) factor else null       // the expected seconds for one second of base
             val reported = state.progress
             // The part of the stage that this run did (E119: a stopped run did the parts before progressAtStart).
             val doneNow = reported?.let { it - (state.progressAtStart ?: 0.0) }
             val sub = state.subStage?.let { SUB_STAGES[it] }?.takeIf { it.parent == current }
 
-            // The seconds for one unit of weight: the expected value, corrected by the measured speed of this stage.
-            val measured = doneNow?.takeIf { it >= MIN_MEASURED_PART && sub == null }?.let { elapsed / (weight(current) * it) }
+            // The seconds for one second of base: the expected value, corrected by the measured speed of this stage.
+            val measured = doneNow?.takeIf { it >= MIN_MEASURED_PART && sub == null }?.let { elapsed / (own * it) }
             val speed = when {
                 measured != null && expected != null -> measured.coerceIn(expected / MAX_SPEED_FACTOR, expected * MAX_SPEED_FACTOR)
                 measured != null -> measured
@@ -114,20 +138,20 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
                 reported != null -> reported
                 sub != null && expected != null -> {
                     val subElapsed = ((nowMs - state.subStartedAtMs) / 1000.0).coerceAtLeast(0.0)
-                    state.floor + (1 - state.floor) * timedPart(subElapsed / (weight(current) * expected * sub.share))
+                    state.floor + (1 - state.floor) * timedPart(subElapsed / (own * expected * sub.share))
                 }
-                expected != null -> timedPart(elapsed / (weight(current) * expected))
+                expected != null -> timedPart(elapsed / (own * expected))
                 else -> null
             }?.coerceIn(0.0, 1.0)
             val left = speed?.let { s ->
                 val stepLeft = if (measured != null) {
                     elapsed / doneNow!! * (1 - stepPart!!)
                 } else {
-                    weight(current) * s * (1 - (stepPart ?: 0.0))
+                    own * s * (1 - (stepPart ?: 0.0))
                 }
                 (stepLeft + later * s).toLong().coerceAtLeast(0)
             }
-            val totalPart = ((done + weight(current) * (stepPart ?: 0.0)) / total).coerceIn(0.0, 1.0)
+            val totalPart = ((done + own * (stepPart ?: 0.0)) / total).coerceIn(0.0, 1.0)
             return DetectProgress(index + 1, stages.size, stepPart, totalPart, left)
         }
 

@@ -46,6 +46,7 @@ MID = "job"
 STAGE_S = {}
 STAGE_KEYS = {}           # G12: the key of the inputs of each keyed stage (stage_keys.json of the work folder)
 KEYS_FILE = None
+READ_ONLY = False         # A152: detect.py --plan writes nothing (save_keys, save_times, check_video)
 TIMES_FILE = None         # stage_times.json of the work folder (main sets it)
 # A129 (detect_side.py): a reader thread of the side processes also writes the keys and the times. LOCK makes each
 # write one complete file. SIDE_KEYS and SIDE_S hold what a side process reported; the main thread moves them into
@@ -92,6 +93,8 @@ def progress_say(name, step=0.005):
 
 def save_keys():
     """Writes stage_keys.json: STAGE_KEYS and the keys that a side process reported (A129), with no placeholder."""
+    if READ_ONLY:
+        return
     with LOCK:
         data = {k: v for k, v in {**STAGE_KEYS, **SIDE_KEYS}.items() if v is not None}
         with open(KEYS_FILE, "w") as f:
@@ -100,6 +103,8 @@ def save_keys():
 
 def save_times():
     """Writes stage_times.json (STAGE_S and the times of the side processes, A129)."""
+    if READ_ONLY:
+        return
     with LOCK:
         data = {k: v for k, v in {**STAGE_S, **SIDE_S}.items() if v is not None}
         with open(TIMES_FILE, "w") as f:
@@ -393,7 +398,7 @@ def check_video(work, video):
         if old.get("id") != vid:
             raise RuntimeError(f"The work folder {work} has the files of another video ({old.get('video')}). "
                                "Use another work folder.")
-    else:
+    elif not READ_ONLY:
         json.dump({"id": vid, "video": os.path.abspath(video), "size": os.path.getsize(video)}, open(f, "w"), indent=1)
     return vid
 
@@ -1172,6 +1177,43 @@ BALL_NEAR_PX = 25.0        # a detection is the ball of a flight if it is this n
 
 
 BALL_WEIGHTS = "ball_e38.pth"   # the default weights of the ball detector (E38)
+RUN_DEFAULTS = {"ballPass": True, "threshold": 0.5, "shortPoints": False, "ballPasses": "dim", "ballWeights": BALL_WEIGHTS,
+                "chain": True, "endModel": True, "courtTrack": "", "netBand": True, "range": None}
+
+
+def run_settings(path=""):
+    """The settings of a run: RUN_DEFAULTS and the settings file path ("" = none). A152: the run and the plan use it."""
+    cfg = dict(RUN_DEFAULTS)
+    if path:
+        cfg.update(json.load(open(path, encoding="utf-8")))
+    return cfg
+
+
+def ball_weights(cfg):
+    """The weights file of the ball detector of the settings cfg: ballWeights when the file is in the weights folder,
+    else the WASB tennis weights (main then gives a warning)."""
+    import platform_cfg
+    w = cfg["ballWeights"]
+    return w if w and os.path.exists(os.path.join(platform_cfg.weights_dir(), w)) else "wasb_tennis.pth.tar"
+
+
+def ball_passes(cfg):
+    """The passes of the ball tag of the settings cfg ("dim" or ""; "," and "+" become "-")."""
+    return (cfg["ballPasses"] or "").replace(",", "-").replace("+", "-")
+
+
+def cut_source(work, blob, weights, passes, n, force=False):
+    """A81 (manager Q3): the ball file of an earlier full-video run of the same code, which the run cuts to the range
+    (RANGE) for the ball file blob of the range; None when there is no such file. Only with a range, no blob, and a
+    60 fps time line (no pts_video.npy): the masks of the net band then come from the netmask stage. A152: the run
+    and the plan use it."""
+    import numpy as np
+    if RANGE is None or force or os.path.exists(blob):
+        return None
+    full_file = os.path.join(work, f"wasb_0_{n}_s0.35{ball_tag(weights, passes, n, work, rng=False)}_k2.npy")
+    if not os.path.exists(full_file) or os.path.exists(os.path.join(work, "pts_video.npy")):
+        return None
+    return full_file if np.percentile(np.diff(np.load(os.path.join(work, "pts.npy"))), 90) < 0.02 else None
 
 
 def flight_camera(Hm):
@@ -1328,9 +1370,14 @@ def main():
     ap.add_argument("--passes", default=None, help='with --adopt-ball: the passes of the old file ("dim" or "")')
     ap.add_argument("--adopt-keys", action="store_true", help="item 13: adopt the ball and pose files under the new keys (git check)")
     ap.add_argument("--side", default="", help=argparse.SUPPRESS)      # A129: a side process (detect_side.py)
+    ap.add_argument("--plan", action="store_true", help="A152: print what a run would do with the cache (read only)")
     a = ap.parse_args()
     if a.side:
         run_side(a)
+        return
+    if a.plan:
+        import detect_plan
+        detect_plan.plan(a, sys.modules[__name__])
         return
     global APP_PROGRESS
     APP_PROGRESS = True
@@ -1353,10 +1400,7 @@ def main():
     # netBand (item 6, E88 to E137): true = the motion of the net picture rejects or confirms the net touches
     # (net_band_mask.py, net_band.py). On by default (E137: lab net touches 26 to 28 of 35, false 8 to 3 of 70;
     # rallies the same). bench.py has net_band.npz in the flights key and the manifest (661f460d, e882d2b8).
-    cfg = {"ballPass": True, "threshold": 0.5, "shortPoints": False, "ballPasses": "dim", "ballWeights": BALL_WEIGHTS,
-           "chain": True, "endModel": True, "courtTrack": "", "netBand": True, "range": None}
-    if a.settings:
-        cfg.update(json.load(open(a.settings, encoding="utf-8")))
+    cfg = run_settings(a.settings)
     warnings = []
 
     def warn(text):
@@ -1369,13 +1413,11 @@ def main():
     if gone:
         warn(f"The run does not use the lab environment variables {', '.join(gone)}. Use the settings file.")
     os.environ["BALL_PASSES"] = cfg["ballPasses"] or ""              # ball_wasb reads it at import
-    weights = "wasb_tennis.pth.tar"
-    if cfg["ballWeights"]:
-        import platform_cfg
-        if os.path.exists(os.path.join(platform_cfg.weights_dir(), cfg["ballWeights"])):
-            weights = os.environ["BALL_WEIGHTS"] = cfg["ballWeights"]
-        else:
-            warn(f"The ball weights {cfg['ballWeights']} are not there. The run uses the WASB tennis weights.")
+    weights = ball_weights(cfg)
+    if weights == cfg["ballWeights"]:
+        os.environ["BALL_WEIGHTS"] = weights
+    elif cfg["ballWeights"]:
+        warn(f"The ball weights {cfg['ballWeights']} are not there. The run uses the WASB tennis weights.")
     global KEYS_FILE
     KEYS_FILE = os.path.join(work, "stage_keys.json")
     if os.path.exists(KEYS_FILE) and not a.force:
@@ -1384,7 +1426,7 @@ def main():
     VIDEO.update(video_format(a.video))                # E200: before each ball tag of this run
     if a.adopt_keys:
         import lab
-        rec = adopt_keys(work, weights, (cfg["ballPasses"] or "").replace(",", "-").replace("+", "-"), lab.video_seconds(work),
+        rec = adopt_keys(work, weights, ball_passes(cfg), lab.video_seconds(work),
                          cfg["courtTrack"])
         say("@adopted", json.dumps(rec))
         return
@@ -1652,7 +1694,7 @@ def main():
         import ball_wasb, ball_full, feat_wasb
         ball_full.WINDOWS[MID] = ball_window(n)        # A81: the match range, or (0, n)
         # G12: the ball file name has the weights, the passes, and a key of the inputs (ball_tag).
-        passes = (cfg["ballPasses"] or "").replace(",", "-").replace("+", "-")
+        passes = ball_passes(cfg)
         lab.BLOB_TAG = ball_tag(weights, passes, n, work)
         blob = lab.blob_file(work, *ball_window(n))
         adopted = STAGE_KEYS.get("ballAdopted")
@@ -1761,19 +1803,14 @@ def main():
                 save_keys()
                 made.append("netmask")
             platform_cfg.empty_cache()
-        if RANGE is not None and not a.force and not os.path.exists(blob):
-            # A81 (manager Q3): the ball file of an earlier full-video run of the same code is cut to the range. Only
-            # a 60 fps time line (no pts_video.npy): the masks of the net band then come from the netmask stage.
-            full_file = W(f"wasb_0_{n}_s0.35{ball_tag(weights, passes, n, work, rng=False)}_k2.npy")
-            pts_all = np.load(W("pts.npy"))
-            if (os.path.exists(full_file) and not os.path.exists(W("pts_video.npy"))
-                    and np.percentile(np.diff(pts_all), 90) < 0.02):
-                rows = cut_ball(full_file, blob, pts_all, RANGE)
-                STAGE_KEYS["ballCut"] = {"from": os.path.basename(full_file), "file": os.path.basename(blob),
-                                         "range": list(RANGE), "rows": rows}
-                save_keys()
-                say(f"ball: the ball file of the range is cut from the full-video ball file {os.path.basename(full_file)} "
-                    f"({rows} rows, {RANGE[0]} s to {RANGE[1]} s); the ball stage does not run (A81)")
+        full_file = cut_source(work, blob, weights, passes, n, a.force)   # A81: the ball file of the range from the full file
+        if full_file is not None:
+            rows = cut_ball(full_file, blob, np.load(W("pts.npy")), RANGE)
+            STAGE_KEYS["ballCut"] = {"from": os.path.basename(full_file), "file": os.path.basename(blob),
+                                     "range": list(RANGE), "rows": rows}
+            save_keys()
+            say(f"ball: the ball file of the range is cut from the full-video ball file {os.path.basename(full_file)} "
+                f"({rows} rows, {RANGE[0]} s to {RANGE[1]} s); the ball stage does not run (A81)")
         snap = ({k: STAGE_KEYS.get(k, MISSING) for k in ("netmask", "ballAdopted", "ballCut")}, STAGE_S.get("ball", MISSING),
                 len(warnings))
         try:

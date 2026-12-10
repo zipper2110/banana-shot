@@ -166,3 +166,30 @@ second untracked-serve case is needed.
 3. Waits for S3 (A161): the `truth_judge` check.
 4. Next: the case_lib fragments as cases (when their labels are complete), the 2 L3 parts, and the label list for the
    user (Q1).
+
+## 10. The library routine (manager, 2026-12-10; gap-program.md row "E345 merged")
+
+1. **Each stream**, before it reports a head: commit tools/auto-analysis (refresh runs a snapshot of HEAD and stops if
+   that folder has changes that are not committed), then from the repository root:
+
+       D:/bananashot-lab/venv/Scripts/python.exe tools/auto-analysis/cases.py refresh && D:/bananashot-lab/venv/Scripts/python.exe tools/auto-analysis/cases.py run
+
+   In PowerShell 5.1 (no `&&`):
+
+       D:\bananashot-lab\venv\Scripts\python.exe tools\auto-analysis\cases.py refresh; if ($?) { D:\bananashot-lab\venv\Scripts\python.exe tools\auto-analysis\cases.py run }
+
+   The report gives the head and the "Total" line (pass, fail, stale) and the BROKEN line. `run` exits with 1 when a
+   case is BROKEN (baseline pass, now fail): that needs a manager decision before the merge.
+2. **The manager** runs the same two commands on the merged head after each merge that touches chain, shot_chain,
+   rally_model or the pipeline (the judge code: each such merge makes all cases stale).
+3. **Time.** Normal: about 1 min (the lab bench about 50 s, the iPhone light refresh about 12 s; `run` 2 s). When the
+   key of the flights code changed (ball_full, net_events and the files of the G12 flights key): the bench makes the
+   lab flights again, CPU only, about 15 to 25 min for each match, the 4 matches in parallel, so about 25 min; the
+   result is cached under the key (<lab>/ws/s1/bench/flights), and the next refresh is again about 1 min.
+4. **Shared state.** All streams write the same state file (<lab>/ws/s5/cases/state.json; the lab entry is the last
+   refresh). When another stream refreshed its head between your refresh and your run, `run` gives "stale": refresh
+   again. Two refreshes at the same time are safe (the file is merged at write time; the bench takes gpu_lock).
+5. **The iPhone video** ("noRerun"): when its stored heavy stages are older than the code (ball, flights, pose), its
+   cases stay stale; the light refresh does not fix that. Only `cases.py refresh --video iphone0317 --full` fixes it
+   (the stale heavy stages in a lab copy, through gpu_lock, GPU); that needs a manager decision each time (the user's
+   rule: no new detection runs of D:\IMG_0004.MOV, except decided lab-copy runs).

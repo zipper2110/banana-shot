@@ -7,6 +7,9 @@ outputs: it runs no stage, so it takes seconds.
   python cases.py run [--level unit] [--kind <kind>] [--case <id>] [--bench <run>] [--json <file>]
   python cases.py refresh [--video <video>] [--case <id>] [--yes]
   python cases.py baseline [--case <id>]          fill each empty baseline with the verdict now (not stale)
+  python cases.py candidates <video> [--bench <run>] [--work <folder>]
+                                                     case candidates of a match run: rare kinds, rows that differ
+                                                     from the user's marks, rows where the chain doubts
   python cases.py convert-hard                       the cases of hard_cases.json -> cases/<kind>/<id>.json
   python cases.py add-gt <mid> <t> <id> <kind> <found> [--no-row] [--level unit]
                                                      a case from the user's point marks of a lab match (gt.json, ends.json)
@@ -346,6 +349,73 @@ def report(res):
     return "\n".join(lines)
 
 
+# ---- candidates (the user's rule "Library workflow" (2): each new match gives its useful cases, rare kinds first)
+
+RARE_GAP = 0.35          # two shots of the same player closer than this (s): a possible double contact
+
+
+def marks(mid, data_root=None):
+    """The user's point marks of a lab match: [(start, end, winnerNear or None)], or None when there are none."""
+    d = os.path.join(data_root or os.path.join(LAB, "data"), mid)
+    try:
+        pts = json.load(open(os.path.join(d, "gt.json"), encoding="utf-8"))["points"]
+    except OSError:
+        return None
+    try:
+        ends = {e["id"]: e.get("winnerNear") for e in json.load(open(os.path.join(d, "ends.json"), encoding="utf-8"))}
+    except OSError:
+        ends = {}
+    return [(p["startMs"] / 1000, p["endMs"] / 1000, ends.get(p["id"])) for p in pts]
+
+
+def row_signs(r):
+    """The rare-event signs and the doubt signs of a chain row."""
+    rare, doubt = [], []
+    shots = (r.get("chain") or {}).get("shots") or []
+    if any(x.get("end") == "net" for x in shots[:-1]):
+        rare.append("a net touch and play after it (net cord?)")
+    if r.get("kind") == "short":
+        rare.append("short point")
+    for a, b in zip(shots, shots[1:]):
+        if a.get("near") == b.get("near") and abs(b.get("t", 0) - a.get("t", 0)) < RARE_GAP:
+            rare.append(f"two shots of one player in {abs(b['t'] - a['t']):.2f} s (double contact?)")
+            break
+    if r.get("confidentLevel") == 0:
+        doubt.append("confidence level 0")
+    if r.get("look"):
+        doubt.append("look")
+    return rare, doubt
+
+
+def candidates(rows, mid=None, library=(), data_root=None):
+    """Case candidates of a match run: rare kinds first, then the rows that differ from the user's marks (a known
+    failure: a test-first case), then the rows where the chain doubts. In a group, a candidate with more signs comes
+    first. A time that a library case of the video covers is left out."""
+    have = [c["range"]["eval"] for c in library if c["video"] == mid]
+    known = lambda a, b: any(min(b, y) - max(a, x) > 0 for x, y in have)
+    pts = marks(mid, data_root) if mid else None
+    out = []
+    for r in rows:
+        if known(r["start"], r["end"]):
+            continue
+        rare, doubt = row_signs(r)
+        diff = []
+        if pts is not None:
+            m = hard_cases.matched_row([{"start": a, "end": b, "w": w} for a, b, w in pts], r["start"], r["end"])
+            if m is None:
+                diff.append("no marked point (a false row?)")
+            elif m["w"] is not None and hard_cases.near_wins(r) is not None and hard_cases.near_wins(r) != m["w"]:
+                diff.append("the winner differs from the marks")
+        group = 0 if rare else 1 if diff else 2 if doubt else None
+        if group is not None:
+            out.append({"group": group, "start": r["start"], "end": r["end"], "signs": rare + diff + doubt})
+    if pts is not None:
+        for a, b, w in pts:
+            if not known(a, b) and hard_cases.matched_row(rows, a, b) is None:
+                out.append({"group": 1, "start": a, "end": b, "signs": ["a marked point with no row (missed)"]})
+    return sorted(out, key=lambda c: (c["group"], -len(c["signs"]), c["start"]))
+
+
 # ---- refresh
 
 def lab_env_names():
@@ -547,6 +617,11 @@ def main(argv=None):
     f.add_argument("--video", action="append")
     f.add_argument("--case", action="append")
     f.add_argument("--yes", action="store_true", help="also the range runs of the cases (GPU)")
+    cd = sub.add_parser("candidates", help="case candidates of a match run (the user's rule: each new match)")
+    cd.add_argument("video")
+    cd.add_argument("--bench", help="a bench run folder (lab rows); default: as run")
+    cd.add_argument("--work", help="a detect.py work folder (result.json)")
+    cd.add_argument("--top", type=int, default=30, help="the number of candidates to show (0 = all)")
     sub.add_parser("convert-hard")
     bl = sub.add_parser("baseline", help="fill each empty baseline with the verdict now (pass or fail, not stale)")
     bl.add_argument("--case", action="append")
@@ -562,6 +637,23 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "_chain":
         chain_run(a.work, a.out)
+        return 0
+    if a.cmd == "candidates":
+        if a.work:
+            rows = hard_cases.app_rows(a.work)[0]
+        else:
+            rows = lab_source(a.video, a.bench, read_state(), hard_cases.load())[0]
+        if rows is None:
+            print("no rows")
+            return 1
+        names = ("rare", "differs from the marks", "doubt")
+        lib = load_all()
+        found = candidates(rows, a.video, lib)
+        print(f"{len(found)} candidates: " + ", ".join(f"{sum(c['group'] == g for c in found)} {n}" for g, n in enumerate(names)))
+        for c in found[:a.top or None]:
+            print(f"{names[c['group']]:<23} {c['start']:8.1f}-{c['end']:8.1f}  {'; '.join(c['signs'])}")
+        print("A candidate needs the user's labels (cases.py add-gt for a marked point, else the label page), then a case "
+              "file with status open (test first).")
         return 0
     if a.cmd == "convert-hard":
         for h in hard_cases.load()["cases"]:

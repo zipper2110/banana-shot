@@ -1,7 +1,17 @@
 # The labeled test library (A162 design note, S5, 2026-12-10)
 
-Status: a design only. No code and no run. The user decision is in gap-program.md, row "Layer measures and test
-library" (2026-12-10). Journal: E347.
+Status: the design (E347) and the first build (E348: tools/auto-analysis/cases.py, the case files in
+tools/auto-analysis/cases/). The user decisions are in gap-program.md, rows "Layer measures and test library" and
+"Library workflow" (2026-12-10). The answers of the manager to Q1 to Q3 are in section 8.
+
+## 0. The two rules of the user (Library workflow, 2026-12-10; all streams)
+
+1. **Test first** (as in TDD). A case that the detection does badly goes into the library first: labeled by the user,
+   with the baseline "fail" (status open). Then the streams search for a fix. A fix is done when its case passes and no
+   other case breaks (no BROKEN case in `cases.py run`).
+2. **Each new match.** Extract its useful cases into the library, the rare kinds first (net cords, double contacts,
+   untracked serves, lets, unusual outs). `cases.py candidates <video>` lists the candidates of a match run: rare
+   kinds, rows that differ from the user's marks, and rows where the chain doubts (section 6).
 
 ## 1. Goal
 
@@ -85,31 +95,38 @@ runner (its check code moves into a module that both use).
 
 ## 6. How a case is added
 
-1. **Found.** A stream finds a wrong result (a journal row), or the user finds one in the review. The stream writes a
-   candidate: the video, the range, the kind, what is wrong, the journal id. A candidate has no expected values.
+1. **Found.** A stream finds a wrong result (a journal row), or the user finds one in the review, or
+   `cases.py candidates <video> [--bench <run> | --work <folder>]` lists it from a match run. The command gives three
+   groups, rare kinds first: rare (a net touch with play after it, two shots of one player in less than 0.35 s, a short
+   point), "differs from the marks" (a row with no marked point, a marked point with no row, another winner than the
+   marks), and doubt (confidence level 0, or a look). A time that a library case covers is left out. A candidate
+   has no expected values (status candidate).
 2. **Labeled.** case_lib cuts the clip and writes fragment.json; the label page shows it; the user labels the events
    and the judgement. A label that the user gave before (iphone_truth.json, hard_cases.json, gt.json) is also valid.
 3. **Filled.** The stream fills `expect` from the user labels (a fixed mapping, no judgement by the agent) and runs the
-   runner for the baseline.
+   runner for the baseline (`cases.py baseline` fills each empty baseline from a verdict that is not stale). For a
+   marked point of a lab match, `cases.py add-gt <mid> <t> <id> <kind> <found> [--no-row]` makes the case from
+   gt.json and ends.json.
 4. **Accepted.** The manager accepts the case into the library (one commit for each batch of cases).
 
-A case on a test-only video (matches.json "testOnly": Misha m1113, Igor m1116) is not allowed now: the held-out sets
-stay clean (the hard_cases.py guard). See question Q1.
+A case on a test-only video (matches.json "testOnly": Misha m1113, Igor m1116) is not allowed: the held-out sets
+stay clean (the cases.py and hard_cases.py guard; Q1).
 
 ## 7. The first 10 cases
 
 All are on lab or iPhone videos. "Labels" names the user label that exists now; "needs" names the label that the user
-must add.
+must add. In the build, the expected judgement of the 8 lab cases comes from gt.json and ends.json (the user's point
+marks and the winner end), and NL01 and SB01 keep their hard-case ids HC06 and HC10. The tag "first-10" marks them.
 
 | Id | Kind | Video, time (s) | Found | Expected (from the labels) | Labels / needs |
 |---|---|---|---|---|---|
-| NC01 | net-cord-over | m1020 4122 (net_lo) | E338 | the hitter wins the point | A110 lab row (winner); needs the net event label |
-| NC02 | net-cord-late-bounce | m1020 1409 (bounce 1.8 s after the net) | E338 | the hitter wins | A110 lab row; needs the net and bounce labels |
-| NC03 | net-tape-no-ball-after | m1021 920 (net_hi) | E333, E338 | the hitter wins (baseline fail: no ball data past the net) | A110 lab row; needs the net label |
+| NC01 | net-cord-over | m1020 4122 (net_lo) | E338 | the hitter wins the point | gt.json, ends.json; needs the net event label |
+| NC02 | net-cord-late-bounce | m1020 1409 (bounce 1.8 s after the net) | E338 | the hitter wins | gt.json, ends.json; needs the net and bounce labels |
+| NC03 | net-tape-no-ball-after | m1021 920 (net_hi) | E333, E338 | the hitter wins (baseline fail: no ball data past the net) | gt.json, ends.json; needs the net label |
 | FS01 | far-serve-into-net-false-row | m1030 3433 | E333, E336 | no row (a fault only) | gt.json; check `no_row` |
-| US01 | untracked-first-serve | m1020 1951 (far serve removed by serve_ball.is_return) | E336, E337 | a double fault: 2 serves, the receiver wins | A110 lab row; needs the serve labels |
-| US02 | untracked-first-serve | m1021 1545 | E336, E337 | a double fault | A110 lab row; needs the serve labels |
-| US03 | untracked-first-serve-tosses-only | m1020 4191 | E336 | a double fault | A110 lab row; needs the serve labels |
+| US01 | untracked-first-serve | m1020 1951 (far serve removed by serve_ball.is_return) | E336, E337 | a double fault: 2 serves, the receiver wins | gt.json, ends.json; needs the serve labels |
+| US02 | untracked-first-serve | m1021 1545 | E336, E337 | a double fault | gt.json, ends.json; needs the serve labels |
+| US03 | untracked-first-serve-tosses-only | m1020 4191 | E336 | a double fault | gt.json, ends.json; needs the serve labels |
 | US04 | first-serve-rule-guard | m1030 5084.6 (R1 lost it) | E337 | the row stays, with its winner | gt.json; regression guard for R1 |
 | NL01 | net-lo-then-far-return | iPhone 1496.21, far return 1499.28 (point 9) | E351 | the row and the winner of the review | hard_cases HC06 (converted) |
 | SB01 | slow-ball-stops-at-net | iPhone point 26 | E351 | the row and the winner of the review | hard_cases HC10 (converted) |
@@ -119,20 +136,32 @@ the same time: the only double contact that we know), m1113 3682 (a serve fault 
 (a far serve into the net), m1116 5842 (net cord). The fixed iPhone 1800 case (E337) is a good regression case when a
 second untracked-serve case is needed.
 
-## 8. Questions to the manager
+## 8. The answers of the manager (2026-12-10)
 
-- **Q1.** The only double contact and 4 net-cord cases are on Misha and Igor (held-out). Keep them out (proposal: yes;
-  ask the user to label the same kinds on lab matches or on new videos), or move parts of these videos into the
-  library and out of the held-out set?
-- **Q2.** The inputs: the runner reads the work folders as they are and marks a changed key as stale (proposal), or
-  the library keeps a frozen copy of the window slices of each input (more disk, no stale cases, but a copy can get old
-  without a sign)?
-- **Q3.** L3: which lab parts (for example one set of m1015 and one of m1030), and are gt.json and ends.json enough as
-  their labels?
+- **Q1: keep m1113 and m1116 clean.** The rare cases there stay out. The user is asked to label the same kinds on lab
+  matches or on new videos, in this order: (1) a double contact (we know only m1113 3101); (2) a net cord with the
+  ball over; (3) a serve fault that the chain takes as the point end; (4) a far serve into the net that gives a false
+  row.
+- **Q2: the stale rule, no frozen copies.** `cases.py run` gives "stale" (not pass or fail) when the judge code
+  (chain, rally_model, pipeline and the modules that they import) changed since the rows were made, when that code is
+  not known, or when a stored heavy stage of an app video is not of this code (detect.py --plan). The text keeps the
+  verdict "with these rows". `cases.py refresh` makes new rows: the lab rows with bench.py run --no-heldout from a
+  snapshot of HEAD; an app video with the light refresh (the rallies and winners stages on the stored files, about
+  20 s), and with `--yes` a range run of detect.py for each case, through gpu_lock, when a heavy stage is stale. The
+  iPhone video gets no range run (the user's rule: no new detection run of D:\IMG_0004.MOV): its cases stay stale
+  while its stored heavy stages are older than the code.
+- **Q3: S5 proposes 2 L3 parts** (about 13 min, 3 to 4 games each, the most user event labels): m1015 2651 to 3431 s
+  (fragments s024, s036, s037: 63 labeled events, 23 marked points; it overlaps the medium fragment m001) and m1030
+  3589 to 4369 s (s003, s009, s014, s026: 80 events, 29 points). The labels: gt.json and ends.json for the rows and
+  winners, the small-fragment events for the seen layer.
 
-## 9. Work after an OK (small steps)
+## 9. The state of the build (E348)
 
-1. case/1 schema, a loader with a form check, and the converter of hard_cases.json and case_lib fragments (tests).
-2. The runner with the layers judge and seen, the stale rule, and the report (tests on a tiny fixture).
-3. The first 10 cases as candidates, and a label list for the user.
-4. The truth_judge layer, when A161 gives its entry point.
+1. Done: case/1, the loader with the form check and the held-out guard, the converter of the 45 hard cases, the 8 lab
+   cases, the runner with the judge layer (the hard_cases checks), the stale rule, refresh, baseline, candidates, and
+   unit tests (test_cases_lib.py).
+2. Waits for S4 (A160): the `event` check (the seen layer). The format of expect.seen: the case_lib label events as
+   they are, with an optional tol (S4's proposal, S5 OK).
+3. Waits for S3 (A161): the `truth_judge` check.
+4. Next: the case_lib fragments as cases (when their labels are complete), the 2 L3 parts, and the label list for the
+   user (Q1).

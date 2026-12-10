@@ -115,6 +115,29 @@ class CaseLibTest(unittest.TestCase):
             entry["heavyStale"], entry["judgeHash"] = [], "h0"
             self.assertEqual(cases.run([c], state=state, hc=HC)[0]["verdict"], "stale")
 
+    def test_candidates_of_a_match_run(self):
+        d = os.path.join(self.tmp, "m1020")
+        os.makedirs(d)
+        json.dump({"points": [{"id": "a", "startMs": 10000, "endMs": 20000}, {"id": "b", "startMs": 50000, "endMs": 60000},
+                              {"id": "c", "startMs": 80000, "endMs": 90000}]}, open(os.path.join(d, "gt.json"), "w"))
+        json.dump([{"id": "a", "winnerNear": True}, {"id": "b", "winnerNear": True}, {"id": "c", "winnerNear": True}],
+                  open(os.path.join(d, "ends.json"), "w"))
+        cord = {"shots": [{"t": 51.0, "near": True, "end": "net"}, {"t": 52.0, "near": False, "end": "in"},
+                          {"t": 53.0, "near": True, "end": "in"}]}
+        double = {"shots": [{"t": 81.0, "near": True, "end": "in"}, {"t": 81.2, "near": True, "end": "in"}]}
+        rows = [dict(ROW, confidentLevel=3),                                     # right: no candidate
+                dict(ROW, start=30.0, end=35.0, confidentLevel=3),               # no marked point
+                dict(ROW, start=50.0, end=60.0, pNearWins=0.2, chain=cord),     # net cord, winner differs
+                dict(ROW, start=80.0, end=90.0, chain=double, confidentLevel=0)]
+        got = cases.candidates(rows, "m1020", data_root=self.tmp)
+        self.assertEqual([(c["group"], c["start"]) for c in got], [(0, 50.0), (0, 80.0), (1, 30.0)])
+        self.assertIn("the winner differs from the marks", got[0]["signs"])
+        self.assertTrue(any("double contact" in x for x in got[1]["signs"]))
+        lib = [case(range={"eval": [49.0, 61.0], "run": [34.0, 66.0]})]          # a library case covers 50-60
+        self.assertEqual([c["start"] for c in cases.candidates(rows, "m1020", lib, self.tmp)], [80.0, 30.0])
+        self.assertEqual([c["start"] for c in cases.candidates(rows[:1], "m1020", data_root=self.tmp)], [50.0, 80.0])  # missed points
+
+
     def test_heavy_stale_ignores_the_light_stages(self):
         states = {"media": "valid", "court": "rerun", "flights": "missing", "rallies": "rerun", "winners": "rerun", "pose": "valid"}
         self.assertEqual(cases.heavy_stale(states), ["court", "flights"])

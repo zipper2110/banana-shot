@@ -4146,7 +4146,7 @@
    "title": "Runs that adapt to each machine and always end: GPU and memory adaptation, freeze and crash detection, recovery, a guaranteed result",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4168,7 +4168,7 @@
     "Journal rows.",
     "macOS: free_memory gives a free memory value (no commit memory number there); with no value the admission must not start all side processes (A145, S6 on an 8 GB Mac)."
    ],
-   "note": "Parts a and b merged; guarded app-path check and 3 real fault runs passed (crash, hang, GPU error; E342). Open: level 1 cuts threads and waits for memory, small GPU batches at level 1, the level of each machine in app data, the disk check (e), bench.py use.",
+   "note": "Parts a to e, levels kept for each computer, disk check, bench with --max-level 0 (E340 to E344). Native check: detect.step.* and detect.error.disk*.",
    "owner": "S5"
   },
   {

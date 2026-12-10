@@ -571,6 +571,21 @@ def _run_lab(nets, pipeline, chain):
 
 
 HEAVY_STAGES = ("media", "audio", "image", "court", "court2", "ball", "flights", "pose")
+# E356: the flight parts that are light (feat_wasb, under 1 s): a "flights" start with only these parts is no heavy start.
+LIGHT_FLIGHT_PARTS = ("wasbf",)
+
+
+def heavy_start(line):
+    """The heavy stage that the detect.py line starts ("@stage <name> start [parts]", also "@side"), else None.
+    "@stage flights start wasbf" (only light parts, detect.run_flight_parts) is not heavy; a flights line with no parts
+    (the code before E356) is heavy."""
+    m = re.match(r"@(?:stage|side) (\S+) start(.*)", line)
+    if not m or m.group(1) not in HEAVY_STAGES:
+        return None
+    parts = m.group(2).split()
+    if m.group(1) == "flights" and parts and all(x in LIGHT_FLIGHT_PARTS for x in parts):
+        return None
+    return m.group(1)
 
 
 def detect_cmd(code_dir, video, d):
@@ -601,9 +616,8 @@ def detect_light(code_dir, mid, d):
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
             for line in p.stdout:
                 f.write(line)
-                m = re.match(r"@(?:stage|side) (\S+) start", line)     # A129: also the start in a side process of detect.py
-                if m and m.group(1) in HEAVY_STAGES:
-                    heavy = m.group(1)
+                heavy = heavy_start(line)                # A129: also the start in a side process of detect.py
+                if heavy:
                     if os.name == "nt":            # the venv python starts a child: stop the tree
                         subprocess.call(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     else:                          # A134: the guard and its detect.py child

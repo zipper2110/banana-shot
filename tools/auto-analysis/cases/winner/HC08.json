@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "HC08",
+ "level": "unit",
+ "kind": "winner",
+ "tags": [
+  "hard-case",
+  "A90 winner (review)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   1579.3,
+   1601.0
+  ],
+  "run": [
+   1564.3,
+   1606.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08: point 12, checked, Andrey (near) wins",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "the near player wins",
+   "wrong": "the detection gives no winner (pNearWins 0.50)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1579.3,
+   "end": 1601.0,
+   "nearWins": true
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

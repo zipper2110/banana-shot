@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "HC23",
+ "level": "unit",
+ "kind": "winner",
+ "tags": [
+  "hard-case",
+  "A120 missed return (A112 class missed shot; iPhone bench truth)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   4752.0,
+   4768.0
+  ],
+  "run": [
+   4737.0,
+   4773.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's project (iphone_truth.json): point 108, the near player wins; A112 (E296) and A117 (E297)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "the near player wins (CHAIN_RETURN_IN: case ret_in)",
+   "wrong": "the far shot bounces in at 4762.36 and the chain sees no return (case in_early: the far player wins); the near return (audio 4762.65 to 4762.90) is not tracked, but its bounce event is in the far half at 4763.96 (-0.12, 8.27)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 4752.0,
+   "end": 4768.0,
+   "nearWins": true
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

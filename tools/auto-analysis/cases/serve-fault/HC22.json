@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "HC22",
+ "level": "unit",
+ "kind": "serve-fault",
+ "tags": [
+  "hard-case",
+  "A98 far serve fault before a point (M2-I17)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   3397.0,
+   3407.0
+  ],
+  "run": [
+   3382.0,
+   3412.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user, 2026-12-08 (review item 21, through the manager): point 69 (3407.0-3419.0 s) has a 2nd serve; the first serve at 56:42 (3402 s) is a fault",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a row has a fault with t in the span (the point 69 row gets a 2nd serve mark), and no row with a winner starts in the span",
+   "wrong": "the detection gives no fault: the far serve at 3402 s is not a serve event (low camera)"
+  }
+ },
+ "checks": [
+  {
+   "type": "fault",
+   "start": 3397.0,
+   "end": 3407.0
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

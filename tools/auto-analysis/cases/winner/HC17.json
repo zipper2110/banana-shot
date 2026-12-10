@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "HC17",
+ "level": "unit",
+ "kind": "winner",
+ "tags": [
+  "hard-case",
+  "A101 winner (review)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   3088.0,
+   3101.0
+  ],
+  "run": [
+   3073.0,
+   3106.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08: point 61, checked, the near player wins (S4 A95 class 3, D:/bananashot-lab/ws/s4/a95/causes.md)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "the near player wins",
+   "wrong": "the detection gives the far player (pNearWins 0.15, case \"back_stop\": the old rule takes the ball 0.04 s after the bounce of the far shot as a near shot)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 3088.0,
+   "end": 3101.0,
+   "nearWins": true
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

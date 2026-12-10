@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "HC05",
+ "level": "unit",
+ "kind": "false-row",
+ "tags": [
+  "hard-case",
+  "A74 review item 1 (A81)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   0.0,
+   1219.0
+  ],
+  "run": [
+   0.0,
+   1224.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08: the user declined the 15 rows before 1220 s (warm-up); the first kept point starts at 1220 s",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "no row starts before 1219 s. Only a run on the full video is checked; a run with a match range (A81) is a skip",
+   "wrong": "a run on the full video gives 15 rows in the warm-up"
+  }
+ },
+ "checks": [
+  {
+   "type": "no_row",
+   "from": 0.0,
+   "to": 1219.0
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "hard_cases.json (A90)"
+}

@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "CC13",
+ "level": "unit",
+ "kind": "control",
+ "tags": [
+  "hard-case",
+  "control (review)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   1769.0,
+   1785.0
+  ],
+  "run": [
+   1754.0,
+   1790.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08: point 18, checked, Dima (far) wins",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a row matches the point, and the far player wins",
+   "wrong": "none: the detection was right (a control case)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1769.0,
+   "end": 1785.0,
+   "nearWins": false
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

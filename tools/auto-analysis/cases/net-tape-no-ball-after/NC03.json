@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "NC03",
+ "level": "unit",
+ "kind": "net-tape-no-ball-after",
+ "tags": [
+  "first-10",
+  "net-cord"
+ ],
+ "video": "m1021",
+ "range": {
+  "eval": [
+   925.69,
+   938.2
+  ],
+  "run": [
+   910.69,
+   943.2
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1021 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a point 925.69-938.2 s, the near player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 925.69,
+   "end": 938.2,
+   "nearWins": true
+  }
+ ],
+ "baseline": [
+  null
+ ],
+ "status": "open",
+ "found": "E333,E338"
+}

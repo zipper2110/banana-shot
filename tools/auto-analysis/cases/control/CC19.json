@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "CC19",
+ "level": "unit",
+ "kind": "control",
+ "tags": [
+  "hard-case",
+  "control (review)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   2059.9,
+   2070.0
+  ],
+  "run": [
+   2044.9,
+   2075.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08: point 27, checked, Andrey (far) wins",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a row matches the point, and the far player wins",
+   "wrong": "none: the detection was right (a control case)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 2059.9,
+   "end": 2070.0,
+   "nearWins": false
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

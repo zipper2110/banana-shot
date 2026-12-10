@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "HC26",
+ "level": "unit",
+ "kind": "missed-point",
+ "tags": [
+  "hard-case",
+  "A127 other-side fault serve as its own point (A121, A124)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   5110.0,
+   5114.32
+  ],
+  "run": [
+   5095.0,
+   5119.32
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08 (iphone_truth.json): point 117 (5110.0-5114.32 s), added by the user",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a row matches 5110.0 to 5114.32 s",
+   "wrong": "no row: the serve 5111.59 is the first-serve fault candidate of row 5119 (the next rally starts 7.4 s later, so no short row), but its serve direction has the other side (v0 x -3.12 and +3.08)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 5110.0,
+   "end": 5114.32
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

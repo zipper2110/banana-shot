@@ -1,0 +1,50 @@
+{
+ "format": "case/1",
+ "id": "HC10",
+ "level": "unit",
+ "kind": "winner",
+ "tags": [
+  "A90 winner (review)",
+  "first-10",
+  "hard-case",
+  "slow-ball-stops-at-net"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   2042.0,
+   2049.0
+  ],
+  "run": [
+   2027.0,
+   2054.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08: point 26, checked, Andrey (far) wins",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "the far player wins",
+   "wrong": "the detection gives the near player (pNearWins 0.87, last shot into the net)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 2042.0,
+   "end": 2049.0,
+   "nearWins": false
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "hard_cases.json (A90)"
+}

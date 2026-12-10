@@ -1,0 +1,46 @@
+{
+ "format": "case/1",
+ "id": "FS01",
+ "level": "unit",
+ "kind": "far-serve-into-net",
+ "tags": [
+  "far-serve-into-net",
+  "first-10"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   3430.0,
+   3437.0
+  ],
+  "run": [
+   3415.0,
+   3442.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1030 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "no point here (the marks have none)"
+  }
+ },
+ "checks": [
+  {
+   "type": "no_row",
+   "from": 3430.0,
+   "to": 3437.0
+  }
+ ],
+ "baseline": [
+  null
+ ],
+ "status": "open",
+ "found": "E333,E336"
+}

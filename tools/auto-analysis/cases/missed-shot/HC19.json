@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "HC19",
+ "level": "unit",
+ "kind": "missed-shot",
+ "tags": [
+  "hard-case",
+  "A105 missed shot (review)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   4424.3,
+   4427.1
+  ],
+  "run": [
+   4409.3,
+   4432.1
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, A74 item 26: point 100, one shot is missing (S4 A105, D:/bananashot-lab/ws/s4/a105/)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a far shot between the two near shots (the flight 4426.47 back to the near end, after an audio hit at 4426.29)",
+   "wrong": "the chain of row 4418 has 2 near shots in a row (4424.07 back, in; 4427.21 \"gap\", own, 25 km/h): the far return between them is missing"
+  }
+ },
+ "checks": [
+  {
+   "type": "shot",
+   "near": false,
+   "start": 4424.3,
+   "end": 4427.1
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

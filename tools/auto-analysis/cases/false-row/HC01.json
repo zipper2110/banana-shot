@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "HC01",
+ "level": "unit",
+ "kind": "false-row",
+ "tags": [
+  "hard-case",
+  "M2-I14"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   1644.0,
+   1652.0
+  ],
+  "run": [
+   1629.0,
+   1657.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user, 2026-12-08 (A77 question 2, E251): 1646.3 is a let (far serve, net cord); the s038 event labels have the serve and the net cord; the marks of m1030 have no point there",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "no row starts in 1644 to 1652 (a let is not a point)",
+   "wrong": "the let serve gives the false row 1645 to 1651"
+  }
+ },
+ "checks": [
+  {
+   "type": "no_row",
+   "from": 1644.0,
+   "to": 1652.0
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

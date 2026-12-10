@@ -1,0 +1,606 @@
+"""The labeled test library (A162; design: docs/auto-analysis/test-library.md, journal E347, E348).
+
+A case is one JSON file "case/1" in cases/<kind>/<id>.json: a video, an eval range and a run range, the user labels
+that give the expected values, a list of checks, and the baseline verdict of each check. The runner reads stored
+outputs: it runs no stage, so it takes seconds.
+
+  python cases.py run [--level unit] [--kind <kind>] [--case <id>] [--bench <run>] [--json <file>]
+  python cases.py refresh [--video <video>] [--case <id>] [--yes]
+  python cases.py baseline [--case <id>]          fill each empty baseline with the verdict now (not stale)
+  python cases.py convert-hard                       the cases of hard_cases.json -> cases/<kind>/<id>.json
+  python cases.py add-gt <mid> <t> <id> <kind> <found> [--no-row] [--level unit]
+                                                     a case from the user's point marks of a lab match (gt.json, ends.json)
+
+The rows of a video:
+  lab  the chain rows of a bench run (rows.json, Lab LOMO: models that did not see the match), as hard_cases.py: the
+       run of the refresh state, else the pinned run (labBench of hard_cases.json), else the newest run.
+  app  result.json of a detect.py work folder: the folder of the refresh state, else the "output" of the video in
+       hard_cases.json.
+
+The stale rule (manager, Q2 of E347): the rows must come from the code under test. A check gives "stale", not pass
+or fail, when the judge code (JUDGE_ENTRIES and the modules that they import) changed since the rows were made, when
+that code is not known, or when a stored heavy stage of an app video is not of this code (detect.py --plan).
+"refresh" makes new rows with the code under test:
+  lab  bench.py run --no-heldout from a snapshot of HEAD (the code must be committed; bench.py takes gpu_lock for its
+       heavy parts). The run is the lab LOMO set, about 20 min.
+  app  the light refresh: the rallies and winners stages of detect.py on the stored files of the work folder of the
+       video (cases/videos.json "work"), in a new process; nothing is written into that folder. Seconds, CPU.
+       When detect.py --plan says that a heavy stage is stale, --yes gives each case a range run of detect.py on its
+       run range, through gpu_lock, in a work copy (WORK_ROOT/<video>/<case id>; the media outputs are hard links and
+       the media stage is refused). A video with "noRerun" (the iPhone video: the user's rule) gets no range run.
+
+Check types: the four types of hard_cases.py (no_row, row, shot, fault; the same code), and "event" (A160) and
+"truth_judge" (A161): these two give "skip" until S4 and S3 give their formats.
+
+Rules: the expected values come only from user labels (agents do not label). A case on a held-out video (matches.json
+"testOnly") is an error. A BROKEN case (baseline pass, now fail) gives the exit code 1.
+"""
+import argparse, glob, hashlib, json, os, shutil, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import hard_cases
+
+CASE_DIR = os.path.join(HERE, "cases")
+FORMAT = "case/1"
+LEVELS = ("unit", "integration", "e2e")
+STATUS = ("candidate", "open", "regression")
+WAITING = {"event": "waits for the A160 event format (S4)", "truth_judge": "waits for the A161 entry point (S3)"}
+CHECKS = hard_cases.CHECKS + tuple(WAITING)
+VERDICTS = ("pass", "fail", "skip", "stale")
+PAD = (15.0, 5.0)                                   # the run range: the eval range with this pad (s before, s after)
+JUDGE_ENTRIES = ("chain", "rally_model", "pipeline")
+NOT_JUDGE = {"bench", "gpu_lock"}                   # in the closure of pipeline, but no output of the chain
+LIGHT = {"rallies", "winners"}                      # the stages that a light refresh may run
+LAB = "D:/bananashot-lab"
+WORK_ROOT = os.path.join(LAB, "ws", "s5", "cases", "work")
+STATE = os.path.join(LAB, "ws", "s5", "cases", "state.json")
+LINKED = ("kf", "audio.flac")                       # media outputs: hard links in a work copy (read only)
+
+
+# ---- the case file
+
+def check_form(c, path=""):
+    """Raises ValueError when the case is not a complete case/1."""
+    where = f"case {c.get('id', path)}"
+    for k in ("format", "id", "level", "kind", "video", "range", "labels", "expect", "checks", "baseline", "status", "found"):
+        if k not in c:
+            raise ValueError(f"{where}: no {k}")
+    if c["format"] != FORMAT:
+        raise ValueError(f"{where}: format {c['format']}")
+    if c["level"] not in LEVELS or c["status"] not in STATUS:
+        raise ValueError(f"{where}: level {c['level']} or status {c['status']}")
+    for k in ("eval", "run"):
+        a, b = c["range"].get(k, (None, None))
+        if not (isinstance(a, (int, float)) and isinstance(b, (int, float)) and a <= b):
+            raise ValueError(f"{where}: range {k}")
+    if c["status"] != "candidate" and not c["labels"]:
+        raise ValueError(f"{where}: no user labels (only a candidate has none)")
+    if len(c["baseline"]) != len(c["checks"]):
+        raise ValueError(f"{where}: one baseline for each check")
+    for chk, base in zip(c["checks"], c["baseline"]):
+        if chk.get("type") not in CHECKS:
+            raise ValueError(f"{where}: check type {chk.get('type')}")
+        if base not in ("pass", "fail", None):
+            raise ValueError(f"{where}: baseline {base}")
+    return c
+
+
+def load_all(root=CASE_DIR, level=None, kind=None, ids=None):
+    """The cases (sorted by id), with a form check, a check of the ids, and the held-out guard."""
+    out, seen = [], set()
+    for f in sorted(glob.glob(os.path.join(root, "*", "*.json"))):
+        with open(f, encoding="utf-8") as fh:
+            c = check_form(json.load(fh), f)
+        if c["id"] in seen:
+            raise ValueError(f"case {c['id']}: the id is there twice")
+        seen.add(c["id"])
+        c["_file"] = f
+        out.append(c)
+    bad = sorted({c["video"] for c in out} & hard_cases.held_out())
+    if bad:
+        raise ValueError(f"held-out videos must not have cases: {bad}")
+    out = [c for c in out if (level is None or c["level"] == level) and (kind is None or c["kind"] == kind)
+           and (not ids or c["id"] in ids)]
+    return sorted(out, key=lambda c: c["id"])
+
+
+def write_case(c, root=CASE_DIR):
+    """Writes the case to root/<kind>/<id>.json (after the form check)."""
+    check_form(c)
+    d = os.path.join(root, c["kind"])
+    os.makedirs(d, exist_ok=True)
+    f = os.path.join(d, c["id"] + ".json")
+    body = {k: v for k, v in c.items() if not k.startswith("_")}
+    with open(f, "w", encoding="utf-8", newline="\r\n") as fh:
+        json.dump(body, fh, indent=1, ensure_ascii=False)
+        fh.write("\n")
+    return f
+
+
+def eval_range(check, t):
+    if check["type"] == "no_row":
+        return [check["from"], check["to"]]
+    if "start" in check:
+        return [check["start"], check["end"]]
+    return list(t) if isinstance(t, (list, tuple)) else [t, t]
+
+
+def run_range(ev):
+    return [round(max(0.0, ev[0] - PAD[0]), 2), round(ev[1] + PAD[1], 2)]
+
+
+# ---- the converter and new cases
+
+def hard_kind(h):
+    """The kind of a hard case from its check: false-row, serve-fault, missed-shot, shot-in-row, winner, missed-point,
+    or control (the issue says "control")."""
+    c = h["check"]
+    if "control" in h["issue"].lower():
+        return "control"
+    if c["type"] == "no_row":
+        return "false-row"
+    if c["type"] == "fault":
+        return "serve-fault"
+    if c["type"] == "shot":
+        return "missed-shot"
+    return "shot-in-row" if "shot" in c else "winner" if "nearWins" in c else "missed-point"
+
+
+def from_hard(h):
+    """A hard case of hard_cases.json as a case/1 (level unit; the check, the baseline and the id stay)."""
+    ev = eval_range(h["check"], h["t"])
+    return {"format": FORMAT, "id": h["id"], "level": "unit", "kind": hard_kind(h), "tags": ["hard-case", h["issue"]],
+            "video": h["video"], "range": {"eval": ev, "run": run_range(ev)}, "fragment": None,
+            "labels": [{"source": h["source"], "labeler": "user"}],
+            "expect": {"seen": [], "judge": {"text": h["expected"], "wrong": h["wrong"]}},
+            "checks": [h["check"]], "baseline": [h["baseline"]],
+            "status": "regression" if h["baseline"] == "pass" else "open", "found": "hard_cases.json (A90)"}
+
+
+def gt_point(mid, t, data_root=None):
+    """(point, end row) of the user's marks of a lab match: the point that has t, or that starts at most 8 s after t
+    (a detected start is often before the mark). (None, None) when no point is there."""
+    d = os.path.join(data_root or os.path.join(LAB, "data"), mid)
+    pts = json.load(open(os.path.join(d, "gt.json"), encoding="utf-8"))["points"]
+    ends = {e["id"]: e for e in json.load(open(os.path.join(d, "ends.json"), encoding="utf-8"))}
+    for p in sorted(pts, key=lambda p: p["startMs"]):
+        a, b = p["startMs"] / 1000, p["endMs"] / 1000
+        if a - 0.5 <= t <= b or t <= a <= t + 8:
+            return p, ends.get(p["id"])
+    return None, None
+
+
+def from_gt(mid, t, cid, kind, found, no_row=False, level="unit", data_root=None):
+    """A case from the user's point marks (gt.json; the winner end from ends.json). no_row: the case expects no row
+    at t (a false row), and the marks must have no point within 10 s."""
+    p, e = gt_point(mid, t, data_root)
+    src = [{"source": f"gt.json and ends.json of {mid} (the user's point marks)", "labeler": "user"}]
+    if no_row:
+        if p is not None and abs(p["startMs"] / 1000 - t) < 10:
+            raise ValueError(f"{mid} {t}: the marks have a point at {p['startMs'] / 1000}: not a false row")
+        chk = {"type": "no_row", "from": round(t - 3, 2), "to": round(t + 4, 2)}
+        judge = {"text": "no point here (the marks have none)"}
+    else:
+        if p is None or e is None or e.get("winnerNear") is None:
+            raise ValueError(f"{mid} {t}: no marked point with a winner end")
+        chk = {"type": "row", "start": p["startMs"] / 1000, "end": p["endMs"] / 1000, "nearWins": e["winnerNear"]}
+        judge = {"text": f"a point {chk['start']}-{chk['end']} s, the {'near' if e['winnerNear'] else 'far'} player wins"}
+    ev = eval_range(chk, t)
+    return {"format": FORMAT, "id": cid, "level": level, "kind": kind, "tags": [], "video": mid,
+            "range": {"eval": ev, "run": run_range(ev)}, "fragment": None, "labels": src,
+            "expect": {"seen": [], "judge": judge}, "checks": [chk], "baseline": [None], "status": "open",
+            "found": found}
+
+
+# ---- the rows and the stale rule
+
+def judge_files(folder=HERE):
+    import code_closure
+    return sorted(f for f in code_closure.files(*JUDGE_ENTRIES, folder=folder)
+                  if os.path.splitext(os.path.basename(f))[0] not in NOT_JUDGE)
+
+
+def judge_hash(folder=HERE):
+    """A hash of the judge code as it is in the folder now."""
+    h = hashlib.sha256()
+    for f in judge_files(folder):
+        h.update(os.path.basename(f).encode() + b"\0" + open(f, "rb").read().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:16]
+
+
+def changed_since(commit, folder=HERE):
+    """The judge files that differ between the commit and the folder now; None when the commit is not known."""
+    if not commit:
+        return None
+    files = [os.path.relpath(f, folder) for f in judge_files(folder)]
+    r = subprocess.run(["git", "-C", folder, "diff", "--name-only", commit, "--", *files], capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    return [os.path.basename(x) for x in r.stdout.split()]
+
+
+_HASH = []
+
+
+def judge_hash_now():
+    if not _HASH:
+        _HASH.append(judge_hash())
+    return _HASH[0]
+
+
+def videos(hc=None):
+    """The videos of the cases: the "videos" of hard_cases.json and the lab matches of matches.json, with the fields of cases/videos.json (for an app
+    video: "work", the detect.py work folder of the light refresh, and "noRerun", why no range run is allowed)."""
+    hc = hc or hard_cases.load()
+    out = {k: dict(v) for k, v in hc["videos"].items()}
+    cfg = json.load(open(os.path.join(HERE, "matches.json"), encoding="utf-8"))
+    for m in cfg["matches"]:
+        if not m.get("testOnly"):
+            out.setdefault(m["id"], {"kind": "lab"})
+    f = os.path.join(CASE_DIR, "videos.json")
+    if os.path.isfile(f):
+        for k, v in json.load(open(f, encoding="utf-8")).items():
+            if not k.startswith("_"):
+                out.setdefault(k, {"kind": "lab"}).update(v)
+    return out
+
+
+def read_state(path=STATE):
+    try:
+        return json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"lab": None, "app": {}}
+
+
+def lab_source(mid, bench, state, hc):
+    """(rows, source text, stale text or None) of a lab match."""
+    run, how = (bench, "--bench") if bench else ((state.get("lab") or {}).get("run"), "refresh state") \
+        if (state.get("lab") or {}).get("run") else (hc.get("labBench"), "pinned labBench")
+    rows, src = hard_cases.lab_rows(mid, run, os.path.join(LAB, "bench"))
+    if rows is None:
+        return None, src, None
+    folder = src.split(" (")[0]
+    try:
+        with open(os.path.join(folder, "manifest.json"), encoding="utf-8") as f:
+            man = json.load(f)
+        commit = None if man.get("dirty") else man.get("commit")       # a run of code that is not committed: not known
+    except (OSError, ValueError):
+        commit = None
+    diff = changed_since(commit)
+    stale = ("the code of the rows is not known" if diff is None else
+             f"the judge code changed since {str(commit)[:8]}: {', '.join(diff[:6])}" if diff else None)
+    return rows, f"{src}, {how}, commit {str(commit)[:8]}", stale
+
+
+def app_source(video, spec, case, state):
+    """(rows, range, source text, stale text or None) of an app video: the range run of the case, the light run of
+    the refresh state, else the "output" folder of hard_cases.json (code not known: stale)."""
+    st = state.get("app", {}).get(video, {})
+    for key, entry in (("case " + case["id"], st.get("cases", {}).get(case["id"])), ("light", st.get("light"))):
+        if entry and entry.get("ok"):
+            rows, rng, src = hard_cases.app_rows(entry["folder"])
+            stale = None
+            if entry.get("judgeHash") != judge_hash_now():
+                stale = "the judge code changed since the refresh"
+            elif entry.get("heavyStale"):
+                stale = "the stored heavy stages are not of this code: " + ", ".join(entry["heavyStale"])
+            return rows, rng, f"{src} ({key} refresh {entry.get('time')})", stale
+    rows, rng, src = hard_cases.app_rows(spec["output"])
+    return rows, rng, src, "the code of the rows is not known (no refresh yet)"
+
+
+def verdict(case, chk, rows, rng, stale):
+    """(verdict, text) of one check."""
+    if chk["type"] in WAITING:
+        return "skip", WAITING[chk["type"]]
+    if rows is None:
+        return "skip", "no output"
+    v, text = hard_cases.judge({"check": chk}, rows, rng)
+    if stale and v != "skip":
+        return "stale", f"{stale} (with these rows: {v}, {text})"
+    return v, text
+
+
+def run(cases, bench=None, state=None, hc=None):
+    """The results: one dict for each check (id, check index, verdict, baseline, flag, text, source)."""
+    state = read_state() if state is None else state
+    hc = hc or hard_cases.load()
+    vids = videos(hc)
+    out, lab_cache = [], {}
+    for c in cases:
+        v = c["video"]
+        if vids.get(v, {}).get("kind") == "app":
+            rows, rng, src, stale = app_source(v, vids[v], c, state)
+        else:
+            if v not in lab_cache:
+                lab_cache[v] = lab_source(v, bench, state, hc)
+            rows, src, stale = lab_cache[v]
+            rng = None
+        for i, (chk, base) in enumerate(zip(c["checks"], c["baseline"])):
+            ver, text = verdict(c, chk, rows, rng, stale)
+            flag = "BROKEN" if base == "pass" and ver == "fail" else "FIXED" if base == "fail" and ver == "pass" else ""
+            out.append({"id": c["id"], "check": i, "type": chk["type"], "level": c["level"], "kind": c["kind"],
+                        "video": v, "eval": c["range"]["eval"], "verdict": ver, "baseline": base, "flag": flag,
+                        "text": text, "source": src})
+    return out
+
+
+def report(res):
+    lines = ["Labeled test library (A162)", ""]
+    for src in sorted({r["source"] for r in res}):
+        lines.append(f"  rows: {src}")
+    lines.append("")
+    for r in res:
+        ev = f"{r['eval'][0]:.1f}-{r['eval'][1]:.1f}"
+        lines.append(f"{r['id']:<6} {r['verdict'].upper():<6} {r['flag']:<7} {r['level']:<5} {r['video']:<11} {ev:<14} "
+                     f"{r['kind'][:26]:<26} {r['text'][:160]}")
+    n = {k: sum(r["verdict"] == k for r in res) for k in VERDICTS}
+    lines += ["", f"Total: {n['pass']} pass, {n['fail']} fail, {n['skip']} skip, {n['stale']} stale of {len(res)} checks",
+              f"By level: " + ", ".join(f"{lv} {sum(r['level'] == lv for r in res)}" for lv in LEVELS),
+              f"Broken (baseline pass, now fail; needs a manager decision): "
+              f"{', '.join(r['id'] for r in res if r['flag'] == 'BROKEN') or 'none'}",
+              f"Fixed (baseline fail, now pass; update the baseline): "
+              f"{', '.join(r['id'] for r in res if r['flag'] == 'FIXED') or 'none'}",
+              f"No baseline yet: {', '.join(r['id'] for r in res if r['baseline'] is None) or 'none'}"]
+    return "\n".join(lines)
+
+
+# ---- refresh
+
+def lab_env_names():
+    """The lab switches that detect.py removes from the environment (detect.LAB_ENV), and all CHAIN_* names."""
+    import detect
+    return {k for k in os.environ if k.upper() in detect.LAB_ENV or k.upper().startswith("CHAIN_")}
+
+
+def clean_env():
+    return {k: v for k, v in os.environ.items() if k not in lab_env_names()}
+
+
+def plan(video_file, work):
+    """detect.py --plan of this code on the work folder (read only): {stage: state}."""
+    r = subprocess.run([sys.executable, os.path.join(HERE, "detect.py"), "--plan", "--video", video_file, "--work", work,
+                        "--settings", os.path.join(work, "settings.json")], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=clean_env())
+    rows = [json.loads(l.split(" ", 1)[1]) for l in r.stdout.splitlines() if l.startswith("@plan ")]
+    if r.returncode != 0 or not rows:
+        raise RuntimeError(f"detect.py --plan failed (rc {r.returncode}): {(r.stderr or r.stdout)[-400:]}")
+    return {x["stage"]: x["state"] for x in rows}
+
+
+def heavy_stale(states):
+    """The stages that must run again (rerun or missing), other than the light stages and media."""
+    return sorted(k for k, v in states.items() if v in ("rerun", "missing") and k not in LIGHT | {"media"})
+
+
+def chain_run(work, out):
+    """The rallies and winners stages of detect.py (rally_model.predict, chain.segments, chain.winners) on the stored
+    files of work, in this process. Nothing is written into work: a write there goes to out/redir, and np.save there
+    stops the run. Writes out/result.json. Call it in a new process (cases.py _chain): it changes module state."""
+    import builtins
+    import numpy as np
+    os.makedirs(os.path.join(out, "redir"), exist_ok=True)
+    root, _open, _save = os.path.normcase(os.path.abspath(work)), builtins.open, np.save
+
+    def guard(f, mode="r", *x, **k):
+        q = os.path.normcase(os.path.abspath(str(f)))
+        if q.startswith(root) and any(c in mode for c in "wax+"):
+            f = os.path.join(out, "redir", os.path.basename(q))
+        return _open(f, mode, *x, **k)
+
+    def np_guard(f, *x, **k):
+        if os.path.normcase(os.path.abspath(str(f))).startswith(root):
+            f = os.path.join(out, "redir", os.path.basename(str(f)))
+        return _save(f, *x, **k)
+
+    builtins.open, np.save = guard, np_guard
+    import detect, lab, ball_events, rally_model, chain
+    chain.open = guard
+    cfg = detect.run_settings(os.path.join(work, "settings.json") if os.path.isfile(os.path.join(work, "settings.json")) else "")
+    video = json.load(_open(os.path.join(work, "video.json"), encoding="utf-8")).get("video", "")
+    lab.MATCHES[detect.MID] = {"id": detect.MID, "video": video}
+    lab.mdir = lambda m, _o=lab.mdir: work if m == detect.MID else _o(m)
+    ball_events.COURT_TRACK = cfg["courtTrack"] or None
+    chain.CHAIN, chain.END_MODEL = bool(cfg["chain"]), bool(cfg["endModel"])
+    full = json.load(_open(os.path.join(work, "fullflights_s0.35.json")))
+    prob = rally_model.predict(detect.MID, rally_model.ball_name(), flights=full["flights"])
+    seg, serves = chain.segments(prob, full, cfg)
+    chain.FAULTS.clear()
+    rows = chain.winners(detect.MID, seg, full, serves, prob=prob) if seg else chain.rally_rows(seg)
+    with _open(os.path.join(out, "result.json"), "w", encoding="utf-8") as f:
+        json.dump({"rallies": rows, "range": None, "source": work}, f, default=float)
+    print("rows", len(rows), flush=True)
+
+
+def work_copy(src, dst):
+    """A work copy of a detect.py work folder for a range run: copies of the files, hard links for LINKED (the media
+    outputs; the media stage is refused, so nothing writes them)."""
+    if os.path.exists(dst):
+        shutil.rmtree(dst)
+    os.makedirs(dst)
+    for name in os.listdir(src):
+        s, d = os.path.join(src, name), os.path.join(dst, name)
+        if name in LINKED and os.path.isdir(s):
+            os.makedirs(d)
+            for f in os.listdir(s):
+                os.link(os.path.join(s, f), os.path.join(d, f))
+        elif name in LINKED:
+            os.link(s, d)
+        elif os.path.isdir(s):
+            shutil.copytree(s, d)
+        elif name not in ("result.json", "overlay.json", "run.log", "recover.json"):
+            shutil.copy2(s, d)
+
+
+def range_run(video_file, folder, rng, who="s5", what="cases.py refresh: range run"):
+    """detect.py of this code (bench.detect_cmd: the guard at level 0) on the range in folder, under gpu_lock. The
+    media stage is refused (a stop). Gives (ok, text)."""
+    import bench, gpu_lock
+    settings = os.path.join(folder, "settings.json")
+    cfg = json.load(open(settings, encoding="utf-8")) if os.path.isfile(settings) else {}
+    json.dump(dict(cfg, range=rng), open(settings, "w", encoding="utf-8"))
+    cmd = bench.detect_cmd(HERE, video_file, folder) + ["--settings", settings]
+    rc, t0, refused = -1, time.time(), False
+    gpu_lock.acquire(who, what)
+    try:
+        with open(os.path.join(folder, "run.log"), "w", encoding="utf-8") as log:
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                                 errors="replace", env=clean_env())
+            for line in p.stdout:
+                log.write(line)
+                if line.startswith("@stage media start"):
+                    refused = True
+                    import detect_guard
+                    detect_guard.kill_tree(p.pid)
+                    break
+            rc = p.wait()
+    finally:
+        gpu_lock.release(who, what, rc, t0)
+    if refused:
+        return False, "the media stage is stale: refused"
+    ok = rc == 0 and os.path.isfile(os.path.join(folder, "result.json"))
+    return ok, f"rc {rc}, {round(time.time() - t0)} s"
+
+
+def stamp():
+    return time.strftime("%Y-%m-%d %H:%M")
+
+
+def refresh_app(video, spec, cases, state, yes=False):
+    """The light refresh of an app video (the chain on the stored files), the stale check of its heavy stages, and with
+    yes a range run for each case when a heavy stage is stale (not for a video with "noRerun")."""
+    work = spec["work"]
+    video_file = json.load(open(os.path.join(work, "video.json"), encoding="utf-8"))["video"]
+    st = state.setdefault("app", {}).setdefault(video, {})
+    stale = heavy_stale(plan(video_file, work))
+    out = os.path.join(WORK_ROOT, video, "light")
+    t0 = time.time()
+    r = subprocess.run([sys.executable, os.path.abspath(__file__), "_chain", work, out], env=clean_env(),
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    ok = r.returncode == 0 and os.path.isfile(os.path.join(out, "result.json"))
+    st["light"] = {"folder": out, "ok": ok, "heavyStale": stale, "judgeHash": judge_hash(), "time": stamp(),
+                   "seconds": round(time.time() - t0, 1)}
+    print(f"{video}: light refresh {'ok' if ok else 'FAILED'} in {st['light']['seconds']} s; stale heavy stages: "
+          f"{', '.join(stale) or 'none'}", flush=True)
+    if not ok:
+        print((r.stderr or r.stdout)[-1500:])
+    if not stale:
+        return
+    if spec.get("noRerun"):
+        print(f"{video}: no range run: {spec['noRerun']}. The cases of the video stay stale.", flush=True)
+        return
+    if not yes:
+        print(f"{video}: {len(cases)} range runs are needed (GPU, through gpu_lock): give --yes", flush=True)
+        return
+    for c in cases:
+        d = os.path.join(WORK_ROOT, video, c["id"])
+        work_copy(work, d)
+        ok, text = range_run(video_file, d, c["range"]["run"], what=f"cases.py refresh {video} {c['id']}")
+        st.setdefault("cases", {})[c["id"]] = {"folder": d, "ok": ok, "text": text, "judgeHash": judge_hash(),
+                                               "time": stamp()}
+        print(f"{video} {c['id']}: range run {'ok' if ok else 'stopped'} ({text})", flush=True)
+
+
+def refresh_lab(state, who="s5"):
+    """The lab rows of the code under test: bench.py run --no-heldout (the lab LOMO set; bench.py takes gpu_lock for
+    its heavy parts) from a snapshot of HEAD in <lab>/ws/s5/cases/code/<sha>."""
+    repo = os.path.dirname(os.path.dirname(HERE))
+    if subprocess.run(["git", "-C", repo, "status", "--porcelain", "--", "tools/auto-analysis"], capture_output=True,
+                      text=True).stdout.strip():
+        print("lab: tools/auto-analysis has changes that are not committed: commit them first (the bench runs a snapshot)")
+        return
+    commit = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    code = os.path.join(LAB, "ws", "s5", "cases", "code", commit[:8])
+    if not os.path.isfile(os.path.join(code, "COMMIT")):
+        os.makedirs(code, exist_ok=True)
+        z = code + ".zip"
+        subprocess.run(["git", "-C", repo, "archive", "--format=zip", "-o", z, commit, "tools/auto-analysis"], check=True)
+        import zipfile
+        zipfile.ZipFile(z).extractall(code)
+        os.remove(z)
+        open(os.path.join(code, "COMMIT"), "w").write(commit + "\n")
+    before = set(glob.glob(os.path.join(LAB, "bench", "*")))
+    r = subprocess.run([sys.executable, os.path.join(code, "tools", "auto-analysis", "bench.py"), "--who", who, "run",
+                        "--no-heldout", "--tag", "cases"], env=clean_env())
+    new = sorted(d for d in set(glob.glob(os.path.join(LAB, "bench", "*"))) - before
+                 if os.path.isfile(os.path.join(d, "rows.json")))
+    if r.returncode == 0 and new:
+        state["lab"] = {"run": new[-1], "commit": commit, "time": stamp()}
+        print(f"lab: rows of {new[-1]}")
+    else:
+        print(f"lab: the bench run failed (rc {r.returncode})")
+
+
+# ---- the command
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="The labeled test library (A162).")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--level", choices=LEVELS)
+    r.add_argument("--kind")
+    r.add_argument("--case", action="append")
+    r.add_argument("--bench", help="a bench run folder for the lab videos")
+    r.add_argument("--json")
+    f = sub.add_parser("refresh")
+    f.add_argument("--video", action="append")
+    f.add_argument("--case", action="append")
+    f.add_argument("--yes", action="store_true", help="also the range runs of the cases (GPU)")
+    sub.add_parser("convert-hard")
+    bl = sub.add_parser("baseline", help="fill each empty baseline with the verdict now (pass or fail, not stale)")
+    bl.add_argument("--case", action="append")
+    bl.add_argument("--bench")
+    ch = sub.add_parser("_chain")                  # internal: the light refresh in a new process
+    ch.add_argument("work")
+    ch.add_argument("out")
+    g = sub.add_parser("add-gt")
+    for k in ("mid", "t", "id", "kind", "found"):
+        g.add_argument(k)
+    g.add_argument("--no-row", action="store_true")
+    g.add_argument("--level", choices=LEVELS, default="unit")
+    a = ap.parse_args(argv)
+    if a.cmd == "_chain":
+        chain_run(a.work, a.out)
+        return 0
+    if a.cmd == "convert-hard":
+        for h in hard_cases.load()["cases"]:
+            print(write_case(from_hard(h)))
+        return 0
+    if a.cmd == "add-gt":
+        print(write_case(from_gt(a.mid, float(a.t), a.id, a.kind, a.found, a.no_row, a.level)))
+        return 0
+    cases = load_all(ids=a.case, level=getattr(a, "level", None), kind=getattr(a, "kind", None))
+    if not cases:
+        print("no case")
+        return 0
+    if a.cmd == "refresh":
+        state, vids = read_state(), videos()
+        todo = sorted({c["video"] for c in cases if not a.video or c["video"] in a.video})
+        for v in todo:
+            if vids.get(v, {}).get("kind") == "app":
+                refresh_app(v, vids[v], [c for c in cases if c["video"] == v], state, a.yes)
+        if any(vids.get(v, {}).get("kind") != "app" for v in todo):
+            refresh_lab(state)
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        json.dump(state, open(STATE, "w", encoding="utf-8"), indent=1)
+        return 0
+    res = run(cases, a.bench)
+    if a.cmd == "baseline":
+        for c in cases:
+            got = {r["check"]: r["verdict"] for r in res if r["id"] == c["id"]}
+            new = [b if b is not None or got[i] not in ("pass", "fail") else got[i] for i, b in enumerate(c["baseline"])]
+            if new != c["baseline"]:
+                c["baseline"] = new
+                c["status"] = "regression" if all(b == "pass" for b in new) else "open"
+                print(f"{c['id']}: baseline {new}")
+                write_case(c)
+        return 0
+    print(report(res))
+    if a.json:
+        json.dump(res, open(a.json, "w", encoding="utf-8"), indent=1)
+    return 1 if any(r["flag"] == "BROKEN" for r in res) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

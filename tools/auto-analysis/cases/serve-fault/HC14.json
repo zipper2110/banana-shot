@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "HC14",
+ "level": "unit",
+ "kind": "serve-fault",
+ "tags": [
+  "hard-case",
+  "M2-I9 (A96, A99; the user's review item 22)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   3565.0,
+   3581.0
+  ],
+  "run": [
+   3550.0,
+   3586.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user, 2026-12-08 (answer through the manager, review items 22 and 23): iPhone 3565 to 3581: point 74 is a first-serve fault (long), then point 75 with the second serve; the bounce place is right",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a first-serve fault, then the point: row 3572 has the fault (t 3566.748), and no other row with a winner starts in 3565 to 3581",
+   "wrong": "the far first serve 3566.748 bounces at (2.68, -7.98), 1.6 m behind the service line, and the full-court rule calls it in; row 3566 to 3568 is a point with a winner (a weak return, then a late shot of the server)"
+  }
+ },
+ "checks": [
+  {
+   "type": "fault",
+   "start": 3565.0,
+   "end": 3581.0
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

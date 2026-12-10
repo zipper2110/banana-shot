@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "US03",
+ "level": "unit",
+ "kind": "untracked-first-serve",
+ "tags": [
+  "first-10",
+  "untracked-first-serve"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   4190.3,
+   4195.81
+  ],
+  "run": [
+   4175.3,
+   4200.81
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1020 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a point 4190.3-4195.81 s, the far player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 4190.3,
+   "end": 4195.81,
+   "nearWins": false
+  }
+ ],
+ "baseline": [
+  null
+ ],
+ "status": "open",
+ "found": "E336"
+}

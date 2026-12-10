@@ -4067,7 +4067,7 @@
    "title": "Detection on AMD and Intel GPUs on Windows (DirectML)",
    "milestone": "M3",
    "issues": [],
-   "status": "planned",
+   "status": "in_progress",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4084,7 +4084,8 @@
     "The stage speeds on an AMD or Intel GPU are measured and written in mac-setup.md (or a new platform note).",
     "The app bundle gets the needed packages; the NVIDIA path does not change.",
     "Tests; journal row."
-   ]
+   ],
+   "owner": "S2"
   },
   {
    "id": "A132",
@@ -4372,7 +4373,7 @@
    "title": "Staged detection: round 1 players (A139), round 2 dense pose in its ranges (A140, A141), the ball only where it is needed",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "waiting",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4389,7 +4390,8 @@
     "Adopt only with no loss outside the noise in rallies, faults and events; then the stage order of detect.py and the stage keys (with A134 sizing); journal rows.",
     "Depends on A139 (round 1), A140 (dense pose rate), A141 (serves from the pose)."
    ],
-   "owner": "S2"
+   "owner": "S2",
+   "note": "Skip rules save little (E323, E324); waits for A140 as a quality design."
   },
   {
    "id": "A144",

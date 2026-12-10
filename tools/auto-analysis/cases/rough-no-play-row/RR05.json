@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "RR05",
+ "level": "unit",
+ "mode": "rough",
+ "kind": "rough-no-play-row",
+ "tags": [
+  "A162",
+  "rough"
+ ],
+ "video": "m1021",
+ "range": {
+  "eval": [
+   1555.0,
+   1560.0
+  ],
+  "run": [
+   1540.0,
+   1565.0
+  ]
+ },
+ "fragment": "s031",
+ "labels": [
+  {
+   "source": "the user's event labels, case_lib fragment s031: no serve and no shot in 1555 to 1561 s (inside the label window)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "no row starts in 1555.0 to 1560.0 s (a first-serve fault or no play is not a point)"
+  }
+ },
+ "checks": [
+  {
+   "type": "no_row",
+   "from": 1555.0,
+   "to": 1560.0
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "E358 S3 2026-12-10 (A164: the Rough level rows, base model, no ball)"
+}

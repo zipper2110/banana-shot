@@ -119,6 +119,12 @@ internal interface DetectHost {
 
     /** A150: writes the names, the colors and the final score of the "Players and score" step to the project. */
     fun savePlayersScore(value: PlayersScore) {}
+
+    /**
+     * The user (2026-12-10, "Erase and start over"): removes ALL points of the project (detected or not), and the
+     * points list and the review show it at once. The wizard calls it after the user said yes to the erase question.
+     */
+    fun eraseAllPoints() {}
 }
 
 /** The English texts of the detection UI. */

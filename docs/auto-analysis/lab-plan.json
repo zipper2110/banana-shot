@@ -4877,7 +4877,7 @@
    "issues": [],
    "owner": "S2",
    "journal": [],
-   "status": "active",
+   "status": "done",
    "waitingFor": null,
    "expected": {
     "outcome": "Basic Rough runs on any Windows PC and on a Mac, with a known run time and the same rows as on CUDA",
@@ -4889,7 +4889,8 @@
     "the rows equal the CUDA rows (or the differences are inside the A131 bar)",
     "the computer check gives OK for Basic on any machine and a warning with the plan time for the other levels",
     "detect_plan gives real CPU times"
-   ]
+   ],
+   "note": "E327: CPU-only Basic Rough m1113 38 min, iPhone 18 min, same scores; computer check \"Basic only\". Follow-up: feat_audio memory in chunks."
   }
  ],
  "links": [

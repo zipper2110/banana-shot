@@ -53,6 +53,35 @@ class ReturnToss(unittest.TestCase):
         self.assertTrue(sb.is_return(dict(SERVE, p0=[-2.0, 7.2, 2.7]), [JUNK]))
 
 
+class ServeMarkAfterTheToss(unittest.TestCase):
+    """E376 (manager, way d): the far toss seen with a wrong depth (the RETURN_TOSS test) is no shot of the other end
+    for shot_chain.mark_serves, so the far serve after it gets its serve mark (lab MS06: the app row m1020 2635.0 had
+    the shots far 2634.94, near 2635.84 = the toss, far 2636.20 = the serve, and the serve had no serve mark)."""
+
+    def setUp(self):
+        self.old = sb.RETURN_TOSS
+        sb.RETURN_TOSS = True
+
+    def tearDown(self):
+        sb.RETURN_TOSS = self.old
+
+    def marks(self, first):
+        import shot_chain as sc
+        a = {"t": first["t0"], "near": first["p0"][1] < 0, "fl": [first]}
+        b = {"t": SERVE["t0"], "near": False, "fl": [SERVE]}
+        sc.mark_serves([a, b], [(SERVE["t0"], False, "serve", SERVE)], "e")
+        return b.get("serve")
+
+    def test_the_serve_after_the_toss_with_a_wrong_depth(self):
+        self.assertEqual(self.marks(TOSS), {"x0": SERVE["p0"][0], "ev": True, "kind": "serve"})
+
+    def test_no_serve_after_a_real_shot_of_the_other_end(self):
+        self.assertIsNone(self.marks(REAL))
+
+    def test_the_toss_counts_as_a_shot_with_the_guard_off(self):
+        sb.RETURN_TOSS = False
+        self.assertIsNone(self.marks(TOSS))
+
 class MissedServeCases(unittest.TestCase):
     """MS06 to MS08 on the flights of the code key (the bench cache): a serve event within 0.3 s of the label.
     Skipped with no bench cache."""

@@ -111,6 +111,14 @@ RETURN_FIT_KMH = 180.0
 RETURN_TOSS, RETURN_TOSS_X = True, 3.0
 
 
+def wrong_depth_toss(g):
+    """E369 (RETURN_TOSS): the flight g starts within RETURN_TOSS_X m of the center line, more than RETURN_Y_MAX m from
+    the net, and ends on its own half: the far toss or a ball bounce of the far server seen with a wrong depth. E376:
+    also no shot of the other end before a serve for shot_chain.mark_serves."""
+    return (abs(g["p0"][0]) <= RETURN_TOSS_X and abs(g["p0"][1]) > RETURN_Y_MAX and g.get("p1") is not None
+            and g["p1"][1] * g["p0"][1] > 0)
+
+
 def is_return(f, flights):
     """True if the ball came from the other side less than RETURN_S s before the flight f: a reliable flight that
     starts on the other half, flies in the opposite direction faster than RETURN_V along the court, and ends in
@@ -120,8 +128,7 @@ def is_return(f, flights):
         if g is not f and f["t0"] - RETURN_S <= g["t1"] <= f["t0"] + 0.05 and g["v0"][1] * f["v0"][1] < 0                 and g["p0"][1] * f["p0"][1] < 0 and abs(g["v0"][1]) >= RETURN_V and g["n"] >= 6 and g["t1"] - g["t0"] >= 0.15 - 1e-6 and g["rms"] < 5 \
                 and 3.6 * float(np.linalg.norm(g["v0"])) < RETURN_MAX \
                 and not (RETURN_REAL_START and abs(g["p0"][1]) > RETURN_Y_MAX) \
-                and not (RETURN_FIT and abs(g["p0"][1]) > RETURN_Y_MAX and 3.6 * float(np.linalg.norm(g["v0"])) >= RETURN_FIT_KMH)                 and not (RETURN_TOSS and abs(g["p0"][0]) <= RETURN_TOSS_X and abs(g["p0"][1]) > RETURN_Y_MAX
-                         and g.get("p1") is not None and g["p1"][1] * f["p0"][1] < 0):
+                and not (RETURN_FIT and abs(g["p0"][1]) > RETURN_Y_MAX and 3.6 * float(np.linalg.norm(g["v0"])) >= RETURN_FIT_KMH)                 and not (RETURN_TOSS and wrong_depth_toss(g)):
             return True
     return False
 

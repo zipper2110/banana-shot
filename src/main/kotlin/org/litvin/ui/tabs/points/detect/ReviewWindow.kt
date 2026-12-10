@@ -457,6 +457,19 @@ internal class ReviewBoundsBar(
     }
 }
 
+/** The point that the review window selects when it opens: [selectId], else the first point not reviewed, else the first point. */
+internal fun reviewStartPoint(points: List<PointV1>, selectId: String?): PointV1? =
+    points.firstOrNull { it.id == selectId } ?: points.firstOrNull { it.auto?.checked == false } ?: points.firstOrNull()
+
+/**
+ * The selectId of the review window. [selected]: the point selected in the Points tab; [points]: the points of the
+ * project. [fromPoint]: the user opened the review from that selected point. A button of the detection wizard ("Start
+ * review", "Continue review", "Back to review") gives null: the window opens on the first point not yet reviewed, not
+ * on the point that the Points tab selected (user bug, 2026-12-10: the last point after a run).
+ */
+internal fun reviewSelectId(selected: String?, points: List<PointV1>, fromPoint: Boolean): String? =
+    if (!fromPoint) null else selected?.takeIf { id -> points.any { it.id == id && it.auto?.checked == false } }
+
 /**
  * The review window of the automatic points (decisions 21 to 26 of docs/auto-analysis/app-integration.md): a window
  * that is not modal, with its own player, as the replay editor is. The user plays each point, corrects its winner and
@@ -926,10 +939,7 @@ internal class ReviewWindow(
         player.applyPreviewAdjustments(adjustments)
         player.setRate(SessionSettings.toRate(SessionSettings.clampIndex(SessionSettings.playbackSpeedIndex)))
         reload()
-        val first = points.firstOrNull { it.id == selectId }
-            ?: points.firstOrNull { it.auto?.checked == false }
-            ?: points.firstOrNull()
-        first?.let { select(it.id, play = false) }
+        reviewStartPoint(points, selectId)?.let { select(it.id, play = false) }
         overlayTicker.start()
         overlayFile?.let(::readOverlayData)
     }

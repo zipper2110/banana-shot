@@ -1,0 +1,55 @@
+{
+ "format": "case/1",
+ "id": "XS01",
+ "level": "unit",
+ "kind": "false-serve",
+ "tags": [
+  "A160",
+  "serve-event",
+  "E369",
+  "guard"
+ ],
+ "video": "m1021",
+ "range": {
+  "eval": [
+   2062.3,
+   2062.9
+  ],
+  "run": [
+   2047.44,
+   2067.44
+  ]
+ },
+ "fragment": "s010",
+ "labels": [
+  {
+   "source": "case_lib labels/s010.events.json (the user's event labels)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 2062.4444,
+    "rate": 0,
+    "tol": 0.4
+   }
+  ],
+  "judge": {
+   "text": "a far rally shot at 2062.44 s, not a serve"
+  }
+ },
+ "checks": [
+  {
+   "type": "event",
+   "noExtra": true
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "E369 (S4): the guard of the return rule: a far rally shot after a junk return fit (start x 99 m); a wider return guard made it a serve event; the chain finds this shot 0.32 s late (tol 0.4 s)"
+}

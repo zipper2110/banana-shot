@@ -1,0 +1,53 @@
+{
+ "format": "case/1",
+ "id": "MS07",
+ "level": "unit",
+ "kind": "missed-serve",
+ "tags": [
+  "A160",
+  "serve-event",
+  "E369"
+ ],
+ "video": "m1015",
+ "range": {
+  "eval": [
+   1059.92,
+   1060.92
+  ],
+  "run": [
+   1045.42,
+   1065.42
+  ]
+ },
+ "fragment": "s025",
+ "labels": [
+  {
+   "source": "case_lib labels/s025.events.json (the user's event labels; the fault from score_events.serve_faults)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1060.417,
+    "rate": 0
+   }
+  ],
+  "judge": {
+   "text": "a far serve at 1060.42 s"
+  }
+ },
+ "checks": [
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "E369 (S4): no serve event; is_return removes the serve flight: the return candidate is the far toss seen with a wrong depth (start -21.8 m, no net crossing)"
+}

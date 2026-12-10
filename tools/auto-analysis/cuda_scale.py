@@ -11,6 +11,13 @@ scale() is the bicubic kernel of scale_cuda (libavfilter/cuda/vf_scale_cuda.cu, 
 with the same 32-bit float operations in the same sequence (the GPU code uses fused multiply-add).
 Measured on the lab PC: the output is bit-exact (E24). The decoders of H.264 and HEVC are bit-exact
 by their standards. ffmpeg 2 does the same conversion as the last filters of the GPU chain.
+
+A video with more than 8 bits per sample (E345, for example 10-bit HEVC of a phone): the GPU chain is
+scale_cuda=w:h:format=nv12 (decode10.py). The kernel reads the p010 samples (the value in the high bits of
+16) as floats from 0 to 1, filters them, writes 16 bits, and keeps the high 8 bits. ffmpeg 1 here gives
+yuv420p10le, and Plane does the same steps (bits=10). Before E345 the CPU path converted to 8 bits first and
+then scaled (mean difference 0.39 of 255, maximum 6). Not in the stage keys (code_closure.NOT_KEY): the
+output of an 8-bit video does not change.
 """
 import collections, json, os, subprocess, threading
 from concurrent.futures import ThreadPoolExecutor
@@ -44,10 +51,11 @@ def _taps(src, dst, d0, dn):
 
 
 class Plane:
-    """Scales a window of one 8-bit plane. (sw, sh): size of the source plane. (dw, dh): size of the full
-    scaled plane. (x0, y0, w, h): the window of the scaled plane to make."""
+    """Scales a window of one plane to 8 bits. (sw, sh): size of the source plane. (dw, dh): size of the full
+    scaled plane. (x0, y0, w, h): the window of the scaled plane to make. bits: the bits of a source sample (8, or
+    more for a source in 16-bit words, as yuv420p10le)."""
 
-    def __init__(self, sw, sh, dw, dh, x0=0, y0=0, w=None, h=None):
+    def __init__(self, sw, sh, dw, dh, x0=0, y0=0, w=None, h=None, bits=8):
         w, h = w or dw, h or dh
         self.ix, self.cx = _taps(sw, dw, x0, w)
         iy, cy = _taps(sh, dh, y0, h)
@@ -56,7 +64,11 @@ class Plane:
         self.cx = [c.astype(F64) for c in self.cx]
         self.cy = [c[:, None].astype(F64) for c in cy]
         self.box = (int(self.ix.min()), int(self.rows.min()), int(self.ix.max()) + 1, int(self.rows.max()) + 1)   # source x0, y0, x1, y1
-        self.unit = (np.arange(256, dtype=F32) / F32(255)).astype(F64)      # the GPU reads a pixel as a float from 0 to 1
+        self.bits = bits
+        if bits == 8:
+            self.unit = (np.arange(256, dtype=F32) / F32(255)).astype(F64)      # the GPU reads a pixel as a float from 0 to 1
+        else:                                     # p010 and p016: the value in the high bits of a 16-bit word
+            self.unit = ((np.arange(1 << bits, dtype=np.int64) << (16 - bits)).astype(F32) / F32(65535)).astype(F64)
         self.flat = {}
 
     @staticmethod
@@ -77,21 +89,27 @@ class Plane:
         for a in range(0, len(hx), BLOCK):                 # blocks of rows: the temporary arrays stay in the CPU cache
             hx[a:a + BLOCK] = self._mix(self.cx, [self.unit[flat.take(i[a:a + BLOCK])] for i in idx])
         out = np.empty((self.iy.shape[1], hx.shape[1]), np.uint8)
+        top = F32(255) if self.bits == 8 else F32(65535)
         for a in range(0, len(out), BLOCK):
-            v = self._mix([c[a:a + BLOCK] for c in self.cy], [hx[self.iy[k, a:a + BLOCK]] for k in range(3)]) * F32(255)
-            out[a:a + BLOCK] = np.clip(v, 0, 255)
+            v = self._mix([c[a:a + BLOCK] for c in self.cy], [hx[self.iy[k, a:a + BLOCK]] for k in range(3)]) * top
+            if self.bits == 8:
+                out[a:a + BLOCK] = np.clip(v, 0, 255)
+            else:                                 # 16 bits, then the high 8 bits (the nv12 output of the kernel)
+                out[a:a + BLOCK] = np.clip(v, 0, 65535).astype(np.uint16) >> 8
         return out
 
 
 def probe(video):
     """Width, height (as ffmpeg gives the frames), and the color properties of the first video stream."""
     r = subprocess.run([platform_cfg.tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries",
-                        "stream=width,height,pix_fmt,color_space,color_range,color_transfer,color_primaries:stream_side_data=rotation",
+                        "stream=width,height,pix_fmt,bits_per_raw_sample,color_space,color_range,color_transfer,color_primaries:stream_side_data=rotation",
                         "-of", "json", video], capture_output=True, text=True, check=True)
     s = json.loads(r.stdout)["streams"][0]
     rot = next((int(float(d["rotation"])) for d in s.get("side_data_list", []) if "rotation" in d), 0)
     w, h = (s["height"], s["width"]) if abs(rot) in (90, 270) else (s["width"], s["height"])
-    return {"w": w, "h": h, "color": {k: s[k] for k in ("color_space", "color_range", "color_transfer", "color_primaries")
+    fmt = s.get("pix_fmt", "")
+    bits = int(s.get("bits_per_raw_sample") or 0) or next((b for b in (16, 14, 12, 10, 9) if str(b) in fmt), 8)
+    return {"w": w, "h": h, "bits": bits, "color": {k: s[k] for k in ("color_space", "color_range", "color_transfer", "color_primaries")
                                       if s.get(k) and s[k] not in ("unknown", "unspecified")}}
 
 
@@ -110,16 +128,19 @@ def _even_box(boxes, w, h):
 
 
 class Scaler:
-    """yuv420p frame (or an even window of it) -> NV12 window of the scaled frame."""
+    """yuv420p frame (or an even window of it; yuv420p<bits>le for more than 8 bits) -> NV12 window of the scaled
+    frame."""
 
-    def __init__(self, sw, sh, dw, dh, x0=0, y0=0, w=None, h=None):
+    def __init__(self, sw, sh, dw, dh, x0=0, y0=0, w=None, h=None, bits=8):
         w, h = w or dw, h or dh
         assert x0 % 2 == 0 and y0 % 2 == 0 and w % 2 == 0 and h % 2 == 0
-        self.w, self.h = w, h
-        self.luma = Plane(sw, sh, dw, dh, x0, y0, w, h)
-        self.chroma = Plane(sw // 2, sh // 2, dw // 2, dh // 2, x0 // 2, y0 // 2, w // 2, h // 2)
+        self.w, self.h, self.bits = w, h, bits
+        self.luma = Plane(sw, sh, dw, dh, x0, y0, w, h, bits)
+        self.chroma = Plane(sw // 2, sh // 2, dw // 2, dh // 2, x0 // 2, y0 // 2, w // 2, h // 2, bits)
         self.sx, self.sy, self.sw, self.sh = _even_box((self.luma.box, self.chroma.box), sw, sh)
-        self.in_bytes = self.sw * self.sh * 3 // 2
+        self.dtype = np.uint8 if bits == 8 else np.dtype("<u2")
+        self.pix_fmt = "yuv420p" if bits == 8 else f"yuv420p{bits}le"
+        self.in_bytes = self.sw * self.sh * 3 // 2 * (1 if bits == 8 else 2)
         self.out_bytes = w * h * 3 // 2
 
     def crop_filter(self):
@@ -127,7 +148,7 @@ class Scaler:
 
     def __call__(self, buf):
         n = self.sw * self.sh
-        a = np.frombuffer(buf, np.uint8)
+        a = np.frombuffer(buf, self.dtype)
         y = self.luma(a[:n].reshape(self.sh, self.sw), self.sx, self.sy)
         u = self.chroma(a[n:n + n // 4].reshape(self.sh // 2, self.sw // 2), self.sx // 2, self.sy // 2)
         v = self.chroma(a[n + n // 4:].reshape(self.sh // 2, self.sw // 2), self.sx // 2, self.sy // 2)
@@ -166,7 +187,7 @@ def _pump(src, scaler, dst):
 
 def _decode(video, pre, filters, scaler, post=()):
     cmd = [platform_cfg.tool("ffmpeg"), "-v", "error"] + platform_cfg.hwaccel() + list(pre) + ["-i", video, "-vf",
-           ",".join(filters + ["format=yuv420p", scaler.crop_filter()])] + list(post) + ["-fps_mode", "passthrough", "-f", "rawvideo", "-"]
+           ",".join(filters + ["format=" + scaler.pix_fmt, scaler.crop_filter()])] + list(post) + ["-fps_mode", "passthrough", "-f", "rawvideo", "-"]
     return subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=scaler.in_bytes)
 
 
@@ -175,7 +196,7 @@ def rgb_frames(video, start, dur, fps, fw, fh, x0, y0, cw, ch):
     fps, scale_cuda=fw:fh, hwdownload, format=nv12, crop=cw:ch:x0:y0, format=rgb24."""
     info = probe(video)
     x0, y0 = x0 // 2 * 2, y0 // 2 * 2                      # the crop filter does this for NV12
-    sc = Scaler(info["w"], info["h"], fw, fh, x0, y0, cw, ch)
+    sc = Scaler(info["w"], info["h"], fw, fh, x0, y0, cw, ch, info["bits"])
     src = _decode(video, ["-ss", str(start), "-t", str(dur)], [f"fps={fps}"] if fps else [], sc)
     vf = ",".join(f for f in (_setparams(info["color"]), "format=rgb24") if f)
     dst = subprocess.Popen([platform_cfg.tool("ffmpeg"), "-v", "error", "-f", "rawvideo", "-pix_fmt", "nv12", "-s", f"{cw}x{ch}", "-i", "-",
@@ -199,7 +220,7 @@ def keyframes_1fps(video, n, pattern, width=1920):
     fps=1:round=down, scale_cuda=1920:-2, hwdownload, format=nv12, then JPEG with -q:v 3."""
     info = probe(video)
     height = max(2, (int(round(width * info["h"] / info["w"])) + 1) // 2 * 2)
-    sc = Scaler(info["w"], info["h"], width, height)
+    sc = Scaler(info["w"], info["h"], width, height, bits=info["bits"])
     src = _decode(video, [], ["fps=1:round=down"], sc, ["-frames:v", str(n)])
     cmd = [platform_cfg.tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "nv12", "-s", f"{width}x{height}", "-i", "-"]
     if info["color"]:

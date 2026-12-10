@@ -53,6 +53,33 @@ class ReturnToss(unittest.TestCase):
         self.assertTrue(sb.is_return(dict(SERVE, p0=[-2.0, 7.2, 2.7]), [JUNK]))
 
 
+class RallyInputs(unittest.TestCase):
+    """E370 way (b) (manager, 2026-12-11): the guard events go to the chain and the seen layer; the rally model inputs
+    (rally_model.serve_feat and the wasbf part of feat_wasb) keep the serve events without the guard (E369: on m1116 the
+    new events in the rally model lost the rows of points 74 and 75)."""
+
+    def setUp(self):
+        self.old = sb.RETURN_TOSS
+        sb.RETURN_TOSS = True
+
+    def tearDown(self):
+        sb.RETURN_TOSS = self.old
+
+    def test_the_chain_events_have_the_guard(self):
+        self.assertEqual(kinds([TOSS, SERVE]), [(2636.24, "serve")])
+
+    def test_the_rally_events_have_no_guard(self):
+        self.assertEqual(sb.rally_serve_events([TOSS, SERVE], 2630.0, 2640.0), [])
+        self.assertEqual(sb.serve_events([TOSS, SERVE], 2630.0, 2640.0, toss_guard=False), [])
+
+    def test_the_rally_model_serve_columns_have_no_guard(self):
+        import rally_model
+        self.assertEqual(float(rally_model.serve_feat([TOSS, SERVE], 2640)[2636].sum()), 0.0)
+
+    def test_feat_wasb_reads_the_rally_events(self):
+        import feat_wasb
+        self.assertIs(feat_wasb.serve_events, sb.rally_serve_events)
+
 class MissedServeCases(unittest.TestCase):
     """MS06 to MS08 on the flights of the code key (the bench cache): a serve event within 0.3 s of the label.
     Skipped with no bench cache."""

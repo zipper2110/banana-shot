@@ -109,18 +109,23 @@ RETURN_FIT_KMH = 180.0
 # the other side. Seen layer: serve 96 to 101/127, precision 88.9 to 89.4 %. Not wider: a guard on the junk fits off
 # the court (|x| 10 to 99 m) or with no net crossing alone made rally shots serve events (XS01; precision 85.7 %).
 RETURN_TOSS, RETURN_TOSS_X = True, 3.0
+# E370 way (b) (manager, 2026-12-11): the guard events go to the chain and the seen layer (serve_events), but the rally
+# model inputs (rally_model.serve_feat, the wasbf part of feat_wasb) read rally_serve_events: the events without the
+# guard. E369: with the guard events in the rally model, held out m1116 lost the rows of points 74 and 75.
 
 
-def is_return(f, flights):
+def is_return(f, flights, toss_guard=None):
     """True if the ball came from the other side less than RETURN_S s before the flight f: a reliable flight that
     starts on the other half, flies in the opposite direction faster than RETURN_V along the court, and ends in
     that time. Then f is a rally shot.
-    Before a serve the ball does not come from the other side (the toss has no speed along the court)."""
+    Before a serve the ball does not come from the other side (the toss has no speed along the court).
+    toss_guard: RETURN_TOSS when None."""
+    guard = RETURN_TOSS if toss_guard is None else toss_guard
     for g in flights:
         if g is not f and f["t0"] - RETURN_S <= g["t1"] <= f["t0"] + 0.05 and g["v0"][1] * f["v0"][1] < 0                 and g["p0"][1] * f["p0"][1] < 0 and abs(g["v0"][1]) >= RETURN_V and g["n"] >= 6 and g["t1"] - g["t0"] >= 0.15 - 1e-6 and g["rms"] < 5 \
                 and 3.6 * float(np.linalg.norm(g["v0"])) < RETURN_MAX \
                 and not (RETURN_REAL_START and abs(g["p0"][1]) > RETURN_Y_MAX) \
-                and not (RETURN_FIT and abs(g["p0"][1]) > RETURN_Y_MAX and 3.6 * float(np.linalg.norm(g["v0"])) >= RETURN_FIT_KMH)                 and not (RETURN_TOSS and abs(g["p0"][0]) <= RETURN_TOSS_X and abs(g["p0"][1]) > RETURN_Y_MAX
+                and not (RETURN_FIT and abs(g["p0"][1]) > RETURN_Y_MAX and 3.6 * float(np.linalg.norm(g["v0"])) >= RETURN_FIT_KMH)                 and not (guard and abs(g["p0"][0]) <= RETURN_TOSS_X and abs(g["p0"][1]) > RETURN_Y_MAX
                          and g.get("p1") is not None and g["p1"][1] * f["p0"][1] < 0):
             return True
     return False
@@ -182,7 +187,7 @@ TOSS_BALL_GAP, TOSS_BALL_DOWN_PX = 0.3, 100.0
 TOSS_BALL = True
 
 
-def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None):
+def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None, toss_guard=None):
     """Serve events in [t0, t1]: list of (time, server near?, kind, flight). A toss and the fast
     flight after it (same end, within 1.5 s) make one event.
     rally_filter (default RALLY_FILTER): no event from a flight that returns a ball (is_return).
@@ -201,7 +206,7 @@ def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None):
         if kind is None:
             continue
         near = f["p0"][1] < 0
-        if rally_filter and kind != "toss" and is_return(f, return_pool(flights, i, ev, near, ft)):
+        if rally_filter and kind != "toss" and is_return(f, return_pool(flights, i, ev, near, ft), toss_guard):
             continue
         if kind == "toss" and near and not (ev and ev[-1][1] == near and ft - ev[-1][0] < 1.5):
             ev.append((ft, near, "nearToss", f))    # kept only to join a fast flight after it
@@ -214,13 +219,18 @@ def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None):
     # E10 check by eye (m1015): a toss alone at the near end was never a serve (the player walks
     # or bounces the ball). The 3D height of a ball near the camera is not reliable.
     if toss_ball:
-        ev = [toss_ball_event(e, flights, rally_filter) if e[2] == "toss" and not e[1]
+        ev = [toss_ball_event(e, flights, rally_filter, toss_guard) if e[2] == "toss" and not e[1]
               and not any(x[1] == e[1] and x[2] not in ("toss", "nearToss") and 0 < x[0] - e[3]["t1"] < 1.5 for x in ev) else e
               for e in ev]
     return [e for e in ev if e[2] != "nearToss"]
 
 
-def toss_ball_event(e, flights, rally_filter=False):
+def rally_serve_events(flights, t0, t1):
+    """E370 way (b): the serve events for the rally model inputs: serve_events without the far toss guard (RETURN_TOSS)."""
+    return serve_events(flights, t0, t1, toss_guard=False)
+
+
+def toss_ball_event(e, flights, rally_filter=False, toss_guard=None):
     """E367: the far toss event e as a "toss+ball" event at the start of the down flight after the toss, else e.
     rally_filter (E368): not when the down flight is a return (is_return, the pool of serve_events after this toss)."""
     toss = e[3]
@@ -229,7 +239,7 @@ def toss_ball_event(e, flights, rally_filter=False):
     nxt = None if j is None else flights[j]
     if nxt is None or nxt.get("dRow") is None or nxt["dRow"] < TOSS_BALL_DOWN_PX:
         return e
-    if rally_filter and is_return(nxt, return_pool(flights, j, [e], False, nxt["t0"])):
+    if rally_filter and is_return(nxt, return_pool(flights, j, [e], False, nxt["t0"]), toss_guard):
         return e
     return (nxt["t0"], e[1], "toss+ball", nxt)
 

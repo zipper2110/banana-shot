@@ -392,5 +392,36 @@ class NoOutput(unittest.TestCase):
             self.assertNotIn("free_memory.py", [os.path.basename(f) for f in code_closure.files(*detect.STAGE_ENTRIES[name])])
 
 
+class LineEndings(unittest.TestCase):
+    """E371: a closure file with CRLF lines and LF lines stops the key; one line ending passes."""
+
+    def test_mixed_stops_and_one_line_ending_passes(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, body in (("crlf", b"a = 1\r\nb = 2\r\n"), ("lf", b"a = 1\nb = 2\n"), ("one", b"a = 1")):
+                p = os.path.join(d, name + ".py")
+                open(p, "wb").write(body)
+                code_closure.check_eol(p)
+            p = os.path.join(d, "mixed.py")
+            open(p, "wb").write(b"a = 1\r\nb = 2\n")
+            with self.assertRaises(code_closure.MixedLineEndings) as e:
+                code_closure.check_eol(p)
+            self.assertIn("mixed.py", str(e.exception))
+            self.assertIn("git checkout -- mixed.py", str(e.exception))
+
+    def test_files_checks_each_closure_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "top.py"), "wb").write(b"import low\r\nx = low.y\r\n")
+            open(os.path.join(d, "low.py"), "wb").write(b"y = 1\n")
+            self.assertEqual(sorted(os.path.basename(f) for f in code_closure.files("top", folder=d)), ["low.py", "top.py"])
+            open(os.path.join(d, "low.py"), "wb").write(b"y = 1\r\nz = 2\n")
+            with self.assertRaises(code_closure.MixedLineEndings):
+                code_closure.files("top", folder=d)
+
+    def test_the_code_files_of_now_have_one_line_ending(self):
+        entries = [e for es in detect.STAGE_ENTRIES.values() for e in es] + ["chain", "rally_model", "pipeline"]
+        for f in code_closure.files(*entries):
+            code_closure.check_eol(f)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "TJ34",
+ "level": "unit",
+ "kind": "truth-judge",
+ "tags": [
+  "out"
+ ],
+ "video": "m1021",
+ "range": {
+  "eval": [
+   5599.61,
+   5606.56
+  ],
+  "run": [
+   5596.61,
+   5609.56
+  ]
+ },
+ "fragment": "s017",
+ "labels": [
+  {
+   "source": "ends.json of m1021 (the user's winner end)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s017.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "winner": "far",
+   "text": "the end rule of truth_judge on the labeled events gives the winner end of the marks"
+  }
+ },
+ "checks": [
+  {
+   "type": "truth_judge"
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "A161 judge cases (S5, 2026-12-10)"
+}

@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "TJ43",
+ "level": "unit",
+ "kind": "truth-judge",
+ "tags": [
+  "out"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   1854.34,
+   1868.92
+  ],
+  "run": [
+   1851.34,
+   1871.92
+  ]
+ },
+ "fragment": "s007",
+ "labels": [
+  {
+   "source": "ends.json of m1030 (the user's winner end)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s007.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "winner": "far",
+   "text": "the end rule of truth_judge on the labeled events gives the winner end of the marks"
+  }
+ },
+ "checks": [
+  {
+   "type": "truth_judge"
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "A161 judge cases (S5, 2026-12-10)"
+}

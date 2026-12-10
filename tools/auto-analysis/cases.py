@@ -19,6 +19,9 @@ outputs: it runs no stage, so it takes seconds.
   python cases.py add-fragment <fragment> <id> <kind> <found>
                                                      a case of a labeled case_lib fragment: its labeled events and the
                                                      marked points in its label window
+  python cases.py add-judge <prefix> <found> [--hold MATCH:T TEXT]
+                                                     a truth_judge case (A161) for each marked point that is fully in
+                                                     a label window; --hold: a label conflict gives skip
   python cases.py add-rare <video> <prefix> <found> [--bench <run>] [--work <folder>] [--dry]
                                                      a case for each rare candidate that the user's labels cover
 
@@ -43,8 +46,17 @@ that code is not known, or when a stored heavy stage of an app video is not of t
 Check types: the four types of hard_cases.py (no_row, row, shot, fault; the same code); "event" (A160): the seen
 labels of the case ("expect.seen": the case_lib label events as they are, with an optional tol; the serve faults from
 score_events.serve_faults) against the events that the chain code of now finds in the stored stage outputs
-(score_events.match_case, S4; "noExtra": true also fails an event with no label); "truth_judge" (A161) gives "skip"
-until S3 gives its entry point.
+(score_events.match_case, S4; "noExtra": true also fails an event with no label); "truth_judge" (A161, S3): the end
+rule of truth_judge on the labeled events of the one marked point in the eval range against "expect.judge.winner"
+(the winner end of the marks; truth_judge.match_case). It reads only labels and marks, so it is never stale. A check
+with "hold" (a text) gives "skip": a label conflict that waits for the user's decision.
+
+Mode (A164): "mode": "precise" (the default) checks the rows of the full detection (the bench rows of a lab match,
+the light refresh of an app video). "mode": "rough" checks the Rough rows: detect.py with ballPass off, that is the
+base rally model (audio, mel, dino; the fold model of a lab training match) and chain.segments with no flights. The
+runner makes the Rough rows itself (cases.py _rough, in a new process; a few seconds a video) and keeps them in
+ROUGH_DIR under the judge code hash and the model files, so they are never stale by the code. For an app video they
+read the stored features of its work folder: stale when the light refresh found stale heavy stages.
 
 Rules: the expected values come only from user labels (agents do not label). A case on a held-out video (matches.json
 "testOnly") is an error. A BROKEN case (baseline pass, now fail) gives the exit code 1.
@@ -59,8 +71,8 @@ CASE_DIR = os.path.join(HERE, "cases")
 FORMAT = "case/1"
 LEVELS = ("unit", "integration", "e2e")
 STATUS = ("candidate", "open", "regression")
-WAITING = {"event": "waits for score_events.match_case (S4, A160)", "truth_judge": "waits for the A161 entry point (S3)"}
-CHECKS = hard_cases.CHECKS + tuple(WAITING)
+WAITING = {"event": "waits for score_events.match_case (S4, A160)"}
+CHECKS = hard_cases.CHECKS + ("event", "truth_judge")
 VERDICTS = ("pass", "fail", "skip", "stale")
 PAD = (15.0, 5.0)                                   # the run range: the eval range with this pad (s before, s after)
 JUDGE_ENTRIES = ("chain", "rally_model", "pipeline")
@@ -70,6 +82,8 @@ LAB = "D:/bananashot-lab"
 WORK_ROOT = os.path.join(LAB, "ws", "s5", "cases", "work")
 STATE = os.path.join(LAB, "ws", "s5", "cases", "state.json")
 LINKED = ("kf", "audio.flac")                       # media outputs: hard links in a work copy (read only)
+MODES = ("precise", "rough")                        # A164: the rows that a case checks (default precise)
+ROUGH_DIR = os.path.join(LAB, "ws", "s5", "cases", "rough")
 
 
 # ---- the case file
@@ -84,6 +98,8 @@ def check_form(c, path=""):
         raise ValueError(f"{where}: format {c['format']}")
     if c["level"] not in LEVELS or c["status"] not in STATUS:
         raise ValueError(f"{where}: level {c['level']} or status {c['status']}")
+    if c.get("mode", "precise") not in MODES:
+        raise ValueError(f"{where}: mode {c.get('mode')}")
     for k in ("eval", "run"):
         a, b = c["range"].get(k, (None, None))
         if not (isinstance(a, (int, float)) and isinstance(b, (int, float)) and a <= b):
@@ -303,6 +319,30 @@ def from_range(mid, t0, t1, cid, kind, found, level="e2e", data_root=None, label
             "checks": checks, "baseline": [None] * len(checks), "status": "open", "found": found}
 
 
+JUDGE_PAD = 3.0          # s around the marked point: the run range of a judge case (the check reads no output)
+
+
+def from_judge(r, cid, found, hold=None):
+    """A "truth_judge" case (A161) of one marked point that is fully in a label window: r is a truth_judge.measure row.
+    The expected winner is the winner end of the marks (ends.json winnerNear); the events are the fragment labels,
+    which match_case reads. hold: a text that makes the check "skip" (a label conflict)."""
+    if r["truth"] is None:
+        raise ValueError(f"{r['match']} {r['start']:.1f}: no winner end in the marks")
+    chk = {"type": "truth_judge"}
+    if hold:
+        chk["hold"] = hold
+    win = "near" if r["truth"] else "far"
+    return {"format": FORMAT, "id": cid, "level": "unit", "kind": "truth-judge", "tags": [r["case"]] if r.get("case") else [],
+            "video": r["match"], "range": {"eval": [round(r["start"], 2), round(r["end"], 2)],
+                                           "run": [round(r["start"] - JUDGE_PAD, 2), round(r["end"] + JUDGE_PAD, 2)]},
+            "fragment": r["fragment"],
+            "labels": [{"source": f"ends.json of {r['match']} (the user's winner end)", "labeler": "user"},
+                       {"source": f"case_lib labels/{r['fragment']}.events.json (the label page)", "labeler": "user"}],
+            "expect": {"seen": [], "judge": {"winner": win, "text": "the end rule of truth_judge on the labeled events "
+                                             "gives the winner end of the marks"}},
+            "checks": [chk], "baseline": [None], "status": "open", "found": found}
+
+
 def from_fragment(fid, cid, kind, found, data_root=None, labels=None, manifest=None):
     """A case of a labeled case_lib fragment: the "event" check of its labeled events, and a "row" check for each
     marked point in its label window (from_range on the label window). A fragment of a first-serve fault often has no
@@ -504,6 +544,80 @@ def event_verdict(case, chk, folder, cache, stale):
     return ("stale", f"{stale} (with these inputs: {v}, {text})") if stale else (v, text)
 
 
+def rough_run(video, out, work=None):
+    """A164: the Rough rows of a video, as detect.py with ballPass off: rally_model.predict(base) and
+    chain.segments(prob, None, cfg), then chain.rally_rows. A lab match: its fold model when it is a training match
+    (LOMO), RUN_DEFAULTS. work: the detect.py work folder of an app video (its stored features and settings; nothing
+    is written there). Writes out: {"rallies", "models": the model files that were read}. Call it in a new process
+    (cases.py _rough): it changes module state."""
+    import detect, lab, rally_model, chain
+    if work:
+        st = os.path.join(work, "settings.json")
+        cfg = detect.run_settings(st if os.path.isfile(st) else "")
+        vf = json.load(open(os.path.join(work, "video.json"), encoding="utf-8")).get("video", "")
+        lab.MATCHES[detect.MID] = {"id": detect.MID, "video": vf}
+        lab.mdir = lambda m, _o=lab.mdir: work if m == detect.MID else _o(m)
+        mid, fold = detect.MID, None
+    else:
+        cfg, mid = dict(detect.RUN_DEFAULTS), video
+        fold = video if video in rally_model.TRAIN else None
+    chain.CHAIN, chain.END_MODEL = bool(cfg["chain"]), bool(cfg["endModel"])
+    prob = rally_model.predict(mid, "base", fold=fold)
+    seg, _ = chain.segments(prob, None, cfg)
+    rows = chain.rally_rows(seg)
+    models = [rally_model.path("base", fold, k) for k in rally_model.seeds("base", fold)]
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump({"rallies": rows, "models": models, "fold": fold}, f, default=float)
+    print("rough rows", len(rows), flush=True)
+
+
+def _stamp_of(paths):
+    return [[p, os.path.getsize(p), os.path.getmtime(p)] if os.path.isfile(p) else [p, None, None] for p in paths]
+
+
+def rough_source(video, spec, state, root=ROUGH_DIR):
+    """(rows, source text, stale text or None) of the Rough rows of a video (A164). The rows of ROUGH_DIR/<video>.json
+    when their judge hash, work folder and model files are those of now; else cases.py _rough makes them again."""
+    work = app_work(video, spec, state) if spec.get("kind") == "app" else None
+    f = os.path.join(root, video + ".json")
+    key = {"judgeHash": judge_hash_now(), "work": work}
+    try:
+        with open(f, encoding="utf-8") as fh:
+            old = json.load(fh)
+    except (OSError, ValueError):
+        old = {}
+    if not (old.get("key") == key and old.get("modelFiles") == _stamp_of(old.get("models", [])) and "rallies" in old):
+        t0 = time.time()
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "_rough", video, f + ".new"]
+                           + (["--work", work] if work else []), env=clean_env(), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        if r.returncode != 0 or not os.path.isfile(f + ".new"):
+            return None, f"Rough rows of {video}: _rough FAILED: {(r.stderr or r.stdout)[-300:]}", None
+        with open(f + ".new", encoding="utf-8") as fh:
+            old = json.load(fh)
+        old.update(key=key, modelFiles=_stamp_of(old["models"]), time=stamp(), seconds=round(time.time() - t0, 1))
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump(old, fh, indent=1)
+        os.remove(f + ".new")
+    src = f"Rough rows {f} ({old.get('time')}, {len(old['rallies'])} rows)"
+    stale = None
+    if work:
+        light = state.get("app", {}).get(video, {}).get("light") or {}
+        stale = ("the stored heavy stages are not of this code: " + ", ".join(light["heavyStale"])
+                 if light.get("heavyStale") else None if light else "the stored heavy stages are not checked (no refresh)")
+    return old["rallies"], src, stale
+
+
+def judge_verdict(case, chk):
+    """(verdict, text) of a "truth_judge" check (A161): truth_judge.match_case; "hold" gives "skip"."""
+    if chk.get("hold"):
+        return "skip", "hold: " + chk["hold"]
+    import truth_judge
+    r = truth_judge.match_case(case)
+    return ("skip" if r["pass"] is None else "pass" if r["pass"] else "fail"), r["why"]
+
+
 def verdict(case, chk, rows, rng, stale):
     """(verdict, text) of one check."""
     if chk["type"] in WAITING:
@@ -521,10 +635,15 @@ def run(cases, bench=None, state=None, hc=None):
     state = read_state() if state is None else state
     hc = hc or hard_cases.load()
     vids = videos(hc)
-    out, lab_cache, ev_cache = [], {}, {}
+    out, lab_cache, ev_cache, rough_cache = [], {}, {}, {}
     for c in cases:
         v = c["video"]
-        if vids.get(v, {}).get("kind") == "app":
+        if c.get("mode", "precise") == "rough":                 # A164: the Rough rows (ballPass off)
+            if v not in rough_cache:
+                rough_cache[v] = rough_source(v, vids.get(v, {}), state)
+            rows, src, stale = rough_cache[v]
+            rng, folder, heavy = None, None, stale
+        elif vids.get(v, {}).get("kind") == "app":
             rows, rng, src, stale = app_source(v, vids[v], c, state)
             folder = app_work(v, vids[v], state) if vids[v].get("work") else None
             light = state.get("app", {}).get(v, {}).get("light") or {}
@@ -536,14 +655,17 @@ def run(cases, bench=None, state=None, hc=None):
             rows, src, stale = lab_cache[v]
             rng, folder, heavy = None, os.path.join(LAB, "data", v), None
         for i, (chk, base) in enumerate(zip(c["checks"], c["baseline"])):
-            if chk["type"] == "event" and folder:
+            if chk["type"] == "truth_judge":
+                ver, text = judge_verdict(c, chk)
+            elif chk["type"] == "event" and folder:
                 ver, text = event_verdict(c, chk, folder, ev_cache, heavy)
             else:
                 ver, text = verdict(c, chk, rows, rng, stale)
             flag = "BROKEN" if base == "pass" and ver == "fail" else "FIXED" if base == "fail" and ver == "pass" else ""
             out.append({"id": c["id"], "check": i, "type": chk["type"], "level": c["level"], "kind": c["kind"],
+                        "mode": c.get("mode", "precise"),
                         "video": v, "eval": c["range"]["eval"], "verdict": ver, "baseline": base, "flag": flag,
-                        "text": text, "source": src})
+                        "text": text, "source": src, "hold": bool(chk.get("hold"))})
     return out
 
 
@@ -558,12 +680,15 @@ def report(res):
                      f"{r['kind'][:26]:<26} {r['text'][:160]}")
     n = {k: sum(r["verdict"] == k for r in res) for k in VERDICTS}
     lines += ["", f"Total: {n['pass']} pass, {n['fail']} fail, {n['skip']} skip, {n['stale']} stale of {len(res)} checks",
-              f"By level: " + ", ".join(f"{lv} {sum(r['level'] == lv for r in res)}" for lv in LEVELS),
+              f"By level: " + ", ".join(f"{lv} {sum(r['level'] == lv for r in res)}" for lv in LEVELS)
+              + "; by mode: " + ", ".join(f"{m} {sum(r.get('mode', 'precise') == m for r in res)}" for m in MODES),
               f"Broken (baseline pass, now fail; needs a manager decision): "
               f"{', '.join(r['id'] for r in res if r['flag'] == 'BROKEN') or 'none'}",
               f"Fixed (baseline fail, now pass; update the baseline): "
               f"{', '.join(r['id'] for r in res if r['flag'] == 'FIXED') or 'none'}",
-              f"No baseline yet: {', '.join(r['id'] for r in res if r['baseline'] is None) or 'none'}"]
+              f"Held (a label conflict; waits for the user's decision): "
+              f"{', '.join(r['id'] for r in res if r.get('hold')) or 'none'}",
+              f"No baseline yet: {', '.join(r['id'] for r in res if r['baseline'] is None and not r.get('hold')) or 'none'}"]
     return "\n".join(lines)
 
 
@@ -825,24 +950,40 @@ def refresh_app(video, spec, cases, state, yes=False):
         print(f"{video} {c['id']}: range run {'ok' if ok else 'stopped'} ({text})", flush=True)
 
 
+def snapshot(repo, commit, root=os.path.join(LAB, "ws", "s5", "cases", "code")):
+    """The folder of a snapshot of tools/auto-analysis for the bench: the files that git tracks, copied with the bytes
+    of this checkout (E371). Not git archive: a stage key hashes the bytes of a file, and the line endings of a
+    checkout are those of its last checkout of each file (the main checkout has LF files where a new checkout has
+    CRLF). With the bytes of this checkout, the bench makes the flights under the key that the event check of this
+    checkout reads (score_events.key_data). The caller makes sure that the files are committed. The folder name has
+    the commit and a hash of the bytes, so two checkouts with other line endings do not share a snapshot."""
+    out = subprocess.run(["git", "-C", repo, "ls-files", "-z", "--", "tools/auto-analysis"], capture_output=True, check=True).stdout
+    names = sorted(n for n in out.decode("utf-8").split(chr(0)) if n and os.path.isfile(os.path.join(repo, n)))
+    h = hashlib.sha256()
+    for n in names:
+        with open(os.path.join(repo, n), "rb") as f:
+            h.update(n.encode() + bytes(1) + hashlib.sha256(f.read()).digest())
+    code = os.path.join(root, f"{commit[:8]}-{h.hexdigest()[:8]}")
+    if not os.path.isfile(os.path.join(code, "COMMIT")):
+        for n in names:
+            dst = os.path.join(code, n)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(os.path.join(repo, n), dst)
+        with open(os.path.join(code, "COMMIT"), "w") as f:
+            f.write(commit + "\n")
+    return code
+
+
 def refresh_lab(state, who="s5"):
     """The lab rows of the code under test: bench.py run --no-heldout (the lab LOMO set; bench.py takes gpu_lock for
-    its heavy parts) from a snapshot of HEAD in <lab>/ws/s5/cases/code/<sha>."""
+    its heavy parts) from a snapshot of HEAD (snapshot: the bytes of this checkout)."""
     repo = os.path.dirname(os.path.dirname(HERE))
     if subprocess.run(["git", "-C", repo, "status", "--porcelain", "--", "tools/auto-analysis"], capture_output=True,
                       text=True).stdout.strip():
         print("lab: tools/auto-analysis has changes that are not committed: commit them first (the bench runs a snapshot)")
         return
     commit = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-    code = os.path.join(LAB, "ws", "s5", "cases", "code", commit[:8])
-    if not os.path.isfile(os.path.join(code, "COMMIT")):
-        os.makedirs(code, exist_ok=True)
-        z = code + ".zip"
-        subprocess.run(["git", "-C", repo, "archive", "--format=zip", "-o", z, commit, "tools/auto-analysis"], check=True)
-        import zipfile
-        zipfile.ZipFile(z).extractall(code)
-        os.remove(z)
-        open(os.path.join(code, "COMMIT"), "w").write(commit + "\n")
+    code = snapshot(repo, commit)
     before = set(glob.glob(os.path.join(LAB, "bench", "*")))
     r = subprocess.run([sys.executable, os.path.join(code, "tools", "auto-analysis", "bench.py"), "--who", who, "run",
                         "--no-heldout", "--tag", "cases"], env=clean_env())
@@ -884,6 +1025,10 @@ def main(argv=None):
     ch = sub.add_parser("_chain")                  # internal: the light refresh in a new process
     ch.add_argument("work")
     ch.add_argument("out")
+    ro = sub.add_parser("_rough")                  # internal: the Rough rows of a video in a new process (A164)
+    ro.add_argument("video")
+    ro.add_argument("out")
+    ro.add_argument("--work")
     g = sub.add_parser("add-gt")
     for k in ("mid", "t", "id", "kind", "found"):
         g.add_argument(k)
@@ -896,6 +1041,11 @@ def main(argv=None):
     fr = sub.add_parser("add-fragment")
     for k in ("fragment", "id", "kind", "found"):
         fr.add_argument(k)
+    aj = sub.add_parser("add-judge", help="a truth_judge case for each marked point fully in a label window (A161)")
+    for k in ("prefix", "found"):
+        aj.add_argument(k)
+    aj.add_argument("--hold", nargs=2, action="append", default=[], metavar=("MATCH:T", "TEXT"),
+                    help="the point that starts at T s (0.5 s) of MATCH gets a hold (a label conflict)")
     ar = sub.add_parser("add-rare")
     for k in ("video", "prefix", "found"):
         ar.add_argument(k)
@@ -905,6 +1055,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "_chain":
         chain_run(a.work, a.out)
+        return 0
+    if a.cmd == "_rough":
+        rough_run(a.video, a.out, a.work)
         return 0
     if a.cmd == "candidates":
         if a.work:
@@ -940,6 +1093,19 @@ def main(argv=None):
                - max(x["range"]["eval"][0], c["range"]["eval"][0]) > 0 for x in lib):
             print(f"note: a library case of {c['video']} overlaps {c['range']['eval']}")
         print(write_case(c))
+        return 0
+    if a.cmd == "add-judge":
+        import truth_judge
+        rows = sorted((r for r in truth_judge.measure() if r["labeled"]), key=lambda r: (r["match"], r["start"]))
+        holds = [(k.split(":")[0], float(k.split(":")[1]), text) for k, text in a.hold]
+        used = set()
+        for i, r in enumerate(rows):
+            h = [x for x in holds if x[0] == r["match"] and abs(x[1] - r["start"]) <= 0.5]
+            used.update(x[:2] for x in h)
+            print(write_case(from_judge(r, f"{a.prefix}{i + 1:02d}", a.found, h[0][2] if h else None)))
+        for x in holds:
+            if x[:2] not in used:
+                print(f"no labeled point at {x[0]} {x[1]}")
         return 0
     if a.cmd == "add-rare":
         rows = hard_cases.app_rows(a.work)[0] if a.work else lab_source(a.video, a.bench, read_state(), hard_cases.load())[0]

@@ -11,6 +11,12 @@ Rule, for each serve (events sorted by t):
   1. (Up to 2026-12-10: a serve with the X mark kept it. Not any more.)
   2. The serve is a candidate only if its next event is an out bounce or a net stop (a net cord, then an out bounce or a
      net stop, also counts). A net cord, then a bounce in = a let candidate: unsure. Any other next event: no fault.
+  2b. The order (the manager, 2026-12-10, s008 mark 21): when the serve before in the labels is decided and is no
+     first-serve fault (its point ended, or it was a second serve), this serve is the first serve of a new point. A
+     single fault cannot end a point, so its fault is a first-serve fault, and the next serve of the same end is its
+     second serve, whatever the gap or the box. The next serve from the other end: a mark is missing (unsure). Steps 3
+     and 4 (the gap and the box) decide only when the order does not: no serve before, or the serve before is unsure or
+     has no mark after it.
   3. The next serve must be of the same end. The other end: no fault (a new game). No later serve: unsure.
   4. The next serve is the second serve (then the candidate is a first-serve fault) or the first serve of a new point:
      a. The box: when both serves have a bounce as the next event (after a cord too) with a court place, compare the
@@ -100,7 +106,7 @@ def infer_faults(events, check=None):
     S = [i for i, e in enumerate(E) if e["kind"] == "serve"]
     out = []
     for a, i in enumerate(S):
-        _one(E, S, a, i, out)
+        _one(E, S, a, i, out, out[-1] if out else None)
         p = out[-2] if len(out) > 1 else None
         r = out[-1]
         if p and p["fault"] is True and p["end"] == r["end"]:
@@ -115,8 +121,9 @@ def infer_faults(events, check=None):
     return out
 
 
-def _one(E, S, a, i, out):
-    """The result of the serve E[i] (S[a] = i), appended to out; steps 1 to 4 of the rule."""
+def _one(E, S, a, i, out, prev=None):
+    """The result of the serve E[i] (S[a] = i), appended to out; steps 1 to 4 of the rule. prev: the result of the serve
+    before (final), or None."""
     s = E[i]
     r = {"row": i + 1, "t": s["t"], "time": _fmt(s["t"]), "end": s.get("end"), "gap": None}
     out.append(r)
@@ -135,6 +142,19 @@ def _one(E, S, a, i, out):
         r.update(fault=False, reason="next event: " + ("bounce in" if n["kind"] == "bounce" else n["kind"] + (" " + n["net"] if n["kind"] == "net" else "")))
         return
     what = ("net cord, then " if cord else "") + ("out bounce" if n["kind"] == "bounce" else "net stop")
+    # Step 2b: the order. The serve before is decided and is no first-serve fault: this serve starts a new point.
+    first = prev is not None and prev["fault"] is False and prev["reason"] != "no mark after the serve"
+    if first:
+        if a + 1 >= len(S):
+            r.update(fault=True, reason=f"{what}; the first serve of a new point (no later serve in the labels)")
+            return
+        j = S[a + 1]
+        if E[j].get("end") != s.get("end"):
+            r.update(fault="unsure", reason=f"{what}; the first serve of a new point, but the next serve is from the other end (a missing mark?)")
+            return
+        r["gap"] = round(E[j]["t"] - s["t"], 3)
+        r.update(fault=True, reason=f"{what}; the first serve of a new point, so the next serve is its second serve (gap {r['gap']:.1f} s)")
+        return
     if a + 1 >= len(S):
         r.update(fault="unsure", reason=f"{what}; no later serve in the labels")
         return

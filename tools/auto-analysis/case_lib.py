@@ -339,6 +339,23 @@ def retire(fid, reason):
     json.dump(m, open(p, "w"), indent=1)
 
 
+def keep_endings(rows, old_rows):
+    """rows with the "ending" of each point of an existing row (the same id and t0) of old_rows (the manager,
+    2026-12-10): the ending is part of the row hash of the label page, so a winner fix in the truth (gt.json, ends.json,
+    fragment.json) must not make the user's saved marks stale. The measures read the truth, not this field. A new row,
+    a new cut (another t0) or a new point takes the ending of the truth."""
+    old = {r["id"]: r for r in old_rows or []}
+    for r in rows:
+        o = old.get(r["id"])
+        if o is None or abs(o.get("t0", 0.0) - r["t0"]) > 1e-6:
+            continue
+        was = {p["id"]: p.get("ending") for p in o.get("points") or []}
+        for p in r["points"]:
+            if p["id"] in was:
+                p["ending"] = was[p["id"]]
+    return rows
+
+
 def index():
     """<ROOT>/manifest.json: one row for each fragment, in the format of the event label page (S4 item 10, agreed
     2026-11-26). Times are source times: source time = t0 + clip time (the player's currentTime), so
@@ -390,6 +407,7 @@ def index():
             raise RuntimeError(f"{r['id']} was published with t0 {pub[r['id']]['t0']}, now {r['t0']}: a changed fragment needs a new id")
         pub.setdefault(r["id"], {"t0": r["t0"], "match": r["match"], "span": r["span"], "time": time.strftime("%Y-%m-%dT%H:%M:%S")})
     out = os.path.join(ROOT, "manifest.json")
+    keep_endings(rows, json.load(open(out))["fragments"] if os.path.exists(out) else [])
     json.dump({"version": 1, "fragments": rows}, open(out, "w"), indent=1)
     json.dump(pub, open(PUBLISHED, "w"), indent=1)
     return out

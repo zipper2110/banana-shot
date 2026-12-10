@@ -3553,7 +3553,7 @@
    "title": "A useful \"Not sure\" mark: \"sure\" points right at least 97 %, so the user can skip them",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "waiting",
    "waitingFor": "a hitter check (A112/A117); the rule level 4 or net_hi failed on Misha (E332)",
    "journal": [],
    "expected": {
@@ -3570,7 +3570,8 @@
     "The User tab shows the mark again only when the target is met on the lab and on the iPhone.",
     "Tests; journal row."
    ],
-   "owner": "S4"
+   "owner": "S4",
+   "note": "User 12-10: no app mark at the current numbers (sure share about 20 %, 99 % right, E362). Internal only; re-measure on each bench."
   },
   {
    "id": "A111",

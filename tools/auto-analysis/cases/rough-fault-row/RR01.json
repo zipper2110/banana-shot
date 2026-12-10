@@ -5,7 +5,7 @@
  "mode": "rough",
  "kind": "rough-fault-row",
  "tags": [
-  "A162",
+  "A164",
   "rough"
  ],
  "video": "m1021",
@@ -40,8 +40,8 @@
   }
  ],
  "baseline": [
-  "fail"
+  "pass"
  ],
- "status": "open",
+ "status": "regression",
  "found": "E358 S3 2026-12-10 (A164: the Rough level rows, base model, no ball)"
 }

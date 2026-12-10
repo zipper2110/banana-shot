@@ -4647,8 +4647,9 @@
    "title": "Event layer measure: the seen events against the labels (contacts, bounces and in/out, hitter, serves and faults)",
    "milestone": "M3",
    "owner": "S4",
-   "status": "planned",
-   "doneWhen": "bench.py (or a bench step) prints recall and precision of each event kind against the labels on the lab and held-out matches; one line in each bench result."
+   "status": "done",
+   "doneWhen": "bench.py (or a bench step) prints recall and precision of each event kind against the labels on the lab and held-out matches; one line in each bench result.",
+   "note": "E366: seen line in each bench result (lab only; held out has no event labels)."
   },
   {
    "id": "A161",

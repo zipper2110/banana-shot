@@ -339,7 +339,7 @@ def run(cases, bench=None, state=None, hc=None):
         v = c["video"]
         if vids.get(v, {}).get("kind") == "app":
             rows, rng, src, stale = app_source(v, vids[v], c, state)
-            folder = vids[v].get("work")
+            folder = app_work(v, vids[v], state) if vids[v].get("work") else None
             light = state.get("app", {}).get(v, {}).get("light") or {}
             heavy = ("the stored heavy stages are not of this code: " + ", ".join(light["heavyStale"])
                      if light.get("heavyStale") else None if light else "the stored heavy stages are not checked (no refresh)")
@@ -543,6 +543,9 @@ def range_run(video_file, folder, rng, who="s5", what="cases.py refresh: range r
     json.dump(dict(cfg, range=rng), open(settings, "w", encoding="utf-8"))
     cmd = bench.detect_cmd(HERE, video_file, folder) + ["--settings", settings]
     rc, t0, refused = -1, time.time(), False
+    if rng is None:
+        cfg.pop("range", None)
+        json.dump(cfg, open(settings, "w", encoding="utf-8"))
     gpu_lock.acquire(who, what)
     try:
         with open(os.path.join(folder, "run.log"), "w", encoding="utf-8") as log:
@@ -568,10 +571,34 @@ def stamp():
     return time.strftime("%Y-%m-%d %H:%M")
 
 
+def app_work(video, spec, state):
+    """The work folder of an app video: the lab copy of a full refresh (state), else "work" of cases/videos.json."""
+    return (state.get("app", {}).get(video, {}).get("full") or {}).get("folder") or spec["work"]
+
+
+def refresh_full(video, spec, state):
+    """A full refresh (manager decision, one run): a lab copy of the work folder (WORK_ROOT/<video>/full) and a run
+    of detect.py of this code in it, through gpu_lock: only the stale stages run; the media stage is refused. The copy
+    is then the work folder of the video. Gives True when the run is ok."""
+    src = app_work(video, spec, state)
+    video_file = json.load(open(os.path.join(src, "video.json"), encoding="utf-8"))["video"]
+    dst = os.path.join(WORK_ROOT, video, "full")
+    if os.path.normcase(os.path.abspath(src)) != os.path.normcase(os.path.abspath(dst)):
+        print(f"{video}: lab copy {src} -> {dst}", flush=True)
+        work_copy(src, dst)
+    ok, text = range_run(video_file, dst, None, what=f"cases.py refresh --full {video}: the stale heavy stages in a lab copy")
+    state.setdefault("app", {}).setdefault(video, {})["full"] = {"folder": dst, "ok": ok, "text": text, "from": src,
+                                                                  "time": stamp()}
+    print(f"{video}: full run in the lab copy {'ok' if ok else 'FAILED'} ({text})", flush=True)
+    if not ok:
+        state["app"][video]["full"]["folder"] = None
+    return ok
+
+
 def refresh_app(video, spec, cases, state, yes=False):
     """The light refresh of an app video (the chain on the stored files), the stale check of its heavy stages, and with
     yes a range run for each case when a heavy stage is stale (not for a video with "noRerun")."""
-    work = spec["work"]
+    work = app_work(video, spec, state)
     video_file = json.load(open(os.path.join(work, "video.json"), encoding="utf-8"))["video"]
     st = state.setdefault("app", {}).setdefault(video, {})
     stale = heavy_stale(plan(video_file, work))
@@ -648,6 +675,8 @@ def main(argv=None):
     f.add_argument("--video", action="append")
     f.add_argument("--case", action="append")
     f.add_argument("--yes", action="store_true", help="also the range runs of the cases (GPU)")
+    f.add_argument("--full", action="store_true", help="an app video: first a run of the stale heavy stages in a lab "
+                   "copy of its work folder (GPU; also for a noRerun video: only with a decision of the manager)")
     cd = sub.add_parser("candidates", help="case candidates of a match run (the user's rule: each new match)")
     cd.add_argument("video")
     cd.add_argument("--bench", help="a bench run folder (lab rows); default: as run")
@@ -702,6 +731,8 @@ def main(argv=None):
         todo = sorted({c["video"] for c in cases if not a.video or c["video"] in a.video})
         for v in todo:
             if vids.get(v, {}).get("kind") == "app":
+                if a.full and not refresh_full(v, vids[v], state):
+                    continue
                 refresh_app(v, vids[v], [c for c in cases if c["video"] == v], state, a.yes)
         if any(vids.get(v, {}).get("kind") != "app" for v in todo):
             refresh_lab(state)

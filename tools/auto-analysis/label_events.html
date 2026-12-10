@@ -738,7 +738,9 @@ function render() {
   const sp = span(it);
   $("info").innerHTML = `${it.match} · label span ${fmt(sp[0])} to ${fmt(sp[1])} (${(sp[1] - sp[0]).toFixed(1)} s)` +
     (it.labelWindow ? `<br>label window from ${fmt(win(it)[0])} (the part before it: no marks)` : "") +
-    (it.points || []).map(p => `<br>marked point ${fmt(p.startMs / 1000)} to ${fmt(p.endMs / 1000)}${p.ending ? " · " + p.ending.toLowerCase().replace("_", " ") : ""}`).join("") +
+    // The time of each marked point only: its winner comes from the old in-app marks, and the labels are the truth
+    // (the user, 2026-12-10, gap-program.md "Labels over marks"). A "p1" means nothing to the user.
+    (it.points || []).map(p => `<br>marked point ${fmt(p.startMs / 1000)} to ${fmt(p.endMs / 1000)}`).join("") +
     (it.courtH ? "" : `<br><span class="warn">no court: bounces have no court place</span>`) +
     (dr.dirty ? ` · <span class="warn">unsaved</span>` : saved(it) ? ` · <span class="ok">saved</span>` : "");
   const n = k => dr.events.filter(e => e.kind === k && inWin(it, e)).length;

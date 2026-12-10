@@ -40,8 +40,8 @@
   }
  ],
  "baseline": [
-  null
+  "pass"
  ],
- "status": "open",
+ "status": "regression",
  "found": "E338"
 }

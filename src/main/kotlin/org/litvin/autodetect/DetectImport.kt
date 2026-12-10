@@ -41,6 +41,8 @@ data class ImportRow(
     val pointId: String? = null,
     val faultPointId: String? = null,
     val skipped: SkipReason? = null,
+    /** True when [pointId] is a clip of an earlier rallies-only import that this import filled (A159). */
+    val updated: Boolean = false,
 )
 
 /** The clips that an import adds, with their winners and details. */
@@ -51,9 +53,12 @@ data class ImportPlan(
     val rows: List<ImportRow>,
     /** The server (1 or 2) that the detection saw in each new rally clip, when it knows the server. */
     val detectedServers: Map<String, Int> = emptyMap(),
+    /** The clips of the project that this import filled with the data of their rally (A159), with the new auto mark. */
+    val updated: List<PointV1> = emptyList(),
 ) {
-    /** The count of the clips that give a point or a rally (not the fault clips). */
-    val rallyCount: Int get() = rows.count { it.pointId != null }
+    /** The count of the new clips that give a point or a rally (not the fault clips, not the [updated] clips). */
+    val rallyCount: Int get() = rows.count { it.pointId != null && !it.updated }
+    val updatedCount: Int get() = rows.count { it.updated }
     val faultCount: Int get() = rows.count { it.faultPointId != null }
     val skippedCount: Int get() = rows.count { it.skipped != null }
 }
@@ -136,6 +141,10 @@ object DetectImport {
      * With [swapped], player 1 of the detection is player 2 of the project. [lookSwaps] (A115) has it for each look
      * of the players ([DetectedRally.look]); a rally with no look, or a look with no answer, uses [swapped]. A rally that
      * is not fully inside [rangeMs] (the trim of the video) is skipped.
+     * A159 (the levels): a clip in [upgradable] (a clip of an earlier rallies-only import that the user did not
+     * change, see [upgradableClips]) is not skipped: a rally that overlaps it by half of the shorter span or more
+     * fills it with its winner, server and near player, and can add its fault clip before it. The limits of the clip
+     * stay. The filled clips are in [ImportPlan.updated].
      */
     fun plan(
         result: DetectResult,
@@ -146,6 +155,7 @@ object DetectImport {
         swapped: Boolean = false,
         rangeMs: LongRange? = null,
         lookSwaps: List<Boolean>? = null,
+        upgradable: Set<String> = emptySet(),
     ): ImportPlan {
         val s = settings.normalized()
         val videoEndMs = if (result.videoSeconds > 0) result.videoSeconds * 1000L else Long.MAX_VALUE
@@ -153,13 +163,22 @@ object DetectImport {
         val rawStart = order.map { (it.value.start * 1000).roundToLong() }
         val rawEnd = order.map { (it.value.end * 1000).roundToLong() }
         val points = ArrayList<PointV1>()
+        val updated = ArrayList<PointV1>()
         val outcomes = LinkedHashMap<String, Outcome>()
         val details = LinkedHashMap<String, PointDetailV1>()
         val rows = ArrayList<ImportRow>()
         val servers = LinkedHashMap<String, Int>()
+        val open = existing.filter { it.id in upgradable && it.auto != null }.toMutableList()
         var lastEnd = 0
 
         fun free(start: Int, end: Int) = existing.none { start < it.endMs && it.startMs < end }
+
+        /** The clip of [open] that the span overlaps by half of the shorter span or more (the most overlap), or null. */
+        fun openClip(start: Long, end: Long): PointV1? = open.map { clip ->
+            val overlap = minOf(end, clip.endMs.toLong()) - maxOf(start, clip.startMs.toLong())
+            val shorter = minOf(end - start, (clip.endMs - clip.startMs).toLong())
+            clip to if (shorter > 0 && overlap * 2 >= shorter) overlap else 0L
+        }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
 
         order.forEachIndexed { k, (index, rally) ->
             val swap = swappedOf(rally, swapped, lookSwaps)
@@ -168,31 +187,45 @@ object DetectImport {
             val upper = if (k == order.lastIndex) videoEndMs else maxOf(rawEnd[k], (rawEnd[k] + maxOf(rawEnd[k], rawStart[k + 1])) / 2)
             val start = Timecode.roundTo10ms((rawStart[k] - s.padBeforeMs).coerceIn(lower, maxOf(lower, rawEnd[k])))
             val end = Timecode.roundTo10ms((rawEnd[k] + s.padAfterMs).coerceIn(rawStart[k], minOf(upper, videoEndMs)))
-            val from = maxOf(start, lastEnd)
+            val fill = if (rangeMs != null && (rawStart[k] < rangeMs.first || rawEnd[k] > rangeMs.last)) null else openClip(rawStart[k], rawEnd[k])
+            val from = fill?.startMs ?: maxOf(start, lastEnd)
+
+            /** A149: the basic (simple) mode has no serve fault clips. The fault clip ends at [from] at the latest. */
+            fun faultClip(): String? = rally.fault?.takeIf { advanced && s.advancedFaults }?.let { fault ->
+                val t = (fault.t * 1000).roundToLong()
+                val fs = maxOf(Timecode.roundTo10ms(maxOf(0L, t - FAULT_BEFORE_MS)), lastEnd)
+                val fe = minOf(Timecode.roundTo10ms(t + FAULT_AFTER_MS), from)
+                if (fe - fs < MIN_CLIP_MS || !free(fs, fe)) return@let null
+                val id = newId()
+                points += PointV1(id = id, startMs = fs, endMs = fe, auto = AutoMarkV1(AutoKind.FAULT, nearPlayer = nearPlayer(rally, swap)))
+                outcomes[id] = Outcome.NONE
+                if (advanced) details[id] = PointDetailV1(ending = Ending.SERVE_FAULT)
+                id
+            }
+
+            val percent = rally.confidence?.let { (it * 100).roundToInt().coerceIn(50, 100) }
+            val winner = when (rally.winner.takeIf { s.addWinners && percent != null && percent >= DetectSettings.MIN_WINNER_PERCENT }) {
+                "P1" -> if (swap) Outcome.P2 else Outcome.P1
+                "P2" -> if (swap) Outcome.P1 else Outcome.P2
+                else -> Outcome.NONE
+            }
             when {
                 rangeMs != null && (rawStart[k] < rangeMs.first || rawEnd[k] > rangeMs.last) ->
                     rows += ImportRow(index, skipped = SkipReason.OUTSIDE_TRIM)
+                fill != null -> {
+                    open.remove(fill)
+                    val faultId = faultClip()
+                    val mark = fill.auto!!.copy(winnerPercent = percent.takeIf { winner != Outcome.NONE }, nearPlayer = nearPlayer(rally, swap))
+                    updated += fill.copy(auto = mark)
+                    outcomes[fill.id] = winner
+                    serverPlayer(rally, swap)?.let { servers[fill.id] = it }
+                    rows += ImportRow(index, pointId = fill.id, faultPointId = faultId, updated = true)
+                    lastEnd = maxOf(lastEnd, fill.endMs)
+                }
                 end - from < MIN_CLIP_MS -> rows += ImportRow(index, skipped = SkipReason.TOO_SHORT)
                 !free(from, end) -> rows += ImportRow(index, skipped = SkipReason.OVERLAP)
                 else -> {
-                    // A149: the basic (simple) mode has no serve fault clips.
-                    val faultId = rally.fault?.takeIf { advanced && s.advancedFaults }?.let { fault ->
-                        val t = (fault.t * 1000).roundToLong()
-                        val fs = maxOf(Timecode.roundTo10ms(maxOf(0L, t - FAULT_BEFORE_MS)), lastEnd)
-                        val fe = minOf(Timecode.roundTo10ms(t + FAULT_AFTER_MS), from)
-                        if (fe - fs < MIN_CLIP_MS || !free(fs, fe)) return@let null
-                        val id = newId()
-                        points += PointV1(id = id, startMs = fs, endMs = fe, auto = AutoMarkV1(AutoKind.FAULT, nearPlayer = nearPlayer(rally, swap)))
-                        outcomes[id] = Outcome.NONE
-                        if (advanced) details[id] = PointDetailV1(ending = Ending.SERVE_FAULT)
-                        id
-                    }
-                    val percent = rally.confidence?.let { (it * 100).roundToInt().coerceIn(50, 100) }
-                    val winner = when (rally.winner.takeIf { s.addWinners && percent != null && percent >= DetectSettings.MIN_WINNER_PERCENT }) {
-                        "P1" -> if (swap) Outcome.P2 else Outcome.P1
-                        "P2" -> if (swap) Outcome.P1 else Outcome.P2
-                        else -> Outcome.NONE
-                    }
+                    val faultId = faultClip()
                     val id = newId()
                     val kind = if (rally.kind == "short") AutoKind.SHORT else AutoKind.RALLY
                     points += PointV1(
@@ -206,8 +239,22 @@ object DetectImport {
                 }
             }
         }
-        return ImportPlan(points, outcomes, details, rows.sortedBy { it.rally }, servers)
+        return ImportPlan(points, outcomes, details, rows.sortedBy { it.rally }, servers, updated)
     }
+
+    /**
+     * A159: the clips of [points] that an import of a result with more data can fill: a rally or short-point clip of
+     * an earlier import whose rally has no winner, server or player data (a rallies-only run, [detections] from
+     * [detectionsOfRecords]), that the user did not review ([AutoMarkV1.checked]) and that has no outcome in [score].
+     */
+    fun upgradableClips(points: List<PointV1>, score: ScoreV1, detections: Map<String, PointDetection>): Set<String> =
+        points.filter { point ->
+            val auto = point.auto
+            val rally = detections[point.id]?.rally
+            auto != null && auto.kind != AutoKind.FAULT && !auto.checked && score.outcomeOf(point.id) == Outcome.NONE &&
+                rally != null && rally.winner == null && rally.server == null && rally.serverNear == null &&
+                rally.p1Near == null && rally.chain == null
+        }.map { it.id }.toSet()
 
     /**
      * The server marks that the import writes (A60 step 2): one mark, on the first clip with a detected server. The
@@ -259,9 +306,14 @@ object DetectImport {
         val dir = projectDir.absolutePath
         val edl = EdlIO.readForProjectDir(dir)
         val score = ScoreIO.readForProjectDir(dir)
-        val plan = plan(result, edl.points, score.isAdvanced, settings, swapped = swapped, rangeMs = rangeMs, lookSwaps = lookSwaps)
-        if (plan.points.isEmpty()) return plan
-        val points = (edl.points + plan.points).sortedWith(compareBy({ it.startMs }, { it.endMs }))
+        val upgradable = upgradableClips(edl.points, score, detectionsOfRecords(projectDir))
+        val plan = plan(
+            result, edl.points, score.isAdvanced, settings, swapped = swapped, rangeMs = rangeMs, lookSwaps = lookSwaps,
+            upgradable = upgradable,
+        )
+        if (plan.points.isEmpty() && plan.updated.isEmpty()) return plan
+        val filled = plan.updated.associateBy { it.id }
+        val points = (edl.points.map { filled[it.id] ?: it } + plan.points).sortedWith(compareBy({ it.startMs }, { it.endMs }))
         EdlIO.writeForProjectDir(dir, edl.copy(points = points))
         val scored = score.copy(outcomes = score.outcomes + plan.outcomes, details = score.details + plan.details)
         val updated = scored.copy(serverMarks = scored.serverMarks + serverMarks(points, scored, plan.detectedServers))

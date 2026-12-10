@@ -129,6 +129,28 @@ class Plan(unittest.TestCase):
         for s in ("court", "ball", "flights", "pose", "winners"):
             self.assertEqual(p[s][:2], ("none", "noBall"), s)
 
+    def test_the_pose_stages_get_an_estimate_when_the_folder_has_no_time(self):
+        import pose_device
+        from unittest import mock
+        self.valid_folder()
+        os.remove(self.w("pose.npy"))
+        self.settings = {"pose10": True}
+        with mock.patch.object(pose_device, "device", return_value="dml1"), \
+                mock.patch.object(pose_device, "dense_nvidia", return_value=False):
+            self.plan()
+            rows = {json.loads(x.split(" ", 1)[1])["stage"]: json.loads(x.split(" ", 1)[1]) for x in self.lines[:-1]}
+            self.assertEqual(rows["pose"]["seconds"], round(pose_device.POSE_S["dml"] * N, 1))
+            self.assertEqual(rows["pose10"]["state"], "missing")         # A165: pose10 also with no NVIDIA GPU
+            self.assertEqual(rows["pose10"]["seconds"], round(pose_device.DENSE_S["dml"] * N, 1))
+            json.dump({"pose": 7.0}, open(self.w("stage_times.json"), "w"))
+            self.plan()
+            rows = {json.loads(x.split(" ", 1)[1])["stage"]: json.loads(x.split(" ", 1)[1]) for x in self.lines[:-1]}
+            self.assertEqual(rows["pose"]["seconds"], 7.0)               # the time of the folder comes first
+        with mock.patch.object(pose_device, "device", return_value="mps"), \
+                mock.patch.object(pose_device, "dense_nvidia", return_value=False):
+            self.plan()
+            self.assertIn("pose10", self.end["unknown"])                 # no measure for CoreML
+
     def test_the_plan_writes_nothing(self):
         os.remove(self.w("audio.flac"))
         before = {f: (os.path.getmtime(self.w(f)), os.path.getsize(self.w(f))) for f in os.listdir(self.work)}

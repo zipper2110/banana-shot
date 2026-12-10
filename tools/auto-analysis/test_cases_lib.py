@@ -21,10 +21,15 @@ ROW = {"start": 10.5, "end": 19.0, "winner": "P1", "pNearWins": 0.9, "p1Near": T
 HC = {"labBench": "", "videos": {"m1020": {"kind": "lab"}, "app1": {"kind": "app", "output": "x"}}}
 
 
+def _writable(func, path, exc):
+    os.chmod(path, 0o666)                    # git makes its object files read only
+    func(path)
+
+
 class CaseLibTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(shutil.rmtree, self.tmp, onexc=_writable)
 
     def test_the_form_check(self):
         cases.check_form(case())
@@ -92,6 +97,51 @@ class CaseLibTest(unittest.TestCase):
                 "s3": {"match": "m1020", "labelWindow": [100.0, 111.0], "events": [ev("serve", 101.02, end="near")]},
                 "s4": {"match": "m1030", "labelWindow": [98.0, 112.0], "events": [ev("serve", 101.0, end="near")]}}
 
+    def git_repo(self, files):
+        import subprocess
+        repo = os.path.join(self.tmp, "repo")
+        for n, b in files.items():
+            p = os.path.join(repo, "tools", "auto-analysis", n)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "wb").write(b)
+        g = lambda *a: subprocess.run(["git", "-C", repo, "-c", "core.autocrlf=false", "-c", "user.name=t", "-c",
+                                       "user.email=t@t"] + list(a), capture_output=True, check=True).stdout.decode().strip()
+        g("init", "-q")
+        g("add", "-A")
+        g("commit", "-q", "-m", "t")
+        return repo, g("rev-parse", "HEAD")
+
+    def test_the_snapshot_has_the_bytes_of_the_checkout(self):
+        files = {"a.py": b"x = 1\n", "b.py": b"y = 2\r\n", os.path.join("cases", "c.json"): b"{}\r\n"}
+        repo, commit = self.git_repo(files)
+        open(os.path.join(repo, "tools", "auto-analysis", "untracked.py"), "w").write("z = 3\n")
+        root = os.path.join(self.tmp, "snap")
+        code = cases.snapshot(repo, commit, root)
+        self.assertTrue(os.path.basename(code).startswith(commit[:8] + "-"))
+        for n, b in files.items():
+            self.assertEqual(open(os.path.join(code, "tools", "auto-analysis", n), "rb").read(), b)
+        self.assertFalse(os.path.exists(os.path.join(code, "tools", "auto-analysis", "untracked.py")))
+        self.assertEqual(open(os.path.join(code, "COMMIT")).read().split()[0], commit)
+        self.assertEqual(cases.snapshot(repo, commit, root), code)                   # the same bytes: the same folder
+        open(os.path.join(repo, "tools", "auto-analysis", "a.py"), "wb").write(b"x = 1\r\n")   # other line endings
+        self.assertNotEqual(cases.snapshot(repo, commit, root), code)
+
+    @unittest.skipUnless(os.path.isfile(os.path.join(cases.LAB, "data", "m1030", "gt.json")), "lab data")
+    def test_an_lf_checkout_gives_the_flights_key_of_its_event_check(self):
+        import subprocess, bench
+        names = subprocess.run(["git", "-C", cases.HERE, "ls-files"], capture_output=True, text=True, check=True).stdout.split()
+        names = [n for n in names if "/" not in n and n.endswith((".py", ".json", ".txt"))] + ["key_pins/cuda_scale.py.txt"]
+        files = {}
+        for n in names:
+            b = open(os.path.join(cases.HERE, n), "rb").read()
+            files[n] = b.replace(b"\r\n", b"\n") if n in ("ball_full.py", "net_events.py") else b   # as the main checkout
+        repo, commit = self.git_repo(files)
+        code = cases.snapshot(repo, commit, os.path.join(self.tmp, "snap"))
+        here = os.path.join(repo, "tools", "auto-analysis")
+        key = lambda d: bench.net_key("m1030", d)[3]
+        self.assertEqual(key(os.path.join(code, "tools", "auto-analysis")), key(here))
+        self.assertNotEqual(key(cases.HERE), key(here))       # git archive gave CRLF files: another key (the stale case)
+
     def test_seen_labels_cover_and_net_play(self):
         L = self.marks_and_labels()
         seen, ids = cases.seen_labels("m1020", 100.0, 110.0, L)
@@ -152,6 +202,78 @@ class CaseLibTest(unittest.TestCase):
         r = self.run_lab(case(checks=[{"type": "event"}, {"type": "truth_judge"}], baseline=[None, None], status="open"), [])
         self.assertEqual([x["verdict"] for x in r], ["skip", "skip"])
         self.assertIn("skip", r[0]["verdict"])
+
+    def test_a_rough_case_checks_the_rough_rows(self):
+        cases.check_form(case(mode="rough"))
+        with self.assertRaises(ValueError):
+            cases.check_form(case(mode="fast"))
+        no_row = {"type": "no_row", "from": 10.0, "to": 20.0}
+        rough = case(id="R1", mode="rough", checks=[no_row], baseline=["fail"], status="open")
+        precise = case(id="P1", checks=[no_row], baseline=["pass"], status="open")
+        got = []
+        with mock.patch.object(cases, "rough_source", lambda v, spec, st: got.append(v) or ([], "rough src", None)):
+            r = self.run_lab(rough, [])
+            self.assertEqual((r[0]["verdict"], r[0]["mode"], r[0]["source"], r[0]["flag"]), ("pass", "rough", "rough src", "FIXED"))
+            r = self.run_lab(precise, [])                       # precise: the bench rows (ROW is in the range)
+            self.assertEqual((r[0]["verdict"], r[0]["mode"]), ("fail", "precise"))
+        self.assertEqual(got, ["m1020"])
+        self.assertIn("by mode: precise 0, rough 1", cases.report([dict(x, mode="rough") for x in r]))
+
+    def test_the_rough_rows_are_made_again_only_when_the_key_changes(self):
+        model = os.path.join(self.tmp, "rally_base.pt")
+        open(model, "w").write("m")
+        calls = []
+
+        def fake_run(argv, **k):
+            calls.append(argv)
+            json.dump({"rallies": [{"start": 1.0, "end": 2.0}], "models": [model], "fold": "m1020"},
+                      open(argv[argv.index("_rough") + 2], "w"))
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch.object(cases.subprocess, "run", fake_run), mock.patch.object(cases, "judge_hash_now", return_value="h1"):
+            rows, src, stale = cases.rough_source("m1020", {"kind": "lab"}, {}, root=self.tmp)
+            self.assertEqual((rows, stale), ([{"start": 1.0, "end": 2.0}], None))
+            self.assertEqual(calls[0][2:4], ["_rough", "m1020"])
+            cases.rough_source("m1020", {"kind": "lab"}, {}, root=self.tmp)
+            self.assertEqual(len(calls), 1)                                  # the same key: the stored rows
+            os.utime(model, (1, 1))
+            cases.rough_source("m1020", {"kind": "lab"}, {}, root=self.tmp)
+            self.assertEqual(len(calls), 2)                                  # a model file changed
+        with mock.patch.object(cases.subprocess, "run", fake_run), mock.patch.object(cases, "judge_hash_now", return_value="h2"):
+            cases.rough_source("m1020", {"kind": "lab"}, {}, root=self.tmp)
+            self.assertEqual(len(calls), 3)                                  # the judge code changed
+        state = {"app": {"app1": {"light": {"heavyStale": ["image"]}}}}
+        with mock.patch.object(cases.subprocess, "run", fake_run), mock.patch.object(cases, "judge_hash_now", return_value="h2"), \
+                mock.patch.object(cases, "app_work", return_value=self.tmp):
+            rows, src, stale = cases.rough_source("app1", {"kind": "app"}, state, root=self.tmp)
+            self.assertEqual(calls[-1][-2:], ["--work", self.tmp])
+            self.assertIn("image", stale)
+
+    def test_the_judge_check_calls_truth_judge_and_hold_skips(self):
+        import truth_judge
+        c = case(checks=[{"type": "truth_judge"}, {"type": "truth_judge", "hold": "a label conflict"}],
+                 baseline=["pass", None], status="open", expect={"seen": [], "judge": {"winner": "far"}})
+        calls = []
+        for answer, want in ((True, "pass"), (False, "fail"), (None, "skip")):
+            fake = lambda cs, a=answer: calls.append(cs["id"]) or {"pass": a, "why": "w"}
+            with mock.patch.object(truth_judge, "match_case", fake):
+                r = self.run_lab(c, None)                          # no rows: the judge check reads no stage output
+            self.assertEqual([x["verdict"] for x in r], [want, "skip"])
+            self.assertEqual(r[1]["text"], "hold: a label conflict")
+        self.assertEqual(len(calls), 3)                            # the held check does not call match_case
+        self.assertEqual(r[0]["flag"], "")
+        rep = cases.report(r)
+        self.assertIn(f"Held (a label conflict; waits for the user's decision): {c['id']}", rep)
+        self.assertIn("No baseline yet: none", rep)
+
+    def test_a_judge_case_of_a_measure_row(self):
+        r = {"match": "m1021", "fragment": "s006", "start": 4536.79, "end": 4545.0, "truth": False, "case": "net"}
+        c = cases.from_judge(r, "TJ99", "test", hold="conflict")
+        self.assertEqual(c["expect"]["judge"]["winner"], "far")
+        self.assertEqual(c["range"]["eval"], [4536.79, 4545.0])
+        self.assertEqual(c["checks"], [{"type": "truth_judge", "hold": "conflict"}])
+        cases.check_form(c)
+        with self.assertRaises(ValueError):
+            cases.from_judge(dict(r, truth=None), "TJ98", "test")
 
     def test_the_event_check_calls_match_case(self):
         import score_events

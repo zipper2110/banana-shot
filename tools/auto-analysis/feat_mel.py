@@ -2,6 +2,8 @@
 <match>/feat_mel.npy with 192 columns: for each of 64 mel bands (100 Hz to
 11 kHz) the mean level, the max level, and the mean onset strength
 (positive level change between 10 ms frames) in the second.
+A167 (S2): each STFT block of 600 s is read from the file alone (before: the whole file in memory, about 5 GB for
+2.4 h of video). The samples of each block are the same, so the output is bit-equal.
 Usage: python feat_mel.py [match id ...]
 """
 import os, sys
@@ -11,6 +13,7 @@ import torch
 import lab
 
 SR, NFFT, HOP, NMEL = 24000, 1024, 240, 64
+CHUNK_S = 600                            # seconds for each STFT call (A167: also the block read from the file)
 
 
 def mel_fb():
@@ -26,16 +29,18 @@ def mel_fb():
 
 
 def run(mid):
-    x, sr = sf.read(os.path.join(lab.mdir(mid), "audio.flac"), dtype="float32")
-    assert sr == SR
-    x = torch.tensor(x.mean(1))
+    f = sf.SoundFile(os.path.join(lab.mdir(mid), "audio.flac"))
+    assert f.samplerate == SR
     fb = mel_fb()
     n = lab.n_seconds(mid)
     per = SR // HOP                      # 100 frames each second
     out = np.zeros((n, 3 * NMEL), np.float32)
-    chunk = 600                          # seconds for each STFT call
+    chunk = CHUNK_S
     for s0 in range(0, n, chunk):
-        seg = x[s0 * SR: (s0 + chunk) * SR + NFFT]
+        if s0 * SR >= f.frames:
+            break
+        f.seek(s0 * SR)                  # A167: only this block (and NFFT samples after it) from the file
+        seg = torch.tensor(f.read(chunk * SR + NFFT, dtype="float32", always_2d=True).mean(1))
         if len(seg) < NFFT:
             break
         S = torch.stft(seg, NFFT, HOP, window=torch.hann_window(NFFT), return_complex=True, center=False).abs() ** 2
@@ -44,6 +49,7 @@ def run(mid):
         k = min(chunk, len(M) // per, n - s0)
         Mr, Fr = M[: k * per].reshape(k, per, NMEL), flux[: k * per].reshape(k, per, NMEL)
         out[s0: s0 + k] = np.concatenate([Mr.mean(1), Mr.max(1), Fr.mean(1)], 1)
+    f.close()
     np.save(os.path.join(lab.mdir(mid), "feat_mel.npy"), out)
     print(mid, out.shape, flush=True)
 

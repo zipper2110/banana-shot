@@ -511,6 +511,7 @@ class DetectWizardFlowTest {
             assertNull(dialog.find("detect-earlier-rallies"))
             assertEquals(setOf("detect-reset", "detect-continue"), buttons(dialog))
             assertEquals("Erase the run results and start over", dialog.button("detect-reset").text)
+            assertEquals(org.litvin.ui.commons.UiButton.Kind.DANGER, (dialog.button("detect-reset") as org.litvin.ui.commons.UiButton).kind)
             dialog.setSize(1200, 800)
             snapshot(dialog, "wizard-0-earlier")
         }

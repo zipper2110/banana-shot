@@ -688,7 +688,8 @@ internal class DetectWizard(
         when (step) {
             Step.EARLIER -> {
                 val run = earlier
-                left += button(tr("detect.erase"), "detect-reset", tip = tr("detect.erase.tip")) { eraseAndStartOver() }
+                // The user (2026-12-10): a red button, as each destructive action.
+                left += button(tr("detect.erase"), "detect-reset", UiButton.Kind.DANGER, tr("detect.erase.tip")) { eraseAndStartOver() }
                 if (run != null && run.finished && run.result != null) {
                     // A155 detail: only while the result is not added; a second import adds nothing.
                     if (!run.imported) {

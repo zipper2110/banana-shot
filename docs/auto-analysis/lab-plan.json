@@ -3552,7 +3552,7 @@
    "title": "A useful \"Not sure\" mark: \"sure\" points right at least 97 %, so the user can skip them",
    "milestone": "M3",
    "issues": [],
-   "status": "waiting",
+   "status": "in_progress",
    "waitingFor": "a hitter check (A112/A117); the rule level 4 or net_hi failed on Misha (E332)",
    "journal": [],
    "expected": {
@@ -3568,7 +3568,8 @@
     "A curve of coverage (the share of sure rows) against the sure precision, on the lab and the iPhone; the Not sure limit set from the curve, with the target sure precision 97 % or more.",
     "The User tab shows the mark again only when the target is met on the lab and on the iPhone.",
     "Tests; journal row."
-   ]
+   ],
+   "owner": "S4"
   },
   {
    "id": "A111",
@@ -4318,7 +4319,8 @@
     "Pose of the players at 10, 15 and 30 fps (and all frames in the rally windows only): the detector rate, the box tracking, the crop pose; the time for each video hour on this PC (CUDA) and on the CPU.",
     "Quality against the 1 fps pose of the same frames (the keypoint shift) and the far player (small) found rate.",
     "A recommendation of the rate (and a rally-window mode) for A141, with its time cost for A134. Journal row."
-   ]
+   ],
+   "owner": "S4"
   },
   {
    "id": "A141",
@@ -4326,7 +4328,7 @@
    "title": "Serves and hits from the pose, with the ball: pose around the ball hits, and hits from the pose",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4343,7 +4345,8 @@
     "The effect on the M2 measures (winners, shot counts, serve faults) on the lab and held out.",
     "A decision for each way; a plan for the shot kind (labels needed: the user labels, agents do not label by eye). Journal rows."
    ],
-   "owner": "S4"
+   "owner": "S4",
+   "note": "Note + servePoseGap field (E360, E361); P2 waits for A140."
   },
   {
    "id": "A142",

@@ -308,7 +308,7 @@ NET_CODE = ("net_events.py", "net_lab.py", "ball_events.py", "lab.py")
 FLIGHT_CODE = ("ball_full.py", "ball_3d.py", "ball_bounce.py", "ball_events.py", "ball_tracks.py", "net_events.py",
                "net_lab.py", "feat_wasb.py", "frame_times.py", "court_refine.py", "lab.py")
 FLIGHT_ENV = ("COURT_TRACK", "FAR_FAULT_M", "SELECT_TRIM", "TURN", "LEN_TIME", "BALL_TAG", "BLOB_TAG", "BOUNCE_SAME_TRACK")
-NET_COPY = ["pts.npy", "kf_times.csv", "court.json", "court_track.json", "court_track_refined.json"]
+NET_COPY = ["pts.npy", "kf_times.csv", "court.json", "court_track.json", "court_track_refined.json", "hits.npy"]   # hits.npy: E368
 LAB_FLIGHTS = "remake"                              # or "frozen" (--frozen-flights)
 
 

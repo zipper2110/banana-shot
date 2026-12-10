@@ -197,7 +197,7 @@ def plan(a, d=None):
         court_files = [W("court_track.json"), W("court_track_refined.json")]
         nb_key = d.STAGE_KEYS.get("netband") if net_on else None
         d.adopt_flight_parts(work, tag, cfg["courtTrack"], court_files, nb_key)
-        keys = d.flight_keys(tag, cfg["courtTrack"], court_files, nb_key)
+        keys = d.flight_keys(tag, cfg["courtTrack"], court_files + [W("hits.npy")], nb_key)   # E368: the audio hits
         todo = d.flight_parts_to_run(work, keys, a.force)
         after = next((s for s in ("court", "court2") if s in runs), None)
         names = [p for p, _, _ in d.FLIGHT_PARTS]

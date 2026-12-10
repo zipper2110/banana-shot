@@ -2236,7 +2236,9 @@ def main():
         nb_key = STAGE_KEYS["netband"] if net_on else None
         if adopt_flight_parts(work, lab.BLOB_TAG, cfg["courtTrack"], court_files, nb_key):
             say("flights: the one flights key of before A45 is the key of now; the 3 part keys are recorded")
-        run_flight_parts(work, flight_keys(lab.BLOB_TAG, cfg["courtTrack"], court_files, nb_key),
+        if side is not None:                         # E368: the flights read hits.npy of the audio stage
+            side.wait_stages(["audio"])
+        run_flight_parts(work, flight_keys(lab.BLOB_TAG, cfg["courtTrack"], court_files + [W("hits.npy")], nb_key),
                          {"flights": lambda: ball_full.run(MID),
                           "netevents": lambda: run_net_events(work, blob, W("net_band.npz") if net_on else None, warn),
                           "wasbf": wasbf}, a.force)

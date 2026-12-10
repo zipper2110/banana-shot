@@ -4275,7 +4275,7 @@
    "title": "Round 1 of the staged detection: players on the court once each second; skip the stretches with a player not on the court",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4293,7 +4293,8 @@
     "Against the full ball pass (cached blobs, a simulation as in E84): no lost rally, serve fault, bounce, hit or net event in the labeled points; the time saved.",
     "A decision: a switch, default on only with no loss; journal rows."
    ],
-   "owner": "S2"
+   "owner": "S2",
+   "note": "E323: skips 0 to 6 % only (iPhone 0 %), 0 lost points; no switch."
   },
   {
    "id": "A140",
@@ -4371,7 +4372,7 @@
    "title": "Staged detection: round 1 players (A139), round 2 dense pose in its ranges (A140, A141), the ball only where it is needed",
    "milestone": "M3",
    "issues": [],
-   "status": "planned",
+   "status": "in_progress",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4387,7 +4388,8 @@
     "The time of each round and of the ball stage in the windows, against the full run (this PC and the CPU), and the share of the match time in the windows.",
     "Adopt only with no loss outside the noise in rallies, faults and events; then the stage order of detect.py and the stage keys (with A134 sizing); journal rows.",
     "Depends on A139 (round 1), A140 (dense pose rate), A141 (serves from the pose)."
-   ]
+   ],
+   "owner": "S2"
   },
   {
    "id": "A144",

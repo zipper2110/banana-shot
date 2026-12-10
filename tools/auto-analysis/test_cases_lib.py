@@ -162,7 +162,8 @@ class CaseLibTest(unittest.TestCase):
         def fake(seen, folder, run_range, eval_range=None, no_extra=False, data=None):
             got.update(folder=folder, run=run_range, eval=eval_range, no_extra=no_extra)
             return {"items": [{"label": seen[0], "detected": None, "ok": False, "why": "not found"}], "pass": False, "extra": []}
-        with mock.patch.object(score_events, "match_case", fake, create=True),                 mock.patch.object(score_events, "load", return_value={}, create=True):
+        with mock.patch.object(score_events, "match_case", fake, create=True),                 mock.patch.object(score_events, "load", return_value={}, create=True), \
+                mock.patch.object(score_events, "key_data", return_value={}, create=True):   # E366: the code-key flights
             r = self.run_lab(c, [])[0]
         self.assertEqual(r["verdict"], "fail")
         self.assertIn("shot 12.00: not found", r["text"])

@@ -44,6 +44,13 @@ import kotlin.test.assertTrue
 @org.junit.jupiter.api.extension.ExtendWith(org.litvin.shared.util.PaidEdition::class)
 class ReviewIphoneSnapshotTest {
     private val work = File("D:/bananashot-lab/app/iPhone 2026-03-17 (auto)-00bf91bf")
+
+    /**
+     * The fixed result of the tests: the copy of the work result.json of 2026-12-08 with "serveSide" (A87,
+     * D:/bananashot-lab/ws/s4/a87/add_sides.py). The work folder gives only the pictures and the overlay: a new run
+     * there changes its result.json (on 2026-12-10 rally 16 was another rally, with no fault).
+     */
+    private val result = File(ReviewIphoneSnapshotTest::class.java.getResource("/autodetect/iphone-a87-result.json")!!.toURI())
     private val players = ScorePlayers("Anna", "Bea")
     private val style = ScoreboardSettingsV1()
 
@@ -139,7 +146,7 @@ class ReviewIphoneSnapshotTest {
     @Test
     fun `the review window on the iPhone project, with a 2nd serve point and a net event`() {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT")
-        assumeTrue(folder != null && File(work, "result.json").isFile && File(work, "overlay.json").isFile)
+        assumeTrue(folder != null && File(work, "overlay.json").isFile)
         val (host, frames, board) = project()
 
         // Rally 16: a first serve into the net before it; the play time is after the third shot lands in.
@@ -163,7 +170,7 @@ class ReviewIphoneSnapshotTest {
     @Test
     fun `the outcome markup of the review in basic and in advanced mode`() {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT")
-        assumeTrue(folder != null && File(work, "result.json").isFile && File(work, "overlay.json").isFile)
+        assumeTrue(folder != null && File(work, "overlay.json").isFile)
         val (host, frames, board) = project(faultClip = true)
         val faultTimeMs = host.list.first { it.id == FAULT_ID }.let { (it.startMs + it.endMs) / 2L }
         for (advanced in listOf(false, true)) {
@@ -203,14 +210,13 @@ class ReviewIphoneSnapshotTest {
 
     /**
      * A87: the check of the server and the serve side against the score. The score is the Points tab scoring with the
-     * detected winners and the detected server of the first point. The serve sides are in a copy of result.json with
-     * "serveSide" (A86), from the existing work files (D:/bananashot-lab/ws/s4/a87/add_sides.py). The selected point is
+     * detected winners and the detected server of the first point. The serve sides are in the fixed result ([result]). The selected point is
      * the first point with a side that does not agree. The counts go to review-iphone-serve-check.txt.
      */
     @Test
     fun `the server and serve side check of the review on the iPhone project`() {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT")
-        val copy = File("D:/bananashot-lab/ws/s4/a87/result.json")
+        val copy = result
         assumeTrue(folder != null && copy.isFile && File(work, "overlay.json").isFile)
         val (host, frames, board) = project()
         val rows = com.fasterxml.jackson.databind.ObjectMapper().readTree(copy)["rallies"]
@@ -276,14 +282,14 @@ class ReviewIphoneSnapshotTest {
     }
 
     /**
-     * A92: the gap rows of the review list on the iPhone project. The serve sides are in the copy of result.json of A87
-     * (D:/bananashot-lab/ws/s4/a87/result.json). The selected row is the first row with both reasons, else the first
+     * A92: the gap rows of the review list on the iPhone project. The serve sides are in the fixed result
+     * ([result]). The selected row is the first row with both reasons, else the first
      * same-side row. The counts and the rows go to review-iphone-gap-rows.txt.
      */
     @Test
     fun `the gap rows of the review list on the iPhone project`() {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT")
-        val copy = File("D:/bananashot-lab/ws/s4/a87/result.json")
+        val copy = result
         assumeTrue(folder != null && copy.isFile && File(work, "overlay.json").isFile)
         val (host, frames, board) = project()
         val rows = com.fasterxml.jackson.databind.ObjectMapper().readTree(copy)["rallies"]
@@ -320,7 +326,7 @@ class ReviewIphoneSnapshotTest {
 
     /** [faultClip]: the fault clip before rally 16 ([FAULT_ID]), as the import adds it (DetectImport, A84). */
     private fun project(faultClip: Boolean = false): Project {
-        val rallies = DetectResult.read(File(work, "result.json")).rallies
+        val rallies = DetectResult.read(result).rallies
         val points = rallies.mapIndexed { index, rally ->
             PointV1(
                 id = "r$index", startMs = (rally.start * 1000).roundToInt(), endMs = (rally.end * 1000).roundToInt(),

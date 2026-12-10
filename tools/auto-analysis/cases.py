@@ -490,7 +490,10 @@ def event_verdict(case, chk, folder, cache, stale):
     if not case["expect"]["seen"]:
         return "skip", "the case has no seen labels"
     if folder not in cache:
-        cache[folder] = score_events.load(None, folder)
+        lab_video = os.path.normpath(folder) == os.path.normpath(os.path.join(LAB, "data", case["video"]))
+        cache[folder] = score_events.key_data(case["video"]) if lab_video else score_events.load(None, folder)   # E366 fix
+    if cache[folder] is None:
+        return "stale", "no flights of the code key of now in the bench cache (run cases.py refresh)"
     r = score_events.match_case(case["expect"]["seen"], folder, case["range"]["run"], case["range"]["eval"],
                                 chk.get("noExtra", False), data=cache[folder])
     bad = [x for x in r["items"] if not x["ok"]]

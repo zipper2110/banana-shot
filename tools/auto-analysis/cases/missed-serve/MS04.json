@@ -1,0 +1,52 @@
+{
+ "format": "case/1",
+ "id": "MS04",
+ "level": "unit",
+ "kind": "missed-serve",
+ "tags": [
+  "A160",
+  "serve-event"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   1469.42,
+   1470.42
+  ],
+  "run": [
+   1454.42,
+   1475.42
+  ]
+ },
+ "fragment": "s008",
+ "labels": [
+  {
+   "source": "case_lib labels/s008.events.json (the user's event labels; the fault from score_events.serve_faults)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1469.9204,
+    "rate": 0
+   }
+  ],
+  "judge": {
+   "text": "a far serve at 1469.92 s, not a fault"
+  }
+ },
+ "checks": [
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "E366 (A160 seen layer): no serve event; no shot at the contact (the flight starts at the contact)"
+}

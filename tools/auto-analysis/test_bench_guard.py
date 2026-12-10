@@ -61,5 +61,19 @@ class DetectCmdTest(unittest.TestCase):
         self.assertFalse([ln for ln in lines if ln.startswith("@guard restart")])
 
 
+class HeavyStartTest(unittest.TestCase):
+    """E356: the guard of detect_light stops a heavy stage, but not a flights run of the light part wasbf alone."""
+    def test_lines(self):
+        self.assertEqual(bench.heavy_start("@stage ball start"), "ball")
+        self.assertEqual(bench.heavy_start("@side pose start"), "pose")
+        self.assertEqual(bench.heavy_start("@stage flights start"), "flights")            # the line before E356
+        self.assertEqual(bench.heavy_start("@stage flights start flights netevents wasbf"), "flights")
+        self.assertEqual(bench.heavy_start("@stage flights start netevents wasbf"), "flights")
+        self.assertIsNone(bench.heavy_start("@stage flights start wasbf"))
+        self.assertIsNone(bench.heavy_start("@stage rallies start"))
+        self.assertIsNone(bench.heavy_start("@stage ball skip"))
+        self.assertIsNone(bench.heavy_start("flights part wasbf done 0.3 s"))
+
+
 if __name__ == "__main__":
     unittest.main()

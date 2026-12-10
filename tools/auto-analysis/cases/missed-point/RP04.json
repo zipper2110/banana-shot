@@ -1,0 +1,46 @@
+{
+ "format": "case/1",
+ "id": "RP04",
+ "level": "unit",
+ "kind": "missed-point",
+ "tags": [
+  "A142"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   5246.0,
+   5257.0
+  ],
+  "run": [
+   5231.0,
+   5262.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "iphone_truth.json (the user's project, E302): point 122, 5246.0 to 5257.0 s, near player wins",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a row matches the point 5246.0-5257.0 s",
+   "wrong": "the rally model with the player input (RALLY_PLAYER_INPUT, model ballpl) gives no row (E355)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 5246.0,
+   "end": 5257.0
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "E355 S3 2026-12-10 (A142: the player input loses it on the iPhone; the shipped model finds it)"
+}

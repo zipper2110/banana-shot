@@ -573,13 +573,26 @@ def _run_lab(nets, pipeline, chain):
 HEAVY_STAGES = ("media", "audio", "image", "court", "court2", "ball", "flights", "pose")
 
 
+def detect_cmd(code_dir, video, d):
+    """The command of detect.py of this code. A134 (E344): through detect_guard.py when the code has it, as the app
+    starts it, with --max-level 0: the guard stops a frozen run (no line and no CPU) and gives one "@error" after a
+    crash, but it does not start a new try on a higher safety level (level 1 to 3 change the threads, the device or
+    the stages, so a result is a result of the code under test only on level 0). No --level-file: the lab keeps no
+    level. An old snapshot with no guard runs detect.py as before."""
+    guard = os.path.join(code_dir, "detect_guard.py")
+    args = ["--video", video, "--work", d]
+    if not os.path.exists(guard):
+        return [sys.executable, os.path.join(code_dir, "detect.py")] + args
+    return [sys.executable, guard, "--child", os.path.join(code_dir, "detect.py"), "--max-level", "0", "--"] + args
+
+
 def detect_light(code_dir, mid, d):
     """detect.py of this code on the folder d, through the GPU lock (gpu_lock.py), with a guard: when a heavy stage
     starts (its cache is missing, for example after a change of the cache file names), the process tree stops at once.
     The benchmark only reads a cache; a full run is a separate job. Returns (rc, heavy stage or None, log file)."""
     import lab, gpu_lock
     log = os.path.join(d, "bench-detect.log")
-    cmd = [sys.executable, os.path.join(code_dir, "detect.py"), "--video", lab.MATCHES[mid]["video"], "--work", d]
+    cmd = detect_cmd(code_dir, lab.MATCHES[mid]["video"], d)
     who, what = WHO, f"bench.py: rally and winner stages of {mid} (heavy stages refused)"
     heavy, rc, t0 = None, -1, time.time()
     gpu_lock.acquire(who, what)                      # in this process, so that a stop of detect.py still frees the lock
@@ -593,8 +606,12 @@ def detect_light(code_dir, mid, d):
                     heavy = m.group(1)
                     if os.name == "nt":            # the venv python starts a child: stop the tree
                         subprocess.call(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    else:
-                        p.kill()
+                    else:                          # A134: the guard and its detect.py child
+                        try:
+                            import detect_guard
+                            detect_guard.kill_tree(p)
+                        except ImportError:
+                            p.kill()
                     break
             rc = p.wait()
     finally:

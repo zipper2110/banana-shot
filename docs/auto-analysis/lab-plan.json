@@ -4821,6 +4821,29 @@
     "cuda_scale bit-exact with scale_cuda on 8-bit and 10-bit video, at 150 frames/s or more on this PC (CPU only)."
    ],
    "note": "E349: 175 frames/s bit-exact (8 processes); iPhone path 83 frames/s (was 20); ffmpeg is now the limit."
+  },
+  {
+   "id": "A164",
+   "kind": "experiment",
+   "title": "Basic Rough: fewer false rows and missed points with light inputs only (no ball)",
+   "milestone": "M2",
+   "issues": [],
+   "owner": "S3",
+   "journal": [
+    "E358"
+   ],
+   "status": "active",
+   "waitingFor": null,
+   "expected": {
+    "outcome": "Rough false rows down (lab 38 inside the spans, mostly first-serve faults before a point) with the run still in minutes",
+    "impact": "the default level gives fewer clips to delete",
+    "text": "Models baseplite, basedelta and equal point weight against Rough, on the lab LOMO, m1116, the iPhone and the rough cases."
+   },
+   "doneWhen": [
+    "the 11 rough cases are in the library with mode rough",
+    "the 3 model variants are measured against Rough (found and false on the lab, m1116, the iPhone)",
+    "the manager decides on a change, with its run time cost"
+   ]
   }
  ],
  "links": [

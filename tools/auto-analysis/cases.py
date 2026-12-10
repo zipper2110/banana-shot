@@ -51,6 +51,13 @@ rule of truth_judge on the labeled events of the one marked point in the eval ra
 (the winner end of the marks; truth_judge.match_case). It reads only labels and marks, so it is never stale. A check
 with "hold" (a text) gives "skip": a label conflict that waits for the user's decision.
 
+Mode (A164): "mode": "precise" (the default) checks the rows of the full detection (the bench rows of a lab match,
+the light refresh of an app video). "mode": "rough" checks the Rough rows: detect.py with ballPass off, that is the
+base rally model (audio, mel, dino; the fold model of a lab training match) and chain.segments with no flights. The
+runner makes the Rough rows itself (cases.py _rough, in a new process; a few seconds a video) and keeps them in
+ROUGH_DIR under the judge code hash and the model files, so they are never stale by the code. For an app video they
+read the stored features of its work folder: stale when the light refresh found stale heavy stages.
+
 Rules: the expected values come only from user labels (agents do not label). A case on a held-out video (matches.json
 "testOnly") is an error. A BROKEN case (baseline pass, now fail) gives the exit code 1.
 """
@@ -75,6 +82,8 @@ LAB = "D:/bananashot-lab"
 WORK_ROOT = os.path.join(LAB, "ws", "s5", "cases", "work")
 STATE = os.path.join(LAB, "ws", "s5", "cases", "state.json")
 LINKED = ("kf", "audio.flac")                       # media outputs: hard links in a work copy (read only)
+MODES = ("precise", "rough")                        # A164: the rows that a case checks (default precise)
+ROUGH_DIR = os.path.join(LAB, "ws", "s5", "cases", "rough")
 
 
 # ---- the case file
@@ -89,6 +98,8 @@ def check_form(c, path=""):
         raise ValueError(f"{where}: format {c['format']}")
     if c["level"] not in LEVELS or c["status"] not in STATUS:
         raise ValueError(f"{where}: level {c['level']} or status {c['status']}")
+    if c.get("mode", "precise") not in MODES:
+        raise ValueError(f"{where}: mode {c.get('mode')}")
     for k in ("eval", "run"):
         a, b = c["range"].get(k, (None, None))
         if not (isinstance(a, (int, float)) and isinstance(b, (int, float)) and a <= b):
@@ -533,6 +544,71 @@ def event_verdict(case, chk, folder, cache, stale):
     return ("stale", f"{stale} (with these inputs: {v}, {text})") if stale else (v, text)
 
 
+def rough_run(video, out, work=None):
+    """A164: the Rough rows of a video, as detect.py with ballPass off: rally_model.predict(base) and
+    chain.segments(prob, None, cfg), then chain.rally_rows. A lab match: its fold model when it is a training match
+    (LOMO), RUN_DEFAULTS. work: the detect.py work folder of an app video (its stored features and settings; nothing
+    is written there). Writes out: {"rallies", "models": the model files that were read}. Call it in a new process
+    (cases.py _rough): it changes module state."""
+    import detect, lab, rally_model, chain
+    if work:
+        st = os.path.join(work, "settings.json")
+        cfg = detect.run_settings(st if os.path.isfile(st) else "")
+        vf = json.load(open(os.path.join(work, "video.json"), encoding="utf-8")).get("video", "")
+        lab.MATCHES[detect.MID] = {"id": detect.MID, "video": vf}
+        lab.mdir = lambda m, _o=lab.mdir: work if m == detect.MID else _o(m)
+        mid, fold = detect.MID, None
+    else:
+        cfg, mid = dict(detect.RUN_DEFAULTS), video
+        fold = video if video in rally_model.TRAIN else None
+    chain.CHAIN, chain.END_MODEL = bool(cfg["chain"]), bool(cfg["endModel"])
+    prob = rally_model.predict(mid, "base", fold=fold)
+    seg, _ = chain.segments(prob, None, cfg)
+    rows = chain.rally_rows(seg)
+    models = [rally_model.path("base", fold, k) for k in rally_model.seeds("base", fold)]
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump({"rallies": rows, "models": models, "fold": fold}, f, default=float)
+    print("rough rows", len(rows), flush=True)
+
+
+def _stamp_of(paths):
+    return [[p, os.path.getsize(p), os.path.getmtime(p)] if os.path.isfile(p) else [p, None, None] for p in paths]
+
+
+def rough_source(video, spec, state, root=ROUGH_DIR):
+    """(rows, source text, stale text or None) of the Rough rows of a video (A164). The rows of ROUGH_DIR/<video>.json
+    when their judge hash, work folder and model files are those of now; else cases.py _rough makes them again."""
+    work = app_work(video, spec, state) if spec.get("kind") == "app" else None
+    f = os.path.join(root, video + ".json")
+    key = {"judgeHash": judge_hash_now(), "work": work}
+    try:
+        with open(f, encoding="utf-8") as fh:
+            old = json.load(fh)
+    except (OSError, ValueError):
+        old = {}
+    if not (old.get("key") == key and old.get("modelFiles") == _stamp_of(old.get("models", [])) and "rallies" in old):
+        t0 = time.time()
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "_rough", video, f + ".new"]
+                           + (["--work", work] if work else []), env=clean_env(), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        if r.returncode != 0 or not os.path.isfile(f + ".new"):
+            return None, f"Rough rows of {video}: _rough FAILED: {(r.stderr or r.stdout)[-300:]}", None
+        with open(f + ".new", encoding="utf-8") as fh:
+            old = json.load(fh)
+        old.update(key=key, modelFiles=_stamp_of(old["models"]), time=stamp(), seconds=round(time.time() - t0, 1))
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump(old, fh, indent=1)
+        os.remove(f + ".new")
+    src = f"Rough rows {f} ({old.get('time')}, {len(old['rallies'])} rows)"
+    stale = None
+    if work:
+        light = state.get("app", {}).get(video, {}).get("light") or {}
+        stale = ("the stored heavy stages are not of this code: " + ", ".join(light["heavyStale"])
+                 if light.get("heavyStale") else None if light else "the stored heavy stages are not checked (no refresh)")
+    return old["rallies"], src, stale
+
+
 def judge_verdict(case, chk):
     """(verdict, text) of a "truth_judge" check (A161): truth_judge.match_case; "hold" gives "skip"."""
     if chk.get("hold"):
@@ -559,10 +635,15 @@ def run(cases, bench=None, state=None, hc=None):
     state = read_state() if state is None else state
     hc = hc or hard_cases.load()
     vids = videos(hc)
-    out, lab_cache, ev_cache = [], {}, {}
+    out, lab_cache, ev_cache, rough_cache = [], {}, {}, {}
     for c in cases:
         v = c["video"]
-        if vids.get(v, {}).get("kind") == "app":
+        if c.get("mode", "precise") == "rough":                 # A164: the Rough rows (ballPass off)
+            if v not in rough_cache:
+                rough_cache[v] = rough_source(v, vids.get(v, {}), state)
+            rows, src, stale = rough_cache[v]
+            rng, folder, heavy = None, None, stale
+        elif vids.get(v, {}).get("kind") == "app":
             rows, rng, src, stale = app_source(v, vids[v], c, state)
             folder = app_work(v, vids[v], state) if vids[v].get("work") else None
             light = state.get("app", {}).get(v, {}).get("light") or {}
@@ -582,6 +663,7 @@ def run(cases, bench=None, state=None, hc=None):
                 ver, text = verdict(c, chk, rows, rng, stale)
             flag = "BROKEN" if base == "pass" and ver == "fail" else "FIXED" if base == "fail" and ver == "pass" else ""
             out.append({"id": c["id"], "check": i, "type": chk["type"], "level": c["level"], "kind": c["kind"],
+                        "mode": c.get("mode", "precise"),
                         "video": v, "eval": c["range"]["eval"], "verdict": ver, "baseline": base, "flag": flag,
                         "text": text, "source": src, "hold": bool(chk.get("hold"))})
     return out
@@ -598,7 +680,8 @@ def report(res):
                      f"{r['kind'][:26]:<26} {r['text'][:160]}")
     n = {k: sum(r["verdict"] == k for r in res) for k in VERDICTS}
     lines += ["", f"Total: {n['pass']} pass, {n['fail']} fail, {n['skip']} skip, {n['stale']} stale of {len(res)} checks",
-              f"By level: " + ", ".join(f"{lv} {sum(r['level'] == lv for r in res)}" for lv in LEVELS),
+              f"By level: " + ", ".join(f"{lv} {sum(r['level'] == lv for r in res)}" for lv in LEVELS)
+              + "; by mode: " + ", ".join(f"{m} {sum(r.get('mode', 'precise') == m for r in res)}" for m in MODES),
               f"Broken (baseline pass, now fail; needs a manager decision): "
               f"{', '.join(r['id'] for r in res if r['flag'] == 'BROKEN') or 'none'}",
               f"Fixed (baseline fail, now pass; update the baseline): "
@@ -942,6 +1025,10 @@ def main(argv=None):
     ch = sub.add_parser("_chain")                  # internal: the light refresh in a new process
     ch.add_argument("work")
     ch.add_argument("out")
+    ro = sub.add_parser("_rough")                  # internal: the Rough rows of a video in a new process (A164)
+    ro.add_argument("video")
+    ro.add_argument("out")
+    ro.add_argument("--work")
     g = sub.add_parser("add-gt")
     for k in ("mid", "t", "id", "kind", "found"):
         g.add_argument(k)
@@ -968,6 +1055,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "_chain":
         chain_run(a.work, a.out)
+        return 0
+    if a.cmd == "_rough":
+        rough_run(a.video, a.out, a.work)
         return 0
     if a.cmd == "candidates":
         if a.work:

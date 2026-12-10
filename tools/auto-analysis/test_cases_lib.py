@@ -203,6 +203,51 @@ class CaseLibTest(unittest.TestCase):
         self.assertEqual([x["verdict"] for x in r], ["skip", "skip"])
         self.assertIn("skip", r[0]["verdict"])
 
+    def test_a_rough_case_checks_the_rough_rows(self):
+        cases.check_form(case(mode="rough"))
+        with self.assertRaises(ValueError):
+            cases.check_form(case(mode="fast"))
+        no_row = {"type": "no_row", "from": 10.0, "to": 20.0}
+        rough = case(id="R1", mode="rough", checks=[no_row], baseline=["fail"], status="open")
+        precise = case(id="P1", checks=[no_row], baseline=["pass"], status="open")
+        got = []
+        with mock.patch.object(cases, "rough_source", lambda v, spec, st: got.append(v) or ([], "rough src", None)):
+            r = self.run_lab(rough, [])
+            self.assertEqual((r[0]["verdict"], r[0]["mode"], r[0]["source"], r[0]["flag"]), ("pass", "rough", "rough src", "FIXED"))
+            r = self.run_lab(precise, [])                       # precise: the bench rows (ROW is in the range)
+            self.assertEqual((r[0]["verdict"], r[0]["mode"]), ("fail", "precise"))
+        self.assertEqual(got, ["m1020"])
+        self.assertIn("by mode: precise 0, rough 1", cases.report([dict(x, mode="rough") for x in r]))
+
+    def test_the_rough_rows_are_made_again_only_when_the_key_changes(self):
+        model = os.path.join(self.tmp, "rally_base.pt")
+        open(model, "w").write("m")
+        calls = []
+
+        def fake_run(argv, **k):
+            calls.append(argv)
+            json.dump({"rallies": [{"start": 1.0, "end": 2.0}], "models": [model], "fold": "m1020"},
+                      open(argv[argv.index("_rough") + 2], "w"))
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch.object(cases.subprocess, "run", fake_run), mock.patch.object(cases, "judge_hash_now", return_value="h1"):
+            rows, src, stale = cases.rough_source("m1020", {"kind": "lab"}, {}, root=self.tmp)
+            self.assertEqual((rows, stale), ([{"start": 1.0, "end": 2.0}], None))
+            self.assertEqual(calls[0][2:4], ["_rough", "m1020"])
+            cases.rough_source("m1020", {"kind": "lab"}, {}, root=self.tmp)
+            self.assertEqual(len(calls), 1)                                  # the same key: the stored rows
+            os.utime(model, (1, 1))
+            cases.rough_source("m1020", {"kind": "lab"}, {}, root=self.tmp)
+            self.assertEqual(len(calls), 2)                                  # a model file changed
+        with mock.patch.object(cases.subprocess, "run", fake_run), mock.patch.object(cases, "judge_hash_now", return_value="h2"):
+            cases.rough_source("m1020", {"kind": "lab"}, {}, root=self.tmp)
+            self.assertEqual(len(calls), 3)                                  # the judge code changed
+        state = {"app": {"app1": {"light": {"heavyStale": ["image"]}}}}
+        with mock.patch.object(cases.subprocess, "run", fake_run), mock.patch.object(cases, "judge_hash_now", return_value="h2"), \
+                mock.patch.object(cases, "app_work", return_value=self.tmp):
+            rows, src, stale = cases.rough_source("app1", {"kind": "app"}, state, root=self.tmp)
+            self.assertEqual(calls[-1][-2:], ["--work", self.tmp])
+            self.assertIn("image", stale)
+
     def test_the_judge_check_calls_truth_judge_and_hold_skips(self):
         import truth_judge
         c = case(checks=[{"type": "truth_judge"}, {"type": "truth_judge", "hold": "a label conflict"}],

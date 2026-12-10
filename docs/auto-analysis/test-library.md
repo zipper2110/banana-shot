@@ -236,3 +236,15 @@ second untracked-serve case is needed.
   label window.
 - The 66 cases TJ01 to TJ66: 64 pass. TJ29 and TJ30 (m1021 s006, 4536.8 and 4569.1) are held. There the labels show a
   far double fault, but the marks give the point to the far server. The user decides which source is right.
+
+## 13. The Rough mode (E373, 2026-12-10; A164)
+
+- A case can have `"mode": "rough"` or `"mode": "precise"`. The default is precise.
+- Precise: the rows of the full detection (the bench rows of a lab match, the light refresh of an app video).
+- Rough: the rows of detect.py with ballPass off. That is the base rally model and chain.segments with no flights.
+- The runner makes the Rough rows itself, with `cases.py _rough <video> <out> [--work <folder>]` in a new process.
+  A lab training match uses its fold model (LOMO). An app video uses the stored features of its work folder.
+- The rows are kept in `D:/bananashot-lab/ws/s5/cases/rough/<video>.json`. The runner makes them again when the judge
+  code, the work folder or a model file changes.
+- An app video is stale when the light refresh found stale heavy stages.
+- The report gives the count of the checks in each mode.

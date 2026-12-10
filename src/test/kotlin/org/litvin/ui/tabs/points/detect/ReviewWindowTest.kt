@@ -51,7 +51,13 @@ class ReviewWindowTest {
             savedTab = tab
         }
         val servers = mutableMapOf<String, Int>()
-        override fun serverOf(pointId: String) = servers[pointId]
+        /** With [scored], the server of the score comes from the scoring engine (Anna serves the first point). */
+        override fun serverOf(pointId: String) = if (!scored) servers[pointId] else {
+            val list = points()
+            val marks = list.firstOrNull()?.let { mapOf(it.id to Outcome.P1) }.orEmpty()
+            org.litvin.scoring.ScoringEngine.timeline(list, winners, serverMarks = marks).serverOfPoint
+                .getOrNull(list.indexOfFirst { it.id == pointId })
+        }
         override fun switchServer(pointId: String) {
             servers[pointId] = if (servers[pointId] == 1) 2 else 1
         }
@@ -600,7 +606,7 @@ class ReviewWindowTest {
             repeat(5) { next() }
             click("review-accept-all")
             assertEquals("1 place where the server does not agree", text("review-check-title"))
-            assertEquals("Game 2: 5 points", text("review-check-item-1"))
+            assertTrue(text("review-check-item-1").contains("Point 8, game 2: from here the detected server"), text("review-check-item-1"))
             assertEquals("Serves: Bea · the detection saw Anna", text("review-server"))
             snapshot(window, "review-gaps-server-check", height = 900)
             snapshot(window, "review-tab-user", height = 900)
@@ -620,7 +626,7 @@ class ReviewWindowTest {
     }
 
     @Test
-    fun `Accept all first runs the game check, and Go plays the longest gap before the place`() =
+    fun `Accept all first runs the game check, and Go selects the point of the place`() =
         review(auto("a", 10_000), auto("b", 30_000), auto("c", 50_000), auto("d", 70_000), auto("e", 100_000), auto("f", 120_000)) {
             // Three games: a b, c d, e f. In game 3 the detection saw the other server.
             host.ends = setOf("b", "d")
@@ -631,16 +637,25 @@ class ReviewWindowTest {
             assertEquals(0, closedCalls)
             assertTrue(window.contentPane.find("review-check")!!.isVisible)
             assertEquals("1 place where the server does not agree", text("review-check-title"))
-            assertEquals("Game 3: 2 points", text("review-check-item-1"))
+            val place = "Point 5, game 3: from here the detected server does not agree with the score. A game end is " +
+                "probably missing or extra before it."
+            assertTrue(text("review-check-item-1").contains(place), text("review-check-item-1"))
             assertEquals("Accept all and close anyway", (window.contentPane.find("review-accept-all") as JButton).text)
+            // The list has the same place: the row of e has the warning sign.
+            assertEquals(listOf("e"), window.serverPlaceRows)
 
-            // The gap before e (20 s) is the longest gap from the start of game 2 to e.
+            // Go selects e and plays it. The note says the same text; no missing-point text of the gap rows.
             click("review-check-go-1")
-            assertEquals(80_000L, player.timeMs)
-            assertTrue(player.playing)
+            assertEquals("Point 5", text("review-point-title").substringBefore(" ·"))
+            assertEquals(100_000L, player.timeMs)
+            assertEquals(place, text("review-check-note"))
+            assertEquals(" ", text("review-message"))
 
             click("review-check-close-1")
             assertEquals("All games agree with the detected server.", text("review-check-title"))
+            // The close takes the mark of the list and the note away at once.
+            assertEquals(emptyList(), window.serverPlaceRows)
+            assertEquals(" ", text("review-check-note"))
             click("review-accept-all")
             assertEquals(1, closedCalls)
             assertTrue(host.open().isEmpty())
@@ -923,21 +938,60 @@ class ReviewWindowTest {
                 detected[point.id] = if (index < 4 && index != 2) 1 else 2
             }
         }) {
-            assertEquals(listOf("g2"), window.midGameRows)
+            assertEquals(listOf("g2"), window.serverPlaceRows)
             layOutList()
             val index = (0 until list().model.size).first { list().model.getElementAt(it).toString().contains("id=g2") }
             val cell = list().getCellBounds(index, index)
-            val tip = "The server changed in the middle of a game. The score is not correct here, or some points are missing."
-            assertEquals(setOf(tip), (0 until cell.width).mapNotNull { window.midGameTipAt(it, cell.y + cell.height / 2) }.toSet())
-            assertNull(window.midGameTipAt(20, cell.y + cell.height / 2))
+            val tip = "Point 3, game 1: the server changed inside the game (Anna → Bea). A point is probably missing in this " +
+                "game, or a winner is wrong."
+            assertEquals(setOf(tip), (0 until cell.width).mapNotNull { window.serverPlaceTipAt(it, cell.y + cell.height / 2) }.toSet())
+            assertNull(window.serverPlaceTipAt(20, cell.y + cell.height / 2))
             // A click on the row shows the same text. The window opens on g0; g2 is two rows down.
             next()
             next()
             assertEquals("Point 3", text("review-point-title").substringBefore(" ·"))
             assertEquals(tip, text("review-check-note"))
-            // A reviewed point keeps the server of the score (A74 review item 27): R accepts g2, and its mark goes away.
+            // The review state does not count (the game 11 report): the mark stays after R accepts g2.
             key("R")
-            assertEquals(emptyList(), window.midGameRows)
+            assertEquals(listOf("g2"), window.serverPlaceRows)
+        }
+    }
+
+    @Test
+    fun `the game 11 report - a server change inside a game is one place in the list, the panel and Go, and a fix clears it at once`() {
+        // Game 1: Anna serves g0 to g3 and wins. Game 2: Bea serves. By the score, g4 to g8 are 0-15, 0-30, 0-40, 15-40,
+        // 30-40, so the game goes on; but the detection sees Anna serve from g9: the game really ended at g8.
+        val points = games(*IntArray(12) { 10_000 + it * 20_000 })
+        val win = listOf(1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1)
+        review(*points.toTypedArray(), tab = ReviewTab.USER.name, setup = {
+            scored = true
+            points.forEachIndexed { index, point ->
+                winners[point.id] = if (win[index] == 1) Outcome.P1 else Outcome.P2
+                detected[point.id] = if (index in 4..8) 2 else 1
+                markChecked(listOf(point.id))
+            }
+        }) {
+            // All points are reviewed, and the list still has the place.
+            assertEquals(listOf("g9"), window.serverPlaceRows)
+            click("review-accept-all")
+            val place = "Point 10, game 2: the server changed inside the game (Bea → Anna). A point is probably missing in " +
+                "this game, or a winner is wrong."
+            assertEquals("1 place where the server does not agree", text("review-check-title"))
+            assertTrue(text("review-check-item-1").contains(place), text("review-check-item-1"))
+            click("review-check-go-1")
+            assertEquals("Point 10", text("review-point-title").substringBefore(" ·"))
+            assertEquals(place, text("review-check-note"))
+            assertEquals(" ", text("review-message"))
+            // The fix: g8 was Bea's point, so the game ends at g8. E on g8 changes the winner, and the place goes away at
+            // once: the list mark, the panel, and the note.
+            previous()
+            assertEquals("Point 9", text("review-point-title").substringBefore(" ·"))
+            key("E")
+            assertEquals(Outcome.P2, host.winners["g8"])
+            assertEquals(emptyList(), window.serverPlaceRows)
+            assertEquals("All games agree with the detected server.", text("review-check-title"))
+            assertEquals(" ", text("review-check-note"))
+            assertEquals(" ", text("review-message"))
         }
     }
 
@@ -961,7 +1015,7 @@ class ReviewWindowTest {
             points.forEachIndexed { index, point -> detected[point.id] = if (game[index] % 2 == 1 || index == 4) 2 else 1 }
         }) {
             assertEquals(listOf("Game · Anna 5–4", "Set 1 · Anna 6–4", "Game · Bea 1–0", "Game · Anna 1–1"), window.gameRowTexts)
-            assertEquals(listOf("g4"), window.midGameRows)
+            assertEquals(listOf("g4"), window.serverPlaceRows)
             snapshot(window, "review-game-markers", height = 1000)
         }
     }
@@ -1269,7 +1323,12 @@ class ReviewWindowTest {
             assertEquals(" ", text("review-check-note"))
             next()
             assertEquals("Serves: Anna · the detection saw Bea", text("review-server"))
-            assertEquals("Server order breaks here: a game may be missing or extra before.", text("review-check-note"))
+            // b and c are 2 points of one game with another server: a place of the game check. Its text wins (one rule).
+            assertEquals(
+                "Point 2, game 1: from here the detected server does not agree with the score. A game end is probably " +
+                    "missing or extra before it.",
+                text("review-check-note"),
+            )
             next()
             assertEquals("The server order broke at point 2.", text("review-check-note"))
             next()

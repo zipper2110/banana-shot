@@ -11,7 +11,7 @@ import numpy as np
 import lab
 import frame_times
 from ball_full import WINDOWS
-from serve_ball import rally_serve_events as serve_events    # E370 way (b): no far toss guard in the rally model inputs
+from serve_ball import rally_serve_events as serve_events    # E375 way (b): no far toss guard in the rally model inputs
 
 
 def good(f):

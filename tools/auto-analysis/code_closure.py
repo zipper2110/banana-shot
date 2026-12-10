@@ -222,10 +222,11 @@ NO_OUTPUT = {"free_memory", "machine"}   # A134: the machine probe does not chan
 # pinned to a frozen copy (key_pins/). files() and detect.ball_tag give the path of the copy (key_path), so a change of
 # the module makes no stage run again. Only for a change that keeps each output of the existing keys; where an output
 # does change, the stage keys get a new part for that case only.
-# cuda_scale: the 10-bit CPU path now scales the 10-bit samples as scale_cuda does (E345: before, it converted to 8
-# bits first). The 8-bit output is bit-exact as before (test_cuda_scale), and the GPU path does not use the module.
-# The changed outputs (software decode of a video with more than 8 bits) get the part "cpu10" in the ball tag and
-# the media key (detect.CPU10_PART). A later change of cuda_scale that changes an 8-bit output must also update the
+# cuda_scale: the CPU path now scales the 10-bit samples as scale_cuda does (E345: before, it converted to 8 bits
+# first), and it flips a video with a 180 degree tag after the scale, as the GPU chain does (before: autorotate, so
+# the flip came first). The output of an 8-bit video with no tag is bit-exact as before (test_cuda_scale), and the GPU
+# path does not use the module. The changed outputs (software decode of a video with more than 8 bits or with the
+# tag) get the parts "cpu10" and "cpurot" in the ball tag and the media key (detect.cpu10). A later change of cuda_scale that changes an 8-bit output must also update the
 # frozen copy (then the media and ball stages run again).
 KEY_PIN = {"cuda_scale": os.path.join("key_pins", "cuda_scale.py.txt")}
 

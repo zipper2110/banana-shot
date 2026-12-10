@@ -572,17 +572,22 @@ BALL_CODE = BALL_CODE_OLD + ("burst_ball.py", "cuda_scale.py", "platform_cfg.py"
 # E200: a video with more than 8 bits also has decode10.py in its ball tag (ball_tag). decode10.frames is a copy of
 # ball_wasb.frames with the 10-bit fix: put the fix into ball_wasb.py at its next change that changes the tag anyway.
 BALL_CODE_10BIT = ("decode10.py",)
-# E345: the CPU path of a video with more than 8 bits (cuda_scale with no CUDA decode) scales the 10-bit samples now, as
-# scale_cuda does. cuda_scale.py is pinned in the keys (code_closure.KEY_PIN); this part goes into the ball tag and the
-# media key of that case only, so its old outputs run again and no other key changes.
-CPU10_PART = "cpu10"
+# E345: the CPU path (cuda_scale with no CUDA decode) now scales the 10-bit samples of a video with more than 8 bits,
+# and flips a video with a 180 degree tag after the scale, as the GPU chain does. cuda_scale.py is pinned in the keys
+# (code_closure.KEY_PIN); these parts go into the ball tag and the media key of those cases only, so their old
+# outputs run again and no other key changes.
+CPU10_PART, CPUROT_PART = "cpu10", "cpurot"
 
 
-def cpu10(bits=None):
-    """(CPU10_PART,) for a run with no CUDA decode of a video with more than 8 bits, else ()."""
-    import platform_cfg
+def cpu10(bits=None, rot=None):
+    """The E345 key parts of a run with no CUDA decode: CPU10_PART for more than 8 bits, CPUROT_PART for a video with a
+    rotation fix (rotation.FLIP). () for a run with a CUDA decode, and for an 8-bit video with no tag."""
+    import platform_cfg, rotation
     bits = VIDEO["bits"] if bits is None else bits
-    return (CPU10_PART,) if bits > 8 and platform_cfg.decode() != "cuda" else ()
+    rot = VIDEO.get("rotation", 0) if rot is None else rot
+    if platform_cfg.decode() == "cuda":
+        return ()
+    return ((CPU10_PART,) if bits > 8 else ()) + ((CPUROT_PART,) if rot in rotation.FLIP else ())
 POSE_CODE = ("pose_extract.py", "platform_cfg.py")         # pose_extract.py has the URLs of the pose models
 # A140: the pose10 stage (pose_dense.py). A hand list, as for pose: feat_players uses lab only for its own run().
 POSE10_CODE = ("pose_dense.py", "feat_players.py", "pose_extract.py", "platform_cfg.py")
@@ -934,8 +939,9 @@ def ball_tag(weights, passes, n, work, code=BALL_CODE, bits=None, rot=None, rng=
     change with no range. The key of a cut file (cut_ball) is thus the key of its source file and the range."""
     import code_closure, platform_cfg
     bits = VIDEO["bits"] if bits is None else bits
-    extra, code = ((f"{bits}bit",) + cpu10(bits), tuple(code) + BALL_CODE_10BIT) if bits > 8 else ((), tuple(code))
+    extra, code = ((f"{bits}bit",), tuple(code) + BALL_CODE_10BIT) if bits > 8 else ((), tuple(code))
     rparts, rfiles = rotation_key(rot)
+    rparts += cpu10(bits, VIDEO.get("rotation", 0) if rot is None else rot)          # E345
     extra, code = extra + rparts, code + tuple(os.path.basename(f) for f in rfiles)
     rng = RANGE if rng is None else rng or None
     if rng is not None:

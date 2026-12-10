@@ -16,8 +16,13 @@ A video with more than 8 bits per sample (E345, for example 10-bit HEVC of a pho
 scale_cuda=w:h:format=nv12 (decode10.py). The kernel reads the p010 samples (the value in the high bits of
 16) as floats from 0 to 1, filters them, writes 16 bits, and keeps the high 8 bits. ffmpeg 1 here gives
 yuv420p10le, and Plane does the same steps (bits=10). Before E345 the CPU path converted to 8 bits first and
-then scaled (mean difference 0.39 of 255, maximum 6). Not in the stage keys (code_closure.NOT_KEY): the
+then scaled (mean difference 0.39 of 255, maximum 6). Not in the stage keys (code_closure.KEY_PIN): the
 output of an 8-bit video does not change.
+
+A video with a 180 degree rotation tag (E345): the GPU chain scales first and then flips (rotation.FIX puts
+"hflip,vflip" after the download). A software decode turns the picture first (autorotate), and bicubic scaling
+and flipping do not commute. So here ffmpeg 1 decodes with -noautorotate, Plane scales the mirrored window, and
+the scaled planes are flipped. A video with no tag does not change.
 """
 import collections, json, os, subprocess, threading
 from concurrent.futures import ThreadPoolExecutor
@@ -109,7 +114,7 @@ def probe(video):
     w, h = (s["height"], s["width"]) if abs(rot) in (90, 270) else (s["width"], s["height"])
     fmt = s.get("pix_fmt", "")
     bits = int(s.get("bits_per_raw_sample") or 0) or next((b for b in (16, 14, 12, 10, 9) if str(b) in fmt), 8)
-    return {"w": w, "h": h, "bits": bits, "color": {k: s[k] for k in ("color_space", "color_range", "color_transfer", "color_primaries")
+    return {"w": w, "h": h, "bits": bits, "rot": rot % 360, "color": {k: s[k] for k in ("color_space", "color_range", "color_transfer", "color_primaries")
                                       if s.get(k) and s[k] not in ("unknown", "unspecified")}}
 
 
@@ -131,10 +136,13 @@ class Scaler:
     """yuv420p frame (or an even window of it; yuv420p<bits>le for more than 8 bits) -> NV12 window of the scaled
     frame."""
 
-    def __init__(self, sw, sh, dw, dh, x0=0, y0=0, w=None, h=None, bits=8):
+    def __init__(self, sw, sh, dw, dh, x0=0, y0=0, w=None, h=None, bits=8, flip=False):
+        """flip: a 180 degree tag (the source is not turned): scale the mirrored window, then turn the output."""
         w, h = w or dw, h or dh
+        if flip:
+            x0, y0 = dw - x0 - w, dh - y0 - h
         assert x0 % 2 == 0 and y0 % 2 == 0 and w % 2 == 0 and h % 2 == 0
-        self.w, self.h, self.bits = w, h, bits
+        self.w, self.h, self.bits, self.flip = w, h, bits, flip
         self.luma = Plane(sw, sh, dw, dh, x0, y0, w, h, bits)
         self.chroma = Plane(sw // 2, sh // 2, dw // 2, dh // 2, x0 // 2, y0 // 2, w // 2, h // 2, bits)
         self.sx, self.sy, self.sw, self.sh = _even_box((self.luma.box, self.chroma.box), sw, sh)
@@ -152,7 +160,9 @@ class Scaler:
         y = self.luma(a[:n].reshape(self.sh, self.sw), self.sx, self.sy)
         u = self.chroma(a[n:n + n // 4].reshape(self.sh // 2, self.sw // 2), self.sx // 2, self.sy // 2)
         v = self.chroma(a[n + n // 4:].reshape(self.sh // 2, self.sw // 2), self.sx // 2, self.sy // 2)
-        return y.tobytes() + np.stack([u, v], -1).tobytes()
+        if self.flip:                                      # hflip,vflip after the scale, as the GPU chain
+            y, u, v = y[::-1, ::-1], u[::-1, ::-1], v[::-1, ::-1]
+        return np.ascontiguousarray(y).tobytes() + np.stack([u, v], -1).tobytes()
 
 
 def _read(pipe, size):
@@ -186,7 +196,8 @@ def _pump(src, scaler, dst):
 
 
 def _decode(video, pre, filters, scaler, post=()):
-    cmd = [platform_cfg.tool("ffmpeg"), "-v", "error"] + platform_cfg.hwaccel() + list(pre) + ["-i", video, "-vf",
+    turn = ["-noautorotate"] if scaler.flip else []          # the flip comes after the scale (Scaler)
+    cmd = [platform_cfg.tool("ffmpeg"), "-v", "error"] + platform_cfg.hwaccel() + list(pre) + turn + ["-i", video, "-vf",
            ",".join(filters + ["format=" + scaler.pix_fmt, scaler.crop_filter()])] + list(post) + ["-fps_mode", "passthrough", "-f", "rawvideo", "-"]
     return subprocess.Popen(cmd, stdout=subprocess.PIPE, bufsize=scaler.in_bytes)
 
@@ -196,7 +207,7 @@ def rgb_frames(video, start, dur, fps, fw, fh, x0, y0, cw, ch):
     fps, scale_cuda=fw:fh, hwdownload, format=nv12, crop=cw:ch:x0:y0, format=rgb24."""
     info = probe(video)
     x0, y0 = x0 // 2 * 2, y0 // 2 * 2                      # the crop filter does this for NV12
-    sc = Scaler(info["w"], info["h"], fw, fh, x0, y0, cw, ch, info["bits"])
+    sc = Scaler(info["w"], info["h"], fw, fh, x0, y0, cw, ch, info["bits"], flip=info["rot"] == 180)
     src = _decode(video, ["-ss", str(start), "-t", str(dur)], [f"fps={fps}"] if fps else [], sc)
     vf = ",".join(f for f in (_setparams(info["color"]), "format=rgb24") if f)
     dst = subprocess.Popen([platform_cfg.tool("ffmpeg"), "-v", "error", "-f", "rawvideo", "-pix_fmt", "nv12", "-s", f"{cw}x{ch}", "-i", "-",
@@ -220,7 +231,7 @@ def keyframes_1fps(video, n, pattern, width=1920):
     fps=1:round=down, scale_cuda=1920:-2, hwdownload, format=nv12, then JPEG with -q:v 3."""
     info = probe(video)
     height = max(2, (int(round(width * info["h"] / info["w"])) + 1) // 2 * 2)
-    sc = Scaler(info["w"], info["h"], width, height, bits=info["bits"])
+    sc = Scaler(info["w"], info["h"], width, height, bits=info["bits"], flip=info["rot"] == 180)
     src = _decode(video, [], ["fps=1:round=down"], sc, ["-frames:v", str(n)])
     cmd = [platform_cfg.tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "nv12", "-s", f"{width}x{height}", "-i", "-"]
     if info["color"]:

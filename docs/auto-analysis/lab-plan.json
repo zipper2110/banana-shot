@@ -4854,8 +4854,8 @@
    "issues": [],
    "owner": "S5",
    "journal": [],
-   "status": "waiting",
-   "waitingFor": "the user: the runtime package decision (DirectML and CUDA ONNX Runtime cannot share one environment); the long 600-keyframe check",
+   "status": "done",
+   "waitingFor": null,
    "expected": {
     "outcome": "the pose stages run on computers with no NVIDIA card (DirectML or CPU), with equal outputs and known run times",
     "impact": "Medium and Advanced give the same results on every Windows PC",
@@ -4867,7 +4867,7 @@
     "pose10 has a path with no NVIDIA (software decode, A163 scaler), or a measured reason why not",
     "the CUDA path and its keys are unchanged on the lab PC"
    ],
-   "note": "E374: DirectML and CPU paths done, outputs equal CUDA."
+   "note": "E374: DirectML and CPU paths. User runtime choice: CUDA set for NVIDIA, CPU-only set for the rest; DirectML not in the app for now."
   },
   {
    "id": "A166",

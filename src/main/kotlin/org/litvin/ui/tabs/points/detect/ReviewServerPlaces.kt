@@ -10,22 +10,34 @@ package org.litvin.ui.tabs.points.detect
  *   with no change inside the game ([ReviewGameCheck]): a game end is probably missing or extra before it. A game that
  *   has a [Kind.MID_GAME] place gets no second place.
  * The review state does not count: these are errors of the score, not of one point. The user closes a place with "No
- * point is missing here".
+ * point is missing here". A server that the user set by hand at a point is the truth: that point is no place (the
+ * manager, 2026-12-10). A score override inside the game of a place ([Place.overrideAt]) is named in its text: an override
+ * that sets the points to 0-0 adds no game, so a game end may be missing there.
  */
 internal object ReviewServerPlaces {
     enum class Kind { MID_GAME, FLIPPED }
 
     /**
      * A place at the point [pointId] (list index [index]) in game [game] (1 is the first game). [from] and [to]: the
-     * detected servers before and at the place, for [Kind.MID_GAME].
+     * detected servers before and at the place, for [Kind.MID_GAME]. [overrideAt]: the list index of the last point
+     * before the place, in its game, after which the user changed the score by hand; null when there is none.
      */
-    data class Place(val pointId: String, val index: Int, val kind: Kind, val game: Int, val from: Int? = null, val to: Int? = null)
+    data class Place(
+        val pointId: String,
+        val index: Int,
+        val kind: Kind,
+        val game: Int,
+        val from: Int? = null,
+        val to: Int? = null,
+        val overrideAt: Int? = null,
+    )
 
     /**
      * The places of the points [ids] (list order). [decided]: the count of points from the start up to the first point
      * with no winner; a change after it is not checked. [detected]: the detected server of each point. [places]: the
      * game of each point in the score. [items]: the items of the game check. [closed]: the point ids that the user
-     * closed.
+     * closed. [handServers]: the points with a server that the user set by hand. [overrides]: the points after which
+     * the user changed the score by hand.
      */
     fun of(
         ids: List<String>,
@@ -34,6 +46,8 @@ internal object ReviewServerPlaces {
         places: Map<String, ReviewGameMarks.Place>,
         items: List<ReviewGameCheck.Item>,
         closed: Set<String>,
+        handServers: Set<String> = emptySet(),
+        overrides: Set<String> = emptySet(),
     ): List<Place> {
         val out = ArrayList<Place>()
         val index = ids.withIndex().associate { (i, id) -> id to i }
@@ -49,6 +63,13 @@ internal object ReviewServerPlaces {
             val game = places[id]?.game?.plus(1) ?: item.firstGame
             if (game !in midGames && out.none { it.pointId == id }) out += Place(id, item.firstDisagree, Kind.FLIPPED, game)
         }
-        return out.filter { it.pointId !in closed }.sortedBy { it.index }
+        return out.filter { it.pointId !in closed && it.pointId !in handServers }.sortedBy { it.index }.map { place ->
+            // The last override before the place in its game (the game of the place in the score, 0-based).
+            val game = places[place.pointId]?.game
+            val at = (place.index - 1 downTo 0).firstOrNull { i ->
+                ids[i] in overrides && (game == null || places[ids[i]]?.game == game)
+            }
+            place.copy(overrideAt = at)
+        }
     }
 }

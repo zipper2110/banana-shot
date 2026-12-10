@@ -142,6 +142,12 @@ internal interface ReviewHost {
     /** The place of each clip in the score: its game, and its point in a tie-break ([ReviewGameMarks.places]). */
     fun gamePlaces(): Map<String, ReviewGameMarks.Place> = emptyMap()
 
+    /** The ids of the clips with a server that the user set by hand (S): the server check takes it as the truth. */
+    fun handServers(): Set<String> = emptySet()
+
+    /** The ids of the clips after which the user changed the score by hand (a score override). */
+    fun scoreOverrides(): Set<String> = emptySet()
+
     /** The server (1 or 2) of the clip in the score, or null when the score has no server. */
     fun serverOf(pointId: String): Int? = null
 
@@ -1283,6 +1289,7 @@ internal class ReviewWindow(
             serverPlaces = ReviewServerPlaces.of(
                 rows.map { it.point.id }, decided, rows.associate { it.point.id to it.detectedServer }, host.gamePlaces(),
                 ReviewGameCheck.items(points, host.gameEnds(), host::serverOf, host::detectedServerOf), checkClosed,
+                host.handServers(), host.scoreOverrides(),
             )
             val placeIds = serverPlaces.map { it.pointId }.toSet()
             val items = rows.map { it.copy(midGame = it.point.id in placeIds) }.flatMapIndexed { index, row ->
@@ -1389,12 +1396,14 @@ internal class ReviewWindow(
         val detectedSide = point?.let { host.detectedServeSideOf(it.id) }
         sideLabel.text = if (point == null) " " else ReviewServeCheck.sideText(scoreSide, detectedSide)
         sideLabel.foreground = if (point != null && checks[point.id]?.sideOff == true) Palette.YELLOW else Palette.FG
-        checkNote.text = when {
+        val note = when {
             point == null -> " "
             // Server markers: a click on the red row shows the same text as its warning sign and the check panel.
             else -> serverPlaces.firstOrNull { it.pointId == point.id }?.let(::placeText)
                 ?: checks[point.id]?.let { ReviewServeCheck.noteText(point.id, it, ::numberOf) } ?: " "
         }
+        // A place text has 2 or 3 sentences: it wraps, so the user can read all of it.
+        if (note.isBlank()) checkNote.text = note else Html.setWrapped(checkNote, note, PLACE_TEXT_WIDTH)
         serverButton.isEnabled = point != null && point.endMs > point.startMs
         markup.pointId = point?.id
         acceptButton.isEnabled = point != null
@@ -1912,13 +1921,14 @@ internal class ReviewWindow(
         })
         serverPlaces.forEachIndexed { index, place ->
             val text = placeText(place)
-            checkPanel.add(JPanel(BorderLayout(6, 0)).apply {
+            // The text has the full width, and the buttons are below it: the text has 2 or 3 sentences.
+            checkPanel.add(JPanel(BorderLayout(0, 4)).apply {
                 isOpaque = false
                 add(JLabel().apply {
                     name = "review-check-item-${index + 1}"
                     font = UiKit.font(12f)
                     foreground = Palette.FG
-                    Html.setWrapped(this, text, SIDE_WIDTH - 230)
+                    Html.setWrapped(this, text, PLACE_TEXT_WIDTH)
                 }, BorderLayout.CENTER)
                 add(JPanel(FlowLayout(FlowLayout.RIGHT, 6, 0)).apply {
                     isOpaque = false
@@ -1931,7 +1941,7 @@ internal class ReviewWindow(
                         checkClosed += place.pointId
                         reload()
                     })
-                }, BorderLayout.EAST)
+                }, BorderLayout.SOUTH)
             })
         }
         checkPanel.isVisible = true
@@ -2227,12 +2237,16 @@ internal class ReviewWindow(
     }
 
     /** The text of a server place: what does not agree, and the probable cause, in plain words. */
-    private fun placeText(place: ReviewServerPlaces.Place): String = when (place.kind) {
-        ReviewServerPlaces.Kind.MID_GAME -> tr(
-            "review.server.midGame", "point" to place.index + 1, "game" to place.game,
-            "from" to (place.from?.let(host.players::name) ?: "?"), "to" to (place.to?.let(host.players::name) ?: "?"),
-        )
-        ReviewServerPlaces.Kind.FLIPPED -> tr("review.server.flipped", "point" to place.index + 1, "game" to place.game)
+    private fun placeText(place: ReviewServerPlaces.Place): String {
+        val text = when (place.kind) {
+            ReviewServerPlaces.Kind.MID_GAME -> tr(
+                "review.server.midGame", "point" to place.index + 1, "game" to place.game,
+                "from" to (place.from?.let(host.players::name) ?: "?"), "to" to (place.to?.let(host.players::name) ?: "?"),
+            )
+            ReviewServerPlaces.Kind.FLIPPED -> tr("review.server.flipped", "point" to place.index + 1, "game" to place.game)
+        }
+        // A score override inside the game: the cause is probably there, so the text says it.
+        return place.overrideAt?.let { "$text " + tr("review.server.override", "point" to it + 1) } ?: text
     }
 
     /** The ids of the rows with the server warning sign, in list order. For the tests. */
@@ -2501,6 +2515,9 @@ internal class ReviewWindow(
         const val MIN_HEIGHT = 620
         const val SIDE_WIDTH = 440
 
+        /** The wrap width of a server place text. Swing draws an HTML width about 1.3 times larger: 280 fits the side panel. */
+        const val PLACE_TEXT_WIDTH = 280
+
         /** The shot panel stays this long after the end of the point. */
         const val SHOT_PANEL_AFTER_MS = 1_000L
 
@@ -2533,7 +2550,7 @@ internal class ReviewWindow(
         const val EVIDENCE_ROWS = 8
         const val ROW_HEIGHT = 32
         const val WHO_X = 186
-        const val SERVER_RING_X = 170
+        const val SERVER_RING_X = 173
         const val SIGN_SIZE = 13
         const val GAME_ROW_HEIGHT = 20
         const val SET_ROW_HEIGHT = 26

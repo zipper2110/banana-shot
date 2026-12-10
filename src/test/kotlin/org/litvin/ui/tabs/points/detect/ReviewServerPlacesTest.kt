@@ -31,6 +31,15 @@ class ReviewServerPlacesTest {
     }
 
     @Test
+    fun `a server set by hand at the place is the truth, and an override in the game is named`() {
+        val detected = mapOf("a" to 1, "b" to 1, "c" to 2, "d" to 1, "e" to 1, "f" to 2)
+        assertEquals(emptyList(), ReviewServerPlaces.of(ids, ids.size, detected, places, emptyList(), emptySet(), handServers = setOf("d")))
+        // An override after c (in game 2, the game of d) is named; an override after a (game 1) is not.
+        assertEquals(2, ReviewServerPlaces.of(ids, ids.size, detected, places, emptyList(), emptySet(), overrides = setOf("c")).single().overrideAt)
+        assertEquals(null, ReviewServerPlaces.of(ids, ids.size, detected, places, emptyList(), emptySet(), overrides = setOf("a")).single().overrideAt)
+    }
+
+    @Test
     fun `a change after the first point with no winner is not a place`() {
         val detected = mapOf("a" to 1, "b" to 1, "c" to 2, "d" to 1, "e" to 1, "f" to 2)
         assertEquals(emptyList(), ReviewServerPlaces.of(ids, 3, detected, places, emptyList(), emptySet()))

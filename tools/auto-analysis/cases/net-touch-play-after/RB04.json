@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "RB04",
+ "level": "unit",
+ "kind": "net-touch-play-after",
+ "tags": [
+  "candidate: a net touch and play after it (net cord?)",
+  "kind not confirmed: no event labels over all of the point"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   3507.85,
+   3514.72
+  ],
+  "run": [
+   3492.85,
+   3519.72
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1020 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a point 3507.85-3514.72 s, the far player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 3507.85,
+   "end": 3514.72,
+   "nearWins": false
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

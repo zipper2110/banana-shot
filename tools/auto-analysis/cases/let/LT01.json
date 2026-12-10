@@ -1,0 +1,143 @@
+{
+ "format": "case/1",
+ "id": "LT01",
+ "level": "unit",
+ "kind": "let",
+ "tags": [
+  "missed-short-point"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   1631.68,
+   1721.32
+  ],
+  "run": [
+   1616.68,
+   1726.32
+  ]
+ },
+ "fragment": "s038",
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1030 (the user's point marks)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s038.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1646.2859
+   },
+   {
+    "kind": "net",
+    "net": "cord",
+    "px": [
+     822.4,
+     413.1
+    ],
+    "t": 1646.9358
+   },
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1657.9507
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     914,
+     481.2
+    ],
+    "t": 1658.6506
+   },
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1676.7143
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     1147.3,
+     482.7
+    ],
+    "t": 1677.3975
+   },
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1684.3154
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     1011.2,
+     429.2
+    ],
+    "t": 1685.0475
+   },
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1714.7245
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     909.3,
+     427.3
+    ],
+    "t": 1715.4244
+   },
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1720.9736
+   }
+  ],
+  "judge": {
+   "text": "2 marked points, each with its row and the winner end of the marks"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1656.68,
+   "end": 1661.32,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 1683.13,
+   "end": 1687.65,
+   "nearWins": true
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "pass",
+  "fail",
+  "fail"
+ ],
+ "status": "open",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

@@ -1,0 +1,46 @@
+{
+ "format": "case/1",
+ "id": "RB06",
+ "level": "unit",
+ "kind": "short-point",
+ "tags": [
+  "candidate: short point"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   4422.84,
+   4429.69
+  ],
+  "run": [
+   4407.84,
+   4434.69
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1020 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a point 4422.84-4429.69 s, the far player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 4422.84,
+   "end": 4429.69,
+   "nearWins": false
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

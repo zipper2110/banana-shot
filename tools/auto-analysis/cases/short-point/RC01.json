@@ -1,0 +1,70 @@
+{
+ "format": "case/1",
+ "id": "RC01",
+ "level": "unit",
+ "kind": "short-point",
+ "tags": [
+  "candidate: short point; the winner differs from the marks; confidence level 0; look"
+ ],
+ "video": "m1021",
+ "range": {
+  "eval": [
+   4536.79,
+   4540.51
+  ],
+  "run": [
+   4521.79,
+   4545.51
+  ]
+ },
+ "fragment": "s006",
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1021 (the user's point marks)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s006.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 4537.9739
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     1165.6,
+     509.6
+    ],
+    "t": 4538.6571
+   }
+  ],
+  "judge": {
+   "text": "a point 4536.79-4540.51 s, the far player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 4536.79,
+   "end": 4540.51,
+   "nearWins": false
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "fail",
+  "fail"
+ ],
+ "status": "open",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

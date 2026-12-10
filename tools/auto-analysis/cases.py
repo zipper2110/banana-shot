@@ -13,6 +13,14 @@ outputs: it runs no stage, so it takes seconds.
   python cases.py convert-hard                       the cases of hard_cases.json -> cases/<kind>/<id>.json
   python cases.py add-gt <mid> <t> <id> <kind> <found> [--no-row] [--level unit]
                                                      a case from the user's point marks of a lab match (gt.json, ends.json)
+  python cases.py add-range <mid> <t0> <t1> <id> <kind> <found> [--level e2e]
+                                                     a case with each marked point of the range (L3), and the seen
+                                                     labels of the fragments in it
+  python cases.py add-fragment <fragment> <id> <kind> <found>
+                                                     a case of a labeled case_lib fragment: its labeled events and the
+                                                     marked points in its label window
+  python cases.py add-rare <video> <prefix> <found> [--bench <run>] [--work <folder>] [--dry]
+                                                     a case for each rare candidate that the user's labels cover
 
 The rows of a video:
   lab  the chain rows of a bench run (rows.json, Lab LOMO: models that did not see the match), as hard_cases.py: the
@@ -197,6 +205,182 @@ def from_gt(mid, t, cid, kind, found, no_row=False, level="unit", data_root=None
             "range": {"eval": ev, "run": run_range(ev)}, "fragment": None, "labels": src,
             "expect": {"seen": [], "judge": judge}, "checks": [chk], "baseline": [None], "status": "open",
             "found": found}
+
+
+_WINDOWS = {}
+
+
+def label_window(fid, L):
+    """The label window of a fragment: the field of the label file, else the case_lib manifest (case_lib.py windows)."""
+    if L.get("labelWindow"):
+        return L["labelWindow"]
+    if not _WINDOWS:
+        import case_lib
+        try:
+            rows = json.load(open(os.path.join(case_lib.ROOT, "manifest.json"), encoding="utf-8"))["fragments"]
+        except OSError:
+            rows = []
+        _WINDOWS.update({r["id"]: r.get("labelWindow") for r in rows})
+        _WINDOWS.setdefault("", None)
+    return _WINDOWS.get(fid)
+
+
+def seen_labels(mid, t0, t1, labels=None):
+    """(events, fragment ids): the user's event labels (case_lib small fragments of the video mid) with t in [t0, t1],
+    as they are (no "rate"). labels: {fragment id: label file}, default case_lib.labels(). The label window of a
+    fragment is the part that the user labeled: each event in it has a label, so the events of [t0, t1] inside a label
+    window are all labeled."""
+    if labels is None:
+        import case_lib
+        labels = case_lib.labels(warn=lambda *a: None)
+    out, ids = [], []
+    for fid, L in sorted(labels.items()):
+        if L.get("match") != mid or L.get("skip") or L.get("unsure") or L.get("level", "small") != "small":
+            continue
+        w = label_window(fid, L)
+        if not w or min(w[1], t1) <= max(w[0], t0):
+            continue                                     # no overlap with the range
+        ev = [{k: v for k, v in e.items() if k != "rate"} for e in L["events"] if t0 <= e["t"] <= t1]
+        ev = [e for e in ev if not any(x["kind"] == e["kind"] and abs(x["t"] - e["t"]) < 0.05 for x in out)]
+        if ev:                                           # two fragments that overlap: each event one time
+            out += ev
+            ids.append(fid)
+    return sorted(out, key=lambda e: e["t"]), ids
+
+
+def label_cover(mid, t0, t1, labels=None):
+    """True when the label windows of the labeled fragments of mid cover all of [t0, t1]."""
+    if labels is None:
+        import case_lib
+        labels = case_lib.labels(warn=lambda *a: None)
+    ws = sorted(w for w in (label_window(f, L) for f, L in labels.items() if L.get("match") == mid and not L.get("skip")
+                            and not L.get("unsure") and L.get("level", "small") == "small") if w)
+    t = t0
+    for a, b in ws:
+        if a <= t + 1e-6:
+            t = max(t, b)
+    return t >= t1 - 1e-6
+
+
+def net_play_after(seen):
+    """True when a labeled net event is followed by a shot (play after the net touch)."""
+    ev = sorted(seen, key=lambda e: e["t"])
+    return any(e["kind"] == "net" and nxt["kind"] == "shot" for e, nxt in zip(ev, ev[1:]))
+
+
+def _labels_src(ids):
+    return [{"source": f"case_lib labels/{f}.events.json (the label page)", "labeler": "user"} for f in ids]
+
+
+def from_range(mid, t0, t1, cid, kind, found, level="e2e", data_root=None, labels=None, need_rows=True):
+    """A case over [t0, t1] of a lab match: a "row" check (with the winner end) for each marked point that is in the
+    range, and an "event" check with the seen labels of the fragments in it (A160)."""
+    d = os.path.join(data_root or os.path.join(LAB, "data"), mid)
+    pts = json.load(open(os.path.join(d, "gt.json"), encoding="utf-8"))["points"]
+    ends = {e["id"]: e for e in json.load(open(os.path.join(d, "ends.json"), encoding="utf-8"))}
+    checks = []
+    for p in sorted(pts, key=lambda p: p["startMs"]):
+        a, b = p["startMs"] / 1000, p["endMs"] / 1000
+        if a >= t0 and b <= t1:
+            chk = {"type": "row", "start": a, "end": b}
+            w = (ends.get(p["id"]) or {}).get("winnerNear")
+            if w is not None:
+                chk["nearWins"] = w
+            checks.append(chk)
+    if not checks and need_rows:
+        raise ValueError(f"{mid} {t0}-{t1}: no marked point in the range")
+    seen, ids = seen_labels(mid, t0, t1, labels)
+    if seen:
+        checks.append({"type": "event"})
+    if not checks:
+        raise ValueError(f"{mid} {t0}-{t1}: no marked point and no seen labels in the range")
+    ev = [t0, t1]
+    return {"format": FORMAT, "id": cid, "level": level, "kind": kind, "tags": [], "video": mid,
+            "range": {"eval": ev, "run": run_range(ev)}, "fragment": None,
+            "labels": [{"source": f"gt.json and ends.json of {mid} (the user's point marks)", "labeler": "user"}] + _labels_src(ids),
+            "expect": {"seen": seen, "judge": {"text": f"{sum(c['type'] == 'row' for c in checks)} marked points, each "
+                                               "with its row and the winner end of the marks"}},
+            "checks": checks, "baseline": [None] * len(checks), "status": "open", "found": found}
+
+
+def from_fragment(fid, cid, kind, found, data_root=None, labels=None, manifest=None):
+    """A case of a labeled case_lib fragment: the "event" check of its labeled events, and a "row" check for each
+    marked point in its label window (from_range on the label window). A fragment of a first-serve fault often has no
+    marked point in its window (the marks start at the second serve): then only the event check."""
+    import case_lib
+    labels = case_lib.labels(warn=lambda *a: None) if labels is None else labels
+    if fid not in labels:
+        raise ValueError(f"{fid}: no labels")
+    L = labels[fid]
+    w = label_window(fid, L)
+    c = from_range(L["match"], round(w[0], 2), round(w[1], 2), cid, kind, found, "unit", data_root, {fid: L}, False)
+    c["fragment"] = fid
+    c["tags"] = list(L.get("kinds") or [])
+    return c
+
+
+def truth_point(t0, t1, truth=None):
+    """("point", clip) for the clip of the iPhone review (iphone_truth.json) that a row [t0, t1] matches, ("none",
+    deleted row or fault clip) for a row that the user deleted or made a fault clip, else (None, None)."""
+    truth = truth or json.load(open(os.path.join(HERE, "iphone_truth.json"), encoding="utf-8"))
+    p = hard_cases.matched_row([q for q in truth["points"] if not q.get("fault")], t0, t1)
+    if p is not None:
+        return "point", p
+    q = hard_cases.matched_row([q for q in truth["points"] if q.get("fault")] + truth.get("deleted", []), t0, t1)
+    return ("none", q) if q is not None else (None, None)
+
+
+def from_candidate(video, cand, cid, kind, found, data_root=None, labels=None, truth=None):
+    """A case of a rare candidate (cases.py candidates) when the user's labels cover it, else None. A lab match: the
+    marked point that the row matches (row and winner end, gt.json and ends.json), or no row when the marks have no
+    point within 10 s (from_gt). The iPhone video: the clip of the review (iphone_truth.json), or no row for a row
+    that the user deleted. The kind comes from the sign of the chain; the expected values come from the labels."""
+    a, b = cand["start"], cand["end"]
+    if video in ("iphone0317",):
+        how, p = truth_point(a, b, truth)
+        if how is None:
+            return None
+        src = [{"source": "iphone_truth.json (the user's review, 2026-12-08: all 133 points)", "labeler": "user"}]
+        if how == "point" and p.get("winnerNear") is not None:
+            chk = {"type": "row", "start": p["start"], "end": p["end"], "nearWins": p["winnerNear"]}
+            judge = {"text": f"point {p['n']}: a row, the {'near' if p['winnerNear'] else 'far'} player wins"}
+        elif how == "none":
+            chk = {"type": "no_row", "from": round(a - 2, 2), "to": round(a + 2, 2)}
+            judge = {"text": "no point (the user deleted the row, or it is a fault clip)"}
+        else:
+            return None
+        ev = eval_range(chk, a)
+        seen, ids = [], []
+    else:
+        d = os.path.join(data_root or os.path.join(LAB, "data"), video)
+        pts = json.load(open(os.path.join(d, "gt.json"), encoding="utf-8"))["points"]
+        m = hard_cases.matched_row([{"start": p["startMs"] / 1000, "end": p["endMs"] / 1000, "p": p} for p in pts], a, b)
+        try:
+            c = from_gt(video, (m["start"] + m["end"]) / 2 if m else a, cid, kind, found, m is None, "unit", data_root)
+        except ValueError:
+            return None
+        chk, judge, src, ev = c["checks"][0], c["expect"]["judge"], c["labels"], c["range"]["eval"]
+        seen, ids = seen_labels(video, ev[0], ev[1], labels)
+    checks = [chk] + ([{"type": "event"}] if seen else [])
+    tags = ["candidate: " + "; ".join(cand["signs"])]
+    if kind == "net-touch-play-after":
+        if seen and video != "iphone0317" and label_cover(video, ev[0], ev[1], labels):
+            if not net_play_after(seen):
+                kind = "false-net-touch"                 # the user's events have no play after a net touch
+                tags.append("the event labels have no net touch with play after it (the chain sign is false)")
+        else:
+            tags.append("kind not confirmed: no event labels over all of the point")
+    return {"format": FORMAT, "id": cid, "level": "unit", "kind": kind, "tags": tags,
+            "video": video, "range": {"eval": ev, "run": run_range(ev)}, "fragment": ids[0] if len(ids) == 1 else None,
+            "labels": src + _labels_src(ids), "expect": {"seen": seen, "judge": judge}, "checks": checks,
+            "baseline": [None] * len(checks), "status": "open", "found": found}
+
+
+RARE_KIND = (("net touch", "net-touch-play-after"), ("short point", "short-point"), ("double contact", "double-contact"))
+
+
+def rare_kind(signs):
+    return next((k for s in signs for key, k in RARE_KIND if key in s), "rare")
 
 
 # ---- the rows and the stale rule
@@ -702,6 +886,19 @@ def main(argv=None):
         g.add_argument(k)
     g.add_argument("--no-row", action="store_true")
     g.add_argument("--level", choices=LEVELS, default="unit")
+    rg = sub.add_parser("add-range")
+    for k in ("mid", "t0", "t1", "id", "kind", "found"):
+        rg.add_argument(k)
+    rg.add_argument("--level", choices=LEVELS, default="e2e")
+    fr = sub.add_parser("add-fragment")
+    for k in ("fragment", "id", "kind", "found"):
+        fr.add_argument(k)
+    ar = sub.add_parser("add-rare")
+    for k in ("video", "prefix", "found"):
+        ar.add_argument(k)
+    ar.add_argument("--bench")
+    ar.add_argument("--work")
+    ar.add_argument("--dry", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "_chain":
         chain_run(a.work, a.out)
@@ -729,6 +926,36 @@ def main(argv=None):
         return 0
     if a.cmd == "add-gt":
         print(write_case(from_gt(a.mid, float(a.t), a.id, a.kind, a.found, a.no_row, a.level)))
+        return 0
+    if a.cmd == "add-range":
+        print(write_case(from_range(a.mid, float(a.t0), float(a.t1), a.id, a.kind, a.found, a.level)))
+        return 0
+    if a.cmd == "add-fragment":
+        lib = load_all()
+        c = from_fragment(a.fragment, a.id, a.kind, a.found)
+        if any(x["video"] == c["video"] and min(x["range"]["eval"][1], c["range"]["eval"][1])
+               - max(x["range"]["eval"][0], c["range"]["eval"][0]) > 0 for x in lib):
+            print(f"note: a library case of {c['video']} overlaps {c['range']['eval']}")
+        print(write_case(c))
+        return 0
+    if a.cmd == "add-rare":
+        rows = hard_cases.app_rows(a.work)[0] if a.work else lab_source(a.video, a.bench, read_state(), hard_cases.load())[0]
+        lib = load_all()
+        n = 0
+        for cand in [c for c in candidates(rows, a.video, lib) if c["group"] == 0]:
+            kind = rare_kind(cand["signs"])
+            cid = f"{a.prefix}{n + 1:02d}"
+            c = from_candidate(a.video, cand, cid, kind, a.found)
+            if c is None:
+                print(f"{cand['start']:8.1f}-{cand['end']:8.1f} not covered by labels: {'; '.join(cand['signs'])}")
+                continue
+            if any(x["video"] == a.video and x["checks"] == c["checks"] for x in lib):
+                print(f"{cand['start']:8.1f}-{cand['end']:8.1f} the same check is in the library")
+                continue
+            n += 1
+            lib.append(c)
+            print(f"{cid} {c['kind']:<22} {c['range']['eval']} {[k['type'] for k in c['checks']]} {c['expect']['judge']['text']}"
+                  + ("" if a.dry else "  -> " + write_case(c)))
         return 0
     cases = load_all(ids=a.case, level=getattr(a, "level", None), kind=getattr(a, "kind", None))
     if not cases:

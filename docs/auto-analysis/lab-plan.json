@@ -4768,7 +4768,7 @@
    "title": "Judgement layer measure: the chain fed with the labeled true events",
    "milestone": "M3",
    "owner": "S3",
-   "status": "planned",
+   "status": "done",
    "doneWhen": [
     "The winner accuracy of the chain on the labeled true events (lab, held out), and a list of the judgement errors with their tennis rule."
    ],
@@ -4780,7 +4780,8 @@
     "outcome": "Judgement layer measure: the chain fed with the labeled true events",
     "impact": 3,
     "text": "The winner accuracy of the chain on the labeled true events (lab, held out), and a list of the judgement errors with their tennis rule."
-   }
+   },
+   "note": "E357: rules right on 64 of 66 labeled points (2 = label conflict); FAULT_GAP fix on (iPhone point 122 back)."
   },
   {
    "id": "A162",

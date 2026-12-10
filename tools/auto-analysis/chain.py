@@ -100,6 +100,12 @@ STANCE_MAX = 1.5
 # bench, 538 real points): 3 s no change; 5 s loses 1 real point (m1015 3418: the side of the next row is wrong);
 # 7 s loses 3 and removes 1 false row. On at 3 s (no loss); point 74 (a gap of 4 s) stays a row with a winner.
 FAULT_GAP = float(os.environ.get("CHAIN_FAULT_GAP", "3"))
+# A161 (E357; iPhone point 122 with the plite curves): the FAULT_GAP shortcut only for a row with short play: its chain
+# shots up to the row end lie within FAULT_GAP_PLAY s of its first shot. A fault serve ends at once (the user's labels:
+# in 59 fault serves the last event is 1.6 s or less after the serve; a return of the dead ball comes about 1 s later,
+# point 74); a real point is followed by 9.4 s or more with no serve. Point 122: 7 shots over 8 s, then a false serve row
+# 1.9 s later. 0 = no play test (the old way).
+FAULT_GAP_PLAY = float(os.environ.get("CHAIN_FAULT_GAP_PLAY", "3"))
 # A101 class 4 (iPhone points 40 and 60, S4 A95): the winner stays, but the row gets confidence level 0 ("Not sure" in
 # the review; chain "doubt" = the letter of the reason, for the review text) with CHAIN_DOUBT letters: "a" = the chain
 # decides from an "in" of its last shot, and the ball has no tracking after that bounce (a return can be missed); "b" =
@@ -879,6 +885,13 @@ def serve_anchor_segs(rows, serves, flights, prob, hi=0.5):
     return out
 
 
+def short_play(r):
+    """A161: True if the chain shots of row r up to its end lie within FAULT_GAP_PLAY s of its first shot (or the test
+    is off)."""
+    t = [x["t"] for x in r["chain"]["shots"] if x["t"] <= r["end"]]
+    return not FAULT_GAP_PLAY or len(t) < 2 or max(t) - min(t) <= FAULT_GAP_PLAY
+
+
 def fault_shots_ok(shots):
     """The shot test of a fault rally (FAULT_SIDE): FAULT_SHOTS shots or less; with FAULT_PLAY_ON (A50) also more shots
     when the first shot (the serve) ends out or in the net."""
@@ -899,7 +912,7 @@ def fault_rallies(rows, serves):
         nxt = rows[i + 1] if i + 1 < len(rows) else None
         if (nxt is not None and r.get("chain") is not None and nxt["start"] - r["end"] <= FAULT_NEXT
                 and not r.get("ownServe")             # A127: an other-side serve row is not a fault
-                and (fault_shots_ok(end_shots(r) if "f" in REPLAY else r["chain"]["shots"]) or nxt["start"] - r["end"] <= FAULT_GAP)):
+                and (fault_shots_ok(end_shots(r) if "f" in REPLAY else r["chain"]["shots"]) or (nxt["start"] - r["end"] <= FAULT_GAP and short_play(r)))):
             s1, s2 = row_side(r, serves), row_side(nxt, serves)
             y_side = FAULT_END_Y and ("sideServeY" in r or "sideServeY" in nxt)     # A111: see FAULT_END_Y
             no_end = False

@@ -152,6 +152,17 @@ class FaultGap(Switches):
         finally:
             chain.FAULT_GAP = old
 
+    def test_a_row_with_long_play_is_not_a_fault(self):
+        # A161 (iPhone point 122, plite curves): a real point of 7 shots over 8 s ends 1.9 s before a false serve row.
+        # A fault serve ends at once (59 labeled faults: the last event 1.6 s or less after the serve), so the short gap
+        # does not remove a row with play long after its first shot.
+        r = {"start": 5247.0, "end": 5255.0, "fault": None, "serverNear": False, "sideServe": (False, True),
+             "chain": {"shots": [{"t": 5247.3 + 1.2 * k, "end": "in"} for k in range(7)]}}
+        nxt = {"start": 5256.86, "end": 5261.86, "fault": None, "serverNear": False, "sideServe": (False, True),
+               "chain": {"shots": [{"t": 5256.9, "end": "none"}]}}
+        got = chain.fault_rallies([r, nxt], [ev(5247.3, x=2.68), ev(5256.9, x=2.7)])
+        self.assertEqual([x["start"] for x in got], [5247.0, 5256.86])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,10 +21,15 @@ ROW = {"start": 10.5, "end": 19.0, "winner": "P1", "pNearWins": 0.9, "p1Near": T
 HC = {"labBench": "", "videos": {"m1020": {"kind": "lab"}, "app1": {"kind": "app", "output": "x"}}}
 
 
+def _writable(func, path, exc):
+    os.chmod(path, 0o666)                    # git makes its object files read only
+    func(path)
+
+
 class CaseLibTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(shutil.rmtree, self.tmp, onexc=_writable)
 
     def test_the_form_check(self):
         cases.check_form(case())
@@ -91,6 +96,51 @@ class CaseLibTest(unittest.TestCase):
                     ev("serve", 201.0, end="far"), ev("net", 202.0, net="cord"), ev("shot", 203.0, end="near")]},
                 "s3": {"match": "m1020", "labelWindow": [100.0, 111.0], "events": [ev("serve", 101.02, end="near")]},
                 "s4": {"match": "m1030", "labelWindow": [98.0, 112.0], "events": [ev("serve", 101.0, end="near")]}}
+
+    def git_repo(self, files):
+        import subprocess
+        repo = os.path.join(self.tmp, "repo")
+        for n, b in files.items():
+            p = os.path.join(repo, "tools", "auto-analysis", n)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "wb").write(b)
+        g = lambda *a: subprocess.run(["git", "-C", repo, "-c", "core.autocrlf=false", "-c", "user.name=t", "-c",
+                                       "user.email=t@t"] + list(a), capture_output=True, check=True).stdout.decode().strip()
+        g("init", "-q")
+        g("add", "-A")
+        g("commit", "-q", "-m", "t")
+        return repo, g("rev-parse", "HEAD")
+
+    def test_the_snapshot_has_the_bytes_of_the_checkout(self):
+        files = {"a.py": b"x = 1\n", "b.py": b"y = 2\r\n", os.path.join("cases", "c.json"): b"{}\r\n"}
+        repo, commit = self.git_repo(files)
+        open(os.path.join(repo, "tools", "auto-analysis", "untracked.py"), "w").write("z = 3\n")
+        root = os.path.join(self.tmp, "snap")
+        code = cases.snapshot(repo, commit, root)
+        self.assertTrue(os.path.basename(code).startswith(commit[:8] + "-"))
+        for n, b in files.items():
+            self.assertEqual(open(os.path.join(code, "tools", "auto-analysis", n), "rb").read(), b)
+        self.assertFalse(os.path.exists(os.path.join(code, "tools", "auto-analysis", "untracked.py")))
+        self.assertEqual(open(os.path.join(code, "COMMIT")).read().split()[0], commit)
+        self.assertEqual(cases.snapshot(repo, commit, root), code)                   # the same bytes: the same folder
+        open(os.path.join(repo, "tools", "auto-analysis", "a.py"), "wb").write(b"x = 1\r\n")   # other line endings
+        self.assertNotEqual(cases.snapshot(repo, commit, root), code)
+
+    @unittest.skipUnless(os.path.isfile(os.path.join(cases.LAB, "data", "m1030", "gt.json")), "lab data")
+    def test_an_lf_checkout_gives_the_flights_key_of_its_event_check(self):
+        import subprocess, bench
+        names = subprocess.run(["git", "-C", cases.HERE, "ls-files"], capture_output=True, text=True, check=True).stdout.split()
+        names = [n for n in names if "/" not in n and n.endswith((".py", ".json", ".txt"))] + ["key_pins/cuda_scale.py.txt"]
+        files = {}
+        for n in names:
+            b = open(os.path.join(cases.HERE, n), "rb").read()
+            files[n] = b.replace(b"\r\n", b"\n") if n in ("ball_full.py", "net_events.py") else b   # as the main checkout
+        repo, commit = self.git_repo(files)
+        code = cases.snapshot(repo, commit, os.path.join(self.tmp, "snap"))
+        here = os.path.join(repo, "tools", "auto-analysis")
+        key = lambda d: bench.net_key("m1030", d)[3]
+        self.assertEqual(key(os.path.join(code, "tools", "auto-analysis")), key(here))
+        self.assertNotEqual(key(cases.HERE), key(here))       # git archive gave CRLF files: another key (the stale case)
 
     def test_seen_labels_cover_and_net_play(self):
         L = self.marks_and_labels()

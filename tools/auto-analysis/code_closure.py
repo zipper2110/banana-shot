@@ -239,7 +239,41 @@ def key_path(path):
     return os.path.join(os.path.dirname(path), KEY_PIN[m]) if m in KEY_PIN else path
 
 
+class MixedLineEndings(RuntimeError):
+    """A closure file has CRLF lines and LF lines (E371)."""
+
+
+_EOL = {}
+
+
+def check_eol(path):
+    """E371: stops when the file has CRLF lines and LF lines. A stage key hashes the bytes of a file, so a file that an
+    edit script wrote with the other line ending gives another key for the same code (git shows no change). A file
+    with only CRLF lines or only LF lines passes: a checkout has one of the two for each file (gap-program.md row
+    "Line endings, corrected": the keys stay; a file with one line ending is not a fault)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return
+    stamp = (st.st_mtime_ns, st.st_size)
+    if _EOL.get(path) == stamp:
+        return
+    with open(path, "rb") as f:
+        b = f.read()
+    crlf = b.count(b"\r\n")
+    lf = b.count(b"\n") - crlf
+    if crlf and lf:
+        raise MixedLineEndings(
+            f"{path} has {crlf} CRLF lines and {lf} LF lines. The stage keys hash the bytes of the code files, so this "
+            f"file gives other keys than a clean checkout of the same code. Fix: commit the change, delete the file, "
+            f"and run git checkout -- {os.path.basename(path)} in its folder; or write the file again with one line ending.")
+    _EOL[path] = stamp
+
+
 def files(*entries, folder=HERE):
     """The paths of reach(*entries) (A39; before A39: of modules(*entries)), without the NO_OUTPUT modules, and with the
-    frozen copy for a KEY_PIN module (E345)."""
-    return [key_path(os.path.join(folder, m + ".py")) for m in reach(*entries, folder=folder) if m not in NO_OUTPUT]
+    frozen copy for a KEY_PIN module (E345). E371: each file must have one line ending (check_eol)."""
+    out = [key_path(os.path.join(folder, m + ".py")) for m in reach(*entries, folder=folder) if m not in NO_OUTPUT]
+    for f in out:
+        check_eol(f)
+    return out

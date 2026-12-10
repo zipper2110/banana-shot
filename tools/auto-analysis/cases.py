@@ -825,24 +825,40 @@ def refresh_app(video, spec, cases, state, yes=False):
         print(f"{video} {c['id']}: range run {'ok' if ok else 'stopped'} ({text})", flush=True)
 
 
+def snapshot(repo, commit, root=os.path.join(LAB, "ws", "s5", "cases", "code")):
+    """The folder of a snapshot of tools/auto-analysis for the bench: the files that git tracks, copied with the bytes
+    of this checkout (E371). Not git archive: a stage key hashes the bytes of a file, and the line endings of a
+    checkout are those of its last checkout of each file (the main checkout has LF files where a new checkout has
+    CRLF). With the bytes of this checkout, the bench makes the flights under the key that the event check of this
+    checkout reads (score_events.key_data). The caller makes sure that the files are committed. The folder name has
+    the commit and a hash of the bytes, so two checkouts with other line endings do not share a snapshot."""
+    out = subprocess.run(["git", "-C", repo, "ls-files", "-z", "--", "tools/auto-analysis"], capture_output=True, check=True).stdout
+    names = sorted(n for n in out.decode("utf-8").split(chr(0)) if n and os.path.isfile(os.path.join(repo, n)))
+    h = hashlib.sha256()
+    for n in names:
+        with open(os.path.join(repo, n), "rb") as f:
+            h.update(n.encode() + bytes(1) + hashlib.sha256(f.read()).digest())
+    code = os.path.join(root, f"{commit[:8]}-{h.hexdigest()[:8]}")
+    if not os.path.isfile(os.path.join(code, "COMMIT")):
+        for n in names:
+            dst = os.path.join(code, n)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(os.path.join(repo, n), dst)
+        with open(os.path.join(code, "COMMIT"), "w") as f:
+            f.write(commit + "\n")
+    return code
+
+
 def refresh_lab(state, who="s5"):
     """The lab rows of the code under test: bench.py run --no-heldout (the lab LOMO set; bench.py takes gpu_lock for
-    its heavy parts) from a snapshot of HEAD in <lab>/ws/s5/cases/code/<sha>."""
+    its heavy parts) from a snapshot of HEAD (snapshot: the bytes of this checkout)."""
     repo = os.path.dirname(os.path.dirname(HERE))
     if subprocess.run(["git", "-C", repo, "status", "--porcelain", "--", "tools/auto-analysis"], capture_output=True,
                       text=True).stdout.strip():
         print("lab: tools/auto-analysis has changes that are not committed: commit them first (the bench runs a snapshot)")
         return
     commit = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-    code = os.path.join(LAB, "ws", "s5", "cases", "code", commit[:8])
-    if not os.path.isfile(os.path.join(code, "COMMIT")):
-        os.makedirs(code, exist_ok=True)
-        z = code + ".zip"
-        subprocess.run(["git", "-C", repo, "archive", "--format=zip", "-o", z, commit, "tools/auto-analysis"], check=True)
-        import zipfile
-        zipfile.ZipFile(z).extractall(code)
-        os.remove(z)
-        open(os.path.join(code, "COMMIT"), "w").write(commit + "\n")
+    code = snapshot(repo, commit)
     before = set(glob.glob(os.path.join(LAB, "bench", "*")))
     r = subprocess.run([sys.executable, os.path.join(code, "tools", "auto-analysis", "bench.py"), "--who", who, "run",
                         "--no-heldout", "--tag", "cases"], env=clean_env())

@@ -403,6 +403,34 @@ SEEN_SPLIT = 4.0                                      # s: a gap between two lab
 FAULT_NEXT = 3.0                                      # s: serve_faults looks this far after a labeled serve
 
 
+def key_data(mid):
+    """The chain inputs of a lab match with the flights and net events of the code key of now (the bench cache,
+    bench.net_key: ws/s1/bench/flights/<key>/lab_<mid>), and hits.npy of the lab folder. The lab file of load(mid)
+    is the E41 fit (2026-11-25), older than the serve priors E127, E150, A89, A98 (E366 fix). None when the match
+    is not a lab match or the cache has no flights of this code (run the bench first)."""
+    import bench
+    if mid not in lab.MATCHES:
+        return None
+    kind, _, _, dst = bench.net_key(mid, bench.HERE)
+    if kind != "lab" or not os.path.exists(os.path.join(dst, "fullflights_s0.35.json")):
+        return None
+    d = load(None, dst)
+    hp = os.path.join(lab.mdir(mid), "hits.npy")
+    if os.path.exists(hp):
+        d["audio"] = np.load(hp)
+        d["files"]["hits.npy"] = _sha(hp)
+    return d
+
+
+def assert_key(data, mid):
+    """Raises ValueError when data (key_data, load) of the lab match mid has flights that are not of the code key of
+    now (E366: the seen layer read the E41 lab file). The guard of seen_layer."""
+    import bench
+    want = os.path.normcase(os.path.normpath(bench.net_key(mid, bench.HERE)[3]))
+    if os.path.normcase(os.path.normpath(data["folder"])) != want:
+        raise ValueError(f"{mid}: the flights of {data['folder']} are not of the code key of now ({want})")
+
+
 def seen_events(data, r0, r1):
     """The detected events of the run range r0..r1 (s): {kind: [{"t", fields}]} (see the A160 format)."""
     from serve_ball import serve_events
@@ -518,10 +546,11 @@ def match_case(seen, work_folder, run_range, eval_range=None, no_extra=False, da
     return {"items": items, "pass": all(x["ok"] for x in items) and not (no_extra and ex), "extra": ex}
 
 
-def seen_layer(mids=None):
+def seen_layer(mids=None, key=True):
     """The A160 bench measure on the case_lib fragments (the user's event labels; the eval range = the first to the
     last labeled event of the fragment, SEEN_EDGE s larger: the label window can also have a point with no labels): for each kind, the labels, the found ones (recall), the detected events in the eval
-    ranges (precision), and the field right among the found ones. mids: only these matches."""
+    ranges (precision), and the field right among the found ones. mids: only these matches. key: the flights of the code key
+    (key_data), else the old lab file."""
     import case_lib
     L = case_lib.labels(warn=lambda *a: None)
     man = {r["id"]: r for r in json.load(open(os.path.join(case_lib.ROOT, "manifest.json")))["fragments"]}
@@ -533,7 +562,11 @@ def seen_layer(mids=None):
         if (mids and m not in mids) or lb.get("skip") or fid not in man:
             continue
         if m not in cache:
-            cache[m] = load(m)
+            cache[m] = key_data(m) if key else load(m)
+            if cache[m] is None and key:
+                print(f"{m}: no flights of the code key in the bench cache (run the bench first)")
+            elif key:
+                assert_key(cache[m], m)
         if cache[m] is None:
             continue
         a, b = man[fid]["labelWindow"]

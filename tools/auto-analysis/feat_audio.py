@@ -6,6 +6,10 @@ candidate = local peak with a sharp rise. No model.
 
 hits.npy columns: time_s, onset_db (over background), level_db, rise_db,
 ild_db (left minus right), hf_ratio_db (4-10 kHz minus 0.5-1.5 kHz).
+
+A167 (S2): the file is read and filtered in blocks of BLOCK_S seconds (envelopes), with the filter state carried from
+block to block (sosfilt zi). A block is a whole number of 5 ms steps, so each value is bit-equal to the one-piece
+envelope() of before, and the memory does not grow with the length of the video (before: about 5.9 GB for 2.4 h).
 Usage: python feat_audio.py [match id ...]
 """
 import os, sys
@@ -17,6 +21,10 @@ import lab
 
 HOP_S = 0.005
 THRESHOLDS = (6, 9, 12, 16, 20)
+BLOCK_S = 60         # A167: seconds of audio in one block of envelopes()
+# The envelopes of run(): name, channel ("mono": the mean of the two channels), band in Hz.
+BANDS = (("db", "mono", 1500, 7000), ("lo", "mono", 500, 1500), ("hi", "mono", 4000, 10000), ("l", 0, 1500, 7000),
+         ("r", 1, 1500, 7000))
 
 
 def envelope(x, sr, lo, hi):
@@ -28,15 +36,29 @@ def envelope(x, sr, lo, hi):
     return 20 * np.log10(e)
 
 
+def envelopes(path, bands=BANDS, block_s=BLOCK_S):
+    """A167: {name: envelope} of each band of bands, as envelope() of the whole file gives it, but in blocks of
+    block_s seconds: the filter state goes from block to block, and each block is a whole number of steps."""
+    with sf.SoundFile(path) as f:
+        sr = f.samplerate
+        hop = int(sr * HOP_S)
+        sos = {name: butter(4, [lo, hi], btype="band", fs=sr, output="sos") for name, _, lo, hi in bands}
+        zi = {name: np.zeros((s.shape[0], 2)) for name, s in sos.items()}
+        parts = {name: [] for name, *_ in bands}
+        for x in f.blocks(blocksize=hop * int(round(block_s / HOP_S)), dtype="float32", always_2d=True):
+            mono = x.mean(1)
+            n = len(x) // hop                       # only the last block can have a part step (as y[: n * hop])
+            for name, ch, _, _ in bands:
+                y, zi[name] = sosfilt(sos[name], mono if ch == "mono" else x[:, ch], zi=zi[name])
+                e = np.sqrt((y[: n * hop].reshape(n, hop) ** 2).mean(1)) + 1e-7
+                parts[name].append(20 * np.log10(e))
+    return {name: np.concatenate(v) if v else np.zeros(0) for name, v in parts.items()}
+
+
 def run(mid):
     out = lab.mdir(mid)
-    x, sr = sf.read(os.path.join(out, "audio.flac"), dtype="float32")
-    mono = x.mean(1)
-    db = envelope(mono, sr, 1500, 7000)
-    lo_db = envelope(mono, sr, 500, 1500)
-    hi_db = envelope(mono, sr, 4000, 10000)
-    l_db = envelope(x[:, 0], sr, 1500, 7000)
-    r_db = envelope(x[:, 1], sr, 1500, 7000)
+    env = envelopes(os.path.join(out, "audio.flac"))
+    db, lo_db, hi_db, l_db, r_db = (env[k] for k in ("db", "lo", "hi", "l", "r"))
     bg = median_filter(db, size=200)
     onset = db - bg
     lm = maximum_filter(onset, size=21)

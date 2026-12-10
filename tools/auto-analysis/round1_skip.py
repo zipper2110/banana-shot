@@ -22,6 +22,12 @@ import numpy as np
 import lab
 
 X_MAX, Y_MAX = 8.0, 17.0
+# A143: a person in a serve position: |y| from Y0 to Y1 (around the baseline at 11.885 m), |x| <= X1 (near the center
+# mark). A second is kept from PRE s before to KEEP s after each second with a person in a serve position; the rest
+# is skipped in stretches of MIN_SKIP s or more ("no point can start here").
+SERVE_BOXES = {"loose": (10.5, 15.0, 5.0), "tight": (11.0, 14.0, 4.5)}
+SERVE_KEEP = (10, 20, 30)
+SERVE_PRE, SERVE_MIN = 3, 10
 BENCH = None                                          # (|y| below, |x| above): the chairs at the net post, not on the court
 RULES = [(10, 3), (20, 5), (30, 5), (60, 5)]          # (min stretch s, pad s)
 LATER = ("ball", "netmask", "netband", "flights")     # the stages that round 1 lets skip seconds
@@ -57,6 +63,7 @@ def on_court(folder, n):
     rows = lab.pose_by_second(folder, n)
     out = np.zeros((n, 2), dtype=np.int16)
     known = np.zeros(n, dtype=bool)
+    serve = {k: np.zeros(n, dtype=bool) for k in SERVE_BOXES}
     for s in range(n):
         H = next((h for t0, t1, h in wins if t0 <= s < t1), base)
         if H is None:
@@ -68,9 +75,12 @@ def on_court(folder, n):
             if abs(p[2]) < 1e-9:
                 continue
             x, y = p[0] / p[2], p[1] / p[2]
+            for k, (y0, y1, x1) in SERVE_BOXES.items():
+                if y0 <= abs(y) <= y1 and abs(x) <= x1:
+                    serve[k][s] = True
             if abs(x) <= X_MAX and abs(y) <= Y_MAX and not (BENCH and abs(y) < BENCH[0] and abs(x) > BENCH[1]):
                 out[s, 0 if y < 0 else 1] += 1
-    return out, known
+    return out, known, serve
 
 
 def stretches(bad, min_len, pad):
@@ -99,7 +109,7 @@ def per_second_cost(times_by_video):
 
 
 def video(name, folder, n, span, points, faults, times):
-    oc, known = on_court(folder, n)
+    oc, known, serve = on_court(folder, n)
     total = oc.sum(1)
     both = (oc[:, 0] > 0) & (oc[:, 1] > 0)
     s = np.arange(n)
@@ -112,8 +122,18 @@ def video(name, folder, n, span, points, faults, times):
            "missNone": round(float((total[rally] == 0).mean()), 4) if rally.any() else None,
            "missHalf": round(float((~both[rally]).mean()), 4) if rally.any() else None,
            "times": times, "rules": []}
-    for kind, bad in (("none", total == 0), ("half", ~both)):
-        for min_len, pad in RULES:
+    starts = [int(a) for a, b in points] + [int(a) for a, b in faults]
+    res["serveMiss"] = {k: round(float(np.mean([not v[max(0, t - SERVE_PRE):t + 2].any() for t in starts])), 4)
+                        for k, v in serve.items()} if starts else None
+    variants = [(kind, bad, min_len, pad) for kind, bad in (("none", total == 0), ("half", ~both)) for min_len, pad in RULES]
+    for k, v in serve.items():
+        for keep in SERVE_KEEP:
+            kept = np.zeros(n, dtype=bool)
+            for t in np.flatnonzero(v):
+                kept[max(0, t - SERVE_PRE):t + keep + 1] = True
+            variants.append((f"serve-{k}-keep{keep}", ~kept, SERVE_MIN, 0))
+    for kind, bad, min_len, pad in variants:
+        if True:
             skip = stretches(bad & in_span, min_len, pad)
             hit = [i for i, (a, b) in enumerate(points) if skip[int(a):min(n, int(np.ceil(b)))].any()]
             fhit = [i for i, (a, b) in enumerate(faults) if skip[int(a):min(n, int(np.ceil(b)) + 1)].any()]
@@ -147,7 +167,9 @@ def main(argv=None):
         pts = [(p[0], p[1]) for p in lab.gt_points(mid)]
         tf = os.path.join(folder, "stage_times.json")
         times = json.load(open(tf)) if os.path.exists(tf) else None
-        r = video(mid + (" (held out)" if mid in lab.TEST_ONLY else ""), folder, n, lab.eval_span(mid), pts, [], times)
+        g = json.load(open(os.path.join(folder, "gt.json"), encoding="utf-8"))
+        fl = [(f["startMs"] / 1000.0, f["endMs"] / 1000.0) for f in g.get("faults", [])]
+        r = video(mid + (" (held out)" if mid in lab.TEST_ONLY else ""), folder, n, lab.eval_span(mid), pts, fl, times)
         r["fullSeconds"] = n
         out.append(r)
     if os.path.exists(os.path.join(IPHONE, "pose.npy")):
@@ -170,6 +192,7 @@ def main(argv=None):
         r["laterPerSecond"] = round(own, 3) if own else None
         for rule in r["rules"]:
             rule["savedS"] = round(rule["skip"] * own) if own else None
+        print(f'{r["video"]}: serve-position miss at the point starts {r["serveMiss"]}')
         print(f'{r["video"]}: span {r["seconds"]} s, rally {r["rallySeconds"]} s; rally seconds with no player on the '
               f'court {r["missNone"]}, with a half empty {r["missHalf"]}; later stages {r["laterPerSecond"]} s/s')
         for rule in r["rules"]:

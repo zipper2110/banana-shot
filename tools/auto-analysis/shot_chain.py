@@ -245,8 +245,12 @@ def mark_serves(shots, serves, mode=None, side=None):
     mode = SERVE_BOX if mode is None else mode
     if mode == "0":
         return
+    import serve_ball as sb
+    # E376 (S4, manager way d): a shot whose flight is the far toss seen with a wrong depth (serve_ball.wrong_depth_toss,
+    # with RETURN_TOSS) is no shot of the other end here (lab MS06, MS08: the toss came before the far serve in the row).
+    toss = lambda p: sb.RETURN_TOSS and bool(p["fl"]) and sb.wrong_depth_toss(p["fl"][0])
     for i, sh in enumerate(shots):
-        if any(p["near"] != sh["near"] for p in shots[:i]):
+        if any(p["near"] != sh["near"] and not toss(p) for p in shots[:i]):
             break
         if not sh["fl"] or sh.get("serve"):
             continue

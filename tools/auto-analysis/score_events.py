@@ -439,9 +439,14 @@ def seen_events(data, r0, r1):
     sel = sorted(np.nonzero((data["t0"] >= r0 - 1.0) & (data["t0"] <= r1 + 2.5))[0], key=lambda i: fl[i]["t0"])
     # one chain for each group of flights (a gap of SEEN_GAP s or more between two flights: a new point). One chain over
     # several points stops at the first dead ball (shot_chain.dead_stop), as the chain of a rally window should.
+    # E376: the flight of a serve event (not a toss) also starts a new group. The app has one chain for each rally row
+    # (chain.evidence: the flights from the row start - 1 s to its end + 2.5 s), so its chain does not start with the
+    # shots of the point before; a group here did (MS07: the group from 1053.77 s had a near shot before the far serve,
+    # and shot_chain.mark_serves gives no serve mark after a shot of the other end).
+    srv_fl = {id(e[3]) for e in srv if e[2] != "toss" and e[3] is not None}
     groups, shots = [], []
     for i in sel:
-        if groups and fl[i]["t0"] - max(fl[j]["t1"] for j in groups[-1]) < SEEN_GAP:
+        if groups and fl[i]["t0"] - max(fl[j]["t1"] for j in groups[-1]) < SEEN_GAP and id(fl[i]) not in srv_fl:
             groups[-1].append(i)
         else:
             groups.append([i])

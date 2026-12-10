@@ -136,7 +136,7 @@ internal data class EarlierRun(
                                 }
                             }
                             "@result" -> gotResult = true
-                            "@error" -> error = script.text
+                            "@error" -> error = DetectTexts.error(script.text)       // A134: the disk code gets its text
                         }
                     }
                 }

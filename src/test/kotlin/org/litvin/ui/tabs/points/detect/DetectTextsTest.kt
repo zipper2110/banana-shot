@@ -40,15 +40,28 @@ class DetectTextsTest {
     @Test
     fun `the disk code of a run gets a text with the step name`() {
         assertEquals(
-            "Not enough free disk space: 0.5 GB is free, and the step \"Ball detection\" needs about 3.1 GB. " +
+            "Not enough free disk space: 0.5\u00a0GB is free, and the step \"Ball detection\" needs about 3.1\u00a0GB. " +
                 "Make free space on the disk of the detection files, then try again. The done steps are kept.",
             DetectTexts.error("disk 0.5 3.1 ball"),
         )
         assertTrue(DetectTexts.error("disk 0.5 3.1 netmask").contains("\"Ball detection\""), "a sub-stage has the name of its step")
-        assertTrue(DetectTexts.error("disk 1.0 7.2 -").contains("the detection needs about 7.2 GB"))
+        assertTrue(DetectTexts.error("disk 1.0 7.2 -").contains("the detection needs about 7.2\u00a0GB"))
         assertTrue(DetectTexts.error("disk - - media").startsWith("The disk is full, so the step \"Reading the video\" stopped."))
         assertEquals("ValueError: disk", DetectTexts.error("ValueError: disk"))
         assertEquals("disk 1 2", DetectTexts.error("disk 1 2"))
+    }
+
+    @Test
+    fun `an earlier run with a disk stop shows the disk text`() {
+        val root = java.nio.file.Files.createTempDirectory("earlier-disk").toFile()
+        try {
+            val work = java.io.File(root, "work").apply { mkdirs() }
+            java.io.File(work, "run.log").writeText("@stage media start\n@error disk 0.5 3.1 media\n")
+            val run = EarlierRun.read(java.io.File(root, "project").apply { mkdirs() }, work)
+            assertTrue(run?.error.orEmpty().startsWith("Not enough free disk space: 0.5\u00a0GB is free, and the step \"Reading the video\""), "${run?.error}")
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test

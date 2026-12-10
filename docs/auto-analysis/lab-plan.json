@@ -4070,7 +4070,7 @@
    "title": "Detection on AMD and Intel GPUs on Windows (DirectML)",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4088,7 +4088,8 @@
     "The app bundle gets the needed packages; the NVIDIA path does not change.",
     "Tests; journal row."
    ],
-   "owner": "S2"
+   "owner": "S2",
+   "note": "E325: DirectML works (same outputs), 71 MB; Intel UHD too slow; the CPU resize is the limit without NVIDIA."
   },
   {
    "id": "A132",
@@ -4798,6 +4799,25 @@
     "impact": 3,
     "text": "A design note: the case format, the runner (fast, from stored stage outputs), the reuse of hard_cases.py and the A21/A30 fragments, how a found rare event becomes a case, and the first cases."
    }
+  },
+  {
+   "id": "A163",
+   "kind": "fix",
+   "title": "A fast CPU resize, bit-exact with scale_cuda, for computers with no NVIDIA GPU",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "planned",
+   "waitingFor": null,
+   "expected": {
+    "outcome": "A fast CPU resize, bit-exact with scale_cuda, for computers with no NVIDIA GPU",
+    "impact": 3,
+    "text": "The CPU picture path makes 24 frames/s; the GPU path 294 (E325)."
+   },
+   "doneWhen": [
+    "cuda_scale bit-exact with scale_cuda on 8-bit and 10-bit video, at 150 frames/s or more on this PC (CPU only)."
+   ]
   }
  ],
  "links": [

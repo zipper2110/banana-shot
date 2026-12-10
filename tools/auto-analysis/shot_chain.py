@@ -154,6 +154,15 @@ SB_AT = 0.3            # s: the serve event is this near to the start of the fir
 SIDE_X = 0.3           # m: a serve flight that starts nearer to the middle has no known side (chain.serve_side)
 SB_SIDE_M = 1.0        # m: "m": the box side only from a serve flight start this far from the middle (E193: 6 of 7 wrong sides had 0.35 to 0.90 m)
 SB_GAP = 0.05          # s: "m": a flight of the serve shot that starts this much after the contact and before the bounce
+# A167 (S3, the user's iPhone point 23: a deuce serve from the near end in the ad box, judged in): the box side test of
+# "h" needed the serve flight start SB_SIDE_M from the middle (E193: a side from the flight start near the middle is
+# often wrong). A server who stands near the center mark starts the flight near the middle (point 23: x0 -0.62 m, the
+# bounce 0.36 m in the wrong box). The side from the feet of the server (chain.serve_pose_side, A55) does not come from
+# the flight: with SB_FEET_SIDE it counts also when the flight starts near the middle, if no flight start SB_SIDE_M or
+# more from the middle has the other sign, and only for a serve shot at a serve event with the serve pattern or a toss
+# (not a plain "fast" event: a fast ball can be the return of a missed serve; lab m1021 2278.8: the return of the near
+# player took the serve event, and its bounce was judged as a serve). A side from the flight start alone keeps the old rule.
+SB_FEET_SIDE = os.environ.get("CHAIN_SERVE_FEET_SIDE", "1") == "1"
 
 
 def serve_side_x():
@@ -190,11 +199,15 @@ def serve_half_end(x, y, side, near_half, sigma=None):
 
 
 def serve_half_side(sh):
-    """A99: the side sign for the box side test of "h", or None: only when the serve flight starts SB_SIDE_M or more
-    from the middle (A34, E193: 6 of 7 wrong box sides had a start 0.35 to 0.90 m from the middle) and the side of the
+    """A99: the side sign for the box side test of "h", or None. A side from the feet of the server (A167,
+    SB_FEET_SIDE; a serve event that is not a plain "fast" event): always, unless the flight starts SB_SIDE_M or more
+    from the middle on the other side. Else only when
+    the serve flight starts SB_SIDE_M or more from the middle (A34, E193: 6 of 7 wrong box sides had a start 0.35 to 0.90 m from the middle) and the side of the
     row (serve_side_sign) has the same sign. iPhone 1459.6 (CC07, a point that was played): x0 0.51 m, the bounce
     1.12 m in the wrong box."""
     x0, sd = sh["serve"]["x0"], sh["serve"].get("side")
+    if SB_FEET_SIDE and sd is not None and sh["serve"].get("feet") and sh["serve"].get("kind") not in (None, "fast"):  # A167
+        return sd if abs(x0) < SB_SIDE_M or (sd > 0) == (x0 > 0) else None
     if abs(x0) < SB_SIDE_M or sd is None or (sd > 0) != (x0 > 0):
         return None
     return sd
@@ -242,11 +255,12 @@ def mark_serves(shots, serves, mode=None, side=None):
              and min(abs(x[0] - t0), abs(x[0] - sh["t"])) <= SB_AT]
         if e:
             fl = e[0][3] if e[0][3] is not None else sh["fl"][0]       # the flight of the serve event, else of the shot
-            sh["serve"] = {"x0": float(fl["p0"][0]), "ev": True}
+            sh["serve"] = {"x0": float(fl["p0"][0]), "ev": True, "kind": e[0][2]}    # A167: the kind of the serve event
         elif "tToss" in sh or sh.get("before") or ("f" in mode and i == 0):
             sh["serve"] = {"x0": float(sh["fl"][0]["p0"][0]), "ev": False}
         if "s" in mode and sh.get("serve"):
             sh["serve"]["side"] = serve_side_sign(sh, side)
+            sh["serve"]["feet"] = serve_side_feet(sh, side)     # A167
             sh["serve"]["play"] = serve_play(shots, i)
 
 
@@ -257,6 +271,12 @@ def serve_side_sign(sh, side):
         return 1 if side[1] else -1
     x0 = sh["serve"]["x0"]
     return (1 if x0 > 0 else -1) if abs(x0) >= serve_side_x() else None
+
+
+def serve_side_feet(sh, side):
+    """A167: True if serve_side_sign took the side of sh from the feet of the server: side (the sideServe of the row)
+    has the third value True (chain.serve_pose_side with feet=True) and its end is the end of the shot."""
+    return bool(side is not None and len(side) > 2 and side[2] and bool(side[0]) == sh["near"])
 
 
 def serve_out_last(shots, li):

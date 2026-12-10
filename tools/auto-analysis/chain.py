@@ -425,7 +425,8 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         if sc.SERVE_START != "0":                    # E164: the serve events of the window for shot_chain.serve_start
             pt["serves"] = [e for e in serves if a - 1.0 <= e[0] <= t_end + 2.5]
         if "s" in sc.SERVE_BOX:                      # A96: the serve side (A55) for the service box of the chain
-            pt["sideServe"] = serve_pose_side(mid, pose if os.path.exists(os.path.join(out, "court.json")) else None, serves, a, None)
+            pt["sideServe"] = serve_pose_side(mid, pose if os.path.exists(os.path.join(out, "court.json")) else None, serves, a, None,
+                                              feet=True)          # A167: (near, x > 0, from the feet) for the box side
         q, w, old_case = sc.old_rule(pt, T_CUT_E2E, p)    # G7 step 1: the old rule is in the shot chain
         pw = 0.5 if w is None else (md.case_prob(q, p, mid) if w else 1 - md.case_prob(q, p, mid))
         ch = None
@@ -751,12 +752,12 @@ def pose_feet_x(mid, pose, t, near):
     return float(np.median(xs)) if xs else None
 
 
-def serve_pose_side(mid, pose, serves, a, server_near):
+def serve_pose_side(mid, pose, serves, a, server_near, feet=False):
     """A55 (see SERVE_POSE_SIDE): (server near?, x side > 0?) of a rally that starts at a, or None. The server end: the
     first serve event (not a toss alone) from a - 1 to a + 2.5 s, else server_near. The x side: the pose feet x of
     that player at the time of that serve event (else at a), then the x of the serve flight start; known when
     |x| >= SIDE_X. pose: the poses of each second, or None (no court H). A94 (STANCE_SIDE): the feet 1 s before the
-    serve event."""
+    serve event. A167: feet=True gives a third value, True when the x side is from the feet (not the flight)."""
     ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and serve_fact(e)]
     near = bool(ev[0][1]) if ev else server_near
     if near is None:
@@ -764,9 +765,9 @@ def serve_pose_side(mid, pose, serves, a, server_near):
     t = (float(ev[0][0]) - (1.0 if STANCE_SIDE else 0.0)) if ev else a
     x = None if pose is None else pose_feet_x(mid, pose, t, near)
     if x is not None and abs(x) >= SIDE_X:
-        return near, x > 0
+        return (near, x > 0, True) if feet else (near, x > 0)
     if ev and abs(ev[0][3]["p0"][0]) >= SIDE_X:
-        return near, ev[0][3]["p0"][0] > 0
+        return (near, ev[0][3]["p0"][0] > 0, False) if feet else (near, ev[0][3]["p0"][0] > 0)
     return None
 
 

@@ -226,7 +226,9 @@ NO_OUTPUT = {"free_memory", "machine"}   # A134: the machine probe does not chan
 # first), and it flips a video with a 180 degree tag after the scale, as the GPU chain does (before: autorotate, so
 # the flip came first). The output of an 8-bit video with no tag is bit-exact as before (test_cuda_scale), and the GPU
 # path does not use the module. The changed outputs (software decode of a video with more than 8 bits or with the
-# tag) get the parts "cpu10" and "cpurot" in the ball tag and the media key (detect.cpu10). A later change of cuda_scale that changes an 8-bit output must also update the
+# tag) get the parts "cpu10" and "cpurot" in the ball tag and the media key (detect.cpu10).
+# A163 (E349): a faster kernel and scale processes in cuda_scale. The outputs are bit-exact with the code before
+# (test_cuda_scale: the 8-bit and 10-bit hashes, processes against threads), so no key changes. A later change of cuda_scale that changes an 8-bit output must also update the
 # frozen copy (then the media and ball stages run again).
 KEY_PIN = {"cuda_scale": os.path.join("key_pins", "cuda_scale.py.txt")}
 

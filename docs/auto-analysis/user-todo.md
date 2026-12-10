@@ -42,7 +42,11 @@ Send the bad texts to the manager in chat. A stream fixes them in `messages_ru.p
 | Item | What | Time |
 | --- | --- | --- |
 | A158 | Label about 20 iPhone contacts as near or far, so S4 can check that the sound tells the hitter on another camera. | about 10 min |
-| S5 list | The event kinds that have no example in the test library yet. S5 adds the list here. | open |
+| Rally net touches | Label the events (net, bounces) of 23 points where the ball may touch the net in a rally and play goes on. The point list is in `test-library.md` section 11 (m1015, m1020, m1021: 6 each; m1030: 1; iPhone: 4). | about 25 min |
+| Net cord winners | Label net and bounce events at NC01 to NC03 (a net cord that goes over and wins). | about 5 min |
+| Far serve into the net | Label serve and net events at FS01. | about 2 min |
+| Untracked serves | Label serve events at US01 to US03. | about 3 min |
+| No example yet | A double contact, a serve fault taken as the point end, a second let. When you see one in a match, note the time. | when seen |
 | A21 | Label the rest of the small level (s034, s045 next). | open |
 | A23 | Faults step: 27 rows before a marked point. | about 8 min |
 | A24 | Sides step: who is near, 5 matches. | about 12 min |

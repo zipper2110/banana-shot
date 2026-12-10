@@ -14,6 +14,7 @@ import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.VideoOverlay
+import org.litvin.i18n.tr
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.shared.util.Timecode
@@ -134,6 +135,9 @@ internal interface ReviewHost {
 
     /** The ids of the clips that end a game in the score. A gap after a game end is a changeover ([ReviewGaps]). */
     fun gameEnds(): Set<String> = emptySet()
+
+    /** The game ends and the set ends of the score, by clip id ([ReviewGameMarks.of]). The list shows them as rows. */
+    fun gameMarks(): Map<String, ReviewGameMarks.Mark> = emptyMap()
 
     /** The server (1 or 2) of the clip in the score, or null when the score has no server. */
     fun serverOf(pointId: String): Int? = null
@@ -915,6 +919,8 @@ internal class ReviewWindow(
                 when (val item = list.selectedValue) {
                     is PointItem -> select(item.row.point.id, play = true)
                     is GapItem -> playGap(item.gap)
+                    // A game row is not a place to select: the selection stays on its point.
+                    is GameItem -> syncListSelection()
                     null -> Unit
                 }
             }
@@ -1251,9 +1257,17 @@ internal class ReviewWindow(
                 )
             }
             checks = rows.associate { it.point.id to it.check }
-            // A gap row goes between the two points of its gap (A92).
+            // A gap row goes between the two points of its gap (A92). A game row goes after the last point of its game
+            // ("Game markers"), up to the first point with no winner.
             val gapsBefore = gapRows.associateBy { it.afterIndex }
-            val items = rows.flatMapIndexed { index, row -> listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row)) }
+            val marks = ReviewGameMarks.shown(
+                rows.map { it.point.id },
+                rows.map { it.fault || it.winner == Outcome.P1 || it.winner == Outcome.P2 },
+                host.gameMarks(),
+            )
+            val items = rows.flatMapIndexed { index, row ->
+                listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row), marks[row.point.id]?.let { GameItem(it) })
+            }
             if (model.size != items.size) {
                 model.clear()
                 items.forEach(model::addElement)
@@ -1399,6 +1413,7 @@ internal class ReviewWindow(
                 when (val item = model[index]) {
                     is GapItem -> selectedGap != null && item.gap.key == selectedGap
                     is PointItem -> selectedGap == null && item.row.point.id == selectedId
+                    is GameItem -> false
                 }
             }
             if (index == null) {
@@ -2135,6 +2150,21 @@ internal class ReviewWindow(
 
     private data class GapItem(val gap: ReviewGaps.GapRow) : Item
 
+    /** A game row after the last point of a game: the game score, or the set score after a set ("Game markers"). */
+    private data class GameItem(val mark: ReviewGameMarks.Mark) : Item
+
+    /** The texts of the game rows of the list, in list order. For the tests. */
+    internal val gameRowTexts: List<String>
+        get() = (0 until model.size).mapNotNull { (model[it] as? GameItem)?.mark?.let(::gameText) }
+
+    /** The text of a game row, with the name of the winner at [NAME_MARK]. */
+    private fun gameMarkText(mark: ReviewGameMarks.Mark): String {
+        val args = arrayOf("name" to NAME_MARK, "won" to mark.won, "lost" to mark.lost)
+        return mark.set?.let { tr("review.setEnd", *args, "set" to it) } ?: tr("review.gameEnd", *args)
+    }
+
+    private fun gameText(mark: ReviewGameMarks.Mark): String = gameMarkText(mark).replace(NAME_MARK, host.players.name(mark.winner))
+
     /**
      * [gapMs]: the gap to the point before it (null for the first point), as plain text. A long gap has its own gap
      * row (A92).
@@ -2184,6 +2214,7 @@ internal class ReviewWindow(
 
         override fun getPreferredSize(): Dimension = when (val current = item) {
             is GapItem -> Dimension(1, gapRowHeight(current.gap))
+            is GameItem -> Dimension(1, if (current.mark.set != null) SET_ROW_HEIGHT else GAME_ROW_HEIGHT)
             else -> Dimension(1, ROW_HEIGHT)
         }
 
@@ -2191,6 +2222,7 @@ internal class ReviewWindow(
             when (val current = item) {
                 is PointItem -> paintPoint(g, current.row)
                 is GapItem -> paintGap(g, current.gap)
+                is GameItem -> paintGame(g, current.mark)
                 null -> Unit
             }
         }
@@ -2233,6 +2265,50 @@ internal class ReviewWindow(
                     }
                     g2.drawString(action.text, textX, textY)
                 }
+            } finally {
+                g2.dispose()
+            }
+        }
+
+        /**
+         * A game row ("Game markers"): a quiet divider with the game score, the name of the winner in the color of the
+         * player. A set row is stronger: a darker band, a brighter line, and the set score.
+         */
+        private fun paintGame(g: Graphics, mark: ReviewGameMarks.Mark) {
+            val g2 = UiKit.smooth(g)
+            try {
+                val set = mark.set != null
+                g2.color = if (set) Palette.BG else Palette.PANEL
+                g2.fillRect(0, 0, width, height)
+                g2.color = Palette.LINE
+                g2.drawLine(0, height - 1, width, height - 1)
+                val text = gameMarkText(mark)
+                val name = host.players.name(mark.winner)
+                val before = text.substringBefore(NAME_MARK)
+                val after = text.substringAfter(NAME_MARK, "")
+                val plain = UiKit.font(if (set) 12f else 11f, if (set) UiKit.Weight.SEMIBOLD else UiKit.Weight.REGULAR)
+                val bold = UiKit.font(if (set) 12f else 11f, UiKit.Weight.BOLD)
+                val textColor = if (set) Palette.FG_2 else Palette.FG_3
+                val baseline = (height + g2.getFontMetrics(plain).ascent - g2.getFontMetrics(plain).descent) / 2
+                val mid = height / 2
+                var x = GAME_TEXT_X
+                g2.color = if (set) Palette.FG_3 else Palette.LINE_3
+                g2.stroke = java.awt.BasicStroke(if (set) 2f else 1f)
+                g2.drawLine(14, mid, x - 8, mid)
+                g2.font = plain
+                g2.color = textColor
+                g2.drawString(before, x, baseline)
+                x += g2.fontMetrics.stringWidth(before)
+                g2.font = bold
+                g2.color = host.players.color(mark.winner)
+                g2.drawString(name, x, baseline)
+                x += g2.fontMetrics.stringWidth(name)
+                g2.font = plain
+                g2.color = textColor
+                g2.drawString(after, x, baseline)
+                x += g2.fontMetrics.stringWidth(after)
+                g2.color = if (set) Palette.FG_3 else Palette.LINE_3
+                if (x + 8 < width - 16) g2.drawLine(x + 8, mid, width - 16, mid)
             } finally {
                 g2.dispose()
             }
@@ -2366,6 +2442,12 @@ internal class ReviewWindow(
         /** The evidence text shows this many rows. The other rows need a scroll. */
         const val EVIDENCE_ROWS = 8
         const val ROW_HEIGHT = 32
+        const val GAME_ROW_HEIGHT = 20
+        const val SET_ROW_HEIGHT = 26
+        const val GAME_TEXT_X = 48
+
+        /** Stands for the name of the winner in the text of a game row, so the row can draw the name in bold. */
+        const val NAME_MARK = "\u0001"
 
         /** The width of the User and Expert tabs at the top of the side. */
         const val TAB_CHOICE_WIDTH = 170

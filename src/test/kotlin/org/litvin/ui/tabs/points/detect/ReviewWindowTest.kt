@@ -33,6 +33,11 @@ class ReviewWindowTest {
         var warningList = emptyList<String>()
         var ends = emptySet<String>()
         override fun gameEnds() = ends
+        /** True: the game rows come from the score of [winners]. [marks]: fixed game rows (for a snapshot). */
+        var scored = false
+        var marks: Map<String, ReviewGameMarks.Mark>? = null
+        override fun gameMarks() = marks ?: if (!scored) emptyMap() else
+            ReviewGameMarks.of(points().map { it.id }, org.litvin.scoring.ScoringEngine.timeline(points(), winners))
         var savedTab: String? = null
         val rallies = mutableMapOf<String, org.litvin.autodetect.DetectedRally>()
         override fun detectionOf(pointId: String) = rallies[pointId]
@@ -865,6 +870,63 @@ class ReviewWindowTest {
         ImageIO.write(image, "png", File(folder, "$name.png"))
     }
 
+
+    // ---- Game markers: the game rows and the set rows of the list ------------------------------------
+
+    private fun games(vararg starts: Int) = starts.mapIndexed { index, start -> auto("g$index", start) }
+
+    @Test
+    fun `the list has a game row after the last point of each game, and a new winner moves it at once`() {
+        val points = games(*IntArray(8) { 10_000 + it * 20_000 })
+        review(*points.toTypedArray(), tab = ReviewTab.USER.name, setup = {
+            scored = true
+            points.forEachIndexed { index, point -> winners[point.id] = if (index < 4) Outcome.P1 else Outcome.P2 }
+        }) {
+            assertEquals(listOf("Game · Anna 1–0", "Game · Bea 1–1"), window.gameRowTexts)
+            assertEquals(10, list().model.size)
+            // The window opens on g0. E gives it to Bea: Anna wins 3 points of the first 4, and Bea wins the game at g7.
+            key("E")
+            assertEquals(listOf("Game · Bea 1–0"), window.gameRowTexts)
+        }
+    }
+
+    @Test
+    fun `the game rows stop at the first point with no winner, and a set row has the set score`() {
+        val points = games(*IntArray(28) { 10_000 + it * 20_000 })
+        review(*points.toTypedArray(), tab = ReviewTab.USER.name, setup = {
+            scored = true
+            points.forEach { winners[it.id] = Outcome.P1 }
+            winners["g26"] = Outcome.P2
+        }) {
+            assertEquals((1..5).map { "Game · Anna $it–0" } + "Set 1 · Anna 6–0", window.gameRowTexts)
+        }
+        review(*points.toTypedArray(), tab = ReviewTab.USER.name, setup = {
+            scored = true
+            points.forEach { winners[it.id] = Outcome.P1 }
+            winners["g9"] = Outcome.NONE
+        }) {
+            assertEquals(listOf("Game · Anna 1–0", "Game · Anna 2–0"), window.gameRowTexts)
+        }
+    }
+
+    @Test
+    fun `the list with game rows and a set row`() {
+        // A snapshot for the user (the look of the game rows): the end of set 1 and two games of set 2.
+        val points = games(*IntArray(10) { 10_000 + it * 25_000 })
+        val p1 = setOf(0, 1, 2, 4, 5, 8, 9)
+        review(*points.toTypedArray(), tab = ReviewTab.USER.name, setup = {
+            points.forEachIndexed { index, point -> winners[point.id] = if (index in p1) Outcome.P1 else Outcome.P2 }
+            marks = mapOf(
+                "g2" to ReviewGameMarks.Mark(1, 5, 4),
+                "g5" to ReviewGameMarks.Mark(1, 6, 4, set = 1),
+                "g7" to ReviewGameMarks.Mark(2, 1, 0),
+                "g9" to ReviewGameMarks.Mark(1, 1, 1),
+            )
+        }) {
+            assertEquals(listOf("Game · Anna 5–4", "Set 1 · Anna 6–4", "Game · Bea 1–0", "Game · Anna 1–1"), window.gameRowTexts)
+            snapshot(window, "review-game-markers", height = 1000)
+        }
+    }
 
     // ---- A92: the gap rows of the list --------------------------------------------------------------
 

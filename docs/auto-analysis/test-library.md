@@ -160,8 +160,9 @@ second untracked-serve case is needed.
 1. Done: case/1, the loader with the form check and the held-out guard, the converter of the 45 hard cases, the 8 lab
    cases, the runner with the judge layer (the hard_cases checks), the stale rule, refresh, baseline, candidates, and
    unit tests (test_cases_lib.py).
-2. Waits for S4 (A160): the `event` check (the seen layer). The format of expect.seen: the case_lib label events as
-   they are, with an optional tol (S4's proposal, S5 OK).
+2. The `event` check (the seen layer) calls score_events.match_case (S4, A160, 15c49f45). It is active when that
+   commit is merged; until then it gives "skip". The format of expect.seen: the case_lib label events as they are,
+   with an optional tol; the serve faults come from score_events.serve_faults (a fixed mapping).
 3. Waits for S3 (A161): the `truth_judge` check.
 4. Next: the case_lib fragments as cases (when their labels are complete), the 2 L3 parts, and the label list for the
    user (Q1).

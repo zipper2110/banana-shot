@@ -4229,7 +4229,7 @@
    "title": "Ball and court detection: a zoom from the court size, and the effect of a tilted picture",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4246,7 +4246,8 @@
     "A decision for each part: build (a switch, default on only with a clear gain on the lab and held out, and a known time cost) or close; the time cost goes into the A134 sizing.",
     "Journal rows; no labels by eye from agents."
    ],
-   "owner": "S3"
+   "owner": "S3",
+   "note": "E353: no zoom gain; tilt up to 6 degrees costs about 1 point."
   },
   {
    "id": "A138",
@@ -4306,7 +4307,7 @@
    "title": "Dense pose: the cost and quality of pose at 10 to 30 fps on tracked player crops",
    "milestone": "M3",
    "issues": [],
-   "status": "planned",
+   "status": "in_progress",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4322,7 +4323,8 @@
     "Quality against the 1 fps pose of the same frames (the keypoint shift) and the far player (small) found rate.",
     "A recommendation of the rate (and a rally-window mode) for A141, with its time cost for A134. Journal row."
    ],
-   "owner": "S4"
+   "owner": "S4",
+   "note": "E363: 10 fps crop pose, shot AUC 0.91, hitter 63/64; decode is the cost; next the ball-pass scale and held out."
   },
   {
    "id": "A141",
@@ -4356,7 +4358,7 @@
    "title": "Player features (feat_players) in the rally detector",
    "milestone": "M3",
    "issues": [],
-   "status": "planned",
+   "status": "in_progress",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4370,7 +4372,8 @@
    "doneWhen": [
     "Fold models with the player features added (the method of rally_model.py), against the same folds without them: rally recall and precision on the lab and held out, short points and fault rows apart.",
     "A decision (default on only with a gain outside the noise and no loss); journal row."
-   ]
+   ],
+   "owner": "S3"
   },
   {
    "id": "A143",

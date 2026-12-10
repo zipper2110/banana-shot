@@ -164,9 +164,14 @@ enum class DetectLevel(val code: String) {
     companion object {
         fun of(code: String?): DetectLevel? = entries.firstOrNull { it.code == code }
 
-        /** The level of a result from its settings; a result of before has no level: its "ballPass" gives it. */
+        /**
+         * The level of a result from its settings. A result of before has no level: "ballPass" = false gives [BASIC];
+         * "chain" = true (the shot chain ran: the full run, whose shots the review showed before A159) gives [ADVANCED];
+         * else [MEDIUM].
+         */
         fun ofResult(settings: Map<String, Any?>): DetectLevel =
-            of(settings["level"] as? String) ?: if (settings["ballPass"] == false) BASIC else MEDIUM
+            of(settings["level"] as? String)
+                ?: if (settings["ballPass"] == false) BASIC else if (settings["chain"] == true) ADVANCED else MEDIUM
     }
 }
 

@@ -10,6 +10,7 @@ Stages (each one is skipped when its output is in the work folder, so a stopped 
   flights   3D flights and the ball features                            (ball_full.py, feat_wasb.py)
   pose      player poses on the keyframes                               (pose_extract.py)
   rallies   rally model, short points from serve events                 (rally_model.py, chain.py)
+  pose10    A140: player poses at 10 fps in the rally windows; setting pose10, off by default (pose_dense.py)
   winners   winner, server end, fault candidate, end changes, decoder   (chain.py, match_decode.py)
 Settings (JSON file, all optional):
   ballPass     true: all stages. false: no ball, no pose: only the rally boundaries (fast)
@@ -17,6 +18,10 @@ Settings (JSON file, all optional):
   shortPoints  true: add short points (ace, double fault) from serve events. Default false: only about 30 % of them
                are real points (E61)
   ballPasses, ballWeights, chain, endModel, courtTrack: see main()
+  pose10Chain  A140: true: the chain flips the winner when pose10 shows that the other player hit the deciding shot
+               (shot_chain.POSE10). Default false, not in result.json "settings" unless the file sets it.
+  pose10       A140: true: the pose10 stage (NVIDIA GPU only; else a warning and no stage). Default false, and not in
+               result.json "settings" unless the file sets it.
   parallel     A129: true (default, not in result.json "settings" unless the file sets it): side processes run
                audio, image, pose and the court stages beside the ball stage (detect_side.py). false: one stage
                after the other, as before. Both give the same result.json.
@@ -316,6 +321,23 @@ def stage_pose():
     pose_extract.run(MID, det, ps)
 
 
+def stage_pose10(work, a, cfg, seg, warn):
+    """A140: the pose10 stage (pose_dense.py) with the rally windows seg. No NVIDIA GPU: a warning and no stage (the
+    manager: no CPU path until its time is measured). An error: a warning; the winners stage then has no pose10.
+    warn: the warning function of main (G13)."""
+    import pose_dense
+    if not pose_dense.available():
+        warn("The setting pose10 needs an NVIDIA GPU. The run has no 10 fps player poses.")
+        return
+    try:
+        stage("pose10", [os.path.join(work, "pose10.npy")],
+              lambda: pose_dense.run(work, os.path.abspath(a.video), seg, tick=progress_say("pose10")), a.force,
+              pose10_key(cfg, seg))
+    except Exception as e:
+        traceback.print_exc()
+        warn(f"No 10 fps player poses ({type(e).__name__}: {e}).")
+
+
 def counted_calls(fn, total, tick, per_frame):
     """A148: fn with a count of its calls; tick(frames, total) after each call. per_frame(first argument of the first
     call) is the count of calls for each frame (pose_extract.detect calls the detector once for each tile, and the first
@@ -551,6 +573,12 @@ BALL_CODE = BALL_CODE_OLD + ("burst_ball.py", "cuda_scale.py", "platform_cfg.py"
 # ball_wasb.frames with the 10-bit fix: put the fix into ball_wasb.py at its next change that changes the tag anyway.
 BALL_CODE_10BIT = ("decode10.py",)
 POSE_CODE = ("pose_extract.py", "platform_cfg.py")         # pose_extract.py has the URLs of the pose models
+# A140: the pose10 stage (pose_dense.py). A hand list, as for pose: feat_players uses lab only for its own run().
+POSE10_CODE = ("pose_dense.py", "feat_players.py", "pose_extract.py", "platform_cfg.py")
+# A140: the inputs of the rally windows that the plan can know (pose10_base). The windows themselves are in the key
+# of the run (pose10_key); the plan compares only the base, so a change of the rally model file alone is not seen
+# by the plan (the run then makes pose10.npy again).
+POSE10_WINDOW_CODE = ("chain.py", "rally_model.py")
 # Item 16 (E117): the image stage (feat_dino.npy, DINO features of the 1 fps pictures). A hand list, as for pose:
 # feat_dino uses lab only for the path of the work folder (test_code_closure). The model name is a part of the key.
 IMAGE_CODE = ("feat_dino.py", "platform_cfg.py")
@@ -807,6 +835,19 @@ def old_key(name, files=()):
 
 def pose_key():
     return stage_key("pose")
+
+
+def pose10_base(cfg):
+    """A140: the part of the pose10 key that the plan can know: the code, the pose key (pose.npy gives the boxes), the
+    flights key (the rally model reads the flights) and the settings and the code of the rally windows."""
+    parts = (pose_key(), STAGE_KEYS.get("wasbf"), cfg.get("threshold"), cfg.get("shortPoints"), cfg.get("range"),
+             cfg.get("chain"))
+    return content_key(*parts, files=[os.path.join(HERE, f) for f in POSE10_CODE + POSE10_WINDOW_CODE])
+
+
+def pose10_key(cfg, seg):
+    """A140: the key of the pose10 stage: pose10_base and the rally windows of this run."""
+    return pose10_base(cfg) + "_" + content_key([(round(a, 2), round(b, 2)) for a, b, _ in seg])
 
 
 def rally_key(model_name):
@@ -1711,9 +1752,9 @@ def main():
     if rot:
         import rotation
         if rot in rotation.FLIP:                   # A74: the CUDA decodes turn the picture as the software decode
-            import prep, ball_wasb
+            import prep, ball_wasb, pose_dense
             dec = ball_decoder(VIDEO["bits"])
-            rotation.install([prep, ball_wasb] + ([dec] if dec is not None else []), os.path.abspath(a.video), rot)
+            rotation.install([prep, ball_wasb, pose_dense] + ([dec] if dec is not None else []), os.path.abspath(a.video), rot)
             say(f"video: rotation tag {rot} degrees, the CUDA decodes turn the picture ({rotation.FLIP[rot]}, rotation.py)")
         else:
             warn(f"The video has a rotation tag of {rot} degrees. The detection does not turn such a picture, so the "
@@ -2180,6 +2221,7 @@ def main():
     # ---- rallies (chain.py: the same chain as the lab benchmark, pipeline.py)
     import rally_model, chain
     chain.CHAIN, chain.END_MODEL = bool(cfg["chain"]), bool(cfg["endModel"])     # G12: the settings, not the environment
+    chain.sc.POSE10 = bool(cfg.get("pose10Chain"))     # A140: the winner flip by the pose hitter (off; not in RUN_DEFAULTS)
     say("@stage rallies start")
     t = time.time()
     full = json.load(open(W("fullflights_s0.35.json"))) if ball_ok else None
@@ -2190,6 +2232,10 @@ def main():
     seg, serves = chain.segments(prob, full, cfg) if RANGE is None else chain.segments(prob, full, cfg, *RANGE)
     STAGE_S["rallies"] = round(time.time() - t, 1)
     say("@stage rallies done", STAGE_S["rallies"])
+
+    # ---- pose10 (A140, off by default): poses at 10 fps in the rally windows. An error gives a warning; the run goes on.
+    if ball_ok and seg and cfg.get("pose10"):
+        stage_pose10(work, a, cfg, seg, warn)
 
     # ---- winners. G13: from here an exception gives a partial result with the rallies that are ready.
     out, partial = chain.rally_rows(seg), False

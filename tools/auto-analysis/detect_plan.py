@@ -23,7 +23,7 @@ import subprocess
 
 STEP = {"media": "media", "audio": "audio", "image": "image", "court": "court", "court2": "court", "ball": "ball",
         "netmask": "ball", "netband": "ball", "flights": "flights", "netevents": "flights", "wasbf": "flights",
-        "pose": "pose", "rallies": "rallies", "winners": "winners"}       # the steps of the app (DetectProgress)
+        "pose": "pose", "rallies": "rallies", "pose10": "pose10", "winners": "winners"}   # the steps of the app (DetectProgress)
 RANGE_STAGES = ("ball", "netmask", "netband", "flights", "netevents", "wasbf")   # A81: they use only the range
 CUT_S = 2.0          # the cut of the ball file of the range from the full-video file (cut_ball: one read, one write)
 
@@ -195,6 +195,20 @@ def plan(a, d=None):
         judge("pose", [W("pose.npy")], d.pose_key())
     # ---- rallies and winners: in each run
     put("rallies", "rerun", "always", sec=seconds("rallies", True))
+    # ---- pose10 (A140): a row only when the setting is on. The plan cannot know the rally windows of the run: it
+    # compares the base of the key (detect.pose10_base); a stage that the base keeps is valid.
+    if ball_ok and cfg.get("pose10"):
+        import pose_dense
+        if not pose_dense.available():
+            none(["pose10"], "noGpu")
+        else:
+            out = W("pose10.npy")
+            have, base = os.path.exists(out), d.pose10_base(cfg)
+            if have and not a.force and str(d.STAGE_KEYS.get("pose10", "")).split("_")[0] == base:
+                put("pose10", "valid", "cache", sec=0.0)
+            else:
+                put("pose10", "rerun" if have else "missing", "force" if a.force else "key" if have else "nofile",
+                    sec=seconds("pose10", True))
     if ball_ok:
         put("winners", "rerun", "always", sec=seconds("winners", True))
     else:

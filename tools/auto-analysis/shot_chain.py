@@ -1153,7 +1153,50 @@ def evidence(pt, nets, t_cut, p=None, min_speed=8.0, old=None):
     r["events"] = pt.get("events")
     r["old"] = {"q": q, "nearWins": w_old, "case": old_case}
     r["hitDoubt"] = hit_doubt(r["shots"], r["last"], pt.get("audio"))
+    if pt.get("pose10") is not None and r["last"] is not None and not r["case"].startswith(POSE_SKIP):
+        ph = pose_hitter(pt["pose10"], r["shots"][r["last"]]["t"])     # A140: the hitter of the deciding shot by the pose
+        if ph is not None:
+            r["poseHitter"] = {"near": ph[0], "margin": round(ph[1], 2)}
+            if POSE10 and r["nearWins"] is not None and ph[0] != r["shots"][r["last"]]["near"] and abs(ph[1]) >= PH_MARGIN:
+                r["nearWins"], r["poseFlip"] = (not r["nearWins"]), True     # the other player hit the deciding shot
     return r
+
+
+# A140 (E365): the hitter of the deciding shot from the 10 fps pose (pose_dense.py, pose10.npy). E363/E364: the player
+# with the larger arm_out (the wrist distance from the hip center, in torso lengths) within PH_WIN s of a labeled
+# contact is the hitter in 63 of 64 lab shots and 70 of 73 held-out shots. The field "poseHitter" is always there when
+# the row has pose10; POSE10 (off by default) flips the winner when the pose says the other player hit the deciding
+# shot by PH_MARGIN or more. The cases of POSE_SKIP do not decide from the last shot of the chain.
+POSE10 = os.environ.get("CHAIN_POSE10", "0") == "1"
+PH_WIN, PH_MARGIN, PH_CONF = 0.2, float(os.environ.get("CHAIN_PH_MARGIN", "0.5")), 0.3
+POSE_SKIP = ("old_", "back_", "none", "late_")
+
+
+def arm_out(k):
+    """The arm_out of feat_players.person_feats for a 17 x 3 keypoint array, or NaN when the body is not seen."""
+    sh, hip, wr = k[[5, 6]], k[[11, 12]], k[[9, 10]]
+    if min(sh[:, 2].min(), hip[:, 2].min()) <= PH_CONF or wr[:, 2].max() <= PH_CONF:
+        return np.nan
+    torso = np.linalg.norm(sh[:, :2].mean(0) - hip[:, :2].mean(0)) + 1e-3
+    good = wr[wr[:, 2] > PH_CONF]
+    return float(np.linalg.norm(good[:, :2] - hip[:, :2].mean(0), axis=1).max() / torso)
+
+
+def pose_hitter(rows, t):
+    """(near, margin): the player with the larger max arm_out within PH_WIN s of t (rows of pose10.npy: t, player
+    0 = near / 1 = far, box, 17 x 3 keypoints), and the near max minus the far max. None if a player has no pose."""
+    rows = np.asarray(rows)
+    if not len(rows):
+        return None
+    k = np.abs(rows[:, 0] - t) <= PH_WIN
+    best = []
+    for side in (0, 1):
+        v = [arm_out(r[6:].reshape(17, 3)) for r in rows[k & (rows[:, 1] == side)]]
+        v = [x for x in v if np.isfinite(x)]
+        if not v:
+            return None
+        best.append(max(v))
+    return bool(best[0] > best[1]), float(best[0] - best[1])
 
 
 # E333 (A112 P1, manager 2026-12-10): a doubt about the hitter of the deciding shot. Only a field of the export: no
@@ -1415,7 +1458,8 @@ def export(r, t_end, t_cut, used, p=None):
             d["late"] = True              # after the time cut: ball handling after the point, not used
         out.append(d)
     return {"case": r["case"], "nearWins": r["nearWins"], "p": None if (p is None or r["nearWins"] is None) else round(p, 2), "used": bool(used),
-            "last": li, "text": explain(r, t_end, t_cut), "shots": out, "hitDoubt": r.get("hitDoubt")}
+            "last": li, "text": explain(r, t_end, t_cut), "shots": out, "hitDoubt": r.get("hitDoubt"),
+            **({"poseHitter": r["poseHitter"]} if r.get("poseHitter") else {}), **({"poseFlip": True} if r.get("poseFlip") else {})}
 
 
 def point_evidence(pt, nets, p, t_cut=None):

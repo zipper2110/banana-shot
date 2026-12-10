@@ -139,6 +139,9 @@ internal interface ReviewHost {
     /** The game ends and the set ends of the score, by clip id ([ReviewGameMarks.of]). The list shows them as rows. */
     fun gameMarks(): Map<String, ReviewGameMarks.Mark> = emptyMap()
 
+    /** The place of each clip in the score: its game, and its point in a tie-break ([ReviewGameMarks.places]). */
+    fun gamePlaces(): Map<String, ReviewGameMarks.Place> = emptyMap()
+
     /** The server (1 or 2) of the clip in the score, or null when the score has no server. */
     fun serverOf(pointId: String): Int? = null
 
@@ -687,6 +690,12 @@ internal class ReviewWindow(
     /** True when the selected point shows its shots: no point, or a point of an Advanced result (A159). */
     private var shotsShown = true
 
+    /**
+     * The points where the detected server changes inside a game ("Server markers"). It is before the init block, so
+     * the first reload keeps its value.
+     */
+    private var midGamePoints: Set<String> = emptySet()
+
     /** The window with the switches of the overlay parts. It is not modal: the user changes a switch and sees the video. */
     private var overlayDialog: javax.swing.JDialog? = null
     private var overlay: DetectOverlay? = null
@@ -737,7 +746,7 @@ internal class ReviewWindow(
         }
 
         override fun getToolTipText(event: MouseEvent): String? =
-            gapActionAt(event.x, event.y)?.second?.tip ?: super.getToolTipText(event)
+            gapActionAt(event.x, event.y)?.second?.tip ?: midGameTipAt(event.x, event.y) ?: super.getToolTipText(event)
     }.apply {
         name = "review-list"
         selectionMode = ListSelectionModel.SINGLE_SELECTION
@@ -1253,7 +1262,7 @@ internal class ReviewWindow(
             val rows = points.mapIndexed { index, point ->
                 Row(
                     index + 1, point, host.winnerOf(point.id), gaps[index],
-                    markup.isServeFault(point), serveChecks.getValue(point.id),
+                    markup.isServeFault(point), serveChecks.getValue(point.id), host.detectedServerOf(point.id),
                 )
             }
             checks = rows.associate { it.point.id to it.check }
@@ -1265,7 +1274,18 @@ internal class ReviewWindow(
                 rows.map { it.fault || it.winner == Outcome.P1 || it.winner == Outcome.P2 },
                 host.gameMarks(),
             )
-            val items = rows.flatMapIndexed { index, row ->
+            // Server markers: the points where the detected server changes inside a game, up to the same first point
+            // with no winner. A reviewed point keeps the server of the score (A74 review item 27): its detected server
+            // does not count.
+            val reviewed = points.filter { it.auto?.checked == true }.map { it.id }.toSet()
+            val decided = rows.indexOfFirst { !(it.fault || it.winner == Outcome.P1 || it.winner == Outcome.P2) }.takeIf { it >= 0 } ?: rows.size
+            val midGame = ReviewGameMarks.midGame(
+                rows.take(decided).map { it.point.id },
+                rows.associate { it.point.id to it.detectedServer.takeIf { _ -> it.point.id !in reviewed } },
+                host.gamePlaces(),
+            )
+            midGamePoints = midGame
+            val items = rows.map { it.copy(midGame = it.point.id in midGame) }.flatMapIndexed { index, row ->
                 listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row), marks[row.point.id]?.let { GameItem(it) })
             }
             if (model.size != items.size) {
@@ -1368,7 +1388,12 @@ internal class ReviewWindow(
         val detectedSide = point?.let { host.detectedServeSideOf(it.id) }
         sideLabel.text = if (point == null) " " else ReviewServeCheck.sideText(scoreSide, detectedSide)
         sideLabel.foreground = if (point != null && checks[point.id]?.sideOff == true) Palette.YELLOW else Palette.FG
-        checkNote.text = point?.let { p -> checks[p.id]?.let { ReviewServeCheck.noteText(p.id, it, ::numberOf) } } ?: " "
+        checkNote.text = when {
+            point == null -> " "
+            // Server markers: a click on the red row shows the same text as its warning sign.
+            point.id in midGamePoints -> tr("review.midGame.tip")
+            else -> checks[point.id]?.let { ReviewServeCheck.noteText(point.id, it, ::numberOf) } ?: " "
+        }
         serverButton.isEnabled = point != null && point.endMs > point.startMs
         markup.pointId = point?.id
         acceptButton.isEnabled = point != null
@@ -1793,6 +1818,15 @@ internal class ReviewWindow(
         }
     }
 
+    /** The tip of the warning sign of a mid-game row at [x], [y] of the list, or null ("Server markers"). */
+    internal fun midGameTipAt(x: Int, y: Int): String? {
+        val index = list.locationToIndex(java.awt.Point(x, y)).takeIf { it >= 0 } ?: return null
+        if (list.getCellBounds(index, index)?.contains(x, y) != true) return null
+        val row = (model.getElementAt(index) as? PointItem)?.row?.takeIf { it.midGame } ?: return null
+        val sign = midGameSignX(row)
+        return if (x in sign - 6..sign + SIGN_SIZE + 6) tr("review.midGame.tip") else null
+    }
+
     /** The gap row and the action of the button at [x], [y] of the list, or null. */
     private fun gapActionAt(x: Int, y: Int): Pair<ReviewGaps.GapRow, GapAction>? {
         val index = list.locationToIndex(java.awt.Point(x, y)).takeIf { it >= 0 } ?: return null
@@ -1928,6 +1962,8 @@ internal class ReviewWindow(
         Palette.BLUE to "Dot: the point is to review",
         Palette.GREEN to "Check mark: the point is reviewed",
         Palette.RED to "\"Server from here\", \"Server\": $SERVER_TAG_MEANS",
+        Palette.RED to tr("review.colors.midGame"),
+        null to tr("review.colors.serverRing"),
         Palette.YELLOW to "Yellow row between two points: a point can be missing there",
         null to "\"Unusually long gap\": the gap is much longer than the gaps near it",
         null to "\"${ReviewGaps.SAME_SIDE_TEXT}\": the two points have the same detected server and serve side",
@@ -2178,7 +2214,29 @@ internal class ReviewWindow(
         val fault: Boolean = false,
         /** What does not agree with the score: the server or the serve side (A87). */
         val check: ReviewServeCheck.Result = ReviewServeCheck.Result(),
-    )
+        /** The server that the detection saw (1 or 2), or null ("Server markers": a ring after the time). */
+        val detectedServer: Int? = null,
+        /** The detected server changes in this point, inside a game: a red row with a warning sign. */
+        val midGame: Boolean = false,
+    ) {
+        /** The text after the time: the winner, or the serve fault. */
+        val whoKey: Int get() = if (fault) 0 else when (winner) { Outcome.P1 -> 1; Outcome.P2 -> 2; else -> 3 }
+    }
+
+    /** The ids of the rows with the mid-game warning, in list order. For the tests. */
+    internal val midGameRows: List<String>
+        get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.midGame }?.point?.id }
+
+    /** The text after the time of a point row: the winner, the serve fault, or "no winner". */
+    private fun whoText(row: Row): String = when (row.whoKey) {
+        0 -> FAULT_TEXT
+        1 -> host.players.name(1)
+        2 -> host.players.name(2)
+        else -> "no winner"
+    }
+
+    /** The place of the warning sign of a mid-game row: after the winner text. */
+    private fun midGameSignX(row: Row): Int = WHO_X + list.getFontMetrics(UiKit.font(12f)).stringWidth(whoText(row)) + 8
 
     /** The color of a player as a round icon. */
     private class PlayerDot(private val color: Color) : javax.swing.Icon {
@@ -2314,6 +2372,17 @@ internal class ReviewWindow(
             }
         }
 
+        /** A red warning triangle with "!", its left side at [x] and its middle at [midY]. */
+        private fun paintWarningSign(g2: java.awt.Graphics2D, x: Int, midY: Int) {
+            val top = midY - SIGN_SIZE / 2
+            g2.color = Palette.RED
+            g2.fillPolygon(intArrayOf(x, x + SIGN_SIZE / 2, x + SIGN_SIZE), intArrayOf(top + SIGN_SIZE, top, top + SIGN_SIZE), 3)
+            g2.color = Palette.VIDEO_BG
+            g2.font = UiKit.font(10f, UiKit.Weight.BOLD)
+            val metrics = g2.fontMetrics
+            g2.drawString("!", x + (SIGN_SIZE - metrics.stringWidth("!")) / 2, top + SIGN_SIZE - 2)
+        }
+
         private fun paintPoint(g: Graphics, current: Row) {
             val point = current.point
             val g2 = UiKit.smooth(g)
@@ -2322,7 +2391,7 @@ internal class ReviewWindow(
                 // style of the Points tab list (A91, review item 17): a brighter background, a lime outline, bright text.
                 g2.color = when {
                     selected -> Palette.SELECTED
-                    current.check.marked -> Palette.RED_ROW
+                    current.check.marked || current.midGame -> Palette.RED_ROW
                     else -> Palette.PANEL
                 }
                 g2.fillRect(0, 0, width, height)
@@ -2346,16 +2415,24 @@ internal class ReviewWindow(
                 g2.font = UiKit.font(12f)
                 g2.color = Palette.FG_2
                 g2.drawString(seconds(point.endMs - point.startMs), 132, baseline)
-                val who = when {
-                    current.fault -> FAULT_TEXT
-                    current.winner == Outcome.P1 -> host.players.name(1)
-                    current.winner == Outcome.P2 -> host.players.name(2)
-                    else -> "no winner"
+                // Server markers: a ring in the color of the server that the detection saw.
+                current.detectedServer?.let { server ->
+                    g2.color = host.players.color(server)
+                    g2.stroke = java.awt.BasicStroke(2f)
+                    g2.drawOval(SERVER_RING_X, height / 2 - 4, 8, 8)
+                    g2.stroke = java.awt.BasicStroke(1f)
                 }
+                val who = whoText(current)
                 g2.color = if (selected) Palette.FG else Palette.FG_3
-                g2.drawString(who, 186, baseline)
+                g2.drawString(who, WHO_X, baseline)
                 // The tag of the check against the score (A87), after the winner.
-                var tagX = 186 + g2.fontMetrics.stringWidth(who)
+                var tagX = WHO_X + g2.fontMetrics.stringWidth(who)
+                // The detected server changes inside the game: a warning sign. It replaces the server tag of the check,
+                // so the row has one warning.
+                if (current.midGame) {
+                    paintWarningSign(g2, tagX + 8, height / 2)
+                    tagX += 8 + SIGN_SIZE
+                }
                 fun tag(text: String, fill: Color, line: Color, color: Color) {
                     g2.font = UiKit.font(10.5f, UiKit.Weight.SEMIBOLD)
                     val tagWidth = g2.fontMetrics.stringWidth(text) + 10
@@ -2377,6 +2454,7 @@ internal class ReviewWindow(
                 val limit = width - GAP_RIGHT - gapWidth - 8
                 val tagMetrics = g2.getFontMetrics(UiKit.font(10.5f, UiKit.Weight.SEMIBOLD))
                 listOfNotNull(ReviewServeCheck.tag(current.check), ReviewServeCheck.tag(current.check, short = true))
+                    .takeUnless { current.midGame }.orEmpty()
                     .firstOrNull { tagX + 8 + tagMetrics.stringWidth(it) + 10 <= limit }
                     ?.let { tag(it, Palette.RED_TINT, Palette.RED_LINE, Palette.RED_TEXT) }
                 // The gap to the point before it, as plain text. A long gap has its own gap row (A92).
@@ -2442,6 +2520,9 @@ internal class ReviewWindow(
         /** The evidence text shows this many rows. The other rows need a scroll. */
         const val EVIDENCE_ROWS = 8
         const val ROW_HEIGHT = 32
+        const val WHO_X = 186
+        const val SERVER_RING_X = 170
+        const val SIGN_SIZE = 13
         const val GAME_ROW_HEIGHT = 20
         const val SET_ROW_HEIGHT = 26
         const val GAME_TEXT_X = 48

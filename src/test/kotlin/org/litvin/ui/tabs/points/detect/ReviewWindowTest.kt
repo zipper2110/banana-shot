@@ -38,6 +38,9 @@ class ReviewWindowTest {
         var marks: Map<String, ReviewGameMarks.Mark>? = null
         override fun gameMarks() = marks ?: if (!scored) emptyMap() else
             ReviewGameMarks.of(points().map { it.id }, org.litvin.scoring.ScoringEngine.timeline(points(), winners))
+        var places: Map<String, ReviewGameMarks.Place>? = null
+        override fun gamePlaces() = places ?: if (!scored) emptyMap() else
+            ReviewGameMarks.places(points().map { it.id }, org.litvin.scoring.ScoringEngine.timeline(points(), winners))
         var savedTab: String? = null
         val rallies = mutableMapOf<String, org.litvin.autodetect.DetectedRally>()
         override fun detectionOf(pointId: String) = rallies[pointId]
@@ -910,6 +913,35 @@ class ReviewWindowTest {
     }
 
     @Test
+    fun `a detected server change inside a game gives a red row with a warning sign and its tip`() {
+        val points = games(*IntArray(8) { 10_000 + it * 20_000 })
+        review(*points.toTypedArray(), tab = ReviewTab.USER.name, setup = {
+            scored = true
+            points.forEachIndexed { index, point ->
+                winners[point.id] = if (index < 4) Outcome.P1 else Outcome.P2
+                // Game 1: Anna serves, but the detection saw Bea at g2. Game 2: Bea serves.
+                detected[point.id] = if (index < 4 && index != 2) 1 else 2
+            }
+        }) {
+            assertEquals(listOf("g2"), window.midGameRows)
+            layOutList()
+            val index = (0 until list().model.size).first { list().model.getElementAt(it).toString().contains("id=g2") }
+            val cell = list().getCellBounds(index, index)
+            val tip = "The server changed in the middle of a game. The score is not correct here, or some points are missing."
+            assertEquals(setOf(tip), (0 until cell.width).mapNotNull { window.midGameTipAt(it, cell.y + cell.height / 2) }.toSet())
+            assertNull(window.midGameTipAt(20, cell.y + cell.height / 2))
+            // A click on the row shows the same text. The window opens on g0; g2 is two rows down.
+            next()
+            next()
+            assertEquals("Point 3", text("review-point-title").substringBefore(" ·"))
+            assertEquals(tip, text("review-check-note"))
+            // A reviewed point keeps the server of the score (A74 review item 27): R accepts g2, and its mark goes away.
+            key("R")
+            assertEquals(emptyList(), window.midGameRows)
+        }
+    }
+
+    @Test
     fun `the list with game rows and a set row`() {
         // A snapshot for the user (the look of the game rows): the end of set 1 and two games of set 2.
         val points = games(*IntArray(10) { 10_000 + it * 25_000 })
@@ -922,8 +954,14 @@ class ReviewWindowTest {
                 "g7" to ReviewGameMarks.Mark(2, 1, 0),
                 "g9" to ReviewGameMarks.Mark(1, 1, 1),
             )
+            // Server markers: the games 9 to 12 of the match; Bea, Anna, Bea and Anna serve. In game 10 the detection
+            // saw Bea at g4: a change inside the game (the red row), and Anna again at g5.
+            val game = listOf(9, 9, 9, 10, 10, 10, 11, 11, 12, 12)
+            places = points.mapIndexed { index, point -> point.id to ReviewGameMarks.Place(game[index]) }.toMap()
+            points.forEachIndexed { index, point -> detected[point.id] = if (game[index] % 2 == 1 || index == 4) 2 else 1 }
         }) {
             assertEquals(listOf("Game · Anna 5–4", "Set 1 · Anna 6–4", "Game · Bea 1–0", "Game · Anna 1–1"), window.gameRowTexts)
+            assertEquals(listOf("g4"), window.midGameRows)
             snapshot(window, "review-game-markers", height = 1000)
         }
     }

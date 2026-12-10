@@ -92,12 +92,14 @@ data class ImportRecord(
 /**
  * The detected rally of a clip of the project. [swapped] is true when player 1 of the detection is player 2 of the
  * project. [resultFile] and [importFile] are the names of the result and of the import record of the clip (G11).
+ * [level] is the level of the run of the result (A159): the review window shows the shots only for [DetectLevel.ADVANCED].
  */
 data class PointDetection(
     val rally: DetectedRally,
     val swapped: Boolean,
     val resultFile: String? = null,
     val importFile: String? = null,
+    val level: DetectLevel = DetectLevel.MEDIUM,
 )
 
 /** Changes the result of a detection run into clips of the project. */
@@ -159,7 +161,7 @@ object DetectImport {
     ): ImportPlan {
         val s = settings.normalized()
         val videoEndMs = if (result.videoSeconds > 0) result.videoSeconds * 1000L else Long.MAX_VALUE
-        val order = result.rallies.withIndex().sortedBy { it.value.start }
+        val order = importRallies(result).withIndex().sortedBy { it.value.start }
         val rawStart = order.map { (it.value.start * 1000).roundToLong() }
         val rawEnd = order.map { (it.value.end * 1000).roundToLong() }
         val points = ArrayList<PointV1>()
@@ -329,12 +331,22 @@ object DetectImport {
     }
 
     /**
+     * The rallies of [result] as the import and the review use them. A Basic result gives only the limits of each
+     * rally (A159): also a Precise one, which has the ball stages and the winner step (the user, 2026-12-10, "Basic has
+     * 2 modes"). So its clips get no winner, server or fault clip, a later Medium import can fill them
+     * ([upgradableClips]), and the review shows no shots.
+     */
+    fun importRallies(result: DetectResult): List<DetectedRally> =
+        if (DetectLevel.ofResult(result.settings) != DetectLevel.BASIC) result.rallies
+        else result.rallies.map { DetectedRally(start = it.start, end = it.end, kind = it.kind, prob = it.prob, pNotPoint = it.pNotPoint) }
+
+    /**
      * The rally for the player question: the first rally inside [rangeMs] for which the detection knows the end of
      * its player 1 and has a picture with the two players. With no such picture in the result, it is the first rally
      * for which the detection knows the end. Null when the result has no winners, so the import needs no question.
      */
     fun questionRally(result: DetectResult, rangeMs: LongRange?): DetectedRally? {
-        val known = result.rallies.sortedBy { it.start }.filter { rally ->
+        val known = importRallies(result).sortedBy { it.start }.filter { rally ->
             rally.p1Near != null && rally.kind == "rally" && (
                 rangeMs == null ||
                     ((rally.start * 1000).roundToLong() >= rangeMs.first && (rally.end * 1000).roundToLong() <= rangeMs.last)
@@ -405,7 +417,7 @@ object DetectImport {
         records.sortedBy { it.name }.forEach { file ->
             runCatching {
                 val record = DetectJson.mapper.readValue(file, ImportRecord::class.java)
-                val rallies = DetectResult.read(File(folder, record.resultFile)).rallies
+                val rallies = importRallies(DetectResult.read(File(folder, record.resultFile)))
                 record.rows.forEach { row ->
                     val id = row.pointId ?: return@forEach
                     rallies.getOrNull(row.rally)?.let { nearPlayer(it, record.swappedOf(it)) }?.let { player ->
@@ -426,13 +438,15 @@ object DetectImport {
         records.sortedBy { it.name }.forEach { file ->
             runCatching {
                 val record = DetectJson.mapper.readValue(file, ImportRecord::class.java)
-                val rallies = DetectResult.read(File(folder, record.resultFile)).rallies
+                val result = DetectResult.read(File(folder, record.resultFile))
+                val level = DetectLevel.ofResult(result.settings)
+                val rallies = importRallies(result)
                 record.rows.forEach { row ->
                     val id = row.pointId ?: return@forEach
                     val rally = rallies.getOrNull(row.rally) ?: return@forEach
-                    found[id] = PointDetection(rally, record.swappedOf(rally), record.resultFile, file.name)
+                    found[id] = PointDetection(rally, record.swappedOf(rally), record.resultFile, file.name, level)
                     row.faultPointId?.let { faultId ->
-                        faultDetection(rally)?.let { found[faultId] = PointDetection(it, record.swappedOf(rally), record.resultFile, file.name) }
+                        faultDetection(rally)?.let { found[faultId] = PointDetection(it, record.swappedOf(rally), record.resultFile, file.name, level) }
                     }
                 }
             }

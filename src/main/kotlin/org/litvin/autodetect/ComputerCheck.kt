@@ -38,8 +38,15 @@ data class MachineFacts(
 
 /** The class of the computer for the detection: the run time for each hour of video (the user, 2026-12-09, item 13). */
 enum class SpeedClass {
-    /** More than [ComputerCheck.SLOW_MAX_H] hours for each hour of video, less than 8 GB RAM, or not enough disk. */
+    /** Less than 8 GB RAM, or not enough disk. */
     BELOW_MINIMUM,
+
+    /**
+     * A full run takes more than [ComputerCheck.SLOW_MAX_H] hours for each hour of video (A166, the user, 2026-12-10,
+     * "Basic on any machine"): Basic Rough runs (sound and pictures only, [ComputerCheck.rough]); Precise, Medium and
+     * Advanced get a warning with their time, not a block.
+     */
+    BASIC_ONLY,
     SLOW,
     MEDIUM,
     FAST,
@@ -63,7 +70,13 @@ data class SpeedEstimate(val speed: MeasuredSpeed, val hoursPerHour: Double, val
  * the minimum and the recommended RAM, the free disk against the need of the run, the GPU, the class of the computer,
  * and the estimated run time of the selected range.
  */
-data class ComputerCheck(val facts: MachineFacts, val estimate: SpeedEstimate, val rangeSeconds: Double?) {
+data class ComputerCheck(
+    val facts: MachineFacts,
+    val estimate: SpeedEstimate,
+    val rangeSeconds: Double?,
+    /** A166: the estimate of a Basic Rough run (no ball stages) on this computer. */
+    val rough: SpeedEstimate = roughEstimate(facts),
+) {
     /** The disk space that a run of the range needs, in MB, or null when the range is not known. */
     val diskNeedMb: Long? get() = rangeSeconds?.let(::diskNeedMb)
 
@@ -74,7 +87,8 @@ data class ComputerCheck(val facts: MachineFacts, val estimate: SpeedEstimate, v
 
     val speedClass: SpeedClass
         get() = when {
-            ramBelowMinimum || diskTooSmall || tooSlow -> SpeedClass.BELOW_MINIMUM
+            ramBelowMinimum || diskTooSmall -> SpeedClass.BELOW_MINIMUM
+            tooSlow -> SpeedClass.BASIC_ONLY
             estimate.hoursPerHour > MEDIUM_MAX_H -> SpeedClass.SLOW
             estimate.hoursPerHour > FAST_MAX_H -> SpeedClass.MEDIUM
             else -> SpeedClass.FAST
@@ -85,6 +99,9 @@ data class ComputerCheck(val facts: MachineFacts, val estimate: SpeedEstimate, v
 
     /** The estimated run time of the range in seconds, or null when the range is not known. */
     val runSeconds: Double? get() = rangeSeconds?.let { it * estimate.hoursPerHour }
+
+    /** A166: the estimated run time of a Basic Rough run of the range in seconds, or null when the range is not known. */
+    val roughSeconds: Double? get() = rangeSeconds?.let { it * rough.hoursPerHour }
 
     companion object {
         /** The classes by the run hours for each hour of video (item 13): fast up to 2 h, medium up to 4 h, slow up to 10 h. */
@@ -123,8 +140,8 @@ data class ComputerCheck(val facts: MachineFacts, val estimate: SpeedEstimate, v
 
         /**
          * A computer that runs the detection on the CPU only. No measurement: the ball and the pose stages on a CPU are
-         * much slower than on the Mac (which uses its GPU for the ball). The value only puts such a computer below the
-         * minimum; the panel shows it as uncertain.
+         * much slower than on the Mac (which uses its GPU for the ball). The value only puts such a computer in the class
+         * [SpeedClass.BASIC_ONLY] (A166); the panel shows it as uncertain.
          */
         val CPU_ONLY = MeasuredSpeed("computer with no usable GPU", 20.0, "no measurement")
 
@@ -137,6 +154,29 @@ data class ComputerCheck(val facts: MachineFacts, val estimate: SpeedEstimate, v
                 SpeedEstimate(MAC_M1_8GB, MAC_M1_8GB.hoursPerHour, m1 && ram8)
             }
             GpuKind.OTHER, GpuKind.NONE -> SpeedEstimate(CPU_ONLY, CPU_ONLY.hoursPerHour, false)
+        }
+
+        /**
+         * A166: Basic Rough (media, audio, image, rallies) on the PC with the RTX 3060: the stage times of the full
+         * Misha run (E312: 495 + 46 + 93 + 1 s for 8758 s of 4K video).
+         */
+        val PC_RTX_3060_ROUGH = MeasuredSpeed("PC with an NVIDIA RTX 3060", 0.0726, "E312")
+
+        /**
+         * A166: Basic Rough with no GPU (PyTorch and ONNX Runtime on the CPU, software decode) on the lab PC (Intel
+         * i7-11800H, 8 cores, 16 threads): the full Misha video, 4K (journal E327: 2286 s for 8758 s; the iPhone video,
+         * 1080p: 0.20).
+         */
+        val CPU_ROUGH = MeasuredSpeed("PC with an Intel i7-11800H, CPU only", 0.26, "E327")
+
+        /**
+         * A166: the Basic Rough estimate for [facts]. NVIDIA: the RTX 3060; no usable GPU: the CPU measurement; the Mac:
+         * no measurement, the CPU time as the upper limit (DINO runs on the Apple GPU).
+         */
+        fun roughEstimate(facts: MachineFacts): SpeedEstimate = when (facts.gpuKind) {
+            GpuKind.NVIDIA -> SpeedEstimate(PC_RTX_3060_ROUGH, PC_RTX_3060_ROUGH.hoursPerHour, facts.gpu.orEmpty().contains("3060"))
+            GpuKind.APPLE -> SpeedEstimate(CPU_ROUGH, CPU_ROUGH.hoursPerHour, false)
+            GpuKind.OTHER, GpuKind.NONE -> SpeedEstimate(CPU_ROUGH, CPU_ROUGH.hoursPerHour, true)
         }
 
         fun of(facts: MachineFacts, rangeSeconds: Double?) = ComputerCheck(facts, estimate(facts), rangeSeconds)

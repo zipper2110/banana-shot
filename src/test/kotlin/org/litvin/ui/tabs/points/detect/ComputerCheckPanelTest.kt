@@ -55,7 +55,9 @@ class ComputerCheckPanelTest {
         assertEquals(1, results.size)
         val names = names(p.component)
         assertTrue(names.containsAll(listOf("detect-computer-check", "detect-check-class", "detect-check-ram", "detect-check-disk", "detect-check-gpu")), "$names")
-        assertEquals("Estimated run time: about 2 h 35 min for 1 h 30 min of video.", ComputerCheckTexts.estimate(check))
+        // A166: the card gives the time of Basic Rough and of the other levels.
+        assertEquals("Basic Rough: about 10 min for 1 h 30 min of video.", ComputerCheckTexts.rough(check))
+        assertEquals("Precise, Medium and Advanced: about 2 h 35 min.", ComputerCheckTexts.estimate(check))
         assertEquals("Measured on a PC with an NVIDIA RTX 3060.", ComputerCheckTexts.basis(check))
 
         SwingUtilities.invokeAndWait { p.setRangeSeconds(1_800.0) }
@@ -70,12 +72,29 @@ class ComputerCheckPanelTest {
         val check = assertNotNull(p.check)
         assertTrue(check.belowMinimum)
         val reasons = ComputerCheckTexts.reasons(check)
-        assertEquals(3, reasons.size, "$reasons")
+        // A166: no usable GPU is not a reason any more (Basic Rough runs on the CPU).
+        assertEquals(2, reasons.size, "$reasons")
         assertTrue(reasons[0].startsWith("The RAM is 6.0 GB"))
         assertTrue(reasons[1].startsWith("The free disk space is 3.0 GB"))
-        assertTrue(reasons[2].startsWith("No usable GPU"))
-        assertEquals("Estimated run time: more than 15 h for 1 h 30 min of video.", ComputerCheckTexts.estimate(check))
+        assertEquals("Precise, Medium and Advanced: more than 15 h.", ComputerCheckTexts.estimate(check))
         snapshot(p.component, "computer-check-below")
+    }
+
+    @Test
+    fun `a PC with no usable GPU is Basic only, with a warning and no Proceed anyway`() {
+        // A166 (the user, 2026-12-10, "Basic on any machine").
+        val cpu = pc.copy(gpu = "Intel(R) UHD Graphics", gpuKind = GpuKind.OTHER)
+        val p = panel(cpu, 5_400.0)
+        val check = assertNotNull(p.check)
+        assertEquals(SpeedClass.BASIC_ONLY, check.speedClass)
+        assertFalse(p.belowMinimum)
+        assertEquals("Basic only", ComputerCheckTexts.className(check.speedClass))
+        assertEquals(ComputerCheckPanel.Level.WARN, ComputerCheckPanel.gpuLevel(cpu))
+        assertEquals(ComputerCheckPanel.Level.OK, ComputerCheckPanel.gpuLevel(pc))
+        assertEquals("Basic Rough: about 25 min for 1 h 30 min of video.", ComputerCheckTexts.rough(check))
+        assertEquals("Precise, Medium and Advanced: more than 15 h.", ComputerCheckTexts.estimate(check))
+        assertEquals("Basic Rough measured on a PC with an Intel i7-11800H, CPU only.", ComputerCheckTexts.basis(check))
+        snapshot(p.component, "computer-check-cpu")
     }
 
     @Test

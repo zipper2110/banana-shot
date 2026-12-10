@@ -221,6 +221,12 @@ internal interface ComputerCheckSlot {
 
     /** A159: the estimated seconds of a full run (the level Medium) of the range on this computer, or null. */
     val runSeconds: Double? get() = null
+
+    /** A166: the estimated seconds of a Basic Rough run (no ball stages) of the range on this computer, or null. */
+    val roughSeconds: Double? get() = null
+
+    /** A166: true when the computer has no usable GPU, so the levels with the ball stages run on the CPU (slow). */
+    val noGpu: Boolean get() = false
     fun setVideoSeconds(seconds: Double?)
 
     /** Runs [action] on the EDT when [belowMinimum] can have changed (the check runs on a thread of its own). */
@@ -270,6 +276,9 @@ internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : Com
     override val component: JComponent get() = panel.component
     override val belowMinimum: Boolean get() = panel.belowMinimum
     override val runSeconds: Double? get() = panel.check?.runSeconds
+    override val roughSeconds: Double? get() = panel.check?.roughSeconds
+    override val noGpu: Boolean
+        get() = panel.check?.facts?.gpuKind.let { it == org.litvin.autodetect.GpuKind.OTHER || it == org.litvin.autodetect.GpuKind.NONE }
     override fun setVideoSeconds(seconds: Double?) = panel.setRangeSeconds(seconds)
     override fun whenChanged(action: () -> Unit) {
         panel.onResult = { action() }
@@ -1009,6 +1018,8 @@ internal class DetectWizard(
         val rough = basic && basicMode == DetectMode.ROUGH
         val seconds = levelSeconds[if (rough) DetectLevel.BASIC else DetectLevel.MEDIUM]
         val why = if (basic) "" else " " + tr("detect.mode.needsBall")
+        // A166: no usable GPU: the levels with the ball stages run on the CPU (a warning, not a block).
+        val cpuSlow = if (!rough && computerCheck?.noGpu == true) " " + tr("detect.level.cpuSlow") else ""
         // The user (2026-12-10): under Rough, a short note that it is much faster, with the numbers of the plan.
         val fast = levelSeconds[DetectLevel.BASIC]
         val slow = levelSeconds[DetectLevel.MEDIUM]
@@ -1024,14 +1035,13 @@ internal class DetectWizard(
             estimating -> " " + tr("detect.level.estimating")
             else -> seconds?.let { " " + tr("detect.level.estimate", "time" to DetectTexts.duration(it.toLong())) }.orEmpty()
         }
-        levelNote.runs = listOf(org.litvin.ui.commons.TextRun(tr(LEVEL_KEYS.getValue(level)[2]) + why + faster + time, UiKit.font(12.5f), Palette.FG_2))
+        levelNote.runs = listOf(org.litvin.ui.commons.TextRun(tr(LEVEL_KEYS.getValue(level)[2]) + why + faster + cpuSlow + time, UiKit.font(12.5f), Palette.FG_2))
     }
 
     /**
      * A159: the estimated run time of each level, outside the event thread. The plan of `detect.py --plan` for the
      * settings of the level gives it when the work folder has the time of each stage that runs (an earlier run on this
-     * computer). Else the computer check gives the time of a full run (Medium), and Rough Basic takes [BASIC_SHARE] of
-     * it. Advanced is the run of Medium for now. The user (2026-12-10, "Time estimate on the level page"): the plan of
+     * computer). Else the computer check gives the time of a full run (Medium) and of a Rough Basic run (A166). Advanced is the run of Medium for now. The user (2026-12-10, "Time estimate on the level page"): the plan of
      * each set of run settings runs once ([planCache]); while a plan runs, the note says "estimating".
      */
     private fun estimateLevels() {
@@ -1051,6 +1061,7 @@ internal class DetectWizard(
         val work = workDir()
         val read = planReader
         val full = computerCheck?.runSeconds
+        val roughFull = computerCheck?.roughSeconds
         val keys = levelKeys()
         val runSettings = mapOf(DetectLevel.BASIC to keys[0], DetectLevel.MEDIUM to keys[1])
         return {
@@ -1066,7 +1077,7 @@ internal class DetectWizard(
                 return seconds.takeUnless { it.isNaN() }
             }
             val medium = planned(DetectLevel.MEDIUM) ?: full
-            val basic = planned(DetectLevel.BASIC) ?: full?.let { it * BASIC_SHARE }
+            val basic = planned(DetectLevel.BASIC) ?: roughFull
             buildMap {
                 basic?.let { put(DetectLevel.BASIC, it) }
                 medium?.let { put(DetectLevel.MEDIUM, it); put(DetectLevel.ADVANCED, it) }
@@ -1426,12 +1437,6 @@ internal class DetectWizard(
 
         /** The least width of the pages in a column: the picture of step 6 is 640 px wide at least. */
         const val BODY_WIDTH = 640
-
-        /**
-         * A159: the time of a Basic run against a full run when the work folder has no stage times: the media, audio
-         * and image stages and the rallies (journal E326; the A159 note: 3.9 % on m1113, 2.2 % on the iPhone video).
-         */
-        const val BASIC_SHARE = 0.04
 
         /** The catalog keys of each level: the name, what it detects, and the note. Literal keys, for the key check. */
         private val LEVEL_KEYS = mapOf(

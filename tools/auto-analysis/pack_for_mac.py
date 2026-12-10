@@ -32,10 +32,14 @@ FILES = [
 def rally_files():
     """A144: the rally model files that the app reads, from rally_model (model_files: the seed files of SEEDS, A37; the
     "_h" names of HEAD_INPUT, E192; the model with the ball pass, ball_name(), A54), not a fixed list: the old list had
-    no base seed files and old names. (path in the pack, source, note)."""
+    no base seed files and old names. ROUGH_DELTA: also the Rough model, rough_name() ("basedelta"); "base" stays in the
+    pack as the fallback of a Rough run. (path in the pack, source, note)."""
     import lab, rally_model
     rows = []
-    for name, what in ((rally_model.ball_name(), "with the ball features"), ("base", "no ball features (setting ballPass false)")):
+    models = [(rally_model.ball_name(), "with the ball features"), ("base", "no ball features (setting ballPass false)")]
+    if rally_model.rough_name() != "base":
+        models.append((rally_model.rough_name(), "no ball features, the Rough level (ROUGH_DELTA)"))
+    for name, what in models:
         for f in rally_model.model_files(name):
             rows.append(("data/models/" + os.path.basename(f), f, f"own rally model {what} (rally_model.py, trained on the "
                          f"4 marked singles matches; SEEDS {rally_model.SEEDS}, HEAD_INPUT {rally_model.HEAD_INPUT})"))

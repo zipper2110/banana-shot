@@ -406,6 +406,7 @@ class DetectWizardFlowTest {
                 override val component: JComponent = JPanel()
                 override val belowMinimum = false
                 override val runSeconds: Double = 5_000.0
+                override val roughSeconds: Double = 1_000.0
                 override fun setVideoSeconds(seconds: Double?) {}
             }
         }
@@ -413,7 +414,7 @@ class DetectWizardFlowTest {
             wizard.show(DetectWizard.Step.SETTINGS)
             val seconds = wizard.levelJob()()
             assertEquals(5_000.0, seconds[DetectLevel.MEDIUM])
-            assertEquals(5_000.0 * DetectWizard.BASIC_SHARE, seconds[DetectLevel.BASIC])
+            assertEquals(1_000.0, seconds[DetectLevel.BASIC])                 // A166: the Basic Rough time of the check
             assertEquals(5_000.0, seconds[DetectLevel.ADVANCED])
         }
     }

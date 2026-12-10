@@ -15,7 +15,8 @@ the earlier stage: it runs again when the earlier stage runs. This can count a s
 The states: valid (the run says "@stage <stage> skip" or makes no line), rerun (the outputs are there, the run makes
 them again), missing (an output is not there), none (the run does not do the stage). The seconds: the time of the
 stage in stage_times.json of the work folder (the last run of the stage on this computer), with the stages of the
-match range scaled from the range of that run to the range of this run; 0 for a valid stage; null with no time.
+match range scaled from the range of that run to the range of this run; 0 for a valid stage. A166: a stage with no
+time in the folder gets the time from DEFAULT_RATES of the device (platform_cfg.device()); null with no rate either.
 """
 import json
 import os
@@ -26,6 +27,24 @@ STEP = {"media": "media", "audio": "audio", "image": "image", "court": "court", 
         "pose": "pose", "rallies": "rallies", "pose10": "pose10", "winners": "winners"}   # the steps of the app (DetectProgress)
 RANGE_STAGES = ("ball", "netmask", "netband", "flights", "netevents", "wasbf")   # A81: they use only the range
 CUT_S = 2.0          # the cut of the ball file of the range from the full-video file (cut_ball: one read, one write)
+
+# A166: the seconds of a stage for each second of video (of the range for RANGE_STAGES) when the work folder has no
+# time of the stage: a fresh folder. cuda: the lab PC with the RTX 3060, the larger value of the full runs of m1113
+# (4K 60 fps, 8758 s) and of the iPhone video (range 4362 s). cpu: Basic Rough with no GPU on the lab PC (i7-11800H,
+# software decode, journal E327), the larger value of the same two videos; the other stages on the CPU have no
+# measurement (null: the app uses the computer check). mps: no table (the app uses the computer check).
+DEFAULT_RATES = {
+    "cuda": {"media": 0.0565, "audio": 0.0053, "image": 0.0127, "court": 0.1787, "court2": 0.0576, "ball": 1.537,
+             "netmask": 0.132, "netband": 0.0084, "flights": 0.0979, "pose": 0.1414, "rallies": 0.0003,
+             "winners": 0.0005},
+    "cpu": {"media": 0.132, "audio": 0.0041, "image": 0.130, "rallies": 0.0005},
+}
+
+
+def default_rate(name):
+    """A166: the seconds of the stage name for each second of video on this device, or None."""
+    import platform_cfg
+    return DEFAULT_RATES.get(platform_cfg.device(), {}).get(name)
 
 
 def video_length(d, work, video):
@@ -78,6 +97,10 @@ def plan(a, d=None):
     lines, runs = [], set()
     ratio = [1.0]
     guess = {}                    # A165: the estimate of a stage with no time in the work folder (pose_device rates)
+    n = video_length(d, work, a.video)
+    d.RANGE = d.match_range(cfg.get("range"), n)
+    span = (d.RANGE[1] - d.RANGE[0]) if d.RANGE is not None else n
+    ratio[0] = span / max(1.0, earlier_span(work, n))
 
     def seconds(name, run, share=1.0, base=None):
         if not run:
@@ -85,7 +108,12 @@ def plan(a, d=None):
         t = times.get(base or name)
         if t is None:
             g = guess.get(base or name)
-            return None if g is None else round(g * share, 1)
+            if g is not None:
+                return round(g * share, 1)
+            rate = default_rate(base or name)             # A166: a fresh folder
+            if rate is None:
+                return None
+            return round(rate * share * (span if name in RANGE_STAGES else n), 1)
         return round(t * share * (ratio[0] if name in RANGE_STAGES else 1.0), 1)
 
     def put(name, state, reason, after=None, sec=None):
@@ -115,14 +143,10 @@ def plan(a, d=None):
 
     # ---- media, audio, image (main: the same order; the side processes use the same keys)
     judge("media", [W("audio.flac"), W("kf_times.csv"), W("kf.done"), W("pts.npy")], d.stage_key("media"))
-    n = video_length(d, work, a.video)
     import pose_device                               # A165: the measured rates of the pose stages on this device
     guess["pose"] = pose_device.pose_seconds(n)
     if cfg.get("pose10"):
         guess["pose10"] = pose_device.dense_seconds(n)
-    d.RANGE = d.match_range(cfg.get("range"), n)
-    span = (d.RANGE[1] - d.RANGE[0]) if d.RANGE is not None else n
-    ratio[0] = span / max(1.0, earlier_span(work, n))
     judge("audio", [W("feat_audio.npy"), W("feat_mel.npy")], d.stage_key("audio"))
     judge("image", [W("feat_dino.npy")], d.stage_key("image"))
     ball_ok = bool(cfg["ballPass"])

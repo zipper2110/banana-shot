@@ -40,7 +40,7 @@
   }
  ],
  "baseline": [
-  null
+  "fail"
  ],
  "status": "open",
  "found": "E338"

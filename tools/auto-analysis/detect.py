@@ -572,6 +572,22 @@ BALL_CODE = BALL_CODE_OLD + ("burst_ball.py", "cuda_scale.py", "platform_cfg.py"
 # E200: a video with more than 8 bits also has decode10.py in its ball tag (ball_tag). decode10.frames is a copy of
 # ball_wasb.frames with the 10-bit fix: put the fix into ball_wasb.py at its next change that changes the tag anyway.
 BALL_CODE_10BIT = ("decode10.py",)
+# E345: the CPU path (cuda_scale with no CUDA decode) now scales the 10-bit samples of a video with more than 8 bits,
+# and flips a video with a 180 degree tag after the scale, as the GPU chain does. cuda_scale.py is pinned in the keys
+# (code_closure.KEY_PIN); these parts go into the ball tag and the media key of those cases only, so their old
+# outputs run again and no other key changes.
+CPU10_PART, CPUROT_PART = "cpu10", "cpurot"
+
+
+def cpu10(bits=None, rot=None):
+    """The E345 key parts of a run with no CUDA decode: CPU10_PART for more than 8 bits, CPUROT_PART for a video with a
+    rotation fix (rotation.FLIP). () for a run with a CUDA decode, and for an 8-bit video with no tag."""
+    import platform_cfg, rotation
+    bits = VIDEO["bits"] if bits is None else bits
+    rot = VIDEO.get("rotation", 0) if rot is None else rot
+    if platform_cfg.decode() == "cuda":
+        return ()
+    return ((CPU10_PART,) if bits > 8 else ()) + ((CPUROT_PART,) if rot in rotation.FLIP else ())
 POSE_CODE = ("pose_extract.py", "platform_cfg.py")         # pose_extract.py has the URLs of the pose models
 # A140: the pose10 stage (pose_dense.py). A hand list, as for pose: feat_players uses lab only for its own run().
 POSE10_CODE = ("pose_dense.py", "feat_players.py", "pose_extract.py", "platform_cfg.py")
@@ -579,6 +595,9 @@ POSE10_CODE = ("pose_dense.py", "feat_players.py", "pose_extract.py", "platform_
 # of the run (pose10_key); the plan compares only the base, so a change of the rally model file alone is not seen
 # by the plan (the run then makes pose10.npy again).
 POSE10_WINDOW_CODE = ("chain.py", "rally_model.py")
+# A142: the players stage (feat_players.py: the per-second player features of the rally model "ballpl"). A hand list:
+# feat_players reads pose.npy, court.json and the frame times (lab.py).
+PLAYERS_CODE = ("feat_players.py", "lab.py")
 # Item 16 (E117): the image stage (feat_dino.npy, DINO features of the 1 fps pictures). A hand list, as for pose:
 # feat_dino uses lab only for the path of the work folder (test_code_closure). The model name is a part of the key.
 IMAGE_CODE = ("feat_dino.py", "platform_cfg.py")
@@ -816,7 +835,7 @@ def stage_key(name, files=()):
     if name == "media":
         parts, rfiles = rotation_key()
         p10, f10 = prep10_key()                     # M2-I11: () for each video that is not on the failing path
-        parts, rfiles = parts + p10, rfiles + f10
+        parts, rfiles = parts + p10 + cpu10(), rfiles + f10           # E345: () for each run with a CUDA decode
         if parts:
             return code_key(name, *up(name), *parts, files=list(files) + rfiles)
     if name == "pose":
@@ -850,15 +869,39 @@ def pose10_key(cfg, seg):
     return pose10_base(cfg) + "_" + content_key([(round(a, 2), round(b, 2)) for a, b, _ in seg])
 
 
+def players_key():
+    """A142: the key of the players stage: the pose key, the court key (court.json) and PLAYERS_CODE."""
+    return content_key(pose_key(), "court=" + str(STAGE_KEYS.get("court")), files=[os.path.join(HERE, f) for f in PLAYERS_CODE])
+
+
+def stage_players(work, a, warn):
+    """A142: feat_players.npy for the rally model "ballpl". Returns False (with a warning) when it cannot be made: the
+    run then uses the model "ball"."""
+    import feat_players
+    if not (os.path.exists(os.path.join(work, "pose.npy")) and os.path.exists(os.path.join(work, "court.json"))):
+        warn("No player positions for the rally model (no player poses or no court), so the run uses the rally model "
+             "without them.")
+        return False
+    try:
+        stage("players", [os.path.join(work, "feat_players.npy")], lambda: feat_players.run(MID), a.force, players_key())
+        return True
+    except Exception as e:
+        traceback.print_exc()
+        warn(f"No player positions for the rally model ({type(e).__name__}: {e}), so the run uses the rally model "
+             "without them.")
+        return False
+
+
 def rally_key(model_name):
     """G12 (E192): the key of the rallies stage: the name and the bytes of the rally model file. The stage always
     runs; the key records in stage_keys.json and result.json which model made the rallies (a new model file gives a
     new key). A37: with rally_model.SEEDS > 1, all the seed files and the seed count; SEEDS 1 gives the old key."""
     import rally_model
     f = rally_model.path(model_name)
+    pl = ("players=" + str(STAGE_KEYS.get("players")),) if rally_model.uses_players(model_name) else ()     # A142
     if rally_model.SEEDS <= 1:
-        return content_key(os.path.basename(f), files=[f])
-    return content_key(os.path.basename(f) + f"+seeds{rally_model.SEEDS}", files=rally_model.model_files(model_name))
+        return content_key(os.path.basename(f), *pl, files=[f])
+    return content_key(os.path.basename(f) + f"+seeds{rally_model.SEEDS}", *pl, files=rally_model.model_files(model_name))
 
 
 def netmask_key(tag):
@@ -921,16 +964,17 @@ def ball_tag(weights, passes, n, work, code=BALL_CODE, bits=None, rot=None, rng=
     rotation fix also has rotation_key (rot: the tag, None: VIDEO of this run); no change for the other videos.
     A81: a match range adds "r<start>-<end>" (rng: the range, None: RANGE of this run, False: the full video); no
     change with no range. The key of a cut file (cut_ball) is thus the key of its source file and the range."""
-    import platform_cfg
+    import code_closure, platform_cfg
     bits = VIDEO["bits"] if bits is None else bits
     extra, code = ((f"{bits}bit",), tuple(code) + BALL_CODE_10BIT) if bits > 8 else ((), tuple(code))
     rparts, rfiles = rotation_key(rot)
+    rparts += cpu10(bits, VIDEO.get("rotation", 0) if rot is None else rot)          # E345
     extra, code = extra + rparts, code + tuple(os.path.basename(f) for f in rfiles)
     rng = RANGE if rng is None else rng or None
     if rng is not None:
         extra += (f"r{rng[0]}-{rng[1]}",)
     return "_" + weights.split(".")[0] + ("_" + passes if passes else "") + "_" + content_key(
-        weights, passes, n, platform_cfg.decode(), *extra, files=[os.path.join(HERE, f) for f in code] + [
+        weights, passes, n, platform_cfg.decode(), *extra, files=[code_closure.key_path(os.path.join(HERE, f)) for f in code] + [
                                                        os.path.join(platform_cfg.weights_dir(), weights), os.path.join(work, "court.json")])
 
 
@@ -2222,6 +2266,8 @@ def main():
     import rally_model, chain
     chain.CHAIN, chain.END_MODEL = bool(cfg["chain"]), bool(cfg["endModel"])     # G12: the settings, not the environment
     chain.sc.POSE10 = bool(cfg.get("pose10Chain"))     # A140: the winner flip by the pose hitter (off; not in RUN_DEFAULTS)
+    if ball_ok and rally_model.uses_players(model_name) and not stage_players(work, a, warn):     # A142
+        model_name = "ball"
     say("@stage rallies start")
     t = time.time()
     full = json.load(open(W("fullflights_s0.35.json"))) if ball_ok else None

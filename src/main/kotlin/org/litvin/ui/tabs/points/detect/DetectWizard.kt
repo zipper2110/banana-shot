@@ -131,8 +131,6 @@ internal object WizardTexts {
     const val CONTINUE_TIP = "Continues the earlier run after its last complete step, with the settings of that run."
     const val USE_RESULT = "Use this result"
     const val USE_RESULT_TIP = "Opens the result of the earlier run at the step \"Identify players\"."
-    const val RESET = "Reset all"
-    const val RESET_TIP = "Starts a new run from the start. The saved steps of the earlier run are deleted when the new run starts."
     const val YES = "Yes"
     const val NOT_YET = "Not yet"
     const val STATE_FINISHED = "Finished"
@@ -164,11 +162,9 @@ internal object WizardTexts {
     const val BEFORE = "Time before the rally"
     const val AFTER = "Time after the rally"
     const val START = "Start detection"
-    const val RESET_NOTE = "The saved steps of the earlier run are deleted when the detection starts."
     const val NO_RESULT = "No result for this project yet."
     const val NEEDS_VIDEO = "The detection needs a project with one video file."
     const val ALREADY_RUNNING = "A detection is already running."
-    const val NOT_CLEARED = "The saved steps of the earlier run cannot be deleted. Close the apps that use them, and try again."
     const val STOPPED = "The detection was stopped. A new start continues after the last complete step."
     fun seconds(value: Double) = if (value == value.toLong().toDouble()) "${value.toLong()} s" else "$value s"
     fun failed(message: String) = "The detection failed: $message"
@@ -320,6 +316,8 @@ internal class DetectWizard(
     private val planReader: ((File, File, Map<String, Any>) -> DetectPlan?)? = { video, work, settings ->
         DetectPlan.read(runner.lab, video, work, settings)
     },
+    /** The erase question of step 0 (the user, 2026-12-10): true when the user said yes. Tests give an answer. */
+    private val confirmErase: (Component) -> Boolean = ::askErase,
 ) {
     /** The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. */
     enum class Step { EARLIER, NOTICE, RANGE, PLAYERS_SCORE, SETTINGS, PROGRESS, IDENTIFY, FAILED, NO_POINTS }
@@ -353,10 +351,9 @@ internal class DetectWizard(
         border = BorderFactory.createEmptyBorder(ACTIONS_TOP, DialogKit.PAD_X, ACTIONS_BOTTOM, DialogKit.PAD_X)
     }
 
-    // Step 0: the earlier run, and "Reset all" (the work folder is deleted at the start of the new run).
+    // Step 0: the earlier run, and "Erase the run results and start over".
     private var earlier: EarlierRun? = null
     private var showsEarlier = false
-    private var fresh = false
     private var checkingPlan = false
 
     /** The earlier run of step 0, or null. */
@@ -691,10 +688,8 @@ internal class DetectWizard(
         when (step) {
             Step.EARLIER -> {
                 val run = earlier
-                left += button(WizardTexts.RESET, "detect-reset", tip = WizardTexts.RESET_TIP) {
-                    fresh = true
-                    show(Step.NOTICE)
-                }
+                // The user (2026-12-10): a red button, as each destructive action.
+                left += button(tr("detect.erase"), "detect-reset", UiButton.Kind.DANGER, tr("detect.erase.tip")) { eraseAndStartOver() }
                 if (run != null && run.finished && run.result != null) {
                     // A155 detail: only while the result is not added; a second import adds nothing.
                     if (!run.imported) {
@@ -1098,6 +1093,39 @@ internal class DetectWizard(
         showLevelNote()
     }
 
+    /**
+     * The user (2026-12-10, "Erase and start over"): after a yes to the erase question, removes the work folder of the
+     * earlier run (its cache), the detection files of the project (results, import records, declined points, notes,
+     * the player question), all points of the project, and the run state of the project. Then the wizard is as if no
+     * detection happened before: no step 0, step 1 first. A no changes nothing. The settings stay.
+     */
+    private fun eraseAndStartOver() {
+        val dir = host.projectDir ?: return
+        if (runner.isRunning) {
+            say(WizardTexts.ALREADY_RUNNING, Palette.RED)
+            return
+        }
+        if (!confirmErase(frame)) return
+        val work = earlier?.work ?: workDir()
+        val files = File(dir, DetectImport.FOLDER)
+        val cleared = (work == null || !work.exists() || EarlierRun.clearWork(File(runner.lab.workRoot), work)) &&
+            (!files.exists() || files.deleteRecursively())
+        if (!cleared) {
+            say(tr("detect.erase.failed"), Palette.RED)
+            return
+        }
+        host.eraseAllPoints()
+        val state = runner.state
+        if ((state is DetectState.Finished && state.projectDir == dir) || (state is DetectState.Failed && state.projectDir == dir)) {
+            runner.reset()
+        }
+        earlier = null
+        showsEarlier = false
+        failure = null
+        planCache.clear()
+        show(Step.NOTICE)
+    }
+
     private fun startRun() {
         // A81: the run detects only in the match range, and the project trim becomes that range.
         val choice = rangeChoice ?: MatchRangeChoice.FullVideo
@@ -1108,8 +1136,7 @@ internal class DetectWizard(
 
     /**
      * Starts a run with [settings] in [rangeMs], and goes to the progress. [beforeStart] runs after the checks, just
-     * before the start. After "Reset all", the work folder of the earlier run is deleted first. False when the run did
-     * not start (the wizard then shows why).
+     * before the start. False when the run did not start (the wizard then shows why).
      */
     private fun launch(settings: DetectSettings, rangeMs: LongRange?, beforeStart: () -> Unit = {}): Boolean {
         val dir = host.projectDir
@@ -1126,14 +1153,6 @@ internal class DetectWizard(
         if (runner.isRunning) {
             say(WizardTexts.ALREADY_RUNNING, Palette.RED)
             return false
-        }
-        if (fresh) {
-            if (!EarlierRun.clearWork(File(runner.lab.workRoot), File(runner.lab.workRoot, workName))) {
-                say(WizardTexts.NOT_CLEARED, Palette.RED)
-                return false
-            }
-            PendingPlayers.clear(dir)
-            fresh = false
         }
         releaseVideo()
         beforeStart()
@@ -1320,7 +1339,6 @@ internal class DetectWizard(
             state is DetectState.Running -> DetectTexts.running(state)
             state is DetectState.Failed && mine(state) && state.message != null -> WizardTexts.failed(DetectTexts.error(state.message))
             state is DetectState.Failed && mine(state) -> WizardTexts.STOPPED
-            fresh -> WizardTexts.RESET_NOTE
             else -> host.projectDir?.let(DetectImport::latestResult)
                 ?.let { file -> runCatching { DetectTexts.result(DetectResult.read(file)) }.getOrNull() }
                 ?: WizardTexts.NO_RESULT
@@ -1429,6 +1447,23 @@ internal class DetectWizard(
     }
 
     internal companion object {
+        /** The erase question of step 0: a red "Erase and start over" button; the safe button has the focus. */
+        fun askErase(parent: Component): Boolean {
+            var yes = false
+            val dialog = eraseDialog(parent) { yes = it == 1 }
+            dialog.setLocationRelativeTo(SwingUtilities.getWindowAncestor(parent) ?: parent)
+            dialog.isVisible = true
+            return yes
+        }
+
+        /** The erase question, built and not shown. [onClick]: 0 for Cancel, 1 for the erase. */
+        internal fun eraseDialog(parent: Component?, onClick: (Int) -> Unit): javax.swing.JDialog = org.litvin.ui.commons.MessageDialog.build(
+            parent, org.litvin.ui.commons.MessageKind.DANGER, tr("detect.erase.title"), tr("detect.erase.question"),
+            listOf(org.litvin.ui.commons.MessageButton(tr("common.cancel")),
+                org.litvin.ui.commons.MessageButton(tr("detect.erase.confirm"), UiButton.Kind.DANGER)),
+            defaultIndex = 0, onClick = onClick,
+        )
+
         /** The space between the page and the buttons, between two buttons, and between the message line and the buttons. */
         const val ACTIONS_TOP = 18
         const val ACTIONS_BOTTOM = 16

@@ -205,7 +205,7 @@ internal data class EarlierRun(
         }
 
         /**
-         * Deletes the work folder [work] (the cache of the run) for "Reset all". Only a folder directly in [workRoot]
+         * Deletes the work folder [work] (the cache of the run) for "Erase the run results and start over". Only a folder directly in [workRoot]
          * is deleted. Returns false when the folder is not there after the call.
          */
         fun clearWork(workRoot: File, work: File): Boolean {

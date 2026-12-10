@@ -310,11 +310,10 @@ def stage_image():
 
 
 def stage_pose():
-    import glob, lab, platform_cfg, pose_extract     # lab: the progress lines of the main process (A148)
-    from rtmlib import YOLOX, RTMPose
-    dev = platform_cfg.ort_device()
-    det = YOLOX(platform_cfg.pose_model(pose_extract.DET), model_input_size=(640, 640), backend="onnxruntime", device=dev)
-    ps = RTMPose(platform_cfg.pose_model(pose_extract.POSE), model_input_size=(192, 256), backend="onnxruntime", device=dev)
+    import glob, lab, pose_extract, pose_device     # lab: the progress lines of the main process (A148)
+    dev = pose_device.device()                       # A165: cuda, mps, dml (DirectML) or cpu; with CUDA as before
+    det, ps = pose_device.models(dev)
+    say(f"pose: the models run on {dev}")
     if APP_PROGRESS:      # A148: the progress of the frames, from the calls of the person detector (one for each tile)
         det = counted_calls(det, len(glob.glob(os.path.join(lab.mdir(MID), "kf", "*.jpg"))), progress_say("pose"),
                             lambda img: len(pose_extract.tiles(img.shape[1], img.shape[0])))
@@ -322,17 +321,22 @@ def stage_pose():
 
 
 def stage_pose10(work, a, cfg, seg, warn):
-    """A140: the pose10 stage (pose_dense.py) with the rally windows seg. No NVIDIA GPU: a warning and no stage (the
-    manager: no CPU path until its time is measured). An error: a warning; the winners stage then has no pose10.
-    warn: the warning function of main (G13)."""
-    import pose_dense
-    if not pose_dense.available():
-        warn("The setting pose10 needs an NVIDIA GPU. The run has no 10 fps player poses.")
+    """A140: the pose10 stage (pose_dense.py) with the rally windows seg. With an NVIDIA GPU: NVDEC and CUDA (as
+    before). A165: else the software decode with the pictures of cuda_scale and the pose model on pose_device.device(),
+    when pose_device.dense_ok(); else a warning and no stage. An error: a warning; the winners stage then has no
+    pose10. warn: the warning function of main (G13)."""
+    import pose_dense, pose_device
+    video, tick = os.path.abspath(a.video), progress_say("pose10")
+    if pose_dense.available():
+        run = lambda: pose_dense.run(work, video, seg, tick=tick)
+    elif pose_device.dense_ok():
+        say(f"pose10: software decode, the pose model on {pose_device.device()}")
+        run = lambda: pose_device.run_dense(work, video, seg, tick=tick)
+    else:
+        warn("The setting pose10 needs a GPU for the pose model. The run has no 10 fps player poses.")
         return
     try:
-        stage("pose10", [os.path.join(work, "pose10.npy")],
-              lambda: pose_dense.run(work, os.path.abspath(a.video), seg, tick=progress_say("pose10")), a.force,
-              pose10_key(cfg, seg))
+        stage("pose10", [os.path.join(work, "pose10.npy")], run, a.force, pose10_key(cfg, seg))
     except Exception as e:
         traceback.print_exc()
         warn(f"No 10 fps player poses ({type(e).__name__}: {e}).")

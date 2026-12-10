@@ -4832,7 +4832,7 @@
    "journal": [
     "E358"
    ],
-   "status": "active",
+   "status": "done",
    "waitingFor": null,
    "expected": {
     "outcome": "Rough false rows down (lab 38 inside the spans, mostly first-serve faults before a point) with the run still in minutes",
@@ -4843,7 +4843,8 @@
     "the 11 rough cases are in the library with mode rough",
     "the 3 model variants are measured against Rough (found and false on the lab, m1116, the iPhone)",
     "the manager decides on a change, with its run time cost"
-   ]
+   ],
+   "note": "E359, E380: ROUGH_DELTA on (basedelta, no extra stage); held-out false rows about half; 6 of 11 rough cases fixed."
   },
   {
    "id": "A165",
@@ -4853,8 +4854,8 @@
    "issues": [],
    "owner": "S5",
    "journal": [],
-   "status": "active",
-   "waitingFor": null,
+   "status": "waiting",
+   "waitingFor": "the user: the runtime package decision (DirectML and CUDA ONNX Runtime cannot share one environment); the long 600-keyframe check",
    "expected": {
     "outcome": "the pose stages run on computers with no NVIDIA card (DirectML or CPU), with equal outputs and known run times",
     "impact": "Medium and Advanced give the same results on every Windows PC",
@@ -4865,7 +4866,8 @@
     "the pose stage time is measured on CPU and DirectML, and detect_plan uses it",
     "pose10 has a path with no NVIDIA (software decode, A163 scaler), or a measured reason why not",
     "the CUDA path and its keys are unchanged on the lab PC"
-   ]
+   ],
+   "note": "E374: DirectML and CPU paths done, outputs equal CUDA."
   },
   {
    "id": "A166",

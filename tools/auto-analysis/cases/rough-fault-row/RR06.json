@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "RR06",
+ "level": "unit",
+ "mode": "rough",
+ "kind": "rough-fault-row",
+ "tags": [
+  "A164",
+  "rough"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   1446.0,
+   1451.0
+  ],
+  "run": [
+   1431.0,
+   1456.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "iphone_truth.json (the user's review): point 7, 1447 to 1455 s, is a first-serve fault clip",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "no row starts in 1446.0 to 1451.0 s (a first-serve fault or no play is not a point)"
+  }
+ },
+ "checks": [
+  {
+   "type": "no_row",
+   "from": 1446.0,
+   "to": 1451.0
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "E358 S3 2026-12-10 (A164: the Rough level rows, base model, no ball)"
+}

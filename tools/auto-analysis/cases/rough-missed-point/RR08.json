@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "RR08",
+ "level": "unit",
+ "mode": "rough",
+ "kind": "rough-missed-point",
+ "tags": [
+  "A164",
+  "rough"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   1162.42,
+   1169.05
+  ],
+  "run": [
+   1147.42,
+   1174.05
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1020 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a point 1162.42-1169.05 s has a row (Rough: the base model curve stays under the threshold)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1162.42,
+   "end": 1169.05
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "E358 S3 2026-12-10 (A164: the Rough level rows, base model, no ball)"
+}

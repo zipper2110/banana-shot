@@ -149,9 +149,20 @@ class PlanRow(test_detect_plan.Plan):
         self.assertEqual(self.plan()["pose10"][:2], ("rerun", "key"))
 
     def test_no_gpu(self):
+        from unittest import mock
+        import pose_device
         pose_dense.available = lambda: False
         self.settings = {"pose10": True}
-        self.assertEqual(self.plan()["pose10"][:2], ("none", "noGpu"))
+        with mock.patch.object(pose_device, "dense_ok", return_value=False):      # A165: no path for pose10
+            self.assertEqual(self.plan()["pose10"][:2], ("none", "noGpu"))
+
+    def test_no_nvidia_gpu_runs_the_software_path(self):
+        from unittest import mock
+        import pose_device
+        pose_dense.available = lambda: False
+        self.settings = {"pose10": True}
+        with mock.patch.object(pose_device, "dense_ok", return_value=True):       # A165: software decode
+            self.assertEqual(self.plan()["pose10"][:2], ("missing", "nofile"))
 
 
 def pose_row(t, side, arm):

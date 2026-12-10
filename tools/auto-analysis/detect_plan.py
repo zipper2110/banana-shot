@@ -96,6 +96,7 @@ def plan(a, d=None):
     weights, passes = d.ball_weights(cfg), d.ball_passes(cfg)
     lines, runs = [], set()
     ratio = [1.0]
+    guess = {}                    # A165: the estimate of a stage with no time in the work folder (pose_device rates)
     n = video_length(d, work, a.video)
     d.RANGE = d.match_range(cfg.get("range"), n)
     span = (d.RANGE[1] - d.RANGE[0]) if d.RANGE is not None else n
@@ -106,6 +107,9 @@ def plan(a, d=None):
             return 0.0
         t = times.get(base or name)
         if t is None:
+            g = guess.get(base or name)
+            if g is not None:
+                return round(g * share, 1)
             rate = default_rate(base or name)             # A166: a fresh folder
             if rate is None:
                 return None
@@ -139,6 +143,10 @@ def plan(a, d=None):
 
     # ---- media, audio, image (main: the same order; the side processes use the same keys)
     judge("media", [W("audio.flac"), W("kf_times.csv"), W("kf.done"), W("pts.npy")], d.stage_key("media"))
+    import pose_device                               # A165: the measured rates of the pose stages on this device
+    guess["pose"] = pose_device.pose_seconds(n)
+    if cfg.get("pose10"):
+        guess["pose10"] = pose_device.dense_seconds(n)
     judge("audio", [W("feat_audio.npy"), W("feat_mel.npy")], d.stage_key("audio"))
     judge("image", [W("feat_dino.npy")], d.stage_key("image"))
     ball_ok = bool(cfg["ballPass"])
@@ -221,7 +229,7 @@ def plan(a, d=None):
     # compares the base of the key (detect.pose10_base); a stage that the base keeps is valid.
     if ball_ok and cfg.get("pose10"):
         import pose_dense
-        if not pose_dense.available():
+        if not (pose_dense.available() or pose_device.dense_ok()):       # A165: also the path with no NVIDIA GPU
             none(["pose10"], "noGpu")
         else:
             out = W("pose10.npy")

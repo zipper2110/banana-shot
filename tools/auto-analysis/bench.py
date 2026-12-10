@@ -115,6 +115,8 @@ def model_hashes():
     for f in sorted(glob.glob(os.path.join(lab.ROOT, "models", "rally_ball*.pt")) + [os.path.join(lab.ROOT, "models", "rally_base.pt")]):
         if os.path.exists(f):
             out["models/" + os.path.basename(f)] = sha(f)
+    for f in rough_model_files():                    # A164: the Rough section (rough_lab) loads these
+        out["models/" + os.path.basename(f)] = sha(f)
     w = os.path.join(platform_cfg.weights_dir(), "ball_e38.pth")
     if os.path.exists(w):
         out["weights/ball_e38.pth"] = sha(w)
@@ -122,6 +124,58 @@ def model_hashes():
         if os.path.exists(os.path.join(HERE, f)):
             out["code/" + f] = sha(os.path.join(HERE, f))
     return out
+
+
+ROUGH_SET = "Rough LOMO"     # A164: the key of the Rough section in metrics.json (not a set of rows.json)
+
+
+def rough_model_files():
+    """A164: the model files of the Rough section: the full model and the fold models of rally_model.rough_name(), the
+    seed files that exist. "rally_base.pt" is left out here: model_hashes lists it already."""
+    import rally_model
+    name = rally_model.rough_name()
+    fs = []
+    for fold in [None] + rally_model.TRAIN:
+        try:
+            fs += [rally_model.path(name, fold, k) for k in rally_model.seeds(name, fold)]
+        except FileNotFoundError:
+            pass
+    return sorted(f for f in fs if os.path.basename(f) != "rally_base.pt")
+
+
+def rough_lab(mids):
+    """A164 (E380, the bench Rough section): the rows of the Rough level (detect.py with "ballPass" false) on the lab
+    matches: rally_model.predict(rough_name()) with the fold model that did not see the match (LOMO), then
+    chain.segments(prob, None, RUN_DEFAULTS) and chain.rally_rows. Found = rows matched one to one to the marked points
+    (lab.match_points); false = the other rows; marked = the marked points; all inside lab.eval_span. No new stage: the
+    audio, mel, dino (and dinodelta) files of the lab folders. The rally model runs on LAB_DEVICE (run_lab sets it)."""
+    import chain, detect, lab, rally_model
+    name = rally_model.rough_name()
+    cfg = dict(detect.RUN_DEFAULTS)
+    per = {}
+    for mid in mids:
+        prob = rally_model.predict(mid, name, fold=mid)
+        rows = chain.rally_rows(chain.segments(prob, None, cfg)[0])
+        a0, a1 = lab.eval_span(mid)
+        rows = [r for r in rows if r["end"] > a0 and r["start"] < a1]
+        gt = [p for p in lab.gt_points(mid) if p[1] > a0 and p[0] < a1]
+        found = len(lab.match_points([(r["start"], r["end"]) for r in rows], gt))
+        per[mid] = {"found": found, "false": len(rows) - found, "marked": len(gt)}
+    tot = {k: sum(v[k] for v in per.values()) for k in ("found", "false", "marked")}
+    return {"model": name, "perMatch": per, **tot}
+
+
+def rough_lines(r):
+    """The report lines of the Rough section (rough_lab); [] when there is no section."""
+    if not r:
+        return []
+    return [f"## Rough level (no ball pass), lab LOMO: {', '.join(r['perMatch'])}", "",
+            f"Rally model `{r['model']}` (rally_model.rough_name()); the rows of chain.segments with no flights, as detect.py "
+            f"makes them with \"ballPass\" false. Found = rows matched to a marked point; false = the other rows; both inside "
+            f"the marked part of each match.", "",
+            "| Match | Found | False | Marked |", "|---|---|---|---|"] + [
+            f"| {m} | {v['found']} | {v['false']} | {v['marked']} |" for m, v in r["perMatch"].items()] + [
+            f"| **Total** | **{r['found']}** | **{r['false']}** | {r['marked']} |", ""]
 
 
 def se(p, n):
@@ -902,6 +956,8 @@ def report(man, sets, skipped, same):
         return rows
 
     for name, s in sets.items():
+        if name == ROUGH_SET:                           # A164: its own section after the sets
+            continue
         t = s["total"]
         if t is None:                                   # a set with event labels only (no marked points in a benchmark set)
             ev = s["events"]
@@ -955,6 +1011,7 @@ def report(man, sets, skipped, same):
         cf = c["checkFirst"]
         L += ["", f"\"Check first\" under {100 * cf['limit']:.0f} %: {pct(cf['flagged'])} of the decided points; right "
               f"{pct(cf['rightFlagged'])} there, {pct(cf['rightOther'])} for the others.", ""]
+    L += rough_lines(sets.get(ROUGH_SET))
     for mid, why in skipped.items():
         L.append(f"Held-out {mid} skipped: {why}")
     return "\n".join(L) + "\n"
@@ -1117,6 +1174,7 @@ def run(a):
         nets = None if a.old_nets else app_nets(list(WINDOWS) + [m for m in lab.MATCHES if m not in WINDOWS and app_folder(m)])
         wasbf = lab_wasbf(nets) if nets and LAB_FLIGHTS == "remake" else None
         sets["Lab LOMO"] = run_lab(nets, wasbf)
+        rough = rough_lab(list(sets["Lab LOMO"]))     # A164: the Rough level (no set: rows.json and the pin keep their shape)
         for mid in sets["Lab LOMO"]:
             inputs[mid] = file_hashes(lab.mdir(mid), LAB_INPUTS)
             if wasbf and mid in wasbf:                 # the rally GRU reads this file, not the frozen lab file (E101)
@@ -1154,6 +1212,8 @@ def run(a):
     man["hash"] = hashlib.sha256(json.dumps(man, sort_keys=True, default=str).encode()).hexdigest()[:16]
     man["time"] = time.strftime("%Y-%m-%d %H:%M:%S")
     out = {k: summary(v, ev) for k, v in sets.items()}
+    if not a.no_lab:
+        out[ROUGH_SET] = rough
     if other:
         out["Event labels only"] = {"total": None, "events": events_of(ev, other)}
     root = os.path.join(os.path.dirname(lab.ROOT), "bench")

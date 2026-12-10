@@ -16,7 +16,7 @@ Models:  ball    = audio, mel, dino, wasbf          (E20, needs the ball pass)
          ballsv  = audio, mel, dino, wasbf, serve   (A54 E215: also the serve events of the flights; SERVE_INPUT)
          ballpl  = audio, mel, dino, wasbf, plite   (A142 E354: also 9 player columns of feat_players; PLAYER_INPUT)
          base    = audio, mel, dino                 (E6b, no ball pass: the Rough level)
-         basedelta = audio, mel, dino, dinodelta    (A164 E360: the Rough model with ROUGH_DELTA)
+         basedelta = audio, mel, dino, dinodelta    (A164 E380: the Rough model with ROUGH_DELTA)
 Usage: python rally_model.py train [--folds-only] [--seed=K] [ball|base ...]   (K > 0: the seed files of A37)
 """
 import os, sys
@@ -51,10 +51,11 @@ SERVE_INPUT = False
 # the player features, feat_players.py after the pose stage; train_eval.PLITE). Off = the old model and the old rally
 # key. SERVE_INPUT wins when both are on. Not from the environment (G12).
 PLAYER_INPUT = False
-# A164 (E359, E360; the "rough model" switch of the plan): the model with no ball pass (the Rough level) is "basedelta"
+# A164 (E359, E380; the "rough model" switch of the plan): the model with no ball pass (the Rough level) is "basedelta"
 # (also the 7 columns of feat_dinodelta.npy, the picture change of each second; the image stage makes it) in place of
-# "base". No extra stage. Off = the old model and the old rally key. Not from the environment (G12).
-ROUGH_DELTA = False
+# "base". No extra stage. Off = the old model and the old rally key. Not from the environment (G12). On: manager
+# decision "A164 result" after E380.
+ROUGH_DELTA = True
 FLIGHTS_FILE = "fullflights_s0.35.json"
 
 

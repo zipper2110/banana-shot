@@ -2279,6 +2279,9 @@ def main():
         if "dinodelta" in rally_model.MODELS[model_name] and not os.path.exists(W("feat_dinodelta.npy")):
             warn("No feat_dinodelta.npy: the rallies use the base model.")
             model_name = "base"
+        elif not os.path.exists(rally_model.path(model_name)):          # e.g. a pack with no basedelta files
+            warn(f"No rally model file {os.path.basename(rally_model.path(model_name))}: the rallies use the base model.")
+            model_name = "base"
     say("@stage rallies start")
     t = time.time()
     full = json.load(open(W("fullflights_s0.35.json"))) if ball_ok else None

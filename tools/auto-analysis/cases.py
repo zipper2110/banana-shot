@@ -545,7 +545,7 @@ def event_verdict(case, chk, folder, cache, stale):
 
 
 def rough_run(video, out, work=None):
-    """A164: the Rough rows of a video, as detect.py with ballPass off: rally_model.predict(base) and
+    """A164: the Rough rows of a video, as detect.py with ballPass off: rally_model.predict(rough_name()) and
     chain.segments(prob, None, cfg), then chain.rally_rows. A lab match: its fold model when it is a training match
     (LOMO), RUN_DEFAULTS. work: the detect.py work folder of an app video (its stored features and settings; nothing
     is written there). Writes out: {"rallies", "models": the model files that were read}. Call it in a new process
@@ -562,10 +562,11 @@ def rough_run(video, out, work=None):
         cfg, mid = dict(detect.RUN_DEFAULTS), video
         fold = video if video in rally_model.TRAIN else None
     chain.CHAIN, chain.END_MODEL = bool(cfg["chain"]), bool(cfg["endModel"])
-    prob = rally_model.predict(mid, "base", fold=fold)
+    name = rally_model.rough_name()                  # A164 E380: "basedelta" with ROUGH_DELTA
+    prob = rally_model.predict(mid, name, fold=fold)
     seg, _ = chain.segments(prob, None, cfg)
     rows = chain.rally_rows(seg)
-    models = [rally_model.path("base", fold, k) for k in rally_model.seeds("base", fold)]
+    models = [rally_model.path(name, fold, k) for k in rally_model.seeds(name, fold)]
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump({"rallies": rows, "models": models, "fold": fold}, f, default=float)

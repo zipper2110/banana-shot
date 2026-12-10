@@ -234,8 +234,9 @@ second untracked-serve case is needed.
   for the user.
 - `cases.py add-judge <prefix> <found> [--hold MATCH:T TEXT]` makes a case for each marked point that is fully in a
   label window.
-- The 66 cases TJ01 to TJ66: 64 pass. TJ29 and TJ30 (m1021 s006, 4536.8 and 4569.1) are held. There the labels show a
-  far double fault, but the marks give the point to the far server. The user decides which source is right.
+- The 66 cases TJ01 to TJ66 all pass. TJ29 and TJ30 (m1021 s006, 4536.8 and 4569.1) were held: the labels showed a
+  far double fault, but the marks gave the point to the far server. The user decided (2026-12-10): the labels are
+  right. The marks of the lab truth now give both points to the near player, and the 2 cases expect "near".
 
 ## 13. The Rough mode (E373, 2026-12-10; A164)
 

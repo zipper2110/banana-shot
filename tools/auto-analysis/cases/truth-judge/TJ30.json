@@ -41,8 +41,8 @@
   }
  ],
  "baseline": [
-  null
+  "pass"
  ],
- "status": "open",
+ "status": "regression",
  "found": "A161 judge cases (S5, 2026-12-10)"
 }

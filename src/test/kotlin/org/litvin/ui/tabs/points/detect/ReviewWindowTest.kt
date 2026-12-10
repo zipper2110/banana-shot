@@ -36,11 +36,19 @@ class ReviewWindowTest {
         /** True: the game rows come from the score of [winners]. [marks]: fixed game rows (for a snapshot). */
         var scored = false
         var marks: Map<String, ReviewGameMarks.Mark>? = null
-        override fun gameMarks() = marks ?: if (!scored) emptyMap() else
-            ReviewGameMarks.of(points().map { it.id }, org.litvin.scoring.ScoringEngine.timeline(points(), winners))
+        override fun gameMarks() = marks ?: if (!scored) emptyMap() else ReviewGameMarks.of(points().map { it.id }, timeline())
         var places: Map<String, ReviewGameMarks.Place>? = null
-        override fun gamePlaces() = places ?: if (!scored) emptyMap() else
-            ReviewGameMarks.places(points().map { it.id }, org.litvin.scoring.ScoringEngine.timeline(points(), winners))
+        override fun gamePlaces() = places ?: if (!scored) emptyMap() else ReviewGameMarks.places(points().map { it.id }, timeline())
+        /** With [scored]: the servers that the user set (S); null: player 1 serves the first point (not a mark of the user). */
+        var serverMarks: MutableMap<String, Outcome>? = null
+        /** With [scored]: the score overrides of the user. */
+        val overrides = mutableMapOf<String, org.litvin.scoring.ScoreOverrideV1>()
+        private fun marksNow() = serverMarks ?: points().firstOrNull()?.let { mapOf(it.id to Outcome.P1) }.orEmpty()
+        private fun timeline() = org.litvin.scoring.ScoringEngine.timeline(
+            points(), winners, manualMarks = org.litvin.scoring.ManualScoreMarks(overrides = overrides), serverMarks = marksNow(),
+        )
+        override fun handServers() = serverMarks?.keys?.toSet().orEmpty()
+        override fun scoreOverrides() = overrides.keys.toSet()
         var savedTab: String? = null
         val rallies = mutableMapOf<String, org.litvin.autodetect.DetectedRally>()
         override fun detectionOf(pointId: String) = rallies[pointId]
@@ -52,13 +60,16 @@ class ReviewWindowTest {
         }
         val servers = mutableMapOf<String, Int>()
         /** With [scored], the server of the score comes from the scoring engine (Anna serves the first point). */
-        override fun serverOf(pointId: String) = if (!scored) servers[pointId] else {
-            val list = points()
-            val marks = list.firstOrNull()?.let { mapOf(it.id to Outcome.P1) }.orEmpty()
-            org.litvin.scoring.ScoringEngine.timeline(list, winners, serverMarks = marks).serverOfPoint
-                .getOrNull(list.indexOfFirst { it.id == pointId })
-        }
+        override fun serverOf(pointId: String) =
+            if (!scored) servers[pointId] else timeline().serverOfPoint.getOrNull(points().indexOfFirst { it.id == pointId })
         override fun switchServer(pointId: String) {
+            if (scored) {
+                // S sets a server mark, as in the app.
+                val marks = serverMarks ?: marksNow().toMutableMap()
+                marks[pointId] = if (serverOf(pointId) == 1) Outcome.P2 else Outcome.P1
+                serverMarks = marks
+                return
+            }
             servers[pointId] = if (servers[pointId] == 1) 2 else 1
         }
         val detected = mutableMapOf<String, Int>()
@@ -75,7 +86,8 @@ class ReviewWindowTest {
             declined -= point.id
             return true
         }
-        override val players = ScorePlayers("Anna", "Bea")
+        var names = "Anna" to "Bea"
+        override val players get() = ScorePlayers(names.first, names.second)
         override fun warnings() = warningList
         override fun points() = list.sortedBy { it.startMs }
         override fun winnerOf(pointId: String) = winners[pointId] ?: Outcome.NONE
@@ -182,7 +194,11 @@ class ReviewWindowTest {
         var closedCalls = 0
         fun click(name: String) = (window.contentPane.find(name) as JButton).doClick()
         fun key(key: String) = window.rootPane.actionMap.get("review.$key").actionPerformed(null)
-        fun text(name: String) = (window.contentPane.find(name) as JLabel).text
+        /** The text of a label; a wrapped (HTML) text is given as plain text. */
+        fun text(name: String) = (window.contentPane.find(name) as JLabel).text.let { text ->
+            if (!text.startsWith("<html>")) text else text.replace(Regex("<[^>]*>"), "")
+                .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+        }
         private val list get() = window.contentPane.find("review-list") as javax.swing.JList<*>
         /** A click on the next row of the list. No key moves between the points (the user, 2026-12-08). */
         fun next() {
@@ -988,6 +1004,47 @@ class ReviewWindowTest {
             assertEquals("Point 9", text("review-point-title").substringBefore(" ·"))
             key("E")
             assertEquals(Outcome.P2, host.winners["g8"])
+            assertEquals(emptyList(), window.serverPlaceRows)
+            assertEquals("All games agree with the detected server.", text("review-check-title"))
+            assertEquals(" ", text("review-check-note"))
+            assertEquals(" ", text("review-message"))
+        }
+    }
+
+    @Test
+    fun `the iPhone game 11 case before the server mark of the user - one place with the override, and S at the place clears it`() {
+        // Points 1 to 77 of the iPhone project (2026-12-10): the winners and the detected servers (0: not known), the
+        // server mark of the user on point 1 (Andrey), and the score override after point 71 (set 1 5-6, points 0-0).
+        val win = "22111122121112212222222211122211221111221112221222122121112112221122211122111"
+        val seen = "22222211111111111122221111111122222211111120022211111222221111112222222111111"
+        val points = (0 until 77).map { auto("g$it", 10_000 + it * 30_000, checked = true) }
+        review(*points.toTypedArray(), tab = ReviewTab.USER.name, setup = {
+            scored = true
+            names = "Dima" to "Andrey"
+            points.forEachIndexed { index, point ->
+                winners[point.id] = if (win[index] == '1') Outcome.P1 else Outcome.P2
+                seen[index].digitToInt().takeIf { it > 0 }?.let { detected[point.id] = it }
+            }
+            serverMarks = mutableMapOf("g0" to Outcome.P2)
+            overrides["g70"] = org.litvin.scoring.ScoreOverrideV1(
+                sets = listOf(org.litvin.scoring.SetGamesV1(5, 6)), points = org.litvin.scoring.ScorePairV1(0, 0),
+            )
+        }) {
+            assertEquals(listOf("g71"), window.serverPlaceRows)
+            click("review-accept-all")
+            val place = "Point 72, game 11: the server changed inside the game (Andrey → Dima). A point is probably missing in " +
+                "this game, or a winner is wrong. The score was changed by hand after point 71, and that change added no " +
+                "game: a game end may be missing there."
+            assertEquals("1 place where the server does not agree", text("review-check-title"))
+            assertTrue(text("review-check-item-1").contains(place), text("review-check-item-1"))
+            click("review-check-go-1")
+            assertEquals("Point 72", text("review-point-title").substringBefore(" ·"))
+            assertEquals(place, text("review-check-note"))
+            assertEquals(" ", text("review-message"))
+            snapshot(window, "review-iphone-game11", height = 1000)
+            // The user sets the server of point 72 by hand (S): the truth. The list mark, the panel and the note clear
+            // at once.
+            key("S")
             assertEquals(emptyList(), window.serverPlaceRows)
             assertEquals("All games agree with the detected server.", text("review-check-title"))
             assertEquals(" ", text("review-check-note"))

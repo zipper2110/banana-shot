@@ -4728,7 +4728,7 @@
    "title": "Three detection levels: basic (rallies), medium (+ winners), advanced (+ shots with speeds and kinds; later the winner kind)",
    "milestone": "M3",
    "owner": "S2",
-   "status": "planned",
+   "status": "in_progress",
    "doneWhen": [
     "A design note: the stages of each level, the run time of each level on the lab and iPhone videos, what each level shows to the user, the wizard choice, and the gaps (shot kinds other than the serve are not detected yet)."
    ],
@@ -4740,7 +4740,8 @@
     "outcome": "Three detection levels: basic (rallies), medium (+ winners), advanced (+ shots with speeds and kinds; later the winner kind)",
     "impact": 3,
     "text": "A design note: the stages of each level, the run time of each level on the lab and iPhone videos, what each level shows to the user, the wizard choice, and the gaps (shot kinds other than the serve are not detected yet)."
-   }
+   },
+   "note": "Note done (S2): Basic-light 25 to 45 times faster than Medium; open: base-chain bench, upgrade import, shot panel question."
   },
   {
    "id": "A160",

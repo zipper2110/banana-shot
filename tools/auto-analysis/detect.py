@@ -2270,6 +2270,11 @@ def main():
     chain.sc.POSE10 = bool(cfg.get("pose10Chain"))     # A140: the winner flip by the pose hitter (off; not in RUN_DEFAULTS)
     if ball_ok and rally_model.uses_players(model_name) and not stage_players(work, a, warn):     # A142
         model_name = "ball"
+    if not ball_ok:                                   # A164: the Rough model (rally_model.ROUGH_DELTA)
+        model_name = rally_model.rough_name()
+        if "dinodelta" in rally_model.MODELS[model_name] and not os.path.exists(W("feat_dinodelta.npy")):
+            warn("No feat_dinodelta.npy: the rallies use the base model.")
+            model_name = "base"
     say("@stage rallies start")
     t = time.time()
     full = json.load(open(W("fullflights_s0.35.json"))) if ball_ok else None

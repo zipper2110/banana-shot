@@ -15,7 +15,8 @@ of the frozen lab input (E20 to E191) keep their names without "_h"; HEAD_INPUT 
 Models:  ball    = audio, mel, dino, wasbf          (E20, needs the ball pass)
          ballsv  = audio, mel, dino, wasbf, serve   (A54 E215: also the serve events of the flights; SERVE_INPUT)
          ballpl  = audio, mel, dino, wasbf, plite   (A142 E354: also 9 player columns of feat_players; PLAYER_INPUT)
-         base    = audio, mel, dino                 (E6b, no ball pass)
+         base    = audio, mel, dino                 (E6b, no ball pass: the Rough level)
+         basedelta = audio, mel, dino, dinodelta    (A164 E360: the Rough model with ROUGH_DELTA)
 Usage: python rally_model.py train [--folds-only] [--seed=K] [ball|base ...]   (K > 0: the seed files of A37)
 """
 import os, sys
@@ -28,7 +29,8 @@ from seq_eval import Net
 from train_eval import load
 
 MODELS = {"ball": ["audio", "mel", "dino", "wasbf"], "ballsv": ["audio", "mel", "dino", "wasbf", "serve"],
-          "ballpl": ["audio", "mel", "dino", "wasbf", "plite"], "base": ["audio", "mel", "dino"]}
+          "ballpl": ["audio", "mel", "dino", "wasbf", "plite"], "base": ["audio", "mel", "dino"],
+          "basedelta": ["audio", "mel", "dino", "dinodelta"]}
 TRAIN = ["m1015", "m1020", "m1021", "m1030"]
 PCA_DIMS, EPOCHS, WIN = 32, 40, 240
 TIME_BASE = "_t2"
@@ -49,7 +51,16 @@ SERVE_INPUT = False
 # the player features, feat_players.py after the pose stage; train_eval.PLITE). Off = the old model and the old rally
 # key. SERVE_INPUT wins when both are on. Not from the environment (G12).
 PLAYER_INPUT = False
+# A164 (E359, E360; the "rough model" switch of the plan): the model with no ball pass (the Rough level) is "basedelta"
+# (also the 7 columns of feat_dinodelta.npy, the picture change of each second; the image stage makes it) in place of
+# "base". No extra stage. Off = the old model and the old rally key. Not from the environment (G12).
+ROUGH_DELTA = False
 FLIGHTS_FILE = "fullflights_s0.35.json"
+
+
+def rough_name():
+    """The name of the rally model with no ball pass (the Rough level): "basedelta" when ROUGH_DELTA, else "base"."""
+    return "basedelta" if ROUGH_DELTA else "base"
 
 
 def ball_name():

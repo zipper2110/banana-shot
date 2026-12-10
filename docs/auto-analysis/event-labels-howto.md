@@ -26,7 +26,6 @@ video, and use **← →** to find the correct frame (**Shift+← →**: 10 fram
 | Event | Key | Where |
 |---|---|---|
 | Serve, near or far player | **Shift+N** or **Shift+F** | the frame where the racket touches the ball |
-| The serve is a first-serve fault (optional: only if the scripts cannot see it) | **X** after the serve mark | see "The fault flag" below |
 | Each other shot, near or far player | **N** or **F** | the frame where the racket touches the ball |
 | Bounce, in | **B** | the first frame where the ball touches the ground. Put the mouse on the ball, then press the key |
 | Bounce, out | **Shift+B** | as for B |
@@ -52,11 +51,11 @@ Rules:
   Mark it.
 - If you are not sure of a mark, press **Q**. If the fragment cannot be used, press **K** (skip).
 
-The fault flag: you do not have to press **X**. The scripts (`label_faults.py`, E159) find a first-serve fault from
-your marks: an out bounce or a net stop after the serve, then the second serve from the same end (the same
-service box, or a short time gap). Press **X** only if the scripts cannot see it, for example when you cannot
-mark the out bounce or the net stop. The scripts keep each **X**. If they are not sure, they count that serve apart
-and do not use it as truth. Nobody asks you about it.
+Serve faults: there is no fault key (the user, 2026-12-10, "No fault flag"). A serve fault comes only from your
+marks after the serve: a net stop, or an out bounce (after a net cord too). The marks list shows it as "fault: net"
+or "fault: out". The scripts (`score_events.serve_faults`, `label_faults.py`) use the same marks; `label_faults.py`
+also finds the first-serve faults (the second serve from the same end: the same service box, or a short time gap).
+If they are not sure, they count that serve apart and do not use it as truth. Nobody asks you about it.
 
 ## Help in the page
 
@@ -74,7 +73,8 @@ and do not use it as truth. Nobody asks you about it.
 
 One file for each fragment, `<id>.events.json`. Events in source time `t` (s). Bounces have `px` (the ball pixel
 in a 1920-wide frame) and `court` (m, x across, y along, far end > 0, from the court of the fragment at height 0),
-`out`, and `seen` (false = inferred). The file also has the tool version, the labeler, the fragment id, the hash of
+`out`, and `seen` (false = inferred). A serve has `end` and no fault field (an old file can have `fault`: the
+scripts do not read it). The file also has the tool version, the labeler, the fragment id, the hash of
 its manifest row, and `labelSeconds` (the active time).
 
 ## Sides step: who is near (item 11)

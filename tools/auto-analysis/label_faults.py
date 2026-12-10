@@ -4,8 +4,11 @@ The user decision (gap-program.md, 2026-11-26): the user no longer presses X. Th
 one place of the rule; S1 imports infer_faults (history, bench). The user is never asked about a fault flag
 (gap-program.md, 2026-11-27): the measures count the unsure serves apart and do not use them as truth.
 
+No fault flag (the user, 2026-12-10, gap-program.md "No fault flag"): a fault comes only from the marks after the
+serve. The X mark ("fault" of an old label file) is not read.
+
 Rule, for each serve (events sorted by t):
-  1. A serve with the X mark ("fault": true) keeps it.
+  1. (Up to 2026-12-10: a serve with the X mark kept it. Not any more.)
   2. The serve is a candidate only if its next event is an out bounce or a net stop (a net cord, then an out bounce or a
      net stop, also counts). A net cord, then a bounce in = a let candidate: unsure. Any other next event: no fault.
   3. The next serve must be of the same end. The other end: no fault (a new game). No later serve: unsure.
@@ -87,20 +90,20 @@ def _fmt(t):
     return f"{m}:{t - 60 * m:06.3f}"
 
 
-def infer_faults(events, use_x=True, check=None):
+def infer_faults(events, check=None):
     """events: the "events" of a <fragment>.events.json (source time t). Returns one dict for each serve, in time order:
     {row (1-based place in the time-sorted event list, as the page list), t, time (m:ss.fff of t, as the page), end,
-    x (the X mark), fault (True, False or "unsure"), reason, gap (s to the next serve of the same end, or None)}.
-    use_x=False ignores the X marks (for the test of the rule). check: the user check of the fragment (user_check), or
-    None: a serve that it covers is no fault."""
+    fault (True, False or "unsure"), reason, gap (s to the next serve of the same end, or None)}. A "fault" field of a
+    serve is not read (No fault flag). check: the user check of the fragment (user_check), or None: a serve that it
+    covers is no fault."""
     E = sorted(events, key=lambda e: e["t"])
     S = [i for i, e in enumerate(E) if e["kind"] == "serve"]
     out = []
     for a, i in enumerate(S):
-        _one(E, S, a, i, out, use_x)
+        _one(E, S, a, i, out)
         p = out[-2] if len(out) > 1 else None
         r = out[-1]
-        if p and p["fault"] is True and p["end"] == r["end"] and not r["x"]:
+        if p and p["fault"] is True and p["end"] == r["end"]:
             if r["fault"] is True:
                 r.update(fault="unsure", reason=r["reason"] + "; but the serve before is a fault too (a let replay?)")
             elif r["fault"] is False or "no later serve" in r["reason"]:
@@ -112,14 +115,11 @@ def infer_faults(events, use_x=True, check=None):
     return out
 
 
-def _one(E, S, a, i, out, use_x):
+def _one(E, S, a, i, out):
     """The result of the serve E[i] (S[a] = i), appended to out; steps 1 to 4 of the rule."""
     s = E[i]
-    r = {"row": i + 1, "t": s["t"], "time": _fmt(s["t"]), "end": s.get("end"), "x": bool(s.get("fault")), "gap": None}
+    r = {"row": i + 1, "t": s["t"], "time": _fmt(s["t"]), "end": s.get("end"), "gap": None}
     out.append(r)
-    if use_x and s.get("fault"):
-        r.update(fault=True, reason="X mark")
-        return
     cord, n = _after_serve(E, i)
     if n is None:
         r.update(fault="unsure" if cord else False, reason="net cord, then no mark" if cord else "no mark after the serve")

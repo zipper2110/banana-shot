@@ -489,17 +489,18 @@ SEEN_FIELDS = {"serve": ("end", "fault"), "shot": ("end",), "bounce": ("out",), 
 
 
 def serve_faults(events):
-    """The label events with the fault of each serve from the labels (a fixed mapping, no judgement): the flag "fault"
-    of the label page means "a first-serve fault", and the user did not set it on each fault serve (for example a
-    second serve into the net). So a serve is a fault when its flag is set, or when the next labeled event within
-    FAULT_NEXT s is a net stop or an out bounce. Returns new dicts; the input stays."""
+    """The label events with the fault of each serve from the marks after it (a fixed mapping, no judgement; the user,
+    2026-12-10, gap-program.md "No fault flag"): a serve is a fault when its next labeled event within FAULT_NEXT s,
+    after any net cord, is a net stop or an out bounce. A "fault" field of an old label file is not read. Returns new
+    dicts; the input stays."""
     ev = sorted((dict(e) for e in events), key=lambda e: e["t"])
     for i, e in enumerate(ev):
         if e.get("kind") != "serve":
             continue
-        nx = next((x for x in ev[i + 1:] if x["t"] - e["t"] <= FAULT_NEXT), None)
-        e["fault"] = bool(e.get("fault")) or (nx is not None and ((nx["kind"] == "net" and nx.get("net") == "stop")
-                                                                   or (nx["kind"] == "bounce" and bool(nx.get("out")))))
+        nx = next((x for x in ev[i + 1:] if x["t"] - e["t"] <= FAULT_NEXT
+                   and not (x["kind"] == "net" and x.get("net") == "cord")), None)
+        e["fault"] = nx is not None and ((nx["kind"] == "net" and nx.get("net") == "stop")
+                                         or (nx["kind"] == "bounce" and bool(nx.get("out"))))
     return ev
 
 

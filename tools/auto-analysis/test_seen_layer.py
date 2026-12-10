@@ -11,7 +11,8 @@ class Seen(unittest.TestCase):
               {"kind": "serve", "end": "near", "fault": True, "t": 30.0},
               {"kind": "serve", "end": "near", "fault": False, "t": 40.0}, {"kind": "bounce", "out": True, "t": 44.0}]
         f = [e["fault"] for e in se.serve_faults(ev) if e["kind"] == "serve"]
-        self.assertEqual(f, [True, False, True, False])          # the out bounce of 40 s is 4 s later: not its end
+        # The flag of 30 s is not read (No fault flag); the out bounce of 40 s is 4 s later: not its end.
+        self.assertEqual(f, [True, False, False, False])
         self.assertFalse(ev[0]["fault"])                           # the input stays
 
     def test_match_with_fields_and_extra(self):

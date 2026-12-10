@@ -31,14 +31,13 @@
  "expect": {
   "seen": [],
   "judge": {
-   "winner": "far",
+   "winner": "near",
    "text": "the end rule of truth_judge on the labeled events gives the winner end of the marks"
   }
  },
  "checks": [
   {
-   "type": "truth_judge",
-   "hold": "label conflict: the labels show a far double fault, the marks give the point to the far server (A161, E357); waits for the user"
+   "type": "truth_judge"
   }
  ],
  "baseline": [

@@ -20,10 +20,11 @@ class BallTag(unittest.TestCase):
         open(os.path.join(self.w, "court.json"), "w").write('{"H": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}')
 
     def test_an_8_bit_video_keeps_the_tag_of_before(self):
-        import platform_cfg
-        # The formula of before E200: no bits part, no decode10.py (existing ball files keep their names).
+        import code_closure, platform_cfg
+        # The formula of before E200: no bits part, no decode10.py (existing ball files keep their names). E345: a
+        # pinned file is read from its frozen copy (code_closure.KEY_PIN).
         before = "_ball_e38_dim_" + detect.content_key(
-            "ball_e38.pth", "dim", 100, platform_cfg.decode(), files=[os.path.join(detect.HERE, f) for f in detect.BALL_CODE] + [
+            "ball_e38.pth", "dim", 100, platform_cfg.decode(), files=[code_closure.key_path(os.path.join(detect.HERE, f)) for f in detect.BALL_CODE] + [
                 os.path.join(platform_cfg.weights_dir(), "ball_e38.pth"), os.path.join(self.w, "court.json")])
         self.assertEqual(detect.VIDEO["bits"], 8)
         self.assertEqual(detect.ball_tag("ball_e38.pth", "dim", 100, self.w), before)

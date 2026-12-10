@@ -323,6 +323,8 @@ class SwingPointsPanel(
 
         override fun detectionOf(pointId: String) = recordDetections[pointId]?.rally
 
+        override fun levelOf(pointId: String) = recordDetections[pointId]?.level
+
         override fun gameEnds() = scoring.gameEndIds()
 
         override fun serverOf(pointId: String) = scoring.serverOf(pointId)

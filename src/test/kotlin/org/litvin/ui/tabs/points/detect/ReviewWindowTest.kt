@@ -36,6 +36,8 @@ class ReviewWindowTest {
         var savedTab: String? = null
         val rallies = mutableMapOf<String, org.litvin.autodetect.DetectedRally>()
         override fun detectionOf(pointId: String) = rallies[pointId]
+        val levels = mutableMapOf<String, org.litvin.autodetect.DetectLevel>()
+        override fun levelOf(pointId: String) = levels[pointId]
         override fun reviewTab() = savedTab
         override fun setReviewTab(tab: String) {
             savedTab = tab
@@ -1171,6 +1173,24 @@ class ReviewWindowTest {
         return row.javaClass.getDeclaredField("fault").apply { isAccessible = true }.getBoolean(row)
     }
 
+    @Test
+    fun `the shots of a point show only for a result of the level Advanced`() {
+        // A159 (the user, 2026-12-10): the shot panel with the speeds is in Advanced only.
+        val chain = org.litvin.autodetect.ShotChain(shots = listOf(
+            org.litvin.autodetect.ChainShot(t = 10.5, near = true, how = "first", end = "in", tEnd = 11.2, kmh = 150.0),
+            org.litvin.autodetect.ChainShot(t = 11.8, near = false, how = "hit", end = "net", tEnd = 12.6, kmh = 90.0),
+        ))
+        val rally = org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0, chain = chain)
+        review(
+            auto("a", 10_000), auto("b", 30_000),
+            detections = mapOf("a" to rally, "b" to rally.copy(start = 30.0, end = 40.0, chain = chain.copy(shots = chain.shots.map { it.copy(t = it.t + 20) }))),
+            setup = { levels["a"] = org.litvin.autodetect.DetectLevel.MEDIUM; levels["b"] = org.litvin.autodetect.DetectLevel.ADVANCED },
+        ) {
+            assertEquals(emptyList(), window.shownShots)
+            next()
+            assertEquals(listOf(150, 90), window.shownShots.map { it.kmh?.toInt() })
+        }
+    }
 }
 
 private fun Container.find(name: String): Component? {

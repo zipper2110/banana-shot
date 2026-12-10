@@ -30,6 +30,50 @@ class CudaScaleTest(unittest.TestCase):
         self.assertEqual(digest(1920, 1080, 1408, 792, (104, 96, 512, 288)), "5887f151e96ed616")
         self.assertEqual(digest(3840, 2160, 1920, 1080, (0, 0, 1920, 1080)), "0bc671925f51ac15")
 
+    def test_10_bit_output_is_as_before_a163(self):
+        rng = np.random.default_rng(11)
+
+        def digest(sw, sh, dw, dh, win, flip=False):
+            sc = cuda_scale.Scaler(sw, sh, dw, dh, *win, bits=10, flip=flip)
+            frames = [rng.integers(0, 1024, sc.in_bytes // 2, dtype=np.uint16).astype("<u2").tobytes() for _ in range(2)]
+            return hashlib.sha256(b"".join(sc(f) for f in frames)).hexdigest()[:16]
+        # the values of the code before A163 (cuda_scale.py of c193659f)
+        self.assertEqual(digest(1920, 1080, 672, 378, (0, 0, 672, 378)), "60a45d710f7919c7")
+        self.assertEqual(digest(1920, 1080, 1408, 792, (104, 96, 512, 288), True), "fad31100782f2fb1")
+        self.assertEqual(digest(3840, 2160, 1920, 1080, (0, 0, 1920, 1080)), "abba019b1a134e75")
+
+    def test_processes_give_the_frames_of_the_threads(self):
+        import subprocess, tempfile
+        import platform_cfg
+        old = cuda_scale.PROCS, cuda_scale._Pool.reply
+        with tempfile.TemporaryDirectory() as tmp:
+            for fmt in ("yuv420p", "yuv420p10le"):
+                video = os.path.join(tmp, fmt + ".mkv")
+                subprocess.run([platform_cfg.tool("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30",
+                                "-t", "1", "-pix_fmt", fmt, "-c:v", "ffv1", video], check=True)
+
+                def frames(procs):
+                    cuda_scale.PROCS = procs
+                    return b"".join(f.tobytes() for f in cuda_scale.rgb_frames(video, 0, 1, 0, 224, 126, 32, 16, 128, 96))
+                try:
+                    threads = frames(1)
+                    self.assertEqual(len(threads), 30 * 128 * 96 * 3)
+                    self.assertEqual(frames(3), threads)
+                    self.assertEqual(frames(3), threads)                # a pool used again
+                    calls = []
+
+                    def fail(pool, p):                                  # the 5th reply fails: this thread scales
+                        calls.append(1)
+                        if len(calls) == 5:
+                            raise RuntimeError("test")
+                        return old[1](pool, p)
+                    cuda_scale._Pool.reply = fail
+                    self.assertEqual(frames(3), threads)
+                    self.assertGreaterEqual(len(calls), 5)
+                finally:
+                    cuda_scale.PROCS, cuda_scale._Pool.reply = old
+                    cuda_scale._close_pools()
+
     def test_10_bit_reads_16_bit_words(self):
         sc = cuda_scale.Scaler(64, 32, 32, 16, bits=10)
         self.assertEqual((sc.pix_fmt, sc.in_bytes), ("yuv420p10le", 64 * 32 * 3))

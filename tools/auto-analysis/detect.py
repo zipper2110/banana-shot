@@ -48,6 +48,7 @@ STAGE_KEYS = {}           # G12: the key of the inputs of each keyed stage (stag
 KEYS_FILE = None
 READ_ONLY = False         # A152: detect.py --plan writes nothing (save_keys, save_times, check_video)
 MACHINE = None            # A134 (a): machine.probe at the run start (result.json "machine")
+RUN_MIN = None            # A134 (e): the length of the video in minutes, for the disk check (None: no check)
 LEVEL = 0                 # A134 (b): the safety level of this try (BANANASHOT_LEVEL from detect_guard.py, E340)
 SMALL_BATCH, SMALL_THREADS = 8, 2   # A134 level 1: the image stage batches (feat_dino: 32 pictures, 6 threads)
 FAILED_STAGE = None       # A134 (b): the stage that did not end in the try before (BANANASHOT_FAILED_STAGE)
@@ -127,6 +128,7 @@ def stage(name, outputs, fn, force=False, key=None):
     if not must_run(name, outputs, force, key):
         say("@stage", name, "skip")
         return
+    disk_stop(name)
     say("@stage", name, "start")
     t = time.time()
     fault(name, os.environ.get("BANANASHOT_FAULT", ""))
@@ -141,6 +143,36 @@ def stage(name, outputs, fn, force=False, key=None):
     if key is not None:
         save_keys()
     say("@stage", name, "done", STAGE_S[name])
+
+
+def disk_stop(name):
+    """A134 (e): raises machine.DiskFull when the free disk of the work folder is too little for the stage name (None:
+    the rest of the run, at its start). No check before main knows the work folder and the length of the video."""
+    if RUN_MIN is None or KEYS_FILE is None:
+        return
+    import machine
+    text = machine.disk_check(os.path.dirname(KEYS_FILE), name, RUN_MIN)
+    if text:
+        raise machine.DiskFull(text)
+
+
+def video_minutes(path):
+    """A134 (e): the length of the video in minutes (ffprobe), or None."""
+    try:
+        import subprocess, platform_cfg
+        r = subprocess.run([platform_cfg.tool("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of",
+                            "csv=p=0", path], capture_output=True, text=True, timeout=60)
+        return float(r.stdout.strip()) / 60
+    except Exception:
+        return None
+
+
+def error_text(e):
+    """The text of the "@error" line of an exception. A134 (e): a disk stop gives only its text (the app shows it)."""
+    import machine
+    if isinstance(e, machine.DiskFull):
+        return str(e)
+    return f"{type(e).__name__}: {e}".replace("\n", " ")
 
 
 def fault(name, spec):
@@ -195,10 +227,13 @@ def recovery(work):
     if LEVEL == 0:
         return None
     try:
-        tries = json.load(open(os.path.join(work, "recover.json"), encoding="utf-8")).get("tries", [])
+        rec = json.load(open(os.path.join(work, "recover.json"), encoding="utf-8"))
     except Exception:
-        tries = []
-    return {"level": LEVEL, "failedStage": FAILED_STAGE, "cpuStages": list(CPU_STAGES), "tries": tries}
+        rec = {}
+    out = {"level": LEVEL, "failedStage": FAILED_STAGE, "cpuStages": list(CPU_STAGES), "tries": rec.get("tries", [])}
+    if rec.get("startLevel"):                          # the guard started on the level kept for this computer
+        out["startLevel"] = rec["startLevel"]
+    return out
 
 
 def side_record(name, seconds, key):
@@ -1659,6 +1694,9 @@ def main():
     import machine                                    # A134 (a): the facts of the machine (E340)
     MACHINE = machine.probe(work, platform_cfg.device(), platform_cfg.ort_device())
     say(machine.line(MACHINE))
+    global RUN_MIN
+    RUN_MIN = video_minutes(a.video)                  # A134 (e): the disk check of the run and of each stage
+    disk_stop(None)
     if VIDEO["bits"] > 8:                          # E200: the switch is in run.log and in result.json (videoFormat)
         say(f"video: {VIDEO['bits']}-bit ({VIDEO['pixFmt']}), 10-bit decode (decode10.py)")
         import prep, prep10                        # M2-I11: the 1 fps CUDA pictures convert p010 to nv12
@@ -2207,6 +2245,7 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as e:
-        traceback.print_exc()
-        say("@error", f"{type(e).__name__}: {e}".replace("\n", " "))
+        if type(e).__name__ != "DiskFull":
+            traceback.print_exc()
+        say("@error", error_text(e))
         sys.exit(1)

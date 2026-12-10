@@ -56,4 +56,16 @@ class DetectGuardRunTest {
         assertTrue(runToEnd(runner, root) is DetectState.Finished)
         assertTrue(File(root, "work/w/run.log").readText().contains("@guard alive 30"))
     }
+
+    @Test
+    fun `the app gives the guard the level file in its app data`() {
+        val (runner, root) = lab(
+            "import os, sys\nwork = sys.argv[sys.argv.index('--work') + 1]\n" +
+                "open(os.path.join(work, 'level.txt'), 'w').write(sys.argv[sys.argv.index('--level-file') + 1])\n" +
+                "open(os.path.join(work, 'result.json'), 'w').write('{}')\n" +
+                "print('@result ' + os.path.join(work, 'result.json'), flush=True)\n",
+        )
+        assertTrue(runToEnd(runner, root) is DetectState.Finished)
+        assertEquals(File(root, "appdata/$LEVEL_FILE").absolutePath, File(root, "work/w/level.txt").readText())
+    }
 }

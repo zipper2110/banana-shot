@@ -68,6 +68,14 @@ POSE_SIDE = os.environ.get("CHAIN_POSE_SIDE", "1") != "0"
 # is known for 35 and right for 32. E216 (lab): fault rows 15 to 12, 2 points back, no point lost. Default "1" (on:
 # manager decision after E216); "0" gives the old way.
 SERVE_POSE_SIDE = os.environ.get("CHAIN_SERVE_POSE_SIDE", "1") != "0"
+# A168 (S3; S4 E375: m1116 points 74 and 75 with the far toss guard): the side for FAULT_SIDE from a serve flight only
+# when the flight starts FAULT_FLIGHT_M m or more from the middle (E193: sides from a flight start 0.35 to 0.90 m from
+# the middle are often wrong; the same distance as the box side test, shot_chain.SB_SIDE_M); else the feet of the
+# server (A55, poseSide); else no side, and no fault mark by side. Point 75 got a right far serve event whose flight
+# starts 0.37 m from the middle; points 74, 75 and 76 then had the same side, and 74 and 75 became faults. The rows get
+# "sideFault" (and "sideFaultY" next to "sideServeY"); row_side reads them. The exported side (sideServe, serveSide)
+# does not change. 0 = the old way (the flight from SIDE_X).
+FAULT_FLIGHT_M = float(os.environ.get("CHAIN_FAULT_FLIGHT_M", str(sc.SB_SIDE_M)))
 # A94 (HC11 to HC13: first-serve faults of the iPhone dev video that FAULT_SIDE did not see). Three rules, each with
 # its own switch:
 # - CHAIN_SERVE_END_Y=1 (HC13): a "fast" serve event (serve_ball.is_fast_out: a fast flight that starts 5 m or more
@@ -520,6 +528,11 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
             rows[-1]["sideServe"] = serve_pose_side(mid, pose if has_court else None, serves, a, srv)
             if FAULT_END_Y and not SERVE_END_Y_ON and ev and court_hit(ev[0]):     # A111: the side for the fault rule
                 rows[-1]["sideServeY"] = side_without_court_hits(mid, pose if has_court else None, serves, a, srv_pose)
+            if FAULT_FLIGHT_M:                       # A168: the side of the fault rule (a flight only from FAULT_FLIGHT_M)
+                rows[-1]["sideFault"] = serve_pose_side(mid, pose if has_court else None, serves, a, srv, flight_min=FAULT_FLIGHT_M)
+                if "sideServeY" in rows[-1]:
+                    rows[-1]["sideFaultY"] = side_without_court_hits(mid, pose if has_court else None, serves, a, srv_pose,
+                                                                     flight_min=FAULT_FLIGHT_M)
             if FAULT_NO_END and has_court:           # A94: the feet x of each end at the start, for fault_rallies
                 rows[-1]["feetX"] = (pose_feet_x(mid, pose, a, True), pose_feet_x(mid, pose, a, False))
         if ch is not None:
@@ -709,11 +722,12 @@ def serve_side_name(side):
     return "deuce" if bool(near) == bool(x_pos) else "ad"
 
 
-def serve_side(serves, a):
+def serve_side(serves, a, flight_min=None):
     """(server near?, x side of the serve flight start > 0?) of the first serve event (not a toss alone) of a rally
-    that starts at a, or None."""
+    that starts at a, or None. A168: flight_min: the distance from the middle that the flight start needs (None:
+    SIDE_X)."""
     ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and serve_fact(e)]
-    if not ev or abs(ev[0][3]["p0"][0]) < SIDE_X:
+    if not ev or abs(ev[0][3]["p0"][0]) < (SIDE_X if flight_min is None else max(SIDE_X, flight_min)):
         return None
     return ev[0][1], ev[0][3]["p0"][0] > 0
 
@@ -752,12 +766,13 @@ def pose_feet_x(mid, pose, t, near):
     return float(np.median(xs)) if xs else None
 
 
-def serve_pose_side(mid, pose, serves, a, server_near, feet=False):
+def serve_pose_side(mid, pose, serves, a, server_near, feet=False, flight_min=None):
     """A55 (see SERVE_POSE_SIDE): (server near?, x side > 0?) of a rally that starts at a, or None. The server end: the
     first serve event (not a toss alone) from a - 1 to a + 2.5 s, else server_near. The x side: the pose feet x of
     that player at the time of that serve event (else at a), then the x of the serve flight start; known when
     |x| >= SIDE_X. pose: the poses of each second, or None (no court H). A94 (STANCE_SIDE): the feet 1 s before the
-    serve event. A167: feet=True gives a third value, True when the x side is from the feet (not the flight)."""
+    serve event. A167: feet=True gives a third value, True when the x side is from the feet (not the flight).
+    A168: flight_min: the distance from the middle that the flight start needs (None: SIDE_X)."""
     ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and serve_fact(e)]
     near = bool(ev[0][1]) if ev else server_near
     if near is None:
@@ -766,7 +781,7 @@ def serve_pose_side(mid, pose, serves, a, server_near, feet=False):
     x = None if pose is None else pose_feet_x(mid, pose, t, near)
     if x is not None and abs(x) >= SIDE_X:
         return (near, x > 0, True) if feet else (near, x > 0)
-    if ev and abs(ev[0][3]["p0"][0]) >= SIDE_X:
+    if ev and abs(ev[0][3]["p0"][0]) >= (SIDE_X if flight_min is None else max(SIDE_X, flight_min)):
         return (near, ev[0][3]["p0"][0] > 0, False) if feet else (near, ev[0][3]["p0"][0] > 0)
     return None
 
@@ -776,14 +791,14 @@ def court_hit(e):
     return e[2] == "fast" and abs(float(e[3]["p0"][1])) < SERVE_END_Y
 
 
-def side_without_court_hits(mid, pose, serves, a, srv_pose):
+def side_without_court_hits(mid, pose, serves, a, srv_pose, flight_min=None):
     """A111 (FAULT_END_Y): serve_pose_side of a row with the SERVE_END_Y test on: the server end from the first serve
     event that is not a hit in the court (else srv_pose, the server end of the pose), and the side of that end."""
     global SERVE_END_Y_ON
     old, SERVE_END_Y_ON = SERVE_END_Y_ON, True
     try:
         ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and (e[2] == "toss" or serve_fact(e))]
-        return serve_pose_side(mid, pose, serves, a, ev[0][1] if ev else srv_pose)
+        return serve_pose_side(mid, pose, serves, a, ev[0][1] if ev else srv_pose, flight_min=flight_min)
     finally:
         SERVE_END_Y_ON = old
 
@@ -791,12 +806,14 @@ def side_without_court_hits(mid, pose, serves, a, srv_pose):
 def row_side(r, serves):
     """The side of rally r for FAULT_SIDE: with SERVE_POSE_SIDE its "sideServe" (A55) when it is known, else the old
     rule: the serve flight (serve_side), then the pose side at the rally start (POSE_SIDE). A111 (FAULT_END_Y): the
-    "sideServeY" of a row whose first serve event is a hit in the court."""
-    if FAULT_END_Y and "sideServeY" in r:
-        return None if r["sideServeY"] is None else tuple(r["sideServeY"])
-    if SERVE_POSE_SIDE and r.get("sideServe") is not None:
-        return tuple(r["sideServe"])
-    return serve_side(serves, r["start"]) or (r.get("poseSide") if POSE_SIDE else None)
+    "sideServeY" of a row whose first serve event is a hit in the court. A168 (FAULT_FLIGHT_M): "sideFault" and
+    "sideFaultY" in place of them when the row has them, and the serve flight only from FAULT_FLIGHT_M."""
+    sv, sy = ("sideFault", "sideFaultY") if "sideFault" in r else ("sideServe", "sideServeY")
+    if FAULT_END_Y and sy in r:
+        return None if r[sy] is None else tuple(r[sy])
+    if SERVE_POSE_SIDE and r.get(sv) is not None:
+        return tuple(r[sv])
+    return serve_side(serves, r["start"], FAULT_FLIGHT_M or None) or (r.get("poseSide") if POSE_SIDE else None)
 
 
 def second_serve_segs(rows, serves, flights, prob, hi=0.5):

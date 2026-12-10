@@ -1119,7 +1119,7 @@ internal class DetectWizard(
         val run = failure
         val stage = run?.openStage?.let(DetectTexts::stage)
         val state = runner.state as? DetectState.Failed
-        val error = state?.message ?: run?.error
+        val error = state?.message?.let(DetectTexts::error) ?: run?.error
         val facts = DialogGroup(WizardTexts.WHAT_HAPPENED, Material2AL.ERROR_OUTLINE).apply {
             stage?.let { row(if (failureStopped) WizardTexts.STOPPED_STEP else WizardTexts.FAILED_STEP, fact(it, "detect-failed-stage")) }
             if (!failureStopped && error != null) row(WizardTexts.EARLIER_ERROR, fact(error, "detect-failed-error", Palette.RED_TEXT))
@@ -1172,7 +1172,7 @@ internal class DetectWizard(
         status.text = when {
             state is DetectState.Running && !mine(state) -> WizardTexts.otherProject(state.projectDir.name)
             state is DetectState.Running -> DetectTexts.running(state)
-            state is DetectState.Failed && mine(state) && state.message != null -> WizardTexts.failed(state.message)
+            state is DetectState.Failed && mine(state) && state.message != null -> WizardTexts.failed(DetectTexts.error(state.message))
             state is DetectState.Failed && mine(state) -> WizardTexts.STOPPED
             fresh -> WizardTexts.RESET_NOTE
             else -> host.projectDir?.let(DetectImport::latestResult)

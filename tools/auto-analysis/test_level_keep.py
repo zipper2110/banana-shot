@@ -15,7 +15,7 @@ print("@stage ball start", flush=True)
 if act == "crash":
     os._exit(3)
 if act == "disk":
-    print("@error Not enough free disk space: 0.5 GB is free (fake)", flush=True); sys.exit(1)
+    print("@error disk 0.5 3.1 ball", flush=True); sys.exit(1)
 if act == "enospc":
     print("@error OSError: [Errno 28] No space left on device", flush=True); sys.exit(1)
 print("@stage ball done 1.0")
@@ -150,18 +150,22 @@ class DiskStopTest(GuardBase):
         rc, lines = self.run_guard(["disk", "ok"])
         self.assertEqual(1, rc)
         self.assertFalse([ln for ln in lines if ln.startswith("@guard restart")])
-        self.assertEqual(["@error Not enough free disk space: 0.5 GB is free (fake)"],
-                         [ln for ln in lines if ln.startswith("@error")])
+        self.assertEqual(["@error disk 0.5 3.1 ball"], [ln for ln in lines if ln.startswith("@error")])
         self.assertEqual(1, len(self.recover["tries"]))
         self.assertFalse(os.path.exists(self.file))
 
-    def test_a_full_disk_error_of_the_system_gets_a_clear_text(self):
+    def test_a_full_disk_error_of_the_system_gets_the_disk_code(self):
         rc, lines = self.run_guard(["enospc", "ok"])
         self.assertEqual(1, rc)
-        errors = [ln for ln in lines if ln.startswith("@error")]
-        self.assertEqual(1, len(errors))
-        self.assertTrue(errors[0].startswith("@error Not enough free disk space: the disk got full in the step ball "
-                                             "(OSError: [Errno 28] No space left on device)."), errors)
+        self.assertFalse([ln for ln in lines if ln.startswith("@guard restart")])
+        self.assertEqual(["@error disk - - ball"], [ln for ln in lines if ln.startswith("@error")])
+        self.assertIn("@guard disk full in the step ball: OSError: [Errno 28] No space left on device", lines)
+
+    def test_the_disk_error_signs(self):
+        for text in ("disk 0.5 3.1 media", "disk - - -", "OSError: [WinError 112] There is not enough space on the disk"):
+            self.assertTrue(detect_guard.disk_error(text), text)
+        for text in (None, "", "diskette 1", "ValueError: disk"):
+            self.assertFalse(detect_guard.disk_error(text), text)
 
 
 if __name__ == "__main__":

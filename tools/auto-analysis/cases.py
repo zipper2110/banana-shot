@@ -32,8 +32,11 @@ that code is not known, or when a stored heavy stage of an app video is not of t
        run range, through gpu_lock, in a work copy (WORK_ROOT/<video>/<case id>; the media outputs are hard links and
        the media stage is refused). A video with "noRerun" (the iPhone video: the user's rule) gets no range run.
 
-Check types: the four types of hard_cases.py (no_row, row, shot, fault; the same code), and "event" (A160) and
-"truth_judge" (A161): these two give "skip" until S4 and S3 give their formats.
+Check types: the four types of hard_cases.py (no_row, row, shot, fault; the same code); "event" (A160): the seen
+labels of the case ("expect.seen": the case_lib label events as they are, with an optional tol; the serve faults from
+score_events.serve_faults) against the events that the chain code of now finds in the stored stage outputs
+(score_events.match_case, S4; "noExtra": true also fails an event with no label); "truth_judge" (A161) gives "skip"
+until S3 gives its entry point.
 
 Rules: the expected values come only from user labels (agents do not label). A case on a held-out video (matches.json
 "testOnly") is an error. A BROKEN case (baseline pass, now fail) gives the exit code 1.
@@ -48,7 +51,7 @@ CASE_DIR = os.path.join(HERE, "cases")
 FORMAT = "case/1"
 LEVELS = ("unit", "integration", "e2e")
 STATUS = ("candidate", "open", "regression")
-WAITING = {"event": "waits for the A160 event format (S4)", "truth_judge": "waits for the A161 entry point (S3)"}
+WAITING = {"event": "waits for score_events.match_case (S4, A160)", "truth_judge": "waits for the A161 entry point (S3)"}
 CHECKS = hard_cases.CHECKS + tuple(WAITING)
 VERDICTS = ("pass", "fail", "skip", "stale")
 PAD = (15.0, 5.0)                                   # the run range: the eval range with this pad (s before, s after)
@@ -293,6 +296,27 @@ def app_source(video, spec, case, state):
     return rows, rng, src, "the code of the rows is not known (no refresh yet)"
 
 
+def event_verdict(case, chk, folder, cache, stale):
+    """(verdict, text) of an "event" check (A160): score_events.match_case of the seen labels in the eval range against
+    the events that the chain code of now finds in the stored stage outputs of the run range. stale: the stored heavy
+    stages are not of this code (an app video), as for the rows."""
+    import score_events
+    if not hasattr(score_events, "match_case"):
+        return "skip", WAITING["event"]
+    if not case["expect"]["seen"]:
+        return "skip", "the case has no seen labels"
+    if folder not in cache:
+        cache[folder] = score_events.load(None, folder)
+    r = score_events.match_case(case["expect"]["seen"], folder, case["range"]["run"], case["range"]["eval"],
+                                chk.get("noExtra", False), data=cache[folder])
+    bad = [x for x in r["items"] if not x["ok"]]
+    text = (f"{len(r['items']) - len(bad)} of {len(r['items'])} labeled events right"
+            + "".join(f"; {x['label'].get('kind')} {x['label'].get('t', 0):.2f}: {x.get('why')}" for x in bad[:4])
+            + (f"; {len(r['extra'])} extra" if r.get("extra") else "") + (f"; {r['why']}" if r.get("why") else ""))
+    v = "pass" if r["pass"] else "fail"
+    return ("stale", f"{stale} (with these inputs: {v}, {text})") if stale else (v, text)
+
+
 def verdict(case, chk, rows, rng, stale):
     """(verdict, text) of one check."""
     if chk["type"] in WAITING:
@@ -310,18 +334,25 @@ def run(cases, bench=None, state=None, hc=None):
     state = read_state() if state is None else state
     hc = hc or hard_cases.load()
     vids = videos(hc)
-    out, lab_cache = [], {}
+    out, lab_cache, ev_cache = [], {}, {}
     for c in cases:
         v = c["video"]
         if vids.get(v, {}).get("kind") == "app":
             rows, rng, src, stale = app_source(v, vids[v], c, state)
+            folder = vids[v].get("work")
+            light = state.get("app", {}).get(v, {}).get("light") or {}
+            heavy = ("the stored heavy stages are not of this code: " + ", ".join(light["heavyStale"])
+                     if light.get("heavyStale") else None if light else "the stored heavy stages are not checked (no refresh)")
         else:
             if v not in lab_cache:
                 lab_cache[v] = lab_source(v, bench, state, hc)
             rows, src, stale = lab_cache[v]
-            rng = None
+            rng, folder, heavy = None, os.path.join(LAB, "data", v), None
         for i, (chk, base) in enumerate(zip(c["checks"], c["baseline"])):
-            ver, text = verdict(c, chk, rows, rng, stale)
+            if chk["type"] == "event" and folder:
+                ver, text = event_verdict(c, chk, folder, ev_cache, heavy)
+            else:
+                ver, text = verdict(c, chk, rows, rng, stale)
             flag = "BROKEN" if base == "pass" and ver == "fail" else "FIXED" if base == "fail" and ver == "pass" else ""
             out.append({"id": c["id"], "check": i, "type": chk["type"], "level": c["level"], "kind": c["kind"],
                         "video": v, "eval": c["range"]["eval"], "verdict": ver, "baseline": base, "flag": flag,

@@ -97,7 +97,23 @@ class CaseLibTest(unittest.TestCase):
         self.assertEqual(self.run_lab(case(baseline=["fail"], status="open"), [])[0]["flag"], "FIXED")
         r = self.run_lab(case(checks=[{"type": "event"}, {"type": "truth_judge"}], baseline=[None, None], status="open"), [])
         self.assertEqual([x["verdict"] for x in r], ["skip", "skip"])
-        self.assertIn("A160", r[0]["text"])
+        self.assertIn("skip", r[0]["verdict"])
+
+    def test_the_event_check_calls_match_case(self):
+        import score_events
+        c = case(checks=[{"type": "event", "noExtra": True}], baseline=[None], status="open",
+                 expect={"seen": [{"kind": "shot", "t": 12.0, "end": "near"}], "judge": {}})
+        got = {}
+
+        def fake(seen, folder, run_range, eval_range=None, no_extra=False, data=None):
+            got.update(folder=folder, run=run_range, eval=eval_range, no_extra=no_extra)
+            return {"items": [{"label": seen[0], "detected": None, "ok": False, "why": "not found"}], "pass": False, "extra": []}
+        with mock.patch.object(score_events, "match_case", fake, create=True),                 mock.patch.object(score_events, "load", return_value={}, create=True):
+            r = self.run_lab(c, [])[0]
+        self.assertEqual(r["verdict"], "fail")
+        self.assertIn("shot 12.00: not found", r["text"])
+        self.assertEqual(got, {"folder": os.path.join(cases.LAB, "data", "m1020"), "run": [0.0, 25.0], "eval": [10.0, 20.0],
+                               "no_extra": True})
 
     def test_app_rows_from_the_light_refresh(self):
         out = os.path.join(self.tmp, "light")

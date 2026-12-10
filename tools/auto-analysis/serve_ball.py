@@ -170,17 +170,20 @@ def return_pool(flights, i, ev, near, ft):
 # not count a toss.
 # TOSS_BALL_DOWN_PX 100: on the lab fragments the right ones had 131 to 359 px, the false ones 42 to 53 px.
 TOSS_BALL_GAP, TOSS_BALL_DOWN_PX = 0.3, 100.0
+# E368 (manager: the seen layer must measure the events of the app): on for all callers (the chain, the fault search
+# windows, the rally model and feat_wasb inputs, the decoder).
+TOSS_BALL = True
 
 
-def serve_events(flights, t0, t1, rally_filter=None, toss_ball=False):
+def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None):
     """Serve events in [t0, t1]: list of (time, server near?, kind, flight). A toss and the fast
     flight after it (same end, within 1.5 s) make one event.
     rally_filter (default RALLY_FILTER): no event from a flight that returns a ball (is_return).
-    toss_ball (E367): a far toss alone with a down flight after it is a "toss+ball" event (see TOSS_BALL_GAP). Off by
-    default: the app chain (the fault search windows) and the rally model features (trained with the old events) do
-    not change; the seen layer (score_events.seen_events) uses it."""
+    toss_ball (E367; default TOSS_BALL): a far toss alone with a down flight after it is a "toss+ball" event (see
+    TOSS_BALL_GAP)."""
     ev = []
     rally_filter = RALLY_FILTER if rally_filter is None else rally_filter
+    toss_ball = TOSS_BALL if toss_ball is None else toss_ball
     for i, f in enumerate(flights):
         ft = start_of(f)[0]
         if not (t0 <= ft <= t1):
@@ -204,17 +207,22 @@ def serve_events(flights, t0, t1, rally_filter=None, toss_ball=False):
     # E10 check by eye (m1015): a toss alone at the near end was never a serve (the player walks
     # or bounces the ball). The 3D height of a ball near the camera is not reliable.
     if toss_ball:
-        ev = [toss_ball_event(e, flights) if e[2] == "toss" and not e[1]
+        ev = [toss_ball_event(e, flights, rally_filter) if e[2] == "toss" and not e[1]
               and not any(x[1] == e[1] and x[2] not in ("toss", "nearToss") and 0 < x[0] - e[3]["t1"] < 1.5 for x in ev) else e
               for e in ev]
     return [e for e in ev if e[2] != "nearToss"]
 
 
-def toss_ball_event(e, flights):
-    """E367: the far toss event e as a "toss+ball" event at the start of the down flight after the toss, else e."""
+def toss_ball_event(e, flights, rally_filter=False):
+    """E367: the far toss event e as a "toss+ball" event at the start of the down flight after the toss, else e.
+    rally_filter (E368): not when the down flight is a return (is_return, the pool of serve_events after this toss)."""
     toss = e[3]
-    nxt = min((f for f in flights if 0 < f["t0"] - toss["t1"] <= TOSS_BALL_GAP), key=lambda f: f["t0"], default=None)
+    j = min((k for k, f in enumerate(flights) if 0 < f["t0"] - toss["t1"] <= TOSS_BALL_GAP), key=lambda k: flights[k]["t0"],
+            default=None)
+    nxt = None if j is None else flights[j]
     if nxt is None or nxt.get("dRow") is None or nxt["dRow"] < TOSS_BALL_DOWN_PX:
+        return e
+    if rally_filter and is_return(nxt, return_pool(flights, j, [e], False, nxt["t0"])):
         return e
     return (nxt["t0"], e[1], "toss+ball", nxt)
 

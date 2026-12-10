@@ -27,8 +27,9 @@ class TossBall(unittest.TestCase):
         self.assertEqual([(e[0], e[1], e[2]) for e in ev], [(101.12, False, "toss+ball")])
         self.assertIs(ev[0][3], BAD)
 
-    def test_off_by_default_the_toss_stays_at_the_toss_start(self):
-        self.assertEqual([(e[0], e[2]) for e in sb.serve_events([TOSS, BAD], 0, 200)], [(100.0, "toss")])
+    def test_on_by_default_off_keeps_the_toss_at_the_toss_start(self):
+        self.assertEqual([(e[0], e[2]) for e in sb.serve_events([TOSS, BAD], 0, 200)], [(101.12, "toss+ball")])   # E368
+        self.assertEqual([(e[0], e[2]) for e in sb.serve_events([TOSS, BAD], 0, 200, toss_ball=False)], [(100.0, "toss")])
 
     def test_no_down_flight_or_a_late_one_keeps_the_toss(self):
         up = dict(BAD, dRow=-50.0)

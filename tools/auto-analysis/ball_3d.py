@@ -444,6 +444,163 @@ def far_serves(P, segs, out):
                   contact=(float(tc), *map(float, q0)))
 
 
+# E368 (S4, way b of the far serve; manager, gap-program.md "Far serve run 4"): the audio serve fit. A far segment that
+# goes down the image and is not a plausible far serve (the fit of a far serve can have the wrong depth or speed) is
+# fitted again with the start at the serve contact: y in PHYS_YC (at or behind the far baseline), height in PHYS_ZC,
+# x from the ray of the first sample. The contact time comes from the audio: each hit of PHYS_AUDIO_DB or more (hits.npy
+# of the audio stage) in the PHYS_HIT_S s before the first sample, minus the sound travel time from the far contact
+# zone to the camera (measured lag 0.085 to 0.107 s on the 4 lab matches, predicted 0.093 to 0.097 s). The fit alone
+# cannot fix the contact time (the rms is flat over 10 to 20 frames: events up to 0.3 s late). With no hit, the flight
+# stays as it is. All grid points are one batched solve (fit_batch: the drag model and the soft_l1 loss of fit_flight,
+# about 22 times faster than one fit_flight for each point). The best fit by rms that passes phys_ok replaces the flight
+# (fields as A98: prior 3, contact, phys 1). Not on a segment just before a serve fit (the toss fall: run 3).
+# Lab (E367, fragments of 4 matches): serve 94/127, precision 88.7 %, fault right 55 (base 89/127, 88.1 %, 53).
+SERVE_PHYS = True
+PHYS_YC, PHYS_ZC, PHYS_KMH = (11.4, 11.9, 12.4), (2.3, 2.7, 3.1), (60.0, 230.0)
+PHYS_AUDIO_DB, PHYS_HIT_S, PHYS_SOUND, PHYS_NEXT_F = 9.0, 0.7, 343.0, 10
+PHYS_CTX = {}                    # mid and w0 of the window of now (fit_window)
+_PHYS_HITS = {}
+
+
+def phys_ok(q0, w0, rms, yc):
+    """The serve test of a physics fit: rms < 5 px, PHYS_KMH, to the near end, the contact near the anchor, a serve
+    height, the landing in the near half. The landing (x, y, t) or None."""
+    sp = 3.6 * float(np.linalg.norm(w0))
+    if not (rms < 5 and PHYS_KMH[0] < sp < PHYS_KMH[1] and w0[1] < 0 and abs(q0[1] - yc) < 1.0 and 2.0 <= q0[2] <= 3.4):
+        return None
+    lx, ly, lt, _ = landing(q0, w0)
+    return (lx, ly, lt) if -10.0 < ly < 1.0 and abs(lx) < 6 else None
+
+
+def sim_batch(Q, nf, drag=DRAG, dt=1 / 60):
+    """simulate for K flights at once: Q (K, 6) = p0, v0 at frame 0; the positions at the frames 0..nf (K, nf + 1, 3).
+    The same midpoint steps as simulate (one step for each frame)."""
+    p, v = Q[:, :3].copy(), Q[:, 3:].copy()
+    gz = np.array([0, 0, G])
+    out = np.empty((len(Q), nf + 1, 3))
+    out[:, 0] = p
+    for i in range(1, nf + 1):
+        a1 = -drag * np.linalg.norm(v, axis=1)[:, None] * v - gz
+        vm = v + 0.5 * dt * a1
+        a2 = -drag * np.linalg.norm(vm, axis=1)[:, None] * vm - gz
+        p = p + dt * vm
+        v = v + dt * a2
+        out[:, i] = p
+    return out
+
+
+def fit_batch(P, fr, xy, anchors, init, iters=12):
+    """fit_flight for K anchored fits of the same samples at once: Levenberg-Marquardt with a finite-difference
+    Jacobian, soft_l1 (f_scale 3 px) as weights on all rows (also the anchor rows, as least_squares). fr (K, N): the
+    frame of each sample after the anchor time (int), anchors (K, 3): the position at frame 0, init (K, 6). Returns q
+    (K, 6) at frame 0 and the image rms (K)."""
+    K, N = fr.shape
+    nf = int(fr.max())
+
+    def res(Q):
+        r = len(Q) // K
+        X = sim_batch(Q, nf)[np.arange(len(Q))[:, None], np.tile(fr, (r, 1))]
+        h = X @ P[:, :3].T + P[:, 3]
+        return (h[..., :2] / h[..., 2:3] - xy[None]).reshape(len(Q), -1), ANCHOR_W * (Q[:, :3] - np.tile(anchors, (r, 1)))
+    wt = lambda e: 1.0 / np.sqrt(1.0 + (e / 3.0) ** 2)
+    eps = np.array([1e-4] * 3 + [1e-3] * 3)
+    q, lam = init.astype(float).copy(), np.full(K, 1e-2)
+    e, ea = res(q)
+    for _ in range(iters):
+        w, wa = wt(e), wt(ea)
+        cost = (w * e * e).sum(1) + (wa * ea * ea).sum(1)
+        E, EA = res(np.concatenate([q] + [q + eps[j] * np.eye(6)[j] for j in range(6)]))
+        J = np.stack([(E[(j + 1) * K:(j + 2) * K] - E[:K]) / eps[j] for j in range(6)], 2)
+        JA = np.stack([(EA[(j + 1) * K:(j + 2) * K] - EA[:K]) / eps[j] for j in range(6)], 2)
+        H = np.einsum("kni,kn,knj->kij", J, w, J) + np.einsum("kni,kn,knj->kij", JA, wa, JA)
+        g = np.einsum("kni,kn->ki", J, w * E[:K]) + np.einsum("kni,kn->ki", JA, wa * EA[:K])
+        Hd = H + lam[:, None, None] * (np.eye(6) * np.diagonal(H, 0, 1, 2)[:, None, :] + 1e-9 * np.eye(6))
+        qn = q - np.linalg.solve(Hd, g[..., None])[..., 0]
+        en, ean = res(qn)
+        better = (wt(en) * en * en).sum(1) + (wt(ean) * ean * ean).sum(1) < cost
+        q[better], e[better], ea[better] = qn[better], en[better], ean[better]
+        lam = np.where(better, lam * 0.3, lam * 10.0)
+    return q, np.sqrt((e.reshape(K, N, 2) ** 2).sum(2).mean(1))
+
+
+def free_init(P, xy, fr):
+    """The init of fit_flight for each row of fr (K, N frames after the anchor time): the free gravity-only linear fit."""
+    m = np.stack([P[0][None, :] - xy[:, :1] * P[2][None, :], P[1][None, :] - xy[:, 1:] * P[2][None, :]], 1).reshape(-1, 4)
+    out = []
+    for f in fr:
+        t = np.repeat(f / 60.0, 2)
+        A = np.concatenate([m[:, :3], m[:, :3] * t[:, None]], 1)
+        out.append(np.linalg.lstsq(A, -m[:, 3] + m[:, 2] * 0.5 * G * t * t, rcond=None)[0])
+    return np.array(out)
+
+
+def phys_hits(mid):
+    """The audio hit times (s) of match mid with an onset of PHYS_AUDIO_DB or more (hits.npy in lab.mdir), sorted."""
+    p = os.path.join(lab.mdir(mid), "hits.npy")
+    if (mid, p) not in _PHYS_HITS:
+        h = np.load(p) if os.path.exists(p) else np.zeros((0, 2))
+        _PHYS_HITS[(mid, p)] = np.sort(h[h[:, 1] >= PHYS_AUDIO_DB, 0]) if len(h) else np.zeros(0)
+    return _PHYS_HITS[(mid, p)]
+
+
+def phys_contacts(P, seg):
+    """The contact frames before the first sample of seg from the audio (see E368), the last hit first. Empty with no
+    hit, no hits.npy or no window context."""
+    if "mid" not in PHYS_CTX:
+        return []
+    C = -np.linalg.inv(P[:, :3]) @ P[:, 3]
+    lag = float(np.linalg.norm(C - np.array([0.0, PHYS_YC[1], PHYS_ZC[1]]))) / PHYS_SOUND
+    t0 = PHYS_CTX["w0"] + float(seg[0, 0]) / 60.0
+    hc = phys_hits(PHYS_CTX["mid"]) - lag
+    k = hc[(hc >= t0 - PHYS_HIT_S) & (hc <= t0 + 0.02)]
+    return [max(0, int(round((t0 - float(h)) * 60.0))) for h in k[::-1]]
+
+
+def phys_fit(P, seg, tcfs):
+    """The audio serve fit of seg: the grid PHYS_YC x tcfs (contact frames) x PHYS_ZC in one fit_batch; the best fit by
+    rms that passes phys_ok, as (p0, v0, rms, ts, tc, q0, w0) like far_fit, or None."""
+    M, C = P[:, :3], -np.linalg.inv(P[:, :3]) @ P[:, 3]
+    d = np.linalg.inv(M) @ np.array([seg[0, 1], seg[0, 2], 1.0])
+    xy = seg[:, 1:3].astype(np.float64)
+    f = (seg[:, 0] - seg[0, 0]).astype(int)
+    grid = []
+    for yc in PHYS_YC:
+        k = (yc - C[1]) / d[1]
+        x = float((C + k * d)[0]) if k > 0 else 99.0
+        if k > 0 and abs(x) <= 6:
+            grid += [(x, yc, tcf, zc) for tcf in tcfs for zc in PHYS_ZC]
+    if not grid:
+        return None
+    g = np.array(grid, float)
+    fr = f[None, :] + g[:, 2:3].astype(int)
+    q, rms = fit_batch(P, fr, xy, g[:, [0, 1, 3]], free_init(P, xy, fr))
+    for i in np.argsort(rms):
+        if rms[i] >= 5:
+            break
+        if phys_ok(q[i, :3], q[i, 3:], rms[i], g[i, 1]) is not None:
+            tc = -g[i, 2] / 60.0
+            p0, v0 = state_at(q[i, :3], q[i, 3:], -tc)
+            return p0, v0, float(rms[i]), f / 60.0, tc, q[i, :3], q[i, 3:]
+    return None
+
+
+def phys_serves(P, segs, out):
+    """E368: the audio serve fit on the fits out of the segments segs (changed in place)."""
+    for i, ((a, b, seg), fl) in enumerate(zip(segs, out)):
+        if plausible_far_serve(fl) or fl["dRow"] < SERVE_DOWN_PX or near_toss(fl):
+            continue
+        nxt = out[i + 1] if i + 1 < len(out) else None
+        if nxt is not None and nxt["f0"] - fl["f1"] <= PHYS_NEXT_F and (nxt.get("prior") or plausible_far_serve(nxt)):
+            continue                                     # the toss fall just before a serve fit
+        tcfs = phys_contacts(P, seg)
+        best = phys_fit(P, seg, tcfs) if tcfs else None
+        if best is None:
+            continue
+        p0, v0, rms, ts, tc, q0, w0 = best
+        fl.update(p0=p0, v0=v0, rms=rms, p1=simulate(p0, v0, [ts[-1]])[0], prior=3, phys=1, prior_at=(0.0, *map(float, p0)),
+                  contact=(float(tc), *map(float, q0)))
+
+
 def event_kinks(kk, fls):
     """A89: the kinks for the events (ball_bounce.events): without the kinks inside a joined near serve ("inner" of a
     flight), because the ball is in the air there by the fit (else the test can call that kink a bounce)."""
@@ -475,6 +632,8 @@ def flights(path, kk, P, Hm=None, min_pts=8, free=None):
         near_serves(P, segs, out)
     if SERVE_PRIOR_FAR_TOSS:                             # A98
         far_serves(P, segs, out)
+    if SERVE_PHYS:                                       # E368
+        phys_serves(P, segs, out)
     if free is not None:
         import copy
         free.extend(copy.deepcopy(out))
@@ -522,6 +681,7 @@ def fit_window(mid, rows, w0, w1, t_ref, debug=None):
     for a bounce and for a usable extrapolated landing, else None), src ("vertex" = the two paths meet,
     "kink" = the pixel of the kink sample, "fit" = extrapolation), conf (1-sigma error of court in m, or
     None), and for "end": tLast (the last detection of the flight)."""
+    PHYS_CTX.update(mid=mid, w0=float(w0))               # E368: the window of the audio serve fit
     Hm = court_H(mid, t_ref)
     P, f, C = camera(Hm)
     path = select(moving(link(rows)))

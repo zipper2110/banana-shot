@@ -435,7 +435,7 @@ def seen_events(data, r0, r1):
     """The detected events of the run range r0..r1 (s): {kind: [{"t", fields}]} (see the A160 format)."""
     from serve_ball import serve_events
     fl = data["full"]["flights"]
-    srv = serve_events(fl, r0 - 1.0, r1 + 2.5, toss_ball=True)     # E367: a far toss alone + a down flight = a serve
+    srv = serve_events(fl, r0 - 1.0, r1 + 2.5)
     sel = sorted(np.nonzero((data["t0"] >= r0 - 1.0) & (data["t0"] <= r1 + 2.5))[0], key=lambda i: fl[i]["t0"])
     # one chain for each group of flights (a gap of SEEN_GAP s or more between two flights: a new point). One chain over
     # several points stops at the first dead ball (shot_chain.dead_stop), as the chain of a rally window should.

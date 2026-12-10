@@ -24,14 +24,17 @@ A video with a 180 degree rotation tag (E345): the GPU chain scales first and th
 and flipping do not commute. So here ffmpeg 1 decodes with -noautorotate, Plane scales the mirrored window, and
 the scaled planes are flipped. A video with no tag does not change.
 """
-import collections, json, os, subprocess, threading
+import atexit, collections, json, os, subprocess, sys, threading
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import platform_cfg
 
+_sp = subprocess        # A163: the scale processes start with this module (FfmpegLog and rotation.Shim replace the attribute)
 F32, F64 = np.float32, np.float64
-WORKERS = max(1, min(4, (os.cpu_count() or 2) - 1))
-BLOCK = 16
+WORKERS = max(1, min(4, (os.cpu_count() or 2) - 1))     # threads of the fallback path (_pump_threads)
+PROCS = max(1, min(8, (os.cpu_count() or 2) // 2))      # A163: scale processes (_Pool); 1: no processes
+SLOT_BYTES = 256 << 20                                  # A163: the most shared memory for the source frames of a pool
+BLOCK = 32
 
 
 def _fma(a, b, c):
@@ -74,7 +77,8 @@ class Plane:
             self.unit = (np.arange(256, dtype=F32) / F32(255)).astype(F64)      # the GPU reads a pixel as a float from 0 to 1
         else:                                     # p010 and p016: the value in the high bits of a 16-bit word
             self.unit = ((np.arange(1 << bits, dtype=np.int64) << (16 - bits)).astype(F32) / F32(65535)).astype(F64)
-        self.flat = {}
+        self.den = F32(255) if bits == 8 else F32(65535)
+        self.c0 = self.cx[0].astype(F32)
 
     @staticmethod
     def _mix(c, t):
@@ -85,22 +89,36 @@ class Plane:
         return (c[2] * t[2] + z).astype(F32)
 
     def __call__(self, src, ox=0, oy=0):
-        """src: the source plane, or a part of it that starts at column ox and row oy."""
-        key = (src.shape[1], ox, oy)
-        if key not in self.flat:
-            self.flat[key] = [((self.rows - oy)[:, None] * src.shape[1] + (self.ix[k] - ox)[None, :]).astype(np.intp) for k in range(3)]
-        flat, idx = src.reshape(-1), self.flat[key]
-        hx = np.empty(idx[0].shape, F32)
-        for a in range(0, len(hx), BLOCK):                 # blocks of rows: the temporary arrays stay in the CPU cache
-            hx[a:a + BLOCK] = self._mix(self.cx, [self.unit[flat.take(i[a:a + BLOCK])] for i in idx])
+        """src: the source plane, or a part of it that starts at column ox and row oy. A163: the same float values
+        as _mix with fewer and cheaper steps: each source row is read to a float one time (the same division as
+        self.unit), the taps are columns of a block of rows, and the first product is a 32-bit product (the
+        exact product, rounded one time, as in _mix)."""
+        rows = self.rows - oy
+        ix = [i - ox for i in self.ix]
+        c0 = self.c0
+        hx = np.empty((len(rows), ix[0].shape[0]), F32)
+        contiguous = rows[-1] - rows[0] + 1 == len(rows)
+        for a in range(0, len(rows), BLOCK):
+            r = rows[a:a + BLOCK]
+            u = (src[r[0]:r[-1] + 1] if contiguous else src[r]).astype(F32)
+            if self.bits > 8:
+                u *= F32(1 << (16 - self.bits))
+            u /= self.den
+            z = c0 * u[:, ix[0]]
+            w = self.cx[1] * u[:, ix[1]]
+            w += z
+            z = w.astype(F32)
+            np.multiply(self.cx[2], u[:, ix[2]], out=w)
+            w += z
+            hx[a:a + len(r)] = w
         out = np.empty((self.iy.shape[1], hx.shape[1]), np.uint8)
-        top = F32(255) if self.bits == 8 else F32(65535)
         for a in range(0, len(out), BLOCK):
-            v = self._mix([c[a:a + BLOCK] for c in self.cy], [hx[self.iy[k, a:a + BLOCK]] for k in range(3)]) * top
+            v = self._mix([c[a:a + BLOCK] for c in self.cy], [hx[self.iy[k, a:a + BLOCK]] for k in range(3)])
+            v *= self.den
             if self.bits == 8:
-                out[a:a + BLOCK] = np.clip(v, 0, 255)
+                out[a:a + BLOCK] = np.clip(v, 0, 255, out=v)
             else:                                 # 16 bits, then the high 8 bits (the nv12 output of the kernel)
-                out[a:a + BLOCK] = np.clip(v, 0, 65535).astype(np.uint16) >> 8
+                out[a:a + BLOCK] = np.clip(v, 0, 65535, out=v).astype(np.uint16) >> 8
         return out
 
 
@@ -139,6 +157,7 @@ class Scaler:
     def __init__(self, sw, sh, dw, dh, x0=0, y0=0, w=None, h=None, bits=8, flip=False):
         """flip: a 180 degree tag (the source is not turned): scale the mirrored window, then turn the output."""
         w, h = w or dw, h or dh
+        self.args = [sw, sh, dw, dh, x0, y0, w, h, bits, flip]   # A163: a scale process makes the same Scaler
         if flip:
             x0, y0 = dw - x0 - w, dh - y0 - h
         assert x0 % 2 == 0 and y0 % 2 == 0 and w % 2 == 0 and h % 2 == 0
@@ -170,9 +189,199 @@ def _read(pipe, size):
     return buf if len(buf) == size else None
 
 
-def _pump(src, scaler, dst):
-    """Thread: frames of ffmpeg 1 -> scale -> ffmpeg 2."""
-    pool = ThreadPoolExecutor(WORKERS)                   # numpy releases the lock of Python: the frames scale in parallel
+def _readinto(pipe, view):
+    """Fills view from the pipe. False at the end of the stream."""
+    got = 0
+    while got < len(view):
+        k = pipe.readinto(view[got:])
+        if not k:
+            return False
+        got += k
+    return True
+
+
+def _attach(name):
+    """A163: the shared memory of the main process, in a scale process (it does not free the memory at its end)."""
+    from multiprocessing import shared_memory
+    try:
+        return shared_memory.SharedMemory(name, track=False)
+    except TypeError:                                    # Python before 3.13: no track argument
+        m = shared_memory.SharedMemory(name)
+        try:
+            from multiprocessing import resource_tracker
+            resource_tracker.unregister(m._name, "shared_memory")
+        except Exception:
+            pass
+        return m
+
+
+def _worker():
+    """A163: a scale process (python cuda_scale.py --worker). The lines on stdin: "S <in> <out> <args>" (a new Scaler
+    and the two shared memories of the frames), "J <slot>" (scale the frame in a slot). One line on stdout for each
+    line: "ok" or the slot, or "E <message>". The process stops at the end of stdin."""
+    sc, mem, out = None, {}, sys.stdout.buffer
+    for line in sys.stdin.buffer:
+        cmd, _, rest = line.decode().strip().partition(" ")
+        try:
+            if cmd == "S":
+                a, b, args = rest.split(" ", 2)
+                for k in [k for k in mem if k not in (a, b)]:
+                    mem.pop(k).close()
+                for k in (a, b):
+                    if k not in mem:
+                        mem[k] = _attach(k)
+                sc, src, dst, reply = Scaler(*json.loads(args)), mem[a].buf, mem[b].buf, "ok"
+            else:
+                slot = int(rest)
+                ib, ob = sc.in_bytes, sc.out_bytes
+                dst[slot * ob:(slot + 1) * ob] = sc(src[slot * ib:(slot + 1) * ib])
+                reply = rest
+        except Exception as e:                           # the main process scales the frame itself
+            reply = "E " + repr(e).replace("\n", " ")
+        out.write(reply.encode() + b"\n")
+        out.flush()
+
+
+class _Pool:
+    """A163: n scale processes and the shared memory of their frames. numpy holds the lock of Python for each small
+    step, so threads do not scale the frames in parallel (E: 1 thread 25 frames/s, 4 threads 32); processes do."""
+
+    def __init__(self, n):
+        env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
+        flags = {"creationflags": _sp.CREATE_NO_WINDOW} if os.name == "nt" else {}
+        self.procs = [_sp.Popen([sys.executable, os.path.abspath(__file__), "--worker"], stdin=_sp.PIPE,
+                                stdout=_sp.PIPE, env=env, **flags) for _ in range(n)]
+        self.mem, self.ok = None, True
+
+    def setup(self, sc):
+        """The slots for the frames of sc; returns their number."""
+        from multiprocessing import shared_memory
+        n = len(self.procs)
+        slots = max(n + 1, min(2 * n, SLOT_BYTES // sc.in_bytes))
+        need = (slots * sc.in_bytes, slots * sc.out_bytes)
+        if self.mem is None or any(m.size < k for m, k in zip(self.mem, need)):
+            self._free()
+            self.mem = [shared_memory.SharedMemory(create=True, size=k) for k in need]
+        msg = f"S {self.mem[0].name} {self.mem[1].name} {json.dumps(sc.args)}\n".encode()
+        for p in self.procs:
+            p.stdin.write(msg)
+            p.stdin.flush()
+        for p in self.procs:
+            self.reply(p)
+        return slots
+
+    def send(self, p, slot):
+        p.stdin.write(f"J {slot}\n".encode())
+        p.stdin.flush()
+
+    def reply(self, p):
+        r = p.stdout.readline().decode().strip()
+        if not r or r.startswith("E"):
+            raise RuntimeError(f"cuda_scale process: {r or 'no reply'}")
+        return r
+
+    def _free(self):
+        for m in self.mem or ():
+            try:
+                m.close()
+                m.unlink()
+            except (OSError, BufferError):
+                pass
+        self.mem = None
+
+    def close(self):
+        for p in self.procs:
+            try:
+                p.stdin.close()                          # the process stops at the end of stdin
+            except OSError:
+                pass
+        for p in self.procs:
+            try:
+                p.wait(5)
+            except _sp.TimeoutExpired:
+                p.kill()
+        self._free()
+
+
+_POOLS, _POOL_LOCK = [], threading.Lock()
+
+
+def _take_pool():
+    if PROCS < 2:
+        return None
+    with _POOL_LOCK:
+        if _POOLS:
+            return _POOLS.pop()
+    try:
+        return _Pool(PROCS)
+    except OSError:
+        return None
+
+
+def _give_pool(pool):
+    if pool.ok:
+        with _POOL_LOCK:
+            _POOLS.append(pool)
+    else:
+        pool.close()
+
+
+@atexit.register
+def _close_pools():
+    with _POOL_LOCK:
+        while _POOLS:
+            _POOLS.pop().close()
+
+
+def _pump_procs(src, scaler, dst, pool, slots):
+    """Frames of ffmpeg 1 -> the scale processes -> ffmpeg 2, in the sequence of the frames. Frame f goes to process
+    f % n and to slot f % slots; a slot is used again only after its frame went to ffmpeg 2. If a process fails, this
+    thread scales the frames itself (the pool is then closed). slots: from pool.setup."""
+    ib, ob = scaler.in_bytes, scaler.out_bytes
+    inv, outv = pool.mem[0].buf, pool.mem[1].buf
+    pending = collections.deque()
+
+    def done():
+        slot, p = pending.popleft()
+        if p is not None and pool.ok:
+            try:
+                pool.reply(p)
+                dst.stdin.write(outv[slot * ob:(slot + 1) * ob])
+                return
+            except (RuntimeError, OSError):
+                pool.ok = False
+        dst.stdin.write(scaler(inv[slot * ib:(slot + 1) * ib]))
+
+    try:
+        f = 0
+        while True:
+            if len(pending) == slots:
+                done()
+            slot = f % slots
+            if not _readinto(src.stdout, inv[slot * ib:(slot + 1) * ib]):
+                break
+            p = pool.procs[f % len(pool.procs)] if pool.ok else None
+            if p is not None:
+                try:
+                    pool.send(p, slot)
+                except OSError:
+                    pool.ok, p = False, None
+            pending.append((slot, p))
+            f += 1
+        while pending:
+            done()
+    finally:
+        for slot, p in pending:                          # the reader stopped: read the open replies
+            if p is not None and pool.ok:
+                try:
+                    pool.reply(p)
+                except (RuntimeError, OSError):
+                    pool.ok = False
+        del inv, outv
+
+
+def _pump_threads(src, scaler, dst):
+    pool = ThreadPoolExecutor(WORKERS)
     jobs = collections.deque()
     try:
         while True:
@@ -184,10 +393,30 @@ def _pump(src, scaler, dst):
                 dst.stdin.write(jobs.popleft().result())
         while jobs:
             dst.stdin.write(jobs.popleft().result())
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _pump(src, scaler, dst):
+    """Thread: frames of ffmpeg 1 -> scale -> ffmpeg 2. A163: in scale processes (_Pool); threads when there is no
+    pool."""
+    pool = _take_pool()
+    try:
+        slots = 0
+        if pool is not None:
+            try:
+                slots = pool.setup(scaler)
+            except (RuntimeError, OSError):
+                pool.ok = False
+        if slots and pool.ok:
+            _pump_procs(src, scaler, dst, pool, slots)
+        else:
+            _pump_threads(src, scaler, dst)
     except (BrokenPipeError, OSError, ValueError):
         pass                                             # the reader stopped
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        if pool is not None:
+            _give_pool(pool)
         try:
             dst.stdin.close()
         except OSError:
@@ -240,3 +469,7 @@ def keyframes_1fps(video, n, pattern, width=1920):
     _pump(src, sc, dst)
     if dst.wait() != 0:
         raise RuntimeError("ffmpeg did not write the keyframes")
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--worker"]:
+    _worker()

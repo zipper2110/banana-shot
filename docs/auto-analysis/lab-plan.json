@@ -4809,7 +4809,7 @@
    "issues": [],
    "owner": "S5",
    "journal": [],
-   "status": "planned",
+   "status": "done",
    "waitingFor": null,
    "expected": {
     "outcome": "A fast CPU resize, bit-exact with scale_cuda, for computers with no NVIDIA GPU",
@@ -4818,7 +4818,8 @@
    },
    "doneWhen": [
     "cuda_scale bit-exact with scale_cuda on 8-bit and 10-bit video, at 150 frames/s or more on this PC (CPU only)."
-   ]
+   ],
+   "note": "E349: 175 frames/s bit-exact (8 processes); iPhone path 83 frames/s (was 20); ffmpeg is now the limit."
   }
  ],
  "links": [

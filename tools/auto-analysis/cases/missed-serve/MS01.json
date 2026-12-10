@@ -45,8 +45,8 @@
   }
  ],
  "baseline": [
-  "fail"
+  "pass"
  ],
- "status": "open",
+ "status": "regression",
  "found": "E366 (A160 seen layer): the far serve event is set at the toss, 1.1 s before the contact (the contact is found as a far shot)"
 }

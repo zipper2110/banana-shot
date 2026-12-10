@@ -45,8 +45,8 @@
   }
  ],
  "baseline": [
-  "fail"
+  "pass"
  ],
- "status": "open",
+ "status": "regression",
  "found": "E366 (A160 seen layer): the far serve event is set at the toss, 0.95 s before the contact; a fault serve"
 }

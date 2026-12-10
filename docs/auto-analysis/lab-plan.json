@@ -4844,6 +4844,28 @@
     "the 3 model variants are measured against Rough (found and false on the lab, m1116, the iPhone)",
     "the manager decides on a change, with its run time cost"
    ]
+  },
+  {
+   "id": "A165",
+   "kind": "build",
+   "title": "Pose everywhere: DirectML and CPU paths for the pose and pose10 stages",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "active",
+   "waitingFor": null,
+   "expected": {
+    "outcome": "the pose stages run on computers with no NVIDIA card (DirectML or CPU), with equal outputs and known run times",
+    "impact": "Medium and Advanced give the same results on every Windows PC",
+    "text": "The user wants the pose to run everywhere if possible (2026-12-10)."
+   },
+   "doneWhen": [
+    "the 1 fps pose runs on DirectML with outputs equal to CUDA (the A131 bar)",
+    "the pose stage time is measured on CPU and DirectML, and detect_plan uses it",
+    "pose10 has a path with no NVIDIA (software decode, A163 scaler), or a measured reason why not",
+    "the CUDA path and its keys are unchanged on the lab PC"
+   ]
   }
  ],
  "links": [

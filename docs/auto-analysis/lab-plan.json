@@ -4308,7 +4308,7 @@
    "title": "Dense pose: the cost and quality of pose at 10 to 30 fps on tracked player crops",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4325,7 +4325,7 @@
     "A recommendation of the rate (and a rally-window mode) for A141, with its time cost for A134. Journal row."
    ],
    "owner": "S4",
-   "note": "E363: 10 fps crop pose, shot AUC 0.91, hitter 63/64; decode is the cost; next the ball-pass scale and held out."
+   "note": "E363 to E365: pose10 stage and chain reader, off; no hitter gain (the chain hitter is right on found shots). Use: missed events."
   },
   {
    "id": "A141",

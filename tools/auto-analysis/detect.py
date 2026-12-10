@@ -762,7 +762,9 @@ def run_flight_parts(work, keys, fns, force=False):
     if not todo:
         say("@stage", "flights", "skip")
         return todo
-    say("@stage", "flights", "start")
+    # E356: the start line names the parts that run ("@stage flights start wasbf"): a reader can tell a run of the light
+    # part wasbf alone (under 1 s) from a run of the heavy parts (bench.heavy_start). The app reads only the first two words.
+    say("@stage", "flights", "start", *todo)
     t = time.time()
     # A148: a progress line after each part, by the part times of E312 (flights 290 s, netevents 43 s, wasbf 0.2 s)
     share = {n: FLIGHT_PART_SHARE.get(n, 0.01) for n in todo}

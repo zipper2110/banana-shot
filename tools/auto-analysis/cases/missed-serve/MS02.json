@@ -1,0 +1,52 @@
+{
+ "format": "case/1",
+ "id": "MS02",
+ "level": "unit",
+ "kind": "missed-serve",
+ "tags": [
+  "A160",
+  "serve-event"
+ ],
+ "video": "m1021",
+ "range": {
+  "eval": [
+   5547.43,
+   5548.43
+  ],
+  "run": [
+   5532.43,
+   5553.43
+  ]
+ },
+ "fragment": "s017",
+ "labels": [
+  {
+   "source": "case_lib labels/s017.events.json (the user's event labels; the fault from score_events.serve_faults)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": true,
+    "t": 5547.9326,
+    "rate": 0
+   }
+  ],
+  "judge": {
+   "text": "a far serve at 5547.93 s, a fault"
+  }
+ },
+ "checks": [
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "E366 (A160 seen layer): the far serve event is set at the toss, 0.95 s before the contact; a fault serve"
+}

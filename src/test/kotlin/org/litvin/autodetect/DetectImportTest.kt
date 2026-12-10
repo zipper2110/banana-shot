@@ -87,7 +87,7 @@ class DetectImportTest {
         // A149: no "fewer rallies" and no "short points" choice; the short-point step is off (the user, 2026-12-09).
         val runner = DetectRunner(DetectLab("python", "detect.py", "work"), Files.createTempDirectory("detect-runner").toFile())
         val json = runner.settingsJson(DetectSettings(ballPass = false), null)
-        assertEquals(mapOf<String, Any>("ballPass" to false, "threshold" to 0.5, "shortPoints" to false), json)
+        assertEquals(mapOf<String, Any>("ballPass" to false, "level" to "basic", "threshold" to 0.5, "shortPoints" to false), json)
     }
 
     @Test
@@ -142,7 +142,14 @@ class DetectImportTest {
                    "trimOnly": true, "addFaults": true}""",
             )
             val loaded = DetectSettings.load(root)
-            assertEquals(DetectSettings(ballPass = false, padBeforeMs = 1_500, padAfterMs = 2_500, advancedFaults = false), loaded)
+            // A159: the load gives an old file the level and the mode of its ball pass.
+            assertEquals(
+                DetectSettings(
+                    ballPass = false, padBeforeMs = 1_500, padAfterMs = 2_500, advancedFaults = false,
+                    level = DetectLevel.BASIC, mode = DetectMode.ROUGH,
+                ),
+                loaded,
+            )
             DetectSettings.save(root, loaded)
             val text = file.readText()
             for (key in listOf("threshold", "shortPoints", "minWinnerPercent", "basicFaults", "trimOnly", "addFaults")) {
@@ -489,5 +496,158 @@ class DetectImportTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `an import after a rallies-only import fills the clips that the user did not change`() {
+        // A159 (the levels): Basic gives the rallies only; a Medium import later adds the winners and the servers to
+        // those clips. A clip with an outcome of the user, or a reviewed clip, stays as it is.
+        val dir = Files.createTempDirectory("detect-import").toFile()
+        try {
+            val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
+            val basic = File(folder, "result-1.json")
+            DetectJson.mapper.writeValue(basic, result(
+                rally(10.0, 20.0, null, null), rally(30.0, 40.0, null, null),
+                rally(50.0, 60.0, null, null), rally(70.0, 80.0, null, null),
+            ))
+            DetectImport.apply(dir, basic, DetectSettings())
+            val first = EdlIO.readForProjectDir(dir.absolutePath).points
+            assertEquals(4, first.size)
+            // The user sets a winner on the second clip and accepts the third clip in the review.
+            val score = ScoreIO.readForProjectDir(dir.absolutePath)
+            ScoreIO.writeForProjectDir(dir.absolutePath, score.copy(outcomes = score.outcomes + (first[1].id to Outcome.P2)))
+            EdlIO.writeForProjectDir(dir.absolutePath, EdlV1(points = first.mapIndexed { i, p ->
+                if (i == 2) p.copy(auto = p.auto!!.copy(checked = true)) else p
+            }))
+            File(folder, "import-19990101-000000.json").also { old ->
+                folder.listFiles { f -> f.name.startsWith("import-") && f != old }!!.single().renameTo(old)
+            }
+
+            val medium = File(folder, "result-2.json")
+            DetectJson.mapper.writeValue(medium, result(
+                rally(10.2, 20.1, "P1").copy(p1Near = true, serverNear = true),
+                rally(30.0, 40.0, "P1").copy(p1Near = true, serverNear = false),
+                rally(50.0, 60.0, "P1").copy(p1Near = true, serverNear = true),
+                rally(70.0, 80.0, "P2").copy(p1Near = true, serverNear = false),
+                rally(90.0, 95.0, "P1").copy(p1Near = true, serverNear = true),
+            ))
+            val plan = DetectImport.apply(dir, medium, DetectSettings())
+
+            val points = EdlIO.readForProjectDir(dir.absolutePath).points
+            assertEquals(listOf(10_000, 30_000, 50_000, 70_000, 90_000), points.map { it.startMs })
+            assertEquals(first.map { it.id }, points.take(4).map { it.id })
+            assertEquals(20_000, points[0].endMs)                          // the limits of the clip stay
+            val after = ScoreIO.readForProjectDir(dir.absolutePath)
+            assertEquals(listOf(Outcome.P1, Outcome.P2, Outcome.NONE, Outcome.P2, Outcome.P1), points.map { after.outcomeOf(it.id) })
+            assertEquals(90, points[0].auto?.winnerPercent)
+            assertEquals(1, points[0].auto?.nearPlayer)
+            assertNull(points[2].auto?.winnerPercent)                      // the reviewed clip
+            assertTrue(points[2].auto!!.checked)
+            assertEquals(1, plan.rallyCount)
+            assertEquals(2, plan.updatedCount)
+            assertEquals(2, plan.skippedCount)
+            assertEquals(1, after.serverMarks.size)
+            // The review window shows the rally of the second import on an updated clip.
+            assertEquals("result-2.json", DetectImport.detectionsOfRecords(dir).getValue(points[0].id).resultFile)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a second import of a result with winners updates nothing`() {
+        val first = DetectImport.plan(result(rally(10.0, 20.0, "P1")), emptyList(), false, DetectSettings(), ids)
+        val again = DetectImport.plan(result(rally(10.0, 20.0, "P2")), first.points, false, DetectSettings(), ids)
+        assertEquals(0, again.updatedCount)
+        assertEquals(SkipReason.OVERLAP, again.rows.single().skipped)
+    }
+
+    @Test
+    fun `an updated clip gets the fault clip of its rally in advanced mode when the time before it is free`() {
+        val basic = DetectImport.plan(result(rally(30.0, 40.0, null, null)), emptyList(), true, DetectSettings(), ids)
+        val clip = basic.points.single()
+        val plan = DetectImport.plan(
+            result(rally(30.0, 40.0, "P1", fault = 20.0).copy(p1Near = true)), basic.points, true,
+            DetectSettings(advancedFaults = true), ids, upgradable = setOf(clip.id),
+        )
+        assertEquals(clip.id, plan.updated.single().id)
+        assertEquals(Outcome.P1, plan.outcomes[clip.id])
+        val fault = plan.points.single()
+        assertEquals(AutoKind.FAULT, fault.auto?.kind)
+        assertEquals(19_000 to 22_500, fault.startMs to fault.endMs)
+        assertEquals(fault.id, plan.rows.single().faultPointId)
+    }
+
+    @Test
+    fun `the level gives the ball pass, and a settings file of before gets the level of its ball pass`() {
+        // A159: Basic has no ball stage; Medium and Advanced are the full run.
+        assertEquals(DetectLevel.BASIC, DetectSettings(ballPass = false).effectiveLevel)
+        assertEquals(DetectLevel.MEDIUM, DetectSettings().effectiveLevel)
+        val advanced = DetectSettings(ballPass = false, level = DetectLevel.ADVANCED).normalized()
+        assertEquals(DetectLevel.ADVANCED to true, advanced.level to advanced.ballPass)
+        val basic = DetectSettings(level = DetectLevel.BASIC).normalized()
+        assertEquals(false, basic.ballPass)
+        val text = DetectJson.mapper.writeValueAsString(basic)
+        assertTrue("effectiveLevel" !in text, text)
+        assertEquals(basic, DetectJson.mapper.readValue(text, DetectSettings::class.java))
+        assertEquals(DetectLevel.ADVANCED, DetectLevel.ofResult(mapOf("ballPass" to true, "level" to "advanced")))
+        assertEquals(DetectLevel.BASIC, DetectLevel.ofResult(mapOf("ballPass" to false)))
+        assertEquals(DetectLevel.MEDIUM, DetectLevel.ofResult(emptyMap()))
+    }
+
+    @Test
+    fun `the detection of a clip has the level of the run of its result`() {
+        val dir = Files.createTempDirectory("detect-import").toFile()
+        try {
+            val file = File(File(dir, DetectImport.FOLDER).apply { mkdirs() }, "result-1.json")
+            DetectJson.mapper.writeValue(file, result(rally(10.0, 20.0)).copy(settings = mapOf("ballPass" to true, "level" to "advanced")))
+            DetectImport.apply(dir, file, DetectSettings())
+            val id = EdlIO.readForProjectDir(dir.absolutePath).points.single().id
+            assertEquals(DetectLevel.ADVANCED, DetectImport.detectionsOfRecords(dir).getValue(id).level)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a Precise Basic result gives the clips only, and a Medium import fills them later`() {
+        // The user (2026-12-10, "Basic has 2 modes"): Precise runs the ball stages and the winner step, but Basic shows
+        // the rallies only. So the import sets no winner, server or fault clip, and the review gets no shots.
+        val dir = Files.createTempDirectory("detect-import").toFile()
+        try {
+            val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
+            val full = rally(10.0, 20.0, "P1", fault = 6.0).copy(
+                p1Near = true, serverNear = true, chain = ShotChain(shots = listOf(ChainShot(t = 10.5, near = true))),
+            )
+            val basic = File(folder, "result-1.json")
+            DetectJson.mapper.writeValue(basic, result(full).copy(settings = mapOf("ballPass" to true, "level" to "basic")))
+            assertNull(DetectImport.questionRally(DetectResult.read(basic), null))          // no player question
+            val plan = DetectImport.apply(dir, basic, DetectSettings())
+            assertEquals(1, plan.rallyCount)
+            assertEquals(0, plan.faultCount)
+            val id = EdlIO.readForProjectDir(dir.absolutePath).points.single().id
+            assertEquals(Outcome.NONE, ScoreIO.readForProjectDir(dir.absolutePath).outcomeOf(id))
+            val detection = DetectImport.detectionsOfRecords(dir).getValue(id)
+            assertEquals(DetectLevel.BASIC, detection.level)
+            assertNull(detection.rally.chain)
+            File(folder, "import-19990101-000000.json").also { old ->
+                folder.listFiles { f -> f.name.startsWith("import-") && f != old }!!.single().renameTo(old)
+            }
+
+            val medium = File(folder, "result-2.json")
+            DetectJson.mapper.writeValue(medium, result(full).copy(settings = mapOf("ballPass" to true, "level" to "medium")))
+            assertEquals(1, DetectImport.apply(dir, medium, DetectSettings()).updatedCount)
+            assertEquals(Outcome.P1, ScoreIO.readForProjectDir(dir.absolutePath).outcomeOf(id))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `Medium and Advanced are always Precise, and Basic is Rough by default`() {
+        assertEquals(DetectMode.ROUGH to false, DetectSettings(level = DetectLevel.BASIC).normalized().let { it.mode to it.ballPass })
+        assertEquals(DetectMode.PRECISE to true, DetectSettings(level = DetectLevel.BASIC, mode = DetectMode.PRECISE).normalized().let { it.mode to it.ballPass })
+        assertEquals(DetectMode.PRECISE, DetectSettings(level = DetectLevel.MEDIUM, mode = DetectMode.ROUGH).normalized().mode)
+        assertEquals(DetectMode.ROUGH, DetectSettings(ballPass = false).effectiveMode)        // a settings file of before
     }
 }

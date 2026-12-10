@@ -204,7 +204,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         endedReference = 0.0
         segmentStartMs = 0L
         segmentStartPart = 0.0
-        publish(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = settings.ballPass, plan = plan))
+        publish(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = settings.effectiveBallPass, plan = plan))
         thread(name = "autodetect-run", isDaemon = true) {
             // A152: with no plan from the caller, the plan of the cache before the run (a few seconds)
             if (plan == null && !stopped) {
@@ -223,7 +223,8 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
      */
     internal fun settingsJson(settings: DetectSettings, rangeMs: LongRange?): Map<String, Any> =
         mapOf<String, Any>(
-            "ballPass" to settings.ballPass,
+            "ballPass" to settings.effectiveBallPass,
+            "level" to settings.effectiveLevel.code,
             "threshold" to DetectSettings.RUN_THRESHOLD,
             "shortPoints" to DetectSettings.RUN_SHORT_POINTS,
         ) +

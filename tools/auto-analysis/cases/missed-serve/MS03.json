@@ -1,0 +1,52 @@
+{
+ "format": "case/1",
+ "id": "MS03",
+ "level": "unit",
+ "kind": "missed-serve",
+ "tags": [
+  "A160",
+  "serve-event"
+ ],
+ "video": "m1015",
+ "range": {
+  "eval": [
+   1289.06,
+   1290.06
+  ],
+  "run": [
+   1274.06,
+   1295.06
+  ]
+ },
+ "fragment": "s013",
+ "labels": [
+  {
+   "source": "case_lib labels/s013.events.json (the user's event labels; the fault from score_events.serve_faults)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1289.5645,
+    "rate": 0
+   }
+  ],
+  "judge": {
+   "text": "a far serve at 1289.56 s, not a fault"
+  }
+ },
+ "checks": [
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "E366 (A160 seen layer): no serve event; the far contact is found as a far shot with a long flight"
+}

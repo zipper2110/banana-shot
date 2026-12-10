@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test
 import org.litvin.adjustments.TrimRange
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectLab
+import org.litvin.autodetect.DetectLevel
+import org.litvin.autodetect.DetectMode
 import org.litvin.autodetect.DetectPlan
 import org.litvin.autodetect.PlanStage
 import org.litvin.autodetect.PlanState
@@ -20,6 +22,7 @@ import org.litvin.autodetect.SkipReason
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
+import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.Component
@@ -326,6 +329,93 @@ class DetectWizardFlowTest {
         assertEquals(minOf(6_000, DetectSettings.MAX_PAD_MS), saved.padAfterMs)
         val text = File(root.root, "appdata/${DetectSettings.FILE_NAME}").readText()
         assertTrue("\"threshold\"" !in text && "\"shortPoints\"" !in text, text)
+    }
+
+    @Test
+    fun `the settings offer the 3 levels, each with its note and the estimate from the plan`() = withRoot { root ->
+        // A159 (the user, 2026-12-10): Basic (rallies only), Medium (the run of before), Advanced (Medium and the shot
+        // speeds; no shot kinds yet). The estimate of each level comes from detect.py --plan.
+        fun stage(name: String, seconds: Double?) = PlanStage(name, null, PlanState.RERUN, PlanStage.Reason.KEY, seconds = seconds)
+        val asked = mutableListOf<Map<String, Any>>()
+        val read: (File, File, Map<String, Any>) -> DetectPlan? = { _, _, settings ->
+            synchronized(asked) { asked += settings }
+            if (settings["level"] == "basic") DetectPlan(listOf(stage("rallies", 90.0)), seconds = 90.0)
+            else DetectPlan(listOf(stage("ball", 3_000.0), stage("rallies", 600.0)), seconds = 3_600.0)
+        }
+        wizard(root, Host(root.project, root.video), plan = read) { wizard, dialog ->
+            wizard.show(DetectWizard.Step.SETTINGS)
+            dialog.setSize(1200, 800)
+            @Suppress("UNCHECKED_CAST")
+            val choice = dialog.find("detect-scope") as SegmentedChoice<DetectLevel>
+            assertEquals(DetectLevel.MEDIUM, choice.selected)                    // the default: the run of before
+            assertEquals(listOf("Basic", "Medium", "Advanced"), (0..2).map { (dialog.find("detect-scope-$it") as JButton).text })
+            val note = dialog.find("detect-level-note") as WrapText
+            fun noteText() = note.runs.joinToString("") { it.text }
+            // The plans run on a thread; until they end, the note says so (the user, "Time estimate on the level page").
+            assertTrue(noteText().endsWith(" Estimating the run time…"), noteText())
+            wizard.applyLevelSeconds(wizard.levelJob()())
+            assertEquals(setOf("basic", "medium"), asked.map { it["level"] }.toSet())
+            assertEquals(mapOf(DetectLevel.BASIC to 90.0, DetectLevel.MEDIUM to 3_600.0, DetectLevel.ADVANCED to 3_600.0), wizard.levelSeconds)
+            assertEquals(
+                "The clips of the rallies, with their winners and servers. Medium and Advanced are always Precise: the winners " +
+                    "and the shots need the ball track. Estimated run time: about 1 h 00 min.",
+                noteText(),
+            )
+            // The user (2026-12-10, "Mode names"): the switch shows in all levels; above Basic, Rough is disabled.
+            @Suppress("UNCHECKED_CAST")
+            val mode = dialog.find("detect-mode") as SegmentedChoice<DetectMode>
+            val rough = dialog.button("detect-mode-0")
+            assertEquals(listOf("Rough", "Precise"), listOf(rough.text, dialog.button("detect-mode-1").text))
+            assertEquals(DetectMode.PRECISE, mode.selected)
+            assertFalse(rough.isEnabled)
+            snapshot(dialog, "wizard-4-level-medium")
+
+            dialog.button("detect-scope-0").doClick()                          // Basic: Rough by default, the fast estimate
+            assertEquals(DetectMode.ROUGH, mode.selected)
+            assertTrue(rough.isEnabled)
+            assertEquals(
+                "The clips of the rallies, with no winners: you mark the winners. Much faster than Precise: about 1 min instead " +
+                    "of 1 h 00 min. Estimated run time: about 1 min.",
+                noteText(),
+            )
+            snapshot(dialog, "wizard-4-level-basic-rough")
+            dialog.button("detect-mode-1").doClick()                           // Precise Basic: the stages of Medium
+            assertEquals("The clips of the rallies, with no winners: you mark the winners. Estimated run time: about 1 h 00 min.", noteText())
+            snapshot(dialog, "wizard-4-level-basic-precise")
+            dialog.button("detect-scope-1").doClick()
+            dialog.button("detect-scope-0").doClick()                          // Basic keeps its mode
+            assertEquals(DetectMode.PRECISE, mode.selected)
+            assertEquals(true, root.runner.settingsJson(wizard.currentSettings(), null)["ballPass"])
+
+            dialog.button("detect-scope-2").doClick()
+            assertEquals(DetectMode.PRECISE, mode.selected)
+            assertTrue(noteText().contains("shots of each rally with their speeds") && noteText().contains("later version"), noteText())
+            snapshot(dialog, "wizard-4-level-advanced")
+        }
+        val saved = root.runner.loadSettings()
+        assertEquals(Triple(DetectLevel.ADVANCED, DetectMode.PRECISE, true), Triple(saved.level, saved.mode, saved.ballPass))
+    }
+
+    @Test
+    fun `with no time in the plan, the level estimate comes from the computer check`() = withRoot { root ->
+        val read: (File, File, Map<String, Any>) -> DetectPlan? = { _, _, _ ->
+            DetectPlan(listOf(PlanStage("ball", null, PlanState.MISSING, PlanStage.Reason.NO_FILE)), seconds = 0.0)
+        }
+        val check: (File?, Double?) -> ComputerCheckSlot = { _, _ ->
+            object : ComputerCheckSlot {
+                override val component: JComponent = JPanel()
+                override val belowMinimum = false
+                override val runSeconds: Double = 5_000.0
+                override fun setVideoSeconds(seconds: Double?) {}
+            }
+        }
+        wizard(root, Host(root.project, root.video), check = check, plan = read) { wizard, _ ->
+            wizard.show(DetectWizard.Step.SETTINGS)
+            val seconds = wizard.levelJob()()
+            assertEquals(5_000.0, seconds[DetectLevel.MEDIUM])
+            assertEquals(5_000.0 * DetectWizard.BASIC_SHARE, seconds[DetectLevel.BASIC])
+            assertEquals(5_000.0, seconds[DetectLevel.ADVANCED])
+        }
     }
 
     @Test

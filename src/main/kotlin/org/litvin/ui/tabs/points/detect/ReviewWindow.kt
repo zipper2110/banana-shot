@@ -5,6 +5,7 @@ import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.adjustments.GeometryTimeline
 import org.litvin.autodetect.DetectOverlayData
+import org.litvin.autodetect.DetectLevel
 import org.litvin.autodetect.DetectedRally
 import org.litvin.autodetect.OverlayFlight
 import org.litvin.export.scoreboard.ScoreboardAss
@@ -105,6 +106,13 @@ internal interface ReviewHost {
 
     /** The detected rally of the clip, or null when the project has no detection data for it. */
     fun detectionOf(pointId: String): DetectedRally? = null
+
+    /**
+     * The level of the run that gave the detection of the clip (A159), or null when it is not known. The window shows
+     * the shots of a clip (the timeline track and the shot panel) only for [DetectLevel.ADVANCED] (the user, 2026-12-10)
+     * or an unknown level.
+     */
+    fun levelOf(pointId: String): DetectLevel? = null
 
     /** The note of the user about the detection of the clip. */
     fun noteOf(pointId: String): String = ""
@@ -660,6 +668,9 @@ internal class ReviewWindow(
 
     /** The shots of the selected point, from the shot chain of its rally. */
     private var shotViews: List<ShotView> = emptyList()
+
+    /** The shots of the selected point that the window shows (A159: none for a result below Advanced). For the tests. */
+    internal val shownShots: List<ShotView> get() = shotViews
     private var overlayShownMs = -1L
     private val overlayTicker = Timer(OVERLAY_TICK_MS) {
         val now = player.currentTimeMs()
@@ -1283,7 +1294,8 @@ internal class ReviewWindow(
         }
         val near = point?.let { host.nearPlayerOf(it.id) }
         val rally = point?.let { host.detectionOf(it.id) }
-        shotViews = rally?.let { ShotViews.of(it, near, host.players) }.orEmpty()
+        val shotsShown = point?.let { host.levelOf(it.id) }.let { it == null || it == DetectLevel.ADVANCED }
+        shotViews = rally?.takeIf { shotsShown }?.let { ShotViews.of(it, near, host.players) }.orEmpty()
         refreshShots()
         refreshCourt()
         evidence.text = when {

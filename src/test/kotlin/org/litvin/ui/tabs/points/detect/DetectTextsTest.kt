@@ -72,4 +72,24 @@ class DetectTextsTest {
         assertEquals("Video wird gelesen", DetectTexts.stage(DetectStage.MEDIA))
         assertTrue(DetectTexts.error("disk 0.5 3.1 ball").let { it.startsWith("Nicht genug freier Speicherplatz: ") && it.contains("„Ballerkennung“") })
     }
+
+    @Test
+    fun `the import text counts the clips that an import filled`() {
+        // A159: a Medium import after a Basic import fills the clips of the Basic import.
+        val plan = org.litvin.autodetect.ImportPlan(
+            emptyList(), emptyMap(), emptyMap(),
+            listOf(
+                org.litvin.autodetect.ImportRow(0, pointId = "a", updated = true),
+                org.litvin.autodetect.ImportRow(1, pointId = "b", updated = true),
+                org.litvin.autodetect.ImportRow(2, pointId = "c"),
+                org.litvin.autodetect.ImportRow(3, skipped = org.litvin.autodetect.SkipReason.OVERLAP),
+            ),
+        )
+        assertEquals(
+            "Added 1 points. Filled 2 clips of the earlier detection with their winners and servers. Skipped 1: a clip is already there.",
+            DetectTexts.imported(plan),
+        )
+        I18n.install(Messages.of(AppLanguage.RUSSIAN))
+        assertTrue(DetectTexts.imported(plan).contains("2 клипа прошлого поиска получили победителей и подающих."), DetectTexts.imported(plan))
+    }
 }

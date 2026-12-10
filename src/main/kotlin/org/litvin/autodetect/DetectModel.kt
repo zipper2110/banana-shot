@@ -50,7 +50,12 @@ data class DetectLab(
  * A settings file of before can have the keys "threshold", "shortPoints", "minWinnerPercent", "basicFaults",
  * "trimOnly" and "addFaults": the load ignores them.
  *
+ * - [level] (A159, the user, 2026-12-10): what the run detects ([DetectLevel]). Null in a settings file of before:
+ *   then [ballPass] gives the level ([effectiveLevel]).
+ * - [mode] (the user, 2026-12-10, gap-program.md "Basic has 2 modes", "Mode names"): how the rallies are found
+ *   ([DetectMode]). Only Basic has a choice; Medium and Advanced are always [DetectMode.PRECISE] ([effectiveMode]).
  * - [ballPass]: false skips the ball stage, the slow one. Then the result has only the boundaries of the rallies.
+ *   [normalized] sets it from the mode: only [DetectMode.ROUGH] has no ball stage.
  * - [padBeforeMs], [padAfterMs]: the time that the import adds before the start and after the end of a detected
  *   rally. The rally model learned the boundaries from marked projects, so 0 gives clips like those marks.
  * - [addWinners]: the import gives a point the detected winner.
@@ -63,11 +68,28 @@ data class DetectSettings(
     val padAfterMs: Int = 0,
     val addWinners: Boolean = true,
     val advancedFaults: Boolean = true,
+    val level: DetectLevel? = null,
+    val mode: DetectMode? = null,
 ) {
-    /** The values inside their limits. */
+    /** The level of the run: [level], or for a settings file of before the level of [ballPass]. */
+    @get:com.fasterxml.jackson.annotation.JsonIgnore
+    val effectiveLevel: DetectLevel get() = level ?: if (ballPass) DetectLevel.MEDIUM else DetectLevel.BASIC
+
+    /** The mode of the run: [DetectMode.PRECISE] above Basic; for Basic [mode], with [DetectMode.ROUGH] as the default. */
+    @get:com.fasterxml.jackson.annotation.JsonIgnore
+    val effectiveMode: DetectMode get() = if (effectiveLevel != DetectLevel.BASIC) DetectMode.PRECISE else mode ?: DetectMode.ROUGH
+
+    /** The run has the ball stages: all modes but [DetectMode.ROUGH]. */
+    @get:com.fasterxml.jackson.annotation.JsonIgnore
+    val effectiveBallPass: Boolean get() = effectiveMode == DetectMode.PRECISE
+
+    /** The values inside their limits, with the level, the mode and the ball pass of that mode. */
     fun normalized(): DetectSettings = copy(
         padBeforeMs = padBeforeMs.coerceIn(-MAX_PAD_MS, MAX_PAD_MS),
         padAfterMs = padAfterMs.coerceIn(-MAX_PAD_MS, MAX_PAD_MS),
+        level = effectiveLevel,
+        mode = effectiveMode,
+        ballPass = effectiveBallPass,
     )
 
     companion object {
@@ -108,6 +130,43 @@ data class DetectSettings(
         fun save(appDataRoot: File, settings: DetectSettings) {
             JsonFileIO.writeAtomically(DetectJson.mapper, File(appDataRoot, FILE_NAME).absolutePath, settings.normalized())
         }
+    }
+}
+
+/**
+ * What a detection run detects (A159; the user, 2026-12-10, gap-program.md "Detection levels" and "Levels detail").
+ * [code] is the value of the setting "level" of detect.py, so result.json keeps it.
+ * - [BASIC]: the rallies only. No ball stage (the rally model "base"): about 2 to 4 % of the time of [MEDIUM], with
+ *   more false clips (journal E326).
+ * - [MEDIUM]: the rallies and the winners (the full run).
+ * - [ADVANCED]: [MEDIUM] and the shots of each rally with their speeds (the shot panel of the review window). The same
+ *   run as [MEDIUM] for now; the shot kinds and the winner kind come later.
+ */
+/**
+ * How a run finds the rallies (the user, 2026-12-10, gap-program.md "Basic has 2 modes", "Mode names"). The names say
+ * the outcome, not the speed.
+ * - [ROUGH]: the base rally model on sound and pictures, with no ball stages. Fast, but some extra clips to delete
+ *   and a few missed points. Only for Basic, and its default.
+ * - [PRECISE]: the rally model with the ball track. Fewer extra clips and missed points; about as long as Medium.
+ *   Medium and Advanced need it for the winners and the shots.
+ */
+enum class DetectMode(val code: String) {
+    ROUGH("rough"),
+    PRECISE("precise"),
+}
+
+enum class DetectLevel(val code: String) {
+    BASIC("basic"),
+    MEDIUM("medium"),
+    ADVANCED("advanced"),
+    ;
+
+    companion object {
+        fun of(code: String?): DetectLevel? = entries.firstOrNull { it.code == code }
+
+        /** The level of a result from its settings; a result of before has no level: its "ballPass" gives it. */
+        fun ofResult(settings: Map<String, Any?>): DetectLevel =
+            of(settings["level"] as? String) ?: if (settings["ballPass"] == false) BASIC else MEDIUM
     }
 }
 

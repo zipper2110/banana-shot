@@ -1027,6 +1027,20 @@ internal class PointsScoring(
         return ids
     }
 
+    /** The game ends and the set ends of the score, by clip id, for the points list of the review window ("Game markers"). */
+    fun gameMarks(): Map<String, org.litvin.ui.tabs.points.detect.ReviewGameMarks.Mark> =
+        timeline?.let { org.litvin.ui.tabs.points.detect.ReviewGameMarks.of(points.map { point -> point.id }, it) }.orEmpty()
+
+    /** The ids of the clips with a server that the user set (S), for the server check of the review window. */
+    fun serverMarkIds(): Set<String> = score.serverMarks.keys
+
+    /** The ids of the clips after which the user changed the score by hand, for the server check of the review window. */
+    fun scoreOverrideIds(): Set<String> = score.scoreOverrides.keys
+
+    /** The game of each clip and its point in a tie-break, for the server markers of the review window. */
+    fun gamePlaces(): Map<String, org.litvin.ui.tabs.points.detect.ReviewGameMarks.Place> =
+        timeline?.let { org.litvin.ui.tabs.points.detect.ReviewGameMarks.places(points.map { point -> point.id }, it) }.orEmpty()
+
     /** Gives the clip with [pointId] the winner [outcome] with no ending kind, as Q, W, and E do (the review window). */
     fun setWinner(pointId: String, outcome: Outcome) {
         val point = points.firstOrNull { it.id == pointId } ?: return

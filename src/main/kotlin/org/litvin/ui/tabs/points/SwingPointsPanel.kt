@@ -336,6 +336,14 @@ class SwingPointsPanel(
 
         override fun gameEnds() = scoring.gameEndIds()
 
+        override fun gameMarks() = scoring.gameMarks()
+
+        override fun gamePlaces() = scoring.gamePlaces()
+
+        override fun handServers() = scoring.serverMarkIds()
+
+        override fun scoreOverrides() = scoring.scoreOverrideIds()
+
         override fun serverOf(pointId: String) = scoring.serverOf(pointId)
 
         override fun scoreServeSideOf(pointId: String) = scoring.serveSideOf(pointId)

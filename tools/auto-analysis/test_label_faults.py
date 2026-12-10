@@ -22,10 +22,26 @@ def res(ev, **k):
 
 
 class LabelFaults(unittest.TestCase):
-    def test_x_kept_and_ignored(self):
+    def test_order_decides_before_the_gap(self):
+        # s008 marks 17 to 24 (the manager, 2026-12-10): the point of mark 17 ends with a net stop after the near shot
+        # (mark 20). So mark 21 is the first serve of a new point; its net stop is a first-serve fault, and mark 23 is
+        # its second serve, although the gap is 18.7 s (more than NEW_MIN).
+        ev = [sv(1469.92), b(1470.82, -1.304, -4.58), {"kind": "shot", "end": "near", "t": 1471.52}, net(1472.17),
+              sv(1488.434), net(1488.901), sv(1507.148), b(1507.998, 1.035, -2.804)]
+        got = res(ev)
+        assert got[0][0] is False
+        assert got[1][0] is True and "first serve" in got[1][1], got[1]
+        assert got[2][0] is False and "second serve" in got[2][1], got[2]
+
+    def test_the_gap_decides_when_the_order_does_not(self):
+        # No serve before it in the labels: the order does not tell a first serve from a second serve.
+        ev = [sv(0), net(0.6), sv(18.7), b(19.5, 1.0)]
+        assert res(ev)[0][0] is False and "a new point" in res(ev)[0][1]
+
+    def test_x_not_read(self):
+        # No fault flag (2026-12-10): the X mark is not read; 30 s later is a new point.
         ev = [sv(0, x=True), b(0.8, 1.0, out=True), sv(30)]
-        assert res(ev)[0][0] is True and res(ev)[0][1] == "X mark"
-        assert res(ev, use_x=False)[0][0] is False            # 30 s later: a new point
+        assert res(ev)[0][0] is False
 
 
     def test_gap_limits(self):

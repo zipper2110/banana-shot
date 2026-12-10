@@ -3,7 +3,7 @@
 Event labels of the user on the case library fragments (gap program S4 item 10; S1 item 8). A local page: open it
 with file:// in Chrome or Edge. The page reads manifest.js (made by case_manifest.py from the fragment manifest of
 S1) from its own folder and plays the fragment clips.
-For each fragment the user marks all significant events: each serve contact (near or far, first-serve fault flag),
+For each fragment the user marks all significant events: each serve contact (near or far; a fault comes only from the marks after it),
 each other shot contact (near or far), each bounce (time, ball pixel at the ground, in or out, seen or inferred),
 each net touch (the ball stops) or net cord (the ball goes over).
 Output: one JSON file for each fragment, <fragment id>.events.json, in a folder that the user chooses once (File
@@ -162,7 +162,6 @@ px (the ball is on the ground at a bounce), court m: x across, y along (far end 
       <details id="keybox" class="keybox"><summary><h3>Main keys</h3></summary>
       <div class="keys">
         <kbd>Shift+N / Shift+F</kbd><span><b>serve</b> contact, <span class="near">near</span> / <span class="far">far</span> server</span>
-        <kbd>X</kbd><span>the last serve is a first-serve <span class="fault">fault</span> (toggle)</span>
         <kbd>N / F</kbd><span><b>shot</b> contact, <span class="near">near</span> / <span class="far">far</span> player</span>
         <kbd>B</kbd><span><span class="bounce">bounce in</span>, seen: the mouse on the ball at the ground</span>
         <kbd>Shift+B</kbd><span><span class="out">bounce out</span>, seen</span>
@@ -497,7 +496,6 @@ function add(ev) {
 }
 function contact(kind, end) {
   const ev = {kind, end};
-  if (kind === "serve") ev.fault = false;
   if (!add(ev)) return;
   flash((kind === "serve" ? "SERVE " : "SHOT ") + end.toUpperCase(), end === "near" ? "#1f5fa8" : "#a8601f");
 }
@@ -522,13 +520,18 @@ function undo() {
   ev.splice(k, 1); d().lastAdded = null;
   flash("undo", "#555"); touch();
 }
-function toggleFault() {
-  const ev = d().events, t = vt(frameT());
-  const s = ev.filter(e => e.kind === "serve" && e.t <= t + 0.5).pop() || ev.filter(e => e.kind === "serve").pop();
-  if (!s) { flash("no serve to flag", "#555"); return; }
-  s.fault = !s.fault;
-  flash(s.fault ? "FIRST-SERVE FAULT" : "serve: no fault", s.fault ? "#a82f2f" : "#555");
-  touch();
+// No fault flag (the user, 2026-12-10, gap-program.md "No fault flag"): the fault of a serve comes only from the marks
+// after it, as score_events.serve_faults: the next mark within FAULT_NEXT s, after a net cord, is a net stop ("net")
+// or an out bounce ("out"). Else null. A "fault" field of an old label file is not read.
+const FAULT_NEXT = 3.0;
+function serveFault(events, k) {
+  const s = events[k];
+  const nx = events.filter(e => e.t > s.t && e.t - s.t <= FAULT_NEXT && !(e.kind === "net" && e.net === "cord"))
+    .sort((a, b) => a.t - b.t)[0];
+  if (!nx) return null;
+  if (nx.kind === "net" && nx.net === "stop") return "net";
+  if (nx.kind === "bounce" && nx.out) return "out";
+  return null;
 }
 
 // ---- checks (warnings only; Enter again saves)
@@ -536,8 +539,8 @@ function checks(dr) {
   const evs = dr.events.filter(e => inWin(item(), e));              // A33: the marks before the label window are not used
   const w = [], c = evs.filter(e => e.kind === "serve" || e.kind === "shot");
   for (let k = 1; k < c.length; k++) {
-    // A serve starts a new point (or is the second serve): the contact before it can be of the same end. The fault
-    // flag (X) is optional (E159): label_faults.py infers it from the marks, so the page does not ask for it.
+    // A serve starts a new point (or is the second serve): the contact before it can be of the same end. A fault
+    // comes from the marks after the serve (No fault flag), so the page does not ask for it.
     if (c[k].end === c[k - 1].end && c[k].kind !== "serve")
       w.push(`two contacts of the ${c[k].end} end at ${fmt(c[k - 1].t)} and ${fmt(c[k].t)}`);
   }
@@ -558,9 +561,9 @@ function fragDoc(it, dr) {
           timeBase: "t = source video time in s = t0 + clip time of the frame on the screen at the key press",
           pixelBase: "px = ball pixel in a 1920-wide frame; court = courtH(px) in m (x across, y along, far end > 0), valid for a ball on the ground",
           fields: {kind: "serve | shot | bounce | net", end: "near or far end of the court (serve, shot)",
-                   fault: "serve: a first-serve fault", out: "bounce: out of the court for that shot", seen: "bounce: true = seen, false = inferred (hidden)",
+                   out: "bounce: out of the court for that shot", seen: "bounce: true = seen, false = inferred (hidden)",
                    net: "stop (the ball stays) or cord (the ball goes over)", rate: "playback speed at the key press (0 = paused)"},
-          events: dr.events.map(e => { const o = {...e}; return o; }),
+          events: dr.events.map(e => { const o = {...e}; delete o.fault; return o; }),     // No fault flag: an old field is not saved
           unsure: dr.unsure, skip: dr.skip, note: dr.note || "",
           labelSeconds: Math.round(dr.activeMs / 100) / 10, savedAt: new Date().toISOString()};
 }
@@ -692,7 +695,7 @@ function download() {
 
 // ---- drawing
 const colorOf = e => e.kind === "serve" || e.kind === "shot" ? `var(--${e.end})` : e.kind === "bounce" ? (e.out ? "var(--out)" : "var(--bounce)") : "var(--net)";
-const labelOf = e => e.kind === "serve" ? "S" + (e.fault ? "✗" : "") : e.kind === "shot" ? "·" : e.kind === "bounce" ? (e.seen ? "B" : "b") : (e.net === "cord" ? "C" : "T");
+const labelOf = e => e.kind === "serve" ? "S" : e.kind === "shot" ? "·" : e.kind === "bounce" ? (e.seen ? "B" : "b") : (e.net === "cord" ? "C" : "T");
 function overlay() {
   const ov = $("ov");
   if (cur < 0 || !v.videoWidth) { ov.innerHTML = ""; return; }
@@ -738,7 +741,9 @@ function render() {
   const sp = span(it);
   $("info").innerHTML = `${it.match} · label span ${fmt(sp[0])} to ${fmt(sp[1])} (${(sp[1] - sp[0]).toFixed(1)} s)` +
     (it.labelWindow ? `<br>label window from ${fmt(win(it)[0])} (the part before it: no marks)` : "") +
-    (it.points || []).map(p => `<br>marked point ${fmt(p.startMs / 1000)} to ${fmt(p.endMs / 1000)}${p.ending ? " · " + p.ending.toLowerCase().replace("_", " ") : ""}`).join("") +
+    // The time of each marked point only: its winner comes from the old in-app marks, and the labels are the truth
+    // (the user, 2026-12-10, gap-program.md "Labels over marks"). A "p1" means nothing to the user.
+    (it.points || []).map(p => `<br>marked point ${fmt(p.startMs / 1000)} to ${fmt(p.endMs / 1000)}`).join("") +
     (it.courtH ? "" : `<br><span class="warn">no court: bounces have no court place</span>`) +
     (dr.dirty ? ` · <span class="warn">unsaved</span>` : saved(it) ? ` · <span class="ok">saved</span>` : "");
   const n = k => dr.events.filter(e => e.kind === k && inWin(it, e)).length;
@@ -751,7 +756,8 @@ function render() {
     const r = document.createElement("div");
     const unused = !inWin(it, e);
     r.className = (k === sel ? "sel " : "") + (unused ? "unused" : "");
-    const what = e.kind === "serve" ? `<span class="${e.end}">serve ${e.end}</span>${e.fault ? ' <span class="fault">fault</span>' : ""}`
+    const fl = e.kind === "serve" ? serveFault(dr.events, k) : null;      // derived from the marks after the serve
+    const what = e.kind === "serve" ? `<span class="${e.end}">serve ${e.end}</span>${fl ? ` <span class="fault">fault: ${fl}</span>` : ""}`
       : e.kind === "shot" ? `<span class="${e.end}">shot ${e.end}</span>`
       : e.kind === "bounce" ? `<span class="${e.out ? "out" : "bounce"}">${e.out ? "out" : "in"}</span> ${e.seen ? "seen" : "<b>inferred</b>"}${e.court ? ` · ${e.court[0].toFixed(1)}, ${e.court[1].toFixed(1)} m` : ""}`
       : `<span class="net">net ${e.net === "cord" ? "cord (over)" : "touch (stop)"}</span>`;
@@ -792,7 +798,6 @@ document.addEventListener("keydown", async e => {
   const map = {
     " ": () => { if (v.paused) { v.playbackRate = rate; v.play(); } else v.pause(); },
     "n": () => contact(S ? "serve" : "shot", "near"), "f": () => contact(S ? "serve" : "shot", "far"),
-    "x": toggleFault,
     "b": () => bounce(S, true), "i": () => bounce(S, false),
     "t": () => net(S),
     "z": undo, "backspace": undo,

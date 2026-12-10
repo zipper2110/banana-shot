@@ -39,7 +39,7 @@ Output: <lab>/ws/s1/cases/history/<time>-<commit8>.json (all details), one line 
 report.md (the table of this run against the entry before it).
 Use: python case_history.py [--level small] [--frozen-flights] [--note text]
 """
-import argparse, hashlib, json, os, sys, time
+import argparse, hashlib, json, os, re, sys, time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -291,6 +291,18 @@ def measure_rows(t, pt):
     return [f"| {n} | {v} | {o} |" for n, v, o in zip(names, rows(t), old)]
 
 
+PAIR = re.compile(r"\bpair\b", re.I)
+
+
+def entry_before(lines, level, lab_flights):
+    """The entry before of the report: the newest line of history.jsonl with the same level and lab flights that is
+    not a pair entry. A pair entry (its note has the word "pair", as "A51 pair: ..." or "S5 night pair: ...") is a
+    trial with a switch or an old file; the next report compares with the real run before it (manager, 2026-12-11)."""
+    ok = [l for l in lines if l.get("level") == level and l.get("labFlights", "remake") == lab_flights
+          and not PAIR.search(l.get("note") or "")]
+    return ok[-1] if ok else None
+
+
 def run(a):
     import bench
     t0 = time.time()
@@ -320,9 +332,7 @@ def run(a):
     prev = None
     hj = os.path.join(HIST, "history.jsonl")
     if os.path.exists(hj):
-        lines = [json.loads(l) for l in open(hj, encoding="utf-8") if l.strip()]
-        lines = [l for l in lines if l.get("level") == a.level and l.get("labFlights", "remake") == bench.LAB_FLIGHTS]
-        prev = lines[-1] if lines else None
+        prev = entry_before([json.loads(l) for l in open(hj, encoding="utf-8") if l.strip()], a.level, bench.LAB_FLIGHTS)
     entry["seconds"] = round(time.time() - t0)
     name = time.strftime("%Y%m%d-%H%M%S") + "-" + commit[:8]
     json.dump(entry, open(os.path.join(HIST, name + ".json"), "w", encoding="utf-8"), indent=1, default=float)

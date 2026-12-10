@@ -1,0 +1,52 @@
+{
+ "format": "case/1",
+ "id": "MS05",
+ "level": "unit",
+ "kind": "missed-serve",
+ "tags": [
+  "A160",
+  "serve-event"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   3091.35,
+   3092.35
+  ],
+  "run": [
+   3076.35,
+   3097.35
+  ]
+ },
+ "fragment": "s016",
+ "labels": [
+  {
+   "source": "case_lib labels/s016.events.json (the user's event labels; the fault from score_events.serve_faults)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "near",
+    "fault": false,
+    "t": 3091.8526,
+    "rate": 0
+   }
+  ],
+  "judge": {
+   "text": "a near serve at 3091.85 s, not a fault"
+  }
+ },
+ "checks": [
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "E366 (A160 seen layer): no serve event for a near serve; the contact is found as a near shot"
+}

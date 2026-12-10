@@ -17,7 +17,7 @@ class ServeInput(unittest.TestCase):
         self.sb = serve_ball
         self.orig = serve_ball.serve_events
 
-        def ev(flights, t0, t1, rally_filter=None, **k):
+        def ev(flights, t0, t1, rally_filter=None):
             return [e for e in self.events if t0 <= e[0] <= t1]
         serve_ball.serve_events = ev
 

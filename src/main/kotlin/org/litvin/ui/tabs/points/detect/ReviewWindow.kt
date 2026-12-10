@@ -608,7 +608,9 @@ internal class ReviewWindow(
     }
     /**
      * Shows or hides the court image over the video, in both tabs (A85, A74 review item 10). The window keeps the
-     * choice. It replaces the switches of the Expert court diagram, so those stay hidden.
+     * choice. It replaces the switches of the Expert court diagram, so those stay hidden. The user, 2026-12-10
+     * (gap-program.md "Court image switch and bounces"): in the Expert tab the switch is in the overlay settings with
+     * the other overlay parts; in the User tab it shows below the video only for an Advanced result ([placeCourtSwitch]).
      */
     private val courtSwitch = SwitchBox("Court image", 12f).apply {
         name = "review-court-switch"
@@ -674,6 +676,12 @@ internal class ReviewWindow(
         add(overlaySettings)
         add(overlayMissing)
     }
+
+    /** The switches below the video at the right: the court image switch (User tab) and the colors help. */
+    private val videoSwitches = JPanel(FlowLayout(FlowLayout.RIGHT, 8, 0)).apply { isOpaque = false }
+
+    /** True when the selected point shows its shots: no point, or a point of an Advanced result (A159). */
+    private var shotsShown = true
 
     /** The window with the switches of the overlay parts. It is not modal: the user changes a switch and sees the video. */
     private var overlayDialog: javax.swing.JDialog? = null
@@ -1021,8 +1029,7 @@ internal class ReviewWindow(
                 isOpaque = false
                 add(overlayRow, BorderLayout.NORTH)
                 add(hint, BorderLayout.CENTER)
-                add(JPanel(FlowLayout(FlowLayout.RIGHT, 8, 0)).apply {
-                    isOpaque = false
+                add(videoSwitches.apply {
                     add(courtSwitch)
                     add(colorsHelp)
                 }, BorderLayout.EAST)
@@ -1304,8 +1311,9 @@ internal class ReviewWindow(
         }
         val near = point?.let { host.nearPlayerOf(it.id) }
         val rally = point?.let { host.detectionOf(it.id) }
-        val shotsShown = point?.let { host.levelOf(it.id) }.let { it == null || it == DetectLevel.ADVANCED }
+        shotsShown = point?.let { host.levelOf(it.id) }.let { it == null || it == DetectLevel.ADVANCED }
         shotViews = rally?.takeIf { shotsShown }?.let { ShotViews.of(it, near, host.players) }.orEmpty()
+        placeCourtSwitch()
         refreshShots()
         refreshCourt()
         evidence.text = when {
@@ -1950,6 +1958,7 @@ internal class ReviewWindow(
         expertParts.forEach { it.isVisible = expert }
         overlayRow.isVisible = expert && overlayInfo != null
         if (!expert) overlayDialog?.isVisible = false
+        placeCourtSwitch()
         applyOverlay()
         reload()
         contentPane.revalidate()
@@ -1957,7 +1966,17 @@ internal class ReviewWindow(
     }
 
     private fun showOverlaySettings() {
-        val dialog = overlayDialog ?: javax.swing.JDialog(this, "Overlay settings", false).apply {
+        val dialog = overlaySettingsDialog()
+        // Above the button, so the video stays in view.
+        val at = runCatching { overlaySettings.locationOnScreen }.getOrNull()
+        if (at != null) dialog.setLocation(at.x, maxOf(0, at.y - dialog.height - 8)) else dialog.setLocationRelativeTo(this)
+        dialog.isVisible = true
+        dialog.toFront()
+    }
+
+    /** The overlay settings window, made the first time. It does not show it. Internal for the tests. */
+    internal fun overlaySettingsDialog(): javax.swing.JDialog =
+        overlayDialog ?: javax.swing.JDialog(this, "Overlay settings", false).apply {
             name = "review-overlay-dialog"
             // The keys of the review window (play, step, V) continue to operate while this window is open.
             focusableWindowState = false
@@ -1967,13 +1986,29 @@ internal class ReviewWindow(
                 border = BorderFactory.createEmptyBorder(14, 18, 14, 24)
                 overlaySwitches.values.forEach { add(it) }
             }
-            pack()
-            // Above the button, so the video stays in view.
-            val at = runCatching { overlaySettings.locationOnScreen }.getOrNull()
-            if (at != null) setLocation(at.x, maxOf(0, at.y - height - 8)) else setLocationRelativeTo(this@ReviewWindow)
-        }.also { overlayDialog = it }
-        dialog.isVisible = true
-        dialog.toFront()
+        }.also {
+            overlayDialog = it
+            placeCourtSwitch()
+        }
+
+    /**
+     * Puts the court image switch at its place. Expert tab with overlay data: in the overlay settings window, after the
+     * switches of the overlay parts. Else: below the video, and in the User tab only when the point shows its shots
+     * (an Advanced result).
+     */
+    private fun placeCourtSwitch() {
+        val dialog = overlayDialog
+        val inSettings = expert && overlayFile != null
+        // Before the settings window is made, the switch is in no panel; the window adds it when it is made.
+        val target: java.awt.Container? = if (inSettings) dialog?.contentPane else videoSwitches
+        if (courtSwitch.parent !== target) {
+            courtSwitch.parent?.remove(courtSwitch)
+            if (target === videoSwitches) target.add(courtSwitch, 0) else target?.add(courtSwitch)
+        }
+        courtSwitch.isVisible = expert || shotsShown
+        dialog?.pack()
+        videoSwitches.revalidate()
+        videoSwitches.repaint()
     }
 
     /** The shots are on the timeline when the "Shots" switch is on. */
@@ -2039,7 +2074,8 @@ internal class ReviewWindow(
         overlayShownMs = nowMs
         val detect = overlay?.takeIf { detectOverlayOn }
         val board = host.scoreboardAt(nowMs)
-        val court = courtOverlay.takeIf { it.active && courtSwitch.isSelected }
+        // The User tab draws the court image only for a point that shows its shots (an Advanced result).
+        val court = courtOverlay.takeIf { it.active && courtSwitch.isSelected && (expert || shotsShown) }
         court?.setTime(nowMs)
         court?.board = board
         court?.underPanel = detect != null && OverlayLayer.SHOTS in detect.layers

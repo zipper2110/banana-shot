@@ -1083,6 +1083,48 @@ class ReviewWindowTest {
         }
     }
 
+    private val chainRally = org.litvin.autodetect.DetectedRally(
+        start = 10.0, end = 20.0,
+        chain = org.litvin.autodetect.ShotChain(shots = listOf(org.litvin.autodetect.ChainShot(t = 10.5, near = true, how = "first"))),
+    )
+
+    @Test
+    fun `the Expert tab has the court image switch in the overlay settings, and the User tab below the video`() {
+        val overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)
+        review(auto("a", 10_000), overlay = overlay, detections = mapOf("a" to chainRally)) {
+            assertNull(window.contentPane.find("review-court-switch"))
+            val dialog = window.overlaySettingsDialog()
+            assertFalse(dialog.isVisible)
+            val switch = dialog.contentPane.find("review-court-switch") as javax.swing.AbstractButton
+            assertTrue(switch.isVisible)
+            switch.doClick()
+            assertTrue("COURT_OFF" in host.layers)
+            click("review-tab-0")
+            assertTrue(shown("review-court-switch"))
+            assertNull(dialog.contentPane.find("review-court-switch"))
+            click("review-tab-1")
+            assertNull(window.contentPane.find("review-court-switch"))
+            assertNotNull(dialog.contentPane.find("review-court-switch"))
+        }
+    }
+
+    @Test
+    fun `the User tab shows the court image switch and the court image only for an Advanced result`() {
+        review(auto("a", 10_000), detections = mapOf("a" to chainRally), tab = ReviewTab.USER.name,
+            setup = { levels["a"] = org.litvin.autodetect.DetectLevel.MEDIUM }) {
+            assertFalse(shown("review-court-switch"))
+            assertTrue(courtEvents().isEmpty())
+            // The Expert tab keeps the switch (debug view).
+            click("review-tab-1")
+            assertTrue(shown("review-court-switch"))
+        }
+        review(auto("a", 10_000), detections = mapOf("a" to chainRally), tab = ReviewTab.USER.name,
+            setup = { levels["a"] = org.litvin.autodetect.DetectLevel.ADVANCED }) {
+            assertTrue(shown("review-court-switch"))
+            assertTrue(courtEvents().isNotEmpty())
+        }
+    }
+
     @Test
     fun `fast review plays a point from 7 s before its end, and the window keeps the choice`() {
         val short = PointV1(id = "c", startMs = 70_000, endMs = 75_000, auto = AutoMarkV1(AutoKind.RALLY, 80, false, 1))

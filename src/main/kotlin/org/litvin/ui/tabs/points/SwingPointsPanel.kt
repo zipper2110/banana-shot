@@ -1558,7 +1558,7 @@ class SwingPointsPanel(
             adjustments = adjustments.get(),
             host = reviewHost,
             overlayInfo = org.litvin.autodetect.DetectImport.overlayInfo(File(dir)),
-            selectId = selected?.takeIf { id -> dispatcher.getCompletedPoints().any { it.id == id && it.auto?.checked == false } },
+            selectId = org.litvin.ui.tabs.points.detect.reviewSelectId(selected, dispatcher.getCompletedPoints(), fromPoint = false),
             onClosed = {
                 detectReview = null
                 videoCards.show(videoArea, VIDEO_CARD)

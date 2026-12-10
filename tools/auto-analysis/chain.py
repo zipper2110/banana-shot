@@ -377,6 +377,14 @@ def a_end_t(q, t_end):
     return float(t_end + q["t_rel"])
 
 
+def load_pose10(mid, out):
+    """A140: the rows of pose10.npy (pose_dense.py) of the match, or None. The lab reads them from CHAIN_POSE10_DIR
+    (<mid>.npy) when it is set (the lab data folders stay read only); a run of detect.py from the work folder."""
+    d = os.environ.get("CHAIN_POSE10_DIR")
+    f = os.path.join(d, mid + ".npy") if d else os.path.join(out, "pose10.npy")
+    return np.load(f) if os.path.exists(f) else None
+
+
 def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
     """The evidence of each rally of seg (start, end, prob). p: the parameters of the old ball rule. prob: the GRU
     probability of each second, for the rally end detector (None: the evidence uses the GRU end)."""
@@ -396,6 +404,7 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
     np_ = NET_FILES.get(mid) or os.path.join(out, "net_events.json")
     nets = json.load(open(np_))["events"] if os.path.exists(np_) else []
     hits = rally_end.load_hits(out)
+    p10 = load_pose10(mid, out)                      # A140: the 10 fps poses (None: no pose10 stage)
     gru = prob
     for (a, b, prob) in seg:
         # E60: the end of the winner evidence (the window of the flights and the time cut). The row keeps the GRU end b.
@@ -403,6 +412,8 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         fls = [full["flights"][i] for i in np.nonzero((fl_t0 >= a - 1.0) & (fl_t0 <= t_end + 2.5))[0]]
         kks = [full["kinks"][i] for i in np.nonzero((kk_t >= a - 1.0) & (kk_t <= t_end + 2.5))[0]]
         pt = {"start": a, "end": t_end, "flights": fls, "kinks": kks, "coverage": 0.0, "audio": hits}   # audio: item 7 (shot_chain.back_time)
+        if p10 is not None:
+            pt["pose10"] = p10[(p10[:, 0] >= a - 1.0) & (p10[:, 0] <= t_end + 2.5)]    # A140 (shot_chain.pose_hitter)
         if "events" in full:                         # E17d: the flights refer to the events by index
             pt["events"] = full["events"]
         if sc.SERVE_START != "0":                    # E164: the serve events of the window for shot_chain.serve_start

@@ -384,6 +384,199 @@ def lines(d):
     return out
 
 
+# ---------------------------------------------------------------- A160: the "seen" event layer (case/1 expect.seen)
+# The format (agreed with S5, 2026-12-10): a seen item is a case_lib label event as it is: kind (serve | shot | bounce |
+# net), t (s of the video); serve: end (near | far), fault (bool); shot: end; bounce: out (bool), seen, court, px; net:
+# net (stop | cord); tol (s, optional; default SEEN_TOL). The detected side of a run range r0..r1 (seen_events):
+#   serve    the serve events of serve_ball (no toss), as chain.segments gives them; fault = the serve shot of the chain
+#            (shot_chain.build with these serves, so the service box rule applies) ends out, in the net or on the own
+#            side; None when its end is not seen
+#   shot     the shots of shot_chain.build with a flight (also the serve shots: a serve label is also a contact)
+#   bounce   the bounce events of the flights file; out = the end of the shot whose first bounce it is (out or own
+#            side), else outside the singles lines
+#   net      net_events.json, kind net (stop) or cord, conf >= NET_CONF
+SEEN_TOL = {"serve": TOL_HIT, "shot": TOL_HIT, "bounce": TOL_BOUNCE, "net": TOL_NET}
+SEEN_PAD = (15.0, 5.0)                                # s: the run range of a fragment: the eval range with this pad
+SEEN_GAP = 2.0                                        # s: a gap between two flights that starts a new chain
+SEEN_EDGE = 1.0                                       # s: the eval range of a fragment: its labeled events with this margin
+SEEN_SPLIT = 4.0                                      # s: a gap between two labeled events that splits the eval range
+FAULT_NEXT = 3.0                                      # s: serve_faults looks this far after a labeled serve
+
+
+def seen_events(data, r0, r1):
+    """The detected events of the run range r0..r1 (s): {kind: [{"t", fields}]} (see the A160 format)."""
+    from serve_ball import serve_events
+    fl = data["full"]["flights"]
+    srv = serve_events(fl, r0 - 1.0, r1 + 2.5)
+    sel = sorted(np.nonzero((data["t0"] >= r0 - 1.0) & (data["t0"] <= r1 + 2.5))[0], key=lambda i: fl[i]["t0"])
+    # one chain for each group of flights (a gap of SEEN_GAP s or more between two flights: a new point). One chain over
+    # several points stops at the first dead ball (shot_chain.dead_stop), as the chain of a rally window should.
+    groups, shots = [], []
+    for i in sel:
+        if groups and fl[i]["t0"] - max(fl[j]["t1"] for j in groups[-1]) < SEEN_GAP:
+            groups[-1].append(i)
+        else:
+            groups.append([i])
+    for g in groups:
+        g0, g1 = fl[g[0]]["t0"] - 1.0, max(fl[j]["t1"] for j in g) + 1.0
+        nets = [e for e in data["nets"] if g0 <= e["t"] <= g1]
+        shots += sc.build([fl[i] for i in g], data["full"].get("events"), nets, MIN_SPEED, audio=data.get("audio"),
+                          serves=[e for e in srv if g0 <= e[0] <= g1])
+    inr = lambda t: r0 <= t <= r1
+    out = {"serve": [], "shot": [], "bounce": [], "net": []}
+    first = {}
+    for sh in shots:
+        b = sc.first_bounce(sh)
+        if b is not None:
+            first[round(b[2], 4)] = sc.shot_end(sh)[0]
+        if sh["fl"] and inr(sh["t"]):
+            out["shot"].append({"t": float(sh["t"]), "end": "near" if sh["near"] else "far"})
+    for e in srv:
+        if e[2] == "toss" or not inr(e[0]):
+            continue
+        sh = next((x for x in shots if x.get("serve") and x["fl"] and bool(x["near"]) == bool(e[1])
+                   and min(abs(x["fl"][0]["t0"] - e[0]), abs(x["t"] - e[0])) <= TOL_HIT), None)
+        k = sc.shot_end(sh)[0] if sh is not None else "none"
+        out["serve"].append({"t": float(e[0]), "end": "near" if e[1] else "far",
+                             "fault": None if k == "none" else k in ("out", "net", "own")})
+    for e in data["full"].get("events") or []:
+        if e["kind"] != "bounce" or not inr(e["t"]):
+            continue
+        k = first.get(round(e["t"], 4))
+        c = e.get("court")
+        if k in ("in", "out", "own"):
+            out_ = k != "in"
+        elif c is not None and c[0] is not None and c[1] is not None:
+            out_ = not (abs(c[0]) <= sc.SW and abs(c[1]) <= sc.BL)
+        else:
+            out_ = None
+        out["bounce"].append({"t": float(e["t"]), "out": out_, "court": c})
+    for e in data["nets"]:
+        if e["kind"] in ("net", "cord") and e["conf"] >= sc.NET_CONF and inr(e["t"]):
+            out["net"].append({"t": float(e["t"]), "net": "stop" if e["kind"] == "net" else "cord"})
+    return out
+
+
+SEEN_FIELDS = {"serve": ("end", "fault"), "shot": ("end",), "bounce": ("out",), "net": ("net",)}
+
+
+def serve_faults(events):
+    """The label events with the fault of each serve from the labels (a fixed mapping, no judgement): the flag "fault"
+    of the label page means "a first-serve fault", and the user did not set it on each fault serve (for example a
+    second serve into the net). So a serve is a fault when its flag is set, or when the next labeled event within
+    FAULT_NEXT s is a net stop or an out bounce. Returns new dicts; the input stays."""
+    ev = sorted((dict(e) for e in events), key=lambda e: e["t"])
+    for i, e in enumerate(ev):
+        if e.get("kind") != "serve":
+            continue
+        nx = next((x for x in ev[i + 1:] if x["t"] - e["t"] <= FAULT_NEXT), None)
+        e["fault"] = bool(e.get("fault")) or (nx is not None and ((nx["kind"] == "net" and nx.get("net") == "stop")
+                                                                   or (nx["kind"] == "bounce" and bool(nx.get("out")))))
+    return ev
+
+
+def seen_match(seen, det):
+    """The pairs of the seen items and the detected events, kind by kind (match, within the tol of each item).
+    Returns (items, extra): items = [{"label", "detected" or None, "ok", "why"}] in the order of seen; extra = the
+    detected events with no label, {kind: [event]}."""
+    items, extra = [None] * len(seen), {}
+    for kind in ("serve", "shot", "bounce", "net"):
+        idx = [i for i, x in enumerate(seen) if x.get("kind") == kind]
+        d = det.get(kind, [])
+        tol = max([seen[i].get("tol", SEEN_TOL[kind]) for i in idx] or [SEEN_TOL[kind]])
+        pairs = [(i, j) for i, j in match([e["t"] for e in d], [seen[k]["t"] for k in idx], tol)
+                 if abs(d[i]["t"] - seen[idx[j]]["t"]) <= seen[idx[j]].get("tol", SEEN_TOL[kind])]
+        got = {idx[j]: d[i] for i, j in pairs}
+        extra[kind] = [e for i, e in enumerate(d) if i not in {i for i, _ in pairs}]
+        if kind == "shot":                            # the shot of a labeled serve is a contact, not an extra shot
+            st = [x["t"] for x in seen if x.get("kind") == "serve"]
+            extra[kind] = [e for e in extra[kind] if not any(abs(e["t"] - t) <= SEEN_TOL["serve"] for t in st)]
+        for k in idx:
+            e, lab_ = got.get(k), seen[k]
+            if e is None:
+                items[k] = {"label": lab_, "detected": None, "ok": False, "why": "not seen"}
+                continue
+            bad = [f for f in SEEN_FIELDS[kind] if f in lab_ and lab_[f] is not None and e.get(f) != lab_[f]]
+            items[k] = {"label": lab_, "detected": e, "ok": not bad,
+                        "why": None if not bad else ", ".join(f"{f} {e.get(f)} (label {lab_[f]})" for f in bad)}
+    return [x for x in items if x is not None], extra
+
+
+def match_case(seen, work_folder, run_range, eval_range=None, no_extra=False, data=None):
+    """The "event" check of a library case (S5 cases.py): the seen items in the eval range against the detected events
+    of the run range (the work folder: the stored stage outputs; the chain code of now). Passes when each item has a
+    match with the right fields and, with no_extra, no detected event with no label is in the eval range.
+    Returns {"items": [{label, detected, ok, why}], "pass": bool, "extra": [...]}."""
+    data = data or load(None, work_folder)
+    if data is None:
+        return {"items": [], "pass": False, "extra": [], "why": "no flights file in " + str(work_folder)}
+    r0, r1 = run_range
+    e0, e1 = eval_range or run_range
+    det = seen_events(data, r0, r1)
+    items, extra = seen_match([x for x in seen if e0 <= x["t"] <= e1], det)
+    ex = [dict(e, kind=k) for k, v in extra.items() for e in v if e0 <= e["t"] <= e1]
+    return {"items": items, "pass": all(x["ok"] for x in items) and not (no_extra and ex), "extra": ex}
+
+
+def seen_layer(mids=None):
+    """The A160 bench measure on the case_lib fragments (the user's event labels; the eval range = the first to the
+    last labeled event of the fragment, SEEN_EDGE s larger: the label window can also have a point with no labels): for each kind, the labels, the found ones (recall), the detected events in the eval
+    ranges (precision), and the field right among the found ones. mids: only these matches."""
+    import case_lib
+    L = case_lib.labels(warn=lambda *a: None)
+    man = {r["id"]: r for r in json.load(open(os.path.join(case_lib.ROOT, "manifest.json")))["fragments"]}
+    agg = {k: {"labels": 0, "found": 0, "detected": 0, "fieldOk": 0, "dt": [], "fields": {f: [0, 0, 0] for f in SEEN_FIELDS[k]}}
+           for k in SEEN_FIELDS}                     # fields: f -> [right, wrong, not seen (None)] of the found ones
+    cache = {}
+    for fid, lb in sorted(L.items()):
+        m = lb["match"]
+        if (mids and m not in mids) or lb.get("skip") or fid not in man:
+            continue
+        if m not in cache:
+            cache[m] = load(m)
+        if cache[m] is None:
+            continue
+        a, b = man[fid]["labelWindow"]
+        seen = [e for e in serve_faults(lb["events"]) if a <= e["t"] <= b]
+        if not seen:
+            continue
+        ts = sorted(e["t"] for e in seen)               # the labeled rallies: no ball handling between them is labeled
+        parts = [[ts[0], ts[0]]]
+        for t in ts[1:]:
+            if t - parts[-1][1] >= SEEN_SPLIT:
+                parts.append([t, t])
+            else:
+                parts[-1][1] = t
+        inside = lambda t: any(p0 - SEEN_EDGE <= t <= p1 + SEEN_EDGE for p0, p1 in parts)
+        det = seen_events(cache[m], ts[0] - SEEN_PAD[0], ts[-1] + SEEN_PAD[1])
+        det = {k: [e for e in v if inside(e["t"])] for k, v in det.items()}
+        items, extra = seen_match(seen, det)
+        for k in SEEN_FIELDS:
+            agg[k]["detected"] += sum(x["detected"] is not None for x in items if x["label"]["kind"] == k) + len(extra[k])
+        for x in items:
+            g = agg[x["label"]["kind"]]
+            g["labels"] += 1
+            if x["detected"] is not None:
+                g["found"] += 1
+                g["fieldOk"] += int(x["ok"])
+                for f, c in g["fields"].items():
+                    lv, dv = x["label"].get(f), x["detected"].get(f)
+                    if lv is not None:
+                        c[0 if dv == lv else 2 if dv is None else 1] += 1
+                g["dt"].append(x["detected"]["t"] - x["label"]["t"])
+    for g in agg.values():
+        g["recall"], g["precision"] = _pct(g["found"], g["labels"]), _pct(g["found"], g["detected"])
+        g["fieldRight"], g["timeErr"] = _pct(g["fieldOk"], g["found"]), _err(g.pop("dt"))
+    return agg
+
+
+def seen_line(agg, name="lab"):
+    """One line of the A160 measure for a bench result."""
+    fld = lambda g: ", ".join(f"{f} right {c[0]}/{sum(c)}" + (f" ({c[2]} not seen)" if c[2] else "") for f, c in g["fields"].items())
+    part = lambda k, g: f"{k} {g['found']}/{g['labels']} found, prec {_f(g['precision'])}, {fld(g)}"
+    return f"A160 seen layer, {name}: " + "; ".join(part(k, g) for k, g in agg.items())
+
+
 def main(mids):
     labels = {l["vid"] for l in json.load(open(os.path.join(HERE, "bounce_labels.json"), encoding="utf-8"))["labels"]}
     labels |= {l["video"] for l in json.load(open(os.path.join(HERE, "net_labels.json"), encoding="utf-8"))["labels"]}

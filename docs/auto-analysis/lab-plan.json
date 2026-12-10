@@ -4877,7 +4877,7 @@
    "issues": [],
    "owner": "S2",
    "journal": [],
-   "status": "active",
+   "status": "done",
    "waitingFor": null,
    "expected": {
     "outcome": "Basic Rough runs on any Windows PC and on a Mac, with a known run time and the same rows as on CUDA",
@@ -4889,6 +4889,30 @@
     "the rows equal the CUDA rows (or the differences are inside the A131 bar)",
     "the computer check gives OK for Basic on any machine and a warning with the plan time for the other levels",
     "detect_plan gives real CPU times"
+   ],
+   "note": "E327: CPU-only Basic Rough m1113 38 min, iPhone 18 min, same scores; computer check \"Basic only\". Follow-up: feat_audio memory in chunks."
+  },
+  {
+   "id": "A167",
+   "kind": "build",
+   "title": "Audio stage in blocks: a long video runs on an 8 GB PC",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S2",
+   "journal": [
+    "E328"
+   ],
+   "status": "done",
+   "waitingFor": null,
+   "expected": {
+    "outcome": "feat_audio and feat_mel read the file in blocks, with bit-equal outputs",
+    "impact": "Basic runs on 8 GB PCs with long videos",
+    "text": "Found in A166: MemoryError in the audio stage on m1113."
+   },
+   "doneWhen": [
+    "feat_audio.npy, hits.npy and feat_mel.npy are bit-equal on m1113 and the iPhone",
+    "peak memory of the audio stage is under 2.5 GB on m1113",
+    "only the audio key changes"
    ]
   }
  ],

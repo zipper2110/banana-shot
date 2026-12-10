@@ -896,6 +896,7 @@ class DetectWizardFlowTest {
             assertEquals(WizardTexts.START_REVIEW, dialog.button("detect-earlier-review-open").text)
             assertTrue(dialog.button("detect-reset").isVisible)                            // the rest of step 0 stays
             assertNull(dialog.find("detect-use-result"))                                    // the points are added
+            dialog.setSize(1200, 800)
             snapshot(dialog, "wizard-0-finished-review-start")
         }
         host.points = points(1)

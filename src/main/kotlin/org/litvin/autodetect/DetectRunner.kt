@@ -112,6 +112,12 @@ const val TIMES_FILE = "run.times"
  */
 const val GUARD_SCRIPT = "detect_guard.py"
 
+/**
+ * A134: the file in the app data where the guard keeps the safety level that worked on this computer. The next run
+ * starts on that level. Delete the file to start at level 0 again (the guard also tries a lower level by itself).
+ */
+const val LEVEL_FILE = "detect-level.json"
+
 class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     private val logger = KotlinLogging.logger {}
     private val listeners = CopyOnWriteArrayList<(DetectState) -> Unit>()
@@ -189,7 +195,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         val command = listOf(
             lab.python, "-u", guard?.absolutePath ?: lab.script, "--video", video.absolutePath, "--work", work.absolutePath,
             "--settings", settingsFile.absolutePath,
-        )
+        ) + (if (guard != null) listOf("--level-file", File(appDataRoot, LEVEL_FILE).absolutePath) else emptyList())
         val builder = ProcessBuilder(command).directory(File(lab.script).parentFile).redirectErrorStream(true)
         builder.environment().putAll(lab.environment)
         // The time estimate uses the length that the run detects: the range, or the full video.

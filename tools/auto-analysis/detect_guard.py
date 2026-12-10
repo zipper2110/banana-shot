@@ -21,9 +21,22 @@ memory <free MB> <need MB>" each HEART_S seconds), and then starts the try anywa
 (DetectRunner shows Failed after some minutes with no line). recover.json in the work folder has each try (level,
 stage, cause, seconds); detect.py copies it to result.json "recovery".
 
-The guard uses only the standard library: it starts fast, it has no stdin reader (A129 R3), and it is in no stage key.
+The level of a computer (A134, --level-file, the app gives a file in its app data): after a run with a result, the file
+keeps the level of the try that ended (at most KEEP_MAX: level 3 drops steps, so a run never starts there) and, for
+level 2, the stage that runs on the CPU. The next run starts on that level ("@guard level ..."), and a crash moves it up
+as before. The way back to level 0: after GOOD_RUNS runs that ended on the kept level with no new try, the next run
+tries one level lower; when that run ends there, the file keeps the lower level. A new RAM size, core count or system,
+or a new LEVEL_FILE_VERSION, starts at level 0 again; --start-level 0 (or no file) starts at level 0 at once.
+
+A disk stop (machine.DISK_TEXT from detect.py, or a "no space left" error of the system) ends the run with no new try:
+a new try cannot make disk space.
+
+The guard uses only the standard library and the small lab modules machine and free_memory (no numpy): it starts fast,
+it has no stdin reader (A129 R3), and it is in no stage key.
 """
-import argparse, json, os, queue, subprocess, sys, threading, time
+import argparse, json, os, platform, queue, subprocess, sys, threading, time
+
+import machine
 
 HEART_S = 30
 SILENT_S = 300
@@ -35,6 +48,10 @@ LOW_THREADS = 2          # A134 level 1: the threads of OpenBLAS, OpenMP (torch)
 WAIT_MB = 3000           # A134 level 1: the free commit memory that a new try waits for (MB)
 WAIT_S = 180             # A134 level 1: the longest wait for it (s); under the 5 min silence limit of DetectRunner
 THREAD_VARS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS")
+KEEP_MAX = 2             # the highest level that the level file keeps
+GOOD_RUNS = 3            # runs that end on the kept level with no new try; then a run tries one level lower
+LEVEL_FILE_VERSION = 1   # a new value starts each computer at level 0 again
+DISK_SIGNS = (machine.DISK_TEXT, "[Errno 28]", "[WinError 112]", "No space left on device")
 
 
 def say(*a):
@@ -295,6 +312,68 @@ def wait_memory(need_mb, limit_s, out, free_mb=None, sleep=time.sleep, clock=tim
         sleep(step)
 
 
+def machine_sig():
+    """The facts that tie a kept level to this computer."""
+    return {"system": f"{platform.system()} {platform.release()}", "machine": platform.machine(),
+            "cores": os.cpu_count(), "ramMb": machine.ram_total_mb()}
+
+
+def read_level(path, sig):
+    """The data of the level file, or {} (no file, a bad file, another version, or another computer)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        return {}
+    if not isinstance(d, dict) or d.get("version") != LEVEL_FILE_VERSION or d.get("machine") != sig:
+        return {}
+    if type(d.get("level")) is not int or not 0 <= d["level"] <= KEEP_MAX:
+        return {}
+    return d
+
+
+def start_of(kept):
+    """(start level, stage for the CPU, "@guard level" line or None) of a run from the kept data (see the module
+    text)."""
+    level, good = kept.get("level", 0), kept.get("good", 0)
+    if level == 0:
+        return 0, None, None
+    if good >= GOOD_RUNS:
+        start = level - 1
+        text = (f"@guard level {start}: {good} runs ended on the kept level {level} of this computer, so this run "
+                f"tries one level lower")
+    else:
+        start = level
+        text = f"@guard level {start}: the level of this computer from the runs before"
+    return start, (kept.get("stage") if start >= 2 else None), text
+
+
+def kept_after(kept, start, end, stage2, sig):
+    """The data of the level file after a run that started on level `start` and ended with a result on level `end`.
+    stage2: the stage that ran on the CPU at level 2."""
+    level = min(end, KEEP_MAX)
+    same = level > 0 and level == kept.get("level", 0) and end == start
+    return {"version": LEVEL_FILE_VERSION, "machine": sig, "level": level, "stage": stage2 if level >= 2 else None,
+            "good": kept.get("good", 0) + 1 if same else 0, "updated": time.strftime("%Y-%m-%d %H:%M:%S")}
+
+
+def save_level(path, data):
+    """Writes the level file (a temp file, then a rename). A file that cannot be written is no error."""
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+def disk_error(text):
+    """True for the error of a full disk."""
+    return any(s in (text or "") for s in DISK_SIGNS)
+
+
 def main(argv=None, out=say):
     ap = argparse.ArgumentParser(description="The guard of detect.py (A134).", allow_abbrev=False)
     ap.add_argument("--child", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "detect.py"))
@@ -306,6 +385,8 @@ def main(argv=None, out=say):
     ap.add_argument("--max-level", type=int, default=MAX_LEVEL)
     ap.add_argument("--wait-mb", type=float, default=WAIT_MB)
     ap.add_argument("--wait-s", type=float, default=WAIT_S)
+    ap.add_argument("--level-file", default=None, help="the level of this computer (see the module text)")
+    ap.add_argument("--start-level", type=int, default=-1, help="the start level; -1: from the level file")
     ap.add_argument("--no-parent-watch", action="store_true")
     a, rest = ap.parse_known_args(argv)
     if rest[:1] == ["--"]:
@@ -314,12 +395,21 @@ def main(argv=None, out=say):
         watch_parent(os.getppid())
     work = rest[rest.index("--work") + 1] if "--work" in rest else None
     tries = []
+    sig = machine_sig() if a.level_file else None
+    kept = read_level(a.level_file, sig) if a.level_file else {}
+    if a.start_level >= 0:
+        level, failed = min(a.start_level, a.max_level), None
+        text = f"@guard level {level}: the start level of the command" if level else None
+    else:
+        level, failed, text = start_of(kept)
+    start, stage2 = level, failed
+    if text:
+        out(text)
 
     def record():
         if work and os.path.isdir(work):
             with open(os.path.join(work, RECOVER_FILE), "w", encoding="utf-8") as f:
-                json.dump({"tries": tries}, f, indent=1)
-    level, failed = 0, None
+                json.dump(dict({"tries": tries}, **({"startLevel": start} if start else {})), f, indent=1)
     record()
     while True:
         env = level_env(os.environ, level, failed)
@@ -327,14 +417,24 @@ def main(argv=None, out=say):
         rc, result, error, stage, freeze = one_try([sys.executable, "-u", a.child] + rest, env,
                                                    os.path.dirname(os.path.abspath(a.child)), a, out)
         if result and rc == 0 and not freeze:
+            if a.level_file:
+                save_level(a.level_file, kept_after(kept, start, level, stage2, sig))
             return 0
         cause = freeze or error or f"exit code {rc}" + ("" if result else " with no result")
         tries.append({"level": level, "stage": stage, "cause": cause[:300], "seconds": round(time.monotonic() - t0, 1)})
         record()
+        if disk_error(error):                               # no new try: it cannot make disk space
+            if machine.DISK_TEXT not in error:
+                error = (f"{machine.DISK_TEXT}: the disk got full in the step {stage or '-'} ({error}). Make free space "
+                         f"on the disk of the work folder, then start the detection again. The steps that ended are kept.")
+            out("@error " + error.replace("\n", " "))
+            return 1
         if level >= a.max_level:
             out("@error " + (error or cause).replace("\n", " "))
             return 1
         level, failed = level + 1, stage or failed
+        if level == 2:
+            stage2 = failed
         out(f"@guard restart {level} {stage or '-'} {cause}".replace("\n", " "))
         tries[-1]["waitS"] = wait_memory(a.wait_mb, a.wait_s, out)
         record()

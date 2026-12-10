@@ -5,11 +5,26 @@ commit memory (free_memory.commit_free_mb), the free disk of the work folder, an
 memory. Each value is None when it is unknown; the probe never raises. detect.py prints one "machine: {json}" line in
 run.log and writes the dict to result.json "machine".
 
+A134 (e): disk_check gives the text of a stop when the free disk of the work folder is too little for a stage, or
+for the rest of the run at its start. The need comes from the files of two full runs of 4K video (E343): the media stage
+writes 23 to 28 MB for each minute (the keyframe pictures and audio.flac), the net mask stage up to 7 MB, each other
+stage about 1 MB. The guard does not start a new try after this stop (a new try cannot make disk space).
+
 This module is in no stage key (code_closure.NO_OUTPUT): the facts do not change the output of a stage.
 """
 import json, os, platform, shutil, subprocess, sys
 
 import free_memory
+
+DISK_TEXT = "Not enough free disk space"           # the start of the stop text; the guard knows a disk stop by it
+DISK_MB_PER_MIN = {"media": 28, "netmask": 7}       # the files of a stage for each minute of 4K video (MB, E343)
+DISK_OTHER_MB_PER_MIN = 1                           # each other stage, and all of them together for the full run
+DISK_MARGIN = 1.25
+DISK_RESERVE_MB = 1024                              # the free disk that stays for the system (page file, swap)
+
+
+class DiskFull(RuntimeError):
+    """A134 (e): the free disk is too little for the next stage. The run stops with the text and no new try."""
 
 
 def ram_total_mb():
@@ -46,6 +61,46 @@ def disk_free_mb(path):
         return shutil.disk_usage(p).free // 2 ** 20
     except Exception:
         return None
+
+
+def disk_need_mb(stage, minutes):
+    """The disk in MB that the stage writes for a video of `minutes` minutes, with DISK_MARGIN. stage None: the
+    full run (all the stages)."""
+    if stage is None:
+        per = sum(DISK_MB_PER_MIN.values()) + DISK_OTHER_MB_PER_MIN
+    else:
+        per = DISK_MB_PER_MIN.get(stage, DISK_OTHER_MB_PER_MIN)
+    return per * max(0.0, minutes) * DISK_MARGIN
+
+
+def folder_mb(path):
+    """The size in MB of the files in the folder and its subfolders."""
+    total = 0
+    for top, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(top, f))
+            except OSError:
+                pass
+    return total / 2 ** 20
+
+
+def disk_check(work, stage, minutes, free_mb=None):
+    """None, or the text of a stop: the free disk of the work folder is less than the need of the stage plus
+    DISK_RESERVE_MB. stage None (the run start): the need of the full run less the files that are in the work folder
+    now (a run that continues needs less). An unknown free disk or length is no stop."""
+    free = disk_free_mb(work) if free_mb is None else free_mb
+    if free is None or minutes is None:
+        return None
+    need = disk_need_mb(stage, minutes)
+    if stage is None:
+        need = max(0.0, need - folder_mb(work))
+    if free >= need + DISK_RESERVE_MB:
+        return None
+    what = "the detection" if stage is None else f"the next step ({stage})"
+    return (f"{DISK_TEXT}: {free / 1024:.1f} GB is free on the disk of {work}, and {what} needs about "
+            f"{(need + DISK_RESERVE_MB) / 1024:.1f} GB. Make free space on that disk, then start the detection again. "
+            f"The steps that ended are kept.")
 
 
 def gpu(device):

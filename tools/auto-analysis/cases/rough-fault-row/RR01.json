@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "RR01",
+ "level": "unit",
+ "mode": "rough",
+ "kind": "rough-fault-row",
+ "tags": [
+  "A162",
+  "rough"
+ ],
+ "video": "m1021",
+ "range": {
+  "eval": [
+   2223.5,
+   2228.5
+  ],
+  "run": [
+   2208.5,
+   2233.5
+  ]
+ },
+ "fragment": "s018",
+ "labels": [
+  {
+   "source": "the user's event labels, case_lib fragment s018 (a first-serve fault serve at 2226.5 s, flag or a net stop or out bounce next)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "no row starts in 2223.5 to 2228.5 s (a first-serve fault or no play is not a point)"
+  }
+ },
+ "checks": [
+  {
+   "type": "no_row",
+   "from": 2223.5,
+   "to": 2228.5
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "E358 S3 2026-12-10 (A164: the Rough level rows, base model, no ball)"
+}

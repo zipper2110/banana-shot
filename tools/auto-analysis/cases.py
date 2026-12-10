@@ -572,8 +572,15 @@ def stamp():
 
 
 def app_work(video, spec, state):
-    """The work folder of an app video: the lab copy of a full refresh (state), else "work" of cases/videos.json."""
-    return (state.get("app", {}).get(video, {}).get("full") or {}).get("folder") or spec["work"]
+    """The work folder of an app video: the lab copy of a full refresh (state, else its record file full.json), else
+    "work" of cases/videos.json."""
+    full = state.get("app", {}).get(video, {}).get("full")
+    if full is None:
+        try:
+            full = json.load(open(os.path.join(WORK_ROOT, video, "full.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            full = {}
+    return full.get("folder") or spec["work"]
 
 
 def refresh_full(video, spec, state):
@@ -592,6 +599,7 @@ def refresh_full(video, spec, state):
     print(f"{video}: full run in the lab copy {'ok' if ok else 'FAILED'} ({text})", flush=True)
     if not ok:
         state["app"][video]["full"]["folder"] = None
+    json.dump(state["app"][video]["full"], open(os.path.join(WORK_ROOT, video, "full.json"), "w", encoding="utf-8"), indent=1)
     return ok
 
 
@@ -736,8 +744,14 @@ def main(argv=None):
                 refresh_app(v, vids[v], [c for c in cases if c["video"] == v], state, a.yes)
         if any(vids.get(v, {}).get("kind") != "app" for v in todo):
             refresh_lab(state)
+        fresh = read_state()               # another refresh may have written the file meanwhile: keep its entries
+        if any(vids.get(v, {}).get("kind") != "app" for v in todo):
+            fresh["lab"] = state.get("lab")
+        for v in todo:
+            if v in state.get("app", {}):
+                fresh.setdefault("app", {})[v] = state["app"][v]
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
-        json.dump(state, open(STATE, "w", encoding="utf-8"), indent=1)
+        json.dump(fresh, open(STATE, "w", encoding="utf-8"), indent=1)
         return 0
     res = run(cases, a.bench)
     if a.cmd == "baseline":

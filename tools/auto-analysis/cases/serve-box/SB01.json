@@ -1,0 +1,57 @@
+{
+ "format": "case/1",
+ "id": "SB01",
+ "level": "unit",
+ "kind": "serve-box",
+ "tags": [
+  "A167",
+  "serve box side"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   2042.0,
+   2049.0
+  ],
+  "run": [
+   2027.0,
+   2054.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user, 2026-12-10 (through the manager): iPhone point 23 (00:34:02.0, 7.0 s): Dima serves from the deuce side at the near end; the serve lands in the ad service box: a serve fault (bounce out), the far player wins",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a row matches the point; its first shot is the near serve with the end out (the wrong service box); the far player wins",
+   "wrong": "the serve end is in (the bounce at 0.36 m on the server's own side of the center service line), the near player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 2042.0,
+   "end": 2049.0,
+   "nearWins": false,
+   "shot": {
+    "near": true,
+    "first": true,
+    "t": [
+     2043.5,
+     2044.2
+    ],
+    "end": "out"
+   }
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "S3 2026-12-10 (user case: iPhone point 23; the box side test needs the serve flight 1.0 m from the middle, x0 -0.62 m)"
+}

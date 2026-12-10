@@ -91,7 +91,7 @@ class MarkServes(unittest.TestCase):
     def test_a_shot_at_a_serve_event(self):
         a, b = shot(10.0, True), shot(11.2, False)
         sc.mark_serves([a, b], [serve_ev(10.1, True, x0=1.5)], "e")
-        self.assertEqual(a["serve"], {"x0": 1.5, "ev": True})
+        self.assertEqual(a["serve"], {"x0": 1.5, "ev": True, "kind": "serve"})
         self.assertIsNone(b["serve"])
 
     def test_a_toss_alone_or_the_other_end_is_no_serve(self):
@@ -217,7 +217,7 @@ class SideAndPlay(unittest.TestCase):
         sh, r, n = self.serve(-1.0, 8.0), shot(11.2, False), shot(12.5, True)
         with Switch("e"):
             sc.mark_serves([sh, r, n], [serve_ev(10.0, True, x0=0.1)], side=(True, True))
-            self.assertEqual(sh["serve"], {"x0": 0.1, "ev": True})
+            self.assertEqual(sh["serve"], {"x0": 0.1, "ev": True, "kind": "serve"})
             self.assertEqual(sc.shot_end(sh)[0], "out")
 
     def test_serve_start_and_build_pass_the_side(self):

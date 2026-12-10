@@ -19,7 +19,10 @@ The script compares the import with the project and prints:
 G11: the counts of right and wrong use only the clips that the user reviewed (auto.checked); a clip that the user
 did not review is not evidence. The import record gives "swapped" (player 1 of the detection is player 2 of the
 project) and the settings; the bounds of each clip come from the same rule as the import (DetectImport.plan: the
-padding stops at the middle of the gap to the next rally, then a rounding to 10 ms).
+padding stops at the middle of the gap to the next rally, then a rounding to 10 ms). A159: a row with "updated" is a
+clip of an earlier rallies-only import that this import filled; the clip keeps the limits of that first import, so
+its limit change is against those limits (the row has "filled"). A result of the level Basic (also Precise Basic,
+which has winners in the file) gives only the rally limits, as DetectImport.importRallies: the import set no winners.
 The report measures the rallies first and the outcome of each rally second (the priorities of the user,
 2026-11-26). It has no score measure: a score reason only takes a winner change out of the counts.
 It writes <project>/autodetect/corrections-<import time>.json for later training.
@@ -44,8 +47,10 @@ def round10(ms):
     return ((ms + 5) // 10) * 10
 
 
-def import_bounds(rallies, rows, st, video_seconds):
-    """The start and end (ms) of the clip of each imported rally, by the rule of DetectImport.plan."""
+def import_bounds(rallies, rows, st, video_seconds, fills=None):
+    """The start and end (ms) of the clip of each imported rally, by the rule of DetectImport.plan. fills: {rally:
+    (start, end)} of the filled clips (rows with "updated"): they keep these limits, and the next clip starts after
+    the end, as in the plan."""
     pb, pa = st.get("padBeforeMs", 0), st.get("padAfterMs", 0)
     video_end = video_seconds * 1000 if video_seconds and video_seconds > 0 else float("inf")
     order = sorted(range(len(rallies)), key=lambda i: rallies[i]["start"])      # a stable sort, as sortedBy
@@ -59,10 +64,37 @@ def import_bounds(rallies, rows, st, video_seconds):
         upper = video_end if k == len(order) - 1 else max(raw_e[k], (raw_e[k] + max(raw_e[k], raw_s[k + 1])) // 2)
         start = round10(clamp(raw_s[k] - pb, lower, max(lower, raw_e[k])))
         end = round10(clamp(raw_e[k] + pa, raw_s[k], min(upper, video_end)))
-        if by_rally.get(i, {}).get("pointId"):
+        row = by_rally.get(i, {})
+        if row.get("updated") and fills and i in fills:
+            out[i] = fills[i]
+            last_end = max(last_end, fills[i][1])
+        elif row.get("pointId") and not row.get("updated"):
             out[i] = (max(start, last_end), end)
             last_end = end
     return out
+
+
+def first_bounds(ad, pid, before):
+    """A159: the limits (ms) that the first import of the clip pid gave it: the newest import record before the file
+    before with a row that made pid (no "updated"). None when no such record is there."""
+    for f in sorted(glob.glob(os.path.join(ad, "import-*.json")), reverse=True):
+        if os.path.basename(f) >= os.path.basename(before):
+            continue
+        imp = load(f)
+        row = next((r for r in imp["rows"] if r.get("pointId") == pid and not r.get("updated")), None)
+        if row is None:
+            continue
+        res = load(os.path.join(ad, imp["resultFile"]))
+        return import_bounds(res["rallies"], imp["rows"], imp["settings"], res.get("videoSeconds")).get(row["rally"])
+    return None
+
+
+def import_rallies(res):
+    """DetectImport.importRallies: a Basic result gives only the limits of each rally."""
+    st = res.get("settings") or {}
+    basic = st["level"] == "basic" if "level" in st else st.get("ballPass") is False
+    keys = ("start", "end", "kind", "prob", "pNotPoint")
+    return [{k: r[k] for k in keys if k in r} for r in res["rallies"]] if basic else res["rallies"]
 
 
 def import_winner(rally, st, swapped):
@@ -91,6 +123,7 @@ def main(project, import_name=None):
     imp_file = os.path.join(ad, import_name) if import_name else imports[-1]
     imp = load(imp_file)
     res = load(os.path.join(ad, imp["resultFile"]))
+    res["rallies"] = import_rallies(res)
     pts = {p["id"]: p for p in load(os.path.join(project, "edl.json"))["points"]}
     score = load(os.path.join(project, "score.json"))
     nf = os.path.join(ad, "review-notes.json")
@@ -98,7 +131,9 @@ def main(project, import_name=None):
     outcomes, reasons, details = score.get("outcomes", {}), score.get("reasons", {}), score.get("details", {})
     st = imp["settings"]
     swapped = bool(imp.get("swapped", False))
-    bounds = import_bounds(res["rallies"], imp["rows"], st, res.get("videoSeconds"))
+    fills = {r["rally"]: fb for r in imp["rows"] if r.get("updated") and r.get("pointId")
+             for fb in [first_bounds(ad, r["pointId"], imp_file)] if fb is not None}
+    bounds = import_bounds(res["rallies"], imp["rows"], st, res.get("videoSeconds"), fills)
     rows, auto_ids = [], set()
     for r in imp["rows"]:
         ra = res["rallies"][r["rally"]]
@@ -116,9 +151,12 @@ def main(project, import_name=None):
             row["state"] = "deleted"
         else:
             row["state"] = "kept"
-            a, b = bounds[r["rally"]]
-            row["dStart"] = round((p["startMs"] - a) / 1000, 2)
-            row["dEnd"] = round((p["endMs"] - b) / 1000, 2)
+            if r.get("updated"):
+                row["filled"] = True
+            if r["rally"] in bounds:                  # a filled clip with no first import record: no limit measure
+                a, b = bounds[r["rally"]]
+                row["dStart"] = round((p["startMs"] - a) / 1000, 2)
+                row["dEnd"] = round((p["endMs"] - b) / 1000, 2)
             auto = p.get("auto") or {}
             row["checked"] = bool(auto.get("checked"))
             near_imp, near_now = near_player(ra, swapped), auto.get("nearPlayer")
@@ -145,8 +183,9 @@ def main(project, import_name=None):
     kept = [r for r in rows if r["state"] == "kept"]
     deleted = [r for r in rows if r["state"] == "deleted"]
     seen = [r for r in kept if r["checked"]]
-    moved_s = [r for r in seen if abs(r["dStart"]) > 0.3]
-    moved_e = [r for r in seen if abs(r["dEnd"]) > 0.3]
+    limits = [r for r in seen if "dStart" in r]       # A159: a filled clip with no first import has no limit measure
+    moved_s = [r for r in limits if abs(r["dStart"]) > 0.3]
+    moved_e = [r for r in limits if abs(r["dEnd"]) > 0.3]
 
     def verdict(r):
         """same, swap (the near player was wrong), reason, wrong; for a clip with a winner of the import."""
@@ -180,9 +219,9 @@ def main(project, import_name=None):
     for k in ("rally", "short"):
         a, b = sum(r["kind"] == k for r in kept), sum(r["kind"] == k for r in deleted)
         print(f"  {k}: kept {a}, deleted {b}")
-    print(f"start moved (> 0.3 s): {len(moved_s)} of {len(seen)}, median change {med([r['dStart'] for r in moved_s]):+.2f} s; "
+    print(f"start moved (> 0.3 s): {len(moved_s)} of {len(limits)}, median change {med([r['dStart'] for r in moved_s]):+.2f} s; "
           f"end moved: {len(moved_e)}, median change {med([r['dEnd'] for r in moved_e]):+.2f} s; "
-          f"median of all: start {med([r['dStart'] for r in seen]):+.2f} s, end {med([r['dEnd'] for r in seen]):+.2f} s")
+          f"median of all: start {med([r['dStart'] for r in limits]):+.2f} s, end {med([r['dEnd'] for r in limits]):+.2f} s")
     judged = len(with_w) - count("reason")
     print(f"winners set by the import: {len(with_w)}; not changed {count('same')} "
           f"({100 * (count('same') + count('swap')) / max(1, judged):.1f}% right near/far of those with no reason); "

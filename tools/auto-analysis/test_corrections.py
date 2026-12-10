@@ -83,5 +83,35 @@ class Corrections(unittest.TestCase):
         self.assertEqual(out["notes"][0]["text"], "late end")
 
 
+    def test_a_filled_clip_keeps_the_limits_of_its_first_import(self):
+        # A159: a rallies-only import makes clip "a" (pad 1 s before); a later import with winners fills it
+        # (row "updated") and keeps its limits. The user did not move it: no limit change.
+        d = project([rally(10.0, 20.0, p1_near=None)], [{"rally": 0, "pointId": "a"}], [auto("a", 9000, 20000)], {"a": "P1"},
+                    settings={"padBeforeMs": 1000})
+        ad = os.path.join(d, "autodetect")
+        w = lambda p, o: json.dump(o, open(p, "w", encoding="utf-8"))
+        w(os.path.join(ad, "result-2.json"), {"version": 2, "videoSeconds": 600,
+                                              "rallies": [rally(10.3, 20.4, "P1", 0.9), rally(40.0, 50.0, "P2", 0.9)]})
+        w(os.path.join(ad, "import-2.json"), {"created": "2", "resultFile": "result-2.json", "swapped": False,
+                                              "rows": [{"rally": 0, "pointId": "a", "updated": True}, {"rally": 1, "pointId": "b"}],
+                                              "settings": {"padBeforeMs": 1000, "padAfterMs": 0, "addWinners": True}})
+        w(os.path.join(d, "edl.json"), {"points": [auto("a", 9000, 20000), auto("b", 39000, 50000)]})
+        rows, _ = run(d)
+        self.assertEqual((rows[0]["dStart"], rows[0]["dEnd"]), (0.0, 0.0))
+        self.assertTrue(rows[0]["filled"])
+        self.assertEqual((rows[1]["dStart"], rows[1]["dEnd"]), (0.0, 0.0))
+
+    def test_a_basic_result_sets_no_winner(self):
+        # A Precise Basic run has winners in the result file, but the import of a Basic result sets none.
+        d = project([rally(10, 20, "P1", 0.9)], [{"rally": 0, "pointId": "a"}], [auto("a", 10000, 20000)], {"a": "P2"})
+        p = os.path.join(d, "autodetect", "result-1.json")
+        res = json.load(open(p, encoding="utf-8"))
+        res["settings"] = {"ballPass": True, "level": "basic"}
+        json.dump(res, open(p, "w", encoding="utf-8"))
+        rows, _ = run(d)
+        self.assertIsNone(rows[0]["winner"])
+        self.assertIsNone(rows[0]["winnerDetected"])
+        self.assertNotIn("winnerVerdict", rows[0])
+
 if __name__ == "__main__":
     unittest.main()

@@ -232,7 +232,9 @@ internal object DetectTexts {
             if (there > 0) append(" Skipped $there: a clip is already there.")
             if (outside > 0) append(" Skipped $outside: outside the trim.")
         }
-        return "Added ${plan.rallyCount} points$faults.$skipped"
+        // A159: an import after a rallies-only import fills the clips of that import (DetectImport.upgradableClips).
+        val filled = if (plan.updatedCount > 0) " " + tr("detect.import.filled", "count" to plan.updatedCount) else ""
+        return "Added ${plan.rallyCount} points$faults.$filled$skipped"
     }
 
     fun result(result: DetectResult): String {

@@ -213,7 +213,7 @@ internal class SegmentedChoice<T>(
         override fun paintComponent(g: Graphics) {
             val g2 = UiKit.smooth(g)
             try {
-                if (!this@SegmentedChoice.isEnabled) g2.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.4f)
+                if (!this@SegmentedChoice.isEnabled || !isEnabled) g2.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.4f)
                 val isSelected = selected == option.value
                 val hover = model.isRollover && isEnabled && !isSelected
                 when {

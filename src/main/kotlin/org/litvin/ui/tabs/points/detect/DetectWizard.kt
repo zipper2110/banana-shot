@@ -4,6 +4,8 @@ import org.kordamp.ikonli.Ikon
 import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectLevel
+import org.litvin.autodetect.DetectMode
 import org.litvin.autodetect.DetectPlan
 import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectResult
@@ -14,6 +16,7 @@ import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.DetectedRally
 import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.PlanStage
+import org.litvin.autodetect.PlanState
 import org.litvin.autodetect.SkipReason
 import org.litvin.i18n.tr
 import org.litvin.ui.commons.DialogGroup
@@ -155,11 +158,7 @@ internal object WizardTexts {
     const val NO_VIDEO = "Another window uses the video now, for example the review window. Close it to set the " +
         "match range, or use the full video."
 
-    // Step 4: the settings (A147 (5)).
-    const val RALLIES_ONLY = "Rallies only"
-    const val RALLIES_WINNERS = "Rallies and winners"
-    const val FASTER = "faster"
-    const val SLOWER = "slower"
+    // Step 4: the settings (A147 (5); the levels of A159 are catalog texts "detect.level.*").
     const val WHAT = "What to detect"
     const val CLIPS = "Clips"
     const val BEFORE = "Time before the rally"
@@ -219,6 +218,9 @@ internal object WizardTexts {
 internal interface ComputerCheckSlot {
     val component: JComponent
     val belowMinimum: Boolean
+
+    /** A159: the estimated seconds of a full run (the level Medium) of the range on this computer, or null. */
+    val runSeconds: Double? get() = null
     fun setVideoSeconds(seconds: Double?)
 
     /** Runs [action] on the EDT when [belowMinimum] can have changed (the check runs on a thread of its own). */
@@ -267,6 +269,7 @@ internal object WizardParts {
 internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : ComputerCheckSlot {
     override val component: JComponent get() = panel.component
     override val belowMinimum: Boolean get() = panel.belowMinimum
+    override val runSeconds: Double? get() = panel.check?.runSeconds
     override fun setVideoSeconds(seconds: Double?) = panel.setRangeSeconds(seconds)
     override fun whenChanged(action: () -> Unit) {
         panel.onResult = { action() }
@@ -359,13 +362,39 @@ internal class DetectWizard(
     private var playersScore: PlayersScorePage? = null
 
     // Step 4: the settings.
+    // A159 (the user, 2026-12-10): the level of the run. Each option has its name and what it detects; the note under
+    // the choice says more about the selected level and gives its estimated run time.
     private val scope = SegmentedChoice(
         "detect-scope",
-        listOf(
-            SegmentedChoice.Option(false, WizardTexts.RALLIES_ONLY, WizardTexts.FASTER),
-            SegmentedChoice.Option(true, WizardTexts.RALLIES_WINNERS, WizardTexts.SLOWER),
-        ),
-    ).apply { selected = saved.ballPass }
+        DetectLevel.entries.map { SegmentedChoice.Option(it, tr(LEVEL_KEYS.getValue(it)[0]), tr(LEVEL_KEYS.getValue(it)[1])) },
+    ).apply {
+        selected = saved.effectiveLevel
+        onChange { showLevelNote() }
+    }
+
+    // The user (2026-12-10, "Basic has 2 modes", "Mode names"): the switch shows in all levels. Basic: Rough by default,
+    // Precise can be chosen. Medium and Advanced: Precise, and Rough is disabled; the note says why.
+    private var basicMode: DetectMode = if (saved.effectiveLevel == DetectLevel.BASIC) saved.effectiveMode else DetectMode.ROUGH
+    private val mode = SegmentedChoice(
+        "detect-mode",
+        DetectMode.entries.map { SegmentedChoice.Option(it, tr(MODE_KEYS.getValue(it)[0]), tr(MODE_KEYS.getValue(it)[1])) },
+    ).apply {
+        onChange { if (scope.selected == DetectLevel.BASIC) basicMode = it; showLevelNote() }
+    }
+    private val levelNote = WrapText("", UiKit.font(12.5f), Palette.FG_2, 1.45f, BODY_WIDTH - 60).apply { name = "detect-level-note" }
+
+    /**
+     * A159: the estimated run time of each level, in seconds (empty until the estimate is there, or with no estimate).
+     * Basic is Rough Basic; Precise Basic uses the time of Medium.
+     */
+    internal var levelSeconds: Map<DetectLevel, Double> = emptyMap()
+        private set
+
+    /** True while the plans of [estimateLevels] run. */
+    private var estimating = false
+
+    /** The plan seconds of each set of run settings (NaN: no estimate from the plan). The plan runs once for each set. */
+    private val planCache = java.util.concurrent.ConcurrentHashMap<Map<String, Any>, Double>()
     private val padBefore = padChoice("detect-pad-before", saved.padBeforeMs)
     private val padAfter = padChoice("detect-pad-after", saved.padAfterMs)
     private val status = JLabel(" ").apply {
@@ -628,7 +657,7 @@ internal class DetectWizard(
                 Step.NOTICE -> Column(noticePage)
                 Step.RANGE -> rangePage()
                 Step.PLAYERS_SCORE -> Column(playersScorePage())
-                Step.SETTINGS -> Column(settingsPage)
+                Step.SETTINGS -> Column(settingsPage).also { estimateLevels() }
                 Step.PROGRESS -> Column(runPage)
                 Step.IDENTIFY -> Column(identifyPage())
                 Step.FAILED -> Column(failedPage())
@@ -927,7 +956,12 @@ internal class DetectWizard(
     // ---- Step 4: the settings.
 
     private fun settingsPage(): JComponent {
-        val detect = DialogGroup(WizardTexts.WHAT, Material2AL.INSIGHTS).apply { wide(scope) }
+        val detect = DialogGroup(WizardTexts.WHAT, Material2AL.INSIGHTS).apply {
+            wide(scope)
+            wide(mode)
+            text(levelNote)
+        }
+        showLevelNote()
         val clips = DialogGroup(WizardTexts.CLIPS, Material2AL.ADD).apply {
             row(WizardTexts.BEFORE, leftAligned(padBefore))
             row(WizardTexts.AFTER, leftAligned(padAfter))
@@ -944,13 +978,114 @@ internal class DetectWizard(
      * The settings of the controls (A147 (5), A149): the scope and the clip times. The other fields keep the values
      * of the simple mode: the defaults of [DetectSettings], not the values of an old settings file.
      */
-    private fun settings(): DetectSettings = DetectSettings(
-        ballPass = scope.selected == true,
+    private fun settings(
+        level: DetectLevel = scope.selected ?: DetectLevel.MEDIUM,
+        runMode: DetectMode = if (level == DetectLevel.BASIC) basicMode else DetectMode.PRECISE,
+    ): DetectSettings = DetectSettings(
+        level = level,
+        mode = runMode,
         padBeforeMs = padBefore.selectedItem as? Int ?: 0,
         padAfterMs = padAfter.selectedItem as? Int ?: 0,
     ).normalized()
 
+    /** The settings of the controls now. For the tests. */
+    internal fun currentSettings(): DetectSettings = settings()
+
     private fun rangeMs(): LongRange? = (rangeChoice as? MatchRangeChoice.Range)?.range?.let { it.startMs..it.endMs }
+
+    /**
+     * A159: the mode switch of the selected level, and the note of the level with its estimated run time when it is
+     * known. Only Rough runs with no ball stages, so Precise Basic takes the estimate of Medium.
+     */
+    private fun showLevelNote() {
+        val level = scope.selected ?: DetectLevel.MEDIUM
+        val basic = level == DetectLevel.BASIC
+        mode.selected = if (basic) basicMode else DetectMode.PRECISE
+        mode.components.firstOrNull { it.name == "detect-mode-${DetectMode.ROUGH.ordinal}" }?.let { rough ->
+            rough.isEnabled = basic
+            (rough as? JComponent)?.toolTipText = if (basic) null else tr("detect.mode.needsBall")
+        }
+        mode.repaint()
+        val rough = basic && basicMode == DetectMode.ROUGH
+        val seconds = levelSeconds[if (rough) DetectLevel.BASIC else DetectLevel.MEDIUM]
+        val why = if (basic) "" else " " + tr("detect.mode.needsBall")
+        // The user (2026-12-10): under Rough, a short note that it is much faster, with the numbers of the plan.
+        val fast = levelSeconds[DetectLevel.BASIC]
+        val slow = levelSeconds[DetectLevel.MEDIUM]
+        val faster = when {
+            !rough -> ""
+            fast != null && slow != null && fast < slow -> " " + tr(
+                "detect.mode.rough.faster",
+                "fast" to DetectTexts.duration(fast.toLong()), "slow" to DetectTexts.duration(slow.toLong()),
+            )
+            else -> " " + tr("detect.mode.rough.fasterPlain")
+        }
+        val time = when {
+            estimating -> " " + tr("detect.level.estimating")
+            else -> seconds?.let { " " + tr("detect.level.estimate", "time" to DetectTexts.duration(it.toLong())) }.orEmpty()
+        }
+        levelNote.runs = listOf(org.litvin.ui.commons.TextRun(tr(LEVEL_KEYS.getValue(level)[2]) + why + faster + time, UiKit.font(12.5f), Palette.FG_2))
+    }
+
+    /**
+     * A159: the estimated run time of each level, outside the event thread. The plan of `detect.py --plan` for the
+     * settings of the level gives it when the work folder has the time of each stage that runs (an earlier run on this
+     * computer). Else the computer check gives the time of a full run (Medium), and Rough Basic takes [BASIC_SHARE] of
+     * it. Advanced is the run of Medium for now. The user (2026-12-10, "Time estimate on the level page"): the plan of
+     * each set of run settings runs once ([planCache]); while a plan runs, the note says "estimating".
+     */
+    private fun estimateLevels() {
+        val job = levelJob()
+        if (levelKeys().all { planCache.containsKey(it) }) return applyLevelSeconds(job())
+        estimating = true
+        showLevelNote()
+        thread(name = "autodetect-level-plans", isDaemon = true) {
+            val seconds = runCatching(job).getOrDefault(emptyMap())
+            EventQueue.invokeLater { applyLevelSeconds(seconds) }
+        }
+    }
+
+    /** The job of [estimateLevels]: it takes the inputs on the event thread and runs outside it. */
+    internal fun levelJob(): () -> Map<DetectLevel, Double> {
+        val video = host.video
+        val work = workDir()
+        val read = planReader
+        val full = computerCheck?.runSeconds
+        val keys = levelKeys()
+        val runSettings = mapOf(DetectLevel.BASIC to keys[0], DetectLevel.MEDIUM to keys[1])
+        return {
+            fun planned(level: DetectLevel): Double? {
+                if (read == null || video == null || work == null) return null
+                val settings = runSettings.getValue(level)
+                val seconds = planCache.getOrPut(settings) {
+                    val plan = runCatching { read(video, work, settings) }.getOrNull()
+                    val unknown = plan == null ||
+                        plan.stages.any { (it.state == PlanState.RERUN || it.state == PlanState.MISSING) && it.seconds == null }
+                    plan?.seconds?.takeIf { !unknown } ?: Double.NaN
+                }
+                return seconds.takeUnless { it.isNaN() }
+            }
+            val medium = planned(DetectLevel.MEDIUM) ?: full
+            val basic = planned(DetectLevel.BASIC) ?: full?.let { it * BASIC_SHARE }
+            buildMap {
+                basic?.let { put(DetectLevel.BASIC, it) }
+                medium?.let { put(DetectLevel.MEDIUM, it); put(DetectLevel.ADVANCED, it) }
+            }
+        }
+    }
+
+    /** The run settings of the 2 plans of the levels: Rough Basic (no ball stages), and Medium (also Precise Basic and Advanced). */
+    private fun levelKeys(): List<Map<String, Any>> = listOf(
+        runner.settingsJson(settings(DetectLevel.BASIC, DetectMode.ROUGH), rangeMs()),
+        runner.settingsJson(settings(DetectLevel.MEDIUM), rangeMs()),
+    )
+
+    /** Shows the estimates of [estimateLevels] in the note of the level. */
+    internal fun applyLevelSeconds(seconds: Map<DetectLevel, Double>) {
+        levelSeconds = seconds
+        estimating = false
+        showLevelNote()
+    }
 
     private fun startRun() {
         // A81: the run detects only in the match range, and the project trim becomes that range.
@@ -1291,6 +1426,25 @@ internal class DetectWizard(
 
         /** The least width of the pages in a column: the picture of step 6 is 640 px wide at least. */
         const val BODY_WIDTH = 640
+
+        /**
+         * A159: the time of a Basic run against a full run when the work folder has no stage times: the media, audio
+         * and image stages and the rallies (journal E326; the A159 note: 3.9 % on m1113, 2.2 % on the iPhone video).
+         */
+        const val BASIC_SHARE = 0.04
+
+        /** The catalog keys of each level: the name, what it detects, and the note. Literal keys, for the key check. */
+        private val LEVEL_KEYS = mapOf(
+            DetectLevel.BASIC to listOf("detect.level.basic", "detect.level.basic.what", "detect.level.basic.note"),
+            DetectLevel.MEDIUM to listOf("detect.level.medium", "detect.level.medium.what", "detect.level.medium.note"),
+            DetectLevel.ADVANCED to listOf("detect.level.advanced", "detect.level.advanced.what", "detect.level.advanced.note"),
+        )
+
+        /** The catalog keys of each mode: the name and what the user can expect. */
+        private val MODE_KEYS = mapOf(
+            DetectMode.ROUGH to listOf("detect.mode.rough", "detect.mode.rough.what"),
+            DetectMode.PRECISE to listOf("detect.mode.precise", "detect.mode.precise.what"),
+        )
         const val MAX_BODY_WIDTH = 1000
         const val SCREEN_PART_BODY = 0.62
         const val NOTICE_WIDTH = BODY_WIDTH - 48

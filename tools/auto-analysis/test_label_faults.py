@@ -22,10 +22,10 @@ def res(ev, **k):
 
 
 class LabelFaults(unittest.TestCase):
-    def test_x_kept_and_ignored(self):
+    def test_x_not_read(self):
+        # No fault flag (2026-12-10): the X mark is not read; 30 s later is a new point.
         ev = [sv(0, x=True), b(0.8, 1.0, out=True), sv(30)]
-        assert res(ev)[0][0] is True and res(ev)[0][1] == "X mark"
-        assert res(ev, use_x=False)[0][0] is False            # 30 s later: a new point
+        assert res(ev)[0][0] is False
 
 
     def test_gap_limits(self):

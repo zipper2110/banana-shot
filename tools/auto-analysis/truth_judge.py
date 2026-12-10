@@ -4,8 +4,8 @@ labels/<id>.events.json, the A160 format of score_events.py) in place of the det
 an error of a judgement rule, not of the detection.
 
 The rules (the same order of facts as shot_chain._evidence; the true events replace the flights and the events):
-  1. Serves. A serve is a fault when its label says so (score_events.serve_faults: the flag, or a net stop or an out
-     bounce next within FAULT_NEXT s). The lab marks start at the second serve after a first-serve fault, so a fault
+  1. Serves. A serve is a fault when the marks after it say so (score_events.serve_faults: a net stop or an out
+     bounce next within FAULT_NEXT s, after a net cord too; no fault flag). The lab marks start at the second serve after a first-serve fault, so a fault
      serve that is the last serve of the point is a double fault: the server loses (case "double").
   2. The deciding shot. The contacts (serve, shot) from the last serve on. The last contact that starts before the
      marked end + T_CUT (shot_chain.last_shot; later contacts are ball handling). No contact before the cut: the last

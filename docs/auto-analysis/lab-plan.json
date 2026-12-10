@@ -4070,7 +4070,7 @@
    "title": "Detection on AMD and Intel GPUs on Windows (DirectML)",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4088,7 +4088,8 @@
     "The app bundle gets the needed packages; the NVIDIA path does not change.",
     "Tests; journal row."
    ],
-   "owner": "S2"
+   "owner": "S2",
+   "note": "E325: DirectML works (same outputs), 71 MB; Intel UHD too slow; the CPU resize is the limit without NVIDIA."
   },
   {
    "id": "A132",
@@ -4572,7 +4573,18 @@
    "milestone": "M2",
    "owner": "S2",
    "status": "done",
-   "doneWhen": "On each wizard step (0 to 6, and the Failed/Stopped end step) the buttons are right under the step content, close together; the bottom button panel is gone; the wizard tests and snapshots are updated."
+   "doneWhen": [
+    "On each wizard step (0 to 6, and the Failed/Stopped end step) the buttons are right under the step content, close together; the bottom button panel is gone; the wizard tests and snapshots are updated."
+   ],
+   "kind": "ui",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "Wizard: buttons under the content, no bottom panel",
+    "impact": 3,
+    "text": "On each wizard step (0 to 6, and the Failed/Stopped end step) the buttons are right under the step content, close together; the bottom button panel is gone; the wizard tests and snapshots are updated."
+   }
   },
   {
    "id": "A152",
@@ -4580,8 +4592,19 @@
    "milestone": "M2",
    "owner": "S5",
    "status": "done",
-   "doneWhen": "detect.py --plan (read-only) gives valid / runs again (reason) / missing for each stage with the run's own key functions; DetectProgress uses it (valid stages weight 0, ball cut small); S2 changes step 0 to use it (done steps = valid, a Runs again line, run time of valid stages); the iPhone case shows about 22 min, not 2 h.",
-   "note": "Plan check try 3 (S5): 0 faults in 4 real runs (old, again, range, lost); the plan time of \"old\" was 21 % high (an old flights time)."
+   "doneWhen": [
+    "detect.py --plan (read-only) gives valid / runs again (reason) / missing for each stage with the run's own key functions; DetectProgress uses it (valid stages weight 0, ball cut small); S2 changes step 0 to use it (done steps = valid, a Runs again line, run time of valid stages); the iPhone case shows about 22 min, not 2 h."
+   ],
+   "note": "Plan check try 3 (S5): 0 faults in 4 real runs (old, again, range, lost); the plan time of \"old\" was 21 % high (an old flights time).",
+   "kind": "fix",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "One rule for valid stages: detect.py --plan for step 0 and the progress estimate",
+    "impact": 3,
+    "text": "detect.py --plan (read-only) gives valid / runs again (reason) / missing for each stage with the run's own key functions; DetectProgress uses it (valid stages weight 0, ball cut small); S2 changes step 0 to use it (done steps = valid, a Runs again line, run time of valid stages); the iPhone case shows about 22 min, not 2 h."
+   }
   },
   {
    "id": "A153",
@@ -4589,8 +4612,19 @@
    "milestone": "M2",
    "owner": "S3",
    "status": "done",
-   "doneWhen": "Snapshots of each wizard step (0 to 6, end steps) at 960 x 600 and 1200 x 800 in all languages; no cut text, no control over another, the buttons in view; the found problems fixed by the owner of each file; a test that keeps the fit.",
-   "note": "Check done (S3); all 3 fit problems fixed by S2 (e181065a, bd746894); the KNOWN list is empty."
+   "doneWhen": [
+    "Snapshots of each wizard step (0 to 6, end steps) at 960 x 600 and 1200 x 800 in all languages; no cut text, no control over another, the buttons in view; the found problems fixed by the owner of each file; a test that keeps the fit."
+   ],
+   "note": "Check done (S3); all 3 fit problems fixed by S2 (e181065a, bd746894); the KNOWN list is empty.",
+   "kind": "measure",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "Wizard fit check at 960 x 600 and 1200 x 800, all languages",
+    "impact": 3,
+    "text": "Snapshots of each wizard step (0 to 6, end steps) at 960 x 600 and 1200 x 800 in all languages; no cut text, no control over another, the buttons in view; the found problems fixed by the owner of each file; a test that keeps the fit."
+   }
   },
   {
    "id": "A154",
@@ -4598,7 +4632,18 @@
    "milestone": "M2",
    "owner": "S4",
    "status": "done",
-   "doneWhen": "While a run goes on and the wizard is closed, the Detect points button has a progress-bar background (total part) and a label such as \"Detecting points… 37 %\"; a click opens the wizard at the progress step; after the end the normal button comes back; translations; tests and snapshots."
+   "doneWhen": [
+    "While a run goes on and the wizard is closed, the Detect points button has a progress-bar background (total part) and a label such as \"Detecting points… 37 %\"; a click opens the wizard at the progress step; after the end the normal button comes back; translations; tests and snapshots."
+   ],
+   "kind": "ui",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "Detect points button shows a running detection (progress background, label with percent)",
+    "impact": 3,
+    "text": "While a run goes on and the wizard is closed, the Detect points button has a progress-bar background (total part) and a label such as \"Detecting points… 37 %\"; a click opens the wizard at the progress step; after the end the normal button comes back; translations; tests and snapshots."
+   }
   },
   {
    "id": "A155",
@@ -4606,7 +4651,18 @@
    "milestone": "M2",
    "owner": "S4, S2",
    "status": "done",
-   "doneWhen": "Points tab: one button only (no review button, no status line), states no run / running with progress / done; a click on done opens the identify-players step if pending, else step 0; step 0 of a finished run says finished and has a review block (detected and reviewed counts, Start/Continue review, or review finished with Go back to review); Reset all stays; tests and snapshots."
+   "doneWhen": [
+    "Points tab: one button only (no review button, no status line), states no run / running with progress / done; a click on done opens the identify-players step if pending, else step 0; step 0 of a finished run says finished and has a review block (detected and reviewed counts, Start/Continue review, or review finished with Go back to review); Reset all stays; tests and snapshots."
+   ],
+   "kind": "ui",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "One Detect points button with 3 states; step 0 of a finished run with a review block",
+    "impact": 3,
+    "text": "Points tab: one button only (no review button, no status line), states no run / running with progress / done; a click on done opens the identify-players step if pending, else step 0; step 0 of a finished run says finished and has a review block (detected and reviewed counts, Start/Continue review, or review finished with Go back to review); Reset all stays; tests and snapshots."
+   }
   },
   {
    "id": "A156",
@@ -4614,17 +4670,39 @@
    "milestone": "M3",
    "owner": "S4",
    "status": "done",
-   "doneWhen": "Cause and rule on the lab rows (8 wrong rows, 2 false sure rows); a held-out check; a proposal with the numbers.",
-   "note": "No safe rule (E335 to E337); R1 switch stays off."
+   "doneWhen": [
+    "Cause and rule on the lab rows (8 wrong rows, 2 false sure rows); a held-out check; a proposal with the numbers."
+   ],
+   "note": "No safe rule (E335 to E337); R1 switch stays off.",
+   "kind": "analysis",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "A serve fault taken as the point end (the first tracked ball out or into the net)",
+    "impact": 3,
+    "text": "Cause and rule on the lab rows (8 wrong rows, 2 false sure rows); a held-out check; a proposal with the numbers."
+   }
   },
   {
    "id": "A157",
    "title": "A net cord after a net_hi call (the ball goes over)",
    "milestone": "M3",
    "status": "waiting",
-   "doneWhen": "Cause and a signal for net_hi rows where the ball goes over; numbers on the lab rows.",
+   "doneWhen": [
+    "Cause and a signal for net_hi rows where the ball goes over; numbers on the lab rows."
+   ],
    "owner": "S4",
-   "note": "Switch CHAIN_NET_OVER (E339), off by default: +3 winners (the same 3 rows used to choose it), no loss. Goes on after a check on a new match. Open: chain.net_hit still writes a netHit fact on a net_over row (chain.py, S3)."
+   "note": "Switch CHAIN_NET_OVER (E339), off by default: +3 winners (the same 3 rows used to choose it), no loss. Goes on after a check on a new match. Open: chain.net_hit still writes a netHit fact on a net_over row (chain.py, S3).",
+   "kind": "analysis",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "A net cord after a net_hi call (the ball goes over)",
+    "impact": 3,
+    "text": "Cause and a signal for net_hi rows where the ball goes over; numbers on the lab rows."
+   }
   },
   {
    "id": "A158",
@@ -4632,15 +4710,38 @@
    "milestone": "M3",
    "owner": "user",
    "status": "planned",
-   "doneWhen": "About 20 iPhone contacts labeled near/far, so S4 can check that the sound tells the hitter on another camera."
+   "doneWhen": [
+    "About 20 iPhone contacts labeled near/far, so S4 can check that the sound tells the hitter on another camera."
+   ],
+   "kind": "labeling",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "iPhone contact labels for the sound hitter check (about 20 contacts, 10 min)",
+    "impact": 3,
+    "text": "About 20 iPhone contacts labeled near/far, so S4 can check that the sound tells the hitter on another camera."
+   }
   },
   {
    "id": "A159",
    "title": "Three detection levels: basic (rallies), medium (+ winners), advanced (+ shots with speeds and kinds; later the winner kind)",
    "milestone": "M3",
    "owner": "S2",
-   "status": "planned",
-   "doneWhen": "A design note: the stages of each level, the run time of each level on the lab and iPhone videos, what each level shows to the user, the wizard choice, and the gaps (shot kinds other than the serve are not detected yet)."
+   "status": "in_progress",
+   "doneWhen": [
+    "A design note: the stages of each level, the run time of each level on the lab and iPhone videos, what each level shows to the user, the wizard choice, and the gaps (shot kinds other than the serve are not detected yet)."
+   ],
+   "kind": "research",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "Three detection levels: basic (rallies), medium (+ winners), advanced (+ shots with speeds and kinds; later the winner kind)",
+    "impact": 3,
+    "text": "A design note: the stages of each level, the run time of each level on the lab and iPhone videos, what each level shows to the user, the wizard choice, and the gaps (shot kinds other than the serve are not detected yet)."
+   },
+   "note": "Note done (S2): Basic-light 25 to 45 times faster than Medium; open: base-chain bench, upgrade import, shot panel question."
   },
   {
    "id": "A160",
@@ -4648,8 +4749,19 @@
    "milestone": "M3",
    "owner": "S4",
    "status": "done",
-   "doneWhen": "bench.py (or a bench step) prints recall and precision of each event kind against the labels on the lab and held-out matches; one line in each bench result.",
-   "note": "E366: seen line in each bench result (lab only; held out has no event labels)."
+   "doneWhen": [
+    "bench.py (or a bench step) prints recall and precision of each event kind against the labels on the lab and held-out matches; one line in each bench result."
+   ],
+   "note": "E366: seen line in each bench result (lab only; held out has no event labels).",
+   "kind": "measure",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "Event layer measure: the seen events against the labels (contacts, bounces and in/out, hitter, serves and faults)",
+    "impact": 3,
+    "text": "bench.py (or a bench step) prints recall and precision of each event kind against the labels on the lab and held-out matches; one line in each bench result."
+   }
   },
   {
    "id": "A161",
@@ -4657,7 +4769,18 @@
    "milestone": "M3",
    "owner": "S3",
    "status": "planned",
-   "doneWhen": "The winner accuracy of the chain on the labeled true events (lab, held out), and a list of the judgement errors with their tennis rule."
+   "doneWhen": [
+    "The winner accuracy of the chain on the labeled true events (lab, held out), and a list of the judgement errors with their tennis rule."
+   ],
+   "kind": "measure",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "Judgement layer measure: the chain fed with the labeled true events",
+    "impact": 3,
+    "text": "The winner accuracy of the chain on the labeled true events (lab, held out), and a list of the judgement errors with their tennis rule."
+   }
   },
   {
    "id": "A162",
@@ -4665,7 +4788,37 @@
    "milestone": "M3",
    "owner": "S5",
    "status": "planned",
-   "doneWhen": "A design note: the case format, the runner (fast, from stored stage outputs), the reuse of hard_cases.py and the A21/A30 fragments, how a found rare event becomes a case, and the first cases."
+   "doneWhen": [
+    "A design note: the case format, the runner (fast, from stored stage outputs), the reuse of hard_cases.py and the A21/A30 fragments, how a found rare event becomes a case, and the first cases."
+   ],
+   "kind": "tool",
+   "issues": [],
+   "journal": [],
+   "waitingFor": null,
+   "expected": {
+    "outcome": "Labeled test library on 3 levels (unit fragments, integration fragments, end-to-end parts), with rare events as regression cases",
+    "impact": 3,
+    "text": "A design note: the case format, the runner (fast, from stored stage outputs), the reuse of hard_cases.py and the A21/A30 fragments, how a found rare event becomes a case, and the first cases."
+   }
+  },
+  {
+   "id": "A163",
+   "kind": "fix",
+   "title": "A fast CPU resize, bit-exact with scale_cuda, for computers with no NVIDIA GPU",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "planned",
+   "waitingFor": null,
+   "expected": {
+    "outcome": "A fast CPU resize, bit-exact with scale_cuda, for computers with no NVIDIA GPU",
+    "impact": 3,
+    "text": "The CPU picture path makes 24 frames/s; the GPU path 294 (E325)."
+   },
+   "doneWhen": [
+    "cuda_scale bit-exact with scale_cuda on 8-bit and 10-bit video, at 150 frames/s or more on this PC (CPU only)."
+   ]
   }
  ],
  "links": [

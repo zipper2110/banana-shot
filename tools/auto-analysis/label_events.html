@@ -563,7 +563,7 @@ function fragDoc(it, dr) {
           fields: {kind: "serve | shot | bounce | net", end: "near or far end of the court (serve, shot)",
                    out: "bounce: out of the court for that shot", seen: "bounce: true = seen, false = inferred (hidden)",
                    net: "stop (the ball stays) or cord (the ball goes over)", rate: "playback speed at the key press (0 = paused)"},
-          events: dr.events.map(e => { const o = {...e}; return o; }),
+          events: dr.events.map(e => { const o = {...e}; delete o.fault; return o; }),     // No fault flag: an old field is not saved
           unsure: dr.unsure, skip: dr.skip, note: dr.note || "",
           labelSeconds: Math.round(dr.activeMs / 100) / 10, savedAt: new Date().toISOString()};
 }

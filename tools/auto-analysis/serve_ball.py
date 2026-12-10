@@ -109,7 +109,7 @@ RETURN_FIT_KMH = 180.0
 # the other side. Seen layer: serve 96 to 101/127, precision 88.9 to 89.4 %. Not wider: a guard on the junk fits off
 # the court (|x| 10 to 99 m) or with no net crossing alone made rally shots serve events (XS01; precision 85.7 %).
 RETURN_TOSS, RETURN_TOSS_X = True, 3.0
-# E375 way (b) (manager, 2026-12-11): the guard events go to the chain and the seen layer (serve_events), but the rally
+# E370 way (b) (manager, 2026-12-11): the guard events go to the chain and the seen layer (serve_events), but the rally
 # model inputs (rally_model.serve_feat, the wasbf part of feat_wasb) read rally_serve_events: the events without the
 # guard. E369: with the guard events in the rally model, held out m1116 lost the rows of points 74 and 75.
 
@@ -226,7 +226,7 @@ def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None, toss_guard=
 
 
 def rally_serve_events(flights, t0, t1):
-    """E375 way (b): the serve events for the rally model inputs: serve_events without the far toss guard (RETURN_TOSS)."""
+    """E370 way (b): the serve events for the rally model inputs: serve_events without the far toss guard (RETURN_TOSS)."""
     return serve_events(flights, t0, t1, toss_guard=False)
 
 

@@ -54,7 +54,7 @@ class ReturnToss(unittest.TestCase):
 
 
 class RallyInputs(unittest.TestCase):
-    """E375 way (b) (manager, 2026-12-11): the guard events go to the chain and the seen layer; the rally model inputs
+    """E370 way (b) (manager, 2026-12-11): the guard events go to the chain and the seen layer; the rally model inputs
     (rally_model.serve_feat and the wasbf part of feat_wasb) keep the serve events without the guard (E369: on m1116 the
     new events in the rally model lost the rows of points 74 and 75)."""
 

@@ -79,7 +79,7 @@ def serve_feat(flights, n):
     """A54: the serve events of the flights (chain.serve_events of the full video) as n x 3 per-second columns:
     0 = a serve of the near player ("serve", "fast" or "toss+..."), 1 = the same of the far player, 2 = a toss alone.
     The value is 1 at the second of the event time, else 0."""
-    from serve_ball import rally_serve_events          # E375 way (b): no far toss guard in the rally model inputs
+    from serve_ball import rally_serve_events          # E370 way (b): no far toss guard in the rally model inputs
     f = np.zeros((n, 3), np.float32)
     for t, near, kind, _ in rally_serve_events(flights or [], 0.0, float(n)):
         s = int(t)

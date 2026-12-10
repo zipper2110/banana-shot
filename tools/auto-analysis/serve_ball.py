@@ -161,10 +161,24 @@ def return_pool(flights, i, ev, near, ft):
     return pool
 
 
-def serve_events(flights, t0, t1, rally_filter=None):
+# S4 (E367, the toss-join timing): with toss_ball, a far toss with no serve flight joined (the serve flight fails the
+# serve test: a fit rms of 5.1 px, MS01, or a slow fit, MS02), followed by a flight that starts within TOSS_BALL_GAP s
+# of the toss end and goes far down the image (dRow >= TOSS_BALL_DOWN_PX: the ball leaves the far server toward the
+# near end), is one serve event "toss+ball" at the start of that flight (the same time as a joined toss+serve). Not
+# when a serve event of the same end follows within 1.5 s of the toss end (the serve is found: the flight is a part
+# before it). Before, the event stayed a "toss" at the toss start (1 s before the contact), and the seen layer does
+# not count a toss.
+# TOSS_BALL_DOWN_PX 100: on the lab fragments the right ones had 131 to 359 px, the false ones 42 to 53 px.
+TOSS_BALL_GAP, TOSS_BALL_DOWN_PX = 0.3, 100.0
+
+
+def serve_events(flights, t0, t1, rally_filter=None, toss_ball=False):
     """Serve events in [t0, t1]: list of (time, server near?, kind, flight). A toss and the fast
     flight after it (same end, within 1.5 s) make one event.
-    rally_filter (default RALLY_FILTER): no event from a flight that returns a ball (is_return)."""
+    rally_filter (default RALLY_FILTER): no event from a flight that returns a ball (is_return).
+    toss_ball (E367): a far toss alone with a down flight after it is a "toss+ball" event (see TOSS_BALL_GAP). Off by
+    default: the app chain (the fault search windows) and the rally model features (trained with the old events) do
+    not change; the seen layer (score_events.seen_events) uses it."""
     ev = []
     rally_filter = RALLY_FILTER if rally_filter is None else rally_filter
     for i, f in enumerate(flights):
@@ -189,7 +203,20 @@ def serve_events(flights, t0, t1, rally_filter=None):
         ev.append((ft, near, kind, f))
     # E10 check by eye (m1015): a toss alone at the near end was never a serve (the player walks
     # or bounces the ball). The 3D height of a ball near the camera is not reliable.
+    if toss_ball:
+        ev = [toss_ball_event(e, flights) if e[2] == "toss" and not e[1]
+              and not any(x[1] == e[1] and x[2] not in ("toss", "nearToss") and 0 < x[0] - e[3]["t1"] < 1.5 for x in ev) else e
+              for e in ev]
     return [e for e in ev if e[2] != "nearToss"]
+
+
+def toss_ball_event(e, flights):
+    """E367: the far toss event e as a "toss+ball" event at the start of the down flight after the toss, else e."""
+    toss = e[3]
+    nxt = min((f for f in flights if 0 < f["t0"] - toss["t1"] <= TOSS_BALL_GAP), key=lambda f: f["t0"], default=None)
+    if nxt is None or nxt.get("dRow") is None or nxt["dRow"] < TOSS_BALL_DOWN_PX:
+        return e
+    return (nxt["t0"], e[1], "toss+ball", nxt)
 
 
 def main_events():

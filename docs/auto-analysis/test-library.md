@@ -171,7 +171,7 @@ second untracked-serve case is needed.
 2. The `event` check (the seen layer) calls score_events.match_case (S4, A160, 15c49f45). It is active when that
    commit is merged; until then it gives "skip". The format of expect.seen: the case_lib label events as they are,
    with an optional tol; the serve faults come from score_events.serve_faults (a fixed mapping).
-3. Waits for S3 (A161): the `truth_judge` check.
+3. The `truth_judge` check: done (E372; see section 12).
 4. Next: the case_lib fragments as cases (when their labels are complete), the 2 L3 parts, and the label list for the
    user (Q1).
 
@@ -224,3 +224,15 @@ second untracked-serve case is needed.
    - (5) A far serve into the net that gives a false row: FS01 (m1030 3433) needs its serve and net labels (m1116 4705 is held out).
    - (6) A let: one labeled let (s038, m1030 1646.9). The let of s008 (m1020 1495.1) is only a note, and its events were removed. A label of it gives a second example.
    - (7) Untracked first serves: US01 to US03 need their serve labels.
+
+## 12. The truth_judge cases (E372, 2026-12-10)
+
+- The check `{"type": "truth_judge"}` calls `truth_judge.match_case(case)` (S3, A161). The case gives `fragment`,
+  `range.eval` (one marked point) and `expect.judge.winner` ("near" or "far", from ends.json).
+- The check reads no stage output, so it is never stale.
+- A check with `"hold": "<text>"` gives skip. The report lists it under "Held". Use it for a label conflict that waits
+  for the user.
+- `cases.py add-judge <prefix> <found> [--hold MATCH:T TEXT]` makes a case for each marked point that is fully in a
+  label window.
+- The 66 cases TJ01 to TJ66: 64 pass. TJ29 and TJ30 (m1021 s006, 4536.8 and 4569.1) are held. There the labels show a
+  far double fault, but the marks give the point to the far server. The user decides which source is right.

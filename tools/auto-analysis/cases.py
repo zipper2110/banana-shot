@@ -19,6 +19,9 @@ outputs: it runs no stage, so it takes seconds.
   python cases.py add-fragment <fragment> <id> <kind> <found>
                                                      a case of a labeled case_lib fragment: its labeled events and the
                                                      marked points in its label window
+  python cases.py add-judge <prefix> <found> [--hold MATCH:T TEXT]
+                                                     a truth_judge case (A161) for each marked point that is fully in
+                                                     a label window; --hold: a label conflict gives skip
   python cases.py add-rare <video> <prefix> <found> [--bench <run>] [--work <folder>] [--dry]
                                                      a case for each rare candidate that the user's labels cover
 
@@ -43,8 +46,10 @@ that code is not known, or when a stored heavy stage of an app video is not of t
 Check types: the four types of hard_cases.py (no_row, row, shot, fault; the same code); "event" (A160): the seen
 labels of the case ("expect.seen": the case_lib label events as they are, with an optional tol; the serve faults from
 score_events.serve_faults) against the events that the chain code of now finds in the stored stage outputs
-(score_events.match_case, S4; "noExtra": true also fails an event with no label); "truth_judge" (A161) gives "skip"
-until S3 gives its entry point.
+(score_events.match_case, S4; "noExtra": true also fails an event with no label); "truth_judge" (A161, S3): the end
+rule of truth_judge on the labeled events of the one marked point in the eval range against "expect.judge.winner"
+(the winner end of the marks; truth_judge.match_case). It reads only labels and marks, so it is never stale. A check
+with "hold" (a text) gives "skip": a label conflict that waits for the user's decision.
 
 Rules: the expected values come only from user labels (agents do not label). A case on a held-out video (matches.json
 "testOnly") is an error. A BROKEN case (baseline pass, now fail) gives the exit code 1.
@@ -59,8 +64,8 @@ CASE_DIR = os.path.join(HERE, "cases")
 FORMAT = "case/1"
 LEVELS = ("unit", "integration", "e2e")
 STATUS = ("candidate", "open", "regression")
-WAITING = {"event": "waits for score_events.match_case (S4, A160)", "truth_judge": "waits for the A161 entry point (S3)"}
-CHECKS = hard_cases.CHECKS + tuple(WAITING)
+WAITING = {"event": "waits for score_events.match_case (S4, A160)"}
+CHECKS = hard_cases.CHECKS + ("event", "truth_judge")
 VERDICTS = ("pass", "fail", "skip", "stale")
 PAD = (15.0, 5.0)                                   # the run range: the eval range with this pad (s before, s after)
 JUDGE_ENTRIES = ("chain", "rally_model", "pipeline")
@@ -303,6 +308,30 @@ def from_range(mid, t0, t1, cid, kind, found, level="e2e", data_root=None, label
             "checks": checks, "baseline": [None] * len(checks), "status": "open", "found": found}
 
 
+JUDGE_PAD = 3.0          # s around the marked point: the run range of a judge case (the check reads no output)
+
+
+def from_judge(r, cid, found, hold=None):
+    """A "truth_judge" case (A161) of one marked point that is fully in a label window: r is a truth_judge.measure row.
+    The expected winner is the winner end of the marks (ends.json winnerNear); the events are the fragment labels,
+    which match_case reads. hold: a text that makes the check "skip" (a label conflict)."""
+    if r["truth"] is None:
+        raise ValueError(f"{r['match']} {r['start']:.1f}: no winner end in the marks")
+    chk = {"type": "truth_judge"}
+    if hold:
+        chk["hold"] = hold
+    win = "near" if r["truth"] else "far"
+    return {"format": FORMAT, "id": cid, "level": "unit", "kind": "truth-judge", "tags": [r["case"]] if r.get("case") else [],
+            "video": r["match"], "range": {"eval": [round(r["start"], 2), round(r["end"], 2)],
+                                           "run": [round(r["start"] - JUDGE_PAD, 2), round(r["end"] + JUDGE_PAD, 2)]},
+            "fragment": r["fragment"],
+            "labels": [{"source": f"ends.json of {r['match']} (the user's winner end)", "labeler": "user"},
+                       {"source": f"case_lib labels/{r['fragment']}.events.json (the label page)", "labeler": "user"}],
+            "expect": {"seen": [], "judge": {"winner": win, "text": "the end rule of truth_judge on the labeled events "
+                                             "gives the winner end of the marks"}},
+            "checks": [chk], "baseline": [None], "status": "open", "found": found}
+
+
 def from_fragment(fid, cid, kind, found, data_root=None, labels=None, manifest=None):
     """A case of a labeled case_lib fragment: the "event" check of its labeled events, and a "row" check for each
     marked point in its label window (from_range on the label window). A fragment of a first-serve fault often has no
@@ -504,6 +533,15 @@ def event_verdict(case, chk, folder, cache, stale):
     return ("stale", f"{stale} (with these inputs: {v}, {text})") if stale else (v, text)
 
 
+def judge_verdict(case, chk):
+    """(verdict, text) of a "truth_judge" check (A161): truth_judge.match_case; "hold" gives "skip"."""
+    if chk.get("hold"):
+        return "skip", "hold: " + chk["hold"]
+    import truth_judge
+    r = truth_judge.match_case(case)
+    return ("skip" if r["pass"] is None else "pass" if r["pass"] else "fail"), r["why"]
+
+
 def verdict(case, chk, rows, rng, stale):
     """(verdict, text) of one check."""
     if chk["type"] in WAITING:
@@ -536,14 +574,16 @@ def run(cases, bench=None, state=None, hc=None):
             rows, src, stale = lab_cache[v]
             rng, folder, heavy = None, os.path.join(LAB, "data", v), None
         for i, (chk, base) in enumerate(zip(c["checks"], c["baseline"])):
-            if chk["type"] == "event" and folder:
+            if chk["type"] == "truth_judge":
+                ver, text = judge_verdict(c, chk)
+            elif chk["type"] == "event" and folder:
                 ver, text = event_verdict(c, chk, folder, ev_cache, heavy)
             else:
                 ver, text = verdict(c, chk, rows, rng, stale)
             flag = "BROKEN" if base == "pass" and ver == "fail" else "FIXED" if base == "fail" and ver == "pass" else ""
             out.append({"id": c["id"], "check": i, "type": chk["type"], "level": c["level"], "kind": c["kind"],
                         "video": v, "eval": c["range"]["eval"], "verdict": ver, "baseline": base, "flag": flag,
-                        "text": text, "source": src})
+                        "text": text, "source": src, "hold": bool(chk.get("hold"))})
     return out
 
 
@@ -563,7 +603,9 @@ def report(res):
               f"{', '.join(r['id'] for r in res if r['flag'] == 'BROKEN') or 'none'}",
               f"Fixed (baseline fail, now pass; update the baseline): "
               f"{', '.join(r['id'] for r in res if r['flag'] == 'FIXED') or 'none'}",
-              f"No baseline yet: {', '.join(r['id'] for r in res if r['baseline'] is None) or 'none'}"]
+              f"Held (a label conflict; waits for the user's decision): "
+              f"{', '.join(r['id'] for r in res if r.get('hold')) or 'none'}",
+              f"No baseline yet: {', '.join(r['id'] for r in res if r['baseline'] is None and not r.get('hold')) or 'none'}"]
     return "\n".join(lines)
 
 
@@ -912,6 +954,11 @@ def main(argv=None):
     fr = sub.add_parser("add-fragment")
     for k in ("fragment", "id", "kind", "found"):
         fr.add_argument(k)
+    aj = sub.add_parser("add-judge", help="a truth_judge case for each marked point fully in a label window (A161)")
+    for k in ("prefix", "found"):
+        aj.add_argument(k)
+    aj.add_argument("--hold", nargs=2, action="append", default=[], metavar=("MATCH:T", "TEXT"),
+                    help="the point that starts at T s (0.5 s) of MATCH gets a hold (a label conflict)")
     ar = sub.add_parser("add-rare")
     for k in ("video", "prefix", "found"):
         ar.add_argument(k)
@@ -956,6 +1003,19 @@ def main(argv=None):
                - max(x["range"]["eval"][0], c["range"]["eval"][0]) > 0 for x in lib):
             print(f"note: a library case of {c['video']} overlaps {c['range']['eval']}")
         print(write_case(c))
+        return 0
+    if a.cmd == "add-judge":
+        import truth_judge
+        rows = sorted((r for r in truth_judge.measure() if r["labeled"]), key=lambda r: (r["match"], r["start"]))
+        holds = [(k.split(":")[0], float(k.split(":")[1]), text) for k, text in a.hold]
+        used = set()
+        for i, r in enumerate(rows):
+            h = [x for x in holds if x[0] == r["match"] and abs(x[1] - r["start"]) <= 0.5]
+            used.update(x[:2] for x in h)
+            print(write_case(from_judge(r, f"{a.prefix}{i + 1:02d}", a.found, h[0][2] if h else None)))
+        for x in holds:
+            if x[:2] not in used:
+                print(f"no labeled point at {x[0]} {x[1]}")
         return 0
     if a.cmd == "add-rare":
         rows = hard_cases.app_rows(a.work)[0] if a.work else lab_source(a.video, a.bench, read_state(), hard_cases.load())[0]

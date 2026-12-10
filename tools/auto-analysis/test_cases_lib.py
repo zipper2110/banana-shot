@@ -203,6 +203,33 @@ class CaseLibTest(unittest.TestCase):
         self.assertEqual([x["verdict"] for x in r], ["skip", "skip"])
         self.assertIn("skip", r[0]["verdict"])
 
+    def test_the_judge_check_calls_truth_judge_and_hold_skips(self):
+        import truth_judge
+        c = case(checks=[{"type": "truth_judge"}, {"type": "truth_judge", "hold": "a label conflict"}],
+                 baseline=["pass", None], status="open", expect={"seen": [], "judge": {"winner": "far"}})
+        calls = []
+        for answer, want in ((True, "pass"), (False, "fail"), (None, "skip")):
+            fake = lambda cs, a=answer: calls.append(cs["id"]) or {"pass": a, "why": "w"}
+            with mock.patch.object(truth_judge, "match_case", fake):
+                r = self.run_lab(c, None)                          # no rows: the judge check reads no stage output
+            self.assertEqual([x["verdict"] for x in r], [want, "skip"])
+            self.assertEqual(r[1]["text"], "hold: a label conflict")
+        self.assertEqual(len(calls), 3)                            # the held check does not call match_case
+        self.assertEqual(r[0]["flag"], "")
+        rep = cases.report(r)
+        self.assertIn(f"Held (a label conflict; waits for the user's decision): {c['id']}", rep)
+        self.assertIn("No baseline yet: none", rep)
+
+    def test_a_judge_case_of_a_measure_row(self):
+        r = {"match": "m1021", "fragment": "s006", "start": 4536.79, "end": 4545.0, "truth": False, "case": "net"}
+        c = cases.from_judge(r, "TJ99", "test", hold="conflict")
+        self.assertEqual(c["expect"]["judge"]["winner"], "far")
+        self.assertEqual(c["range"]["eval"], [4536.79, 4545.0])
+        self.assertEqual(c["checks"], [{"type": "truth_judge", "hold": "conflict"}])
+        cases.check_form(c)
+        with self.assertRaises(ValueError):
+            cases.from_judge(dict(r, truth=None), "TJ98", "test")
+
     def test_the_event_check_calls_match_case(self):
         import score_events
         c = case(checks=[{"type": "event", "noExtra": True}], baseline=[None], status="open",

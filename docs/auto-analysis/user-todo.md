@@ -19,28 +19,7 @@ You judge how easy the flow is, not how accurate it is. Write down each problem 
 8. "Identify players": answer the questions.
 9. The review: check the points, the bounds, the winners and the servers. Try "Fast review". The shot panel with the speeds shows only for an Advanced result.
 
-## 2. Native check of the new texts
-
-The new texts since 2026-12-09 have machine translations only. Check that each one is correct and sounds natural.
-
-Languages: German, Spanish, French, Japanese, Portuguese (Brazil), Russian, Chinese (Simplified), Chinese (Traditional).
-Portugal and Latin America have their own text only for some keys (listed below).
-
-| Group | Keys | Where the user sees them |
-| --- | --- | --- |
-| New project | `projects.new.createDetect`, `.tooltip` | New project window |
-| Wizard | `detect.wizard.closeContinue`, `detect.wizard.runTime` | Detection wizard |
-| Detect button | `detect.bar.running`, `.running.tooltip`, `detect.bar.done`, `.done.tooltip` | Points tab during and after a run |
-| Steps | `detect.step.start`, `media`, `audio`, `image`, `court`, `ball`, `flights`, `pose`, `rallies`, `winners` | Progress page |
-| Disk errors | `detect.error.disk`, `diskStart`, `diskFull` | Progress page, run errors |
-| Levels | `detect.level.basic`, `medium`, `advanced`, each with `.what` and `.note`; `detect.level.estimate`, `detect.level.estimating` | Settings page |
-| Rough and Precise | `detect.mode.rough`, `.rough.what`, `.rough.faster`, `.rough.fasterPlain`, `detect.mode.precise`, `.precise.what`, `detect.mode.needsBall` | Settings page |
-| Import | `detect.import.filled` | Message after an import |
-
-Portugal (`pt_PT`) has its own text for: `projects.new.createDetect` and its tooltip, `detect.wizard.closeContinue`, the 4 `detect.bar.*` texts, `detect.step.start`, `court`, `ball` and `rallies`, the 3 disk errors, `detect.level.basic.note`, `medium.note`, `advanced.note`, `detect.level.estimating`, `detect.mode.needsBall`, `detect.import.filled`.
-Latin America (`es_419`) has its own text for: `detect.step.media`, `detect.step.court`, `detect.error.diskFull`.
-
-## 3. Labeling
+## 2. Labeling
 
 | Item | What | Time |
 | --- | --- | --- |

@@ -1,0 +1,50 @@
+{
+ "format": "case/1",
+ "id": "HC06",
+ "level": "unit",
+ "kind": "winner",
+ "tags": [
+  "A90 winner (review)",
+  "first-10",
+  "hard-case",
+  "net-lo-then-far-return"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   1478.87,
+   1503.0
+  ],
+  "run": [
+   1463.87,
+   1508.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08: point 9, checked, Andrey (near) wins",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "the near player wins",
+   "wrong": "the detection gives the far player (pNearWins 0.20)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1478.87,
+   "end": 1503.0,
+   "nearWins": true
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "hard_cases.json (A90)"
+}

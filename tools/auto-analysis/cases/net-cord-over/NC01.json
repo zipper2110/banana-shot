@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "NC01",
+ "level": "unit",
+ "kind": "net-cord-over",
+ "tags": [
+  "first-10",
+  "net-cord"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   4121.61,
+   4132.67
+  ],
+  "run": [
+   4106.61,
+   4137.67
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1020 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a point 4121.61-4132.67 s, the far player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 4121.61,
+   "end": 4132.67,
+   "nearWins": false
+  }
+ ],
+ "baseline": [
+  null
+ ],
+ "status": "open",
+ "found": "E338"
+}

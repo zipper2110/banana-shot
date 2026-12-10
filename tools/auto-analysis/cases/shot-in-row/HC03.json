@@ -1,0 +1,55 @@
+{
+ "format": "case/1",
+ "id": "HC03",
+ "level": "unit",
+ "kind": "shot-in-row",
+ "tags": [
+  "hard-case",
+  "M2-I15 (A74 review item 12)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   1898.0,
+   1913.0
+  ],
+  "run": [
+   1883.0,
+   1918.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08: point 22 (31:38), checked, Andrey (near) wins; the user saw the bounce of the far lob return in the video",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "the row of the point has a far shot that starts in 1908.6 to 1909.2, and the near player wins",
+   "wrong": "the far lob return 1908.91 to 1910.58 (bounce seen at 4.22, -9.69) is not a chain shot; the near shot 1907.12 keeps the time to 1911.03"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1898.0,
+   "end": 1913.0,
+   "nearWins": true,
+   "shot": {
+    "near": false,
+    "t": [
+     1908.6,
+     1909.2
+    ]
+   }
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

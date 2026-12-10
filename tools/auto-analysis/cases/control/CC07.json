@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "CC07",
+ "level": "unit",
+ "kind": "control",
+ "tags": [
+  "hard-case",
+  "control (review)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   1457.0,
+   1465.0
+  ],
+  "run": [
+   1442.0,
+   1470.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08: point 8, checked, Andrey (near) wins",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a row matches the point, and the near player wins",
+   "wrong": "none: the detection was right (a control case)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1457.0,
+   "end": 1465.0,
+   "nearWins": true
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

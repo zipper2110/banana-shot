@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "HC02",
+ "level": "unit",
+ "kind": "missed-point",
+ "tags": [
+  "hard-case",
+  "M2-I14"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   1656.68,
+   1661.32
+  ],
+  "run": [
+   1641.68,
+   1666.32
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the marks of m1030 (gt.json): the point 1656.68 to 1661.32 (P1 wins), the replay after the let 1646.3 (E236)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a row matches the marked point 1656.68 to 1661.32",
+   "wrong": "the replay point after the let has no row (the replay serve 1658.1 has the same server and side as the let serve)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1656.68,
+   "end": 1661.32
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

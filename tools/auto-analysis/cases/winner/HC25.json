@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "HC25",
+ "level": "unit",
+ "kind": "winner",
+ "tags": [
+  "hard-case",
+  "A125 lab missed point with no row"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   2320.2,
+   2325.0
+  ],
+  "run": [
+   2305.2,
+   2330.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the marks of m1030 (gt.json): the point 2320.2 to 2325.0 (the far player wins: ends.json winnerNear false); A121 (S2): no row",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a row matches the marked point 2320.2 to 2325.0 (A125 SERVE_TOSS_RMS: the serve event, then the serve anchor of A46), and the far player wins (the near serve ends out: case out_early)",
+   "wrong": "no row: the near serve 2321.48 has a fit rms of 6.2 px (is_serve: under 5), so the near toss 2320.41 gives no serve event, and the GRU (max 0.33) makes no segment"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 2320.2,
+   "end": 2325.0,
+   "nearWins": false
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

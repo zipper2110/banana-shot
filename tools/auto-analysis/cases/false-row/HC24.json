@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "HC24",
+ "level": "unit",
+ "kind": "false-row",
+ "tags": [
+  "hard-case",
+  "A123 short row of ball handling (A121, E274)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   2812.0,
+   2832.0
+  ],
+  "run": [
+   2797.0,
+   2837.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08 (iphone_truth.json): no point between point 52 (2799.0-2810.0 s) and point 53 (2835.0-2841.0 s)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "no row starts in 2812 to 2832 s",
+   "wrong": "shortPoints on: a short row 2814.8 to 2819.8 from a \"serve\" of the receiving end (the far end served points 52 and 53)"
+  }
+ },
+ "checks": [
+  {
+   "type": "no_row",
+   "from": 2812.0,
+   "to": 2832.0
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

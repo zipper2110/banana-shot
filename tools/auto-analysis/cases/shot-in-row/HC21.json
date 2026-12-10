@@ -1,0 +1,57 @@
+{
+ "format": "case/1",
+ "id": "HC21",
+ "level": "unit",
+ "kind": "shot-in-row",
+ "tags": [
+  "hard-case",
+  "M2-I9 (A99; the user's review item 23)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   3572.0,
+   3580.0
+  ],
+  "run": [
+   3557.0,
+   3585.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user, 2026-12-08 (answer through the manager, review item 23): point 75: the second serve is out of the service box too (the bounce place is right), so a double fault: the receiver (near) wins",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "the first chain shot of the row is the far serve (t 3573.2 to 3573.6), and it ends out; the near player (the receiver) wins",
+   "wrong": "the far second serve 3573.385 bounces at (3.81, -7.86), 1.46 m behind the service line; the players play on, and the full-court rule calls it in"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 3572.0,
+   "end": 3580.0,
+   "nearWins": true,
+   "shot": {
+    "near": false,
+    "first": true,
+    "t": [
+     3573.2,
+     3573.6
+    ],
+    "end": "out"
+   }
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "HC13",
+ "level": "unit",
+ "kind": "serve-fault",
+ "tags": [
+  "hard-case",
+  "A90 serve fault (review)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   1799.0,
+   1806.0
+  ],
+  "run": [
+   1784.0,
+   1811.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user, 2026-12-08 (answer through the manager): point 19 of the review is a first-serve fault",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a first-serve fault, not a point: a row has a fault with t in the span (a fault clip), and no row with a winner starts in the span",
+   "wrong": "the detection gives a point with a winner"
+  }
+ },
+ "checks": [
+  {
+   "type": "fault",
+   "start": 1799.0,
+   "end": 1806.0
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "hard_cases.json (A90)"
+}

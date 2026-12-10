@@ -1,0 +1,48 @@
+{
+ "format": "case/1",
+ "id": "HC16",
+ "level": "unit",
+ "kind": "winner",
+ "tags": [
+  "hard-case",
+  "A101 winner (review)"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   3070.0,
+   3077.0
+  ],
+  "run": [
+   3055.0,
+   3082.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review, 2026-12-08: point 60, checked, the near player wins (S4 A95 class 4, D:/bananashot-lab/ws/s4/a95/causes.md)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "the near player wins",
+   "wrong": "the detection gives the far player (pNearWins 0.12, case \"in\": the far serve in; the return is not tracked)"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 3070.0,
+   "end": 3077.0,
+   "nearWins": true
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "hard_cases.json (A90)"
+}

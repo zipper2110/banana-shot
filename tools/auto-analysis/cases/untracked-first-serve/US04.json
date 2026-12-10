@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "US04",
+ "level": "unit",
+ "kind": "untracked-first-serve",
+ "tags": [
+  "first-10",
+  "untracked-first-serve"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   5083.75,
+   5092.55
+  ],
+  "run": [
+   5068.75,
+   5097.55
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1030 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a point 5083.75-5092.55 s, the near player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 5083.75,
+   "end": 5092.55,
+   "nearWins": true
+  }
+ ],
+ "baseline": [
+  null
+ ],
+ "status": "open",
+ "found": "E337"
+}

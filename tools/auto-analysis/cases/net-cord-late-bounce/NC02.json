@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "NC02",
+ "level": "unit",
+ "kind": "net-cord-late-bounce",
+ "tags": [
+  "first-10",
+  "net-cord"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   1409.6,
+   1419.26
+  ],
+  "run": [
+   1394.6,
+   1424.26
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1020 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a point 1409.6-1419.26 s, the near player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1409.6,
+   "end": 1419.26,
+   "nearWins": true
+  }
+ ],
+ "baseline": [
+  null
+ ],
+ "status": "open",
+ "found": "E338"
+}

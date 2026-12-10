@@ -41,11 +41,26 @@ class ComputerCheckTest {
     }
 
     @Test
-    fun `a computer with no usable GPU is below the minimum`() {
+    fun `a computer with no usable GPU runs Basic Rough, and the other levels only get a warning`() {
+        // A166 (the user, 2026-12-10, "Basic on any machine"): Basic Rough runs on the CPU; no block.
         val check = ComputerCheck.of(pc.copy(gpu = "Intel(R) UHD Graphics", gpuKind = GpuKind.OTHER), 3_600.0)
-        assertEquals(SpeedClass.BELOW_MINIMUM, check.speedClass)
+        assertEquals(SpeedClass.BASIC_ONLY, check.speedClass)
         assertTrue(check.tooSlow)
+        assertFalse(check.belowMinimum)
         assertFalse(check.estimate.measured)
+        assertTrue(check.rough.measured)
+        assertEquals(ComputerCheck.CPU_ROUGH.hoursPerHour * 3_600, check.roughSeconds!!, 1e-6)
+        // Too little RAM is still below the minimum.
+        assertTrue(ComputerCheck.of(pc.copy(totalRamMb = 6 * gb, gpuKind = GpuKind.NONE, gpu = null), 3_600.0).belowMinimum)
+    }
+
+    @Test
+    fun `the Basic Rough time is measured on the PC and on the CPU only`() {
+        assertEquals(ComputerCheck.PC_RTX_3060_ROUGH.hoursPerHour * 1_800, ComputerCheck.of(pc, 1_800.0).roughSeconds!!, 1e-6)
+        assertTrue(ComputerCheck.of(pc, 1_800.0).rough.measured)
+        assertFalse(ComputerCheck.of(mac, 1_800.0).rough.measured)       // the Mac: no measurement; the CPU time as the limit
+        assertTrue(ComputerCheck.PC_RTX_3060_ROUGH.hoursPerHour < ComputerCheck.CPU_ROUGH.hoursPerHour)
+        assertTrue(ComputerCheck.CPU_ROUGH.hoursPerHour < 1.0)                // less than the video length (A166)
     }
 
     @Test
@@ -69,7 +84,7 @@ class ComputerCheckTest {
         assertEquals(SpeedClass.MEDIUM, cls(4.0))
         assertEquals(SpeedClass.SLOW, cls(4.1))
         assertEquals(SpeedClass.SLOW, cls(10.0))
-        assertEquals(SpeedClass.BELOW_MINIMUM, cls(10.1))
+        assertEquals(SpeedClass.BASIC_ONLY, cls(10.1))
     }
 
     @Test

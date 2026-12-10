@@ -91,7 +91,7 @@ def run_chain(video, work, rally_dir):
 
     def rally():
         import rally_model
-        for name in ("ball", "base"):
+        for name in rally_names():
             np.save(W(f"rally_prob_{name}.npy"), rally_model.predict(RALLY, name).astype(np.float32))
     if os.path.exists(os.path.join(rally_dir, "kf_times.csv")):
         timed("rallies", rally)
@@ -254,6 +254,14 @@ def cmp_pose(ref, work):
     return text, "OK" if ok else "DIFF"
 
 
+def rally_names():
+    """The rally models of the check: "ball", "base" (the fallback of Rough) and the Rough model rough_name() when it is
+    another model (ROUGH_DELTA: "basedelta")."""
+    import rally_model
+    rough = rally_model.rough_name()
+    return ["ball", "base"] + ([rough] if rough != "base" else [])
+
+
 def cmp_rally(name):
     def f(ref, work):
         import numpy as np
@@ -292,7 +300,8 @@ def check(a):
         times = run_chain(os.path.join(ref, meta["clip"]), work, os.path.join(ref, "rally"))
         print(f"== {name}: compare", flush=True)
         rows = {}
-        for title, fn in CHECKS:
+        rough = [(f"rally model, {n}", cmp_rally(n)) for n in rally_names()[2:]]   # an old reference: SKIP (no file)
+        for title, fn in CHECKS + rough:
             try:
                 text, verdict = fn(ref, work)
             except FileNotFoundError as e:

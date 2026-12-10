@@ -129,6 +129,49 @@ class Plan(unittest.TestCase):
         for s in ("court", "ball", "flights", "pose", "winners"):
             self.assertEqual(p[s][:2], ("none", "noBall"), s)
 
+    def seconds_of(self):
+        return {json.loads(x.split(" ", 1)[1])["stage"]: json.loads(x.split(" ", 1)[1])["seconds"] for x in self.lines[:-1]}
+
+    def on_device(self, dev):
+        """Runs the plan as on the device dev (platform_cfg.device()); restores the device after."""
+        import platform_cfg
+        saved = platform_cfg._cache.get("device")
+        platform_cfg._cache["device"] = dev
+        try:
+            return self.plan()
+        finally:
+            if saved is None:
+                platform_cfg._cache.pop("device", None)
+            else:
+                platform_cfg._cache["device"] = saved
+
+    def test_a_fresh_folder_gets_the_default_times_of_the_device(self):
+        # A166: no stage_times.json: the time of each stage from DEFAULT_RATES (the stages of the range: the range).
+        self.settings = {"range": [30, 90]}
+        self.on_device("cuda")
+        s = self.seconds_of()
+        self.assertEqual(s["media"], round(detect_plan.DEFAULT_RATES["cuda"]["media"] * N, 1))
+        self.assertEqual(s["ball"], round(detect_plan.DEFAULT_RATES["cuda"]["ball"] * 60, 1))     # 60 s of range
+        self.assertEqual(s["netmask"], 0.0)                              # the ball stage makes the masks
+        self.assertIsNotNone(self.end["seconds"])
+
+    def test_on_the_cpu_basic_rough_has_a_time_and_the_ball_stages_have_none(self):
+        # A166: the CPU has rates only for Basic Rough (media, audio, image, rallies).
+        self.settings = {"ballPass": False}
+        p = self.on_device("cpu")
+        s = self.seconds_of()
+        self.assertEqual(p["ball"][:2], ("none", "noBall"))
+        self.assertEqual(s["image"], round(detect_plan.DEFAULT_RATES["cpu"]["image"] * N, 1))
+        self.assertTrue(all(v is not None for v in s.values()), s)
+        self.settings = {}
+        self.on_device("cpu")
+        self.assertIsNone(self.seconds_of()["court"])                    # no CPU measurement: the app uses the check
+        # A time of the folder wins over the default.
+        json.dump({"image": 7.0}, open(self.w("stage_times.json"), "w"))
+        self.settings = {"ballPass": False}
+        self.on_device("cpu")
+        self.assertEqual(self.seconds_of()["image"], 7.0)
+
     def test_the_plan_writes_nothing(self):
         os.remove(self.w("audio.flac"))
         before = {f: (os.path.getmtime(self.w(f)), os.path.getsize(self.w(f))) for f in os.listdir(self.work)}

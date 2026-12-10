@@ -4641,6 +4641,30 @@
    "owner": "S2",
    "status": "planned",
    "doneWhen": "A design note: the stages of each level, the run time of each level on the lab and iPhone videos, what each level shows to the user, the wizard choice, and the gaps (shot kinds other than the serve are not detected yet)."
+  },
+  {
+   "id": "A160",
+   "title": "Event layer measure: the seen events against the labels (contacts, bounces and in/out, hitter, serves and faults)",
+   "milestone": "M3",
+   "owner": "S4",
+   "status": "planned",
+   "doneWhen": "bench.py (or a bench step) prints recall and precision of each event kind against the labels on the lab and held-out matches; one line in each bench result."
+  },
+  {
+   "id": "A161",
+   "title": "Judgement layer measure: the chain fed with the labeled true events",
+   "milestone": "M3",
+   "owner": "S3",
+   "status": "planned",
+   "doneWhen": "The winner accuracy of the chain on the labeled true events (lab, held out), and a list of the judgement errors with their tennis rule."
+  },
+  {
+   "id": "A162",
+   "title": "Labeled test library on 3 levels (unit fragments, integration fragments, end-to-end parts), with rare events as regression cases",
+   "milestone": "M3",
+   "owner": "S5",
+   "status": "planned",
+   "doneWhen": "A design note: the case format, the runner (fast, from stored stage outputs), the reuse of hard_cases.py and the A21/A30 fragments, how a found rare event becomes a case, and the first cases."
   }
  ],
  "links": [

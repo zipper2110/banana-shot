@@ -5,8 +5,10 @@ commit memory (free_memory.commit_free_mb), the free disk of the work folder, an
 memory. Each value is None when it is unknown; the probe never raises. detect.py prints one "machine: {json}" line in
 run.log and writes the dict to result.json "machine".
 
-A134 (e): disk_check gives the text of a stop when the free disk of the work folder is too little for a stage, or
-for the rest of the run at its start. The need comes from the files of two full runs of 4K video (E343): the media stage
+A134 (e): disk_check gives the text (for run.log) and the code (for the app) of a stop when the free disk of the work
+folder is too little for a stage, or for the rest of the run at its start. The code is "disk <free GB> <need GB>
+<stage>" ("-" for a value that is not known, and for the run start); the app shows a catalog text in the language of
+the user for it (DetectTexts.error). The need comes from the files of two full runs of 4K video (E343): the media stage
 writes 23 to 28 MB for each minute (the keyframe pictures and audio.flac), the net mask stage up to 7 MB, each other
 stage about 1 MB. The guard does not start a new try after this stop (a new try cannot make disk space).
 
@@ -16,7 +18,8 @@ import json, os, platform, shutil, subprocess, sys
 
 import free_memory
 
-DISK_TEXT = "Not enough free disk space"           # the start of the stop text; the guard knows a disk stop by it
+DISK_TEXT = "Not enough free disk space"           # the start of the run.log text of a disk stop
+DISK_CODE = "disk"                                  # the first word of the "@error" code of a disk stop
 DISK_MB_PER_MIN = {"media": 28, "netmask": 7}       # the files of a stage for each minute of 4K video (MB, E343)
 DISK_OTHER_MB_PER_MIN = 1                           # each other stage, and all of them together for the full run
 DISK_MARGIN = 1.25
@@ -24,7 +27,14 @@ DISK_RESERVE_MB = 1024                              # the free disk that stays f
 
 
 class DiskFull(RuntimeError):
-    """A134 (e): the free disk is too little for the next stage. The run stops with the text and no new try."""
+    """A134 (e): the free disk is too little for the next stage. The message is the code (disk_code); the run stops
+    with no new try."""
+
+
+def disk_code(stage, free_mb=None, need_mb=None):
+    """The "@error" code of a disk stop: "disk <free GB> <need GB> <stage>", "-" for a value that is not known."""
+    gb = lambda mb: "-" if mb is None else f"{mb / 1024:.1f}"
+    return f"{DISK_CODE} {gb(free_mb)} {gb(need_mb)} {stage or '-'}"
 
 
 def ram_total_mb():
@@ -86,8 +96,8 @@ def folder_mb(path):
 
 
 def disk_check(work, stage, minutes, free_mb=None):
-    """None, or the text of a stop: the free disk of the work folder is less than the need of the stage plus
-    DISK_RESERVE_MB. stage None (the run start): the need of the full run less the files that are in the work folder
+    """None, or (run.log text, code) of a stop: the free disk of the work folder is less than the need of the stage
+    plus DISK_RESERVE_MB. stage None (the run start): the need of the full run less the files that are in the work folder
     now (a run that continues needs less). An unknown free disk or length is no stop."""
     free = disk_free_mb(work) if free_mb is None else free_mb
     if free is None or minutes is None:
@@ -98,9 +108,10 @@ def disk_check(work, stage, minutes, free_mb=None):
     if free >= need + DISK_RESERVE_MB:
         return None
     what = "the detection" if stage is None else f"the next step ({stage})"
-    return (f"{DISK_TEXT}: {free / 1024:.1f} GB is free on the disk of {work}, and {what} needs about "
+    text = (f"{DISK_TEXT}: {free / 1024:.1f} GB is free on the disk of {work}, and {what} needs about "
             f"{(need + DISK_RESERVE_MB) / 1024:.1f} GB. Make free space on that disk, then start the detection again. "
             f"The steps that ended are kept.")
+    return text, disk_code(stage, free, need + DISK_RESERVE_MB)
 
 
 def gpu(device):

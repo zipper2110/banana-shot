@@ -138,17 +138,37 @@ internal object DetectTexts {
         "Basic scoring: a clip with no winner. Off by default.<br>" +
         "Advanced scoring: a serve fault clip. On by default.<br>Each mode keeps its own choice.</html>"
 
+    /** The name of a step (A134: from the catalog, so that the disk message names the step in each language). */
     fun stage(stage: DetectStage?): String = when (stage) {
-        null -> "Starting"
-        DetectStage.MEDIA -> "Reading the video"
-        DetectStage.AUDIO -> "Sound analysis"
-        DetectStage.IMAGE -> "Picture analysis"
-        DetectStage.COURT -> "Court detection"
-        DetectStage.BALL -> "Ball detection"
-        DetectStage.FLIGHTS -> "Ball flights"
-        DetectStage.POSE -> "Player poses"
-        DetectStage.RALLIES -> "Rally detection"
-        DetectStage.WINNERS -> "Winners and faults"
+        null -> tr("detect.step.start")
+        DetectStage.MEDIA -> tr("detect.step.media")
+        DetectStage.AUDIO -> tr("detect.step.audio")
+        DetectStage.IMAGE -> tr("detect.step.image")
+        DetectStage.COURT -> tr("detect.step.court")
+        DetectStage.BALL -> tr("detect.step.ball")
+        DetectStage.FLIGHTS -> tr("detect.step.flights")
+        DetectStage.POSE -> tr("detect.step.pose")
+        DetectStage.RALLIES -> tr("detect.step.rallies")
+        DetectStage.WINNERS -> tr("detect.step.winners")
+    }
+
+    /**
+     * A134 (e): the text of the "@error" line of a run. The disk stop of detect.py and of the guard is a code,
+     * "disk <free GB> <need GB> <stage>" ("-" for a value that is not known; the stage "-" is the run start); it gets
+     * a catalog text. Each other error stays as it is.
+     */
+    fun error(raw: String): String {
+        val words = raw.trim().split(' ')
+        if (words.size != 4 || words[0] != "disk") return raw
+        val free = words[1].toDoubleOrNull()
+        val need = words[2].toDoubleOrNull()
+        val step = stage(DetectStage.of(words[3]) ?: DetectProgress.SUB_STAGES[words[3]]?.parent)
+        val gb = { value: Double -> DisplayFormats.decimal(value, 1) }
+        return when {
+            free == null || need == null -> tr("detect.error.diskFull", "step" to step)
+            words[3] == "-" -> tr("detect.error.diskStart", "free" to gb(free), "need" to gb(need))
+            else -> tr("detect.error.disk", "free" to gb(free), "need" to gb(need), "step" to step)
+        }
     }
 
     /** A time such as "1 h 05 min" or "42 s". */

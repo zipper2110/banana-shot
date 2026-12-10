@@ -26,7 +26,8 @@ class CheckTest(unittest.TestCase):
         self.assertIsNone(machine.disk_check(self.work, "media", 60, free_mb=28 * 60 * 1.25 + 1024))
 
     def test_too_little_disk_gives_a_clear_text(self):
-        text = machine.disk_check(self.work, "media", 60, free_mb=1000)
+        text, code = machine.disk_check(self.work, "media", 60, free_mb=1000)
+        self.assertEqual("disk 1.0 3.1 media", code)
         self.assertTrue(text.startswith(machine.DISK_TEXT + ": 1.0 GB is free on the disk of "), text)
         self.assertIn("the next step (media) needs about 3.1 GB", text)
         self.assertIn("Make free space on that disk, then start the detection again.", text)
@@ -46,7 +47,13 @@ class CheckTest(unittest.TestCase):
         with open(os.path.join(self.work, "kf.bin"), "wb") as f:
             f.write(b"\0" * 3 * 2 ** 20)
         self.assertIsNone(machine.disk_check(self.work, None, minutes, free_mb=1024 + 2))
-        self.assertIn("the detection needs about", machine.disk_check(self.work, None, minutes, free_mb=1000))
+        text, code = machine.disk_check(self.work, None, minutes, free_mb=1000)
+        self.assertIn("the detection needs about", text)
+        self.assertEqual("disk 1.0 1.0 -", code)
+
+    def test_the_code(self):
+        self.assertEqual("disk - - ball", machine.disk_code("ball"))
+        self.assertEqual("disk 0.5 12.3 -", machine.disk_code(None, 512, 12.3 * 1024))
 
 
 class StageTest(unittest.TestCase):
@@ -69,7 +76,8 @@ class StageTest(unittest.TestCase):
             detect.stage("media", [os.path.join(self.work, "audio.flac")], lambda: ran.append(1))
         self.assertEqual([], ran)
         self.assertEqual([], [s for s in self.said if s.startswith("@stage")])
-        self.assertTrue(detect.error_text(c.exception).startswith(machine.DISK_TEXT + ": 0.1 GB is free"))
+        self.assertEqual("disk 0.1 3.1 media", detect.error_text(c.exception))
+        self.assertTrue(self.said[0].startswith(machine.DISK_TEXT + ": 0.1 GB is free"), self.said)
 
     def test_a_stage_from_the_cache_needs_no_disk(self):
         out = os.path.join(self.work, "audio.flac")

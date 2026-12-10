@@ -146,14 +146,16 @@ def stage(name, outputs, fn, force=False, key=None):
 
 
 def disk_stop(name):
-    """A134 (e): raises machine.DiskFull when the free disk of the work folder is too little for the stage name (None:
-    the rest of the run, at its start). No check before main knows the work folder and the length of the video."""
+    """A134 (e): raises machine.DiskFull with the code of the stop when the free disk of the work folder is too little
+    for the stage name (None: the rest of the run, at its start); run.log gets the text. No check before main knows the
+    work folder and the length of the video."""
     if RUN_MIN is None or KEYS_FILE is None:
         return
     import machine
-    text = machine.disk_check(os.path.dirname(KEYS_FILE), name, RUN_MIN)
-    if text:
-        raise machine.DiskFull(text)
+    stop = machine.disk_check(os.path.dirname(KEYS_FILE), name, RUN_MIN)
+    if stop:
+        say(stop[0])
+        raise machine.DiskFull(stop[1])
 
 
 def video_minutes(path):
@@ -168,7 +170,8 @@ def video_minutes(path):
 
 
 def error_text(e):
-    """The text of the "@error" line of an exception. A134 (e): a disk stop gives only its text (the app shows it)."""
+    """The text of the "@error" line of an exception. A134 (e): a disk stop gives only its code (the app shows a
+    catalog text for it)."""
     import machine
     if isinstance(e, machine.DiskFull):
         return str(e)

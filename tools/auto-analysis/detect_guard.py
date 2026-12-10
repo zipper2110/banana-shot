@@ -28,8 +28,8 @@ as before. The way back to level 0: after GOOD_RUNS runs that ended on the kept 
 tries one level lower; when that run ends there, the file keeps the lower level. A new RAM size, core count or system,
 or a new LEVEL_FILE_VERSION, starts at level 0 again; --start-level 0 (or no file) starts at level 0 at once.
 
-A disk stop (machine.DISK_TEXT from detect.py, or a "no space left" error of the system) ends the run with no new try:
-a new try cannot make disk space.
+A disk stop (the code "disk <free GB> <need GB> <stage>" from detect.py, or a "no space left" error of the system, which
+the guard changes to "disk - - <stage>") ends the run with no new try: a new try cannot make disk space.
 
 The guard uses only the standard library and the small lab modules machine and free_memory (no numpy): it starts fast,
 it has no stdin reader (A129 R3), and it is in no stage key.
@@ -51,7 +51,7 @@ THREAD_VARS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NU
 KEEP_MAX = 2             # the highest level that the level file keeps
 GOOD_RUNS = 3            # runs that end on the kept level with no new try; then a run tries one level lower
 LEVEL_FILE_VERSION = 1   # a new value starts each computer at level 0 again
-DISK_SIGNS = (machine.DISK_TEXT, "[Errno 28]", "[WinError 112]", "No space left on device")
+DISK_SIGNS = ("[Errno 28]", "[WinError 112]", "No space left on device")
 
 
 def say(*a):
@@ -370,8 +370,8 @@ def save_level(path, data):
 
 
 def disk_error(text):
-    """True for the error of a full disk."""
-    return any(s in (text or "") for s in DISK_SIGNS)
+    """True for the error of a full disk: the code of a disk stop, or an error of the system."""
+    return (text or "").split(" ")[0] == machine.DISK_CODE or any(s in (text or "") for s in DISK_SIGNS)
 
 
 def main(argv=None, out=say):
@@ -424,9 +424,9 @@ def main(argv=None, out=say):
         tries.append({"level": level, "stage": stage, "cause": cause[:300], "seconds": round(time.monotonic() - t0, 1)})
         record()
         if disk_error(error):                               # no new try: it cannot make disk space
-            if machine.DISK_TEXT not in error:
-                error = (f"{machine.DISK_TEXT}: the disk got full in the step {stage or '-'} ({error}). Make free space "
-                         f"on the disk of the work folder, then start the detection again. The steps that ended are kept.")
+            if error.split(" ")[0] != machine.DISK_CODE:
+                out(f"@guard disk full in the step {stage or '-'}: {error}".replace("\n", " "))
+                error = machine.disk_code(stage)
             out("@error " + error.replace("\n", " "))
             return 1
         if level >= a.max_level:

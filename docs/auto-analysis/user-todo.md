@@ -19,33 +19,34 @@ You judge how easy the flow is, not how accurate it is. Write down each problem 
 8. "Identify players": answer the questions.
 9. The review: check the points, the bounds, the winners and the servers. Try "Fast review". The shot panel with the speeds shows only for an Advanced result.
 
-## 2. Native check of the new texts
+## 2. Russian check of the new texts
 
-The new texts since 2026-12-09 have machine translations only. Check that each one is correct and sounds natural.
+You check only Russian. The other languages keep their machine translations.
+Open the app in Russian and look at these texts where you see them:
 
-Languages: German, Spanish, French, Japanese, Portuguese (Brazil), Russian, Chinese (Simplified), Chinese (Traditional).
-Portugal and Latin America have their own text only for some keys (listed below).
-
-| Group | Keys | Where the user sees them |
+| Group | Keys | Where you see them |
 | --- | --- | --- |
 | New project | `projects.new.createDetect`, `.tooltip` | New project window |
 | Wizard | `detect.wizard.closeContinue`, `detect.wizard.runTime` | Detection wizard |
 | Detect button | `detect.bar.running`, `.running.tooltip`, `detect.bar.done`, `.done.tooltip` | Points tab during and after a run |
-| Steps | `detect.step.start`, `media`, `audio`, `image`, `court`, `ball`, `flights`, `pose`, `rallies`, `winners` | Progress page |
+| Steps | `detect.step.*` (10 steps) | Progress page |
 | Disk errors | `detect.error.disk`, `diskStart`, `diskFull` | Progress page, run errors |
-| Levels | `detect.level.basic`, `medium`, `advanced`, each with `.what` and `.note`; `detect.level.estimate`, `detect.level.estimating` | Settings page |
-| Rough and Precise | `detect.mode.rough`, `.rough.what`, `.rough.faster`, `.rough.fasterPlain`, `detect.mode.precise`, `.precise.what`, `detect.mode.needsBall` | Settings page |
+| Levels | `detect.level.*` (names, `.what`, `.note`, the estimate) | Settings page |
+| Rough and Precise | `detect.mode.*` | Settings page |
 | Import | `detect.import.filled` | Message after an import |
 
-Portugal (`pt_PT`) has its own text for: `projects.new.createDetect` and its tooltip, `detect.wizard.closeContinue`, the 4 `detect.bar.*` texts, `detect.step.start`, `court`, `ball` and `rallies`, the 3 disk errors, `detect.level.basic.note`, `medium.note`, `advanced.note`, `detect.level.estimating`, `detect.mode.needsBall`, `detect.import.filled`.
-Latin America (`es_419`) has its own text for: `detect.step.media`, `detect.step.court`, `detect.error.diskFull`.
+Send the bad texts to the manager in chat. A stream fixes them in `messages_ru.properties`.
 
 ## 3. Labeling
 
 | Item | What | Time |
 | --- | --- | --- |
 | A158 | Label about 20 iPhone contacts as near or far, so S4 can check that the sound tells the hitter on another camera. | about 10 min |
-| S5 list | The event kinds that have no example in the test library yet. S5 adds the list here. | open |
+| Rally net touches | Label the events (net, bounces) of 23 points where the ball may touch the net in a rally and play goes on. The point list is in `test-library.md` section 11 (m1015, m1020, m1021: 6 each; m1030: 1; iPhone: 4). | about 25 min |
+| Net cord winners | Label net and bounce events at NC01 to NC03 (a net cord that goes over and wins). | about 5 min |
+| Far serve into the net | Label serve and net events at FS01. | about 2 min |
+| Untracked serves | Label serve events at US01 to US03. | about 3 min |
+| No example yet | A double contact, a serve fault taken as the point end, a second let. When you see one in a match, note the time. | when seen |
 | A21 | Label the rest of the small level (s034, s045 next). | open |
 | A23 | Faults step: 27 rows before a marked point. | about 8 min |
 | A24 | Sides step: who is near, 5 matches. | about 12 min |

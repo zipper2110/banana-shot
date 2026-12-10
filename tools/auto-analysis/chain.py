@@ -26,6 +26,7 @@ from serve_ball import serve_events
 from server_end import near_far, wrist_up
 from ball_events import court_H
 from near_identity import torso_color, flips
+from feat_players import person_feats
 
 # The parameters of the old ball rule (E16c) for a video with no marks: the value of 3 of the 4 lab matches.
 PARAMS = {"margin": -0.15, "net_fwd": 2.0, "net_back": 4.0, "min_speed": 8}
@@ -178,6 +179,15 @@ FAULT_SERVES = os.environ.get("CHAIN_FAULT_SERVES", "1") != "0"
 # 1545: a far serve flight that is_return takes for a return), and then a double fault looks like one serve. The serve
 # events of the rallies do not change. Default "0" (off) until the manager decides on the numbers.
 FAULT_ALL_SERVES = os.environ.get("CHAIN_FAULT_ALL_SERVES", "0") == "1"
+# A141 P1 (S4 E360): the row field "servePoseGap": the seconds in the gap before the row (the fault search window,
+# max(previous row end + 1, start - 22) to start - MIN_GAP) whose keyframe shows the server end player in a serve pose
+# (wrist_up > SPG_WU and arm_out > SPG_AO, feat_players.person_feats; the player: feet on the court by the court H, the
+# half of the server, the one nearest to the net). A first serve that the ball data does not have (E336) shows here.
+# Lab labels (292 contacts): the rule is in 94 % of the serve frames 0.1 s or less from the contact, 0 % of the shot
+# frames, 4 % of the other frames. Only a field: no decision reads it. None = no server end or no court.
+# CHAIN_SERVE_POSE_GAP=0 leaves the field out.
+SERVE_POSE_GAP = os.environ.get("CHAIN_SERVE_POSE_GAP", "1") != "0"
+SPG_WU, SPG_AO = 0.2, 1.2
 SHORT_WAIT, P_NULL_SHORT = 12.0, 0.5
 T_CUT_E2E = -2.5      # time cut of the winner rule for a detected end (E21b): the end is less exact than a mark (-1.5 there)
 ID_ABS = 0.97         # E22b: probability that the color identity of a rally is right (None = use the local flips, E21)
@@ -458,6 +468,9 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
             # (it is later than any serve event before the rally). The server is the end of that shot.
             fault = before_fault(ch["shots"][0]["before"]["shot"], t_end)
             srv = fault["near"] if srv is None else srv
+        spg = None
+        if SERVE_POSE_GAP and srv is not None and os.path.exists(os.path.join(out, "court.json")):
+            spg = serve_pose_gap(pose, court_H(mid, a), srv, max(prev_end + 1.0, a - 22.0), a - MIN_GAP)
         # shirt color: near minus far (cached: the image reads are the slow part)
         key = f"{int(a)}_{int(b)}"
         if key not in cache:
@@ -499,6 +512,8 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
                 chain_row["doubt"] = why
         if NETHIT != "0":                            # G7 (c), E146
             rows[-1]["netHit"] = net_hit(ch, a, b, nets)
+        if spg is not None:                          # A141 P1
+            rows[-1]["servePoseGap"] = spg
         prev_end = b
     if dirty:
         json.dump(cache, open(cp, "w"))
@@ -506,6 +521,24 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         r["flip"] = f
         r["color"] = None if c is None else [float(x) for x in c]      # for identity.py (E22)
     return rows
+
+
+def serve_pose_gap(pose, H, near, lo, hi):
+    """A141 P1 (SERVE_POSE_GAP): the seconds s in lo..hi whose keyframe (pose[s], lab.pose_by_second) shows the player
+    of the server end (near: True = the near end) in a serve pose. H: the court homography of the pictures."""
+    H = np.asarray(H, dtype=float)
+    out = []
+    for s in range(max(0, int(np.ceil(lo))), min(len(pose), int(np.floor(hi)) + 1)):
+        best = None
+        for r in pose[s]:
+            if r[5] < 0.3:
+                continue
+            cx, cy, wu, ao, _ = person_feats(r, H)
+            if abs(cx) <= 8 and abs(cy) <= 17 and (cy < 0) == bool(near) and (best is None or abs(cy) < best[0]):
+                best = (abs(cy), wu, ao)
+        if best is not None and np.isfinite(best[1]) and best[1] > SPG_WU and best[2] > SPG_AO:
+            out.append(s)
+    return out
 
 
 def fault_pt(fa, fb, full, fl_t0, serves):
@@ -616,6 +649,8 @@ def winners(mid, seg, full, serves, p=PARAMS, prob=None):
             "chain": r.get("chain")})
         if r.get("netHit") is not None:              # G7 (c): CHAIN_NETHIT "A" or "B"
             out[-1]["netHit"] = r["netHit"]
+        if r.get("servePoseGap") is not None:        # A141 P1
+            out[-1]["servePoseGap"] = r["servePoseGap"]
     sides = [r.get("sideServe") for r in rows]
     if let_rule.MODE:                                # A86 (E237): the same-side let rule, off by default (CHAIN_LET_RULE)
         out, sides = let_rule.apply(mid, out, sides, serves)

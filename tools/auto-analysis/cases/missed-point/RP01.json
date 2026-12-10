@@ -1,0 +1,44 @@
+{
+ "format": "case/1",
+ "id": "RP01",
+ "level": "unit",
+ "kind": "missed-point",
+ "tags": [],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   1889.91,
+   1894.21
+  ],
+  "run": [
+   1874.91,
+   1899.21
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1030 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "a point 1889.91-1894.21 s, the near player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1889.91,
+   "end": 1894.21,
+   "nearWins": true
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "E354 S3 2026-12-10 (A142: the player input finds it in both seed sets)"
+}

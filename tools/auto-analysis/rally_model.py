@@ -14,6 +14,7 @@ of the frozen lab input (E20 to E191) keep their names without "_h"; HEAD_INPUT 
 
 Models:  ball    = audio, mel, dino, wasbf          (E20, needs the ball pass)
          ballsv  = audio, mel, dino, wasbf, serve   (A54 E215: also the serve events of the flights; SERVE_INPUT)
+         ballpl  = audio, mel, dino, wasbf, plite   (A142 E354: also 9 player columns of feat_players; PLAYER_INPUT)
          base    = audio, mel, dino                 (E6b, no ball pass)
 Usage: python rally_model.py train [--folds-only] [--seed=K] [ball|base ...]   (K > 0: the seed files of A37)
 """
@@ -27,7 +28,7 @@ from seq_eval import Net
 from train_eval import load
 
 MODELS = {"ball": ["audio", "mel", "dino", "wasbf"], "ballsv": ["audio", "mel", "dino", "wasbf", "serve"],
-          "base": ["audio", "mel", "dino"]}
+          "ballpl": ["audio", "mel", "dino", "wasbf", "plite"], "base": ["audio", "mel", "dino"]}
 TRAIN = ["m1015", "m1020", "m1021", "m1030"]
 PCA_DIMS, EPOCHS, WIN = 32, 40, 240
 TIME_BASE = "_t2"
@@ -44,12 +45,22 @@ MODEL_DIR = None            # the folder of the seed-0 files; None = the models 
 # of the flights, serve_feat) in place of "ball". Off = the old model and the old rally key. Not from the environment
 # (G12).
 SERVE_INPUT = False
+# A142 (E354, the RALLY_PLAYER_INPUT switch of the plan): the model with the ball pass is "ballpl" (also 9 columns of
+# the player features, feat_players.py after the pose stage; train_eval.PLITE). Off = the old model and the old rally
+# key. SERVE_INPUT wins when both are on. Not from the environment (G12).
+PLAYER_INPUT = False
 FLIGHTS_FILE = "fullflights_s0.35.json"
 
 
 def ball_name():
-    """The name of the rally model with the ball pass: "ballsv" when SERVE_INPUT, else "ball"."""
-    return "ballsv" if SERVE_INPUT else "ball"
+    """The name of the rally model with the ball pass: "ballsv" when SERVE_INPUT, "ballpl" when PLAYER_INPUT, else
+    "ball"."""
+    return "ballsv" if SERVE_INPUT else ("ballpl" if PLAYER_INPUT else "ball")
+
+
+def uses_players(name):
+    """A142: True when the model name reads the player features (feat_players.npy)."""
+    return "plite" in MODELS.get(name, ())
 
 
 def serve_feat(flights, n):

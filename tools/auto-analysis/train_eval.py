@@ -17,14 +17,19 @@ from sklearn.metrics import roc_auc_score
 import lab
 
 
-RAW = {"players", "ball"}      # feature sets in physical units: no standardization
+RAW = {"players", "plite", "ball"}      # feature sets in physical units: no standardization
+# A142 (E354): "plite" = 9 columns of feat_players.npy: found, |y| and speed of the near and far slot A, the person
+# counts near and far, the max wrist_up (the input of the rally model "ballpl").
+PLITE = [6, 1, 2, 20, 15, 16, 28, 29, 30]
 PICTURE = {"dino", "dinogrid", "dinodelta"}   # one row for each 1 fps picture, not for each second (G2)
 
 
 def load(mid, feats, pca_dims):
     parts = []
     for name in feats:
-        f = np.load(os.path.join(lab.mdir(mid), f"feat_{name}.npy")).astype(np.float32)
+        f = np.load(os.path.join(lab.mdir(mid), f"feat_{'players' if name == 'plite' else name}.npy")).astype(np.float32)
+        if name == "plite":
+            f = f[:, PLITE]
         n = lab.n_seconds(mid)
         if name in PICTURE:
             f = lab.by_second(f, lab.mdir(mid), n)

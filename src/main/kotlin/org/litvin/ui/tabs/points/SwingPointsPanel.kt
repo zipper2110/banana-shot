@@ -220,6 +220,15 @@ class SwingPointsPanel(
 
         override fun applyMatchRange(range: TrimRange, durationMs: Long) = applyDetectRange(range, durationMs)
 
+        // The user (2026-12-10, "Erase and start over"): all points go, also the user's. The points list, the Detect
+        // points button and the review follow at once (onPointsChanged), and the autosave writes the project.
+        override fun eraseAllPoints() {
+            recordNearPlayers = emptyMap()
+            recordDetections = emptyMap()
+            dispatcher.clearAll()
+            setSelectedVisual(-1)
+        }
+
         override fun importResult(
             resultFile: File,
             settings: org.litvin.autodetect.DetectSettings,

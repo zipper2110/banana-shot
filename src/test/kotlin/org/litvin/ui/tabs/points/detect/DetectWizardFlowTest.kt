@@ -18,6 +18,7 @@ import org.litvin.autodetect.MachineFacts
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.ImportRow
+import org.litvin.i18n.tr
 import org.litvin.autodetect.SkipReason
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
@@ -67,6 +68,11 @@ class DetectWizardFlowTest {
             reviews++
         }
         override fun openRangeVideo(): RangeVideo? = rangeVideo
+        var erased = 0
+        override fun eraseAllPoints() {
+            erased++
+            points = emptyList()
+        }
         override fun applyMatchRange(range: TrimRange, durationMs: Long) {
             applied += range
         }
@@ -124,10 +130,11 @@ class DetectWizardFlowTest {
         playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = null,
         liveLoad: (() -> JComponent)? = null,
         plan: ((File, File, Map<String, Any>) -> DetectPlan?)? = null,
+        erase: (java.awt.Component) -> Boolean = { true },
         block: (DetectWizard, JFrame) -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
-            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad, plan)
+            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad, plan, confirmErase = erase)
             val dialog = wizard.build()
             try {
                 block(wizard, dialog)
@@ -478,8 +485,8 @@ class DetectWizardFlowTest {
         SwingUtilities.invokeAndWait { }
     }
 
-    @Test
-    fun `an unfinished earlier run opens step 0 with its facts, and Reset all deletes its cache only at the start`() = withRoot { root ->
+    /** An earlier run that stopped: a work folder with a log and stage times. */
+    private fun stoppedRun(root: Root): File {
         val work = root.work.apply { mkdirs() }
         File(work, "run.log").writeText(
             "@stage media skip\n@stage audio skip\n@stage court start\n@stage court done 3600\n@stage ball start\n@progress ball 0.5\n",
@@ -488,6 +495,12 @@ class DetectWizardFlowTest {
         File(work, "stage_times.json").writeText(
             """{"media": 5.0, "audio": 2.0, "court": 3600.0, "ball": 900.0, "flights": 60.0, "pose": 300.0, "rallies": 1.0, "winners": 1.0}""",
         )
+        return work
+    }
+
+    @Test
+    fun `an unfinished earlier run opens step 0 with its facts and the button to erase and start over`() = withRoot { root ->
+        stoppedRun(root)
         wizard(root, Host(root.project, root.video)) { wizard, dialog ->
             assertEquals(DetectWizard.Step.EARLIER, wizard.step)
             assertEquals(0, wizard.steps.firstNumber)
@@ -497,12 +510,80 @@ class DetectWizardFlowTest {
             assertEquals("1 h 00 min", text(dialog, "detect-earlier-time"))
             assertNull(dialog.find("detect-earlier-rallies"))
             assertEquals(setOf("detect-reset", "detect-continue"), buttons(dialog))
+            assertEquals("Erase the run results and start over", dialog.button("detect-reset").text)
+            dialog.setSize(1200, 800)
             snapshot(dialog, "wizard-0-earlier")
+        }
+    }
+
+    @Test
+    fun `erase and start over asks first, then erases all points, the run state and the files, and the wizard starts at step 1`() = withRoot { root ->
+        // The user (2026-12-10, "Erase and start over").
+        val work = stoppedRun(root)
+        root.result("""{"videoSeconds": 600, "rallies": [{"start": 20.0, "end": 30.0}]}""")
+        File(root.project, "${DetectImport.FOLDER}/import-20261209-010203.json").writeText("""{"resultFile": "result-20261209-010203.json"}""")
+        root.state(DetectState.Failed(root.project, "stopped", null))
+        val host = Host(root.project, root.video).apply { points = listOf(auto("a", 10_000), auto("b", 40_000)) }
+        var asked = 0
+        wizard(root, host, erase = { asked++; true }) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.EARLIER, wizard.step)
             dialog.button("detect-reset").doClick()
+            assertEquals(1, asked)
+            assertEquals(1, host.erased)                                       // all points of the project, also the user's
+            assertTrue(host.points.isEmpty())
+            assertFalse(work.exists())                                         // the work folder (the cache of the run)
+            assertFalse(File(root.project, DetectImport.FOLDER).exists())      // results, import records, the player question
+            assertEquals(DetectState.Idle, root.runner.state)
+            assertEquals(DetectBar.Look.IDLE, DetectBar.lookOf(root.runner.state, root.project, host.autoPoints().isNotEmpty()))
+            // As if no detection happened before: no step 0, step 1 first, Cancel in place of Back.
             assertEquals(DetectWizard.Step.NOTICE, wizard.step)
-            assertTrue(work.isDirectory)                                       // deleted only when the new run starts
-            wizard.show(DetectWizard.Step.SETTINGS)
-            assertEquals(WizardTexts.RESET_NOTE, (dialog.find("detect-status") as JLabel).text)
+            assertNull(wizard.earlierRun)
+            assertEquals(1, wizard.steps.firstNumber)
+            assertFalse("Earlier run" in wizard.steps.labels)
+            assertTrue("detect-cancel" in buttons(dialog))
+        }
+        // A new wizard of the project has no step 0 either.
+        wizard(root, host) { wizard, _ ->
+            assertEquals(DetectWizard.Step.NOTICE, wizard.step)
+            assertNull(wizard.earlierRun)
+        }
+    }
+
+    @Test
+    fun `no to the erase question changes nothing`() = withRoot { root ->
+        val work = stoppedRun(root)
+        val result = root.result("""{"videoSeconds": 600, "rallies": [{"start": 20.0, "end": 30.0}]}""")
+        val host = Host(root.project, root.video).apply { points = listOf(auto("a", 10_000)) }
+        wizard(root, host, erase = { false }) { wizard, dialog ->
+            dialog.button("detect-reset").doClick()
+            assertEquals(DetectWizard.Step.EARLIER, wizard.step)
+            assertEquals(0, host.erased)
+            assertEquals(1, host.points.size)
+            assertTrue(File(work, "run.log").isFile)
+            assertTrue(result.isFile)
+            assertEquals(0, wizard.steps.firstNumber)
+        }
+    }
+
+    @Test
+    fun `the erase question says that all points go and cannot come back`() {
+        val text = tr("detect.erase.question")
+        assertTrue("added or corrected" in text, text)
+        assertTrue("cannot restore" in text, text)
+        val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return
+        SwingUtilities.invokeAndWait {
+            val dialog = DetectWizard.eraseDialog(null) {}
+            try {
+                dialog.pack()
+                val c = dialog.contentPane
+                val image = BufferedImage(c.width.coerceAtLeast(1), c.height.coerceAtLeast(1), BufferedImage.TYPE_INT_RGB)
+                val g = image.createGraphics()
+                c.printAll(g)
+                g.dispose()
+                ImageIO.write(image, "png", File(folder, "wizard-erase-question.png"))
+            } finally {
+                dialog.dispose()
+            }
         }
     }
 
@@ -905,7 +986,7 @@ class DetectWizardFlowTest {
     }
 
     @Test
-    fun `Reset all deletes only a work folder directly in the work root`() = withRoot { root ->
+    fun `the erase deletes only a work folder directly in the work root`() = withRoot { root ->
         val work = File(root.workRoot, "p-1234").apply { mkdirs() }
         File(work, "kf").mkdirs()
         File(work, "kf/00001.jpg").writeText("x")

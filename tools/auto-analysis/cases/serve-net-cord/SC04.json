@@ -1,0 +1,103 @@
+{
+ "format": "case/1",
+ "id": "SC04",
+ "level": "unit",
+ "kind": "serve-net-cord",
+ "tags": [
+  "fault-serve"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   2365.59,
+   2394.41
+  ],
+  "run": [
+   2350.59,
+   2399.41
+  ]
+ },
+ "fragment": "s050",
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1030 (the user's point marks)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s050.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "near",
+    "fault": false,
+    "t": 2367.2028
+   },
+   {
+    "kind": "bounce",
+    "out": true,
+    "seen": false,
+    "px": [
+     743,
+     400.6
+    ],
+    "court": [
+     -3.451,
+     9.398
+    ],
+    "t": 2368.2621
+   },
+   {
+    "kind": "serve",
+    "end": "near",
+    "fault": false,
+    "t": 2383.1772
+   },
+   {
+    "kind": "net",
+    "net": "cord",
+    "px": [
+     878.3,
+     399.8
+    ],
+    "t": 2383.7994
+   },
+   {
+    "kind": "serve",
+    "end": "near",
+    "fault": false,
+    "t": 2393.2327
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     779.2,
+     429.7
+    ],
+    "court": [
+     -2.443,
+     5.136
+    ],
+    "t": 2394.1576
+   }
+  ],
+  "judge": {
+   "text": "0 marked points, each with its row and the winner end of the marks"
+  }
+ },
+ "checks": [
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

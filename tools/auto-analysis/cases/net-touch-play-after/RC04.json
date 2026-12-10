@@ -1,0 +1,76 @@
+{
+ "format": "case/1",
+ "id": "RC04",
+ "level": "unit",
+ "kind": "net-touch-play-after",
+ "tags": [
+  "candidate: a net touch and play after it (net cord?); the winner differs from the marks",
+  "kind not confirmed: no event labels over all of the point"
+ ],
+ "video": "m1021",
+ "range": {
+  "eval": [
+   1678.35,
+   1683.34
+  ],
+  "run": [
+   1663.35,
+   1688.34
+  ]
+ },
+ "fragment": "s043",
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1021 (the user's point marks)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s043.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "near",
+    "fault": false,
+    "t": 1679.7375
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     1177.9,
+     446.8
+    ],
+    "court": [
+     3.524,
+     6.595
+    ],
+    "t": 1680.5541
+   }
+  ],
+  "judge": {
+   "text": "a point 1678.35-1683.34 s, the near player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1678.35,
+   "end": 1683.34,
+   "nearWins": true
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "fail",
+  "fail"
+ ],
+ "status": "open",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

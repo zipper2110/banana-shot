@@ -78,6 +78,60 @@ class CaseLibTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no marked point"):
             cases.from_gt("m1020", 150.0, "N2", "net-cord", "E1", data_root=self.tmp)
 
+    def marks_and_labels(self):
+        d = os.path.join(self.tmp, "m1020")
+        os.makedirs(d)
+        json.dump({"points": [{"id": "a", "startMs": 100000, "endMs": 110000}, {"id": "b", "startMs": 200000, "endMs": 208000},
+                              {"id": "c", "startMs": 300000, "endMs": 309000}]}, open(os.path.join(d, "gt.json"), "w"))
+        json.dump([{"id": "a", "winnerNear": True}, {"id": "b", "winnerNear": False}], open(os.path.join(d, "ends.json"), "w"))
+        ev = lambda k, t, **kw: dict(kind=k, t=t, rate=0, **kw)
+        return {"s1": {"match": "m1020", "labelWindow": [98.0, 112.0], "events": [
+                    ev("serve", 101.0, end="near"), ev("net", 101.6, net="stop")]},
+                "s2": {"match": "m1020", "labelWindow": [198.0, 204.0], "events": [
+                    ev("serve", 201.0, end="far"), ev("net", 202.0, net="cord"), ev("shot", 203.0, end="near")]},
+                "s3": {"match": "m1020", "labelWindow": [100.0, 111.0], "events": [ev("serve", 101.02, end="near")]},
+                "s4": {"match": "m1030", "labelWindow": [98.0, 112.0], "events": [ev("serve", 101.0, end="near")]}}
+
+    def test_seen_labels_cover_and_net_play(self):
+        L = self.marks_and_labels()
+        seen, ids = cases.seen_labels("m1020", 100.0, 110.0, L)
+        self.assertEqual(ids, ["s1"])                                        # s3: the same serve, one time
+        self.assertEqual([(e["kind"], e["t"]) for e in seen], [("serve", 101.0), ("net", 101.6)])
+        self.assertNotIn("rate", seen[0])
+        self.assertTrue(cases.label_cover("m1020", 100.0, 110.0, L))
+        self.assertFalse(cases.label_cover("m1020", 200.0, 208.0, L))       # s2 ends at 204
+        self.assertFalse(cases.net_play_after(seen))
+        self.assertTrue(cases.net_play_after(cases.seen_labels("m1020", 200.0, 208.0, L)[0]))
+
+    def test_cases_of_a_range_a_fragment_and_a_candidate(self):
+        L = self.marks_and_labels()
+        r = cases.check_form(cases.from_range("m1020", 90.0, 250.0, "L1", "e2e-games", "E1", data_root=self.tmp, labels=L))
+        self.assertEqual(r["checks"], [{"type": "row", "start": 100.0, "end": 110.0, "nearWins": True},
+                                       {"type": "row", "start": 200.0, "end": 208.0, "nearWins": False}, {"type": "event"}])
+        self.assertEqual((r["level"], len(r["expect"]["seen"]), r["baseline"]), ("e2e", 5, [None] * 3))
+        f = cases.check_form(cases.from_fragment("s2", "F1", "serve-net-cord", "E1", data_root=self.tmp, labels=L))
+        self.assertEqual((f["fragment"], f["checks"], f["range"]["eval"]), ("s2", [{"type": "event"}], [198.0, 204.0]))
+        with self.assertRaisesRegex(ValueError, "no marked point"):
+            cases.from_range("m1020", 120.0, 190.0, "L2", "e2e-games", "E1", data_root=self.tmp, labels=L)
+        cand = {"start": 100.5, "end": 109.0, "signs": ["a net touch and play after it (net cord?)"]}
+        c = cases.check_form(cases.from_candidate("m1020", cand, "R1", cases.rare_kind(cand["signs"]), "E1", self.tmp, L))
+        self.assertEqual((c["kind"], [k["type"] for k in c["checks"]]), ("false-net-touch", ["row", "event"]))
+        cand = dict(cand, start=200.5, end=207.0)                            # labels on a part of the point only
+        c = cases.from_candidate("m1020", cand, "R2", "net-touch-play-after", "E1", self.tmp, L)
+        self.assertEqual(c["kind"], "net-touch-play-after")
+        self.assertIn("not confirmed", " ".join(c["tags"]))
+        n = cases.from_candidate("m1020", dict(cand, start=150.0, end=155.0), "R3", "short-point", "E1", self.tmp, L)
+        self.assertEqual(n["checks"], [{"type": "no_row", "from": 147.0, "to": 154.0}])   # no mark within 10 s
+        self.assertIsNone(cases.from_candidate("m1020", dict(cand, start=192.0, end=196.0), "R4", "short-point", "E1",
+                                               self.tmp, L))                 # no matched point, but a mark at 200 s
+        truth = {"points": [{"n": 7, "start": 50.0, "end": 60.0, "winnerNear": False}, {"n": 8, "start": 70.0, "end": 72.0, "fault": True}],
+                 "deleted": [{"start": 90.0, "end": 95.0}]}
+        i = cases.from_candidate("iphone0317", {"start": 51.0, "end": 59.0, "signs": ["short point"]}, "I1", "short-point", "E1", truth=truth)
+        self.assertEqual(i["checks"], [{"type": "row", "start": 50.0, "end": 60.0, "nearWins": False}])
+        i = cases.from_candidate("iphone0317", {"start": 90.5, "end": 94.0, "signs": ["short point"]}, "I2", "short-point", "E1", truth=truth)
+        self.assertEqual(i["checks"], [{"type": "no_row", "from": 88.5, "to": 92.5}])
+        self.assertIsNone(cases.from_candidate("iphone0317", {"start": 20.0, "end": 25.0, "signs": []}, "I3", "rare", "E1", truth=truth))
+
     def run_lab(self, c, diff, rows=(ROW,)):
         with mock.patch.object(hard_cases, "lab_rows", return_value=(list(rows), "D:/b/run1 (Lab LOMO)")), \
                 mock.patch.object(cases, "changed_since", return_value=diff):

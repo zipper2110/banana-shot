@@ -1,0 +1,157 @@
+{
+ "format": "case/1",
+ "id": "RD01",
+ "level": "unit",
+ "kind": "false-net-touch",
+ "tags": [
+  "candidate: a net touch and play after it (net cord?); confidence level 0; look",
+  "the event labels have no net touch with play after it (the chain sign is false)"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   2858.08,
+   2872.61
+  ],
+  "run": [
+   2843.08,
+   2877.61
+  ]
+ },
+ "fragment": "s039",
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1030 (the user's point marks)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s039.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 2859.4567
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     997.1,
+     569.9
+    ],
+    "court": [
+     0.455,
+     -4.572
+    ],
+    "t": 2860.2975
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 2860.7683
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 2862.1976
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     1187.8,
+     604.9
+    ],
+    "court": [
+     2.014,
+     -6.197
+    ],
+    "t": 2864.165
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 2865.0394
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     826.8,
+     465.4
+    ],
+    "court": [
+     -1.601,
+     3.029
+    ],
+    "t": 2865.9979
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 2866.8554
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     941.9,
+     720.3
+    ],
+    "court": [
+     -0.114,
+     -9.566
+    ],
+    "t": 2868.5033
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 2869.2936
+   },
+   {
+    "kind": "bounce",
+    "out": true,
+    "seen": true,
+    "px": [
+     700,
+     391.6
+    ],
+    "court": [
+     -4.943,
+     14.89
+    ],
+    "t": 2871.0592
+   }
+  ],
+  "judge": {
+   "text": "a point 2858.08-2872.61 s, the far player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 2858.08,
+   "end": 2872.61,
+   "nearWins": false
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "pass",
+  "fail"
+ ],
+ "status": "open",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

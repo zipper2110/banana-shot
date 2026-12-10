@@ -1,0 +1,89 @@
+{
+ "format": "case/1",
+ "id": "RB02",
+ "level": "unit",
+ "kind": "short-point",
+ "tags": [
+  "candidate: short point"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   1392.93,
+   1398.38
+  ],
+  "run": [
+   1377.93,
+   1403.38
+  ]
+ },
+ "fragment": "s008",
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1020 (the user's point marks)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s008.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "near",
+    "fault": false,
+    "t": 1394.3322
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     1102.1,
+     571
+    ],
+    "court": [
+     1.415,
+     5.213
+    ],
+    "t": 1394.9821
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 1395.5653
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     979.8,
+     585.2
+    ],
+    "t": 1396.2485
+   }
+  ],
+  "judge": {
+   "text": "a point 1392.93-1398.38 s, the near player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1392.93,
+   "end": 1398.38,
+   "nearWins": true
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "pass",
+  "pass"
+ ],
+ "status": "regression",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

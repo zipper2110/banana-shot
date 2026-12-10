@@ -1,0 +1,71 @@
+{
+ "format": "case/1",
+ "id": "RD04",
+ "level": "unit",
+ "kind": "false-net-touch",
+ "tags": [
+  "candidate: a net touch and play after it (net cord?)",
+  "the event labels have no net touch with play after it (the chain sign is false)"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   1835.95,
+   1840.2
+  ],
+  "run": [
+   1820.95,
+   1845.2
+  ]
+ },
+ "fragment": "s007",
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1030 (the user's point marks)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s007.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1837.2043
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     847.7,
+     431.3
+    ],
+    "t": 1837.9208
+   }
+  ],
+  "judge": {
+   "text": "a point 1835.95-1840.2 s, the near player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1835.95,
+   "end": 1840.2,
+   "nearWins": true
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "pass",
+  "fail"
+ ],
+ "status": "open",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

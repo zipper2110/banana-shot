@@ -1,0 +1,123 @@
+{
+ "format": "case/1",
+ "id": "SC01",
+ "level": "unit",
+ "kind": "serve-net-cord",
+ "tags": [
+  "false-bounce"
+ ],
+ "video": "m1015",
+ "range": {
+  "eval": [
+   1051.27,
+   1081.58
+  ],
+  "run": [
+   1036.27,
+   1086.58
+  ]
+ },
+ "fragment": "s025",
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1015 (the user's point marks)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s025.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1060.417
+   },
+   {
+    "kind": "net",
+    "net": "cord",
+    "px": [
+     1071.2,
+     548.9
+    ],
+    "t": 1060.9836
+   },
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 1071.132
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     1408.7,
+     721.2
+    ],
+    "court": [
+     3.996,
+     -5.252
+    ],
+    "t": 1071.9485
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 1072.3818
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     931.2,
+     525.9
+    ],
+    "court": [
+     -0.307,
+     11.541
+    ],
+    "t": 1073.8482
+   },
+   {
+    "kind": "bounce",
+    "out": true,
+    "seen": true,
+    "px": [
+     922.5,
+     613.6
+    ],
+    "court": [
+     -0.38,
+     1.137
+    ],
+    "t": 1075.5813
+   }
+  ],
+  "judge": {
+   "text": "1 marked points, each with its row and the winner end of the marks"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 1069.95,
+   "end": 1077.58,
+   "nearWins": true
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "pass",
+  "fail"
+ ],
+ "status": "open",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

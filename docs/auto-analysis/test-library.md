@@ -106,7 +106,15 @@ runner (its check code moves into a module that both use).
 3. **Filled.** The stream fills `expect` from the user labels (a fixed mapping, no judgement by the agent) and runs the
    runner for the baseline (`cases.py baseline` fills each empty baseline from a verdict that is not stale). For a
    marked point of a lab match, `cases.py add-gt <mid> <t> <id> <kind> <found> [--no-row]` makes the case from
-   gt.json and ends.json.
+   gt.json and ends.json. Three more builders (2026-12-10): `add-range <mid> <t0> <t1> <id> <kind> <found>` (L3: a
+   row check with the winner end for each marked point in the range, and an event check with the fragment labels in
+   it), `add-fragment <fragment> <id> <kind> <found>` (the labeled events of a case_lib fragment, and the marked
+   points in its label window), `add-rare <video> <prefix> <found> [--bench | --work] [--dry]` (a case for each rare
+   candidate that the user's labels cover: a lab match from gt.json and ends.json, the iPhone video from
+   iphone_truth.json; a row that the labels do not cover gets no case). The kind of a rare case comes from the sign of
+   the chain. Where the event labels cover all of the point, they decide it: "net-touch-play-after" stays only when a
+   labeled net event has a shot after it, else the kind is "false-net-touch"; with no full event labels the case has
+   the tag "kind not confirmed".
 4. **Accepted.** The manager accepts the case into the library (one commit for each batch of cases).
 
 A case on a test-only video (matches.json "testOnly": Misha m1113, Igor m1116) is not allowed: the held-out sets
@@ -193,3 +201,26 @@ second untracked-serve case is needed.
    cases stay stale; the light refresh does not fix that. Only `cases.py refresh --video iphone0317 --full` fixes it
    (the stale heavy stages in a lab copy, through gpu_lock, GPU); that needs a manager decision each time (the user's
    rule: no new detection runs of D:\IMG_0004.MOV, except decided lab-copy runs).
+
+## 11. The library growth from the labels (2026-12-10; manager order after A163)
+
+1. **Built.** 39 new cases, 101 new checks. With the cases of the other streams, the library has 163 checks: 108 pass, 55 fail, 0 stale, none broken (rows: bench 20261210-142449-59f4a68e-cases and the iPhone light refresh). The baselines are the verdicts of now.
+   - L3: L3A m1015 2651 to 3431 s (24 checks: 23 points and 1 event check with 63 labeled events) and L3B m1030 3589 to 4369 s (30 checks: 29 points and 1 event check with 68 events).
+   - Rare candidates (`add-rare`, 31 cases): RA01 to RA06 (m1015), RB01 to RB08 (m1020), RC01 to RC07 (m1021), RD01 to RD05 (m1030), RI01 to RI06 (iPhone).
+     - Kinds: 19 net-touch-play-after (not confirmed), 4 false-net-touch (m1030 1836, 2836, 2858, 4120: the user's events show a net stop or no net touch), 6 short-point, 2 no-row cases on the iPhone (rows that the user deleted).
+     - Not covered: the iPhone row 5545 s (after the last clip).
+   - Fragment cases: SC01 to SC04, serve net cords (s025, s040, s046, s050). LT01 is the labeled let (s038). It overlaps HC01 and HC02 but adds the event check.
+2. **Event checks.** Most event fails are serve-fault matches ("fault None, label False") and serves that the detection did not see. S4's change of the lab flights in event_verdict can move these verdicts: then update the baselines (FIXED or BROKEN).
+3. **Kinds with no labeled example yet (for the user's labeling list).**
+   - (1) A double contact: none on the lab or the iPhone video, and no candidate (only m1113 3101, held out).
+   - (2) A net touch in a rally with play after it: all labeled net cords are at serves. 23 candidates wait for event labels on the label page:
+     - m1015 937.7, 1980.6, 2869.7, 3009.0, 3098.5, 3552.9.
+     - m1020 3000.8, 3148.7, 3507.9, 3792.2, 4520.3, 4584.2.
+     - m1021 893.3, 1678.4, 3751.0, 5010.0, 5967.2, 6677.6.
+     - m1030 2077.0.
+     - The iPhone points 42 (2501), 69 (3407), 91 (4149), 127 (5397).
+   - (3) A net cord that goes over and wins the point: NC01, NC02 and NC03 have the row checks; their net and bounce events have no labels.
+   - (4) A serve fault that the chain takes as the point end: no lab example (only m1113 3682, held out).
+   - (5) A far serve into the net that gives a false row: FS01 (m1030 3433) needs its serve and net labels (m1116 4705 is held out).
+   - (6) A let: one labeled let (s038, m1030 1646.9). The let of s008 (m1020 1495.1) is only a note, and its events were removed. A label of it gives a second example.
+   - (7) Untracked first serves: US01 to US03 need their serve labels.

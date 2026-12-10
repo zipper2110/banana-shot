@@ -1,0 +1,810 @@
+{
+ "format": "case/1",
+ "id": "L3A",
+ "level": "e2e",
+ "kind": "e2e-games",
+ "tags": [],
+ "video": "m1015",
+ "range": {
+  "eval": [
+   2651.0,
+   3431.0
+  ],
+  "run": [
+   2636.0,
+   3436.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1015 (the user's point marks)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s024.events.json (the label page)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s036.events.json (the label page)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s037.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "near",
+    "fault": false,
+    "t": 2693.0931
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     804.5,
+     566.8
+    ],
+    "court": [
+     -2.241,
+     5.757
+    ],
+    "t": 2693.9096
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 2694.3262
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": false,
+    "px": [
+     1487.7,
+     882.9
+    ],
+    "court": [
+     3.174,
+     -9.772
+    ],
+    "t": 2695.7427
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 2696.1759
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     803.4,
+     575.8
+    ],
+    "court": [
+     -2.177,
+     4.742
+    ],
+    "t": 2697.2424
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 2697.809
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     661.7,
+     892.3
+    ],
+    "court": [
+     -1.918,
+     -9.532
+    ],
+    "t": 2699.7087
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 2700.7419
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     1017,
+     588.8
+    ],
+    "court": [
+     0.898,
+     2.983
+    ],
+    "t": 2701.975
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 2702.8582
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     445.7,
+     887.6
+    ],
+    "court": [
+     -3.302,
+     -9.328
+    ],
+    "t": 2704.1414
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 2704.3247
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     726.3,
+     545.1
+    ],
+    "court": [
+     -3.824,
+     8.821
+    ],
+    "t": 2705.8244
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 2706.641
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     830.4,
+     943.1
+    ],
+    "court": [
+     -0.814,
+     -10.494
+    ],
+    "t": 2708.8073
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 2709.8571
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     981.6,
+     590.4
+    ],
+    "t": 2710.5402
+   },
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 3141.0871
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     849.3,
+     689.3
+    ],
+    "court": [
+     -0.96,
+     -2.614
+    ],
+    "t": 3141.9397
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 3142.4881
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     913,
+     513.8
+    ],
+    "court": [
+     -0.711,
+     14.257
+    ],
+    "t": 3144.0037
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 3144.6374
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": false,
+    "px": [
+     605.6,
+     720.4
+    ],
+    "court": [
+     -2.864,
+     -4.555
+    ],
+    "t": 3145.7706
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 3146.353
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     1014.5,
+     542.5
+    ],
+    "court": [
+     0.848,
+     10.486
+    ],
+    "t": 3147.5695
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 3148.1692
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": false,
+    "px": [
+     518.9,
+     742.5
+    ],
+    "court": [
+     -3.376,
+     -5.6
+    ],
+    "t": 3149.336
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 3149.7029
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     758.8,
+     509.5
+    ],
+    "court": [
+     -3.183,
+     13.922
+    ],
+    "t": 3150.5861
+   },
+   {
+    "kind": "bounce",
+    "out": true,
+    "seen": true,
+    "px": [
+     819,
+     469.3
+    ],
+    "court": [
+     -2.739,
+     22.71
+    ],
+    "t": 3151.3688
+   },
+   {
+    "kind": "serve",
+    "end": "near",
+    "fault": false,
+    "t": 3320.591
+   },
+   {
+    "kind": "bounce",
+    "out": true,
+    "seen": false,
+    "px": [
+     1050.9,
+     525.7
+    ],
+    "court": [
+     1.555,
+     7.38
+    ],
+    "t": 3321.3409
+   },
+   {
+    "kind": "serve",
+    "end": "near",
+    "fault": false,
+    "t": 3329.2732
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     1067.7,
+     562.1
+    ],
+    "court": [
+     1.557,
+     3.313
+    ],
+    "t": 3330.1063
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 3330.9558
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     707.8,
+     679.5
+    ],
+    "court": [
+     -2.243,
+     -4.917
+    ],
+    "t": 3332.1059
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 3332.8225
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     916.7,
+     530
+    ],
+    "court": [
+     -0.624,
+     6.117
+    ],
+    "t": 3334.489
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 3335.4055
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": false,
+    "px": [
+     1492.5,
+     917.1
+    ],
+    "court": [
+     3.121,
+     -10.317
+    ],
+    "t": 3336.7715
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 3336.9049
+   },
+   {
+    "kind": "bounce",
+    "out": true,
+    "seen": true,
+    "px": [
+     708.3,
+     504.8
+    ],
+    "court": [
+     -4.196,
+     8.282
+    ],
+    "t": 3338.6881
+   },
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 3363.6006
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     1304.8,
+     701.1
+    ],
+    "court": [
+     3.175,
+     -4.85
+    ],
+    "t": 3364.5338
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 3365.1337
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     865.2,
+     530.4
+    ],
+    "court": [
+     -1.412,
+     5.812
+    ],
+    "t": 3366.1167
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 3366.7833
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     1067.6,
+     770.8
+    ],
+    "court": [
+     0.826,
+     -7.504
+    ],
+    "t": 3367.8498
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 3368.3331
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     901,
+     497.7
+    ],
+    "court": [
+     -1.017,
+     10.626
+    ],
+    "t": 3369.4996
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 3369.7995
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     875,
+     535.1
+    ],
+    "t": 3370.9493
+   },
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 3380.9642
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     878.2,
+     656.7
+    ],
+    "court": [
+     -0.772,
+     -3.629
+    ],
+    "t": 3381.7808
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 3382.3973
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     840,
+     559.9
+    ],
+    "t": 3382.9306
+   },
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 3399.2612
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     1214.6,
+     692.3
+    ],
+    "court": [
+     2.382,
+     -4.63
+    ],
+    "t": 3400.1611
+   },
+   {
+    "kind": "shot",
+    "end": "near",
+    "t": 3400.711
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     870,
+     532.4
+    ],
+    "court": [
+     -1.327,
+     5.6
+    ],
+    "t": 3401.7108
+   },
+   {
+    "kind": "shot",
+    "end": "far",
+    "t": 3402.4274
+   },
+   {
+    "kind": "bounce",
+    "out": false,
+    "seen": true,
+    "px": [
+     874.7,
+     729.5
+    ],
+    "court": [
+     -0.667,
+     -6.487
+    ],
+    "t": 3403.5105
+   }
+  ],
+  "judge": {
+   "text": "23 marked points, each with its row and the winner end of the marks"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 2663.22,
+   "end": 2679.66,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 2692.16,
+   "end": 2713.16,
+   "nearWins": false
+  },
+  {
+   "type": "row",
+   "start": 2719.29,
+   "end": 2729.45,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 2758.22,
+   "end": 2766.4,
+   "nearWins": false
+  },
+  {
+   "type": "row",
+   "start": 2773.38,
+   "end": 2788.66,
+   "nearWins": false
+  },
+  {
+   "type": "row",
+   "start": 2869.73,
+   "end": 2888.25,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 2904.6,
+   "end": 2913.9,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 2941.17,
+   "end": 2948.89,
+   "nearWins": false
+  },
+  {
+   "type": "row",
+   "start": 2971.73,
+   "end": 2987.5,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 3008.99,
+   "end": 3016.44,
+   "nearWins": false
+  },
+  {
+   "type": "row",
+   "start": 3039.69,
+   "end": 3053.44,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 3073.17,
+   "end": 3089.35,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 3098.51,
+   "end": 3105.26,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 3124.29,
+   "end": 3131.91,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 3140.35,
+   "end": 3153.85,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 3194.33,
+   "end": 3206.01,
+   "nearWins": false
+  },
+  {
+   "type": "row",
+   "start": 3256.7,
+   "end": 3262.17,
+   "nearWins": false
+  },
+  {
+   "type": "row",
+   "start": 3284.2,
+   "end": 3295.0,
+   "nearWins": false
+  },
+  {
+   "type": "row",
+   "start": 3319.28,
+   "end": 3339.0,
+   "nearWins": false
+  },
+  {
+   "type": "row",
+   "start": 3362.78,
+   "end": 3374.45,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 3379.78,
+   "end": 3385.4,
+   "nearWins": false
+  },
+  {
+   "type": "row",
+   "start": 3398.21,
+   "end": 3412.99,
+   "nearWins": true
+  },
+  {
+   "type": "row",
+   "start": 3417.59,
+   "end": 3430.36,
+   "nearWins": false
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "pass",
+  "pass",
+  "pass",
+  "fail",
+  "pass",
+  "pass",
+  "fail",
+  "fail",
+  "pass",
+  "pass",
+  "fail",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "fail",
+  "fail",
+  "fail",
+  "pass",
+  "pass",
+  "pass",
+  "fail",
+  "fail"
+ ],
+ "status": "open",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

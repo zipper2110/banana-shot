@@ -1,0 +1,45 @@
+{
+ "format": "case/1",
+ "id": "RI03",
+ "level": "unit",
+ "kind": "short-point",
+ "tags": [
+  "candidate: short point; confidence level 0"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   4274.74,
+   4278.74
+  ],
+  "run": [
+   4259.74,
+   4283.74
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "iphone_truth.json (the user's review, 2026-12-08: all 133 points)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "no point (the user deleted the row, or it is a fault clip)"
+  }
+ },
+ "checks": [
+  {
+   "type": "no_row",
+   "from": 4274.74,
+   "to": 4278.74
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

@@ -1,0 +1,47 @@
+{
+ "format": "case/1",
+ "id": "RI04",
+ "level": "unit",
+ "kind": "net-touch-play-after",
+ "tags": [
+  "candidate: a net touch and play after it (net cord?); look",
+  "kind not confirmed: no event labels over all of the point"
+ ],
+ "video": "iphone0317",
+ "range": {
+  "eval": [
+   5397.0,
+   5404.0
+  ],
+  "run": [
+   5382.0,
+   5409.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "iphone_truth.json (the user's review, 2026-12-08: all 133 points)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "point 127: a row, the far player wins"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 5397.0,
+   "end": 5404.0,
+   "nearWins": false
+  }
+ ],
+ "baseline": [
+  "pass"
+ ],
+ "status": "regression",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

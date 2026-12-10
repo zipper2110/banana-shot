@@ -1,0 +1,63 @@
+{
+ "format": "case/1",
+ "id": "SC02",
+ "level": "unit",
+ "kind": "serve-net-cord",
+ "tags": [
+  "fault-serve"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   54.99,
+   76.77
+  ],
+  "run": [
+   39.99,
+   81.77
+  ]
+ },
+ "fragment": "s040",
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1020 (the user's point marks)",
+   "labeler": "user"
+  },
+  {
+   "source": "case_lib labels/s040.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "fault": false,
+    "t": 59.0241
+   },
+   {
+    "kind": "net",
+    "net": "cord",
+    "px": [
+     1116.7,
+     554.4
+    ],
+    "t": 59.724
+   }
+  ],
+  "judge": {
+   "text": "0 marked points, each with its row and the winner end of the marks"
+  }
+ },
+ "checks": [
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "fail"
+ ],
+ "status": "open",
+ "found": "A162 growth (S5, 2026-12-10)"
+}

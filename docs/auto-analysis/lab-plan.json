@@ -4143,7 +4143,7 @@
    "title": "Runs that adapt to each machine and always end: GPU and memory adaptation, freeze and crash detection, recovery, a guaranteed result",
    "milestone": "M3",
    "issues": [],
-   "status": "planned",
+   "status": "in_progress",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4165,7 +4165,8 @@
     "Journal rows.",
     "macOS: free_memory gives a free memory value (no commit memory number there); with no value the admission must not start all side processes (A145, S6 on an 8 GB Mac)."
    ],
-   "note": "Parts a and b merged; guarded app-path check and 3 real fault runs passed (crash, hang, GPU error; E342). Open: level 1 cuts threads and waits for memory, small GPU batches at level 1, the level of each machine in app data, the disk check (e), bench.py use."
+   "note": "Parts a and b merged; guarded app-path check and 3 real fault runs passed (crash, hang, GPU error; E342). Open: level 1 cuts threads and waits for memory, small GPU batches at level 1, the level of each machine in app data, the disk check (e), bench.py use.",
+   "owner": "S5"
   },
   {
    "id": "A135",
@@ -4274,7 +4275,7 @@
    "title": "Round 1 of the staged detection: players on the court once each second; skip the stretches with a player not on the court",
    "milestone": "M3",
    "issues": [],
-   "status": "planned",
+   "status": "in_progress",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4291,7 +4292,8 @@
     "A skip rule: only stretches of N s or more (for example 30 s) with no player on the court, with a pad at each end; the share of the match time that it skips on the lab matches and the held-out matches.",
     "Against the full ball pass (cached blobs, a simulation as in E84): no lost rally, serve fault, bounce, hit or net event in the labeled points; the time saved.",
     "A decision: a switch, default on only with no loss; journal rows."
-   ]
+   ],
+   "owner": "S2"
   },
   {
    "id": "A140",
@@ -4322,7 +4324,7 @@
    "title": "Serves and hits from the pose, with the ball: pose around the ball hits, and hits from the pose",
    "milestone": "M3",
    "issues": [],
-   "status": "planned",
+   "status": "in_progress",
    "waitingFor": null,
    "journal": [],
    "expected": {
@@ -4338,7 +4340,8 @@
     "Way 2: serves and hits from the dense pose alone (the serve motion: the toss arm up and the racket arm swing; a swing for a hit), then fused with the ball events; the measure: serve and hit recall and precision against the event labels (s023 to s039 and the lab), also where the ball is not seen.",
     "The effect on the M2 measures (winners, shot counts, serve faults) on the lab and held out.",
     "A decision for each way; a plan for the shot kind (labels needed: the user labels, agents do not label by eye). Journal rows."
-   ]
+   ],
+   "owner": "S4"
   },
   {
    "id": "A142",

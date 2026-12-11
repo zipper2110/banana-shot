@@ -20,9 +20,12 @@ import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.ImportRow
 import org.litvin.i18n.tr
 import org.litvin.autodetect.SkipReason
+import org.litvin.autodetect.VideoCheckOutcome
+import org.litvin.autodetect.VideoCheckSource
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
+import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.tabs.points.ui.ScorePlayers
@@ -131,10 +134,11 @@ class DetectWizardFlowTest {
         liveLoad: (() -> JComponent)? = null,
         plan: ((File, File, Map<String, Any>) -> DetectPlan?)? = null,
         erase: (java.awt.Component) -> Boolean = { true },
+        videoCheck: ((DetectLab) -> VideoCheckSource)? = null,
         block: (DetectWizard, JFrame) -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
-            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad, plan, confirmErase = erase)
+            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad, plan, confirmErase = erase, videoCheckPart = videoCheck)
             val dialog = wizard.build()
             try {
                 block(wizard, dialog)
@@ -151,7 +155,7 @@ class DetectWizardFlowTest {
             assertEquals(DetectWizard.Step.NOTICE, wizard.step)
             assertEquals(listOf("Before you start", "Match range", "Settings", "Detection", "Identify players", "Review"), wizard.steps.labels)
             assertEquals(1, wizard.steps.firstNumber)
-            assertTrue(dialog.find("detect-notice-time") != null)                 // no computer check: the time line
+            assertNull(dialog.find("detect-notice-time"))                         // the user (2026-12-11): no time on step 1
             assertEquals(setOf("detect-cancel", "detect-next"), buttons(dialog))
             assertTrue(dialog.isResizable)
             val area = dialog.graphicsConfiguration.bounds
@@ -163,8 +167,11 @@ class DetectWizardFlowTest {
             val place = dialog.bounds
             snapshot(dialog, "wizard-1-notice")
 
+            // The user (2026-12-11): the close note is not on step 1, only on the settings and run steps.
+            assertNull(dialog.find("detect-notice-close"))
             wizard.show(DetectWizard.Step.SETTINGS)                              // the window keeps its size and place
             assertEquals(place, dialog.bounds)
+            assertNotNull(dialog.find("detect-notice-close"))
             // The user (2026-12-10): the maximize button is in the title bar, as in the review window. FlatLaf shows it
             // for a resizable frame (not for a dialog), and a double click on the title maximizes the frame too.
             assertNull(dialog.find("detect-maximize"))
@@ -257,8 +264,16 @@ class DetectWizardFlowTest {
         val strip = LoadStrip { null }
         wizard(root, Host(root.project), check, liveLoad = { strip }) { wizard, dialog ->
             assertNotNull(dialog.find("detect-computer-check"))
-            assertNull(dialog.find("detect-notice-time"))                    // the panel has the run time
+            assertNull(dialog.find("detect-notice-time"))                    // no time on this step (the user, 2026-12-11)
             assertEquals("Next", dialog.button("detect-next").text)
+            // The user (2026-12-11, "Step 0 computer block"): a fast PC shows the class word and the scale only.
+            panel!!.show(MachineFacts("Windows", 23_900, 5_200, 412 * 1024L, "D:\\work", "NVIDIA GeForce RTX 3060", GpuKind.NVIDIA))
+            dialog.setSize(1200, 800)
+            assertNull(dialog.find("detect-notice-close"))
+            snapshot(dialog, "wizard-1-notice-fast")
+            wizard.show(DetectWizard.Step.SETTINGS)
+            snapshot(dialog, "wizard-3-settings-close-note")
+            wizard.show(DetectWizard.Step.NOTICE)
             panel!!.show(weak)                                              // the probe ends
             assertEquals(ComputerCheckTexts.PROCEED_ANYWAY, dialog.button("detect-next").text)
             snapshot(dialog, "wizard-1-notice-check")
@@ -266,10 +281,12 @@ class DetectWizardFlowTest {
             root.state(DetectState.Running(root.project, DetectStage.BALL, 0.4, System.currentTimeMillis() - 600_000, videoSeconds = 600.0))
             wizard.show(DetectWizard.Step.PROGRESS)
             // The user (2026-12-10): the run time is in the Total line, before the estimate; no small grey line.
-            assertTrue(Regex("""\d+ % · run time 10 min · .+""").matches(text(dialog, "detect-total-percent")), text(dialog, "detect-total-percent"))
+            assertTrue(Regex("""\d+\u00a0% · run time 10 min · .+""").matches(text(dialog, "detect-total-percent")), text(dialog, "detect-total-percent"))
             assertNull(dialog.find("detect-run-note"))
             repeat(30) { i -> strip.add(LoadSample(0.3 + 0.02 * i, 4_000L + 20 * i, 6_100, null)) }
             assertTrue(SwingUtilities.isDescendingFrom(strip, dialog.find("detect-run")))
+            assertTrue(SwingUtilities.isDescendingFrom(dialog.find("detect-load-note"), dialog.find("detect-run")))
+            dialog.setSize(1200, 800)
             snapshot(dialog, "wizard-5-progress-load")
         }
     }
@@ -349,7 +366,15 @@ class DetectWizardFlowTest {
             if (settings["level"] == "basic") DetectPlan(listOf(stage("rallies", 90.0)), seconds = 90.0)
             else DetectPlan(listOf(stage("ball", 3_000.0), stage("rallies", 600.0)), seconds = 3_600.0)
         }
-        wizard(root, Host(root.project, root.video), plan = read) { wizard, dialog ->
+        val fast: (File?, Double?) -> ComputerCheckSlot = { _, _ ->
+            object : ComputerCheckSlot {
+                override val component: JComponent = JPanel()
+                override val belowMinimum = false
+                override val className = "Fast"
+                override fun setVideoSeconds(seconds: Double?) {}
+            }
+        }
+        wizard(root, Host(root.project, root.video), check = fast, plan = read) { wizard, dialog ->
             wizard.show(DetectWizard.Step.SETTINGS)
             dialog.setSize(1200, 800)
             @Suppress("UNCHECKED_CAST")
@@ -358,21 +383,32 @@ class DetectWizardFlowTest {
             assertEquals(listOf("Basic", "Medium", "Advanced"), (0..2).map { (dialog.find("detect-scope-$it") as JButton).text })
             val note = dialog.find("detect-level-note") as WrapText
             fun noteText() = note.runs.joinToString("") { it.text }
-            // The plans run on a thread; until they end, the note says so (the user, "Time estimate on the level page").
-            assertTrue(noteText().endsWith(" Estimating the run time…"), noteText())
+            // The user (2026-12-11, "Settings step time block"): the time is in a block of its own, in plain words.
+            val time = dialog.find("detect-time-text") as WrapText
+            fun timeText() = time.runs.joinToString("") { it.text }
+            // The note of the level is in the normal size and a bright color.
+            assertEquals(Palette.FG, note.runs.single().color)
+            // The plans run on a thread; until they end, the time block says so (the user, "Time estimate on the level page").
+            assertEquals("Your computer: Fast. Estimating the run time…", timeText())
             wizard.applyLevelSeconds(wizard.levelJob()())
             assertEquals(setOf("basic", "medium"), asked.map { it["level"] }.toSet())
             assertEquals(mapOf(DetectLevel.BASIC to 90.0, DetectLevel.MEDIUM to 3_600.0, DetectLevel.ADVANCED to 3_600.0), wizard.levelSeconds)
             assertEquals(
                 "The clips of the rallies, with their winners and servers. Medium and Advanced are always Precise: the winners " +
-                    "and the shots need the ball track. Estimated run time: about 1 h 00 min.",
+                    "and the shots need the ball track.",
                 noteText(),
             )
+            assertEquals("Your computer: Fast. With the selected settings (Medium, Precise), the detection takes about 1 h 00 min.", timeText())
             // The user (2026-12-10, "Mode names"): the switch shows in all levels; above Basic, Rough is disabled.
             @Suppress("UNCHECKED_CAST")
             val mode = dialog.find("detect-mode") as SegmentedChoice<DetectMode>
             val rough = dialog.button("detect-mode-0")
             assertEquals(listOf("Rough", "Precise"), listOf(rough.text, dialog.button("detect-mode-1").text))
+            // The user (2026-12-11): the modes also say how fast they are.
+            assertEquals(
+                listOf("Fast · some extra or missed clips", "Much slower · more exact clips"),
+                DetectMode.entries.map { org.litvin.i18n.tr(if (it == DetectMode.ROUGH) "detect.mode.rough.what" else "detect.mode.precise.what") },
+            )
             assertEquals(DetectMode.PRECISE, mode.selected)
             assertFalse(rough.isEnabled)
             snapshot(dialog, "wizard-4-level-medium")
@@ -380,14 +416,12 @@ class DetectWizardFlowTest {
             dialog.button("detect-scope-0").doClick()                          // Basic: Rough by default, the fast estimate
             assertEquals(DetectMode.ROUGH, mode.selected)
             assertTrue(rough.isEnabled)
-            assertEquals(
-                "The clips of the rallies, with no winners: you mark the winners. Much faster than Precise: about 1 min instead " +
-                    "of 1 h 00 min. Estimated run time: about 1 min.",
-                noteText(),
-            )
+            assertEquals("The clips of the rallies, with no winners: you mark the winners.", noteText())
+            assertEquals("Your computer: Fast. With the selected settings (Basic, Rough), the detection takes about 1 min.", timeText())
             snapshot(dialog, "wizard-4-level-basic-rough")
             dialog.button("detect-mode-1").doClick()                           // Precise Basic: the stages of Medium
-            assertEquals("The clips of the rallies, with no winners: you mark the winners. Estimated run time: about 1 h 00 min.", noteText())
+            assertEquals("The clips of the rallies, with no winners: you mark the winners.", noteText())
+            assertEquals("Your computer: Fast. With the selected settings (Basic, Precise), the detection takes about 1 h 00 min.", timeText())
             snapshot(dialog, "wizard-4-level-basic-precise")
             dialog.button("detect-scope-1").doClick()
             dialog.button("detect-scope-0").doClick()                          // Basic keeps its mode
@@ -449,8 +483,8 @@ class DetectWizardFlowTest {
         File(work, "stage_times.json").writeText("""{"media": 5.7, "court": 72.5}""")
         withFailedStep(root, work) { wizard, dialog ->
             assertEquals(DetectWizard.Step.FAILED, wizard.step)
-            assertEquals(listOf("Before you start", "Match range", "Settings", "Detection", "Failed"), wizard.steps.labels)
-            assertEquals(3, wizard.steps.crossed)                               // "Detection"
+            assertEquals(listOf("Before you start", "Match range", "Settings", "Video check", "Detection", "Failed"), wizard.steps.labels)
+            assertEquals(4, wizard.steps.crossed)                               // "Detection"
             assertTrue(wizard.steps.failedEnd)
             assertEquals(wizard.steps.labels.lastIndex, wizard.steps.current)
             assertEquals("Ball detection", text(dialog, "detect-failed-stage"))
@@ -606,6 +640,127 @@ class DetectWizardFlowTest {
             assertEquals(listOf<LongRange?>(12_000L..480_000L), host.ranges)  // the range of the result (A81)
         }
         assertEquals(1, host.reviews)
+    }
+
+    @Test
+    fun `with the video check, Settings has Next, and the check step has the slideshow and the start`() = withRoot { root ->
+        val check = VideoCheckFixtures.Waiting()
+        wizard(root, Host(root.project, root.video), videoCheck = { check }) { wizard, dialog ->
+            assertEquals(
+                listOf("Before you start", "Match range", "Settings", "Video check", "Detection", "Identify players", "Review"),
+                wizard.steps.labels,
+            )
+            wizard.show(DetectWizard.Step.SETTINGS)
+            assertNull(dialog.find("detect-start"))                              // A169: the start is on the next step
+            assertNull(dialog.find("detect-notice-close"))
+            dialog.button("detect-next").doClick()
+            assertEquals(DetectWizard.Step.VIDEO_CHECK, wizard.step)
+            assertEquals(3, wizard.steps.current)
+            assertTrue(dialog.button("detect-start").isEnabled)                  // the user can start during the check
+            assertTrue(dialog.button("detect-back").isEnabled)
+            assertEquals(
+                "The app checks if this video suits the selected settings (Medium). This takes about a minute. " +
+                    "You can start the detection now, or wait for the result.",
+                text(dialog, "detect-vcheck-text"),
+            )
+            assertEquals("Behind the baseline, in the middle", text(dialog, "detect-tips-title"))
+            dialog.button("detect-tips-next").doClick()
+            assertEquals("As high as possible", text(dialog, "detect-tips-title"))
+            assertEquals("2 of 8", text(dialog, "detect-tips-count"))
+            dialog.button("detect-tips-previous").doClick()
+            dialog.button("detect-tips-previous").doClick()                    // from the first tip to the last
+            assertEquals("Battery, storage and no calls", text(dialog, "detect-tips-title"))
+            wizard.showCheckProgress(3, 12)
+            assertEquals("3 of 12", text(dialog, "detect-vcheck-count"))
+            wizard.filmingTips.index = 0
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "wizard-4b-video-check-running")
+        }
+    }
+
+    @Test
+    fun `the check result shows the score and the tips of the problems, and a poor score warns but does not block`() = withRoot { root ->
+        val check = VideoCheckFixtures.Waiting()
+        wizard(root, Host(root.project, root.video), videoCheck = { check }) { wizard, dialog ->
+            wizard.show(DetectWizard.Step.SETTINGS)
+            dialog.button("detect-next").doClick()
+            wizard.applyVideoCheck(VideoCheckOutcome.Done(VideoCheckFixtures.poorMedium()))
+            assertEquals("Poor", text(dialog, "detect-vcheck-score"))
+            assertEquals("This video is not good for Medium. The detection can miss or add many points.", text(dialog, "detect-vcheck-text"))
+            assertNull(dialog.find("detect-vcheck-better"))                       // the side view is bad for each level
+            assertEquals("Camera direction: from the side", text(dialog, "detect-vcheck-problem-0"))
+            assertEquals("Put the camera behind the baseline, in the middle of the court, as high as possible.", text(dialog, "detect-vcheck-tip-0"))
+            assertEquals("Camera height: 1.6 m", text(dialog, "detect-vcheck-problem-1"))
+            assertEquals("Put the camera higher: on a fence clamp above head height, or on a tall tripod.", text(dialog, "detect-vcheck-tip-1"))
+            assertEquals("Not checked: Ball.", text(dialog, "detect-vcheck-unsure"))
+            assertNotNull(dialog.find("detect-vcheck-warning"))
+            assertNull(dialog.find("detect-tips"))
+            assertNotNull(dialog.find("detect-notice-close"))
+            assertTrue(dialog.button("detect-start").isEnabled)                  // a warning, not a block
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "wizard-4c-video-check-result")
+            // The result has the problems of each level: for Basic Rough the camera height does not count.
+            dialog.button("detect-back").doClick()
+            dialog.button("detect-scope-0").doClick()
+            dialog.button("detect-next").doClick()
+            assertEquals("Camera direction: from the side", text(dialog, "detect-vcheck-problem-0"))
+            assertNull(dialog.find("detect-vcheck-problem-1"))
+        }
+    }
+
+    @Test
+    fun `a so-so result names a better level, and a level with no problem says so`() = withRoot { root ->
+        val check = VideoCheckFixtures.Waiting()
+        wizard(root, Host(root.project, root.video), videoCheck = { check }) { wizard, dialog ->
+            wizard.show(DetectWizard.Step.VIDEO_CHECK)
+            wizard.applyVideoCheck(VideoCheckOutcome.Done(VideoCheckFixtures.soSoMedium()))
+            assertEquals("So-so", text(dialog, "detect-vcheck-score"))
+            assertEquals("Frame rate: 30\u00a0fps", text(dialog, "detect-vcheck-problem-0"))
+            assertEquals(
+                "For this video, Basic, Precise can give better results. You can change the level in Settings.",
+                text(dialog, "detect-vcheck-better"),
+            )
+            assertNull(dialog.find("detect-vcheck-warning"))
+            dialog.button("detect-back").doClick()
+            dialog.button("detect-scope-0").doClick()
+            dialog.button("detect-mode-1").doClick()                             // Basic Precise
+            dialog.button("detect-next").doClick()
+            assertEquals("Good", text(dialog, "detect-vcheck-score"))
+            assertEquals("The check found no problems.", text(dialog, "detect-vcheck-none"))
+            assertEquals("Not checked: Frame rate.", text(dialog, "detect-vcheck-unsure"))
+        }
+    }
+
+    @Test
+    fun `with no check script the check step says so and keeps the tips`() = withRoot { root ->
+        val check = VideoCheckFixtures.Waiting()
+        wizard(root, Host(root.project, root.video), videoCheck = { check }) { wizard, dialog ->
+            wizard.show(DetectWizard.Step.VIDEO_CHECK)
+            wizard.applyVideoCheck(VideoCheckOutcome.Unavailable)
+            assertEquals("This version of the app cannot check videos yet. You can start the detection.", text(dialog, "detect-vcheck-text"))
+            assertNotNull(dialog.find("detect-tips"))
+            assertTrue(dialog.button("detect-start").isEnabled)
+        }
+    }
+
+    @Test
+    fun `a result with winners and no rally for a picture asks a plain question, and nothing is assumed`() = withRoot { root ->
+        // The user (2026-12-11, place 2 of "Player 1 = near end"): no p1Near in the rallies, so no picture question.
+        val file = root.result("""{"videoSeconds": 600, "settings": {"level": "medium"}, "rallies": [""" +
+            """{"start": 10.0, "end": 20.0, "winner": "P1", "server": "P1"}, {"start": 30.0, "end": 40.0, "winner": "P2"}]}""")
+        root.state(DetectState.Finished(root.project, file))
+        val host = Host(root.project, root.video)
+        wizard(root, host) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.IDENTIFY, wizard.step)
+            assertEquals("Who is at the near end of the court at the start of the match?", text(dialog, "detect-player-question-title"))
+            assertNull(dialog.find("detect-player-picture"))
+            assertTrue(host.imports.isEmpty())                                   // no import before the answer
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "wizard-6-identify-plain")
+            dialog.button("detect-near-player-2").doClick()                     // player 2 of the project is at the near end
+            assertEquals(file, host.imports.single().first)
+            assertEquals(true, host.swaps.single().first)                        // detection player 1 = project player 2
+        }
     }
 
     @Test

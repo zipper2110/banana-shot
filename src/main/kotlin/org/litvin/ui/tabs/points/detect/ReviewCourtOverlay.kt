@@ -235,6 +235,6 @@ internal class ReviewCourtOverlay {
         /** The sentences of [text], one for each line: "A hit. The ball bounced in." gives two lines. */
         fun sentences(text: String): List<String> =
             if (text.isEmpty()) emptyList() else text.split(". ").map { it.trim() }.filter { it.isNotEmpty() }
-                .map { if (it.endsWith(".")) it else "$it." }
+                .map { if (it.endsWith(".") || it.endsWith("。")) it else "$it." }   // "。": Japanese and Chinese
     }
 }

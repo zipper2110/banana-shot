@@ -18,14 +18,14 @@ class EvidenceTextsTest {
     @Test
     fun `with no decoder the winner line names the rally evidence`() {
         val lines = outcome(DetectedRally(pBall = 0.8, pNearWins = 0.8))
-        assertTrue("Rally evidence: 80 % Ann" in lines, lines.toString())
+        assertTrue("Rally evidence: 80\u00a0% Ann" in lines, lines.toString())
         assertFalse(lines.any { "score" in it }, lines.toString())
     }
 
     @Test
     fun `a result of the score decoder names the decoder and warns when it changed the winner`() {
         val lines = outcome(DetectedRally(pBall = 0.7, pNearWins = 0.4))
-        assertTrue("Rally evidence: 70 % Ann → score decoder: 60 % Bob" in lines, lines.toString())
+        assertTrue("Rally evidence: 70\u00a0% Ann → score decoder: 60\u00a0% Bob" in lines, lines.toString())
         assertTrue("Warning: the score decoder changed the winner of the rally evidence." in lines, lines.toString())
     }
 

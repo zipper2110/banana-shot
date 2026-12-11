@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.i18n.tr
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.adjustments.TrimRange
 import org.litvin.media.PlayerStatus
@@ -18,7 +19,7 @@ import javax.swing.JComponent
 import javax.swing.JPanel
 
 /** The note in place of the video of the Points tab while the match range step of the wizard has the video. */
-internal const val BEFORE_DETECTION_BUSY = "The detection window uses the video."
+internal val BEFORE_DETECTION_BUSY get() = tr("detect.range.busy")
 
 /** The choice of the match range step (A81). */
 internal sealed interface MatchRangeChoice {
@@ -168,8 +169,7 @@ internal class BeforeDetection(private val source: RangeVideo) {
     }
 
     internal companion object {
-        const val REASON = "Set where the match starts and ends. The detection is then faster, and it finds no " +
-            "warm-up points."
+        val REASON get() = tr("detect.range.reason")
 
         /** The video of the step: 16:9, so that the step with the side panel fits on a screen of 1536 x 912. */
         const val VIDEO_WIDTH = 720

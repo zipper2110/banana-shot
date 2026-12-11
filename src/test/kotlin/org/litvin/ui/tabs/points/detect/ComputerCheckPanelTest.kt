@@ -42,7 +42,7 @@ class ComputerCheckPanelTest {
     }
 
     @Test
-    fun `the panel shows the class, the estimate and the three rows`() {
+    fun `the panel shows the class, the scale and the three rows, and no time and no mode`() {
         val results = mutableListOf<ComputerCheck>()
         lateinit var p: ComputerCheckPanel
         SwingUtilities.invokeAndWait {
@@ -55,10 +55,9 @@ class ComputerCheckPanelTest {
         assertEquals(1, results.size)
         val names = names(p.component)
         assertTrue(names.containsAll(listOf("detect-computer-check", "detect-check-class", "detect-check-ram", "detect-check-disk", "detect-check-gpu")), "$names")
-        // A166: the card gives the time of Basic Rough and of the other levels.
-        assertEquals("Basic Rough: about 10 min for 1 h 30 min of video.", ComputerCheckTexts.rough(check))
-        assertEquals("Precise, Medium and Advanced: about 2 h 35 min.", ComputerCheckTexts.estimate(check))
-        assertEquals("Measured on a PC with an NVIDIA RTX 3060.", ComputerCheckTexts.basis(check))
+        // The user (2026-12-11, "Step 0 computer block"): only the class word and the scale; no time and no mode.
+        assertEquals(emptyList(), card(p).lines())
+        assertEquals("Fast", ComputerCheckTexts.className(check.speedClass))
 
         SwingUtilities.invokeAndWait { p.setRangeSeconds(1_800.0) }
         assertEquals(2, results.size)
@@ -74,9 +73,9 @@ class ComputerCheckPanelTest {
         val reasons = ComputerCheckTexts.reasons(check)
         // A166: no usable GPU is not a reason any more (Basic Rough runs on the CPU).
         assertEquals(2, reasons.size, "$reasons")
-        assertTrue(reasons[0].startsWith("The RAM is 6.0 GB"))
-        assertTrue(reasons[1].startsWith("The free disk space is 3.0 GB"))
-        assertEquals("Precise, Medium and Advanced: more than 15 h.", ComputerCheckTexts.estimate(check))
+        assertTrue(reasons[0].startsWith("The RAM is 6.0\u00a0GB"))
+        assertTrue(reasons[1].startsWith("The free disk space is 3.0\u00a0GB"))
+        assertEquals(listOf(ComputerCheckTexts.NOT_SUPPORTED) + reasons, card(p).lines())          // no time, no mode
         snapshot(p.component, "computer-check-below")
     }
 
@@ -91,9 +90,7 @@ class ComputerCheckPanelTest {
         assertEquals("Basic only", ComputerCheckTexts.className(check.speedClass))
         assertEquals(ComputerCheckPanel.Level.WARN, ComputerCheckPanel.gpuLevel(cpu))
         assertEquals(ComputerCheckPanel.Level.OK, ComputerCheckPanel.gpuLevel(pc))
-        assertEquals("Basic Rough: about 25 min for 1 h 30 min of video.", ComputerCheckTexts.rough(check))
-        assertEquals("Precise, Medium and Advanced: more than 15 h.", ComputerCheckTexts.estimate(check))
-        assertEquals("Basic Rough measured on a PC with an Intel i7-11800H, CPU only.", ComputerCheckTexts.basis(check))
+        assertEquals(emptyList(), card(p).lines())                          // the GPU row gives the warning
         snapshot(p.component, "computer-check-cpu")
     }
 
@@ -104,9 +101,18 @@ class ComputerCheckPanelTest {
         snapshot(m.component, "computer-check-mac")
         val u = panel(unmeasured, 3_600.0)
         assertFalse(u.check!!.estimate.measured)
-        assertEquals("Not measured on this type of computer. The real time can be very different.", ComputerCheckTexts.basis(u.check!!))
+        assertEquals(emptyList(), card(u).lines())
         snapshot(u.component, "computer-check-unmeasured")
     }
+
+    @Test
+    fun `the scale labels are the class names, with no hours`() {
+        assertEquals(listOf("Basic only", "Slow", "Medium", "Fast"),
+            listOf(SpeedClass.BASIC_ONLY, SpeedClass.SLOW, SpeedClass.MEDIUM, SpeedClass.FAST).map(ComputerCheckTexts::className))
+    }
+
+    private fun card(p: ComputerCheckPanel): ComputerCheckPanel.ClassCard =
+        p.component.components.first { it.name == "detect-check-class" } as ComputerCheckPanel.ClassCard
 
     @Test
     fun `before the probe ends the panel shows that it checks`() {
@@ -124,10 +130,10 @@ class ComputerCheckPanelTest {
                 strip.add(LoadSample(0.3 + 0.4 * (i % 7) / 7.0, 14_000L + i * 50, 23_900, 0.85 + 0.1 * (i % 3) / 3.0))
             }
         }
-        assertEquals("CPU 52 %, RAM 15.6 of 23.3 GB, GPU 85 %", strip.getAccessibleContext().accessibleName)
+        assertEquals("CPU 52\u00a0%, RAM 15.6 of 23.3\u00a0GB, GPU 85\u00a0%", strip.getAccessibleContext().accessibleName)
         snapshot(strip, "load-strip")
         SwingUtilities.invokeAndWait { strip.add(LoadSample(0.5, 6_000, 8_192, null)) }
-        assertEquals("CPU 50 %, RAM 5.9 of 8.0 GB", strip.getAccessibleContext().accessibleName)
+        assertEquals("CPU 50\u00a0%, RAM 5.9 of 8.0\u00a0GB", strip.getAccessibleContext().accessibleName)
     }
 
     private fun names(c: Container): List<String> =

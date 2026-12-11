@@ -6,6 +6,7 @@ import org.litvin.ScoreboardComponent
 import org.litvin.autodetect.DetectLab
 import org.litvin.autodetect.ShirtColorCheck
 import org.litvin.autodetect.ShirtColorSource
+import org.litvin.i18n.tr
 import org.litvin.scoring.FinalScoreRules
 import org.litvin.scoring.FinalScoreV1
 import org.litvin.scoring.MatchRulesV1
@@ -41,7 +42,8 @@ import kotlin.concurrent.thread
 
 /**
  * What the "Players and score" step gives (A150): the names and the colors of the players, and the final score of the
- * match (null: the user did not type one). Player 1 is the player at the near end at the start of the match.
+ * match (null: the user did not type one). The user says who is who on the Identify players step (the user,
+ * 2026-12-11): this step does not tie player 1 to an end of the court.
  */
 internal data class PlayersScore(
     val p1Name: String,
@@ -51,61 +53,57 @@ internal data class PlayersScore(
     val finalScore: FinalScoreV1? = null,
 )
 
-/** The English texts of the "Players and score" step (A150). Casual and simple words, as in the site copy. */
+/**
+ * The texts of the "Players and score" step (A150). Casual and simple words, as in the site copy. The user
+ * (2026-12-11): all texts of the step are in the catalogs ("detect.players.*", "detect.score.*").
+ */
 internal object PlayersScoreTexts {
-    const val STEP = "Players and score"
-    const val PLAYERS = "Players"
-    fun player(n: Int) = "Player $n"
-    const val NEAR_HINT = "Player 1 is the player at the near end of the court at the start of the match."
-    const val COLOR_TIP = "Click to change the color"
+    val PLAYERS get() = tr("detect.players.title")
+    fun player(n: Int) = tr("detect.players.player", "n" to n)
+    val COLOR_TIP get() = tr("detect.players.colorTip")
 
-    const val COLORS_CHECKING = "Looking at the shirts in the video to pick the colors…"
-    const val COLORS_FOUND = "The colors come from the shirts in the video. Click a color to change it."
-    const val COLORS_ALIKE = "The two shirts look alike, so the players get the default colors."
-    const val COLORS_NOT_FOUND = "The shirts were not found, so the players get the default colors."
-    const val COLORS_TOO_SLOW = "The shirt check took too long, so the players get the default colors."
+    val COLORS_CHECKING get() = tr("detect.players.colorsChecking")
+    val COLORS_FOUND get() = tr("detect.players.colorsFound")
+    val COLORS_ALIKE get() = tr("detect.players.colorsAlike")
+    val COLORS_NOT_FOUND get() = tr("detect.players.colorsNotFound")
+    val COLORS_TOO_SLOW get() = tr("detect.players.colorsTooSlow")
 
-    const val SCORE = "Final score"
-    const val OPTIONAL = "optional"
-    const val SCORE_HINT = "Leave it empty if you don't know it. The app keeps it with the project for now; the " +
-        "detection doesn't use it yet."
-    const val TIEBREAK = "Tiebreak"
+    val SCORE get() = tr("detect.score.title")
+    val TIEBREAK get() = tr("detect.score.tiebreak")
     const val TO = "–"
 
     fun unit(unit: FinalScoreRules.Unit, row: Int): String = when (unit) {
-        FinalScoreRules.Unit.SET -> "Set ${row + 1}"
-        FinalScoreRules.Unit.MATCH_TIEBREAK -> "Match tiebreak"
-        FinalScoreRules.Unit.RALLY_GAME -> "Game ${row + 1}"
-        FinalScoreRules.Unit.TIEBREAK_MATCH -> "Tiebreak"
-        FinalScoreRules.Unit.GAMES -> "Games"
-        FinalScoreRules.Unit.POINTS -> "Points"
+        FinalScoreRules.Unit.SET -> tr("detect.score.unit.set", "n" to row + 1)
+        FinalScoreRules.Unit.MATCH_TIEBREAK -> tr("detect.score.unit.matchTiebreak")
+        FinalScoreRules.Unit.RALLY_GAME -> tr("detect.score.unit.game", "n" to row + 1)
+        FinalScoreRules.Unit.TIEBREAK_MATCH -> tr("detect.score.unit.tiebreakMatch")
+        FinalScoreRules.Unit.GAMES -> tr("detect.score.unit.games")
+        FinalScoreRules.Unit.POINTS -> tr("detect.score.unit.points")
     }
 
-    fun bothNumbers(name: String) = "$name: type both numbers."
-    fun inOrder(name: String) = "$name: fill in the rows from the top, with no empty row between."
-    fun bothTiebreak(name: String) = "$name: type both tiebreak numbers, or leave both empty."
-    fun unfinished(name: String) = "$name is not finished: the video ends before the match ends."
+    fun bothNumbers(name: String) = tr("detect.score.bothNumbers", "name" to name)
+    fun inOrder(name: String) = tr("detect.score.inOrder", "name" to name)
+    fun bothTiebreak(name: String) = tr("detect.score.bothTiebreak", "name" to name)
+    fun unfinished(name: String) = tr("detect.score.unfinished", "name" to name)
 
-    /** The unit in a sentence, for example "a finished set". */
-    private fun word(unit: FinalScoreRules.Unit): String = when (unit) {
-        FinalScoreRules.Unit.SET -> "set"
-        FinalScoreRules.Unit.MATCH_TIEBREAK -> "match tiebreak"
-        FinalScoreRules.Unit.RALLY_GAME -> "game"
-        FinalScoreRules.Unit.TIEBREAK_MATCH -> "tiebreak"
-        FinalScoreRules.Unit.GAMES, FinalScoreRules.Unit.POINTS -> "match"
+    /** "This isn't the score of a finished set": one text for each unit (the word of the unit changes the sentence). */
+    private fun notAnEnd(unit: FinalScoreRules.Unit): String = when (unit) {
+        FinalScoreRules.Unit.SET -> "detect.score.notAnEnd.set"
+        FinalScoreRules.Unit.MATCH_TIEBREAK -> "detect.score.notAnEnd.matchTiebreak"
+        FinalScoreRules.Unit.RALLY_GAME -> "detect.score.notAnEnd.game"
+        FinalScoreRules.Unit.TIEBREAK_MATCH -> "detect.score.notAnEnd.tiebreak"
+        FinalScoreRules.Unit.GAMES, FinalScoreRules.Unit.POINTS -> "detect.score.notAnEnd.match"
     }
 
     fun problem(unit: FinalScoreRules.Unit, row: Int, problem: FinalScoreRules.Problem, rules: MatchRulesV1): String {
         val name = unit(unit, row)
         return when (problem) {
-            FinalScoreRules.Problem.RANGE -> "$name: use numbers from 0 to ${FinalScoreRules.MAX_NUMBER}."
-            FinalScoreRules.Problem.NOT_AN_END -> "$name: this isn't the score of a finished ${word(unit)}. Check the " +
-                "numbers, or the scoring rules of the project."
-            FinalScoreRules.Problem.TIEBREAK -> "$name: the tiebreak score doesn't fit. The winner of the set wins the " +
-                "tiebreak, to ${rules.normalized().tiebreakPoints} points with a lead of two."
-            FinalScoreRules.Problem.NO_TIEBREAK -> "$name has no tiebreak."
-            FinalScoreRules.Problem.AFTER_END -> "$name comes after the end of the match. Remove it."
-            FinalScoreRules.Problem.TOTAL -> "$name: the match has ${rules.normalized().totalPoints} points in total."
+            FinalScoreRules.Problem.RANGE -> tr("detect.score.range", "name" to name, "max" to FinalScoreRules.MAX_NUMBER)
+            FinalScoreRules.Problem.NOT_AN_END -> tr(notAnEnd(unit), "name" to name)
+            FinalScoreRules.Problem.TIEBREAK -> tr("detect.score.tiebreakFit", "name" to name, "points" to rules.normalized().tiebreakPoints)
+            FinalScoreRules.Problem.NO_TIEBREAK -> tr("detect.score.noTiebreak", "name" to name)
+            FinalScoreRules.Problem.AFTER_END -> tr("detect.score.afterEnd", "name" to name)
+            FinalScoreRules.Problem.TOTAL -> tr("detect.score.total", "name" to name, "points" to rules.normalized().totalPoints)
         }
     }
 }
@@ -158,14 +156,15 @@ internal class PlayersScoreStep(
     /** The page: the players card and the score card. */
     override val component: JComponent = Stack(gap = 12).apply {
         name = "detect-players-score"
+        // The user (2026-12-11): a short instruction at the top of each block, in the normal text size and color.
         add(DialogGroup(PlayersScoreTexts.PLAYERS, Material2MZ.PEOPLE).apply {
+            text(guide(tr("detect.players.guide"), "detect-players-guide"))
             row(PlayersScoreTexts.player(1), playerRow(p1Swatch, p1Name))
             row(PlayersScoreTexts.player(2), playerRow(p2Swatch, p2Name))
-            text(WrapText(PlayersScoreTexts.NEAR_HINT, UiKit.font(12f), Palette.FG_2, 1.4f, TEXT_WIDTH), lineAbove = true, top = 8)
             colorRow = indented(colorStatus, STATUS_LEFT)
         })
         add(DialogGroup(PlayersScoreTexts.SCORE, Material2AL.EMOJI_EVENTS).apply {
-            aside.text = PlayersScoreTexts.OPTIONAL
+            text(guide(tr("detect.score.guide"), "detect-score-guide"))
             row(" ", JPanel(FlowLayout(FlowLayout.LEFT, 6, 0)).apply {
                 isOpaque = false
                 add(p1Head)
@@ -173,10 +172,11 @@ internal class PlayersScoreStep(
                 add(p2Head)
             })
             rows.forEach { row(PlayersScoreTexts.unit(FinalScoreRules.unit(rules, it.index), it.index), it.component) }
-            text(WrapText(PlayersScoreTexts.SCORE_HINT, UiKit.font(12f), Palette.FG_2, 1.4f, TEXT_WIDTH), lineAbove = true, top = 8)
             text(scoreStatus)
         })
     }
+
+    private fun guide(text: String, id: String) = WrapText(text, UiKit.font(13.5f), Palette.FG, 1.4f, TEXT_WIDTH).apply { name = id }
 
     init {
         recheck()

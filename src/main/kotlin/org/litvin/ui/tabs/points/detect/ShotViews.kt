@@ -1,5 +1,7 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.i18n.DisplayFormats
+import org.litvin.i18n.tr
 import org.litvin.autodetect.DetectedRally
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.tabs.points.ui.ScorePlayers
@@ -58,12 +60,12 @@ internal data class ShotView(
 
     val howText: String
         get() = when (how) {
-            "first" -> "first shot"
-            "hit" -> "hit seen"
-            "back" -> "the ball came back"
-            "gap" -> "hit not seen"
-            "net" -> "from the net event"
-            else -> "hitter not known"
+            "first" -> tr("detect.shot.how.first")
+            "hit" -> tr("detect.shot.how.hit")
+            "back" -> tr("detect.shot.how.back")
+            "gap" -> tr("detect.shot.how.gap")
+            "net" -> tr("detect.shot.how.net")
+            else -> tr("detect.shot.how.unknown")
         }
 }
 
@@ -93,7 +95,8 @@ internal object ShotViews {
             val next = shots.getOrNull(index + 1)?.let { ms(it.t) }
             val after = start > ms(rally.end) + AFTER_POINT_MS
             val player = near?.takeIf { shot.near != null }?.let { if (shot.near == false) 3 - it else it }
-            val place = court?.takeIf { it.size >= 2 }?.let { String.format(Locale.ROOT, " at %.1f, %.1f m", it[0], it[1]) }.orEmpty()
+            val x = court?.takeIf { it.size >= 2 }?.let { DisplayFormats.decimal(it[0], 1) }
+            val y = court?.takeIf { it.size >= 2 }?.let { DisplayFormats.decimal(it[1], 1) }.orEmpty()
             ShotView(
                 number = index + 1,
                 startMs = start,
@@ -102,22 +105,26 @@ internal object ShotViews {
                 endMs = end,
                 who = when {
                     player != null -> players.name(player)
-                    shot.near == true -> "Near player"
-                    shot.near == false -> "Far player"
-                    else -> "Not known"
+                    shot.near == true -> ReviewEventText.NEAR
+                    shot.near == false -> ReviewEventText.FAR
+                    else -> tr("detect.shot.who.unknown")
                 },
                 color = if (after) Palette.FG_3 else player?.let { players.color(it) } ?: Palette.FG_2,
                 how = shot.how,
                 end = kind,
                 outcome = when (kind) {
-                    "in" -> "In$place"
-                    "out" -> "Out" + (margin?.let { String.format(Locale.ROOT, " by %.1f m", abs(it)) } ?: place)
-                    "own" -> "Bounce on own side"
-                    "net" -> "Net"
-                    "line" -> "Near a line$place"
-                    else -> "End not seen"
-                }.let { if (predicted != null) "Predicted: ${it.replaceFirstChar(Char::lowercaseChar)}" else it }
-                    .let { if (after) "After the point" else it },
+                    "in" -> if (x != null) tr("detect.shot.inAt", "x" to x, "y" to y) else tr("detect.shot.in")
+                    "out" -> when {
+                        margin != null -> tr("detect.shot.outBy", "m" to DisplayFormats.decimal(abs(margin), 1))
+                        x != null -> tr("detect.shot.outAt", "x" to x, "y" to y)
+                        else -> tr("detect.shot.out")
+                    }
+                    "own" -> tr("detect.shot.own")
+                    "net" -> tr("detect.shot.net")
+                    "line" -> if (x != null) tr("detect.shot.lineAt", "x" to x, "y" to y) else tr("detect.shot.line")
+                    else -> tr("detect.shot.notSeen")
+                }.let { if (predicted != null) tr("detect.shot.predicted", "outcome" to it) else it }
+                    .let { if (after) tr("detect.shot.afterPoint") else it },
                 predicted = predicted != null,
                 afterPoint = after,
                 court = court?.takeIf { it.size >= 2 },
@@ -136,14 +143,15 @@ internal object ShotViews {
             number = shot.number.toString(),
             who = shot.who,
             whoColor = shot.color,
-            time = "${clock(shot.startMs)} to ${clock(shot.untilMs)}",
-            outcome = if (decided) shot.outcome else "In the air",
+            time = tr("detect.shot.time", "from" to clock(shot.startMs), "until" to clock(shot.untilMs)),
+            outcome = if (decided) shot.outcome else tr("detect.shot.inAir"),
             outcomeColor = if (decided) shot.endColor ?: Palette.FG_2 else Palette.FG_2,
         )
     }
 
     /** One line about a shot, for the tooltip of the timeline. */
-    fun tip(shot: ShotView): String = "Shot ${shot.number} · ${shot.who} · ${shot.howText} · ${shot.outcome}"
+    fun tip(shot: ShotView): String =
+        tr("detect.shot.tip", "number" to shot.number.toString(), "who" to shot.who, "how" to shot.howText, "outcome" to shot.outcome)
 
     /** Minutes, seconds, and tenths of the video time. */
     fun clock(ms: Long): String = String.format(Locale.ROOT, "%d:%04.1f", ms / 60_000, (ms % 60_000) / 100 / 10.0)

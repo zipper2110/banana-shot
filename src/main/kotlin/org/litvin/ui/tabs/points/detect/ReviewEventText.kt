@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.i18n.tr
 import org.litvin.autodetect.DetectedRally
 import kotlin.math.roundToInt
 
@@ -8,8 +9,8 @@ import kotlin.math.roundToInt
  * words, and the "2nd serve" chip.
  */
 internal object ReviewEventText {
-    const val NEAR = "Near player"
-    const val FAR = "Far player"
+    val NEAR get() = tr("detect.shot.who.near")
+    val FAR get() = tr("detect.shot.who.far")
 
     /**
      * The last event of the point at or before [timeMs], from the shots of the shot chain. A shot gives two events:
@@ -18,7 +19,9 @@ internal object ReviewEventText {
      */
     fun at(shots: List<ShotView>, timeMs: Long): String? {
         val shot = shots.lastOrNull { !it.afterPoint && it.startMs <= timeMs } ?: return null
-        val hit = "${hitter(shot)} ${if (shot.number == 1) "served" else "hit"}" + (speedText(shot.kmh)?.let { ", $it" } ?: "") + "."
+        val speed = speedText(shot.kmh)?.let { tr("detect.event.speedPart", "speed" to it) }.orEmpty()
+        val hit = if (shot.number == 1) tr("detect.event.served", "hitter" to hitter(shot), "speed" to speed)
+        else tr("detect.event.hit", "hitter" to hitter(shot), "speed" to speed)
         val end = shot.endMs?.takeIf { it <= timeMs }?.let { endText(shot) }
         return if (end == null) hit else "$hit $end"
     }
@@ -29,7 +32,7 @@ internal object ReviewEventText {
      */
     fun speedText(kmh: Double?): String? {
         if (kmh == null || kmh.isNaN() || kmh < MIN_KMH || kmh > MAX_KMH) return null
-        return "${kmh.roundToInt()} km/h"
+        return tr("detect.event.kmh", "n" to kmh.roundToInt().toString())
     }
 
     const val MIN_KMH = 10.0
@@ -44,23 +47,23 @@ internal object ReviewEventText {
         }
         val name = shot.who.takeIf { side != null && it != NEAR && it != FAR && it.isNotBlank() }
         return when {
-            side != null && name != null -> "$side ($name)"
+            side != null && name != null -> tr("detect.event.sideName", "side" to side, "name" to name)
             side != null -> side
-            else -> "A player"
+            else -> tr("detect.event.aPlayer")
         }
     }
 
     /** The end of the shot in words. Null: the end was not seen and the flight gives no end. */
     fun endText(shot: ShotView): String? {
         val text = when (shot.end) {
-            "in" -> "bounced in"
-            "out" -> "bounced out"
-            "own" -> "bounced on the side of the hitter"
-            "net" -> "went into the net"
-            "line" -> "bounced near a line"
+            "in" -> tr("detect.event.in")
+            "out" -> tr("detect.event.out")
+            "own" -> tr("detect.event.own")
+            "net" -> tr("detect.event.net")
+            "line" -> tr("detect.event.line")
             else -> return null
         }
-        return if (shot.predicted) "The ball $text (predicted)." else "The ball $text."
+        return if (shot.predicted) tr("detect.event.ballPredicted", "end" to text) else tr("detect.event.ball", "end" to text)
     }
 
     /**
@@ -78,8 +81,8 @@ internal object ReviewEventText {
         val serve = rally?.fault?.chain?.shots?.firstOrNull() ?: return null
         val end = serve.end?.takeIf { it != "none" } ?: serve.predicted?.end
         return when (end) {
-            "net" -> "1st serve: net"
-            "out" -> "1st serve: out"
+            "net" -> tr("detect.event.firstNet")
+            "out" -> tr("detect.event.firstOut")
             else -> null
         }
     }

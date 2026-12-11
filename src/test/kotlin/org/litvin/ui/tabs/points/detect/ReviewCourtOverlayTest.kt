@@ -66,7 +66,7 @@ class ReviewCourtOverlayTest {
         assertEquals(1280.0 - 16.0 - DetectOverlay.DIAGRAM_WIDTH, box.x, 1e-9)
         assertEquals(14.0, box.y, 1e-9)
         val texts = shapes.filterIsInstance<OverlayShape.Text>()
-        assertEquals(listOf("2", "2nd serve", "Far player (Bea) hit, 72 km/h.", "The ball bounced out."), texts.map { it.text })
+        assertEquals(listOf("2", "2nd serve", "Far player (Bea) hit, 72\u00a0km/h.", "The ball bounced out."), texts.map { it.text })
         // The texts at the left of the court end at its left edge - 10 px.
         texts.drop(1).forEach { assertTrue(it.x < box.x - 10.0, it.text) }
         assertEquals(1, texts.count { it.text.contains("km/h") })

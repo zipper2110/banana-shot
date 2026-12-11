@@ -1,6 +1,7 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.litvin.autodetect.DetectedRally
+import org.litvin.i18n.tr
 import java.util.Locale
 
 /**
@@ -29,29 +30,39 @@ internal object PointConfidence {
     fun text(rally: DetectedRally): String? {
         val level = rally.confidentLevel ?: return null
         val margin = rally.pNearWins?.let { maxOf(it, 1 - it) }
-        val marginText = margin?.let { "winner margin " + String.format(Locale.ROOT, "%.2f", it) } ?: "no winner margin"
+        val marginText = margin?.let { tr("detect.review.confidence.margin", "margin" to String.format(Locale.ROOT, "%.2f", it)) }
+            ?: tr("detect.review.confidence.noMargin")
         val doubt = rally.chain?.doubt
         val reason = when {
             level <= 0 && doubt != null -> doubtText(doubt)
-            level <= 0 -> "no seen end" + (rally.chain?.case?.let { ": the chain case is \"$it\"" } ?: "")
-            level == 1 && margin != null && margin < MARGIN_2 -> "$marginText, under $MARGIN_2"
-            level == 1 -> "no serve at the start; $marginText"
-            level == 2 -> "$marginText, under $MARGIN_3"
-            level == 3 -> "$marginText; not top: " + when (val old = rally.lastShot?.nearWins) {
-                null -> "the old ball rule gives no winner"
-                rally.chain?.nearWins -> "the serve is not 1.1 to 1.7 s after the start"
-                else -> "the old ball rule gives the other winner"
-            }
-            else -> "a seen end, a serve 1.1 to 1.7 s after the start, $marginText, the old ball rule agrees"
+            level <= 0 -> rally.chain?.case?.let { tr("detect.review.confidence.noSeenEndCase", "case" to it) }
+                ?: tr("detect.review.confidence.noSeenEnd")
+            level == 1 && margin != null && margin < MARGIN_2 ->
+                tr("detect.review.confidence.under", "margin" to marginText, "limit" to "$MARGIN_2")
+            level == 1 -> tr("detect.review.confidence.noServe", "margin" to marginText)
+            level == 2 -> tr("detect.review.confidence.under", "margin" to marginText, "limit" to "$MARGIN_3")
+            level == 3 -> tr(
+                "detect.review.confidence.notTop",
+                "margin" to marginText,
+                "why" to when (rally.lastShot?.nearWins) {
+                    null -> tr("detect.review.confidence.oldRuleNoWinner")
+                    rally.chain?.nearWins -> tr("detect.review.confidence.serveTime")
+                    else -> tr("detect.review.confidence.oldRuleOtherWinner")
+                },
+            )
+            else -> tr("detect.review.confidence.top", "margin" to marginText)
         }
-        val name = if (level >= TOP_LEVEL) "level $level of $MAX_LEVEL, top" else "level $level of $MAX_LEVEL"
-        return "Confidence: $name ($reason)"
+        return if (level >= TOP_LEVEL) {
+            tr("detect.review.confidence.levelTop", "level" to level, "max" to MAX_LEVEL, "reason" to reason)
+        } else {
+            tr("detect.review.confidence.level", "level" to level, "max" to MAX_LEVEL, "reason" to reason)
+        }
     }
 
     private fun doubtText(doubt: String): String = when (doubt) {
-        "a" -> "the ball is not tracked after the bounce"
-        "b" -> "the rally goes on after the serve bounce"
-        "c" -> "the bounce is not seen; the flight lands near a line"
-        else -> "the detection is not sure of the winner"
+        "a" -> tr("detect.review.confidence.doubtA")
+        "b" -> tr("detect.review.confidence.doubtB")
+        "c" -> tr("detect.review.confidence.doubtC")
+        else -> tr("detect.review.confidence.doubtOther")
     }
 }

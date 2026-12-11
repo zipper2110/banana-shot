@@ -3,6 +3,7 @@ package org.litvin.ui.tabs.points.detect
 import org.litvin.adjustments.GeometryPlan
 import org.litvin.autodetect.DetectOverlayData
 import org.litvin.autodetect.OverlayCourt
+import org.litvin.i18n.tr
 import org.litvin.media.OverlayShape
 import org.litvin.media.mpv.MpvAssOverlay
 import org.litvin.ui.commons.Palette
@@ -118,7 +119,11 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
         }
         // The speed of a serve, for a short time after the serve.
         if (OverlayLayer.SERVES in layers) data.serves.lastOrNull { it.t <= t && t - it.t <= SERVE_SHOWN_S && it.kind != "nearToss" }?.let { serve ->
-            val text = "Serve ${serve.speedKmh.roundToInt()} km/h · ${if (serve.near) "near end" else "far end"}"
+            val text = if (serve.near) {
+                tr("detect.review.overlay.serveNear", "speed" to serve.speedKmh.roundToInt())
+            } else {
+                tr("detect.review.overlay.serveFar", "speed" to serve.speedKmh.roundToInt())
+            }
             label(area.x + 16.0 * unit, area.y + area.height - 44.0 * unit, text, 26.0 * unit, Palette.FG)
         }
         // The shot panel: a box of a constant size at the top right, with the number of the shot, the hitter, the
@@ -145,7 +150,7 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
             val cx = x(row[1])
             val cy = y(row[2])
             shapes += OverlayShape.Circle(cx, cy, 15.0 * unit, stroke = shot.color, strokeWidth = 3.0 * unit)
-            label(cx + 22.0 * unit, cy - 10.0 * unit, "Shot ${shot.number}", 15.0 * unit, shot.color)
+            label(cx + 22.0 * unit, cy - 10.0 * unit, tr("detect.review.overlay.shot", "number" to shot.number), 15.0 * unit, shot.color)
         }
         // The court diagram: a top view of the court with the end of each shot of the selected point up to this time.
         if (OverlayLayer.DIAGRAM in layers) diagram(t, area, unit, shapes)
@@ -201,9 +206,11 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
                     else -> return@forEach
                 }
                 val text = when (event.kind) {
-                    "bounce" -> "bounce" + (event.court?.takeIf { it.size >= 2 }?.let { " ${meters(it[0])}, ${meters(it[1])}" } ?: "")
-                    "net" -> "net"
-                    "cord" -> "net cord"
+                    "bounce" -> event.court?.takeIf { it.size >= 2 }?.let {
+                        tr("detect.review.overlay.bounceAt", "x" to meters(it[0]), "y" to meters(it[1]))
+                    } ?: tr("detect.review.overlay.bounce")
+                    "net" -> tr("detect.review.overlay.net")
+                    "cord" -> tr("detect.review.overlay.netCord")
                     else -> null
                 }
                 if (text != null) label(cx + 14.0 * unit, cy - 22.0 * unit, text, 13.0 * unit, Palette.FG)
@@ -212,7 +219,7 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
         // The decision of the winner: its texts, and a ring at the landing point of the last shot.
         if (OverlayLayer.OUTCOME in layers) {
             outcome(t)?.let { mark ->
-                mark.lines.forEach { note(it, if (it.startsWith("Warning")) Palette.YELLOW else Palette.FG) }
+                mark.lines.forEach { note(it, if (EvidenceTexts.isWarning(it)) Palette.YELLOW else Palette.FG) }
                 data.flights.firstOrNull { mark.shotT != null && kotlin.math.abs(it.t0 - mark.shotT) < 0.05 }?.land?.let { land ->
                     shapes += OverlayShape.Circle(x(land[0]), y(land[1]), 13.0 * unit, stroke = Palette.YELLOW, strokeWidth = 2.5 * unit)
                 }
@@ -382,18 +389,33 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
 }
 
 /** A part of the detection overlay. [text] is the text of its switch. */
-internal enum class OverlayLayer(val text: String) {
-    COURT("Court"),
-    BALL("Ball"),
-    BALL_OTHER("Rejected ball candidates"),
-    LANDINGS("Fit landing"),
-    EVENTS("Bounces, net"),
-    SERVES("Serve speed"),
-    POSES("Players"),
-    SHOTS("Shots"),
-    OUTCOME("Outcome"),
-    DIAGRAM("Court diagram"),
-    DIAGRAM_BALL("Ball on the court diagram"),
+internal enum class OverlayLayer {
+    COURT,
+    BALL,
+    BALL_OTHER,
+    LANDINGS,
+    EVENTS,
+    SERVES,
+    POSES,
+    SHOTS,
+    OUTCOME,
+    DIAGRAM,
+    DIAGRAM_BALL;
+
+    val text: String
+        get() = when (this) {
+            COURT -> tr("detect.review.layer.court")
+            BALL -> tr("detect.review.layer.ball")
+            BALL_OTHER -> tr("detect.review.layer.ballOther")
+            LANDINGS -> tr("detect.review.layer.landings")
+            EVENTS -> tr("detect.review.layer.events")
+            SERVES -> tr("detect.review.layer.serves")
+            POSES -> tr("detect.review.layer.poses")
+            SHOTS -> tr("detect.review.layer.shots")
+            OUTCOME -> tr("detect.review.layer.outcome")
+            DIAGRAM -> tr("detect.review.layer.diagram")
+            DIAGRAM_BALL -> tr("detect.review.layer.diagramBall")
+        }
 }
 
 /** The outcome texts of a rally for the overlay. [shotT] is the start time of its last shot in seconds, or null. */

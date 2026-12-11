@@ -37,7 +37,7 @@ class PointConfidenceTest {
             PointConfidence.text(rally(3, p = 0.95, chainWins = true, oldWins = false)),
         )
         assertEquals(
-            "Confidence: level 3 of 4 (winner margin 0.95; not top: the serve is not 1.1 to 1.7 s after the start)",
+            "Confidence: level 3 of 4 (winner margin 0.95; not top: the serve is not 1.1 to 1.7\u00a0s after the start)",
             PointConfidence.text(rally(3, p = 0.95, chainWins = true, oldWins = true)),
         )
         assertEquals(
@@ -45,7 +45,7 @@ class PointConfidenceTest {
             PointConfidence.text(rally(3, p = 0.95, chainWins = true)),
         )
         assertEquals(
-            "Confidence: level 4 of 4, top (a seen end, a serve 1.1 to 1.7 s after the start, winner margin 0.95, " +
+            "Confidence: level 4 of 4, top (a seen end, a serve 1.1 to 1.7\u00a0s after the start, winner margin 0.95, " +
                 "the old ball rule agrees)",
             PointConfidence.text(rally(4, p = 0.95, chainWins = true, oldWins = true)),
         )

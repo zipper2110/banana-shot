@@ -19,6 +19,12 @@ Pause (the user, 2026-11-27): `pause --mode queue` lets the running job end and 
 A pause is a ticket with the oldest possible name, held by a small detached process. Thus also the older
 copies of this file in the code snapshots wait behind it (they keep the queue order). `unpause` removes it.
 A stopped job is not started again: its owner starts it again (heavy.log has "KILLED by pause").
+Holder mark (2026-12-12): the holder sets GPU_LOCK_HELD=<lock id> in its environment, so each process that it starts
+(also through bench.py, cases.py, detect.py) has the mark. An acquire with the mark of the hold of now (the same id in
+heavy.lock, and the holder process lives) goes on at once, with no queue ticket ("NESTED" in heavy.log); its release
+does not free the lock. A second acquire in the holder process is nested in the same way. With no mark, or a mark of
+an other or an ended hold, acquire waits as before. Thus "gpu_lock.py run -- cases.py ..." holds the lock for the
+whole job, and the inner acquires of cases.py and bench.py do not wait for it.
 Standard library only.
 """
 import argparse
@@ -35,6 +41,9 @@ LOG = os.path.join(LOCK_DIR, "heavy.log")
 QUEUE = os.path.join(LOCK_DIR, "queue")   # one ticket for each waiting job; the oldest live ticket goes first
 PAUSE = os.path.join(LOCK_DIR, "pause.json")   # {"mode": "queue" | "all", "since", "by"} while the lab is paused
 PAUSE_PREFIX = "0000000000.000000_"            # the name of the pause ticket sorts before all job tickets
+MARK = "GPU_LOCK_HELD"                         # the environment mark of the holder: the id of its hold
+_DEPTH = [0]                                   # in this process: the acquires of the hold (outer + nested)
+_NESTED = []                                   # in this process: True for each nested acquire (stack)
 
 
 def alive(pid):
@@ -82,7 +91,28 @@ def ticket_first(mine):
     return bool(live) and live[0] == mine
 
 
+def held_by_mark():
+    """True when this process may go on in the hold of now: the hold is of this process, or the environment mark is
+    the id of the hold of now and its holder lives."""
+    cur = read_lock()
+    if not cur:
+        return False
+    try:
+        pid = int(cur.get("pid", 0))
+    except (TypeError, ValueError):
+        return False
+    if pid == os.getpid() and _DEPTH[0] > 0:
+        return True
+    mark = os.environ.get(MARK)
+    return bool(mark) and cur.get("id") == mark and alive(pid)
+
+
 def acquire(who, what, poll=30):
+    if held_by_mark():
+        _DEPTH[0] += 1
+        _NESTED.append(True)
+        log(f"NESTED {who}: {what} (in the hold {os.environ.get(MARK) or os.getpid()})")
+        return
     os.makedirs(QUEUE, exist_ok=True)
     mine = f"{time.time():017.6f}_{os.getpid()}.json"
     with open(os.path.join(QUEUE, mine), "w", encoding="utf-8") as f:
@@ -124,17 +154,29 @@ def _acquire(who, what, poll, mine):
                 waited = True
             time.sleep(poll)
             continue
+        hid = f"{os.getpid()}:{time.time():.6f}"
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"who": who, "what": what, "pid": os.getpid(),
+            json.dump({"who": who, "what": what, "pid": os.getpid(), "id": hid,
                        "start": time.strftime("%Y-%m-%d %H:%M:%S")}, f)
+        os.environ[MARK] = hid                   # the processes that this holder starts get the mark
+        _DEPTH[0] += 1
+        _NESTED.append(False)
         log(f"START {who}: {what}")
         return
 
 
 def release(who, what, rc, t0):
+    """Ends the last acquire of this process: a nested one keeps the hold; the outer one frees the lock."""
+    nested = _NESTED.pop() if _NESTED else False
+    _DEPTH[0] = max(0, _DEPTH[0] - 1)
+    if nested:
+        log(f"END   {who}: {what} (nested) rc={rc} {time.time() - t0:.0f}s")
+        return
     cur = read_lock()
     if cur and int(cur.get("pid", 0)) == os.getpid():
         os.remove(LOCK)
+        if os.environ.get(MARK) == cur.get("id"):
+            os.environ.pop(MARK, None)
     log(f"END   {who}: {what} rc={rc} {time.time() - t0:.0f}s")
 
 
@@ -292,7 +334,7 @@ def main():
     t0 = time.time()
     rc = -1
     try:
-        rc = subprocess.call(cmd)
+        rc = subprocess.call(cmd)            # the command has the mark (os.environ, see acquire)
     finally:
         release(a.who, a.what, rc, t0)
     return rc

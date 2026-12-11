@@ -1,0 +1,65 @@
+{
+ "format": "case/1",
+ "id": "MF03",
+ "level": "unit",
+ "kind": "serve-fault",
+ "tags": [
+  "near serve",
+  "net stop"
+ ],
+ "video": "m1015",
+ "range": {
+  "eval": [
+   3034.12,
+   3040.67
+  ],
+  "run": [
+   3019.12,
+   3045.67
+  ]
+ },
+ "fragment": "m001",
+ "labels": [
+  {
+   "source": "case_lib labels/m001.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "near",
+    "t": 3035.121
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     1025,
+     600.7
+    ],
+    "t": 3035.8709
+   }
+  ],
+  "judge": {
+   "text": "a first-serve fault (near serve, label_faults: net stop; the first serve of a new point, so the next serve is its second serve (gap 5.7 s)): a fault clip, and no point with a winner"
+  }
+ },
+ "checks": [
+  {
+   "type": "fault",
+   "start": 3034.12,
+   "end": 3036.62
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  null,
+  null
+ ],
+ "status": "open",
+ "found": "E393 (S5, A162)"
+}

@@ -152,6 +152,25 @@ SB_FAR_PLAY = os.environ.get("CHAIN_SERVE_FAR_PLAY", "0") == "1"
 SB_PLAY_ALL = os.environ.get("CHAIN_SERVE_PLAY_ALL", "1") == "1"   # A99 (E301): the in-play exemption in both halves (default)
 SB_AT = 0.3            # s: the serve event is this near to the start of the first flight or to the time of the shot
 SIDE_X = 0.3           # m: a serve flight that starts nearer to the middle has no known side (chain.serve_side)
+# A173 (S3; the user's decision on the m001 labels, 2026-12-11: follow the play as the players did). An out bounce of a
+# serve or of any shot that the players play on does not end the point and is not a fault, unless it is a clear out:
+# past OUT_MARGIN m of its half. A clear out ends the point, and a hit after it is a likely false hit. OUT_MARGIN is
+# inside the user's band of 0.30 to 0.50 m and comes from the line-call error of E378 (CALL_ERROR, the one-sided p95 of
+# the labeled bounces: near half 0.19 m, far half 0.43 m): near 0.30 m (the band floor; the p95 is below it), far
+# 0.45 m (the p95 0.43 m, rounded up). The user's guard: "played on" changes only the point flow, never the call: the
+# serve keeps its box call (no in-play exemption of SB_PLAY_ALL), and an out shot keeps "end": "out" and its margin.
+# export writes "playedOn", "outMargin" and "callError" on each out shot (the review contract with S4). A serve is in
+# play as in A96 (serve_play: a shot of the other end and one more shot); a rally shot when a later shot comes before
+# the last shot. CHAIN_PLAYED_ON=0 gives the old way (SB_PLAY_ALL and serve_out_last).
+# E386 (lab bench): the clear-out cut loses. The detected clear outs before the last shot are often not real outs:
+# serves 2 rows right and 7 wrong (most of them 2 to 4 m out: misdetections), rally shots 9 right and 10 wrong; winner
+# right on matched points m1021 82.7 to 78.8 %. So CHAIN_PLAYED_ON_CUT (letters "s": the serves, "r": the rally shots)
+# is off by default: the point flow is as before (the last shot decides; an out serve ends the point only when it is
+# not in play), and only the call changes (a played-on serve keeps its box call).
+PLAYED_ON = os.environ.get("CHAIN_PLAYED_ON", "1") != "0"
+PO_CUT = os.environ.get("CHAIN_PLAYED_ON_CUT", "")
+OUT_MARGIN = {"near": 0.30, "far": 0.45}
+CALL_ERROR = {"near": 0.19, "far": 0.43}
 SB_SIDE_M = 1.0        # m: "m": the box side only from a serve flight start this far from the middle (E193: 6 of 7 wrong sides had 0.35 to 0.90 m)
 SB_GAP = 0.05          # s: "m": a flight of the serve shot that starts this much after the contact and before the bounce
 # A167 (S3, the user's iPhone point 23: a deuce serve from the near end in the ad box, judged in): the box side test of
@@ -294,6 +313,37 @@ def serve_out_last(shots, li):
                  and not any(shots[k].get("serve") for k in range(i + 1, li + 1))), li)
 
 
+def bounce_half(sh):
+    """A173: the half of the court of the bounce of a shot that crossed the net: "far" for a near hitter."""
+    return "far" if sh["near"] else "near"
+
+
+def clear_out(sh):
+    """A173: True when the shot ends out by OUT_MARGIN or more of its half."""
+    kind, m = shot_end(sh)
+    return kind == "out" and m is not None and -m >= OUT_MARGIN[bounce_half(sh)]
+
+
+def played_on_last(shots, li):
+    """A173 (PLAYED_ON): the last shot li, or the first shot before it where the point ends: an out serve that is not
+    in play (A96 "play"), or with PO_CUT a clear out (a serve: "s"; a rally shot: "r"). A serve with a later serve up to li is a first-serve
+    fault: the point goes on with the second serve (as serve_out_last)."""
+    if li is None:
+        return li
+    for i in range(li):
+        sh = shots[i]
+        if shot_end(sh)[0] != "out":
+            continue
+        if sh.get("serve"):
+            if any(shots[k].get("serve") for k in range(i + 1, li + 1)):
+                continue
+            if not sh["serve"].get("play") or ("s" in PO_CUT and clear_out(sh)):
+                return i
+        elif "r" in PO_CUT and clear_out(sh):
+            return i
+    return li
+
+
 def serve_play_cut(shots, li):
     """A96: sets "play" of each serve shot again with only the shots up to the last shot li (last_shot; None = none):
     a later shot is ball handling after the point (E300 case: iPhone 3566, a long first serve, a weak return and a
@@ -307,6 +357,8 @@ def serve_play_cut(shots, li):
 def serve_play_exempt(sh):
     """A96 / A99: True if a serve in play keeps the full-court test: always with "s" alone; with "h" only in the far half
     with SB_FAR_PLAY (past the margin a serve is out also when the players play on)."""
+    if PLAYED_ON:                                    # A173: the call of a serve does not depend on the play
+        return False
     if "h" not in SERVE_BOX or SB_PLAY_ALL:
         return True
     return SB_FAR_PLAY and sh["near"]
@@ -1339,7 +1391,9 @@ def _evidence(pt, nets, t_cut, q, w_old, old_case, min_speed=8.0):
     li = last_shot(shots, pt["end"], t_cut)
     if "s" in SERVE_BOX:                             # A96: a serve is in play only by shots before the time cut
         serve_play_cut(shots, li)
-    if "h" in SERVE_BOX:                             # A99: the point ends at a serve that is out past the margin
+    if PLAYED_ON:                                    # A173: the point ends at a clear out or an out serve not in play
+        li = played_on_last(shots, li)
+    elif "h" in SERVE_BOX:                           # A99: the point ends at a serve that is out past the margin
         li = serve_out_last(shots, li)
     old = (lambda pre: (w_old, pre + old_case) if w_old is not None else (None, "none"))
     if li is None:
@@ -1468,6 +1522,10 @@ def export(r, t_end, t_cut, used, p=None):
         elif kind != "none":
             d["tEnd"], d["court"], d["margin"], d["sigma"] = round(b[2], 3), [round(b[0], 2), round(b[1] * s, 2)], round(m, 2), round(b[3], 2)
             d["after"] = round(after_bounce(sh), 2)
+            if PLAYED_ON and kind == "out":         # A173: the review contract (S4)
+                h = bounce_half(sh)
+                d["playedOn"] = bool(li is not None and i < li)
+                d["outMargin"], d["callError"] = OUT_MARGIN[h], CALL_ERROR[h]
         else:
             pe = predicted_end(sh, r.get("events"))
             if pe is not None:

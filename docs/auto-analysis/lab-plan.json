@@ -5011,7 +5011,7 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
+   "journal": ["E391"],
    "status": "open",
    "waitingFor": "",
    "expected": {

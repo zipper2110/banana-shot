@@ -146,12 +146,14 @@ class Keys(unittest.TestCase):
         detect.VIDEO.update(self.saved)
 
     def test_a_video_with_no_tag_keeps_the_keys_of_before(self):
-        import platform_cfg
+        import code_closure, platform_cfg
         detect.VIDEO.update(bits=8, rotation=0)
         before_media = detect.code_key("media", *detect.up("media"))
         self.assertEqual(detect.stage_key("media"), before_media)
+        # E345: the key reads the frozen copy of a KEY_PIN module (code_closure.key_path), so the key stays the key of
+        # before when cuda_scale.py changes.
         before_ball = "_ball_e38_dim_" + detect.content_key(
-            "ball_e38.pth", "dim", 100, platform_cfg.decode(), files=[os.path.join(detect.HERE, f) for f in detect.BALL_CODE] + [
+            "ball_e38.pth", "dim", 100, platform_cfg.decode(), files=[code_closure.key_path(os.path.join(detect.HERE, f)) for f in detect.BALL_CODE] + [
                 os.path.join(platform_cfg.weights_dir(), "ball_e38.pth"), os.path.join(self.w, "court.json")])
         self.assertEqual(detect.ball_tag("ball_e38.pth", "dim", 100, self.w), before_ball)
         # 90 and 270 have no fix: the keys of before, and a warning in the run.

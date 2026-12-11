@@ -286,4 +286,7 @@ second untracked-serve case is needed.
   from 1 s before to 1.5 s after the serve, and "event" with the labeled events from the fault serve to the next serve.
   - MF01 to MF06 from m001: 4 net stops (48:19.7, 49:17.7, 50:35.1 near; 51:36.4 far) and 2 bounces out (51:58.4
     far, 53:09.5 near). None of them is at a doubtful place.
+  - Known miss (E394): MF04, the far serve at 51:36.4 (into the net) is not seen as an event. Its fault check passes
+    (the chain fault candidate is the serve event 51:36.1, A172), but the seen layer has no serve that matches the
+    label; its event check fails.
 - **Baselines.** Empty until the next library refresh (A177).

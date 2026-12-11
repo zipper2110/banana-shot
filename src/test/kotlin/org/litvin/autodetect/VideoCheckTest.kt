@@ -33,6 +33,22 @@ class VideoCheckTest {
     }
 
     @Test
+    fun `a court that is not found is bad for Medium, unsure for Basic Precise, and no problem for Basic Rough (S5)`() {
+        val node = DetectJson.mapper.readTree(
+            """{"kind": "bananashot-video-check", "version": 1, "level": "medium", "score": "poor",
+               "checks": [{"id": "court", "status": "bad", "tipId": "court-not-found",
+                           "levels": ["basic-precise", "medium", "advanced"], "statusByLevel": {"basic-precise": "unsure"}}]}""",
+        )
+        val result = VideoCheckResult.parse(node)!!
+        assertEquals(listOf("court"), result.problems("medium").map { it.id })
+        assertEquals(listOf("court"), result.problems("advanced").map { it.id })
+        assertEquals(emptyList(), result.problems("basic-precise").map { it.id })
+        assertEquals(listOf("court"), result.unsure("basic-precise").map { it.id })
+        assertEquals(emptyList(), result.problems("basic-rough").map { it.id })
+        assertEquals(emptyList(), result.unsure("basic-rough").map { it.id })
+    }
+
+    @Test
     fun `a result with an error gives no result`() {
         val node = DetectJson.mapper.readTree("""{"kind": "bananashot-video-check", "version": 1, "checks": [], "error": "cannot read the video"}""")
         assertNull(VideoCheckResult.parse(node))

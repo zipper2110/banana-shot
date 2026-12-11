@@ -4383,8 +4383,8 @@
    "title": "Staged detection: round 1 players (A139), round 2 dense pose in its ranges (A140, A141), the ball only where it is needed",
    "milestone": "M3",
    "issues": [],
-   "status": "waiting",
-   "waitingFor": null,
+   "status": "in_progress",
+   "waitingFor": "",
    "journal": [],
    "expected": {
     "outcome": "Much less run time (the ball stage is about 2/3 of the run: Misha E312 about 2.9 h of about 4.5 h) with no loss of rallies, serve faults or events; the pose serve and hit signal also makes the rallies more certain.",
@@ -4788,14 +4788,14 @@
    "title": "Labeled test library on 3 levels (unit fragments, integration fragments, end-to-end parts), with rare events as regression cases",
    "milestone": "M3",
    "owner": "S5",
-   "status": "planned",
+   "status": "in_progress",
    "doneWhen": [
     "A design note: the case format, the runner (fast, from stored stage outputs), the reuse of hard_cases.py and the A21/A30 fragments, how a found rare event becomes a case, and the first cases."
    ],
    "kind": "tool",
    "issues": [],
    "journal": [],
-   "waitingFor": null,
+   "waitingFor": "",
    "expected": {
     "outcome": "Labeled test library on 3 levels (unit fragments, integration fragments, end-to-end parts), with rare events as regression cases",
     "impact": 3,
@@ -5081,6 +5081,67 @@
     "truth rule with a test (m001 48:26.892 once the user adds the rally marks)",
     "review text in the catalogs, with a snapshot for the user",
     "the sure/unsure limit comes from the measured line-call error"
+   ]
+  },
+  {
+   "id": "A175",
+   "kind": "fix",
+   "title": "The end of the last shot: find the causes on all labeled fragments, fix the largest",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S3",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the end of the last shot (in, out, net, no bounce) right more often; on m001 it is 12/19 (S4 case history 20261211-223519)",
+    "impact": "the winner and the point end become more reliable",
+    "text": "Night pool, 2026-12-12 (user GO). Sort the errors by cause over all labeled fragments first; fix the largest cause only if the library shows no loss."
+   },
+   "doneWhen": [
+    "a table of the causes with counts, in the journal",
+    "the largest cause fixed or a reason why not",
+    "the library and the benches show no loss"
+   ]
+  },
+  {
+   "id": "A176",
+   "kind": "analysis",
+   "title": "Missed hits and bounces: sort the misses by kind and give each kind an owner",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S4",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "a table of the missed hits (m001 87/102) and bounces (76/91) over all labeled fragments, by kind (far player, fast ball, after the net, serve, near the frame edge...), with a proposed owner for each kind",
+    "impact": "the next detection work goes to the largest loss",
+    "text": "Night pool, 2026-12-12 (user GO). Analysis only; small fixes inside S4 files are OK with tests."
+   },
+   "doneWhen": [
+    "the table in the journal with counts and example page times",
+    "a proposed owner and action for each large kind"
+   ]
+  },
+  {
+   "id": "A177",
+   "kind": "run",
+   "title": "Library baselines for the cases that pass again",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the saved baselines of the library cases that pass again (HC10, MS04, MS06, MS07, MS08, SB01 and others) are updated",
+    "impact": "the library reports real regressions, not old fails",
+    "text": "Night pool, 2026-12-12. Only cases that pass on the current auto-detect; name each case in the journal."
+   },
+   "doneWhen": [
+    "baselines updated with a journal row",
+    "a library run after it shows the new pass count"
    ]
   }
  ],

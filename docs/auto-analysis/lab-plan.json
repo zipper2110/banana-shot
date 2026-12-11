@@ -5139,7 +5139,9 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": ["E394"],
+   "journal": [
+    "E394"
+   ],
    "status": "done",
    "waitingFor": "",
    "expected": {

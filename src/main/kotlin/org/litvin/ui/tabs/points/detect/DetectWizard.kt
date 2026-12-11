@@ -67,140 +67,125 @@ import javax.swing.SwingUtilities
 import javax.swing.Timer
 import javax.swing.WindowConstants
 
-/** The English texts of the detection wizard (A136, A147). Casual and simple words, as in the site copy. */
+/**
+ * The texts of the detection wizard (A136, A147). Casual and simple words, as in the site copy. The user (2026-12-11):
+ * all texts are catalog texts ("detect.wiz.*").
+ */
 internal object WizardTexts {
     val TITLE get() = DetectBar.DETECT
     val SUB get() = tr("detect.wizard.sub")
 
-    // The labels of the step row (A147).
-    const val ROW_EARLIER = "Earlier run"
-    const val ROW_NOTICE = "Before you start"
-    const val ROW_RANGE = "Match range"
-    const val ROW_PLAYERS_SCORE = "Players and score"
-    const val ROW_SETTINGS = "Settings"
-    const val ROW_DETECTION = "Detection"
-    const val ROW_IDENTIFY = "Identify players"
-    const val ROW_REVIEW = "Review"
-    const val ROW_FAILED = "Failed"
-    const val ROW_STOPPED = "Stopped"
+    val ROW_EARLIER get() = tr("detect.wiz.row.earlier")
+    val ROW_NOTICE get() = tr("detect.wiz.row.notice")
+    val ROW_RANGE get() = tr("detect.wiz.row.range")
+    val ROW_PLAYERS_SCORE get() = tr("detect.wiz.row.playersScore")
+    val ROW_SETTINGS get() = tr("detect.wiz.row.settings")
+    val ROW_DETECTION get() = tr("detect.wiz.row.detection")
+    val ROW_IDENTIFY get() = tr("detect.wiz.row.identify")
+    val ROW_REVIEW get() = tr("detect.wiz.row.review")
+    val ROW_FAILED get() = tr("detect.wiz.row.failed")
+    val ROW_STOPPED get() = tr("detect.wiz.row.stopped")
+    val NEXT get() = tr("detect.wiz.next")
+    val BACK get() = tr("detect.wiz.back")
+    val CANCEL get() = tr("detect.wiz.cancel")
+    val CLOSE get() = tr("detect.wiz.close")
+    val STOP get() = tr("detect.wiz.stop")
+    val EARLIER_TITLE get() = tr("detect.wiz.earlier.title")
+    val EARLIER_TITLE_FINISHED get() = tr("detect.wiz.earlier.titleFinished")
+    val REVIEW_GROUP get() = tr("detect.wiz.review.group")
+    val REVIEW_POINTS get() = tr("detect.wiz.review.points")
+    val REVIEW_STATE get() = tr("detect.wiz.review.state")
+    val REVIEW_ASK get() = tr("detect.wiz.review.ask")
+    val REVIEW_DONE get() = tr("detect.wiz.review.done")
+    val START_REVIEW get() = tr("detect.wiz.review.start")
+    val CONTINUE_REVIEW get() = tr("detect.wiz.review.continue")
+    val BACK_TO_REVIEW get() = tr("detect.wiz.review.backTo")
+    val EARLIER_STATE get() = tr("detect.wiz.earlier.state")
+    val EARLIER_ERROR get() = tr("detect.wiz.earlier.error")
+    val EARLIER_DONE get() = tr("detect.wiz.earlier.done")
+    val EARLIER_DETECTED get() = tr("detect.wiz.earlier.detected")
+    val EARLIER_ADDED get() = tr("detect.wiz.earlier.added")
+    val EARLIER_TIME get() = tr("detect.wiz.earlier.time")
+    val EARLIER_AGAIN get() = tr("detect.wiz.earlier.again")
+    val EARLIER_CHECKING get() = tr("detect.wiz.earlier.checking")
+    val CONTINUE get() = tr("detect.wiz.continue")
+    val CONTINUE_TIP get() = tr("detect.wiz.continue.tip")
+    val USE_RESULT get() = tr("detect.wiz.useResult")
+    val USE_RESULT_TIP get() = tr("detect.wiz.useResult.tip")
+    val YES get() = tr("detect.wiz.yes")
+    val NOT_YET get() = tr("detect.wiz.notYet")
+    val STATE_FINISHED get() = tr("detect.wiz.state.finished")
+    val STATE_PARTIAL get() = tr("detect.wiz.state.partial")
+    val NOTICE_TITLE get() = tr("detect.wiz.notice.title")
+    val NOTICE_APPS get() = tr("detect.wiz.notice.apps")
+    val FULL_VIDEO get() = tr("detect.wiz.fullVideo")
+    val FULL_VIDEO_TIP get() = tr("detect.wiz.fullVideo.tip")
+    val RANGE_NEXT_TIP get() = tr("detect.wiz.range.nextTip")
+    val NO_VIDEO get() = tr("detect.wiz.range.noVideo")
+    val WHAT get() = tr("detect.wiz.what")
+    val CLIPS get() = tr("detect.wiz.clips")
+    val BEFORE get() = tr("detect.wiz.clips.before")
+    val AFTER get() = tr("detect.wiz.clips.after")
+    val START get() = tr("detect.wiz.start")
+    val NO_RESULT get() = tr("detect.wiz.noResult")
+    val NEEDS_VIDEO get() = tr("detect.wiz.needsVideo")
+    val ALREADY_RUNNING get() = tr("detect.wiz.alreadyRunning")
+    val STOPPED get() = tr("detect.wiz.stopped")
+    val TOTAL get() = tr("detect.wiz.total")
+    val STOP_TIP get() = tr("detect.wiz.stop.tip")
+    val CLOSE_RUN_TIP get() = tr("detect.wiz.close.runTip")
+    val FAILED_TITLE get() = tr("detect.wiz.failed.title")
+    val STOPPED_TITLE get() = tr("detect.wiz.stopped.title")
+    val WHAT_HAPPENED get() = tr("detect.wiz.failed.whatHappened")
+    val FAILED_STEP get() = tr("detect.wiz.failed.step")
+    val STOPPED_STEP get() = tr("detect.wiz.stopped.step")
+    val LOG_FILE get() = tr("detect.wiz.failed.logFile")
+    val SAVED_NOTE get() = tr("detect.wiz.failed.savedNote")
+    val TRY_AGAIN get() = tr("detect.wiz.tryAgain")
+    val TRY_AGAIN_TIP get() = tr("detect.wiz.tryAgain.tip")
+    val NO_POINTS_TITLE get() = tr("detect.wiz.noPoints.title")
+    val OPEN_REVIEW get() = tr("detect.wiz.openReview")
 
-    const val NEXT = "Next"
-    const val BACK = "Back"
-    const val CANCEL = "Cancel"
-    const val CLOSE = "Close"
-    const val STOP = "Stop"
-
-    // Step 0: an earlier run (A147 (7), (14)).
-    const val EARLIER_TITLE = "This video has an earlier detection run"
-    const val EARLIER_TITLE_FINISHED = "The detection of this video is finished"
-
-    // Step 0 of a finished run: the review of its points (A155).
-    const val REVIEW_GROUP = "Review"
-    const val REVIEW_POINTS = "Points"
-    const val REVIEW_STATE = "Review"
-    fun reviewCounts(detected: Int, reviewed: Int) = "$detected detected · $reviewed reviewed"
-    const val REVIEW_ASK = "Review the detected points now. In the review, you accept, correct or delete each point."
-    const val REVIEW_DONE = "The review is finished."
-    const val START_REVIEW = "Start review"
-    const val CONTINUE_REVIEW = "Continue review"
-    const val BACK_TO_REVIEW = "Go back to review"
-    const val EARLIER_STATE = "State"
-    const val EARLIER_ERROR = "Error"
-    const val EARLIER_DONE = "Done steps"
-    const val EARLIER_DETECTED = "Detected"
-    const val EARLIER_ADDED = "Points added"
-    const val EARLIER_TIME = "Run time"
-    const val EARLIER_AGAIN = "Runs again"
-    const val EARLIER_CHECKING = "Checking which steps of the cache are still valid..."
-    fun stoppedBefore(stage: String) = "Not finished: stopped before \"$stage\""
+    fun reviewCounts(detected: Int, reviewed: Int) = tr("detect.wiz.review.counts", "detected" to detected, "reviewed" to reviewed)
+    fun stoppedBefore(stage: String) = tr("detect.wiz.earlier.stoppedBefore", "stage" to stage)
 
     /** A152: the reason of a step that runs again, from the reason code of its plan stage. */
     fun againReason(stage: PlanStage): String = when (stage.reason) {
-        PlanStage.Reason.KEY -> "the code or a setting changed"
-        PlanStage.Reason.RANGE -> "the match range changed"
-        PlanStage.Reason.FOLLOWS -> stage.after?.let(EarlierRun::stage)?.let { "after \"${DetectTexts.stage(it)}\"" } ?: "an earlier step runs again"
-        PlanStage.Reason.FORCE -> "forced"
-        PlanStage.Reason.NO_FILE -> "a file is missing"
+        PlanStage.Reason.KEY -> tr("detect.wiz.again.key")
+        PlanStage.Reason.RANGE -> tr("detect.wiz.again.range")
+        PlanStage.Reason.FOLLOWS -> stage.after?.let(EarlierRun::stage)?.let { tr("detect.wiz.again.after", "stage" to DetectTexts.stage(it)) }
+            ?: tr("detect.wiz.again.earlier")
+        PlanStage.Reason.FORCE -> tr("detect.wiz.again.force")
+        PlanStage.Reason.NO_FILE -> tr("detect.wiz.again.noFile")
         else -> stage.reason
     }
 
     /** The "Runs again" line: each step with its reason. */
     fun runsAgain(steps: List<Pair<DetectStage, PlanStage>>) =
-        steps.joinToString(", ") { (step, stage) -> "${DetectTexts.stage(step)} (${againReason(stage)})" }
-    const val CONTINUE = "Continue the run"
-    const val CONTINUE_TIP = "Continues the earlier run after its last complete step, with the settings of that run."
-    const val USE_RESULT = "Use this result"
-    const val USE_RESULT_TIP = "Opens the result of the earlier run at the step \"Identify players\"."
-    const val YES = "Yes"
-    const val NOT_YET = "Not yet"
-    const val STATE_FINISHED = "Finished"
-    const val STATE_PARTIAL = "Finished with a partial result"
-    fun stateStopped(stage: String?) = if (stage == null) "Not finished" else "Not finished: stopped during \"$stage\""
-    fun stateFailed(stage: String?) = if (stage == null) "Failed" else "Failed during \"$stage\""
-    fun doneSteps(done: Int, all: Int) = "$done of $all"
-    fun rallies(count: Int) = if (count == 1) "1 rally" else "$count rallies"
+        steps.joinToString(", ") { (step, stage) -> tr("detect.wiz.again.item", "step" to DetectTexts.stage(step), "reason" to againReason(stage)) }
+    fun stateStopped(stage: String?) = if (stage == null) tr("detect.wiz.state.notFinished") else tr("detect.wiz.state.stoppedDuring", "stage" to stage)
+    fun stateFailed(stage: String?) = if (stage == null) tr("detect.wiz.state.failed") else tr("detect.wiz.state.failedDuring", "stage" to stage)
+    fun doneSteps(done: Int, all: Int) = tr("detect.wiz.doneSteps", "done" to done, "all" to all)
+    fun rallies(count: Int) = tr("detect.wiz.rallies", "count" to count)
 
-    // Step 1: the notice (A135, A136) and the computer check (A148). NOTICE_CLOSE is on the settings and run steps.
-    const val NOTICE_TITLE = "The detection needs a lot of your computer's power"
-    const val NOTICE_APPS = "If you can, close the apps you don't need, and don't open new ones until the detection " +
-        "ends. Your computer can be slow during the run."
-    /** The close note of the settings and run steps (catalog; the button name is the text of [DetectBar]). */
+    /** The close note of the start and run steps (the button name is the text of [DetectBar]). */
     val NOTICE_CLOSE get() = tr("detect.closeNote", "button" to DetectBar.DETECT)
 
-    // Step 2: the match range (A81).
-    const val FULL_VIDEO = "Use the full video"
-    const val FULL_VIDEO_TIP = "Detects the points of the full video. The trim of the video does not change."
-    const val RANGE_NEXT_TIP = "Detects the points from the match start to the match end. The trim of the video " +
-        "becomes this range."
-    const val NO_VIDEO = "Another window uses the video now, for example the review window. Close it to set the " +
-        "match range, or use the full video."
+    fun seconds(value: Double) = if (value == value.toLong().toDouble()) tr("detect.wiz.seconds", "n" to value.toLong()) else tr("detect.wiz.seconds", "n" to value)
+    fun failed(message: String) = tr("detect.wiz.failedMessage", "message" to message)
+    fun otherProject(name: String) = tr("detect.wiz.otherProject", "name" to name)
+    fun noVideoFile(message: String?) = tr("detect.wiz.noVideoFile", "message" to message)
+    fun noResultFile(message: String?) = tr("detect.wiz.noResultFile", "message" to message)
 
-    // Step 4: the settings (A147 (5); the levels of A159 are catalog texts "detect.level.*").
-    const val WHAT = "What to detect"
-    const val CLIPS = "Clips"
-    const val BEFORE = "Time before the rally"
-    const val AFTER = "Time after the rally"
-    const val START = "Start detection"
-    const val NO_RESULT = "No result for this project yet."
-    const val NEEDS_VIDEO = "The detection needs a project with one video file."
-    const val ALREADY_RUNNING = "A detection is already running."
-    const val STOPPED = "The detection was stopped. A new start continues after the last complete step."
-    fun seconds(value: Double) = if (value == value.toLong().toDouble()) "${value.toLong()} s" else "$value s"
-    fun failed(message: String) = "The detection failed: $message"
-    fun otherProject(name: String) = "A detection runs for the project \"$name\"."
-    fun noVideoFile(message: String?) = "The video file does not open: $message"
-
-    // Step 5: the progress.
-    const val TOTAL = "Total"
-    const val STOP_TIP = "Stops the detection. A new start continues after the last complete step."
-    const val CLOSE_RUN_TIP = "Closes this window. The detection keeps going."
-
-    // Step 6: identify the players.
-    fun noResultFile(message: String?) = "The result file does not open: $message"
-
-    // The end steps: failed (A147 (9)) and no new point (A147 (12)).
-    const val FAILED_TITLE = "The detection failed"
-    const val STOPPED_TITLE = "The detection stopped"
-    const val WHAT_HAPPENED = "What happened"
-    const val FAILED_STEP = "Failed step"
-    const val STOPPED_STEP = "Stopped step"
-    const val LOG_FILE = "Log file"
-    const val SAVED_NOTE = "The done steps are saved. \"Try again\" continues after the last complete step."
-    const val TRY_AGAIN = "Try again"
-    const val TRY_AGAIN_TIP = "Starts the detection again. It continues after the last complete step."
-    const val NO_POINTS_TITLE = "No new point was added"
-    const val OPEN_REVIEW = "Open review"
     fun noPointsWhy(plan: ImportPlan): String {
         val there = plan.rows.count { it.skipped == SkipReason.OVERLAP }
         val outside = plan.rows.count { it.skipped == SkipReason.OUTSIDE_TRIM }
         return when {
-            plan.rows.isEmpty() -> "The result has no rally in the match range."
-            there > 0 && outside > 0 -> "The project already has a clip at the place of $there detected rallies (for " +
-                "example from an earlier import of this result), and $outside rallies are outside the trim of the video."
-            there > 0 -> "The project already has a clip at the place of each detected rally ($there), for example " +
-                "from an earlier import of this result."
-            outside > 0 -> "All detected rallies ($outside) are outside the trim of the video."
-            else -> "The import found no rally to add."
+            plan.rows.isEmpty() -> tr("detect.wiz.noPoints.noRally")
+            there > 0 && outside > 0 -> tr("detect.wiz.noPoints.both", "there" to there, "outside" to outside)
+            there > 0 -> tr("detect.wiz.noPoints.there", "there" to there)
+            outside > 0 -> tr("detect.wiz.noPoints.outside", "outside" to outside)
+            else -> tr("detect.wiz.noPoints.none")
         }
     }
 }
@@ -854,7 +839,7 @@ internal class DetectWizard(
             stage == null && run.nextStage != null -> WizardTexts.stoppedBefore(DetectTexts.stage(run.nextStage))
             else -> WizardTexts.stateStopped(stage)
         }
-        val facts = DialogGroup(WizardTexts.ROW_EARLIER, Material2AL.HISTORY).apply {
+        val facts = DialogGroup(WizardTexts.ROW_EARLIER, Material2AL.HISTORY, labelWidth = earlierLabelWidth()).apply {
             row(WizardTexts.EARLIER_STATE, fact(state, "detect-earlier-state", if (run.failed) Palette.RED_TEXT else Palette.FG))
             run.error?.let { row(WizardTexts.EARLIER_ERROR, fact(it, "detect-earlier-error", Palette.RED_TEXT)) }
             row(WizardTexts.EARLIER_DONE, fact(WizardTexts.doneSteps(run.doneStages.size, DetectStage.entries.size), "detect-earlier-done"))
@@ -901,7 +886,7 @@ internal class DetectWizard(
             frame.dispose()
             EventQueue.invokeLater { host.openReview() }
         }
-        return DialogGroup(WizardTexts.REVIEW_GROUP, Material2AL.FACT_CHECK, "detect-earlier-review").apply {
+        return DialogGroup(WizardTexts.REVIEW_GROUP, Material2AL.FACT_CHECK, "detect-earlier-review", earlierLabelWidth()).apply {
             row(WizardTexts.REVIEW_POINTS, fact(WizardTexts.reviewCounts(auto.size, reviewed), "detect-earlier-review-counts"))
             row(WizardTexts.REVIEW_STATE, Stack(pad = Insets(2, 0, 2, 0), gap = 10).apply {
                 val text = if (done) WizardTexts.REVIEW_DONE else WizardTexts.REVIEW_ASK
@@ -1006,7 +991,7 @@ internal class DetectWizard(
         }
         val time = DialogGroup(tr("detect.time.title"), Material2MZ.SCHEDULE, "detect-time").apply { text(timeText) }
         showLevelNote()
-        val clips = DialogGroup(WizardTexts.CLIPS, Material2AL.ADD).apply {
+        val clips = DialogGroup(WizardTexts.CLIPS, Material2AL.ADD, labelWidth = rowLabelWidth(WizardTexts.BEFORE, WizardTexts.AFTER)).apply {
             row(WizardTexts.BEFORE, leftAligned(padBefore))
             row(WizardTexts.AFTER, leftAligned(padAfter))
         }
@@ -1409,7 +1394,11 @@ internal class DetectWizard(
         val stage = run?.openStage?.let(DetectTexts::stage)
         val state = runner.state as? DetectState.Failed
         val error = state?.message?.let(DetectTexts::error) ?: run?.error
-        val facts = DialogGroup(WizardTexts.WHAT_HAPPENED, Material2AL.ERROR_OUTLINE).apply {
+        val facts = DialogGroup(
+            WizardTexts.WHAT_HAPPENED,
+            Material2AL.ERROR_OUTLINE,
+            labelWidth = rowLabelWidth(WizardTexts.STOPPED_STEP, WizardTexts.FAILED_STEP, WizardTexts.EARLIER_ERROR, WizardTexts.EARLIER_DONE, WizardTexts.LOG_FILE),
+        ).apply {
             stage?.let { row(if (failureStopped) WizardTexts.STOPPED_STEP else WizardTexts.FAILED_STEP, fact(it, "detect-failed-stage")) }
             if (!failureStopped && error != null) row(WizardTexts.EARLIER_ERROR, fact(error, "detect-failed-error", Palette.RED_TEXT))
             run?.let { row(WizardTexts.EARLIER_DONE, fact(WizardTexts.doneSteps(it.doneStages.size, DetectStage.entries.size), "detect-failed-done")) }
@@ -1634,12 +1623,37 @@ internal class DetectWizard(
  * cross and a red label (the failed step; no line through the label), and with [failedEnd] the last item is the red
  * end step.
  */
+/**
+ * The width of the row labels of a [DialogGroup] of the wizard: [DialogGroup]'s default, or more for a long label of
+ * a language (the label font of [DialogGroup.row] is 12.5 pt; 4 px of slack). At most [MAX_ROW_LABEL_WIDTH].
+ */
+internal fun rowLabelWidth(vararg labels: String): Int {
+    val font = UiKit.font(12.5f)
+    val widest = labels.maxOfOrNull { kotlin.math.ceil(UiKit.textWidth(it, font)).toInt() + 4 } ?: 0
+    return widest.coerceIn(DialogGroup.LABEL_WIDTH, MAX_ROW_LABEL_WIDTH)
+}
+
+/** The facts and the review card of the earlier-run step have one label width, so that their values align. */
+private fun earlierLabelWidth() = rowLabelWidth(WizardTexts.EARLIER_STATE, WizardTexts.EARLIER_ERROR, WizardTexts.EARLIER_DONE, WizardTexts.EARLIER_AGAIN, WizardTexts.EARLIER_DETECTED, WizardTexts.EARLIER_ADDED, WizardTexts.EARLIER_TIME, WizardTexts.REVIEW_POINTS, WizardTexts.REVIEW_STATE)
+
+private const val MAX_ROW_LABEL_WIDTH = 200
+
 internal class StepRow(labels: List<String>) : JComponent() {
     var labels: List<String> = labels
         set(value) {
             field = value
+            revalidate()
             repaint()
         }
+
+    init {
+        // A label of a language can need two lines at one width and one line at another: the height follows.
+        addComponentListener(object : java.awt.event.ComponentAdapter() {
+            override fun componentResized(e: java.awt.event.ComponentEvent) {
+                if (preferredSize.height != height) revalidate()
+            }
+        })
+    }
     var current = 0
         set(value) {
             field = value
@@ -1661,7 +1675,13 @@ internal class StepRow(labels: List<String>) : JComponent() {
             repaint()
         }
 
-    override fun getPreferredSize() = Dimension(400, ROW_HEIGHT)
+    /** Two lines of labels when a label of the row does not fit its slot on one line (a long word of a language). */
+    override fun getPreferredSize(): Dimension {
+        val metrics = getFontMetrics(UiKit.font(11.5f, UiKit.Weight.SEMIBOLD))
+        val slot = if (width > 0 && labels.isNotEmpty()) width / labels.size else Int.MAX_VALUE
+        val twoLines = labels.any { lines(it, slot, metrics).size > 1 }
+        return Dimension(400, if (twoLines) ROW_HEIGHT + LINE_HEIGHT else ROW_HEIGHT)
+    }
 
     override fun paintComponent(g: Graphics) {
         if (labels.isEmpty()) return
@@ -1732,20 +1752,37 @@ internal class StepRow(labels: List<String>) : JComponent() {
                     else -> Palette.FG_3
                 }
                 val fm = g2.fontMetrics
-                val tw = fm.stringWidth(labels[i])
                 val ty = cy + RADIUS + 8 + fm.ascent
                 // The user (2026-12-10): no line through the label of the failed step; the red cross and color stay.
-                g2.drawString(labels[i], cx - tw / 2, ty)
+                lines(labels[i], slot.toInt(), getFontMetrics(UiKit.font(11.5f, UiKit.Weight.SEMIBOLD))).forEachIndexed { n, line ->
+                    g2.drawString(line, cx - fm.stringWidth(line) / 2, ty + n * LINE_HEIGHT)
+                }
             }
         } finally {
             g2.dispose()
         }
     }
 
-    private companion object {
+    internal companion object {
         const val RADIUS = 12
         /** The circles, the labels under them, and the space for the letters under the line (g, p, y). */
         const val ROW_HEIGHT = 54
+        /** The added height of the second line of a label. */
+        const val LINE_HEIGHT = 15
+        /** The space between two labels. */
+        const val LABEL_GAP = 8
+
+        /**
+         * The lines of [label] in a slot of [slot] px: one line when it fits, else two lines, broken at the space
+         * that gives the shortest longer line. A label with no space stays on one line.
+         */
+        fun lines(label: String, slot: Int, metrics: java.awt.FontMetrics): List<String> {
+            if (metrics.stringWidth(label) <= slot - LABEL_GAP) return listOf(label)
+            val breaks = label.indices.filter { label[it] == ' ' }
+            val best = breaks.minByOrNull { maxOf(metrics.stringWidth(label.substring(0, it)), metrics.stringWidth(label.substring(it + 1))) }
+                ?: return listOf(label)
+            return listOf(label.substring(0, best), label.substring(best + 1))
+        }
     }
 }
 

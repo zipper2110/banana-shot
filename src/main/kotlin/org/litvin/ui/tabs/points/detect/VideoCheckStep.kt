@@ -367,8 +367,8 @@ internal class FilmingTips : JPanel(null), HeightForWidth {
 
 /** A169: the texts and the parts of the video check step. */
 internal object VideoCheckTexts {
-    /** The step row label: English, as the other labels of the row (WizardTexts.ROW_*). */
-    const val ROW = "Video check"
+    /** The step row label (WizardTexts.ROW_*). */
+    val ROW get() = tr("detect.wiz.row.videoCheck")
 
     /** The catalog key of the name of each check of the A168 contract. */
     private val CHECK_KEYS = mapOf(

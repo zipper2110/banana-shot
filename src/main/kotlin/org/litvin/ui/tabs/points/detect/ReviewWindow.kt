@@ -213,16 +213,35 @@ internal class BasicReviewScoring(private val host: ReviewHost) : ReviewMarkup.S
  * is the full detection view, for the developer: the evidence text, the detection note, the winner confidence, the
  * overlay and the colors help.
  */
-internal enum class ReviewTab(val text: String, val tooltip: String) {
-    USER("User", "The review: the points, the gaps, the winner, the server, and the game check"),
-    EXPERT("Expert", "The full detection view: the evidence, the detection note, the confidence, and the overlay"),
+internal enum class ReviewTab {
+    USER,
+    EXPERT;
+
+    val text: String
+        get() = when (this) {
+            USER -> tr("detect.review.tab.user")
+            EXPERT -> tr("detect.review.tab.expert")
+        }
+
+    val tooltip: String
+        get() = when (this) {
+            USER -> tr("detect.review.tab.userTip")
+            EXPERT -> tr("detect.review.tab.expertTip")
+        }
 }
 
 /** Which automatic points "Swap players" changes. */
-internal enum class SwapScope(val text: String) {
-    POINT("This point"),
-    FROM_POINT("This point and the next points"),
-    ALL("All automatic points"),
+internal enum class SwapScope {
+    POINT,
+    FROM_POINT,
+    ALL;
+
+    val text: String
+        get() = when (this) {
+            POINT -> tr("detect.review.swap.point")
+            FROM_POINT -> tr("detect.review.swap.fromPoint")
+            ALL -> tr("detect.review.swap.all")
+        }
 }
 
 /**
@@ -408,7 +427,7 @@ internal class ReviewBoundsBar(
                 val metrics = g2.fontMetrics
                 val startText = Timecode.format(start)
                 val endText = Timecode.format(end)
-                val length = String.format(Locale.ROOT, "%.1f s", (end - start) / 1000.0)
+                val length = tr("detect.review.seconds", "seconds" to String.format(Locale.ROOT, "%.1f", (end - start) / 1000.0))
                 val startX = (xOf(start) - metrics.stringWidth(startText) / 2).coerceIn(0, width - metrics.stringWidth(startText))
                 val endX = (xOf(end) - metrics.stringWidth(endText) / 2).coerceIn(0, width - metrics.stringWidth(endText))
                 g2.drawString(startText, startX, metrics.ascent)
@@ -504,7 +523,7 @@ internal class ReviewWindow(
     /** The point to select first, or null for the first point to review. */
     selectId: String?,
     private val onClosed: () -> Unit,
-) : JFrame("Review the detected points") {
+) : JFrame(tr("detect.review.title")) {
     /** The data of the detection overlay, or null when the run wrote none. */
     private val overlayFile: File? = overlayInfo?.file
 
@@ -566,8 +585,8 @@ internal class ReviewWindow(
         onCommit = { start, end -> commitBounds(start, end) },
         onSeek = { ms -> seekInRange(ms) },
     )
-    private val startHereButton = button("Start here", Material2AL.FIRST_PAGE, "review-start-here", "Puts the start of the point at the playhead (I)", keys = listOf("I")) { setStartHere() }
-    private val endHereButton = button("End here", Material2AL.LAST_PAGE, "review-end-here", "Puts the end of the point at the playhead (O)", keys = listOf("O")) { setEndHere() }
+    private val startHereButton = button(tr("detect.review.startHere"), Material2AL.FIRST_PAGE, "review-start-here", tr("detect.review.startHereTip"), keys = listOf("I")) { setStartHere() }
+    private val endHereButton = button(tr("detect.review.endHere"), Material2AL.LAST_PAGE, "review-end-here", tr("detect.review.endHereTip"), keys = listOf("O")) { setEndHere() }
 
     /**
      * The playback bar of the Points tab (A82): the same clock, speed, Frame step, seek and play buttons, and the
@@ -589,17 +608,17 @@ internal class ReviewWindow(
     }
 
     /** Shows what the colors of the timeline mean. */
-    private val colorsHelp = UiButton("Colors", Material2AL.HELP_OUTLINE, UiButton.Kind.SECONDARY).apply {
+    private val colorsHelp = UiButton(tr("detect.review.colorsHelp"), Material2AL.HELP_OUTLINE, UiButton.Kind.SECONDARY).apply {
         name = "review-colors-help"
-        toolTipText = "Shows what the colors of the timeline mean"
+        toolTipText = tr("detect.review.colorsHelpTip")
         isFocusable = false
         addActionListener { showColorsHelp() }
     }
 
     /** Shows or hides all parts of the overlay. The switches of the parts keep their state. */
-    private val overlayMaster = SwitchBox("Overlay", 12f).apply {
+    private val overlayMaster = SwitchBox(tr("detect.review.overlayAll"), 12f).apply {
         name = "review-overlay-all"
-        toolTipText = "Shows or hides all parts of the detection overlay (V)"
+        toolTipText = tr("detect.review.overlayAllTip")
         isFocusable = false
         isSelected = OVERLAY_OFF !in host.overlayLayers()
         isEnabled = overlayFile != null
@@ -613,7 +632,7 @@ internal class ReviewWindow(
     private val overlaySwitches = OverlayLayer.entries.filter { it !in ReviewCourtOverlay.REPLACED_LAYERS }.associateWith { layer ->
         SwitchBox(layer.text, 12f).apply {
             name = "review-overlay-${layer.name.lowercase(Locale.ROOT)}"
-            toolTipText = "Draws this part of the detection data on the video (debug view)"
+            toolTipText = tr("detect.review.layerTip")
             isFocusable = false
             isSelected = overlayFile != null && layer.name in host.overlayLayers()
         }
@@ -624,9 +643,9 @@ internal class ReviewWindow(
      * (gap-program.md "Court image switch and bounces"): in the Expert tab the switch is in the overlay settings with
      * the other overlay parts; in the User tab it shows below the video only for an Advanced result ([placeCourtSwitch]).
      */
-    private val courtSwitch = SwitchBox("Court image", 12f).apply {
+    private val courtSwitch = SwitchBox(tr("detect.review.courtImage"), 12f).apply {
         name = "review-court-switch"
-        toolTipText = "Shows or hides the court image with the shots over the video"
+        toolTipText = tr("detect.review.courtImageTip")
         isFocusable = false
         isSelected = COURT_OFF !in host.overlayLayers()
     }
@@ -635,17 +654,17 @@ internal class ReviewWindow(
      * Fast review (A74 review item 28): a point plays from [FAST_LEAD_MS] before its end, not from its start, so the
      * user sees the deciding shots and less of the rally. The window keeps the choice.
      */
-    private val fastSwitch = SwitchBox("Fast review", 12f).apply {
+    private val fastSwitch = SwitchBox(tr("detect.review.fast"), 12f).apply {
         name = "review-fast"
-        toolTipText = "Plays each point from 7 s before its end, to show the deciding shots"
+        toolTipText = tr("detect.review.fastTip")
         isFocusable = false
         isSelected = FAST_ON in host.overlayLayers()
     }
 
     /** Opens the window with the switches of the overlay parts. */
-    private val overlaySettings = UiButton("Overlay settings", Material2MZ.TUNE, UiButton.Kind.SECONDARY).apply {
+    private val overlaySettings = UiButton(tr("detect.review.overlaySettings"), Material2MZ.TUNE, UiButton.Kind.SECONDARY).apply {
         name = "review-overlay-settings"
-        toolTipText = "Opens the switches of the parts of the detection overlay"
+        toolTipText = tr("detect.review.overlaySettingsTip")
         isFocusable = false
         isEnabled = overlayFile != null
         addActionListener { showOverlaySettings() }
@@ -781,21 +800,20 @@ internal class ReviewWindow(
         name = "review-near"
         font = UiKit.font(12.5f)
         foreground = Palette.FG
-        toolTipText = "The player that the detection saw at the near end in this point. " +
-            "If the name is wrong, the detection has the players wrong: click \"Swap players\"."
+        toolTipText = tr("detect.review.nearTip")
     }
     private val serverLabel = JLabel(" ").apply {
         name = "review-server"
         font = UiKit.font(12.5f)
         foreground = Palette.FG
-        toolTipText = "The server of this point in the score. S gives the serve to the other player."
+        toolTipText = tr("detect.review.serverTip")
     }
     /** The serve side of the score, and the side that the detection saw when it is another side (A87). */
     private val sideLabel = JLabel(" ").apply {
         name = "review-serve-side"
         font = UiKit.font(12.5f)
         foreground = Palette.FG
-        toolTipText = "The serve side of this point in the score: deuce after an even count of points in the game, ad after an odd count"
+        toolTipText = tr("detect.review.sideTip")
     }
     /** What the server mark of the point means, or where its run starts (A87, the manager's review of E266). */
     private val checkNote = JLabel(" ").apply {
@@ -804,10 +822,10 @@ internal class ReviewWindow(
         foreground = Palette.YELLOW
     }
     private val serverButton = button(
-        "Switch server",
+        tr("detect.review.switchServer"),
         Material2MZ.SWAP_VERT,
         "review-switch-server",
-        "The other player serves this point. The next points of the game follow. (S)",
+        tr("detect.review.switchServerTip"),
         keys = listOf("S"),
     ) { switchServer() }
     /**
@@ -821,35 +839,34 @@ internal class ReviewWindow(
         }
         onSwitchServer = { switchServer() }
     }
-    private val acceptButton = button("Accept, next", Material2AL.CHECK, "review-accept", "Accepts the point and goes to the next point (R or Enter)", UiButton.Kind.LIME_OUTLINE, listOf("R")) { acceptAndNext() }
+    private val acceptButton = button(tr("detect.review.accept"), Material2AL.CHECK, "review-accept", tr("detect.review.acceptTip"), UiButton.Kind.LIME_OUTLINE, listOf("R")) { acceptAndNext() }
     private val deleteButton = button(
-        "Delete",
+        tr("detect.review.delete"),
         Material2AL.DELETE_OUTLINE,
         "review-delete",
-        "Deletes the point (Delete). An automatic point goes with no question: Ctrl+Z puts it back.",
+        tr("detect.review.deleteTip"),
         UiButton.Kind.DANGER,
         listOf("Del"),
     ) { deleteSelected() }
     private val addButton = button(
-        "Add point after",
+        tr("detect.review.add"),
         Material2AL.ADD,
         "review-add",
-        "Adds a point to review after the selected point (N): from its end + 5 s to the start of the next point - 5 s " +
-            "(a gap of 13 s or less: the full gap; no next point: 15 s). Ctrl+Z removes it.",
+        tr("detect.review.addTip"),
         keys = listOf("N"),
     ) { addAfterSelected() }
     private val gapButton = button(
-        "Next gap row",
+        tr("detect.review.nextGap"),
         Material2MZ.SKIP_NEXT,
         "review-next-gap",
         GAP_BUTTON_TIP,
         keys = listOf("G"),
     ) { nextLongGap() }
     private val swapButton = button(
-        "Swap players",
+        tr("detect.review.swapPlayers"),
         Material2MZ.SWAP_HORIZ,
         "review-swap",
-        "For a wrong name at \"Near end\": gives the other player and the other winner to one point, to the next points, or to all",
+        tr("detect.review.swapPlayersTip"),
     ) { showSwapMenu() }
     /** "Near end" with "Swap players", and "Serves" with "Switch server": a Basic point hides both (rallies only). */
     private val nearRow = JPanel(BorderLayout(8, 0)).apply {
@@ -904,7 +921,7 @@ internal class ReviewWindow(
         caretColor = Palette.FG
         background = Palette.PANEL_DIM
         border = BorderFactory.createEmptyBorder(6, 8, 6, 8)
-        toolTipText = "What the detection did not do correctly in this point. The lab reads these notes. Escape goes back to the keys."
+        toolTipText = tr("detect.review.noteTip")
         addFocusListener(object : java.awt.event.FocusAdapter() {
             override fun focusLost(e: java.awt.event.FocusEvent?) = saveNote()
         })
@@ -916,8 +933,8 @@ internal class ReviewWindow(
         foreground = Palette.YELLOW
     }
     private val acceptAllButton =
-        button("Accept all points and close", Material2AL.DONE_ALL, "review-accept-all", "Completes the review", UiButton.Kind.LIME) { acceptAll() }
-    private val laterButton = button("Continue later", null, "review-later", "Closes the window. The review stays open. (Esc)", keys = listOf("Esc")) { close() }
+        button(tr("detect.review.acceptAll"), Material2AL.DONE_ALL, "review-accept-all", tr("detect.review.acceptAllTip"), UiButton.Kind.LIME) { acceptAll() }
+    private val laterButton = button(tr("detect.review.later"), null, "review-later", tr("detect.review.laterTip"), keys = listOf("Esc")) { close() }
 
     /** The panel of the game check: the games that do not agree with the detected server. */
     private val checkPanel = Stack(gap = 6).apply {
@@ -1046,7 +1063,7 @@ internal class ReviewWindow(
             background = Palette.VIDEO_BG
             add(player.component, BorderLayout.CENTER)
         }
-        val hint = JLabel("Drag an edge of the point to move its start or its end. Click the bar to move the playhead.").apply {
+        val hint = JLabel(tr("detect.review.barHint")).apply {
             font = UiKit.font(11.5f)
             foreground = Palette.FG_3
         }
@@ -1086,7 +1103,7 @@ internal class ReviewWindow(
             isOpaque = false
             add(JPanel(BorderLayout(8, 0)).apply {
                 isOpaque = false
-                add(JLabel("Detected points").apply {
+                add(JLabel(tr("detect.review.heading")).apply {
                     font = UiKit.font(16f, UiKit.Weight.SEMIBOLD)
                     foreground = Palette.FG
                 }, BorderLayout.CENTER)
@@ -1139,7 +1156,7 @@ internal class ReviewWindow(
             add(sideLabel)
             add(checkNote)
             add(evidenceBox)
-            add(JLabel("Detection note").apply {
+            add(JLabel(tr("detect.review.noteLabel")).apply {
                 name = "review-note-label"
                 font = UiKit.font(11f)
                 foreground = Palette.FG_3
@@ -1342,17 +1359,27 @@ internal class ReviewWindow(
         }
         val auto = points.filter { it.auto != null }
         val open = auto.count { it.auto?.checked == false }
-        sub.text = (if (open > 0) "To review: $open of ${points.size} points" else "All ${points.size} points are reviewed") +
-            ReviewServeCheck.headerText(checks.values)
+        val countText = if (open > 0) {
+            tr("detect.review.toReview", "open" to open, "count" to points.size)
+        } else {
+            tr("detect.review.allReviewed", "count" to points.size)
+        }
+        sub.text = countText + ReviewServeCheck.headerText(checks.values)
         sub.toolTipText = ReviewServeCheck.HEADER_TIP.takeIf { checks.values.any { it.marked } }
         pointTitle.text = point?.let {
-            "Point ${points.indexOf(it) + 1} · ${Timecode.format(it.startMs.toLong())} · ${seconds(it.endMs - it.startMs)}" +
-                (if (markup.isServeFault(it)) " · $FAULT_TITLE" else "")
-        } ?: "No point selected"
+            val number = points.indexOf(it) + 1
+            val start = Timecode.format(it.startMs.toLong())
+            val length = seconds(it.endMs - it.startMs)
+            if (markup.isServeFault(it)) {
+                tr("detect.review.pointTitleFault", "number" to number, "start" to start, "length" to length)
+            } else {
+                tr("detect.review.pointTitle", "number" to number, "start" to start, "length" to length)
+            }
+        } ?: tr("detect.review.noPoint")
         pointNote.text = when {
             point == null -> " "
-            point.auto == null -> "Added by you"
-            point.auto.checked -> DetectTexts.rowNote(point.auto) + " · reviewed"
+            point.auto == null -> tr("detect.review.addedByYou")
+            point.auto.checked -> tr("detect.review.noteReviewed", "note" to DetectTexts.rowNote(point.auto))
             else -> DetectTexts.rowNote(point.auto)
         }
         val near = point?.let { host.nearPlayerOf(it.id) }
@@ -1364,7 +1391,7 @@ internal class ReviewWindow(
         refreshCourt()
         evidence.text = when {
             rally != null -> (listOfNotNull(PointConfidence.text(rally)) + EvidenceTexts.lines(rally, near, host.players)).joinToString("\n")
-            point?.auto != null -> "No detection data for this point."
+            point?.auto != null -> tr("detect.review.noDetectionData")
             else -> ""
         }
         evidence.caretPosition = 0
@@ -1377,25 +1404,25 @@ internal class ReviewWindow(
         }
         noteArea.isEnabled = point != null
         nearLabel.text = when {
-            near != null -> "Near end: ${host.players.name(near)}"
-            point?.auto != null -> "Near end: not known"
+            near != null -> tr("detect.review.near", "name" to host.players.name(near))
+            point?.auto != null -> tr("detect.review.nearUnknown")
             else -> " "
         }
         nearLabel.icon = near?.let { PlayerDot(host.players.color(it)) }
         val server = point?.let { host.serverOf(it.id) }
+        val detectedServer = point?.let { host.detectedServerOf(it.id) }
+        val serverOff = server != null && detectedServer != null && detectedServer != server
         serverLabel.text = when {
             point == null -> " "
-            server != null -> "Serves: ${host.players.name(server)}"
-            else -> "Serves: not known (S sets the server)"
+            server != null && detectedServer != null && serverOff -> tr(
+                "detect.review.servesDetected",
+                "name" to host.players.name(server), "detected" to host.players.name(detectedServer),
+            )
+            server != null -> tr("detect.review.serves", "name" to host.players.name(server))
+            else -> tr("detect.review.servesUnknown")
         }
         serverLabel.icon = server?.let { PlayerDot(host.players.color(it)) }
-        val detectedServer = point?.let { host.detectedServerOf(it.id) }
-        if (server != null && detectedServer != null && detectedServer != server) {
-            serverLabel.text += " · the detection saw ${host.players.name(detectedServer)}"
-            serverLabel.foreground = Palette.YELLOW
-        } else {
-            serverLabel.foreground = Palette.FG
-        }
+        serverLabel.foreground = if (serverOff) Palette.YELLOW else Palette.FG
         val scoreSide = point?.let { host.scoreServeSideOf(it.id) }
         val detectedSide = point?.let { host.detectedServeSideOf(it.id) }
         sideLabel.text = if (point == null) " " else ReviewServeCheck.sideText(scoreSide, detectedSide)
@@ -1420,7 +1447,7 @@ internal class ReviewWindow(
         swapButton.isEnabled = auto.isNotEmpty()
         acceptAllButton.isEnabled = points.isNotEmpty()
         gapButton.isEnabled = gapRows.isNotEmpty()
-        gapButton.toolTipText = "$GAP_BUTTON_TIP Open gap rows: ${gapRows.size}"
+        gapButton.toolTipText = tr("detect.review.nextGapTipCount", "count" to gapRows.size)
         refreshPlayButton()
     }
 
@@ -1439,7 +1466,7 @@ internal class ReviewWindow(
         message.text = text.ifEmpty { " " }
     }
 
-    private fun seconds(ms: Int) = String.format(Locale.ROOT, "%.1f s", ms / 1000.0)
+    private fun seconds(ms: Int) = tr("detect.review.seconds", "seconds" to String.format(Locale.ROOT, "%.1f", ms / 1000.0))
 
     private fun showTime(ms: Long) {
         bar.setPlayhead(ms)
@@ -1617,7 +1644,7 @@ internal class ReviewWindow(
             say("")
             host.markChecked(listOf(point.id))
         } else {
-            say("The point cannot have these times: it is too short, or it is over another point.")
+            say(tr("detect.review.badBounds"))
         }
         reload()
     }
@@ -1649,7 +1676,7 @@ internal class ReviewWindow(
         if (ids.isEmpty()) return
         host.swapWinners(ids)
         reload()
-        say(if (ids.size == 1) "Swapped the players of 1 point." else "Swapped the players of ${ids.size} points.")
+        say(tr("detect.review.swapped", "count" to ids.size))
     }
 
     /** S: the other player serves the selected point. */
@@ -1667,7 +1694,7 @@ internal class ReviewWindow(
         reload()
         val open = points.filter { it.auto?.checked == false }
         val next = open.firstOrNull { it.startMs > current.startMs } ?: open.firstOrNull()
-        if (next != null) select(next.id, play = true) else say("All points are reviewed.")
+        if (next != null) select(next.id, play = true) else say(tr("detect.review.allDone"))
     }
 
     /**
@@ -1681,9 +1708,9 @@ internal class ReviewWindow(
             val name = Timecode.format(point.startMs.toLong()) + " - " + Timecode.format(point.endMs.toLong())
             val confirmed = MessageDialog.confirm(
                 this,
-                "Delete the point?",
-                "Point $name",
-                confirmLabel = "Delete",
+                tr("detect.review.deleteDialog.title"),
+                tr("detect.review.deleteDialog.message", "range" to name),
+                confirmLabel = tr("detect.review.deleteDialog.confirm"),
                 destructive = true,
                 confirmKeys = true,
             )
@@ -1697,13 +1724,13 @@ internal class ReviewWindow(
         selectedId = next?.id
         reload()
         next?.let { select(it.id, play = false) }
-        say("Point ${index + 1} is deleted. Ctrl+Z puts it back.")
+        say(tr("detect.review.deleted", "number" to index + 1))
     }
 
     /** Ctrl+Z: undoes the last delete (puts the point back) or the last add (removes the new point). */
     internal fun undoLast() {
         when (val step = undoSteps.removeLastOrNull()) {
-            null -> say("No delete or add to undo.")
+            null -> say(tr("detect.review.nothingToUndo"))
             is UndoStep.Deleted -> undoDelete(step)
             is UndoStep.Added -> undoAdd(step)
         }
@@ -1711,24 +1738,24 @@ internal class ReviewWindow(
 
     private fun undoDelete(step: UndoStep.Deleted) {
         if (!host.restorePoint(step.point, step.winner)) {
-            say("The point cannot come back: another point is at its time.")
+            say(tr("detect.review.restoreFailed"))
             return
         }
         reload()
         select(step.point.id, play = false)
-        say("The point is back.")
+        say(tr("detect.review.restored"))
     }
 
     private fun undoAdd(step: UndoStep.Added) {
         player.pause()
         if (points.none { it.id == step.pointId }) {
-            say("The new point is not there any more.")
+            say(tr("detect.review.addedGone"))
             return
         }
         host.deletePoint(step.pointId)
         reload()
         step.afterId.let { if (points.any { p -> p.id == it }) select(it, play = false) }
-        say("The new point is removed.")
+        say(tr("detect.review.addRemoved"))
     }
 
     /**
@@ -1750,14 +1777,14 @@ internal class ReviewWindow(
         val range = ReviewAdd.rangeAfter(point.endMs.toLong(), next?.startMs?.toLong(), player.totalDurationMs())
         val id = range?.let { host.addPoint(it.first, it.last) }
         if (id == null) {
-            say("No room for a new point after this one.")
+            say(tr("detect.review.noRoom"))
             return
         }
         undoSteps.addLast(UndoStep.Added(id, point.id))
         playedGapBefore = null
         reload()
         select(id, play = true)
-        say("New point: check its edges on the bar and give the winner. Ctrl+Z removes it.")
+        say(tr("detect.review.added"))
     }
 
     /** A step that Ctrl+Z undoes. */
@@ -1774,7 +1801,7 @@ internal class ReviewWindow(
      */
     internal fun nextLongGap() {
         if (gapRows.isEmpty()) {
-            say("No open gap row between the points.")
+            say(tr("detect.review.noGap"))
             return
         }
         val now = player.currentTimeMs()
@@ -1790,18 +1817,33 @@ internal class ReviewWindow(
         syncListSelection()
         val number = gapRows.indexOfFirst { it.key == gap.key } + 1
         // The row shows the reasons: the message stays short.
-        say("Gap row $number of ${gapRows.size}, before point ${gap.afterIndex + 1}. \"${GapAction.ADD.text}\" adds a point.")
+        say(
+            tr(
+                "detect.review.gapPlayed",
+                "number" to number, "total" to gapRows.size, "point" to gap.afterIndex + 1, "add" to GapAction.ADD.text,
+            ),
+        )
     }
 
     /** The actions of a gap row (A92). */
-    internal enum class GapAction(val text: String, val tip: String) {
-        PLAY("Play", "Plays the gap between the two points"),
-        ADD(
-            "Add a point here",
-            "Adds a point in this gap: from the end of the point before it + 5 s to the start of the next point - 5 s " +
-                "(a gap of 13 s or less: the full gap). Ctrl+Z removes it.",
-        ),
-        CLOSE("Nothing missing", "Closes this row: no point is missing here. The row stays closed while the review is open."),
+    internal enum class GapAction {
+        PLAY,
+        ADD,
+        CLOSE;
+
+        val text: String
+            get() = when (this) {
+                PLAY -> tr("detect.review.gap.play")
+                ADD -> tr("detect.review.gap.add")
+                CLOSE -> tr("detect.review.gap.close")
+            }
+
+        val tip: String
+            get() = when (this) {
+                PLAY -> tr("detect.review.gap.playTip")
+                ADD -> tr("detect.review.gap.addTip")
+                CLOSE -> tr("detect.review.gap.closeTip")
+            }
     }
 
     /** Runs the action [action] of the gap row [gap]. */
@@ -1814,7 +1856,7 @@ internal class ReviewWindow(
                 gapClosed += gap.key
                 if (selectedGap == gap.key) selectedGap = null
                 reload()
-                say("The gap row is closed: no point is missing there.")
+                say(tr("detect.review.gapClosed"))
             }
         }
     }
@@ -1915,10 +1957,10 @@ internal class ReviewWindow(
     private fun refreshCheck() {
         if (!checkShown) return
         checkPanel.removeAll()
-        val title = when (serverPlaces.size) {
-            0 -> "All games agree with the detected server."
-            1 -> "1 place where the server does not agree"
-            else -> "${serverPlaces.size} places where the server does not agree"
+        val title = if (serverPlaces.isEmpty()) {
+            tr("detect.review.check.allAgree")
+        } else {
+            tr("detect.review.check.places", "count" to serverPlaces.size)
         }
         checkPanel.add(JLabel(title).apply {
             name = "review-check-title"
@@ -1942,10 +1984,10 @@ internal class ReviewWindow(
                     isOpaque = false
                     // "Go" selects the point of the place: its row is the red row with the warning sign, and the note
                     // under the point title says the same text. It does not play a gap.
-                    add(button("Go", Material2MZ.PLAY_ARROW, "review-check-go-${index + 1}", "Selects point ${place.index + 1} and plays it") {
+                    add(button(tr("detect.review.check.go"), Material2MZ.PLAY_ARROW, "review-check-go-${index + 1}", tr("detect.review.check.goTip", "number" to place.index + 1)) {
                         select(place.pointId, play = true)
                     })
-                    add(button("No point is missing here", null, "review-check-close-${index + 1}", "Closes this place") {
+                    add(button(tr("detect.review.check.close"), null, "review-check-close-${index + 1}", tr("detect.review.check.closeTip")) {
                         checkClosed += place.pointId
                         reload()
                     })
@@ -1953,7 +1995,7 @@ internal class ReviewWindow(
             })
         }
         checkPanel.isVisible = true
-        acceptAllButton.text = if (serverPlaces.isEmpty()) "Accept all points and close" else "Accept all and close anyway"
+        acceptAllButton.text = if (serverPlaces.isEmpty()) tr("detect.review.acceptAll") else tr("detect.review.acceptAllAnyway")
         checkPanel.revalidate()
         checkPanel.repaint()
     }
@@ -1962,33 +2004,33 @@ internal class ReviewWindow(
 
     /** The rows of the color help: a color (null for a title row) and its meaning. */
     internal fun colorRows(): List<Pair<Color?, String>> = listOf(
-        null to "Bar",
-        Palette.LIME to "The selected point. Drag an edge to move its start or its end.",
-        Palette.LINE_3 to "Other points",
-        null to "Upper shot track: the hitter",
+        null to tr("detect.review.colors.bar"),
+        Palette.LIME to tr("detect.review.colors.selected"),
+        Palette.LINE_3 to tr("detect.review.colors.others"),
+        null to tr("detect.review.colors.upperTrack"),
         host.players.p1Color to host.players.p1Name,
         host.players.p2Color to host.players.p2Name,
-        null to "Lower shot track: the time with a ball track",
-        Palette.FG to "The hit was seen (also the first shot)",
-        Palette.BLUE to "The ball came back, the hit was not seen",
-        Palette.FG_3 to "The hit was not seen, and the ball did not come back. Also: a shot after the point (the two tracks are gray)",
-        null to "Line at the end of a shot",
-        Palette.GREEN to "In",
-        Palette.RED to "Out, or a bounce on the side of the hitter",
-        Palette.YELLOW to "Net",
-        null to "Broken line: the end was not seen. The flight of the ball predicts it (gray: too near to a line).",
-        null to "No line: the end of the shot is not known. The shot tracks need the \"Shots\" switch.",
+        null to tr("detect.review.colors.lowerTrack"),
+        Palette.FG to tr("detect.review.colors.hitSeen"),
+        Palette.BLUE to tr("detect.review.colors.ballBack"),
+        Palette.FG_3 to tr("detect.review.colors.hitNotSeen"),
+        null to tr("detect.review.colors.endLine"),
+        Palette.GREEN to tr("detect.review.colors.in"),
+        Palette.RED to tr("detect.review.colors.out"),
+        Palette.YELLOW to tr("detect.review.colors.net"),
+        null to tr("detect.review.colors.brokenLine"),
+        null to tr("detect.review.colors.noLine", "shots" to OverlayLayer.SHOTS.text),
         // A92: the marks of the point list. The row tooltips say the same.
-        null to "List of the points",
-        Palette.BLUE to "Dot: the point is to review",
-        Palette.GREEN to "Check mark: the point is reviewed",
-        Palette.RED to "\"Server from here\", \"Server\": $SERVER_TAG_MEANS",
+        null to tr("detect.review.colors.list"),
+        Palette.BLUE to tr("detect.review.colors.dot"),
+        Palette.GREEN to tr("detect.review.colors.checkMark"),
+        Palette.RED to tr("detect.review.colors.serverTag"),
         Palette.RED to tr("review.colors.midGame"),
         null to tr("review.colors.serverRing"),
-        Palette.YELLOW to "Yellow row between two points: a point can be missing there",
-        null to "\"Unusually long gap\": the gap is much longer than the gaps near it",
-        null to "\"${ReviewGaps.SAME_SIDE_TEXT}\": the two points have the same detected server and serve side",
-        null to "+14 s: $GAP_TEXT_MEANS",
+        Palette.YELLOW to tr("detect.review.colors.gapRow"),
+        null to tr("detect.review.colors.longGap"),
+        null to tr("detect.review.colors.sameSide", "sameSide" to ReviewGaps.SAME_SIDE_TEXT),
+        null to tr("detect.review.colors.gapText"),
     )
 
     private fun showColorsHelp() {
@@ -2048,7 +2090,7 @@ internal class ReviewWindow(
 
     /** The overlay settings window, made the first time. It does not show it. Internal for the tests. */
     internal fun overlaySettingsDialog(): javax.swing.JDialog =
-        overlayDialog ?: javax.swing.JDialog(this, "Overlay settings", false).apply {
+        overlayDialog ?: javax.swing.JDialog(this, tr("detect.review.overlaySettings"), false).apply {
             name = "review-overlay-dialog"
             // The keys of the review window (play, step, V) continue to operate while this window is open.
             focusableWindowState = false
@@ -2109,7 +2151,7 @@ internal class ReviewWindow(
             }
             .onFailure {
                 overlaySwitches.values.forEach { switch -> switch.isSelected = false }
-                say("The overlay data does not open: ${it.message}")
+                say(tr("detect.review.overlayFailed", "error" to it.message.toString()))
             }
             .getOrNull() ?: return
         overlay = current
@@ -2266,7 +2308,7 @@ internal class ReviewWindow(
         0 -> FAULT_TEXT
         1 -> host.players.name(1)
         2 -> host.players.name(2)
-        else -> "no winner"
+        else -> tr("detect.review.noWinner")
     }
 
     /** The place of the warning sign of a mid-game row: after the winner text. */
@@ -2541,9 +2583,8 @@ internal class ReviewWindow(
         /** Fast review plays a point from this time before its end (A74 review item 28). */
         const val FAST_LEAD_MS = 7_000L
 
-        /** A serve fault in the list and in the title of the selected point (A85). */
-        const val FAULT_TEXT = "serve fault"
-        const val FAULT_TITLE = "Serve fault"
+        /** A serve fault in the list (A85). The title of the selected point has its own text (detect.review.pointTitleFault). */
+        val FAULT_TEXT: String get() = tr("detect.review.fault")
 
         /** The start of the HDR warning of detect.py ("The video is HDR (HLG). ..."). */
         const val HDR_WARNING = "The video is HDR"
@@ -2570,9 +2611,7 @@ internal class ReviewWindow(
         /** The width of the User and Expert tabs at the top of the side. */
         const val TAB_CHOICE_WIDTH = 170
 
-        const val CHECK_HINT = "A missed point or a false point moves the game ends of the score. Then the server of " +
-            "the score does not agree with the detected server. Go selects the point of the place: its row in the list " +
-            "has a red warning sign."
+        val CHECK_HINT: String get() = tr("detect.review.check.hint")
 
         /** The gap text of a row ends this far from the right edge, before the state mark. */
         const val GAP_RIGHT = 40
@@ -2588,10 +2627,8 @@ internal class ReviewWindow(
         const val GAP_PLAY_ICON = 11
         val GAP_CHIP_FONT: java.awt.Font get() = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
 
-        /** What the marks of the list mean: the row tooltips and the Colors help use these texts (A92). */
-        const val SERVER_TAG_MEANS = "the detected server does not agree with the server of the score from this point"
-        const val GAP_TEXT_MEANS = "the time from the end of the point before it"
-        const val GAP_BUTTON_TIP = "Goes to the next open gap row and plays its gap: a point can be missing there (G)."
+        /** The tooltip of "Next gap row". With the count of the open gap rows, it is detect.review.nextGapTipCount. */
+        val GAP_BUTTON_TIP: String get() = tr("detect.review.nextGapTip")
         const val STEP_MS = 1_000L
         const val LONG_STEP_MS = 5_000L
 

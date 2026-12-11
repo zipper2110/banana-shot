@@ -47,7 +47,7 @@ import kotlin.test.assertTrue
  * A153: each step of the detection wizard fits in the smallest wizard window (960 x 600, [DetectWizard.MIN_WIDTH] and
  * [DetectWizard.MIN_HEIGHT]) and in the app guide size 1200 x 800 (B-11 E4-T8). No text is cut, no control is outside
  * its parent or on another control, the step row labels do not touch, and the buttons are in view. The wizard texts
- * are English only (a lab UI), but the test also runs in each app language and in `qps`, for the shared UI kit parts.
+ * are catalog texts, so the test runs in each app language and in `qps`.
  *
  * The window frame of Windows takes [FRAME_WIDTH] x [FRAME_HEIGHT] of the window size, so the content gets the rest.
  * With the property `detect.snapshot` (a folder), the test writes a picture of each step, size and language to
@@ -343,13 +343,19 @@ class DetectWizardFitTest {
             return out
         }
 
-        /** The step row labels touch when a label is wider than its slot. */
+        /**
+         * The step row labels touch when a line of a label is wider than its slot (a long label takes two lines), and
+         * the second line is cut when the row did not get the height of two lines.
+         */
         fun stepRowProblems(row: StepRow): List<String> {
             if (row.labels.isEmpty() || row.width <= 0) return emptyList()
             val slot = row.width / row.labels.size
             val metrics = row.getFontMetrics(UiKit.font(11.5f, UiKit.Weight.SEMIBOLD))
-            return row.labels.filter { metrics.stringWidth(it) > slot - 8 }
-                .map { "the step row label \"$it\" (${metrics.stringWidth(it)} px) is wider than its slot ($slot px)" }
+            val wide = row.labels.flatMap { label -> StepRow.lines(label, slot, metrics).filter { metrics.stringWidth(it) > slot - StepRow.LABEL_GAP } }
+                .map { "the step row label line \"$it\" (${metrics.stringWidth(it)} px) is wider than its slot ($slot px)" }
+            val twoLines = row.labels.any { StepRow.lines(it, slot, metrics).size > 1 }
+            val cut = if (twoLines && row.height < StepRow.ROW_HEIGHT + StepRow.LINE_HEIGHT) listOf("the step row has two lines of labels, but only ${row.height} px") else emptyList()
+            return wide + cut
         }
 
         fun describe(c: Component): String {

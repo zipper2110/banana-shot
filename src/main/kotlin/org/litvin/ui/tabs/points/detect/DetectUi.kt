@@ -128,22 +128,19 @@ internal interface DetectHost {
     fun eraseAllPoints() {}
 }
 
-/** The English texts of the detection UI. */
+/** The texts of the detection UI (catalog texts "detect.ui.*", the user, 2026-12-11). */
 internal object DetectTexts {
     /** A135: the note on the system load in the view of a run. */
-    const val RUN_LOAD = "Your computer can be slow until the detection ends."
+    val RUN_LOAD get() = tr("detect.ui.runLoad")
 
     /** The note in place of the video of the Points tab while the review window is open. */
-    const val REVIEW_BUSY = "The review window uses the video."
+    val REVIEW_BUSY get() = tr("detect.ui.reviewBusy")
 
     /** The label of the serve fault switch for the scoring mode of the project (A84). */
-    fun faults(advanced: Boolean): String =
-        if (advanced) "Serve faults: a serve fault clip (advanced scoring)" else "Serve faults: a clip with no winner (basic scoring)"
+    fun faults(advanced: Boolean): String = if (advanced) tr("detect.ui.faults.advanced") else tr("detect.ui.faults.basic")
 
     /** The tooltip of the serve fault switch: what each scoring mode gets. */
-    const val FAULTS_TIP = "<html>A clip for each detected first-serve fault.<br>" +
-        "Basic scoring: a clip with no winner. Off by default.<br>" +
-        "Advanced scoring: a serve fault clip. On by default.<br>Each mode keeps its own choice.</html>"
+    val FAULTS_TIP get() = tr("detect.ui.faults.tip")
 
     /** The name of a step (A134: from the catalog, so that the disk message names the step in each language). */
     fun stage(stage: DetectStage?): String = when (stage) {
@@ -180,9 +177,9 @@ internal object DetectTexts {
 
     /** A time such as "1 h 05 min" or "42 s". */
     fun duration(seconds: Long): String = when {
-        seconds >= 3600 -> "${seconds / 3600} h ${(seconds % 3600 / 60).toString().padStart(2, '0')} min"
-        seconds >= 60 -> "${seconds / 60} min"
-        else -> "$seconds s"
+        seconds >= 3600 -> tr("detect.ui.duration.hm", "h" to (seconds / 3600).toString(), "m" to (seconds % 3600 / 60).toString().padStart(2, '0'))
+        seconds >= 60 -> tr("detect.ui.duration.m", "m" to (seconds / 60).toString())
+        else -> tr("detect.ui.duration.s", "s" to seconds.toString())
     }
 
     /**
@@ -194,61 +191,65 @@ internal object DetectTexts {
     /** The state of a run in one line, for the bar under the points list. */
     fun running(state: DetectState.Running, nowMs: Long = System.currentTimeMillis()): String {
         val progress = DetectProgress.of(state, nowMs)
-        return "${percent(progress.totalPart)} · ${stage(state.stage)} · ${left(progress.leftSeconds)}"
+        return tr("detect.ui.running", "percent" to percent(progress.totalPart), "step" to stage(state.stage), "left" to left(progress.leftSeconds))
     }
 
     fun step(state: DetectState.Running, progress: DetectProgress): String =
-        "Step ${progress.step} of ${progress.steps}: ${stage(state.stage)}"
+        tr("detect.ui.step", "n" to progress.step, "of" to progress.steps, "step" to stage(state.stage))
 
-    fun percent(part: Double?): String = if (part == null) "" else "${(part * 100).toInt()} %"
+    fun percent(part: Double?): String = if (part == null) "" else tr("detect.ui.percent", "n" to (part * 100).toInt().toString())
 
     /** The time estimate, in round numbers: an estimate is not exact. */
     fun left(seconds: Long?): String = when {
-        seconds == null -> "estimating the time"
-        seconds < 45 -> "less than 1 min left"
-        seconds < 3600 -> "about ${(seconds + 30) / 60} min left"
-        else -> "about ${seconds / 3600} h ${((seconds % 3600 + 30) / 60).coerceAtMost(59).toString().padStart(2, '0')} min left"
+        seconds == null -> tr("detect.ui.left.estimating")
+        seconds < 45 -> tr("detect.ui.left.lessMin")
+        seconds < 3600 -> tr("detect.ui.left.m", "m" to ((seconds + 30) / 60).toString())
+        else -> tr(
+            "detect.ui.left.hm",
+            "h" to (seconds / 3600).toString(),
+            "m" to ((seconds % 3600 + 30) / 60).coerceAtMost(59).toString().padStart(2, '0'),
+        )
     }
 
     /** The tooltip of the mark of an automatic clip in the points list. */
     fun rowNote(mark: AutoMarkV1): String {
         val kind = when (mark.kind) {
-            AutoKind.RALLY -> "Automatic point"
-            AutoKind.SHORT -> "Automatic short point (from a serve; check it)"
-            AutoKind.FAULT -> "Automatic serve fault"
+            AutoKind.RALLY -> tr("detect.ui.mark.rally")
+            AutoKind.SHORT -> tr("detect.ui.mark.short")
+            AutoKind.FAULT -> tr("detect.ui.mark.fault")
         }
         return when {
             mark.kind == AutoKind.FAULT -> kind
-            mark.winnerPercent == null -> "$kind · no winner detected"
-            else -> "$kind · winner confidence ${mark.winnerPercent} %"
+            mark.winnerPercent == null -> tr("detect.ui.mark.noWinner", "kind" to kind)
+            else -> tr("detect.ui.mark.confidence", "kind" to kind, "percent" to mark.winnerPercent.toString())
         }
     }
 
     fun reason(reason: ScoreReason?): String = when (reason) {
-        null -> "None"
-        ScoreReason.PLAYERS_CALL -> "Players' call"
-        ScoreReason.REPLAYED -> "Replayed"
-        ScoreReason.SCORE_LOST -> "Score lost"
+        null -> tr("detect.ui.reason.none")
+        ScoreReason.PLAYERS_CALL -> tr("detect.ui.reason.playersCall")
+        ScoreReason.REPLAYED -> tr("detect.ui.reason.replayed")
+        ScoreReason.SCORE_LOST -> tr("detect.ui.reason.scoreLost")
     }
 
     fun imported(plan: ImportPlan): String {
-        val faults = if (plan.faultCount > 0) ", ${plan.faultCount} serve faults" else ""
+        val faults = if (plan.faultCount > 0) ", " + tr("detect.ui.imported.faults", "count" to plan.faultCount) else ""
         val there = plan.rows.count { it.skipped == SkipReason.OVERLAP }
         val outside = plan.rows.count { it.skipped == SkipReason.OUTSIDE_TRIM }
         val skipped = buildString {
-            if (there > 0) append(" Skipped $there: a clip is already there.")
-            if (outside > 0) append(" Skipped $outside: outside the trim.")
+            if (there > 0) append(" ").append(tr("detect.ui.imported.there", "count" to there.toString()))
+            if (outside > 0) append(" ").append(tr("detect.ui.imported.outside", "count" to outside.toString()))
         }
         // A159: an import after a rallies-only import fills the clips of that import (DetectImport.upgradableClips).
         val filled = if (plan.updatedCount > 0) " " + tr("detect.import.filled", "count" to plan.updatedCount) else ""
-        return "Added ${plan.rallyCount} points$faults.$filled$skipped"
+        return tr("detect.ui.imported", "count" to plan.rallyCount, "faults" to faults, "filled" to filled, "skipped" to skipped)
     }
 
     fun result(result: DetectResult): String {
         val total = result.stageSeconds.values.sum().toLong()
-        val time = if (total > 0) " · run time ${duration(total)}" else ""
-        val partial = if (result.partial) " (partial, see the warnings)" else ""
-        return "Result ready$partial · rallies: ${result.rallies.size}$time"
+        val time = if (total > 0) " · " + tr("detect.ui.result.time", "time" to duration(total)) else ""
+        val partial = if (result.partial) " " + tr("detect.ui.result.partial") else ""
+        return tr("detect.ui.result", "partial" to partial, "count" to result.rallies.size.toString(), "time" to time)
     }
 
     /** All warnings of a result (G13), one on each line, or null when there is none. */
@@ -279,7 +280,7 @@ internal class ReasonField(current: ScoreReason?, private val onSave: (ScoreReas
     }
 
     override val rows: List<JComponent> = listOf(
-        DialogKit.field("Score differs from the video", choice, note = "why the players counted it differently"),
+        DialogKit.field(tr("detect.ui.reasonField"), choice, note = tr("detect.ui.reasonField.note")),
     )
 
     override fun save() {
@@ -477,7 +478,7 @@ internal object PlayerQuestion {
 
     /** The title of the question: "Who is at the near end?", with "(1 of 2)" for a look of [part]. */
     fun title(part: Part? = null): String =
-        if (part == null) "Who is at the near end?" else "Who is at the near end? (${part.index} of ${part.count})"
+        if (part == null) tr("detect.identify.title") else tr("detect.identify.titlePart", "n" to part.index, "of" to part.count)
 
     /**
      * The user (2026-12-11): the question when the result has no picture of the two players: plain words, no picture.
@@ -502,16 +503,13 @@ internal object PlayerQuestion {
         val time = Timecode.format(((rally.view?.second?.toDouble() ?: rally.start) * 1000).toLong())
         val looks = when {
             part == null -> ""
-            part.index == 1 -> "The players change their look during the video (for example new shirts), so the app asks " +
-                "who is who for each look. This is the first look. "
-            else -> "From ${Timecode.format((part.lookStart * 1000).toLong())} the players look different (for example " +
-                "new shirts). "
+            part.index == 1 -> tr("detect.identify.firstLook") + " "
+            else -> tr("detect.identify.newLook", "time" to Timecode.format((part.lookStart * 1000).toLong())) + " "
         }
         val question = looks + if (box != null) {
-            "The picture is from a detected rally (at $time). Which player is at the near end, the one closer to the camera? " +
-                "That player is highlighted."
+            tr("detect.identify.picture", "time" to time)
         } else {
-            "This is the first detected rally (at $time). Which player is at the near end, the one closer to the camera?"
+            tr("detect.identify.noPicture", "time" to time)
         }
         return Stack(gap = 10).apply {
             name = "detect-player-question"
@@ -549,7 +547,7 @@ internal object PlayerQuestion {
             (1..2).forEach { player ->
                 add(PlayerButton(players.name(player), players.color(player)).apply {
                     name = "detect-near-player-$player"
-                    toolTipText = "${players.name(player)} is at the near end"
+                    toolTipText = tr("detect.identify.answerTip", "name" to players.name(player))
                     addActionListener { onAnswer(player) }
                 })
             }

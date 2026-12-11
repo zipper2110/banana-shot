@@ -25,14 +25,14 @@ import kotlin.math.ln
 
 /** The texts of the computer check (A148). */
 internal object ComputerCheckTexts {
-    const val TITLE = "Your computer"
-    const val CHECKING = "Checking the computer..."
-    const val PROCEED_ANYWAY = "Proceed anyway"
-    const val NOT_SUPPORTED = "This computer is below the minimum. The detection is not supported on it."
-    const val RAM = "RAM"
-    const val DISK = "Disk"
-    const val GPU = "GPU"
-    const val UNKNOWN = "not known"
+    val TITLE get() = tr("detect.cc.title")
+    val CHECKING get() = tr("detect.cc.checking")
+    val PROCEED_ANYWAY get() = tr("detect.cc.proceedAnyway")
+    val NOT_SUPPORTED get() = tr("detect.cc.notSupported")
+    val RAM get() = tr("detect.cc.ram")
+    val DISK get() = tr("detect.cc.disk")
+    val GPU get() = tr("detect.cc.gpu")
+    val UNKNOWN get() = tr("detect.cc.unknown")
 
     /** The name of the class (catalog: the settings step uses it in a sentence, the user, 2026-12-11). */
     fun className(c: SpeedClass) = tr(
@@ -47,47 +47,50 @@ internal object ComputerCheckTexts {
 
     /** The reasons of the class "below the minimum", one line each. */
     fun reasons(check: ComputerCheck): List<String> = buildList {
-        if (check.ramBelowMinimum) add("The RAM is ${gb(check.facts.totalRamMb)}. The minimum is ${ComputerCheck.MIN_RAM_GB} GB.")
-        if (check.diskTooSmall) add("The free disk space is ${gb(check.facts.freeDiskMb)}. The run needs ${gb(check.diskNeedMb)}.")
+        if (check.ramBelowMinimum) add(tr("detect.cc.reason.ram", "ram" to gb(check.facts.totalRamMb), "min" to gbWhole(ComputerCheck.MIN_RAM_GB)))
+        if (check.diskTooSmall) add(tr("detect.cc.reason.disk", "free" to gb(check.facts.freeDiskMb), "need" to gb(check.diskNeedMb)))
         // A166: a slow computer (also one with no usable GPU) is not below the minimum: Basic runs on it.
     }
 
     fun ramValue(f: MachineFacts) = when {
         f.totalRamMb == null -> UNKNOWN
         f.freeRamMb == null -> gb(f.totalRamMb)
-        else -> "${gb(f.totalRamMb)}, ${gb(f.freeRamMb)} free now"
+        else -> tr("detect.cc.ramValue", "total" to gb(f.totalRamMb), "free" to gb(f.freeRamMb))
     }
 
     fun ramNote(check: ComputerCheck) = when {
         check.facts.totalRamMb == null -> ""
-        check.ramBelowMinimum -> "Minimum ${ComputerCheck.MIN_RAM_GB} GB"
-        check.ramBelowRecommended -> "Recommended ${ComputerCheck.RECOMMENDED_RAM_GB} GB: the steps run one after another"
-        else -> "Recommended ${ComputerCheck.RECOMMENDED_RAM_GB} GB"
+        check.ramBelowMinimum -> tr("detect.cc.ramNote.min", "min" to gbWhole(ComputerCheck.MIN_RAM_GB))
+        check.ramBelowRecommended -> tr("detect.cc.ramNote.oneByOne", "rec" to gbWhole(ComputerCheck.RECOMMENDED_RAM_GB))
+        else -> tr("detect.cc.ramNote.rec", "rec" to gbWhole(ComputerCheck.RECOMMENDED_RAM_GB))
     }
 
     fun diskValue(check: ComputerCheck): String {
         val free = check.facts.freeDiskMb ?: return UNKNOWN
-        val drive = check.facts.diskPath?.let(::drive)?.let { " on $it" }.orEmpty()   // a Windows drive only
-        return "${gb(free)} free$drive"
+        val drive = check.facts.diskPath?.let(::drive)   // a Windows drive only
+        return if (drive == null) tr("detect.cc.diskValue", "free" to gb(free)) else tr("detect.cc.diskValueOn", "free" to gb(free), "drive" to drive)
     }
 
-    fun diskNote(check: ComputerCheck) = check.diskNeedMb?.let { "The run needs ${gb(it)}" }
-        ?: "About ${gb(ComputerCheck.DISK_MB_PER_HOUR.toLong())} for each hour of video"
+    fun diskNote(check: ComputerCheck) = check.diskNeedMb?.let { tr("detect.cc.diskNote.need", "need" to gb(it)) }
+        ?: tr("detect.cc.diskNote.hour", "size" to gb(ComputerCheck.DISK_MB_PER_HOUR.toLong()))
 
     fun gpuValue(f: MachineFacts) = when (f.gpuKind) {
         GpuKind.NVIDIA, GpuKind.APPLE -> f.gpu ?: UNKNOWN
-        GpuKind.OTHER -> "No usable GPU (${f.gpu})"
-        GpuKind.NONE -> "No usable GPU"
+        GpuKind.OTHER -> tr("detect.cc.gpu.otherValue", "gpu" to f.gpu.toString())
+        GpuKind.NONE -> tr("detect.cc.gpu.none")
     }
 
     fun gpuNote(f: MachineFacts) = when (f.gpuKind) {
-        GpuKind.NVIDIA -> "The detection uses CUDA"
-        GpuKind.APPLE -> "The detection uses Metal"
-        GpuKind.OTHER, GpuKind.NONE -> "The detection uses the CPU"
+        GpuKind.NVIDIA -> tr("detect.cc.gpuNote.cuda")
+        GpuKind.APPLE -> tr("detect.cc.gpuNote.metal")
+        GpuKind.OTHER, GpuKind.NONE -> tr("detect.cc.gpuNote.cpu")
     }
 
-    fun gb(mb: Long?): String = if (mb == null) UNKNOWN else if (mb >= 100 * 1024) "${(mb + 512) / 1024} GB" else
-        String.format(Locale.ROOT, "%.1f GB", mb / 1024.0)
+    fun gb(mb: Long?): String = if (mb == null) UNKNOWN else if (mb >= 100 * 1024) gbWhole((mb + 512) / 1024) else
+        tr("detect.cc.gb", "n" to String.format(Locale.ROOT, "%.1f", mb / 1024.0))
+
+    /** A whole number of GB: "16 GB". */
+    fun gbWhole(n: Number): String = tr("detect.cc.gb", "n" to n.toString())
 
     /** "D:\" of a Windows path; null for another path. */
     private fun drive(path: String): String? = Regex("^[A-Za-z]:\\\\").find(path)?.value

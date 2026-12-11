@@ -386,8 +386,11 @@ internal class DetectBar(
     }
 
     internal companion object {
-        /** The text of the button (also in the close note of the wizard, [DetectWizard]). */
-        const val DETECT = "Detect points"
+        /**
+         * The text of the button (also the title of the wizard and the button name in its close note, [DetectWizard]).
+         * The user (2026-12-11): in the catalogs, so that a translated close note names the translated button.
+         */
+        val DETECT get() = tr("detect.bar.detect")
 
         /**
          * The look for the run [state] and the project [dir]. [detected]: the project has automatic points or a player

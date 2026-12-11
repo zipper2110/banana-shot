@@ -69,8 +69,8 @@ import javax.swing.WindowConstants
 
 /** The English texts of the detection wizard (A136, A147). Casual and simple words, as in the site copy. */
 internal object WizardTexts {
-    const val TITLE = "Detect points"
-    const val SUB = "lab feature · singles, one video file"
+    val TITLE get() = DetectBar.DETECT
+    val SUB get() = tr("detect.wizard.sub")
 
     // The labels of the step row (A147).
     const val ROW_EARLIER = "Earlier run"

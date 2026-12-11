@@ -21,12 +21,17 @@ bench.py do not read them. The protocol of a child (its stdout, one line each):
   @side <stage> failed <text>           court2: the warning text; the run continues with the first court model
   @side court ready                     court.json is final and in its place
   @side error <stage> <ExcName> <text>  the child stops, and the run stops with this error
-  @side alive <cpu seconds> <run|wait>  each HEARTBEAT_S seconds (a thread): the CPU time of the child process
+  @side alive <cpu seconds> <run|wait> <private MB> <pages>
+                                        each HEARTBEAT_S seconds (a thread): the CPU time of the child process, its
+                                        private memory and its disk activity (io_pages)
 The main process gives the features child "pose" or "nopose" in a command file (side_<name>.go, next to the job
 file). A child has no stdin: on Windows a thread that reads a pipe stdin makes "import torch" in the child hang (R3 of
 A129, 2026-12-09). A child stops when the main process ends (a thread waits for the main process). The main process
-stops the run with an error when a child sends no line for SILENT_S seconds, or uses less than 1 s of CPU in STALL_S
-seconds while it runs a stage (a hang), so that a run never waits for ever.
+stops the run with an error when a child sends no line for SILENT_S seconds, or uses less than 1 s of CPU and less than
+STALL_PAGES pages of disk activity in STALL_S seconds while it runs a stage (a hang), so that a run never waits for ever.
+The disk activity (E329 follow-up): a cold "import torch" on a busy PC waits for the disk (the torch DLLs, about 2 GB) with
+little CPU; its page faults and reads still grow (a warm import: about 125,000 page faults and 22 MB of reads in 3 s), but
+a hung child has almost none (an idle child with its heartbeat: about 6 page faults a second, no reads).
 
 Memory (A132; E310: a full match failed when the ball, image and court processes together used all the commit memory
 of a PC with 16 GB RAM and many other programs). A side process must never make a run fail that a serial run passes:
@@ -46,6 +51,7 @@ import os, subprocess, sys, threading, time
 HEARTBEAT_S = 15             # a child prints "@side alive" this often
 SILENT_S = 180               # no line from a child for this long: the run stops with an error
 STALL_S = 600                # a running child with less than 1 s of CPU in this time: the run stops with an error
+STALL_PAGES = 1000           # ... and less than this disk activity (io_pages) in this time (a disk wait is no hang)
 PARENT_ENV = "BANANASHOT_SIDE_PARENT"
 STATE = ["run"]              # in a child: "wait" while it waits for the main process (the pose command)
 # A132: the peak private memory (MB) of each process + 25 % (sample, 4K: ball 4.3 GB in the main process, the features
@@ -142,6 +148,38 @@ def private_mb():
         return None
 
 
+def io_pages():
+    """The disk activity of this process: its page faults plus its read bytes in 4 KB pages (the reads of the disk, or
+    of a DLL that the system maps in), or None. It grows while a child waits for the disk; a hung child has almost none."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+
+            class IOC(ctypes.Structure):
+                _fields_ = [(n, ctypes.c_ulonglong) for n in ("ReadOps", "WriteOps", "OtherOps", "ReadBytes",
+                                                              "WriteBytes", "OtherBytes")]
+
+            class PMC(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+                    (f"x{i}", ctypes.c_size_t) for i in range(9)]
+            k = ctypes.windll.kernel32
+            k.GetCurrentProcess.restype = wintypes.HANDLE
+            k.GetProcessIoCounters.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+            fn = ctypes.windll.psapi.GetProcessMemoryInfo
+            fn.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+            h, c, m = k.GetCurrentProcess(), IOC(), PMC()
+            m.cb = ctypes.sizeof(PMC)
+            if not (k.GetProcessIoCounters(h, ctypes.byref(c)) and fn(h, ctypes.byref(m), m.cb)):
+                return None
+            return int(m.PageFaultCount + c.ReadBytes // 4096)
+        import resource
+        r = resource.getrusage(resource.RUSAGE_SELF)
+        return int(r.ru_minflt + r.ru_majflt + r.ru_inblock)
+    except Exception:
+        return None
+
+
 class BallCancel(Exception):
     """The court stage ended with a problem (detect.court_problem) after the ball stage started: the ball stage stops.
     The run then continues as a serial run with that problem (only the rally boundaries)."""
@@ -223,10 +261,12 @@ def watch_parent(pid):
 
 
 def heartbeat(say):
-    """In a child: a thread prints "@side alive <cpu seconds> <run|wait> <private MB>" each HEARTBEAT_S seconds."""
+    """In a child: a thread prints "@side alive <cpu seconds> <run|wait> <private MB> <pages>" each HEARTBEAT_S
+    seconds (pages: io_pages, -1 when not known)."""
     def run():
         while True:
-            say("@side alive", round(time.process_time(), 1), STATE[0], private_mb() or 0)
+            pages = io_pages()
+            say("@side alive", round(time.process_time(), 1), STATE[0], private_mb() or 0, -1 if pages is None else pages)
             time.sleep(HEARTBEAT_S)
     threading.Thread(target=run, daemon=True, name="side-heartbeat").start()
 
@@ -268,10 +308,11 @@ class Side:
     court stage is done; returns the court problem text or None. wrap: sys.stdout and sys.stderr become LineOut streams."""
 
     def __init__(self, say, record, on_court, wrap=True, silent_s=None, stall_s=None, tick=5.0, low_mb=None,
-                 free_mb=commit_free_mb):
+                 free_mb=commit_free_mb, stall_pages=None):
         self.say, self.record, self.on_court = say, record, on_court
         self.silent_s = SILENT_S if silent_s is None else silent_s
         self.stall_s = STALL_S if stall_s is None else stall_s
+        self.stall_pages = STALL_PAGES if stall_pages is None else stall_pages
         self.tick = tick
         self.low_mb = LOW_MB if low_mb is None else low_mb
         self.free_mb = free_mb       # the free commit memory (tests: a fake)
@@ -279,7 +320,7 @@ class Side:
         self.peak = {}               # process (main or child) -> the peak private memory MB
         self.min_free = None         # the lowest free commit memory MB while side processes ran
         self.last_stop = 0.0
-        self.ctl, self.life = {}, {}  # child -> command file; child -> {"line": t, "cpu": s, "cpu_t": t, "state"}
+        self.ctl, self.life = {}, {}  # child -> command file; child -> {"line": t, "cpu": s, "pages": n, "cpu_t": t, "state"}
         self.dog = None
         self.pose_ok = None          # True: the court is good (pose may run); False: no pose
         self.ball_over = False       # the ball stage of the main process ended (Side.ball_done)
@@ -317,7 +358,7 @@ class Side:
         now = time.time()
         with self.cv:
             self.children[name], self.ctl[name] = p, ctl
-            self.life[name] = {"line": now, "cpu": 0.0, "cpu_t": now, "state": "run"}
+            self.life[name] = {"line": now, "cpu": 0.0, "pages": None, "cpu_t": now, "state": "run"}
         threading.Thread(target=self._read, args=(name, p), daemon=True, name="side-" + name).start()
         if self.dog is None:
             self.dog = threading.Thread(target=self._watch, daemon=True, name="side-watch")
@@ -337,7 +378,8 @@ class Side:
 
     def _watch(self):
         """The watchdog of the main process: a child that sends no line for silent_s seconds, or that runs a stage with
-        less than 1 s of CPU in stall_s seconds, stops the run with an error (a hang must not stop the run for ever)."""
+        less than 1 s of CPU and less than stall_pages of disk activity in stall_s seconds, stops the run with an error
+        (a hang must not stop the run for ever; a wait for the disk is no hang)."""
         while True:
             time.sleep(self.tick)
             now, bad = time.time(), None
@@ -352,8 +394,8 @@ class Side:
                     if now - life["line"] > self.silent_s:
                         bad = f"The side process {name} sent no line for {now - life['line']:.0f} s. It hangs. See run.log."
                     elif life["state"] == "run" and now - life["cpu_t"] > self.stall_s:
-                        bad = (f"The side process {name} used no CPU for {now - life['cpu_t']:.0f} s while it ran a "
-                               f"stage. It hangs. See run.log.")
+                        bad = (f"The side process {name} used no CPU and no disk for {now - life['cpu_t']:.0f} s while "
+                               f"it ran a stage. It hangs. See run.log.")
                     if bad:
                         self.error = ("RuntimeError", bad)
                         self.cv.notify_all()
@@ -447,15 +489,17 @@ class Side:
             life = self.life.get(name)
             if life is not None:
                 life["line"] = now
-                if len(w) in (4, 5) and w[:2] == ["@side", "alive"]:
+                if len(w) in (4, 5, 6) and w[:2] == ["@side", "alive"]:
                     cpu = float(w[2])
-                    if cpu >= life["cpu"] + 1.0 or w[3] != life["state"]:
-                        life.update(cpu=cpu, cpu_t=now)       # progress (or a new state: the stall time starts again)
+                    pages = int(w[5]) if len(w) == 6 and int(w[5]) >= 0 else None
+                    disk = pages is not None and (life["pages"] is None or pages >= life["pages"] + self.stall_pages)
+                    if cpu >= life["cpu"] + 1.0 or disk or w[3] != life["state"]:
+                        life.update(cpu=cpu, pages=pages, cpu_t=now)   # progress (or a new state: the stall time starts again)
                     life["state"] = w[3]
-                    if len(w) == 5:
+                    if len(w) >= 5:
                         life["mb"] = int(float(w[4]))
                         self.peak[name] = max(self.peak.get(name, 0), life["mb"])
-        if len(w) in (4, 5) and w[:2] == ["@side", "alive"]:
+        if len(w) in (4, 5, 6) and w[:2] == ["@side", "alive"]:
             return                                            # not in run.log: one line each 15 s of each child
         self.say(line)                                        # run.log: each line of the child as it is
         if len(w) < 3 or w[0] != "@side":

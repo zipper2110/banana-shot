@@ -166,6 +166,22 @@ def toss_serve(f, ev, near, ft):
                 and TOSS_RMS_LO <= f["rms"] < TOSS_RMS_HI and is_serve(dict(f, rms=0.0)))
 
 
+# A172 (S5, m001 50:35.121 page time, a near first serve into the net): the track can find the serve flight late (its
+# start 5.2 m behind the net), so it fails is_serve; with a fit rms of 5.5 px it also fails is_fast_out. With
+# SERVE_TOSS_FAST (a part of A125, so only with SERVE_TOSS_RMS) a flight that passes is_fast_out except that its rms
+# is TOSS_RMS_LO to TOSS_RMS_HI px is a "fast" flight after a near toss of the same end less than 1.5 s before it: the
+# event is "toss+fast". Lab flights: 2 new serve events (this fault serve and the serve in play m1021 64:27.4), none
+# removed. SERVE_TOSS_FAST=0 gives the old way.
+SERVE_TOSS_FAST = os.environ.get("SERVE_TOSS_FAST", "1") == "1"
+
+
+def toss_fast(f, ev, near, ft):
+    """A172 (SERVE_TOSS_FAST): True if flight f is a fast flight with a fit rms of TOSS_RMS_LO to TOSS_RMS_HI px after a
+    near toss of the same end (see toss_serve)."""
+    return bool(SERVE_TOSS_RMS and SERVE_TOSS_FAST and ev and ev[-1][2] == "nearToss" and ev[-1][1] == near
+                and ft - ev[-1][0] < 1.5 and TOSS_RMS_LO <= f["rms"] < TOSS_RMS_HI and is_fast_out(dict(f, rms=0.0)))
+
+
 def return_pool(flights, i, ev, near, ft):
     """The flights before flight i that is_return checks: the 12 flights before it; with SERVE_TOSS_NO_RETURN, after a
     far toss event of the same end within 1.5 s, only the flights that end after the start of that toss."""
@@ -205,6 +221,8 @@ def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None):
         kind = "serve" if is_serve(f) else "toss" if is_toss(f) else "fast" if is_fast_out(f) else None
         if kind is None and toss_serve(f, ev, f["p0"][1] < 0, ft):
             kind = "serve"                           # A125: the serve after a near toss, with a larger fit rms
+        elif kind is None and toss_fast(f, ev, f["p0"][1] < 0, ft):
+            kind = "fast"                            # A172: the same for a fast flight
         if kind is None:
             continue
         near = f["p0"][1] < 0

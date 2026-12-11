@@ -820,7 +820,8 @@ document.addEventListener("keydown", async e => {
   if (map[k]) { e.preventDefault(); if (cur >= 0 || k === "o" || k === "h") await map[k](); overlay(); }
 });
 function setRate(i) { rate = SPEEDS[i]; v.playbackRate = rate; render(); }
-function jump(dt) { seek(v.currentTime + dt); }
+// While the video plays, a jump keeps it playing (the user, 2026-12-11).
+function jump(dt) { const playing = !v.paused; seek(v.currentTime + dt); if (playing) { v.playbackRate = rate; v.play().catch(() => {}); } }
 // A click on the video plays or pauses it (the user, 2026-12-11), as Space.
 $("stage").addEventListener("click", () => {
   if (SIDES_MODE || FAULTS_MODE || cur < 0) return;

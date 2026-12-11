@@ -86,6 +86,63 @@ class ShotViewsTest {
     }
 
     @Test
+    fun `an out bounce that the players played on shows a sure out, a close call, or too close to call`() {
+        // A174 (the user): the detection marks each out "played on" and gives the out margin and the measuring error
+        // of the half of the bounce. The serve: 0.6 m long (the margin 0.3 m: a sure out). The return: 0.47 m long
+        // (between the error 0.43 m and the margin 0.6 m: a close call). The next shot: 0.1 m long (inside the error).
+        val shots = listOf(
+            ChainShot(t = 20.0, near = false, how = "first", end = "out", court = listOf(1.0, -7.0), margin = -0.6, tEnd = 20.8, tLast = 21.0,
+                playedOn = true, outMargin = 0.3, callError = 0.19),
+            ChainShot(t = 21.4, near = true, how = "hit", end = "out", court = listOf(1.0, 12.355), margin = -0.47, tEnd = 22.3, tLast = 22.4,
+                playedOn = true, outMargin = 0.6, callError = 0.43),
+            ChainShot(t = 22.9, near = false, how = "hit", end = "out", court = listOf(1.0, -11.985), margin = -0.1, tEnd = 23.6, tLast = 23.7,
+                playedOn = true, outMargin = 0.3, callError = 0.19),
+            ChainShot(t = 24.1, near = true, how = "hit", end = "net", tEnd = 24.5, tLast = 24.5),
+        )
+        val views = ShotViews.of(DetectedRally(start = 19.0, end = 25.0, chain = ShotChain(shots = shots)), near = 1, players)
+
+        assertEquals("Serve out by 0.6\u00a0m, played on", views[0].outcome)
+        assertEquals("Close call: out by 0.5\u00a0m, played on", views[1].outcome)
+        assertEquals("Too close to call, played on", views[2].outcome)
+        assertEquals(listOf(Palette.RED, Palette.RED, Palette.FG_2), views.take(3).map { it.endColor })
+        assertEquals("The ball bounced out by 0.6\u00a0m, and the players played on.", ReviewEventText.endText(views[0]))
+        assertEquals("The ball bounced out by 0.5\u00a0m, a close call, and the players played on.", ReviewEventText.endText(views[1]))
+        assertEquals("The ball bounced too near a line to call, and the players played on.", ReviewEventText.endText(views[2]))
+        // An out with no "played on" stays as it was: the real distance.
+        val plain = shots[1].copy(playedOn = null)
+        assertEquals("Out by 0.5\u00a0m", ShotViews.of(DetectedRally(start = 19.0, end = 25.0, chain = ShotChain(shots = listOf(plain))), near = 1, players).single().outcome)
+
+        val overlay = DetectOverlay(DetectOverlayData(width = 1920, height = 1080)) { null }
+        overlay.layers = setOf(OverlayLayer.SHOTS)
+        overlay.shotPanel = { t -> ShotViews.panelAt(views, (t * 1000).toLong()) }
+        val area = Rectangle2D.Double(0.0, 0.0, 1280.0, 720.0)
+        snapshot(overlay.shapes(21.0, area), area, "shot-panel-played-on-sure.png")
+        snapshot(overlay.shapes(22.5, area), area, "shot-panel-played-on-close.png")
+        snapshot(overlay.shapes(23.8, area), area, "shot-panel-played-on-too-close.png")
+        // The long call goes on two smaller lines inside the box (the box keeps its size).
+        val box = overlay.shapes(22.5, area).filterIsInstance<OverlayShape.Rect>().single()
+        val lines = overlay.shapes(22.5, area).filterIsInstance<OverlayShape.Text>().filter { it.color == Palette.RED }
+        assertEquals(listOf("Close call: out by 0.5\u00a0m,", "played on"), lines.map { it.text })
+        lines.forEach { assertTrue(it.x + DetectOverlay.textWidth(it.text, it.size) <= box.x + box.width - 10, it.text) }
+    }
+
+    @Test
+    fun `a long outcome in any language stays inside the shot panel`() {
+        val width = DetectOverlay.PANEL_WIDTH - 32.0
+        listOf(
+            "In at -2.2, -4.2\u00a0m",
+            "Knapp: Aufschlag aus um 0,5\u00a0m, weitergespielt, und noch viel mehr Text, der nicht passt",
+            "際どい：サーブがアウト（0.5\u00a0m 外側）、プレー続行",
+        ).forEach { text ->
+            val lines = DetectOverlay.outcomeLines(text, width, 1.0)
+            assertTrue(lines.size in 1..2, text)
+            lines.forEach { (_, size, line) -> assertTrue(DetectOverlay.textWidth(line, size) <= width, line) }
+        }
+        assertEquals(1, DetectOverlay.outcomeLines("In at -2.2, -4.2\u00a0m", width, 1.0).size)
+        assertTrue(DetectOverlay.outcomeLines("Knapp: Aufschlag aus um 0,5\u00a0m, weitergespielt, und noch viel mehr Text, der nicht passt", width, 1.0).last().third.endsWith("…"))
+    }
+
+    @Test
     fun `with no known near player the shots name the ends`() {
         assertEquals(listOf("Far player", "Near player"), ShotViews.of(rally, near = null, players).take(2).map { it.who })
     }

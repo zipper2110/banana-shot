@@ -137,7 +137,10 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
             shapes += OverlayShape.Text(x0, top + 8.0 * unit, panel.number, 56.0 * unit, Palette.FG, FONT, bold = true)
             if (panel.who.isNotEmpty()) shapes += OverlayShape.Text(x0, top + 74.0 * unit, panel.who.take(PANEL_NAME_CHARS), 22.0 * unit, panel.whoColor, FONT, bold = true)
             if (panel.time.isNotEmpty()) shapes += OverlayShape.Text(x0, top + 104.0 * unit, panel.time, 16.0 * unit, Palette.FG_2, FONT)
-            if (panel.outcome.isNotEmpty()) shapes += OverlayShape.Text(x0, top + 128.0 * unit, panel.outcome, 19.0 * unit, panel.outcomeColor, FONT, bold = true)
+            // The outcome: one line, or two smaller lines when it is too long for the box (A174 "played on" calls).
+            outcomeLines(panel.outcome, width - 32.0 * unit, unit).forEach { (dy, size, line) ->
+                shapes += OverlayShape.Text(x0, top + dy, line, size, panel.outcomeColor, FONT, bold = true)
+            }
         }
         // The start of a shot: a ring in the color of the hitter at the first ball position of the shot, with its number.
         if (OverlayLayer.SHOTS in layers) shotStarts().forEach { shot ->
@@ -341,6 +344,39 @@ internal class DetectOverlay(private val data: DetectOverlayData, private val pl
 
         /** The size of the shot panel, and the longest player name in it. */
         const val PANEL_WIDTH = 230.0
+
+        /**
+         * The lines of the outcome text of the shot panel: (offset from the top of the box, font size, text). One line
+         * at 19 px when it fits [width], else two lines at 15 px (word breaks; character breaks for a text with no
+         * spaces); a text longer than two lines ends with "…". The box keeps its size: the court diagram is below it.
+         */
+        internal fun outcomeLines(text: String, width: Double, unit: Double): List<Triple<Double, Double, String>> {
+            if (text.isEmpty()) return emptyList()
+            if (textWidth(text, 19.0 * unit) <= width) return listOf(Triple(128.0 * unit, 19.0 * unit, text))
+            val size = 15.0 * unit
+            val lines = mutableListOf("")
+            fun add(piece: String) {
+                val joined = lines.last() + piece
+                if (textWidth(joined.trimEnd(), size) <= width || lines.last().isEmpty()) lines[lines.size - 1] = joined
+                else lines += piece.trimStart()
+            }
+            Regex("""\S+\s*""").findAll(text).forEach { m ->
+                val word = m.value
+                if (textWidth(word.trimEnd(), size) <= width) add(word) else word.forEach { add(it.toString()) }
+            }
+            var second = lines.drop(1).joinToString("").trim()
+            if (lines.size > 2 || textWidth(second, size) > width) {
+                while (second.isNotEmpty() && textWidth("$second…", size) > width) second = second.dropLast(1)
+                second = "${second.trimEnd()}…"
+            }
+            return listOfNotNull(Triple(122.0 * unit, size, lines[0].trimEnd()), second.takeIf { it.isNotEmpty() }?.let { Triple(139.0 * unit, size, it) })
+        }
+
+        /** The width in px of [text] in the bold panel font at [size] px (AWT metrics; the video overlay uses the same font). */
+        internal fun textWidth(text: String, size: Double): Double =
+            METRICS.getFontMetrics(java.awt.Font(FONT, java.awt.Font.BOLD, 1).deriveFont(size.toFloat())).getStringBounds(text, METRICS).width
+
+        private val METRICS: java.awt.Graphics2D by lazy { java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB).createGraphics() }
         const val PANEL_HEIGHT = 160.0
         const val PANEL_NAME_CHARS = 16
 

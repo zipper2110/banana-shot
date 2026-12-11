@@ -270,6 +270,15 @@ data class ChainShot(
     val tEnd: Double? = null,
     /** Only when the end was not seen ([end] is "none"): the end that the fit of the last flight gives. */
     val predicted: PredictedEnd? = null,
+    /**
+     * A174 (the user, 2026-12-11): the end was out ([end] "out"), but the players played on (the other player hit the
+     * ball back). The detection sets it (S3, A173). [margin] stays the real distance to the line.
+     */
+    val playedOn: Boolean? = null,
+    /** The out margin of the half of the bounce in m (S3, one shared constant): this far out or more is a sure out. */
+    val outMargin: Double? = null,
+    /** The measuring error of a line call on the half of the bounce in m (E378): nearer the line is too close to call. */
+    val callError: Double? = null,
 )
 
 /**

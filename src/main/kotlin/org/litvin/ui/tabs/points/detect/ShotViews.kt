@@ -39,10 +39,22 @@ internal data class ShotView(
     val near: Boolean? = null,
     /** The ball speed of the shot in km/h (for the first shot, the serve speed of the rally when the shot has none). */
     val kmh: Double? = null,
+    /** A174: the end was out, but the players played on. */
+    val playedOn: Boolean = false,
+    /** With [playedOn]: how far out the ball was in m. Null: too close to call (inside the measuring error). */
+    val outBy: Double? = null,
+    /** With [playedOn]: true when [outBy] is at least the out margin of the detection (a sure out). */
+    val sureOut: Boolean = false,
 ) {
-    /** The color of the end of the shot: green for in, red for out, yellow for net. Null: the end was not seen. */
+    /** The color of the end of the shot: green for in, red for out, yellow for net. Played on: red for an out call, gray when too close to call. Null: the end was not seen. */
     val endColor: Color?
-        get() = if (afterPoint) null else when (end) {
+        get() = if (afterPoint) null else when {
+            playedOn -> if (outBy != null) Palette.RED else Palette.FG_2
+            else -> endColorOf(end)
+        }
+
+    private fun endColorOf(end: String?): Color? =
+        when (end) {
             "in" -> Palette.GREEN
             "out", "own" -> Palette.RED
             "net" -> Palette.YELLOW
@@ -94,6 +106,12 @@ internal object ShotViews {
             val end = (predicted?.t ?: shot.tEnd)?.let(::ms)
             val next = shots.getOrNull(index + 1)?.let { ms(it.t) }
             val after = start > ms(rally.end) + AFTER_POINT_MS
+            // A174: an out that the players played on. The call: a sure out (the out margin of the detection or more), a
+            // close call (nearer the line), or too close to call (inside the measuring error). The detection gives both
+            // limits on the shot (one shared constant); the review keeps no copy of them.
+            val playedOn = shot.playedOn == true && predicted == null && kind == "out"
+            val outBy = margin?.takeIf { playedOn && it < 0 && -it >= (shot.callError ?: 0.0) }?.let { -it }
+            val sureOut = outBy != null && (shot.outMargin == null || outBy >= shot.outMargin)
             val player = near?.takeIf { shot.near != null }?.let { if (shot.near == false) 3 - it else it }
             val x = court?.takeIf { it.size >= 2 }?.let { DisplayFormats.decimal(it[0], 1) }
             val y = court?.takeIf { it.size >= 2 }?.let { DisplayFormats.decimal(it[1], 1) }.orEmpty()
@@ -112,7 +130,16 @@ internal object ShotViews {
                 color = if (after) Palette.FG_3 else player?.let { players.color(it) } ?: Palette.FG_2,
                 how = shot.how,
                 end = kind,
-                outcome = when (kind) {
+                outcome = if (playedOn) {
+                    val m = outBy?.let { DisplayFormats.decimal(it, 1) }
+                    when {
+                        m == null -> tr("detect.shot.tooClosePlayedOn")
+                        sureOut && index == 0 -> tr("detect.shot.serveOutPlayedOn", "m" to m)
+                        sureOut -> tr("detect.shot.outPlayedOn", "m" to m)
+                        index == 0 -> tr("detect.shot.closeServeOutPlayedOn", "m" to m)
+                        else -> tr("detect.shot.closeOutPlayedOn", "m" to m)
+                    }
+                } else when (kind) {
                     "in" -> if (x != null) tr("detect.shot.inAt", "x" to x, "y" to y) else tr("detect.shot.in")
                     "out" -> when {
                         margin != null -> tr("detect.shot.outBy", "m" to DisplayFormats.decimal(abs(margin), 1))
@@ -130,6 +157,9 @@ internal object ShotViews {
                 court = court?.takeIf { it.size >= 2 },
                 near = shot.near,
                 kmh = shot.kmh ?: rally.serveSpeedKmh?.takeIf { index == 0 },
+                playedOn = playedOn,
+                outBy = outBy,
+                sureOut = sureOut,
             )
         }
     }

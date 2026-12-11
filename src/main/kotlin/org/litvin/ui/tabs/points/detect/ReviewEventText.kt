@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.i18n.DisplayFormats
 import org.litvin.i18n.tr
 import org.litvin.autodetect.DetectedRally
 import kotlin.math.roundToInt
@@ -55,6 +56,10 @@ internal object ReviewEventText {
 
     /** The end of the shot in words. Null: the end was not seen and the flight gives no end. */
     fun endText(shot: ShotView): String? {
+        if (shot.playedOn) {
+            val m = shot.outBy?.let { DisplayFormats.decimal(it, 1) } ?: return tr("detect.event.tooClosePlayedOn")
+            return tr(if (shot.sureOut) "detect.event.outPlayedOn" else "detect.event.closeOutPlayedOn", "m" to m)
+        }
         val text = when (shot.end) {
             "in" -> tr("detect.event.in")
             "out" -> tr("detect.event.out")

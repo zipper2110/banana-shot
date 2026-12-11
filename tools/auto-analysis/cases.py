@@ -6,7 +6,8 @@ outputs: it runs no stage, so it takes seconds.
 
   python cases.py run [--level unit] [--kind <kind>] [--case <id>] [--bench <run>] [--json <file>]
   python cases.py refresh [--video <video>] [--case <id>] [--yes]
-  python cases.py baseline [--case <id>]          fill each empty baseline with the verdict now (not stale)
+  python cases.py baseline [--case <id>] [--fixed] fill each empty baseline with the verdict now (not stale);
+                                                     --fixed: also pass for a check that passes again (A177)
   python cases.py candidates <video> [--bench <run>] [--work <folder>]
                                                      case candidates of a match run: rare kinds, rows that differ
                                                      from the user's marks, rows where the chain doubts
@@ -767,6 +768,13 @@ def name_swap(case, rows):
     return swapped > same
 
 
+def new_baseline(old, got, fixed=False):
+    """The baselines of a case: an empty one gets the verdict now (pass or fail, not stale or skip); with fixed (A177)
+    also a "fail" baseline whose check passes now gets "pass". got: {check index: verdict}."""
+    return [got.get(i) if b is None and got.get(i) in ("pass", "fail") else
+            "pass" if fixed and b == "fail" and got.get(i) == "pass" else b for i, b in enumerate(old)]
+
+
 def seq_wrong(chk, row, swap=False):
     """The texts of the sequence fields (SEQ_FIELDS) of a row check that the matched row does not have. swap: the
     names of the rows are swapped (name_swap)."""
@@ -1192,6 +1200,7 @@ def main(argv=None):
     sub.add_parser("convert-hard")
     bl = sub.add_parser("baseline", help="fill each empty baseline with the verdict now (pass or fail, not stale)")
     bl.add_argument("--case", action="append")
+    bl.add_argument("--fixed", action="store_true", help="also set pass for a check that passes again (FIXED; A177)")
     bl.add_argument("--bench")
     ch = sub.add_parser("_chain")                  # internal: the light refresh in a new process
     ch.add_argument("work")
@@ -1341,7 +1350,7 @@ def main(argv=None):
     if a.cmd == "baseline":
         for c in cases:
             got = {r["check"]: r["verdict"] for r in res if r["id"] == c["id"]}
-            new = [b if b is not None or got[i] not in ("pass", "fail") else got[i] for i, b in enumerate(c["baseline"])]
+            new = new_baseline(c["baseline"], got, a.fixed)
             if new != c["baseline"]:
                 c["baseline"] = new
                 c["status"] = "regression" if all(b == "pass" for b in new) else "open"

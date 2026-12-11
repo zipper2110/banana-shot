@@ -5139,8 +5139,8 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "in_progress",
+   "journal": ["E394"],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the saved baselines of the library cases that pass again (HC10, MS04, MS06, MS07, MS08, SB01 and others) are updated",

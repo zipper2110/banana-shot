@@ -353,6 +353,14 @@ class CaseLibTest(unittest.TestCase):
         self.assertIn("net stop", a["tags"])
         self.assertEqual([k.get("hold") for k in b["checks"]], ["doubtful", "doubtful"])
 
+    def test_new_baselines(self):
+        got = {0: "pass", 1: "fail", 2: "stale", 3: "pass", 4: "pass"}
+        old = [None, None, None, "fail", "pass"]
+        self.assertEqual(cases.new_baseline(old, got), ["pass", "fail", None, "fail", "pass"])
+        # A177 --fixed: a check that passes again (baseline fail, now pass) gets the baseline pass
+        self.assertEqual(cases.new_baseline(old, got, fixed=True), ["pass", "fail", None, "pass", "pass"])
+        self.assertEqual(cases.new_baseline(["pass"], {0: "fail"}, fixed=True), ["pass"])     # BROKEN stays
+
     def test_the_event_check_calls_match_case(self):
         import score_events
         c = case(checks=[{"type": "event", "noExtra": True}], baseline=[None], status="open",

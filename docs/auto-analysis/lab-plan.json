@@ -4383,13 +4383,15 @@
    "title": "Staged detection: round 1 players (A139), round 2 dense pose in its ranges (A140, A141), the ball only where it is needed",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": "",
-   "journal": [],
+   "journal": [
+    "E329"
+   ],
    "expected": {
     "outcome": "Much less run time (the ball stage is about 2/3 of the run: Misha E312 about 2.9 h of about 4.5 h) with no loss of rallies, serve faults or events; the pose serve and hit signal also makes the rallies more certain.",
     "impact": 8,
-    "text": "The user, 2026-12-09: round 1 tracks the players once each second (a second with a player not on the court is not a rally); round 2 tracks the poses more closely in the ranges of round 1 to find the serves (also the fault serves) and to make the rally confidence stronger; the ball detection runs only where it makes sense. Manager: E84 (P1) failed because its windows came from a sparse ball pass that gives almost no signal at short points and fault serves; a serve found from the pose (the toss and the swing are visible also when the serve is a fault) can place those windows. Rallies are 25 to 30 % of a match. Now pose runs after the ball stage (GPU); this design runs it before."
+    "text": "The user, 2026-12-09: round 1 tracks the players once each second (a second with a player not on the court is not a rally); round 2 tracks the poses more closely in the ranges of round 1 to find the serves (also the fault serves) and to make the rally confidence stronger; the ball detection runs only where it makes sense. Manager: E84 (P1) failed because its windows came from a sparse ball pass that gives almost no signal at short points and fault serves; a serve found from the pose (the toss and the swing are visible also when the serve is a fault) can place those windows. Rallies are 25 to 30 % of a match. Now pose runs after the ball stage (GPU); this design runs it before. Closed 2026-12-12 by the manager: the offline measure (E329) gives only 8 to 15 % less run time, with 1 to 10 of 129 fault clips lost; no switch."
    },
    "estimate": {
     "netMin": 1800
@@ -4401,7 +4403,7 @@
     "Depends on A139 (round 1), A140 (dense pose rate), A141 (serves from the pose)."
    ],
    "owner": "S2",
-   "note": "Skip rules save little (E323, E324); waits for A140 as a quality design."
+   "note": "E329: a ball stage only in the Rough + serve-pose windows saves 8 % (no fault clip lost but 1) to 15 % (10 lost); no marked point lost that the full run finds. Earlier: E323, E324."
   },
   {
    "id": "A144",
@@ -4794,7 +4796,9 @@
    ],
    "kind": "tool",
    "issues": [],
-   "journal": ["E392"],
+   "journal": [
+    "E392"
+   ],
    "waitingFor": "",
    "expected": {
     "outcome": "Labeled test library on 3 levels (unit fragments, integration fragments, end-to-end parts), with rare events as regression cases",
@@ -4997,10 +5001,11 @@
    "journal": [
     "E384",
     "E385",
-    "E386"
+    "E386",
+    "E389"
    ],
-   "status": "open",
-   "waitingFor": "S3 fix 89070a4d (sub-windows far from trusted neighbors)",
+   "status": "done",
+   "waitingFor": "",
    "expected": {
     "outcome": "after the camera moves, the match court track follows the new court; the far baseline is no longer about 2 m too near the net",
     "impact": "far-half in/out calls after a camera move become reliable",
@@ -5090,8 +5095,10 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S3",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E410"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the end of the last shot (in, out, net, no bounce) right more often; on m001 it is 12/19 (S4 case history 20261211-223519)",

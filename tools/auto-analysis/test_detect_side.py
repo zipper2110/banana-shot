@@ -245,6 +245,50 @@ class SideProtocol(unittest.TestCase):
         self.assertIn("used no CPU", str(c.exception))
         self.assertTrue([ln for ln in self.lines if "It hangs" in ln])     # run.log tells why
 
+    def disk_child(self, step):
+        # A child in a stage with no CPU progress; its disk activity (the 6th field) grows by step each 0.1 s.
+        code = ('p("@side image start")\nfor i in range(25):\n'
+                f'    p("@side alive 0.5 run 100", 5000 + i * {step})\n    time.sleep(0.1)\n'
+                'p("@side image done 0.1 kimage")')
+        s = self.side(stall_s=1.0, tick=0.1, stall_pages=1000)
+        s.plan("image", ["image"])
+        self.start(s, "image", child(code))
+        return s
+
+    def test_a_child_that_waits_for_the_disk_is_no_hang(self):
+        # A cold "import torch" on a busy PC: little CPU for a long time, but its page faults and reads grow.
+        s = self.disk_child(600)
+        s.wait_stages(["image"])
+        self.assertEqual(s.status("image"), "done")
+
+    def test_a_child_with_no_cpu_and_no_disk_activity_stops_the_run(self):
+        s = self.disk_child(2)                    # 2 pages each 0.1 s: the heartbeat alone (no disk wait)
+        with self.assertRaises(RuntimeError) as c:
+            s.wait_stages(["image"])
+        self.assertIn("used no CPU and no disk", str(c.exception))
+
+    def test_the_heartbeat_gives_the_disk_activity(self):
+        out = []
+        old = detect_side.HEARTBEAT_S
+        detect_side.HEARTBEAT_S = 0.05
+        self.addCleanup(setattr, detect_side, "HEARTBEAT_S", old)
+        detect_side.heartbeat(lambda *a: out.append(a))
+        t = time.time()
+        while not out and time.time() - t < 5:
+            time.sleep(0.01)
+        self.assertEqual(len(" ".join(str(x) for x in out[0]).split(" ")), 6)
+        self.assertGreaterEqual(int(out[0][4]), 0)
+
+    @unittest.skipUnless(os.name == "nt", "Windows (the read bytes of all reads)")
+    def test_reads_make_the_disk_activity_grow(self):
+        f = os.path.join(tempfile.mkdtemp(prefix="ds_"), "data.bin")
+        with open(f, "wb") as fh:
+            fh.write(os.urandom(8 * 2 ** 20))
+        a = detect_side.io_pages()
+        with open(f, "rb") as fh:
+            fh.read()
+        self.assertGreaterEqual(detect_side.io_pages() - a, 2000)
+
     def test_a_child_that_waits_for_the_pose_command_is_no_hang(self):
         s = self.side(stall_s=0.5, tick=0.1)
         s.plan("features", ["audio", "pose"])

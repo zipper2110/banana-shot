@@ -5003,8 +5003,8 @@
     "E385",
     "E386"
    ],
-   "status": "open",
-   "waitingFor": "S3 fix 89070a4d (sub-windows far from trusted neighbors)",
+   "status": "done",
+   "waitingFor": "",
    "expected": {
     "outcome": "after the camera moves, the match court track follows the new court; the far baseline is no longer about 2 m too near the net",
     "impact": "far-half in/out calls after a camera move become reliable",

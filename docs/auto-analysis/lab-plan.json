@@ -4922,7 +4922,7 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
+   "journal": ["E390"],
    "status": "open",
    "waitingFor": null,
    "expected": {

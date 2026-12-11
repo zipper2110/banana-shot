@@ -819,6 +819,7 @@ internal class ReviewWindow(
             host.markChecked(listOf(id))
             reload()
         }
+        onSwitchServer = { switchServer() }
     }
     private val acceptButton = button("Accept, next", Material2AL.CHECK, "review-accept", "Accepts the point and goes to the next point (R or Enter)", UiButton.Kind.LIME_OUTLINE, listOf("R")) { acceptAndNext() }
     private val deleteButton = button(
@@ -850,6 +851,17 @@ internal class ReviewWindow(
         "review-swap",
         "For a wrong name at \"Near end\": gives the other player and the other winner to one point, to the next points, or to all",
     ) { showSwapMenu() }
+    /** "Near end" with "Swap players", and "Serves" with "Switch server": a Basic point hides both (rallies only). */
+    private val nearRow = JPanel(BorderLayout(8, 0)).apply {
+        isOpaque = false
+        add(nearLabel, BorderLayout.CENTER)
+        add(swapButton, BorderLayout.EAST)
+    }
+    private val serverRow = JPanel(BorderLayout(8, 0)).apply {
+        isOpaque = false
+        add(serverLabel, BorderLayout.CENTER)
+        add(serverButton, BorderLayout.EAST)
+    }
     /** What the detection found in the selected point, and why it gave the winner (decision 29). */
     private val evidence = javax.swing.JTextArea().apply {
         name = "review-evidence"
@@ -1122,16 +1134,8 @@ internal class ReviewWindow(
             isOpaque = false
             add(pointTitle)
             add(pointNote)
-            add(JPanel(BorderLayout(8, 0)).apply {
-                isOpaque = false
-                add(nearLabel, BorderLayout.CENTER)
-                add(swapButton, BorderLayout.EAST)
-            })
-            add(JPanel(BorderLayout(8, 0)).apply {
-                isOpaque = false
-                add(serverLabel, BorderLayout.CENTER)
-                add(serverButton, BorderLayout.EAST)
-            })
+            add(nearRow)
+            add(serverRow)
             add(sideLabel)
             add(checkNote)
             add(evidenceBox)
@@ -1405,6 +1409,10 @@ internal class ReviewWindow(
         // A place text has 2 or 3 sentences: it wraps, so the user can read all of it.
         if (note.isBlank()) checkNote.text = note else Html.setWrapped(checkNote, note, PLACE_TEXT_WIDTH)
         serverButton.isEnabled = point != null && point.endMs > point.startMs
+        // A Basic result gives rallies only (no near end, no server, no serve side): the window hides those lines.
+        // The serve button under the video stays for all levels.
+        val basic = point?.let { host.levelOf(it.id) } == DetectLevel.BASIC
+        listOf(nearRow, nearLabel, swapButton, serverRow, serverLabel, serverButton, sideLabel).forEach { it.isVisible = !basic }
         markup.pointId = point?.id
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null

@@ -833,6 +833,9 @@ The work for the paid version is in `backlog-paid.md`.
 - Now: the app does not block other angles, so Basic can already run on
   them. The decision of 2026-11-26 (no new camera angles in the lab until
   the quality is good on the current videos) stays for the lab work.
+- Decided on 2026-12-11 by the user: for now the app asks for a camera
+  behind the baseline and does not say that it accepts other angles. The
+  video check (lab A168) recommends the camera behind the baseline.
 - Blocked by: too few videos with other angles to measure it.
 - Open questions: which angles to support (side corner, side, high
   behind); whether the app finds the angle and offers only Basic for it;

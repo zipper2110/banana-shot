@@ -46,8 +46,8 @@
   }
  ],
  "baseline": [
-  "fail"
+  "pass"
  ],
- "status": "open",
+ "status": "regression",
  "found": "E369 (S4): no serve event; is_return removes the serve flight: the return candidate is the far toss seen with a wrong depth (start -21.8 m, no net crossing)"
 }

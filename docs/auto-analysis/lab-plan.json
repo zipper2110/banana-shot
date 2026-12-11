@@ -5185,8 +5185,8 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "in_progress",
+   "journal": ["E397"],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "a far serve with a toss anchor gets its end from its contact, not from p0 past the net (m1021 106:58.3); chain.py fault serve-box x (line 509) reads the contact",

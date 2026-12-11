@@ -227,6 +227,21 @@ def far_split(e, f, kind, ft):
                 and f["p1"][1] <= g["p1"][1] - FAR_SPLIT_DEEPER)
 
 
+# A179 (S5; m1021 106:58.3 page time): a far serve with a toss anchor (start_of: the contact) can have its first sample
+# past the net (p0 y -1.1 m; the contact y 11.4 m). Its serve tests use the contact, but the end and the return test used
+# p0: a near event, and the rally filter saw the far flight before it as a return. With SERVE_CONTACT_END=1 the end
+# and the return test of such a flight use its contact (time and place). Off by default (E397): the serve comes back,
+# but a far rally shot with a false toss anchor (m1021 34:22.6, XS01 BROKEN) becomes a serve event; the old p0 view saw
+# it as a return. SERVE_CONTACT_END=1 turns it on.
+SERVE_CONTACT_END = os.environ.get("SERVE_CONTACT_END", "0") == "1"
+
+
+def contact_view(f):
+    """A179 (SERVE_CONTACT_END): flight f with t0 and p0 of its start for the serve tests (start_of), else f."""
+    t, p = start_of(f)
+    return dict(f, t0=t, p0=list(p)) if SERVE_CONTACT_END and t != f["t0"] else f
+
+
 def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None):
     """Serve events in [t0, t1]: list of (time, server near?, kind, flight). A toss and the fast
     flight after it (same end, within 1.5 s) make one event.
@@ -241,14 +256,15 @@ def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None):
         if not (t0 <= ft <= t1):
             continue
         kind = "serve" if is_serve(f) else "toss" if is_toss(f) else "fast" if is_fast_out(f) else None
+        fc = contact_view(f)                         # A179
         if kind is None and toss_serve(f, ev, f["p0"][1] < 0, ft):
             kind = "serve"                           # A125: the serve after a near toss, with a larger fit rms
         elif kind is None and toss_fast(f, ev, f["p0"][1] < 0, ft):
             kind = "fast"                            # A172: the same for a fast flight
         if kind is None:
             continue
-        near = f["p0"][1] < 0
-        if rally_filter and kind != "toss" and is_return(f, return_pool(flights, i, ev, near, ft)):
+        near = fc["p0"][1] < 0
+        if rally_filter and kind != "toss" and is_return(fc, return_pool(flights, i, ev, near, ft)):
             continue
         if kind == "toss" and near and not (ev and ev[-1][1] == near and ft - ev[-1][0] < 1.5):
             ev.append((ft, near, "nearToss", f))    # kept only to join a fast flight after it

@@ -506,7 +506,7 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
                         # side of the box: only with CHAIN_SERVE_BOX (A31), from the start of the serve flight.
                         s0 = fault["chain"]["shots"][0] if fault["chain"]["shots"] else None
                         if s0 is not None and s0["end"] in ("in", "out") and s0.get("court"):
-                            x0 = float(c[-1][3]["p0"][0]) if sc.SERVE_BOX != "0" else None
+                            x0 = (side_x(c[-1]) if BOX_CONTACT else float(c[-1][3]["p0"][0])) if sc.SERVE_BOX != "0" else None
                             s0["margin"] = round(sc.serve_margin(s0["court"][0], abs(s0["court"][1]), x0), 2)
                             s0["end"] = sc.serve_end(s0["margin"], s0.get("sigma"))   # A34 "m": out only beyond the place error
                     except Exception as e:           # the fault candidate stays, with no shots
@@ -749,6 +749,11 @@ def serve_side_name(side):
 # contact, on the other side of the center line (m1021 37:15.95 page time: contact x +0.55 m, p0 x -1.02 m; then A38
 # added no second-serve row). CHAIN_SIDE_CONTACT=0 gives the old way (p0).
 SIDE_CONTACT = os.environ.get("CHAIN_SIDE_CONTACT", "1") != "0"
+
+
+# A179 (S5): the fault serve box side (CHAIN_SERVE_BOX) from side_x of the fault candidate (the contact of a far serve
+# with a toss anchor), not from p0. CHAIN_BOX_CONTACT=0 gives the old way.
+BOX_CONTACT = os.environ.get("CHAIN_BOX_CONTACT", "1") != "0"
 
 
 def side_x(e):

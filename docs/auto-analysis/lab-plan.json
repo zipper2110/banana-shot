@@ -4969,8 +4969,12 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S3",
-   "journal": [],
-   "status": "open",
+   "journal": [
+    "E384",
+    "E385",
+    "E386"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the chain puts the end change of m001 in the long break between 46:28 and 47:49 (page times); a ball after the point is not the last shot (48:30.1, 50:47.6); the far baseline call at 46:03.8 is checked",
@@ -4990,8 +4994,12 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S3",
-   "journal": [],
-   "status": "open",
+   "journal": [
+    "E384",
+    "E385",
+    "E386"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "after the camera moves, the match court track follows the new court; the far baseline is no longer about 2 m too near the net",
@@ -5035,9 +5043,11 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S3",
-   "journal": [],
+   "journal": [
+    "E386"
+   ],
    "status": "open",
-   "waitingFor": "",
+   "waitingFor": "user: clear-out cut on or off",
    "expected": {
     "outcome": "the chain keeps a point going when a hit follows an out bounce in the same rally, for serves and other shots; the winner comes from the real end of the rally",
     "impact": "fewer cut points and wrong winners on close calls that the players played on",

@@ -817,3 +817,28 @@ The work for the paid version is in `backlog-paid.md`.
   is decided when the work goes into master (the user, 2026-12-09).
 - Done when: the Stats tab shows the net play, the distance, and a heat
   map for each player of a project with an auto-detection result.
+
+### B-83 Other camera angles for the auto-detection
+
+- Added on 2026-12-11 by the user. The lab videos are filmed from behind
+  a baseline. On a short video (1 min, 4 points) with the camera at a side
+  corner of the court, Basic found all the rallies. So for users with
+  another camera angle, the auto-detection can give at least the rally
+  detection (Basic), which is a good thing.
+- Why Basic can work: Basic Rough finds the rallies from the sound of the
+  hits and the changes of the whole picture. It does not need the court
+  lines or the ball track. Medium and Advanced (winners, servers, shots)
+  need the court and the 3D ball track, which are made for a camera behind
+  the baseline.
+- Now: the app does not block other angles, so Basic can already run on
+  them. The decision of 2026-11-26 (no new camera angles in the lab until
+  the quality is good on the current videos) stays for the lab work.
+- Blocked by: too few videos with other angles to measure it.
+- Open questions: which angles to support (side corner, side, high
+  behind); whether the app finds the angle and offers only Basic for it;
+  what the app tells the user. Free or paid is decided when the work goes
+  into master (the user, 2026-12-09).
+- Done when: on at least one longer video (20 min or more) for each
+  supported angle, with the rallies marked by the user, Basic Rough and
+  Basic Precise find the rallies about as well as on the lab videos, and
+  the app tells the user what works for that angle.

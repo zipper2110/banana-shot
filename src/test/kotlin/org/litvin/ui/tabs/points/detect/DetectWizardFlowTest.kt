@@ -151,7 +151,7 @@ class DetectWizardFlowTest {
             assertEquals(DetectWizard.Step.NOTICE, wizard.step)
             assertEquals(listOf("Before you start", "Match range", "Settings", "Detection", "Identify players", "Review"), wizard.steps.labels)
             assertEquals(1, wizard.steps.firstNumber)
-            assertTrue(dialog.find("detect-notice-time") != null)                 // no computer check: the time line
+            assertNull(dialog.find("detect-notice-time"))                         // the user (2026-12-11): no time on step 1
             assertEquals(setOf("detect-cancel", "detect-next"), buttons(dialog))
             assertTrue(dialog.isResizable)
             val area = dialog.graphicsConfiguration.bounds
@@ -257,8 +257,12 @@ class DetectWizardFlowTest {
         val strip = LoadStrip { null }
         wizard(root, Host(root.project), check, liveLoad = { strip }) { wizard, dialog ->
             assertNotNull(dialog.find("detect-computer-check"))
-            assertNull(dialog.find("detect-notice-time"))                    // the panel has the run time
+            assertNull(dialog.find("detect-notice-time"))                    // no time on this step (the user, 2026-12-11)
             assertEquals("Next", dialog.button("detect-next").text)
+            // The user (2026-12-11, "Step 0 computer block"): a fast PC shows the class word and the scale only.
+            panel!!.show(MachineFacts("Windows", 23_900, 5_200, 412 * 1024L, "D:\\work", "NVIDIA GeForce RTX 3060", GpuKind.NVIDIA))
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "wizard-1-notice-fast")
             panel!!.show(weak)                                              // the probe ends
             assertEquals(ComputerCheckTexts.PROCEED_ANYWAY, dialog.button("detect-next").text)
             snapshot(dialog, "wizard-1-notice-check")

@@ -144,7 +144,6 @@ internal object WizardTexts {
     const val NOTICE_TITLE = "The detection needs a lot of your computer's power"
     const val NOTICE_APPS = "If you can, close the apps you don't need, and don't open new ones until the detection " +
         "ends. Your computer can be slow during the run."
-    const val NOTICE_TIME = "It takes a while: about 1 to 3 hours for each hour of video."
     const val NOTICE_CLOSE = "You can close this window during the run. The detection keeps going, and \"Detect " +
         "points\" brings you back here."
 
@@ -891,13 +890,9 @@ internal class DetectWizard(
         add(WrapText(WizardTexts.NOTICE_TITLE, UiKit.font(22f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, NOTICE_WIDTH)
             .apply { name = "detect-notice-title" })
         add(noticeLine(Material2AL.APPS, WizardTexts.NOTICE_APPS, "detect-notice-apps"))
-        val check = computerCheck
-        if (check == null) {
-            add(noticeLine(Material2AL.HOURGLASS_TOP, WizardTexts.NOTICE_TIME, "detect-notice-time"))
-        } else {
-            // The computer check shows its own note when the computer is below the minimum (A148).
-            add(check.component)
-        }
+        // The computer check shows its own note when the computer is below the minimum (A148). The user (2026-12-11):
+        // no time and no mode on this step; the run time is only on the settings step.
+        computerCheck?.let { add(it.component) }
         add(noticeLine(Material2AL.INFO, WizardTexts.NOTICE_CLOSE, "detect-notice-close", Palette.FG_2, 13.5f))
     }
 

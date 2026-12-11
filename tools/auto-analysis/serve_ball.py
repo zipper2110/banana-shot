@@ -205,6 +205,28 @@ TOSS_BALL_GAP, TOSS_BALL_DOWN_PX = 0.3, 100.0
 TOSS_BALL = True
 
 
+# A178 (S5; m001 51:36.4 page time, MF04): a far serve can be seen as two flights. The first is a partial fit near the
+# far baseline: it moves down the image less than TOSS_BALL_DOWN_PX and stops before the net (lab: 3.6 to 7 m from the
+# net). The serve flight starts 0.25 to 0.45 s after it and goes down the image. Before, the event stayed on the first
+# flight, more than 0.30 s before the contact. With SERVE_FAR_SPLIT=1 a far serve event moves to a serve or fast flight
+# of the same end that starts within FAR_SPLIT_GAP s, has a dRow of TOSS_BALL_DOWN_PX or more, and ends at least
+# FAR_SPLIT_DEEPER m further toward the near end. Not when the first flight crosses the net and the next one goes no
+# further (m1021 75:57.7: the first flight is the serve). Seen layer: serve 132 to 135/165, precision 89.2 to 91.2 %,
+# the same 148 detections. SERVE_FAR_SPLIT=0 gives the old way.
+SERVE_FAR_SPLIT = os.environ.get("SERVE_FAR_SPLIT", "1") == "1"
+FAR_SPLIT_GAP, FAR_SPLIT_DEEPER = 0.6, 2.0
+
+
+def far_split(e, f, kind, ft):
+    """A178 (SERVE_FAR_SPLIT): True if the far serve event e is on a partial flight and flight f (kind, start time ft)
+    of the same end is the serve flight after it."""
+    g = e[3]
+    return bool(SERVE_FAR_SPLIT and not e[1] and kind in ("serve", "fast") and e[2] in ("serve", "fast", "toss+serve", "toss+fast")
+                and ft - e[0] <= FAR_SPLIT_GAP and (g.get("dRow") or 0.0) < TOSS_BALL_DOWN_PX
+                and (f.get("dRow") or 0.0) >= TOSS_BALL_DOWN_PX and f.get("p1") is not None and g.get("p1") is not None
+                and f["p1"][1] <= g["p1"][1] - FAR_SPLIT_DEEPER)
+
+
 def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None):
     """Serve events in [t0, t1]: list of (time, server near?, kind, flight). A toss and the fast
     flight after it (same end, within 1.5 s) make one event.
@@ -234,6 +256,8 @@ def serve_events(flights, t0, t1, rally_filter=None, toss_ball=None):
         if ev and ev[-1][1] == near and ft - ev[-1][0] < 1.5:
             if kind != "toss" and ev[-1][2] in ("toss", "nearToss"):
                 ev[-1] = (ft if SERVE_JOIN_CONTACT else ev[-1][0], near, "toss+" + kind, f)
+            elif far_split(ev[-1], f, kind, ft):
+                ev[-1] = (ft, near, ev[-1][2], f)        # A178: the serve flight after a partial one
             continue
         ev.append((ft, near, kind, f))
     # E10 check by eye (m1015): a toss alone at the near end was never a serve (the player walks

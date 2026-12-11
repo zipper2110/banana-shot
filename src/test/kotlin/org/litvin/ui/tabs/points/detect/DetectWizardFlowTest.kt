@@ -20,6 +20,8 @@ import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.ImportRow
 import org.litvin.i18n.tr
 import org.litvin.autodetect.SkipReason
+import org.litvin.autodetect.VideoCheckOutcome
+import org.litvin.autodetect.VideoCheckSource
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
@@ -132,10 +134,11 @@ class DetectWizardFlowTest {
         liveLoad: (() -> JComponent)? = null,
         plan: ((File, File, Map<String, Any>) -> DetectPlan?)? = null,
         erase: (java.awt.Component) -> Boolean = { true },
+        videoCheck: ((DetectLab) -> VideoCheckSource)? = null,
         block: (DetectWizard, JFrame) -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
-            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad, plan, confirmErase = erase)
+            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad, plan, confirmErase = erase, videoCheckPart = videoCheck)
             val dialog = wizard.build()
             try {
                 block(wizard, dialog)
@@ -480,8 +483,8 @@ class DetectWizardFlowTest {
         File(work, "stage_times.json").writeText("""{"media": 5.7, "court": 72.5}""")
         withFailedStep(root, work) { wizard, dialog ->
             assertEquals(DetectWizard.Step.FAILED, wizard.step)
-            assertEquals(listOf("Before you start", "Match range", "Settings", "Detection", "Failed"), wizard.steps.labels)
-            assertEquals(3, wizard.steps.crossed)                               // "Detection"
+            assertEquals(listOf("Before you start", "Match range", "Settings", "Video check", "Detection", "Failed"), wizard.steps.labels)
+            assertEquals(4, wizard.steps.crossed)                               // "Detection"
             assertTrue(wizard.steps.failedEnd)
             assertEquals(wizard.steps.labels.lastIndex, wizard.steps.current)
             assertEquals("Ball detection", text(dialog, "detect-failed-stage"))
@@ -637,6 +640,107 @@ class DetectWizardFlowTest {
             assertEquals(listOf<LongRange?>(12_000L..480_000L), host.ranges)  // the range of the result (A81)
         }
         assertEquals(1, host.reviews)
+    }
+
+    @Test
+    fun `with the video check, Settings has Next, and the check step has the slideshow and the start`() = withRoot { root ->
+        val check = VideoCheckFixtures.Waiting()
+        wizard(root, Host(root.project, root.video), videoCheck = { check }) { wizard, dialog ->
+            assertEquals(
+                listOf("Before you start", "Match range", "Settings", "Video check", "Detection", "Identify players", "Review"),
+                wizard.steps.labels,
+            )
+            wizard.show(DetectWizard.Step.SETTINGS)
+            assertNull(dialog.find("detect-start"))                              // A169: the start is on the next step
+            assertNull(dialog.find("detect-notice-close"))
+            dialog.button("detect-next").doClick()
+            assertEquals(DetectWizard.Step.VIDEO_CHECK, wizard.step)
+            assertEquals(3, wizard.steps.current)
+            assertTrue(dialog.button("detect-start").isEnabled)                  // the user can start during the check
+            assertTrue(dialog.button("detect-back").isEnabled)
+            assertEquals(
+                "The app checks if this video suits the selected settings (Medium). This takes about a minute. " +
+                    "You can start the detection now, or wait for the result.",
+                text(dialog, "detect-vcheck-text"),
+            )
+            assertEquals("Behind the baseline, in the middle", text(dialog, "detect-tips-title"))
+            dialog.button("detect-tips-next").doClick()
+            assertEquals("As high as possible", text(dialog, "detect-tips-title"))
+            assertEquals("2 of 8", text(dialog, "detect-tips-count"))
+            dialog.button("detect-tips-previous").doClick()
+            dialog.button("detect-tips-previous").doClick()                    // from the first tip to the last
+            assertEquals("Battery, storage and no calls", text(dialog, "detect-tips-title"))
+            wizard.showCheckProgress(3, 12)
+            assertEquals("3 of 12", text(dialog, "detect-vcheck-count"))
+            wizard.filmingTips.index = 0
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "wizard-4b-video-check-running")
+        }
+    }
+
+    @Test
+    fun `the check result shows the score and the tips of the problems, and a poor score warns but does not block`() = withRoot { root ->
+        val check = VideoCheckFixtures.Waiting()
+        wizard(root, Host(root.project, root.video), videoCheck = { check }) { wizard, dialog ->
+            wizard.show(DetectWizard.Step.SETTINGS)
+            dialog.button("detect-next").doClick()
+            wizard.applyVideoCheck(VideoCheckOutcome.Done(VideoCheckFixtures.poorMedium()))
+            assertEquals("Poor", text(dialog, "detect-vcheck-score"))
+            assertEquals("This video is not good for Medium. The detection can miss or add many points.", text(dialog, "detect-vcheck-text"))
+            assertNull(dialog.find("detect-vcheck-better"))                       // the side view is bad for each level
+            assertEquals("Camera direction: from the side", text(dialog, "detect-vcheck-problem-0"))
+            assertEquals("Put the camera behind the baseline, in the middle of the court, as high as possible.", text(dialog, "detect-vcheck-tip-0"))
+            assertEquals("Camera height: 1.6 m", text(dialog, "detect-vcheck-problem-1"))
+            assertEquals("Put the camera higher: on a fence clamp above head height, or on a tall tripod.", text(dialog, "detect-vcheck-tip-1"))
+            assertEquals("Not checked: Ball.", text(dialog, "detect-vcheck-unsure"))
+            assertNotNull(dialog.find("detect-vcheck-warning"))
+            assertNull(dialog.find("detect-tips"))
+            assertNotNull(dialog.find("detect-notice-close"))
+            assertTrue(dialog.button("detect-start").isEnabled)                  // a warning, not a block
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "wizard-4c-video-check-result")
+            // The result has the problems of each level: for Basic Rough the camera height does not count.
+            dialog.button("detect-back").doClick()
+            dialog.button("detect-scope-0").doClick()
+            dialog.button("detect-next").doClick()
+            assertEquals("Camera direction: from the side", text(dialog, "detect-vcheck-problem-0"))
+            assertNull(dialog.find("detect-vcheck-problem-1"))
+        }
+    }
+
+    @Test
+    fun `a so-so result names a better level, and a level with no problem says so`() = withRoot { root ->
+        val check = VideoCheckFixtures.Waiting()
+        wizard(root, Host(root.project, root.video), videoCheck = { check }) { wizard, dialog ->
+            wizard.show(DetectWizard.Step.VIDEO_CHECK)
+            wizard.applyVideoCheck(VideoCheckOutcome.Done(VideoCheckFixtures.soSoMedium()))
+            assertEquals("So-so", text(dialog, "detect-vcheck-score"))
+            assertEquals("Frame rate: 30\u00a0fps", text(dialog, "detect-vcheck-problem-0"))
+            assertEquals(
+                "For this video, Basic, Precise can give better results. You can change the level in Settings.",
+                text(dialog, "detect-vcheck-better"),
+            )
+            assertNull(dialog.find("detect-vcheck-warning"))
+            dialog.button("detect-back").doClick()
+            dialog.button("detect-scope-0").doClick()
+            dialog.button("detect-mode-1").doClick()                             // Basic Precise
+            dialog.button("detect-next").doClick()
+            assertEquals("Good", text(dialog, "detect-vcheck-score"))
+            assertEquals("The check found no problems.", text(dialog, "detect-vcheck-none"))
+            assertEquals("Not checked: Frame rate.", text(dialog, "detect-vcheck-unsure"))
+        }
+    }
+
+    @Test
+    fun `with no check script the check step says so and keeps the tips`() = withRoot { root ->
+        val check = VideoCheckFixtures.Waiting()
+        wizard(root, Host(root.project, root.video), videoCheck = { check }) { wizard, dialog ->
+            wizard.show(DetectWizard.Step.VIDEO_CHECK)
+            wizard.applyVideoCheck(VideoCheckOutcome.Unavailable)
+            assertEquals("This version of the app cannot check videos yet. You can start the detection.", text(dialog, "detect-vcheck-text"))
+            assertNotNull(dialog.find("detect-tips"))
+            assertTrue(dialog.button("detect-start").isEnabled)
+        }
     }
 
     @Test

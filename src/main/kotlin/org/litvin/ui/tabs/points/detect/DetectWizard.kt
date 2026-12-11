@@ -266,6 +266,9 @@ internal object WizardParts {
 
     /** A148 (S5): the live CPU, RAM and GPU load under the bars of the progress step. */
     val liveLoad: (() -> JComponent)? = { LoadStrip() }
+
+    /** A169: the video check of A168 (S5) before the run. */
+    val videoCheck: ((org.litvin.autodetect.DetectLab) -> org.litvin.autodetect.VideoCheckSource)? = { org.litvin.autodetect.VideoCheck(it) }
 }
 
 /** The computer check of A148 in the slot of step 1. */
@@ -320,9 +323,14 @@ internal class DetectWizard(
     },
     /** The erase question of step 0 (the user, 2026-12-10): true when the user said yes. Tests give an answer. */
     private val confirmErase: (Component) -> Boolean = ::askErase,
+    /**
+     * A169: the video check after the settings; null: no video check step, and the settings step has the start button.
+     * Tests give a fake.
+     */
+    private val videoCheckPart: ((org.litvin.autodetect.DetectLab) -> org.litvin.autodetect.VideoCheckSource)? = WizardParts.videoCheck,
 ) {
     /** The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. */
-    enum class Step { EARLIER, NOTICE, RANGE, PLAYERS_SCORE, SETTINGS, PROGRESS, IDENTIFY, FAILED, NO_POINTS }
+    enum class Step { EARLIER, NOTICE, RANGE, PLAYERS_SCORE, SETTINGS, VIDEO_CHECK, PROGRESS, IDENTIFY, FAILED, NO_POINTS }
 
     /** The main window of the app: disabled while the wizard is open. */
     private val owner: Window? = parent as? Window ?: SwingUtilities.getWindowAncestor(parent)
@@ -413,6 +421,18 @@ internal class DetectWizard(
         font = UiKit.font(12.5f)
         foreground = Palette.FG
     }
+
+    // A169: the video check step. The check runs once for each wizard: its result has the score of each level.
+    private val videoCheck: org.litvin.autodetect.VideoCheckSource? by lazy { videoCheckPart?.invoke(runner.lab) }
+    private var checkOutcome: org.litvin.autodetect.VideoCheckOutcome? = null
+    private var checking = false
+    private val checkBar = ProgressLine("detect-vcheck-bar")
+    private val checkCount = JLabel(" ").apply {
+        name = "detect-vcheck-count"
+        font = UiKit.font(12.5f)
+        foreground = Palette.FG_2
+    }
+    internal val filmingTips by lazy { FilmingTips() }
 
     // Step 5: the progress.
     private val stepText = progressLabel("detect-step")
@@ -512,6 +532,7 @@ internal class DetectWizard(
                 try {
                     unlisten?.invoke()
                     ticker.stop()
+                    cancelVideoCheck()
                     releaseVideo()
                     runner.saveSettings(settings())
                 } finally {
@@ -630,7 +651,9 @@ internal class DetectWizard(
         if (showsEarlier) list += Step.EARLIER
         list += listOf(Step.NOTICE, Step.RANGE)
         if (playersScorePart != null) list += Step.PLAYERS_SCORE
-        list += listOf(Step.SETTINGS, Step.PROGRESS)
+        list += Step.SETTINGS
+        if (videoCheckPart != null) list += Step.VIDEO_CHECK
+        list += Step.PROGRESS
         list += if (step == Step.FAILED) Step.FAILED else Step.IDENTIFY
         return list
     }
@@ -641,6 +664,7 @@ internal class DetectWizard(
         Step.RANGE -> WizardTexts.ROW_RANGE
         Step.PLAYERS_SCORE -> WizardTexts.ROW_PLAYERS_SCORE
         Step.SETTINGS -> WizardTexts.ROW_SETTINGS
+        Step.VIDEO_CHECK -> VideoCheckTexts.ROW
         Step.PROGRESS -> WizardTexts.ROW_DETECTION
         Step.IDENTIFY, Step.NO_POINTS -> WizardTexts.ROW_IDENTIFY
         Step.FAILED -> if (failureStopped) WizardTexts.ROW_STOPPED else WizardTexts.ROW_FAILED
@@ -672,6 +696,7 @@ internal class DetectWizard(
                 Step.RANGE -> rangePage()
                 Step.PLAYERS_SCORE -> Column(playersScorePage())
                 Step.SETTINGS -> Column(settingsPage).also { estimateLevels() }
+                Step.VIDEO_CHECK -> Column(videoCheckPage())
                 Step.PROGRESS -> Column(runPage)
                 Step.IDENTIFY -> Column(identifyPage())
                 Step.FAILED -> Column(failedPage())
@@ -735,11 +760,16 @@ internal class DetectWizard(
             }
             Step.SETTINGS -> {
                 right += back(if (playersScorePart != null) Step.PLAYERS_SCORE else Step.RANGE)
-                right += UiButton(WizardTexts.START, Material2MZ.PLAY_ARROW, UiButton.Kind.LIME).apply {
-                    name = "detect-start"
-                    isEnabled = !runner.isRunning
-                    addActionListener { startRun() }
+                if (videoCheckPart != null) {
+                    right += button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) { show(Step.VIDEO_CHECK) }
+                } else {
+                    right += startButton()
                 }
+            }
+            Step.VIDEO_CHECK -> {
+                // A169: the start is on this step. A poor score warns, but the user can start.
+                right += back(Step.SETTINGS)
+                right += startButton()
             }
             Step.PROGRESS -> {
                 // The user (2026-12-09): during a run, the Close text says that the detection does not stop.
@@ -797,6 +827,12 @@ internal class DetectWizard(
         actions.add(if (step == Step.RANGE && rangeView != null) inner else Column(inner), BorderLayout.CENTER)
         actions.revalidate()
         actions.repaint()
+    }
+
+    private fun startButton() = UiButton(WizardTexts.START, Material2MZ.PLAY_ARROW, UiButton.Kind.LIME).apply {
+        name = "detect-start"
+        isEnabled = !runner.isRunning
+        addActionListener { startRun() }
     }
 
     private fun button(text: String, id: String, kind: UiButton.Kind? = null, tip: String? = null, action: () -> Unit) =
@@ -980,8 +1016,11 @@ internal class DetectWizard(
             add(time)
             add(clips)
             // The user (2026-12-11): the close note is only where the user starts or watches the run. A WrapText in the
-            // stack (no icon row): the stack gives it the height for the width of the page.
-            add(WrapText(WizardTexts.NOTICE_CLOSE, UiKit.font(13.5f), Palette.FG_2, 1.45f, BODY_WIDTH - 60).apply { name = "detect-notice-close" })
+            // stack (no icon row): the stack gives it the height for the width of the page. A169: with the video check,
+            // the start and the note are on the next step.
+            if (videoCheckPart == null) {
+                add(WrapText(WizardTexts.NOTICE_CLOSE, UiKit.font(13.5f), Palette.FG_2, 1.45f, BODY_WIDTH - 60).apply { name = "detect-notice-close" })
+            }
             add(status)
         }
     }
@@ -1170,6 +1209,7 @@ internal class DetectWizard(
             return false
         }
         releaseVideo()
+        cancelVideoCheck()
         beforeStart()
         if (!runner.start(dir, workName, video, settings, host.videoSeconds, rangeMs)) {
             say(WizardTexts.ALREADY_RUNNING, Palette.RED)
@@ -1178,6 +1218,57 @@ internal class DetectWizard(
         failure = null
         show(Step.PROGRESS)
         return true
+    }
+
+    // ---- A169: the video check.
+
+    /** The page of the video check: the slideshow while the check runs, else the score and the tips. */
+    private fun videoCheckPage(): JComponent {
+        val key = org.litvin.autodetect.VideoCheckResult.keyOf(settings())
+        if (checkOutcome == null && !checking) startVideoCheck()
+        return if (checking) {
+            VideoCheckPage.running(key, checkBar, checkCount, filmingTips)
+        } else {
+            VideoCheckPage.result(checkOutcome, key, WizardTexts.NOTICE_CLOSE, filmingTips)
+        }
+    }
+
+    /** Starts the video check outside the event thread. The check reads only samples of the video (about 1 min). */
+    private fun startVideoCheck() {
+        val source = videoCheck ?: return
+        val video = host.video
+        if (video == null) {
+            checkOutcome = org.litvin.autodetect.VideoCheckOutcome.Failed(null)
+            return
+        }
+        checking = true
+        checkBar.part = 0.0
+        checkCount.text = " "
+        val settings = settings()
+        thread(name = "autodetect-video-check", isDaemon = true) {
+            val outcome = runCatching {
+                source.run(video, settings) { done, of -> EventQueue.invokeLater { showCheckProgress(done, of) } }
+            }.getOrElse { org.litvin.autodetect.VideoCheckOutcome.Failed(it.message) }
+            EventQueue.invokeLater { applyVideoCheck(outcome) }
+        }
+    }
+
+    /** Shows the progress of the video check: [done] of [of] parts. */
+    internal fun showCheckProgress(done: Int, of: Int) {
+        checkBar.part = done.toDouble() / of.coerceAtLeast(1)
+        checkCount.text = tr("detect.vcheck.count", "n" to done, "of" to of)
+    }
+
+    /** Shows the [outcome] of the video check. A stopped check gives no result: the next visit of the step runs it again. */
+    internal fun applyVideoCheck(outcome: org.litvin.autodetect.VideoCheckOutcome) {
+        checking = false
+        if (outcome is org.litvin.autodetect.VideoCheckOutcome.Cancelled) return
+        checkOutcome = outcome
+        if (step == Step.VIDEO_CHECK && frame.isDisplayable) show(Step.VIDEO_CHECK)
+    }
+
+    private fun cancelVideoCheck() {
+        if (checking) videoCheck?.cancel()
     }
 
     // ---- Step 5: the progress.

@@ -111,10 +111,12 @@ class DetectWizardFitTest {
         } else {
             null
         }
+        val videoCheck = VideoCheckFixtures.Waiting()
         val wizard = DetectWizard(
             JPanel(), root.runner, host, checkPart,
             { PlayersScoreStep.create(it, it.host, null) },
             load?.let { strip -> { strip } },
+            videoCheckPart = { videoCheck },
         )
         return wizard to wizard.build()
     }
@@ -135,6 +137,19 @@ class DetectWizardFitTest {
         },
         Case("3-players-score") { root -> build(root).also { (wizard, _) -> wizard.show(DetectWizard.Step.PLAYERS_SCORE) } },
         Case("4-settings") { root -> build(root).also { (wizard, _) -> wizard.show(DetectWizard.Step.SETTINGS) } },
+        Case("4b-video-check") { root ->
+            build(root).also { (wizard, _) ->
+                wizard.show(DetectWizard.Step.VIDEO_CHECK)
+                wizard.showCheckProgress(3, 12)
+                wizard.filmingTips.index = FilmingTip.COURT.ordinal                     // the longest tip
+            }
+        },
+        Case("4c-video-check-result") { root ->
+            build(root).also { (wizard, _) ->
+                wizard.show(DetectWizard.Step.VIDEO_CHECK)
+                wizard.applyVideoCheck(org.litvin.autodetect.VideoCheckOutcome.Done(VideoCheckFixtures.poorMedium()))
+            }
+        },
         Case("5-progress-load") { root ->
             root.state(DetectState.Running(root.project, DetectStage.BALL, 0.4, System.currentTimeMillis() - 600_000, videoSeconds = 5_546.0))
             val strip = LoadStrip { null }

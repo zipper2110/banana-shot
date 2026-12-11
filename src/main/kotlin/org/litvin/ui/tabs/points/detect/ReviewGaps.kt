@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.i18n.tr
 import org.litvin.points.PointV1
 
 /**
@@ -52,7 +53,7 @@ internal object ReviewGaps {
     }
 
     /** The text of a gap in the list, for example "+38 s". */
-    fun text(gapMs: Long): String = "+${(gapMs + 500) / 1000} s"
+    fun text(gapMs: Long): String = tr("detect.gaps.text", "n" to ((gapMs + 500) / 1000).toString())
 
     /** A same-side gap needs this much time: a shorter gap is most probably a fault or a let before the point (A92). */
     const val SAME_SIDE_MIN_MS = 7_000L
@@ -77,12 +78,15 @@ internal object ReviewGaps {
         /** The reasons of the row, one text for each (the texts of the user). */
         val reasons: List<String>
             get() = listOfNotNull(
-                if (long) "Unusually long gap (${(gapMs + 500) / 1000} s): it can contain missed points" else null,
+                if (long) tr("detect.gaps.longReason", "name" to LONG_TEXT, "n" to ((gapMs + 500) / 1000).toString()) else null,
                 if (sameSide) SAME_SIDE_TEXT else null,
             )
     }
 
-    const val SAME_SIDE_TEXT = "A point might not be detected here"
+    val SAME_SIDE_TEXT get() = tr("detect.gaps.sameSide")
+
+    /** The name of a long gap: the reason of the row, and the colors help quotes it. */
+    val LONG_TEXT get() = tr("detect.gaps.long")
 
     /**
      * The gap rows of [points] (in time order) that are not in [closed] (the keys of the rows that the user closed).

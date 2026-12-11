@@ -273,7 +273,7 @@ class ReviewIphoneSnapshotTest {
                 val header = (window.contentPane.find("review-count") as javax.swing.JLabel).text
                 assertTrue(header.contains(ReviewServeCheck.headerText(checks.values)), header)
                 assertTrue((window.contentPane.find("review-serve-side") as javax.swing.JLabel).text.contains("the detection saw"))
-                assertTrue((window.contentPane.find("review-check-note") as javax.swing.JLabel).text.startsWith("Server order breaks here"))
+                assertTrue((window.contentPane.find("review-check-note") as javax.swing.JLabel).text.contains("Server order breaks here"))   // the note is HTML (wrapped)
             }
         } finally {
             host.scoring = null

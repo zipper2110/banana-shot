@@ -1,10 +1,19 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.i18n.tr
+
 /** The side of the court from which the server serves (A87). */
 internal enum class ServeSide(val text: String) {
     DEUCE("deuce"),
     AD("ad"),
     ;
+
+    /** The name of the side in the app language ([text] is the value of result.json). */
+    val label: String
+        get() = when (this) {
+            DEUCE -> tr("detect.serve.deuce")
+            AD -> tr("detect.serve.ad")
+        }
 
     companion object {
         /** The side of the "serveSide" value of result.json ("deuce" or "ad"), or null. */
@@ -103,35 +112,32 @@ internal object ReviewServeCheck {
      * has no "from here", for a row with little space.
      */
     fun tag(result: Result, short: Boolean = false): String? = when (result.serverPlace) {
-        Place.START -> if (short) "Server" else "Server from here"
-        Place.SINGLE -> "Server"
+        Place.START -> if (short) tr("detect.serve.tag") else tr("detect.serve.tagFrom")
+        Place.SINGLE -> tr("detect.serve.tag")
         Place.NONE -> null
     }
 
     /** The count of the places (not of the points) in the list header, for example " · 3 server". Empty: none. */
     fun headerText(results: Collection<Result>): String =
-        results.count { it.marked }.takeIf { it > 0 }?.let { " · $it server" } ?: ""
+        results.count { it.marked }.takeIf { it > 0 }?.let { " · " + tr("detect.serve.header", "count" to it.toString()) } ?: ""
 
     /**
      * The note of the selected point: what its mark means, or the point where its run starts. [number] gives the
      * number of a point in the list. A space when the server of the point agrees.
      */
     fun noteText(id: String, result: Result, number: (String) -> Int?): String = when (result.serverPlace) {
-        Place.START -> "Server order breaks here: a game may be missing or extra before."
-        Place.SINGLE -> "Only this point has another server: check this point."
-        Place.NONE -> result.serverFrom?.takeIf { it != id }?.let(number)?.let { "The server order broke at point $it." } ?: " "
+        Place.START -> tr("detect.serve.noteStart")
+        Place.SINGLE -> tr("detect.serve.noteSingle")
+        Place.NONE -> result.serverFrom?.takeIf { it != id }?.let(number)?.let { tr("detect.serve.noteBroke", "number" to it.toString()) } ?: " "
     }
 
     /** The serve side line of the selected point. [scoreSide] null: the score gives no side. */
     fun sideText(scoreSide: ServeSide?, detectedSide: ServeSide?): String = when {
         scoreSide == null && detectedSide == null -> " "
-        scoreSide == null -> "Serve side: not known in the score · the detection saw ${detectedSide!!.text}"
-        detectedSide == null || detectedSide == scoreSide -> "Serve side: ${scoreSide.text}"
-        else -> "Serve side: ${scoreSide.text} · the detection saw ${detectedSide.text}"
+        scoreSide == null -> tr("detect.serve.sideDetected", "detected" to detectedSide!!.label)
+        detectedSide == null || detectedSide == scoreSide -> tr("detect.serve.side", "side" to scoreSide.label)
+        else -> tr("detect.serve.sideBoth", "side" to scoreSide.label, "detected" to detectedSide.label)
     }
 
-    const val HEADER_TIP =
-        "The count of the places where the detected server starts to disagree with the server of the score. A missed " +
-            "or extra game end makes all later games disagree, so the list marks only the first point. " +
-            "\"Server from here\": the points after it also have another server."
+    val HEADER_TIP get() = tr("detect.serve.headerTip", "fromHere" to tr("detect.serve.tagFrom"))
 }

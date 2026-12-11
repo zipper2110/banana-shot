@@ -41,9 +41,9 @@ class ReviewEventTextTest {
     fun `the speed shows from 10 to 200 km per h, and the first shot has the serve speed of the rally`() {
         assertNull(ReviewEventText.speedText(null))
         assertNull(ReviewEventText.speedText(9.9))
-        assertEquals("10 km/h", ReviewEventText.speedText(10.0))
-        assertEquals("72 km/h", ReviewEventText.speedText(71.6))
-        assertEquals("200 km/h", ReviewEventText.speedText(200.0))
+        assertEquals("10\u00a0km/h", ReviewEventText.speedText(10.0))
+        assertEquals("72\u00a0km/h", ReviewEventText.speedText(71.6))
+        assertEquals("200\u00a0km/h", ReviewEventText.speedText(200.0))
         assertNull(ReviewEventText.speedText(200.4))
         assertNull(ReviewEventText.speedText(Double.NaN))
 
@@ -52,8 +52,8 @@ class ReviewEventTextTest {
             chain = ShotChain(shots = listOf(ChainShot(t = 10.5, near = true, end = "in", tEnd = 11.0), ChainShot(t = 12.0, near = false, kmh = 72.0, end = "in", tEnd = 12.8))),
         )
         val shots = ShotViews.of(rally, 1, players)
-        assertEquals("Near player (Anna) served, 150 km/h. The ball bounced in.", ReviewEventText.at(shots, 11_500))
-        assertEquals("Far player (Bea) hit, 72 km/h. The ball bounced in.", ReviewEventText.at(shots, 13_000))
+        assertEquals("Near player (Anna) served, 150\u00a0km/h. The ball bounced in.", ReviewEventText.at(shots, 11_500))
+        assertEquals("Far player (Bea) hit, 72\u00a0km/h. The ball bounced in.", ReviewEventText.at(shots, 13_000))
         // 206 km/h is out of the range: no number.
         assertEquals("Far player (Bea) served.", ReviewEventText.at(ShotViews.of(rally.copy(chain = ShotChain(shots = listOf(ChainShot(t = 12.0, near = false, kmh = 206.0)))), 1, players), 12_100))
     }

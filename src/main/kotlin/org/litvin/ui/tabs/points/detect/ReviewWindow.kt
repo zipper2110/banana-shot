@@ -2024,11 +2024,11 @@ internal class ReviewWindow(
         null to tr("detect.review.colors.list"),
         Palette.BLUE to tr("detect.review.colors.dot"),
         Palette.GREEN to tr("detect.review.colors.checkMark"),
-        Palette.RED to tr("detect.review.colors.serverTag"),
+        Palette.RED to tr("detect.review.colors.serverTag", "fromHere" to tr("detect.serve.tagFrom"), "server" to tr("detect.serve.tag")),
         Palette.RED to tr("review.colors.midGame"),
         null to tr("review.colors.serverRing"),
         Palette.YELLOW to tr("detect.review.colors.gapRow"),
-        null to tr("detect.review.colors.longGap"),
+        null to tr("detect.review.colors.longGap", "longGap" to ReviewGaps.LONG_TEXT),
         null to tr("detect.review.colors.sameSide", "sameSide" to ReviewGaps.SAME_SIDE_TEXT),
         null to tr("detect.review.colors.gapText"),
     )

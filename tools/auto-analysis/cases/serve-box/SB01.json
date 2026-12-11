@@ -50,8 +50,8 @@
   }
  ],
  "baseline": [
-  "fail"
+  "pass"
  ],
- "status": "open",
+ "status": "regression",
  "found": "S3 2026-12-10 (user case: iPhone point 23; the box side test needs the serve flight 1.0 m from the middle, x0 -0.62 m)"
 }

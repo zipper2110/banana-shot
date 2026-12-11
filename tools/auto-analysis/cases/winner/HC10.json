@@ -43,8 +43,8 @@
   }
  ],
  "baseline": [
-  "fail"
+  "pass"
  ],
- "status": "open",
+ "status": "regression",
  "found": "hard_cases.json (A90)"
 }

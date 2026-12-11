@@ -5162,7 +5162,9 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": ["E396"],
+   "journal": [
+    "E396"
+   ],
    "status": "done",
    "waitingFor": "",
    "expected": {

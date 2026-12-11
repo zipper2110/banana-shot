@@ -163,8 +163,11 @@ class DetectWizardFlowTest {
             val place = dialog.bounds
             snapshot(dialog, "wizard-1-notice")
 
+            // The user (2026-12-11): the close note is not on step 1, only on the settings and run steps.
+            assertNull(dialog.find("detect-notice-close"))
             wizard.show(DetectWizard.Step.SETTINGS)                              // the window keeps its size and place
             assertEquals(place, dialog.bounds)
+            assertNotNull(dialog.find("detect-notice-close"))
             // The user (2026-12-10): the maximize button is in the title bar, as in the review window. FlatLaf shows it
             // for a resizable frame (not for a dialog), and a double click on the title maximizes the frame too.
             assertNull(dialog.find("detect-maximize"))
@@ -262,7 +265,11 @@ class DetectWizardFlowTest {
             // The user (2026-12-11, "Step 0 computer block"): a fast PC shows the class word and the scale only.
             panel!!.show(MachineFacts("Windows", 23_900, 5_200, 412 * 1024L, "D:\\work", "NVIDIA GeForce RTX 3060", GpuKind.NVIDIA))
             dialog.setSize(1200, 800)
+            assertNull(dialog.find("detect-notice-close"))
             snapshot(dialog, "wizard-1-notice-fast")
+            wizard.show(DetectWizard.Step.SETTINGS)
+            snapshot(dialog, "wizard-3-settings-close-note")
+            wizard.show(DetectWizard.Step.NOTICE)
             panel!!.show(weak)                                              // the probe ends
             assertEquals(ComputerCheckTexts.PROCEED_ANYWAY, dialog.button("detect-next").text)
             snapshot(dialog, "wizard-1-notice-check")
@@ -274,6 +281,8 @@ class DetectWizardFlowTest {
             assertNull(dialog.find("detect-run-note"))
             repeat(30) { i -> strip.add(LoadSample(0.3 + 0.02 * i, 4_000L + 20 * i, 6_100, null)) }
             assertTrue(SwingUtilities.isDescendingFrom(strip, dialog.find("detect-run")))
+            assertTrue(SwingUtilities.isDescendingFrom(dialog.find("detect-load-note"), dialog.find("detect-run")))
+            dialog.setSize(1200, 800)
             snapshot(dialog, "wizard-5-progress-load")
         }
     }

@@ -140,7 +140,7 @@ internal object WizardTexts {
     fun doneSteps(done: Int, all: Int) = "$done of $all"
     fun rallies(count: Int) = if (count == 1) "1 rally" else "$count rallies"
 
-    // Step 1: the notice (A135, A136) and the computer check (A148).
+    // Step 1: the notice (A135, A136) and the computer check (A148). NOTICE_CLOSE is on the settings and run steps.
     const val NOTICE_TITLE = "The detection needs a lot of your computer's power"
     const val NOTICE_APPS = "If you can, close the apps you don't need, and don't open new ones until the detection " +
         "ends. Your computer can be slow during the run."
@@ -172,7 +172,6 @@ internal object WizardTexts {
 
     // Step 5: the progress.
     const val TOTAL = "Total"
-    const val RUN_CLOSE = "You can close this window. The detection keeps going."
     const val STOP_TIP = "Stops the detection. A new start continues after the last complete step."
     const val CLOSE_RUN_TIP = "Closes this window. The detection keeps going."
 
@@ -893,7 +892,6 @@ internal class DetectWizard(
         // The computer check shows its own note when the computer is below the minimum (A148). The user (2026-12-11):
         // no time and no mode on this step; the run time is only on the settings step.
         computerCheck?.let { add(it.component) }
-        add(noticeLine(Material2AL.INFO, WizardTexts.NOTICE_CLOSE, "detect-notice-close", Palette.FG_2, 13.5f))
     }
 
     private fun noticeLine(icon: Ikon, text: String, id: String, color: Color = Palette.FG, size: Float = 16f) =
@@ -969,6 +967,8 @@ internal class DetectWizard(
             name = "detect-settings"
             add(detect)
             add(clips)
+            // The user (2026-12-11): the close note is only where the user starts or watches the run.
+            add(noticeLine(Material2AL.INFO, WizardTexts.NOTICE_CLOSE, "detect-notice-close", Palette.FG_2, 13.5f))
             add(status)
         }
     }
@@ -1177,7 +1177,7 @@ internal class DetectWizard(
             add(line(totalText, totalPercent))
             add(totalBar, gapAfter = 18)
             liveLoadPart?.let { add(it(), gapAfter = 12) }
-            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.RUN_CLOSE).apply { name = "detect-load-note" })
+            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE).apply { name = "detect-load-note" })
         }
     }
 

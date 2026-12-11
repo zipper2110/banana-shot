@@ -5162,8 +5162,8 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "in_progress",
+   "journal": ["E396"],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the serves the seen layer misses (134/165 found, E391) sorted by cause with counts and page times (example: m001 far serve 51:36.4, MF04); the largest cause fixed if the library shows no loss",

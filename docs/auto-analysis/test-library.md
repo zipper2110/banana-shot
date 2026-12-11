@@ -249,3 +249,24 @@ second untracked-serve case is needed.
   code, the work folder or a model file changes.
 - An app video is stale when the light refresh found stale heavy stages.
 - The report gives the count of the checks in each mode.
+
+## 14. The first integration case (L2; E392, 2026-12-12)
+
+- **Source.** The user's m001 labels (m1015 43:06 to 53:34, 206 events, 19 marked points, an end change; S4 E379).
+  m002 to m004 have no event labels yet.
+- **Builder.** `cases.py add-integration <fragment> <id> <found> [--hold T TEXT]`. Level "integration", kind
+  "games-sequence". One "row" check for each marked point that is fully in the label window, and one "event" check
+  with all the labeled events of the window.
+- **New fields of a row check** (optional; `SEQ_FIELDS`; L2 tests a sequence, not one point):
+  - `serverNear`: the server end. The last serve of the point that is no fault (label_faults.infer_faults of the user's
+    serve labels).
+  - `server`, `winner`: the players "P1" or "P2" (ends.json nearPlayer and gt.json outcome). They test the end change
+    and the serve order.
+  - `fault`: a first-serve fault before the serve in play (true or false). There is no field when a serve of the point
+    is "unsure".
+  - A wrong field makes the check fail. The text names each wrong field, for example "server P2 (labels P1)".
+- **Hold.** Any check with `"hold": "<text>"` gives skip (before: only truth_judge). L2A holds the 4 points with the
+  E379 doubtful labels that wait for the user: 43:25.557, 43:40.838, 48:26.892 and 49:06.019 (page times).
+- **L2A** (cases/games-sequence/L2A.json): 19 row checks (4 held) and 1 event check. The faults and the servers are
+  the same as the S4 compare (ws/s4/m001/compare.py). The baselines are empty: they are filled at the next library
+  refresh (A177), because the judge code changed after the last bench run.

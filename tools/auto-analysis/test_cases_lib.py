@@ -275,6 +275,48 @@ class CaseLibTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             cases.from_judge(dict(r, truth=None), "TJ98", "test")
 
+    def test_the_sequence_fields_of_a_row_check(self):
+        # A162 L2: the server end, the server and the winner (P1, P2: the end change) and the first-serve fault
+        chk = {"type": "row", "start": 10.0, "end": 20.0, "nearWins": True, "serverNear": True, "server": "P1",
+               "winner": "P1", "fault": False}
+        good = dict(ROW, serverNear=True, server="P1", fault=None)
+        self.assertEqual(self.run_lab(case(checks=[chk]), [], [good])[0]["verdict"], "pass")
+        r = self.run_lab(case(checks=[chk]), [], [dict(good, server="P2", fault={"t": 5.0})])[0]
+        self.assertEqual(r["verdict"], "fail")
+        self.assertIn("server P2", r["text"])
+        self.assertIn("fault yes", r["text"])
+        r = self.run_lab(case(checks=[dict(chk, hold="a doubtful label")]), [], [dict(good, server="P2")])[0]
+        self.assertEqual((r["verdict"], r["hold"]), ("skip", True))
+        with self.assertRaisesRegex(ValueError, "server"):
+            cases.check_form(case(checks=[dict(chk, server="near")]))
+
+    def test_an_integration_case_of_a_medium_fragment(self):
+        d = os.path.join(self.tmp, "m1020")
+        os.makedirs(d)
+        json.dump({"points": [{"id": "a", "startMs": 100000, "endMs": 110000, "outcome": "P1"},
+                              {"id": "b", "startMs": 200000, "endMs": 208000, "outcome": "P2"},
+                              {"id": "c", "startMs": 300000, "endMs": 309000, "outcome": "P2"}]},
+                  open(os.path.join(d, "gt.json"), "w"))
+        json.dump([{"id": "a", "nearPlayer": "P1", "winnerNear": True}, {"id": "b", "nearPlayer": "P1", "winnerNear": False},
+                   {"id": "c", "nearPlayer": "P2", "winnerNear": True}], open(os.path.join(d, "ends.json"), "w"))
+        ev = lambda k, t, **kw: dict(kind=k, t=t, rate=0, **kw)
+        L = {"m9": {"match": "m1020", "level": "medium", "labelWindow": [95.0, 260.0], "events": [
+            ev("serve", 101.0, end="near"), ev("shot", 102.0, end="far"),
+            ev("serve", 196.0, end="far"), ev("net", 196.6, net="stop"), ev("serve", 201.0, end="far"),
+            ev("shot", 202.0, end="near")]}}
+        c = cases.check_form(cases.from_integration("m9", "L2X", "E1", data_root=self.tmp, labels=L,
+                                                    holds=[(205.0, "a doubtful label")]))
+        self.assertEqual((c["level"], c["kind"], c["fragment"], c["range"]["eval"]), ("integration", "games-sequence", "m9", [95.0, 260.0]))
+        self.assertEqual(c["checks"], [
+            {"type": "row", "start": 100.0, "end": 110.0, "nearWins": True, "serverNear": True, "server": "P1", "winner": "P1", "fault": False},
+            {"type": "row", "start": 200.0, "end": 208.0, "nearWins": False, "serverNear": False, "server": "P2", "winner": "P2", "fault": True,
+             "hold": "a doubtful label"},
+            {"type": "event"}])
+        self.assertEqual(len(c["expect"]["seen"]), 6)
+        self.assertNotIn("rate", c["expect"]["seen"][0])
+        with self.assertRaisesRegex(ValueError, "no labels"):
+            cases.from_integration("m8", "L2Y", "E1", data_root=self.tmp, labels=L)
+
     def test_the_event_check_calls_match_case(self):
         import score_events
         c = case(checks=[{"type": "event", "noExtra": True}], baseline=[None], status="open",

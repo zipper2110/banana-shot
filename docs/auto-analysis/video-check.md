@@ -43,7 +43,7 @@ S2's wizard step (A169) reads this. The contract goes into docs/auto-analysis/vi
   - unit: "fps", "px", "deg", "m", "%", "/min", "" (no unit).
   - tipId: the tip for the next video, or null. A tip is set for each warn and bad status, and it can also be set for unsure.
   - levels: the levels for which this check counts in the score.
-- A status can depend on the level (now only "fps": 30 fps is "warn" for Medium and Advanced and "unsure" for Basic Precise). Then the check has "statusByLevel": {"<level key>": "<status>"}; "status" is the status for Medium.
+- A status can depend on the level ("fps": 30 fps is "warn" for Medium and Advanced and "unsure" for Basic Precise; "court": not found is "bad" for Medium and Advanced and "unsure" for Basic Precise). Then the check has "statusByLevel": {"<level key>": "<status>"}; "status" is the status for Medium.
 - The view (the user, 2026-12-11, gap-program "Camera behind the baseline"): the app asks for a camera behind the baseline. A view that is not behind the baseline is "bad" for every level, Basic too. The app does not say that other angles work.
 
 ## Checks (thresholds come from lab evidence only; the journal row cites each one)
@@ -93,7 +93,7 @@ the detection. A value outside the lab range with no evidence of harm is "unsure
 | hdr | SDR, HLG | - | - | lab SDR, iPhone HLG; PQ is not tested |
 | audio | 2 channels | - | no sound | the rally models read the audio and mel features at each level |
 | hits | 26 /min or more | - | - | lab 26 (m1001) to 88, iPhone 92 |
-| court | found | - | - | court_auto.detect: the median picture, then 2 single pictures |
+| court | found | - | not found (Medium, Advanced) | court_auto.detect: the median picture, then 2 single pictures; the lab needs at most 3 tries (m1116: 3); the beach video m1017: the start search of the app finds no court in 14 tries, and detect.py then gives only the rally boundaries |
 | court-size | 550 to 670 px | - | - | lab 551 (m1020) to 668 (m1001), iPhone 634 (E353) |
 | view | 5 deg or less | - | camera outside the doubles side lines (abs(x) over 5.49 m) | lab 0.2 to 4.9 deg, iPhone 1.0; B-83 side corner 21.4 deg, x -7.76 m |
 | camera-height | 3.1 m or more | 1.9 to 3.1 m | - | lab 3.11 to 3.72 m, iPhone 3.32; m0913 1.97 m: the largest court error (E353) |

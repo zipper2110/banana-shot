@@ -305,30 +305,60 @@ def drift(track, sub_fit, edge_fit=None):
     trusted = [w for w in track if w["ok"] and w["cost"] < TRUST]
     if not DRIFT or not trusted:
         return track
-    out = []
+    def sub(s0, s1, r, src):
+        return {"t0": s0, "t1": s1, "H": r["H"], "corners": r["corners"], "cost": float(r["chk"]), "ok": True,
+                "drift": {"from": src, "fit": round(float(r["fit"]), 3)}}
+
+    # groups: [window, [sub-windows] or None (kept), [True for each accepted sub-window]]
+    groups, prev = [], None
     for w in track:
         if w["ok"] and w["cost"] < TRUST and (edge_fit is None or max(edge_fit(w["t0"] + 2, w["H"]),
                                                                         edge_fit(w["t1"] - 3, w["H"])) <= DRIFT_FIT):
-            out.append(w)
+            groups.append([w, None, None])
+            prev = None
             continue
         nb = {"B": max((t for t in trusted if t["t1"] <= w["t0"]), key=lambda t: t["t0"], default=None),
               "A": min((t for t in trusted if t["t0"] >= w["t1"]), key=lambda t: t["t0"], default=None)}
         nb = {k: m for k, m in nb.items() if m is not None}
         if not nb:
-            out.append(w)
+            groups.append([w, None, None])
+            prev = None
             continue
-        subs, prev, used = [], None, False
+        subs, oks = [], []
+        # "prev": the sub-model before, also the last one of the window before (S5, m1015 2940-3000: B and A were far)
         for s0 in range(w["t0"], w["t1"], DRIFT_STEP):
             s1 = min(w["t1"], s0 + DRIFT_STEP)
             r = sub_fit((s0 + s1) // 2, dict(nb, prev=prev) if prev is not None else dict(nb))
             if r is None or r["chk"] >= TRUST:
                 subs.append(dict(w, t0=s0, t1=s1))
+                oks.append(False)
                 continue
-            prev = {"t0": s0, "t1": s1, "H": r["H"], "corners": r["corners"], "cost": float(r["chk"]), "ok": True,
-                    "drift": {"from": r["from"], "fit": round(float(r["fit"]), 3)}}
+            prev = sub(s0, s1, r, r["from"])
             subs.append(prev)
-            used = True
-        out += subs if used else [w]
+            oks.append(True)
+        groups.append([w, subs, oks])
+    # backward: a failed sub-window is fitted again from the accepted sub-model after it ("next")
+    nxt = None
+    for g in reversed(groups):
+        w, subs, oks = g
+        if subs is None:
+            nxt = None
+            continue
+        for i in range(len(subs) - 1, -1, -1):
+            if oks[i]:
+                nxt = subs[i]
+                continue
+            if nxt is not None:
+                s0, s1 = subs[i]["t0"], subs[i]["t1"]
+                r = sub_fit((s0 + s1) // 2, {"next": nxt})
+                if r is not None and r["chk"] < TRUST:
+                    subs[i], oks[i] = sub(s0, s1, r, "next"), True
+                    nxt = subs[i]
+                    continue
+            nxt = None
+    out = []
+    for w, subs, oks in groups:
+        out += subs if subs is not None and any(oks) else [w]
     return out
 
 

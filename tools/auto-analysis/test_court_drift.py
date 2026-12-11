@@ -74,6 +74,30 @@ class Drift(unittest.TestCase):
         weak = [win(0, 2.0), win(60, 2.5)]
         self.assertEqual(ct.drift(weak, Stub()), weak)
 
+    def test_the_sub_model_before_carries_to_the_next_weak_window(self):
+        # S5 (m001 49:06): m1015 2940-3000 had only far trusted neighbors (2820-2880 is not trusted), so its first
+        # sub-windows failed from B and A; the last sub-model of 2880-2940 fits them at 0.3 px
+        st = Stub()
+        ct.drift([win(0, 0.3), win(60, 2.3), win(120, 2.3), win(180, 0.3)], st)
+        first = [c for s, c in st.calls if s == 125][0]
+        self.assertIn("prev", first)
+
+    def test_a_failed_sub_window_is_fitted_again_from_the_next_sub_model(self):
+        calls = []
+
+        def fit(s, cands):
+            calls.append((s, sorted(cands)))
+            H = np.eye(3); H[1, 2] = s / 100.0
+            ok = s >= 85 or "next" in cands                         # the start of the window fits only from later
+            return {"H": H.tolist(), "corners": [[0, 0]] * 4, "fit": 0.3, "chk": 0.3 if ok else 2.0, "from": "x"}
+        got = ct.drift([win(0, 0.3, k=7.0), win(60, 2.3, k=7.0), win(120, 2.3, k=7.0)], fit)
+        subs = [w for w in got if 60 <= w["t0"] < 120]
+        self.assertEqual(len(subs), 6)
+        self.assertTrue(all("drift" in w for w in subs))
+        self.assertEqual([w["drift"]["from"] for w in subs[:2]], ["next", "next"])
+        self.assertAlmostEqual(subs[0]["H"][1][2], 0.65)
+        self.assertEqual([c for s, c in calls if s == 75][-1], ["next"])
+
     def test_off(self):
         ct.DRIFT = False
         track = [win(0, 0.3), win(60, 2.3), win(120, 0.3)]

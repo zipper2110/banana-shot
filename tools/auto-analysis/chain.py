@@ -754,7 +754,8 @@ SIDE_CONTACT = os.environ.get("CHAIN_SIDE_CONTACT", "1") != "0"
 def side_x(e):
     """The x (m) of the serve flight start of serve event e (see SIDE_CONTACT)."""
     from serve_ball import start_of
-    return float(start_of(e[3])[1][0] if SIDE_CONTACT else e[3]["p0"][0])
+    f = e[3]
+    return float(start_of(f)[1][0] if SIDE_CONTACT and f.get("contact") is not None else f["p0"][0])
 
 
 def serve_side(serves, a, flight_min=None):

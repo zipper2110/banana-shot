@@ -640,6 +640,26 @@ class DetectWizardFlowTest {
     }
 
     @Test
+    fun `a result with winners and no rally for a picture asks a plain question, and nothing is assumed`() = withRoot { root ->
+        // The user (2026-12-11, place 2 of "Player 1 = near end"): no p1Near in the rallies, so no picture question.
+        val file = root.result("""{"videoSeconds": 600, "settings": {"level": "medium"}, "rallies": [""" +
+            """{"start": 10.0, "end": 20.0, "winner": "P1", "server": "P1"}, {"start": 30.0, "end": 40.0, "winner": "P2"}]}""")
+        root.state(DetectState.Finished(root.project, file))
+        val host = Host(root.project, root.video)
+        wizard(root, host) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.IDENTIFY, wizard.step)
+            assertEquals("Who is at the near end of the court at the start of the match?", text(dialog, "detect-player-question-title"))
+            assertNull(dialog.find("detect-player-picture"))
+            assertTrue(host.imports.isEmpty())                                   // no import before the answer
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "wizard-6-identify-plain")
+            dialog.button("detect-near-player-2").doClick()                     // player 2 of the project is at the near end
+            assertEquals(file, host.imports.single().first)
+            assertEquals(true, host.swaps.single().first)                        // detection player 1 = project player 2
+        }
+    }
+
+    @Test
     fun `after a run the players step has large buttons with the colors in the middle and no Later`() = withRoot { root ->
         val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
         root.state(DetectState.Finished(root.project, file))

@@ -25,6 +25,7 @@ import org.litvin.ui.commons.Html
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.Stack
+import org.litvin.ui.commons.WrapText
 import org.litvin.ui.commons.SwitchBox
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
@@ -474,6 +475,18 @@ internal object PlayerQuestion {
     /** The title of the question: "Who is at the near end?", with "(1 of 2)" for a look of [part]. */
     fun title(part: Part? = null): String =
         if (part == null) "Who is at the near end?" else "Who is at the near end? (${part.index} of ${part.count})"
+
+    /**
+     * The user (2026-12-11): the question when the result has no picture of the two players: plain words, no picture.
+     * The answers are the players of the project, with their names and colors ([bigAnswers]).
+     */
+    fun plainBody(): JComponent = Stack(gap = 10).apply {
+        name = "detect-player-question"
+        add(WrapText(tr("detect.identify.plain"), UiKit.font(15f, UiKit.Weight.SEMIBOLD), Palette.FG_STRONG, 1.35f, TEXT_WIDTH)
+            .apply { name = "detect-player-question-title" })
+        add(WrapText(tr("detect.identify.plainNote"), UiKit.font(13f), Palette.FG, 1.45f, TEXT_WIDTH)
+            .apply { name = "detect-player-question-text" })
+    }
 
     /**
      * The picture and the text of the question (A136: the content of the players step of the wizard). The picture is

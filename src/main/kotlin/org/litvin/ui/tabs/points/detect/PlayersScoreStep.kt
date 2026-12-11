@@ -53,57 +53,57 @@ internal data class PlayersScore(
     val finalScore: FinalScoreV1? = null,
 )
 
-/** The English texts of the "Players and score" step (A150). Casual and simple words, as in the site copy. */
+/**
+ * The texts of the "Players and score" step (A150). Casual and simple words, as in the site copy. The user
+ * (2026-12-11): all texts of the step are in the catalogs ("detect.players.*", "detect.score.*").
+ */
 internal object PlayersScoreTexts {
-    const val STEP = "Players and score"
-    const val PLAYERS = "Players"
-    fun player(n: Int) = "Player $n"
-    const val COLOR_TIP = "Click to change the color"
+    val PLAYERS get() = tr("detect.players.title")
+    fun player(n: Int) = tr("detect.players.player", "n" to n)
+    val COLOR_TIP get() = tr("detect.players.colorTip")
 
-    const val COLORS_CHECKING = "Looking at the shirts in the video to pick the colors…"
-    const val COLORS_FOUND = "The colors come from the shirts in the video. Click a color to change it."
-    const val COLORS_ALIKE = "The two shirts look alike, so the players get the default colors."
-    const val COLORS_NOT_FOUND = "The shirts were not found, so the players get the default colors."
-    const val COLORS_TOO_SLOW = "The shirt check took too long, so the players get the default colors."
+    val COLORS_CHECKING get() = tr("detect.players.colorsChecking")
+    val COLORS_FOUND get() = tr("detect.players.colorsFound")
+    val COLORS_ALIKE get() = tr("detect.players.colorsAlike")
+    val COLORS_NOT_FOUND get() = tr("detect.players.colorsNotFound")
+    val COLORS_TOO_SLOW get() = tr("detect.players.colorsTooSlow")
 
-    const val SCORE = "Final score"
-    const val TIEBREAK = "Tiebreak"
+    val SCORE get() = tr("detect.score.title")
+    val TIEBREAK get() = tr("detect.score.tiebreak")
     const val TO = "–"
 
     fun unit(unit: FinalScoreRules.Unit, row: Int): String = when (unit) {
-        FinalScoreRules.Unit.SET -> "Set ${row + 1}"
-        FinalScoreRules.Unit.MATCH_TIEBREAK -> "Match tiebreak"
-        FinalScoreRules.Unit.RALLY_GAME -> "Game ${row + 1}"
-        FinalScoreRules.Unit.TIEBREAK_MATCH -> "Tiebreak"
-        FinalScoreRules.Unit.GAMES -> "Games"
-        FinalScoreRules.Unit.POINTS -> "Points"
+        FinalScoreRules.Unit.SET -> tr("detect.score.unit.set", "n" to row + 1)
+        FinalScoreRules.Unit.MATCH_TIEBREAK -> tr("detect.score.unit.matchTiebreak")
+        FinalScoreRules.Unit.RALLY_GAME -> tr("detect.score.unit.game", "n" to row + 1)
+        FinalScoreRules.Unit.TIEBREAK_MATCH -> tr("detect.score.unit.tiebreakMatch")
+        FinalScoreRules.Unit.GAMES -> tr("detect.score.unit.games")
+        FinalScoreRules.Unit.POINTS -> tr("detect.score.unit.points")
     }
 
-    fun bothNumbers(name: String) = "$name: type both numbers."
-    fun inOrder(name: String) = "$name: fill in the rows from the top, with no empty row between."
-    fun bothTiebreak(name: String) = "$name: type both tiebreak numbers, or leave both empty."
-    fun unfinished(name: String) = "$name is not finished: the video ends before the match ends."
+    fun bothNumbers(name: String) = tr("detect.score.bothNumbers", "name" to name)
+    fun inOrder(name: String) = tr("detect.score.inOrder", "name" to name)
+    fun bothTiebreak(name: String) = tr("detect.score.bothTiebreak", "name" to name)
+    fun unfinished(name: String) = tr("detect.score.unfinished", "name" to name)
 
-    /** The unit in a sentence, for example "a finished set". */
-    private fun word(unit: FinalScoreRules.Unit): String = when (unit) {
-        FinalScoreRules.Unit.SET -> "set"
-        FinalScoreRules.Unit.MATCH_TIEBREAK -> "match tiebreak"
-        FinalScoreRules.Unit.RALLY_GAME -> "game"
-        FinalScoreRules.Unit.TIEBREAK_MATCH -> "tiebreak"
-        FinalScoreRules.Unit.GAMES, FinalScoreRules.Unit.POINTS -> "match"
+    /** "This isn't the score of a finished set": one text for each unit (the word of the unit changes the sentence). */
+    private fun notAnEnd(unit: FinalScoreRules.Unit): String = when (unit) {
+        FinalScoreRules.Unit.SET -> "detect.score.notAnEnd.set"
+        FinalScoreRules.Unit.MATCH_TIEBREAK -> "detect.score.notAnEnd.matchTiebreak"
+        FinalScoreRules.Unit.RALLY_GAME -> "detect.score.notAnEnd.game"
+        FinalScoreRules.Unit.TIEBREAK_MATCH -> "detect.score.notAnEnd.tiebreak"
+        FinalScoreRules.Unit.GAMES, FinalScoreRules.Unit.POINTS -> "detect.score.notAnEnd.match"
     }
 
     fun problem(unit: FinalScoreRules.Unit, row: Int, problem: FinalScoreRules.Problem, rules: MatchRulesV1): String {
         val name = unit(unit, row)
         return when (problem) {
-            FinalScoreRules.Problem.RANGE -> "$name: use numbers from 0 to ${FinalScoreRules.MAX_NUMBER}."
-            FinalScoreRules.Problem.NOT_AN_END -> "$name: this isn't the score of a finished ${word(unit)}. Check the " +
-                "numbers, or the scoring rules of the project."
-            FinalScoreRules.Problem.TIEBREAK -> "$name: the tiebreak score doesn't fit. The winner of the set wins the " +
-                "tiebreak, to ${rules.normalized().tiebreakPoints} points with a lead of two."
-            FinalScoreRules.Problem.NO_TIEBREAK -> "$name has no tiebreak."
-            FinalScoreRules.Problem.AFTER_END -> "$name comes after the end of the match. Remove it."
-            FinalScoreRules.Problem.TOTAL -> "$name: the match has ${rules.normalized().totalPoints} points in total."
+            FinalScoreRules.Problem.RANGE -> tr("detect.score.range", "name" to name, "max" to FinalScoreRules.MAX_NUMBER)
+            FinalScoreRules.Problem.NOT_AN_END -> tr(notAnEnd(unit), "name" to name)
+            FinalScoreRules.Problem.TIEBREAK -> tr("detect.score.tiebreakFit", "name" to name, "points" to rules.normalized().tiebreakPoints)
+            FinalScoreRules.Problem.NO_TIEBREAK -> tr("detect.score.noTiebreak", "name" to name)
+            FinalScoreRules.Problem.AFTER_END -> tr("detect.score.afterEnd", "name" to name)
+            FinalScoreRules.Problem.TOTAL -> tr("detect.score.total", "name" to name, "points" to rules.normalized().totalPoints)
         }
     }
 }

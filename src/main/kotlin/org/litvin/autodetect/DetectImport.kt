@@ -369,6 +369,21 @@ object DetectImport {
     }
 
     /**
+     * The user (2026-12-11, place 2 of "Player 1 = near end"): true when the result has winners or servers but no
+     * rally for a question with a picture ([questionRallies] is empty). The wizard then asks a plain question with no
+     * picture: who is at the near end at the start of the match. Nothing is assumed without an answer.
+     */
+    fun needsPlainQuestion(result: DetectResult, rangeMs: LongRange?): Boolean =
+        questionRallies(result, rangeMs).isEmpty() && importRallies(result).any { it.winner != null || it.server != null }
+
+    /**
+     * The answer of the plain question: [nearPlayer] (1 or 2) is the player of the project at the near end at the
+     * start of the match. Player 1 of the detection is the player at the near end in the first rally, so the swap is
+     * true when the project player at the near end is player 2.
+     */
+    fun plainSwapped(nearPlayer: Int): Boolean = nearPlayer == 2
+
+    /**
      * The swaps of the looks from the answers of the player questions: [answers] has the look index (or null) and
      * [isSwapped] for each question. Null when no answer is for a look (one look). A look with no answer takes the swap
      * of the first answer.

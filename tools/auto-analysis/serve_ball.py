@@ -230,8 +230,10 @@ def far_split(e, f, kind, ft):
 # A179 (S5; m1021 106:58.3 page time): a far serve with a toss anchor (start_of: the contact) can have its first sample
 # past the net (p0 y -1.1 m; the contact y 11.4 m). Its serve tests use the contact, but the end and the return test used
 # p0: a near event, and the rally filter saw the far flight before it as a return. With SERVE_CONTACT_END=1 the end
-# and the return test of such a flight use its contact (time and place). SERVE_CONTACT_END=0 gives the old way.
-SERVE_CONTACT_END = os.environ.get("SERVE_CONTACT_END", "1") == "1"
+# and the return test of such a flight use its contact (time and place). Off by default (E397): the serve comes back,
+# but a far rally shot with a false toss anchor (m1021 34:22.6, XS01 BROKEN) becomes a serve event; the old p0 view saw
+# it as a return. SERVE_CONTACT_END=1 turns it on.
+SERVE_CONTACT_END = os.environ.get("SERVE_CONTACT_END", "0") == "1"
 
 
 def contact_view(f):

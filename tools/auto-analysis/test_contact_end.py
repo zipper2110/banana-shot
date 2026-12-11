@@ -26,8 +26,8 @@ class ContactEnd(unittest.TestCase):
     def tearDown(self):
         sb.SERVE_CONTACT_END = self.keep
 
-    def test_on_by_default(self):
-        self.assertTrue(self.keep)
+    def test_the_defaults(self):
+        self.assertFalse(self.keep)                            # E397: XS01 broken with it on
         self.assertTrue(chain.BOX_CONTACT)
 
     def test_the_inputs(self):

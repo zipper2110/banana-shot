@@ -80,6 +80,33 @@ class Drift(unittest.TestCase):
         self.assertEqual(ct.drift(track, Stub()), track)
 
 
+class Edge(unittest.TestCase):
+    """m1015 52:05 to 52:25: a move inside a window with a low median cost (0.76): its model fits the picture of 52:00
+    at 6.8 px. edge_fit(s, H): the picture fit of model H at second s."""
+    def setUp(self):
+        self.keep = ct.DRIFT
+        ct.DRIFT = True
+
+    def tearDown(self):
+        ct.DRIFT = self.keep
+
+    def test_a_bad_fit_at_a_window_edge_makes_it_weak(self):
+        track = [win(0, 0.3), win(60, 0.76), win(120, 0.3)]
+        seen = []
+
+        def edge(s, H):
+            seen.append(s)
+            return 6.8 if s == 62 else 0.4
+        got = ct.drift(track, Stub(), edge)
+        self.assertEqual(len(got), 8)
+        self.assertIn(62, seen)
+        self.assertIn(117, seen)
+
+    def test_good_edges_keep_the_window(self):
+        track = [win(0, 0.3), win(60, 0.76), win(120, 0.3)]
+        self.assertEqual(ct.drift(track, Stub(), lambda s, H: 0.4), track)
+
+
 class Default(unittest.TestCase):
     def test_on_with_10_s(self):
         import importlib, os
@@ -87,7 +114,7 @@ class Default(unittest.TestCase):
         try:
             importlib.reload(ct)
             self.assertTrue(ct.DRIFT)
-            self.assertEqual(ct.DRIFT_STEP, 10)
+            self.assertEqual((ct.DRIFT_STEP, ct.DRIFT_FIT), (10, 1.0))
         finally:
             if keep is not None:
                 os.environ["COURT_DRIFT"] = keep

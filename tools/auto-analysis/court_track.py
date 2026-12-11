@@ -158,9 +158,12 @@ BEST3_LIMIT, BEST3_REFINED_MARGIN = 25.0, 0.1
 # window (check cost TRUST or more, or not ok) with a trusted window on one side gets sub-windows of DRIFT_STEP s. Each
 # takes the best picture fit (best3_fit) of the sub-model before it and the trusted neighbors B and A, each refined on
 # the picture of its middle second (track chamfer with a limit of BEST3_LIMIT px, then the check polish), when the
-# check cost is under TRUST; else the sub-window keeps the window model. "0" gives the old way.
+# check cost is under TRUST; else the sub-window keeps the window model. A window is also weak when its model fits the
+# picture 2 s after its start or 3 s before its end worse than DRIFT_FIT px (best3_fit): m1015 52:05 to 52:25, a move
+# inside a window with a median cost of 0.76 px (its model fits the picture of 52:00 at 6.8 px; a fixed camera: 0.3 to
+# 0.5 px). "0" gives the old way.
 DRIFT = os.environ.get("COURT_DRIFT", "1") != "0"
-DRIFT_STEP = 10
+DRIFT_STEP, DRIFT_FIT = 10, 1.0
 
 
 def check(img, c):
@@ -283,15 +286,29 @@ def drift_fit(mid, n):
     return sub_fit
 
 
-def drift(track, sub_fit):
+def drift_edge(mid, n):
+    """A171: edge_fit for drift: edge_fit(s, H) is the picture fit (best3_fit, px) of model H on the picture of second s."""
+    kf = lab.kf_of_second(lab.mdir(mid), n)
+
+    def edge_fit(s, H):
+        img = cv2.imread(lab.kf_file(lab.mdir(mid), max(0, min(n - 1, s)), kf))
+        if img is None:
+            return 0.0
+        dt = cv2.distanceTransform((~(court_auto.tophat(img) > 14)).astype(np.uint8), cv2.DIST_L2, 3)
+        return best3_fit(dt, H)
+    return edge_fit
+
+
+def drift(track, sub_fit, edge_fit=None):
     """A171: the rule of DRIFT; returns the new track (a weak window can become DRIFT_STEP s sub-windows with "drift":
-    {"from", "fit"}). sub_fit(s, cands): see drift_fit."""
+    {"from", "fit"}). sub_fit(s, cands): see drift_fit; edge_fit(s, H): see drift_edge (None: no edge test)."""
     trusted = [w for w in track if w["ok"] and w["cost"] < TRUST]
     if not DRIFT or not trusted:
         return track
     out = []
     for w in track:
-        if w["ok"] and w["cost"] < TRUST:
+        if w["ok"] and w["cost"] < TRUST and (edge_fit is None or max(edge_fit(w["t0"] + 2, w["H"]),
+                                                                        edge_fit(w["t1"] - 3, w["H"])) <= DRIFT_FIT):
             out.append(w)
             continue
         nb = {"B": max((t for t in trusted if t["t1"] <= w["t0"]), key=lambda t: t["t0"], default=None),
@@ -489,7 +506,7 @@ def run(mid):
         print(mid, "best3: weak windows", sum("best3" in t for t in track), "changed at s", b3, flush=True)
     if DRIFT:                                          # A171
         nw = len(track)
-        track = drift(track, drift_fit(mid, n))
+        track = drift(track, drift_fit(mid, n), drift_edge(mid, n))
         print(mid, "drift: sub-windows at s", [t["t0"] for t in track if "drift" in t][:30], "windows", nw, "->", len(track), flush=True)
     json.dump(track, open(os.path.join(out, "court_track.json"), "w"))
     # camera moves: the model moves more than 8 px (mean over the model points in the frame)

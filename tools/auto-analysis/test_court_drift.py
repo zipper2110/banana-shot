@@ -1,0 +1,98 @@
+"""A171 (S3; the user's m001 labels, S4 E379): a camera that drifts inside a 60 s window. m1015 from 48:05 to about
+51:00: the far baseline moves from 519 px to 491 px and back to 520 px, so one model for each window has a check cost of
+1.8 to 3.7 px, and the far baseline was about 2 m too near the net (49:41.147). court_track.drift: a weak window (check
+cost TRUST or more, or not ok) next to a trusted window gets DRIFT_STEP s sub-windows; each takes the best of the
+previous sub-model and the trusted neighbors, refined on one picture of its time, when the check cost is under TRUST.
+Usage: python -m unittest test_court_drift"""
+import unittest
+import numpy as np
+import court_track as ct
+import ball_events
+
+
+def win(t0, cost, ok=True, k=0.0):
+    H = np.eye(3); H[1, 2] = k
+    return {"t0": t0, "t1": t0 + 60, "H": H.tolist(), "corners": [[0, 0]] * 4, "cost": cost, "ok": ok}
+
+
+class Stub:
+    """sub_fit of the tests: the model of picture s has H[1][2] = s / 100; chk by second (default 0.3)."""
+    def __init__(self, chk=None):
+        self.chk, self.calls = chk or {}, []
+
+    def __call__(self, s, cands):
+        self.calls.append((s, sorted(cands)))
+        H = np.eye(3); H[1, 2] = s / 100.0
+        src = "prev" if "prev" in cands else "B"
+        return {"H": H.tolist(), "corners": [[0, 0]] * 4, "fit": 0.3, "chk": self.chk.get(s, 0.3), "from": src}
+
+
+class Drift(unittest.TestCase):
+    def setUp(self):
+        self.keep = ct.DRIFT
+        ct.DRIFT = True
+
+    def tearDown(self):
+        ct.DRIFT = self.keep
+
+    def test_a_weak_window_gets_sub_windows(self):
+        track = [win(0, 0.3), win(60, 2.3), win(120, 0.3)]
+        st = Stub()
+        got = ct.drift(track, st)
+        self.assertEqual([(w["t0"], w["t1"]) for w in got],
+                         [(0, 60)] + [(60 + 10 * i, 70 + 10 * i) for i in range(6)] + [(120, 180)])
+        self.assertEqual([s for s, _ in st.calls], [65, 75, 85, 95, 105, 115])
+        self.assertEqual(st.calls[0][1], ["A", "B"])                 # the first sub: the trusted neighbors
+        self.assertEqual(st.calls[1][1], ["A", "B", "prev"])         # then also the sub-model before it
+        sub = got[1]
+        self.assertTrue(sub["ok"])
+        self.assertAlmostEqual(sub["cost"], 0.3)
+        self.assertEqual(sub["drift"]["from"], "B")
+        self.assertAlmostEqual(ball_events.window_at(got, 98.0)["H"][1][2], 0.95)
+
+    def test_a_sub_window_with_a_high_check_cost_keeps_the_window_model(self):
+        track = [win(0, 0.3), win(60, 2.3, k=7.0), win(120, 0.3)]
+        got = ct.drift(track, Stub({75: 1.4}))
+        bad = [w for w in got if w["t0"] == 70][0]
+        self.assertEqual(bad["H"][1][2], 7.0)
+        self.assertAlmostEqual(bad["cost"], 2.3)
+        self.assertNotIn("drift", bad)
+
+    def test_no_good_sub_window_keeps_the_window(self):
+        track = [win(0, 0.3), win(60, 2.3, ok=False), win(120, 0.3)]
+        got = ct.drift(track, Stub({s: 2.0 for s in range(65, 120, 10)}))
+        self.assertEqual(got, track)
+
+    def test_a_not_ok_window_becomes_ok(self):
+        got = ct.drift([win(0, 0.3), win(60, 3.7, ok=False)], Stub())
+        self.assertTrue(all(w["ok"] for w in got))
+        self.assertEqual(len(got), 7)
+
+    def test_trusted_windows_and_no_trusted_neighbor_do_not_change(self):
+        track = [win(0, 0.3), win(60, 0.9)]
+        self.assertEqual(ct.drift(track, Stub()), track)
+        weak = [win(0, 2.0), win(60, 2.5)]
+        self.assertEqual(ct.drift(weak, Stub()), weak)
+
+    def test_off(self):
+        ct.DRIFT = False
+        track = [win(0, 0.3), win(60, 2.3), win(120, 0.3)]
+        self.assertEqual(ct.drift(track, Stub()), track)
+
+
+class Default(unittest.TestCase):
+    def test_on_with_10_s(self):
+        import importlib, os
+        keep = os.environ.pop("COURT_DRIFT", None)
+        try:
+            importlib.reload(ct)
+            self.assertTrue(ct.DRIFT)
+            self.assertEqual(ct.DRIFT_STEP, 10)
+        finally:
+            if keep is not None:
+                os.environ["COURT_DRIFT"] = keep
+            importlib.reload(ct)
+
+
+if __name__ == "__main__":
+    unittest.main()

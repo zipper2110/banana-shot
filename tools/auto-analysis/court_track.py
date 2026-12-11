@@ -151,6 +151,16 @@ BEST3_MARGIN, BEST3_N, BEST3_CAP = 0.3, 6, 14.0
 # COURT_BEST3_REFINE=0 gives the rule of A78.
 BEST3_REFINE = os.environ.get("COURT_BEST3_REFINE", "1") != "0"
 BEST3_LIMIT, BEST3_REFINED_MARGIN = 25.0, 0.1
+# A171 (S3; the user's m001 labels, S4 E379): a camera that drifts inside a window. m1015 from 48:05 to about 51:00: the
+# far baseline moves from 519 px to 491 px and back to 520 px; one model for each 60 s window has a check cost of 1.8 to
+# 3.7 px, best3 fixes only one window, and the far baseline was about 2 m too near the net (49:41.147). On one picture
+# each 10 s, a trusted neighbor model refined on that picture fits at about 0.3 px. COURT_DRIFT=1: after best3, a weak
+# window (check cost TRUST or more, or not ok) with a trusted window on one side gets sub-windows of DRIFT_STEP s. Each
+# takes the best picture fit (best3_fit) of the sub-model before it and the trusted neighbors B and A, each refined on
+# the picture of its middle second (track chamfer with a limit of BEST3_LIMIT px, then the check polish), when the
+# check cost is under TRUST; else the sub-window keeps the window model. "0" gives the old way.
+DRIFT = os.environ.get("COURT_DRIFT", "1") != "0"
+DRIFT_STEP = 10
 
 
 def check(img, c):
@@ -244,6 +254,65 @@ def best3(mid, track, n, dts_of=None, refine_of=None):
             w["H"], w["corners"] = [list(r) for r in src[k]["H"]], [list(r) for r in src[k]["corners"]]
             changed.append(w["t0"])
     return changed
+
+
+def drift_fit(mid, n):
+    """A171: sub_fit for drift: sub_fit(s, cands) refines each candidate model ({"H", "corners"}) on the picture of
+    second s and gives the best as {"H", "corners", "fit", "chk", "from"}, or None."""
+    kf = lab.kf_of_second(lab.mdir(mid), n)
+
+    def sub_fit(s, cands):
+        img = cv2.imread(lab.kf_file(lab.mdir(mid), min(n - 1, s), kf))
+        if img is None:
+            return None
+        mask = track_mask(img)
+        dt = cv2.distanceTransform((~(court_auto.tophat(img) > 14)).astype(np.uint8), cv2.DIST_L2, 3)
+        best = None
+        for k, m in cands.items():
+            c0 = np.array(m["corners"], np.float32)
+            c1, _ = refine(make_cost(mask, c0, limit=BEST3_LIMIT), c0)
+            if not valid(c1):
+                continue
+            c2, chk = check(img, c1)
+            if not has_camera(c2):
+                continue
+            f = best3_fit(dt, to_H(c2))
+            if best is None or f < best["fit"]:
+                best = {"H": to_H(c2).tolist(), "corners": np.asarray(c2).tolist(), "fit": f, "chk": float(chk), "from": k}
+        return best
+    return sub_fit
+
+
+def drift(track, sub_fit):
+    """A171: the rule of DRIFT; returns the new track (a weak window can become DRIFT_STEP s sub-windows with "drift":
+    {"from", "fit"}). sub_fit(s, cands): see drift_fit."""
+    trusted = [w for w in track if w["ok"] and w["cost"] < TRUST]
+    if not DRIFT or not trusted:
+        return track
+    out = []
+    for w in track:
+        if w["ok"] and w["cost"] < TRUST:
+            out.append(w)
+            continue
+        nb = {"B": max((t for t in trusted if t["t1"] <= w["t0"]), key=lambda t: t["t0"], default=None),
+              "A": min((t for t in trusted if t["t0"] >= w["t1"]), key=lambda t: t["t0"], default=None)}
+        nb = {k: m for k, m in nb.items() if m is not None}
+        if not nb:
+            out.append(w)
+            continue
+        subs, prev, used = [], None, False
+        for s0 in range(w["t0"], w["t1"], DRIFT_STEP):
+            s1 = min(w["t1"], s0 + DRIFT_STEP)
+            r = sub_fit((s0 + s1) // 2, dict(nb, prev=prev) if prev is not None else dict(nb))
+            if r is None or r["chk"] >= TRUST:
+                subs.append(dict(w, t0=s0, t1=s1))
+                continue
+            prev = {"t0": s0, "t1": s1, "H": r["H"], "corners": r["corners"], "cost": float(r["chk"]), "ok": True,
+                    "drift": {"from": r["from"], "fit": round(float(r["fit"]), 3)}}
+            subs.append(prev)
+            used = True
+        out += subs if used else [w]
+    return out
 
 
 class NoCamera(ValueError):
@@ -350,13 +419,18 @@ def montage(mid, track, n, k=8, one=False):
     (yellow if the window is not ok)."""
     tiles = []
     for t in np.linspace(30, n - 30, k).astype(int):
-        w = track[min(len(track) - 1, t // STEP)]
+        w = window_of(track, t)
         im = window_frame(mid, w["t0"], n, one)
         v = court_auto.draw(im, np.array(w["H"]), (0, 0, 255) if w["ok"] else (0, 255, 255), 3)
         cv2.putText(v, f"{w['t0']}s c{w['cost']:.1f}", (20, 70), cv2.FONT_HERSHEY_SIMPLEX, 2.2, (0, 255, 0), 5)
         tiles.append(v)
     cv2.imwrite(os.path.join(lab.ROOT, "court", f"{mid}_track.jpg"), court_auto.montage(tiles, 4, 480, 270),
                 [cv2.IMWRITE_JPEG_QUALITY, 80])
+
+
+def window_of(track, t):
+    """The window of second t (A171: the windows can have other lengths than STEP)."""
+    return min(track, key=lambda w: 0 if w["t0"] <= t < w["t1"] else min(abs(t - w["t0"]), abs(t - w["t1"])))
 
 
 def run(mid):
@@ -413,10 +487,14 @@ def run(mid):
     if BEST3:                                          # A78
         b3 = best3(mid, track, n)
         print(mid, "best3: weak windows", sum("best3" in t for t in track), "changed at s", b3, flush=True)
+    if DRIFT:                                          # A171
+        nw = len(track)
+        track = drift(track, drift_fit(mid, n))
+        print(mid, "drift: sub-windows at s", [t["t0"] for t in track if "drift" in t][:30], "windows", nw, "->", len(track), flush=True)
     json.dump(track, open(os.path.join(out, "court_track.json"), "w"))
     # camera moves: the model moves more than 8 px (mean over the model points in the frame)
     Hs = [np.array(t["H"]) for t in track]
-    jumps = [(track[i + 1]["t0"], round(court_auto.model_dist(Hs[i], Hs[i + 1]), 1)) for i in range(nwin - 1)
+    jumps = [(track[i + 1]["t0"], round(court_auto.model_dist(Hs[i], Hs[i + 1]), 1)) for i in range(len(track) - 1)
              if track[i]["ok"] and track[i + 1]["ok"]]
     jumps = [j for j in jumps if j[1] > 8]
     if has_gt:

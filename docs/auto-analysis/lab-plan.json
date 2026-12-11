@@ -5066,8 +5066,11 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S4",
-   "journal": [],
-   "status": "open",
+   "journal": [
+    "E387",
+    "E388"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the truth turns an out bounce followed by a hit in the same rally into 'played on'; the review shows the measured call, for example 'Serve out by 0.1 m, played on', only when the measure is sure, else 'too close to call'",

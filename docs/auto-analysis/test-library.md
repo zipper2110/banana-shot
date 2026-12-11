@@ -266,7 +266,7 @@ second untracked-serve case is needed.
     is "unsure".
   - A wrong field makes the check fail. The text names each wrong field, for example "server P2 (labels P1)".
 - **Hold.** Any check with `"hold": "<text>"` gives skip (before: only truth_judge). L2A holds the 4 points with the
-  E379 doubtful labels that wait for the user: 43:25.557, 43:40.838, 48:26.892 and 49:06.019 (page times).
-- **L2A** (cases/games-sequence/L2A.json): 19 row checks (4 held) and 1 event check. The faults and the servers are
+  E379 doubtful labels that wait for the user: 43:25.557, 43:40.838, 45:45.451 (the 45:58 point), 48:26.892 and 49:06.019 (page times).
+- **L2A** (cases/games-sequence/L2A.json): 19 row checks (5 held) and 1 event check. The faults and the servers are
   the same as the S4 compare (ws/s4/m001/compare.py). The baselines are empty: they are filled at the next library
   refresh (A177), because the judge code changed after the last bench run.

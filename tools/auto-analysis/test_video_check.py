@@ -108,9 +108,14 @@ class Geometry(unittest.TestCase):
         self.assertGreater(view["angle"], 25)
         self.assertEqual({vc.score_of([view], k) for k in vc.LEVELS}, {"poor"})
 
-    def test_no_court_is_unsure_with_a_tip(self):
+    def test_no_court_is_bad_for_medium_and_advanced(self):
+        # The beach video (m1017): the start search of court_track.run finds no court in 14 tries (E390), and
+        # detect.py then gives only the rally boundaries (court_problem). Basic Rough does not need the court.
         c = vc.court_checks(False, None)
-        self.assertEqual([(x["id"], x["status"], x["tipId"]) for x in c], [("court", "unsure", "court-not-found")])
+        self.assertEqual([(x["id"], x["status"], x["tipId"]) for x in c], [("court", "bad", "court-not-found")])
+        self.assertEqual(c[0]["statusByLevel"], {"basic-precise": "unsure"})
+        self.assertEqual({k: vc.score_of(c, k) for k in vc.LEVELS},
+                         {"basic-rough": "good", "basic-precise": "good", "medium": "poor", "advanced": "poor"})
 
     def test_a_large_tilt_is_bad(self):
         g = vc.geometry(court_H((0.0, -20.0, 3.3), roll=9.0))

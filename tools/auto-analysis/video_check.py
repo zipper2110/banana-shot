@@ -236,7 +236,10 @@ def geometry(H):
 def court_checks(found, g):
     e = EVIDENCE
     if not found:
-        return [_check("court", "unsure", 0.0, "%", "court-not-found", BALL)]
+        # No court after all tries (court_find): detect.py then gives only the rally boundaries (court_problem: no
+        # winners, no faults). The beach video m1017: the start search of court_track.run also finds no court in 14
+        # tries (E390). Basic Precise falls back to the rally boundaries: no lab measure. Basic Rough needs no court.
+        return [_check("court", "bad", 0.0, "%", "court-not-found", BALL, by_level={"basic-precise": "unsure"})]
     out = [_check("court", "ok", 100.0, "%", None, BALL)]
     lo, hi = e["court-size"]["lo"], e["court-size"]["hi"]
     s = g["farBaseline"]

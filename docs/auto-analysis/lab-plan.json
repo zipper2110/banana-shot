@@ -4922,8 +4922,9 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
+   "note": "E390: video_check.py and contract version 1 (video-check.md). Lab matches and iPhone good; B-83 side corner poor (view side, 21.4 deg); a court that is not found is bad for Medium and Advanced (beach video). Worst time about 1.7 min (3 court tries); no-GPU time not measured.",
    "journal": ["E390"],
-   "status": "open",
+   "status": "done",
    "waitingFor": null,
    "expected": {
     "outcome": "video_check.py: in about a minute, a score (good / so-so / poor) for the chosen level and a list of found problems, each with a tip for the next video",

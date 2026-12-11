@@ -334,8 +334,24 @@ function inv3(m) {
   const det = a * A + b * B + c * C;
   return [[A / det, -(b * i - c * h) / det, (b * f - c * e) / det], [B / det, (a * i - c * g) / det, -(a * f - c * d) / det], [C / det, -(a * h - b * g) / det, (a * e - b * d) / det]];
 }
-const toCourt = (it, px) => it.courtH ? apply(it.courtH, px[0], px[1]) : null;
-const toImage = (it, xy) => it.courtH ? apply(inv3(it.courtH), xy[0], xy[1]) : null;
+// The court at source time t (manager, after S4 E388: the camera can move inside a fragment, m001 after 47:50): the
+// window of the court track of the row that holds t, else the nearest window (as ball_events.court_H and
+// case_lib.label_court); a row with no track, or no time: courtH.
+function courtAt(it, t) {
+  const ws = it.courtTrack;
+  if (!ws || !ws.length || t == null) return it.courtH || null;
+  let best = null, bd = Infinity;
+  for (const w of ws) {
+    const dd = w.t0 <= t && t < w.t1 ? 0 : Math.min(Math.abs(t - w.t0), Math.abs(t - w.t1));
+    if (dd < bd) { bd = dd; best = w; }
+  }
+  return best.H;
+}
+const toCourt = (it, px, t) => { const H = courtAt(it, t); return H ? apply(H, px[0], px[1]) : null; };
+const toImage = (it, xy, t) => { const H = courtAt(it, t); return H ? apply(inv3(H), xy[0], xy[1]) : null; };
+// The court place of a mark: from its pixel at its time (a mark of an older page has the court of one H for the clip).
+const r3 = c => c ? [+c[0].toFixed(3), +c[1].toFixed(3)] : null;
+const markCourt = (it, e) => e.px && e.court !== undefined ? r3(toCourt(it, e.px, e.t)) : e.court;
 const SW = 4.115, DW = 5.485, BL = 11.885, SL = 6.40;
 
 // ---- drafts
@@ -455,7 +471,7 @@ function pxAt(cx, cy) {
 $("stage").addEventListener("mousemove", e => {
   mouse = [e.clientX, e.clientY];
   if (cur < 0) return;
-  const p = pxAt(e.clientX, e.clientY), c = p && toCourt(item(), p);
+  const p = pxAt(e.clientX, e.clientY), c = p && toCourt(item(), p, vt(frameT()));
   $("tmouse").textContent = p ? `${p[0].toFixed(0)}, ${p[1].toFixed(0)} px` + (c ? ` · court ${c[0].toFixed(2)}, ${c[1].toFixed(2)} m` : "") : "–";
 });
 $("stage").addEventListener("mouseleave", () => { mouse = null; });
@@ -470,7 +486,7 @@ function setZoom(kind) {
   const onVideo = mouse && pxAt(mouse[0], mouse[1]);
   if (onVideo) { ox = 100 * (mouse[0] - r.left) / r.width; oy = 100 * (mouse[1] - r.top) / r.height; }
   else if (kind === "g") {
-    const p = toImage(it, [0, BL]);
+    const p = toImage(it, [0, BL], vt(frameT()));
     if (!p) { flash("no court for this fragment", "#555"); zoom = ""; return; }
     const W = it.courtImageWidth || 1920, Hh = W * (v.videoHeight || 1080) / (v.videoWidth || 1920);
     ox = 100 * p[0] / W; oy = 100 * p[1] / Hh;
@@ -504,8 +520,7 @@ function bounce(out, seen) {
   if (!mouse) { flash("put the mouse on the ball first", "#a8801f"); return; }
   const p = pxAt(mouse[0], mouse[1]);
   if (!p) { flash("the mouse is not on the picture", "#a8801f"); return; }
-  const c = toCourt(item(), p);
-  if (!add({kind: "bounce", out, seen, px: p, court: c ? [+c[0].toFixed(3), +c[1].toFixed(3)] : null})) return;
+  if (!add({kind: "bounce", out, seen, px: p, court: r3(toCourt(item(), p, vt(frameT())))})) return;
   flash((seen ? "" : "INFERRED ") + (out ? "BOUNCE OUT" : "BOUNCE IN"), out ? "#a8306f" : "#2f7a70");
 }
 function net(cord) {
@@ -560,11 +575,11 @@ function fragDoc(it, dr) {
           source: {tool: "label_events.html", toolVersion: TOOL_VERSION, labeler: "user",
                    method: "by eye and ear on the fragment clip (frame steps, slow play, zoom)"},
           timeBase: "t = source video time in s = t0 + clip time of the frame on the screen at the key press",
-          pixelBase: "px = ball pixel in a 1920-wide frame; court = courtH(px) in m (x across, y along, far end > 0), valid for a ball on the ground",
+          pixelBase: "px = ball pixel in a 1920-wide frame; court = the court H at the time of the mark (the court track of the row, else courtH) of px, in m (x across, y along, far end > 0), valid for a ball on the ground",
           fields: {kind: "serve | shot | bounce | net", end: "near or far end of the court (serve, shot)",
                    out: "bounce: out of the court for that shot", seen: "bounce: true = seen, false = inferred (hidden)",
                    net: "stop (the ball stays) or cord (the ball goes over)", rate: "playback speed at the key press (0 = paused)"},
-          events: dr.events.map(e => { const o = {...e}; delete o.fault; return o; }),     // No fault flag: an old field is not saved
+          events: dr.events.map(e => { const o = {...e, ...(e.court !== undefined ? {court: markCourt(it, e)} : {})}; delete o.fault; return o; }),     // No fault flag: an old field is not saved; the court at the time of the mark
           unsure: dr.unsure, skip: dr.skip, note: dr.note || "",
           labelSeconds: Math.round(dr.activeMs / 100) / 10, savedAt: new Date().toISOString()};
 }
@@ -713,8 +728,9 @@ function courtMap(dr) {
           ln(-DW, BL, DW, BL) + ln(-DW, -BL, DW, -BL) + ln(-SW, SL, SW, SL) + ln(-SW, -SL, SW, -SL) + ln(0, -SL, 0, SL) +
           ln(-DW - 0.9, 0, DW + 0.9, 0, "#fff");
   dr.events.forEach((e, k) => {
-    if (e.kind !== "bounce" || !e.court) return;
-    g += `<circle cx="${X(e.court[0])}" cy="${Y(e.court[1])}" r="${k === sel ? 4.5 : 3}" fill="${e.seen ? colorOf(e) : "none"}" stroke="${colorOf(e)}" stroke-width="1.5"/>`;
+    const c = e.kind === "bounce" ? markCourt(item(), e) : null;
+    if (!c) return;
+    g += `<circle cx="${X(c[0])}" cy="${Y(c[1])}" r="${k === sel ? 4.5 : 3}" fill="${e.seen ? colorOf(e) : "none"}" stroke="${colorOf(e)}" stroke-width="1.5"/>`;
   });
   $("court").innerHTML = g;
 }
@@ -760,7 +776,7 @@ function render() {
     const fl = e.kind === "serve" ? serveFault(dr.events, k) : null;      // derived from the marks after the serve
     const what = e.kind === "serve" ? `<span class="${e.end}">serve ${e.end}</span>${fl ? ` <span class="fault">fault: ${fl}</span>` : ""}`
       : e.kind === "shot" ? `<span class="${e.end}">shot ${e.end}</span>`
-      : e.kind === "bounce" ? `<span class="${e.out ? "out" : "bounce"}">${e.out ? "out" : "in"}</span> ${e.seen ? "seen" : "<b>inferred</b>"}${e.court ? ` · ${e.court[0].toFixed(1)}, ${e.court[1].toFixed(1)} m` : ""}`
+      : e.kind === "bounce" ? `<span class="${e.out ? "out" : "bounce"}">${e.out ? "out" : "in"}</span> ${e.seen ? "seen" : "<b>inferred</b>"}${(c => c ? ` · ${c[0].toFixed(1)}, ${c[1].toFixed(1)} m` : "")(markCourt(it, e))}`
       : `<span class="net">net ${e.net === "cord" ? "cord (over)" : "touch (stop)"}</span>`;
     r.innerHTML = `<span>${k + 1}</span><span>${fmt(e.t).slice(-9)}</span><span style="color:var(--dim)">${e.kind}</span><span>${what}${e.from ? ` <span style="color:var(--dim)" title="your mark of the fragment ${e.from}">from ${e.from}${e.fromUnsure ? " ?" : ""}</span>` : ""}${unused ? ` <span style="color:var(--dim)" title="before the label window">not used</span>` : ""}</span><span class="x" title="delete">×</span>`;
     r.onclick = ev2 => { if (ev2.target.classList.contains("x")) { dr.events.splice(k, 1); sel = -1; touch(); } else { sel = k; v.pause(); seek(ct(e.t) + 0.0005); render(); } };

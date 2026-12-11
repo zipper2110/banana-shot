@@ -300,7 +300,8 @@ def page_row_hash(fid, page=PAGE):
     property of the cut: a window change must not make the saved label files stale)."""
     import hashlib as _h
     r = next(x for x in json.load(open(os.path.join(ROOT, "manifest.json")))["fragments"] if x["id"] == fid)
-    r = {k: v for k, v in r.items() if k not in ("rowHash", "clipDur", "labelWindow")}
+    import case_manifest
+    r = {k: v for k, v in r.items() if k not in case_manifest.PAGE_ONLY}
     if not os.path.isabs(r["clip"]):
         r["clip"] = os.path.relpath(os.path.join(ROOT, r["clip"]), os.path.abspath(page)).replace("\\", "/")
     if "courtH" not in r and r.get("match"):

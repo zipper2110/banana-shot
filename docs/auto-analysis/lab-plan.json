@@ -4914,6 +4914,50 @@
     "peak memory of the audio stage is under 2.5 GB on m1113",
     "only the audio key changes"
    ]
+  },
+  {
+   "id": "A168",
+   "kind": "build",
+   "title": "Video check: fast checks of a video for the chosen level, with a score and tips",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "open",
+   "waitingFor": null,
+   "expected": {
+    "outcome": "video_check.py: in about a minute, a score (good / so-so / poor) for the chosen level and a list of found problems, each with a tip for the next video",
+    "impact": "users learn before a long run whether their video suits the level, and how to film the next one",
+    "text": "The user, 2026-12-11: a video check step before the run. Checks from the lab evidence only: frame rate, resolution, HDR, the court found and its size and view (behind the baseline or not, camera height, tilt), the ball seen on a short sample, the players seen, the hits heard. Thresholds come from the lab data (A137 and others), not guesses; checks with no evidence are said as unsure."
+   },
+   "doneWhen": [
+    "a JSON contract that S2's wizard step reads (score, checks with status, measured value and a tip id)",
+    "the checks run in about 1 min on the lab PC on a 1-hour video (only samples of the video)",
+    "on the lab videos and the iPhone the score is good; on the side-corner video of B-83 the score for Medium is poor with the angle named",
+    "each threshold cites its lab evidence in the journal"
+   ]
+  },
+  {
+   "id": "A169",
+   "kind": "build",
+   "title": "Video check step in the wizard, with a slideshow of filming tips",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S2",
+   "journal": [],
+   "status": "open",
+   "waitingFor": "A168 contract",
+   "expected": {
+    "outcome": "a wizard step after Settings that runs the video check, shows a slideshow of filming tips while it runs, then the score and the specific tips for this video",
+    "impact": "the user gets feedback and guidance before the run, and can still start it",
+    "text": "The user, 2026-12-11. The tips come from the site guide record-tennis-match-with-phone. The user can start the detection after a poor score (a warning, not a block)."
+   },
+   "doneWhen": [
+    "the step runs the check and shows the slideshow during it",
+    "the result shows a score and the tips for the found problems, in plain words",
+    "Start detection is on this step; a poor score warns but does not block",
+    "texts in the catalogs; snapshots for the user before the merge"
+   ]
   }
  ],
  "links": [

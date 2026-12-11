@@ -1,7 +1,7 @@
 {
  "version": 1,
  "about": "The plan of the lab for the dashboard (tools/auto-analysis/lab_dash.py). The manager keeps it current with each decision. The decisions stay in gap-program.md, the results in README.md (journal). Impact scale 0 to 10: 0 = no effect; 1-2 = inside the noise or a small fact; 3-4 = a clear gain on one measure; 5-6 = a clear gain on a main measure, or it unblocks a stream; 7-8 = a large gain on a main measure, or it unblocks a milestone; 9-10 = it decides a milestone. 'expectedBackfilled' = the expected impact was written after the result (the actions before the dashboard had no number). Each open action has 'doneWhen': the results that can be checked objectively (a count, a file, a journal row, a label status), with the place to check them (the user, 2026-11-27).",
- "updated": "2026-12-09 16:00",
+ "updated": "2026-12-11",
  "program": {
   "name": "Gap program",
   "start": "2026-11-25",
@@ -4923,7 +4923,9 @@
    "issues": [],
    "owner": "S5",
    "note": "E390: video_check.py and contract version 1 (video-check.md). Lab matches and iPhone good; B-83 side corner poor (view side, 21.4 deg); a court that is not found is bad for Medium and Advanced (beach video). Worst time about 1.7 min (3 court tries); no-GPU time not measured.",
-   "journal": ["E390"],
+   "journal": [
+    "E390"
+   ],
    "status": "done",
    "waitingFor": null,
    "expected": {
@@ -4946,8 +4948,8 @@
    "issues": [],
    "owner": "S2",
    "journal": [],
-   "status": "open",
-   "waitingFor": "A168 contract",
+   "status": "done",
+   "waitingFor": "",
    "expected": {
     "outcome": "a wizard step after Settings that runs the video check, shows a slideshow of filming tips while it runs, then the score and the specific tips for this video",
     "impact": "the user gets feedback and guidance before the run, and can still start it",
@@ -4958,6 +4960,69 @@
     "the result shows a score and the tips for the found problems, in plain words",
     "Start detection is on this step; a poor score warns but does not block",
     "texts in the catalogs; snapshots for the user before the merge"
+   ]
+  },
+  {
+   "id": "A170",
+   "kind": "fix",
+   "title": "m001: end change in the right place, late balls after the point, far baseline call",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S3",
+   "journal": [],
+   "status": "open",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the chain puts the end change of m001 in the long break between 46:28 and 47:49 (page times); a ball after the point is not the last shot (48:30.1, 50:47.6); the far baseline call at 46:03.8 is checked",
+    "impact": "servers and winners as P1/P2 on m001 go from 4/19 and 6/19 toward the near/far numbers (15/19)",
+    "text": "From the user's m001 labels, 2026-12-11 (S4 E379). The end change error alone gives the wrong player for 15 servers and 9 winners."
+   },
+   "doneWhen": [
+    "the end change on m001 falls in the long break, tested on the library",
+    "late balls after the point do not set the winner; library and benches show no loss",
+    "journal row with the before/after numbers on m001 and the library"
+   ]
+  },
+  {
+   "id": "A171",
+   "kind": "fix",
+   "title": "Court track after a camera move (m001 at about 47:50)",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S3",
+   "journal": [],
+   "status": "open",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "after the camera moves, the match court track follows the new court; the far baseline is no longer about 2 m too near the net",
+    "impact": "far-half in/out calls after a camera move become reliable",
+    "text": "From S4 E379: at 49:41.147 (page time) the ball is on the far baseline, but the track gives +14.3 m. When done, S4 recomputes the stored metres of the m001 marks after 47:50."
+   },
+   "doneWhen": [
+    "the track on m001 after 47:50 puts the far baseline within the usual error",
+    "a test for a camera move",
+    "S4 told, so it can recompute the label metres"
+   ]
+  },
+  {
+   "id": "A172",
+   "kind": "fix",
+   "title": "m001: net-stop first serves and false serve faults",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "open",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the two net-stop first serves at 50:35.1 and 51:36.4 (page times) are faults; the false faults at 46:13 and 49:01 are gone; the ball at the net at 49:06 gets the right side",
+    "impact": "first-serve faults on m001 go from 14/19 right toward 19/19",
+    "text": "From the user's m001 labels, 2026-12-11 (S4 E379). Check against the library so the fix holds on the other matches."
+   },
+   "doneWhen": [
+    "the m001 serve faults match the labels, except places the user marks as doubtful",
+    "the library shows no new fault errors",
+    "journal row with the numbers"
    ]
   }
  ],

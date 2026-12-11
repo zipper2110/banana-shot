@@ -4383,15 +4383,15 @@
    "title": "Staged detection: round 1 players (A139), round 2 dense pose in its ranges (A140, A141), the ball only where it is needed",
    "milestone": "M3",
    "issues": [],
-   "status": "waiting",
-   "waitingFor": "Manager: switch or close (E329: 8 to 15 % less run time; 1 to 10 of 129 fault clips out of the windows)",
+   "status": "done",
+   "waitingFor": "",
    "journal": [
     "E329"
    ],
    "expected": {
     "outcome": "Much less run time (the ball stage is about 2/3 of the run: Misha E312 about 2.9 h of about 4.5 h) with no loss of rallies, serve faults or events; the pose serve and hit signal also makes the rallies more certain.",
     "impact": 8,
-    "text": "The user, 2026-12-09: round 1 tracks the players once each second (a second with a player not on the court is not a rally); round 2 tracks the poses more closely in the ranges of round 1 to find the serves (also the fault serves) and to make the rally confidence stronger; the ball detection runs only where it makes sense. Manager: E84 (P1) failed because its windows came from a sparse ball pass that gives almost no signal at short points and fault serves; a serve found from the pose (the toss and the swing are visible also when the serve is a fault) can place those windows. Rallies are 25 to 30 % of a match. Now pose runs after the ball stage (GPU); this design runs it before."
+    "text": "The user, 2026-12-09: round 1 tracks the players once each second (a second with a player not on the court is not a rally); round 2 tracks the poses more closely in the ranges of round 1 to find the serves (also the fault serves) and to make the rally confidence stronger; the ball detection runs only where it makes sense. Manager: E84 (P1) failed because its windows came from a sparse ball pass that gives almost no signal at short points and fault serves; a serve found from the pose (the toss and the swing are visible also when the serve is a fault) can place those windows. Rallies are 25 to 30 % of a match. Now pose runs after the ball stage (GPU); this design runs it before. Closed 2026-12-12 by the manager: the offline measure (E329) gives only 8 to 15 % less run time, with 1 to 10 of 129 fault clips lost; no switch."
    },
    "estimate": {
     "netMin": 1800
@@ -4796,7 +4796,9 @@
    ],
    "kind": "tool",
    "issues": [],
-   "journal": ["E392"],
+   "journal": [
+    "E392"
+   ],
    "waitingFor": "",
    "expected": {
     "outcome": "Labeled test library on 3 levels (unit fragments, integration fragments, end-to-end parts), with rare events as regression cases",

@@ -30,7 +30,7 @@ BACK_M = 3.0          # m: or a new shot if the flight starts this far behind th
 HIT_V = 8.0           # m/s along the court: a flight back that is faster than this is a hit (ball_bounce.HIT_V)
 # A175 (S3): a bounce on the side of the hitter OWN_WIDE m or more outside a sideline is "out" (a mishit that never
 # reached the net; the user's labels call it out, label_measure E170), not "own". The labeled points m1021 34:17.95,
-# m1030 70:30.63 and m1021 48:49.14 are 1.5 to 2.4 m outside; 11 lab rows end this way, 10 with the right winner (E388). The
+# m1030 70:30.63 and m1021 48:49.14 are 1.5 to 2.4 m outside; 11 lab rows end this way, 10 with the right winner (E410). The
 # winner does not change (the hitter loses in both cases). CHAIN_OWN_WIDE=0 gives the old way.
 OWN_WIDE = float(os.environ.get("CHAIN_OWN_WIDE", "1.0"))
 OWN_BACK = 0.5        # m: a bounce on the side of the hitter counts up to this distance behind the baseline

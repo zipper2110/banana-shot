@@ -6,6 +6,7 @@ import org.litvin.ScoreboardComponent
 import org.litvin.autodetect.DetectLab
 import org.litvin.autodetect.ShirtColorCheck
 import org.litvin.autodetect.ShirtColorSource
+import org.litvin.i18n.tr
 import org.litvin.scoring.FinalScoreRules
 import org.litvin.scoring.FinalScoreV1
 import org.litvin.scoring.MatchRulesV1
@@ -41,7 +42,8 @@ import kotlin.concurrent.thread
 
 /**
  * What the "Players and score" step gives (A150): the names and the colors of the players, and the final score of the
- * match (null: the user did not type one). Player 1 is the player at the near end at the start of the match.
+ * match (null: the user did not type one). The user says who is who on the Identify players step (the user,
+ * 2026-12-11): this step does not tie player 1 to an end of the court.
  */
 internal data class PlayersScore(
     val p1Name: String,
@@ -56,7 +58,6 @@ internal object PlayersScoreTexts {
     const val STEP = "Players and score"
     const val PLAYERS = "Players"
     fun player(n: Int) = "Player $n"
-    const val NEAR_HINT = "Player 1 is the player at the near end of the court at the start of the match."
     const val COLOR_TIP = "Click to change the color"
 
     const val COLORS_CHECKING = "Looking at the shirts in the video to pick the colors…"
@@ -66,9 +67,6 @@ internal object PlayersScoreTexts {
     const val COLORS_TOO_SLOW = "The shirt check took too long, so the players get the default colors."
 
     const val SCORE = "Final score"
-    const val OPTIONAL = "optional"
-    const val SCORE_HINT = "Leave it empty if you don't know it. The app keeps it with the project for now; the " +
-        "detection doesn't use it yet."
     const val TIEBREAK = "Tiebreak"
     const val TO = "–"
 
@@ -158,14 +156,15 @@ internal class PlayersScoreStep(
     /** The page: the players card and the score card. */
     override val component: JComponent = Stack(gap = 12).apply {
         name = "detect-players-score"
+        // The user (2026-12-11): a short instruction at the top of each block, in the normal text size and color.
         add(DialogGroup(PlayersScoreTexts.PLAYERS, Material2MZ.PEOPLE).apply {
+            text(guide(tr("detect.players.guide"), "detect-players-guide"))
             row(PlayersScoreTexts.player(1), playerRow(p1Swatch, p1Name))
             row(PlayersScoreTexts.player(2), playerRow(p2Swatch, p2Name))
-            text(WrapText(PlayersScoreTexts.NEAR_HINT, UiKit.font(12f), Palette.FG_2, 1.4f, TEXT_WIDTH), lineAbove = true, top = 8)
             colorRow = indented(colorStatus, STATUS_LEFT)
         })
         add(DialogGroup(PlayersScoreTexts.SCORE, Material2AL.EMOJI_EVENTS).apply {
-            aside.text = PlayersScoreTexts.OPTIONAL
+            text(guide(tr("detect.score.guide"), "detect-score-guide"))
             row(" ", JPanel(FlowLayout(FlowLayout.LEFT, 6, 0)).apply {
                 isOpaque = false
                 add(p1Head)
@@ -173,10 +172,11 @@ internal class PlayersScoreStep(
                 add(p2Head)
             })
             rows.forEach { row(PlayersScoreTexts.unit(FinalScoreRules.unit(rules, it.index), it.index), it.component) }
-            text(WrapText(PlayersScoreTexts.SCORE_HINT, UiKit.font(12f), Palette.FG_2, 1.4f, TEXT_WIDTH), lineAbove = true, top = 8)
             text(scoreStatus)
         })
     }
+
+    private fun guide(text: String, id: String) = WrapText(text, UiKit.font(13.5f), Palette.FG, 1.4f, TEXT_WIDTH).apply { name = id }
 
     init {
         recheck()

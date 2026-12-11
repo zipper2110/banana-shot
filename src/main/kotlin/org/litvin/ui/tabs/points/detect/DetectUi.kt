@@ -385,7 +385,8 @@ internal class DetectBar(
     }
 
     internal companion object {
-        private const val DETECT = "Detect points"
+        /** The text of the button (also in the close note of the wizard, [DetectWizard]). */
+        const val DETECT = "Detect points"
 
         /**
          * The look for the run [state] and the project [dir]. [detected]: the project has automatic points or a player

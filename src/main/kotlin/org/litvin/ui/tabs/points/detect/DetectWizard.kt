@@ -140,13 +140,12 @@ internal object WizardTexts {
     fun doneSteps(done: Int, all: Int) = "$done of $all"
     fun rallies(count: Int) = if (count == 1) "1 rally" else "$count rallies"
 
-    // Step 1: the notice (A135, A136) and the computer check (A148).
+    // Step 1: the notice (A135, A136) and the computer check (A148). NOTICE_CLOSE is on the settings and run steps.
     const val NOTICE_TITLE = "The detection needs a lot of your computer's power"
     const val NOTICE_APPS = "If you can, close the apps you don't need, and don't open new ones until the detection " +
         "ends. Your computer can be slow during the run."
-    const val NOTICE_TIME = "It takes a while: about 1 to 3 hours for each hour of video."
-    const val NOTICE_CLOSE = "You can close this window during the run. The detection keeps going, and \"Detect " +
-        "points\" brings you back here."
+    /** The close note of the settings and run steps (catalog; the button name is the text of [DetectBar]). */
+    val NOTICE_CLOSE get() = tr("detect.closeNote", "button" to DetectBar.DETECT)
 
     // Step 2: the match range (A81).
     const val FULL_VIDEO = "Use the full video"
@@ -173,7 +172,6 @@ internal object WizardTexts {
 
     // Step 5: the progress.
     const val TOTAL = "Total"
-    const val RUN_CLOSE = "You can close this window. The detection keeps going."
     const val STOP_TIP = "Stops the detection. A new start continues after the last complete step."
     const val CLOSE_RUN_TIP = "Closes this window. The detection keeps going."
 
@@ -223,6 +221,9 @@ internal interface ComputerCheckSlot {
 
     /** A166: true when the computer has no usable GPU, so the levels with the ball stages run on the CPU (slow). */
     val noGpu: Boolean get() = false
+
+    /** The name of the class of the computer ("Fast"), or null while the check runs. The settings step shows it. */
+    val className: String? get() = null
     fun setVideoSeconds(seconds: Double?)
 
     /** Runs [action] on the EDT when [belowMinimum] can have changed (the check runs on a thread of its own). */
@@ -275,6 +276,7 @@ internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : Com
     override val roughSeconds: Double? get() = panel.check?.roughSeconds
     override val noGpu: Boolean
         get() = panel.check?.facts?.gpuKind.let { it == org.litvin.autodetect.GpuKind.OTHER || it == org.litvin.autodetect.GpuKind.NONE }
+    override val className: String? get() = panel.check?.speedClass?.let(ComputerCheckTexts::className)
     override fun setVideoSeconds(seconds: Double?) = panel.setRangeSeconds(seconds)
     override fun whenChanged(action: () -> Unit) {
         panel.onResult = { action() }
@@ -387,7 +389,10 @@ internal class DetectWizard(
     ).apply {
         onChange { if (scope.selected == DetectLevel.BASIC) basicMode = it; showLevelNote() }
     }
-    private val levelNote = WrapText("", UiKit.font(12.5f), Palette.FG_2, 1.45f, BODY_WIDTH - 60).apply { name = "detect-level-note" }
+    // The user (2026-12-11, "Settings step time block"): the note of the level is in the normal size and a bright
+    // color, so that the user reads it. The time is in a block of its own under the switches ([timeText]).
+    private val levelNote = WrapText("", UiKit.font(13.5f), Palette.FG, 1.45f, BODY_WIDTH - 60).apply { name = "detect-level-note" }
+    private val timeText = WrapText("", UiKit.font(13.5f), Palette.FG, 1.45f, BODY_WIDTH - 60).apply { name = "detect-time-text" }
 
     /**
      * A159: the estimated run time of each level, in seconds (empty until the estimate is there, or with no estimate).
@@ -891,14 +896,9 @@ internal class DetectWizard(
         add(WrapText(WizardTexts.NOTICE_TITLE, UiKit.font(22f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, NOTICE_WIDTH)
             .apply { name = "detect-notice-title" })
         add(noticeLine(Material2AL.APPS, WizardTexts.NOTICE_APPS, "detect-notice-apps"))
-        val check = computerCheck
-        if (check == null) {
-            add(noticeLine(Material2AL.HOURGLASS_TOP, WizardTexts.NOTICE_TIME, "detect-notice-time"))
-        } else {
-            // The computer check shows its own note when the computer is below the minimum (A148).
-            add(check.component)
-        }
-        add(noticeLine(Material2AL.INFO, WizardTexts.NOTICE_CLOSE, "detect-notice-close", Palette.FG_2, 13.5f))
+        // The computer check shows its own note when the computer is below the minimum (A148). The user (2026-12-11):
+        // no time and no mode on this step; the run time is only on the settings step.
+        computerCheck?.let { add(it.component) }
     }
 
     private fun noticeLine(icon: Ikon, text: String, id: String, color: Color = Palette.FG, size: Float = 16f) =
@@ -965,6 +965,7 @@ internal class DetectWizard(
             wide(mode)
             text(levelNote)
         }
+        val time = DialogGroup(tr("detect.time.title"), Material2MZ.SCHEDULE, "detect-time").apply { text(timeText) }
         showLevelNote()
         val clips = DialogGroup(WizardTexts.CLIPS, Material2AL.ADD).apply {
             row(WizardTexts.BEFORE, leftAligned(padBefore))
@@ -973,7 +974,11 @@ internal class DetectWizard(
         return Stack(gap = 12).apply {
             name = "detect-settings"
             add(detect)
+            add(time)
             add(clips)
+            // The user (2026-12-11): the close note is only where the user starts or watches the run. A WrapText in the
+            // stack (no icon row): the stack gives it the height for the width of the page.
+            add(WrapText(WizardTexts.NOTICE_CLOSE, UiKit.font(13.5f), Palette.FG_2, 1.45f, BODY_WIDTH - 60).apply { name = "detect-notice-close" })
             add(status)
         }
     }
@@ -998,8 +1003,9 @@ internal class DetectWizard(
     private fun rangeMs(): LongRange? = (rangeChoice as? MatchRangeChoice.Range)?.range?.let { it.startMs..it.endMs }
 
     /**
-     * A159: the mode switch of the selected level, and the note of the level with its estimated run time when it is
-     * known. Only Rough runs with no ball stages, so Precise Basic takes the estimate of Medium.
+     * A159: the mode switch of the selected level and the note of the level. The time block (the user, 2026-12-11)
+     * says the class of the computer and the estimated run time of the selected level and mode, when it is known.
+     * Only Rough runs with no ball stages, so Precise Basic takes the estimate of Medium.
      */
     private fun showLevelNote() {
         val level = scope.selected ?: DetectLevel.MEDIUM
@@ -1013,24 +1019,30 @@ internal class DetectWizard(
         val rough = basic && basicMode == DetectMode.ROUGH
         val seconds = levelSeconds[if (rough) DetectLevel.BASIC else DetectLevel.MEDIUM]
         val why = if (basic) "" else " " + tr("detect.mode.needsBall")
-        // A166: no usable GPU: the levels with the ball stages run on the CPU (a warning, not a block).
-        val cpuSlow = if (!rough && computerCheck?.noGpu == true) " " + tr("detect.level.cpuSlow") else ""
-        // The user (2026-12-10): under Rough, a short note that it is much faster, with the numbers of the plan.
-        val fast = levelSeconds[DetectLevel.BASIC]
-        val slow = levelSeconds[DetectLevel.MEDIUM]
-        val faster = when {
-            !rough -> ""
-            fast != null && slow != null && fast < slow -> " " + tr(
-                "detect.mode.rough.faster",
-                "fast" to DetectTexts.duration(fast.toLong()), "slow" to DetectTexts.duration(slow.toLong()),
+        levelNote.runs = listOf(org.litvin.ui.commons.TextRun(tr(LEVEL_KEYS.getValue(level)[2]) + why, UiKit.font(13.5f), Palette.FG))
+        timeText.runs = listOf(org.litvin.ui.commons.TextRun(timeLine(level, rough, seconds), UiKit.font(13.5f), Palette.FG))
+    }
+
+    /**
+     * The text of the time block: "Your computer: Fast. With the selected settings (Basic, Rough), the detection takes
+     * about 5 min." While the plans run, it says that the estimate is coming. A166: with no usable GPU, a level with
+     * the ball stages gets the warning that it runs on the CPU.
+     */
+    private fun timeLine(level: DetectLevel, rough: Boolean, seconds: Double?): String {
+        val parts = ArrayList<String>()
+        computerCheck?.className?.let { parts += tr("detect.time.computer", "class" to it) }
+        val runMode = if (rough) DetectMode.ROUGH else DetectMode.PRECISE
+        parts += when {
+            estimating -> tr("detect.level.estimating")
+            seconds != null -> tr(
+                "detect.time.estimate",
+                "level" to tr(LEVEL_KEYS.getValue(level)[0]), "mode" to tr(MODE_KEYS.getValue(runMode)[0]),
+                "time" to DetectTexts.duration(seconds.toLong()),
             )
-            else -> " " + tr("detect.mode.rough.fasterPlain")
+            else -> tr("detect.time.unknown")
         }
-        val time = when {
-            estimating -> " " + tr("detect.level.estimating")
-            else -> seconds?.let { " " + tr("detect.level.estimate", "time" to DetectTexts.duration(it.toLong())) }.orEmpty()
-        }
-        levelNote.runs = listOf(org.litvin.ui.commons.TextRun(tr(LEVEL_KEYS.getValue(level)[2]) + why + faster + cpuSlow + time, UiKit.font(12.5f), Palette.FG_2))
+        if (!rough && computerCheck?.noGpu == true) parts += tr("detect.level.cpuSlow")
+        return parts.joinToString(" ")
     }
 
     /**
@@ -1182,7 +1194,7 @@ internal class DetectWizard(
             add(line(totalText, totalPercent))
             add(totalBar, gapAfter = 18)
             liveLoadPart?.let { add(it(), gapAfter = 12) }
-            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.RUN_CLOSE).apply { name = "detect-load-note" })
+            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE).apply { name = "detect-load-note" })
         }
     }
 

@@ -62,6 +62,23 @@ class PlayersScoreStepTest {
     private fun PlayersScoreStep.status(name: String) = (component.find(name) as WrapText).runs.joinToString("") { it.text }
 
     @Test
+    fun `each block starts with a short instruction, and no text ties player 1 to an end of the court`() = edt {
+        // The user (2026-12-11, "Players and score step").
+        val page = PlayersScoreStep(start, MatchRulesV1(), null)
+        assertEquals(org.litvin.i18n.tr("detect.players.guide"), page.status("detect-players-guide"))
+        assertEquals(org.litvin.i18n.tr("detect.score.guide"), page.status("detect-score-guide"))
+        fun texts(c: java.awt.Component): List<String> = when (c) {
+            is WrapText -> listOf(c.runs.joinToString("") { it.text })
+            is javax.swing.JLabel -> listOf(c.text.orEmpty())
+            is java.awt.Container -> c.components.flatMap(::texts)
+            else -> emptyList()
+        }
+        val all = texts(page.component)
+        assertTrue(all.none { "near end" in it }, "$all")
+        assertTrue(all.none { it.trim() == "optional" }, "$all")                  // no grey "optional" badge
+    }
+
+    @Test
     fun `the names, the colors and an empty score give the value`() = edt {
         val page = PlayersScoreStep(start, MatchRulesV1(), null)
         page.field("detect-player-1-name").text = "  Anna "

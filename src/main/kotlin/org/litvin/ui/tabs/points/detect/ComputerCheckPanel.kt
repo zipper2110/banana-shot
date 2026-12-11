@@ -5,6 +5,7 @@ import org.litvin.autodetect.ComputerProbe
 import org.litvin.autodetect.GpuKind
 import org.litvin.autodetect.MachineFacts
 import org.litvin.autodetect.SpeedClass
+import org.litvin.i18n.tr
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
 import java.awt.BasicStroke
@@ -33,64 +34,22 @@ internal object ComputerCheckTexts {
     const val GPU = "GPU"
     const val UNKNOWN = "not known"
 
-    fun className(c: SpeedClass) = when (c) {
-        SpeedClass.FAST -> "Fast"
-        SpeedClass.MEDIUM -> "Medium"
-        SpeedClass.SLOW -> "Slow"
-        SpeedClass.BASIC_ONLY -> "Basic only"
-        SpeedClass.BELOW_MINIMUM -> "Below the minimum"
-    }
-
-    /** The scale under the class: the run hours for each hour of video. */
-    fun scaleLabel(c: SpeedClass) = when (c) {
-        SpeedClass.FAST -> "Fast: up to 2 h"
-        SpeedClass.MEDIUM -> "Medium: up to 4 h"
-        SpeedClass.SLOW -> "Slow: up to 10 h"
-        SpeedClass.BASIC_ONLY -> "Basic only: over 10 h"
-        SpeedClass.BELOW_MINIMUM -> "Below the minimum"
-    }
-
-    const val SCALE_NOTE = "Run time for each hour of video"
-
-    /** A166: the levels that need the ball stages; their time is the full run. */
-    const val OTHER_LEVELS = "Precise, Medium and Advanced"
-
-    /** A166: the first line of the class [SpeedClass.BASIC_ONLY]. */
-    const val BASIC_ONLY_NOTE = "Basic Rough runs on this computer. The other levels take many hours."
-
-    fun perHour(hours: Double) = "about ${hours(hours)} for each hour of video"
-
-    /** A166: the time of a Basic Rough run of the range. */
-    fun rough(check: ComputerCheck): String {
-        val run = check.roughSeconds ?: return "Basic Rough: ${perHour(check.rough.hoursPerHour)}."
-        val range = DetectTexts.duration((check.rangeSeconds ?: 0.0).toLong())
-        return "Basic Rough: ${about(run)} for $range of video."
-    }
-
-    /** The time of a full run of the range: the levels Precise, Medium and Advanced (A166). */
-    fun estimate(check: ComputerCheck): String {
-        val run = check.runSeconds ?: return "$OTHER_LEVELS: ${perHour(check.estimate.hoursPerHour)}."
-        // A computer that is too slow and has no measurement: only the lower limit is known.
-        if (check.tooSlow && !check.estimate.measured) {
-            return "$OTHER_LEVELS: more than ${hours((check.rangeSeconds ?: 0.0) / 3600.0 * ComputerCheck.SLOW_MAX_H)}."
-        }
-        return "$OTHER_LEVELS: ${about(run)}."
-    }
-
-    fun basis(check: ComputerCheck) = if (check.speedClass == SpeedClass.BASIC_ONLY && check.rough.measured) {
-        // A166: the full run is not measured on the CPU, but Basic Rough is.
-        "Basic Rough measured on a ${check.rough.speed.name}."
-    } else if (check.estimate.measured) {
-        "Measured on a ${check.estimate.speed.name}."
-    } else {
-        "Not measured on this type of computer. The real time can be very different."
-    }
+    /** The name of the class (catalog: the settings step uses it in a sentence, the user, 2026-12-11). */
+    fun className(c: SpeedClass) = tr(
+        when (c) {
+            SpeedClass.FAST -> "detect.class.fast"
+            SpeedClass.MEDIUM -> "detect.class.medium"
+            SpeedClass.SLOW -> "detect.class.slow"
+            SpeedClass.BASIC_ONLY -> "detect.class.basicOnly"
+            SpeedClass.BELOW_MINIMUM -> "detect.class.below"
+        },
+    )
 
     /** The reasons of the class "below the minimum", one line each. */
     fun reasons(check: ComputerCheck): List<String> = buildList {
         if (check.ramBelowMinimum) add("The RAM is ${gb(check.facts.totalRamMb)}. The minimum is ${ComputerCheck.MIN_RAM_GB} GB.")
         if (check.diskTooSmall) add("The free disk space is ${gb(check.facts.freeDiskMb)}. The run needs ${gb(check.diskNeedMb)}.")
-        // A166: a slow computer (also one with no usable GPU) is not below the minimum: Basic Rough runs on it.
+        // A166: a slow computer (also one with no usable GPU) is not below the minimum: Basic runs on it.
     }
 
     fun ramValue(f: MachineFacts) = when {
@@ -130,22 +89,16 @@ internal object ComputerCheckTexts {
     fun gb(mb: Long?): String = if (mb == null) UNKNOWN else if (mb >= 100 * 1024) "${(mb + 512) / 1024} GB" else
         String.format(Locale.ROOT, "%.1f GB", mb / 1024.0)
 
-    /** "about 2 h 35 min": rounded to 5 min (an estimate is not exact). */
-    fun about(seconds: Double): String {
-        val min = ((seconds / 60.0 / 5.0).let { kotlin.math.ceil(it) } * 5).toLong().coerceAtLeast(5)
-        return if (min < 60) "about $min min" else "about ${min / 60} h ${(min % 60).toString().padStart(2, '0')} min"
-    }
-
-    fun hours(h: Double): String = if (h < 10) String.format(Locale.ROOT, "%.1f h", h) else "${h.toInt()} h"
-
     /** "D:\" of a Windows path; null for another path. */
     private fun drive(path: String): String? = Regex("^[A-Za-z]:\\\\").find(path)?.value
 }
 
 /**
  * The computer check of step 1 of the detection wizard (A148; the user, 2026-12-09, items 2 and 13): the class of the
- * computer on a scale (below the minimum, slow, medium, fast), the estimated run time of the selected range, and one row
- * each for the RAM, the free disk space and the GPU. DetectWizard places [component]; with [ComputerCheck.belowMinimum]
+ * computer on a scale (Basic only, slow, medium, fast), and one row each for the RAM, the free disk space and the GPU.
+ * The user (2026-12-11, "Step 0 computer block"): no time and no mode on this step. At this point the user did not
+ * select a mode yet, so the card shows only the class word and the scale with the names of all classes. The run time is
+ * only on the settings step. DetectWizard places [component]; with [ComputerCheck.belowMinimum]
  * it shows [ComputerCheckTexts.PROCEED_ANYWAY] in place of "Next".
  *
  * The probe runs once, on a thread of its own (it starts nvidia-smi or sysctl). [onResult] then gets the check on the
@@ -255,7 +208,7 @@ internal class ComputerCheckPanel(
     /** A bar: [fill] and [inner] (a lighter part from the left, for example the free RAM) are 0 to 1; [ticks] mark limits. */
     internal data class Bar(val fill: Double, val inner: Double?, val ticks: List<Pair<Double, String>>)
 
-    /** The class of the computer: its name, the estimate, and a scale with a mark at the run hours of the computer. */
+    /** The class of the computer: its name and a scale with a mark at the class of the computer (no time, no mode). */
     internal class ClassCard : JPanel(null) {
         var check: ComputerCheck? = null
             set(value) {
@@ -269,16 +222,12 @@ internal class ComputerCheckPanel(
             isOpaque = false
         }
 
-        private fun lines(): List<String> = check?.let { c ->
-            val times = listOf(ComputerCheckTexts.rough(c), ComputerCheckTexts.estimate(c))
-            when {
-                c.belowMinimum -> listOf(ComputerCheckTexts.NOT_SUPPORTED) + ComputerCheckTexts.reasons(c) + times
-                c.speedClass == SpeedClass.BASIC_ONLY -> listOf(ComputerCheckTexts.BASIC_ONLY_NOTE) + times + ComputerCheckTexts.basis(c)
-                else -> times + ComputerCheckTexts.basis(c)
-            }
+        /** The lines under the class word: only the reasons of "below the minimum" (no time and no mode). */
+        internal fun lines(): List<String> = check?.let { c ->
+            if (c.belowMinimum) listOf(ComputerCheckTexts.NOT_SUPPORTED) + ComputerCheckTexts.reasons(c) else emptyList()
         } ?: emptyList()
 
-        override fun getPreferredSize() = Dimension(WIDTH_PX, TOP + lines().size * LINE + SCALE_H + 14)
+        override fun getPreferredSize() = Dimension(WIDTH_PX, TOP + lines().size * LINE + SCALE_H + 20)
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
 
         override fun paintComponent(g: Graphics) {
@@ -304,12 +253,7 @@ internal class ComputerCheckPanel(
             UiKit.drawText(g2, ComputerCheckTexts.className(c.speedClass), UiKit.font(22f, UiKit.Weight.BOLD), color, PAD.toFloat(), 30f, 30f)
             val font = UiKit.font(13.5f)
             lines().forEachIndexed { i, text ->
-                val ink = when {
-                    i > 0 -> Palette.FG_2
-                    c.belowMinimum -> Palette.RED_TEXT
-                    c.speedClass == SpeedClass.BASIC_ONLY -> Palette.YELLOW_TEXT
-                    else -> Palette.FG
-                }
+                val ink = if (i > 0) Palette.FG_2 else Palette.RED_TEXT
                 UiKit.drawText(g2, UiKit.ellipsize(text, font, (w - 2 * PAD).toFloat()), font, ink, PAD.toFloat(), (TOP + i * LINE).toFloat(), LINE.toFloat())
             }
             paintScale(g2, c, TOP + lines().size * LINE + 6, w)
@@ -334,7 +278,7 @@ internal class ComputerCheckPanel(
                 val on = cls == c.speedClass
                 g2.color = if (on) classColor(cls) else classTint(cls)
                 g2.fillRoundRect(a + 1, barY, b - a - 2, BAR_H, BAR_H, BAR_H)
-                val label = ComputerCheckTexts.scaleLabel(cls)
+                val label = ComputerCheckTexts.className(cls)
                 val lw = UiKit.textWidth(label, small)
                 UiKit.drawText(g2, UiKit.ellipsize(label, small, (b - a - 4).toFloat()), small, if (on) Palette.FG else Palette.FG_3,
                     (a + ((b - a) - minOf(lw, (b - a - 4).toFloat())) / 2f), (barY + BAR_H + 4).toFloat(), 16f)

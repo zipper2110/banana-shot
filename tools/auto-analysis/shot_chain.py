@@ -28,6 +28,11 @@ SAME_GAP = 0.6        # s: a flight in the same direction after a shorter gap is
 NEW_GAP = 1.5         # s: after a longer gap it is a new shot (a tennis ball is in the air for less than this between two hits)
 BACK_M = 3.0          # m: or a new shot if the flight starts this far behind the last known place of the ball
 HIT_V = 8.0           # m/s along the court: a flight back that is faster than this is a hit (ball_bounce.HIT_V)
+# A175 (S3): a bounce on the side of the hitter OWN_WIDE m or more outside a sideline is "out" (a mishit that never
+# reached the net; the user's labels call it out, label_measure E170), not "own". The labeled points m1021 34:17.95,
+# m1030 70:30.63 and m1021 48:49.14 are 1.5 to 2.4 m outside; 11 lab rows end this way, 10 with the right winner (E388). The
+# winner does not change (the hitter loses in both cases). CHAIN_OWN_WIDE=0 gives the old way.
+OWN_WIDE = float(os.environ.get("CHAIN_OWN_WIDE", "1.0"))
 OWN_BACK = 0.5        # m: a bounce on the side of the hitter counts up to this distance behind the baseline
 NET_AFTER = 0.7       # s: a net event belongs to a shot if it is not later than this after the last sample of the shot
 # E32:
@@ -872,6 +877,8 @@ def shot_end(sh, tol=0.0):
     if y < -(BL + OWN_BACK):
         return "none", None           # behind the baseline of the hitter: not a bounce of a shot that flies to the net
     if y < NET_NEAR:
+        if OWN_WIDE > 0 and abs(x) >= SW + OWN_WIDE:
+            return "out", SW - abs(x)  # A175: a mishit far outside a sideline on the side of the hitter
         return "own", min(y, 0.0)     # E32: also a bounce right behind the net: the ball touched the net and dropped
     if SERVE_BOX != "0" and sh.get("serve") and serve_first_bounce(sh, b[2]) and not ("s" in SERVE_BOX and sh["serve"].get("play") and serve_play_exempt(sh)):
         if "h" in SERVE_BOX:                        # A99: the margin of the half of the bounce

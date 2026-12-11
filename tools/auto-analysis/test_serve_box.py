@@ -158,7 +158,7 @@ class Build(unittest.TestCase):
 
 
 class SideAndPlay(unittest.TestCase):
-    """A96: "s" = the box side from the sideServe of the row (A55), and no box test for a serve in play."""
+    """A96: "s" = the box side from the sideServe of the row (A55). A173: a serve in play keeps the box test."""
 
     def serve(self, x, y, x0=0.1, near=True):
         sh = shot(10.0, near, [bounce(10.6, x, y)], x0=x0)
@@ -189,12 +189,12 @@ class SideAndPlay(unittest.TestCase):
             sc.mark_serves([sh2], [serve_ev(10.0, True, x0=0.1)])
             self.assertEqual(sc.shot_end(sh2)[0], "out")
 
-    def test_a_serve_in_play_keeps_the_full_court(self):
+    def test_a_serve_in_play_keeps_the_box_call(self):
         sh, r, n = self.serve(-1.0, 8.0), shot(11.2, False), shot(12.5, True)
         with Switch("es"):
             sc.mark_serves([sh, r, n], [serve_ev(10.0, True)], side=(True, True))
             self.assertTrue(sh["serve"]["play"])
-            self.assertEqual(sc.shot_end(sh)[0], "in")
+            self.assertEqual(sc.shot_end(sh)[0], "out")            # A173: the play does not change the call
         sh, r = self.serve(-1.0, 8.0), shot(11.2, False)          # a return only: not in play
         with Switch("es"):
             sc.mark_serves([sh, r], [serve_ev(10.0, True)], side=(True, True))
@@ -276,7 +276,7 @@ class HalfMargin(unittest.TestCase):
             self.assertTrue(sh["serve"]["play"])
             self.assertEqual(sc.shot_end(sh)[0], "out")
         with Switch("es"):
-            self.assertEqual(sc.shot_end(sh)[0], "in")             # A96: the in-play exemption
+            self.assertEqual(sc.shot_end(sh)[0], "out")            # A173: no in-play exemption of the call (the user's guard)
 
     def test_the_far_play_switch(self):
         sh, r, n = self.near_serve(-1.0, 8.0), shot(11.0, False), shot(12.5, True)
@@ -284,8 +284,8 @@ class HalfMargin(unittest.TestCase):
         try:
             with Switch("esh"):
                 self.mark([sh, r, n], near=True)
-                sc.SB_FAR_PLAY = True
-                self.assertEqual(sc.shot_end(sh)[0], "in")
+                sc.SB_FAR_PLAY = True                              # A173: the switch does not change the call
+                self.assertEqual(sc.shot_end(sh)[0], "out")
                 sc.SB_FAR_PLAY = False
                 self.assertEqual(sc.shot_end(sh)[0], "out")
         finally:
@@ -297,10 +297,15 @@ class HalfMargin(unittest.TestCase):
         try:
             with Switch("esh"):
                 self.mark([sh, r, n])
-                sc.SB_PLAY_ALL = True
-                self.assertEqual(sc.shot_end(sh)[0], "in")             # in play: the full court in both halves
+                sc.SB_PLAY_ALL = True                              # A173: a played-on serve keeps its box call
+                self.assertEqual(sc.shot_end(sh)[0], "out")
                 sc.SB_PLAY_ALL = False
                 self.assertEqual(sc.shot_end(sh)[0], "out")
+                keep, sc.PLAYED_ON, sc.SB_PLAY_ALL = sc.PLAYED_ON, False, True
+                try:
+                    self.assertEqual(sc.shot_end(sh)[0], "in")         # CHAIN_PLAYED_ON=0: the old exemption (E301)
+                finally:
+                    sc.PLAYED_ON = keep
         finally:
             sc.SB_PLAY_ALL = old
 
@@ -347,9 +352,11 @@ class HalfMargin(unittest.TestCase):
                 shot(12.4, False, [bounce(13.1, -1.0, -5.0)], x0=-1.0)]
 
     def test_an_out_serve_played_on_gives_the_receiver_the_win(self):
+        # A173 (the user's decision): the players played on, so the point goes on; the serve keeps its out call
         r = self.evidence("efsh", self.play_on())
-        self.assertEqual(r["last"], 0)
-        self.assertTrue(r["nearWins"])                             # the far server loses: the near receiver wins
+        self.assertEqual(r["last"], 2)
+        self.assertFalse(r["nearWins"])                            # the last shot (far, in) decides
+        self.assertEqual(sc.shot_end(r["shots"][0])[0], "out")
 
     def test_a_first_serve_fault_before_the_second_serve_does_not_end_the_point(self):
         """S3 review of A99: a far first serve 1.46 m long, a far second serve in the box, a near return 2 m out: the

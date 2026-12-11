@@ -38,6 +38,14 @@ BREAK_GAP = 40.0       # s; a clothes change needs a pause: the 25 s rule betwee
                        # changeover). In the 4 singles matches 7 of 451 gaps inside a game are this long (E284).
 
 P_SWITCH = 0.04        # probability of an end change between two rallies (about one change each 2 games)
+# A170 (S3; the user's m001 labels, S4 E379): the players change ends only at a changeover, after a pause. Lab (4
+# matches, E384): the 39 true changes come 35 s or more after the row before; 449 of the 497 other gaps are shorter
+# than 30 s. With one P_SWITCH for all gaps, m1015 put the change at 44:52 (13 s pause, two rows with a weak color
+# difference) and not at 47:50 (81 s pause). CHAIN_ID_GAP=1: a gap shorter than SWITCH_GAP s gets P_SWITCH_SHORT; a gap
+# not known keeps P_SWITCH. "0" gives the old way.
+ID_GAP = os.environ.get("CHAIN_ID_GAP", "1") == "1"
+SWITCH_GAP = 30.0
+P_SWITCH_SHORT = 0.002
 W_LAB = np.array([0.5, 1.0, 1.0])     # weight of L, a, b: sun and shadow change the lightness most
 ALPHA = 0.3            # update rate of the running reference
 P_RIGHT = 0.85         # probability that the sign of one rally is right
@@ -109,10 +117,10 @@ def p1_near(feats, server_near=None, gaps=None):
     each rally (both used only with ID_BREAK)."""
     brk = breaks(feats, gaps) if ID_BREAK else []
     if not brk:
-        return _p1_near(feats)
+        return _p1_near(feats, gaps)
     out, start = [], 0
     for b, c in brk + [(len(feats), None)]:
-        local = _p1_near(feats[start:b])
+        local = _p1_near(feats[start:b], None if gaps is None else gaps[start:b])
         if start == 0:
             out = local
         else:
@@ -126,14 +134,20 @@ def p1_near(feats, server_near=None, gaps=None):
     return out
 
 
-def _p1_near(feats):
+def _p1_near(feats, gaps=None):
     """The 2-state model on one stretch of rallies with the same shirts: True if the near player of the first rally of
-    the stretch is at the near end."""
+    the stretch is at the near end. gaps: the pause in s before each rally (A170, ID_GAP)."""
     sg = signs(feats)
     n = len(sg)
     if n == 0:
         return []
-    lt = np.log(np.array([[1 - P_SWITCH, P_SWITCH], [P_SWITCH, 1 - P_SWITCH]]))
+    def lt_of(p):
+        return np.log(np.array([[1 - p, p], [p, 1 - p]]))
+    lt, lt_short = lt_of(P_SWITCH), lt_of(P_SWITCH_SHORT)
+
+    def trans(i):
+        g = gaps[i] if ID_GAP and gaps is not None and i < len(gaps) else None
+        return lt_short if g is not None and g < SWITCH_GAP else lt
     score = np.zeros((n, 2)); back = np.zeros((n, 2), int)
 
     def emit(i):
@@ -145,7 +159,7 @@ def _p1_near(feats):
 
     score[0] = emit(0)
     for i in range(1, n):
-        m = score[i - 1][:, None] + lt
+        m = score[i - 1][:, None] + trans(i)
         back[i] = m.argmax(0)
         score[i] = m.max(0) + emit(i)
     st = np.zeros(n, int)

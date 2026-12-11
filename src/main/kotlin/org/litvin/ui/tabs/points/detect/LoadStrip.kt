@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.i18n.tr
 import org.litvin.autodetect.LoadSample
 import org.litvin.autodetect.SystemLoad
 import org.litvin.ui.commons.Palette
@@ -15,15 +16,18 @@ import javax.swing.JPanel
 
 /** The texts of the load strip (A148). */
 internal object LoadTexts {
-    const val CPU = "CPU"
-    const val RAM = "RAM"
-    const val GPU = "GPU"
+    val CPU get() = tr("detect.load.cpu")
+    val RAM get() = tr("detect.cc.ram")
+    val GPU get() = tr("detect.cc.gpu")
     const val NO_VALUE = "-"
 
-    fun percent(part: Double?) = part?.let { "${(it * 100).toInt()} %" } ?: NO_VALUE
+    fun percent(part: Double?) = part?.let { tr("detect.load.percent", "n" to (it * 100).toInt().toString()) } ?: NO_VALUE
 
-    fun ram(used: Long?, total: Long?) = if (used == null || total == null) NO_VALUE else
-        String.format(Locale.ROOT, "%.1f of %.1f GB", used / 1024.0, total / 1024.0)
+    fun ram(used: Long?, total: Long?) = if (used == null || total == null) NO_VALUE else tr(
+        "detect.load.ram",
+        "used" to String.format(Locale.ROOT, "%.1f", used / 1024.0),
+        "total" to String.format(Locale.ROOT, "%.1f", total / 1024.0),
+    )
 }
 
 /**

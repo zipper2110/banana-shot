@@ -49,8 +49,8 @@ class ShotViewsTest {
         // A shot is on the timeline until the next shot starts. The last shot is there until its last ball sample.
         assertEquals(1_069_934L, shots[0].untilMs)
         assertEquals(1_074_416L, shots[3].untilMs)
-        assertEquals("In at -2.2, -4.2 m", shots[0].outcome)
-        assertEquals("Out by 0.5 m", shots[1].outcome)
+        assertEquals("In at -2.2, -4.2\u00a0m", shots[0].outcome)
+        assertEquals("Out by 0.5\u00a0m", shots[1].outcome)
         assertEquals("Net", shots[2].outcome)
         assertEquals("End not seen", shots[3].outcome)
         assertEquals(listOf(Palette.GREEN, Palette.RED, Palette.YELLOW, null), shots.map { it.endColor })
@@ -66,7 +66,7 @@ class ShotViewsTest {
         val view = ShotViews.of(DetectedRally(start = 10.0, end = 19.0, chain = ShotChain(shots = listOf(shot))), near = 1, players).single()
 
         assertTrue(view.predicted)
-        assertEquals("Predicted: out by 0.4 m", view.outcome)
+        assertEquals("Predicted: Out by 0.4\u00a0m", view.outcome)
         assertEquals(Palette.RED, view.endColor)
         assertEquals(14_562L, view.endMs)
     }
@@ -101,7 +101,7 @@ class ShotViewsTest {
         assertEquals("17:46.7 to 17:49.9", flying.time)
         assertEquals("In the air", flying.outcome)
         val landed = ShotViews.panelAt(shots, 1_069_000)
-        assertEquals("In at -2.2, -4.2 m", landed.outcome)
+        assertEquals("In at -2.2, -4.2\u00a0m", landed.outcome)
         assertEquals(Palette.GREEN, landed.outcomeColor)
         assertEquals("4", ShotViews.panelAt(shots, 1_080_000).number)
     }

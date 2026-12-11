@@ -33,7 +33,7 @@ class ReviewGapRowsTest {
         assertEquals(7, row.afterIndex)
         assertTrue(row.long)
         assertEquals(false, row.sameSide)
-        assertEquals(listOf("Unusually long gap (47 s): it can contain missed points"), row.reasons)
+        assertEquals(listOf("Unusually long gap (47\u00a0s): it can contain missed points"), row.reasons)
     }
 
     @Test
@@ -72,7 +72,7 @@ class ReviewGapRowsTest {
         val server: (String) -> Int? = { id -> if (id == "p7") normalServer("p6") else normalServer(id) }
         val row = ReviewGaps.gapRows(points(gaps), emptySet(), server, side).single { it.afterId == "p7" }
         assertTrue(row.long && row.sameSide)
-        assertEquals(listOf("Unusually long gap (47 s): it can contain missed points", ReviewGaps.SAME_SIDE_TEXT), row.reasons)
+        assertEquals(listOf("Unusually long gap (47\u00a0s): it can contain missed points", ReviewGaps.SAME_SIDE_TEXT), row.reasons)
     }
 
     @Test

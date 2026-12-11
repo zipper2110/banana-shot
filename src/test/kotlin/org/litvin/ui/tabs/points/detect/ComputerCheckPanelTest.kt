@@ -73,8 +73,8 @@ class ComputerCheckPanelTest {
         val reasons = ComputerCheckTexts.reasons(check)
         // A166: no usable GPU is not a reason any more (Basic Rough runs on the CPU).
         assertEquals(2, reasons.size, "$reasons")
-        assertTrue(reasons[0].startsWith("The RAM is 6.0 GB"))
-        assertTrue(reasons[1].startsWith("The free disk space is 3.0 GB"))
+        assertTrue(reasons[0].startsWith("The RAM is 6.0\u00a0GB"))
+        assertTrue(reasons[1].startsWith("The free disk space is 3.0\u00a0GB"))
         assertEquals(listOf(ComputerCheckTexts.NOT_SUPPORTED) + reasons, card(p).lines())          // no time, no mode
         snapshot(p.component, "computer-check-below")
     }
@@ -130,10 +130,10 @@ class ComputerCheckPanelTest {
                 strip.add(LoadSample(0.3 + 0.4 * (i % 7) / 7.0, 14_000L + i * 50, 23_900, 0.85 + 0.1 * (i % 3) / 3.0))
             }
         }
-        assertEquals("CPU 52 %, RAM 15.6 of 23.3 GB, GPU 85 %", strip.getAccessibleContext().accessibleName)
+        assertEquals("CPU 52\u00a0%, RAM 15.6 of 23.3\u00a0GB, GPU 85\u00a0%", strip.getAccessibleContext().accessibleName)
         snapshot(strip, "load-strip")
         SwingUtilities.invokeAndWait { strip.add(LoadSample(0.5, 6_000, 8_192, null)) }
-        assertEquals("CPU 50 %, RAM 5.9 of 8.0 GB", strip.getAccessibleContext().accessibleName)
+        assertEquals("CPU 50\u00a0%, RAM 5.9 of 8.0\u00a0GB", strip.getAccessibleContext().accessibleName)
     }
 
     private fun names(c: Container): List<String> =

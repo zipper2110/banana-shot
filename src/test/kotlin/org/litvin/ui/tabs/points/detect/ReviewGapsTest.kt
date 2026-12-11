@@ -20,7 +20,7 @@ class ReviewGapsTest {
     fun `the gap of a point is the time from the end of the point before it`() {
         val list = points(listOf(20_000, 31_400))
         assertEquals(listOf(null, 20_000L, 31_400L), ReviewGaps.gaps(list))
-        assertEquals("+31 s", ReviewGaps.text(31_400))
+        assertEquals("+31\u00a0s", ReviewGaps.text(31_400))
     }
 
     @Test

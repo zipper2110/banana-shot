@@ -23,6 +23,7 @@ import org.litvin.autodetect.SkipReason
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
+import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.tabs.points.ui.ScorePlayers
@@ -362,7 +363,15 @@ class DetectWizardFlowTest {
             if (settings["level"] == "basic") DetectPlan(listOf(stage("rallies", 90.0)), seconds = 90.0)
             else DetectPlan(listOf(stage("ball", 3_000.0), stage("rallies", 600.0)), seconds = 3_600.0)
         }
-        wizard(root, Host(root.project, root.video), plan = read) { wizard, dialog ->
+        val fast: (File?, Double?) -> ComputerCheckSlot = { _, _ ->
+            object : ComputerCheckSlot {
+                override val component: JComponent = JPanel()
+                override val belowMinimum = false
+                override val className = "Fast"
+                override fun setVideoSeconds(seconds: Double?) {}
+            }
+        }
+        wizard(root, Host(root.project, root.video), check = fast, plan = read) { wizard, dialog ->
             wizard.show(DetectWizard.Step.SETTINGS)
             dialog.setSize(1200, 800)
             @Suppress("UNCHECKED_CAST")
@@ -371,21 +380,32 @@ class DetectWizardFlowTest {
             assertEquals(listOf("Basic", "Medium", "Advanced"), (0..2).map { (dialog.find("detect-scope-$it") as JButton).text })
             val note = dialog.find("detect-level-note") as WrapText
             fun noteText() = note.runs.joinToString("") { it.text }
-            // The plans run on a thread; until they end, the note says so (the user, "Time estimate on the level page").
-            assertTrue(noteText().endsWith(" Estimating the run time…"), noteText())
+            // The user (2026-12-11, "Settings step time block"): the time is in a block of its own, in plain words.
+            val time = dialog.find("detect-time-text") as WrapText
+            fun timeText() = time.runs.joinToString("") { it.text }
+            // The note of the level is in the normal size and a bright color.
+            assertEquals(Palette.FG, note.runs.single().color)
+            // The plans run on a thread; until they end, the time block says so (the user, "Time estimate on the level page").
+            assertEquals("Your computer: Fast. Estimating the run time…", timeText())
             wizard.applyLevelSeconds(wizard.levelJob()())
             assertEquals(setOf("basic", "medium"), asked.map { it["level"] }.toSet())
             assertEquals(mapOf(DetectLevel.BASIC to 90.0, DetectLevel.MEDIUM to 3_600.0, DetectLevel.ADVANCED to 3_600.0), wizard.levelSeconds)
             assertEquals(
                 "The clips of the rallies, with their winners and servers. Medium and Advanced are always Precise: the winners " +
-                    "and the shots need the ball track. Estimated run time: about 1 h 00 min.",
+                    "and the shots need the ball track.",
                 noteText(),
             )
+            assertEquals("Your computer: Fast. With the selected settings (Medium, Precise), the detection takes about 1 h 00 min.", timeText())
             // The user (2026-12-10, "Mode names"): the switch shows in all levels; above Basic, Rough is disabled.
             @Suppress("UNCHECKED_CAST")
             val mode = dialog.find("detect-mode") as SegmentedChoice<DetectMode>
             val rough = dialog.button("detect-mode-0")
             assertEquals(listOf("Rough", "Precise"), listOf(rough.text, dialog.button("detect-mode-1").text))
+            // The user (2026-12-11): the modes also say how fast they are.
+            assertEquals(
+                listOf("Fast · some extra or missed clips", "Much slower · more exact clips"),
+                DetectMode.entries.map { org.litvin.i18n.tr(if (it == DetectMode.ROUGH) "detect.mode.rough.what" else "detect.mode.precise.what") },
+            )
             assertEquals(DetectMode.PRECISE, mode.selected)
             assertFalse(rough.isEnabled)
             snapshot(dialog, "wizard-4-level-medium")
@@ -393,14 +413,12 @@ class DetectWizardFlowTest {
             dialog.button("detect-scope-0").doClick()                          // Basic: Rough by default, the fast estimate
             assertEquals(DetectMode.ROUGH, mode.selected)
             assertTrue(rough.isEnabled)
-            assertEquals(
-                "The clips of the rallies, with no winners: you mark the winners. Much faster than Precise: about 1 min instead " +
-                    "of 1 h 00 min. Estimated run time: about 1 min.",
-                noteText(),
-            )
+            assertEquals("The clips of the rallies, with no winners: you mark the winners.", noteText())
+            assertEquals("Your computer: Fast. With the selected settings (Basic, Rough), the detection takes about 1 min.", timeText())
             snapshot(dialog, "wizard-4-level-basic-rough")
             dialog.button("detect-mode-1").doClick()                           // Precise Basic: the stages of Medium
-            assertEquals("The clips of the rallies, with no winners: you mark the winners. Estimated run time: about 1 h 00 min.", noteText())
+            assertEquals("The clips of the rallies, with no winners: you mark the winners.", noteText())
+            assertEquals("Your computer: Fast. With the selected settings (Basic, Precise), the detection takes about 1 h 00 min.", timeText())
             snapshot(dialog, "wizard-4-level-basic-precise")
             dialog.button("detect-scope-1").doClick()
             dialog.button("detect-scope-0").doClick()                          // Basic keeps its mode

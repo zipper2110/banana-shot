@@ -5,6 +5,7 @@ import org.litvin.autodetect.ComputerProbe
 import org.litvin.autodetect.GpuKind
 import org.litvin.autodetect.MachineFacts
 import org.litvin.autodetect.SpeedClass
+import org.litvin.i18n.tr
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
 import java.awt.BasicStroke
@@ -33,13 +34,16 @@ internal object ComputerCheckTexts {
     const val GPU = "GPU"
     const val UNKNOWN = "not known"
 
-    fun className(c: SpeedClass) = when (c) {
-        SpeedClass.FAST -> "Fast"
-        SpeedClass.MEDIUM -> "Medium"
-        SpeedClass.SLOW -> "Slow"
-        SpeedClass.BASIC_ONLY -> "Basic only"
-        SpeedClass.BELOW_MINIMUM -> "Below the minimum"
-    }
+    /** The name of the class (catalog: the settings step uses it in a sentence, the user, 2026-12-11). */
+    fun className(c: SpeedClass) = tr(
+        when (c) {
+            SpeedClass.FAST -> "detect.class.fast"
+            SpeedClass.MEDIUM -> "detect.class.medium"
+            SpeedClass.SLOW -> "detect.class.slow"
+            SpeedClass.BASIC_ONLY -> "detect.class.basicOnly"
+            SpeedClass.BELOW_MINIMUM -> "detect.class.below"
+        },
+    )
 
     /** The reasons of the class "below the minimum", one line each. */
     fun reasons(check: ComputerCheck): List<String> = buildList {

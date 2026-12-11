@@ -5095,8 +5095,10 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S3",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E410"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the end of the last shot (in, out, net, no bounce) right more often; on m001 it is 12/19 (S4 case history 20261211-223519)",

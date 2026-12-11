@@ -255,7 +255,10 @@ def labels(warn=print, raw=False):
     """{id: the user's event labels} of the fragments in the current index. The one reader of the label files: it skips
     a retired or unknown id (s005), a file with another name (for example *.bak), and a label whose t0 is not the t0 of
     its fragment (marks made with another cut). The events are the truth: label_faults.played_on (A174: an out bounce
-    that the other player hits back is played on). raw: the marks as the user saved them (for a copy of the marks)."""
+    that the other player hits back is played on), and the court of each mark that has a court is the court of its
+    pixel through the match court track at its time (label_court; the page has one H for the fragment, wrong after a
+    camera move: m001 after 47:50, E379; the page value stays in "pageCourt"). raw: the marks as the user saved them
+    (for a copy of the marks)."""
     rows = {r["id"]: r for r in json.load(open(os.path.join(ROOT, "manifest.json")))["fragments"]}
     pub = published()
     out = {}
@@ -274,8 +277,18 @@ def labels(warn=print, raw=False):
         if not raw:
             import label_faults
             L["events"] = label_faults.played_on(L.get("events", []))
+            for e in L["events"]:
+                if e.get("court") is not None and e.get("px"):
+                    e["pageCourt"], e["court"] = e["court"], label_court(L.get("match") or rows[fid]["match"], e["t"], e["px"])
         out[fid] = L
     return out
+
+
+def label_court(match, t, px):
+    """The court m (x across, y along, far end > 0) of a label pixel (a 1920-wide frame; the ball center that the user
+    clicks, no ball radius step: E378) through the court track of the match at the source time t."""
+    import ball_events
+    return [round(float(v), 3) for v in ball_events.to_court([px], ball_events.court_H(match, t))[0]]
 
 
 PAGE = os.path.join(os.path.dirname(ROOT), "..", "s4", "events")     # the folder of the label page (case_manifest.py output)

@@ -19,6 +19,10 @@ The fragment manifest (S1 item 8, the case library) is one JSON file: {"version"
   level, kinds, control
   clipDur   added here: the duration (s) of the clip file (ffprobe). The page compares it with the loaded clip: a
             clip that changed after the page was opened blocks the marks. Not in rowHash.
+  courtTrack added here (manager, after S4 E388): the court windows of the match, [{t0, t1, H}] in source s, around
+            the label window (court_track). The page takes the court of a mark at its time (the window that holds the
+            time, else the nearest: ball_events.court_H), as case_lib.label_court; courtH stays for a row with no
+            track. Not in rowHash: a court fix must not make the saved marks stale.
 
 Usage:
   python case_manifest.py <manifest.json> <page folder>     the manifest of S1; the clip paths become relative to the page folder
@@ -28,6 +32,9 @@ Usage:
 import hashlib, json, os, shutil, subprocess, sys
 import numpy as np
 
+PAGE_ONLY = ("rowHash", "clipDur", "labelWindow", "courtTrack")     # row fields that are not in rowHash
+TRACK_PAD = 60.0        # s: the court windows of the page row reach this far past the label window (and the span)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 HIT_LABEL_DIR = r"D:\bananashot-lab\ws\s4\label"
 
@@ -35,6 +42,21 @@ HIT_LABEL_DIR = r"D:\bananashot-lab\ws\s4\label"
 def court(mid, t):
     import ball_events
     return np.asarray(ball_events.court_H(mid, t), np.float64).tolist()
+
+
+def court_track(mid, r):
+    """The court windows of the match mid (ball_events.court_windows of its lab folder: the ok windows, with the refined
+    H where it is selected) that meet the label window and the span of the row r, with TRACK_PAD s: [{t0, t1, H}],
+    source s. [] when the match has no court track."""
+    import ball_events, lab
+    try:
+        ws = ball_events.court_windows(lab.mdir(mid))
+    except (OSError, ValueError, KeyError):
+        return []
+    parts = [x for x in (r.get("labelWindow"), r.get("span")) if x]
+    a = min([p[0] for p in parts] or [r["t0"]]) - TRACK_PAD
+    b = max([p[1] for p in parts] or [r["t0"]]) + TRACK_PAD
+    return [{"t0": w["t0"], "t1": w["t1"], "H": np.asarray(w["H"], np.float64).tolist()} for w in ws if w["t1"] > a and w["t0"] < b]
 
 
 def clip_dur(path):
@@ -50,7 +72,11 @@ def finish(man, out):
     for r in man["fragments"]:
         if "courtH" not in r and r.get("match"):
             r["courtH"] = court(r["match"], r["span"][0] if r.get("span") else r["t0"])
-        row = {k: v for k, v in r.items() if k not in ("rowHash", "clipDur", "labelWindow")}
+        if "courtTrack" not in r and r.get("match"):
+            ct = court_track(r["match"], r)
+            if ct:
+                r["courtTrack"] = ct
+        row = {k: v for k, v in r.items() if k not in PAGE_ONLY}
         cd = clip_dur(os.path.join(out, r["clip"]))
         if cd:
             r["clipDur"] = cd

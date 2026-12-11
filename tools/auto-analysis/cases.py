@@ -23,6 +23,8 @@ outputs: it runs no stage, so it takes seconds.
                                                      an L2 case of a labeled medium fragment: each marked point with
                                                      the winner, the server end, the server and winner as P1 or P2 and
                                                      the first-serve fault; --hold: a doubtful label gives skip
+  python cases.py add-faults <fragment> <prefix> <found> [--hold T TEXT]
+                                                     a unit case for each labeled first-serve fault of a fragment
   python cases.py add-judge <prefix> <found> [--hold MATCH:T TEXT]
                                                      a truth_judge case (A161) for each marked point that is fully in
                                                      a label window; --hold: a label conflict gives skip
@@ -370,39 +372,51 @@ def from_fragment(fid, cid, kind, found, data_root=None, labels=None, manifest=N
     return c
 
 
-def from_integration(fid, cid, found, data_root=None, labels=None, holds=()):
+def from_integration(fid, cid, found, data_root=None, labels=None, holds=(), manifest=None):
     """A162 L2: a case of a labeled medium fragment (a sequence of games, across an end change). For each marked point
     fully in the label window a "row" check with the winner end (ends.json), the server end (the user's serve labels,
     label_faults.infer_faults: the last serve that is no fault before the point end), the server and the winner as
     players (ends.json nearPlayer, gt.json outcome) and the first-serve fault (a fault serve before the serve in play;
     no field when a serve of the point is "unsure"). An "event" check with all the labeled events of the window.
     holds: [(t, text)]: the row check of the point with t (from the end of the point before to its end) gets
-    "hold" (a doubtful label that waits for the user: the check gives skip)."""
+    "hold" (a doubtful label that waits for the user: the check gives skip).
+    Marks only: a medium fragment of the case_lib manifest with no event labels (manifest: {id: row}, default the
+    case_lib manifest). Then the server end is ends.json "serverNearRules" (the tennis rules on the user's point marks;
+    the same as the serve labels on all 19 points of m001, E392), with no fault field and no event check."""
     import case_lib, label_faults
     labels = case_lib.labels(warn=lambda *a: None) if labels is None else labels
-    if fid not in labels:
-        raise ValueError(f"{fid}: no labels")
-    L = labels[fid]
-    mid, (w0, w1) = L["match"], label_window(fid, L)
+    if fid in labels:
+        L = labels[fid]
+        mid, (w0, w1) = L["match"], label_window(fid, L)
+        F = label_faults.infer_faults(L["events"], label_faults.user_check(fid))
+    else:
+        if manifest is None:
+            manifest = {r["id"]: r for r in json.load(open(os.path.join(case_lib.ROOT, "manifest.json"), encoding="utf-8"))["fragments"]}
+        if fid not in manifest or manifest[fid].get("level") != "medium":
+            raise ValueError(f"{fid}: no labels")
+        L = {"match": manifest[fid]["match"], "events": [], "kinds": list(manifest[fid].get("kinds") or []) + ["marks only"]}
+        mid, (w0, w1), F = L["match"], manifest[fid]["labelWindow"], None
     d = os.path.join(data_root or os.path.join(LAB, "data"), mid)
     pts = sorted(json.load(open(os.path.join(d, "gt.json"), encoding="utf-8"))["points"], key=lambda p: p["startMs"])
     ends = {e["id"]: e for e in json.load(open(os.path.join(d, "ends.json"), encoding="utf-8"))}
-    F = label_faults.infer_faults(L["events"], label_faults.user_check(fid))
     checks = []
     for p in pts:
         a, b = p["startMs"] / 1000, p["endMs"] / 1000
         if not (a >= w0 and b <= w1):
             continue
         prev = max([q["endMs"] / 1000 for q in pts if q["endMs"] / 1000 < a] or [w0 - 30.0])
-        sv = [f for f in F if prev < f["t"] <= b]
+        sv = [f for f in F if prev < f["t"] <= b] if F is not None else []
         play = [f for f in sv if f["fault"] is not True]
         e = ends.get(p["id"]) or {}
         chk = {"type": "row", "start": a, "end": b}
         if e.get("winnerNear") is not None:
             chk["nearWins"] = e["winnerNear"]
         srv = play[-1] if play else (sv[-1] if sv else None)
-        if srv is not None:
+        if F is None and e.get("serverNearRules") is not None:
+            chk["serverNear"] = bool(e["serverNearRules"])
+        elif srv is not None:
             chk["serverNear"] = srv["end"] == "near"
+        if "serverNear" in chk:
             if e.get("nearPlayer") in ("P1", "P2"):
                 other = "P2" if e["nearPlayer"] == "P1" else "P1"
                 chk["server"] = e["nearPlayer"] if chk["serverNear"] else other
@@ -422,11 +436,53 @@ def from_integration(fid, cid, found, data_root=None, labels=None, holds=()):
     ev = [round(w0, 2), round(w1, 2)]
     return {"format": FORMAT, "id": cid, "level": "integration", "kind": "games-sequence", "tags": list(L.get("kinds") or []),
             "video": mid, "range": {"eval": ev, "run": run_range(ev)}, "fragment": fid,
-            "labels": [{"source": f"gt.json and ends.json of {mid} (the user's point marks)", "labeler": "user"}] + _labels_src([fid]),
+            "labels": [{"source": f"gt.json and ends.json of {mid} (the user's point marks)", "labeler": "user"}]
+            + (_labels_src([fid]) if F is not None else []),
             "expect": {"seen": seen, "judge": {"text": f"{sum(c['type'] == 'row' for c in checks)} marked points in a sequence: "
                                                "each row with the winner end, the server end, the server and the winner "
                                                "(P1, P2) and the first-serve fault"}},
             "checks": checks, "baseline": [None] * len(checks), "status": "open", "found": found}
+
+
+FAULT_SPAN = (1.0, 1.5)          # s before and after a labeled fault serve: the span of the "fault" check of a unit case
+
+
+def from_fault_serves(fid, prefix, found, labels=None, holds=()):
+    """A162 L1: a unit case for each labeled first-serve fault of a fragment (label_faults.infer_faults: fault True;
+    an "unsure" serve gives no case). Checks: "fault" in FAULT_SPAN around the serve, and "event" with the labeled
+    events from the fault serve to the next serve (eval range: 1 s before the serve to 0.2 s before the next serve).
+    holds: [(t, text)]: a case with a hold time in its eval range gets "hold" on both checks."""
+    import case_lib, label_faults
+    labels = case_lib.labels(warn=lambda *a: None) if labels is None else labels
+    if fid not in labels:
+        raise ValueError(f"{fid}: no labels")
+    L = labels[fid]
+    E = sorted(({k: v for k, v in e.items() if k != "rate"} for e in L["events"]), key=lambda e: e["t"])
+    F = label_faults.infer_faults(L["events"], label_faults.user_check(fid))
+    out = []
+    for f in F:
+        if f["fault"] is not True:
+            continue
+        t = f["t"]
+        nxt = min([e["t"] for e in E if e["kind"] == "serve" and e["t"] > t + 0.05] or [t + 6.0])
+        ev = [round(t - FAULT_SPAN[0], 2), round(nxt - 0.2, 2)]
+        seen = [e for e in E if t - 0.05 <= e["t"] <= ev[1]]
+        after = next((e for e in seen if e["kind"] != "serve"), None)
+        tags = [f"{f['end']} serve"] + (["net stop"] if after and after["kind"] == "net" and after.get("net") == "stop" else
+                                        ["net cord"] if after and after["kind"] == "net" else
+                                        ["bounce out"] if after and after["kind"] == "bounce" and after.get("out") else [])
+        checks = [{"type": "fault", "start": round(t - FAULT_SPAN[0], 2), "end": round(t + FAULT_SPAN[1], 2)}, {"type": "event"}]
+        hold = [text for h, text in holds if ev[0] <= h <= ev[1]]
+        if hold:
+            for k in checks:
+                k["hold"] = "; ".join(hold)
+        out.append({"format": FORMAT, "id": f"{prefix}{len(out) + 1:02d}", "level": "unit", "kind": "serve-fault",
+                    "tags": tags, "video": L["match"], "range": {"eval": ev, "run": run_range(ev)}, "fragment": fid,
+                    "labels": _labels_src([fid]),
+                    "expect": {"seen": seen, "judge": {"text": f"a first-serve fault ({f['end']} serve, label_faults: "
+                                                       f"{f.get('reason')}): a fault clip, and no point with a winner"}},
+                    "checks": checks, "baseline": [None] * len(checks), "status": "open", "found": found})
+    return out
 
 
 def truth_point(t0, t1, truth=None):
@@ -689,17 +745,42 @@ def judge_verdict(case, chk):
     return ("skip" if r["pass"] is None else "pass" if r["pass"] else "fail"), r["why"]
 
 
-def seq_wrong(chk, row):
-    """The texts of the sequence fields (SEQ_FIELDS) of a row check that the matched row does not have."""
+NAMES = ("server", "winner")       # the fields with player names: P1 of the marks can be P2 of the rows (identity.py)
+OTHER = {"P1": "P2", "P2": "P1"}
+
+
+def name_swap(case, rows):
+    """True when the names of the rows are swapped against the labels of the case: P1 of the marks is the player that
+    the rows call P2 (as the lab measure of identity.py: one swap for the whole case). The choice with the most
+    agreement of the name fields over the row checks that are not held (a tie: no swap)."""
+    same = swapped = 0
+    for chk in case["checks"]:
+        if chk["type"] != "row" or chk.get("hold") or not set(NAMES) & set(chk) or rows is None:
+            continue
+        row = hard_cases.matched_row(rows, chk["start"], chk["end"])
+        if row is None:
+            continue
+        for k in NAMES:
+            if k in chk and row.get(k) in OTHER:
+                same += row[k] == chk[k]
+                swapped += row[k] == OTHER[chk[k]]
+    return swapped > same
+
+
+def seq_wrong(chk, row, swap=False):
+    """The texts of the sequence fields (SEQ_FIELDS) of a row check that the matched row does not have. swap: the
+    names of the rows are swapped (name_swap)."""
     got = {"serverNear": row.get("serverNear"), "server": row.get("server"), "winner": row.get("winner"),
            "fault": row.get("fault") is not None}
+    if swap:
+        got.update({k: OTHER.get(got[k], got[k]) for k in NAMES})
     show = lambda k, v: ("yes" if v else "no") if k == "fault" else ("near" if v else "far") if k == "serverNear" else v
     return [f"{'server end' if k == 'serverNear' else k} {show(k, got[k])} (labels {show(k, chk[k])})"
             for k in SEQ_FIELDS if k in chk and got[k] != chk[k]]
 
 
-def verdict(case, chk, rows, rng, stale):
-    """(verdict, text) of one check."""
+def verdict(case, chk, rows, rng, stale, swap=False):
+    """(verdict, text) of one check. swap: the player names of the rows are swapped (name_swap)."""
     if chk.get("hold"):
         return "skip", "hold: " + chk["hold"]
     if chk["type"] in WAITING:
@@ -709,9 +790,11 @@ def verdict(case, chk, rows, rng, stale):
     v, text = hard_cases.judge({"check": chk}, rows, rng)
     if chk["type"] == "row" and v != "skip" and set(SEQ_FIELDS) & set(chk):
         row = hard_cases.matched_row(rows, chk["start"], chk["end"])
-        bad = seq_wrong(chk, row) if row is not None else []
+        bad = seq_wrong(chk, row, swap) if row is not None else []
         if bad:
             v, text = "fail", text + "; " + ", ".join(bad)
+        if swap and set(NAMES) & set(chk):
+            text += " (names swapped: P1 of the labels = P2 of the rows)"
     if stale and v != "skip":
         return "stale", f"{stale} (with these rows: {v}, {text})"
     return v, text
@@ -741,13 +824,14 @@ def run(cases, bench=None, state=None, hc=None):
                 lab_cache[v] = lab_source(v, bench, state, hc)
             rows, src, stale = lab_cache[v]
             rng, folder, heavy = None, os.path.join(LAB, "data", v), None
+        swap = name_swap(c, rows)
         for i, (chk, base) in enumerate(zip(c["checks"], c["baseline"])):
             if chk["type"] == "truth_judge":
                 ver, text = judge_verdict(c, chk)
             elif chk["type"] == "event" and folder:
                 ver, text = event_verdict(c, chk, folder, ev_cache, heavy)
             else:
-                ver, text = verdict(c, chk, rows, rng, stale)
+                ver, text = verdict(c, chk, rows, rng, stale, swap)
             flag = "BROKEN" if base == "pass" and ver == "fail" else "FIXED" if base == "fail" and ver == "pass" else ""
             out.append({"id": c["id"], "check": i, "type": chk["type"], "level": c["level"], "kind": c["kind"],
                         "mode": c.get("mode", "precise"),
@@ -1138,6 +1222,11 @@ def main(argv=None):
         ai.add_argument(k)
     ai.add_argument("--hold", nargs=2, action="append", default=[], metavar=("T", "TEXT"),
                     help="the row check of the point with the time T s gets a hold (a doubtful label)")
+    af = sub.add_parser("add-faults", help="a unit case for each labeled first-serve fault of a fragment (A162 L1)")
+    for k in ("fragment", "prefix", "found"):
+        af.add_argument(k)
+    af.add_argument("--hold", nargs=2, action="append", default=[], metavar=("T", "TEXT"),
+                    help="the case with the time T s in its range gets a hold (a doubtful label)")
     ar = sub.add_parser("add-rare")
     for k in ("video", "prefix", "found"):
         ar.add_argument(k)
@@ -1188,6 +1277,10 @@ def main(argv=None):
         return 0
     if a.cmd == "add-integration":
         print(write_case(from_integration(a.fragment, a.id, a.found, holds=[(float(t), text) for t, text in a.hold])))
+        return 0
+    if a.cmd == "add-faults":
+        for c in from_fault_serves(a.fragment, a.prefix, a.found, holds=[(float(t), text) for t, text in a.hold]):
+            print(write_case(c))
         return 0
     if a.cmd == "add-judge":
         import truth_judge

@@ -270,3 +270,20 @@ second untracked-serve case is needed.
 - **L2A** (cases/games-sequence/L2A.json): 19 row checks (5 held) and 1 event check. The faults and the servers are
   the same as the S4 compare (ws/s4/m001/compare.py). The baselines are empty: they are filled at the next library
   refresh (A177), because the judge code changed after the last bench run.
+
+## 15. More L2 and the first single-event L1 cases (E393, 2026-12-12)
+
+- **Player names.** P1 of the marks can be the player that the detection calls P2 (the lab measure of identity.py
+  allows that too). The runner chooses one swap for each case: the choice with the most agreement of the server and
+  winner fields over the row checks that are not held (`name_swap`; a tie: no swap). The text of the check says
+  "names swapped".
+- **Marks only (L2).** A medium fragment with no event labels (m002 to m004) gives an L2 case from the user's point
+  marks. The server end is ends.json "serverNearRules" (the tennis rules on the marks; it agrees with the serve labels
+  on all 19 points of m001). Such a case has no fault field and no event check, and the tag "marks only".
+  - L2B m1020 (m002, 16 points), L2C m1021 (m003, 18 points), L2D m1030 (m004, 20 points).
+- **Fault serves (L1).** `cases.py add-faults <fragment> <prefix> <found> [--hold T TEXT]`: a unit case for each
+  labeled first-serve fault of a fragment (label_faults.infer_faults; an "unsure" serve gives no case). Checks: "fault"
+  from 1 s before to 1.5 s after the serve, and "event" with the labeled events from the fault serve to the next serve.
+  - MF01 to MF06 from m001: 4 net stops (48:19.7, 49:17.7, 50:35.1 near; 51:36.4 far) and 2 bounces out (51:58.4
+    far, 53:09.5 near). None of them is at a doubtful place.
+- **Baselines.** Empty until the next library refresh (A177).

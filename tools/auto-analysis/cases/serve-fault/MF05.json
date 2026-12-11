@@ -1,0 +1,74 @@
+{
+ "format": "case/1",
+ "id": "MF05",
+ "level": "unit",
+ "kind": "serve-fault",
+ "tags": [
+  "far serve",
+  "bounce out"
+ ],
+ "video": "m1015",
+ "range": {
+  "eval": [
+   3117.37,
+   3125.02
+  ],
+  "run": [
+   3102.37,
+   3130.02
+  ]
+ },
+ "fragment": "m001",
+ "labels": [
+  {
+   "source": "case_lib labels/m001.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "t": 3118.3745
+   },
+   {
+    "kind": "bounce",
+    "out": true,
+    "seen": true,
+    "px": [
+     1450.1,
+     711.7
+    ],
+    "court": [
+     4.79,
+     -4.142
+    ],
+    "t": 3119.3577,
+    "pageCourt": [
+     4.451,
+     -5.083
+    ]
+   }
+  ],
+  "judge": {
+   "text": "a first-serve fault (far serve, label_faults: out bounce; the first serve of a new point, so the next serve is its second serve (gap 6.8 s)): a fault clip, and no point with a winner"
+  }
+ },
+ "checks": [
+  {
+   "type": "fault",
+   "start": 3117.37,
+   "end": 3119.87
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  null,
+  null
+ ],
+ "status": "open",
+ "found": "E393 (S5, A162)"
+}

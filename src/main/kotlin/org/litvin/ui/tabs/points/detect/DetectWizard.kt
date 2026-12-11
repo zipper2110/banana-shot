@@ -443,6 +443,9 @@ internal class DetectWizard(
     private var resultFile: File? = null
     private var result: DetectResult? = null
     private var questions: List<Pair<Int?, DetectedRally>> = emptyList()
+
+    /** True when the result has no rally for a question with a picture, but winners: one plain question (the user, 2026-12-11). */
+    private var plainQuestion = false
     private val answers = ArrayList<Pair<Int?, Boolean>>()
 
     // The end steps: the facts of the failed run, and the plan of an import with no new point.
@@ -1218,9 +1221,10 @@ internal class DetectWizard(
         resultFile = file
         result = read
         questions = DetectImport.questionRallies(read, read.rangeMs())
+        plainQuestion = DetectImport.needsPlainQuestion(read, read.rangeMs())
         answers.clear()
-        answers += given.take(questions.size)
-        if (questions.isEmpty() || answers.size >= questions.size) {
+        answers += given.take(questionCount())
+        if (questionCount() == 0 || answers.size >= questionCount()) {
             addPoints()
         } else {
             if (file.parentFile?.canonicalFile == File(dir, DetectImport.FOLDER).canonicalFile) keepPending()
@@ -1235,9 +1239,19 @@ internal class DetectWizard(
         PendingPlayers.write(dir, PendingPlayers(file.name, answers.map { PendingPlayers.PendingAnswer(it.first, it.second) }))
     }
 
+    /** The number of player questions: one plain question, or one for each look with a question rally. */
+    private fun questionCount(): Int = if (plainQuestion) 1 else questions.size
+
     private fun identifyPage(): JComponent {
         val read = result ?: return JPanel()
         val dir = host.projectDir ?: return JPanel()
+        if (plainQuestion) {
+            return Stack(gap = 18).apply {
+                name = "detect-identify"
+                add(PlayerQuestion.plainBody())
+                add(PlayerQuestion.bigAnswers(host.players, ::answer))
+            }
+        }
         val k = answers.size.coerceAtMost(questions.lastIndex)
         val (look, rally) = questions[k]
         val picture = runner.frameFile(read, dir, rally.view?.pictureIndex() ?: (rally.start.toInt() + 1))
@@ -1251,6 +1265,13 @@ internal class DetectWizard(
 
     private fun answer(near: Int) {
         val k = answers.size
+        if (plainQuestion) {
+            if (k >= 1) return
+            answers += null to DetectImport.plainSwapped(near)
+            keepPending()
+            addPoints()
+            return
+        }
         if (k >= questions.size) return
         val (look, rally) = questions[k]
         answers += look to DetectImport.isSwapped(rally, near)

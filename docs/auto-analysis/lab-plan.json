@@ -5154,6 +5154,27 @@
     "baselines updated with a journal row",
     "a library run after it shows the new pass count"
    ]
+  },
+  {
+   "id": "A178",
+   "kind": "fix",
+   "title": "Missed serves in the seen layer: sort the misses, fix the largest cause",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the serves the seen layer misses (134/165 found, E391) sorted by cause with counts and page times (example: m001 far serve 51:36.4, MF04); the largest cause fixed if the library shows no loss",
+    "impact": "more serves found gives better faults, servers and point starts",
+    "text": "Night pool, 2026-12-12. The played-on guard holds: no serve may be called in to find it."
+   },
+   "doneWhen": [
+    "a cause table in the journal",
+    "the largest cause fixed or a reason why not",
+    "the library and the case history show no loss"
+   ]
   }
  ],
  "links": [

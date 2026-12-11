@@ -4794,7 +4794,7 @@
    ],
    "kind": "tool",
    "issues": [],
-   "journal": [],
+   "journal": ["E392"],
    "waitingFor": "",
    "expected": {
     "outcome": "Labeled test library on 3 levels (unit fragments, integration fragments, end-to-end parts), with rare events as regression cases",

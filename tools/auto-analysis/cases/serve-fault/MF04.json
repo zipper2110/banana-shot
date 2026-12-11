@@ -58,8 +58,8 @@
  ],
  "baseline": [
   "pass",
-  "fail"
+  "pass"
  ],
- "status": "open",
+ "status": "regression",
  "found": "E393 (S5, A162)"
 }

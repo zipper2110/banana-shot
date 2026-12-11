@@ -744,14 +744,28 @@ def serve_side_name(side):
     return "deuce" if bool(near) == bool(x_pos) else "ad"
 
 
+# A178 (S5): the serve side x of a serve event from the start of its flight for the serve tests (serve_ball.start_of: the
+# contact of a far serve with a toss anchor), not from p0. The first sample of such a flight can be 0.35 s after the
+# contact, on the other side of the center line (m1021 37:15.95 page time: contact x +0.55 m, p0 x -1.02 m; then A38
+# added no second-serve row). CHAIN_SIDE_CONTACT=0 gives the old way (p0).
+SIDE_CONTACT = os.environ.get("CHAIN_SIDE_CONTACT", "1") != "0"
+
+
+def side_x(e):
+    """The x (m) of the serve flight start of serve event e (see SIDE_CONTACT)."""
+    from serve_ball import start_of
+    f = e[3]
+    return float(start_of(f)[1][0] if SIDE_CONTACT and f.get("contact") is not None else f["p0"][0])
+
+
 def serve_side(serves, a, flight_min=None):
     """(server near?, x side of the serve flight start > 0?) of the first serve event (not a toss alone) of a rally
     that starts at a, or None. A168: flight_min: the distance from the middle that the flight start needs (None:
     SIDE_X)."""
     ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and serve_fact(e)]
-    if not ev or abs(ev[0][3]["p0"][0]) < (SIDE_X if flight_min is None else max(SIDE_X, flight_min)):
+    if not ev or abs(side_x(ev[0])) < (SIDE_X if flight_min is None else max(SIDE_X, flight_min)):
         return None
-    return ev[0][1], ev[0][3]["p0"][0] > 0
+    return ev[0][1], side_x(ev[0]) > 0
 
 
 def serve_fact(e):
@@ -803,8 +817,8 @@ def serve_pose_side(mid, pose, serves, a, server_near, feet=False, flight_min=No
     x = None if pose is None else pose_feet_x(mid, pose, t, near)
     if x is not None and abs(x) >= SIDE_X:
         return (near, x > 0, True) if feet else (near, x > 0)
-    if ev and abs(ev[0][3]["p0"][0]) >= (SIDE_X if flight_min is None else max(SIDE_X, flight_min)):
-        return (near, ev[0][3]["p0"][0] > 0, False) if feet else (near, ev[0][3]["p0"][0] > 0)
+    if ev and abs(side_x(ev[0])) >= (SIDE_X if flight_min is None else max(SIDE_X, flight_min)):
+        return (near, side_x(ev[0]) > 0, False) if feet else (near, side_x(ev[0]) > 0)
     return None
 
 
@@ -858,7 +872,7 @@ def second_serve_segs(rows, serves, flights, prob, hi=0.5):
         ev = [e for e in serves if 0 < e[0] - r["end"] <= SS_NEXT and e[2] in ("serve", "toss+serve") and bool(e[1]) == s1[0]]
         if not ev:
             continue
-        t, x = float(ev[0][0]), float(ev[0][3]["p0"][0])
+        t, x = float(ev[0][0]), side_x(ev[0])
         if abs(x) < SIDE_X or (x > 0) != s1[1]:
             continue
         nxt = rows[i + 1]["start"] if i + 1 < len(rows) else float("inf")

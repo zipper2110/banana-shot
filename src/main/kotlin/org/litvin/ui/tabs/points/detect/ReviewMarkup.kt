@@ -66,12 +66,18 @@ internal class ReviewMarkup(private val scoring: Scoring) {
     /** Called after a key or a button of the markup changed the clip with this id. */
     var onChanged: (String) -> Unit = {}
 
+    /**
+     * The serve button (the Points tab part, with the same look and the S chip): the review window gives the action, so
+     * that the button, S and "Switch server" make the same hand mark.
+     */
+    var onSwitchServer: () -> Unit = {}
+
     val controls = PointsScoringControls(
         onPrevious = {},
         onNext = {},
         onToggleFavorite = {},
         onOutcome = { outcome -> act { scoring.apply(ScoreRequest.Winner(outcome), it) } },
-        onSwitchServe = {},
+        onSwitchServe = { onSwitchServer() },
         onOverrideScore = { pointId?.let { scoring.overrideScore(it, panel) } },
         onEnding = { choice -> advanced { scoring.apply(ScoreRequest.WithEnding(choice), it) } },
         onServeAnswer = { player -> advanced { scoring.answerServer(it, player) } },
@@ -79,7 +85,10 @@ internal class ReviewMarkup(private val scoring: Scoring) {
         onLet = { advanced { scoring.apply(ScoreRequest.Let, it) } },
     )
 
-    /** The markup row under the video: the outcome controls, and the row of the ending buttons in advanced mode. */
+    /**
+     * The markup row under the video: the serve button on the left (as in the point bar of the Points tab), the outcome
+     * controls, and the row of the ending buttons in advanced mode.
+     */
     val panel: JComponent = JPanel(BorderLayout(GAP, ROW_GAP)).apply {
         name = "review-markup"
         isOpaque = true
@@ -88,6 +97,7 @@ internal class ReviewMarkup(private val scoring: Scoring) {
             BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
             BorderFactory.createEmptyBorder(10, 16, 10, 16),
         )
+        add(controls.serveButton, BorderLayout.WEST)
         add(controls, BorderLayout.CENTER)
         add(controls.endingsRow, BorderLayout.SOUTH)
     }

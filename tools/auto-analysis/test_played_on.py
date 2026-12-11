@@ -1,127 +1,124 @@
-"""A173 (S3; the user's decision on the m001 labels: follow the play as the players did). An out bounce (a serve or any
-shot) followed by play does not end the point and is not a fault, unless it is a clear out: past OUT_MARGIN of its half
-(the sure-out margin inside the user's 30 to 50 cm band, from the line-call error of E378: near p95 0.19 m, far p95
-0.43 m). A clear out ends the point; a hit after it is a likely false hit. The user's guard: "played on" changes only
-the point flow, never the call: the shot keeps "end": "out" and its margin, and gets "playedOn", "outMargin" and
-"callError" (the review contract).
-Usage: python -m unittest test_played_on"""
-import unittest
-import shot_chain as sc
-from test_serve_box import bounce, shot, serve_ev, Switch
+"""A174 (the user, 2026-12-11): an out bounce followed by a hit in the same rally is "played on". The user's guard:
+played on changes only the point flow; the bounce stays out by its real distance for the truth and every line-call
+measure. Usage: python -m unittest test_played_on"""
+import json, os, tempfile, unittest
+import case_lib
+import label_faults as lf
+import label_measure as lm
+import score_events as se
+import truth_judge as tj
 
 
-def far_serve(x, y_along, t=10.0):
-    """A far server: the bounce is in the near half (raw court y = -y_along)."""
-    return shot(t, False, [bounce(t + 0.6, x, -y_along)], x0=-1.0)
+def sv(t, end="near"):
+    return {"kind": "serve", "end": end, "t": t}
 
 
-def evidence(shots, at=(0,)):
-    old = sc.build
-    try:
-        sc.build = lambda *a, **k: shots
-        with Switch("esh"):
-            sc.mark_serves(shots, [serve_ev(shots[i]["t"], shots[i]["near"], x0=shots[i]["fl"][0]["p0"][0]) for i in at])
-            r = sc._evidence({"end": 14.0, "flights": [], "events": None}, [], 2.0, None, None, None)
-            return r, sc.export(r, 14.0, 2.0, True)
-    finally:
-        sc.build = old
+def sh(t, end):
+    return {"kind": "shot", "end": end, "t": t}
 
 
-def rally(y_serve):
-    """A far serve that lands y_serve m from the net in the near half, a near return in, a far shot in."""
-    return [far_serve(2.0, y_serve), shot(11.0, True, [bounce(11.7, 1.0, 5.0)]),
-            shot(12.4, False, [bounce(13.1, -1.0, -5.0)], x0=-1.0)]
+def b(t, out=False, court=(1.0, 4.0)):
+    return {"kind": "bounce", "out": out, "seen": True, "t": t, "court": list(court)}
 
 
-class Switches(unittest.TestCase):
-    def setUp(self):
-        self.keep = (sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT)
-        sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT = True, True, ""
-
-    def tearDown(self):
-        sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT = self.keep
+def net(t, kind="stop"):
+    return {"kind": "net", "net": kind, "t": t}
 
 
-class Default(unittest.TestCase):
-    def test_on_with_the_margins(self):
-        import importlib, os
-        keep = os.environ.pop("CHAIN_PLAYED_ON", None)
+class PlayedOn(unittest.TestCase):
+    def test_an_out_serve_returned_by_the_receiver_is_played_on_and_stays_out(self):
+        E = lf.played_on([sv(10.0), b(10.8, out=True, court=(1.0, 6.5)), sh(11.4, "far"), b(12.4, court=(0.5, -8.0))])
+        self.assertIs(E[1]["out"], True)
+        self.assertIs(E[1]["playedOn"], True)
+        self.assertFalse(lf.ends_point(E[1]))
+        r = lf.infer_faults(E)[0]
+        self.assertIs(r["fault"], False)
+        self.assertIn("played on", r["reason"])
+
+    def test_the_input_is_not_changed(self):
+        ev = [sv(10.0), b(10.8, out=True), sh(11.4, "far")]
+        lf.played_on(ev)
+        self.assertEqual(ev[1], b(10.8, out=True))
+
+    def test_a_hit_of_the_same_end_is_not_a_return(self):
+        E = lf.played_on([sh(10.0, "near"), b(10.8, out=True), sh(11.4, "near")])
+        self.assertNotIn("playedOn", E[1])
+        self.assertTrue(lf.ends_point(E[1]))
+
+    def test_a_hit_later_than_the_gap_is_not_the_same_rally(self):
+        E = lf.played_on([sh(10.0, "near"), b(10.8, out=True), sh(10.8 + lf.PLAYED_ON_GAP + 0.1, "far")])
+        self.assertNotIn("playedOn", E[1])
+
+    def test_a_net_or_a_bounce_between_is_not_played_on(self):
+        for mid in (net(11.0), b(11.0)):
+            E = lf.played_on([sh(10.0, "near"), b(10.8, out=True), mid, sh(11.4, "far")])
+            self.assertNotIn("playedOn", E[1], mid)
+
+    def test_an_in_bounce_is_never_played_on(self):
+        E = lf.played_on([sh(10.0, "near"), b(10.8), sh(11.4, "far")])
+        self.assertNotIn("playedOn", E[1])
+
+    def test_the_fault_map_does_not_take_a_played_on_serve(self):
+        E = lf.played_on([sv(10.0), b(10.8, out=True, court=(1.0, 6.5)), sh(11.4, "far")])
+        self.assertFalse(lm._out_or_stop(lf._after_serve(E, 0)[1]))
+
+    def test_the_line_call_measure_counts_a_played_on_bounce_as_out(self):
+        # The user's guard: no line-call measure counts it as in. A chain bounce at the same out place is right.
+        E = lf.played_on([sv(10.0), b(10.8, out=True, court=(1.0, 6.9)), sh(11.4, "far")])
+        out = lm.event_errors(E, {}, None, [], [], [], [{"t": 10.8, "court": [1.0, 6.9]}], [E[1]], [(0, 0)], [], [], [])
+        self.assertEqual((out["inOutN"], out["inOutOk"]), (1, 1))
+        out = lm.event_errors(E, {}, None, [], [], [], [{"t": 10.8, "court": [1.0, 5.0]}], [E[1]], [(0, 0)], [], [], [])
+        self.assertEqual(out["inOutWrong"][0]["label"], "out")
+
+    def test_the_judge_goes_on_after_a_played_on_serve(self):
+        # m001 48:26 (the user): a first-serve fault, the second serve a bit out, the receiver plays on and hits the net.
+        # A174: the near server wins; without it: a double fault, the far player wins. The marked end is 2.2 s after
+        # the last mark (the judge cuts the contacts of the last T_CUT s).
+        ev = [sv(5.0), net(5.5), sv(12.0), b(12.8, out=True, court=(0.0, 6.5)), sh(13.4, "far"), net(13.8)]
+        self.assertFalse(tj.judge(se.serve_faults(ev), 16.0)["nearWins"])
+        self.assertTrue(tj.judge(se.serve_faults(lf.played_on(ev)), 16.0)["nearWins"])
+
+    def test_labels_give_the_truth_and_the_raw_marks(self):
+        d = tempfile.mkdtemp()
+        old = (case_lib.ROOT, case_lib.LABELS, case_lib.PUBLISHED)
         try:
-            importlib.reload(sc)
-            self.assertTrue(sc.PLAYED_ON)
-            self.assertEqual(sc.OUT_MARGIN, {"near": 0.30, "far": 0.45})
-            self.assertEqual(sc.CALL_ERROR, {"near": 0.19, "far": 0.43})
-            self.assertEqual(sc.PO_CUT, "")                     # E386: the clear-out cut loses on the lab
+            case_lib.ROOT, case_lib.LABELS, case_lib.PUBLISHED = d, os.path.join(d, "labels"), os.path.join(d, "published.json")
+            os.makedirs(case_lib.LABELS)
+            json.dump({"fragments": [{"id": "x001", "t0": 5.0}]}, open(os.path.join(d, "manifest.json"), "w"))
+            ev = [sv(10.0), b(10.8, out=True), sh(11.4, "far")]
+            json.dump({"t0": 5.0, "events": ev}, open(os.path.join(case_lib.LABELS, "x001.events.json"), "w"))
+            got = case_lib.labels(lambda *a: None)["x001"]["events"][1]
+            self.assertEqual((got["out"], got["playedOn"]), (True, True))
+            self.assertEqual(case_lib.labels(lambda *a: None, raw=True)["x001"]["events"], ev)
         finally:
-            if keep is not None:
-                os.environ["CHAIN_PLAYED_ON"] = keep
-            importlib.reload(sc)
+            case_lib.ROOT, case_lib.LABELS, case_lib.PUBLISHED = old
 
 
-class Serve(Switches):
-    def test_a_close_out_serve_played_on_stays_out_and_the_point_goes_on(self):
-        r, ex = evidence(rally(6.40 + 0.22))                    # 0.22 m long: out (past 0.16 m), not a clear out
-        self.assertEqual(r["last"], 2)
-        self.assertFalse(r["nearWins"])                         # the last shot (far, in) decides
-        s0 = ex["shots"][0]
-        self.assertEqual(s0["end"], "out")                      # the guard: the call stays out
-        self.assertAlmostEqual(s0["margin"], -0.22, places=2)
-        self.assertEqual((s0["playedOn"], s0["outMargin"], s0["callError"]), (True, 0.30, 0.19))
-
-    def test_a_clear_out_serve_played_on_stays_out_and_the_point_goes_on(self):
-        r, ex = evidence(rally(7.86))                           # 1.46 m long, in play: the default follows the play
-        self.assertEqual(r["last"], 2)
-        self.assertEqual((ex["shots"][0]["end"], ex["shots"][0]["playedOn"]), ("out", True))
-
-    def test_the_cut_ends_the_point_at_a_clear_out_serve(self):
-        sc.PO_CUT = "s"
-        r, ex = evidence(rally(7.86))                           # iPhone point 75: 1.46 m long
-        self.assertEqual(r["last"], 0)
-        self.assertTrue(r["nearWins"])                          # the far server loses
-        self.assertEqual((ex["shots"][0]["end"], ex["shots"][0]["playedOn"]), ("out", False))
-
-    def test_an_out_serve_with_no_play_ends_the_point(self):
-        shots = rally(6.40 + 0.22)[:2]                          # one return only: not in play (A96)
-        r, ex = evidence(shots)
-        self.assertEqual(r["last"], 0)
-        self.assertFalse(ex["shots"][0]["playedOn"])
-
-    def test_off_keeps_the_in_play_exemption(self):
-        sc.PLAYED_ON = False
-        r, ex = evidence(rally(6.40 + 0.22))
-        self.assertEqual(ex["shots"][0]["end"], "in")           # E301: a serve in play gets the full court
-        self.assertNotIn("playedOn", ex["shots"][0])
+M001 = os.path.join(case_lib.LABELS, "m001.events.json")
+T_4826 = 2906.892            # m001 48:26.892 (page time): the second serve, a bit out, played on (the user, 2026-12-11)
 
 
-class RallyShot(Switches):
-    def shots(self, y_out):
-        """A far serve in, a near return out y_out m past the far baseline, a far shot in."""
-        return [far_serve(2.0, 5.0), shot(11.0, True, [bounce(11.7, 1.0, sc.BL + y_out)]),
-                shot(12.4, False, [bounce(13.1, -1.0, -5.0)], x0=-1.0)]
+def m001_rally():
+    """The user's m001 marks, or None while the rally marks after 48:26.892 are not in the file."""
+    if not os.path.exists(M001):
+        return None
+    ev = json.load(open(M001, encoding="utf-8"))["events"]
+    return ev if any(e["kind"] == "shot" and 0 < e["t"] - T_4826 <= lf.PLAYED_ON_GAP for e in ev) else None
 
-    def test_a_close_out_is_played_on(self):
-        r, ex = evidence(self.shots(0.30))                      # far half: 0.30 m < 0.45 m
-        self.assertEqual(r["last"], 2)
-        s1 = ex["shots"][1]
-        self.assertEqual((s1["end"], s1["playedOn"], s1["outMargin"], s1["callError"]), ("out", True, 0.45, 0.43))
 
-    def test_a_clear_out_is_played_on_by_default(self):
-        r, ex = evidence(self.shots(1.0))
-        self.assertEqual(r["last"], 2)
-        self.assertEqual((ex["shots"][1]["end"], ex["shots"][1]["playedOn"]), ("out", True))
-
-    def test_the_cut_ends_the_point_at_a_clear_out(self):
-        sc.PO_CUT = "r"
-        r, ex = evidence(self.shots(1.0))
-        self.assertEqual(r["last"], 1)
-        self.assertFalse(r["nearWins"])                         # the near hitter's ball is out
-        self.assertFalse(ex["shots"][1]["playedOn"])
-
-    def test_off_keeps_the_last_shot(self):
-        sc.PLAYED_ON = False
-        r, ex = evidence(self.shots(1.0))
-        self.assertEqual(r["last"], 2)
-        self.assertNotIn("playedOn", ex["shots"][1])
+@unittest.skipIf(m001_rally() is None, "m001: the rally marks of 48:27 to 48:34 are not in yet")
+class M001PlayedOn(unittest.TestCase):
+    def test_the_bounce_stays_out_and_the_serve_is_no_double_fault(self):
+        L = case_lib.labels(lambda *a: None)["m001"]
+        E = L["events"]
+        k = min(range(len(E)), key=lambda i: abs(E[i]["t"] - T_4826))
+        self.assertEqual(E[k]["kind"], "bounce")
+        self.assertIs(E[k]["out"], True)                 # the real call: out (no "in" in the truth)
+        self.assertIs(E[k].get("playedOn"), True)
+        serve = max((e for e in E if e["kind"] == "serve" and e["t"] < T_4826), key=lambda e: e["t"])
+        self.assertIs(next(r for r in lf.infer_faults(E) if abs(r["t"] - serve["t"]) < 1e-6)["fault"], False)
+        r = [x for x in tj.measure(["m1015"]) if x["fragment"] == "m001" and x["start"] < T_4826 < x["end"]][0]
+        self.assertNotEqual(r["case"], "double")
 
 
 if __name__ == "__main__":

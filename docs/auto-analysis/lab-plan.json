@@ -5001,7 +5001,8 @@
    "doneWhen": [
     "the track on m001 after 47:50 puts the far baseline within the usual error",
     "a test for a camera move",
-    "S4 told, so it can recompute the label metres"
+    "S4 told, so it can recompute the label metres",
+    "S5 checks the m001 49:06 net ball again on the new track"
    ]
   },
   {
@@ -5011,18 +5012,62 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "open",
+   "journal": [
+    "E391"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the two net-stop first serves at 50:35.1 and 51:36.4 (page times) are faults; the false faults at 46:13 and 49:01 are gone; the ball at the net at 49:06 gets the right side",
     "impact": "first-serve faults on m001 go from 14/19 right toward 19/19",
-    "text": "From the user's m001 labels, 2026-12-11 (S4 E379). Check against the library so the fix holds on the other matches."
+    "text": "From the user's m001 labels, 2026-12-11 (S4 E379). Check against the library so the fix holds on the other matches. The ball at the net at 49:06 moved to A171 (court track), 2026-12-11."
    },
    "doneWhen": [
     "the m001 serve faults match the labels, except places the user marks as doubtful",
     "the library shows no new fault errors",
     "journal row with the numbers"
+   ]
+  },
+  {
+   "id": "A173",
+   "kind": "fix",
+   "title": "Played-on balls: an out bounce followed by a hit does not end the point",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S3",
+   "journal": [],
+   "status": "open",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the chain keeps a point going when a hit follows an out bounce in the same rally, for serves and other shots; the winner comes from the real end of the rally",
+    "impact": "fewer cut points and wrong winners on close calls that the players played on",
+    "text": "The user, 2026-12-11: follow the play as the players did; the algorithms must not stop the play. m001 48:26.892 (label page time) is a serve a bit out, played on. Watch for false hits after a real out bounce."
+   },
+   "doneWhen": [
+    "a test with a played-on out serve and a played-on out shot",
+    "the library shows no loss; false hits after real out bounces are counted",
+    "journal row with the numbers"
+   ]
+  },
+  {
+   "id": "A174",
+   "kind": "build",
+   "title": "Played-on balls in the truth and the review: show the measured call as it was",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S4",
+   "journal": [],
+   "status": "open",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the truth turns an out bounce followed by a hit in the same rally into 'played on'; the review shows the measured call, for example 'Serve out by 0.1 m, played on', only when the measure is sure, else 'too close to call'",
+    "impact": "the user sees close calls as they were, and the score follows the play",
+    "text": "The user, 2026-12-11. The labels mark the bounce where it really was; no new mark type."
+   },
+   "doneWhen": [
+    "truth rule with a test (m001 48:26.892 once the user adds the rally marks)",
+    "review text in the catalogs, with a snapshot for the user",
+    "the sure/unsure limit comes from the measured line-call error"
    ]
   }
  ],

@@ -350,6 +350,27 @@ FAULT_OWN = os.environ.get("CHAIN_FAULT_OWN", "1") != "0"
 FAULT_OWN_V, FAULT_OWN_GAP = 3.0, 9.0                # m/s; s
 
 
+# A172 (S5; the user's m001 labels, S4 E379): the window of the fault candidate of a row. (1) It starts FAULT_AFTER_END s
+# after the end of the row before (before: 1 s; m001 46:08.0 page time: a ball 2.0 s after the row before was a false
+# fault; the true first-serve faults on the labeled lab fragments come 7.9 s or more after it). (2) Its end (MIN_GAP s
+# before) and its start (FAULT_BACK s before) count from the serve event of the row when there is one, else from the
+# row start as before. The row start can be 1 s or more before the serve: m001 51:36.1 (a fault serve 1.9 s before an
+# early row start) was out of the window; m001 48:39.5 (22.9 s before the row serve, 21.5 s before the row start) was a
+# false fault. True faults on the labeled fragments: 18.7 s or less before the row serve. CHAIN_FAULT_WINDOW=0 gives
+# the old way.
+FAULT_WINDOW = os.environ.get("CHAIN_FAULT_WINDOW", "1") != "0"
+FAULT_AFTER_END, FAULT_BACK = 4.0, 22.0             # s
+
+
+def fault_window(prev_end, a, ev):
+    """A172: (first, last) time of the fault candidate of a row that starts at a; prev_end: the end of the row before;
+    ev: the serve events of the row (the first one is its serve)."""
+    if not FAULT_WINDOW:
+        return max(prev_end + 1.0, a - FAULT_BACK), a - MIN_GAP
+    t = ev[0][0] if ev else a
+    return max(prev_end + FAULT_AFTER_END, t - FAULT_BACK), t - MIN_GAP
+
+
 def fault_events(full, serves):
     """The serve events of the fault candidate search: serves (the rally serve events), or with FAULT_ALL_SERVES
     (A156 R1) all serve events of the flights with no return filter."""
@@ -469,7 +490,8 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
         # fault candidate: the last serve event from the server end before this rally
         fault = None
         if srv is not None:
-            c = [e for e in fault_serves if max(prev_end + 1.0, a - 22.0) <= e[0] <= a - MIN_GAP and e[1] == srv]
+            lo, hi = fault_window(prev_end, a, ev)   # A172
+            c = [e for e in fault_serves if lo <= e[0] <= hi and e[1] == srv]
             if c:
                 fault = {"t": c[-1][0], "kind": c[-1][2], "speed": 3.6 * float(np.linalg.norm(c[-1][3]["v0"]))}
                 if "events" in full:

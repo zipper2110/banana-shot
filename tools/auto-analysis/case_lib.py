@@ -251,10 +251,11 @@ def published():
     return json.load(open(PUBLISHED)) if os.path.exists(PUBLISHED) else {}
 
 
-def labels(warn=print):
+def labels(warn=print, raw=False):
     """{id: the user's event labels} of the fragments in the current index. The one reader of the label files: it skips
     a retired or unknown id (s005), a file with another name (for example *.bak), and a label whose t0 is not the t0 of
-    its fragment (marks made with another cut)."""
+    its fragment (marks made with another cut). The events are the truth: label_faults.played_on (A174: an out bounce
+    that the other player hits back is played on). raw: the marks as the user saved them (for a copy of the marks)."""
     rows = {r["id"]: r for r in json.load(open(os.path.join(ROOT, "manifest.json")))["fragments"]}
     pub = published()
     out = {}
@@ -270,6 +271,9 @@ def labels(warn=print):
         if abs(L.get("t0", -1) - rows[fid]["t0"]) > 1e-4:
             warn(f"labels: {f} has t0 {L.get('t0')}, the fragment {rows[fid]['t0']}; skipped")
             continue
+        if not raw:
+            import label_faults
+            L["events"] = label_faults.played_on(L.get("events", []))
         out[fid] = L
     return out
 
@@ -309,7 +313,7 @@ def map_marks(fid, warn=print):
         raise RuntimeError(f"{fid} is a small fragment: no marks are mapped into it")
     s0, s1 = r["span"]
     ev, src = [], {}
-    for sid, L in labels(warn).items():
+    for sid, L in labels(warn, raw=True).items():
         if sid == fid or rows[sid]["match"] != r["match"] or rows[sid]["level"] != "small":
             continue
         if L.get("skip"):

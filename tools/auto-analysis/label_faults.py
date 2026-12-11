@@ -46,6 +46,9 @@ SECOND_MAX = 12.6       # s, the longest serve-to-second-serve gap of the labels
 NEW_MIN = 14.6          # s, the shortest serve-to-next-point gap after a second-serve fault (E159)
 BOX_MIN_X = 0.3         # m, a bounce nearer to the center line than this does not tell the side (label px accuracy)
 SW, SL = 4.115, 6.40    # m, singles half width and service line (court_fit.py)
+# A174 (the user, 2026-12-11, m001 48:26): an out bounce that the other player hits back is "played on". The limit of
+# "the same rally": the user's labels, an in bounce to the return hit of the other end: p99 1.11 s, max 1.22 s (230).
+PLAYED_ON_GAP = 1.5     # s
 CHECKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "label_checks.json")
 
 
@@ -64,6 +67,31 @@ def no_fault_at(check, t):
         return False
     a, b = check.get("span") or (float("-inf"), float("inf"))
     return a <= t <= b
+
+
+def played_on(events):
+    """The truth of the marks with A174 (the user, 2026-12-11): an out bounce whose next mark is a shot of the other end
+    (the end of the last serve or shot before the bounce is the hitter) within PLAYED_ON_GAP s is "played on". The user
+    marks it with the normal bounce mark. Played on changes only the point flow (the user's guard): the bounce gets
+    "playedOn": True and stays "out": True (its real call; every line-call measure and check reads "out"). The readers
+    of the point flow (the serve fault, the end of a shot) skip it: ends_point. A net mark or another bounce between:
+    not played on. Returns new dicts in time order; the input stays."""
+    E = sorted((dict(e) for e in events), key=lambda e: e["t"])
+    for i, e in enumerate(E):
+        if e["kind"] != "bounce" or not e.get("out") or i + 1 >= len(E):
+            continue
+        hit = next((x for x in reversed(E[:i]) if x["kind"] in ("serve", "shot")), None)
+        n = E[i + 1]
+        if (hit is not None and n["kind"] == "shot" and n.get("end") and hit.get("end")
+                and n["end"] != hit["end"] and n["t"] - e["t"] <= PLAYED_ON_GAP):
+            e["playedOn"] = True
+    return E
+
+
+def ends_point(e):
+    """True when the mark e ends the point flow: a net stop, or an out bounce that the players did not play on (A174)."""
+    return ((e["kind"] == "net" and e.get("net") == "stop")
+            or (e["kind"] == "bounce" and bool(e.get("out")) and not e.get("playedOn")))
 
 
 def _after_serve(E, i):
@@ -131,7 +159,10 @@ def _one(E, S, a, i, out, prev=None):
     if n is None:
         r.update(fault="unsure" if cord else False, reason="net cord, then no mark" if cord else "no mark after the serve")
         return
-    out_or_stop = (n["kind"] == "bounce" and n.get("out")) or (n["kind"] == "net" and n.get("net") == "stop")
+    if n["kind"] == "bounce" and n.get("out") and n.get("playedOn"):
+        r.update(fault=False, reason="out bounce, but the players played on (A174)")
+        return
+    out_or_stop = ends_point(n)
     if cord and n["kind"] == "bounce" and not n.get("out"):
         r.update(fault="unsure", reason="net cord, then the ball lands in: a let?")
         return

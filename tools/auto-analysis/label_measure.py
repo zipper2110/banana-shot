@@ -141,7 +141,7 @@ def fault_clips(crow, ev, fault, hidden, window=None, check=None):
 
 
 def _out_or_stop(n):
-    return bool(n) and ((n["kind"] == "bounce" and n.get("out")) or (n["kind"] == "net" and n.get("net") == "stop"))
+    return bool(n) and lf.ends_point(n)            # A174: a played-on out bounce does not end the point
 
 
 def _serve_of_bounce(E, k):

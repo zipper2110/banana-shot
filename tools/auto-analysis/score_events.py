@@ -505,7 +505,7 @@ def serve_faults(events):
         nx = next((x for x in ev[i + 1:] if x["t"] - e["t"] <= FAULT_NEXT
                    and not (x["kind"] == "net" and x.get("net") == "cord")), None)
         e["fault"] = nx is not None and ((nx["kind"] == "net" and nx.get("net") == "stop")
-                                         or (nx["kind"] == "bounce" and bool(nx.get("out"))))
+                                         or (nx["kind"] == "bounce" and bool(nx.get("out")) and not nx.get("playedOn")))
     return ev
 
 

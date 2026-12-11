@@ -4383,9 +4383,11 @@
    "title": "Staged detection: round 1 players (A139), round 2 dense pose in its ranges (A140, A141), the ball only where it is needed",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
-   "waitingFor": "",
-   "journal": [],
+   "status": "waiting",
+   "waitingFor": "Manager: switch or close (E329: 8 to 15 % less run time; 1 to 10 of 129 fault clips out of the windows)",
+   "journal": [
+    "E329"
+   ],
    "expected": {
     "outcome": "Much less run time (the ball stage is about 2/3 of the run: Misha E312 about 2.9 h of about 4.5 h) with no loss of rallies, serve faults or events; the pose serve and hit signal also makes the rallies more certain.",
     "impact": 8,
@@ -4401,7 +4403,7 @@
     "Depends on A139 (round 1), A140 (dense pose rate), A141 (serves from the pose)."
    ],
    "owner": "S2",
-   "note": "Skip rules save little (E323, E324); waits for A140 as a quality design."
+   "note": "E329: a ball stage only in the Rough + serve-pose windows saves 8 % (no fault clip lost but 1) to 15 % (10 lost); no marked point lost that the full run finds. Earlier: E323, E324."
   },
   {
    "id": "A144",

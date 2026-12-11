@@ -603,6 +603,34 @@ class ReviewWindowTest {
     }
 
     @Test
+    fun `a Basic point hides the near end, the server and the serve side lines, and the serve button under the video sets the server`() {
+        review(auto("a", 10_000), auto("b", 30_000), tab = ReviewTab.USER.name, setup = {
+            levels["a"] = org.litvin.autodetect.DetectLevel.BASIC
+            levels["b"] = org.litvin.autodetect.DetectLevel.MEDIUM
+        }) {
+            val basicHidden = listOf("review-near", "review-swap", "review-server", "review-switch-server", "review-serve-side")
+            basicHidden.forEach { assertFalse(shown(it), it) }
+            // The serve button of the Points tab, under the video, for all levels: the same hand mark as S.
+            assertTrue(shown("points-serve"))
+            click("points-serve")
+            assertEquals(mapOf("a" to 1), host.servers)
+            key("S")
+            assertEquals(mapOf("a" to 2), host.servers)
+            snapshot(window, "review-basic-point", height = 900)
+            next()
+            basicHidden.forEach { assertTrue(shown(it), it) }
+            assertTrue(shown("points-serve"))
+            assertEquals("Serves: not known (S sets the server)", text("review-server"))
+            click("points-serve")
+            assertEquals("Serves: Anna", text("review-server"))
+            click("review-switch-server")
+            assertEquals("Serves: Bea", text("review-server"))
+            assertEquals(mapOf("a" to 2, "b" to 2), host.servers)
+            snapshot(window, "review-medium-point", height = 900)
+        }
+    }
+
+    @Test
     fun `the review window with the gaps, the server and the check panel`() {
         // A match of 3 games: a long gap in game 2 (a missed point), and then the servers do not agree.
         val starts = listOf(10_000, 40_000, 70_000, 100_000, 130_000, 160_000, 190_000, 270_000, 300_000, 330_000, 360_000, 390_000)

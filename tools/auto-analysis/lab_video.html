@@ -190,9 +190,12 @@ function draw() {
   if ($("#oCourt").checked && D.court.length) {
     const Hi = inv3(hAt(t)), L = (x1, y1, x2, y2, c, w) => { const a = apply(Hi, x1, y1), b = apply(Hi, x2, y2); return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${w}" opacity=".8"/>`; };
     const c = "#22e1ff";                                // cyan: apart from the white lines of the court
-    g += L(-DW, -BL, DW, -BL, c, sw) + L(-DW, BL, DW, BL, c, sw) + L(-DW, -BL, -DW, BL, c, sw) + L(DW, -BL, DW, BL, c, sw) +
-         L(-SW, -BL, -SW, BL, c, sw) + L(SW, -BL, SW, BL, c, sw) + L(-SW, -SL, SW, -SL, c, sw) + L(-SW, SL, SW, SL, c, sw) +
-         L(0, -SL, 0, SL, c, sw) + L(-DW - .9, 0, DW + .9, 0, "#ffe066", sw);
+    // E461: each line as its paint (court_lines.rects of S3: 5 cm inside the outer edges), a filled quad through the
+    // court track (the 4 corners court metres -> pixels); the net stays a line
+    g += (D.courtLines || []).map(([, x0, y0, x1, y1]) => {
+      const q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([cx, cy]) => apply(Hi, cx, cy).map(v => v.toFixed(2)).join(","));
+      return `<polygon points="${q.join(" ")}" fill="${c}" opacity=".85"/>`;
+    }).join("") + L(-DW - .9, 0, DW + .9, 0, "#ffe066", sw);
   }
   if ($("#oBall").checked && D.ball.length) {
     const inFl = x => D.flights.some(f => f.t0 <= x && x <= f.t1);
@@ -271,10 +274,10 @@ function drawMini(t) {
   m.style.display = "block";
   const L = (x1, y1, x2, y2, c, w) => `<line x1="${x1}" y1="${-y1}" x2="${x2}" y2="${-y2}" stroke="${c}" stroke-width="${w}"/>`;
   let g = `<rect x="-7.3" y="-15.3" width="14.6" height="30.6" rx="1" fill="rgba(0,0,0,.6)"/>`;
-  const c = "#b8b5b5", w = 0.12;
-  g += L(-DW, -BL, DW, -BL, c, w) + L(-DW, BL, DW, BL, c, w) + L(-DW, -BL, -DW, BL, c, w) + L(DW, -BL, DW, BL, c, w) +
-       L(-SW, -BL, -SW, BL, c, w) + L(SW, -BL, SW, BL, c, w) + L(-SW, -SL, SW, -SL, c, w) + L(-SW, SL, SW, SL, c, w) +
-       L(0, -SL, 0, SL, c, w) + L(-DW - .9, 0, DW + .9, 0, "#e8e8e8", 0.25);
+  const c = "#b8b5b5";
+  // E461: the lines to scale (court_lines.rects: 5 cm paint inside the outer edges); the svg y is up = far
+  g += (D.courtLines || []).map(([, x0, y0, x1, y1]) => `<rect x="${x0}" y="${-y1}" width="${x1 - x0}" height="${y1 - y0}" fill="${c}"/>`).join("") +
+       L(-DW - .9, 0, DW + .9, 0, "#e8e8e8", 0.25);
   const ev = miniEvents(t), passed = ev.filter(e => e.t <= t + 1e-3), last = passed[passed.length - 1];
   for (const e of ev) {
     const on = e.t <= t + 1e-3;

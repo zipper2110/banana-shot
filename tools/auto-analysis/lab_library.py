@@ -651,6 +651,13 @@ def path_px(ball, t, tol=0.05):
     return [p[1], p[2]]
 
 
+def court_line_rects():
+    """E461: [[name, x0, y0, x1, y1]] of each court line and centre mark (court metres, court_lines.rects of S3: the
+    paint inside the outer edges, 5 cm). The page maps the 4 corners to the picture with the court track."""
+    import court_lines
+    return [[n, x0, y0, x1, y1] for n, ((x0, y0), (x1, y1)) in court_lines.rects().items()]
+
+
 def one_mark(labels, shots, bounces):
     """A188 (user): a clean match (found, with no wrong in/out or wrong hitter) draws ONE mark on the video overlay: the
     detection, at its place. Both marks stay for a pair with an error (to compare), and the label mark stays for a miss
@@ -828,7 +835,7 @@ def item(item_id):
                          "res": e.get("_res")} for e in dbounce],
             "nets": [{"t": e["t"], "kind": e["kind"], "px": e.get("px"), "res": e.get("_res")} for e in dnet],
             "flights": [f for f in fl if f["t1"] > a and f["t0"] < b],
-            "ball": ball, "court": _court_track(video, a, b),
+            "ball": ball, "court": _court_track(video, a, b), "courtLines": court_line_rects(),
             "errors": errors, "comments": cm, "checks": checks, "labeledScope": scopes,
             "sources": {"rows": rows_src, "flights": ffolder, "labels": "case_lib.labels (the truth: played on, track court)"}}
     one_mark(out["labels"], out["shots"], out["bounces"])

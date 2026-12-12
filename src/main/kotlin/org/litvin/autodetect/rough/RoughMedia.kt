@@ -1,5 +1,6 @@
 package org.litvin.autodetect.rough
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -15,13 +16,23 @@ import kotlin.math.abs
  * - [probe]: the packet times of the video stream. The pictures are the keyframes when the median step between them is
  *   0.9 to 1.1 s; else one frame each second ("fps=1:round=down": picture k is the last frame before k + 1 s).
  * - [audio]: the sound at 24 kHz, two channels, as 24-bit integers (the samples of the lab file audio.flac).
- * - [pictures]: the pictures at [WIDTH] x [HEIGHT] RGB. The lab decodes 1920 px JPEG files and scales them down with
- *   PIL; here ffmpeg scales each picture directly (A191 risk 1: the equality test decides if this is near enough).
+ * - [pictures]: the pictures at [WIDTH] x [HEIGHT] RGB. The lab (prep.py, feat_dino.py) writes 1920 px JPEG files
+ *   (ffmpeg "format=nv12,scale=1920:-2"), PIL reads them at half size (draft) and makes 448 x 252 (BILINEAR). Here
+ *   ffmpeg gives the same 1920 px frames as raw RGB, and [PilResize] does reduce(2) and the PIL BILINEAR resize. Only
+ *   the JPEG step is not copied (A191 risk 1, E454: DINO cosine to the lab rows, median 0.9995).
  */
 class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
     /** The frame times of a video: [pictureTimes] (the true time of each picture), [fps1], and [seconds]. */
-    data class Probe(val pictureTimes: DoubleArray, val fps1: Boolean, val seconds: Int, val frameTimes: DoubleArray) {
+    data class Probe(
+        val pictureTimes: DoubleArray,
+        val fps1: Boolean,
+        val seconds: Int,
+        val frameTimes: DoubleArray,
+        /** The displayed size of the frames (the rotation applied), or null when ffprobe gave none. */
+        val width: Int? = null,
+        val height: Int? = null,
+    ) {
         /** For each second s: the picture with the time nearest to s + 0.5 (lab.kf_of_second). */
         fun pictureOfSecond(): IntArray = pictureOfSecond(pictureTimes, seconds)
     }
@@ -49,7 +60,23 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         val gaps = DoubleArray(maxOf(0, keys.size - 1)) { keys[it + 1] - keys[it] }.apply { sort() }
         val fps1 = gaps.isNotEmpty() && !(gaps[gaps.size / 2] > 0.9 && gaps[gaps.size / 2] < 1.1)
         val times = if (fps1) DoubleArray(frames.last().toInt()) { fps1Time(frames, it) } else keys
-        return Probe(times, fps1, frames.last().toInt() + 1, frames)
+        val (w, h) = size(video)
+        return Probe(times, fps1, frames.last().toInt() + 1, frames, w, h)
+    }
+
+    /** The displayed width and height of the video stream (ffmpeg turns the frames by the rotation of the stream). */
+    private fun size(video: File): Pair<Int?, Int?> {
+        val p = ProcessBuilder(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+            "stream=width,height:stream_side_data=rotation", "-of", "json", video.absolutePath)
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val json = p.inputStream.use { ObjectMapper().readTree(it) }
+        p.waitFor()
+        val st = json.path("streams").path(0)
+        val w = st.path("width").asInt(0)
+        val h = st.path("height").asInt(0)
+        if (w <= 0 || h <= 0) return null to null
+        val rot = st.path("side_data_list").firstOrNull { it.has("rotation") }?.path("rotation")?.asInt(0) ?: 0
+        return if (abs(rot) % 180 == 90) h to w else w to h
     }
 
     /**
@@ -92,7 +119,14 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      * gets (index, bytes). Returns the count of pictures.
      */
     fun pictures(video: File, probe: Probe, cancel: () -> Boolean = { false }, sink: (Int, ByteArray) -> Unit): Int {
-        val scale = "scale=$WIDTH:$HEIGHT:flags=$SCALE_FLAGS"
+        // The lab frame: 1920 px wide, the height of "scale=1920:-2" (an even number); then the PIL draft at half size
+        // when both sides stay at least twice the output size (JpegImagePlugin.draft: scale 2), else at full size.
+        val fw = LAB_WIDTH
+        val fh = if (probe.width != null && probe.height != null) {
+            maxOf(2, Math.round(LAB_WIDTH.toDouble() * probe.height / probe.width / 2).toInt() * 2)
+        } else LAB_WIDTH * 9 / 16
+        val half = fw / (2 * WIDTH) >= 1 && fh / (2 * HEIGHT) >= 1
+        val scale = "format=nv12,scale=$fw:$fh"
         val cmd = if (probe.fps1) {
             listOf(ffmpeg, "-v", "error", "-i", video.absolutePath, "-an", "-vf", "fps=1:round=down,$scale",
                 "-frames:v", probe.pictureTimes.size.toString(), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
@@ -106,9 +140,14 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             p.inputStream.use { input ->
                 while (true) {
                     if (cancel()) throw InterruptedException("stopped")
-                    val buf = ByteArray(WIDTH * HEIGHT * 3)
+                    val buf = ByteArray(fw * fh * 3)
                     if (!readFully(input, buf)) break
-                    sink(count++, buf)
+                    val small = if (half) {
+                        PilResize.bilinear(PilResize.reduce2(buf, fw, fh), (fw + 1) / 2, (fh + 1) / 2, WIDTH, HEIGHT)
+                    } else {
+                        PilResize.bilinear(buf, fw, fh, WIDTH, HEIGHT)
+                    }
+                    sink(count++, small)
                 }
             }
         } finally {
@@ -121,8 +160,8 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
     companion object {
         const val WIDTH = 448
         const val HEIGHT = 252
-        /** The ffmpeg scaler of the pictures; the lab path is a 1920 px JPEG, then PIL draft and bilinear (risk 1). */
-        var SCALE_FLAGS = "bilinear"
+        /** The width of the lab keyframe files (prep.py). */
+        const val LAB_WIDTH = 1920
 
         /** prep.fps1_time: the time of picture k of "fps=1:round=down" (the last frame before k + 1 s). */
         internal fun fps1Time(frames: DoubleArray, k: Int): Double {

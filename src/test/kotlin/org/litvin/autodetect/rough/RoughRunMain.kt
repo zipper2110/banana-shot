@@ -48,7 +48,7 @@ object RoughRunMain {
         ObjectMapper().writerWithDefaultPrettyPrinter().writeValue(File(out, "rows.json"), mapOf(
             "video" to video.absolutePath, "seconds" to r.seconds, "fps1" to r.probe.fps1, "pictures" to r.dino.size,
             "threads" to threads, "stageSeconds" to r.stageSeconds, "peakJvmBytes" to peakHeap,
-            "totalSeconds" to (System.nanoTime() - t) / 1e9, "scaleFlags" to RoughMedia.SCALE_FLAGS,
+            "totalSeconds" to (System.nanoTime() - t) / 1e9, "pixelPath" to "1920 nv12, PIL reduce(2) + BILINEAR",
             "rows" to r.rows.map { listOf(it.start, it.end, it.prob) },
         ))
         println("done: ${r.rows.size} rows, ${r.seconds} s of video, stages ${r.stageSeconds}, peak JVM ${peakHeap shr 20} MB")

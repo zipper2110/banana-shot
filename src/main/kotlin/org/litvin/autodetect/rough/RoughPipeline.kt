@@ -1,6 +1,9 @@
 package org.litvin.autodetect.rough
 
 import java.io.File
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 /**
  * The Rough level with no Python (A191): the stages media, audio, image and rallies of detect.py with no ball pass.
@@ -29,12 +32,12 @@ class RoughPipeline(
     )
 
     /**
-     * Runs the stages on [video]. [range]: the rows inside t0 to t1 s (null: all). [progress]: (stage, part 0..1) at
+     * Runs the stages on [video]. [rangeOf]: for the length of the video in s, the rows inside t0 to t1 s (null: all). [progress]: (stage, part 0..1) at
      * each stage start, during a stage, and at its end (part 1). [cancel]: true stops the run (InterruptedException).
      */
     fun run(
         video: File,
-        range: ClosedFloatingPointRange<Double>? = null,
+        rangeOf: (Int) -> ClosedFloatingPointRange<Double>? = { null },
         progress: (String, Double) -> Unit = { _, _ -> },
         cancel: () -> Boolean = { false },
     ): Result {
@@ -51,6 +54,7 @@ class RoughPipeline(
 
         val probe = stage(MEDIA) { media.probe(video, cancel) }
         val n = probe.seconds
+        val range = rangeOf(n)
 
         val (audio, mel) = stage(AUDIO) {
             val a = RoughAudio()
@@ -68,9 +72,32 @@ class RoughPipeline(
         val (dino, delta) = stage(IMAGE) {
             RoughImage(File(modelDir, DINO_FILE), threads).use { img ->
                 val total = probe.pictureTimes.size.coerceAtLeast(1)
-                media.pictures(video, probe, cancel) { k, rgb ->
-                    img.add(rgb)
-                    if (k % 8 == 7) progress(IMAGE, minOf(0.99, (k + 1.0) / total))
+                // The decode and the resize run on their own thread while ONNX Runtime works on the pictures before
+                // (E454: one thread for both made the image stage 31 % slower).
+                val queue = ArrayBlockingQueue<Any>(QUEUE)
+                val stop = AtomicBoolean(false)
+                val reader = thread(name = "rough-pictures", isDaemon = true) {
+                    val end: Any = try {
+                        media.pictures(video, probe, { stop.get() || cancel() }) { _, rgb -> queue.put(rgb) }
+                        END
+                    } catch (e: Throwable) {
+                        e
+                    }
+                    if (!stop.get()) queue.put(end)
+                }
+                try {
+                    var k = 0
+                    while (true) {
+                        val item = queue.take()
+                        if (item === END) break
+                        if (item is Throwable) throw item
+                        img.add(item as ByteArray)
+                        if (++k % 8 == 0) progress(IMAGE, minOf(0.99, k.toDouble() / total))
+                    }
+                } finally {
+                    stop.set(true)
+                    queue.clear()
+                    reader.join(10_000)
                 }
                 img.features()
             }
@@ -104,5 +131,7 @@ class RoughPipeline(
         const val RALLIES = "rallies"
         const val DINO_FILE = "dinov2_s14_252x448.onnx"
         const val RALLY_FILE = "rally_basedelta.json"
+        private const val QUEUE = 16
+        private val END = Any()
     }
 }

@@ -265,6 +265,15 @@ const SIDES_MODE = location.hash === "#sides";
 if (SIDES_MODE) document.body.classList.add("sides");
 // Faults mode (S4, E158): label_events.html#faults. The user answers for each hidden fault row of the bench (faults.js).
 const FAULTS_MODE = location.hash === "#faults";
+// A188: the video page of the lab dashboard opens this page at a time: ?frag=<id>&video=<match>&t=<m:ss.fff or s>
+// (or the same after # for a file:// address). The page opens the fragment that holds the time and stops there.
+const AT = (() => {
+  const p = new URLSearchParams(location.search || (location.hash.includes("=") ? location.hash.slice(1) : ""));
+  const s = p.get("t");
+  if (!s) return null;
+  const m = s.match(/^(\d+):(\d+(?:\.\d+)?)$/), t = m ? 60 * +m[1] + +m[2] : +s;
+  return isFinite(t) ? {frag: p.get("frag"), video: p.get("video"), t} : null;
+})();
 if (FAULTS_MODE) document.body.classList.add("faults");
 
 if (!MF && !SIDES_MODE && !FAULTS_MODE) { document.body.innerHTML = "<p style='padding:20px'>manifest.js is missing. Run: python case_manifest.py</p>"; throw 0; }
@@ -414,7 +423,7 @@ function checkClip(it) {
   render();
   return false;
 }
-function open(i) {
+function open(i, at = null) {
   if (i < 0 || i >= items.length) return;
   addActive();
   cur = i; sel = -1;
@@ -424,7 +433,11 @@ function open(i) {
   v.pause(); setZoom("");
   v.src = it.clip;
   v.playbackRate = rate;
-  v.addEventListener("loadedmetadata", () => { checkClip(it); v.currentTime = winStart(it); v.playbackRate = rate; v.play().catch(() => {}); }, {once: true});
+  v.addEventListener("loadedmetadata", () => {
+    checkClip(it); v.playbackRate = rate;
+    if (at !== null) { v.pause(); v.currentTime = Math.max(0, at - it.t0) + 0.0005; return; }      // A188: stop at the time of the address (+0.5 ms: that frame, as step())
+    v.currentTime = winStart(it); v.play().catch(() => {});
+  }, {once: true});
   render();
   const row = $("list").children[i]; if (row) row.scrollIntoView({block: "nearest"});
 }
@@ -1211,6 +1224,18 @@ $("btnFaults").onclick = () => { location.hash = FAULTS_MODE ? "" : "faults"; lo
     const first = SS.matches.findIndex(x => x.items.some(y => !sMarkOf(x, y)));
     sOpen(first < 0 ? 0 : first);
     return;
+  }
+  if (AT) {
+    // the fragment of the address that holds the time; else a fragment of the same match that holds it (its label window first)
+    const inClip = x => x.t0 <= AT.t && AT.t <= x.t0 + (x.clipDur || 1e9);
+    let i = items.findIndex(x => x.id === AT.frag && inClip(x));
+    if (i < 0) {
+      const c = items.map((x, k) => [x, k]).filter(([x]) => x.match === AT.video && inClip(x));
+      const w = c.find(([x]) => win(x)[0] <= AT.t && AT.t <= win(x)[1]) || c[0];
+      i = w ? w[1] : -1;
+    }
+    if (i >= 0) { open(i, AT.t); return; }
+    flash(`No fragment of ${AT.video || AT.frag} holds ${fmt(AT.t)}`, "#a8801f", 6000);
   }
   let first = items.findIndex(x => !saved(x));
   open(first < 0 ? 0 : first);

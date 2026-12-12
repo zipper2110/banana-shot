@@ -561,6 +561,14 @@ def route_get(h, path):
         return lab_library.send_frame(h, q.get("item", ""), float(q.get("t", "0")))
     if path == "/api/comments":
         return h._send(200, json.dumps(lab_library.comments()))
+    if path.startswith("/lab-ws/"):                    # A188: the label page and its files (lab_library.LABEL_WS)
+        f = lab_library.label_ws_file(path[len("/lab-ws/"):])
+        if f is None:
+            return h._send(404, "not found", "text/plain")
+        if f[1] == "video/mp4":
+            return lab_library.send_file(h, f[0])
+        with open(f[0], "rb") as fh:
+            return h._send(200, fh.read(), f[1])
     if path.startswith("/doc/"):
         name = path[5:]
         if DOC_OK.match(name) and os.path.isfile(os.path.join(DOCS, name)):

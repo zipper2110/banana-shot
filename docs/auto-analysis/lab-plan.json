@@ -5395,9 +5395,11 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S4",
-   "journal": [],
+   "journal": [
+    "E447"
+   ],
    "status": "in_progress",
-   "waitingFor": "",
+   "waitingFor": "the user looks at the page",
    "expected": {
     "outcome": "at each error the page shows its kind in a banner at the top middle of the video for 1.5 s; hits show on the video overlay; the timeline shows hits, bounces and nets in one lane for the labels and one lane for the detection, with a marker shape for each kind",
     "impact": "the user sees errors while the video plays, without reading the list",

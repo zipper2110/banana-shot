@@ -63,6 +63,22 @@ LAND_F, LAND_M, LAND_BACK_S = 4.0, 1.5, 0.5     # frames of 1/60 s, m on the cou
 # labels (bounce_labels.json); a vertex with no incoming fit is not tested. On by default (0.51, manager after E184:
 # fragments false bounces 117 to 81, 1 right lost; lab false 2 to 1 of 37). "0" gives the old way.
 GROUND_UP = float(__import__("os").environ.get("BOUNCE_GROUND_UP", "0.51") or 0)
+# A180 (S5): the ground test needs a usable fit of the flight before. A fit that puts the ball more than FIT_Z m above
+# the ground at the vertex while it moves FIT_VY[0] to FIT_VY[1] m/s along the court is a wrong fit (a wrong depth): a
+# real ball that high at a vertex is a hit in the air, and such a ball is slow along the court (lab labeled hits: 0.2 to
+# 14.5 m/s); a fit faster than FIT_VY[1] (252 km/h) is a junk fit. Lab labeled fragments: 6 labeled bounces that the
+# ground test rejected (z 2.6 to 10.6 m, 34 to 67 m/s) come back; no labeled hit and no other vertex in the eval ranges
+# changes. BOUNCE_GROUND_FIT=0 gives the old way.
+GROUND_FIT = __import__("os").environ.get("BOUNCE_GROUND_FIT", "1") == "1"
+FIT_Z, FIT_VY = 2.5, (30.0, 70.0)
+
+
+def ground_reject(z_in, fa):
+    """True if the ground test rejects a bounce vertex: the ball z_in m above the ground there by the free fit fa of the
+    flight before (GROUND_UP), unless that fit is a wrong fit (GROUND_FIT)."""
+    if GROUND_UP <= 0 or z_in <= GROUND_UP:
+        return False
+    return not (GROUND_FIT and z_in > FIT_Z and FIT_VY[0] < abs(float(fa["v0"][1])) < FIT_VY[1])
 RMS_BASE, RMS_BALL = 2.0, 0.6   # the bounce fit is accepted if rms < RMS_BASE px + RMS_BALL * radius of the ball image (px)
 
 
@@ -330,7 +346,8 @@ def events(path, kk, fls, P, Hm, debug=None):
                         break
         if GROUND_UP > 0 and e["kind"] == "bounce" and fa is not None:
             e["z_in"] = float(sim(np.asarray(fa["p0"], float), np.asarray(fa["v0"], float), [(fe - fa["f0"]) / 60.0])[0][0][2]) - R_BALL
-            if e["z_in"] > GROUND_UP:                                # the ball is in the air at the vertex: not a bounce
+            e["vy_in"] = float(fa["v0"][1])
+            if ground_reject(e["z_in"], fa):                         # the ball is in the air at the vertex: not a bounce
                 e["kind"], e["court"], e["conf"], e["not_ground"] = "other", None, None, True
                 e.pop("by_landing", None)
         if e["kind"] == "other" and fa and fb and fa["v0"][1] * fb["v0"][1] < 0:

@@ -1,0 +1,91 @@
+package org.litvin.autodetect
+
+import java.io.File
+
+// A197: the run state, the stages and the script lines. Both runners (DetectEngine) and DetectFeed use them, so they
+// are not in DetectRunner.kt (the Python lab runner).
+
+/** The stages of the lab script, in run order. The script names them in its "@stage" lines. */
+enum class DetectStage(val code: String) {
+    MEDIA("media"),
+    AUDIO("audio"),
+    IMAGE("image"),
+    COURT("court"),
+    BALL("ball"),
+    FLIGHTS("flights"),
+    POSE("pose"),
+    RALLIES("rallies"),
+    WINNERS("winners"),
+    ;
+
+    companion object {
+        fun of(code: String): DetectStage? = entries.firstOrNull { it.code == code }
+
+        /** A194: the stages of a Rough run (no ball pass): the rally boundaries from the sound and the picture. */
+        val ROUGH: List<DetectStage> get() = listOf(MEDIA, AUDIO, IMAGE, RALLIES)
+    }
+}
+
+/**
+ * One line of the lab script for the app: a line that starts with "@" (see `detect.py`). [kind] is the first word
+ * ("@stage", "@progress", "@result", ...), [args] are the next words, and [text] is the rest of the line after [kind].
+ */
+internal data class ScriptLine(val kind: String, val args: List<String>, val text: String) {
+    companion object {
+        /** The line for the app, or null for another line (log text of the script). */
+        fun parse(line: String): ScriptLine? {
+            if (!line.startsWith("@")) return null
+            val parts = line.trim().split(" ")
+            return ScriptLine(parts[0], parts.drop(1), line.trim().removePrefix(parts[0]).trim())
+        }
+    }
+}
+
+/** What the detection does now. */
+sealed interface DetectState {
+    /** No run, and no result of this session. */
+    data object Idle : DetectState
+
+    /**
+     * A run for the project in [projectDir]. [stage] is null before the first stage. [progress] is the part of the
+     * stage that is done (0 to 1), or null when the stage does not tell it. [startedAtMs] is the wall clock time of
+     * the start, and [stageStartedAtMs] is that of the start of [stage]. [videoSeconds] is the length of the video
+     * when the caller knows it, and [ballPass] is the setting of the run: [DetectProgress] uses them for the time
+     * estimate. [progressAtStart] is the part of [stage] that was done before this run (the ball parts of a stopped run,
+     * E119): the measured speed counts only the part after it.
+     *
+     * A148 (steady progress, see [DetectProgress]): [progressAtMs] is the time of the last progress line of [stage], and
+     * [reports] the count of its progress lines. [subStage] is a sub-stage of the script that runs in [stage] (court2,
+     * netband, netmask: [DetectProgress.SUB_STAGES]); it started at [subStartedAtMs], when [floor] of [stage] was done.
+     * [speedFactor] is the time of the stages that ended in this run divided by their reference time (null: no stage
+     * ended yet).
+     *
+     * A152: [plan] is the plan of the run (`detect.py --plan`, [DetectPlan]): the expected time of each stage in this run
+     * from the cache. Null: no plan (the weights of [DetectProgress]).
+     */
+    data class Running(
+        val projectDir: File,
+        val stage: DetectStage? = null,
+        val progress: Double? = null,
+        val startedAtMs: Long = System.currentTimeMillis(),
+        val stageStartedAtMs: Long = startedAtMs,
+        val videoSeconds: Double? = null,
+        val ballPass: Boolean = true,
+        val progressAtStart: Double? = null,
+        val progressAtMs: Long? = null,
+        val reports: Int = 0,
+        val subStage: String? = null,
+        val subStartedAtMs: Long = stageStartedAtMs,
+        val floor: Double = 0.0,
+        val speedFactor: Double? = null,
+        val plan: DetectPlan? = null,
+        /** The stages of the script that printed "skip" in this run (their cache is valid; DetectProgress counts them 0). */
+        val skipped: Set<String> = emptySet(),
+    ) : DetectState
+
+    /** The run ended. [resultFile] is the copy of the result in the project folder. */
+    data class Finished(val projectDir: File, val resultFile: File) : DetectState
+
+    /** The run failed or the user stopped it. [message] is the error line of the script, or null for a stop. */
+    data class Failed(val projectDir: File, val message: String?, val logFile: File?) : DetectState
+}

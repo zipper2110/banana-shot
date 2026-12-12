@@ -21,6 +21,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import threading
 import time
 
@@ -854,6 +855,76 @@ def label_ws_file(rel):
             p = where(rel)
             return (p, ctype) if os.path.isfile(p) else None
     return None
+
+
+# A188: the label page on the lab dashboard reads and writes the event label files through the server (a browser
+# cannot get a folder path, so no folder pick). Only <id>.events.json (read and write) and <id>.mapped.json (read)
+# of the fragment ids of manifest.js, in the one label folder; the name never becomes a path by itself. A write
+# keeps the savedAt rule of the page: a doc older than the file on the disk is refused (409), so an old browser copy
+# never overwrites a newer file. Before an overwrite the old file goes to <label folder>-backup/<id>.events.<time>.json.
+LABEL_DIR = os.environ.get("LAB_LABELS") or os.path.join(WS, "s1", "cases", "labels")
+LABEL_NAME = re.compile(r"([A-Za-z0-9_-]+)\.(events|mapped)\.json")
+
+
+def label_ids():
+    """The fragment ids of the label page (manifest.js of ws/s4/events)."""
+    with open(os.path.join(WS, "s4", "events", "manifest.js"), encoding="utf-8") as f:
+        s = f.read()
+    return {x["id"] for x in json.loads(s[s.index("{"):s.rindex("}") + 1])["fragments"]}
+
+
+def label_backup_dir():
+    return LABEL_DIR.rstrip("/\\") + "-backup"
+
+
+def _label_path(name, kinds):
+    m = LABEL_NAME.fullmatch(name or "")
+    if not m or m.group(2) not in kinds or m.group(1) not in label_ids():
+        return None
+    return os.path.join(LABEL_DIR, f"{m.group(1)}.{m.group(2)}.json"), m.group(1)
+
+
+def read_label(name):
+    """The bytes of a label file, or None (no such file, or not a label file of a known fragment)."""
+    p = _label_path(name, ("events", "mapped"))
+    if p is None or not os.path.isfile(p[0]):
+        return None
+    with open(p[0], "rb") as f:
+        return f.read()
+
+
+def write_label(name, text):
+    """(HTTP code, JSON body). Writes the text of the page as it is, after the checks."""
+    p = _label_path(name, ("events",))
+    if p is None:
+        return 400, json.dumps({"error": "not an event label file of a known fragment"})
+    path, fid = p
+    try:
+        doc = json.loads(text)
+    except (TypeError, ValueError):
+        return 400, json.dumps({"error": "not JSON"})
+    if not isinstance(doc, dict) or doc.get("kind") != "bananashot-event-labels" or doc.get("fragment") != fid \
+            or not isinstance(doc.get("savedAt"), str):
+        return 400, json.dumps({"error": f"not an event label doc of {fid} with savedAt"})
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8", newline="") as f:
+            old_text = f.read()
+        if old_text == text:
+            return 200, json.dumps({"ok": True, "same": True})
+        try:
+            old_at = json.loads(old_text).get("savedAt") or ""
+        except ValueError:
+            old_at = ""
+        if old_at > doc["savedAt"]:
+            return 409, json.dumps({"error": "the file on the disk is newer", "savedAt": old_at})
+        os.makedirs(label_backup_dir(), exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000) % 1000:03d}"
+        shutil.copy2(path, os.path.join(label_backup_dir(), f"{fid}.events.{stamp}.json"))
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    return 200, json.dumps({"ok": True})
 
 
 def send_media(h, item_id):

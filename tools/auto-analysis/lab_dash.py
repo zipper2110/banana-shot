@@ -12,6 +12,7 @@ Sources (read at each request, so the page is live):
 Actions (POST, with the header X-Lab-Dash: 1, so another web page cannot send them):
 /api/pause {"mode": "queue" | "all"} and /api/unpause, through gpu_lock.pause / gpu_lock.unpause;
 /api/comment {"item", "t", "text"}: a comment of the user on a library item (A186, lab_library.py).
+/api/label-file {"name", "text"}: a save of the label page on the dashboard (A188; GET ?name= reads a label file).
 A186 pages (lab_library.py): /library (the catalog of the test library), /video?item=<id> (one item: the video from the
 local disk, the timeline, overlays, errors, comments). Standard library only, except lab_library (the lab modules).
 """
@@ -561,6 +562,9 @@ def route_get(h, path):
         return lab_library.send_frame(h, q.get("item", ""), float(q.get("t", "0")))
     if path == "/api/comments":
         return h._send(200, json.dumps(lab_library.comments()))
+    if path == "/api/label-file":                      # A188: a label file for the label page (lab_library.read_label)
+        data = lab_library.read_label(q.get("name", ""))
+        return h._send(404, "no label file", "text/plain") if data is None else h._send(200, data)
     if path.startswith("/lab-ws/"):                    # A188: the label page and its files (lab_library.LABEL_WS)
         f = lab_library.label_ws_file(path[len("/lab-ws/"):])
         if f is None:
@@ -585,6 +589,9 @@ def route_post(h, path, body):
         return h._send(200, json.dumps({"result": gpu_lock.pause(mode, "user (dashboard)")}))
     if path == "/api/unpause":
         return h._send(200, json.dumps({"result": gpu_lock.unpause("user (dashboard)")}))
+    if path == "/api/label-file":                      # A188: a save of the label page (lab_library.write_label)
+        code, out = lab_library.write_label(body.get("name"), body.get("text"))
+        return h._send(code, out)
     if path == "/api/comment":
         try:
             t = body.get("t")

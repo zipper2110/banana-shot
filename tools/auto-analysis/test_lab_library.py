@@ -235,6 +235,71 @@ class LabelPage(unittest.TestCase):
             case_lib.LABELS, case_lib.labels = old
 
 
+class LabelFiles(unittest.TestCase):
+    """A188: the label page on the lab dashboard reads and writes the label files through the server."""
+
+    def setUp(self):
+        self.old = (L.LABEL_DIR, L.label_ids)
+        self.d = tempfile.mkdtemp()
+        L.LABEL_DIR = os.path.join(self.d, "labels")
+        os.makedirs(L.LABEL_DIR)
+        L.label_ids = lambda: {"m001", "s017"}
+
+    def tearDown(self):
+        L.LABEL_DIR, L.label_ids = self.old
+
+    def doc(self, saved, fid="m001", n=0):
+        return json.dumps({"kind": "bananashot-event-labels", "fragment": fid, "savedAt": saved, "events": [{}] * n}, indent=1)
+
+    def path(self, name):
+        return os.path.join(L.LABEL_DIR, name)
+
+    def test_only_label_files_of_known_fragments(self):
+        for name in ("x9.events.json", "m001.json", "../m001.events.json", "m001.events.json/../a", "sides_m1015.json",
+                     "C:/m001.events.json", "m001.mapped.json"):
+            code, _ = L.write_label(name, self.doc("2026-12-12T10:00:00Z"))
+            self.assertEqual(code, 400, name)
+        self.assertEqual(os.listdir(L.LABEL_DIR), [])
+        self.assertIsNone(L.read_label("../labels/m001.events.json"))
+
+    def test_the_doc_must_be_a_label_doc_of_the_same_fragment(self):
+        self.assertEqual(L.write_label("m001.events.json", "{not json")[0], 400)
+        self.assertEqual(L.write_label("m001.events.json", self.doc("2026-12-12T10:00:00Z", fid="s017"))[0], 400)
+        self.assertEqual(L.write_label("m001.events.json", json.dumps({"fragment": "m001", "savedAt": "x"}))[0], 400)
+        self.assertEqual(os.listdir(L.LABEL_DIR), [])
+
+    def test_write_and_read(self):
+        self.assertEqual(L.read_label("m001.events.json"), None)
+        text = self.doc("2026-12-12T10:00:00Z")
+        self.assertEqual(L.write_label("m001.events.json", text)[0], 200)
+        self.assertEqual(L.read_label("m001.events.json"), text.encode("utf-8"))
+        open(self.path("s017.mapped.json"), "w").write("{}")
+        self.assertEqual(L.read_label("s017.mapped.json"), b"{}")              # the page reads mapped marks too
+
+    def test_an_older_copy_never_overwrites_a_newer_file(self):
+        new = self.doc("2026-12-12T10:00:05Z", n=3)
+        open(self.path("m001.events.json"), "w", encoding="utf-8", newline="").write(new)
+        code, body = L.write_label("m001.events.json", self.doc("2026-12-12T10:00:00Z", n=1))
+        self.assertEqual(code, 409)
+        self.assertEqual(json.loads(body)["savedAt"], "2026-12-12T10:00:05Z")
+        self.assertEqual(open(self.path("m001.events.json"), encoding="utf-8", newline="").read(), new)
+        self.assertEqual(L.write_label("m001.events.json", json.dumps({"kind": "bananashot-event-labels", "fragment": "m001"}))[0], 400)   # no savedAt
+
+    def test_a_backup_before_an_overwrite(self):
+        first, second = self.doc("2026-12-12T10:00:00Z", n=1), self.doc("2026-12-12T10:00:09Z", n=2)
+        self.assertEqual(L.write_label("m001.events.json", first)[0], 200)
+        self.assertFalse(os.path.isdir(L.label_backup_dir()))                   # a new file: nothing to keep
+        self.assertEqual(L.write_label("m001.events.json", second)[0], 200)
+        baks = os.listdir(L.label_backup_dir())
+        self.assertEqual(len(baks), 1)
+        self.assertTrue(baks[0].startswith("m001.events.") and baks[0].endswith(".json"))
+        self.assertEqual(open(os.path.join(L.label_backup_dir(), baks[0]), encoding="utf-8", newline="").read(), first)
+        self.assertEqual(open(self.path("m001.events.json"), encoding="utf-8", newline="").read(), second)
+        self.assertEqual(sorted(os.listdir(L.LABEL_DIR)), ["m001.events.json"])  # the backups are not in the label folder
+        self.assertEqual(L.write_label("m001.events.json", second)[0], 200)      # the same text again: no new backup
+        self.assertEqual(len(os.listdir(L.label_backup_dir())), 1)
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

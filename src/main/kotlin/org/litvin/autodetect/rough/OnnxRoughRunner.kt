@@ -7,7 +7,6 @@ import org.litvin.autodetect.DetectEngine
 import org.litvin.autodetect.DetectFeed
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectJson
-import org.litvin.autodetect.DetectPlan
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.VideoIdentity
@@ -57,7 +56,6 @@ class OnnxRoughRunner(
         settings: DetectSettings,
         videoSeconds: Double?,
         rangeMs: LongRange?,
-        plan: DetectPlan?,
     ): Boolean {
         if (isRunning) return false
         stopped = false

@@ -522,7 +522,7 @@ internal object VideoCheckPage {
      * The page after the check, for the level [key], with the [close] note under it. With no result (no check script,
      * a failed or a too slow check), the filming [tips] stay on the page.
      */
-    fun result(outcome: VideoCheckOutcome?, key: String, close: String, tips: FilmingTips): JComponent {
+    fun result(outcome: VideoCheckOutcome?, key: String, close: String, tips: FilmingTips, otherLevels: Boolean = true): JComponent {
         val result = (outcome as? VideoCheckOutcome.Done)?.result
         return Stack(gap = 12).apply {
             name = "detect-video-check"
@@ -532,7 +532,7 @@ internal object VideoCheckPage {
                 })
                 add(tipsGroup(tips))
             } else {
-                add(scoreGroup(result, key))
+                add(scoreGroup(result, key, otherLevels))
                 add(problemsGroup(result, key))
                 val score = result.scoreFor(key)
                 if (score == VideoCheckResult.POOR) {
@@ -545,14 +545,15 @@ internal object VideoCheckPage {
         }
     }
 
-    private fun scoreGroup(result: VideoCheckResult, key: String): DialogGroup {
+    /** [otherLevels] false (A194, the release view: Rough only): no tip of a better level. */
+    private fun scoreGroup(result: VideoCheckResult, key: String, otherLevels: Boolean): DialogGroup {
         val score = result.scoreFor(key)
         return DialogGroup(tr("detect.vcheck.title"), Material2MZ.VIDEOCAM, "detect-vcheck").apply {
             showNote(VideoCheckTexts.scoreWord(score))
             note.foreground = VideoCheckTexts.scoreColor(score)
             note.name = "detect-vcheck-score"
             text(wrap(VideoCheckTexts.scoreLine(score, key), "detect-vcheck-text", 14.5f, Palette.FG_STRONG, UiKit.Weight.SEMIBOLD))
-            VideoCheckTexts.betterLevel(result, key)?.let { better ->
+            VideoCheckTexts.betterLevel(result, key)?.takeIf { otherLevels }?.let { better ->
                 text(wrap(tr("detect.vcheck.better", "level" to VideoCheckTexts.levelName(better)), "detect-vcheck-better"))
             }
         }

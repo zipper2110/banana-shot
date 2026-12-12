@@ -107,12 +107,12 @@ class DetectWizardFlowTest {
 
         fun state(state: DetectState) {
             // The state setter of the runner is private, and a real run needs the lab script.
-            DetectRunner::class.java.getDeclaredField("state").apply { isAccessible = true }.set(runner, state)
+            runner.setState(state)
         }
 
         /** Gives [state] to the listeners of the runner, as a run does. */
         fun publish(state: DetectState) {
-            DetectRunner::class.java.getDeclaredMethod("publish", DetectState::class.java).apply { isAccessible = true }.invoke(runner, state)
+            runner.setState(state, notify = true)
         }
     }
 
@@ -135,10 +135,14 @@ class DetectWizardFlowTest {
         plan: ((File, File, Map<String, Any>) -> DetectPlan?)? = null,
         erase: (java.awt.Component) -> Boolean = { true },
         videoCheck: ((DetectLab) -> VideoCheckSource)? = null,
+        rough: Boolean = false,
         block: (DetectWizard, JFrame) -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
-            val wizard = DetectWizard(JPanel(), root.runner, host, check, playersScore, liveLoad, plan, confirmErase = erase, videoCheckPart = videoCheck)
+            val wizard = DetectWizard(
+                JPanel(), root.runner, host, check, playersScore, liveLoad, plan, confirmErase = erase, videoCheckPart = videoCheck,
+                roughOnly = rough,
+            )
             val dialog = wizard.build()
             try {
                 block(wizard, dialog)
@@ -729,6 +733,76 @@ class DetectWizardFlowTest {
             assertEquals("The check found no problems.", text(dialog, "detect-vcheck-none"))
             assertEquals("Not checked: Frame rate.", text(dialog, "detect-vcheck-unsure"))
         }
+    }
+
+    @Test
+    fun `the release view has no players, settings or identify step, and Check and start has the time and the clip times (A194)`() = withRoot { root ->
+        val check = VideoCheckFixtures.Waiting()
+        val players: (PlayersScoreContext) -> PlayersScorePage = { error("the release view has no players and score step") }
+        wizard(root, Host(root.project, root.video), playersScore = players, videoCheck = { check }, rough = true) { wizard, dialog ->
+            assertEquals(listOf("Before you start", "Match range", "Check and start", "Detection", "Review"), wizard.steps.labels)
+            wizard.show(DetectWizard.Step.RANGE)
+            dialog.button("detect-full").doClick()
+            assertEquals(DetectWizard.Step.VIDEO_CHECK, wizard.step)
+            assertEquals(2, wizard.steps.current)
+            assertNull(dialog.find("detect-scope"))                              // no level and no mode
+            assertNull(dialog.find("detect-mode"))
+            assertNotNull(dialog.find("detect-time"))
+            assertNotNull(dialog.find("detect-pad-before"))
+            assertNotNull(dialog.find("detect-pad-after"))
+            assertTrue(dialog.button("detect-start").isEnabled)
+            assertEquals(DetectLevel.BASIC, wizard.currentSettings().level)
+            assertEquals(DetectMode.ROUGH, wizard.currentSettings().mode)
+            assertFalse(wizard.currentSettings().ballPass)
+            wizard.applyLevelSeconds(mapOf(DetectLevel.BASIC to 300.0, DetectLevel.MEDIUM to 3_600.0))
+            assertTrue(text(dialog, "detect-time-text").endsWith("The detection takes about 5 min."), text(dialog, "detect-time-text"))
+            // Rough only: no tip of a better level
+            wizard.applyVideoCheck(VideoCheckOutcome.Done(VideoCheckFixtures.soSoMedium()))
+            assertNull(dialog.find("detect-vcheck-better"))
+            assertNotNull(dialog.find("detect-time"))
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "a194-3-check-and-start")
+            dialog.button("detect-back").doClick()
+            assertEquals(DetectWizard.Step.RANGE, wizard.step)
+        }
+    }
+
+    @Test
+    fun `the release view shows the Rough steps at the notice, the detection and an earlier run (A194)`() = withRoot { root ->
+        wizard(root, rough = true) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.NOTICE, wizard.step)
+            assertEquals(listOf("Before you start", "Match range", "Check and start", "Detection", "Review"), wizard.steps.labels)
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "a194-1-notice")
+        }
+        root.state(DetectState.Running(root.project, DetectStage.IMAGE, 0.4, System.currentTimeMillis() - 60_000, videoSeconds = 600.0, ballPass = false))
+        wizard(root, rough = true) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.PROGRESS, wizard.step)
+            assertEquals(3, wizard.steps.current)
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "a194-4-detection")
+        }
+        root.state(DetectState.Idle)
+        File(root.work.apply { mkdirs() }, "run.log").writeText("@stage media skip\n@stage audio skip\n@stage image start\n@progress image 0.5\n")
+        wizard(root, Host(root.project, root.video), rough = true) { wizard, dialog ->
+            assertEquals(DetectWizard.Step.EARLIER, wizard.step)
+            assertEquals("2 of 4", text(dialog, "detect-earlier-done"))      // the Rough stages only
+            dialog.setSize(1200, 800)
+            snapshot(dialog, "a194-0-earlier")
+        }
+    }
+
+    @Test
+    fun `the release view adds a Rough result with no player question (A194)`() = withRoot { root ->
+        // The same result asks the player question in the lab view (a rally with the near end)
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
+        root.state(DetectState.Finished(root.project, file))
+        val host = Host(root.project)
+        wizard(root, host, rough = true) { wizard, _ ->
+            assertNotEquals(DetectWizard.Step.IDENTIFY, wizard.step)
+        }
+        assertEquals(1, host.imports.size)
+        assertEquals(listOf<Pair<Boolean, List<Boolean>?>>(false to null), host.swaps)
     }
 
     @Test

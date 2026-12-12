@@ -363,6 +363,8 @@ class SwingPointsPanel(
 
         override fun reviewTab() = detect?.loadReviewTab()
 
+        override fun roughOnly() = detect?.lab?.roughOnly == true
+
         override fun setReviewTab(tab: String) {
             detect?.saveReviewTab(tab)
         }

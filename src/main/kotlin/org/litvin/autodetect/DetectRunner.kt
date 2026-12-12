@@ -4,7 +4,6 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.JsonFileIO
 import java.io.File
 import java.time.LocalDateTime
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
 /** The stages of the lab script, in run order. The script names them in its "@stage" lines. */
@@ -22,6 +21,9 @@ enum class DetectStage(val code: String) {
 
     companion object {
         fun of(code: String): DetectStage? = entries.firstOrNull { it.code == code }
+
+        /** A194: the stages of a Rough run (no ball pass): the rally boundaries from the sound and the picture. */
+        val ROUGH: List<DetectStage> get() = listOf(MEDIA, AUDIO, IMAGE, RALLIES)
     }
 }
 
@@ -95,12 +97,6 @@ sealed interface DetectState {
  */
 private const val OVERLAY_LAYERS_FILE = "autodetect-overlay-layers.txt"
 
-/** A148: the speed factor needs ended stages with at least this reference time, and stays in 1/[MAX_FACTOR] to [MAX_FACTOR]. */
-private const val MIN_FACTOR_REFERENCE_S = 60.0
-private const val MAX_FACTOR = 10.0
-
-/** A148: a sub-stage starts at most at this part of its stage, so that its bar can still move. */
-private const val MAX_FLOOR = 0.995
 private const val REVIEW_TAB_FILE = "autodetect-review-tab.txt"
 
 /** A152: the file beside run.log with the time of each line (ms after the start, one line for each line of run.log). */
@@ -118,13 +114,13 @@ const val GUARD_SCRIPT = "detect_guard.py"
  */
 const val LEVEL_FILE = "detect-level.json"
 
-class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
+class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEngine {
     private val logger = KotlinLogging.logger {}
-    private val listeners = CopyOnWriteArrayList<(DetectState) -> Unit>()
 
-    @Volatile
-    var state: DetectState = DetectState.Idle
-        private set
+    /** A194: the state of the run, made from the lines of the script (the same rules as the in-app runner). */
+    private val feed = DetectFeed()
+
+    override val state: DetectState get() = feed.state
 
     @Volatile
     private var process: Process? = null
@@ -133,12 +129,9 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     private var stopped = false
 
     /** Adds a listener. The result removes it. */
-    fun listen(listener: (DetectState) -> Unit): () -> Unit {
-        listeners += listener
-        return { listeners -= listener }
-    }
+    override fun listen(listener: (DetectState) -> Unit): () -> Unit = feed.listen(listener)
 
-    val isRunning: Boolean get() = state is DetectState.Running
+    override val isRunning: Boolean get() = state is DetectState.Running
 
     /** The settings that the user used last. */
     fun loadSettings(): DetectSettings = DetectSettings.load(appDataRoot)
@@ -174,14 +167,14 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
      * settings file has it as "range" in seconds. Null: the full video (the settings file has no "range").
      */
     @Synchronized
-    fun start(
+    override fun start(
         projectDir: File,
         workName: String,
         video: File,
         settings: DetectSettings,
-        videoSeconds: Double? = null,
-        rangeMs: LongRange? = null,
-        plan: DetectPlan? = null,
+        videoSeconds: Double?,
+        rangeMs: LongRange?,
+        plan: DetectPlan?,
     ): Boolean {
         if (isRunning) return false
         stopped = false
@@ -200,19 +193,13 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         builder.environment().putAll(lab.environment)
         // The time estimate uses the length that the run detects: the range, or the full video.
         val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: videoSeconds
-        endedSeconds = 0.0
-        endedReference = 0.0
-        segmentStartMs = 0L
-        segmentStartPart = 0.0
-        publish(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = settings.effectiveBallPass, plan = plan))
+        feed.begin(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = settings.effectiveBallPass, plan = plan))
         thread(name = "autodetect-run", isDaemon = true) {
             // A152: with no plan from the caller, the plan of the cache before the run (a few seconds)
             if (plan == null && !stopped) {
-                DetectPlan.read(lab, video, work, runSettings)?.let { p ->
-                    (state as? DetectState.Running)?.takeIf { it.stage == null }?.let { publish(it.copy(plan = p)) }
-                }
+                DetectPlan.read(lab, video, work, runSettings)?.let(feed::plan)
             }
-            if (!stopped) run(builder, projectDir, work, logFile) else publish(DetectState.Failed(projectDir, null, null))
+            if (!stopped) run(builder, projectDir, work, logFile) else feed.failed(projectDir, null, null)
         }
         return true
     }
@@ -250,7 +237,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     }
 
     /** Stops the active run. The work files stay, so the next run continues after the last complete stage. */
-    fun stop() {
+    override fun stop() {
         stopped = true
         process?.let { p ->
             p.descendants().forEach { it.destroyForcibly() }
@@ -260,8 +247,8 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
 
     /** Forgets a finished or failed run. */
     @Synchronized
-    fun reset() {
-        if (!isRunning) publish(DetectState.Idle)
+    override fun reset() {
+        if (!isRunning) feed.idle()
     }
 
     private fun run(builder: ProcessBuilder, projectDir: File, work: File, logFile: File) {
@@ -299,11 +286,8 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
                     times.flush()
                     val script = ScriptLine.parse(line) ?: return@forEachLine
                     log.flush()
-                    val args = script.args
                     when (script.kind) {
-                        "@stage" -> stageLine(args)
-                        // "@progress <stage> <part> start": the part that an earlier run did (E119)
-                        "@progress" -> progressLine(args.getOrNull(0).orEmpty(), args.getOrNull(1)?.toDoubleOrNull(), args.getOrNull(2) == "start")
+                        "@stage", "@progress" -> feed.line(line)
                         "@result" -> result = File(script.text)
                         "@overlay" -> overlay = File(script.text)
                         "@error" -> error = script.text
@@ -323,7 +307,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
         }
         val file = result?.takeIf { it.isFile && error == null && !stopped }
         if (file == null) {
-            publish(DetectState.Failed(projectDir, error.takeIf { !stopped }, logFile.takeIf { it.isFile }))
+            feed.failed(projectDir, error.takeIf { !stopped }, logFile.takeIf { it.isFile })
             return
         }
         val copy = runCatching {
@@ -337,133 +321,17 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
             file.copyTo(File(folder, "result-$stamp.json"), overwrite = true)
         }
         copy.fold(
-            onSuccess = { publish(DetectState.Finished(projectDir, it)) },
-            onFailure = { publish(DetectState.Failed(projectDir, it.message, logFile)) },
+            onSuccess = { feed.finished(projectDir, it) },
+            onFailure = { feed.failed(projectDir, it.message, logFile) },
         )
     }
 
-    /** The time of the stages that ended in this run, and their reference time (A148: [DetectState.Running.speedFactor]). */
-    private var endedSeconds = 0.0
-    private var endedReference = 0.0
-
-    /**
-     * A152: the start (time, part of the bar of the stage) of the part of the stage that is not in [endedSeconds] yet.
-     * A sub-stage start closes the part before it; the end of the stage closes the rest. A resumed stage (E119) starts at
-     * the part of its "@progress ... start" line.
-     */
-    private var segmentStartMs = 0L
-    private var segmentStartPart = 0.0
-
-    /** Adds the part of the stage of [running] from the segment start up to [part] to the speed factor; returns the factor. */
-    private fun closeSegment(running: DetectState.Running, now: Long, part: Double): Double? {
-        val stage = running.stage
-        val reference = stage?.let { DetectProgress.expectedSeconds(running, it, running = true) }   // A152: the plan time
-        val from = maxOf(segmentStartMs, running.stageStartedAtMs)
-        val share = part - maxOf(segmentStartPart, running.progressAtStart ?: 0.0)
-        if (stage != null && reference != null && reference > 0 && share > 0) {
-            endedSeconds += (now - from) / 1000.0
-            endedReference += reference * share
-        }
-        segmentStartMs = now
-        segmentStartPart = part
-        return if (endedReference >= MIN_FACTOR_REFERENCE_S) {
-            (endedSeconds / endedReference).coerceIn(1 / MAX_FACTOR, MAX_FACTOR)
-        } else {
-            running.speedFactor
-        }
-    }
-
-    /** "@stage <name> start": a stage of the app, or a sub-stage of the stage that runs (A148). Other names: no change. */
-    /** An "@stage <name> start|done|skip" line. */
-    private fun stageLine(args: List<String>) {
-        val name = args.getOrNull(0).orEmpty()
-        when (args.getOrNull(1)) {
-            "start" -> stageStart(name)
-            // A152 fix: a resumed run skips the main stages (the iPhone run of 2026-12-10 00:43: only the net masks ran)
-            "skip" -> (state as? DetectState.Running)?.takeIf { name !in it.skipped }?.let { publish(it.copy(skipped = it.skipped + name)) }
-        }
-    }
-
-    private fun stageStart(name: String) {
-        val running = state as? DetectState.Running ?: return
-        val now = nowMs()
-        DetectStage.of(name)?.let { stage ->
-            if (stage != running.stage) {
-                publish(nextStage(running, stage, now))
-            } else {
-                publish(running.copy(progress = null, stageStartedAtMs = now, progressAtStart = null, progressAtMs = null, reports = 0, subStage = null, floor = 0.0))
-            }
-            return
-        }
-        val parent = DetectProgress.SUB_STAGES[name]?.parent ?: return
-        // A152: a sub-stage of a later stage moves the app to that stage (the iPhone run of 2026-12-09: "@stage ball
-        // skip" after a cut, then netmask; before, the app stayed on the court step). A sub-stage of an earlier stage
-        // (a side process) changes nothing.
-        val base = when {
-            parent == running.stage -> running
-            running.stage == null || parent.ordinal > running.stage.ordinal -> nextStage(running, parent, now)
-            else -> return
-        }
-        // The sub-stage continues the bar from the part that it shows now: the bar never goes back. The time of the part
-        // before it goes into the speed factor (A152: the estimate keeps the measured speed of the own lines).
-        val shown = if (base === running) DetectProgress.of(running, now).stepPart ?: 0.0 else 0.0
-        val factor = if (base === running) closeSegment(running, now, DetectProgress.slotStart(running, name)) else base.speedFactor
-        publish(base.copy(progress = null, progressAtMs = null, reports = 0, subStage = name, subStartedAtMs = now,
-            floor = shown.coerceAtMost(MAX_FLOOR), speedFactor = factor))
-    }
-
-    /** "@progress <name> <part> [start]": the part of a stage of the app, or of a sub-stage of the stage that runs. */
-    private fun progressLine(name: String, part: Double?, start: Boolean) {
-        val running = state as? DetectState.Running ?: return
-        val p = part?.coerceIn(0.0, 1.0) ?: return
-        val now = nowMs()
-        val stage = DetectStage.of(name)
-        if (stage != null) {
-            val base = if (stage != running.stage) nextStage(running, stage, now) else running
-            // The bar never goes back: a line below the part that the bar shows now keeps that part as the floor.
-            val shown = if (stage == running.stage && !start) DetectProgress.of(running, now).stepPart ?: 0.0 else 0.0
-            // The own lines of a stage with sub-stages (court, ball) leave room for the sub-stages after them.
-            val own = p * DetectProgress.ownShare(base, stage)
-            if (start) {
-                segmentStartMs = now
-                segmentStartPart = own
-            }
-            publish(
-                base.copy(
-                    progress = own,
-                    stageStartedAtMs = if (start) now else base.stageStartedAtMs,
-                    progressAtStart = if (start) own else base.progressAtStart,
-                    progressAtMs = now,
-                    reports = if (start) 0 else base.reports + 1,
-                    subStage = null,
-                    floor = shown.coerceAtMost(MAX_FLOOR),
-                ),
-            )
-            return
-        }
-        // A sub-stage: its part fills the rest of the bar of its stage after the floor. A sub-stage with no start line
-        // (netmask) starts with its first progress line.
-        if (running.subStage != name) {
-            if (DetectProgress.SUB_STAGES[name] == null) return
-            stageStart(name)
-        }
-        val sub = state as? DetectState.Running ?: return
-        if (sub.subStage != name) return
-        // A152: the part fills the slot of the sub-stage in the bar of its stage
-        val value = DetectProgress.slotStart(sub, name) + DetectProgress.subShare(sub, name) * p
-        publish(sub.copy(progress = maxOf(sub.floor, value).coerceAtMost(1.0), progressAtMs = now))
-    }
-
-    /** The state at the start of [stage]: the time of the stage that ended goes into the speed factor. */
-    private fun nextStage(running: DetectState.Running, stage: DetectStage, now: Long): DetectState.Running {
-        val factor = closeSegment(running, now, 1.0)
-        segmentStartPart = 0.0
-        return running.copy(stage = stage, progress = null, stageStartedAtMs = now, progressAtStart = null, progressAtMs = null,
-            reports = 0, subStage = null, floor = 0.0, speedFactor = factor)
-    }
-
     /** The clock of the progress (tests can set it). */
-    internal var nowMs: () -> Long = System::currentTimeMillis
+    internal var nowMs: () -> Long
+        get() = feed.nowMs
+        set(value) {
+            feed.nowMs = value
+        }
 
     /** A134: a guarded run with no line for this long fails (the guard prints a line each 30 s). */
     internal var silenceLimitMs: Long = 5 * 60_000L
@@ -475,26 +343,11 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) {
     private var silent = false
 
     /** Feeds one line of the script, as the run does (tests). */
-    internal fun feed(line: String) {
-        val script = ScriptLine.parse(line) ?: return
-        val args = script.args
-        when (script.kind) {
-            "@stage" -> stageLine(args)
-            "@progress" -> progressLine(args.getOrNull(0).orEmpty(), args.getOrNull(1)?.toDoubleOrNull(), args.getOrNull(2) == "start")
-        }
-    }
+    internal fun feed(line: String) = feed.line(line)
+
+    /** Sets the state (tests): [notify] false sets it with no call of the listeners. */
+    internal fun setState(state: DetectState, notify: Boolean = false) = feed.set(state, notify)
 
     /** Sets the state of a run (tests). */
-    internal fun setRunning(running: DetectState.Running) {
-        endedSeconds = 0.0
-        endedReference = 0.0
-        segmentStartMs = running.stageStartedAtMs
-        segmentStartPart = 0.0
-        publish(running)
-    }
-
-    private fun publish(next: DetectState) {
-        state = next
-        listeners.forEach { listener -> runCatching { listener(next) }.onFailure { logger.warn(it) { "Detection listener failed" } } }
-    }
+    internal fun setRunning(running: DetectState.Running) = feed.begin(running)
 }

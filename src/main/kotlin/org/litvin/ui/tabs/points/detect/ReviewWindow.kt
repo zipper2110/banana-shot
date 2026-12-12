@@ -527,7 +527,7 @@ internal class ReviewWindow(
      * The detection overlay: its data file, or why the run has none. Null when the project has no detection result:
      * then the window has no overlay row.
      */
-    private val overlayInfo: org.litvin.autodetect.DetectImport.OverlayInfo?,
+    private val overlayInfo: org.litvin.autodetect.DetectImportLab.OverlayInfo?,
     /** The point to select first, or null for the first point to review. */
     selectId: String?,
     private val onClosed: () -> Unit,

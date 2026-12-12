@@ -1351,8 +1351,8 @@ internal class DetectWizard(
         resultFile = file
         result = read
         // A194 (the user, 2026-12-12): Rough gives no winners, so the release view asks no player question
-        questions = if (roughOnly) emptyList() else DetectImport.questionRallies(read, read.rangeMs())
-        plainQuestion = !roughOnly && DetectImport.needsPlainQuestion(read, read.rangeMs())
+        questions = if (roughOnly) emptyList() else DetectImportLab.questionRallies(read, read.rangeMs())
+        plainQuestion = !roughOnly && DetectImportLab.needsPlainQuestion(read, read.rangeMs())
         answers.clear()
         answers += given.take(questionCount())
         if (questionCount() == 0 || answers.size >= questionCount()) {
@@ -1398,14 +1398,14 @@ internal class DetectWizard(
         val k = answers.size
         if (plainQuestion) {
             if (k >= 1) return
-            answers += null to DetectImport.plainSwapped(near)
+            answers += null to DetectImportLab.plainSwapped(near)
             keepPending()
             addPoints()
             return
         }
         if (k >= questions.size) return
         val (look, rally) = questions[k]
-        answers += look to DetectImport.isSwapped(rally, near)
+        answers += look to DetectImportLab.isSwapped(rally, near)
         keepPending()
         if (answers.size < questions.size) show(Step.IDENTIFY) else addPoints()
     }
@@ -1424,7 +1424,7 @@ internal class DetectWizard(
             val settings = settings()
             runner.saveSettings(settings)
             val swapped = answers.firstOrNull()?.second ?: false
-            val lookSwaps = DetectImport.lookSwaps(read.looks.size, answers)
+            val lookSwaps = DetectImportLab.lookSwaps(read.looks.size, answers)
             val plan = host.importResult(file, settings, swapped, read.rangeMs(), lookSwaps) ?: return
             PendingPlayers.clear(dir)
             runner.reset()

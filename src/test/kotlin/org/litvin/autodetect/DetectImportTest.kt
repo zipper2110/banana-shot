@@ -205,9 +205,9 @@ class DetectImportTest {
             rally(40.0, 50.0).copy(p1Near = false),
         )
 
-        assertEquals(10.0, DetectImport.questionRally(detected, null)?.start)
-        assertEquals(40.0, DetectImport.questionRally(detected, 25_000L..60_000L)?.start)
-        assertNull(DetectImport.questionRally(result(rally(10.0, 20.0)), null))
+        assertEquals(10.0, DetectImportLab.questionRally(detected, null)?.start)
+        assertEquals(40.0, DetectImportLab.questionRally(detected, 25_000L..60_000L)?.start)
+        assertNull(DetectImportLab.questionRally(result(rally(10.0, 20.0)), null))
     }
 
     @Test
@@ -215,7 +215,7 @@ class DetectImportTest {
         val view = RallyView(45, near = listOf(800.0, 500.0, 1000.0, 1000.0), far = listOf(900.0, 300.0, 950.0, 400.0))
         val detected = result(rally(10.0, 20.0).copy(p1Near = true), rally(40.0, 50.0).copy(p1Near = false, view = view))
 
-        assertEquals(40.0, DetectImport.questionRally(detected, null)?.start)
+        assertEquals(40.0, DetectImportLab.questionRally(detected, null)?.start)
     }
 
     @Test
@@ -223,10 +223,10 @@ class DetectImportTest {
         val near = rally(10.0, 20.0).copy(p1Near = true)
         val far = rally(10.0, 20.0).copy(p1Near = false)
 
-        assertEquals(false, DetectImport.isSwapped(near, nearPlayer = 1))
-        assertEquals(true, DetectImport.isSwapped(near, nearPlayer = 2))
-        assertEquals(true, DetectImport.isSwapped(far, nearPlayer = 1))
-        assertEquals(false, DetectImport.isSwapped(far, nearPlayer = 2))
+        assertEquals(false, DetectImportLab.isSwapped(near, nearPlayer = 1))
+        assertEquals(true, DetectImportLab.isSwapped(near, nearPlayer = 2))
+        assertEquals(true, DetectImportLab.isSwapped(far, nearPlayer = 1))
+        assertEquals(false, DetectImportLab.isSwapped(far, nearPlayer = 2))
     }
 
     @Test
@@ -276,20 +276,20 @@ class DetectImportTest {
     @Test
     fun `the dialog asks once for each look with a rally of that look`() {
         val detected = twoLooks()
-        assertEquals(listOf(0 to 10.0, 1 to 110.0), DetectImport.questionRallies(detected, null).map { it.first to it.second.start })
+        assertEquals(listOf(0 to 10.0, 1 to 110.0), DetectImportLab.questionRallies(detected, null).map { it.first to it.second.start })
         // A trim that starts after the change: only the second look has a rally to ask about.
-        assertEquals(listOf(1 to 110.0), DetectImport.questionRallies(detected, 105_000L..600_000L).map { it.first to it.second.start })
+        assertEquals(listOf(1 to 110.0), DetectImportLab.questionRallies(detected, 105_000L..600_000L).map { it.first to it.second.start })
         // One look: one question, as before.
         val one = detected.copy(looks = detected.looks.take(1))
-        assertEquals(listOf(null to 10.0), DetectImport.questionRallies(one, null).map { it.first to it.second.start })
-        assertEquals(listOf(null to 10.0), DetectImport.questionRallies(detected.copy(looks = emptyList()), null).map { it.first to it.second.start })
+        assertEquals(listOf(null to 10.0), DetectImportLab.questionRallies(one, null).map { it.first to it.second.start })
+        assertEquals(listOf(null to 10.0), DetectImportLab.questionRallies(detected.copy(looks = emptyList()), null).map { it.first to it.second.start })
     }
 
     @Test
     fun `a look with no answer uses the first answer`() {
-        assertEquals(listOf(true, true, false), DetectImport.lookSwaps(3, listOf(1 to true, 2 to false)))
-        assertEquals(listOf(false, true), DetectImport.lookSwaps(2, listOf(0 to false, 1 to true)))
-        assertNull(DetectImport.lookSwaps(0, listOf(null to true)))
+        assertEquals(listOf(true, true, false), DetectImportLab.lookSwaps(3, listOf(1 to true, 2 to false)))
+        assertEquals(listOf(false, true), DetectImportLab.lookSwaps(2, listOf(0 to false, 1 to true)))
+        assertNull(DetectImportLab.lookSwaps(0, listOf(null to true)))
     }
 
     @Test
@@ -302,7 +302,7 @@ class DetectImportTest {
             val record = ImportRecord("1", "result-1.json", DetectSettings(), rows, swapped = false, lookSwaps = listOf(false, true))
             DetectJson.mapper.writeValue(File(folder, "import-1.json"), record)
 
-            assertEquals(mapOf("p0" to 1, "p1" to 2, "p2" to 2, "p3" to 1), DetectImport.nearPlayersOfRecords(dir))
+            assertEquals(mapOf("p0" to 1, "p1" to 2, "p2" to 2, "p3" to 1), DetectImportLab.nearPlayersOfRecords(dir))
         } finally {
             dir.deleteRecursively()
         }
@@ -317,7 +317,7 @@ class DetectImportTest {
             val rows = listOf(ImportRow(0, pointId = "a"), ImportRow(1, pointId = "b"))
             DetectJson.mapper.writeValue(File(folder, "import-1.json"), ImportRecord("1", "result-1.json", DetectSettings(), rows, swapped = true))
 
-            assertEquals(mapOf("a" to 2, "b" to 1), DetectImport.nearPlayersOfRecords(dir))
+            assertEquals(mapOf("a" to 2, "b" to 1), DetectImportLab.nearPlayersOfRecords(dir))
         } finally {
             dir.deleteRecursively()
         }
@@ -327,14 +327,14 @@ class DetectImportTest {
     fun `the warnings come from the result of the newest import`() {
         val dir = Files.createTempDirectory("detect-warn").toFile()
         try {
-            assertEquals(emptyList(), DetectImport.latestImportWarnings(dir))
+            assertEquals(emptyList(), DetectImportLab.latestImportWarnings(dir))
             val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
             DetectJson.mapper.writeValue(File(folder, "result-1.json"), result(rally(10.0, 20.0)).copy(warnings = listOf("old")))
             DetectJson.mapper.writeValue(File(folder, "result-2.json"), result(rally(10.0, 20.0)).copy(warnings = listOf("No court")))
             DetectJson.mapper.writeValue(File(folder, "import-1.json"), ImportRecord("1", "result-1.json", DetectSettings(), emptyList()))
             DetectJson.mapper.writeValue(File(folder, "import-2.json"), ImportRecord("2", "result-2.json", DetectSettings(), emptyList()))
 
-            assertEquals(listOf("No court"), DetectImport.latestImportWarnings(dir))
+            assertEquals(listOf("No court"), DetectImportLab.latestImportWarnings(dir))
         } finally {
             dir.deleteRecursively()
         }
@@ -353,7 +353,7 @@ class DetectImportTest {
             val rows = listOf(ImportRow(0, pointId = "a", faultPointId = "f"))
             DetectJson.mapper.writeValue(File(folder, "import-1.json"), ImportRecord("1", "result-1.json", DetectSettings(), rows))
 
-            assertEquals(mapOf("a" to 1, "f" to 1), DetectImport.nearPlayersOfRecords(dir))
+            assertEquals(mapOf("a" to 1, "f" to 1), DetectImportLab.nearPlayersOfRecords(dir))
             val fault = DetectImport.detectionsOfRecords(dir).getValue("f").rally
             assertEquals(DetectImport.FAULT_KIND, fault.kind)
             assertEquals(19.0 to 22.5, fault.start to fault.end)
@@ -437,7 +437,7 @@ class DetectImportTest {
         val root = Files.createTempDirectory("custom-projects").toFile()
         try {
             val dir = File(root, "20251019_121702").apply { mkdirs() }
-            assertNull(DetectImport.overlayInfo(dir), "no detection result: no overlay row")
+            assertNull(DetectImportLab.overlayInfo(dir), "no detection result: no overlay row")
 
             val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
             // The run of 2026-11-26 found no court: detect.py wrote no overlay.json, so the app copied no overlay.
@@ -449,7 +449,7 @@ class DetectImportTest {
                 ),
             )
             DetectImport.apply(dir, File(folder, "result-20261126-000800.json"), DetectSettings())
-            val none = DetectImport.overlayInfo(dir)
+            val none = DetectImportLab.overlayInfo(dir)
             assertNotNull(none)
             assertNull(none.file)
             assertEquals(
@@ -461,8 +461,8 @@ class DetectImportTest {
             DetectJson.mapper.writeValue(File(folder, "result-20261127-123650.json"), result(rally(30.0, 40.0)))
             File(folder, "overlay-20261127-123650.json").writeText("{}")
             DetectImport.apply(dir, File(folder, "result-20261127-123650.json"), DetectSettings())
-            assertEquals(File(folder, "overlay-20261127-123650.json"), DetectImport.overlayInfo(dir)?.file)
-            assertEquals(File(folder, "overlay-20261127-123650.json"), DetectImport.overlayOfResult(dir))
+            assertEquals(File(folder, "overlay-20261127-123650.json"), DetectImportLab.overlayInfo(dir)?.file)
+            assertEquals(File(folder, "overlay-20261127-123650.json"), DetectImportLab.overlayOfResult(dir))
         } finally {
             root.deleteRecursively()
         }
@@ -621,7 +621,7 @@ class DetectImportTest {
             )
             val basic = File(folder, "result-1.json")
             DetectJson.mapper.writeValue(basic, result(full).copy(settings = mapOf("ballPass" to true, "level" to "basic")))
-            assertNull(DetectImport.questionRally(DetectResult.read(basic), null))          // no player question
+            assertNull(DetectImportLab.questionRally(DetectResult.read(basic), null))          // no player question
             val plan = DetectImport.apply(dir, basic, DetectSettings())
             assertEquals(1, plan.rallyCount)
             assertEquals(0, plan.faultCount)

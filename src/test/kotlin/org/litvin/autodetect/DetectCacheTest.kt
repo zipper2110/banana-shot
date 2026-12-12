@@ -50,10 +50,10 @@ class DetectCacheTest {
         File(folder, "result-20261120-100000.json").writeText("{}")
         File(folder, "overlay-20261120-100000.json").writeText("{}")
         File(folder, "result-20261121-100000.json").writeText("{}")   // this run wrote no overlay
-        assertNull(DetectImport.overlayOfResult(project))
+        assertNull(DetectImportLab.overlayOfResult(project))
         File(folder, "import-20261121-110000.json").writeText(
             DetectJson.mapper.writeValueAsString(ImportRecord("20261121-110000", "result-20261120-100000.json", DetectSettings(), emptyList())),
         )
-        assertEquals("overlay-20261120-100000.json", DetectImport.overlayOfResult(project)?.name)
+        assertEquals("overlay-20261120-100000.json", DetectImportLab.overlayOfResult(project)?.name)
     }
 }

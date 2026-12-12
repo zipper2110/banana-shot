@@ -190,7 +190,7 @@ data class RallyView(
  * A115: one look of the players: the rallies from [start] to [end] (s of the video) where the players wear the same
  * clothes. A clothes change starts a new look (the identity breaks of CHAIN_ID_BREAK, A106), and the color of the
  * shirts does not link the players of two looks, so the import asks the user who is who in each look. [view] is the
- * picture of the rally for the question of the look (as [DetectImport.questionRally]), or null.
+ * picture of the rally for the question of the look (as [DetectImportLab.questionRally]), or null.
  */
 data class LookSegment(
     val start: Double = 0.0,

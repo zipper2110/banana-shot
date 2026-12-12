@@ -40,7 +40,7 @@ fun main(args: Array<String>) {
     require(names.size == 2) { "Give two player names: --players=<name 1>,<name 2>." }
     val work = requireNotNull(result.work) { "The result has no work folder." }
 
-    val questions = DetectImport.questionRallies(result, null)
+    val questions = DetectImportLab.questionRallies(result, null)
     SwingUtilities.invokeAndWait {
         Theme.start(AppTheme.DARK)
         questions.forEachIndexed { k, (look, rally) ->

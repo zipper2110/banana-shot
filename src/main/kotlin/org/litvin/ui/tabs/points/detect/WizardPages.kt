@@ -1,0 +1,363 @@
+package org.litvin.ui.tabs.points.detect
+
+import java.awt.BorderLayout
+import java.awt.Color
+import java.awt.Component
+import java.awt.Dimension
+import java.awt.FlowLayout
+import java.awt.Insets
+import javax.swing.DefaultListCellRenderer
+import javax.swing.JComboBox
+import javax.swing.JComponent
+import javax.swing.JLabel
+import javax.swing.JList
+import javax.swing.JPanel
+import javax.swing.JScrollPane
+import javax.swing.SwingConstants
+import javax.swing.SwingUtilities
+import org.kordamp.ikonli.Ikon
+import org.kordamp.ikonli.material2.Material2AL
+import org.kordamp.ikonli.material2.Material2MZ
+import org.litvin.autodetect.DetectProgress
+import org.litvin.autodetect.DetectStage
+import org.litvin.autodetect.DetectState
+import org.litvin.autodetect.ImportPlan
+import org.litvin.i18n.tr
+import org.litvin.points.PointV1
+import org.litvin.ui.commons.DialogGroup
+import org.litvin.ui.commons.DialogKit
+import org.litvin.ui.commons.HeightForWidth
+import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.Stack
+import org.litvin.ui.commons.UiButton
+import org.litvin.ui.commons.UiKit
+import org.litvin.ui.commons.WrapText
+import org.litvin.ui.commons.heightAtWidth
+
+// A197 (way B): the pages and parts that the lab wizard (DetectWizard) and the release wizard (RoughWizard) both use.
+// They were private parts of DetectWizard; the code is the same, and the state of the wizard comes as parameters.
+
+/** The sizes of the wizard window and of its pages (A147, A151). */
+internal object WizardLayout {
+    /** The gap over the button row of a step, and under it. */
+    const val ACTIONS_TOP = 18
+    const val ACTIONS_BOTTOM = 16
+    const val BUTTON_GAP = 10
+    const val DETAIL_GAP = 8
+
+    /** The column of a page: at least [BODY_WIDTH], [SCREEN_PART_BODY] of the window width, at most [MAX_BODY_WIDTH]. */
+    const val BODY_WIDTH = 640
+    const val MAX_BODY_WIDTH = 1000
+    const val SCREEN_PART_BODY = 0.62
+    const val NOTICE_WIDTH = BODY_WIDTH - 48
+
+    /** The part of the screen that the window takes (A147 (3)). */
+    const val SCREEN_PART = 0.8
+    const val MIN_WIDTH = 960
+    const val MIN_HEIGHT = 600
+
+    const val MAX_PAD_MS = 6_000
+    const val PAD_STEP_MS = 500
+    const val PAD_BOX_WIDTH = 110
+
+    /** The item of the clip time drop-down for [ms]: the nearest 0.5 s step from 0 to 6 s. */
+    fun padItem(ms: Int): Int = ((ms.coerceIn(0, MAX_PAD_MS) + PAD_STEP_MS / 2) / PAD_STEP_MS) * PAD_STEP_MS
+}
+
+/** The shared pages of the wizard steps. */
+internal object WizardPages {
+    fun button(text: String, id: String, kind: UiButton.Kind? = null, tip: String? = null, action: () -> Unit) =
+        (if (kind == null) UiButton(text) else UiButton(text, kind = kind)).apply {
+            name = id
+            toolTipText = tip
+            addActionListener { action() }
+        }
+
+    fun fact(text: String, id: String, color: Color = Palette.FG) =
+        WrapText(text, UiKit.font(13.5f), color, 1.4f, WizardLayout.NOTICE_WIDTH / 2).apply { name = id }
+
+    /** The facts and the review card of the earlier-run step have one label width, so that their values align. */
+    private fun earlierLabelWidth() = rowLabelWidth(WizardTexts.EARLIER_STATE, WizardTexts.EARLIER_ERROR, WizardTexts.EARLIER_DONE, WizardTexts.EARLIER_AGAIN, WizardTexts.EARLIER_DETECTED, WizardTexts.EARLIER_ADDED, WizardTexts.EARLIER_TIME, WizardTexts.REVIEW_POINTS, WizardTexts.REVIEW_STATE)
+
+    /** "4 of 9 steps done" of [run]. A194: [rough] (the release view) counts the Rough stages only. */
+    fun doneSteps(run: EarlierRun, rough: Boolean): String =
+        if (rough) {
+            WizardTexts.doneSteps(run.doneStages.count { it in DetectStage.ROUGH }, DetectStage.ROUGH.size)
+        } else {
+            WizardTexts.doneSteps(run.doneStages.size, DetectStage.entries.size)
+        }
+
+    /**
+     * Step 0: the facts of the earlier run [run]. [done] is the text of the done steps ([doneSteps]), [review] the review
+     * card ([reviewGroup]) of a finished run, and [checking] is true while the plan of the run is read.
+     */
+    fun earlier(run: EarlierRun, done: String, review: JComponent?, checking: Boolean): JComponent {
+        val stage = run.openStage?.let(DetectTexts::stage)
+        val state = when {
+            run.finished && run.partial -> WizardTexts.STATE_PARTIAL
+            run.finished -> WizardTexts.STATE_FINISHED
+            run.failed -> WizardTexts.stateFailed(stage)
+            stage == null && run.nextStage != null -> WizardTexts.stoppedBefore(DetectTexts.stage(run.nextStage))
+            else -> WizardTexts.stateStopped(stage)
+        }
+        val facts = DialogGroup(WizardTexts.ROW_EARLIER, Material2AL.HISTORY, labelWidth = earlierLabelWidth()).apply {
+            row(WizardTexts.EARLIER_STATE, fact(state, "detect-earlier-state", if (run.failed) Palette.RED_TEXT else Palette.FG))
+            run.error?.let { row(WizardTexts.EARLIER_ERROR, fact(it, "detect-earlier-error", Palette.RED_TEXT)) }
+            row(WizardTexts.EARLIER_DONE, fact(done, "detect-earlier-done"))
+            if (run.runAgain.isNotEmpty()) {
+                row(WizardTexts.EARLIER_AGAIN, fact(WizardTexts.runsAgain(run.runAgain), "detect-earlier-again", Palette.YELLOW_TEXT))
+            }
+            run.rallies?.let { row(WizardTexts.EARLIER_DETECTED, fact(WizardTexts.rallies(it), "detect-earlier-rallies")) }
+            if (run.finished) {
+                row(WizardTexts.EARLIER_ADDED, fact(if (run.imported) WizardTexts.YES else WizardTexts.NOT_YET, "detect-earlier-added"))
+            }
+            run.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-earlier-time")) }
+        }
+        val title = if (run.finished) WizardTexts.EARLIER_TITLE_FINISHED else WizardTexts.EARLIER_TITLE
+        return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
+            name = "detect-earlier"
+            add(WrapText(title, UiKit.font(20f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, WizardLayout.NOTICE_WIDTH)
+                .apply { name = "detect-earlier-title" })
+            review?.let { add(it) }
+            add(facts)
+            if (checking) add(JLabel(WizardTexts.EARLIER_CHECKING).apply {
+                name = "detect-earlier-checking"
+                font = UiKit.font(12.5f)
+                foreground = Palette.FG_3
+            })
+        }
+    }
+
+    /**
+     * A155: the review of the points of a finished run, or null when the project has no automatic points (the result
+     * is not added). The counts are the counts of the review button of the Points tab: the automatic clips [auto], and
+     * the reviewed ones. [onOpen] opens the review window.
+     */
+    fun reviewGroup(auto: List<PointV1>, onOpen: () -> Unit): JComponent? {
+        if (auto.isEmpty()) return null
+        val reviewed = auto.count { it.auto?.checked == true }
+        val done = reviewed == auto.size
+        val label = when {
+            done -> WizardTexts.BACK_TO_REVIEW
+            reviewed == 0 -> WizardTexts.START_REVIEW
+            else -> WizardTexts.CONTINUE_REVIEW
+        }
+        val open = button(label, "detect-earlier-review-open", if (done) UiButton.Kind.SECONDARY else UiButton.Kind.LIME_OUTLINE, action = onOpen)
+        return DialogGroup(WizardTexts.REVIEW_GROUP, Material2AL.FACT_CHECK, "detect-earlier-review", earlierLabelWidth()).apply {
+            row(WizardTexts.REVIEW_POINTS, fact(WizardTexts.reviewCounts(auto.size, reviewed), "detect-earlier-review-counts"))
+            row(WizardTexts.REVIEW_STATE, Stack(pad = Insets(2, 0, 2, 0), gap = 10).apply {
+                val text = if (done) WizardTexts.REVIEW_DONE else WizardTexts.REVIEW_ASK
+                add(fact(text, "detect-earlier-review-text", if (done) Palette.FG else Palette.YELLOW_TEXT))
+                add(JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+                    isOpaque = false
+                    add(open)
+                })
+            })
+        }
+    }
+
+    /** Step 1: the notice and the computer check [computerCheck]. */
+    fun notice(computerCheck: JComponent?): JComponent = Stack(pad = Insets(18, 0, 8, 0), gap = 18).apply {
+        name = "detect-notice"
+        add(JLabel(UiKit.icon(Material2MZ.SPEED, 56, Palette.YELLOW)).apply {
+            name = "detect-notice-icon"
+            horizontalAlignment = SwingConstants.LEFT
+        })
+        add(WrapText(WizardTexts.NOTICE_TITLE, UiKit.font(22f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, WizardLayout.NOTICE_WIDTH)
+            .apply { name = "detect-notice-title" })
+        add(noticeLine(Material2AL.APPS, WizardTexts.NOTICE_APPS, "detect-notice-apps"))
+        // The computer check shows its own note when the computer is below the minimum (A148). The user (2026-12-11):
+        // no time and no mode on this step; the run time is only on the settings step.
+        computerCheck?.let { add(it) }
+    }
+
+    private fun noticeLine(icon: Ikon, text: String, id: String, color: Color = Palette.FG, size: Float = 16f) =
+        JPanel(BorderLayout(14, 0)).apply {
+            isOpaque = false
+            add(JLabel(UiKit.icon(icon, 26, Palette.FG_2)).apply { verticalAlignment = SwingConstants.TOP }, BorderLayout.WEST)
+            add(WrapText(text, UiKit.font(size), color, 1.45f, WizardLayout.NOTICE_WIDTH - 40).apply { name = id }, BorderLayout.CENTER)
+        }
+
+    /** The block of the clip times before and after a rally. */
+    fun clips(padBefore: JComboBox<Int>, padAfter: JComboBox<Int>) =
+        DialogGroup(WizardTexts.CLIPS, Material2AL.ADD, labelWidth = rowLabelWidth(WizardTexts.BEFORE, WizardTexts.AFTER)).apply {
+            row(WizardTexts.BEFORE, leftAligned(padBefore))
+            row(WizardTexts.AFTER, leftAligned(padAfter))
+        }
+
+    /** [box] at its own width, at the left of its row. */
+    private fun leftAligned(box: JComponent): JComponent = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        box.preferredSize = Dimension(WizardLayout.PAD_BOX_WIDTH, box.preferredSize.height)
+        add(box, BorderLayout.WEST)
+    }
+
+    /** A drop-down of the clip time: 0 to 6 s in steps of 0.5 s (A147 (5)). The items are ms. */
+    fun padChoice(id: String, ms: Int): JComboBox<Int> =
+        JComboBox((0..WizardLayout.MAX_PAD_MS step WizardLayout.PAD_STEP_MS).toList().toTypedArray()).apply {
+            name = id
+            DialogKit.styleCombo(this)
+            renderer = object : DefaultListCellRenderer() {
+                override fun getListCellRendererComponent(list: JList<*>?, value: Any?, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component =
+                    super.getListCellRendererComponent(list, (value as? Int)?.let { WizardTexts.seconds(it / 1000.0) } ?: value, index, isSelected, cellHasFocus)
+            }
+            selectedItem = WizardLayout.padItem(ms)
+            maximumRowCount = 13
+        }
+
+    /**
+     * The end step of a failed or [stopped] run: the facts of the run [run] (its work files), and the error of [state].
+     * [rough] (the release view) counts the Rough stages only.
+     */
+    fun failed(run: EarlierRun?, stopped: Boolean, state: DetectState.Failed?, rough: Boolean): JComponent {
+        val stage = run?.openStage?.let(DetectTexts::stage)
+        val error = state?.message?.let(DetectTexts::error) ?: run?.error
+        val facts = DialogGroup(
+            WizardTexts.WHAT_HAPPENED,
+            Material2AL.ERROR_OUTLINE,
+            labelWidth = rowLabelWidth(WizardTexts.STOPPED_STEP, WizardTexts.FAILED_STEP, WizardTexts.EARLIER_ERROR, WizardTexts.EARLIER_DONE, WizardTexts.LOG_FILE),
+        ).apply {
+            stage?.let { row(if (stopped) WizardTexts.STOPPED_STEP else WizardTexts.FAILED_STEP, fact(it, "detect-failed-stage")) }
+            if (!stopped && error != null) row(WizardTexts.EARLIER_ERROR, fact(error, "detect-failed-error", Palette.RED_TEXT))
+            run?.let { row(WizardTexts.EARLIER_DONE, fact(doneSteps(it, rough), "detect-failed-done")) }
+            run?.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-failed-time")) }
+            state?.logFile?.let { row(WizardTexts.LOG_FILE, fact(it.absolutePath, "detect-failed-log", Palette.FG_2)) }
+        }
+        return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
+            name = "detect-failed"
+            add(JLabel(UiKit.icon(Material2AL.ERROR_OUTLINE, 48, Palette.RED)).apply { horizontalAlignment = SwingConstants.LEFT })
+            add(WrapText(if (stopped) WizardTexts.STOPPED_TITLE else WizardTexts.FAILED_TITLE, UiKit.font(20f, UiKit.Weight.BOLD),
+                Palette.FG_STRONG, 1.3f, WizardLayout.NOTICE_WIDTH).apply { name = "detect-failed-title" })
+            add(facts)
+            add(WrapText(WizardTexts.SAVED_NOTE, UiKit.font(13.5f), Palette.FG_2, 1.45f, WizardLayout.NOTICE_WIDTH).apply { name = "detect-failed-note" })
+        }
+    }
+
+    /** The end page of an import that added no point (A147 (12)). */
+    fun noPoints(plan: ImportPlan): JComponent = Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
+        name = "detect-no-points"
+        add(Callout(Material2AL.INFO, WizardTexts.NO_POINTS_TITLE, WizardTexts.noPointsWhy(plan)))
+    }
+
+    /** The erase question of step 0: a red "Erase and start over" button; the safe button has the focus. */
+    fun askErase(parent: Component): Boolean {
+        var yes = false
+        val dialog = eraseDialog(parent) { yes = it == 1 }
+        dialog.setLocationRelativeTo(SwingUtilities.getWindowAncestor(parent) ?: parent)
+        dialog.isVisible = true
+        return yes
+    }
+
+    fun eraseDialog(parent: Component?, onClick: (Int) -> Unit): javax.swing.JDialog = org.litvin.ui.commons.MessageDialog.build(
+        parent, org.litvin.ui.commons.MessageKind.DANGER, tr("detect.erase.title"), tr("detect.erase.question"),
+        listOf(org.litvin.ui.commons.MessageButton(tr("common.cancel")),
+            org.litvin.ui.commons.MessageButton(tr("detect.erase.confirm"), UiButton.Kind.DANGER)),
+        defaultIndex = 0, onClick = onClick,
+    )
+}
+
+/** The progress step: the state line, the bar of the stage and the total bar, and the load note. */
+internal class ProgressView {
+    private val stepText = progressLabel("detect-step")
+    private val stepPercent = progressLabel("detect-step-percent")
+    private val stepBar = ProgressLine("detect-step-bar")
+    private val totalText = progressLabel("detect-total")
+    private val totalPercent = progressLabel("detect-total-percent")
+    private val totalBar = ProgressLine("detect-total-bar")
+    private val runState = JLabel(" ").apply {
+        name = "detect-run-state"
+        font = UiKit.font(13f)
+        foreground = Palette.FG
+    }
+
+    /** The page of the step. [liveLoad] is the live load strip (A148), or null. */
+    fun page(liveLoad: JComponent?): JComponent {
+        fun line(left: JComponent, right: JComponent) = JPanel(BorderLayout(8, 0)).apply {
+            isOpaque = false
+            add(left, BorderLayout.CENTER)
+            add(right, BorderLayout.EAST)
+        }
+        return Stack(pad = Insets(6, 0, 6, 0), gap = 8).apply {
+            name = "detect-run"
+            add(runState)
+            add(line(stepText, stepPercent))
+            add(stepBar)
+            add(JPanel().apply { isOpaque = false; preferredSize = Dimension(1, 4) })
+            add(line(totalText, totalPercent))
+            add(totalBar, gapAfter = 18)
+            liveLoad?.let { add(it, gapAfter = 12) }
+            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE).apply { name = "detect-load-note" })
+        }
+    }
+
+    /** The bars of the run [state] of the project. */
+    fun showRun(state: DetectState.Running) {
+        val progress = DetectProgress.of(state)
+        runState.isVisible = false
+        stepText.text = DetectTexts.step(state, progress)
+        stepPercent.text = DetectTexts.percent(progress.stepPart)
+        stepBar.part = progress.stepPart
+        totalText.text = WizardTexts.TOTAL
+        // The user (2026-12-10): the run time is in the Total line, before the time estimate, in the normal color.
+        val runTime = tr("detect.wizard.runTime", "time" to DetectTexts.duration((System.currentTimeMillis() - state.startedAtMs) / 1000))
+        totalPercent.text = listOf(DetectTexts.percent(progress.totalPart), runTime, DetectTexts.left(progress.leftSeconds))
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        totalBar.part = progress.totalPart
+    }
+
+    /** The state line [text] when no run of the project is active. */
+    fun showState(text: String) {
+        runState.isVisible = true
+        runState.text = text
+    }
+}
+
+/**
+ * A page in a column in the middle of the window. The column grows with the window (A147 (3)): [WizardLayout.BODY_WIDTH]
+ * at least, [WizardLayout.SCREEN_PART_BODY] of the window width, and [WizardLayout.MAX_BODY_WIDTH] at most.
+ */
+internal class Column(private val child: JComponent) : JPanel(null), HeightForWidth {
+    init {
+        isOpaque = false
+        add(child)
+    }
+
+    private fun columnWidth(width: Int) =
+        minOf(width, (width * WizardLayout.SCREEN_PART_BODY).toInt().coerceIn(WizardLayout.BODY_WIDTH, WizardLayout.MAX_BODY_WIDTH))
+
+    override fun getPreferredSize() = Dimension(WizardLayout.BODY_WIDTH, heightAtWidth(child, WizardLayout.BODY_WIDTH))
+
+    override fun heightForWidth(width: Int): Int = heightAtWidth(child, columnWidth(width))
+
+    override fun doLayout() {
+        val w = columnWidth(width)
+        child.setBounds((width - w) / 2, 0, w, height)
+    }
+}
+
+/**
+ * The page and, right under it, the buttons of the step (A151). A page that is taller than the window scrolls, and
+ * the buttons then stay at the bottom edge of the window, in view. Under a short page the rest of the window is
+ * empty.
+ */
+internal class PageAndActions(private val scroll: JScrollPane, private val actions: JComponent) : JPanel(null) {
+    init {
+        isOpaque = false
+        add(scroll)
+        add(actions)
+    }
+
+    override fun getPreferredSize(): Dimension {
+        val page = scroll.preferredSize
+        val buttons = actions.preferredSize
+        return Dimension(maxOf(page.width, buttons.width), page.height + buttons.height)
+    }
+
+    override fun doLayout() {
+        val buttons = heightAtWidth(actions, width).coerceAtMost(height)
+        val page = scroll.viewport.view?.let { heightAtWidth(it, width) } ?: 0
+        val pageHeight = minOf(page, height - buttons).coerceAtLeast(0)
+        scroll.setBounds(0, 0, width, pageHeight)
+        actions.setBounds(0, pageHeight, width, buttons)
+    }
+}

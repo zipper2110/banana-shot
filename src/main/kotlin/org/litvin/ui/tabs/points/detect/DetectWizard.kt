@@ -68,154 +68,6 @@ import javax.swing.Timer
 import javax.swing.WindowConstants
 
 /**
- * The texts of the detection wizard (A136, A147). Casual and simple words, as in the site copy. The user (2026-12-11):
- * all texts are catalog texts ("detect.wiz.*").
- */
-internal object WizardTexts {
-    val TITLE get() = DetectBar.DETECT
-    val SUB get() = tr("detect.wizard.sub")
-
-    val ROW_EARLIER get() = tr("detect.wiz.row.earlier")
-    val ROW_NOTICE get() = tr("detect.wiz.row.notice")
-    val ROW_RANGE get() = tr("detect.wiz.row.range")
-    val ROW_PLAYERS_SCORE get() = tr("detect.wiz.row.playersScore")
-    val ROW_SETTINGS get() = tr("detect.wiz.row.settings")
-    val ROW_DETECTION get() = tr("detect.wiz.row.detection")
-    val ROW_IDENTIFY get() = tr("detect.wiz.row.identify")
-    val ROW_REVIEW get() = tr("detect.wiz.row.review")
-    val ROW_FAILED get() = tr("detect.wiz.row.failed")
-    val ROW_STOPPED get() = tr("detect.wiz.row.stopped")
-    val NEXT get() = tr("detect.wiz.next")
-    val BACK get() = tr("detect.wiz.back")
-    val CANCEL get() = tr("detect.wiz.cancel")
-    val CLOSE get() = tr("detect.wiz.close")
-    val STOP get() = tr("detect.wiz.stop")
-    val EARLIER_TITLE get() = tr("detect.wiz.earlier.title")
-    val EARLIER_TITLE_FINISHED get() = tr("detect.wiz.earlier.titleFinished")
-    val REVIEW_GROUP get() = tr("detect.wiz.review.group")
-    val REVIEW_POINTS get() = tr("detect.wiz.review.points")
-    val REVIEW_STATE get() = tr("detect.wiz.review.state")
-    val REVIEW_ASK get() = tr("detect.wiz.review.ask")
-    val REVIEW_DONE get() = tr("detect.wiz.review.done")
-    val START_REVIEW get() = tr("detect.wiz.review.start")
-    val CONTINUE_REVIEW get() = tr("detect.wiz.review.continue")
-    val BACK_TO_REVIEW get() = tr("detect.wiz.review.backTo")
-    val EARLIER_STATE get() = tr("detect.wiz.earlier.state")
-    val EARLIER_ERROR get() = tr("detect.wiz.earlier.error")
-    val EARLIER_DONE get() = tr("detect.wiz.earlier.done")
-    val EARLIER_DETECTED get() = tr("detect.wiz.earlier.detected")
-    val EARLIER_ADDED get() = tr("detect.wiz.earlier.added")
-    val EARLIER_TIME get() = tr("detect.wiz.earlier.time")
-    val EARLIER_AGAIN get() = tr("detect.wiz.earlier.again")
-    val EARLIER_CHECKING get() = tr("detect.wiz.earlier.checking")
-    val CONTINUE get() = tr("detect.wiz.continue")
-    val CONTINUE_TIP get() = tr("detect.wiz.continue.tip")
-    val USE_RESULT get() = tr("detect.wiz.useResult")
-    val USE_RESULT_TIP get() = tr("detect.wiz.useResult.tip")
-    val YES get() = tr("detect.wiz.yes")
-    val NOT_YET get() = tr("detect.wiz.notYet")
-    val STATE_FINISHED get() = tr("detect.wiz.state.finished")
-    val STATE_PARTIAL get() = tr("detect.wiz.state.partial")
-    val NOTICE_TITLE get() = tr("detect.wiz.notice.title")
-    val NOTICE_APPS get() = tr("detect.wiz.notice.apps")
-    val FULL_VIDEO get() = tr("detect.wiz.fullVideo")
-    val FULL_VIDEO_TIP get() = tr("detect.wiz.fullVideo.tip")
-    val RANGE_NEXT_TIP get() = tr("detect.wiz.range.nextTip")
-    val NO_VIDEO get() = tr("detect.wiz.range.noVideo")
-    val WHAT get() = tr("detect.wiz.what")
-    val CLIPS get() = tr("detect.wiz.clips")
-    val BEFORE get() = tr("detect.wiz.clips.before")
-    val AFTER get() = tr("detect.wiz.clips.after")
-    val START get() = tr("detect.wiz.start")
-    val NO_RESULT get() = tr("detect.wiz.noResult")
-    val NEEDS_VIDEO get() = tr("detect.wiz.needsVideo")
-    val ALREADY_RUNNING get() = tr("detect.wiz.alreadyRunning")
-    val STOPPED get() = tr("detect.wiz.stopped")
-    val TOTAL get() = tr("detect.wiz.total")
-    val STOP_TIP get() = tr("detect.wiz.stop.tip")
-    val CLOSE_RUN_TIP get() = tr("detect.wiz.close.runTip")
-    val FAILED_TITLE get() = tr("detect.wiz.failed.title")
-    val STOPPED_TITLE get() = tr("detect.wiz.stopped.title")
-    val WHAT_HAPPENED get() = tr("detect.wiz.failed.whatHappened")
-    val FAILED_STEP get() = tr("detect.wiz.failed.step")
-    val STOPPED_STEP get() = tr("detect.wiz.stopped.step")
-    val LOG_FILE get() = tr("detect.wiz.failed.logFile")
-    val SAVED_NOTE get() = tr("detect.wiz.failed.savedNote")
-    val TRY_AGAIN get() = tr("detect.wiz.tryAgain")
-    val TRY_AGAIN_TIP get() = tr("detect.wiz.tryAgain.tip")
-    val NO_POINTS_TITLE get() = tr("detect.wiz.noPoints.title")
-    val OPEN_REVIEW get() = tr("detect.wiz.openReview")
-
-    fun reviewCounts(detected: Int, reviewed: Int) = tr("detect.wiz.review.counts", "detected" to detected, "reviewed" to reviewed)
-    fun stoppedBefore(stage: String) = tr("detect.wiz.earlier.stoppedBefore", "stage" to stage)
-
-    /** A152: the reason of a step that runs again, from the reason code of its plan stage. */
-    fun againReason(stage: PlanStage): String = when (stage.reason) {
-        PlanStage.Reason.KEY -> tr("detect.wiz.again.key")
-        PlanStage.Reason.RANGE -> tr("detect.wiz.again.range")
-        PlanStage.Reason.FOLLOWS -> stage.after?.let(EarlierRun::stage)?.let { tr("detect.wiz.again.after", "stage" to DetectTexts.stage(it)) }
-            ?: tr("detect.wiz.again.earlier")
-        PlanStage.Reason.FORCE -> tr("detect.wiz.again.force")
-        PlanStage.Reason.NO_FILE -> tr("detect.wiz.again.noFile")
-        else -> stage.reason
-    }
-
-    /** The "Runs again" line: each step with its reason. */
-    fun runsAgain(steps: List<Pair<DetectStage, PlanStage>>) =
-        steps.joinToString(", ") { (step, stage) -> tr("detect.wiz.again.item", "step" to DetectTexts.stage(step), "reason" to againReason(stage)) }
-    fun stateStopped(stage: String?) = if (stage == null) tr("detect.wiz.state.notFinished") else tr("detect.wiz.state.stoppedDuring", "stage" to stage)
-    fun stateFailed(stage: String?) = if (stage == null) tr("detect.wiz.state.failed") else tr("detect.wiz.state.failedDuring", "stage" to stage)
-    fun doneSteps(done: Int, all: Int) = tr("detect.wiz.doneSteps", "done" to done, "all" to all)
-    fun rallies(count: Int) = tr("detect.wiz.rallies", "count" to count)
-
-    /** The close note of the start and run steps (the button name is the text of [DetectBar]). */
-    val NOTICE_CLOSE get() = tr("detect.closeNote", "button" to DetectBar.DETECT)
-
-    fun seconds(value: Double) = if (value == value.toLong().toDouble()) tr("detect.wiz.seconds", "n" to value.toLong()) else tr("detect.wiz.seconds", "n" to value)
-    fun failed(message: String) = tr("detect.wiz.failedMessage", "message" to message)
-    fun otherProject(name: String) = tr("detect.wiz.otherProject", "name" to name)
-    fun noVideoFile(message: String?) = tr("detect.wiz.noVideoFile", "message" to message)
-    fun noResultFile(message: String?) = tr("detect.wiz.noResultFile", "message" to message)
-
-    fun noPointsWhy(plan: ImportPlan): String {
-        val there = plan.rows.count { it.skipped == SkipReason.OVERLAP }
-        val outside = plan.rows.count { it.skipped == SkipReason.OUTSIDE_TRIM }
-        return when {
-            plan.rows.isEmpty() -> tr("detect.wiz.noPoints.noRally")
-            there > 0 && outside > 0 -> tr("detect.wiz.noPoints.both", "there" to there, "outside" to outside)
-            there > 0 -> tr("detect.wiz.noPoints.there", "there" to there)
-            outside > 0 -> tr("detect.wiz.noPoints.outside", "outside" to outside)
-            else -> tr("detect.wiz.noPoints.none")
-        }
-    }
-}
-
-/**
- * A148 (S5): the computer check of step 1. The wizard puts [component] under the notice. [belowMinimum] changes the
- * Next button to "Proceed anyway". [setVideoSeconds] gives the length of video that the run detects.
- */
-internal interface ComputerCheckSlot {
-    val component: JComponent
-    val belowMinimum: Boolean
-
-    /** A159: the estimated seconds of a full run (the level Medium) of the range on this computer, or null. */
-    val runSeconds: Double? get() = null
-
-    /** A166: the estimated seconds of a Basic Rough run (no ball stages) of the range on this computer, or null. */
-    val roughSeconds: Double? get() = null
-
-    /** A166: true when the computer has no usable GPU, so the levels with the ball stages run on the CPU (slow). */
-    val noGpu: Boolean get() = false
-
-    /** The name of the class of the computer ("Fast"), or null while the check runs. The settings step shows it. */
-    val className: String? get() = null
-    fun setVideoSeconds(seconds: Double?)
-
-    /** Runs [action] on the EDT when [belowMinimum] can have changed (the check runs on a thread of its own). */
-    fun whenChanged(action: () -> Unit) {}
-}
-
-/**
  * A150 (S3): the page of step 3, the players and the final score. [check] gives an error text, or null when the page
  * can go on. [save] writes the names, the colors and the final score into the project.
  */
@@ -254,21 +106,6 @@ internal object WizardParts {
 
     /** A169: the video check of A168 (S5) before the run. */
     val videoCheck: ((org.litvin.autodetect.DetectLab) -> org.litvin.autodetect.VideoCheckSource)? = { org.litvin.autodetect.VideoCheck(it) }
-}
-
-/** The computer check of A148 in the slot of step 1. */
-internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : ComputerCheckSlot {
-    override val component: JComponent get() = panel.component
-    override val belowMinimum: Boolean get() = panel.belowMinimum
-    override val runSeconds: Double? get() = panel.check?.runSeconds
-    override val roughSeconds: Double? get() = panel.check?.roughSeconds
-    override val noGpu: Boolean
-        get() = panel.check?.facts?.gpuKind.let { it == org.litvin.autodetect.GpuKind.OTHER || it == org.litvin.autodetect.GpuKind.NONE }
-    override val className: String? get() = panel.check?.speedClass?.let(ComputerCheckTexts::className)
-    override fun setVideoSeconds(seconds: Double?) = panel.setRangeSeconds(seconds)
-    override fun whenChanged(action: () -> Unit) {
-        panel.onResult = { action() }
-    }
 }
 
 /**
@@ -406,8 +243,8 @@ internal class DetectWizard(
 
     /** The plan seconds of each set of run settings (NaN: no estimate from the plan). The plan runs once for each set. */
     private val planCache = java.util.concurrent.ConcurrentHashMap<Map<String, Any>, Double>()
-    private val padBefore = padChoice("detect-pad-before", saved.padBeforeMs)
-    private val padAfter = padChoice("detect-pad-after", saved.padAfterMs)
+    private val padBefore = WizardPages.padChoice("detect-pad-before", saved.padBeforeMs)
+    private val padAfter = WizardPages.padChoice("detect-pad-after", saved.padAfterMs)
     private val status = JLabel(" ").apply {
         name = "detect-status"
         font = UiKit.font(12.5f)
@@ -427,17 +264,7 @@ internal class DetectWizard(
     internal val filmingTips by lazy { FilmingTips() }
 
     // Step 5: the progress.
-    private val stepText = progressLabel("detect-step")
-    private val stepPercent = progressLabel("detect-step-percent")
-    private val stepBar = ProgressLine("detect-step-bar")
-    private val totalText = progressLabel("detect-total")
-    private val totalPercent = progressLabel("detect-total-percent")
-    private val totalBar = ProgressLine("detect-total-bar")
-    private val runState = JLabel(" ").apply {
-        name = "detect-run-state"
-        font = UiKit.font(13f)
-        foreground = Palette.FG
-    }
+    private val progress = ProgressView()
 
     private val noticePage by lazy { noticePage() }
     private val settingsPage by lazy { settingsPage() }
@@ -846,94 +673,22 @@ internal class DetectWizard(
     }
 
     private fun button(text: String, id: String, kind: UiButton.Kind? = null, tip: String? = null, action: () -> Unit) =
-        (if (kind == null) UiButton(text) else UiButton(text, kind = kind)).apply {
-            name = id
-            toolTipText = tip
-            addActionListener { action() }
-        }
+        WizardPages.button(text, id, kind, tip, action)
 
     // ---- Step 0: the earlier run.
 
     private fun earlierPage(): JComponent {
         val run = earlier ?: return JPanel()
-        val stage = run.openStage?.let(DetectTexts::stage)
-        val state = when {
-            run.finished && run.partial -> WizardTexts.STATE_PARTIAL
-            run.finished -> WizardTexts.STATE_FINISHED
-            run.failed -> WizardTexts.stateFailed(stage)
-            stage == null && run.nextStage != null -> WizardTexts.stoppedBefore(DetectTexts.stage(run.nextStage))
-            else -> WizardTexts.stateStopped(stage)
-        }
-        val facts = DialogGroup(WizardTexts.ROW_EARLIER, Material2AL.HISTORY, labelWidth = earlierLabelWidth()).apply {
-            row(WizardTexts.EARLIER_STATE, fact(state, "detect-earlier-state", if (run.failed) Palette.RED_TEXT else Palette.FG))
-            run.error?.let { row(WizardTexts.EARLIER_ERROR, fact(it, "detect-earlier-error", Palette.RED_TEXT)) }
-            row(WizardTexts.EARLIER_DONE, fact(doneSteps(run), "detect-earlier-done"))
-            if (run.runAgain.isNotEmpty()) {
-                row(WizardTexts.EARLIER_AGAIN, fact(WizardTexts.runsAgain(run.runAgain), "detect-earlier-again", Palette.YELLOW_TEXT))
+        val review = if (run.finished) {
+            WizardPages.reviewGroup(host.autoPoints()) {
+                frame.dispose()
+                EventQueue.invokeLater { host.openReview() }
             }
-            run.rallies?.let { row(WizardTexts.EARLIER_DETECTED, fact(WizardTexts.rallies(it), "detect-earlier-rallies")) }
-            if (run.finished) {
-                row(WizardTexts.EARLIER_ADDED, fact(if (run.imported) WizardTexts.YES else WizardTexts.NOT_YET, "detect-earlier-added"))
-            }
-            run.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-earlier-time")) }
-        }
-        val title = if (run.finished) WizardTexts.EARLIER_TITLE_FINISHED else WizardTexts.EARLIER_TITLE
-        return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
-            name = "detect-earlier"
-            add(WrapText(title, UiKit.font(20f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, NOTICE_WIDTH)
-                .apply { name = "detect-earlier-title" })
-            if (run.finished) reviewGroup()?.let { add(it) }
-            add(facts)
-            if (checkingPlan) add(JLabel(WizardTexts.EARLIER_CHECKING).apply {
-                name = "detect-earlier-checking"
-                font = UiKit.font(12.5f)
-                foreground = Palette.FG_3
-            })
-        }
-    }
-
-    /**
-     * A155: the review of the points of a finished run, or null when the project has no automatic points (the result
-     * is not added). The counts are the counts of the review button of the Points tab: the automatic clips, and the
-     * reviewed ones.
-     */
-    private fun reviewGroup(): JComponent? {
-        val auto = host.autoPoints()
-        if (auto.isEmpty()) return null
-        val reviewed = auto.count { it.auto?.checked == true }
-        val done = reviewed == auto.size
-        val label = when {
-            done -> WizardTexts.BACK_TO_REVIEW
-            reviewed == 0 -> WizardTexts.START_REVIEW
-            else -> WizardTexts.CONTINUE_REVIEW
-        }
-        val open = button(label, "detect-earlier-review-open", if (done) UiButton.Kind.SECONDARY else UiButton.Kind.LIME_OUTLINE) {
-            frame.dispose()
-            EventQueue.invokeLater { host.openReview() }
-        }
-        return DialogGroup(WizardTexts.REVIEW_GROUP, Material2AL.FACT_CHECK, "detect-earlier-review", earlierLabelWidth()).apply {
-            row(WizardTexts.REVIEW_POINTS, fact(WizardTexts.reviewCounts(auto.size, reviewed), "detect-earlier-review-counts"))
-            row(WizardTexts.REVIEW_STATE, Stack(pad = Insets(2, 0, 2, 0), gap = 10).apply {
-                val text = if (done) WizardTexts.REVIEW_DONE else WizardTexts.REVIEW_ASK
-                add(fact(text, "detect-earlier-review-text", if (done) Palette.FG else Palette.YELLOW_TEXT))
-                add(JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
-                    isOpaque = false
-                    add(open)
-                })
-            })
-        }
-    }
-
-    /** "4 of 9 steps done" of [run]. A194: the release view counts the Rough stages only. */
-    private fun doneSteps(run: EarlierRun): String =
-        if (roughOnly) {
-            WizardTexts.doneSteps(run.doneStages.count { it in DetectStage.ROUGH }, DetectStage.ROUGH.size)
         } else {
-            WizardTexts.doneSteps(run.doneStages.size, DetectStage.entries.size)
+            null
         }
-
-    private fun fact(text: String, id: String, color: Color = Palette.FG) =
-        WrapText(text, UiKit.font(13.5f), color, 1.4f, NOTICE_WIDTH / 2).apply { name = id }
+        return WizardPages.earlier(run, WizardPages.doneSteps(run, roughOnly), review, checkingPlan)
+    }
 
     /** Step 0 "Continue the run": the earlier run again, with the saved settings and the range of that run. */
     private fun continueRun() {
@@ -944,26 +699,7 @@ internal class DetectWizard(
 
     // ---- Step 1: the notice and the computer check.
 
-    private fun noticePage(): JComponent = Stack(pad = Insets(18, 0, 8, 0), gap = 18).apply {
-        name = "detect-notice"
-        add(JLabel(UiKit.icon(Material2MZ.SPEED, 56, Palette.YELLOW)).apply {
-            name = "detect-notice-icon"
-            horizontalAlignment = SwingConstants.LEFT
-        })
-        add(WrapText(WizardTexts.NOTICE_TITLE, UiKit.font(22f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, NOTICE_WIDTH)
-            .apply { name = "detect-notice-title" })
-        add(noticeLine(Material2AL.APPS, WizardTexts.NOTICE_APPS, "detect-notice-apps"))
-        // The computer check shows its own note when the computer is below the minimum (A148). The user (2026-12-11):
-        // no time and no mode on this step; the run time is only on the settings step.
-        computerCheck?.let { add(it.component) }
-    }
-
-    private fun noticeLine(icon: Ikon, text: String, id: String, color: Color = Palette.FG, size: Float = 16f) =
-        JPanel(BorderLayout(14, 0)).apply {
-            isOpaque = false
-            add(JLabel(UiKit.icon(icon, 26, Palette.FG_2)).apply { verticalAlignment = SwingConstants.TOP }, BorderLayout.WEST)
-            add(WrapText(text, UiKit.font(size), color, 1.45f, NOTICE_WIDTH - 40).apply { name = id }, BorderLayout.CENTER)
-        }
+    private fun noticePage(): JComponent = WizardPages.notice(computerCheck?.component)
 
     // ---- Step 2: the match range.
 
@@ -1022,11 +758,7 @@ internal class DetectWizard(
     private fun timeGroup() = DialogGroup(tr("detect.time.title"), Material2MZ.SCHEDULE, "detect-time").apply { text(timeText) }
 
     /** The block of the clip times before and after a rally. */
-    private fun clipsGroup() =
-        DialogGroup(WizardTexts.CLIPS, Material2AL.ADD, labelWidth = rowLabelWidth(WizardTexts.BEFORE, WizardTexts.AFTER)).apply {
-            row(WizardTexts.BEFORE, leftAligned(padBefore))
-            row(WizardTexts.AFTER, leftAligned(padAfter))
-        }
+    private fun clipsGroup() = WizardPages.clips(padBefore, padAfter)
 
     private fun settingsPage(): JComponent {
         val detect = DialogGroup(WizardTexts.WHAT, Material2AL.INSIGHTS).apply {
@@ -1312,24 +1044,7 @@ internal class DetectWizard(
 
     // ---- Step 5: the progress.
 
-    private fun runPage(): JComponent {
-        fun line(left: JComponent, right: JComponent) = JPanel(BorderLayout(8, 0)).apply {
-            isOpaque = false
-            add(left, BorderLayout.CENTER)
-            add(right, BorderLayout.EAST)
-        }
-        return Stack(pad = Insets(6, 0, 6, 0), gap = 8).apply {
-            name = "detect-run"
-            add(runState)
-            add(line(stepText, stepPercent))
-            add(stepBar)
-            add(JPanel().apply { isOpaque = false; preferredSize = Dimension(1, 4) })
-            add(line(totalText, totalPercent))
-            add(totalBar, gapAfter = 18)
-            liveLoadPart?.let { add(it(), gapAfter = 12) }
-            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE).apply { name = "detect-load-note" })
-        }
-    }
+    private fun runPage(): JComponent = progress.page(liveLoadPart?.invoke())
 
     // ---- Step 6: identify the players.
 
@@ -1444,40 +1159,11 @@ internal class DetectWizard(
     // ---- The end steps.
 
     /** The end step of a failed or stopped run (A147 (9)): what happened, and a red cross on the failed step in the row. */
-    private fun failedPage(): JComponent {
-        val run = failure
-        val stage = run?.openStage?.let(DetectTexts::stage)
-        val state = runner.state as? DetectState.Failed
-        val error = state?.message?.let(DetectTexts::error) ?: run?.error
-        val facts = DialogGroup(
-            WizardTexts.WHAT_HAPPENED,
-            Material2AL.ERROR_OUTLINE,
-            labelWidth = rowLabelWidth(WizardTexts.STOPPED_STEP, WizardTexts.FAILED_STEP, WizardTexts.EARLIER_ERROR, WizardTexts.EARLIER_DONE, WizardTexts.LOG_FILE),
-        ).apply {
-            stage?.let { row(if (failureStopped) WizardTexts.STOPPED_STEP else WizardTexts.FAILED_STEP, fact(it, "detect-failed-stage")) }
-            if (!failureStopped && error != null) row(WizardTexts.EARLIER_ERROR, fact(error, "detect-failed-error", Palette.RED_TEXT))
-            run?.let { row(WizardTexts.EARLIER_DONE, fact(doneSteps(it), "detect-failed-done")) }
-            run?.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-failed-time")) }
-            state?.logFile?.let { row(WizardTexts.LOG_FILE, fact(it.absolutePath, "detect-failed-log", Palette.FG_2)) }
-        }
-        return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
-            name = "detect-failed"
-            add(JLabel(UiKit.icon(Material2AL.ERROR_OUTLINE, 48, Palette.RED)).apply { horizontalAlignment = SwingConstants.LEFT })
-            add(WrapText(if (failureStopped) WizardTexts.STOPPED_TITLE else WizardTexts.FAILED_TITLE, UiKit.font(20f, UiKit.Weight.BOLD),
-                Palette.FG_STRONG, 1.3f, NOTICE_WIDTH).apply { name = "detect-failed-title" })
-            add(facts)
-            add(WrapText(WizardTexts.SAVED_NOTE, UiKit.font(13.5f), Palette.FG_2, 1.45f, NOTICE_WIDTH).apply { name = "detect-failed-note" })
-        }
-    }
+    private fun failedPage(): JComponent =
+        WizardPages.failed(failure, failureStopped, runner.state as? DetectState.Failed, roughOnly)
 
     /** The end page of an import that added no point (A147 (12)). */
-    private fun noPointsPage(): JComponent {
-        val plan = emptyPlan ?: return JPanel()
-        return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
-            name = "detect-no-points"
-            add(Callout(Material2AL.INFO, WizardTexts.NO_POINTS_TITLE, WizardTexts.noPointsWhy(plan)))
-        }
-    }
+    private fun noPointsPage(): JComponent = emptyPlan?.let(WizardPages::noPoints) ?: JPanel()
 
     /** Goes to the end step of a failed or stopped run of the wizard. */
     private fun showFailure(state: DetectState.Failed) {
@@ -1512,20 +1198,9 @@ internal class DetectWizard(
                 ?: WizardTexts.NO_RESULT
         }
         if (state is DetectState.Running && mine(state)) {
-            val progress = DetectProgress.of(state)
-            runState.isVisible = false
-            stepText.text = DetectTexts.step(state, progress)
-            stepPercent.text = DetectTexts.percent(progress.stepPart)
-            stepBar.part = progress.stepPart
-            totalText.text = WizardTexts.TOTAL
-            // The user (2026-12-10): the run time is in the Total line, before the time estimate, in the normal color.
-            val runTime = tr("detect.wizard.runTime", "time" to DetectTexts.duration((System.currentTimeMillis() - state.startedAtMs) / 1000))
-            totalPercent.text = listOf(DetectTexts.percent(progress.totalPart), runTime, DetectTexts.left(progress.leftSeconds))
-                .filter { it.isNotBlank() }.joinToString(" · ")
-            totalBar.part = progress.totalPart
+            progress.showRun(state)
         } else if (step == Step.PROGRESS) {
-            runState.isVisible = true
-            runState.text = status.text
+            progress.showState(status.text)
         }
         if (step == Step.PROGRESS && state is DetectState.Finished && mine(state) && !adding) {
             askPlayers(state.resultFile)
@@ -1546,100 +1221,19 @@ internal class DetectWizard(
         actions.revalidate()
     }
 
-    /** [box] at its own width, at the left of its row. */
-    private fun leftAligned(box: JComponent): JComponent = JPanel(BorderLayout()).apply {
-        isOpaque = false
-        box.preferredSize = Dimension(PAD_BOX_WIDTH, box.preferredSize.height)
-        add(box, BorderLayout.WEST)
-    }
-
-    /** A drop-down of the clip time: 0 to 6 s in steps of 0.5 s (A147 (5)). The items are ms. */
-    private fun padChoice(id: String, ms: Int): JComboBox<Int> = JComboBox((0..MAX_PAD_MS step PAD_STEP_MS).toList().toTypedArray()).apply {
-        name = id
-        DialogKit.styleCombo(this)
-        renderer = object : DefaultListCellRenderer() {
-            override fun getListCellRendererComponent(list: JList<*>?, value: Any?, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component =
-                super.getListCellRendererComponent(list, (value as? Int)?.let { WizardTexts.seconds(it / 1000.0) } ?: value, index, isSelected, cellHasFocus)
-        }
-        selectedItem = padItem(ms)
-        maximumRowCount = 13
-    }
-
-    /**
-     * A page in a column in the middle of the window. The column grows with the window (A147 (3)): [BODY_WIDTH] at
-     * least, [SCREEN_PART_BODY] of the window width, and [MAX_BODY_WIDTH] at most.
-     */
-    private class Column(private val child: JComponent) : JPanel(null), HeightForWidth {
-        init {
-            isOpaque = false
-            add(child)
-        }
-
-        private fun columnWidth(width: Int) = minOf(width, (width * SCREEN_PART_BODY).toInt().coerceIn(BODY_WIDTH, MAX_BODY_WIDTH))
-
-        override fun getPreferredSize() = Dimension(BODY_WIDTH, heightAtWidth(child, BODY_WIDTH))
-
-        override fun heightForWidth(width: Int): Int = heightAtWidth(child, columnWidth(width))
-
-        override fun doLayout() {
-            val w = columnWidth(width)
-            child.setBounds((width - w) / 2, 0, w, height)
-        }
-    }
-
-    /**
-     * The page and, right under it, the buttons of the step (A151). A page that is taller than the window scrolls, and
-     * the buttons then stay at the bottom edge of the window, in view. Under a short page the rest of the window is
-     * empty.
-     */
-    private class PageAndActions(private val scroll: JScrollPane, private val actions: JComponent) : JPanel(null) {
-        init {
-            isOpaque = false
-            add(scroll)
-            add(actions)
-        }
-
-        override fun getPreferredSize(): Dimension {
-            val page = scroll.preferredSize
-            val buttons = actions.preferredSize
-            return Dimension(maxOf(page.width, buttons.width), page.height + buttons.height)
-        }
-
-        override fun doLayout() {
-            val buttons = heightAtWidth(actions, width).coerceAtMost(height)
-            val page = scroll.viewport.view?.let { heightAtWidth(it, width) } ?: 0
-            val pageHeight = minOf(page, height - buttons).coerceAtLeast(0)
-            scroll.setBounds(0, 0, width, pageHeight)
-            actions.setBounds(0, pageHeight, width, buttons)
-        }
-    }
-
     internal companion object {
-        /** The erase question of step 0: a red "Erase and start over" button; the safe button has the focus. */
-        fun askErase(parent: Component): Boolean {
-            var yes = false
-            val dialog = eraseDialog(parent) { yes = it == 1 }
-            dialog.setLocationRelativeTo(SwingUtilities.getWindowAncestor(parent) ?: parent)
-            dialog.isVisible = true
-            return yes
-        }
+        /** The erase question of step 0 ([WizardPages.askErase]). */
+        fun askErase(parent: Component): Boolean = WizardPages.askErase(parent)
 
-        /** The erase question, built and not shown. [onClick]: 0 for Cancel, 1 for the erase. */
-        internal fun eraseDialog(parent: Component?, onClick: (Int) -> Unit): javax.swing.JDialog = org.litvin.ui.commons.MessageDialog.build(
-            parent, org.litvin.ui.commons.MessageKind.DANGER, tr("detect.erase.title"), tr("detect.erase.question"),
-            listOf(org.litvin.ui.commons.MessageButton(tr("common.cancel")),
-                org.litvin.ui.commons.MessageButton(tr("detect.erase.confirm"), UiButton.Kind.DANGER)),
-            defaultIndex = 0, onClick = onClick,
-        )
+        internal fun eraseDialog(parent: Component?, onClick: (Int) -> Unit): javax.swing.JDialog = WizardPages.eraseDialog(parent, onClick)
 
-        /** The space between the page and the buttons, between two buttons, and between the message line and the buttons. */
-        const val ACTIONS_TOP = 18
-        const val ACTIONS_BOTTOM = 16
-        const val BUTTON_GAP = 10
-        const val DETAIL_GAP = 8
+        const val ACTIONS_TOP = WizardLayout.ACTIONS_TOP
+        const val ACTIONS_BOTTOM = WizardLayout.ACTIONS_BOTTOM
+        const val BUTTON_GAP = WizardLayout.BUTTON_GAP
+        const val DETAIL_GAP = WizardLayout.DETAIL_GAP
 
         /** The least width of the pages in a column: the picture of step 6 is 640 px wide at least. */
-        const val BODY_WIDTH = 640
+        const val BODY_WIDTH = WizardLayout.BODY_WIDTH
 
         /** The catalog keys of each level: the name, what it detects, and the note. Literal keys, for the key check. */
         private val LEVEL_KEYS = mapOf(
@@ -1653,23 +1247,21 @@ internal class DetectWizard(
             DetectMode.ROUGH to listOf("detect.mode.rough", "detect.mode.rough.what"),
             DetectMode.PRECISE to listOf("detect.mode.precise", "detect.mode.precise.what"),
         )
-        const val MAX_BODY_WIDTH = 1000
-        const val SCREEN_PART_BODY = 0.62
-        const val NOTICE_WIDTH = BODY_WIDTH - 48
+        const val MAX_BODY_WIDTH = WizardLayout.MAX_BODY_WIDTH
+        const val SCREEN_PART_BODY = WizardLayout.SCREEN_PART_BODY
+        const val NOTICE_WIDTH = WizardLayout.NOTICE_WIDTH
 
         /** The part of the screen that the window takes (A147 (3)). */
-        const val SCREEN_PART = 0.8
-        const val MIN_WIDTH = 960
-        const val MIN_HEIGHT = 600
+        const val SCREEN_PART = WizardLayout.SCREEN_PART
+        const val MIN_WIDTH = WizardLayout.MIN_WIDTH
+        const val MIN_HEIGHT = WizardLayout.MIN_HEIGHT
 
-        const val MAX_PAD_MS = 6_000
-        const val PAD_STEP_MS = 500
-        const val PAD_BOX_WIDTH = 110
+        const val MAX_PAD_MS = WizardLayout.MAX_PAD_MS
+        const val PAD_STEP_MS = WizardLayout.PAD_STEP_MS
+        const val PAD_BOX_WIDTH = WizardLayout.PAD_BOX_WIDTH
 
         /** The item of the clip time drop-down for [ms]: the nearest 0.5 s step from 0 to 6 s. */
-        fun padItem(ms: Int): Int = ((ms.coerceIn(0, MAX_PAD_MS) + PAD_STEP_MS / 2) / PAD_STEP_MS) * PAD_STEP_MS
+        fun padItem(ms: Int): Int = WizardLayout.padItem(ms)
     }
 }
 
-/** The facts and the review card of the earlier-run step have one label width, so that their values align. */
-private fun earlierLabelWidth() = rowLabelWidth(WizardTexts.EARLIER_STATE, WizardTexts.EARLIER_ERROR, WizardTexts.EARLIER_DONE, WizardTexts.EARLIER_AGAIN, WizardTexts.EARLIER_DETECTED, WizardTexts.EARLIER_ADDED, WizardTexts.EARLIER_TIME, WizardTexts.REVIEW_POINTS, WizardTexts.REVIEW_STATE)

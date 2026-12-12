@@ -3,6 +3,20 @@ import os, unittest
 import shot_chain as sc
 
 
+_TOUCH = []
+
+
+def setUpModule():
+    # E414: these tests check the margins from the contact point; the line touch (on by default) has its own tests
+    # (test_court_lines.Call)
+    _TOUCH.append(sc.LINE_TOUCH)
+    sc.LINE_TOUCH = False
+
+
+def tearDownModule():
+    sc.LINE_TOUCH = _TOUCH.pop()
+
+
 def bounce(t, x, y):
     """y: m from the net, + = the far side of the court."""
     return {"t": t, "kind": "bounce", "court": [x, y], "conf": 0.1}

@@ -35,11 +35,11 @@ def rally(y_serve):
 
 class Switches(unittest.TestCase):
     def setUp(self):
-        self.keep = (sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT)
-        sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT = True, True, ""
+        self.keep = (sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT, sc.PO_CUT_M)
+        sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT, sc.PO_CUT_M = True, True, "", 0.0
 
     def tearDown(self):
-        sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT = self.keep
+        sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT, sc.PO_CUT_M = self.keep
 
 
 class Default(unittest.TestCase):
@@ -52,6 +52,7 @@ class Default(unittest.TestCase):
             self.assertEqual(sc.OUT_MARGIN, {"near": 0.30, "far": 0.45})
             self.assertEqual(sc.CALL_ERROR, {"near": 0.19, "far": 0.43})
             self.assertEqual(sc.PO_CUT, "")                     # E386: the clear-out cut loses on the lab
+            self.assertEqual(sc.PO_CUT_M, 0.0)                  # E413: 0 = the margins of the halves (OUT_MARGIN)
         finally:
             if keep is not None:
                 os.environ["CHAIN_PLAYED_ON"] = keep
@@ -79,6 +80,12 @@ class Serve(Switches):
         self.assertEqual(r["last"], 0)
         self.assertTrue(r["nearWins"])                          # the far server loses
         self.assertEqual((ex["shots"][0]["end"], ex["shots"][0]["playedOn"]), ("out", False))
+
+    def test_the_cut_margin_is_one_setting_for_the_serves(self):
+        # A173 (E413, the user's decision): the cut only past CHAIN_PLAYED_ON_CUT_M m, the same for both halves
+        sc.PO_CUT, sc.PO_CUT_M = "s", 0.6
+        self.assertEqual(evidence(rally(6.40 + 0.5))[0]["last"], 2)      # 0.5 m long: played on
+        self.assertEqual(evidence(rally(6.40 + 0.7))[0]["last"], 0)      # 0.7 m long: the point ends
 
     def test_an_out_serve_with_no_play_ends_the_point(self):
         shots = rally(6.40 + 0.22)[:2]                          # one return only: not in play (A96)
@@ -116,6 +123,17 @@ class RallyShot(Switches):
         self.assertEqual(r["last"], 1)
         self.assertFalse(r["nearWins"])                         # the near hitter's ball is out
         self.assertFalse(ex["shots"][1]["playedOn"])
+
+    def test_the_cut_margin_is_one_setting_for_the_rally_shots(self):
+        sc.PO_CUT, sc.PO_CUT_M = "r", 0.6
+        self.assertEqual(evidence(self.shots(0.5))[0]["last"], 2)       # past the far margin 0.45 m, under 0.6 m
+        r, ex = evidence(self.shots(0.7))
+        self.assertEqual(r["last"], 1)
+        self.assertEqual((ex["shots"][1]["end"], ex["shots"][1]["outMargin"]), ("out", 0.45))   # the call does not change
+
+    def test_a_zero_cut_margin_keeps_the_margins_of_the_halves(self):
+        sc.PO_CUT, sc.PO_CUT_M = "r", 0.0
+        self.assertEqual(evidence(self.shots(0.5))[0]["last"], 1)       # far half: 0.5 m >= 0.45 m
 
     def test_off_keeps_the_last_shot(self):
         sc.PLAYED_ON = False

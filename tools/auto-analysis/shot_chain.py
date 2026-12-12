@@ -22,6 +22,14 @@ import json, os, sys
 import numpy as np
 
 SW, BL, SL = 4.115, 11.885, 6.40      # m: half width of the singles court, baseline, service line
+# A190 (E414): the lines have width (court_lines). SW, BL, SL are the outer edges of the lines (the rules), and the bounce
+# place is the contact point of the ball. Off: in = the contact point inside the outer edge (margin > 0). On
+# (CHAIN_LINE_TOUCH=1): a ball that touches any part of a line is in: the margin gets the ball radius BALL_TOUCH (the
+# most generous footprint: the real squashed contact patch is smaller), and the box side of a serve goes to the far
+# edge of the centre service line (5 cm wide, on the middle). touch() and centre_half() give the two parts.
+LINE_TOUCH = os.environ.get("CHAIN_LINE_TOUCH", "0") == "1"
+BALL_TOUCH = float(os.environ.get("CHAIN_BALL_TOUCH_M", "0.033"))     # m: ball radius (ball_bounce.R_BALL)
+CENTRE_HALF = 0.025                    # m: half the width of the centre service line (court_lines)
 MIN_DUR = 0.15        # s: shortest flight that is used (10 samples at 60 fps; 6 samples at 30 fps)
 MIN_N = 6             # samples
 SAME_GAP = 0.6        # s: a flight in the same direction after a shorter gap is the same shot (as old_quantities)
@@ -174,6 +182,10 @@ SIDE_X = 0.3           # m: a serve flight that starts nearer to the middle has 
 # not in play), and only the call changes (a played-on serve keeps its box call).
 PLAYED_ON = os.environ.get("CHAIN_PLAYED_ON", "1") != "0"
 PO_CUT = os.environ.get("CHAIN_PLAYED_ON_CUT", "")
+# E413 (the user's decision on A173): the cut only past CHAIN_PLAYED_ON_CUT_M m out, one value for both halves, because
+# the bounce place is not precise yet; make it smaller when the place gets more precise. 0 = OUT_MARGIN of the half.
+# Only the point flow uses it: the call, "outMargin" and "callError" of the export do not change.
+PO_CUT_M = float(os.environ.get("CHAIN_PLAYED_ON_CUT_M", "0"))
 OUT_MARGIN = {"near": 0.30, "far": 0.45}
 CALL_ERROR = {"near": 0.19, "far": 0.43}
 SB_SIDE_M = 1.0        # m: "m": the box side only from a serve flight start this far from the middle (E193: 6 of 7 wrong sides had 0.35 to 0.90 m)
@@ -194,6 +206,16 @@ def serve_side_x():
     return SB_SIDE_M if "m" in SERVE_BOX else SIDE_X
 
 
+def touch(m):
+    """A190: the margin of the ball to the outer edge of the line (m, positive = in): with LINE_TOUCH the ball radius more."""
+    return m + BALL_TOUCH if LINE_TOUCH else m
+
+
+def centre_half():
+    """A190: the centre service line is part of both boxes: with LINE_TOUCH the box goes to its far edge."""
+    return CENTRE_HALF if LINE_TOUCH else 0.0
+
+
 def serve_margin(x, y, x0=None, side_x=None):
     """The margin of a serve bounce to the service box (m, positive = inside). x across, y along the serve (m after the
     net). Depth (service line SL) and the singles side lines always; the side of the box only when x0 (the x of the start
@@ -202,8 +224,8 @@ def serve_margin(x, y, x0=None, side_x=None):
     side_x = serve_side_x() if side_x is None else side_x
     m = min(SW - abs(x), SL - y)
     if x0 is not None and abs(x0) >= side_x:
-        m = min(m, -x if x0 > 0 else x)
-    return m
+        m = min(m, (-x if x0 > 0 else x) + centre_half())
+    return touch(m)
 
 
 def serve_half_end(x, y, side, near_half, sigma=None):
@@ -215,10 +237,11 @@ def serve_half_end(x, y, side, near_half, sigma=None):
     ty, tx = (SB_NEAR_Y, SB_NEAR_X) if near_half else (SB_FAR_Y, SB_FAR_X)
     if not near_half and SB_FAR_K > 0 and sigma:                     # A99 (lab): the margin from the sigma of this bounce
         ty = SB_FAR_K * float(sigma)
-    md = SL - y
+    md = touch(SL - y)
     mx = SW - abs(x)
     if side is not None:
-        mx = min(mx, -x if side > 0 else x)
+        mx = min(mx, (-x if side > 0 else x) + centre_half())
+    mx = touch(mx)
     return ("out" if md < -ty or mx < -tx else "in"), min(md, mx)
 
 
@@ -324,9 +347,9 @@ def bounce_half(sh):
 
 
 def clear_out(sh):
-    """A173: True when the shot ends out by OUT_MARGIN or more of its half."""
+    """A173: True when the shot ends out by the cut margin or more: PO_CUT_M (E413), else OUT_MARGIN of its half."""
     kind, m = shot_end(sh)
-    return kind == "out" and m is not None and -m >= OUT_MARGIN[bounce_half(sh)]
+    return kind == "out" and m is not None and -m >= (PO_CUT_M or OUT_MARGIN[bounce_half(sh)])
 
 
 def played_on_last(shots, li):
@@ -889,7 +912,7 @@ def shot_end(sh, tol=0.0):
         else:
             m = serve_margin(x, y, sh["serve"]["x0"])   # A31: a serve must land in the service box
         return serve_end(m, b[3], tol), m
-    m = min(SW - abs(x), BL - y)
+    m = touch(min(SW - abs(x), BL - y))
     return ("in" if m > -tol else "out"), m
 
 
@@ -1382,7 +1405,7 @@ def predicted_end(sh, events):
     x, y = float(e["court"][0]), float(e["court"][1]) * s
     if y < -(BL + OWN_BACK):
         return None
-    kind, m = ("own", min(y, 0.0)) if y < NET_NEAR else (lambda m: ("line" if abs(m) < PRED_ERR else "in" if m > 0 else "out", m))(min(SW - abs(x), BL - y))
+    kind, m = ("own", min(y, 0.0)) if y < NET_NEAR else (lambda m: ("line" if abs(m) < PRED_ERR else "in" if m > 0 else "out", m))(touch(min(SW - abs(x), BL - y)))
     return {"t": round(float(e["t"]), 3), "end": kind, "court": [round(x, 2), round(y * s, 2)], "margin": round(m, 2), "sigma": round(float(e["conf"]), 2)}
 
 

@@ -10,8 +10,10 @@ Sources (read at each request, so the page is live):
 - the labels: the fragment manifest of the label page and the label files.
 
 Actions (POST, with the header X-Lab-Dash: 1, so another web page cannot send them):
-/api/pause {"mode": "queue" | "all"} and /api/unpause, through gpu_lock.pause / gpu_lock.unpause.
-Standard library only.
+/api/pause {"mode": "queue" | "all"} and /api/unpause, through gpu_lock.pause / gpu_lock.unpause;
+/api/comment {"item", "t", "text"}: a comment of the user on a library item (A186, lab_library.py).
+A186 pages (lab_library.py): /library (the catalog of the test library), /video?item=<id> (one item: the video from the
+local disk, the timeline, overlays, errors, comments). Standard library only, except lab_library (the lab modules).
 """
 import argparse
 import glob
@@ -29,12 +31,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gpu_lock  # noqa: E402
+import lab_library  # noqa: E402
 import lab_status  # noqa: E402
+from urllib.parse import parse_qs, urlsplit  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(HERE))
 DOCS = os.path.join(REPO, "docs", "auto-analysis")
 PLAN = os.path.join(DOCS, "lab-plan.json")
 PAGE = os.path.join(HERE, "lab_dash.html")
+LIB_PAGES = {"/library": os.path.join(HERE, "lab_library.html"), "/video": os.path.join(HERE, "lab_video.html")}
 LABEL_PAGE = r"D:\bananashot-lab\ws\s4\events\label_events.html"
 MANIFEST = r"D:\bananashot-lab\ws\s4\events\manifest.js"
 FAULTS = r"D:\bananashot-lab\ws\s4\events\faults.js"
@@ -473,7 +478,8 @@ def state():
                             "waitingFor": a.get("waitingFor")}
                            for a in plan.get("actions", []) if a.get("status") == "waiting"
                            and a.get("owner") != w["id"] and waiting_on(a) == w["id"]]
-    return {"now": iso(now()), "lock": lock, "labels": labels, "plan": plan, "workers": workers}
+    return {"now": iso(now()), "lock": lock, "labels": labels, "plan": plan, "workers": workers,
+            "libraryComments": lab_library.comments()[-12:][::-1]}
 
 
 # ---------------------------------------------------------------- server
@@ -485,7 +491,7 @@ DOC_OK = re.compile(r"^[A-Za-z0-9_.-]+\.(md|json)$")
 # The user (2026-11-27): the page must show all updates with no manual refresh. So the server loads changed code of
 # this file, lab_status.py and gpu_lock.py at the next request (no restart), and the page reloads itself when
 # lab_dash.html changes (pageVersion). The HTTP handler itself stays as it was at the start.
-_CODE = [os.path.join(HERE, n) for n in ("gpu_lock.py", "lab_status.py", "lab_dash.py")]
+_CODE = [os.path.join(HERE, n) for n in ("gpu_lock.py", "lab_status.py", "lab_library.py", "lab_dash.py")]
 _core = {"mod": None, "stamp": None, "error": None}
 _core_lock = threading.Lock()
 
@@ -502,6 +508,7 @@ def core():
             try:
                 importlib.reload(gpu_lock)
                 importlib.reload(lab_status)
+                importlib.reload(lab_library)
                 if _core["mod"] is None:
                     import lab_dash as mod   # this file as a module (not __main__), so a reload is possible
                 else:
@@ -537,6 +544,23 @@ def route_get(h, path):
     if path == "/log":
         with open(gpu_lock.LOG, encoding="utf-8") as f:
             return h._send(200, "".join(f.readlines()[-300:]), "text/plain; charset=utf-8")
+    if path in LIB_PAGES:
+        with open(LIB_PAGES[path], "rb") as f:
+            return h._send(200, f.read(), "text/html; charset=utf-8")
+    q = {k: v[0] for k, v in parse_qs(urlsplit(h.path).query).items()}
+    if path == "/api/library":
+        return h._send(200, lab_library.dumps(lab_library.catalog()))
+    if path == "/api/item":
+        try:
+            return h._send(200, lab_library.dumps(lab_library.item(q.get("id", ""))))
+        except KeyError:
+            return h._send(404, json.dumps({"error": "no such item"}))
+    if path == "/media":
+        return lab_library.send_media(h, q.get("item", ""))
+    if path == "/api/frame":
+        return lab_library.send_frame(h, q.get("item", ""), float(q.get("t", "0")))
+    if path == "/api/comments":
+        return h._send(200, json.dumps(lab_library.comments()))
     if path.startswith("/doc/"):
         name = path[5:]
         if DOC_OK.match(name) and os.path.isfile(os.path.join(DOCS, name)):
@@ -553,6 +577,12 @@ def route_post(h, path, body):
         return h._send(200, json.dumps({"result": gpu_lock.pause(mode, "user (dashboard)")}))
     if path == "/api/unpause":
         return h._send(200, json.dumps({"result": gpu_lock.unpause("user (dashboard)")}))
+    if path == "/api/comment":
+        try:
+            t = body.get("t")
+            return h._send(200, json.dumps(lab_library.add_comment(body.get("item"), None if t is None else float(t), body.get("text"))))
+        except (ValueError, TypeError) as e:
+            return h._send(400, json.dumps({"error": str(e)}))
     return h._send(404, json.dumps({"error": "not found"}))
 
 

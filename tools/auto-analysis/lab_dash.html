@@ -169,6 +169,7 @@ details.more > summary { cursor: pointer; color: var(--mute); font-size: 12px; m
     <section id="sWork"><h2>Workers <small>live from the streams; finish = now + net time (waits are not included)</small></h2>
       <div class="legend small mute" style="margin:-4px 0 10px"><b>In progress</b>: the worker works on it now. <b>On hold</b>: it cannot go on; "waits for" names who must act. <b>Pending</b>: not started. <b>Waits for you</b>: actions of others that need your step. <b>Done recently</b>: finished in the last 3 h. The top line of a card is the newest report of the worker.</div><div class="body"></div></section>
     <section id="sLab"><h2>Labeling</h2><div class="body"></div></section>
+    <section id="sLib"><h2>Test library <small><a href="/library" target="_blank">open the catalog</a></small></h2><div class="body"></div></section>
     <section id="sLinks"><h2>Links</h2><div class="body"></div></section>
   </div>
   <div class="col">
@@ -460,6 +461,13 @@ function renderLabels() {
   $("#cp").onclick = () => navigator.clipboard.writeText("file:///" + L.page.replace(/\\/g, "/")).then(() => $("#cp").textContent = "Copied");
 }
 
+function renderLib() {
+  const cs = S.libraryComments || [];
+  $("#sLib .body").innerHTML = (cs.length ? `<div class="small mute">Newest comments of the user on library items:</div><ul>` +
+    cs.map(c => `<li><a target="_blank" href="/video?item=${encodeURIComponent(c.item)}${c.t != null ? "&t=" + c.t : ""}">${esc(c.item)}${c.time ? " at " + esc(c.time) : ""}</a> <span class="small mute">${esc(c.at)}</span><br>${esc(c.text)}</li>`).join("") + `</ul>`
+    : `<div class="small mute">No comments yet. The catalog shows all library items; click an item to see its video, timeline and errors, and to add a comment.</div>`);
+}
+
 function renderLinks() {
   const links = S.plan.links || [];
   $("#sLinks .body").innerHTML = `<ul>` + links.map(l => `<li><a target="_blank" href="${l.doc ? "/doc/" + encodeURIComponent(l.doc) : esc(l.path || l.url)}">${esc(l.title)}</a></li>`).join("") + `</ul>
@@ -486,7 +494,7 @@ async function load() {
   }
   rememberOpen();
   $("#meta").textContent = `lab PC time ${S.now.slice(11, 16)} · refresh every 5 s · plan ${S.plan.updated || ""}`;
-  renderBanner(); renderLock(); renderWorkers(); renderMs(); renderActs(); renderLabels(); renderLinks();
+  renderBanner(); renderLock(); renderWorkers(); renderMs(); renderActs(); renderLabels(); renderLib(); renderLinks();
   if (S.codeError) $("#meta").textContent += " · " + S.codeError;
   if (savedScroll !== null && !load.done) { scrollTo(0, +savedScroll); sessionStorage.removeItem("labDashScroll"); }
   load.done = true;

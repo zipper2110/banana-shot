@@ -44,7 +44,7 @@ fun main(args: Array<String>) {
                 subStartedAtMs = replay.subStartedAtMs + shift,
                 progressAtMs = replay.progressAtMs?.plus(shift),
             )
-            DetectRunner::class.java.getDeclaredField("state").apply { isAccessible = true }.set(runner, state)
+            runner.setState(state)
             val host = SnapHost(project, video)
             SwingUtilities.invokeAndWait {
                 val wizard = DetectWizard(JPanel(), runner, host, null, null, null, null)

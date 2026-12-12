@@ -108,7 +108,7 @@ class DetectWizardTest {
 
     private fun runningState(runner: DetectRunner, state: DetectState) {
         // The state setter of the runner is private, and a real run needs the lab script.
-        DetectRunner::class.java.getDeclaredField("state").apply { isAccessible = true }.set(runner, state)
+        runner.setState(state)
     }
 
     private fun JDialog.button(name: String) = find(name) as JButton

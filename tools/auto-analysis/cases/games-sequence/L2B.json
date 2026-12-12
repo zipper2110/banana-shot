@@ -714,11 +714,6 @@
     "from": "s002"
    },
    {
-    "kind": "serve",
-    "end": "far",
-    "t": 2636.2047
-   },
-   {
     "kind": "bounce",
     "out": false,
     "seen": true,
@@ -2186,5 +2181,5 @@
   null
  ],
  "status": "open",
- "found": "E393 (S5, A162); E465 (S4, A30): rebuilt from the medium labels of m002 (175 marks, 16:49 UTC)"
+ "found": "E393 (S5, A162); E465 (S4, A30): rebuilt from the medium labels of m002 (175 marks, 16:49 UTC); rebuilt after the user removed the duplicate serve at 43:56.205 (174 marks, 16:55 UTC)"
 }

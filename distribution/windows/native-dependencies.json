@@ -56,5 +56,25 @@
     "files": [
       "LICENSE.txt"
     ]
+  },
+  "roughModels": {
+    "comment": "A191: the model files of the Rough level (no Python). They are not in git: the release 'models-2026-12' keeps them. A new model version gets a new tag.",
+    "release": "models-2026-12",
+    "files": [
+      {
+        "name": "dinov2_s14_252x448.onnx",
+        "url": "https://github.com/zipper2110/banana-shot/releases/download/models-2026-12/dinov2_s14_252x448.onnx",
+        "sha256": "40ac8494c9d8203050f1f90a45af5d674c8359b410126987ca740b9ff8611caa",
+        "license": "Apache-2.0",
+        "source": "timm vit_small_patch14_dinov2.lvd142m (https://github.com/facebookresearch/dinov2), exported by tools/auto-analysis A191 (ws/s5/a191/export_dino.py)"
+      },
+      {
+        "name": "rally_basedelta.json",
+        "url": "https://github.com/zipper2110/banana-shot/releases/download/models-2026-12/rally_basedelta.json",
+        "sha256": "c462002a86357a49fa1d0ce1569346a6b011d7398c558a27112e706cca8f08e0",
+        "license": "BananaShot",
+        "source": "the rally model basedelta of tools/auto-analysis, 3 seeds (ws/s5/a191/export_rally.py)"
+      }
+    ]
   }
 }

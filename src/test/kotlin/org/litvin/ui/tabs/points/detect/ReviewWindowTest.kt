@@ -214,7 +214,7 @@ class ReviewWindowTest {
     private fun review(
         vararg points: PointV1,
         warnings: List<String> = emptyList(),
-        overlay: org.litvin.autodetect.DetectImport.OverlayInfo? = null,
+        overlay: org.litvin.autodetect.DetectImportLab.OverlayInfo? = null,
         // The tests of the detection data (evidence, note, overlay) are for the Expert tab, the full view.
         tab: String? = ReviewTab.EXPERT.name,
         detections: Map<String, org.litvin.autodetect.DetectedRally> = emptyMap(),
@@ -260,7 +260,7 @@ class ReviewWindowTest {
 
     @Test
     fun `the overlay settings window is not modal and has a switch for each overlay part`() =
-        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)) {
+        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImportLab.OverlayInfo(File("overlay-1.json"), null)) {
         click("review-overlay-settings")
         val dialog = window.ownedWindows.filterIsInstance<javax.swing.JDialog>().single { it.name == "review-overlay-dialog" }
         assertTrue(dialog.isVisible)
@@ -280,14 +280,14 @@ class ReviewWindowTest {
     @Test
     fun `a run with no overlay data shows the overlay row with the switches off and the reason`() {
         val why = "No overlay: The detection run of 2026-11-26 found no tennis court, so it wrote no overlay data. A new run can have it."
-        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImport.OverlayInfo(null, why)) {
+        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImportLab.OverlayInfo(null, why)) {
             assertTrue(window.contentPane.find("review-overlay-row")!!.isVisible)
             assertFalse(window.contentPane.find("review-overlay-all")!!.isEnabled)
             assertFalse(window.contentPane.find("review-overlay-settings")!!.isEnabled)
             assertEquals(why, text("review-overlay-missing"))
             assertTrue(window.contentPane.find("review-overlay-missing")!!.isVisible)
         }
-        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)) {
+        review(auto("a", 10_000), overlay = org.litvin.autodetect.DetectImportLab.OverlayInfo(File("overlay-1.json"), null)) {
             assertTrue(window.contentPane.find("review-overlay-row")!!.isVisible)
             assertTrue(window.contentPane.find("review-overlay-all")!!.isEnabled)
             assertFalse(window.contentPane.find("review-overlay-missing")!!.isVisible)
@@ -301,7 +301,7 @@ class ReviewWindowTest {
 
     @Test
     fun `the User tab has only the parts for a review decision`() {
-        val overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)
+        val overlay = org.litvin.autodetect.DetectImportLab.OverlayInfo(File("overlay-1.json"), null)
         review(auto("a", 10_000), auto("b", 30_000), overlay = overlay, tab = null) {
             assertEquals(ReviewTab.USER, (window.contentPane.find("review-tab") as org.litvin.ui.commons.SegmentedChoice<*>).selected)
             listOf("review-evidence-box", "review-note-label", "review-note-box", "review-overlay-row", "review-colors-help", "review-point-note")
@@ -314,7 +314,7 @@ class ReviewWindowTest {
 
     @Test
     fun `the Expert tab shows the detection data, and the window keeps the last tab`() {
-        val overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)
+        val overlay = org.litvin.autodetect.DetectImportLab.OverlayInfo(File("overlay-1.json"), null)
         var saved: String? = null
         review(auto("a", 10_000), overlay = overlay, tab = null) {
             click("review-tab-1")
@@ -659,7 +659,7 @@ class ReviewWindowTest {
         // A match of 3 games: a long gap in game 2 (a missed point), and then the servers do not agree.
         val starts = listOf(10_000, 40_000, 70_000, 100_000, 130_000, 160_000, 190_000, 270_000, 300_000, 330_000, 360_000, 390_000)
         val ids = starts.indices.map { "p$it" }
-        val overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)
+        val overlay = org.litvin.autodetect.DetectImportLab.OverlayInfo(File("overlay-1.json"), null)
         val points = starts.mapIndexed { index, start -> auto(ids[index], start, checked = index < 3, near = 1 + index % 2) }
         val detections = mapOf(level("p5", 160_000, 0), level("p8", 300_000, 0), level("p9", 330_000, 2), level("p7", 270_000, 1))
         review(*points.toTypedArray(), overlay = overlay, tab = ReviewTab.USER.name, detections = detections) {
@@ -1353,7 +1353,7 @@ class ReviewWindowTest {
 
     @Test
     fun `the Expert tab has the court image switch in the overlay settings, and the User tab below the video`() {
-        val overlay = org.litvin.autodetect.DetectImport.OverlayInfo(File("overlay-1.json"), null)
+        val overlay = org.litvin.autodetect.DetectImportLab.OverlayInfo(File("overlay-1.json"), null)
         review(auto("a", 10_000), overlay = overlay, detections = mapOf("a" to chainRally)) {
             assertNull(window.contentPane.find("review-court-switch"))
             val dialog = window.overlaySettingsDialog()

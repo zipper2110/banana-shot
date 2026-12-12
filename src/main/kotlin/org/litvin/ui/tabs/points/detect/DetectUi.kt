@@ -235,6 +235,13 @@ internal object DetectTexts {
         ScoreReason.SCORE_LOST -> tr("detect.ui.reason.scoreLost")
     }
 
+    /** The text of a result that does not import ([org.litvin.autodetect.DetectImport.check]). */
+    fun importProblem(problem: org.litvin.autodetect.ImportProblem): String = when (problem) {
+        is org.litvin.autodetect.ImportProblem.NewerVersion ->
+            tr("detect.import.newerVersion", "version" to problem.version.toString(), "max" to problem.max.toString())
+        is org.litvin.autodetect.ImportProblem.OtherVideo -> tr("detect.import.otherVideo", "name" to problem.name)
+    }
+
     fun imported(plan: ImportPlan): String {
         val faults = if (plan.faultCount > 0) ", " + tr("detect.ui.imported.faults", "count" to plan.faultCount) else ""
         val there = plan.rows.count { it.skipped == SkipReason.OVERLAP }
@@ -347,7 +354,21 @@ internal class DetectBar(
     fun openWizard() {
         // A195: the first use in the release view shows the preview popup first; "Send feedback" opens only the feedback
         if (runner.lab.roughOnly && previewNotice.showOnce(this)) return
-        DetectWizard(this, runner, host).open()
+        if (runner.lab.roughOnly) roughWizard().open() else DetectWizard(this, runner, host).open()
+    }
+
+    /**
+     * A197 (way B): the release wizard with the lab runner (the lab switch off). The work files are in the work root of
+     * the lab. With the in-app runner of S5 (A191), the app gives that runner and its work root in place of these.
+     */
+    internal fun roughWizard(): RoughWizard {
+        val root = runner.lab.workRoot.takeIf { it.isNotBlank() }?.let(::File)
+        return RoughWizard(
+            this, runner, host, root,
+            workDir = { dir, video -> root?.let { File(it, DetectRunner.workName(dir, video)) } },
+            loadSettings = runner::loadSettings,
+            saveSettings = runner::saveSettings,
+        )
     }
 
     override fun addNotify() {

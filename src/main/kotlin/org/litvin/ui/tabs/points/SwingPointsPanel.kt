@@ -1572,10 +1572,10 @@ class SwingPointsPanel(
         applyReplay(replays.stop())
         player.deactivatePreview("detection review")
         // The text is English only, as all texts of the detection are.
-        recordNearPlayers = runCatching { org.litvin.autodetect.DetectImport.nearPlayersOfRecords(File(dir)) }.getOrDefault(emptyMap())
+        recordNearPlayers = runCatching { org.litvin.autodetect.DetectImportLab.nearPlayersOfRecords(File(dir)) }.getOrDefault(emptyMap())
         recordDetections = runCatching { org.litvin.autodetect.DetectImport.detectionsOfRecords(File(dir)) }.getOrDefault(emptyMap())
         detectNotes = runCatching { org.litvin.autodetect.DetectNotes.read(File(dir)) }.getOrDefault(emptyMap())
-        detectWarnings = org.litvin.autodetect.DetectImport.latestImportWarnings(File(dir))
+        detectWarnings = org.litvin.autodetect.DetectImportLab.latestImportWarnings(File(dir))
         busyNote.text = org.litvin.ui.tabs.points.detect.DetectTexts.REVIEW_BUSY
         videoCards.show(videoArea, BUSY_CARD)
         detectReview = org.litvin.ui.tabs.points.detect.ReviewWindow(
@@ -1584,7 +1584,7 @@ class SwingPointsPanel(
             videoFile = file,
             adjustments = adjustments.get(),
             host = reviewHost,
-            overlayInfo = org.litvin.autodetect.DetectImport.overlayInfo(File(dir)),
+            overlayInfo = org.litvin.autodetect.DetectImportLab.overlayInfo(File(dir)),
             selectId = org.litvin.ui.tabs.points.detect.reviewSelectId(selected, dispatcher.getCompletedPoints(), fromPoint = false),
             onClosed = {
                 detectReview = null

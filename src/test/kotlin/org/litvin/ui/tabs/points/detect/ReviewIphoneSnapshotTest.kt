@@ -6,6 +6,7 @@ import org.litvin.ScoreboardComponent
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectImportLab
 import org.litvin.autodetect.DetectResult
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
@@ -385,7 +386,7 @@ class ReviewIphoneSnapshotTest {
         val player = Player(frames, board)
         lateinit var window: ReviewWindow
         SwingUtilities.invokeAndWait {
-            window = ReviewWindow(null, player, File("D:/IMG_0004.MOV"), AdjustmentsV1(), host, DetectImport.OverlayInfo(File(work, "overlay.json"), null), pointId) {}
+            window = ReviewWindow(null, player, File("D:/IMG_0004.MOV"), AdjustmentsV1(), host, DetectImportLab.OverlayInfo(File(work, "overlay.json"), null), pointId) {}
             player.court = { area -> window.courtOverlay.shapes(area) }
             before(window)
         }

@@ -2060,8 +2060,7 @@
    "serverNear": true,
    "server": "P1",
    "winner": "P1",
-   "fault": true,
-   "hold": "E465 doubtful: 42:42.050 a far return and an out bounce on the far half, no net mark (the user is asked)"
+   "fault": true
   },
   {
    "type": "row",

@@ -162,7 +162,12 @@ def fragment(row, L, data, rows, hidden=()):
                    "missed": [round(lh[j]["t"], 3) for j in missed],
                    "false": [round(shots[i]["t"], 3) for i in range(len(shots)) if i not in {p for p, _ in m}]}
     out["hitsWindow"] = {"chain": len(wshots), "matched": len(wm)}     # the measure before E173 (the window chain)
+    # A182 (S4, after E440): a hidden bounce (the user's I key, "seen": false) is not in the picture; the bounces found
+    # count also among the seen bounces and the hidden bounces apart
+    hid = {j for j, e in enumerate(lb) if e.get("seen", True) is False}
     out["bounces"] = {"labeled": len(lb), "chain": len(bev), "matched": len(mb),
+                      "seenLabeled": len(lb) - len(hid), "seenMatched": sum(j not in hid for _, j in mb),
+                      "hiddenLabeled": len(hid), "hiddenMatched": sum(j in hid for _, j in mb),
                       "missed": [round(lb[j]["t"], 3) for j in range(len(lb)) if j not in {q for _, q in mb}],
                       "false": [round(bev[i]["t"], 3) for i in range(len(bev)) if i not in {p for p, _ in mb}]}
     out["nets"] = {"labeled": len(ln), "chain": len(nev), "matched": len(mn), "kindOk": int(kind_ok),
@@ -229,6 +234,8 @@ def total(frs):
         for q in ("labeled", "chain", "matched"):
             t[f"{k}_{q}"] = sum(f[k][q] for f in lab_)
     t["hitterOk"] = sum(f["hits"]["hitterOk"] for f in lab_)
+    for q in ("seenLabeled", "seenMatched", "hiddenLabeled", "hiddenMatched"):
+        t["bounces_" + q] = sum(f["bounces"].get(q, 0) for f in lab_)
     for k in KINDS:
         t[k + "_afterPoint"] = sum(f[k].get("afterPoint", 0) for f in lab_)
     for q in ("outsideRows", "byFaultClip"):
@@ -251,7 +258,7 @@ def fmt(f):
         return s + f" no labels | chain {c['hits']} | chain {c['bounces']} | chain {c['nets']} | - | - | - |"
     h, b, n, v = f["hits"], f["bounces"], f["nets"], f["serves"]
     return (s + " yes | " + f"{h['matched']}/{h['labeled']} (chain {h['chain']}, hitter {h['hitterOk']})" + " | "
-            + f"{b['matched']}/{b['labeled']} (chain {b['chain']})" + " | " + f"{n['matched']}/{n['labeled']} (chain {n['chain']})" + " | "
+            + f"{b['matched']}/{b['labeled']} (chain {b['chain']}" + (f", seen {b['seenMatched']}/{b['seenLabeled']}" if b.get("hiddenLabeled") else "") + ")" + " | " + f"{n['matched']}/{n['labeled']} (chain {n['chain']})" + " | "
             + (f"{v['serverOk']}/{v['points']}, fault {v['faultOk']}/{v['faultN']}" + (f" ({v['faultUnsure']} unsure)" if v["faultUnsure"] else "")
                if v["points"] else "-") + " | "
             + (f"{v['lastOk']}/{v['lastN']}" if v["lastN"] else "-") + " | "
@@ -355,7 +362,10 @@ def run(a):
     rowsT = [("Rallies found (all fragments)", "rallies_matched", "rallies_marked"),
              ("Hits found (serves and shots)", "hits_matched", "hits_labeled"), ("Chain hits right", "hits_matched", "hits_chain"),
              ("Hitter right (matched hits)", "hitterOk", "hits_matched"),
-             ("Bounces found", "bounces_matched", "bounces_labeled"), ("Chain bounces right", "bounces_matched", "bounces_chain"),
+             ("Bounces found", "bounces_matched", "bounces_labeled"),
+             ("Bounces found, seen bounces (A182)", "bounces_seenMatched", "bounces_seenLabeled"),
+             ("Bounces found, hidden bounces (the user's I key)", "bounces_hiddenMatched", "bounces_hiddenLabeled"),
+             ("Chain bounces right", "bounces_matched", "bounces_chain"),
              ("Net touches found", "nets_matched", "nets_labeled"), ("Chain net touches right", "nets_matched", "nets_chain"),
              ("Server end right (matched points)", "serve_serverOk", "serve_points"), ("Fault right (matched points, unsure out)", "serve_faultOk", "serve_faultN"),
              ("End of the last shot right (in/out/net)", "serve_lastOk", "serve_lastN")]

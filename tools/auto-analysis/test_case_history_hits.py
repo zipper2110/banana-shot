@@ -70,6 +70,29 @@ class UserCheck(unittest.TestCase):
         fc = self.clips("s999")
         self.assertEqual((fc["clips"], fc["wrong"], fc["noServe"]), (1, 0, 1))
 
+class SeenBounces(unittest.TestCase):
+    """A182 (manager, after S4 E440): the bounces found among the seen bounces, apart from the hidden ones (the user's
+    I key: "seen": false). A hidden bounce is not in the picture, so its miss is not a detection error."""
+    def setUp(self):
+        self.old = ch.window, ch.se.chain_shots, ch.lm.event_errors
+        ch.window = lambda row, L=None: (100.0, 120.0)
+        ch.se.chain_shots = lambda data, a, b: []
+        ch.lm.event_errors = lambda *a: {}
+
+    def tearDown(self):
+        ch.window, ch.se.chain_shots, ch.lm.event_errors = self.old
+
+    def test_seen_and_hidden_bounces_count_apart(self):
+        b = lambda t, seen=None: dict({"kind": "bounce", "out": False, "t": t, "court": [0.0, 5.0]}, **({} if seen is None else {"seen": seen}))
+        L = {"events": [{"kind": "serve", "end": "near", "t": 101.0}, b(101.8, True), {"kind": "shot", "end": "far", "t": 102.6},
+                        b(103.5, False), {"kind": "shot", "end": "near", "t": 104.4}, b(105.3), b(106.9, False)]}
+        data = {"full": {"events": [{"kind": "bounce", "t": 101.82}, {"kind": "bounce", "t": 106.88}]}, "nets": []}
+        f = ch.fragment({"id": "x001", "match": "m1021", "points": []}, L, data, [])
+        self.assertEqual({k: f["bounces"][k] for k in ("labeled", "matched", "seenLabeled", "seenMatched", "hiddenLabeled", "hiddenMatched")},
+                         {"labeled": 4, "matched": 2, "seenLabeled": 2, "seenMatched": 1, "hiddenLabeled": 2, "hiddenMatched": 1})
+        t = ch.total([f])
+        self.assertEqual((t["bounces_seenMatched"], t["bounces_seenLabeled"], t["bounces_hiddenMatched"], t["bounces_hiddenLabeled"]), (1, 2, 1, 2))
+
 
 if __name__ == "__main__":
     unittest.main()

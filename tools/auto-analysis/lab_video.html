@@ -94,9 +94,9 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
         <span>Show</span><select id="tlSpan"><option value="0">the whole item</option><option value="120">2 min</option><option value="30" selected>30 s</option><option value="10">10 s</option></select>
         <span class="mute small">around the playhead</span>
         <span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:#5f7480"></i>between points</span></span>
-        <span class="legend shape"><span>▲ serve</span><span>△ shot</span><span>● bounce in</span><span>◉ bounce out</span><span>○ hidden bounce</span><span>■ net</span><span>upper half: far · lower half: near</span></span>
+        <span class="legend shape"><span>▲ serve</span><span>△ shot</span><span>● bounce in</span><span>◉ bounce out</span><span>○ hidden bounce</span><span>■ net</span><span>point at a mark: near or far and more</span></span>
       </div>
-      <div id="tl"><canvas id="tlc" height="226"></canvas></div>
+      <div id="tl"><canvas id="tlc" height="146"></canvas></div>
     </section>
   </div>
   <div style="display:grid;gap:12px;align-content:start;min-width:0">
@@ -242,8 +242,9 @@ function draw() {
 
 // ---- timeline
 // A188: one lane for the labels and one for the detection; a shape per kind (▲ serve, △ shot, ● bounce, ■ net),
-// the colour by result, far events in the upper half of the lane and near events in the lower half.
-const LANES = [["Points (app)", 22], ["Chain rows", 22], ["Labels", 66], ["Detection", 66], ["Comments", 20]];
+// the colour by result. E460: all marks of a lane on one row; near or far is in the hover text of each mark.
+const LANES = [["Points (app)", 22], ["Chain rows", 22], ["Labels", 26], ["Detection", 26], ["Comments", 20]];
+let tlTips = [];            // E460: [x, y, text] of each mark drawn on the timeline (the hover text)
 // A188: the mini court. Only the DETECTED bounces and net events of the point under the playhead (the app point, else
 // the chain row; from 1 s before it to 2 s after it), in the app colours: green in, red out, yellow net. The latest
 // event that the playhead passed has a white ring; the events after the playhead are faint.
@@ -312,17 +313,17 @@ function drawTimeline() {
   const Y = i => top[i], LH = i => LANES[i][1];
   LANES.forEach(([n], i) => {
     x.fillStyle = css("--mute"); x.fillText(n, 4, Y(i) + LH(i) / 2); x.fillStyle = css("--line"); x.fillRect(lw, Y(i + 1) - 0.5, W - lw, 1);
-    if (i === 2 || i === 3) { x.globalAlpha = .35; x.fillRect(lw, Y(i) + LH(i) / 2, W - lw, 1); x.globalAlpha = 1;
-      x.font = "10px system-ui"; x.fillText("far", 84, Y(i) + 10); x.fillText("near", 84, Y(i) + LH(i) - 10); x.font = "11px system-ui"; }
   });
+  tlTips = [];
   const vis = t => t >= view[0] - 1 && t <= view[1] + 1;
   const tick = (lane, t, col, h = 0.7, w = 2) => { if (!vis(t)) return; x.fillStyle = col; x.fillRect(X(t) - w / 2, Y(lane) + LH(lane) * (1 - h) / 2, w, LH(lane) * h); };
   const barr = (lane, a, b, col, txt) => { if (b < view[0] || a > view[1]) return; const xa = Math.max(lw, X(a)), xb = Math.min(W, X(b)); x.fillStyle = col; x.globalAlpha = .35; x.fillRect(xa, Y(lane) + 3, xb - xa, LH(lane) - 6); x.globalAlpha = 1; if (txt && xb - xa > 30) { x.fillStyle = css("--ink"); x.fillText(txt, xa + 3, Y(lane) + LH(lane) / 2); } };
   // a marker: shape "serve" (filled triangle), "shot" (outline triangle), "bounce" (filled circle; out: a ring; hidden: outline),
-  // "net" (square); side far (upper half), near (lower half) or null (middle)
-  const mark = (lane, t, shape, col, side, opt = {}) => {
+  // "net" (square); all on the middle row of the lane; tip: the hover text
+  const mark = (lane, t, shape, col, tip, opt = {}) => {
     if (!vis(t)) return;
-    const cx = X(t), mid = Y(lane) + LH(lane) / 2, cy = side === "far" ? mid - LH(lane) / 4 : side === "near" ? mid + LH(lane) / 4 : mid, r = 5;
+    const cx = X(t), cy = Y(lane) + LH(lane) / 2, r = 5;
+    tlTips.push([cx, cy, `${fmt(t)} ${tip}`]);
     x.fillStyle = col; x.strokeStyle = col; x.lineWidth = 1.6; x.beginPath();
     if (shape === "serve" || shape === "shot") { x.moveTo(cx, cy - r - 1); x.lineTo(cx + r, cy + r - 1); x.lineTo(cx - r, cy + r - 1); x.closePath(); shape === "serve" ? x.fill() : x.stroke(); }
     else if (shape === "net") { x.rect(cx - r + 1, cy - r + 1, 2 * r - 2, 2 * r - 2); x.fill(); }
@@ -332,20 +333,29 @@ function drawTimeline() {
   const outOf = c => c && !(Math.abs(c[0]) <= SW && Math.abs(c[1]) <= BL);
   D.points.forEach(p => barr(0, p.start, p.end, css("--accent"), `point ${p.n}`));
   D.rows.forEach(r => barr(1, r.start, r.end, r.fault ? css("--warn") : css("--mute"), (r.case || "") + (r.nearWins == null ? "" : r.nearWins ? " · near wins" : " · far wins")));
+  const sideTxt = s => s ? " " + s : "";
   D.labels.forEach(e => {
-    if (e.kind === "serve" || e.kind === "shot") mark(2, e.t, e.kind, resColor(e.res), e.end);
-    else if (e.kind === "bounce") mark(2, e.t, "bounce", resColor(e.res), courtSide(e.court), {out: e.out, hidden: e.seen === false});
-    else if (e.kind === "net") mark(2, e.t, "net", resColor(e.res), null);
+    const res = ` · ${e.res}`;
+    if (e.kind === "serve" || e.kind === "shot") mark(2, e.t, e.kind, resColor(e.res), `label ${e.kind}${sideTxt(e.end)}${res}`);
+    else if (e.kind === "bounce") mark(2, e.t, "bounce", resColor(e.res),
+      `label bounce${sideTxt(courtSide(e.court))} ${e.out ? "out" : "in"}${e.seen === false ? " (hidden)" : ""}${res}`, {out: e.out, hidden: e.seen === false});
+    else if (e.kind === "net") mark(2, e.t, "net", resColor(e.res), `label net${res}`);
   });
-  D.shots.forEach(s => mark(3, s.t, s.serve ? "serve" : "shot", resColor(s.res), s.near ? "near" : "far"));
-  D.bounces.forEach(b => mark(3, b.t, "bounce", resColor(b.res), courtSide(b.court), {out: outOf(b.court)}));
-  D.nets.forEach(n => mark(3, n.t, "net", resColor(n.res), null));
+  D.shots.forEach(s => mark(3, s.t, s.serve ? "serve" : "shot", resColor(s.res), `detection ${s.serve ? "serve" : "hit"} ${s.near ? "near" : "far"} · ${s.res}`));
+  D.bounces.forEach(b => mark(3, b.t, "bounce", resColor(b.res), `detection bounce${sideTxt(courtSide(b.court))} ${outOf(b.court) ? "out" : "in"} · ${b.res}`, {out: outOf(b.court)}));
+  D.nets.forEach(n => mark(3, n.t, "net", resColor(n.res), `detection net · ${n.res}`));
   (D.comments || []).forEach(m => { if (m.t != null) tick(4, m.t, css("--accent"), 0.9, 4); });
   // the time axis and the playhead
   x.fillStyle = css("--mute"); x.textBaseline = "top";
   const span = view[1] - view[0], stepS = [1, 2, 5, 10, 30, 60, 120, 300].find(s => span / s <= 10) || 600;
   for (let s = Math.ceil(view[0] / stepS) * stepS; s <= view[1]; s += stepS) { x.fillRect(X(s), H - 14, 1, 4); x.fillText(fmt(s).replace(/\.\d+$/, ""), X(s) + 2, H - 12); }
   const t = curT(); if (vis(t)) { x.fillStyle = css("--bad"); x.fillRect(X(t) - 1, 0, 2, H - 14); }
+  c.onmousemove = ev => {             // E460: the hover text of the nearest mark (within 7 px)
+    const r = c.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
+    let best = null, bd = 49;
+    tlTips.forEach(([mx, my, tx]) => { const d2 = (mx - px) ** 2 + (my - py) ** 2; if (d2 < bd) { bd = d2; best = tx; } });
+    c.title = best || "";
+  };
   c.onclick = ev => { const r = c.getBoundingClientRect(), px = ev.clientX - r.left; if (px < lw) return; seekT(view[0] + (px - lw) / (W - lw - 6) * (view[1] - view[0])); };
 }
 

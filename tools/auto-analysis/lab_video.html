@@ -47,7 +47,8 @@ button { cursor: pointer; } button:hover { border-color: var(--accent); }
 textarea { width: 100%; min-height: 54px; resize: vertical; }
 .cm { padding: 4px 0; border-bottom: 1px solid var(--line); }
 .cm a { color: var(--accent); cursor: pointer; }
-.keys { font-size: 11.5px; color: var(--mute); }
+.keys { font-size: 11.5px; color: var(--mute); line-height: 1.9; }
+.tllegend { margin-top: 6px; }
 .keys kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--soft); color: var(--ink); }
 #note { color: var(--warn); font-size: 12px; }
 /* A188: the error banner at the top middle of the video (outside the zoom) */
@@ -70,7 +71,7 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
   <div class="meta"><a href="/library">catalog</a> · <a href="/">lab dashboard</a></div>
 </header>
 <main>
-  <div style="display:grid;gap:12px;min-width:0">
+  <div style="display:grid;gap:12px;align-content:start;min-width:0">
     <section>
       <div id="stage"><div id="wrap"><video id="v" preload="auto" playsinline muted></video><img id="still" alt="" style="display:none"><svg id="ov" viewBox="0 0 1920 1080" preserveAspectRatio="none"></svg></div><div id="banner"></div><svg id="mini" viewBox="-7.5 -15.5 15 31"></svg></div>
       <div class="bar">
@@ -86,17 +87,16 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
         <button id="btnLabel" title="L: the label page at this time, paused (a new tab)">Open in label page</button>
         <span id="note"></span>
       </div>
-      <div class="keys"><kbd>Space</kbd> or a click: play / pause · <kbd>1</kbd>–<kbd>6</kbd>: speed 2, 1.5, 1, 0.5, 0.25, 0.1× · <kbd>←</kbd> <kbd>→</kbd>: playing: 1 s back / forward (<kbd>Shift</kbd> 5 s); paused: one frame (<kbd>Shift</kbd> 10) · <kbd>,</kbd> <kbd>.</kbd>: one frame · <kbd>G</kbd>: zoom 3× at the mouse · <kbd>V</kbd>: zoom 2× · <kbd>C</kbd>: comment at this time · <kbd>L</kbd>: open in the label page at this time</div>
     </section>
     <section>
       <h2>Timeline <small>the labels and the detection side by side; click to go to a time</small></h2>
       <div class="tlbar">
         <span>Show</span><select id="tlSpan"><option value="0">the whole item</option><option value="120">2 min</option><option value="30" selected>30 s</option><option value="10">10 s</option></select>
         <span class="mute small">around the playhead</span>
-        <span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:#5f7480"></i>between points</span></span>
-        <span class="legend shape"><span>▲ serve</span><span>△ shot</span><span>● bounce in</span><span>◉ bounce out</span><span>○ hidden bounce</span><span>■ net</span><span>upper half: far · lower half: near</span></span>
       </div>
-      <div id="tl"><canvas id="tlc" height="226"></canvas></div>
+      <div id="tl"><canvas id="tlc" height="146"></canvas></div>
+      <div class="tlbar tllegend"><span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:#5f7480"></i>between points</span></span>
+        <span class="legend shape"><span>▲ serve</span><span>△ shot</span><span>● bounce in</span><span>◉ bounce out</span><span>○ hidden bounce</span><span>■ net</span><span><i style="display:inline-block;width:22px;height:7px;border-radius:3px;background:var(--near);opacity:.55;vertical-align:middle"></i> shot by near</span><span><i style="display:inline-block;width:22px;height:7px;border-radius:3px;background:var(--far);opacity:.55;vertical-align:middle"></i> shot by far</span><span>point at a mark: near or far and more</span></span></div>
     </section>
   </div>
   <div style="display:grid;gap:12px;align-content:start;min-width:0">
@@ -104,6 +104,10 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
       <h2>Errors <small id="errCount"></small></h2>
       <div class="tlbar" id="errFilter"></div>
       <div class="errs" id="errs"></div>
+    </section>
+    <section>
+      <h2>Keys <small>on the video page</small></h2>
+      <div class="keys"><kbd>Space</kbd> or a click: play / pause<br><kbd>1</kbd>–<kbd>6</kbd>: speed 2, 1.5, 1, 0.5, 0.25, 0.1×<br><kbd>←</kbd> <kbd>→</kbd>: playing: 1 s back / forward (<kbd>Shift</kbd> 5 s); paused: one frame (<kbd>Shift</kbd> 10)<br><kbd>,</kbd> <kbd>.</kbd>: one frame<br><kbd>G</kbd>: zoom 3× at the mouse<br><kbd>V</kbd>: zoom 2×<br><kbd>C</kbd>: comment at this time<br><kbd>L</kbd>: open in the label page at this time</div>
     </section>
     <section>
       <h2>Comments <small>saved in the lab, not in git</small></h2>
@@ -165,11 +169,29 @@ function showStill() {
 }
 
 // ---- court: H at time t (the window that holds t, else the nearest), court m <-> px of the 1920 frame
-function hAt(t) {
+function winAt(t) {
   let best = null, bd = Infinity;
   for (const w of D.court) { const d = w.t0 <= t && t < w.t1 ? 0 : Math.min(Math.abs(t - w.t0), Math.abs(t - w.t1)); if (d < bd) { bd = d; best = w; } }
-  return best && best.H;
+  return best;
 }
+function hAt(t) { const w = winAt(t); return w && w.H; }
+// E461: court m -> px for the court lines: the refined HALF models of the window (court_refine, "ground": H_near for
+// y < 0, H_far for y > 0, as court_refine.to_court; right to about 1 cm, S3). Not the one-plane refined H (off at the
+// near baseline by design) and the court track H (about 8 cm inside at the near baseline) only where no half models exist.
+function linePx(t) {
+  const w = winAt(t), g = w && w.ground;
+  if (!g || !g.H_near || !g.H_far) { const Hi = inv3(w.H); return {refined: false, px: (x, y) => apply(Hi, x, y)}; }
+  const n = inv3(g.H_near), f = inv3(g.H_far);
+  return {refined: true, px: (x, y, far) => apply(far ? f : n, x, y)};
+}
+// E461: the thickness of a quad (area / the longer side), in its own units
+function quadThick(q) {
+  let a = 0; for (let k = 0; k < 4; k++) { const p = q[k], r = q[(k + 1) % 4]; a += p[0] * r[1] - r[0] * p[1]; }
+  const len = (p, r) => Math.hypot(p[0] - r[0], p[1] - r[1]);
+  return Math.abs(a) / 2 / Math.max(len(q[0], q[1]), len(q[1], q[2]), 1e-9);
+}
+// E461: the screen px of one unit of an svg (the overlay frame px or the mini court m), with the zoom
+function svgScale(el) { const m = el.getScreenCTM(); return m ? Math.sqrt(Math.abs(m.a * m.d)) : 1; }
 function apply(H, x, y) { const w = H[2][0] * x + H[2][1] * y + H[2][2]; return [(H[0][0] * x + H[0][1] * y + H[0][2]) / w, (H[1][0] * x + H[1][1] * y + H[1][2]) / w]; }
 function inv3(m) {
   const [a, b, c] = m[0], [d, e, f] = m[1], [g, h, i] = m[2], A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
@@ -189,10 +211,21 @@ function draw() {
   const sw = zoom ? 1.2 : 2.5;
   if ($("#oCourt").checked && D.court.length) {
     const Hi = inv3(hAt(t)), L = (x1, y1, x2, y2, c, w) => { const a = apply(Hi, x1, y1), b = apply(Hi, x2, y2); return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${w}" opacity=".8"/>`; };
-    const c = "#22e1ff";                                // cyan: apart from the white lines of the court
-    g += L(-DW, -BL, DW, -BL, c, sw) + L(-DW, BL, DW, BL, c, sw) + L(-DW, -BL, -DW, BL, c, sw) + L(DW, -BL, DW, BL, c, sw) +
-         L(-SW, -BL, -SW, BL, c, sw) + L(SW, -BL, SW, BL, c, sw) + L(-SW, -SL, SW, -SL, c, sw) + L(-SW, SL, SW, SL, c, sw) +
-         L(0, -SL, 0, SL, c, sw) + L(-DW - .9, 0, DW + .9, 0, "#ffe066", sw);
+    const c = "#ff7a1a";                                // E461 (user): orange bands on the blue court, apart from the yellow net
+    // E461: each line as its paint (court_lines.rects of S3 with the widths of this court, inside the outer edges), a
+    // filled quad through the refined model (else the court track); a line across the net in two parts (one per half
+    // model). A quad thinner than 1 screen px gets a 1 px outline, so the far lines show. The net stays a line.
+    const lp = linePx(t), k = svgScale($("#ov"));
+    const parts = [];
+    ((D.courtLines || {}).rects || []).forEach(([, x0, y0, x1, y1]) => {
+      if (lp.refined && y0 < 0 && y1 > 0) { parts.push([x0, y0, x1, 0, false], [x0, 0, x1, y1, true]); } else parts.push([x0, y0, x1, y1, (y0 + y1) / 2 > 0]);
+    });
+    g += parts.map(([x0, y0, x1, y1, far]) => {
+      const q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([cx, cy]) => lp.px(cx, cy, far));
+      const thin = quadThick(q) * k < 1;
+      return `<polygon points="${q.map(p => p.map(v => v.toFixed(2)).join(",")).join(" ")}" fill="${c}" opacity=".85"` +
+        (thin ? ` stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"` : "") + `/>`;
+    }).join("") + L(-DW - .9, 0, DW + .9, 0, "#ffe066", sw);
   }
   if ($("#oBall").checked && D.ball.length) {
     const inFl = x => D.flights.some(f => f.t0 <= x && x <= f.t1);
@@ -242,8 +275,9 @@ function draw() {
 
 // ---- timeline
 // A188: one lane for the labels and one for the detection; a shape per kind (▲ serve, △ shot, ● bounce, ■ net),
-// the colour by result, far events in the upper half of the lane and near events in the lower half.
-const LANES = [["Points (app)", 22], ["Chain rows", 22], ["Labels", 66], ["Detection", 66], ["Comments", 20]];
+// the colour by result. E460: all marks of a lane on one row; near or far is in the hover text of each mark.
+const LANES = [["Points (app)", 22], ["Chain rows", 22], ["Labels", 26], ["Detection", 26], ["Comments", 20]];
+let tlTips = [];            // E460: [x, y, text] of each mark drawn on the timeline (the hover text)
 // A188: the mini court. Only the DETECTED bounces and net events of the point under the playhead (the app point, else
 // the chain row; from 1 s before it to 2 s after it), in the app colours: green in, red out, yellow net. The latest
 // event that the playhead passed has a white ring; the events after the playhead are faint.
@@ -270,10 +304,12 @@ function drawMini(t) {
   m.style.display = "block";
   const L = (x1, y1, x2, y2, c, w) => `<line x1="${x1}" y1="${-y1}" x2="${x2}" y2="${-y2}" stroke="${c}" stroke-width="${w}"/>`;
   let g = `<rect x="-7.3" y="-15.3" width="14.6" height="30.6" rx="1" fill="rgba(0,0,0,.6)"/>`;
-  const c = "#b8b5b5", w = 0.12;
-  g += L(-DW, -BL, DW, -BL, c, w) + L(-DW, BL, DW, BL, c, w) + L(-DW, -BL, -DW, BL, c, w) + L(DW, -BL, DW, BL, c, w) +
-       L(-SW, -BL, -SW, BL, c, w) + L(SW, -BL, SW, BL, c, w) + L(-SW, -SL, SW, -SL, c, w) + L(-SW, SL, SW, SL, c, w) +
-       L(0, -SL, 0, SL, c, w) + L(-DW - .9, 0, DW + .9, 0, "#e8e8e8", 0.25);
+  const c = "#ff7a1a";                                 // E461 (user): orange, as the video overlay
+  // E461: the lines to scale (court_lines.rects: 5 cm paint inside the outer edges); the svg y is up = far
+  const k = svgScale(m);                                // E461: a line thinner than 1 screen px gets a 1 px outline
+  g += ((D.courtLines || {}).rects || []).map(([, x0, y0, x1, y1]) => `<rect x="${x0}" y="${-y1}" width="${x1 - x0}" height="${y1 - y0}" fill="${c}"` +
+       (Math.min(x1 - x0, y1 - y0) * k < 1 ? ` stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"` : "") + `/>`).join("") +
+       L(-DW - .9, 0, DW + .9, 0, "#e8e8e8", 0.25);
   const ev = miniEvents(t), passed = ev.filter(e => e.t <= t + 1e-3), last = passed[passed.length - 1];
   for (const e of ev) {
     const on = e.t <= t + 1e-3;
@@ -312,17 +348,18 @@ function drawTimeline() {
   const Y = i => top[i], LH = i => LANES[i][1];
   LANES.forEach(([n], i) => {
     x.fillStyle = css("--mute"); x.fillText(n, 4, Y(i) + LH(i) / 2); x.fillStyle = css("--line"); x.fillRect(lw, Y(i + 1) - 0.5, W - lw, 1);
-    if (i === 2 || i === 3) { x.globalAlpha = .35; x.fillRect(lw, Y(i) + LH(i) / 2, W - lw, 1); x.globalAlpha = 1;
-      x.font = "10px system-ui"; x.fillText("far", 84, Y(i) + 10); x.fillText("near", 84, Y(i) + LH(i) - 10); x.font = "11px system-ui"; }
   });
+  tlTips = [];
   const vis = t => t >= view[0] - 1 && t <= view[1] + 1;
   const tick = (lane, t, col, h = 0.7, w = 2) => { if (!vis(t)) return; x.fillStyle = col; x.fillRect(X(t) - w / 2, Y(lane) + LH(lane) * (1 - h) / 2, w, LH(lane) * h); };
   const barr = (lane, a, b, col, txt) => { if (b < view[0] || a > view[1]) return; const xa = Math.max(lw, X(a)), xb = Math.min(W, X(b)); x.fillStyle = col; x.globalAlpha = .35; x.fillRect(xa, Y(lane) + 3, xb - xa, LH(lane) - 6); x.globalAlpha = 1; if (txt && xb - xa > 30) { x.fillStyle = css("--ink"); x.fillText(txt, xa + 3, Y(lane) + LH(lane) / 2); } };
   // a marker: shape "serve" (filled triangle), "shot" (outline triangle), "bounce" (filled circle; out: a ring; hidden: outline),
-  // "net" (square); side far (upper half), near (lower half) or null (middle)
-  const mark = (lane, t, shape, col, side, opt = {}) => {
+  // "net" (square); all on the middle row of the lane; tip: the hover text
+  const mark = (lane, t, shape, col, tip, opt = {}) => {
     if (!vis(t)) return;
-    const cx = X(t), mid = Y(lane) + LH(lane) / 2, cy = side === "far" ? mid - LH(lane) / 4 : side === "near" ? mid + LH(lane) / 4 : mid, r = 5;
+    const cx = X(t), cy = Y(lane) + LH(lane) / 2, r = 5;
+    if (cx < lw - 1) return;                          // E462: not over the lane names
+    tlTips.push([cx, cy, `${fmt(t)} ${tip}`]);
     x.fillStyle = col; x.strokeStyle = col; x.lineWidth = 1.6; x.beginPath();
     if (shape === "serve" || shape === "shot") { x.moveTo(cx, cy - r - 1); x.lineTo(cx + r, cy + r - 1); x.lineTo(cx - r, cy + r - 1); x.closePath(); shape === "serve" ? x.fill() : x.stroke(); }
     else if (shape === "net") { x.rect(cx - r + 1, cy - r + 1, 2 * r - 2, 2 * r - 2); x.fill(); }
@@ -332,20 +369,46 @@ function drawTimeline() {
   const outOf = c => c && !(Math.abs(c[0]) <= SW && Math.abs(c[1]) <= BL);
   D.points.forEach(p => barr(0, p.start, p.end, css("--accent"), `point ${p.n}`));
   D.rows.forEach(r => barr(1, r.start, r.end, r.fault ? css("--warn") : css("--mute"), (r.case || "") + (r.nearWins == null ? "" : r.nearWins ? " · near wins" : " · far wins")));
+  // E462: each shot as a bar from its hit to the next hit, or to the end of its point when that is earlier (as the
+  // shot track of the app's review timeline, ReviewWindow + ShotViews: a 7 px rounded bar in the hitter's colour; the
+  // lab has no player names, so near and far colours). The markers with their result colours are drawn on top.
+  const pointEnd = (t, spans) => { const s = spans.find(p => p.start - 1 <= t && t <= p.end + 2); return s ? Math.max(s.end, t + 0.3) : t + 1.5; };
+  const shotBars = (lane, hits, spans) => {
+    const hs = hits.slice().sort((p, q) => p.t - q.t);
+    hs.forEach((h, k) => {
+      const end = Math.min(pointEnd(h.t, spans), hs[k + 1] ? hs[k + 1].t : Infinity);
+      if (end < view[0] || h.t > view[1] || !h.side) return;
+      const xa = Math.max(lw, X(h.t)), xb = Math.min(W - 6, X(end)), cy = Y(lane) + LH(lane) / 2;
+      x.fillStyle = css(h.side === "near" ? "--near" : "--far"); x.globalAlpha = .55;
+      x.beginPath(); x.roundRect ? x.roundRect(xa, cy - 3.5, Math.max(2, xb - xa - 1), 7, 3) : x.rect(xa, cy - 3.5, Math.max(2, xb - xa - 1), 7); x.fill();
+      x.globalAlpha = 1;
+    });
+  };
+  shotBars(2, D.labels.filter(e => e.kind === "serve" || e.kind === "shot").map(e => ({t: e.t, side: e.end})), D.points.length ? D.points : D.rows);
+  shotBars(3, D.shots.map(s => ({t: s.t, side: s.near ? "near" : "far"})), D.rows.length ? D.rows : D.points);
+  const sideTxt = s => s ? " " + s : "";
   D.labels.forEach(e => {
-    if (e.kind === "serve" || e.kind === "shot") mark(2, e.t, e.kind, resColor(e.res), e.end);
-    else if (e.kind === "bounce") mark(2, e.t, "bounce", resColor(e.res), courtSide(e.court), {out: e.out, hidden: e.seen === false});
-    else if (e.kind === "net") mark(2, e.t, "net", resColor(e.res), null);
+    const res = ` · ${e.res}`;
+    if (e.kind === "serve" || e.kind === "shot") mark(2, e.t, e.kind, resColor(e.res), `label ${e.kind}${sideTxt(e.end)}${res}`);
+    else if (e.kind === "bounce") mark(2, e.t, "bounce", resColor(e.res),
+      `label bounce${sideTxt(courtSide(e.court))} ${e.out ? "out" : "in"}${e.seen === false ? " (hidden)" : ""}${res}`, {out: e.out, hidden: e.seen === false});
+    else if (e.kind === "net") mark(2, e.t, "net", resColor(e.res), `label net${res}`);
   });
-  D.shots.forEach(s => mark(3, s.t, s.serve ? "serve" : "shot", resColor(s.res), s.near ? "near" : "far"));
-  D.bounces.forEach(b => mark(3, b.t, "bounce", resColor(b.res), courtSide(b.court), {out: outOf(b.court)}));
-  D.nets.forEach(n => mark(3, n.t, "net", resColor(n.res), null));
+  D.shots.forEach(s => mark(3, s.t, s.serve ? "serve" : "shot", resColor(s.res), `detection ${s.serve ? "serve" : "hit"} ${s.near ? "near" : "far"} · ${s.res}`));
+  D.bounces.forEach(b => mark(3, b.t, "bounce", resColor(b.res), `detection bounce${sideTxt(courtSide(b.court))} ${outOf(b.court) ? "out" : "in"} · ${b.res}`, {out: outOf(b.court)}));
+  D.nets.forEach(n => mark(3, n.t, "net", resColor(n.res), `detection net · ${n.res}`));
   (D.comments || []).forEach(m => { if (m.t != null) tick(4, m.t, css("--accent"), 0.9, 4); });
   // the time axis and the playhead
   x.fillStyle = css("--mute"); x.textBaseline = "top";
   const span = view[1] - view[0], stepS = [1, 2, 5, 10, 30, 60, 120, 300].find(s => span / s <= 10) || 600;
   for (let s = Math.ceil(view[0] / stepS) * stepS; s <= view[1]; s += stepS) { x.fillRect(X(s), H - 14, 1, 4); x.fillText(fmt(s).replace(/\.\d+$/, ""), X(s) + 2, H - 12); }
   const t = curT(); if (vis(t)) { x.fillStyle = css("--bad"); x.fillRect(X(t) - 1, 0, 2, H - 14); }
+  c.onmousemove = ev => {             // E460: the hover text of the nearest mark (within 7 px)
+    const r = c.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
+    let best = null, bd = 49;
+    tlTips.forEach(([mx, my, tx]) => { const d2 = (mx - px) ** 2 + (my - py) ** 2; if (d2 < bd) { bd = d2; best = tx; } });
+    c.title = best || "";
+  };
   c.onclick = ev => { const r = c.getBoundingClientRect(), px = ev.clientX - r.left; if (px < lw) return; seekT(view[0] + (px - lw) / (W - lw - 6) * (view[1] - view[0])); };
 }
 

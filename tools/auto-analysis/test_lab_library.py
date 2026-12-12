@@ -325,6 +325,91 @@ class MatchLabels(unittest.TestCase):
         self.assertEqual([e["t"] for e in L.match_labels(self.lab(), "m1015", 120, 200, own="m001")], [150.3096, 190])
 
 
+class CourtLines(unittest.TestCase):
+    """E461: the court lines for the drawing are the rectangles of court_lines.rects (S3), with the widths measured
+    for the court (the app stage court_lines.json, else the lab file of S3) or the defaults of court_lines."""
+
+    def setUp(self):
+        self.old = (L.LINES_LAB, L._app_folder)
+        self.d = tempfile.mkdtemp()
+        L.LINES_LAB = self.d
+        L._app_folder = lambda video: None
+
+    def tearDown(self):
+        L.LINES_LAB, L._app_folder = self.old
+
+    def rects(self, video):
+        return {x[0]: tuple(x[1:]) for x in L.court_line_rects(video)["rects"]}
+
+    def want(self, widths=None):
+        import court_lines
+        return {n: (x0, y0, x1, y1) for n, ((x0, y0), (x1, y1)) in court_lines.rects(widths).items()}
+
+    def test_no_file_the_defaults_of_court_lines(self):
+        r = L.court_line_rects("m9999")
+        self.assertEqual(r["source"], "defaults")
+        self.assertEqual(self.rects("m9999"), self.want())
+        self.assertEqual(len(r["rects"]), 11)                           # 9 lines and 2 centre marks
+
+    def test_the_measured_widths_of_the_court(self):
+        lines = {"near_base": {"width": 0.0746, "flag": "sure"}, "far_base": {"width": 0.0746, "flag": "copied"},
+                 "center": {"width": 0.0537, "flag": "sure"}}
+        json.dump({"lines": lines}, open(os.path.join(self.d, "m1015.json"), "w"))
+        r = L.court_line_rects("m1015")
+        self.assertTrue(r["source"].endswith("m1015.json"))
+        got = self.rects("m1015")
+        self.assertEqual(got, self.want(lines))
+        self.assertAlmostEqual(got["near_base"][3] - got["near_base"][1], 0.0746)   # the measured paint, not 5 cm
+
+    def test_the_app_stage_file_first(self):
+        app = tempfile.mkdtemp()
+        json.dump({"lines": {"center": {"width": 0.04}}}, open(os.path.join(app, "court_lines.json"), "w"))
+        json.dump({"lines": {"center": {"width": 0.06}}}, open(os.path.join(self.d, "iphone.json"), "w"))
+        L._app_folder = lambda video: app
+        got = self.rects("iphone")
+        self.assertAlmostEqual(got["center"][2] - got["center"][0], 0.04)
+
+
+class CourtTrack(unittest.TestCase):
+    """E461: the court track of the page has the refined model of a window (ground) when the window has one."""
+
+    def test_ground(self):
+        import ball_events
+        old = ball_events.court_windows
+        I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+        ball_events.court_windows = lambda folder: [
+            {"t0": 0, "t1": 60, "H": I},
+            {"t0": 60, "t1": 120, "H": I, "ground": {"H": I, "H_near": I, "H_far": I, "refine": {"done": True}}}]
+        try:
+            tr = L._court_track("m9999", 10, 100)
+        finally:
+            ball_events.court_windows = old
+        self.assertNotIn("ground", tr[0])
+        self.assertEqual(sorted(tr[1]["ground"]), ["H", "H_far", "H_near"])
+
+
+class CacheLimit(unittest.TestCase):
+    """E463: the per-video caches keep only the CACHE_LIMIT most recently used entries."""
+
+    def test_lru(self):
+        old = dict(L._cache), dict(L.CACHE_LIMIT)
+        try:
+            L._cache.clear()
+            L.CACHE_LIMIT["det"] = 2
+            made = []
+            get = lambda v: L._cached(("det", v), [], lambda: made.append(v) or v)
+            get("a"); get("b"); get("a"); get("c")                     # b is the least recently used
+            self.assertEqual(sorted(k[1] for k in L._cache if k[0] == "det"), ["a", "c"])
+            get("a")
+            self.assertEqual(made, ["a", "b", "c"])                    # a was kept
+            get("b")
+            self.assertEqual(made, ["a", "b", "c", "b"])               # b was made again
+            L._cached(("labels",), [], lambda: 1)
+            self.assertIn(("labels",), L._cache)                        # no limit for one-entry keys
+        finally:
+            L._cache.clear(); L._cache.update(old[0]); L.CACHE_LIMIT.clear(); L.CACHE_LIMIT.update(old[1])
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

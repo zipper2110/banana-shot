@@ -2030,8 +2030,7 @@
    "serverNear": true,
    "server": "P1",
    "winner": "P2",
-   "fault": false,
-   "hold": "E465 doubtful: 41:06.215 a near shot and two out bounces on the near half (the user is asked)"
+   "fault": false
   },
   {
    "type": "row",

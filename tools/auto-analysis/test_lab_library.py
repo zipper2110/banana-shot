@@ -1,0 +1,102 @@
+"""A186 lab review pages: lab_library.py (the catalog, the item data, the comments, the media path).
+Usage: python -m unittest test_lab_library"""
+import json, os, tempfile, unittest
+import lab_library as L
+
+
+def frag(**kw):
+    f = {"labeled": True, "window": [10.0, 40.0],
+         "rallies": {"matched": 3, "marked": 4},
+         "serves": {"serverOk": 3, "points": 4, "faultOk": 1, "faultN": 2, "lastOk": 2, "lastN": 3},
+         "hits": {"matched": 8, "labeled": 10, "hitterOk": 7, "missed": [12.0, 30.5], "false": [20.0]},
+         "bounces": {"matched": 5, "labeled": 7, "seenLabeled": 6, "seenMatched": 5, "hiddenLabeled": 1, "hiddenMatched": 0,
+                     "missed": [14.0, 33.0], "false": [21.0, 22.0]},
+         "nets": {"matched": 1, "labeled": 1, "kindOk": 0, "missed": [], "false": []},
+         "errors": {"inOutN": 5, "inOutOk": 4}}
+    f.update(kw)
+    return f
+
+
+class Comments(unittest.TestCase):
+    def setUp(self):
+        self.old = L.COMMENTS
+        L.COMMENTS = os.path.join(tempfile.mkdtemp(), "c.json")
+
+    def tearDown(self):
+        L.COMMENTS = self.old
+
+    def test_a_comment_at_a_time_and_a_general_comment_are_saved_with_the_label_page_time(self):
+        a = L.add_comment("m001", 2614.45, " look at the bounce ")
+        b = L.add_comment("m001", None, "general")
+        saved = json.load(open(L.COMMENTS, encoding="utf-8"))
+        self.assertEqual([c["text"] for c in saved], ["look at the bounce", "general"])
+        self.assertEqual(a["time"], "43:34.450")
+        self.assertIsNone(b["t"])
+        self.assertNotEqual(a["id"], b["id"])
+        self.assertFalse(a["seen"])
+
+    def test_an_empty_text_or_no_item_is_refused(self):
+        with self.assertRaises(ValueError):
+            L.add_comment("m001", 1.0, "  ")
+        with self.assertRaises(ValueError):
+            L.add_comment("", 1.0, "x")
+        self.assertEqual(L.comments(), [])
+
+
+class Measures(unittest.TestCase):
+    def test_the_categories_are_right_over_labeled(self):
+        m = L.fragment_measures(frag())
+        self.assertEqual(m["points"], [3, 4])
+        self.assertEqual(m["hits"], [8, 10])
+        self.assertEqual(m["bouncesSeen"], [5, 6])
+        self.assertEqual(m["bouncesHidden"], [0, 1])
+        self.assertEqual(m["inOut"], [4, 5])
+        self.assertEqual(m["lastEnd"], [2, 3])
+        self.assertIsNone(m["winner"])
+
+    def test_the_error_kinds(self):
+        e = L.fragment_errors(frag())
+        self.assertEqual(e, {"missed": 4, "wrongName": 2, "wrongInOut": 1, "falseExtra": 3})
+
+    def test_a_fragment_with_no_labels_has_no_measures(self):
+        self.assertEqual(L.fragment_measures(frag(labeled=False)), {})
+        self.assertEqual(L.fragment_errors(None), {})
+
+    def test_serves_found_are_the_labeled_serves_in_the_window_minus_the_missed(self):
+        evs = [{"kind": "serve", "t": 12.0}, {"kind": "serve", "t": 25.0}, {"kind": "serve", "t": 50.0}, {"kind": "shot", "t": 13.0}]
+        self.assertEqual(L.serve_found(frag(), evs), [1, 2])
+
+
+class Status(unittest.TestCase):
+    def test_the_worst_verdict_is_the_status(self):
+        self.assertEqual(L.case_status(["pass", "fail", "stale"]), "fail")
+        self.assertEqual(L.case_status(["pass", "skip"]), "skip")
+        self.assertEqual(L.case_status(["pass"]), "pass")
+        self.assertEqual(L.case_status([]), "no run")
+
+    def test_the_case_kind_gives_the_category(self):
+        self.assertEqual(L.case_category("truth-judge"), "winner")
+        self.assertEqual(L.case_category("serve-fault"), "faults")
+
+
+class Json(unittest.TestCase):
+    def test_a_value_that_is_not_finite_becomes_null(self):
+        self.assertEqual(json.loads(L.dumps({"land": [float("nan"), float("inf"), 1.5]})), {"land": [None, None, 1.5]})
+
+
+class MediaPath(unittest.TestCase):
+    def setUp(self):
+        self.old = L.manifest
+        L.manifest = lambda: {}
+
+    def tearDown(self):
+        L.manifest = self.old
+
+    def test_an_unknown_item_or_a_path_gives_no_file(self):
+        self.assertIsNone(L.media_path("no-such-item"))
+        self.assertIsNone(L.media_path("../../Windows/win.ini"))
+        self.assertIsNone(L.media_path("C:/Windows/win.ini"))
+
+
+if __name__ == "__main__":
+    unittest.main()

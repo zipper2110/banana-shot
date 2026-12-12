@@ -217,6 +217,13 @@
             <artifactId>jna-platform</artifactId>
             <version>5.18.1</version>
         </dependency>
+        <!-- A191: ONNX Runtime (MIT) runs the DINOv2 picture model of the Rough level in the app (no Python).
+             The user approved the dependency on 2026-12-12. -->
+        <dependency>
+            <groupId>com.microsoft.onnxruntime</groupId>
+            <artifactId>onnxruntime</artifactId>
+            <version>1.32.0</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-core</artifactId>

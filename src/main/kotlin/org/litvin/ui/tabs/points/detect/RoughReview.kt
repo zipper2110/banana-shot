@@ -1,0 +1,991 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.kordamp.ikonli.material2.Material2AL
+import org.kordamp.ikonli.material2.Material2MZ
+import org.litvin.SessionSettings
+import org.litvin.adjustments.AdjustmentsV1
+import org.litvin.i18n.tr
+import org.litvin.media.PlayerStatus
+import org.litvin.media.SwingMediaPlayer
+import org.litvin.points.PointV1
+import org.litvin.scoring.Outcome
+import org.litvin.shared.util.Timecode
+import org.litvin.ui.commons.Html
+import org.litvin.ui.commons.MessageDialog
+import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.Stack
+import org.litvin.ui.commons.SwitchBox
+import org.litvin.ui.commons.UiButton
+import org.litvin.ui.commons.UiKit
+import org.litvin.ui.tabs.points.ui.PlaybackBar
+import java.awt.BorderLayout
+import java.awt.Component
+import java.awt.Cursor
+import java.awt.Dimension
+import java.awt.EventQueue
+import java.awt.FlowLayout
+import java.awt.Graphics
+import java.awt.GraphicsEnvironment
+import java.awt.GridLayout
+import java.awt.Insets
+import java.awt.Rectangle
+import java.awt.Toolkit
+import java.awt.Window
+import java.awt.event.ActionEvent
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import java.io.File
+import java.util.Locale
+import javax.swing.AbstractAction
+import javax.swing.BorderFactory
+import javax.swing.DefaultListModel
+import javax.swing.JComponent
+import javax.swing.JFrame
+import javax.swing.JLabel
+import javax.swing.JList
+import javax.swing.JPanel
+import javax.swing.JScrollPane
+import javax.swing.KeyStroke
+import javax.swing.ListCellRenderer
+import javax.swing.ListSelectionModel
+import javax.swing.ScrollPaneConstants
+import javax.swing.SwingUtilities
+import javax.swing.WindowConstants
+import kotlin.math.abs
+
+/**
+ * A197 (way B): the review window of the first release (Basic Rough only). It is the User view of the lab review
+ * ([ReviewWindow] with [ReviewHost.roughOnly]) with no lab parts: the points have no winners ("we give no winners for
+ * the rough"), so the window has no outcome markup, no near end and server lines, no scoreboard, no court image, no
+ * overlay, no game check and no Expert tab.
+ *
+ * The user plays each point, corrects its bounds, deletes wrong points, and adds missing points. "Accept all points
+ * and close" completes the review. The window owns [player] and closes it. [onClosed] runs after the window closes.
+ * The component names and the keys are the same as in the lab review.
+ */
+internal class RoughReview(
+    owner: Window?,
+    private val player: SwingMediaPlayer,
+    videoFile: File,
+    adjustments: AdjustmentsV1,
+    private val host: ReviewPoints,
+    /** The point to select first, or null for the first point to review. */
+    selectId: String?,
+    private val onClosed: () -> Unit,
+) : JFrame(tr("detect.review.title")), ReviewView {
+    private var points: List<PointV1> = emptyList()
+    private var selectedId: String? = null
+
+    /** The open gap rows of the list (A92): the long gaps. A Rough run gives no server, so no "same server" row. */
+    private var gapRows: List<ReviewGaps.GapRow> = emptyList()
+
+    /** The keys of the gap rows that the user closed with "Nothing missing" (kept while the window is open). */
+    private val gapClosed = HashSet<String>()
+
+    /** The key of the selected gap row, or null when a point row is selected. */
+    private var selectedGap: String? = null
+
+    /** The deletes and the adds of the review, the last at the end: Ctrl+Z undoes them. */
+    private val undoSteps = ArrayDeque<UndoStep>()
+    private var closed = false
+
+    /** The playback pauses at this time: the end of the point that plays, or the end of the shown range. */
+    private var stopAtMs: Long? = null
+
+    /** The time range that the timeline shows (A91). Null when no point is selected. */
+    internal var shownRange: LongRange? = null
+        private set
+
+    /** The gap that G or Go plays, with the id of the point before it: the timeline also shows the gap (A91). */
+    private var gapView: Pair<String, LongRange>? = null
+
+    private val bar = ReviewBoundsBar(
+        onPreview = { ms -> stopAtMs = null; player.pause(); player.seek(ms); showTime(ms) },
+        onCommit = { start, end -> commitBounds(start, end) },
+        onSeek = { ms -> seekInRange(ms) },
+    )
+    private val startHereButton = button(tr("detect.review.startHere"), Material2AL.FIRST_PAGE, "review-start-here", tr("detect.review.startHereTip"), keys = listOf("I")) { setStartHere() }
+    private val endHereButton = button(tr("detect.review.endHere"), Material2AL.LAST_PAGE, "review-end-here", tr("detect.review.endHereTip"), keys = listOf("O")) { setEndHere() }
+
+    /** The playback bar of the Points tab (A82), with "Start here" and "End here" on its right side. */
+    private val playbackBar = PlaybackBar(
+        onTogglePlay = { togglePlay(); focusVideo() },
+        onNudge = { delta -> nudge(delta); focusVideo() },
+        onAddComment = {},
+        onSpeedIndex = { index -> setSpeedIndex(index); focusVideo() },
+        onToggleFrameStep = { toggleFrameStep(); focusVideo() },
+        actions = listOf(startHereButton, endHereButton),
+    ).apply {
+        name = "review-playback-bar"
+        frameStep.on = SessionSettings.frameStepWhenPaused
+        speed.setSpeedIndex(SessionSettings.clampIndex(SessionSettings.playbackSpeedIndex))
+    }
+
+    /**
+     * Fast review (A74 review item 28): a point plays from [FAST_LEAD_MS] before its end. The window keeps the choice
+     * in the same place as the lab review ([ReviewPoints.overlayLayers]).
+     */
+    private val fastSwitch = SwitchBox(tr("detect.review.fast"), 12f).apply {
+        name = "review-fast"
+        toolTipText = tr("detect.review.fastTip")
+        isFocusable = false
+        isSelected = FAST_ON in host.overlayLayers()
+        addActionListener {
+            val others = host.overlayLayers() - FAST_ON
+            host.setOverlayLayers(if (isSelected) others + FAST_ON else others)
+        }
+    }
+
+    private val sub = JLabel().apply {
+        name = "review-count"
+        font = UiKit.font(12f)
+        foreground = Palette.FG_3
+    }
+    private val model = DefaultListModel<Item>()
+    private val list: JList<Item> = object : JList<Item>(model) {
+        // A press on a button of a gap row runs its action, and does not select the row.
+        override fun processMouseEvent(event: MouseEvent) {
+            if (event.id == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(event)) {
+                gapActionAt(event.x, event.y)?.let { (gap, action) ->
+                    event.consume()
+                    runGapAction(gap, action)
+                    return
+                }
+            }
+            super.processMouseEvent(event)
+        }
+
+        override fun getToolTipText(event: MouseEvent): String? = gapActionAt(event.x, event.y)?.second?.tip ?: super.getToolTipText(event)
+    }.apply {
+        name = "review-list"
+        selectionMode = ListSelectionModel.SINGLE_SELECTION
+        cellRenderer = RowRenderer()
+        addMouseMotionListener(object : MouseAdapter() {
+            override fun mouseMoved(event: MouseEvent) {
+                cursor = if (gapActionAt(event.x, event.y) != null) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) else Cursor.getDefaultCursor()
+            }
+        })
+        background = Palette.PANEL
+        // The keys of the window select the rows. A list with the focus would use the letter keys for a search.
+        isFocusable = false
+    }
+    private var listSync = false
+    private val pointTitle = JLabel(" ").apply {
+        name = "review-point-title"
+        font = UiKit.font(13f, UiKit.Weight.SEMIBOLD)
+        foreground = Palette.FG
+    }
+    private val acceptButton = button(tr("detect.review.accept"), Material2AL.CHECK, "review-accept", tr("detect.review.acceptTip"), UiButton.Kind.LIME_OUTLINE, listOf("R")) { acceptAndNext() }
+    private val deleteButton = button(
+        tr("detect.review.delete"),
+        Material2AL.DELETE_OUTLINE,
+        "review-delete",
+        tr("detect.review.deleteTip"),
+        UiButton.Kind.DANGER,
+        listOf("Del"),
+    ) { deleteSelected() }
+    private val addButton = button(tr("detect.review.add"), Material2AL.ADD, "review-add", tr("detect.review.addTip"), keys = listOf("N")) { addAfterSelected() }
+    private val gapButton = button(tr("detect.review.nextGap"), Material2MZ.SKIP_NEXT, "review-next-gap", tr("detect.review.nextGapTip"), keys = listOf("G")) { nextLongGap() }
+    private val message = JLabel(" ").apply {
+        name = "review-message"
+        font = UiKit.font(12f)
+        foreground = Palette.YELLOW
+    }
+    private val acceptAllButton =
+        button(tr("detect.review.acceptAll"), Material2AL.DONE_ALL, "review-accept-all", tr("detect.review.acceptAllTip"), UiButton.Kind.LIME) { acceptAll() }
+    private val laterButton = button(tr("detect.review.later"), null, "review-later", tr("detect.review.laterTip"), keys = listOf("Esc")) { close() }
+
+    init {
+        name = "detect-review"
+        defaultCloseOperation = WindowConstants.DO_NOTHING_ON_CLOSE
+        addWindowListener(object : WindowAdapter() {
+            override fun windowClosing(e: WindowEvent?) = close()
+            override fun windowOpened(e: WindowEvent?) = focusVideo()
+        })
+        contentPane = JPanel(BorderLayout()).apply {
+            isFocusable = true
+            background = Palette.PANEL
+            add(buildVideoColumn(), BorderLayout.CENTER)
+            add(buildSide(), BorderLayout.EAST)
+        }
+        installKeys()
+        list.addListSelectionListener { event ->
+            if (!listSync && !event.valueIsAdjusting) {
+                when (val item = list.selectedValue) {
+                    is PointItem -> select(item.row.point.id, play = true)
+                    is GapItem -> playGap(item.gap)
+                    null -> Unit
+                }
+            }
+        }
+
+        player.onTimeChanged = { t -> EventQueue.invokeLater { onTime(t) } }
+        player.onStatusChanged = { _ -> EventQueue.invokeLater { refreshPlayButton() } }
+
+        owner?.iconImages?.takeIf { it.isNotEmpty() }?.let { iconImages = it }
+        placeOnScreenOf(owner)
+
+        player.load(videoFile)
+        player.pause()
+        player.applyPreviewAdjustments(adjustments)
+        player.setRate(SessionSettings.toRate(SessionSettings.clampIndex(SessionSettings.playbackSpeedIndex)))
+        reload()
+        reviewStartPoint(points, selectId)?.let { select(it.id, play = false) }
+    }
+
+    // ---- Layout --------------------------------------------------------------------------------------
+
+    private fun button(
+        text: String,
+        ikon: org.kordamp.ikonli.Ikon?,
+        componentName: String,
+        tooltip: String,
+        kind: UiButton.Kind = UiButton.Kind.SECONDARY,
+        keys: List<String> = emptyList(),
+        action: () -> Unit,
+    ) = UiButton(text, ikon, kind).apply {
+        name = componentName
+        this.keys = keys
+        toolTipText = tooltip
+        // Space plays the video, so a button does not take the focus.
+        isFocusable = false
+        addActionListener { action(); focusVideo() }
+    }
+
+    private fun placeOnScreenOf(owner: Window?) {
+        val config = owner?.graphicsConfiguration
+            ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+        val screen = config.bounds
+        val insets = Toolkit.getDefaultToolkit().getScreenInsets(config)
+        val usableWidth = screen.width - insets.left - insets.right
+        val usableHeight = screen.height - insets.top - insets.bottom
+        minimumSize = Dimension(MIN_WIDTH.coerceAtMost(usableWidth), MIN_HEIGHT.coerceAtMost(usableHeight))
+        val width = (usableWidth * SCREEN_SHARE).toInt().coerceAtLeast(minimumSize.width)
+        val height = (usableHeight * SCREEN_SHARE).toInt().coerceAtLeast(minimumSize.height)
+        setBounds(screen.x + insets.left + (usableWidth - width) / 2, screen.y + insets.top + (usableHeight - height) / 2, width, height)
+    }
+
+    private fun buildVideoColumn(): JComponent {
+        val video = JPanel(BorderLayout()).apply {
+            background = Palette.VIDEO_BG
+            add(player.component, BorderLayout.CENTER)
+        }
+        val hint = JLabel(tr("detect.review.barHint")).apply {
+            font = UiKit.font(11.5f)
+            foreground = Palette.FG_3
+        }
+        val controls = JPanel(BorderLayout(0, 8)).apply {
+            background = Palette.OVERLAY
+            border = BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
+                BorderFactory.createEmptyBorder(10, 16, 12, 16),
+            )
+            add(hint, BorderLayout.NORTH)
+            add(bar, BorderLayout.CENTER)
+        }
+        return JPanel(BorderLayout()).apply {
+            add(video, BorderLayout.CENTER)
+            add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                add(controls, BorderLayout.CENTER)
+                add(playbackBar, BorderLayout.SOUTH)
+            }, BorderLayout.SOUTH)
+        }
+    }
+
+    private fun buildSide(): JComponent {
+        val head = Stack(pad = Insets(14, 16, 10, 16), gap = 2).apply {
+            isOpaque = false
+            add(JLabel(tr("detect.review.heading")).apply {
+                font = UiKit.font(16f, UiKit.Weight.SEMIBOLD)
+                foreground = Palette.FG
+            })
+            add(sub)
+            // The warnings of the detection, one on each line.
+            DetectTexts.warnings(host.warnings())?.let { text ->
+                add(JLabel(Html.wrappedTooltip(text, SIDE_WIDTH - 32)).apply {
+                    name = "review-warning"
+                    font = UiKit.font(12f)
+                    foreground = Palette.YELLOW
+                    border = BorderFactory.createEmptyBorder(6, 0, 0, 0)
+                })
+            }
+        }
+        val scroll = JScrollPane(list).apply {
+            border = BorderFactory.createMatteBorder(1, 0, 1, 0, Palette.LINE)
+            horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+            verticalScrollBar.unitIncrement = ROW_HEIGHT
+            viewport.background = Palette.PANEL
+        }
+        fun pair(left: JComponent, right: JComponent) = JPanel(GridLayout(1, 2, 8, 0)).apply {
+            isOpaque = false
+            add(left)
+            add(right)
+        }
+        val listBox = JPanel(BorderLayout()).apply {
+            isOpaque = false
+            add(scroll, BorderLayout.CENTER)
+            add(JPanel(FlowLayout(FlowLayout.LEFT, 16, 6)).apply {
+                isOpaque = false
+                border = BorderFactory.createMatteBorder(0, 0, 1, 0, Palette.LINE)
+                add(fastSwitch)
+            }, BorderLayout.SOUTH)
+        }
+        val selected = Stack(pad = Insets(12, 16, 12, 16), gap = 8).apply {
+            isOpaque = false
+            add(pointTitle)
+            add(pair(acceptButton, deleteButton))
+            add(pair(addButton, gapButton))
+            add(message)
+        }
+        val footer = Stack(pad = Insets(12, 16, 14, 16), gap = 8).apply {
+            isOpaque = true
+            background = Palette.OVERLAY
+            border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
+            add(acceptAllButton)
+            add(laterButton)
+        }
+        return JPanel(BorderLayout()).apply {
+            name = "review-side"
+            background = Palette.PANEL
+            border = BorderFactory.createMatteBorder(0, 1, 0, 0, Palette.LINE)
+            preferredSize = Dimension(SIDE_WIDTH, 100)
+            add(head, BorderLayout.NORTH)
+            add(listBox, BorderLayout.CENTER)
+            add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                add(selected, BorderLayout.CENTER)
+                add(footer, BorderLayout.SOUTH)
+            }, BorderLayout.SOUTH)
+        }
+    }
+
+    private fun installKeys() {
+        val root = rootPane
+        fun bind(key: String, action: () -> Unit) {
+            val id = "review.$key"
+            root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key), id)
+            root.actionMap.put(id, object : AbstractAction() {
+                override fun actionPerformed(e: ActionEvent?) {
+                    // An open menu gets the keys. Escape closes the menu, and not the window.
+                    val menus = javax.swing.MenuSelectionManager.defaultManager()
+                    if (menus.selectedPath.isNotEmpty()) {
+                        if (key == "ESCAPE") menus.clearSelectedPath()
+                        return
+                    }
+                    action()
+                }
+            })
+        }
+        bind("SPACE") { togglePlay() }
+        bind("UP") { changeSpeedBy(-1) }
+        bind("DOWN") { changeSpeedBy(1) }
+        bind("ENTER") { acceptAndNext() }
+        bind("LEFT") { playbackBar.flashSeek(-STEP_MS); nudge(-STEP_MS) }
+        bind("RIGHT") { playbackBar.flashSeek(STEP_MS); nudge(STEP_MS) }
+        bind("shift LEFT") { playbackBar.flashSeek(-LONG_STEP_MS); nudge(-LONG_STEP_MS) }
+        bind("shift RIGHT") { playbackBar.flashSeek(LONG_STEP_MS); nudge(LONG_STEP_MS) }
+        bind("F") { toggleFrameStep() }
+        bind("I") { setStartHere() }
+        bind("O") { setEndHere() }
+        bind("R") { acceptAndNext() }
+        bind("N") { addAfterSelected() }
+        bind("G") { nextLongGap() }
+        bind("DELETE") { deleteSelected() }
+        bind("ctrl Z") { undoLast() }
+        bind("ESCAPE") { close() }
+    }
+
+    private fun focusVideo() {
+        contentPane.requestFocusInWindow()
+    }
+
+    // ---- State ---------------------------------------------------------------------------------------
+
+    private fun selectedPoint(): PointV1? = points.firstOrNull { it.id == selectedId }
+
+    /** The Points tab calls it after the clips of the project changed. */
+    override fun pointsChanged() {
+        if (!closed) reload()
+    }
+
+    /** Reads the clips of the project again and shows them. The selection stays, or goes to the nearest clip. */
+    private fun reload() {
+        val before = selectedPoint()
+        points = host.points()
+        if (points.none { it.id == selectedId }) {
+            selectedId = before?.let { old -> points.minByOrNull { abs(it.startMs - old.startMs) }?.id }
+        }
+        listSync = true
+        try {
+            val gaps = ReviewGaps.gaps(points)
+            gapRows = ReviewGaps.gapRows(points, emptySet(), { null }, { null }, gapClosed)
+            if (gapRows.none { it.key == selectedGap }) selectedGap = null
+            val rows = points.mapIndexed { index, point -> Row(index + 1, point, host.winnerOf(point.id), gaps[index]) }
+            // A gap row goes between the two points of its gap (A92).
+            val gapsBefore = gapRows.associateBy { it.afterIndex }
+            val items = rows.flatMapIndexed { index, row -> listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row)) }
+            if (model.size != items.size) {
+                model.clear()
+                items.forEach(model::addElement)
+            } else {
+                items.forEachIndexed { index, item -> if (model[index] != item) model[index] = item }
+            }
+            syncListSelection()
+        } finally {
+            listSync = false
+        }
+        refresh()
+    }
+
+    private fun refresh() {
+        val point = selectedPoint()
+        val total = player.totalDurationMs().takeIf { it > 0 } ?: points.lastOrNull()?.endMs?.toLong()?.plus(WINDOW_PAD_MS) ?: 1L
+        if (point == null) {
+            shownRange = null
+            bar.setState(0, 1, null, null, 0, 1, emptyList())
+        } else {
+            val index = points.indexOf(point)
+            val minStart = points.getOrNull(index - 1)?.endMs?.toLong() ?: 0L
+            val maxEnd = points.getOrNull(index + 1)?.startMs?.toLong() ?: total
+            val gap = gapView?.takeIf { it.first == point.id }?.second
+            val windowStart = (point.startMs - WINDOW_PAD_MS).coerceAtLeast(0)
+            val windowEnd = (maxOf(point.endMs.toLong(), gap?.last ?: 0L) + WINDOW_PAD_MS).coerceAtMost(total.coerceAtLeast(point.endMs.toLong()))
+            shownRange = windowStart..windowEnd
+            bar.setState(
+                windowStart,
+                windowEnd,
+                point.startMs.toLong(),
+                point.endMs.toLong(),
+                minStart,
+                maxEnd,
+                points.filter { it.id != point.id }.map { it.startMs.toLong()..it.endMs.toLong() },
+            )
+        }
+        val open = points.count { it.auto?.checked == false }
+        sub.text = if (open > 0) {
+            tr("detect.review.toReview", "open" to open, "count" to points.size)
+        } else {
+            tr("detect.review.allReviewed", "count" to points.size)
+        }
+        pointTitle.text = point?.let {
+            tr(
+                "detect.review.pointTitle",
+                "number" to points.indexOf(it) + 1, "start" to Timecode.format(it.startMs.toLong()), "length" to seconds(it.endMs - it.startMs),
+            )
+        } ?: tr("detect.review.noPoint")
+        acceptButton.isEnabled = point != null
+        deleteButton.isEnabled = point != null
+        addButton.isEnabled = point != null
+        acceptAllButton.isEnabled = points.isNotEmpty()
+        gapButton.isEnabled = gapRows.isNotEmpty()
+        gapButton.toolTipText = tr("detect.review.nextGapTipCount", "count" to gapRows.size)
+        refreshPlayButton()
+    }
+
+    private fun refreshPlayButton() {
+        playbackBar.setPlaying(player.status() == PlayerStatus.PLAYING)
+    }
+
+    private fun say(text: String) {
+        message.text = text.ifEmpty { " " }
+    }
+
+    private fun seconds(ms: Int) = tr("detect.review.seconds", "seconds" to String.format(Locale.ROOT, "%.1f", ms / 1000.0))
+
+    private fun showTime(ms: Long) {
+        bar.setPlayhead(ms)
+        playbackBar.setTime(ms, player.totalDurationMs())
+    }
+
+    /** Selects the row of the selected gap row, or else of the selected point, and brings it into view. */
+    private fun syncListSelection() {
+        val before = listSync
+        listSync = true
+        try {
+            val index = (0 until model.size).firstOrNull { index ->
+                when (val item = model[index]) {
+                    is GapItem -> selectedGap != null && item.gap.key == selectedGap
+                    is PointItem -> selectedGap == null && item.row.point.id == selectedId
+                }
+            }
+            if (index == null) {
+                list.clearSelection()
+            } else {
+                list.selectedIndex = index
+                list.ensureIndexIsVisible(index)
+            }
+        } finally {
+            listSync = before
+        }
+    }
+
+    // ---- Actions -------------------------------------------------------------------------------------
+
+    /** Selects the clip with [id], brings its row into view, and shows its start. With [play], it plays the clip. */
+    private fun select(id: String, play: Boolean) {
+        val point = points.firstOrNull { it.id == id } ?: return
+        selectedId = id
+        selectedGap = null
+        gapView = null
+        say("")
+        syncListSelection()
+        refresh()
+        val start = playStart(point)
+        player.seek(start)
+        showTime(start)
+        if (play) {
+            stopAtMs = point.endMs.toLong()
+            player.play()
+        } else {
+            stopAtMs = null
+            player.pause()
+        }
+        refreshPlayButton()
+    }
+
+    /** Space: pauses, or plays (A91), as in the lab review. */
+    private fun togglePlay() {
+        if (player.status() == PlayerStatus.PLAYING) {
+            stopAtMs = null
+            player.pause()
+        } else {
+            val point = selectedPoint()
+            val range = shownRange
+            val now = player.currentTimeMs()
+            if (point != null && range != null && (now >= range.last - END_NEAR_MS || now < range.first)) {
+                val start = playStart(point)
+                player.seek(start)
+                showTime(start)
+                stopAtMs = stopFor(start)
+            } else {
+                stopAtMs = stopFor(now)
+            }
+            player.play()
+        }
+        refreshPlayButton()
+    }
+
+    /** Where the playback of [point] starts: its start, or with Fast review [FAST_LEAD_MS] before its end. */
+    private fun playStart(point: PointV1): Long {
+        val start = point.startMs.toLong()
+        return if (fastSwitch.isSelected) maxOf(start, point.endMs.toLong() - FAST_LEAD_MS) else start
+    }
+
+    /** The time where the playback from [nowMs] pauses (A91): the end of the selected clip, else the end of the range. */
+    private fun stopFor(nowMs: Long): Long? {
+        val point = selectedPoint() ?: return null
+        val end = shownRange?.last
+        return if (nowMs < point.endMs - END_NEAR_MS) point.endMs.toLong() else end
+    }
+
+    private fun inRange(ms: Long): Long = shownRange?.let { ms.coerceIn(it.first, it.last) } ?: ms.coerceAtLeast(0)
+
+    /** Moves the playhead to [ms] in the shown range. During playback, the stop time changes with it (A91). */
+    private fun seekInRange(ms: Long) {
+        val target = inRange(ms)
+        player.seek(target)
+        showTime(target)
+        stopAtMs = if (player.status() == PlayerStatus.PLAYING) stopFor(target) else null
+    }
+
+    private fun setSpeedIndex(index: Int) {
+        val clamped = SessionSettings.clampIndex(index)
+        SessionSettings.playbackSpeedIndex = clamped
+        player.setRate(SessionSettings.toRate(clamped))
+        playbackBar.speed.setSpeedIndex(clamped)
+    }
+
+    private fun changeSpeedBy(delta: Int) {
+        setSpeedIndex(SessionSettings.playbackSpeedIndex + delta)
+    }
+
+    private fun toggleFrameStep() {
+        SessionSettings.frameStepWhenPaused = !SessionSettings.frameStepWhenPaused
+        playbackBar.frameStep.on = SessionSettings.frameStepWhenPaused
+    }
+
+    /** A step of the playhead. It stays in the shown range (A91). */
+    private fun nudge(deltaMs: Long) {
+        if (abs(deltaMs) == STEP_MS && SessionSettings.frameStepWhenPaused && player.status() != PlayerStatus.PLAYING) {
+            stopAtMs = null
+            val range = shownRange
+            showTime(
+                if (deltaMs > 0) player.stepFrameForward(range?.last ?: Long.MAX_VALUE)
+                else player.stepFrameBackward(range?.first ?: 0L),
+            )
+            return
+        }
+        seekInRange(player.currentTimeMs() + deltaMs)
+    }
+
+    /** The time event of the player. Internal for tests. */
+    internal fun onTime(sourceMs: Long) {
+        if (closed) return
+        showTime(sourceMs)
+        val stop = stopAtMs
+        val range = shownRange
+        if (stop != null && sourceMs >= stop) {
+            stopAtMs = null
+            player.pause()
+            refreshPlayButton()
+        } else if (range != null && player.status() == PlayerStatus.PLAYING && sourceMs > range.last) {
+            stopAtMs = null
+            player.pause()
+            player.seek(range.last)
+            showTime(range.last)
+            refreshPlayButton()
+        }
+    }
+
+    private fun setStartHere() {
+        val point = selectedPoint() ?: return
+        commitBounds(player.currentTimeMs(), point.endMs.toLong())
+    }
+
+    private fun setEndHere() {
+        val point = selectedPoint() ?: return
+        commitBounds(point.startMs.toLong(), player.currentTimeMs())
+    }
+
+    private fun commitBounds(startMs: Long, endMs: Long) {
+        val point = selectedPoint() ?: return
+        if (startMs == point.startMs.toLong() && endMs == point.endMs.toLong()) return
+        stopAtMs = null
+        if (host.setBounds(point.id, startMs, endMs)) {
+            say("")
+            host.markChecked(listOf(point.id))
+        } else {
+            say(tr("detect.review.badBounds"))
+        }
+        reload()
+    }
+
+    /** Accepts the selected clip, and plays the next clip to review after it. After the last, it goes to the first. */
+    private fun acceptAndNext() {
+        val current = selectedPoint() ?: return
+        host.markChecked(listOf(current.id))
+        reload()
+        val open = points.filter { it.auto?.checked == false }
+        val next = open.firstOrNull { it.startMs > current.startMs } ?: open.firstOrNull()
+        if (next != null) select(next.id, play = true) else say(tr("detect.review.allDone"))
+    }
+
+    /**
+     * Delete: an automatic point goes with no question, and the project records it as declined. Ctrl+Z puts it back.
+     * A point that the user added needs a confirmation.
+     */
+    private fun deleteSelected() {
+        val point = selectedPoint() ?: return
+        player.pause()
+        if (point.auto == null) {
+            val name = Timecode.format(point.startMs.toLong()) + " - " + Timecode.format(point.endMs.toLong())
+            val confirmed = MessageDialog.confirm(
+                this,
+                tr("detect.review.deleteDialog.title"),
+                tr("detect.review.deleteDialog.message", "range" to name),
+                confirmLabel = tr("detect.review.deleteDialog.confirm"),
+                destructive = true,
+                confirmKeys = true,
+            )
+            if (!confirmed) return
+        }
+        val index = points.indexOf(point)
+        val next = points.getOrNull(index + 1) ?: points.getOrNull(index - 1)
+        val winner = host.winnerOf(point.id)
+        if (point.auto != null) host.declinePoint(point.id) else host.deletePoint(point.id)
+        undoSteps.addLast(UndoStep.Deleted(point, winner))
+        selectedId = next?.id
+        reload()
+        next?.let { select(it.id, play = false) }
+        say(tr("detect.review.deleted", "number" to index + 1))
+    }
+
+    /** Ctrl+Z: undoes the last delete (puts the point back) or the last add (removes the new point). */
+    internal fun undoLast() {
+        when (val step = undoSteps.removeLastOrNull()) {
+            null -> say(tr("detect.review.nothingToUndo"))
+            is UndoStep.Deleted -> undoDelete(step)
+            is UndoStep.Added -> undoAdd(step)
+        }
+    }
+
+    private fun undoDelete(step: UndoStep.Deleted) {
+        if (!host.restorePoint(step.point, step.winner)) {
+            say(tr("detect.review.restoreFailed"))
+            return
+        }
+        reload()
+        select(step.point.id, play = false)
+        say(tr("detect.review.restored"))
+    }
+
+    private fun undoAdd(step: UndoStep.Added) {
+        player.pause()
+        if (points.none { it.id == step.pointId }) {
+            say(tr("detect.review.addedGone"))
+            return
+        }
+        host.deletePoint(step.pointId)
+        reload()
+        step.afterId.let { if (points.any { p -> p.id == it }) select(it, play = false) }
+        say(tr("detect.review.addRemoved"))
+    }
+
+    /** N, "Add point after this one" (A93): adds a point after the selected point ([ReviewAdd.rangeAfter]). */
+    internal fun addAfterSelected() {
+        selectedPoint()?.let { addAfter(it.id) }
+    }
+
+    /** Adds a point after the point [beforeId]. "Add point after" and "Add a point here" of a gap row use this path. */
+    internal fun addAfter(beforeId: String) {
+        val point = points.firstOrNull { it.id == beforeId } ?: return
+        val next = points.getOrNull(points.indexOf(point) + 1)
+        val range = ReviewAdd.rangeAfter(point.endMs.toLong(), next?.startMs?.toLong(), player.totalDurationMs())
+        val id = range?.let { host.addPoint(it.first, it.last) }
+        if (id == null) {
+            say(tr("detect.review.noRoom"))
+            return
+        }
+        undoSteps.addLast(UndoStep.Added(id, point.id))
+        reload()
+        select(id, play = true)
+        say(tr("detect.review.added"))
+    }
+
+    /** A step that Ctrl+Z undoes. */
+    private sealed interface UndoStep {
+        data class Deleted(val point: PointV1, val winner: Outcome) : UndoStep
+
+        /** [afterId]: the point that was selected when the user added [pointId]. */
+        data class Added(val pointId: String, val afterId: String) : UndoStep
+    }
+
+    /** G: goes to the next open gap row after the playhead (after the last row, the first row), and plays its gap (A92). */
+    internal fun nextLongGap() {
+        if (gapRows.isEmpty()) {
+            say(tr("detect.review.noGap"))
+            return
+        }
+        val now = player.currentTimeMs()
+        val next = gapRows.firstOrNull { row -> (points.getOrNull(row.afterIndex - 1)?.endMs ?: 0) > now + END_NEAR_MS } ?: gapRows.first()
+        playGap(next)
+    }
+
+    /** Selects the gap row [gap] and plays its gap. The side shows the point before the gap. */
+    private fun playGap(gap: ReviewGaps.GapRow) {
+        playGapBefore(gap.afterIndex)
+        selectedGap = gap.key
+        syncListSelection()
+        val number = gapRows.indexOfFirst { it.key == gap.key } + 1
+        say(
+            tr(
+                "detect.review.gapPlayed",
+                "number" to number, "total" to gapRows.size, "point" to gap.afterIndex + 1, "add" to ReviewGapAction.ADD.text,
+            ),
+        )
+    }
+
+    /** Runs the action [action] of the gap row [gap]. */
+    internal fun runGapAction(gap: ReviewGaps.GapRow, action: ReviewGapAction) {
+        when (action) {
+            ReviewGapAction.PLAY -> playGap(gap)
+            ReviewGapAction.ADD -> addAfter(gap.beforeId)
+            ReviewGapAction.CLOSE -> {
+                gapClosed += gap.key
+                if (selectedGap == gap.key) selectedGap = null
+                reload()
+                say(tr("detect.review.gapClosed"))
+            }
+        }
+    }
+
+    /** The keys of the open gap rows, in the order of the list. For tests. */
+    internal val gapKeys: List<String> get() = gapRows.map { it.key }
+
+    /** For tests: runs [action] on the open gap row with the key [key] ("beforeId|afterId"). */
+    internal fun gapAction(key: String, action: ReviewGapAction) {
+        gapRows.firstOrNull { it.key == key }?.let { runGapAction(it, action) }
+    }
+
+    /** The area of the button [action] of the gap row at the list index [index], in list coordinates, or null. */
+    internal fun gapButtonBounds(index: Int, action: ReviewGapAction): Rectangle? {
+        if (model.getElementAt(index) !is GapItem) return null
+        val cell = list.getCellBounds(index, index) ?: return null
+        return gapChips(cell.height).firstOrNull { it.first == action }?.second?.let {
+            Rectangle(cell.x + it.x, cell.y + it.y, it.width, it.height)
+        }
+    }
+
+    /** The gap row and the action of the button at [x], [y] of the list, or null. */
+    private fun gapActionAt(x: Int, y: Int): Pair<ReviewGaps.GapRow, ReviewGapAction>? {
+        val index = list.locationToIndex(java.awt.Point(x, y)).takeIf { it >= 0 } ?: return null
+        val item = model.getElementAt(index) as? GapItem ?: return null
+        val cell = list.getCellBounds(index, index) ?: return null
+        if (y < cell.y || y >= cell.y + cell.height) return null
+        return gapChips(cell.height).firstOrNull { it.second.contains(x - cell.x, y - cell.y) }?.let { item.gap to it.first }
+    }
+
+    private fun gapChips(height: Int): List<Pair<ReviewGapAction, Rectangle>> =
+        ReviewGapRows.chips(list.getFontMetrics(ReviewGapRows.CHIP_FONT), height)
+
+    /** Selects the point before the point at [index], and plays the gap between them. For the first point, it plays the point. */
+    private fun playGapBefore(index: Int) {
+        val after = points.getOrNull(index) ?: return
+        val before = points.getOrNull(index - 1)
+        if (before == null) {
+            select(after.id, play = true)
+            return
+        }
+        select(before.id, play = false)
+        gapView = before.id to before.endMs.toLong()..after.startMs.toLong()
+        refresh()
+        player.seek(before.endMs.toLong())
+        showTime(before.endMs.toLong())
+        stopAtMs = after.startMs.toLong()
+        player.play()
+        refreshPlayButton()
+    }
+
+    /** "Accept all points and close": the release view has no servers, so there is no game check. */
+    internal fun acceptAll() {
+        host.markChecked(points.filter { it.auto != null }.map { it.id })
+        close()
+    }
+
+    // ---- Close ---------------------------------------------------------------------------------------
+
+    /** Closes the window. The review stays open for the clips that are not accepted (decision 25). */
+    override fun close() {
+        if (closed) return
+        closed = true
+        player.onTimeChanged = null
+        player.onStatusChanged = null
+        player.setPreviewOverlay(null)
+        player.pause()
+        player.close()
+        dispose()
+        onClosed()
+    }
+
+    // ---- List ----------------------------------------------------------------------------------------
+
+    /** A row of the list: a point, or a gap row between two points (A92). */
+    private sealed interface Item
+
+    private data class PointItem(val row: Row) : Item
+
+    private data class GapItem(val gap: ReviewGaps.GapRow) : Item
+
+    /** [gapMs]: the gap to the point before it (null for the first point), as plain text. */
+    private data class Row(val number: Int, val point: PointV1, val winner: Outcome, val gapMs: Long? = null)
+
+    /** The text after the time of a point row: the winner of the Points tab, or "no winner". */
+    private fun whoText(row: Row): String = when (row.winner) {
+        Outcome.P1 -> host.players.name(1)
+        Outcome.P2 -> host.players.name(2)
+        else -> tr("detect.review.noWinner")
+    }
+
+    private inner class RowRenderer : JComponent(), ListCellRenderer<Item> {
+        private var item: Item? = null
+        private var selected = false
+
+        override fun getListCellRendererComponent(list: JList<out Item>, value: Item, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component {
+            item = value
+            selected = isSelected
+            toolTipText = null
+            return this
+        }
+
+        override fun getPreferredSize(): Dimension = when (val current = item) {
+            is GapItem -> Dimension(1, ReviewGapRows.height(current.gap))
+            else -> Dimension(1, ROW_HEIGHT)
+        }
+
+        override fun paintComponent(g: Graphics) {
+            when (val current = item) {
+                is PointItem -> paintPoint(g, current.row)
+                is GapItem -> ReviewGapRows.paint(g, current.gap, width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT))
+                null -> Unit
+            }
+        }
+
+        /** A point row: the number, the start, the length, the winner, the gap before it, and the review state. */
+        private fun paintPoint(g: Graphics, current: Row) {
+            val point = current.point
+            val g2 = UiKit.smooth(g)
+            try {
+                g2.color = if (selected) Palette.SELECTED else Palette.PANEL
+                g2.fillRect(0, 0, width, height)
+                g2.color = Palette.LINE
+                g2.drawLine(0, height - 1, width, height - 1)
+                g2.color = when (current.winner) {
+                    Outcome.P1 -> host.players.color(1)
+                    Outcome.P2 -> host.players.color(2)
+                    else -> Palette.LINE_3
+                }
+                g2.fillRect(0, 0, 4, height - 1)
+                if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
+                val baseline = (height + g2.getFontMetrics(UiKit.font(13f)).ascent) / 2 - 2
+                g2.font = UiKit.font(12f)
+                g2.color = if (selected) Palette.FG else Palette.FG_3
+                g2.drawString(current.number.toString(), 14, baseline)
+                g2.font = UiKit.font(13f)
+                g2.color = Palette.FG
+                g2.drawString(Timecode.format(point.startMs.toLong()), 48, baseline)
+                g2.font = UiKit.font(12f)
+                g2.color = Palette.FG_2
+                g2.drawString(seconds(point.endMs - point.startMs), 132, baseline)
+                g2.color = if (selected) Palette.FG else Palette.FG_3
+                g2.drawString(whoText(current), WHO_X, baseline)
+                current.gapMs?.let { gap ->
+                    val text = ReviewGaps.text(gap)
+                    g2.font = UiKit.font(11.5f)
+                    g2.color = Palette.FG_3
+                    g2.drawString(text, width - GAP_RIGHT - g2.fontMetrics.stringWidth(text), baseline)
+                }
+                // The state: a dot for a clip to review, a check mark for a reviewed automatic clip.
+                val mark = point.auto
+                val x = width - 26
+                val y = height / 2
+                if (mark != null && !mark.checked) {
+                    g2.color = Palette.BLUE
+                    g2.fillOval(x, y - 4, 8, 8)
+                } else if (mark != null) {
+                    g2.color = Palette.GREEN
+                    g2.stroke = java.awt.BasicStroke(1.8f)
+                    g2.drawPolyline(intArrayOf(x - 1, x + 3, x + 9), intArrayOf(y, y + 4, y - 4), 3)
+                }
+            } finally {
+                g2.dispose()
+            }
+        }
+    }
+
+    private companion object {
+        const val SCREEN_SHARE = 0.86
+        const val MIN_WIDTH = 1000
+        const val MIN_HEIGHT = 620
+        const val SIDE_WIDTH = 440
+
+        /** The mark of Fast review in the kept choices of the review (the same value as in the lab review). */
+        const val FAST_ON = "FAST_REVIEW"
+
+        /** Fast review plays a point from this time before its end (A74 review item 28). */
+        const val FAST_LEAD_MS = 7_000L
+        const val ROW_HEIGHT = 32
+        const val WHO_X = 186
+
+        /** The gap text of a row ends this far from the right edge, before the state mark. */
+        const val GAP_RIGHT = 40
+        const val STEP_MS = 1_000L
+        const val LONG_STEP_MS = 5_000L
+
+        /** The bounds bar shows this time before and after the selected clip. */
+        const val WINDOW_PAD_MS = 8_000L
+        const val END_NEAR_MS = 250L
+    }
+}

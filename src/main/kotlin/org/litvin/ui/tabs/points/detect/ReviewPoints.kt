@@ -36,4 +36,22 @@ internal interface ReviewPoints {
 
     /** The warnings of the newest detection result, for example "no court found". The window shows them at the top. */
     fun warnings(): List<String> = emptyList()
+
+    /**
+     * The kept choices of the review: the names of the overlay parts ([OverlayLayer]) that the user had on the last
+     * time, and the marks of the other switches (for example Fast review).
+     */
+    fun overlayLayers(): Set<String> = emptySet()
+
+    fun setOverlayLayers(layers: Set<String>) {}
+}
+
+/** An open review window, for the Points tab: the lab review ([ReviewWindow]) or the release review ([RoughReview]). */
+internal interface ReviewView {
+    /** The Points tab calls it after the clips of the project changed. */
+    fun pointsChanged()
+
+    fun close()
+
+    fun toFront()
 }

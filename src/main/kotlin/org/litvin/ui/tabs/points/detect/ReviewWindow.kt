@@ -107,11 +107,6 @@ internal interface ReviewHost : ReviewPoints {
 
     fun setNote(pointId: String, text: String) {}
 
-    /** The names of the overlay parts ([OverlayLayer]) that the user had on the last time. */
-    fun overlayLayers(): Set<String> = emptySet()
-
-    fun setOverlayLayers(layers: Set<String>) {}
-
     /** The name of the [ReviewTab] that the user had open the last time, or null. */
     fun reviewTab(): String? = null
 
@@ -249,7 +244,7 @@ internal class ReviewWindow(
     /** The point to select first, or null for the first point to review. */
     selectId: String?,
     private val onClosed: () -> Unit,
-) : JFrame(tr("detect.review.title")) {
+) : JFrame(tr("detect.review.title")), ReviewView {
     /** The data of the detection overlay, or null when the run wrote none. */
     private val overlayFile: File? = overlayInfo?.file
 
@@ -991,7 +986,7 @@ internal class ReviewWindow(
     private fun selectedPoint(): PointV1? = points.firstOrNull { it.id == selectedId }
 
     /** The Points tab calls it after the clips of the project changed. */
-    fun pointsChanged() {
+    override fun pointsChanged() {
         if (!closed) reload()
     }
 
@@ -1927,7 +1922,7 @@ internal class ReviewWindow(
     // ---- Close ---------------------------------------------------------------------------------------
 
     /** Closes the window. The review stays open for the clips that are not accepted (decision 25). */
-    fun close() {
+    override fun close() {
         if (closed) return
         closed = true
         saveNote()

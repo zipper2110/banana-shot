@@ -12,14 +12,16 @@ class Model(unittest.TestCase):
         self.assertEqual(e["right_sgl"]["outer"], 4.115)
         self.assertAlmostEqual(e["right_sgl"]["inner"], 4.115 - 0.05)
         self.assertEqual(e["far_base"]["outer"], 11.885)
-        self.assertAlmostEqual(e["far_base"]["inner"], 11.885 - 0.05)
+        self.assertAlmostEqual(e["far_base"]["inner"], 11.885 - 0.10)     # the default baseline: 10 cm
         self.assertEqual(e["near_base"]["outer"], -11.885)
-        self.assertAlmostEqual(e["near_base"]["inner"], -11.885 + 0.05)
+        self.assertAlmostEqual(e["near_base"]["inner"], -11.885 + 0.10)
         self.assertEqual((e["center"]["inner"], e["center"]["outer"]), (-0.025, 0.025))
 
-    def test_a_wider_baseline(self):
-        e = cl.edges(base=0.10)
-        self.assertAlmostEqual(e["far_base"]["inner"], 11.785)
+    def test_measured_widths(self):
+        e = cl.edges({"near_base": 0.07, "right_sgl": 0.035})
+        self.assertAlmostEqual(e["near_base"]["inner"], -11.815)
+        self.assertAlmostEqual(e["right_sgl"]["inner"], 4.08)
+        self.assertAlmostEqual(e["far_base"]["inner"], 11.785)                # not measured: the default
         self.assertAlmostEqual(e["near_serv"]["inner"], -6.40 + 0.05)     # the other lines keep 5 cm
 
     def test_each_line_is_a_rectangle_in_court_metres(self):
@@ -64,6 +66,41 @@ class Call(unittest.TestCase):
         self.assertAlmostEqual(sc.serve_margin(0.04, 4.0, x0=2.0, side_x=1.0), -0.04)
         sc.LINE_TOUCH = True
         self.assertAlmostEqual(sc.serve_margin(0.04, 4.0, x0=2.0, side_x=1.0), -0.04 + 0.025 + 0.033)
+
+
+class Measure(unittest.TestCase):
+    def obs(self, name, width, px5, n=60, part="near"):
+        return [(name, part, width + (0.002 if i % 2 else -0.002), px5) for i in range(n)]
+
+    def test_a_line_with_enough_pixels_is_sure(self):
+        r = cl.decide(self.obs("right_sgl", 0.036, 5.0))
+        self.assertEqual(r["right_sgl"]["flag"], "sure")
+        self.assertAlmostEqual(r["right_sgl"]["width"], 0.036, places=3)
+
+    def test_a_line_with_few_pixels_is_not_sure(self):
+        # far lines at low resolution: 5 cm is under MIN_PX5 px across the line
+        r = cl.decide(self.obs("far_serv", 0.06, 0.5))
+        self.assertEqual((r["far_serv"]["flag"], r["far_serv"]["width"]), ("default", 0.05))
+
+    def test_a_line_with_a_wide_spread_is_not_sure(self):
+        o = [("center", "near", w, 5.0) for w in (0.02, 0.08) * 30]
+        self.assertEqual(cl.decide(o)["center"]["flag"], "default")
+
+    def test_the_far_line_takes_the_width_of_the_near_line(self):
+        r = cl.decide(self.obs("near_base", 0.073, 5.8) + self.obs("far_base", 0.11, 0.3))
+        self.assertEqual(r["far_base"]["flag"], "copied")
+        self.assertAlmostEqual(r["far_base"]["width"], 0.073, places=3)
+        self.assertEqual(r["far_base"]["from"], "near_base")
+
+    def test_the_sure_part_of_a_side_line_decides(self):
+        r = cl.decide(self.obs("left_sgl", 0.038, 5.0) + self.obs("left_sgl", 0.015, 3.4, part="far"))
+        self.assertEqual(r["left_sgl"]["flag"], "sure")
+        self.assertAlmostEqual(r["left_sgl"]["width"], 0.038, places=3)
+
+    def test_no_data_gives_the_defaults(self):
+        r = cl.decide([])
+        self.assertEqual((r["near_base"]["width"], r["near_base"]["flag"]), (0.10, "default"))
+        self.assertEqual((r["left_dbl"]["width"], r["left_dbl"]["flag"]), (0.05, "default"))
 
 
 if __name__ == "__main__":

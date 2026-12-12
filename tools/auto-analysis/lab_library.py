@@ -171,6 +171,26 @@ def labels():
     return _cached(("labels",), files, lambda: case_lib.labels(lambda *a: None))
 
 
+def match_labels(L, video, a, b, own=None):
+    """E448: the user's marks of the video in [a, b], each user moment once. Label files of the same match can overlap
+    (m001 and the small fragments s024, s036): the user marked the same hits again, sometimes 1-3 frames apart, so a
+    merge by the time does not find all copies. Rule: the label file of the item itself first, then the newest saved
+    file; a file adds only its marks outside the label windows of the files before it (in a label window each event
+    has a mark of that file)."""
+    import cases
+    files = sorted(((fid, lb) for fid, lb in L.items() if lb.get("match") == video), key=lambda x: x[1].get("savedAt") or "",
+                   reverse=True)
+    files.sort(key=lambda x: x[0] != own)
+    out, taken = [], []
+    for fid, lb in files:
+        evs = lb.get("events", [])
+        w = cases.label_window(fid, lb) or ([min(e["t"] for e in evs), max(e["t"] for e in evs)] if evs else None)
+        out += [e for e in evs if a <= e["t"] <= b and not any(c0 <= e["t"] <= c1 for c0, c1 in taken)]
+        if w:
+            taken.append(w)
+    return sorted(out, key=lambda e: e["t"])
+
+
 def label_counts(evs):
     c = {"serves": 0, "shots": 0, "bouncesSeen": 0, "bouncesHidden": 0, "nets": 0}
     for e in evs:
@@ -379,7 +399,7 @@ def catalog():
         a, b = c["range"]["eval"]
         rs = res_new.get(c["id"], [])
         ro = res_old.get(c["id"], [])
-        evs = [e for fid, lb in L.items() if lb.get("match") == c["video"] for e in lb.get("events", []) if a <= e["t"] <= b]
+        evs = match_labels(L, c["video"], a, b)                  # E448: each user mark once
         cat = case_category(c["kind"])
         items.append({"id": c["id"], "type": "case", "size": SIZE_OF_LEVEL[c["level"]], "video": c["video"],
                       "name": f"{conditions(c['video'])['project']}: {fmt(a)}-{fmt(b)}",
@@ -696,16 +716,8 @@ def item(item_id):
         runs = library_runs()
         checks = [r for r in (runs[0][1] if runs else []) if r["id"] == item_id]
         title = f"{item_id} ({c['kind']})"
-    evs = sorted([e for lb in L.values() if lb.get("match") == video for e in lb.get("events", []) if a <= e["t"] <= b],
-                 key=lambda e: e["t"])
-    # the same mark can be in two fragments that overlap: keep one
-    uniq, seen_t = [], set()
-    for e in evs:
-        k = (e["kind"], round(e["t"], 2))
-        if k not in seen_t:
-            seen_t.add(k)
-            uniq.append(e)
-    evs = uniq
+    # E448: two label files of the match can overlap (m001 and s024): each user mark once, the item's own file first
+    evs = match_labels(L, video, a, b, own=item_id if typ == "fragment" else None)
     # E444: the labeled kinds and time of each label file of this match that overlaps the item
     scopes = []
     for fid, lbf in L.items():

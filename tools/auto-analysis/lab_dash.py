@@ -29,6 +29,11 @@ import time
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+# E463: one BLAS thread, set before anything imports numpy. With one thread per CPU (16), the OpenBLAS of numpy and
+# the one of scipy each reserve about 0.5 GB of committed memory: the dashboard was 1.2 GB private and blocked the heavy
+# jobs at the 6 GB rule. The page work does not need BLAS threads (the same item times).
+for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gpu_lock  # noqa: E402
@@ -553,7 +558,10 @@ def route_get(h, path):
         return h._send(200, lab_library.dumps(lab_library.catalog()))
     if path == "/api/item":
         try:
-            return h._send(200, lab_library.dumps(lab_library.item(q.get("id", ""))))
+            body = lab_library.dumps(lab_library.item(q.get("id", "")))
+            import gc
+            gc.collect()                                    # E463: free the arrays of the item before the answer
+            return h._send(200, body)
         except KeyError:
             return h._send(404, json.dumps({"error": "no such item"}))
     if path == "/media":

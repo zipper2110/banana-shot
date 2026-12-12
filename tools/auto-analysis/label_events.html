@@ -68,6 +68,10 @@ px (the ball is on the ground at a bounce), court m: x across, y along (far end 
   #events div:hover { background:#2a2e35; }
   #events .x { color:var(--dim); text-align:center; }
   #events .x:hover { color:var(--fault); }
+  /* A188 (E449): the marks before the current time a little lighter; the last of them with a yellow frame. The
+     selected mark keeps its own background (it comes after .past), so both can show on one row. */
+  #events div.past { background:#252a31; }
+  #events div.last { box-shadow:inset 0 0 0 2px #f2d64b; border-radius:2px; }
   #events div.sel { background:#33404f; }
   .near { color:var(--near); } .far { color:var(--far); } .fault { color:var(--fault); } .ok { color:var(--ok); } .warn { color:var(--warn); }
   .bounce { color:var(--bounce); } .out { color:var(--out); } .net { color:var(--net); }
@@ -491,6 +495,25 @@ function tick() {
   const h = $("timeline").querySelector(".head"); if (h) h.style.left = (100 * t / dur) + "%";
   $("prewin").style.display = t < winStart(item()) - 1e-3 ? "inline" : "none";
   overlay();
+  pastMarks(vt(t));
+}
+// A188 (E449): in the marks list, the marks at or before the current time get "past", the last of them "last".
+// The list scrolls only when that row leaves the view (block "nearest"). The rows are in the order of dr.events.
+let pastKey = "";
+v.addEventListener("seeked", () => pastMarks(vt(frameT())));     // a jump or a step when no frame callback comes (a hidden tab)
+function pastMarks(now) {
+  if (cur < 0 || SIDES_MODE || FAULTS_MODE) return;
+  const evs = d().events, rows = $("events").children;
+  let last = -1;
+  evs.forEach((e, k) => { if (e.t <= now + 1e-3 && (last < 0 || e.t >= evs[last].t)) last = k; });
+  const key = rows.length + ":" + last + ":" + evs.filter(e => e.t <= now + 1e-3).length;
+  if (key === pastKey) return;
+  pastKey = key;
+  evs.forEach((e, k) => { const r = rows[k]; if (!r) return; r.classList.toggle("past", e.t <= now + 1e-3); r.classList.toggle("last", k === last); });
+  if (last >= 0 && rows[last]) {
+    const box = rows[last].parentElement.parentElement, rb = rows[last].getBoundingClientRect(), bb = box.getBoundingClientRect();
+    if (rb.top < bb.top || rb.bottom > bb.bottom) rows[last].scrollIntoView({block: "nearest"});
+  }
 }
 (function loop() { if (!v.paused) tick(); requestAnimationFrame(loop); })();
 // A step starts from the last step target while that seek is not shown yet (fast key presses), else from the frame on the screen.
@@ -854,6 +877,7 @@ function render() {
     r.onclick = ev2 => { if (ev2.target.classList.contains("x")) { dr.events.splice(k, 1); sel = -1; touch(); } else { sel = k; v.pause(); seek(ct(e.t) + 0.0005); render(); } };
     ev.appendChild(r);
   });
+  pastKey = ""; pastMarks(vt(frameT()));          // the new rows get the past and last styles again
   courtMap(dr);
   const tl = $("timeline"), dur = (v.duration && isFinite(v.duration)) ? v.duration : (sp[1] - it.t0);
   const pct = t => (100 * t / dur) + "%";

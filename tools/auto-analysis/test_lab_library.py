@@ -140,6 +140,23 @@ class BallTrack(unittest.TestCase):
             lab.mdir, L._app_folder = old
 
 
+class BallTrackM001(unittest.TestCase):
+    """S5 E451 case (A187): at m001 page times 44:10.700, 44:11.817 and 44:11.850 the drawn ball point is the _e27 linked
+    path, within 5 px. The old drawing put (880, 766), (112, 458) and (114, 457) there (the last two: the umpire chair
+    canopy). Needs the lab data of m1015; else it skips."""
+
+    def test_the_drawn_points_are_on_the_e27_linked_path(self):
+        import math
+        src = L.blob_source("m1015")
+        if src is None:
+            self.skipTest("no m1015 _e27 blob file on this PC")
+        bt = L._ball_track("m1015", 2645.0, 2655.0)
+        for t, (x, y) in ((2650.700, (998, 469)), (2651.817, (822, 564)), (2651.850, (811, 543))):
+            r = min(bt, key=lambda r: abs(r[0] - t))
+            self.assertLess(abs(r[0] - t), 0.009, L.fmt(t))                 # the frame of that time (1/60 s frames)
+            self.assertLess(math.hypot(r[1] - x, r[2] - y), 5.0, (L.fmt(t), r))
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

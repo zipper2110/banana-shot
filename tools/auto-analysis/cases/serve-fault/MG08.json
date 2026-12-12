@@ -66,8 +66,8 @@
   }
  ],
  "baseline": [
-  null,
-  null
+  "pass",
+  "fail"
  ],
  "status": "open",
  "found": "E465 (S4, A30): a labeled first-serve fault of the medium fragment m002"

@@ -182,6 +182,16 @@ JNA_JAR="$(ls "$CONTENTS/app"/jna-[0-9]*.jar)"
 FLATLAF_JAR="$(ls "$CONTENTS/app"/flatlaf-[0-9]*.jar)"
 unzip -q -j -o "$JNA_JAR" com/sun/jna/darwin-aarch64/libjnidispatch.jnilib -d "$JAVA_NATIVE_DIR"
 unzip -q -j -o "$FLATLAF_JAR" com/formdev/flatlaf/natives/libflatlaf-macos-arm64.dylib -d "$JAVA_NATIVE_DIR"
+# A191: ONNX Runtime. Its arm64 files go to natives/macos-arm64/onnxruntime: OnnxRoughRunner sets
+# onnxruntime.native.path to this folder, and the hardened runtime loads them only with our signature (step 1 of the
+# code signature signs them). The JAR loses its folder ai/onnxruntime/native: the files of 5 platforms (56 MB),
+# with macOS debug symbols. ONNX Runtime 1.32 has no files for Intel Macs; the app is for Apple Silicon only.
+ORT_DIR="$CONTENTS/natives/macos-arm64/onnxruntime"
+mkdir -p "$ORT_DIR"
+ORT_JAR="$(ls "$CONTENTS/app"/onnxruntime-[0-9]*.jar)"
+unzip -q -j -o "$ORT_JAR" ai/onnxruntime/native/osx-aarch64/libonnxruntime.dylib \
+  ai/onnxruntime/native/osx-aarch64/libonnxruntime4j_jni.dylib ThirdPartyNotices.txt -d "$ORT_DIR"
+zip -q -d "$ORT_JAR" 'ai/onnxruntime/native/*'
 for jar in "$CONTENTS/app"/*.jar; do
   entries="$(unzip -Z1 "$jar" | grep -E '\.(dylib|jnilib)$' || true)"
   if [[ -n "$entries" ]]; then

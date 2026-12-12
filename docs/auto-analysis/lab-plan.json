@@ -5372,9 +5372,10 @@
    "issues": [],
    "owner": "S4",
    "journal": [
+    "E446",
     "E451"
    ],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "a ball point far from its path for one or two frames, with the frames before and after on one path, is removed from the track (m001 page time 44:10.783, point 64)",

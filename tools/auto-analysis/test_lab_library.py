@@ -157,6 +157,29 @@ class BallTrackM001(unittest.TestCase):
             self.assertLess(math.hypot(r[1] - x, r[2] - y), 5.0, (L.fmt(t), r))
 
 
+class Banner(unittest.TestCase):
+    """A188: the banner text of an error (the kind and the event) and the pixel of a hit."""
+
+    def test_the_banner_names_the_kind_and_the_event(self):
+        B = L.error_banner
+        self.assertEqual(B("missed", "bounce", lab={"court": [1.0, -5.0], "out": False}), "missed bounce (near)")
+        self.assertEqual(B("missed", "bounce", lab={"court": [5.0, 8.0], "out": True, "seen": False}), "missed bounce (far, out, hidden)")
+        self.assertEqual(B("missed", "hit", lab={"kind": "serve", "end": "far"}), "missed serve (far)")
+        self.assertEqual(B("missed", "net", lab={"net": "cord"}), "missed net (cord)")
+        self.assertEqual(B("wrongInOut", "bounce", lab={"out": False}, det={"court": [4.6, 3.0]}), "wrong in/out: label in, detection out")
+        self.assertEqual(B("wrongName", "hit", lab={"end": "near"}, det={"near": False}), "wrong hitter: label near, detection far")
+        self.assertEqual(B("falseExtra", "bounce", det={"court": [0.0, 12.5]}), "false bounce (far, out)")
+        self.assertEqual(B("betweenPoints", "net", det={"kind": "net"}), "between points: net (net)")
+        self.assertEqual(B("falseExtra", "hit", det={"near": True}), "false hit (near)")
+
+    def test_a_hit_takes_the_ball_path_point_at_its_time(self):
+        ball = [[10.0, 100.0, 200.0, 1], [10.0167, 110.0, 205.0, 1], [10.5, 500.0, 300.0, 2]]
+        self.assertEqual(L.path_px(ball, 10.02), [110.0, 205.0])
+        self.assertIsNone(L.path_px(ball, 10.25))                       # no path point within 0.05 s
+        self.assertIsNone(L.path_px([], 10.0))
+        self.assertEqual((L.side_of([0, 3.0]), L.side_of([0, -3.0]), L.side_of(None)), ("far", "near", None))
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

@@ -50,6 +50,13 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
 .keys { font-size: 11.5px; color: var(--mute); }
 .keys kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--soft); color: var(--ink); }
 #note { color: var(--warn); font-size: 12px; }
+/* A188: the error banner at the top middle of the video (outside the zoom) */
+#banner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 3; display: none; pointer-events: none;
+  background: rgba(0, 0, 0, .74); color: #fff; padding: 4px 14px; border-radius: 7px; font-size: 15px; font-weight: 600;
+  text-align: center; line-height: 1.35; max-width: 90%; }
+#banner .bk-missed, #banner .bk-check { color: #ff8a7a; } #banner .bk-falseExtra { color: #f2d64b; }
+#banner .bk-wrongName, #banner .bk-wrongInOut { color: #8fd0ff; } #banner .bk-notLabeled, #banner .bk-betweenPoints { color: #c8c8c8; }
+.shape { font-size: 13px; color: var(--mute); }
 .legend span { margin-right: 10px; white-space: nowrap; }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
 </style>
@@ -63,13 +70,14 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
 <main>
   <div style="display:grid;gap:12px;min-width:0">
     <section>
-      <div id="stage"><div id="wrap"><video id="v" preload="auto" playsinline muted></video><img id="still" alt="" style="display:none"><svg id="ov" viewBox="0 0 1920 1080" preserveAspectRatio="none"></svg></div></div>
+      <div id="stage"><div id="wrap"><video id="v" preload="auto" playsinline muted></video><img id="still" alt="" style="display:none"><svg id="ov" viewBox="0 0 1920 1080" preserveAspectRatio="none"></svg></div><div id="banner"></div></div>
       <div class="bar">
         <span>page time <b id="tvid">–</b></span><span class="mute">speed <b id="tspeed">0.5×</b></span>
         <span id="tpoint" class="mute"></span>
         <label class="tg"><input type="checkbox" id="oCourt" checked> court lines</label>
         <label class="tg"><input type="checkbox" id="oBall" checked> ball track</label>
         <label class="tg"><input type="checkbox" id="oFlight" checked> flights</label>
+        <label class="tg"><input type="checkbox" id="oHit" checked> hits</label>
         <label class="tg"><input type="checkbox" id="oBounce" checked> bounces</label>
         <label class="tg"><input type="checkbox" id="oLabel" checked> label marks</label>
         <span id="note"></span>
@@ -81,9 +89,10 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
       <div class="tlbar">
         <span>Show</span><select id="tlSpan"><option value="0">the whole item</option><option value="120">2 min</option><option value="30" selected>30 s</option><option value="10">10 s</option></select>
         <span class="mute small">around the playhead</span>
-        <span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:#5f7480"></i>between points</span><span><i class="sw" style="background:var(--near)"></i>near</span><span><i class="sw" style="background:var(--far)"></i>far</span></span>
+        <span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:#5f7480"></i>between points</span></span>
+        <span class="legend shape"><span>▲ serve</span><span>△ shot</span><span>● bounce in</span><span>◉ bounce out</span><span>○ hidden bounce</span><span>■ net</span><span>upper half: far · lower half: near</span></span>
       </div>
-      <div id="tl"><canvas id="tlc" height="230"></canvas></div>
+      <div id="tl"><canvas id="tlc" height="226"></canvas></div>
     </section>
   </div>
   <div style="display:grid;gap:12px;align-content:start;min-width:0">
@@ -201,20 +210,45 @@ function draw() {
     g += `<rect x="${b.px[0] - 9}" y="${b.px[1] - 9}" width="18" height="18" fill="none" stroke="${col}" stroke-width="${sw}"/>` +
          `<text x="${b.px[0] + 14}" y="${b.px[1] + 22}" fill="${col}" font-size="${zoom ? 12 : 22}" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">detection ${txt}</text>`;
   }
+  // A188: the hits (serve and shot) of the labels (triangle up) and of the detection (triangle down), coloured by result.
+  // A hit with no marked pixel takes the ball path point at its time.
+  if ($("#oHit").checked) {
+    const tri = (x, y, up, col, fill, txt, dy) => {
+      const s = zoom ? 8 : 14, d = up ? `M${x} ${y - s} L${x + s} ${y + s * .8} L${x - s} ${y + s * .8} Z` : `M${x} ${y + s} L${x + s} ${y - s * .8} L${x - s} ${y - s * .8} Z`;
+      return `<path d="${d}" fill="${fill ? col : "none"}" fill-opacity=".45" stroke="${col}" stroke-width="${sw}"/>` +
+             `<text x="${x + 16}" y="${y + dy}" fill="${col}" font-size="${zoom ? 12 : 22}" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">${txt}</text>`;
+    };
+    if ($("#oLabel").checked) for (const e of D.labels)
+      if ((e.kind === "serve" || e.kind === "shot") && e.px && near(e.t, 0.4)) g += tri(e.px[0], e.px[1], true, resColor(e.res), e.kind === "serve", `label ${e.kind} ${e.end || ""}`, -14);
+    for (const s of D.shots)
+      if (s.px && near(s.t, 0.4)) g += tri(s.px[0], s.px[1], false, resColor(s.res), s.serve, `detection ${s.serve ? "serve" : "hit"} ${s.near ? "near" : "far"}`, 30);
+  }
   if ($("#oLabel").checked) for (const e of D.labels) {
-    if (!e.px || !near(e.t, 0.6)) continue;
+    if (!e.px || !near(e.t, 0.6) || e.kind === "serve" || e.kind === "shot") continue;
     const col = resColor(e.res), x = e.px[0], y = e.px[1];
     const what = e.kind === "bounce" ? `${e.out ? "out" : "in"}${e.seen === false ? " (hidden)" : ""}` : e.kind === "net" ? `net ${e.net}` : e.kind;
     g += `<path d="M${x} ${y - 12} L${x + 12} ${y} L${x} ${y + 12} L${x - 12} ${y} Z" fill="none" stroke="${col}" stroke-width="${sw}"/>` +
          `<text x="${x + 14}" y="${y - 12}" fill="${col}" font-size="${zoom ? 12 : 22}" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">label ${what}</text>`;
   }
   $("#ov").innerHTML = g;
+  drawBanner(t);
   drawTimeline();
 }
 
 // ---- timeline
-const LANES = [["Points (app)", "pts"], ["Chain rows", "rows"], ["Label hits", "lh"], ["Chain shots", "ch"], ["Label bounces", "lb"],
-               ["Detection bounces", "db"], ["Label nets", "ln"], ["Detection nets", "dn"], ["Comments", "cm"]];
+// A188: one lane for the labels and one for the detection; a shape per kind (▲ serve, △ shot, ● bounce, ■ net),
+// the colour by result, far events in the upper half of the lane and near events in the lower half.
+const LANES = [["Points (app)", 22], ["Chain rows", 22], ["Labels", 66], ["Detection", 66], ["Comments", 20]];
+const BANNER_S = 1.5;                                  // s that a banner stays after its error
+function bannerErrors(t) {
+  // the errors of the kinds that are on, from their time to BANNER_S s after it (also after a step or a jump there)
+  return D.errors.filter(e => errOn[e.kind] && e.t - 0.02 <= t && t < e.t + BANNER_S);
+}
+function drawBanner(t) {
+  const es = bannerErrors(t), b = $("#banner");
+  b.style.display = es.length ? "block" : "none";
+  b.innerHTML = es.map(e => `<div class="bk-${e.kind}">${esc(e.banner || e.text)}</div>`).join("");
+}
 let view = [0, 1];
 function tlView() {
   const span = +$("#tlSpan").value, [a, b] = D.range;
@@ -226,28 +260,44 @@ function tlView() {
 function drawTimeline() {
   const c = $("#tlc"), W = c.clientWidth, H = c.height;
   if (c.width !== W) c.width = W;
-  const x = c.getContext("2d"), lw = 118, lh = (H - 18) / LANES.length;
+  const x = c.getContext("2d"), lw = 118, top = [9];
+  LANES.forEach(([, h]) => top.push(top[top.length - 1] + h));
   view = tlView();
   const X = t => lw + (t - view[0]) / (view[1] - view[0]) * (W - lw - 6);
   x.clearRect(0, 0, W, H);
   x.font = "11px system-ui"; x.textBaseline = "middle";
-  LANES.forEach(([n], i) => { x.fillStyle = css("--mute"); x.fillText(n, 4, 9 + lh * i + lh / 2); x.fillStyle = css("--line"); x.fillRect(lw, 9 + lh * (i + 1) - 0.5, W - lw, 1); });
-  const Y = i => 9 + lh * i;
+  const Y = i => top[i], LH = i => LANES[i][1];
+  LANES.forEach(([n], i) => {
+    x.fillStyle = css("--mute"); x.fillText(n, 4, Y(i) + LH(i) / 2); x.fillStyle = css("--line"); x.fillRect(lw, Y(i + 1) - 0.5, W - lw, 1);
+    if (i === 2 || i === 3) { x.globalAlpha = .35; x.fillRect(lw, Y(i) + LH(i) / 2, W - lw, 1); x.globalAlpha = 1;
+      x.font = "10px system-ui"; x.fillText("far", 84, Y(i) + 10); x.fillText("near", 84, Y(i) + LH(i) - 10); x.font = "11px system-ui"; }
+  });
   const vis = t => t >= view[0] - 1 && t <= view[1] + 1;
-  const tick = (lane, t, col, h = 0.7, w = 2) => { if (!vis(t)) return; x.fillStyle = col; x.fillRect(X(t) - w / 2, Y(lane) + lh * (1 - h) / 2, w, lh * h); };
-  const barr = (lane, a, b, col, txt) => { if (b < view[0] || a > view[1]) return; const xa = Math.max(lw, X(a)), xb = Math.min(W, X(b)); x.fillStyle = col; x.globalAlpha = .35; x.fillRect(xa, Y(lane) + 3, xb - xa, lh - 6); x.globalAlpha = 1; if (txt && xb - xa > 30) { x.fillStyle = css("--ink"); x.fillText(txt, xa + 3, Y(lane) + lh / 2); } };
+  const tick = (lane, t, col, h = 0.7, w = 2) => { if (!vis(t)) return; x.fillStyle = col; x.fillRect(X(t) - w / 2, Y(lane) + LH(lane) * (1 - h) / 2, w, LH(lane) * h); };
+  const barr = (lane, a, b, col, txt) => { if (b < view[0] || a > view[1]) return; const xa = Math.max(lw, X(a)), xb = Math.min(W, X(b)); x.fillStyle = col; x.globalAlpha = .35; x.fillRect(xa, Y(lane) + 3, xb - xa, LH(lane) - 6); x.globalAlpha = 1; if (txt && xb - xa > 30) { x.fillStyle = css("--ink"); x.fillText(txt, xa + 3, Y(lane) + LH(lane) / 2); } };
+  // a marker: shape "serve" (filled triangle), "shot" (outline triangle), "bounce" (filled circle; out: a ring; hidden: outline),
+  // "net" (square); side far (upper half), near (lower half) or null (middle)
+  const mark = (lane, t, shape, col, side, opt = {}) => {
+    if (!vis(t)) return;
+    const cx = X(t), mid = Y(lane) + LH(lane) / 2, cy = side === "far" ? mid - LH(lane) / 4 : side === "near" ? mid + LH(lane) / 4 : mid, r = 5;
+    x.fillStyle = col; x.strokeStyle = col; x.lineWidth = 1.6; x.beginPath();
+    if (shape === "serve" || shape === "shot") { x.moveTo(cx, cy - r - 1); x.lineTo(cx + r, cy + r - 1); x.lineTo(cx - r, cy + r - 1); x.closePath(); shape === "serve" ? x.fill() : x.stroke(); }
+    else if (shape === "net") { x.rect(cx - r + 1, cy - r + 1, 2 * r - 2, 2 * r - 2); x.fill(); }
+    else { x.arc(cx, cy, r - 0.5, 0, 2 * Math.PI); if (opt.hidden) x.stroke(); else { x.fill(); if (opt.out) { x.beginPath(); x.fillStyle = css("--card"); x.arc(cx, cy, 2, 0, 2 * Math.PI); x.fill(); } } }
+  };
+  const courtSide = c => !c ? null : c[1] > 0 ? "far" : "near";
+  const outOf = c => c && !(Math.abs(c[0]) <= SW && Math.abs(c[1]) <= BL);
   D.points.forEach(p => barr(0, p.start, p.end, css("--accent"), `point ${p.n}`));
   D.rows.forEach(r => barr(1, r.start, r.end, r.fault ? css("--warn") : css("--mute"), (r.case || "") + (r.nearWins == null ? "" : r.nearWins ? " · near wins" : " · far wins")));
-  const endCol = e => e === "near" ? css("--near") : css("--far");
   D.labels.forEach(e => {
-    if (e.kind === "serve" || e.kind === "shot") { tick(2, e.t, resColor(e.res), e.kind === "serve" ? 0.9 : 0.6, 3); tick(2, e.t, endCol(e.end), 0.25, 3); }
-    else if (e.kind === "bounce") { tick(4, e.t, resColor(e.res), e.out ? 0.9 : 0.55, e.seen === false ? 1.5 : 3); }
-    else if (e.kind === "net") tick(6, e.t, resColor(e.res), 0.8, 3);
+    if (e.kind === "serve" || e.kind === "shot") mark(2, e.t, e.kind, resColor(e.res), e.end);
+    else if (e.kind === "bounce") mark(2, e.t, "bounce", resColor(e.res), courtSide(e.court), {out: e.out, hidden: e.seen === false});
+    else if (e.kind === "net") mark(2, e.t, "net", resColor(e.res), null);
   });
-  D.shots.forEach(s => { tick(3, s.t, resColor(s.res), 0.6, 3); tick(3, s.t, s.near ? css("--near") : css("--far"), 0.25, 3); });
-  D.bounces.forEach(b => tick(5, b.t, resColor(b.res), b.margin != null && b.margin < 0 ? 0.9 : 0.55, 3));
-  D.nets.forEach(n => tick(7, n.t, resColor(n.res), 0.8, 3));
-  (D.comments || []).forEach(m => { if (m.t != null) tick(8, m.t, css("--accent"), 0.9, 4); });
+  D.shots.forEach(s => mark(3, s.t, s.serve ? "serve" : "shot", resColor(s.res), s.near ? "near" : "far"));
+  D.bounces.forEach(b => mark(3, b.t, "bounce", resColor(b.res), courtSide(b.court), {out: outOf(b.court)}));
+  D.nets.forEach(n => mark(3, n.t, "net", resColor(n.res), null));
+  (D.comments || []).forEach(m => { if (m.t != null) tick(4, m.t, css("--accent"), 0.9, 4); });
   // the time axis and the playhead
   x.fillStyle = css("--mute"); x.textBaseline = "top";
   const span = view[1] - view[0], stepS = [1, 2, 5, 10, 30, 60, 120, 300].find(s => span / s <= 10) || 600;
@@ -260,7 +310,7 @@ function drawTimeline() {
 function renderErrors() {
   const counts = {}; D.errors.forEach(e => counts[e.kind] = (counts[e.kind] || 0) + 1);
   $("#errFilter").innerHTML = Object.entries(ERRK).filter(([k]) => counts[k]).map(([k, n]) => `<label class="tg"><input type="checkbox" data-k="${k}" ${errOn[k] ? "checked" : ""}> <span class="k-${k}">${n} ${counts[k]}</span></label>`).join("");
-  document.querySelectorAll("#errFilter input").forEach(i => i.onchange = () => { errOn[i.dataset.k] = i.checked; renderErrors(); });
+  document.querySelectorAll("#errFilter input").forEach(i => i.onchange = () => { errOn[i.dataset.k] = i.checked; renderErrors(); draw(); });
   const es = D.errors.filter(e => errOn[e.kind]);
   $("#errCount").textContent = `${D.errors.filter(e => !NOT_ERR.has(e.kind)).length} errors, ${counts.notLabeled || 0} not labeled, ${counts.betweenPoints || 0} between points; click one to go 3 s before it`;
   $("#errs").innerHTML = es.map((e, i) => `<div class="err" data-t="${e.t}"><span class="t">${fmt(e.t)}</span><span class="k-${e.kind}">${esc(e.text)}</span>${e.cause ? `<div class="cause">${esc(e.cause)}</div>` : ""}</div>`).join("") || `<div class="mute">none of the kinds that are on</div>`;
@@ -324,7 +374,7 @@ document.addEventListener("keydown", e => {
   };
   if (map[k]) { e.preventDefault(); map[k](); draw(); }
 });
-["#oCourt", "#oBall", "#oFlight", "#oBounce", "#oLabel"].forEach(s => $(s).onchange = draw);
+["#oCourt", "#oBall", "#oFlight", "#oHit", "#oBounce", "#oLabel"].forEach(s => $(s).onchange = draw);
 $("#tlSpan").onchange = draw;
 window.addEventListener("resize", draw);
 (function loop() { if (D && !stillMode && !v.paused) draw(); requestAnimationFrame(loop); })();

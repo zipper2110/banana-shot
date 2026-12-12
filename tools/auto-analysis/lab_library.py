@@ -572,6 +572,64 @@ def _match(pred, true, tol):
     return se.match(pred, true, tol)
 
 
+# A188: the banner of the video page (the error at the playhead) and the pixel of a hit for the overlay
+def side_of(court):
+    """near or far of a court place (y in m, the far end > 0), or None."""
+    return None if not court else ("far" if court[1] > 0 else "near")
+
+
+def _par(*parts):
+    parts = [p for p in parts if p]
+    return f" ({', '.join(parts)})" if parts else ""
+
+
+FALSE_WORD = {"falseExtra": "false", "notLabeled": "not labeled:", "betweenPoints": "between points:"}
+
+
+def error_banner(kind, what, lab=None, det=None, text=""):
+    """The short banner text of an error: the kind and the event, for example "missed bounce (near, out)" or
+    "wrong in/out: label in, detection out". lab = the label mark, det = the detection (shot, bounce or net event)."""
+    lab, det = lab or {}, det or {}
+    if kind == "missed":
+        if what == "hit":
+            return f"missed {lab.get('kind', 'hit')}" + _par(lab.get("end"))
+        if what == "bounce":
+            return "missed bounce" + _par(side_of(lab.get("court")), "out" if lab.get("out") else None,
+                                          "hidden" if lab.get("seen") is False else None)
+        return "missed net" + _par(lab.get("net"))
+    if kind in FALSE_WORD:
+        w = FALSE_WORD[kind]
+        if what == "hit":
+            return f"{w} hit" + _par("near" if det.get("near") else "far")
+        if what == "bounce":
+            c = det.get("court")
+            out = c is not None and not (abs(c[0]) <= 4.115 and abs(c[1]) <= 11.885)
+            return f"{w} bounce" + _par(side_of(c), "out" if out else None)
+        return f"{w} net" + _par(det.get("kind"))
+    if kind == "wrongName":
+        if what == "hit":
+            return f"wrong hitter: label {lab.get('end')}, detection {'near' if det.get('near') else 'far'}"
+        return f"wrong net kind: label {lab.get('net')}, detection {det.get('kind')}"
+    if kind == "wrongInOut":
+        c = det.get("court")
+        inside = c is not None and abs(c[0]) <= 4.115 and abs(c[1]) <= 11.885
+        return f"wrong in/out: label {'out' if lab.get('out') else 'in'}, detection {'in' if inside else 'out'}"
+    return f"failed check: {text}"
+
+
+def path_px(ball, t, tol=0.05):
+    """The ball path point nearest to the time t (within tol s), as [x, y] px, or None. ball: [[t, x, y, id]] sorted by t."""
+    import bisect
+    if not ball:
+        return None
+    k = bisect.bisect_left([p[0] for p in ball], t)
+    near = [p for p in ball[max(0, k - 1):k + 1] if abs(p[0] - t) <= tol]
+    if not near:
+        return None
+    p = min(near, key=lambda p: abs(p[0] - t))
+    return [p[1], p[2]]
+
+
 def _causes():
     """{(fragment, round(t, 3)): text} of the A176 sort (the stage and the event at the miss)."""
     if not os.path.exists(A176):
@@ -662,7 +720,7 @@ def item(item_id):
         for j, e in enumerate(evlist):
             e["_res"] = "found" if j in got else "missed"
             if j not in got:
-                errors.append({"kind": "missed", "what": kind, "t": e["t"], "time": fmt(e["t"]),
+                errors.append({"kind": "missed", "what": kind, "t": e["t"], "time": fmt(e["t"]), "banner": error_banner("missed", kind, lab=e),
                                "text": f"missed {kind}" + (f" ({e.get('kind')} {e.get('end', '')})".rstrip() if kind == "hit" else
                                                           (" (hidden: the I key)" if e.get("seen") is False else "") if kind == "bounce" else ""),
                                "cause": causes.get((item_id, round(e["t"], 3)), "")})
@@ -672,16 +730,19 @@ def item(item_id):
                 p["_res"] = "found"
             elif (fk := false_kind(kind + "s", p["t"], scopes, spans, rows)) == "falseExtra":
                 p["_res"] = "false"
-                errors.append({"kind": "falseExtra", "what": kind, "t": p["t"], "time": fmt(p["t"]), "text": f"false {kind} (no label)", "cause": ""})
+                errors.append({"kind": "falseExtra", "what": kind, "t": p["t"], "time": fmt(p["t"]), "text": f"false {kind} (no label)", "cause": "",
+                               "banner": error_banner("falseExtra", kind, det=p)})
             elif fk == "betweenPoints":
                 p["_res"] = "between"
                 errors.append({"kind": "betweenPoints", "what": kind, "t": p["t"], "time": fmt(p["t"]), "cause": "",
+                               "banner": error_banner("betweenPoints", kind, det=p),
                                "text": f"{kind} detection between points (outside every labeled point and every detected row)"})
             else:
                 p["_res"] = "unlabeled"
                 why = ("outside the time that the labels cover (after the last mark or before the label window)"
                        if any(kind + "s" in x["groups"] for x in scopes) else f"the labels of this part have no {kind}s")
                 errors.append({"kind": "notLabeled", "what": kind, "t": p["t"], "time": fmt(p["t"]), "cause": "",
+                               "banner": error_banner("notLabeled", kind, det=p),
                                "text": f"{kind} detection, not labeled: {why}"})
         return got
     gh = lane(lh, mh, shots, "hit")
@@ -690,11 +751,13 @@ def item(item_id):
     for j, i in gh.items():                            # wrong name: the hitter end
         if ("near" if shots[i]["near"] else "far") != lh[j].get("end"):
             errors.append({"kind": "wrongName", "what": "hit", "t": lh[j]["t"], "time": fmt(lh[j]["t"]),
+                           "banner": error_banner("wrongName", "hit", lab=lh[j], det=shots[i]),
                            "text": f"hitter: label {lh[j].get('end')}, chain {'near' if shots[i]['near'] else 'far'}", "cause": ""})
     for j, i in gn.items():
         k = "cord" if ln[j].get("net") == "cord" else "net"
         if dnet[i]["kind"] != k:
             errors.append({"kind": "wrongName", "what": "net", "t": ln[j]["t"], "time": fmt(ln[j]["t"]),
+                           "banner": error_banner("wrongName", "net", lab=ln[j], det=dnet[i]),
                            "text": f"net: label {ln[j].get('net')}, detection {dnet[i]['kind']}", "cause": ""})
     # the user's in/out against the detection place (singles court; the serve box after a serve is not checked here)
     for j, e in enumerate(lb):
@@ -705,30 +768,35 @@ def item(item_id):
         inside = abs(x) <= 4.115 and abs(y) <= 11.885
         if inside == bool(e.get("out")):
             errors.append({"kind": "wrongInOut", "what": "bounce", "t": e["t"], "time": fmt(e["t"]),
+                           "banner": error_banner("wrongInOut", "bounce", lab=e, det=dbounce[i]),
                            "text": f"label {'out' if e.get('out') else 'in'}, detection place x {x:+.2f} y {y:+.2f} m", "cause": ""})
     for ch in checks:
         if ch["verdict"] in ("fail", "stale"):
-            errors.append({"kind": "check", "what": ch["type"], "t": a, "time": fmt(a), "text": f"{ch['verdict']}: {ch['text']}", "cause": ""})
+            errors.append({"kind": "check", "what": ch["type"], "t": a, "time": fmt(a), "text": f"{ch['verdict']}: {ch['text']}", "cause": "",
+                           "banner": error_banner("check", ch["type"], text=f"{ch['verdict']}: {ch['text']}")})
     errors.sort(key=lambda e: e["t"])
     pts = [{"n": k + 1, "start": s, "end": e} for k, (s, e, _) in enumerate(gt_points(video)) if e > a and s < b]
     cm = [c for c in comments() if c["item"] == item_id]
     margin = lambda c: None if not c else round(min(4.115 - abs(c[0]), 11.885 - abs(c[1])), 2)
+    ball = _ball_track(video, a, b)
+    hit_px = lambda e: e.get("px") or (path_px(ball, e["t"]) if e["kind"] in ("serve", "shot") else None)
     return {"id": item_id, "title": title, "type": typ, "video": video, "conditions": conditions(video),
             "range": [a, b], "rangeText": f"{fmt(a)}-{fmt(b)}", "points": pts, "pointText": point_numbers(video, a, b),
             "media": {"t0": media["t0"], "kind": media["kind"], "name": os.path.basename(media["file"] or ""),
                       "exists": bool(media["file"]) and os.path.exists(media["file"])},
             "labels": [{"t": e["t"], "kind": e["kind"], "end": e.get("end"), "out": e.get("out"), "seen": e.get("seen"),
-                        "net": e.get("net"), "px": e.get("px"), "court": e.get("court"), "margin": margin(e.get("court")),
-                        "res": e.get("_res")} for e in evs],
+                        "net": e.get("net"), "px": hit_px(e), "pxFromPath": not e.get("px") and hit_px(e) is not None,
+                        "court": e.get("court"), "margin": margin(e.get("court")), "res": e.get("_res")} for e in evs],
             "rows": [{"start": x["start"], "end": x["end"], "serverNear": x.get("serverNear"),
                       "case": (x.get("chain") or {}).get("case") if isinstance(x.get("chain"), dict) else None,
                       "nearWins": x.get("chainNearWins", x.get("nearWins")), "fault": bool(x.get("fault"))} for x in rws],
-            "shots": [{"t": s["t"], "near": s["near"], "end": s.get("end"), "res": s.get("_res")} for s in shots],
+            "shots": [{"t": s["t"], "near": s["near"], "end": s.get("end"), "serve": s.get("how") == "first" or "serve" in s,
+                       "px": path_px(ball, s["t"]), "res": s.get("_res")} for s in shots],
             "bounces": [{"t": e["t"], "px": e.get("px"), "court": e.get("court"), "margin": margin(e.get("court")),
                          "res": e.get("_res")} for e in dbounce],
-            "nets": [{"t": e["t"], "kind": e["kind"], "res": e.get("_res")} for e in dnet],
+            "nets": [{"t": e["t"], "kind": e["kind"], "px": e.get("px"), "res": e.get("_res")} for e in dnet],
             "flights": [f for f in fl if f["t1"] > a and f["t0"] < b],
-            "ball": _ball_track(video, a, b), "court": _court_track(video, a, b),
+            "ball": ball, "court": _court_track(video, a, b),
             "errors": errors, "comments": cm, "checks": checks, "labeledScope": scopes,
             "sources": {"rows": rows_src, "flights": ffolder, "labels": "case_lib.labels (the truth: played on, track court)"}}
 

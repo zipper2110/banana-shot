@@ -5325,8 +5325,10 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S2",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E401"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "find why a rerun of the ball model on the same frames finds only 0 to 94 % of the stored blobs (E399): decoder, scale, rotation, colour range, frame index, or the model input",
@@ -5336,7 +5338,8 @@
    "doneWhen": [
     "the cause named with a small repro",
     "a fix or a decision, with the stage key effect"
-   ]
+   ],
+   "note": "E401: the decode is the same (100 % of the stored blobs with the stored settings); E399 used other weights (wasb_tennis) and passes (dim,low) than the lab blobs (dim, fold weights). No code or key change."
   },
   {
    "id": "A186",

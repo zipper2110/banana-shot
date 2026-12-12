@@ -20,6 +20,20 @@ if [[ "$(value architecture)" != "macos-arm64" ]]; then
   exit 1
 fi
 
+# Downloads $2 to $1 (if the file is not in the cache) and checks its SHA-256 $3.
+fetch_verified() {
+  local file="$1" url="$2" sha="$3"
+  if [[ ! -f "$file" ]]; then
+    echo "Downloading $(basename "$file")"
+    curl -fL --retry 3 --silent --show-error -o "$file.part" "$url"
+    mv "$file.part" "$file"
+  fi
+  if ! echo "$sha  $file" | shasum -a 256 -c - >/dev/null; then
+    echo "SHA-256 mismatch for $file. Expected $sha, got $(shasum -a 256 "$file" | cut -d' ' -f1)." >&2
+    exit 1
+  fi
+}
+
 get_dependency() {
   local name="$1" archive url sha directory file
   archive="$(value "$name.archiveName")"
@@ -31,15 +45,7 @@ get_dependency() {
   }
 
   file="$CACHE/$archive"
-  if [[ ! -f "$file" ]]; then
-    echo "Downloading $archive"
-    curl -fL --retry 3 --silent --show-error -o "$file.part" "$url"
-    mv "$file.part" "$file"
-  fi
-  if ! echo "$sha  $file" | shasum -a 256 -c - >/dev/null; then
-    echo "SHA-256 mismatch for $file. Expected $sha, got $(shasum -a 256 "$file" | cut -d' ' -f1)." >&2
-    exit 1
-  fi
+  fetch_verified "$file" "$url" "$sha"
 
   rm -rf "${OUT:?}/$directory"
   tar -xJf "$file" -C "$OUT" "$directory"
@@ -49,7 +55,20 @@ mkdir -p "$CACHE" "$OUT"
 get_dependency mpv
 get_dependency ffmpeg
 
-for path in mpv/libmpv.dylib mpv/libmpv.2.dylib mpv/libMoltenVK.dylib ffmpeg/bin/ffmpeg ffmpeg/bin/ffprobe; do
+# A191: the model files of the Rough level. They are plain files in the models release (no archive): the same
+# download and SHA-256 check, then a copy to natives/macos-arm64/models (OnnxRoughRunner.defaultModelDir).
+mkdir -p "$OUT/models"
+models=0
+while name="$(value "roughModels.files.$models.name" 2>/dev/null)"; do
+  [[ -n "$name" && "$name" != */* ]] || { echo "Bad model file name in the manifest: $name" >&2; exit 1; }
+  fetch_verified "$CACHE/$name" "$(value "roughModels.files.$models.url")" "$(value "roughModels.files.$models.sha256")"
+  cp "$CACHE/$name" "$OUT/models/$name"
+  models=$((models + 1))
+done
+[[ "$models" -gt 0 ]] || { echo "The manifest has no roughModels files." >&2; exit 1; }
+
+for path in mpv/libmpv.dylib mpv/libmpv.2.dylib mpv/libMoltenVK.dylib ffmpeg/bin/ffmpeg ffmpeg/bin/ffprobe \
+  models/dinov2_s14_252x448.onnx models/rally_basedelta.json; do
   [[ -e "$OUT/$path" ]] || { echo "The native files are incomplete: $OUT/$path" >&2; exit 1; }
 done
 # The files have an ad-hoc signature. An Apple Silicon Mac does not run unsigned arm64 code.

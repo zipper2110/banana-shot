@@ -651,11 +651,26 @@ def path_px(ball, t, tol=0.05):
     return [p[1], p[2]]
 
 
-def court_line_rects():
-    """E461: [[name, x0, y0, x1, y1]] of each court line and centre mark (court metres, court_lines.rects of S3: the
-    paint inside the outer edges, 5 cm). The page maps the 4 corners to the picture with the court track."""
+LINES_LAB = os.path.join(LAB, "ws", "s3", "a190", "lines")    # S3 A190: the measured line widths of each lab court (<match>.json)
+
+
+def court_line_rects(video):
+    """E461: {"rects": [[name, x0, y0, x1, y1]], "source", "widths": {name: [m, flag]}}: each court line and centre mark
+    as a rectangle in court metres (court_lines.rects of S3: the paint inside the outer edges). The widths are the
+    measure of this court: the app stage court_lines.json in the work folder of the video, else the lab file of S3,
+    else the defaults of court_lines. The page maps the 4 corners to the picture."""
     import court_lines
-    return [[n, x0, y0, x1, y1] for n, ((x0, y0), (x1, y1)) in court_lines.rects().items()]
+    lines, source = None, "defaults"
+    app = _app_folder(video)
+    for p in ([os.path.join(app, "court_lines.json")] if app else []) + [os.path.join(LINES_LAB, f"{video}.json")]:
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8") as f:
+                lines, source = json.load(f).get("lines"), p
+            break
+    rects = [[n, x0, y0, x1, y1] for n, ((x0, y0), (x1, y1)) in court_lines.rects(lines).items()]
+    widths = {n: [court_lines.width_of(n, lines), ((lines or {}).get(n) or {}).get("flag", "default")
+                  if isinstance((lines or {}).get(n), dict) else "default"] for n in court_lines.LINES}
+    return {"rects": rects, "source": source, "widths": widths}
 
 
 def one_mark(labels, shots, bounces):
@@ -835,7 +850,7 @@ def item(item_id):
                          "res": e.get("_res")} for e in dbounce],
             "nets": [{"t": e["t"], "kind": e["kind"], "px": e.get("px"), "res": e.get("_res")} for e in dnet],
             "flights": [f for f in fl if f["t1"] > a and f["t0"] < b],
-            "ball": ball, "court": _court_track(video, a, b), "courtLines": court_line_rects(),
+            "ball": ball, "court": _court_track(video, a, b), "courtLines": court_line_rects(video),
             "errors": errors, "comments": cm, "checks": checks, "labeledScope": scopes,
             "sources": {"rows": rows_src, "flights": ffolder, "labels": "case_lib.labels (the truth: played on, track court)"}}
     one_mark(out["labels"], out["shots"], out["bounces"])

@@ -5293,6 +5293,46 @@
     "a cause table with counts and page times in the journal",
     "options with a gain estimate and a cost"
    ]
+  },
+  {
+   "id": "A184",
+   "kind": "fix",
+   "title": "Split a flight at a turn inside it (ball_3d)",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "a flight that spans a hit or a bounce is split at the turn, so the event is found (up to 15 of the 86 misses, 4 of them serves; E399 option 1)",
+    "impact": "the largest gain on the track side, CPU only",
+    "text": "From A183, 2026-12-12. Next options in order: bridge a hole at the near player with the wrist (3), static-blob mask (4), short fit near a turn (5)."
+   },
+   "doneWhen": [
+    "a switch, test first",
+    "seen layer, library and case history with no loss"
+   ]
+  },
+  {
+   "id": "A185",
+   "kind": "analysis",
+   "title": "Today's video decode differs from the stored ball-stage decode",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S2",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "find why a rerun of the ball model on the same frames finds only 0 to 94 % of the stored blobs (E399): decoder, scale, rotation, colour range, frame index, or the model input",
+    "impact": "the ball stage must give the same result for the same video; else caches and benches are not comparable",
+    "text": "From S5 A183, 2026-12-12. Small sample first; no full ball runs."
+   },
+   "doneWhen": [
+    "the cause named with a small repro",
+    "a fix or a decision, with the stage key effect"
+   ]
   }
  ],
  "links": [

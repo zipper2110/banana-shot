@@ -585,7 +585,13 @@ def _court_track(video, a, b):
         ws = ball_events.court_windows(os.path.join(LAB, "data", video))
     except (OSError, ValueError):
         return []
-    return [{"t0": w["t0"], "t1": w["t1"], "H": np.asarray(w["H"], float).tolist()} for w in ws if w["t1"] > a - 5 and w["t0"] < b + 5]
+    def ground(w):
+        # E461: the refined model of the window (court_refine; the bounce places use it through ball_events.ground_fix):
+        # its H and the half models (near, far) when it has them; the court lines are drawn through it
+        g = w.get("ground")
+        return None if not g else {k: np.asarray(g[k], float).tolist() for k in ("H", "H_near", "H_far") if k in g}
+    return [dict({"t0": w["t0"], "t1": w["t1"], "H": np.asarray(w["H"], float).tolist()}, **({"ground": ground(w)} if ground(w) else {}))
+            for w in ws if w["t1"] > a - 5 and w["t0"] < b + 5]
 
 
 def _match(pred, true, tol):

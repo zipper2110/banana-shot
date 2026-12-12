@@ -370,6 +370,24 @@ class CourtLines(unittest.TestCase):
         self.assertAlmostEqual(got["center"][2] - got["center"][0], 0.04)
 
 
+class CourtTrack(unittest.TestCase):
+    """E461: the court track of the page has the refined model of a window (ground) when the window has one."""
+
+    def test_ground(self):
+        import ball_events
+        old = ball_events.court_windows
+        I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+        ball_events.court_windows = lambda folder: [
+            {"t0": 0, "t1": 60, "H": I},
+            {"t0": 60, "t1": 120, "H": I, "ground": {"H": I, "H_near": I, "H_far": I, "refine": {"done": True}}}]
+        try:
+            tr = L._court_track("m9999", 10, 100)
+        finally:
+            ball_events.court_windows = old
+        self.assertNotIn("ground", tr[0])
+        self.assertEqual(sorted(tr[1]["ground"]), ["H", "H_far", "H_near"])
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

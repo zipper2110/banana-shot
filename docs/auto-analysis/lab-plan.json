@@ -5054,17 +5054,19 @@
    "journal": [
     "E386"
    ],
-   "status": "open",
-   "waitingFor": "user: clear-out cut on or off",
+   "status": "in_progress",
+   "waitingFor": "",
    "expected": {
     "outcome": "the chain keeps a point going when a hit follows an out bounce in the same rally, for serves and other shots; the winner comes from the real end of the rally",
     "impact": "fewer cut points and wrong winners on close calls that the players played on",
-    "text": "The user, 2026-12-11: follow the play as the players did; the algorithms must not stop the play. m001 48:26.892 (label page time) is a serve a bit out, played on. Watch for false hits after a real out bounce."
+    "text": "The user, 2026-12-11: follow the play as the players did; the algorithms must not stop the play. m001 48:26.892 (label page time) is a serve a bit out, played on. Watch for false hits after a real out bounce. User, 2026-12-12: test the clear-out cut at 50, 60 and 70 cm out (the place is not precise yet); ship the best with no loss, adjust later."
    },
    "doneWhen": [
     "a test with a played-on out serve and a played-on out shot",
     "the library shows no loss; false hits after real out bounces are counted",
-    "journal row with the numbers"
+    "journal row with the numbers",
+    "the cut measured at 50, 60 and 70 cm on the lab, m1116, the iPhone, m001 and the library",
+    "the best margin shipped with no loss, or the cut stays off"
    ]
   },
   {

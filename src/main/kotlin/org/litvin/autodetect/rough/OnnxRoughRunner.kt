@@ -68,6 +68,25 @@ class OnnxRoughRunner(
         return true
     }
 
+    /**
+     * The run time on this computer: the seconds of the video or the range, times the measured cost of one second
+     * (E454: 0.30 s with 8 threads on the dev PC, 95 % of it the image stage), scaled by the count of threads. Null when
+     * the length of the video is not known.
+     */
+    override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? {
+        val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: videoSeconds(video) ?: return null
+        return seconds * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
+    }
+
+    /** The length of the video from ffprobe (format duration), or null. */
+    private fun videoSeconds(video: File): Double? = runCatching {
+        val p = ProcessBuilder(ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video.absolutePath)
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val text = p.inputStream.bufferedReader().readText().trim()
+        p.waitFor()
+        text.toDoubleOrNull()
+    }.getOrNull()
+
     override fun stop() {
         stopped = true
     }
@@ -149,6 +168,10 @@ class OnnxRoughRunner(
     companion object {
         const val RALLY_MODEL = "basedelta"
         const val ENGINE = "onnx-rough-1"
+
+        /** E454: the run time for one second of video with [REFERENCE_THREADS] threads (dev PC, m1015 and m1020). */
+        const val SECONDS_PER_VIDEO_SECOND = 0.30
+        const val REFERENCE_THREADS = 8
 
         /**
          * The folder of the Rough model files: the property `bananashot.roughModels`, else `natives/<platform>/models`

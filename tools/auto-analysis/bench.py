@@ -1021,6 +1021,39 @@ def report(man, sets, skipped, same):
 BALL_LABELS = os.path.join(HERE, "ball_labels_e27.json")
 BALL_FOLD = {"m1021": "e38_f1.pth", "m1020": "e38_f2.pth", "m1015": "e38_f3.pth", "m1030": "e38_f4.pth"}   # E38 folds
 BALL_SHIPPED = "ball_e38.pth"
+LAB_BLOB_PASSES = ["dim"]     # E38b, E38d: the passes of the stored lab blob files (wasb_*_s0.35_e27_k2.npy)
+
+
+def lab_ball(mid):
+    """E401: (passes, weights) of the stored lab blob file of the lab match mid: the dim pass and the E38 fold that did
+    not train on mid. The file name ("_e27") does not show them. A rerun of the lab ball model must use these (use
+    lab_ball_rerun), else its blobs are not the stored ones (E399 used dim,low and wasb_tennis: 11 to 46 % the same)."""
+    if mid not in BALL_FOLD:
+        raise KeyError(f"{mid} is not a lab match with stored blobs (lab matches: {sorted(BALL_FOLD)})")
+    return list(LAB_BLOB_PASSES), BALL_FOLD[mid]
+
+
+def lab_ball_rerun(mid, start, dur, stride=2, net=None, quiet=True, nets=None):
+    """E401: ball_wasb.run of the stored lab ball model (lab_ball) on start..dur s of the lab match mid, with no file
+    written. The rows have the frame index of this decode (0 = the first frame at or after start); to compare them with
+    the stored file, start at a stored frame time (frame_times.times(mid, WINDOWS[mid][0]) - 1e-4) and add its index.
+    The passes and weights of ball_wasb are set for the run and given back after it (also on an error). net: a model of
+    the fold weights; nets: a dict weights -> model, as a cache across calls. Returns the rows (frame, x, y, score, peak)."""
+    import ball_wasb
+    passes, weights = lab_ball(mid)
+    old = ball_wasb.PASSES, ball_wasb.WEIGHTS
+    ball_wasb.PASSES, ball_wasb.WEIGHTS = passes, weights
+    try:
+        if net is None:
+            if nets is not None and weights in nets:
+                net = nets[weights]
+            else:
+                net = ball_wasb.load_model()
+                if nets is not None:
+                    nets[weights] = net
+        return ball_wasb.run(mid, start, dur, 0.35, stride, save=False, net=net, quiet=quiet)
+    finally:
+        ball_wasb.PASSES, ball_wasb.WEIGHTS = old
 BALL_SETUPS = {"dim": ["dim"], "one": ["one"], "crop": []}   # dim: detect.py now; one: one pass, full crop; crop: old crop
 M0913W = {"video": r"D:\PXL_20260913_1_Vlad.mp4", "folder": r"D:\bananashot-lab\e27\work"}   # the E27 work copy of m0913
 

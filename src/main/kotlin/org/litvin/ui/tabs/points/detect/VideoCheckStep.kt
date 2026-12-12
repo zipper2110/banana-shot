@@ -451,6 +451,14 @@ internal object VideoCheckTexts {
     }
 
     /** The line of the score of the level [key]. */
+    /** A195: the score line of the release view (Rough only), with no level name. */
+    fun roughScoreLine(score: String?): String = when (score) {
+        VideoCheckResult.GOOD -> tr("detect.vcheck.rough.good")
+        VideoCheckResult.SO_SO -> tr("detect.vcheck.rough.soSo")
+        VideoCheckResult.POOR -> tr("detect.vcheck.rough.poor")
+        else -> tr("detect.vcheck.rough.unknown")
+    }
+
     fun scoreLine(score: String?, key: String): String = when (score) {
         VideoCheckResult.GOOD -> tr("detect.vcheck.score.good", "level" to levelName(key))
         VideoCheckResult.SO_SO -> tr("detect.vcheck.score.soSo", "level" to levelName(key))
@@ -498,9 +506,10 @@ internal object VideoCheckPage {
         WrapText(text, if (weight == null) UiKit.font(size) else UiKit.font(size, weight), color, 1.45f, TEXT_WIDTH).apply { this.name = name }
 
     /** The page while the check runs. [bar] and [count] are the progress parts that the wizard updates. */
-    fun running(key: String, bar: ProgressLine, count: JLabel, tips: FilmingTips): JComponent {
+    fun running(key: String, bar: ProgressLine, count: JLabel, tips: FilmingTips, rough: Boolean = false): JComponent {
+        val line = if (rough) tr("detect.vcheck.rough.running") else tr("detect.vcheck.running", "level" to VideoCheckTexts.levelName(key))
         val check = DialogGroup(tr("detect.vcheck.title"), Material2MZ.VIDEOCAM, "detect-vcheck").apply {
-            text(wrap(tr("detect.vcheck.running", "level" to VideoCheckTexts.levelName(key)), "detect-vcheck-text"))
+            text(wrap(line, "detect-vcheck-text"))
             indented(JPanel(BorderLayout(10, 0)).apply {
                 isOpaque = false
                 add(bar, BorderLayout.CENTER)
@@ -522,7 +531,7 @@ internal object VideoCheckPage {
      * The page after the check, for the level [key], with the [close] note under it. With no result (no check script,
      * a failed or a too slow check), the filming [tips] stay on the page.
      */
-    fun result(outcome: VideoCheckOutcome?, key: String, close: String, tips: FilmingTips, otherLevels: Boolean = true): JComponent {
+    fun result(outcome: VideoCheckOutcome?, key: String, close: String, tips: FilmingTips, rough: Boolean = false): JComponent {
         val result = (outcome as? VideoCheckOutcome.Done)?.result
         return Stack(gap = 12).apply {
             name = "detect-video-check"
@@ -532,7 +541,7 @@ internal object VideoCheckPage {
                 })
                 add(tipsGroup(tips))
             } else {
-                add(scoreGroup(result, key, otherLevels))
+                add(scoreGroup(result, key, rough))
                 add(problemsGroup(result, key))
                 val score = result.scoreFor(key)
                 if (score == VideoCheckResult.POOR) {
@@ -545,15 +554,16 @@ internal object VideoCheckPage {
         }
     }
 
-    /** [otherLevels] false (A194, the release view: Rough only): no tip of a better level. */
-    private fun scoreGroup(result: VideoCheckResult, key: String, otherLevels: Boolean): DialogGroup {
+    /** [rough] (A194, A195: the release view, Rough only): no level names and no tip of a better level. */
+    private fun scoreGroup(result: VideoCheckResult, key: String, rough: Boolean): DialogGroup {
         val score = result.scoreFor(key)
         return DialogGroup(tr("detect.vcheck.title"), Material2MZ.VIDEOCAM, "detect-vcheck").apply {
             showNote(VideoCheckTexts.scoreWord(score))
             note.foreground = VideoCheckTexts.scoreColor(score)
             note.name = "detect-vcheck-score"
-            text(wrap(VideoCheckTexts.scoreLine(score, key), "detect-vcheck-text", 14.5f, Palette.FG_STRONG, UiKit.Weight.SEMIBOLD))
-            VideoCheckTexts.betterLevel(result, key)?.takeIf { otherLevels }?.let { better ->
+            val line = if (rough) VideoCheckTexts.roughScoreLine(score) else VideoCheckTexts.scoreLine(score, key)
+            text(wrap(line, "detect-vcheck-text", 14.5f, Palette.FG_STRONG, UiKit.Weight.SEMIBOLD))
+            VideoCheckTexts.betterLevel(result, key)?.takeIf { !rough }?.let { better ->
                 text(wrap(tr("detect.vcheck.better", "level" to VideoCheckTexts.levelName(better)), "detect-vcheck-better"))
             }
         }

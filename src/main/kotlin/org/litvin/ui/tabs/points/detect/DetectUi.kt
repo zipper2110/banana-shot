@@ -211,15 +211,18 @@ internal object DetectTexts {
         )
     }
 
-    /** The tooltip of the mark of an automatic clip in the points list. */
-    fun rowNote(mark: AutoMarkV1): String {
+    /**
+     * The tooltip of the mark of an automatic clip in the points list. [rough] (A195, the release view): a clip has no
+     * winner by design, so the text says only the kind.
+     */
+    fun rowNote(mark: AutoMarkV1, rough: Boolean = false): String {
         val kind = when (mark.kind) {
             AutoKind.RALLY -> tr("detect.ui.mark.rally")
             AutoKind.SHORT -> tr("detect.ui.mark.short")
             AutoKind.FAULT -> tr("detect.ui.mark.fault")
         }
         return when {
-            mark.kind == AutoKind.FAULT -> kind
+            mark.kind == AutoKind.FAULT || rough -> kind
             mark.winnerPercent == null -> tr("detect.ui.mark.noWinner", "kind" to kind)
             else -> tr("detect.ui.mark.confidence", "kind" to kind, "percent" to mark.winnerPercent.toString())
         }
@@ -257,9 +260,12 @@ internal object DetectTexts {
         warnings.takeIf { it.isNotEmpty() }?.joinToString("\n") { if (warnings.size > 1) "• $it" else it }
 }
 
-/** True for an automatic clip that the user should check first: no winner, a low confidence, or a short point. */
-internal fun AutoMarkV1.isWeak(): Boolean =
-    kind == AutoKind.SHORT || (kind == AutoKind.RALLY && (winnerPercent ?: 0) < WEAK_WINNER_PERCENT)
+/**
+ * True for an automatic clip that the user should check first: no winner, a low confidence, or a short point. [rough]
+ * (A195, the release view): no winner is normal, so only a short point.
+ */
+internal fun AutoMarkV1.isWeak(rough: Boolean = false): Boolean =
+    kind == AutoKind.SHORT || (!rough && kind == AutoKind.RALLY && (winnerPercent ?: 0) < WEAK_WINNER_PERCENT)
 
 private const val WEAK_WINNER_PERCENT = 70
 
@@ -302,6 +308,8 @@ internal class ReasonField(current: ScoreReason?, private val onSave: (ScoreReas
 internal class DetectBar(
     private val runner: DetectRunner,
     private val host: DetectHost,
+    /** A195: the popup at the first use in the release view ([org.litvin.autodetect.DetectLab.roughOnly]). */
+    private val previewNotice: DetectPreviewNotice = DetectPreviewNotice.NONE,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) : Stack(gap = 6) {
     internal enum class Look { IDLE, RUNNING, DONE }
@@ -337,6 +345,8 @@ internal class DetectBar(
      * (A147, A150 (1)). One wizard for both starts.
      */
     fun openWizard() {
+        // A195: the first use in the release view shows the preview popup first; "Send feedback" opens only the feedback
+        if (runner.lab.roughOnly && previewNotice.showOnce(this)) return
         DetectWizard(this, runner, host).open()
     }
 

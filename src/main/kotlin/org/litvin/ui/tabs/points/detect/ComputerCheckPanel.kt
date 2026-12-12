@@ -114,6 +114,8 @@ internal class ComputerCheckPanel(
     rangeSeconds: Double?,
     private val probe: ComputerProbe = ComputerProbe.system(),
     probeNow: Boolean = true,
+    /** A194: the release view (Basic Rough only): see [ComputerCheck.roughOnly]. The card has no class scale. */
+    private val roughOnly: Boolean = false,
 ) {
     private var range: Double? = rangeSeconds
     private var facts: MachineFacts? = null
@@ -166,7 +168,7 @@ internal class ComputerCheckPanel(
     }
 
     private fun render() {
-        val c = ComputerCheck.of(facts ?: return, range)
+        val c = ComputerCheck.of(facts ?: return, range, roughOnly)
         check = c
         classCard.check = c
         val f = c.facts
@@ -198,7 +200,7 @@ internal class ComputerCheckPanel(
         )
         gpu.set(
             ComputerCheckTexts.gpuValue(f), ComputerCheckTexts.gpuNote(f),
-            gpuLevel(f),
+            if (roughOnly) Level.OK else gpuLevel(f),     // A194: Rough runs on the CPU
             bar = null,
         )
         component.revalidate()
@@ -230,7 +232,10 @@ internal class ComputerCheckPanel(
             if (c.belowMinimum) listOf(ComputerCheckTexts.NOT_SUPPORTED) + ComputerCheckTexts.reasons(c) else emptyList()
         } ?: emptyList()
 
-        override fun getPreferredSize() = Dimension(WIDTH_PX, TOP + lines().size * LINE + SCALE_H + 20)
+        /** A194: the release view has no scale: each computer that Rough can use is fast for it. */
+        private val scaled get() = check?.roughOnly != true
+
+        override fun getPreferredSize() = Dimension(WIDTH_PX, TOP + lines().size * LINE + (if (scaled) SCALE_H else 0) + 20)
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
 
         override fun paintComponent(g: Graphics) {
@@ -259,7 +264,7 @@ internal class ComputerCheckPanel(
                 val ink = if (i > 0) Palette.FG_2 else Palette.RED_TEXT
                 UiKit.drawText(g2, UiKit.ellipsize(text, font, (w - 2 * PAD).toFloat()), font, ink, PAD.toFloat(), (TOP + i * LINE).toFloat(), LINE.toFloat())
             }
-            paintScale(g2, c, TOP + lines().size * LINE + 6, w)
+            if (scaled) paintScale(g2, c, TOP + lines().size * LINE + 6, w)
         }
 
         /** Four segments (Basic only on the left, fast on the right) on a log scale of the run hours of a full run. */

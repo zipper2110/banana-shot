@@ -86,10 +86,21 @@ class DetectTextsTest {
             ),
         )
         assertEquals(
-            "Added 1 points. Filled 2 clips of the earlier detection with their winners and servers. Skipped 1: a clip is already there.",
+            "Added 1 point. Filled 2 clips of the earlier detection with their winners and servers. Skipped 1: a clip is already there.",
             DetectTexts.imported(plan),
         )
         I18n.install(Messages.of(AppLanguage.RUSSIAN))
         assertTrue(DetectTexts.imported(plan).contains("2 клипа прошлого поиска получили победителей и подающих."), DetectTexts.imported(plan))
+    }
+
+    @Test
+    fun `in the release view a Rough clip with no winner is not weak and its mark has no winner text (A195)`() {
+        val rally = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, null, false)
+        val short = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.SHORT, null, false)
+        assertTrue(rally.isWeak())
+        kotlin.test.assertFalse(rally.isWeak(rough = true))
+        assertTrue(short.isWeak(rough = true))
+        assertEquals("Automatic point · no winner detected", DetectTexts.rowNote(rally))
+        assertEquals("Automatic point", DetectTexts.rowNote(rally, rough = true))
     }
 }

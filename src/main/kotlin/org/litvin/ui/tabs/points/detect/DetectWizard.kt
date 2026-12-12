@@ -244,8 +244,8 @@ internal data class PlayersScoreContext(
  */
 internal object WizardParts {
     /** A148 (S5): the computer check for the lab work root (its free disk) and the seconds of video of the run. */
-    val computerCheck: ((File?, Double?) -> ComputerCheckSlot)? = { workRoot, seconds ->
-        ComputerCheckAdapter(ComputerCheckPanel(workRoot, seconds))
+    fun computerCheck(roughOnly: Boolean): (File?, Double?) -> ComputerCheckSlot = { workRoot, seconds ->
+        ComputerCheckAdapter(ComputerCheckPanel(workRoot, seconds, roughOnly = roughOnly))
     }
     val playersScore: ((PlayersScoreContext) -> PlayersScorePage)? = { PlayersScoreStep.create(it, it.host, it.lab) }
 
@@ -299,7 +299,7 @@ internal class DetectWizard(
     parent: Component,
     private val runner: DetectRunner,
     private val host: DetectHost,
-    private val computerCheckPart: ((File?, Double?) -> ComputerCheckSlot)? = WizardParts.computerCheck,
+    private val computerCheckPart: ((File?, Double?) -> ComputerCheckSlot)? = WizardParts.computerCheck(runner.lab.roughOnly),
     private val playersScorePart: ((PlayersScoreContext) -> PlayersScorePage)? = WizardParts.playersScore,
     private val liveLoadPart: (() -> JComponent)? = WizardParts.liveLoad,
     /** A152: the plan of `detect.py --plan` for a video, a work folder and the settings of a run; null: no plan. */
@@ -497,7 +497,8 @@ internal class DetectWizard(
     internal fun build(): JFrame {
         frame.name = "detect-wizard"
         frame.isResizable = true
-        val title = DialogKit.head(WizardTexts.TITLE, WizardTexts.SUB)
+        // A195: the release view has the Preview mark in place of "lab feature"
+        val title = DialogKit.head(WizardTexts.TITLE, if (roughOnly) tr("detect.wizard.subPreview") else WizardTexts.SUB)
         val head = Stack(gap = 0).apply {
             add(title)
             add(JPanel(BorderLayout()).apply {
@@ -1256,9 +1257,9 @@ internal class DetectWizard(
         val key = org.litvin.autodetect.VideoCheckResult.keyOf(settings())
         if (checkOutcome == null && !checking) startVideoCheck()
         val check = if (checking) {
-            VideoCheckPage.running(key, checkBar, checkCount, filmingTips)
+            VideoCheckPage.running(key, checkBar, checkCount, filmingTips, rough = roughOnly)
         } else {
-            VideoCheckPage.result(checkOutcome, key, WizardTexts.NOTICE_CLOSE, filmingTips, otherLevels = !roughOnly)
+            VideoCheckPage.result(checkOutcome, key, WizardTexts.NOTICE_CLOSE, filmingTips, rough = roughOnly)
         }
         if (!roughOnly) return check
         // A194: "Check and start": the video check, the run time and the clip times (no settings step)

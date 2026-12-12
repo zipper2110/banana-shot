@@ -145,6 +145,12 @@
     "crash_at_export",
     "crash_at_playback",
     "crash_at_sleep_wake",
-    "crash_at_idle"
+    "crash_at_idle",
+    "detect_started_gpu",
+    "detect_started_cpu",
+    "detect_completed_gpu",
+    "detect_completed_cpu",
+    "detect_failed_gpu",
+    "detect_failed_cpu"
   ]
 }

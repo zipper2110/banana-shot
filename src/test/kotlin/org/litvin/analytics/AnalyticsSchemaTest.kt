@@ -54,7 +54,7 @@ class AnalyticsSchemaTest {
         assertEquals(contract("smoke-summary.json").fieldNames().asSequence().toSet(), json.fieldNames().asSequence().toSet())
         assertEquals(
             mapper.readTree("""
-                {"schema_version":4,"notice_version":3,"level":"extended","session_id":"00000000-0000-4000-8000-000000000201",
+                {"schema_version":5,"notice_version":4,"level":"extended","session_id":"00000000-0000-4000-8000-000000000201",
                  "app_version":"1.0.0","os_family":"windows","snapshot":3,"final":true,"duration_s":912,"active_s":640,
                  "counters":{"point_added":31,"tab_s_points":540},"attributes":{"os_language":"es"}}
             """),

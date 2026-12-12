@@ -7,15 +7,17 @@ package org.litvin.analytics
 object AnalyticsSchema {
     /**
      * Version 2 adds the `level` field. The Worker refuses version 1 with 410. Version 3 adds `attributes`. Version 4
-     * adds `os_language`, and the essential level sends the language attributes (B-11 E2).
+     * adds `os_language`, and the essential level sends the language attributes (B-11 E2). Version 5: the essential
+     * level sends the detection run counts ([DETECT_ESSENTIAL_KEYS], A196).
      */
-    const val SCHEMA_VERSION = 4
+    const val SCHEMA_VERSION = 5
     /**
-     * Version 2 tells about the attributes. Version 3 tells about the language attributes on the essential level. The
-     * Worker accepts notice version 3 only with schema version 4. The check in `Build-AppImage.ps1` and the GitHub
-     * variable `ANALYTICS_NOTICE_VERSION` have the same value.
+     * Version 2 tells about the attributes. Version 3 tells about the language attributes on the essential level.
+     * Version 4 tells about the detection run counts on the essential level (A196). The Worker accepts notice version 4
+     * only with schema version 5. The checks in `Build-AppImage.ps1`, `Validate-AppImage.ps1`, `build-app-image.sh` and
+     * the GitHub variable `ANALYTICS_NOTICE_VERSION` have the same value.
      */
-    const val NOTICE_VERSION = 3
+    const val NOTICE_VERSION = 4
     const val MAX_COUNTER_VALUE = 1_000_000
     /** 7 days. `duration_s` and `active_s` are clamped to this value. */
     const val MAX_SECONDS = 604_800
@@ -38,11 +40,17 @@ object AnalyticsSchema {
     }
 
     /**
-     * A196: the detection keys of the essential level. Now none. To move a key to the essential level, add it here, to
-     * `essentialCounterKeys` of `analytics-contract/v1/counter-keys.json` and to the Worker list, and increase
-     * [NOTICE_VERSION]: the essential level then contains feature use (`docs/analytics/design.md`, "Levels").
+     * A196: the detection keys of the essential level (the user, 2026-12-12: "we should have at least something for
+     * the essential analytics level to see how much people use it"): the runs started, completed and failed of each
+     * hardware class. The other detection keys stay extended. A change of this list needs the same change in
+     * `essentialCounterKeys` of `analytics-contract/v1/counter-keys.json` and in the Worker list, a new
+     * [NOTICE_VERSION], and the privacy texts (`docs/analytics/design.md`, "Levels").
      */
-    val DETECT_ESSENTIAL_KEYS: Set<String> = emptySet()
+    val DETECT_ESSENTIAL_KEYS: Set<String> = buildSet {
+        listOf("started", "completed", "failed").forEach { result ->
+            AnalyticsEvent.Hardware.entries.forEach { add("detect_${result}_${it.key}") }
+        }
+    }
 
     /** The keys of the essential level. All other keys need the extended level. */
     val ESSENTIAL_KEYS: Set<String> = buildSet {

@@ -34,8 +34,8 @@ class EnabledAnalyticsTest {
         start()
         val first = transport.next()
         assertEquals(contractFieldNames() + "attributes", first.fieldNames().asSequence().toSet())
-        assertEquals(4, first["schema_version"].intValue())
-        assertEquals(3, first["notice_version"].intValue())
+        assertEquals(5, first["schema_version"].intValue())
+        assertEquals(4, first["notice_version"].intValue())
         assertEquals("extended", first["level"].textValue())
         assertTrue(Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}").matches(first["session_id"].textValue()))
         assertEquals("1.2.3", first["app_version"].textValue())
@@ -253,12 +253,23 @@ class EnabledAnalyticsTest {
         session.record(AnalyticsEvent.ExportStarted(AnalyticsEvent.Encoder.NVENC, emptySet(), AnalyticsEvent.Resolution.P1080))
         session.record(AnalyticsEvent.ExportFinished(AnalyticsEvent.Encoder.NVENC, AnalyticsEvent.ExportOutcome.Completed(1_000, 60)))
         session.record(AnalyticsEvent.UncaughtError)
+        // A196: the essential level counts the detection runs started, completed and failed, and nothing more of them
+        val gpu = AnalyticsEvent.Hardware.GPU
+        session.record(AnalyticsEvent.DetectStarted(gpu, AnalyticsEvent.DetectLength.M90_150))
+        session.record(AnalyticsEvent.DetectFinished(gpu, AnalyticsEvent.DetectOutcome.Completed(600_000, 6_000, 120, cpuFallback = true)))
+        session.record(AnalyticsEvent.DetectStarted(AnalyticsEvent.Hardware.CPU, null))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.Hardware.CPU, AnalyticsEvent.DetectOutcome.Failed(AnalyticsEvent.DetectFailReason.SCRIPT)))
+        session.record(AnalyticsEvent.DetectStarted(gpu, null))
+        session.record(AnalyticsEvent.DetectFinished(gpu, AnalyticsEvent.DetectOutcome.Cancelled))
         session.sendIfChanged()
 
         val summary = transport.next()
         assertEquals(30, summary["active_s"].intValue())
         assertEquals(
-            mapOf("session_n_2_5" to 1, "unclean_exit" to 1, "crash_unknown" to 1, "crash_at_idle" to 1, "uncaught_error" to 1),
+            mapOf(
+                "session_n_2_5" to 1, "unclean_exit" to 1, "crash_unknown" to 1, "crash_at_idle" to 1, "uncaught_error" to 1,
+                "detect_started_gpu" to 2, "detect_completed_gpu" to 1, "detect_started_cpu" to 1, "detect_failed_cpu" to 1,
+            ),
             counters(summary),
         )
     }

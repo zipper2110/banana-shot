@@ -17,6 +17,11 @@ function sumOfEncoders(prefix: string): string {
   return ENCODERS.map(encoder => counter(`${prefix}${encoder}`)).join(' + ');
 }
 
+/** A196: the sum of a detection key over the hardware classes. */
+function sumOfHardware(prefix: string): string {
+  return DETECT_HARDWARE.map(hardware => counter(`${prefix}${hardware}`)).join(' + ');
+}
+
 const DAILY = `SELECT date(first_received_at / 1000, 'unixepoch') AS day,
   COUNT(*) AS sessions,
   SUM(json_extract(counters, '$.session_n_1') IS NOT NULL) AS first_sessions,
@@ -27,7 +32,10 @@ const DAILY = `SELECT date(first_received_at / 1000, 'unixepoch') AS day,
   SUM(${counter('video_open_failed')}) AS video_open_failed,
   SUM(${sumOfEncoders('export_started_')}) AS exports_started,
   SUM(${sumOfEncoders('export_completed_')}) AS exports_completed,
-  SUM(${sumOfEncoders('export_failed_')}) AS exports_failed
+  SUM(${sumOfEncoders('export_failed_')}) AS exports_failed,
+  SUM(${sumOfHardware('detect_started_')}) AS detects_started,
+  SUM(${sumOfHardware('detect_completed_')}) AS detects_completed,
+  SUM(${sumOfHardware('detect_failed_')}) AS detects_failed
 FROM analytics_session WHERE ${IN_PERIOD} GROUP BY day ORDER BY day`;
 
 const VERSIONS = `SELECT app_version AS version, COUNT(*) AS sessions,
@@ -104,6 +112,8 @@ interface DailyRow {
   day: string; sessions: number; first_sessions: number; extended_sessions: number; active_s: number;
   unclean_exits: number; uncaught_errors: number; video_open_failed: number;
   exports_started: number; exports_completed: number; exports_failed: number;
+  /** A196: the detection runs of all sessions (essential and extended, schema version 5 and later). */
+  detects_started: number; detects_completed: number; detects_failed: number;
 }
 
 type Totals = Omit<DailyRow, 'day'>;
@@ -147,6 +157,7 @@ export interface Languages {
 const ZERO: Totals = {
   sessions: 0, first_sessions: 0, extended_sessions: 0, active_s: 0, unclean_exits: 0, uncaught_errors: 0,
   video_open_failed: 0, exports_started: 0, exports_completed: 0, exports_failed: 0,
+  detects_started: 0, detects_completed: 0, detects_failed: 0,
 };
 
 function add(target: Totals, row: Totals) {

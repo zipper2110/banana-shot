@@ -131,7 +131,7 @@ describe('app usage', () => {
       detect_rallies: 140, detect_fail_script: 1,
     } });
     addSession(env, { receivedAt: at('2026-10-06'), counters: { tab_points: 1, point_added: 3 } });
-    addSession(env, { receivedAt: at('2026-10-06'), level: 'essential', counters: { unclean_exit: 1 } });
+    addSession(env, { receivedAt: at('2026-10-06'), level: 'essential', counters: { unclean_exit: 1, detect_started_cpu: 1 } });
 
     const usage = await loadAppUsage(env, makePeriod(7, NOW), false);
 
@@ -141,6 +141,8 @@ describe('app usage', () => {
     expect(usage.detection.map(row => row.hardware)).toEqual(['gpu', 'cpu']);
     expect(usage.detection[0]).toEqual({ hardware: 'gpu', started: 3, completed: 2, failed: 1, cancelled: 0, interrupted: 0, speed: 14 });
     expect(usage.totals).toMatchObject({ exports_started: 2, exports_completed: 1, exports_failed: 1, unclean_exits: 1 });
+    // A196: the detection run counts come from all sessions, also the essential ones
+    expect(usage.totals).toMatchObject({ detects_started: 4, detects_completed: 2, detects_failed: 1 });
     expect(usage.sessionShape).toMatchObject({ sessions: 3, extended_sessions: 2 });
   });
 

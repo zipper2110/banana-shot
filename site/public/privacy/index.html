@@ -60,13 +60,13 @@
       <p>This site counts visits without cookies. See <a href="#website">This site</a>.</p>
     </div>
 
-    <!-- ====== Usage statistics: notice version 3. Increase the version when a new type of data is collected. ====== -->
+    <!-- ====== Usage statistics: notice version 4. Increase the version when a new type of data is collected. ====== -->
     <h2 id="analytics">Usage statistics</h2>
-    <p class="meta">Notice version 3. Effective from: 2026-10-19.</p>
+    <p class="meta">Notice version 4. Effective from: 2026-12-12.</p>
 
     <p>BananaShot sends anonymous usage statistics. There are two levels:</p>
     <ul>
-      <li><a href="#essential"><strong>Essential statistics</strong></a> are on by default. They tell us how many people use the app, how often, and which versions. Without them, we cannot know if anyone uses the app at all. You can <a href="#turn-off">turn them off</a> at any time.</li>
+      <li><a href="#essential"><strong>Essential statistics</strong></a> are on by default. They tell us how many people use the app and the automatic point detection, how often, and which versions. Without them, we cannot know if anyone uses the app at all. You can <a href="#turn-off">turn them off</a> at any time.</li>
       <li><a href="#extended"><strong>Extended statistics</strong></a> are optional. They also tell us which parts of the app people use and how well exports work. The app sends them only if you select "Send extended" at the first start, or turn on "Send extended statistics" in More &rarr; Privacy.</li>
     </ul>
     <p>No level sends your videos, file names, project names, or text that you type. No level identifies you or your computer.</p>
@@ -89,10 +89,11 @@
           <li>A range for the number of sessions on this computer (1, 2 to 5, 6 to 20, or more than 20). Thus we can tell new users from users who come back, without a user ID.</li>
           <li>Errors that the app did not expect. The app sends only the number, not the error.</li>
           <li>If the previous session did not close normally. Then also: the type of the problem (a crash of the app, a crash because of no memory, a frozen window, or not known), the part of the app or the system where the crash happened (for example the video player, the graphics driver, or Java), and what the app did at that time (an export, a video playback, a sleep of the computer, or nothing). Each is a value from a fixed list. The app never sends the text of the crash.</li>
+          <li>The number of runs of the automatic point detection that started, completed, and failed, each for the class of the computer: with a GPU, or on the CPU only. Never the name of the GPU, the video, or the text of an error.</li>
         </ul>
       </li>
     </ul>
-    <p>Why the essential statistics are on by default: BananaShot is a small project. These numbers are the only way for us to know if people use the app and if a new version is stable. They are a legitimate interest of the author (GDPR Article 6(1)(f)). The two languages are in the essential statistics because users who do not read English well are the users who need a translation, and they select optional statistics less often. We show a language in our statistics only when at least 5 sessions have it. We keep the essential statistics to the minimum: they contain no feature use and nothing about your videos or projects. You have the right to object (GDPR Article 21): turn them off as described <a href="#turn-off">below</a>.</p>
+    <p>Why the essential statistics are on by default: BananaShot is a small project. These numbers are the only way for us to know if people use the app and if a new version is stable. They are a legitimate interest of the author (GDPR Article 6(1)(f)). The two languages are in the essential statistics because users who do not read English well are the users who need a translation, and they select optional statistics less often. We show a language in our statistics only when at least 5 sessions have it. The number of detection runs is in the essential statistics because the detection is a new feature that runs for a long time on your computer: we must see if it works on the computers of all users, not only of the few who select optional statistics. We keep the essential statistics to the minimum: apart from these run counts, they contain no feature use, and nothing about your videos or projects. You have the right to object (GDPR Article 21): turn them off as described <a href="#turn-off">below</a>.</p>
 
     <h3 id="extended">Extended statistics (optional)</h3>
     <p>If you select the extended statistics, the summary also contains these counts and settings. The extended statistics need the essential statistics.</p>
@@ -105,7 +106,7 @@
       <li>The theme (dark, mid, or light), and if you selected your own accent color (not the color).</li>
       <li>The sports of the projects that you created or opened in the session (tennis, padel, beach tennis, table tennis).</li>
       <li>Exports for each encoder type (software, NVIDIA, AMD, Intel, Apple): started, completed, failed, cancelled, and interrupted at exit. The total export time and the total video length of the completed exports, in seconds. The failures by cause (source missing, output not writable, process start, encoder error, other). The export options in use (scoreboard, comments, stats card, favorites only, idle trim). The output size (720p, 1080p, 1440p, 2160p, or other).</li>
-      <li>Rally detection runs for each hardware class (GPU, or CPU only): started, completed, failed, cancelled, and interrupted at exit. The total run time and the total detected video length of the completed runs, in seconds. The total number of rallies found, the number of runs that found no rally, and the number of runs that moved work from the GPU to the CPU after a problem. The failures by cause (no message from the detection, a detection error, other). The detected video length as a range (under 15 minutes, 15 to 45, 45 to 90, 90 to 150, or 150 minutes or more). Never the name of the GPU, the video, or the text of an error.</li>
+      <li>Automatic point detection runs for each hardware class (GPU, or CPU only): also cancelled, and interrupted at exit. The total run time and the total detected video length of the completed runs, in seconds. The total number of rallies found, the number of runs that found no rally, and the number of runs that moved work from the GPU to the CPU after a problem. The failures by cause (no message from the detection, a detection error, other). The detected video length as a range (under 15 minutes, 15 to 45, 45 to 90, 90 to 150, or 150 minutes or more). Never the name of the GPU, the video, or the text of an error.</li>
     </ul>
     <p>The legal basis of the extended statistics is your consent (GDPR Article 6(1)(a)). You can withdraw it at any time.</p>
 

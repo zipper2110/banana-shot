@@ -658,9 +658,18 @@
 
   /** A196: the detection runs: the hardware table, the results, the failure reasons, and the video lengths. */
   function renderDetection(data) {
-    const ids = ['detect-hardware', 'detect-results', 'detect-fails', 'detect-lengths'];
+    const ids = ['detects-daily', 'detect-hardware', 'detect-results', 'detect-fails', 'detect-lengths'];
     if (!data.app.ok) return failAll(ids, data.app.error);
     const app = data.app.data;
+    window.Charts.columns($('detects-daily'), {
+      data: app.daily.map(row => ({ ...row, other: Math.max(0, row.detects_started - row.detects_completed - row.detects_failed) })),
+      series: [
+        { key: 'detects_completed', label: 'Completed', color: 3 },
+        { key: 'detects_failed', label: 'Failed', color: 2 },
+        { key: 'other', label: 'Stopped or open', color: 4 },
+      ],
+      label: 'Detection runs per day',
+    });
     const counters = counterMap(app);
     const total = key => (counters.get(key) || { total: 0 }).total;
     const used = (app.detection || []).filter(row => row.started > 0);

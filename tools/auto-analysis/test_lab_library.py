@@ -106,6 +106,40 @@ class Json(unittest.TestCase):
         self.assertEqual(json.loads(L.dumps({"land": [float("nan"), float("inf"), 1.5]})), {"land": [None, None, 1.5]})
 
 
+class BallTrack(unittest.TestCase):
+    """A187, E446: the page draws the linked path of the blob file that the detection used."""
+
+    def test_the_linked_path_drops_a_one_frame_spike_that_the_best_blob_would_draw(self):
+        import numpy as np
+        rows = [[f, 400.0 + 10 * f, 500.0 + 4 * f, 0.6, 0.6] for f in range(30)]
+        rows.append([15, 1500.0, 100.0, 0.95, 0.95])                     # a far blob with a better score in one frame
+        p = L.linked_path(np.array(rows))
+        self.assertEqual(len(p), 30)
+        self.assertLess(float(np.abs(p[:, 1] - (400 + 10 * p[:, 0])).max()), 1e-6)
+
+    def test_the_blob_file_is_the_one_of_the_detection(self):
+        import numpy as np
+        import ball_full, lab
+        old = (lab.mdir, L._app_folder)
+        d = tempfile.mkdtemp()
+        try:
+            lab.mdir = lambda mid: d
+            start, dur = ball_full.WINDOWS["m1015"]
+            for tag in ("", "_e27"):                                     # the old file and the E27 file
+                np.save(os.path.join(d, f"wasb_{start}_{dur}_s0.35{tag}_k2.npy"), np.zeros((1, 5)))
+            self.assertTrue(L.blob_source("m1015")[0].endswith("_e27_k2.npy"))
+            app = tempfile.mkdtemp()
+            json.dump({"flights": "_ball_e38_dim_9becffcf_dd297cbf"}, open(os.path.join(app, "stage_keys.json"), "w"))
+            for h in ("00201b5e", "9becffcf"):
+                np.save(os.path.join(app, f"wasb_0_5546_s0.35_ball_e38_dim_{h}_k2.npy"), np.zeros((1, 5)))
+            L._app_folder = lambda video: app
+            path, start, folder = L.blob_source("iphone0317")
+            self.assertTrue(path.endswith("_dim_9becffcf_k2.npy"))
+            self.assertEqual((start, folder), (0.0, app))
+        finally:
+            lab.mdir, L._app_folder = old
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

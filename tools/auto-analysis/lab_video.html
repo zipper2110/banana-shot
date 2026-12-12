@@ -138,7 +138,8 @@ function setRate(i) { rate = SPEEDS[i]; if (!stillMode) v.playbackRate = rate; $
 function useStills(why) {
   if (stillMode) return;
   stillMode = true; v.style.display = "none"; still.style.display = "block";
-  $("#note").textContent = `This browser cannot play the video (${why}). The page shows still frames: the keys step the time.`;
+  $("#note").textContent = why.startsWith("still=1") ? "Still frames only (still=1 in the address): the keys step the time." :
+    `This browser cannot play the video (${why}). The page shows still frames: the keys step the time.`;
   stillT = stillT || D.range[0]; showStill();
 }
 function showStill() {
@@ -185,7 +186,7 @@ function draw() {
     const trail = D.ball.filter(p => p[0] > t - 0.6 && p[0] <= t + 1e-3);
     for (let k = 1; k < trail.length; k++) {
       const a = trail[k - 1], b = trail[k];
-      if (b[0] - a[0] > 0.1) continue;
+      if (b[0] - a[0] > 0.1 || a[3] !== b[3]) continue;          // E446: the linked path; no line between two tracks
       const col = $("#oFlight").checked && inFl(b[0]) ? css("--accent") : "#bbbbbb";
       g += `<line x1="${a[1]}" y1="${a[2]}" x2="${b[1]}" y2="${b[2]}" stroke="${col}" stroke-width="${sw * 1.4}" opacity="${0.35 + 0.65 * (1 - (t - b[0]) / 0.6)}"/>`;
     }
@@ -341,6 +342,7 @@ async function load() {
   renderErrors(); renderComments(); renderAbout(); setRate(3);
   const start = P.get("t") != null ? +P.get("t") : D.range[0];
   if (!D.media.exists) { $("#note").textContent = "The video file is not on this PC."; useStills("no file"); return; }
+  if (P.get("still") === "1") { stillT = start; useStills("still=1"); draw(); return; }      // E446: no video decode (low memory)
   v.src = "/media?item=" + encodeURIComponent(ITEM);
   v.addEventListener("loadedmetadata", () => { seekT(start); draw(); }, {once: true});
   stillT = start;

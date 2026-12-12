@@ -4360,13 +4360,15 @@
    "title": "Player features (feat_players) in the rally detector",
    "milestone": "M3",
    "issues": [],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": null,
-   "journal": [],
+   "journal": [
+    "E411"
+   ],
    "expected": {
     "outcome": "A better rally curve, mostly for short points and serve faults where the ball signal is weak.",
     "impact": 4,
-    "text": "The user, 2026-12-09: with complete or more frequent pose data we could detect shots from it, the serve first; later the shot kind; pose can give a better shot detection; net play (offense), distance and heat maps are of interest. Two ways: check the pose around a ball hit, or detect hits from the pose (optionally with the ball). Now: pose (YOLOX-m with tiles + RTMPose-m, 17 points) only on the 1 fps keyframes, about 11 % of the run time; used for the server end, the serve side (A55), the serve gate (A71), the fault side rules (A94, A111) and the shirt colors (A115). No player position at the hit time (chain inventory: the hitter and the shot count come from the ball path only). feat_players.py makes per-second player features that nothing reads. feat_players.npy (per second: x, |y|, speed, wrist_up, arm_out, crouch for each slot) is made but no model reads it; the rally GRU uses audio, mel, DINO and ball features."
+    "text": "The user, 2026-12-09: with complete or more frequent pose data we could detect shots from it, the serve first; later the shot kind; pose can give a better shot detection; net play (offense), distance and heat maps are of interest. Two ways: check the pose around a ball hit, or detect hits from the pose (optionally with the ball). Now: pose (YOLOX-m with tiles + RTMPose-m, 17 points) only on the 1 fps keyframes, about 11 % of the run time; used for the server end, the serve side (A55), the serve gate (A71), the fault side rules (A94, A111) and the shirt colors (A115). No player position at the hit time (chain inventory: the hitter and the shot count come from the ball path only). feat_players.py makes per-second player features that nothing reads. feat_players.npy (per second: x, |y|, speed, wrist_up, arm_out, crouch for each slot) is made but no model reads it; the rally GRU uses audio, mel, DINO and ball features. Closed 2026-12-12 by the manager (E411): no gain outside the seed noise on the lab and the iPhone; only m1116 false rows drop. The mix would need two rally models in the app. The switch stays off."
    },
    "estimate": {
     "netMin": 360
@@ -5233,9 +5235,11 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S3",
-   "journal": [],
-   "status": "planned",
-   "waitingFor": "S3 A142 job",
+   "journal": [
+    "E412"
+   ],
+   "status": "done",
+   "waitingFor": "",
    "expected": {
     "outcome": "the 23 labeled first-serve faults that have no row and no clip (E440) get a fault clip or a row; the bounces of far fault serves after the point are no longer missed",
     "impact": "more faults found; fewer missed hits and bounces at faults",

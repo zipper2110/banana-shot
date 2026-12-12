@@ -388,6 +388,28 @@ class CourtTrack(unittest.TestCase):
         self.assertEqual(sorted(tr[1]["ground"]), ["H", "H_far", "H_near"])
 
 
+class CacheLimit(unittest.TestCase):
+    """E463: the per-video caches keep only the CACHE_LIMIT most recently used entries."""
+
+    def test_lru(self):
+        old = dict(L._cache), dict(L.CACHE_LIMIT)
+        try:
+            L._cache.clear()
+            L.CACHE_LIMIT["det"] = 2
+            made = []
+            get = lambda v: L._cached(("det", v), [], lambda: made.append(v) or v)
+            get("a"); get("b"); get("a"); get("c")                     # b is the least recently used
+            self.assertEqual(sorted(k[1] for k in L._cache if k[0] == "det"), ["a", "c"])
+            get("a")
+            self.assertEqual(made, ["a", "b", "c"])                    # a was kept
+            get("b")
+            self.assertEqual(made, ["a", "b", "c", "b"])               # b was made again
+            L._cached(("labels",), [], lambda: 1)
+            self.assertIn(("labels",), L._cache)                        # no limit for one-entry keys
+        finally:
+            L._cache.clear(); L._cache.update(old[0]); L.CACHE_LIMIT.clear(); L.CACHE_LIMIT.update(old[1])
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

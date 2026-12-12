@@ -17,6 +17,7 @@ Writes only the comments: COMMENTS (D:/bananashot-lab/lab-comments.json, not in 
 Place names are the user's: label page times (m:ss.fff of source time) and app point numbers (the marked points of
 the match in time order, from 1).
 """
+import collections
 import glob
 import json
 import os
@@ -41,7 +42,10 @@ KIND_CATEGORY = [(r"truth-judge|winner|control", "winner"), (r"serve-fault|untra
                  (r"missed-serve|serve-box|serve-net-cord|far-serve|let", "serves"), (r"shot", "hits"),
                  (r"net-|short-point", "lastEnd"), (r"point|row|games", "points")]
 _lock = threading.Lock()
-_cache = {}
+_cache = collections.OrderedDict()
+# E463: an LRU limit for the caches that hold one entry per video or file (the flights and events of a match, the blob
+# arrays of a match, json files); the other keys are one entry each. A long-running dashboard stays small.
+CACHE_LIMIT = {"det": 3, "blobs": 3, "rows": 6, "json": 32}
 
 
 def fmt(t):
@@ -58,10 +62,17 @@ def _cached(key, paths, make):
     with _lock:
         hit = _cache.get(key)
         if hit and hit[0] == stamp:
+            _cache.move_to_end(key)
             return hit[1]
     val = make()
     with _lock:
         _cache[key] = (stamp, val)
+        _cache.move_to_end(key)
+        lim = CACHE_LIMIT.get(key[0])
+        if lim is not None:
+            same = [k for k in _cache if k[0] == key[0]]
+            for k in same[:max(0, len(same) - lim)]:          # the least recently used first
+                del _cache[k]
     return val
 
 

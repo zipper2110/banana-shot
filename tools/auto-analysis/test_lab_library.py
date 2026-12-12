@@ -326,24 +326,48 @@ class MatchLabels(unittest.TestCase):
 
 
 class CourtLines(unittest.TestCase):
-    """E461: the court lines for the drawing: rectangles in court metres (court_lines.rects), paint inside the outer edges."""
+    """E461: the court lines for the drawing are the rectangles of court_lines.rects (S3), with the widths measured
+    for the court (the app stage court_lines.json, else the lab file of S3) or the defaults of court_lines."""
 
-    def test_the_rectangles(self):
-        r = {x[0]: x[1:] for x in L.court_line_rects()}
-        self.assertEqual(len(r), 11)                                    # 9 lines and 2 centre marks
-        x0, y0, x1, y1 = r["near_base"]
-        self.assertEqual((x0, x1), (-5.485, 5.485))
-        self.assertAlmostEqual(y0, -11.885)
-        self.assertAlmostEqual(y1, -11.835)                             # 5 cm inward from the outer edge
-        x0, y0, x1, y1 = r["far_base"]
-        self.assertAlmostEqual(y0, 11.835)
-        self.assertAlmostEqual(y1, 11.885)
-        x0, _, x1, _ = r["center"]
-        self.assertAlmostEqual(x0, -0.025)
-        self.assertAlmostEqual(x1, 0.025)
-        x0, _, x1, _ = r["right_sgl"]
-        self.assertAlmostEqual(x0, 4.065)
-        self.assertAlmostEqual(x1, 4.115)
+    def setUp(self):
+        self.old = (L.LINES_LAB, L._app_folder)
+        self.d = tempfile.mkdtemp()
+        L.LINES_LAB = self.d
+        L._app_folder = lambda video: None
+
+    def tearDown(self):
+        L.LINES_LAB, L._app_folder = self.old
+
+    def rects(self, video):
+        return {x[0]: tuple(x[1:]) for x in L.court_line_rects(video)["rects"]}
+
+    def want(self, widths=None):
+        import court_lines
+        return {n: (x0, y0, x1, y1) for n, ((x0, y0), (x1, y1)) in court_lines.rects(widths).items()}
+
+    def test_no_file_the_defaults_of_court_lines(self):
+        r = L.court_line_rects("m9999")
+        self.assertEqual(r["source"], "defaults")
+        self.assertEqual(self.rects("m9999"), self.want())
+        self.assertEqual(len(r["rects"]), 11)                           # 9 lines and 2 centre marks
+
+    def test_the_measured_widths_of_the_court(self):
+        lines = {"near_base": {"width": 0.0746, "flag": "sure"}, "far_base": {"width": 0.0746, "flag": "copied"},
+                 "center": {"width": 0.0537, "flag": "sure"}}
+        json.dump({"lines": lines}, open(os.path.join(self.d, "m1015.json"), "w"))
+        r = L.court_line_rects("m1015")
+        self.assertTrue(r["source"].endswith("m1015.json"))
+        got = self.rects("m1015")
+        self.assertEqual(got, self.want(lines))
+        self.assertAlmostEqual(got["near_base"][3] - got["near_base"][1], 0.0746)   # the measured paint, not 5 cm
+
+    def test_the_app_stage_file_first(self):
+        app = tempfile.mkdtemp()
+        json.dump({"lines": {"center": {"width": 0.04}}}, open(os.path.join(app, "court_lines.json"), "w"))
+        json.dump({"lines": {"center": {"width": 0.06}}}, open(os.path.join(self.d, "iphone.json"), "w"))
+        L._app_folder = lambda video: app
+        got = self.rects("iphone")
+        self.assertAlmostEqual(got["center"][2] - got["center"][0], 0.04)
 
 
 class MediaPath(unittest.TestCase):

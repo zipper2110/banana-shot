@@ -5345,9 +5345,13 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S4",
-   "journal": [],
+   "journal": [
+    "E443",
+    "E444",
+    "E445"
+   ],
    "status": "in_progress",
-   "waitingFor": "",
+   "waitingFor": "the user looks at both pages",
    "expected": {
     "outcome": "the user sees the lab results by error kind in two HTML pages on the lab dashboard: a catalog of all library items grouped by size with correctness per item and per category, and a video page with the labels, the detection, overlays, the likely cause of each error and comments at video times",
     "impact": "the user can see where and why the detection fails, and give the lab ideas as comments that become actions",

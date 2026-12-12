@@ -304,7 +304,7 @@ internal class DetectWizard(
     private val liveLoadPart: (() -> JComponent)? = WizardParts.liveLoad,
     /** A152: the plan of `detect.py --plan` for a video, a work folder and the settings of a run; null: no plan. */
     private val planReader: ((File, File, Map<String, Any>) -> DetectPlan?)? = { video, work, settings ->
-        DetectPlan.read(runner.lab, video, work, settings)
+        org.litvin.autodetect.DetectPlanReader.read(runner.lab, video, work, settings)
     },
     /** The erase question of step 0 (the user, 2026-12-10): true when the user said yes. Tests give an answer. */
     private val confirmErase: (Component) -> Boolean = ::askErase,

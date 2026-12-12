@@ -35,11 +35,11 @@ def rally(y_serve):
 
 class Switches(unittest.TestCase):
     def setUp(self):
-        self.keep = (sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT, sc.PO_CUT_M)
-        sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT, sc.PO_CUT_M = True, True, "", 0.0
+        self.keep = (sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT, sc.PO_CUT_M, sc.LINE_TOUCH)
+        sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT, sc.PO_CUT_M, sc.LINE_TOUCH = True, True, "", 0.0, False   # E414: contact point
 
     def tearDown(self):
-        sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT, sc.PO_CUT_M = self.keep
+        sc.PLAYED_ON, sc.SB_PLAY_ALL, sc.PO_CUT, sc.PO_CUT_M, sc.LINE_TOUCH = self.keep
 
 
 class Default(unittest.TestCase):

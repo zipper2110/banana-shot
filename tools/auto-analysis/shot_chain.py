@@ -24,11 +24,13 @@ import numpy as np
 SW, BL, SL = 4.115, 11.885, 6.40      # m: half width of the singles court, baseline, service line
 # A190 (E414): the lines have width (court_lines). SW, BL, SL are the outer edges of the lines (the rules), and the bounce
 # place is the contact point of the ball. Off: in = the contact point inside the outer edge (margin > 0). On
-# (CHAIN_LINE_TOUCH=1): a ball that touches any part of a line is in: the margin gets the ball radius BALL_TOUCH (the
-# most generous footprint: the real squashed contact patch is smaller), and the box side of a serve goes to the far
+# (CHAIN_LINE_TOUCH=1): a ball that touches any part of a line is in: the margin gets BALL_TOUCH, the half width of the
+# contact (CHAIN_BALL_TOUCH_M; the ball radius 3.3 cm is the most generous value), and the box side of a serve goes to the far
 # edge of the centre service line (5 cm wide, on the middle). touch() and centre_half() give the two parts.
-LINE_TOUCH = os.environ.get("CHAIN_LINE_TOUCH", "0") == "1"
-BALL_TOUCH = float(os.environ.get("CHAIN_BALL_TOUCH_M", "0.033"))     # m: ball radius (ball_bounce.R_BALL)
+# E414 user decision (2026-12-12): on by default with a 1.5 cm contact ("0" = the contact point). The full radius
+# 3.3 cm lost 2 lab winners (lines called in that the labels give out) and library case L2D.
+LINE_TOUCH = os.environ.get("CHAIN_LINE_TOUCH", "1") == "1"
+BALL_TOUCH = float(os.environ.get("CHAIN_BALL_TOUCH_M", "0.015"))     # m: contact half width (ball radius 0.033)
 CENTRE_HALF = 0.025                    # m: half the width of the centre service line (court_lines)
 MIN_DUR = 0.15        # s: shortest flight that is used (10 samples at 60 fps; 6 samples at 30 fps)
 MIN_N = 6             # samples

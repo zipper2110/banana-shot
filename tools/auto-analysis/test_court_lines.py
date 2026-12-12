@@ -45,8 +45,10 @@ class Call(unittest.TestCase):
     def tearDown(self):
         sc.LINE_TOUCH = self.keep
 
-    def test_off_by_default(self):
-        self.assertFalse(sc.LINE_TOUCH)
+    def test_on_by_default_with_a_small_contact(self):
+        # E414 user decision: the touch is on with 1.5 cm (3.3 cm lost 2 lab winners and library case L2D)
+        self.assertTrue(sc.LINE_TOUCH)
+        self.assertEqual(sc.BALL_TOUCH, 0.015)
 
     def test_off_the_margin_is_from_the_contact_point(self):
         sc.LINE_TOUCH = False
@@ -54,18 +56,18 @@ class Call(unittest.TestCase):
         self.assertAlmostEqual(sc.serve_margin(0.5, 6.42), -0.02)
 
     def test_on_a_ball_that_touches_the_line_is_in(self):
-        # the contact point 2 cm behind the outer edge: the ball (radius 3.3 cm) still touches the line
+        # the contact point 1 cm behind the outer edge: the ball (contact 1.5 cm) still touches the line
         sc.LINE_TOUCH = True
-        self.assertAlmostEqual(sc.touch(-0.02), 0.013)
-        self.assertAlmostEqual(sc.serve_margin(0.5, 6.42), 0.013)
-        self.assertLess(sc.serve_margin(0.5, 6.45), 0.0)                  # 5 cm behind: out
+        self.assertAlmostEqual(sc.touch(-0.01), -0.01 + sc.BALL_TOUCH)
+        self.assertAlmostEqual(sc.serve_margin(0.5, 6.41), 0.005)        # the default 1.5 cm
+        self.assertLess(sc.serve_margin(0.5, 6.42), 0.0)                  # 2 cm behind: out
 
     def test_on_the_centre_line_is_part_of_the_box(self):
         # a serve from the right half (x0 > 0) goes to x < 0; a bounce at x = +0.04 touches the centre line (to +0.025)
         sc.LINE_TOUCH = False
         self.assertAlmostEqual(sc.serve_margin(0.04, 4.0, x0=2.0, side_x=1.0), -0.04)
         sc.LINE_TOUCH = True
-        self.assertAlmostEqual(sc.serve_margin(0.04, 4.0, x0=2.0, side_x=1.0), -0.04 + 0.025 + 0.033)
+        self.assertAlmostEqual(sc.serve_margin(0.04, 4.0, x0=2.0, side_x=1.0), -0.04 + 0.025 + sc.BALL_TOUCH)
 
 
 class Measure(unittest.TestCase):

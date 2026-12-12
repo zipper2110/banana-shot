@@ -69,7 +69,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const CAT = {points: "Points", serverEnd: "Server end", winner: "Winner", serves: "Serves", faults: "1st-serve faults", hits: "Hits",
              bouncesSeen: "Bounces seen", bouncesHidden: "Bounces hidden", inOut: "In/out", lastEnd: "Last shot end"};
-const ERR = {missed: "missed", wrongName: "wrong name (hitter, net kind)", wrongInOut: "wrong in/out", falseExtra: "false extra"};
+const ERR = {missed: "missed", wrongName: "wrong name (hitter, net kind)", wrongInOut: "wrong in/out", falseExtra: "false extra (a kind and time that the fragment labels)",
+             notLabeled: "not labeled (a detection of a kind or time that the fragment does not label; not an error)"};
 const SIZE = {small: "small fragments", medium: "medium fragments", full: "full matches"};
 let D = null, sortKey = "id", sortDir = 1;
 

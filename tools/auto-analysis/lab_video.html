@@ -57,6 +57,8 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
 #banner .bk-missed, #banner .bk-check { color: #ff8a7a; } #banner .bk-falseExtra { color: #f2d64b; }
 #banner .bk-wrongName, #banner .bk-wrongInOut { color: #8fd0ff; } #banner .bk-notLabeled, #banner .bk-betweenPoints { color: #c8c8c8; }
 .shape { font-size: 13px; color: var(--mute); }
+/* A188: the mini court (as the app review screen): top right of the video, outside the zoom, the near end at the bottom */
+#mini { position: absolute; top: 8px; right: 8px; z-index: 2; width: 13%; min-width: 90px; pointer-events: none; display: none; }
 .legend span { margin-right: 10px; white-space: nowrap; }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
 </style>
@@ -70,7 +72,7 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
 <main>
   <div style="display:grid;gap:12px;min-width:0">
     <section>
-      <div id="stage"><div id="wrap"><video id="v" preload="auto" playsinline muted></video><img id="still" alt="" style="display:none"><svg id="ov" viewBox="0 0 1920 1080" preserveAspectRatio="none"></svg></div><div id="banner"></div></div>
+      <div id="stage"><div id="wrap"><video id="v" preload="auto" playsinline muted></video><img id="still" alt="" style="display:none"><svg id="ov" viewBox="0 0 1920 1080" preserveAspectRatio="none"></svg></div><div id="banner"></div><svg id="mini" viewBox="-7.5 -15.5 15 31"></svg></div>
       <div class="bar">
         <span>page time <b id="tvid">–</b></span><span class="mute">speed <b id="tspeed">0.5×</b></span>
         <span id="tpoint" class="mute"></span>
@@ -80,6 +82,7 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
         <label class="tg"><input type="checkbox" id="oHit" checked> hits</label>
         <label class="tg"><input type="checkbox" id="oBounce" checked> bounces</label>
         <label class="tg"><input type="checkbox" id="oLabel" checked> label marks</label>
+        <label class="tg"><input type="checkbox" id="oMini" checked> mini court</label>
         <span id="note"></span>
       </div>
       <div class="keys"><kbd>Space</kbd> or a click: play / pause · <kbd>1</kbd>–<kbd>6</kbd>: speed 2, 1.5, 1, 0.5, 0.25, 0.1× · <kbd>←</kbd> <kbd>→</kbd>: playing: 1 s back / forward (<kbd>Shift</kbd> 5 s); paused: one frame (<kbd>Shift</kbd> 10) · <kbd>,</kbd> <kbd>.</kbd>: one frame · <kbd>G</kbd>: zoom 3× at the mouse · <kbd>V</kbd>: zoom 2× · <kbd>C</kbd>: comment at this time</div>
@@ -231,6 +234,7 @@ function draw() {
          `<text x="${x + 14}" y="${y - 12}" fill="${col}" font-size="${zoom ? 12 : 22}" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">label ${what}</text>`;
   }
   $("#ov").innerHTML = g;
+  drawMini(t);
   drawBanner(t);
   drawTimeline();
 }
@@ -239,6 +243,44 @@ function draw() {
 // A188: one lane for the labels and one for the detection; a shape per kind (▲ serve, △ shot, ● bounce, ■ net),
 // the colour by result, far events in the upper half of the lane and near events in the lower half.
 const LANES = [["Points (app)", 22], ["Chain rows", 22], ["Labels", 66], ["Detection", 66], ["Comments", 20]];
+// A188: the mini court. Only the DETECTED bounces and net events of the point under the playhead (the app point, else
+// the chain row; from 1 s before it to 2 s after it), in the app colours: green in, red out, yellow net. The latest
+// event that the playhead passed has a white ring; the events after the playhead are faint.
+const MINI = {in: "#4caf50", out: "#ff5252", net: "#f2d64b"};
+function miniPoint(t) {
+  const p = D.points.find(p => p.start - 1 <= t && t <= p.end + 2) || D.rows.find(r => r.start - 1 <= t && t <= r.end + 2);
+  return p ? [p.start - 1, p.end + 2] : null;
+}
+function miniEvents(t) {
+  const w = miniPoint(t);
+  if (!w) return [];
+  const Hm = D.court.length ? hAt(t) : null, ev = [];
+  for (const b of D.bounces) if (b.court && b.t >= w[0] && b.t <= w[1])
+    ev.push({t: b.t, x: b.court[0], y: b.court[1], col: Math.abs(b.court[0]) <= SW && Math.abs(b.court[1]) <= BL ? MINI.in : MINI.out});
+  for (const n of D.nets) if (n.t >= w[0] && n.t <= w[1])
+    ev.push({t: n.t, x: n.px && Hm ? Math.max(-DW - .9, Math.min(DW + .9, apply(Hm, n.px[0], n.px[1])[0])) : 0, y: 0, col: MINI.net});
+  // a place beyond the drawn area goes to its edge
+  ev.forEach(e => { e.x = Math.max(-7.0, Math.min(7.0, e.x)); e.y = Math.max(-14.9, Math.min(14.9, e.y)); });
+  return ev.sort((a, b) => a.t - b.t);
+}
+function drawMini(t) {
+  const m = $("#mini");
+  if (!$("#oMini").checked || !miniPoint(t)) { m.style.display = "none"; return; }
+  m.style.display = "block";
+  const L = (x1, y1, x2, y2, c, w) => `<line x1="${x1}" y1="${-y1}" x2="${x2}" y2="${-y2}" stroke="${c}" stroke-width="${w}"/>`;
+  let g = `<rect x="-7.3" y="-15.3" width="14.6" height="30.6" rx="1" fill="rgba(0,0,0,.6)"/>`;
+  const c = "#b8b5b5", w = 0.12;
+  g += L(-DW, -BL, DW, -BL, c, w) + L(-DW, BL, DW, BL, c, w) + L(-DW, -BL, -DW, BL, c, w) + L(DW, -BL, DW, BL, c, w) +
+       L(-SW, -BL, -SW, BL, c, w) + L(SW, -BL, SW, BL, c, w) + L(-SW, -SL, SW, -SL, c, w) + L(-SW, SL, SW, SL, c, w) +
+       L(0, -SL, 0, SL, c, w) + L(-DW - .9, 0, DW + .9, 0, "#e8e8e8", 0.25);
+  const ev = miniEvents(t), passed = ev.filter(e => e.t <= t + 1e-3), last = passed[passed.length - 1];
+  for (const e of ev) {
+    const on = e.t <= t + 1e-3;
+    g += `<circle cx="${e.x}" cy="${-e.y}" r="0.42" fill="${e.col}" opacity="${on ? 1 : 0.3}"/>`;
+  }
+  if (last) g += `<circle cx="${last.x}" cy="${-last.y}" r="0.75" fill="none" stroke="#ffffff" stroke-width="0.18"/>`;
+  m.innerHTML = g;
+}
 const BANNER_S = 1.5;                                  // s that a banner stays after its error
 function bannerErrors(t) {
   // the errors of the kinds that are on, from their time to BANNER_S s after it (also after a step or a jump there)
@@ -374,7 +416,7 @@ document.addEventListener("keydown", e => {
   };
   if (map[k]) { e.preventDefault(); map[k](); draw(); }
 });
-["#oCourt", "#oBall", "#oFlight", "#oHit", "#oBounce", "#oLabel"].forEach(s => $(s).onchange = draw);
+["#oCourt", "#oBall", "#oFlight", "#oHit", "#oBounce", "#oLabel", "#oMini"].forEach(s => $(s).onchange = draw);
 $("#tlSpan").onchange = draw;
 window.addEventListener("resize", draw);
 (function loop() { if (D && !stillMode && !v.paused) draw(); requestAnimationFrame(loop); })();

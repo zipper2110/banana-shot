@@ -130,6 +130,21 @@ class Reach(unittest.TestCase):
             d = module_folder({"a": text, "b": "import c\ndef g():\n    return c.v\n", "c": "v = 1\n"})
             self.assertIn("c", code_closure.reach("a", folder=d), why)
 
+    def test_a_module_name_string_reaches_the_function(self):
+        # A180 (S5): ball_full.fit_chunks gets the job function as the string "ball_3d:fit_window" (a process pool
+        # resolves it with import_module), and fit_window imports ball_bounce inside the function. Before, the flights
+        # key had no ball_bounce, so a change of the bounce events made no new flights.
+        d = module_folder({"a": "def run(fn='b:g'):\n    return fn\n", "b": "def g():\n    import c\n    return c.v\n"
+                           "def h():\n    return 0\n", "c": "v = 1\n"})
+        self.assertEqual(code_closure.reach("a", folder=d), ["a", "b", "c"])
+        d = module_folder({"a": "X = 'not:a_module'\nY = 'b:h'\n", "b": "import c\ndef g():\n    return c.v\ndef h():\n    return 0\n",
+                           "c": "v = 1\n"})
+        self.assertEqual(code_closure.reach("a", folder=d), ["a", "b"])     # only h of b: no c
+
+    def test_the_flights_keys_have_the_bounce_events(self):
+        for entries in (("ball_full",), detect.FLIGHTS_ENTRIES):
+            self.assertIn("ball_bounce", code_closure.reach(*entries))
+
     def test_a_module_that_runs_code_at_import_is_in_the_key(self):
         cases = {"import os\nos.environ['X'] = '1'\n": "a store into an item",
                  "import d\nd.FPS = 30\n": "a store into an attribute of a module",

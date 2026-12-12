@@ -5210,8 +5210,8 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "in_progress",
+   "journal": ["E398"],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "ball_bounce gives the right kind at a flight break: 27 labeled hits now 'other', 32 labeled bounces now hit/other/end (E440)",

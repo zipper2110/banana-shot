@@ -5052,9 +5052,10 @@
    "issues": [],
    "owner": "S3",
    "journal": [
-    "E386"
+    "E386",
+    "E413"
    ],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the chain keeps a point going when a hit follows an out bounce in the same rally, for serves and other shots; the winner comes from the real end of the rally",
@@ -5422,8 +5423,10 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E452"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "a still ball on the court (a loose ball) does not take the track; the moving ball of the serve is tracked, so the serve and the first shots of the point are found (m001 point 67, page time 45:19.956: serve 45:20.8 and the bounce after it missed)",

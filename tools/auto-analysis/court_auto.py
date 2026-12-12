@@ -26,6 +26,8 @@ import cv2
 from scipy.optimize import minimize
 import lab
 from court_fit import SW, DW, BL, SL
+# A190 (E415): the model lines at the paint centre with COURT_PAINT_CENTRE=1 (else the outer edges, as before)
+from court_paint import ROWS, COLS, SEGS
 
 CAP = 14.0
 CLUTTER_W = 3.0                           # score px for each unit of clutter()
@@ -49,12 +51,7 @@ TEX_MIN = 32.0
 # A clear court: cost under 1 px. A dusk or faint court: cost up to 2 px, but
 # then the next different model must be clearly worse.
 OK_RULES, OK_CLUTTER = ((1.0, 0.5), (2.0, 1.0)), 1.0
-ROWS = [BL, SL, -SL, -BL]                 # horizontal court lines, image top to bottom
-COLS = [-DW, -SW, 0.0, SW, DW]            # side court lines, image left to right
 COURT4 = np.array([(-SW, -SL), (SW, -SL), (-SW, SL), (SW, SL)], np.float32)   # refinement parameters
-SEGS = [((-DW, -BL), (DW, -BL)), ((-DW, BL), (DW, BL)), ((-DW, -BL), (-DW, BL)), ((DW, -BL), (DW, BL)),
-        ((-SW, -BL), (-SW, BL)), ((SW, -BL), (SW, BL)), ((-SW, -SL), (SW, -SL)), ((-SW, SL), (SW, SL)),
-        ((0, -SL), (0, SL))]
 SAMPLES = np.concatenate([np.linspace(a, b, 80) for a, b in SEGS]).astype(np.float32)
 COARSE = np.concatenate([np.linspace(a, b, 24) for a, b in SEGS]).astype(np.float32)
 QUAD = np.array([(-DW, -BL), (DW, -BL), (DW, BL), (-DW, BL)], np.float32)     # full doubles court

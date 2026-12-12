@@ -90,15 +90,14 @@ def fit(mid, guess):
             lines[k] = (p, (q - p) / np.linalg.norm(q - p))
     corners0 = np.array([cross(lines["NB"], lines["LS"]), cross(lines["NB"], lines["RS"]),
                          cross(lines["FB"], lines["LS"]), cross(lines["FB"], lines["RS"])])
-    court4 = np.array([(-SW, -BL), (SW, -BL), (-SW, BL), (SW, BL)], np.float32)
+    import court_paint            # A190 (E415): the snapped lines and the model lines at the paint centre
+    court4 = np.array(court_paint.CORNERS, np.float32)
     # Stage 2: chamfer refinement. Move the 4 corners so that all model lines
     # lie on white pixels. Cost = mean distance (capped) from the model lines
     # to the nearest line pixel.
     dt = cv2.distanceTransform((~mask).astype(np.uint8), cv2.DIST_L2, 3)
     CAP = 14.0
-    segs_m = [((-DW, -BL), (DW, -BL)), ((-DW, BL), (DW, BL)), ((-DW, -BL), (-DW, BL)), ((DW, -BL), (DW, BL)),
-              ((-SW, -BL), (-SW, BL)), ((SW, -BL), (SW, BL)), ((-SW, -SL), (SW, -SL)), ((-SW, SL), (SW, SL)),
-              ((0, -SL), (0, SL))]
+    segs_m = court_paint.SEGS
     samples = np.concatenate([np.linspace(a, b, 80) for a, b in segs_m]).astype(np.float32)
     hh, ww = mask.shape
 

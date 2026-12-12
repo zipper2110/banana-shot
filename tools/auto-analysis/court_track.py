@@ -29,12 +29,10 @@ from scipy.optimize import minimize
 import lab
 from court_fit import SW, DW, BL, SL, line_mask
 import court_auto
+from court_paint import SEGS          # A190 (E415): the model lines at the paint centre (COURT_PAINT_CENTRE)
 
 STEP, CAP = 60, 14.0
 COURT4 = np.array([(-SW, -SL), (SW, -SL), (-SW, SL), (SW, SL)], np.float32)   # service-line corners: always in the frame
-SEGS = [((-DW, -BL), (DW, -BL)), ((-DW, BL), (DW, BL)), ((-DW, -BL), (-DW, BL)), ((DW, -BL), (DW, BL)),
-        ((-SW, -BL), (-SW, BL)), ((SW, -BL), (SW, BL)), ((-SW, -SL), (SW, -SL)), ((-SW, SL), (SW, SL)),
-        ((0, -SL), (0, SL))]
 SAMPLES = np.concatenate([np.linspace(a, b, 80) for a, b in SEGS]).astype(np.float32)
 
 

@@ -5309,7 +5309,7 @@
    "expected": {
     "outcome": "a flight that spans a hit or a bounce is split at the turn, so the event is found (up to 15 of the 86 misses, 4 of them serves; E399 option 1)",
     "impact": "the largest gain on the track side, CPU only",
-    "text": "From A183, 2026-12-12. Next options in order: bridge a hole at the near player with the wrist (3), static-blob mask (4), short fit near a turn (5)."
+    "text": "From A183, 2026-12-12. Next options in order: bridge a hole at the near player with the wrist (3), static-blob mask (4), short fit near a turn (5). Result (E450): no measure separates true splits from false ones; FLIGHT_SPLIT ships off. Next: gate a split with other hit evidence (the wrist from the pose, or the hit sound)."
    },
    "doneWhen": [
     "a switch, test first",

@@ -24,6 +24,26 @@ object AnalyticsSchema {
     const val UNCLEAN_EXIT = "unclean_exit"
     const val UNCAUGHT_ERROR = "uncaught_error"
 
+    /**
+     * A196: the keys of the detection runs (`docs/analytics/design.md`, "Detection"). [DETECT_ESSENTIAL_KEYS] is the
+     * one place in the app that gives the level of a detection key.
+     */
+    val DETECT_KEYS: Set<String> = buildSet {
+        listOf("started", "completed", "failed", "cancelled", "interrupted", "run_s", "video_s").forEach { result ->
+            AnalyticsEvent.Hardware.entries.forEach { add("detect_${result}_${it.key}") }
+        }
+        addAll(listOf("detect_rallies", "detect_found_none", "detect_cpu_fallback"))
+        AnalyticsEvent.DetectFailReason.entries.forEach { add("detect_fail_${it.key}") }
+        AnalyticsEvent.DetectLength.entries.forEach { add("detect_len_${it.key}") }
+    }
+
+    /**
+     * A196: the detection keys of the essential level. Now none. To move a key to the essential level, add it here, to
+     * `essentialCounterKeys` of `analytics-contract/v1/counter-keys.json` and to the Worker list, and increase
+     * [NOTICE_VERSION]: the essential level then contains feature use (`docs/analytics/design.md`, "Levels").
+     */
+    val DETECT_ESSENTIAL_KEYS: Set<String> = emptySet()
+
     /** The keys of the essential level. All other keys need the extended level. */
     val ESSENTIAL_KEYS: Set<String> = buildSet {
         add(UNCLEAN_EXIT)
@@ -33,6 +53,7 @@ object AnalyticsSchema {
         AnalyticsCrash.Kind.entries.forEach { add(crashKind(it)) }
         AnalyticsCrash.Library.entries.forEach { add(crashLibrary(it)) }
         AnalyticsCrash.Activity.entries.forEach { add(crashActivity(it)) }
+        addAll(DETECT_ESSENTIAL_KEYS)
     }
 
     fun crashKind(kind: AnalyticsCrash.Kind) = "crash_${kind.key}"
@@ -64,6 +85,7 @@ object AnalyticsSchema {
         AnalyticsEvent.FailReason.entries.forEach { add("export_fail_${it.key}") }
         AnalyticsEvent.ExportOption.entries.forEach { add("export_opt_${it.key}") }
         AnalyticsEvent.Resolution.entries.forEach { add("export_res_${it.key}") }
+        addAll(DETECT_KEYS)
     }
 
     /**
@@ -118,6 +140,7 @@ object AnalyticsSchema {
         AnalyticsEvent.ColorChanged -> "color_changed"
         AnalyticsEvent.CropRotateChanged -> "crop_rotate_changed"
         is AnalyticsEvent.TabShown, is AnalyticsEvent.WindowActive, is AnalyticsEvent.ExportStarted,
-        is AnalyticsEvent.ExportFinished, is AnalyticsEvent.Settings, is AnalyticsEvent.SportUsed -> null
+        is AnalyticsEvent.ExportFinished, is AnalyticsEvent.Settings, is AnalyticsEvent.SportUsed,
+        is AnalyticsEvent.DetectStarted, is AnalyticsEvent.DetectFinished -> null
     }
 }

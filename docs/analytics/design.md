@@ -320,6 +320,36 @@ programmatic UI updates, or changes that have no effect.
   start.
 - All exports are MP4, so there is no container counter.
 
+### Detection
+
+A196 (M7, 2026-12-12): the rally detection runs (Basic Rough in the first release). `<hw>` is the hardware class:
+`gpu` (an NVIDIA GPU with CUDA, or an Apple chip) or `cpu` (no GPU that the detection can use; `GpuKind` of the
+computer check). Only the class goes out, never the name of the GPU.
+
+| Key | Meaning |
+|---|---|
+| `detect_started_<hw>` | A detection run started. |
+| `detect_completed_<hw>` | The run completed. |
+| `detect_failed_<hw>` | The run failed. |
+| `detect_cancelled_<hw>` | The user stopped the run. |
+| `detect_interrupted_<hw>` | The run was active when the app closed. |
+| `detect_run_s_<hw>` | Sum of run times of the completed runs, in seconds. |
+| `detect_video_s_<hw>` | Sum of detected video lengths of the completed runs (the match range, or the full video), in seconds. |
+| `detect_rallies` | Sum of the rallies that the completed runs found. |
+| `detect_found_none` | Completed runs that found no rally. |
+| `detect_cpu_fallback` | Completed runs that moved stages to the CPU after a fault (result.json `recovery`, A134). |
+| `detect_fail_<reason>` | Failures by reason: `no_message` (the watchdog), `script` (an `@error` line of the script), `other`. |
+| `detect_len_<b>` | Started runs by the detected length: `lt15m`, `15_45m`, `45_90m`, `90_150m`, `150mp`. An upper limit belongs to the range below it. |
+
+- `detect_video_s / detect_run_s` gives the speed of each hardware class. Without the video length, the run time
+  does not count either.
+- `detect_rallies / detect_completed` gives the rallies per run; `detect_rallies / detect_video_s` the rallies for
+  each hour.
+- The app never sends the error text: only the reason from the fixed list.
+- Level: all detection keys are extended now. `DETECT_ESSENTIAL_KEYS` (app) and `DETECT_ESSENTIAL_KEYS` (Worker,
+  `counters.ts`) are the one place on each side for the level of a detection key. The user asked for one detection
+  key on the essential level; that is open (a new notice version, `legitimate-interest.md`, the privacy page).
+
 ## Attributes
 
 Decided on 2026-10-09 (B-44). The attributes are values of the session, as
@@ -405,6 +435,7 @@ counter keys. `EnabledAnalytics` converts each event to counter changes.
 | Score recorded | Points tab |
 | Color, crop or rotation changed | The Colors and Transform sub-tabs of Colors & Transform, user input only |
 | Export started and result | `RenderQueueManager`: `RUNNING` and `finishRequest`. Use a small listener with only the facts above, not `RenderJob`. |
+| Detection run started and result (A196) | `DetectAnalytics` (the `app` package): a listener of `DetectRunner` states. The exit (`beginAnalyticsExit`) counts an active run as interrupted before the runner stops. |
 
 ### Desktop classes
 

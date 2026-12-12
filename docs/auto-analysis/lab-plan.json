@@ -5337,6 +5337,28 @@
     "the cause named with a small repro",
     "a fix or a decision, with the stage key effect"
    ]
+  },
+  {
+   "id": "A186",
+   "kind": "tool",
+   "title": "Lab review pages: library catalog and one-video review with overlays and comments",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S4",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the user sees the lab results by error kind in two HTML pages on the lab dashboard: a catalog of all library items grouped by size with correctness per item and per category, and a video page with the labels, the detection, overlays, the likely cause of each error and comments at video times",
+    "impact": "the user can see where and why the detection fails, and give the lab ideas as comments that become actions",
+    "text": "User decision 2026-12-12: HTML, not the app review screen. Video plays only from the local disk."
+   },
+   "doneWhen": [
+    "catalog page with all items grouped by size, pass or fail, and correctness per category",
+    "video page with video, label and detection timeline, error list with causes, ball and court overlays",
+    "comments at video times saved in the lab and listed for the manager",
+    "the user has seen both pages"
+   ]
   }
  ],
  "links": [

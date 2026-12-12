@@ -325,6 +325,27 @@ class MatchLabels(unittest.TestCase):
         self.assertEqual([e["t"] for e in L.match_labels(self.lab(), "m1015", 120, 200, own="m001")], [150.3096, 190])
 
 
+class CourtLines(unittest.TestCase):
+    """E461: the court lines for the drawing: rectangles in court metres (court_lines.rects), paint inside the outer edges."""
+
+    def test_the_rectangles(self):
+        r = {x[0]: x[1:] for x in L.court_line_rects()}
+        self.assertEqual(len(r), 11)                                    # 9 lines and 2 centre marks
+        x0, y0, x1, y1 = r["near_base"]
+        self.assertEqual((x0, x1), (-5.485, 5.485))
+        self.assertAlmostEqual(y0, -11.885)
+        self.assertAlmostEqual(y1, -11.835)                             # 5 cm inward from the outer edge
+        x0, y0, x1, y1 = r["far_base"]
+        self.assertAlmostEqual(y0, 11.835)
+        self.assertAlmostEqual(y1, 11.885)
+        x0, _, x1, _ = r["center"]
+        self.assertAlmostEqual(x0, -0.025)
+        self.assertAlmostEqual(x1, 0.025)
+        x0, _, x1, _ = r["right_sgl"]
+        self.assertAlmostEqual(x0, 4.065)
+        self.assertAlmostEqual(x1, 4.115)
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

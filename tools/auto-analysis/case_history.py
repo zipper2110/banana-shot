@@ -71,6 +71,14 @@ def last_end(evs):
     return "in"
 
 
+# E442 (manager, after S4 E441; the meanings from S3, shot_chain._evidence): chain cases with no in/out/net part, in
+# the user's terms. "own": the ball came down on the side of the hitter (it did not cross the net) = net; "stop"
+# (NET_STOP): the flight ends low near the net = net. "back_stop" is the end of the shot before the last tracked shot
+# (the last flight was a "back" ball, not a rally shot): net, out, or own (= net); see chain_end.
+CASE_END = {"own": "net", "stop": "net"}
+SHOT_END = {"net": "net", "out": "out", "own": "net"}
+
+
 def chain_end(r):
     """The end of the last shot of a chain row: the case of the shot chain when the row used it, else the case of the
     ball rule (lastShot). Cases: net, net_early, out, out_seen, out_early, in, in_seen, in_early, late_in, late_out, ..."""
@@ -82,6 +90,11 @@ def chain_end(r):
     if not c:
         return None
     parts = c.split("_")
+    if c == "back_stop":                               # the end of the shot before the last shot; None = only the old rule
+        ends = [s.get("end") for s in (ch.get("shots") or [])[:-1]] if isinstance(ch, dict) else []
+        return next((SHOT_END[k] for k in reversed(ends) if k in SHOT_END), None)
+    if parts[0] in CASE_END:
+        return CASE_END[parts[0]]
     return "net" if "net" in parts else "out" if "out" in parts else "in" if "in" in parts else None
 
 
@@ -175,7 +188,7 @@ def fragment(row, L, data, rows, hidden=()):
                    "false": [round(nev[i]["t"], 3) for i in range(len(nev)) if i not in {p for p, _ in mn}]}
     # serves and the last shot of each matched point: the labeled events from the point start - 25 s (the fault
     # serve before it), but not before the end of the marked point before it, to the point end + 1 s
-    sv = {"points": 0, "serverOk": 0, "faultOk": 0, "faultN": 0, "faultUnsure": 0, "lastOk": 0, "lastN": 0, "detail": []}
+    sv = {"points": 0, "serverOk": 0, "faultOk": 0, "faultN": 0, "faultUnsure": 0, "lastOk": 0, "lastN": 0, "lastNoEnd": 0, "detail": []}
     chk = label_faults.user_check(row["id"])            # the user's checks (label_checks.json, S4 2026-12-09)
     fault = {round(x["t"], 6): x["fault"] for x in infer_faults(ev, check=chk)}      # over the events of the label window (the next serve)
     points = []                                        # the point windows for label_measure
@@ -200,9 +213,10 @@ def fragment(row, L, data, rows, hidden=()):
             else:
                 sv["faultN"] += 1
                 sv["faultOk"] += int(d["labelFault"] == d["chainFault"])
-        if d["labelEnd"] and d["chainEnd"]:
+        if d["labelEnd"]:                              # E442: a chain case with no end is a miss, not dropped
             sv["lastN"] += 1
             sv["lastOk"] += int(d["labelEnd"] == d["chainEnd"])
+            sv["lastNoEnd"] += int(d["chainEnd"] is None)
         sv["detail"].append(d)
     out["serves"] = sv
     out["borders"] = lm.borders(points)
@@ -244,8 +258,8 @@ def total(frs):
     t["hitsWindow_matched"] = sum(f["hitsWindow"]["matched"] for f in lab_)
     t["hitsWindow_chain"] = sum(f["hitsWindow"]["chain"] for f in lab_)
     t["netKindOk"] = sum(f["nets"]["kindOk"] for f in lab_)
-    for q in ("points", "serverOk", "faultOk", "faultN", "faultUnsure", "lastOk", "lastN"):
-        t["serve_" + q] = sum(f["serves"][q] for f in lab_)
+    for q in ("points", "serverOk", "faultOk", "faultN", "faultUnsure", "lastOk", "lastN", "lastNoEnd"):
+        t["serve_" + q] = sum(f["serves"].get(q, 0) for f in lab_)
     t["measure"] = lm.totals(lab_)                    # label_measure (S4, E170)
     return t
 
@@ -368,7 +382,8 @@ def run(a):
              ("Chain bounces right", "bounces_matched", "bounces_chain"),
              ("Net touches found", "nets_matched", "nets_labeled"), ("Chain net touches right", "nets_matched", "nets_chain"),
              ("Server end right (matched points)", "serve_serverOk", "serve_points"), ("Fault right (matched points, unsure out)", "serve_faultOk", "serve_faultN"),
-             ("End of the last shot right (in/out/net)", "serve_lastOk", "serve_lastN")]
+             ("End of the last shot right (in/out/net)", "serve_lastOk", "serve_lastN"),
+             ("End of the last shot: chain has no end (counted as a miss, E442)", "serve_lastNoEnd", "serve_lastN")]
     if pt and pt.get("hitsMethod") != "row":         # the entry before has the window chain: both, this one time
         L.append(f"| Hits found by the window chain (the measure of the entry before) | {pct(t['hitsWindow_matched'], t['hits_labeled'])} "
                  f"| {pct(pt['hits_matched'], pt['hits_labeled']) if 'hits_matched' in pt else '-'} |")

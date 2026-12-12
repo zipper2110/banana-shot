@@ -274,6 +274,33 @@ def split_kinks(path, kk, P, sc, rounds=2, log=None):
     return kk
 
 
+# A189 (S5, E452): a ball that lies still on the court takes the tracker. m001 point 67 (m1015 45:04 to 45:23): one track
+# of 18.7 s holds a still ball at (1018, 757) px and some flight parts; select() keeps the longest track first, so the
+# serve tracks at 45:19.8 to 45:21.8 lose their samples and the serve and its bounce are missed (E396: one 11.6 s flight).
+# still_mask: a blob with STILL_N or more blobs within STILL_R px in the frames f - STILL_F to f + STILL_F (itself too)
+# stands still; it goes before the linking. A flying ball moves more than STILL_R px in a few frames; a toss stays near
+# its top for about 0.3 s, less than STILL_N frames. A second, wider rule (SLOW_R, SLOW_F, SLOW_N) removes a ball that
+# rolls slowly to a stop: m1021 14:52 to 14:59 rolls 13 px/s; with only the first rule the mask cut its still end, and
+# the rolling part passed moving() and took the tracker from the serve (library RC06). The second rule removes a blob
+# slower than about 1.5 x SLOW_R px/s over 3 s; a far toss (10 px/m) stays within SLOW_R px for 1.1 s, 68 frames.
+# STILL_MASK=0: the old way.
+STILL_MASK = os.environ.get("STILL_MASK", "1") == "1"
+STILL_R, STILL_F, STILL_N = 5.0, 45, 40       # px of the 1920 frame; frames of 1/60 s; blobs
+SLOW_R, SLOW_F, SLOW_N = 16.0, 90, 80
+
+
+def still_mask(rows):
+    """rows: frame, x, y, score, peak. Returns a bool array: True = keep (the blob does not stand still)."""
+    from scipy.spatial import cKDTree
+    if len(rows) == 0:
+        return np.ones(0, bool)
+    keep = np.ones(len(rows), bool)
+    for r, f, n in ((STILL_R, STILL_F, STILL_N), (SLOW_R, SLOW_F, SLOW_N)):
+        q = np.column_stack([rows[:, 1] / r, rows[:, 2] / r, rows[:, 0] / f]).astype(np.float64)
+        keep &= np.asarray(cKDTree(q).query_ball_point(q, r=1.0, p=np.inf, return_length=True)) < n
+    return keep
+
+
 SERVE_Y = 11.7        # m from the net: contact point of a serve (a little inside the baseline)
 # E127: the second pass of flights() (the bounce anchor at the end of a segment) also keeps the serve start anchor
 # of serve_prior. Before, the fit with only the bounce anchor put the start of 11 far serves of the lab starts back at
@@ -792,6 +819,8 @@ def fit_window(mid, rows, w0, w1, t_ref, debug=None):
     PHYS_CTX.update(mid=mid, w0=float(w0))               # E368: the window of the audio serve fit
     Hm = court_H(mid, t_ref)
     P, f, C = camera(Hm)
+    if STILL_MASK:                                       # A189
+        rows = rows[still_mask(rows)]
     path = select(moving(link(rows)))
     kk = more_kinks(path, kinks(path, Scale(Hm)), P, Scale(Hm))
     if FLIGHT_SPLIT:                                     # A184

@@ -1,0 +1,149 @@
+package org.litvin.autodetect.rough
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import java.io.File
+import java.nio.FloatBuffer
+import kotlin.math.sqrt
+
+/**
+ * The image stage of the Rough level (A191): a port of `feat_dino.py` (the lab stays the reference). DINOv2 ViT-S/14
+ * at 252 x 448 runs in ONNX Runtime on the CPU (the ONNX file of ws/s5/a191/export_dino.py: input "rgb" float
+ * [B, 252, 448, 3] of 0 to 255, outputs "clsmean" [B, 768] and "grid" [B, 2304]).
+ *
+ * Output for each picture: the feat_dino row (the CLS token and the mean of the patch tokens, rounded to float16 as
+ * the lab file) and the feat_dinodelta row (the cosine distance to the picture before, for each of the 6 grid cells
+ * and for the patch mean; computed from the float32 values, as the lab).
+ */
+class RoughImage(model: File, threads: Int = Runtime.getRuntime().availableProcessors(), private val batch: Int = BATCH) :
+    AutoCloseable {
+    private val env = OrtEnvironment.getEnvironment()
+    private val session: OrtSession = env.createSession(model.absolutePath, OrtSession.SessionOptions().apply {
+        setIntraOpNumThreads(threads)
+        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+    })
+    private val pending = ArrayList<ByteArray>()
+    private val dino = ArrayList<FloatArray>()
+    private val delta = ArrayList<FloatArray>()
+    private var prevGrid: FloatArray? = null
+    private var prevFull: FloatArray? = null
+
+    /** Adds one picture: RGB bytes of [RoughMedia.WIDTH] x [RoughMedia.HEIGHT]. */
+    fun add(rgb: ByteArray) {
+        pending.add(rgb)
+        if (pending.size == batch) flush()
+    }
+
+    /** The feat_dino rows (n x 768) and the feat_dinodelta rows (n x 7) of all pictures. */
+    fun features(): Pair<Array<FloatArray>, Array<FloatArray>> {
+        flush()
+        return dino.toTypedArray() to delta.toTypedArray()
+    }
+
+    val count: Int get() = dino.size + pending.size
+
+    private fun flush() {
+        if (pending.isEmpty()) return
+        val b = pending.size
+        val px = RoughMedia.WIDTH * RoughMedia.HEIGHT * 3
+        val input = FloatBuffer.allocate(b * px)
+        for (rgb in pending) for (i in 0 until px) input.put((rgb[i].toInt() and 0xFF).toFloat())
+        input.rewind()
+        OnnxTensor.createTensor(env, input, longArrayOf(b.toLong(), RoughMedia.HEIGHT.toLong(), RoughMedia.WIDTH.toLong(), 3)).use { t ->
+            session.run(mapOf("rgb" to t)).use { out ->
+                @Suppress("UNCHECKED_CAST")
+                val cm = out.get("clsmean").get().value as Array<FloatArray>
+                @Suppress("UNCHECKED_CAST")
+                val gr = out.get("grid").get().value as Array<FloatArray>
+                for (k in 0 until b) add(cm[k], gr[k])
+            }
+        }
+        pending.clear()
+    }
+
+    private fun add(clsmean: FloatArray, grid: FloatArray) {
+        dino.add(FloatArray(clsmean.size) { Half.round(clsmean[it]) })
+        val full = clsmean.copyOfRange(DIM, 2 * DIM)
+        val row = FloatArray(7)
+        val pg = prevGrid
+        val pf = prevFull
+        if (pg != null && pf != null) {
+            // grid is 384 x 6 (feat_dino.py: g.flatten(1) of [384, 2, 3]): cell c of channel j is at j * 6 + c
+            for (c in 0 until 6) row[c] = cosDistance(grid, pg, stride = 6, offset = c)
+            row[6] = cosDistance(full, pf, stride = 1, offset = 0)
+        }
+        delta.add(row)
+        prevGrid = grid
+        prevFull = full
+    }
+
+    override fun close() {
+        session.close()
+    }
+
+    companion object {
+        const val DIM = 384
+        const val BATCH = 8
+
+        /** 1 - a.b / (|a| |b| + 1e-6) over the [DIM] values at offset + j * stride. */
+        internal fun cosDistance(a: FloatArray, b: FloatArray, stride: Int, offset: Int): Float {
+            var ab = 0.0
+            var aa = 0.0
+            var bb = 0.0
+            for (j in 0 until DIM) {
+                val x = a[offset + j * stride].toDouble()
+                val y = b[offset + j * stride].toDouble()
+                ab += x * y; aa += x * x; bb += y * y
+            }
+            return (1 - ab / (sqrt(aa) * sqrt(bb) + 1e-6)).toFloat()
+        }
+    }
+
+    /** Rounding of a float to the nearest float16 value (ties to even), as numpy astype(float16). */
+    internal object Half {
+        fun round(f: Float): Float = toFloat(fromFloat(f))
+
+        fun fromFloat(f: Float): Int {
+            val bits = java.lang.Float.floatToRawIntBits(f)
+            val sign = (bits ushr 16) and 0x8000
+            val exp = (bits ushr 23) and 0xFF
+            var mant = bits and 0x7FFFFF
+            if (exp == 0xFF) return sign or 0x7C00 or (if (mant != 0) 0x200 else 0)
+            val e = exp - 127 + 15
+            if (e >= 0x1F) return sign or 0x7C00
+            if (e <= 0) {
+                if (e < -10) return sign
+                mant = mant or 0x800000
+                val shift = 14 - e
+                var h = mant ushr shift
+                val rest = mant and ((1 shl shift) - 1)
+                val halfway = 1 shl (shift - 1)
+                if (rest > halfway || (rest == halfway && (h and 1) == 1)) h++
+                return sign or h
+            }
+            var h = (e shl 10) or (mant ushr 13)
+            val rest = mant and 0x1FFF
+            if (rest > 0x1000 || (rest == 0x1000 && (h and 1) == 1)) h++
+            return sign or h
+        }
+
+        fun toFloat(h: Int): Float {
+            val sign = (h and 0x8000) shl 16
+            val exp = (h ushr 10) and 0x1F
+            val mant = h and 0x3FF
+            val bits = when {
+                exp == 0 && mant == 0 -> sign
+                exp == 0 -> {
+                    var e = -14
+                    var m = mant
+                    while (m and 0x400 == 0) { m = m shl 1; e-- }
+                    sign or ((e + 127) shl 23) or ((m and 0x3FF) shl 13)
+                }
+                exp == 0x1F -> sign or 0x7F800000 or (mant shl 13)
+                else -> sign or ((exp - 15 + 127) shl 23) or (mant shl 13)
+            }
+            return java.lang.Float.intBitsToFloat(bits)
+        }
+    }
+}

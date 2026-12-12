@@ -1,0 +1,170 @@
+package org.litvin.autodetect.rough
+
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+
+/**
+ * The media stage of the Rough level (A191): a port of `prep.media` and of the frame times of `lab.py`. The lab
+ * Python stays the reference. ffprobe and ffmpeg run as separate processes (architecture-rules.md: no GPL FFmpeg in
+ * the app process); the app reads their output through pipes and writes no media files.
+ *
+ * - [probe]: the packet times of the video stream. The pictures are the keyframes when the median step between them is
+ *   0.9 to 1.1 s; else one frame each second ("fps=1:round=down": picture k is the last frame before k + 1 s).
+ * - [audio]: the sound at 24 kHz, two channels, as 24-bit integers (the samples of the lab file audio.flac).
+ * - [pictures]: the pictures at [WIDTH] x [HEIGHT] RGB. The lab decodes 1920 px JPEG files and scales them down with
+ *   PIL; here ffmpeg scales each picture directly (A191 risk 1: the equality test decides if this is near enough).
+ */
+class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
+
+    /** The frame times of a video: [pictureTimes] (the true time of each picture), [fps1], and [seconds]. */
+    data class Probe(val pictureTimes: DoubleArray, val fps1: Boolean, val seconds: Int, val frameTimes: DoubleArray) {
+        /** For each second s: the picture with the time nearest to s + 0.5 (lab.kf_of_second). */
+        fun pictureOfSecond(): IntArray = pictureOfSecond(pictureTimes, seconds)
+    }
+
+    /** The packet times of the video stream (ffprobe); throws an IOException when ffprobe fails. */
+    fun probe(video: File, cancel: () -> Boolean = { false }): Probe {
+        val p = ProcessBuilder(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags",
+            "-of", "csv=p=0", video.absolutePath).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val key = ArrayList<Double>()
+        val all = ArrayList<Double>()
+        p.inputStream.bufferedReader().useLines { lines ->
+            for (ln in lines) {
+                if (cancel()) { p.destroyForcibly(); throw InterruptedException("stopped") }
+                if (ln.isEmpty() || !ln[0].isDigit()) continue
+                val comma = ln.indexOf(',')
+                val t = (if (comma < 0) ln else ln.substring(0, comma)).toDoubleOrNull() ?: continue
+                all.add(t)
+                if (",K" in ln) key.add(t)
+            }
+        }
+        if (p.waitFor() != 0) throw IOException("ffprobe failed on $video")
+        if (all.isEmpty()) throw IOException("no video frames in $video")
+        val frames = all.toDoubleArray().apply { sort() }
+        val keys = key.toDoubleArray().apply { sort() }
+        val gaps = DoubleArray(maxOf(0, keys.size - 1)) { keys[it + 1] - keys[it] }.apply { sort() }
+        val fps1 = gaps.isNotEmpty() && !(gaps[gaps.size / 2] > 0.9 && gaps[gaps.size / 2] < 1.1)
+        val times = if (fps1) DoubleArray(frames.last().toInt()) { fps1Time(frames, it) } else keys
+        return Probe(times, fps1, frames.last().toInt() + 1, frames)
+    }
+
+    /**
+     * The audio of [video] as 24-bit stereo integers at 24 kHz; [sink] gets (samples, frames) blocks of up to 1 s.
+     * Returns the count of stereo frames.
+     */
+    fun audio(video: File, cancel: () -> Boolean = { false }, sink: (IntArray, Int) -> Unit): Long {
+        val p = ProcessBuilder(ffmpeg, "-v", "error", "-i", video.absolutePath, "-map", "0:a:0", "-ac", "2", "-ar",
+            RoughAudio.SAMPLE_RATE.toString(), "-c:a", "pcm_s32le", "-f", "s32le", "pipe:1")
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val bytes = ByteArray(8 * RoughAudio.SAMPLE_RATE)
+        val ints = IntArray(2 * RoughAudio.SAMPLE_RATE)
+        var carry = 0
+        var total = 0L
+        try {
+            p.inputStream.use { input ->
+                while (true) {
+                    if (cancel()) throw InterruptedException("stopped")
+                    val n = input.read(bytes, carry, bytes.size - carry)
+                    if (n < 0) break
+                    val have = carry + n
+                    val frames = have / 8
+                    val bb = ByteBuffer.wrap(bytes, 0, frames * 8).order(ByteOrder.LITTLE_ENDIAN)
+                    for (i in 0 until 2 * frames) ints[i] = bb.getInt() shr 8
+                    if (frames > 0) sink(ints, frames)
+                    total += frames
+                    carry = have - frames * 8
+                    System.arraycopy(bytes, frames * 8, bytes, 0, carry)
+                }
+            }
+        } finally {
+            if (p.isAlive) p.destroyForcibly()
+        }
+        if (p.waitFor() != 0 && !cancel()) throw IOException("ffmpeg could not read the sound of $video")
+        return total
+    }
+
+    /**
+     * The pictures of [probe] as RGB bytes of [WIDTH] x [HEIGHT] (rows from the top, 3 bytes for each pixel); [sink]
+     * gets (index, bytes). Returns the count of pictures.
+     */
+    fun pictures(video: File, probe: Probe, cancel: () -> Boolean = { false }, sink: (Int, ByteArray) -> Unit): Int {
+        val scale = "scale=$WIDTH:$HEIGHT:flags=$SCALE_FLAGS"
+        val cmd = if (probe.fps1) {
+            listOf(ffmpeg, "-v", "error", "-i", video.absolutePath, "-an", "-vf", "fps=1:round=down,$scale",
+                "-frames:v", probe.pictureTimes.size.toString(), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
+        } else {
+            listOf(ffmpeg, "-v", "error", "-skip_frame", "nokey", "-i", video.absolutePath, "-an", "-vf", scale,
+                "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
+        }
+        val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        var count = 0
+        try {
+            p.inputStream.use { input ->
+                while (true) {
+                    if (cancel()) throw InterruptedException("stopped")
+                    val buf = ByteArray(WIDTH * HEIGHT * 3)
+                    if (!readFully(input, buf)) break
+                    sink(count++, buf)
+                }
+            }
+        } finally {
+            if (p.isAlive) p.destroyForcibly()
+        }
+        if (p.waitFor() != 0 && !cancel()) throw IOException("ffmpeg could not read the pictures of $video")
+        return count
+    }
+
+    companion object {
+        const val WIDTH = 448
+        const val HEIGHT = 252
+        /** The ffmpeg scaler of the pictures; the lab path is a 1920 px JPEG, then PIL draft and bilinear (risk 1). */
+        var SCALE_FLAGS = "bilinear"
+
+        /** prep.fps1_time: the time of picture k of "fps=1:round=down" (the last frame before k + 1 s). */
+        internal fun fps1Time(frames: DoubleArray, k: Int): Double {
+            var lo = 0
+            var hi = frames.size
+            val x = k + 1 - 1e-4
+            while (lo < hi) {                       // bisect_left
+                val mid = (lo + hi) ushr 1
+                if (frames[mid] < x) lo = mid + 1 else hi = mid
+            }
+            val i = lo - 1
+            return if (i >= 0) maxOf(k.toDouble(), frames[i]) else k.toDouble()
+        }
+
+        /** lab.kf_of_second: for each second s of [seconds], the picture with the time nearest to s + 0.5. */
+        internal fun pictureOfSecond(times: DoubleArray, seconds: Int): IntArray {
+            val last = times.size - 1
+            return IntArray(seconds) { s ->
+                val c = s + 0.5
+                var lo = 0
+                var hi = times.size
+                while (lo < hi) {                   // searchsorted (left)
+                    val mid = (lo + hi) ushr 1
+                    if (times[mid] < c) lo = mid + 1 else hi = mid
+                }
+                val a = (lo - 1).coerceIn(0, maxOf(last, 0))
+                val b = lo.coerceIn(0, maxOf(last, 0))
+                if (abs(c - times[a]) <= abs(times[b] - c)) a else b
+            }
+        }
+
+        private fun readFully(input: InputStream, buf: ByteArray): Boolean {
+            var off = 0
+            while (off < buf.size) {
+                val n = input.read(buf, off, buf.size - off)
+                if (n < 0) {
+                    if (off == 0) return false
+                    throw IOException("a picture ends early ($off of ${buf.size} bytes)")
+                }
+                off += n
+            }
+            return true
+        }
+    }
+}

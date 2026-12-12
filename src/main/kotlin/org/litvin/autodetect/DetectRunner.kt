@@ -89,7 +89,20 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEn
         settings: DetectSettings,
         videoSeconds: Double?,
         rangeMs: LongRange?,
-        plan: DetectPlan?,
+    ): Boolean = startWithPlan(projectDir, workName, video, settings, videoSeconds, rangeMs, plan = null)
+
+    /**
+     * [start] with the plan [plan] of the run ([DetectPlan], A152). Null: the runner reads the plan of the cache before
+     * the run. A197: the plan is a part of the lab runner only, so it is not in [DetectEngine].
+     */
+    fun startWithPlan(
+        projectDir: File,
+        workName: String,
+        video: File,
+        settings: DetectSettings,
+        videoSeconds: Double? = null,
+        rangeMs: LongRange? = null,
+        plan: DetectPlan? = null,
     ): Boolean {
         if (isRunning) return false
         stopped = false
@@ -112,7 +125,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEn
         thread(name = "autodetect-run", isDaemon = true) {
             // A152: with no plan from the caller, the plan of the cache before the run (a few seconds)
             if (plan == null && !stopped) {
-                DetectPlan.read(lab, video, work, runSettings)?.let(feed::plan)
+                DetectPlanReader.read(lab, video, work, runSettings)?.let(feed::plan)
             }
             if (!stopped) run(builder, projectDir, work, logFile) else feed.failed(projectDir, null, null)
         }

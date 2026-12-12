@@ -47,7 +47,8 @@ button { cursor: pointer; } button:hover { border-color: var(--accent); }
 textarea { width: 100%; min-height: 54px; resize: vertical; }
 .cm { padding: 4px 0; border-bottom: 1px solid var(--line); }
 .cm a { color: var(--accent); cursor: pointer; }
-.keys { font-size: 11.5px; color: var(--mute); }
+.keys { font-size: 11.5px; color: var(--mute); line-height: 1.9; }
+.tllegend { margin-top: 6px; }
 .keys kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--soft); color: var(--ink); }
 #note { color: var(--warn); font-size: 12px; }
 /* A188: the error banner at the top middle of the video (outside the zoom) */
@@ -70,7 +71,7 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
   <div class="meta"><a href="/library">catalog</a> · <a href="/">lab dashboard</a></div>
 </header>
 <main>
-  <div style="display:grid;gap:12px;min-width:0">
+  <div style="display:grid;gap:12px;align-content:start;min-width:0">
     <section>
       <div id="stage"><div id="wrap"><video id="v" preload="auto" playsinline muted></video><img id="still" alt="" style="display:none"><svg id="ov" viewBox="0 0 1920 1080" preserveAspectRatio="none"></svg></div><div id="banner"></div><svg id="mini" viewBox="-7.5 -15.5 15 31"></svg></div>
       <div class="bar">
@@ -86,17 +87,16 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
         <button id="btnLabel" title="L: the label page at this time, paused (a new tab)">Open in label page</button>
         <span id="note"></span>
       </div>
-      <div class="keys"><kbd>Space</kbd> or a click: play / pause · <kbd>1</kbd>–<kbd>6</kbd>: speed 2, 1.5, 1, 0.5, 0.25, 0.1× · <kbd>←</kbd> <kbd>→</kbd>: playing: 1 s back / forward (<kbd>Shift</kbd> 5 s); paused: one frame (<kbd>Shift</kbd> 10) · <kbd>,</kbd> <kbd>.</kbd>: one frame · <kbd>G</kbd>: zoom 3× at the mouse · <kbd>V</kbd>: zoom 2× · <kbd>C</kbd>: comment at this time · <kbd>L</kbd>: open in the label page at this time</div>
     </section>
     <section>
       <h2>Timeline <small>the labels and the detection side by side; click to go to a time</small></h2>
       <div class="tlbar">
         <span>Show</span><select id="tlSpan"><option value="0">the whole item</option><option value="120">2 min</option><option value="30" selected>30 s</option><option value="10">10 s</option></select>
         <span class="mute small">around the playhead</span>
-        <span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:#5f7480"></i>between points</span></span>
-        <span class="legend shape"><span>▲ serve</span><span>△ shot</span><span>● bounce in</span><span>◉ bounce out</span><span>○ hidden bounce</span><span>■ net</span><span><i style="display:inline-block;width:22px;height:7px;border-radius:3px;background:var(--near);opacity:.55;vertical-align:middle"></i> shot by near</span><span><i style="display:inline-block;width:22px;height:7px;border-radius:3px;background:var(--far);opacity:.55;vertical-align:middle"></i> shot by far</span><span>point at a mark: near or far and more</span></span>
       </div>
       <div id="tl"><canvas id="tlc" height="146"></canvas></div>
+      <div class="tlbar tllegend"><span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:#5f7480"></i>between points</span></span>
+        <span class="legend shape"><span>▲ serve</span><span>△ shot</span><span>● bounce in</span><span>◉ bounce out</span><span>○ hidden bounce</span><span>■ net</span><span><i style="display:inline-block;width:22px;height:7px;border-radius:3px;background:var(--near);opacity:.55;vertical-align:middle"></i> shot by near</span><span><i style="display:inline-block;width:22px;height:7px;border-radius:3px;background:var(--far);opacity:.55;vertical-align:middle"></i> shot by far</span><span>point at a mark: near or far and more</span></span></div>
     </section>
   </div>
   <div style="display:grid;gap:12px;align-content:start;min-width:0">
@@ -104,6 +104,10 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
       <h2>Errors <small id="errCount"></small></h2>
       <div class="tlbar" id="errFilter"></div>
       <div class="errs" id="errs"></div>
+    </section>
+    <section>
+      <h2>Keys <small>on the video page</small></h2>
+      <div class="keys"><kbd>Space</kbd> or a click: play / pause<br><kbd>1</kbd>–<kbd>6</kbd>: speed 2, 1.5, 1, 0.5, 0.25, 0.1×<br><kbd>←</kbd> <kbd>→</kbd>: playing: 1 s back / forward (<kbd>Shift</kbd> 5 s); paused: one frame (<kbd>Shift</kbd> 10)<br><kbd>,</kbd> <kbd>.</kbd>: one frame<br><kbd>G</kbd>: zoom 3× at the mouse<br><kbd>V</kbd>: zoom 2×<br><kbd>C</kbd>: comment at this time<br><kbd>L</kbd>: open in the label page at this time</div>
     </section>
     <section>
       <h2>Comments <small>saved in the lab, not in git</small></h2>
@@ -165,11 +169,29 @@ function showStill() {
 }
 
 // ---- court: H at time t (the window that holds t, else the nearest), court m <-> px of the 1920 frame
-function hAt(t) {
+function winAt(t) {
   let best = null, bd = Infinity;
   for (const w of D.court) { const d = w.t0 <= t && t < w.t1 ? 0 : Math.min(Math.abs(t - w.t0), Math.abs(t - w.t1)); if (d < bd) { bd = d; best = w; } }
-  return best && best.H;
+  return best;
 }
+function hAt(t) { const w = winAt(t); return w && w.H; }
+// E461: court m -> px for the court lines: the refined HALF models of the window (court_refine, "ground": H_near for
+// y < 0, H_far for y > 0, as court_refine.to_court; right to about 1 cm, S3). Not the one-plane refined H (off at the
+// near baseline by design) and the court track H (about 8 cm inside at the near baseline) only where no half models exist.
+function linePx(t) {
+  const w = winAt(t), g = w && w.ground;
+  if (!g || !g.H_near || !g.H_far) { const Hi = inv3(w.H); return {refined: false, px: (x, y) => apply(Hi, x, y)}; }
+  const n = inv3(g.H_near), f = inv3(g.H_far);
+  return {refined: true, px: (x, y, far) => apply(far ? f : n, x, y)};
+}
+// E461: the thickness of a quad (area / the longer side), in its own units
+function quadThick(q) {
+  let a = 0; for (let k = 0; k < 4; k++) { const p = q[k], r = q[(k + 1) % 4]; a += p[0] * r[1] - r[0] * p[1]; }
+  const len = (p, r) => Math.hypot(p[0] - r[0], p[1] - r[1]);
+  return Math.abs(a) / 2 / Math.max(len(q[0], q[1]), len(q[1], q[2]), 1e-9);
+}
+// E461: the screen px of one unit of an svg (the overlay frame px or the mini court m), with the zoom
+function svgScale(el) { const m = el.getScreenCTM(); return m ? Math.sqrt(Math.abs(m.a * m.d)) : 1; }
 function apply(H, x, y) { const w = H[2][0] * x + H[2][1] * y + H[2][2]; return [(H[0][0] * x + H[0][1] * y + H[0][2]) / w, (H[1][0] * x + H[1][1] * y + H[1][2]) / w]; }
 function inv3(m) {
   const [a, b, c] = m[0], [d, e, f] = m[1], [g, h, i] = m[2], A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
@@ -189,12 +211,20 @@ function draw() {
   const sw = zoom ? 1.2 : 2.5;
   if ($("#oCourt").checked && D.court.length) {
     const Hi = inv3(hAt(t)), L = (x1, y1, x2, y2, c, w) => { const a = apply(Hi, x1, y1), b = apply(Hi, x2, y2); return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${w}" opacity=".8"/>`; };
-    const c = "#22e1ff";                                // cyan: apart from the white lines of the court
-    // E461: each line as its paint (court_lines.rects of S3: 5 cm inside the outer edges), a filled quad through the
-    // court track (the 4 corners court metres -> pixels); the net stays a line
-    g += ((D.courtLines || {}).rects || []).map(([, x0, y0, x1, y1]) => {
-      const q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([cx, cy]) => apply(Hi, cx, cy).map(v => v.toFixed(2)).join(","));
-      return `<polygon points="${q.join(" ")}" fill="${c}" opacity=".85"/>`;
+    const c = "#ff7a1a";                                // E461 (user): orange bands on the blue court, apart from the yellow net
+    // E461: each line as its paint (court_lines.rects of S3 with the widths of this court, inside the outer edges), a
+    // filled quad through the refined model (else the court track); a line across the net in two parts (one per half
+    // model). A quad thinner than 1 screen px gets a 1 px outline, so the far lines show. The net stays a line.
+    const lp = linePx(t), k = svgScale($("#ov"));
+    const parts = [];
+    ((D.courtLines || {}).rects || []).forEach(([, x0, y0, x1, y1]) => {
+      if (lp.refined && y0 < 0 && y1 > 0) { parts.push([x0, y0, x1, 0, false], [x0, 0, x1, y1, true]); } else parts.push([x0, y0, x1, y1, (y0 + y1) / 2 > 0]);
+    });
+    g += parts.map(([x0, y0, x1, y1, far]) => {
+      const q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([cx, cy]) => lp.px(cx, cy, far));
+      const thin = quadThick(q) * k < 1;
+      return `<polygon points="${q.map(p => p.map(v => v.toFixed(2)).join(",")).join(" ")}" fill="${c}" opacity=".85"` +
+        (thin ? ` stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"` : "") + `/>`;
     }).join("") + L(-DW - .9, 0, DW + .9, 0, "#ffe066", sw);
   }
   if ($("#oBall").checked && D.ball.length) {
@@ -274,9 +304,11 @@ function drawMini(t) {
   m.style.display = "block";
   const L = (x1, y1, x2, y2, c, w) => `<line x1="${x1}" y1="${-y1}" x2="${x2}" y2="${-y2}" stroke="${c}" stroke-width="${w}"/>`;
   let g = `<rect x="-7.3" y="-15.3" width="14.6" height="30.6" rx="1" fill="rgba(0,0,0,.6)"/>`;
-  const c = "#b8b5b5";
+  const c = "#ff7a1a";                                 // E461 (user): orange, as the video overlay
   // E461: the lines to scale (court_lines.rects: 5 cm paint inside the outer edges); the svg y is up = far
-  g += ((D.courtLines || {}).rects || []).map(([, x0, y0, x1, y1]) => `<rect x="${x0}" y="${-y1}" width="${x1 - x0}" height="${y1 - y0}" fill="${c}"/>`).join("") +
+  const k = svgScale(m);                                // E461: a line thinner than 1 screen px gets a 1 px outline
+  g += ((D.courtLines || {}).rects || []).map(([, x0, y0, x1, y1]) => `<rect x="${x0}" y="${-y1}" width="${x1 - x0}" height="${y1 - y0}" fill="${c}"` +
+       (Math.min(x1 - x0, y1 - y0) * k < 1 ? ` stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"` : "") + `/>`).join("") +
        L(-DW - .9, 0, DW + .9, 0, "#e8e8e8", 0.25);
   const ev = miniEvents(t), passed = ev.filter(e => e.t <= t + 1e-3), last = passed[passed.length - 1];
   for (const e of ev) {

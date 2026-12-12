@@ -110,7 +110,7 @@
   {
    "id": "M2",
    "title": "MVP value box 1: a points list that is fast to review and correct",
-   "status": "current",
+   "status": "later",
    "period": "2026-11-27 to 2026-12-05",
    "goal": "Value box 1 (the user, 2026-11-28, gap-program section 1 \"Business value\"): the review and correction of the auto-detection must be much faster than marking by hand. Targets on each held-out match (Igor, Misha): 1 points found 95 % or more (double faults count as points); 2 false rallies 4 % or less (precision with the fault rows 96 % or more; a first-serve fault shown as a point is false); 3 bounds: start within 1 s and end within 2 s for 90 % of the found real points (a start at a first-serve fault before the second serve of the mark counts as right, the user 2026-11-29); 4 outcome right 90 % (85 % is accepted when it is the only open measure); 5 server right 95 % (90 % at least); 6 double faults found as points 70 % (push it, but it does not block the milestone); 7 the review UI supports the full flow (bounds, outcome, server, decline, add a missing point, clues for missed points: the game check and time gaps); 8 the user's test drive: review and correction take half the time of marking by hand, or less. First-serve faults do not have to be found. 9 confident points (the user, 2026-11-29): each point is confident or questionable; the confident points have the right bounds and winner as close to 100 % as possible. The user, 2026-12-09: the rest of M2 is the user experience: the user runs the iPhone video again in the app, and we refine the flow with it. The user does not judge the accuracy in M2, only the usability. Measures 3 and 4 are accepted for M2 as they are; their improvement moves to M3.",
    "goalStatus": "targets agreed with the user (2026-11-28); 1, 2, 7 and 8 as proposed, 3 to 6 as the user set them",
@@ -291,7 +291,7 @@
   {
    "id": "M3",
    "title": "Detection improvements, stability and broad hardware support; the shape of the preview feature",
-   "status": "next",
+   "status": "later",
    "period": "after M2",
    "goal": "The user, 2026-12-09: after M2, (1) follow up on the improvement ideas (the staged detection with players, dense pose and the ball only where needed: A139 to A143; zoom and tilt A137; the open accuracy issues and measures 3 and 4 of M2; A109, A110), (2) stability: each run ends with a result on any machine, with no freeze or crash (A134), and broad hardware support (AMD and Intel GPUs, A131; memory), (3) choose the shape of the features that go to the users. The plan: a preview feature with only the rallies and the winner detection for the users; ship it, gather feedback and improve it. The advanced detection (all the other events) comes later in the paid mode. After M3: the plan of the first release.",
    "goalStatus": "proposed",
@@ -503,10 +503,10 @@
   {
    "id": "M7",
    "title": "First release: Basic Rough (rally detection) as a free preview feature inside the app",
-   "status": "next",
+   "status": "current",
    "period": "from 2026-12-12",
    "goal": "The user, 2026-12-12: the first release ships Basic Rough only (rally detection), free, run locally inside the app, as a preview feature, for all computers if possible. Items: (1) the final UI for this single mode; (2) the hardware requirements; (3) the best rally detection for Rough; (4) how all parts ship to the users, ideally inside the installer; (5) the preview mark; (6) the detection in the analytics. The lab tests and helper work go on in parallel. Medium and Advanced items pause, unless they help Rough. All other work moves to after the release.",
-   "goalStatus": "direction from the user; the items are being formed",
+   "goalStatus": "decided by the user, 2026-12-12 (gap-program)",
    "issues": [],
    "measures": [],
    "goalShort": "Ship Basic Rough as a free preview inside the app, on all computers."
@@ -3554,7 +3554,7 @@
    "milestone": "M3",
    "issues": [],
    "status": "waiting",
-   "waitingFor": "a hitter check (A112/A117); the rule level 4 or net_hi failed on Misha (E332)",
+   "waitingFor": "after the first release (M7)",
    "journal": [],
    "expected": {
     "outcome": "The user reviews only the Not sure points and can trust the sure ones (measure 8, review time).",
@@ -4701,7 +4701,7 @@
    "kind": "analysis",
    "issues": [],
    "journal": [],
-   "waitingFor": null,
+   "waitingFor": "after the first release (M7)",
    "expected": {
     "outcome": "A net cord after a net_hi call (the ball goes over)",
     "impact": 3,
@@ -5447,8 +5447,8 @@
    "issues": [],
    "owner": "S3",
    "journal": [],
-   "status": "in_progress",
-   "waitingFor": "",
+   "status": "waiting",
+   "waitingFor": "after the first release (M7)",
    "expected": {
     "outcome": "the court model knows which edge of each line its coordinates mean and the width of each line (about 5 cm, the baseline up to 10 cm; measured on the user's courts); the in/out call uses the outer edge of the line and the ball radius (a ball that touches the line is in); the overlays draw the lines with their width",
     "impact": "a systematic in/out bias of a few cm near the lines goes away; the overlay shows the real lines",
@@ -5459,6 +5459,151 @@
     "line widths in the model, the call uses the outer edge and the ball radius, with tests",
     "in/out on the lab and m001 with no loss",
     "the video page draws the lines with their width"
+   ]
+  },
+  {
+   "id": "A191",
+   "kind": "build",
+   "title": "Rough inside the app: an experiment with ONNX models and ONNX Runtime in Java (no Python)",
+   "milestone": "M7",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "planned",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the image model (DINOv2 small) and the rally model run as ONNX files in the app process; the sound features are in Kotlin; Rough runs with no Python",
+    "impact": "the detection can ship inside the installer, on Windows and Mac, with few new native files",
+    "text": "User decision 2026-12-12: try this first, then decide from the numbers and the reliability. The lab Python stays the reference."
+   },
+   "doneWhen": [
+    "the ONNX models give the same outputs as PyTorch, within a stated bar",
+    "the app runs Rough end to end with no Python on this PC",
+    "the rows are equal to lab Rough within a stated bar on the lab, m1116 and the iPhone",
+    "run time, memory and installer growth measured; the user sees the numbers and decides"
+   ]
+  },
+  {
+   "id": "A192",
+   "kind": "measure",
+   "title": "Portable hardware test kit and the run times on the weakest computers",
+   "milestone": "M7",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "waiting",
+   "waitingFor": "A191",
+   "expected": {
+    "outcome": "a kit that the user runs on a MacBook Air 8 GB, a 5-year-old PC with a weak GPU, and a new-CPU PC with no GPU; it records the run time, the memory and the result",
+    "impact": "we know how Rough runs on weak computers; no time limit, the times are tracked",
+    "text": "User decision 2026-12-12: no run-time limit; measure and track. S6 helps with the Mac. After A191."
+   },
+   "doneWhen": [
+    "the kit runs on all 3 machines with no setup by hand",
+    "the times and the memory of each machine are recorded in the journal"
+   ]
+  },
+  {
+   "id": "A193",
+   "kind": "fix",
+   "title": "Rough quality: small gains in found and false rallies",
+   "milestone": "M7",
+   "issues": [],
+   "owner": "S3",
+   "journal": [],
+   "status": "planned",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "more real rallies found and fewer false clips in Rough (most false clips are first-serve faults and lets)",
+    "impact": "less review work for the users of the first release",
+    "text": "User decision 2026-12-12: follow up; take gains that are close and need little work; no large reworks."
+   },
+   "doneWhen": [
+    "the candidate gains are listed with their cost",
+    "each merged gain has no loss on the lab, m1116 and the iPhone"
+   ]
+  },
+  {
+   "id": "A194",
+   "kind": "build",
+   "title": "Wizard and review for the single Rough mode",
+   "milestone": "M7",
+   "issues": [],
+   "owner": "S2",
+   "journal": [],
+   "status": "planned",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the wizard shows only what Rough needs (no level or mode choice, no winner settings); the review works well with points that have no winner; Medium, Advanced and the lab tools show only with the lab switch",
+    "impact": "a simple flow for the users of the first release",
+    "text": "User decision 2026-12-12. S2 owns the wizard."
+   },
+   "doneWhen": [
+    "the Rough flow is shown to the user with screenshots",
+    "Medium, Advanced and the lab tools are hidden without the lab switch",
+    "related tests pass"
+   ]
+  },
+  {
+   "id": "A195",
+   "kind": "build",
+   "title": "Detection texts in the catalog with translations, and the preview mark",
+   "milestone": "M7",
+   "issues": [],
+   "owner": "S2",
+   "journal": [],
+   "status": "waiting",
+   "waitingFor": "A194",
+   "expected": {
+    "outcome": "all detection texts are in the message catalog with translations; the feature shows a Preview mark and a first-use popup with a feedback link",
+    "impact": "the feature is ready for all users",
+    "text": "User decision 2026-12-12: all texts are translated. The user checks the Russian texts."
+   },
+   "doneWhen": [
+    "HardCodedTextScanTest passes with the detect folder included",
+    "the Preview mark and the popup are shown to the user with screenshots",
+    "the Russian texts are on the user to-do list"
+   ]
+  },
+  {
+   "id": "A196",
+   "kind": "build",
+   "title": "Detection analytics: the number of runs and the rallies found",
+   "milestone": "M7",
+   "issues": [],
+   "owner": "S4",
+   "journal": [],
+   "status": "planned",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the analytics count each detection run and the number of rallies it found (and the run end: done or failed)",
+    "impact": "the user sees how the feature is used",
+    "text": "User decision 2026-12-12: at least the run count and the rallies found. The analytics rules of architecture-rules.md apply."
+   },
+   "doneWhen": [
+    "the events and their attributes are listed and OK'd by the manager",
+    "the app sends them, with tests; the cockpit shows them"
+   ]
+  },
+  {
+   "id": "A197",
+   "kind": "release",
+   "title": "Release-candidate branch from auto-detect, the user's check, then master",
+   "milestone": "M7",
+   "issues": [],
+   "owner": "manager",
+   "journal": [],
+   "status": "waiting",
+   "waitingFor": "A191 to A196",
+   "expected": {
+    "outcome": "a branch with the Rough release made from auto-detect; the user checks it; it goes into master and the release goes from master",
+    "impact": "the first release of the detection",
+    "text": "User decision 2026-12-12: auto-detect stays for the later work."
+   },
+   "doneWhen": [
+    "the branch is made and its tests pass",
+    "the user checks it",
+    "it is merged into master"
    ]
   }
  ],

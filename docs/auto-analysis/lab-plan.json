@@ -5279,8 +5279,10 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E399"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "for the misses that need ball-track evidence (12 serves with no usable flight, E396; about 12 hits with no flight after, 8 hits and 7 bounces in long gaps, E398): the cause in the ball detections (no detection, low score, wrong object, frame gap, far ball size), with counts and page times, and the options to fix each with an estimate of the gain",

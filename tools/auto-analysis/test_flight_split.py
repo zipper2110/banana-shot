@@ -32,12 +32,13 @@ def far_hit(P):
 
 
 class FlightSplit(unittest.TestCase):
-    def test_on_by_default(self):
+    def test_off_by_default(self):
+        # E450: on, the split loses precision on the seen layer
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("FLIGHT_SPLIT", None)
-            self.assertTrue(importlib.reload(b3).FLIGHT_SPLIT)
-        with mock.patch.dict(os.environ, {"FLIGHT_SPLIT": "0"}):
             self.assertFalse(importlib.reload(b3).FLIGHT_SPLIT)
+        with mock.patch.dict(os.environ, {"FLIGHT_SPLIT": "1"}):
+            self.assertTrue(importlib.reload(b3).FLIGHT_SPLIT)
         importlib.reload(b3)
 
     def test_a_far_hit_is_split_at_the_hit(self):

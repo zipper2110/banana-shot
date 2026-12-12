@@ -172,8 +172,13 @@ def more_kinks(path, kk, P, sc, bad=5.0, rounds=2):
 # kinks() and more_kinks(). split_kinks: for each segment between two kinks, the best split into two ballistic fits
 # (each part SPLIT_MIN_N samples or more). If the one fit has an rms of SPLIT_FLOOR px or more and the two fits
 # together have SPLIT_RATIO of it or less, a kink goes at the first sample of the second part. Two rounds.
-# FLIGHT_SPLIT=0: the old way.
-FLIGHT_SPLIT = os.environ.get("FLIGHT_SPLIT", "1") == "1"
+# Off by default (E450): in the label windows the test splits 259 segments and only 11 are at a labeled event; a normal
+# flight with a fit error of 2 to 4 px (drag, camera) also fits better in two parts. The 3D speeds of the two free
+# fits do not help (one camera: the two short fits are often 20 m or more apart), and the image kink and turn at the
+# split are the same for true and false splits. Bench: on, 10 library checks broke; with the gates kink >= 1 and
+# turn >= 40, +1 serve, +1 shot, +1 bounce, but bounce precision 85.2 to 83.9 % and net 80.0 to 78.6 %.
+# FLIGHT_SPLIT=1: on (lab only).
+FLIGHT_SPLIT = os.environ.get("FLIGHT_SPLIT", "0") == "1"
 SPLIT_MIN_N, SPLIT_FLOOR, SPLIT_RATIO = 8, 2.0, 0.5
 SPLIT_CANDS = 24       # split points of the coarse pass; then each sample near the best one
 # Lab gates (E450): the image kink (local m/s, as kinks()) and the turn of the image direction (degrees) at the split

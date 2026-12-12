@@ -5363,6 +5363,27 @@
     "comments at video times saved in the lab and listed for the manager",
     "the user has seen both pages"
    ]
+  },
+  {
+   "id": "A187",
+   "kind": "fix",
+   "title": "Remove one-frame spikes from the ball track",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "a ball point far from its path for one or two frames, with the frames before and after on one path, is removed from the track (m001 page time 44:10.783, point 64)",
+    "impact": "cleaner overlays; if the spikes also reach the track that the flights use, fewer broken flights and so fewer wrong event kinds (A176, A180)",
+    "text": "User request 2026-12-12 from the lab video page. First find where the spike is: only in the page drawing, or also in the track that the detection uses. Then count the spikes on the lab."
+   },
+   "doneWhen": [
+    "where the spike comes from, and how many spikes the lab has",
+    "a switch with a test; seen layer, library and case history with no loss",
+    "the video page draws the cleaned track"
+   ]
   }
  ],
  "links": [

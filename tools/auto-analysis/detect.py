@@ -880,6 +880,32 @@ def players_key():
     return content_key(pose_key(), "court=" + str(STAGE_KEYS.get("court")), files=[os.path.join(HERE, f) for f in PLAYERS_CODE])
 
 
+def lines_key():
+    """A190: the key of the lines stage: the court and court2 keys and the code of court_lines (its import closure). No
+    other stage has court_lines.py in its key, so the stage does not make the stages of a project stale."""
+    import code_closure
+    return content_key("court=" + str(STAGE_KEYS.get("court")), "court2=" + str(STAGE_KEYS.get("court2")),
+                       files=code_closure.files("court_lines"))
+
+
+def stage_lines(work, force):
+    """A190 (E414): court_lines.json, the width of each court line measured on the video (court_lines.measure; a few
+    seconds). A light stage after the court stages with its own key (lines_key). A failure does not stop the run: the
+    file gets the default widths and the error, the log gets a line, and the next run tries again (no key). Returns
+    True when the widths are measured (or the measure of before is good)."""
+    import court_lines
+    out = os.path.join(work, "court_lines.json")
+    try:
+        stage("lines", [out], lambda: court_lines.write(work, out), force, lines_key())
+        return True
+    except Exception as e:
+        traceback.print_exc()
+        text = f"{type(e).__name__}: {e}"
+        court_lines.write_defaults(out, text)
+        say(f"court lines: no measure ({text}); the line widths are the defaults")
+        return False
+
+
 def stage_players(work, a, warn):
     """A142: feat_players.npy for the rally model "ballpl". Returns False (with a warning) when it cannot be made: the
     run then uses the model "ball"."""
@@ -1863,6 +1889,7 @@ def main():
     def court_follow():
         """After the court stages with no court problem: the court windows and the warning of a camera that moves."""
         ball_events.court_windows(work, say)
+        stage_lines(work, a.force)               # A190: the line widths (a failure gives the defaults)
         track = json.load(open(W("court_track.json")))
         if any(w.get("onePicture") for w in track):
             # E55 (G15): the camera moves; court_track found the court only on single pictures.

@@ -5370,12 +5370,12 @@
    "title": "Remove one-frame spikes from the ball track",
    "milestone": "M3",
    "issues": [],
-   "owner": "S5",
+   "owner": "S4",
    "journal": [
     "E451"
    ],
-   "status": "waiting",
-   "waitingFor": "S4: the video page draws the linked path of the _e27 file (E451); no detection change is needed",
+   "status": "in_progress",
+   "waitingFor": "",
    "expected": {
     "outcome": "a ball point far from its path for one or two frames, with the frames before and after on one path, is removed from the track (m001 page time 44:10.783, point 64)",
     "impact": "cleaner overlays; if the spikes also reach the track that the flights use, fewer broken flights and so fewer wrong event kinds (A176, A180)",

@@ -5411,6 +5411,27 @@
     "two event lanes with a shape per kind and a legend",
     "screenshots shown to the user"
    ]
+  },
+  {
+   "id": "A189",
+   "kind": "fix",
+   "title": "A ball lying on the court takes the ball tracker; the serve and the rally start are missed",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "a still ball on the court (a loose ball) does not take the track; the moving ball of the serve is tracked, so the serve and the first shots of the point are found (m001 point 67, page time 45:19.956: serve 45:20.8 and the bounce after it missed)",
+    "impact": "loose balls are common in amateur video; A183 found 3 misses from loose balls and listed a static-blob mask (option 4, low cost)",
+    "text": "User request 2026-12-12 from the lab video page. Start from the A183 option 4 (a mask for blobs that stand still before the linking)."
+   },
+   "doneWhen": [
+    "the cause at m001 point 67 named",
+    "a switch with a test; the seen layer, the library and the case history with no loss",
+    "m001 point 67 checked on the video page"
+   ]
   }
  ],
  "links": [

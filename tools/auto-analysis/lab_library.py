@@ -630,6 +630,21 @@ def path_px(ball, t, tol=0.05):
     return [p[1], p[2]]
 
 
+def one_mark(labels, shots, bounces):
+    """A188 (user): a clean match (found, with no wrong in/out or wrong hitter) draws ONE mark on the video overlay: the
+    detection, at its place. Both marks stay for a pair with an error (to compare), and the label mark stays for a miss
+    and when the detection has no pixel. Sets "oneMark" on the label and on its detection. labels: "pair" = the index
+    of the matched detection in shots (serve, shot) or bounces (bounce); "pairError" = the pair has an error. A net
+    keeps its label mark (the overlay draws no detection net mark)."""
+    for e in labels:
+        det = {"serve": shots, "shot": shots, "bounce": bounces}.get(e["kind"])
+        d = det[e["pair"]] if det is not None and e.get("pair") is not None else None
+        e["oneMark"] = bool(d is not None and e.get("res") == "found" and not e.get("pairError") and d.get("px"))
+        if d is not None:
+            d["oneMark"] = e["oneMark"]
+    return labels
+
+
 def _causes():
     """{(fragment, round(t, 3)): text} of the A176 sort (the stage and the event at the miss)."""
     if not os.path.exists(A176):
@@ -719,6 +734,7 @@ def item(item_id):
         got = {j: i for i, j in pairs}
         for j, e in enumerate(evlist):
             e["_res"] = "found" if j in got else "missed"
+            e["_pair"] = got.get(j)
             if j not in got:
                 errors.append({"kind": "missed", "what": kind, "t": e["t"], "time": fmt(e["t"]), "banner": error_banner("missed", kind, lab=e),
                                "text": f"missed {kind}" + (f" ({e.get('kind')} {e.get('end', '')})".rstrip() if kind == "hit" else
@@ -750,6 +766,7 @@ def item(item_id):
     gn = lane(ln, mn, dnet, "net")
     for j, i in gh.items():                            # wrong name: the hitter end
         if ("near" if shots[i]["near"] else "far") != lh[j].get("end"):
+            lh[j]["_pairErr"] = True
             errors.append({"kind": "wrongName", "what": "hit", "t": lh[j]["t"], "time": fmt(lh[j]["t"]),
                            "banner": error_banner("wrongName", "hit", lab=lh[j], det=shots[i]),
                            "text": f"hitter: label {lh[j].get('end')}, chain {'near' if shots[i]['near'] else 'far'}", "cause": ""})
@@ -767,6 +784,7 @@ def item(item_id):
         x, y = dbounce[i]["court"]
         inside = abs(x) <= 4.115 and abs(y) <= 11.885
         if inside == bool(e.get("out")):
+            e["_pairErr"] = True
             errors.append({"kind": "wrongInOut", "what": "bounce", "t": e["t"], "time": fmt(e["t"]),
                            "banner": error_banner("wrongInOut", "bounce", lab=e, det=dbounce[i]),
                            "text": f"label {'out' if e.get('out') else 'in'}, detection place x {x:+.2f} y {y:+.2f} m", "cause": ""})
@@ -780,13 +798,14 @@ def item(item_id):
     margin = lambda c: None if not c else round(min(4.115 - abs(c[0]), 11.885 - abs(c[1])), 2)
     ball = _ball_track(video, a, b)
     hit_px = lambda e: e.get("px") or (path_px(ball, e["t"]) if e["kind"] in ("serve", "shot") else None)
-    return {"id": item_id, "title": title, "type": typ, "video": video, "conditions": conditions(video),
+    out = {"id": item_id, "title": title, "type": typ, "video": video, "conditions": conditions(video),
             "range": [a, b], "rangeText": f"{fmt(a)}-{fmt(b)}", "points": pts, "pointText": point_numbers(video, a, b),
             "media": {"t0": media["t0"], "kind": media["kind"], "name": os.path.basename(media["file"] or ""),
                       "exists": bool(media["file"]) and os.path.exists(media["file"])},
             "labels": [{"t": e["t"], "kind": e["kind"], "end": e.get("end"), "out": e.get("out"), "seen": e.get("seen"),
                         "net": e.get("net"), "px": hit_px(e), "pxFromPath": not e.get("px") and hit_px(e) is not None,
-                        "court": e.get("court"), "margin": margin(e.get("court")), "res": e.get("_res")} for e in evs],
+                        "court": e.get("court"), "margin": margin(e.get("court")), "res": e.get("_res"),
+                        "pair": e.get("_pair"), "pairError": bool(e.get("_pairErr"))} for e in evs],
             "rows": [{"start": x["start"], "end": x["end"], "serverNear": x.get("serverNear"),
                       "case": (x.get("chain") or {}).get("case") if isinstance(x.get("chain"), dict) else None,
                       "nearWins": x.get("chainNearWins", x.get("nearWins")), "fault": bool(x.get("fault"))} for x in rws],
@@ -799,6 +818,8 @@ def item(item_id):
             "ball": ball, "court": _court_track(video, a, b),
             "errors": errors, "comments": cm, "checks": checks, "labeledScope": scopes,
             "sources": {"rows": rows_src, "flights": ffolder, "labels": "case_lib.labels (the truth: played on, track court)"}}
+    one_mark(out["labels"], out["shots"], out["bounces"])
+    return out
 
 
 def media_path(item_id):

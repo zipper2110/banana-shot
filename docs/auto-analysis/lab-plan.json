@@ -502,14 +502,14 @@
   },
   {
    "id": "M7",
-   "title": "First release of the detection as a preview feature (plan after M3)",
-   "status": "later",
-   "period": "after M3",
-   "goal": "The user, 2026-12-09: after M3 we plan the first release. The detection ships as a preview feature with only the rallies and the winner detection; we gather feedback and improve it. The advanced detection (M6 value box 2 and the other events) comes later in the paid mode. Free or paid is decided when the work goes into master.",
-   "goalStatus": "direction from the user",
+   "title": "First release: Basic Rough (rally detection) as a free preview feature inside the app",
+   "status": "next",
+   "period": "from 2026-12-12",
+   "goal": "The user, 2026-12-12: the first release ships Basic Rough only (rally detection), free, run locally inside the app, as a preview feature, for all computers if possible. Items: (1) the final UI for this single mode; (2) the hardware requirements; (3) the best rally detection for Rough; (4) how all parts ship to the users, ideally inside the installer; (5) the preview mark; (6) the detection in the analytics. The lab tests and helper work go on in parallel. Medium and Advanced items pause, unless they help Rough. All other work moves to after the release.",
+   "goalStatus": "direction from the user; the items are being formed",
    "issues": [],
    "measures": [],
-   "goalShort": "Plan and ship the preview feature: rallies and winners; feedback; then improve."
+   "goalShort": "Ship Basic Rough as a free preview inside the app, on all computers."
   }
  ],
  "actions": [

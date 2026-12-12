@@ -5468,8 +5468,10 @@
    "milestone": "M7",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "planned",
+   "journal": [
+    "E453"
+   ],
+   "status": "in_progress",
    "waitingFor": "",
    "expected": {
     "outcome": "the image model (DINOv2 small) and the rally model run as ONNX files in the app process; the sound features are in Kotlin; Rough runs with no Python",
@@ -5510,8 +5512,10 @@
    "milestone": "M7",
    "issues": [],
    "owner": "S3",
-   "journal": [],
-   "status": "planned",
+   "journal": [
+    "E416"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "more real rallies found and fewer false clips in Rough (most false clips are first-serve faults and lets)",
@@ -5572,8 +5576,11 @@
    "milestone": "M7",
    "issues": [],
    "owner": "S4",
-   "journal": [],
-   "status": "planned",
+   "journal": [
+    "E464",
+    "E466"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the analytics count each detection run and the number of rallies it found (and the run end: done or failed)",
@@ -5588,7 +5595,7 @@
   {
    "id": "A197",
    "kind": "release",
-   "title": "Release-candidate branch from auto-detect, the user's check, then master",
+   "title": "Rough release branch with only the Rough changes, the user's check, then master",
    "milestone": "M7",
    "issues": [],
    "owner": "manager",
@@ -5596,14 +5603,15 @@
    "status": "waiting",
    "waitingFor": "A191 to A196",
    "expected": {
-    "outcome": "a branch with the Rough release made from auto-detect; the user checks it; it goes into master and the release goes from master",
+    "outcome": "a branch that has only the app changes for Basic Rough (no lab tools, no Medium or Advanced, no Python runner); the user checks it; it goes into master and the release goes from master",
     "impact": "the first release of the detection",
-    "text": "User decision 2026-12-12: auto-detect stays for the later work."
+    "text": "User decision 2026-12-12 (gap-program row \"Release branch\"): not all of auto-detect goes into master. auto-detect stays for the later work."
    },
    "doneWhen": [
-    "the branch is made and its tests pass",
+    "the app files of auto-detect are listed as Rough, shared or lab-only",
+    "the branch is made with only the Rough and shared parts, and its tests pass",
     "the user checks it",
-    "it is merged into master"
+    "it is merged into master, and master is merged back into auto-detect"
    ]
   }
  ],

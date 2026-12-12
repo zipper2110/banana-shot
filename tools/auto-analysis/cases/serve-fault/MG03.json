@@ -1,0 +1,65 @@
+{
+ "format": "case/1",
+ "id": "MG03",
+ "level": "unit",
+ "kind": "serve-fault",
+ "tags": [
+  "near serve",
+  "net stop"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   2554.07,
+   2560.68
+  ],
+  "run": [
+   2539.07,
+   2565.68
+  ]
+ },
+ "fragment": "m002",
+ "labels": [
+  {
+   "source": "case_lib labels/m002.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "near",
+    "t": 2555.0674
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     1054.8,
+     580.2
+    ],
+    "t": 2555.5173
+   }
+  ],
+  "judge": {
+   "text": "a first-serve fault (near serve, label_faults: net stop; the first serve of a new point, so the next serve is its second serve (gap 5.8 s)): a fault clip, and no point with a winner"
+  }
+ },
+ "checks": [
+  {
+   "type": "fault",
+   "start": 2554.07,
+   "end": 2556.57
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  null,
+  null
+ ],
+ "status": "open",
+ "found": "E465 (S4, A30): a labeled first-serve fault of the medium fragment m002"
+}

@@ -74,7 +74,7 @@ PACKAGE_VERSION="${PACKAGE_VERSION%%-*}"
 
 # The same rules as FeedbackBuildConfig.endpoint and AnalyticsBuildConfig.fromProperties in the app.
 # validate-app-image.sh has the same values.
-EXPECTED_NOTICE_VERSION="3"
+EXPECTED_NOTICE_VERSION="4"
 if [[ -n "$FEEDBACK_ENDPOINT" && ! "$FEEDBACK_ENDPOINT" =~ ^https://[^/@?#[:space:]]+(/[^?#[:space:]]*)?/v1/feedback$ ]]; then
   fail "--feedback-endpoint must be an https URL that ends in /v1/feedback; got '$FEEDBACK_ENDPOINT'."
 fi

@@ -261,6 +261,13 @@ object SwingApplicationFactory {
             val helpDialog = lazy { HelpDialog(frame, onTellUs = { feedback.open(FeedbackRequest(FeedbackTopic.QUESTION)) }) }
             fun showHelp(page: HelpPage, tab: HelpPage? = page) = helpDialog.value.open(page, tab)
 
+            // Only a PC with the lab has the detection: the file autodetect.json in the app data folder.
+            val detectRunner = org.litvin.autodetect.DetectLab.load(services.paths.root)?.let {
+                org.litvin.autodetect.DetectRunner(it, services.paths.root)
+            }?.also { runner -> closeActions += runner::stop }
+            // A196: the detection runs report their facts to the analytics. The exit counts an active run as interrupted.
+            val detectAnalytics = detectRunner?.let { DetectAnalytics.attach(it, analytics) }
+
             // Exports report their facts to the analytics (B-9). The exit stops this before the exports stop.
             val renderAnalytics = RenderAnalytics(analytics)
             RenderQueueManager.runListener = renderAnalytics
@@ -353,10 +360,7 @@ object SwingApplicationFactory {
                 },
                 replayPlayers = { services.mediaPlayers.create(MediaScreen.REPLAY_EDITOR) },
                 modeDefaults = scoringModeDefaults,
-                // Only a PC with the lab has the detection: the file autodetect.json in the app data folder.
-                detect = org.litvin.autodetect.DetectLab.load(services.paths.root)?.let {
-                    org.litvin.autodetect.DetectRunner(it, services.paths.root)
-                }?.also { runner -> closeActions += runner::stop },
+                detect = detectRunner,
                 detectPreviewNotice = org.litvin.ui.tabs.points.detect.PreferencesDetectPreviewNotice(scoreboardPreferences, services.dialogs) { message ->
                     feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message))
                 },
@@ -720,6 +724,7 @@ object SwingApplicationFactory {
             fun beginAnalyticsExit() {
                 if (RenderQueueManager.runListener === renderAnalytics) RenderQueueManager.runListener = null
                 RenderQueueManager.runningExports().forEach(renderAnalytics::interrupted)
+                detectAnalytics?.interrupted()
                 analyticsController?.beginFinalSend()
             }
 

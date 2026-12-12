@@ -127,16 +127,22 @@ describe('app usage', () => {
     addSession(env, { receivedAt: at('2026-10-06'), counters: {
       tab_points: 1, point_added: 12, export_started_nvenc: 2, export_completed_nvenc: 1, export_failed_nvenc: 1,
       export_fail_ffmpeg_exit: 1, export_run_s_nvenc: 60, export_video_s_nvenc: 300,
+      detect_started_gpu: 3, detect_completed_gpu: 2, detect_failed_gpu: 1, detect_run_s_gpu: 500, detect_video_s_gpu: 7000,
+      detect_rallies: 140, detect_fail_script: 1,
     } });
     addSession(env, { receivedAt: at('2026-10-06'), counters: { tab_points: 1, point_added: 3 } });
-    addSession(env, { receivedAt: at('2026-10-06'), level: 'essential', counters: { unclean_exit: 1 } });
+    addSession(env, { receivedAt: at('2026-10-06'), level: 'essential', counters: { unclean_exit: 1, detect_started_cpu: 1 } });
 
     const usage = await loadAppUsage(env, makePeriod(7, NOW), false);
 
     expect(usage.counters.find(row => row.key === 'point_added')).toEqual({ key: 'point_added', sessions: 2, total: 15 });
     expect(usage.counters.some(row => row.key === 'unclean_exit')).toBe(false);
     expect(usage.encoders[0]).toEqual({ encoder: 'nvenc', started: 2, completed: 1, failed: 1, cancelled: 0, interrupted: 0, speed: 5 });
+    expect(usage.detection.map(row => row.hardware)).toEqual(['gpu', 'cpu']);
+    expect(usage.detection[0]).toEqual({ hardware: 'gpu', started: 3, completed: 2, failed: 1, cancelled: 0, interrupted: 0, speed: 14 });
     expect(usage.totals).toMatchObject({ exports_started: 2, exports_completed: 1, exports_failed: 1, unclean_exits: 1 });
+    // A196: the detection run counts come from all sessions, also the essential ones
+    expect(usage.totals).toMatchObject({ detects_started: 4, detects_completed: 2, detects_failed: 1 });
     expect(usage.sessionShape).toMatchObject({ sessions: 3, extended_sessions: 2 });
   });
 

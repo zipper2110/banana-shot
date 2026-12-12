@@ -1,21 +1,23 @@
 import { ESSENTIAL_ATTRIBUTES, SCHEMA_4_ATTRIBUTES, validAttributes, type Attributes } from './attributes';
-import { COUNTER_KEYS, ESSENTIAL_COUNTER_KEYS, MAX_COUNTER_VALUE } from './counters';
+import { COUNTER_KEYS, ESSENTIAL_COUNTER_KEYS, ESSENTIAL_COUNTER_KEYS_BEFORE_5, MAX_COUNTER_VALUE } from './counters';
 
 /** The largest request body: 8 KiB. A summary with all counter keys is about 2 KiB. */
 export const MAX_BODY_BYTES = 8 * 1024;
 
 /**
  * The schema version of this Worker. A higher version is invalid (400). Version 2 added `level`, version 3 `attributes`,
- * and version 4 the language attributes on the essential level (B-11 E2).
+ * version 4 the language attributes on the essential level (B-11 E2), and version 5 the detection run counts on the
+ * essential level (A196).
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 /** The lowest schema version that the Worker accepts. A lower version gets 410, so that an old app stops sending. */
 export const MIN_SCHEMA_VERSION = 2;
 /**
  * The notice version of each schema version. Version 3 sends the attributes, which notice version 2 tells about.
- * Version 4 sends the language attributes also on the essential level, which notice version 3 tells about.
+ * Version 4 sends the language attributes also on the essential level, which notice version 3 tells about. Version 5
+ * sends the detection run counts also on the essential level, which notice version 4 tells about.
  */
-export const NOTICE_VERSION_OF_SCHEMA: Readonly<Record<number, number>> = { 2: 1, 3: 2, 4: 3 };
+export const NOTICE_VERSION_OF_SCHEMA: Readonly<Record<number, number>> = { 2: 1, 3: 2, 4: 3, 5: 4 };
 export const MAX_SNAPSHOT = 1_000_000;
 /** 7 days. The app clamps `duration_s` and `active_s` to this value. */
 export const MAX_SECONDS = 604_800;
@@ -25,6 +27,11 @@ const OPTIONAL_KEYS = ['app_version', 'attributes'];
 const OS_FAMILIES = ['windows', 'macos', 'linux', 'other'];
 /** The level of the statistics. An essential summary can contain only the essential counter keys. */
 const LEVELS: Record<string, ReadonlySet<string>> = { essential: ESSENTIAL_COUNTER_KEYS, extended: COUNTER_KEYS };
+
+/** The counter keys of a summary: an essential summary before schema version 5 has no detection key (A196). */
+function counterKeysOf(schema: number, level: string): ReadonlySet<string> {
+  return level === 'essential' && schema < 5 ? ESSENTIAL_COUNTER_KEYS_BEFORE_5 : LEVELS[level];
+}
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export type Summary = {
@@ -59,7 +66,7 @@ export function validateSummary(value: unknown, minSchemaVersion = MIN_SCHEMA_VE
   if (typeof value.os_family !== 'string' || !OS_FAMILIES.includes(value.os_family)) return invalid;
   if (!isInteger(value.snapshot, 0, MAX_SNAPSHOT) || typeof value.final !== 'boolean') return invalid;
   if (!isInteger(value.duration_s, 0, MAX_SECONDS) || !isInteger(value.active_s, 0, MAX_SECONDS)) return invalid;
-  if (!validCounters(value.counters, LEVELS[value.level])) return invalid;
+  if (!validCounters(value.counters, counterKeysOf(schema as number, value.level))) return invalid;
   let attributes: Attributes = {};
   if (Object.hasOwn(value, 'attributes')) {
     const allowed = allowedAttributes(schema as number, value.level);

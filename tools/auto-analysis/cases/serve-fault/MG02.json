@@ -1,0 +1,74 @@
+{
+ "format": "case/1",
+ "id": "MG02",
+ "level": "unit",
+ "kind": "serve-fault",
+ "tags": [
+  "near serve",
+  "bounce out"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   2506.07,
+   2522.41
+  ],
+  "run": [
+   2491.07,
+   2527.41
+  ]
+ },
+ "fragment": "m002",
+ "labels": [
+  {
+   "source": "case_lib labels/m002.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "near",
+    "t": 2507.0749
+   },
+   {
+    "kind": "bounce",
+    "out": true,
+    "seen": true,
+    "px": [
+     889.9,
+     551.2
+    ],
+    "court": [
+     -2.188,
+     8.101
+    ],
+    "t": 2507.7748,
+    "pageCourt": [
+     -2.188,
+     8.101
+    ]
+   }
+  ],
+  "judge": {
+   "text": "a first-serve fault (near serve, label_faults: out bounce; the first serve of a new point, so the next serve is its second serve (gap 15.5 s)): a fault clip, and no point with a winner"
+  }
+ },
+ "checks": [
+  {
+   "type": "fault",
+   "start": 2506.07,
+   "end": 2508.57
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  null,
+  null
+ ],
+ "status": "open",
+ "found": "E465 (S4, A30): a labeled first-serve fault of the medium fragment m002"
+}

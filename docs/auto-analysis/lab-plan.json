@@ -5337,6 +5337,123 @@
     "the cause named with a small repro",
     "a fix or a decision, with the stage key effect"
    ]
+  },
+  {
+   "id": "A186",
+   "kind": "tool",
+   "title": "Lab review pages: library catalog and one-video review with overlays and comments",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S4",
+   "journal": [
+    "E443",
+    "E444",
+    "E445"
+   ],
+   "status": "in_progress",
+   "waitingFor": "the user looks at both pages",
+   "expected": {
+    "outcome": "the user sees the lab results by error kind in two HTML pages on the lab dashboard: a catalog of all library items grouped by size with correctness per item and per category, and a video page with the labels, the detection, overlays, the likely cause of each error and comments at video times",
+    "impact": "the user can see where and why the detection fails, and give the lab ideas as comments that become actions",
+    "text": "User decision 2026-12-12: HTML, not the app review screen. Video plays only from the local disk."
+   },
+   "doneWhen": [
+    "catalog page with all items grouped by size, pass or fail, and correctness per category",
+    "video page with video, label and detection timeline, error list with causes, ball and court overlays",
+    "comments at video times saved in the lab and listed for the manager",
+    "the user has seen both pages"
+   ]
+  },
+  {
+   "id": "A187",
+   "kind": "fix",
+   "title": "Remove one-frame spikes from the ball track",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S4",
+   "journal": [
+    "E446",
+    "E451"
+   ],
+   "status": "done",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "a ball point far from its path for one or two frames, with the frames before and after on one path, is removed from the track (m001 page time 44:10.783, point 64)",
+    "impact": "cleaner overlays; if the spikes also reach the track that the flights use, fewer broken flights and so fewer wrong event kinds (A176, A180)",
+    "text": "User request 2026-12-12 from the lab video page. First find where the spike is: only in the page drawing, or also in the track that the detection uses. Then count the spikes on the lab."
+   },
+   "doneWhen": [
+    "where the spike comes from, and how many spikes the lab has",
+    "a switch with a test; seen layer, library and case history with no loss",
+    "the video page draws the cleaned track"
+   ]
+  },
+  {
+   "id": "A188",
+   "kind": "tool",
+   "title": "Video page: error banner, hits on the overlay, two-lane event timeline",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S4",
+   "journal": [
+    "E447"
+   ],
+   "status": "in_progress",
+   "waitingFor": "the user looks at the page",
+   "expected": {
+    "outcome": "at each error the page shows its kind in a banner at the top middle of the video for 1.5 s; hits show on the video overlay; the timeline shows hits, bounces and nets in one lane for the labels and one lane for the detection, with a marker shape for each kind",
+    "impact": "the user sees errors while the video plays, without reading the list",
+    "text": "User request 2026-12-12 on the lab video page (A186)."
+   },
+   "doneWhen": [
+    "banner at each error, 1.5 s, with the error kind",
+    "hits on the video overlay",
+    "two event lanes with a shape per kind and a legend",
+    "screenshots shown to the user"
+   ]
+  },
+  {
+   "id": "A189",
+   "kind": "fix",
+   "title": "A ball lying on the court takes the ball tracker; the serve and the rally start are missed",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "a still ball on the court (a loose ball) does not take the track; the moving ball of the serve is tracked, so the serve and the first shots of the point are found (m001 point 67, page time 45:19.956: serve 45:20.8 and the bounce after it missed)",
+    "impact": "loose balls are common in amateur video; A183 found 3 misses from loose balls and listed a static-blob mask (option 4, low cost)",
+    "text": "User request 2026-12-12 from the lab video page. Start from the A183 option 4 (a mask for blobs that stand still before the linking)."
+   },
+   "doneWhen": [
+    "the cause at m001 point 67 named",
+    "a switch with a test; the seen layer, the library and the case history with no loss",
+    "m001 point 67 checked on the video page"
+   ]
+  },
+  {
+   "id": "A190",
+   "kind": "fix",
+   "title": "Court lines with their real width in the court model, the in/out call and the overlays",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S3",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the court model knows which edge of each line its coordinates mean and the width of each line (about 5 cm, the baseline up to 10 cm; measured on the user's courts); the in/out call uses the outer edge of the line and the ball radius (a ball that touches the line is in); the overlays draw the lines with their width",
+    "impact": "a systematic in/out bias of a few cm near the lines goes away; the overlay shows the real lines",
+    "text": "User request 2026-12-12. S3 owns the court model and the call; S4 draws the overlay from S3's line model."
+   },
+   "doneWhen": [
+    "how the model and the call use the lines now, stated",
+    "line widths in the model, the call uses the outer edge and the ball radius, with tests",
+    "in/out on the lab and m001 with no loss",
+    "the video page draws the lines with their width"
+   ]
   }
  ],
  "links": [

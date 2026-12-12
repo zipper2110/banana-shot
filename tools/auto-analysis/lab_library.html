@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test library</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try { const t = localStorage.getItem("labDashTheme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<style>
+/* A186: the catalog of the test library (lab_library.py). The colors are those of lab_dash.html. */
+:root { --bg: #f6f7f9; --card: #fff; --ink: #1d2330; --mute: #687083; --line: #e2e5ea; --accent: #2f6fde; --on-accent: #fff;
+  --ok: #1f8a4c; --warn: #b7791f; --bad: #c53030; --soft: #eef2f8; }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #2e2e2e; --card: #3a3a3a; --ink: #e8e8e8; --mute: #b8b5b5; --line: #464646; --soft: #404040; --accent: #c8ec46; --on-accent: #142000; --ok: #4caf50; --warn: #f2d64b; --bad: #ff7351; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { color-scheme: dark; --bg: #2e2e2e; --card: #3a3a3a; --ink: #e8e8e8; --mute: #b8b5b5; --line: #464646; --soft: #404040; --accent: #c8ec46; --on-accent: #142000; --ok: #4caf50; --warn: #f2d64b; --bad: #ff7351; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 20px; display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0; }
+header .meta { color: var(--mute); font-size: 12px; }
+header a { color: var(--accent); }
+main { padding: 14px 20px 40px; display: grid; gap: 14px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
+section > h2 { font-size: 15px; margin: 0 0 8px; }
+section > h2 small { color: var(--mute); font-weight: normal; font-size: 12px; }
+table { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+th, td { text-align: left; padding: 4px 7px; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+th { color: var(--mute); font-weight: 600; position: sticky; top: 0; background: var(--card); cursor: pointer; user-select: none; }
+th.nosort { cursor: default; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr.item { cursor: pointer; }
+tbody tr.item:hover { background: var(--soft); }
+.mute { color: var(--mute); } .small { font-size: 11.5px; }
+.good { color: var(--ok); } .mid { color: var(--warn); } .bad { color: var(--bad); }
+.up::after { content: " ▲"; color: var(--ok); font-size: 10px; } .down::after { content: " ▼"; color: var(--bad); font-size: 10px; }
+.pill { display: inline-block; padding: 0 7px; border-radius: 9px; border: 1px solid var(--line); font-size: 11.5px; }
+.pill.pass { color: var(--ok); border-color: var(--ok); } .pill.fail { color: var(--bad); border-color: var(--bad); }
+.pill.stale, .pill.skip { color: var(--warn); border-color: var(--warn); } .pill.measured { color: var(--accent); border-color: var(--accent); }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+select, input { font: inherit; background: var(--soft); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+.totals td { white-space: nowrap; }
+.wrap { white-space: normal; min-width: 220px; }
+.err { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Test library</h1>
+  <div class="meta" id="meta">loading…</div>
+  <div class="meta"><a href="/">lab dashboard</a></div>
+</header>
+<main>
+  <section id="sTot"><h2>Totals <small>fragments: right / labeled, with the change since the run before; cases: pass / cases</small></h2><div class="body"></div></section>
+  <section id="sItems"><h2>Items <small>click an item to open its video, timeline and errors</small></h2>
+    <div class="filters">
+      <label>Size <select id="fSize"><option value="">all</option><option>small</option><option>medium</option><option value="full">full match</option></select></label>
+      <label>Type <select id="fType"><option value="">all</option><option value="fragment">fragments</option><option value="case">cases</option></select></label>
+      <label>Status <select id="fStatus"><option value="">all</option><option>pass</option><option>fail</option><option>stale</option><option>skip</option><option value="no run">no run</option><option>measured</option><option value="no labels">no labels</option></select></label>
+      <label>Video <select id="fVideo"><option value="">all</option></select></label>
+      <label>Search <input id="fText" placeholder="item, name, kind, point" size="24"></label>
+      <label><input type="checkbox" id="fCom"> with comments</label>
+      <span class="mute small" id="count"></span>
+    </div>
+    <div class="body"></div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const CAT = {points: "Points", serverEnd: "Server end", winner: "Winner", serves: "Serves", faults: "1st-serve faults", hits: "Hits",
+             bouncesSeen: "Bounces seen", bouncesHidden: "Bounces hidden", inOut: "In/out", lastEnd: "Last shot end"};
+const ERR = {missed: "missed", wrongName: "wrong name (hitter, net kind)", wrongInOut: "wrong in/out", falseExtra: "false extra (a kind and time that the fragment labels)",
+             notLabeled: "not labeled (a detection of a kind or time that the fragment does not label; not an error)",
+             betweenPoints: "between points (outside every labeled point and every detected row; not an error)"};
+const SIZE = {small: "small fragments", medium: "medium fragments", full: "full matches"};
+let D = null, sortKey = "id", sortDir = 1;
+
+function cls(a, n) { if (!n) return "mute"; const p = a / n; return p >= .9 ? "good" : p >= .7 ? "mid" : "bad"; }
+function frac(v, old) {
+  if (!v) return `<span class="mute">–</span>`;
+  const [a, n] = v, p = Math.round(100 * a / n);
+  let ch = "";
+  if (old && old[1]) { const d = a / n - old[0] / old[1]; ch = d > 1e-9 ? "up" : d < -1e-9 ? "down" : ""; }
+  const t = old && old[1] ? `before ${old[0]}/${old[1]}` : "no run before";
+  return `<span class="${cls(a, n)} ${ch}" title="${t}">${a}/${n} <span class="small">${p}%</span></span>`;
+}
+function statusPill(i) {
+  const ch = i.statusBefore && i.statusBefore !== i.status ? ` <span class="small mute" title="the library run before">(was ${esc(i.statusBefore)})</span>` : "";
+  return `<span class="pill ${esc(i.status)}">${esc(i.status)}</span>${ch}`;
+}
+
+function renderMeta() {
+  const r = D.runs, f = (x, k) => x && x.entry ? `${k}: ${x.entry} on ${x.commit || "?"}${x.before ? ` (before: ${x.before} on ${x.beforeCommit || "?"})` : ""}` : `${k}: no run yet`;
+  $("#meta").innerHTML = [f(r.small, "small fragments"), f(r.medium, "medium fragments"), f(r.library, "library cases")].map(esc).join(" · ");
+}
+
+function renderTotals() {
+  let h = `<table class="totals"><thead><tr><th class="nosort">Size</th><th class="nosort num">Items</th>` +
+    Object.values(CAT).map(c => `<th class="nosort num">${c}</th>`).join("") + `<th class="nosort">Case status</th></tr></thead><tbody>`;
+  for (const s of D.sizes) {
+    const t = D.totals[s];
+    h += `<tr><td>${SIZE[s]}</td><td class="num">${t.fragments} fragments<br>${t.cases} cases</td>` + Object.keys(CAT).map(k => {
+      const c = t.categories[k];
+      const fr = c.of ? frac([c.right, c.of], [c.rightBefore, c.ofBefore]) : `<span class="mute">–</span>`;
+      const cs = c.cases ? `<br><span class="${cls(c.casesPass, c.cases)} small">${c.casesPass}/${c.cases} cases</span>` : "";
+      return `<td class="num">${fr}${cs}</td>`;
+    }).join("") + `<td class="small">${Object.entries(t.caseStatus).map(([k, v]) => `<span class="pill ${k}">${k} ${v}</span>`).join(" ") || "–"}</td></tr>`;
+  }
+  h += `</tbody></table><table class="totals" style="margin-top:10px;width:auto"><thead><tr><th class="nosort">Errors of the labeled fragments</th>` +
+    D.sizes.map(s => `<th class="nosort num">${SIZE[s]}</th>`).join("") + `</tr></thead><tbody>` +
+    Object.entries(ERR).map(([k, n]) => `<tr><td>${n}</td>` + D.sizes.map(s => `<td class="num">${D.totals[s].errors[k] || 0}</td>`).join("") + `</tr>`).join("") +
+    `</tbody></table>`;
+  $("#sTot .body").innerHTML = h;
+}
+
+function cell(i, k) {
+  if (i.type === "fragment") return frac(i.measures[k], i.before && i.before[k]);
+  if (i.category !== k) return "";
+  return statusPill(i);
+}
+function sortVal(i, k) {
+  if (k in CAT) { const v = i.type === "fragment" ? i.measures[k] : null; return v ? v[0] / v[1] : i.category === k ? (i.status === "pass" ? 1 : 0) : -1; }
+  if (k === "labels") return Object.values(i.labels).reduce((a, b) => a + b, 0);
+  if (k === "cond") return i.conditions.camera + i.conditions.format;
+  return i[k] ?? "";
+}
+function renderItems() {
+  const fs = $("#fSize").value, ft = $("#fType").value, fst = $("#fStatus").value, fv = $("#fVideo").value, fx = $("#fText").value.toLowerCase(), fc = $("#fCom").checked;
+  let its = D.items.filter(i => (!fs || i.size === fs) && (!ft || i.type === ft) && (!fst || i.status === fst) && (!fv || i.video === fv) && (!fc || i.comments) &&
+    (!fx || [i.id, i.name, i.points, (i.kinds || []).join(" "), i.video].join(" ").toLowerCase().includes(fx)));
+  its.sort((a, b) => { const x = sortVal(a, sortKey), y = sortVal(b, sortKey); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
+  $("#count").textContent = `${its.length} of ${D.items.length} items`;
+  const cols = [["id", "Item"], ["size", "Size"], ["name", "Video and page times"], ["cond", "Conditions"], ["duration", "Length"], ["labels", "Labels"], ["status", "Status"]]
+    .concat(Object.entries(CAT)).concat([["comments", "Comments"]]);
+  let h = `<table><thead><tr>` + cols.map(([k, n]) => `<th data-k="${k}" class="${k in CAT || k === "duration" || k === "comments" ? "num" : ""}">${n}${sortKey === k ? (sortDir > 0 ? " ↑" : " ↓") : ""}</th>`).join("") + `</tr></thead><tbody>`;
+  for (const i of its) {
+    const L = i.labels, lab = `${L.serves + L.shots} hits · ${L.bouncesSeen}+${L.bouncesHidden} bounces · ${L.nets} nets`;
+    const kinds = (i.kinds || []).join(", ");
+    h += `<tr class="item" data-id="${esc(i.id)}"><td><b>${esc(i.id)}</b><br><span class="small mute">${esc(kinds)}</span></td><td>${esc(i.size)}</td>` +
+      `<td>${esc(i.name)}<br><span class="small mute">${esc(i.points || "")}</span></td>` +
+      `<td class="small">${esc(i.conditions.camera)} · ${esc(i.conditions.format)}${i.conditions.place !== "-" ? " · " + esc(i.conditions.place) : ""}</td>` +
+      `<td class="num">${i.duration.toFixed(1)} s</td><td class="small">${lab}</td>` +
+      `<td>${i.type === "case" ? statusPill(i) : `<span class="pill ${i.status === "measured" ? "measured" : ""}">${esc(i.status)}</span>`}</td>` +
+      Object.keys(CAT).map(k => `<td class="num">${cell(i, k)}</td>`).join("") +
+      `<td class="num">${i.comments || ""}</td></tr>`;
+    if (i.type === "case" && i.status !== "pass" && i.checks && i.checks.length) {
+      const bad = i.checks.filter(c => c.verdict !== "pass");
+      if (bad.length) h += `<tr class="item" data-id="${esc(i.id)}"><td></td><td colspan="${cols.length - 1}" class="small wrap mute">${bad.slice(0, 3).map(c => `${esc(c.verdict)}: ${esc(c.text)}`).join("<br>")}</td></tr>`;
+    }
+  }
+  $("#sItems .body").innerHTML = h + `</tbody></table>`;
+  document.querySelectorAll("#sItems th[data-k]").forEach(th => th.onclick = () => {
+    sortDir = sortKey === th.dataset.k ? -sortDir : 1; sortKey = th.dataset.k; renderItems();
+  });
+  document.querySelectorAll("tr.item").forEach(tr => tr.onclick = () => window.open("/video?item=" + encodeURIComponent(tr.dataset.id), "_blank"));
+}
+
+async function load() {
+  const r = await fetch("/api/library");
+  D = await r.json();
+  if (D.error) { $("#meta").textContent = D.error; return; }
+  const vids = [...new Set(D.items.map(i => i.video))].sort();
+  $("#fVideo").innerHTML = `<option value="">all</option>` + vids.map(v => `<option>${esc(v)}</option>`).join("");
+  renderMeta(); renderTotals(); renderItems();
+}
+["#fSize", "#fType", "#fStatus", "#fVideo", "#fCom"].forEach(s => $(s).onchange = renderItems);
+$("#fText").oninput = renderItems;
+load();
+</script>
+</body>
+</html>

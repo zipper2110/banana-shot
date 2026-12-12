@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library item</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try { const t = localStorage.getItem("labDashTheme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<style>
+/* A186: one item of the test library (lab_library.py): the video from the local disk, the timeline, overlays, errors,
+   comments. The player keys are those of the label page (label_events.html). */
+:root { --bg: #f6f7f9; --card: #fff; --ink: #1d2330; --mute: #687083; --line: #e2e5ea; --accent: #2f6fde; --on-accent: #fff;
+  --ok: #1f8a4c; --warn: #b7791f; --bad: #c53030; --soft: #eef2f8; --near: #2f6fde; --far: #c26a1b; }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #2e2e2e; --card: #3a3a3a; --ink: #e8e8e8; --mute: #b8b5b5; --line: #464646; --soft: #404040; --accent: #c8ec46; --on-accent: #142000; --ok: #4caf50; --warn: #f2d64b; --bad: #ff7351; --near: #6fb5ff; --far: #ffb05c; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { color-scheme: dark; --bg: #2e2e2e; --card: #3a3a3a; --ink: #e8e8e8; --mute: #b8b5b5; --line: #464646; --soft: #404040; --accent: #c8ec46; --on-accent: #142000; --ok: #4caf50; --warn: #f2d64b; --bad: #ff7351; --near: #6fb5ff; --far: #ffb05c; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+header { background: var(--card); border-bottom: 1px solid var(--line); padding: 8px 16px; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0; }
+header .meta { color: var(--mute); font-size: 12px; }
+header a { color: var(--accent); }
+main { display: grid; grid-template-columns: minmax(0, 7fr) minmax(320px, 3fr); gap: 12px; padding: 12px 16px 30px; }
+@media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+section > h2 { font-size: 14px; margin: 0 0 6px; }
+section > h2 small { color: var(--mute); font-weight: normal; font-size: 12px; }
+#stage { position: relative; background: #000; overflow: hidden; border-radius: 6px; cursor: pointer; aspect-ratio: 16 / 9; }
+#wrap { position: absolute; inset: 0; }
+#wrap video, #wrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+#wrap svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; }
+.bar b { font-variant-numeric: tabular-nums; }
+.mute { color: var(--mute); } .small { font-size: 11.5px; }
+label.tg { display: inline-flex; gap: 4px; align-items: center; }
+#tl { position: relative; margin-top: 8px; user-select: none; }
+#tl canvas { width: 100%; display: block; cursor: crosshair; }
+.tlbar { display: flex; gap: 8px; align-items: center; font-size: 12px; margin-top: 4px; flex-wrap: wrap; }
+button, select, input, textarea { font: inherit; background: var(--soft); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; }
+button { cursor: pointer; } button:hover { border-color: var(--accent); }
+.errs { max-height: 46vh; overflow: auto; }
+.err { padding: 4px 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.err:hover { background: var(--soft); }
+.err .t { font-variant-numeric: tabular-nums; font-weight: 600; margin-right: 6px; }
+.k-missed { color: var(--bad); } .k-falseExtra { color: var(--warn); } .k-notLabeled, .k-betweenPoints { color: var(--mute); } .k-wrongName, .k-wrongInOut { color: var(--accent); } .k-check { color: var(--bad); }
+.cause { color: var(--mute); font-size: 11.5px; }
+textarea { width: 100%; min-height: 54px; resize: vertical; }
+.cm { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.cm a { color: var(--accent); cursor: pointer; }
+.keys { font-size: 11.5px; color: var(--mute); }
+.keys kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--soft); color: var(--ink); }
+#note { color: var(--warn); font-size: 12px; }
+/* A188: the error banner at the top middle of the video (outside the zoom) */
+#banner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 3; display: none; pointer-events: none;
+  background: rgba(0, 0, 0, .74); color: #fff; padding: 4px 14px; border-radius: 7px; font-size: 15px; font-weight: 600;
+  text-align: center; line-height: 1.35; max-width: 90%; }
+#banner .bk-missed, #banner .bk-check { color: #ff8a7a; } #banner .bk-falseExtra { color: #f2d64b; }
+#banner .bk-wrongName, #banner .bk-wrongInOut { color: #8fd0ff; } #banner .bk-notLabeled, #banner .bk-betweenPoints { color: #c8c8c8; }
+.shape { font-size: 13px; color: var(--mute); }
+/* A188: the mini court (as the app review screen): top right of the video, outside the zoom, the near end at the bottom */
+#mini { position: absolute; top: 8px; right: 8px; z-index: 2; width: 13%; min-width: 90px; pointer-events: none; display: none; }
+.legend span { margin-right: 10px; white-space: nowrap; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">loading…</h1>
+  <div class="meta" id="meta"></div>
+  <div class="meta"><a href="/library">catalog</a> · <a href="/">lab dashboard</a></div>
+</header>
+<main>
+  <div style="display:grid;gap:12px;min-width:0">
+    <section>
+      <div id="stage"><div id="wrap"><video id="v" preload="auto" playsinline muted></video><img id="still" alt="" style="display:none"><svg id="ov" viewBox="0 0 1920 1080" preserveAspectRatio="none"></svg></div><div id="banner"></div><svg id="mini" viewBox="-7.5 -15.5 15 31"></svg></div>
+      <div class="bar">
+        <span>page time <b id="tvid">–</b></span><span class="mute">speed <b id="tspeed">0.5×</b></span>
+        <span id="tpoint" class="mute"></span>
+        <label class="tg"><input type="checkbox" id="oCourt" checked> court lines</label>
+        <label class="tg"><input type="checkbox" id="oBall" checked> ball track</label>
+        <label class="tg"><input type="checkbox" id="oFlight" checked> flights</label>
+        <label class="tg"><input type="checkbox" id="oHit" checked> hits</label>
+        <label class="tg"><input type="checkbox" id="oBounce" checked> bounces</label>
+        <label class="tg"><input type="checkbox" id="oLabel" checked> label marks</label>
+        <label class="tg"><input type="checkbox" id="oMini" checked> mini court</label>
+        <button id="btnLabel" title="L: the label page at this time, paused (a new tab)">Open in label page</button>
+        <span id="note"></span>
+      </div>
+      <div class="keys"><kbd>Space</kbd> or a click: play / pause · <kbd>1</kbd>–<kbd>6</kbd>: speed 2, 1.5, 1, 0.5, 0.25, 0.1× · <kbd>←</kbd> <kbd>→</kbd>: playing: 1 s back / forward (<kbd>Shift</kbd> 5 s); paused: one frame (<kbd>Shift</kbd> 10) · <kbd>,</kbd> <kbd>.</kbd>: one frame · <kbd>G</kbd>: zoom 3× at the mouse · <kbd>V</kbd>: zoom 2× · <kbd>C</kbd>: comment at this time · <kbd>L</kbd>: open in the label page at this time</div>
+    </section>
+    <section>
+      <h2>Timeline <small>the labels and the detection side by side; click to go to a time</small></h2>
+      <div class="tlbar">
+        <span>Show</span><select id="tlSpan"><option value="0">the whole item</option><option value="120">2 min</option><option value="30" selected>30 s</option><option value="10">10 s</option></select>
+        <span class="mute small">around the playhead</span>
+        <span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:#5f7480"></i>between points</span></span>
+        <span class="legend shape"><span>▲ serve</span><span>△ shot</span><span>● bounce in</span><span>◉ bounce out</span><span>○ hidden bounce</span><span>■ net</span><span>upper half: far · lower half: near</span></span>
+      </div>
+      <div id="tl"><canvas id="tlc" height="226"></canvas></div>
+    </section>
+  </div>
+  <div style="display:grid;gap:12px;align-content:start;min-width:0">
+    <section>
+      <h2>Errors <small id="errCount"></small></h2>
+      <div class="tlbar" id="errFilter"></div>
+      <div class="errs" id="errs"></div>
+    </section>
+    <section>
+      <h2>Comments <small>saved in the lab, not in git</small></h2>
+      <textarea id="ctext" placeholder="A comment for this item. At the current video time, or for the whole item."></textarea>
+      <div class="tlbar"><button id="cAt">Add at <span id="cAtT">–</span></button><button id="cGen">Add for the whole item</button><span id="cMsg" class="mute small"></span></div>
+      <div id="clist"></div>
+    </section>
+    <section>
+      <h2>About this item</h2>
+      <div id="about" class="small"></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmt = t => { if (t == null) return "–"; const m = Math.floor(t / 60); return `${m}:${(t - 60 * m).toFixed(3).padStart(6, "0")}`; };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const SPEEDS = [2, 1.5, 1, 0.5, 0.25, 0.1], FPS = 60;
+const SW = 4.115, DW = 5.485, BL = 11.885, SL = 6.40;
+const P = new URLSearchParams(location.search), ITEM = P.get("item");
+const v = $("#v"), still = $("#still");
+let D = null, rate = 0.5, mouse = null, zoom = "", stillMode = false, stillT = 0, stillBusy = false;
+const ERRK = {missed: "missed", wrongName: "wrong name", wrongInOut: "wrong in/out", falseExtra: "false extra", notLabeled: "not labeled", betweenPoints: "between points", check: "failed check"};
+const errOn = {missed: true, wrongName: true, wrongInOut: true, falseExtra: false, notLabeled: false, betweenPoints: false, check: true};
+const NOT_ERR = new Set(["notLabeled", "betweenPoints"]);              // shown apart, not errors (E444, E445)
+
+// ---- time: source time = t0 + video time
+const t0 = () => D ? D.media.t0 : 0;
+function curT() { return stillMode ? stillT : t0() + v.currentTime; }
+function seekT(t) {
+  t = Math.max(D.range[0] - 15, t);
+  if (stillMode) { stillT = t; showStill(); draw(); return; }
+  v.currentTime = Math.max(0, t - t0());
+}
+function play(on) {
+  if (stillMode) return;
+  if (on) { v.playbackRate = rate; v.play().catch(() => {}); } else v.pause();
+}
+function jump(dt) { const playing = !v.paused; seekT(curT() + dt); if (playing) play(true); }
+function step(n) { play(false); seekT(curT() + n / FPS); }
+function setRate(i) { rate = SPEEDS[i]; if (!stillMode) v.playbackRate = rate; $("#tspeed").textContent = rate + "×"; }
+
+// ---- still frames (a browser that cannot decode the video)
+function useStills(why) {
+  if (stillMode) return;
+  stillMode = true; v.style.display = "none"; still.style.display = "block";
+  $("#note").textContent = why.startsWith("still=1") ? "Still frames only (still=1 in the address): the keys step the time." :
+    `This browser cannot play the video (${why}). The page shows still frames: the keys step the time.`;
+  stillT = stillT || D.range[0]; showStill();
+}
+function showStill() {
+  if (stillBusy) return;
+  stillBusy = true;
+  const t = stillT, img = new Image();
+  img.onload = () => { still.src = img.src; stillBusy = false; if (Math.abs(t - stillT) > 1e-4) showStill(); };
+  img.onerror = () => { stillBusy = false; };
+  img.src = `/api/frame?item=${encodeURIComponent(ITEM)}&t=${t.toFixed(3)}`;
+}
+
+// ---- court: H at time t (the window that holds t, else the nearest), court m <-> px of the 1920 frame
+function hAt(t) {
+  let best = null, bd = Infinity;
+  for (const w of D.court) { const d = w.t0 <= t && t < w.t1 ? 0 : Math.min(Math.abs(t - w.t0), Math.abs(t - w.t1)); if (d < bd) { bd = d; best = w; } }
+  return best && best.H;
+}
+function apply(H, x, y) { const w = H[2][0] * x + H[2][1] * y + H[2][2]; return [(H[0][0] * x + H[0][1] * y + H[0][2]) / w, (H[1][0] * x + H[1][1] * y + H[1][2]) / w]; }
+function inv3(m) {
+  const [a, b, c] = m[0], [d, e, f] = m[1], [g, h, i] = m[2], A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+  return [[A / det, -(b * i - c * h) / det, (b * f - c * e) / det], [B / det, (a * i - c * g) / det, -(a * f - c * d) / det], [C / det, -(a * h - b * g) / det, (a * e - b * d) / det]];
+}
+
+// ---- overlays
+function resColor(r) { return r === "found" ? css("--ok") : r === "missed" ? css("--bad") : r === "false" ? css("--warn") : r === "between" ? "#5f7480" : "#9a9a9a"; }
+function draw() {
+  if (!D) return;
+  const t = curT();
+  $("#tvid").textContent = fmt(t);
+  $("#cAtT").textContent = fmt(t);
+  const pt = D.points.find(p => p.start - 1 <= t && t <= p.end + 1);
+  $("#tpoint").textContent = pt ? `point ${pt.n}` : "";
+  let g = "";
+  const sw = zoom ? 1.2 : 2.5;
+  if ($("#oCourt").checked && D.court.length) {
+    const Hi = inv3(hAt(t)), L = (x1, y1, x2, y2, c, w) => { const a = apply(Hi, x1, y1), b = apply(Hi, x2, y2); return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${w}" opacity=".8"/>`; };
+    const c = "#22e1ff";                                // cyan: apart from the white lines of the court
+    g += L(-DW, -BL, DW, -BL, c, sw) + L(-DW, BL, DW, BL, c, sw) + L(-DW, -BL, -DW, BL, c, sw) + L(DW, -BL, DW, BL, c, sw) +
+         L(-SW, -BL, -SW, BL, c, sw) + L(SW, -BL, SW, BL, c, sw) + L(-SW, -SL, SW, -SL, c, sw) + L(-SW, SL, SW, SL, c, sw) +
+         L(0, -SL, 0, SL, c, sw) + L(-DW - .9, 0, DW + .9, 0, "#ffe066", sw);
+  }
+  if ($("#oBall").checked && D.ball.length) {
+    const inFl = x => D.flights.some(f => f.t0 <= x && x <= f.t1);
+    const trail = D.ball.filter(p => p[0] > t - 0.6 && p[0] <= t + 1e-3);
+    for (let k = 1; k < trail.length; k++) {
+      const a = trail[k - 1], b = trail[k];
+      if (b[0] - a[0] > 0.1 || a[3] !== b[3]) continue;          // E446: the linked path; no line between two tracks
+      const col = $("#oFlight").checked && inFl(b[0]) ? css("--accent") : "#bbbbbb";
+      g += `<line x1="${a[1]}" y1="${a[2]}" x2="${b[1]}" y2="${b[2]}" stroke="${col}" stroke-width="${sw * 1.4}" opacity="${0.35 + 0.65 * (1 - (t - b[0]) / 0.6)}"/>`;
+    }
+    const now = trail.length && t - trail[trail.length - 1][0] < 0.05 ? trail[trail.length - 1] : null;
+    if (now) g += `<circle cx="${now[1]}" cy="${now[2]}" r="${zoom ? 6 : 11}" fill="none" stroke="${css("--accent")}" stroke-width="${sw}"/>`;
+  }
+  const near = (x, w) => Math.abs(x - t) <= w;
+  if ($("#oBounce").checked) for (const b of D.bounces) {
+    if (!b.px || !near(b.t, 0.6)) continue;
+    const m = b.margin, txt = m == null ? "" : m >= 0 ? `in ${m.toFixed(2)} m` : `out ${(-m).toFixed(2)} m`;
+    const col = resColor(b.res);
+    g += `<rect x="${b.px[0] - 9}" y="${b.px[1] - 9}" width="18" height="18" fill="none" stroke="${col}" stroke-width="${sw}"/>` +
+         `<text x="${b.px[0] + 14}" y="${b.px[1] + 22}" fill="${col}" font-size="${zoom ? 12 : 22}" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">${b.oneMark ? "found" : "detection"} ${txt}</text>`;
+  }
+  // A188: the hits (serve and shot) of the labels (triangle up) and of the detection (triangle down), coloured by result.
+  // A hit with no marked pixel takes the ball path point at its time.
+  if ($("#oHit").checked) {
+    const tri = (x, y, up, col, fill, txt, dy) => {
+      const s = zoom ? 8 : 14, d = up ? `M${x} ${y - s} L${x + s} ${y + s * .8} L${x - s} ${y + s * .8} Z` : `M${x} ${y + s} L${x + s} ${y - s * .8} L${x - s} ${y - s * .8} Z`;
+      return `<path d="${d}" fill="${fill ? col : "none"}" fill-opacity=".45" stroke="${col}" stroke-width="${sw}"/>` +
+             `<text x="${x + 16}" y="${y + dy}" fill="${col}" font-size="${zoom ? 12 : 22}" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">${txt}</text>`;
+    };
+    if ($("#oLabel").checked) for (const e of D.labels)
+      if ((e.kind === "serve" || e.kind === "shot") && e.px && !e.oneMark && near(e.t, 0.4)) g += tri(e.px[0], e.px[1], true, resColor(e.res), e.kind === "serve", `label ${e.kind} ${e.end || ""}`, -14);
+    for (const s of D.shots)
+      if (s.px && near(s.t, 0.4)) g += tri(s.px[0], s.px[1], false, resColor(s.res), s.serve, `${s.oneMark ? "found" : "detection"} ${s.serve ? "serve" : "hit"} ${s.near ? "near" : "far"}`, 30);
+  }
+  if ($("#oLabel").checked) for (const e of D.labels) {
+    if (!e.px || !near(e.t, 0.6) || e.kind === "serve" || e.kind === "shot" || e.oneMark) continue;   // A188: one mark for a clean match
+    const col = resColor(e.res), x = e.px[0], y = e.px[1];
+    const what = e.kind === "bounce" ? `${e.out ? "out" : "in"}${e.seen === false ? " (hidden)" : ""}` : e.kind === "net" ? `net ${e.net}` : e.kind;
+    g += `<path d="M${x} ${y - 12} L${x + 12} ${y} L${x} ${y + 12} L${x - 12} ${y} Z" fill="none" stroke="${col}" stroke-width="${sw}"/>` +
+         `<text x="${x + 14}" y="${y - 12}" fill="${col}" font-size="${zoom ? 12 : 22}" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">label ${what}</text>`;
+  }
+  $("#ov").innerHTML = g;
+  drawMini(t);
+  drawBanner(t);
+  drawTimeline();
+}
+
+// ---- timeline
+// A188: one lane for the labels and one for the detection; a shape per kind (▲ serve, △ shot, ● bounce, ■ net),
+// the colour by result, far events in the upper half of the lane and near events in the lower half.
+const LANES = [["Points (app)", 22], ["Chain rows", 22], ["Labels", 66], ["Detection", 66], ["Comments", 20]];
+// A188: the mini court. Only the DETECTED bounces and net events of the point under the playhead (the app point, else
+// the chain row; from 1 s before it to 2 s after it), in the app colours: green in, red out, yellow net. The latest
+// event that the playhead passed has a white ring; the events after the playhead are faint.
+const MINI = {in: "#4caf50", out: "#ff5252", net: "#f2d64b"};
+function miniPoint(t) {
+  const p = D.points.find(p => p.start - 1 <= t && t <= p.end + 2) || D.rows.find(r => r.start - 1 <= t && t <= r.end + 2);
+  return p ? [p.start - 1, p.end + 2] : null;
+}
+function miniEvents(t) {
+  const w = miniPoint(t);
+  if (!w) return [];
+  const Hm = D.court.length ? hAt(t) : null, ev = [];
+  for (const b of D.bounces) if (b.court && b.t >= w[0] && b.t <= w[1])
+    ev.push({t: b.t, x: b.court[0], y: b.court[1], col: Math.abs(b.court[0]) <= SW && Math.abs(b.court[1]) <= BL ? MINI.in : MINI.out});
+  for (const n of D.nets) if (n.t >= w[0] && n.t <= w[1])
+    ev.push({t: n.t, x: n.px && Hm ? Math.max(-DW - .9, Math.min(DW + .9, apply(Hm, n.px[0], n.px[1])[0])) : 0, y: 0, col: MINI.net});
+  // a place beyond the drawn area goes to its edge
+  ev.forEach(e => { e.x = Math.max(-7.0, Math.min(7.0, e.x)); e.y = Math.max(-14.9, Math.min(14.9, e.y)); });
+  return ev.sort((a, b) => a.t - b.t);
+}
+function drawMini(t) {
+  const m = $("#mini");
+  if (!$("#oMini").checked || !miniPoint(t)) { m.style.display = "none"; return; }
+  m.style.display = "block";
+  const L = (x1, y1, x2, y2, c, w) => `<line x1="${x1}" y1="${-y1}" x2="${x2}" y2="${-y2}" stroke="${c}" stroke-width="${w}"/>`;
+  let g = `<rect x="-7.3" y="-15.3" width="14.6" height="30.6" rx="1" fill="rgba(0,0,0,.6)"/>`;
+  const c = "#b8b5b5", w = 0.12;
+  g += L(-DW, -BL, DW, -BL, c, w) + L(-DW, BL, DW, BL, c, w) + L(-DW, -BL, -DW, BL, c, w) + L(DW, -BL, DW, BL, c, w) +
+       L(-SW, -BL, -SW, BL, c, w) + L(SW, -BL, SW, BL, c, w) + L(-SW, -SL, SW, -SL, c, w) + L(-SW, SL, SW, SL, c, w) +
+       L(0, -SL, 0, SL, c, w) + L(-DW - .9, 0, DW + .9, 0, "#e8e8e8", 0.25);
+  const ev = miniEvents(t), passed = ev.filter(e => e.t <= t + 1e-3), last = passed[passed.length - 1];
+  for (const e of ev) {
+    const on = e.t <= t + 1e-3;
+    g += `<circle cx="${e.x}" cy="${-e.y}" r="0.42" fill="${e.col}" opacity="${on ? 1 : 0.3}"/>`;
+  }
+  if (last) g += `<circle cx="${last.x}" cy="${-last.y}" r="0.75" fill="none" stroke="#ffffff" stroke-width="0.18"/>`;
+  m.innerHTML = g;
+}
+const BANNER_S = 1.5;                                  // s that a banner stays after its error
+function bannerErrors(t) {
+  // the errors of the kinds that are on, from their time to BANNER_S s after it (also after a step or a jump there)
+  return D.errors.filter(e => errOn[e.kind] && e.t - 0.02 <= t && t < e.t + BANNER_S);
+}
+function drawBanner(t) {
+  const es = bannerErrors(t), b = $("#banner");
+  b.style.display = es.length ? "block" : "none";
+  b.innerHTML = es.map(e => `<div class="bk-${e.kind}">${esc(e.banner || e.text)}</div>`).join("");
+}
+let view = [0, 1];
+function tlView() {
+  const span = +$("#tlSpan").value, [a, b] = D.range;
+  if (!span || span >= b - a) return [a, b];
+  const t = curT(); let x0 = t - span / 2;
+  x0 = Math.max(a - 5, Math.min(x0, b + 5 - span));
+  return [x0, x0 + span];
+}
+function drawTimeline() {
+  const c = $("#tlc"), W = c.clientWidth, H = c.height;
+  if (c.width !== W) c.width = W;
+  const x = c.getContext("2d"), lw = 118, top = [9];
+  LANES.forEach(([, h]) => top.push(top[top.length - 1] + h));
+  view = tlView();
+  const X = t => lw + (t - view[0]) / (view[1] - view[0]) * (W - lw - 6);
+  x.clearRect(0, 0, W, H);
+  x.font = "11px system-ui"; x.textBaseline = "middle";
+  const Y = i => top[i], LH = i => LANES[i][1];
+  LANES.forEach(([n], i) => {
+    x.fillStyle = css("--mute"); x.fillText(n, 4, Y(i) + LH(i) / 2); x.fillStyle = css("--line"); x.fillRect(lw, Y(i + 1) - 0.5, W - lw, 1);
+    if (i === 2 || i === 3) { x.globalAlpha = .35; x.fillRect(lw, Y(i) + LH(i) / 2, W - lw, 1); x.globalAlpha = 1;
+      x.font = "10px system-ui"; x.fillText("far", 84, Y(i) + 10); x.fillText("near", 84, Y(i) + LH(i) - 10); x.font = "11px system-ui"; }
+  });
+  const vis = t => t >= view[0] - 1 && t <= view[1] + 1;
+  const tick = (lane, t, col, h = 0.7, w = 2) => { if (!vis(t)) return; x.fillStyle = col; x.fillRect(X(t) - w / 2, Y(lane) + LH(lane) * (1 - h) / 2, w, LH(lane) * h); };
+  const barr = (lane, a, b, col, txt) => { if (b < view[0] || a > view[1]) return; const xa = Math.max(lw, X(a)), xb = Math.min(W, X(b)); x.fillStyle = col; x.globalAlpha = .35; x.fillRect(xa, Y(lane) + 3, xb - xa, LH(lane) - 6); x.globalAlpha = 1; if (txt && xb - xa > 30) { x.fillStyle = css("--ink"); x.fillText(txt, xa + 3, Y(lane) + LH(lane) / 2); } };
+  // a marker: shape "serve" (filled triangle), "shot" (outline triangle), "bounce" (filled circle; out: a ring; hidden: outline),
+  // "net" (square); side far (upper half), near (lower half) or null (middle)
+  const mark = (lane, t, shape, col, side, opt = {}) => {
+    if (!vis(t)) return;
+    const cx = X(t), mid = Y(lane) + LH(lane) / 2, cy = side === "far" ? mid - LH(lane) / 4 : side === "near" ? mid + LH(lane) / 4 : mid, r = 5;
+    x.fillStyle = col; x.strokeStyle = col; x.lineWidth = 1.6; x.beginPath();
+    if (shape === "serve" || shape === "shot") { x.moveTo(cx, cy - r - 1); x.lineTo(cx + r, cy + r - 1); x.lineTo(cx - r, cy + r - 1); x.closePath(); shape === "serve" ? x.fill() : x.stroke(); }
+    else if (shape === "net") { x.rect(cx - r + 1, cy - r + 1, 2 * r - 2, 2 * r - 2); x.fill(); }
+    else { x.arc(cx, cy, r - 0.5, 0, 2 * Math.PI); if (opt.hidden) x.stroke(); else { x.fill(); if (opt.out) { x.beginPath(); x.fillStyle = css("--card"); x.arc(cx, cy, 2, 0, 2 * Math.PI); x.fill(); } } }
+  };
+  const courtSide = c => !c ? null : c[1] > 0 ? "far" : "near";
+  const outOf = c => c && !(Math.abs(c[0]) <= SW && Math.abs(c[1]) <= BL);
+  D.points.forEach(p => barr(0, p.start, p.end, css("--accent"), `point ${p.n}`));
+  D.rows.forEach(r => barr(1, r.start, r.end, r.fault ? css("--warn") : css("--mute"), (r.case || "") + (r.nearWins == null ? "" : r.nearWins ? " · near wins" : " · far wins")));
+  D.labels.forEach(e => {
+    if (e.kind === "serve" || e.kind === "shot") mark(2, e.t, e.kind, resColor(e.res), e.end);
+    else if (e.kind === "bounce") mark(2, e.t, "bounce", resColor(e.res), courtSide(e.court), {out: e.out, hidden: e.seen === false});
+    else if (e.kind === "net") mark(2, e.t, "net", resColor(e.res), null);
+  });
+  D.shots.forEach(s => mark(3, s.t, s.serve ? "serve" : "shot", resColor(s.res), s.near ? "near" : "far"));
+  D.bounces.forEach(b => mark(3, b.t, "bounce", resColor(b.res), courtSide(b.court), {out: outOf(b.court)}));
+  D.nets.forEach(n => mark(3, n.t, "net", resColor(n.res), null));
+  (D.comments || []).forEach(m => { if (m.t != null) tick(4, m.t, css("--accent"), 0.9, 4); });
+  // the time axis and the playhead
+  x.fillStyle = css("--mute"); x.textBaseline = "top";
+  const span = view[1] - view[0], stepS = [1, 2, 5, 10, 30, 60, 120, 300].find(s => span / s <= 10) || 600;
+  for (let s = Math.ceil(view[0] / stepS) * stepS; s <= view[1]; s += stepS) { x.fillRect(X(s), H - 14, 1, 4); x.fillText(fmt(s).replace(/\.\d+$/, ""), X(s) + 2, H - 12); }
+  const t = curT(); if (vis(t)) { x.fillStyle = css("--bad"); x.fillRect(X(t) - 1, 0, 2, H - 14); }
+  c.onclick = ev => { const r = c.getBoundingClientRect(), px = ev.clientX - r.left; if (px < lw) return; seekT(view[0] + (px - lw) / (W - lw - 6) * (view[1] - view[0])); };
+}
+
+// ---- errors and comments
+function renderErrors() {
+  const counts = {}; D.errors.forEach(e => counts[e.kind] = (counts[e.kind] || 0) + 1);
+  $("#errFilter").innerHTML = Object.entries(ERRK).filter(([k]) => counts[k]).map(([k, n]) => `<label class="tg"><input type="checkbox" data-k="${k}" ${errOn[k] ? "checked" : ""}> <span class="k-${k}">${n} ${counts[k]}</span></label>`).join("");
+  document.querySelectorAll("#errFilter input").forEach(i => i.onchange = () => { errOn[i.dataset.k] = i.checked; renderErrors(); draw(); });
+  const es = D.errors.filter(e => errOn[e.kind]);
+  $("#errCount").textContent = `${D.errors.filter(e => !NOT_ERR.has(e.kind)).length} errors, ${counts.notLabeled || 0} not labeled, ${counts.betweenPoints || 0} between points; click one to go 3 s before it`;
+  $("#errs").innerHTML = es.map((e, i) => `<div class="err" data-t="${e.t}"><span class="t">${fmt(e.t)}</span><span class="k-${e.kind}">${esc(e.text)}</span>${e.cause ? `<div class="cause">${esc(e.cause)}</div>` : ""}</div>`).join("") || `<div class="mute">none of the kinds that are on</div>`;
+  document.querySelectorAll("#errs .err").forEach(d => d.onclick = () => { seekT(+d.dataset.t - 3); play(true); });
+}
+function renderComments() {
+  $("#clist").innerHTML = (D.comments || []).slice().reverse().map(c => `<div class="cm">${c.t != null ? `<a data-t="${c.t}">${esc(c.time)}</a>` : `<b>whole item</b>`} <span class="mute small">${esc(c.at)}</span><br>${esc(c.text)}</div>`).join("") || `<div class="mute small">No comments yet.</div>`;
+  document.querySelectorAll("#clist a[data-t]").forEach(a => a.onclick = () => seekT(+a.dataset.t));
+}
+async function addComment(atTime) {
+  const text = $("#ctext").value.trim();
+  if (!text) { $("#cMsg").textContent = "write a text first"; return; }
+  const r = await fetch("/api/comment", {method: "POST", headers: {"Content-Type": "application/json", "X-Lab-Dash": "1"},
+    body: JSON.stringify({item: ITEM, t: atTime ? curT() : null, text})});
+  const c = await r.json();
+  if (c.error) { $("#cMsg").textContent = c.error; return; }
+  D.comments.push(c); $("#ctext").value = ""; $("#cMsg").textContent = "saved"; renderComments(); draw();
+}
+$("#cAt").onclick = () => addComment(true);
+// A188: the label page (served by the lab dashboard) at the current page time, paused, in a new tab. A label change
+// there shows here after a reload (the item data is read again from the label files; no cache).
+function labelPageUrl(t) {
+  const p = new URLSearchParams({frag: D.type === "fragment" ? D.id : "", video: D.video, t: fmt(t)});
+  return "/lab-ws/s4/events/label_events.html?" + p.toString();
+}
+function openLabelPage() { play(false); window.open(labelPageUrl(curT()), "_blank"); }
+$("#btnLabel").onclick = openLabelPage;
+$("#cGen").onclick = () => addComment(false);
+
+function renderAbout() {
+  const s = D.sources, cn = D.conditions;
+  const ck = (D.checks || []).map(c => `<li>${esc(c.verdict)}${c.flag ? " (" + esc(c.flag) + ")" : ""}: ${esc(c.text)}</li>`).join("");
+  $("#about").innerHTML = `<div>${esc(cn.project)} · ${esc(cn.camera)} · ${esc(cn.format)}${cn.place !== "-" ? " · " + esc(cn.place) : ""}</div>
+    <div>Video: ${esc(D.media.kind)} (${esc(D.media.name)}); page time = start of the clip + video time.</div>
+    <div>Labels: ${D.labels.length} marks; detection: ${D.rows.length} rows, ${D.shots.length} chain shots, ${D.bounces.length} bounces, ${D.nets.length} net events.</div>
+    ${ck ? `<div style="margin-top:4px">Checks of the newest library run:</div><ul style="margin:2px 0 0 16px;padding:0">${ck}</ul>` : ""}
+    <div class="mute" style="margin-top:4px">Rows: ${esc(s.rows)}<br>Flights: ${esc(s.flights)}<br>Labels: ${esc(s.labels)}</div>`;
+}
+
+// ---- input
+function pxAt(cx, cy) {
+  const r = v.getBoundingClientRect().width ? v.getBoundingClientRect() : still.getBoundingClientRect();
+  if (!r.width || cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return null;
+  return [(cx - r.left) / r.width * 1920, (cy - r.top) / r.height * 1080];
+}
+$("#stage").addEventListener("mousemove", e => { mouse = [e.clientX, e.clientY]; });
+$("#stage").addEventListener("mouseleave", () => { mouse = null; });
+$("#stage").addEventListener("click", () => { if (!stillMode) play(v.paused); });
+function setZoom(kind) {
+  zoom = kind; const w = $("#wrap");
+  if (!kind) { w.style.transform = ""; draw(); return; }
+  const r = $("#stage").getBoundingClientRect(); let ox = 50, oy = 35;
+  if (mouse && pxAt(mouse[0], mouse[1])) { ox = 100 * (mouse[0] - r.left) / r.width; oy = 100 * (mouse[1] - r.top) / r.height; }
+  else if (kind === "g" && D.court.length) { const p = apply(inv3(hAt(curT())), 0, BL); ox = 100 * p[0] / 1920; oy = 100 * p[1] / 1080; }
+  w.style.transformOrigin = `${ox}% ${oy}%`; w.style.transform = `scale(${kind === "g" ? 3 : 2})`; draw();
+}
+document.addEventListener("keydown", e => {
+  if (!D || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase(), S = e.shiftKey;
+  const map = {
+    " ": () => play(stillMode ? false : v.paused),
+    "arrowleft": () => (stillMode || v.paused) ? step(S ? -10 : -1) : jump(S ? -5 : -1),
+    "arrowright": () => (stillMode || v.paused) ? step(S ? 10 : 1) : jump(S ? 5 : 1),
+    ",": () => step(-1), ".": () => step(1),
+    "1": () => setRate(0), "2": () => setRate(1), "3": () => setRate(2), "4": () => setRate(3), "5": () => setRate(4), "6": () => setRate(5),
+    "g": () => setZoom(zoom === "g" ? "" : "g"), "v": () => setZoom(zoom === "v" ? "" : "v"),
+    "c": () => $("#ctext").focus(),
+    "l": openLabelPage,
+  };
+  if (map[k]) { e.preventDefault(); map[k](); draw(); }
+});
+["#oCourt", "#oBall", "#oFlight", "#oHit", "#oBounce", "#oLabel", "#oMini"].forEach(s => $(s).onchange = draw);
+$("#tlSpan").onchange = draw;
+window.addEventListener("resize", draw);
+(function loop() { if (D && !stillMode && !v.paused) draw(); requestAnimationFrame(loop); })();
+v.addEventListener("seeked", draw);
+v.addEventListener("error", () => useStills("video error " + (v.error ? v.error.code : "")));
+
+async function load() {
+  if (!ITEM) { $("#title").textContent = "no item"; return; }
+  const r = await fetch("/api/item?id=" + encodeURIComponent(ITEM));
+  D = await r.json();
+  if (D.error) { $("#title").textContent = D.error; return; }
+  document.title = D.id + " · library";
+  $("#title").textContent = D.title;
+  $("#meta").textContent = `${D.conditions.project}: ${D.rangeText}${D.pointText ? " · " + D.pointText : ""} · ${D.errors.filter(e => !NOT_ERR.has(e.kind)).length} errors`;
+  renderErrors(); renderComments(); renderAbout(); setRate(3);
+  const start = P.get("t") != null ? +P.get("t") : D.range[0];
+  if (!D.media.exists) { $("#note").textContent = "The video file is not on this PC."; useStills("no file"); return; }
+  if (P.get("still") === "1") { stillT = start; useStills("still=1"); draw(); return; }      // E446: no video decode (low memory)
+  v.src = "/media?item=" + encodeURIComponent(ITEM);
+  v.addEventListener("loadedmetadata", () => { seekT(start); draw(); }, {once: true});
+  stillT = start;
+  // a browser with no decoder for the video (HEVC) gets no frame: use still frames
+  setTimeout(() => { if (!stillMode && (v.readyState < 2 || !v.videoWidth)) useStills("no decoder for this video"); }, 6000);
+  draw();
+}
+load();
+</script>
+</body>
+</html>

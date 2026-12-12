@@ -68,6 +68,10 @@ px (the ball is on the ground at a bounce), court m: x across, y along (far end 
   #events div:hover { background:#2a2e35; }
   #events .x { color:var(--dim); text-align:center; }
   #events .x:hover { color:var(--fault); }
+  /* A188 (E449): the marks before the current time a little lighter; the last of them with a yellow frame. The
+     selected mark keeps its own background (it comes after .past), so both can show on one row. */
+  #events div.past { background:#252a31; }
+  #events div.last { box-shadow:inset 0 0 0 2px #f2d64b; border-radius:2px; }
   #events div.sel { background:#33404f; }
   .near { color:var(--near); } .far { color:var(--far); } .fault { color:var(--fault); } .ok { color:var(--ok); } .warn { color:var(--warn); }
   .bounce { color:var(--bounce); } .out { color:var(--out); } .net { color:var(--net); }
@@ -265,6 +269,40 @@ const SIDES_MODE = location.hash === "#sides";
 if (SIDES_MODE) document.body.classList.add("sides");
 // Faults mode (S4, E158): label_events.html#faults. The user answers for each hidden fault row of the bench (faults.js).
 const FAULTS_MODE = location.hash === "#faults";
+// A188: on the lab dashboard (an http address under /lab-ws/) the event label files go through the server
+// (/api/label-file; lab_library.read_label and write_label): no folder pick. The server refuses a doc that is older
+// than the file on the disk (409) and keeps a backup before an overwrite. The sides and faults steps and the
+// file:// copy keep the folder pick.
+const SRV = location.protocol.startsWith("http") && location.pathname.startsWith("/lab-ws/") && !SIDES_MODE && !FAULTS_MODE;
+class NewerFile extends Error {}
+const srvDir = {name: "labels (lab dashboard)", srv: true,
+  async getFileHandle(n, o) {
+    if (!(o && o.create)) {
+      const r = await fetch("/api/label-file?name=" + encodeURIComponent(n), {cache: "no-store"});
+      if (!r.ok) throw new Error("no file " + n);
+      const text = await r.text();
+      return {getFile: async () => ({text: async () => text})};
+    }
+    return {createWritable: async () => {
+      let buf = "";
+      return {write: async s => { buf += s; }, close: async () => {
+        const r = await fetch("/api/label-file", {method: "POST", headers: {"Content-Type": "application/json", "X-Lab-Dash": "1"},
+                                                  body: JSON.stringify({name: n, text: buf})});
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 409) throw new NewerFile(j.error || "the file on the disk is newer");
+        if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+      }};
+    }};
+  }};
+// A188: the video page of the lab dashboard opens this page at a time: ?frag=<id>&video=<match>&t=<m:ss.fff or s>
+// (or the same after # for a file:// address). The page opens the fragment that holds the time and stops there.
+const AT = (() => {
+  const p = new URLSearchParams(location.search || (location.hash.includes("=") ? location.hash.slice(1) : ""));
+  const s = p.get("t");
+  if (!s) return null;
+  const m = s.match(/^(\d+):(\d+(?:\.\d+)?)$/), t = m ? 60 * +m[1] + +m[2] : +s;
+  return isFinite(t) ? {frag: p.get("frag"), video: p.get("video"), t} : null;
+})();
 if (FAULTS_MODE) document.body.classList.add("faults");
 
 if (!MF && !SIDES_MODE && !FAULTS_MODE) { document.body.innerHTML = "<p style='padding:20px'>manifest.js is missing. Run: python case_manifest.py</p>"; throw 0; }
@@ -414,7 +452,7 @@ function checkClip(it) {
   render();
   return false;
 }
-function open(i) {
+function open(i, at = null) {
   if (i < 0 || i >= items.length) return;
   addActive();
   cur = i; sel = -1;
@@ -424,7 +462,11 @@ function open(i) {
   v.pause(); setZoom("");
   v.src = it.clip;
   v.playbackRate = rate;
-  v.addEventListener("loadedmetadata", () => { checkClip(it); v.currentTime = winStart(it); v.playbackRate = rate; v.play().catch(() => {}); }, {once: true});
+  v.addEventListener("loadedmetadata", () => {
+    checkClip(it); v.playbackRate = rate;
+    if (at !== null) { v.pause(); v.currentTime = Math.max(0, at - it.t0) + 0.0005; return; }      // A188: stop at the time of the address (+0.5 ms: that frame, as step())
+    v.currentTime = winStart(it); v.play().catch(() => {});
+  }, {once: true});
   render();
   const row = $("list").children[i]; if (row) row.scrollIntoView({block: "nearest"});
 }
@@ -453,6 +495,25 @@ function tick() {
   const h = $("timeline").querySelector(".head"); if (h) h.style.left = (100 * t / dur) + "%";
   $("prewin").style.display = t < winStart(item()) - 1e-3 ? "inline" : "none";
   overlay();
+  pastMarks(vt(t));
+}
+// A188 (E449): in the marks list, the marks at or before the current time get "past", the last of them "last".
+// The list scrolls only when that row leaves the view (block "nearest"). The rows are in the order of dr.events.
+let pastKey = "";
+v.addEventListener("seeked", () => pastMarks(vt(frameT())));     // a jump or a step when no frame callback comes (a hidden tab)
+function pastMarks(now) {
+  if (cur < 0 || SIDES_MODE || FAULTS_MODE) return;
+  const evs = d().events, rows = $("events").children;
+  let last = -1;
+  evs.forEach((e, k) => { if (e.t <= now + 1e-3 && (last < 0 || e.t >= evs[last].t)) last = k; });
+  const key = rows.length + ":" + last + ":" + evs.filter(e => e.t <= now + 1e-3).length;
+  if (key === pastKey) return;
+  pastKey = key;
+  evs.forEach((e, k) => { const r = rows[k]; if (!r) return; r.classList.toggle("past", e.t <= now + 1e-3); r.classList.toggle("last", k === last); });
+  if (last >= 0 && rows[last]) {
+    const box = rows[last].parentElement.parentElement, rb = rows[last].getBoundingClientRect(), bb = box.getBoundingClientRect();
+    if (rb.top < bb.top || rb.bottom > bb.bottom) rows[last].scrollIntoView({block: "nearest"});
+  }
 }
 (function loop() { if (!v.paused) tick(); requestAnimationFrame(loop); })();
 // A step starts from the last step target while that seek is not shown yet (fast key presses), else from the frame on the screen.
@@ -595,11 +656,15 @@ async function save(next) {
     flash("NOT SAVED: the fragment list changed. Reload the page (F5)", "#b3261e", 5000);
     return;
   }
+  if (folderReady() && !(await fewerOk(it.id, dr.events.length))) {
+    flash(`NOT SAVED: the label file of ${it.id} has more marks`, "#b3261e", 6000); return;
+  }
   store[it.id] = fragDoc(it, dr);
   dr.dirty = false; dr.activeMs = store[it.id].labelSeconds * 1000;
   localStorage.setItem(STORE, JSON.stringify(store));
-  await writeFile(it.id);
-  if (folderReady()) flash("saved " + dr.events.length + " marks", "#2f7a4c");
+  await writeFile(it.id, true);
+  if (folderReady() && !lastWrite.startsWith("ok")) flash(lastWrite, "#b3261e", 8000);      // A188: a refused or failed write
+  else if (folderReady()) flash("saved " + dr.events.length + " marks", "#2f7a4c");
   else { flash("NOT WRITTEN TO A FILE: no label folder. Press O", "#b3261e", 3000); warnNoFolder.done = false; warnNoFolder(); }
   if (next) {
     let j = items.findIndex((x, k) => k > cur && !saved(x));
@@ -631,6 +696,7 @@ async function folderClash(d) {
 }
 async function ensureDir(ask) {
   if (!dir) return false;
+  if (dir.srv) return (dirOk = true);
   let p = await dir.queryPermission({mode: "readwrite"});
   if (p !== "granted" && ask) p = await dir.requestPermission({mode: "readwrite"});
   dirOk = p === "granted";
@@ -645,6 +711,7 @@ async function ensureDir(ask) {
   return dirOk;
 }
 async function folderKey() {     // the key O (and the red banner): the stored folder; a picker only when there is none
+  if (SRV) { flash("The lab dashboard saves the labels to its label folder: no folder to pick", "#555", 2500); return; }
   if (!dir) return chooseDir();
   if (dirOk) { flash(`folder "${dir.name}": the "Change folder…" button picks another`, "#555", 1800); return; }
   if (!(await ensureDir(true))) { if (SIDES_MODE) sRender(); else if (FAULTS_MODE) fRender(); else render(); return; }
@@ -653,6 +720,7 @@ async function folderKey() {     // the key O (and the red banner): the stored f
   else if (FAULTS_MODE) { await fReadFiles(); for (const m of Object.keys(fStore)) await fWriteFile(m); fRender(); } else render();
 }
 async function chooseDir() {
+  if (SRV) return folderKey();
   if (!window.showDirectoryPicker) { alert("This browser cannot write files. Use Chrome or Edge, or the Download button."); return; }
   if (dir && !confirm(`Change the label folder?\nNow: "${dir.name}". The labels of this page go to the new folder.`)) return;
   let d;
@@ -685,21 +753,48 @@ async function readFiles() {
     } catch (e) { /* no mapped marks */ }
   }
   localStorage.setItem(STORE, JSON.stringify(store));
-  items.forEach((it, i) => {        // a draft made before the folder was read gets the mapped marks
+  // A draft made before the folder was read (for example the open fragment before a folder pick) has the marks of
+  // the browser store, maybe none. Every draft with no change of the user is made again from the marks of the files
+  // (else a save would write that draft over the file). A draft with changes stays; the save guard checks it.
+  items.forEach((it, i) => {
     const dr = drafts[i];
-    if (dr && mapped[it.id] && !saved(it) && !dr.dirty && !dr.events.length) delete drafts[i];
+    if (!dr || dr.dirty) return;
+    delete drafts[i];
+    if (dr.activeMs) draftOf(i).activeMs = Math.max(draftOf(i).activeMs, dr.activeMs);
   });
+  if (cur >= 0 && !SIDES_MODE && !FAULTS_MODE) render();
 }
-async function writeFile(id) {
+// The number of marks in the label file of a fragment, or null (no folder, no file, not readable).
+async function fileMarks(id) {
+  if (!dir || !dirOk) return null;
+  try {
+    const fh = await dir.getFileHandle(id + ".events.json");
+    const doc = JSON.parse(await (await fh.getFile()).text());
+    return Array.isArray(doc.events) ? doc.events.length : null;
+  } catch (e) { return null; }
+}
+// The save guard: a doc with fewer marks than the label file is written only after a confirm of the user.
+async function fewerOk(id, n) {
+  const f = await fileMarks(id);
+  return f === null || n >= f ||
+    confirm(`${id}: the label file has ${f} marks, this save has only ${n}.\nReplace the file with ${n} marks?`);
+}
+async function writeFile(id, checked = false) {
   if (!dir) { lastWrite = "no folder"; return; }
   try {
     if (!dirOk && !(await ensureDir(true))) { lastWrite = "no permission"; return; }
+    if (!checked && !(await fewerOk(id, (store[id].events || []).length))) { lastWrite = `NOT SAVED: ${id} has more marks in the file`; return; }
     const fh = await dir.getFileHandle(id + ".events.json", {create: true});
     const w = await fh.createWritable();
     await w.write(JSON.stringify(store[id], null, 1));
     await w.close();
     lastWrite = "ok " + new Date().toLocaleTimeString();
-  } catch (e) { lastWrite = "write failed: " + e.message; }
+  } catch (e) {
+    if (e instanceof NewerFile) {        // A188: another tab or the file:// copy saved later: this old copy is not written
+      lastWrite = `NOT SAVED: ${id}.events.json on the disk is newer. Reload the page (F5)`;
+      flash(lastWrite, "#c0392b", 8000);
+    } else lastWrite = "write failed: " + e.message;
+  }
 }
 function download() {
   if (cur < 0) return;
@@ -782,6 +877,7 @@ function render() {
     r.onclick = ev2 => { if (ev2.target.classList.contains("x")) { dr.events.splice(k, 1); sel = -1; touch(); } else { sel = k; v.pause(); seek(ct(e.t) + 0.0005); render(); } };
     ev.appendChild(r);
   });
+  pastKey = ""; pastMarks(vt(frameT()));          // the new rows get the past and last styles again
   courtMap(dr);
   const tl = $("timeline"), dur = (v.duration && isFinite(v.duration)) ? v.duration : (sp[1] - it.t0);
   const pct = t => (100 * t / dur) + "%";
@@ -802,6 +898,7 @@ $("timeline").addEventListener("click", e => {
   seek((e.clientX - r.left) / r.width * v.duration);
 });
 $("btnFolder").onclick = chooseDir;
+if (SRV) $("btnFolder").style.display = "none";
 $("nofolder").onclick = folderKey;
 $("btnExport").onclick = download;
 
@@ -1197,7 +1294,7 @@ $("btnFaults").onclick = () => { location.hash = FAULTS_MODE ? "" : "faults"; lo
 
 // ---- start
 (async () => {
-  try { dir = await idb("get"); if (dir) { await ensureDir(false); await readFiles(); if (SIDES_MODE) await sReadFiles(); if (FAULTS_MODE) await fReadFiles(); } } catch (e) { dir = null; }
+  try { dir = SRV ? srvDir : await idb("get"); if (dir) { await ensureDir(false); await readFiles(); if (SIDES_MODE) await sReadFiles(); if (FAULTS_MODE) await fReadFiles(); } } catch (e) { dir = null; }
   if (FAULTS_MODE) {
     $("btnExport").style.display = "none";
     await fCheckStale();
@@ -1211,6 +1308,18 @@ $("btnFaults").onclick = () => { location.hash = FAULTS_MODE ? "" : "faults"; lo
     const first = SS.matches.findIndex(x => x.items.some(y => !sMarkOf(x, y)));
     sOpen(first < 0 ? 0 : first);
     return;
+  }
+  if (AT) {
+    // the fragment of the address that holds the time; else a fragment of the same match that holds it (its label window first)
+    const inClip = x => x.t0 <= AT.t && AT.t <= x.t0 + (x.clipDur || 1e9);
+    let i = items.findIndex(x => x.id === AT.frag && inClip(x));
+    if (i < 0) {
+      const c = items.map((x, k) => [x, k]).filter(([x]) => x.match === AT.video && inClip(x));
+      const w = c.find(([x]) => win(x)[0] <= AT.t && AT.t <= win(x)[1]) || c[0];
+      i = w ? w[1] : -1;
+    }
+    if (i >= 0) { open(i, AT.t); return; }
+    flash(`No fragment of ${AT.video || AT.frag} holds ${fmt(AT.t)}`, "#a8801f", 6000);
   }
   let first = items.findIndex(x => !saved(x));
   open(first < 0 ? 0 : first);

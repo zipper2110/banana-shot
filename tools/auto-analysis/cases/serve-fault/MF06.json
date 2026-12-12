@@ -46,8 +46,8 @@
     ],
     "t": 3190.4457,
     "pageCourt": [
-     -2.564,
-     17.32
+     -2.349,
+     10.649
     ]
    }
   ],
@@ -67,8 +67,8 @@
  ],
  "baseline": [
   "pass",
-  "pass"
+  null
  ],
  "status": "regression",
- "found": "E393 (S5, A162)"
+ "found": "E393 (S5, A162); E465 (S4, A30): rebuilt from the medium labels (the user moved a bounce mark)"
 }

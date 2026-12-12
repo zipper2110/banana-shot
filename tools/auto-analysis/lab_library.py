@@ -253,20 +253,54 @@ def in_scope(scopes, group, t):
     return any(s["from"] <= t <= s["to"] and group in s["groups"] for s in scopes)
 
 
-def fragment_errors(f, evs=None):
+# E445 (manager): a detection outside every labeled point (the dead time between points) is "between points", not an
+# error, unless the app makes a row or a shot from it (it is inside a detected point): the user sees it, so it stays a
+# false extra. A labeled point = the marks from a serve mark to the mark before the next serve (a first-serve fault is
+# its own short point; the marks before the first serve are one point too).
+POINT_PRE = 0.5                                        # s before the first mark of a labeled point
+ROW_PAD = 0.3                                          # s around a detected row (the hit tolerance)
+
+
+def point_spans(evs):
+    """The labeled points of the marks evs: [[from, to]] = the first mark - POINT_PRE to the last mark + END_PAD."""
+    spans = []
+    for e in sorted((e for e in evs if e.get("kind") in GROUP_OF), key=lambda e: e["t"]):
+        if not spans or e["kind"] == "serve":
+            spans.append([e["t"] - POINT_PRE, e["t"] + END_PAD])
+        else:
+            spans[-1][1] = e["t"] + END_PAD
+    return spans
+
+
+def false_kind(group, t, scopes, spans, rows):
+    """The kind of a detection with no label match: notLabeled (kind or time not labeled), betweenPoints (outside every
+    labeled point and every detected row) or falseExtra. rows None = the detected rows are not known (no betweenPoints).
+    A false hit is a chain shot: the app made a shot from it, so it is never betweenPoints."""
+    if scopes is not None and not in_scope(scopes, group, t):
+        return "notLabeled"
+    if rows is not None and group != "hits" and not any(a <= t <= b for a, b in spans) and \
+            not any(r["start"] - ROW_PAD <= t <= r["end"] + ROW_PAD for r in rows):
+        return "betweenPoints"
+    return "falseExtra"
+
+
+def fragment_errors(f, evs=None, rows=None):
     """The counts of the error kinds of a history fragment: missed, wrong name, wrong in/out, false extra (inside the
-    labeled kinds and time, E444) and not labeled. evs = the label marks of the fragment (None: all counts as labeled)."""
+    labeled kinds and time, E444, and inside a labeled point or a detected row, E445), not labeled and between points.
+    evs = the label marks of the fragment (None: all counts as labeled); rows = the detected rows of the match."""
     if not f or not f.get("labeled"):
         return {}
     h, b, n = f["hits"], f["bounces"], f["nets"]
     er = f.get("errors") or {}
     falses = [(g, t) for g, x in (("hits", h), ("bounces", b), ("nets", n)) for t in x["false"]]
-    sc = None if evs is None else label_scope([e for e in evs if f["window"][0] <= e["t"] <= f["window"][1]], f["window"][0])
-    judged = sum(sc is None or in_scope(sc, g, t) for g, t in falses)
+    win = [e for e in (evs or []) if f["window"][0] <= e["t"] <= f["window"][1]]
+    sc = None if evs is None else label_scope(win, f["window"][0])
+    kinds = [false_kind(g, t, sc, point_spans(win), None if evs is None else rows) for g, t in falses]
     return {"missed": len(h["missed"]) + len(b["missed"]) + len(n["missed"]),
             "wrongName": (h["matched"] - h["hitterOk"]) + (n["matched"] - n.get("kindOk", n["matched"])),
             "wrongInOut": er.get("inOutN", 0) - er.get("inOutOk", 0) if er else 0,
-            "falseExtra": judged, "notLabeled": len(falses) - judged}
+            "falseExtra": kinds.count("falseExtra"), "notLabeled": kinds.count("notLabeled"),
+            "betweenPoints": kinds.count("betweenPoints")}
 
 
 def serve_found(f, evs):
@@ -325,7 +359,7 @@ def catalog():
                           "conditions": conditions(f["match"]), "kinds": f.get("kinds", []),
                           "labels": label_counts(win), "labeled": f.get("labeled", False),
                           "status": "measured" if f.get("labeled") else "no labels",
-                          "measures": ms, "before": mo, "errors": fragment_errors(f, evs),
+                          "measures": ms, "before": mo, "errors": fragment_errors(f, evs, _rows(f["match"])[0]),
                           "comments": ncom.get(f["id"], 0), "testOnly": r.get("testOnly", False)})
     # cases: the newest library run, and the run before for the change
     runs = library_runs()
@@ -373,7 +407,7 @@ def totals(items):
             cat[k] = {"right": sum(v[0] for v in vals), "of": sum(v[1] for v in vals),
                       "rightBefore": sum(v[0] for v in olds), "ofBefore": sum(v[1] for v in olds),
                       "casesPass": sum(i["status"] == "pass" for i in caseN), "cases": len(caseN)}
-        err = {k: sum(i.get("errors", {}).get(k, 0) for i in its) for k in ("missed", "wrongName", "wrongInOut", "falseExtra", "notLabeled")}
+        err = {k: sum(i.get("errors", {}).get(k, 0) for i in its) for k in ("missed", "wrongName", "wrongInOut", "falseExtra", "notLabeled", "betweenPoints")}
         st = {}
         for i in its:
             if i["type"] == "case":
@@ -547,6 +581,7 @@ def item(item_id):
         lw = (man.get(fid) or {}).get("labelWindow")
         scopes += label_scope(fe, lw[0] if lw else min([e["t"] for e in fe], default=a))
     rows, rows_src = _rows(video)
+    spans = point_spans(evs)
     fl, bev, nets, ffolder = _detection(video)
     rws = [x for x in rows if x["end"] > a and x["start"] < b]
     shots = sorted([dict(s, rowStart=x["start"]) for x in rows if x["start"] - 1.0 <= b and x["end"] + 2.5 >= a and isinstance(x.get("chain"), dict)
@@ -575,9 +610,13 @@ def item(item_id):
         for i, p in enumerate(pred):
             if i in used:
                 p["_res"] = "found"
-            elif in_scope(scopes, kind + "s", p["t"]):
+            elif (fk := false_kind(kind + "s", p["t"], scopes, spans, rows)) == "falseExtra":
                 p["_res"] = "false"
                 errors.append({"kind": "falseExtra", "what": kind, "t": p["t"], "time": fmt(p["t"]), "text": f"false {kind} (no label)", "cause": ""})
+            elif fk == "betweenPoints":
+                p["_res"] = "between"
+                errors.append({"kind": "betweenPoints", "what": kind, "t": p["t"], "time": fmt(p["t"]), "cause": "",
+                               "text": f"{kind} detection between points (outside every labeled point and every detected row)"})
             else:
                 p["_res"] = "unlabeled"
                 why = ("outside the time that the labels cover (after the last mark or before the label window)"

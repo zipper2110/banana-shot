@@ -42,7 +42,7 @@ button { cursor: pointer; } button:hover { border-color: var(--accent); }
 .err { padding: 4px 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .err:hover { background: var(--soft); }
 .err .t { font-variant-numeric: tabular-nums; font-weight: 600; margin-right: 6px; }
-.k-missed { color: var(--bad); } .k-falseExtra { color: var(--warn); } .k-notLabeled { color: var(--mute); } .k-wrongName, .k-wrongInOut { color: var(--accent); } .k-check { color: var(--bad); }
+.k-missed { color: var(--bad); } .k-falseExtra { color: var(--warn); } .k-notLabeled, .k-betweenPoints { color: var(--mute); } .k-wrongName, .k-wrongInOut { color: var(--accent); } .k-check { color: var(--bad); }
 .cause { color: var(--mute); font-size: 11.5px; }
 textarea { width: 100%; min-height: 54px; resize: vertical; }
 .cm { padding: 4px 0; border-bottom: 1px solid var(--line); }
@@ -81,7 +81,7 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
       <div class="tlbar">
         <span>Show</span><select id="tlSpan"><option value="0">the whole item</option><option value="120">2 min</option><option value="30" selected>30 s</option><option value="10">10 s</option></select>
         <span class="mute small">around the playhead</span>
-        <span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:var(--near)"></i>near</span><span><i class="sw" style="background:var(--far)"></i>far</span></span>
+        <span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:#5f7480"></i>between points</span><span><i class="sw" style="background:var(--near)"></i>near</span><span><i class="sw" style="background:var(--far)"></i>far</span></span>
       </div>
       <div id="tl"><canvas id="tlc" height="230"></canvas></div>
     </section>
@@ -114,8 +114,9 @@ const SW = 4.115, DW = 5.485, BL = 11.885, SL = 6.40;
 const P = new URLSearchParams(location.search), ITEM = P.get("item");
 const v = $("#v"), still = $("#still");
 let D = null, rate = 0.5, mouse = null, zoom = "", stillMode = false, stillT = 0, stillBusy = false;
-const ERRK = {missed: "missed", wrongName: "wrong name", wrongInOut: "wrong in/out", falseExtra: "false extra", notLabeled: "not labeled", check: "failed check"};
-const errOn = {missed: true, wrongName: true, wrongInOut: true, falseExtra: false, notLabeled: false, check: true};
+const ERRK = {missed: "missed", wrongName: "wrong name", wrongInOut: "wrong in/out", falseExtra: "false extra", notLabeled: "not labeled", betweenPoints: "between points", check: "failed check"};
+const errOn = {missed: true, wrongName: true, wrongInOut: true, falseExtra: false, notLabeled: false, betweenPoints: false, check: true};
+const NOT_ERR = new Set(["notLabeled", "betweenPoints"]);              // shown apart, not errors (E444, E445)
 
 // ---- time: source time = t0 + video time
 const t0 = () => D ? D.media.t0 : 0;
@@ -162,7 +163,7 @@ function inv3(m) {
 }
 
 // ---- overlays
-function resColor(r) { return r === "found" ? css("--ok") : r === "missed" ? css("--bad") : r === "false" ? css("--warn") : "#9a9a9a"; }
+function resColor(r) { return r === "found" ? css("--ok") : r === "missed" ? css("--bad") : r === "false" ? css("--warn") : r === "between" ? "#5f7480" : "#9a9a9a"; }
 function draw() {
   if (!D) return;
   const t = curT();
@@ -260,7 +261,7 @@ function renderErrors() {
   $("#errFilter").innerHTML = Object.entries(ERRK).filter(([k]) => counts[k]).map(([k, n]) => `<label class="tg"><input type="checkbox" data-k="${k}" ${errOn[k] ? "checked" : ""}> <span class="k-${k}">${n} ${counts[k]}</span></label>`).join("");
   document.querySelectorAll("#errFilter input").forEach(i => i.onchange = () => { errOn[i.dataset.k] = i.checked; renderErrors(); });
   const es = D.errors.filter(e => errOn[e.kind]);
-  $("#errCount").textContent = `${D.errors.filter(e => e.kind !== "notLabeled").length} errors and ${counts.notLabeled || 0} detections the labels do not cover; click one to go 3 s before it`;
+  $("#errCount").textContent = `${D.errors.filter(e => !NOT_ERR.has(e.kind)).length} errors, ${counts.notLabeled || 0} not labeled, ${counts.betweenPoints || 0} between points; click one to go 3 s before it`;
   $("#errs").innerHTML = es.map((e, i) => `<div class="err" data-t="${e.t}"><span class="t">${fmt(e.t)}</span><span class="k-${e.kind}">${esc(e.text)}</span>${e.cause ? `<div class="cause">${esc(e.cause)}</div>` : ""}</div>`).join("") || `<div class="mute">none of the kinds that are on</div>`;
   document.querySelectorAll("#errs .err").forEach(d => d.onclick = () => { seekT(+d.dataset.t - 3); play(true); });
 }
@@ -336,7 +337,7 @@ async function load() {
   if (D.error) { $("#title").textContent = D.error; return; }
   document.title = D.id + " · library";
   $("#title").textContent = D.title;
-  $("#meta").textContent = `${D.conditions.project}: ${D.rangeText}${D.pointText ? " · " + D.pointText : ""} · ${D.errors.filter(e => e.kind !== "notLabeled").length} errors`;
+  $("#meta").textContent = `${D.conditions.project}: ${D.rangeText}${D.pointText ? " · " + D.pointText : ""} · ${D.errors.filter(e => !NOT_ERR.has(e.kind)).length} errors`;
   renderErrors(); renderComments(); renderAbout(); setRate(3);
   const start = P.get("t") != null ? +P.get("t") : D.range[0];
   if (!D.media.exists) { $("#note").textContent = "The video file is not on this PC."; useStills("no file"); return; }

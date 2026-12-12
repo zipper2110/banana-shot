@@ -56,7 +56,7 @@ class Measures(unittest.TestCase):
 
     def test_the_error_kinds(self):
         e = L.fragment_errors(frag())
-        self.assertEqual(e, {"missed": 4, "wrongName": 2, "wrongInOut": 1, "falseExtra": 3, "notLabeled": 0})
+        self.assertEqual(e, {"missed": 4, "wrongName": 2, "wrongInOut": 1, "falseExtra": 3, "notLabeled": 0, "betweenPoints": 0})
 
     def test_a_false_extra_counts_only_for_the_labeled_kinds_and_time(self):
         # marks: a serve at 12 and a bounce at 14 (no net marks); the last mark + 1 s = 15 s
@@ -68,6 +68,17 @@ class Measures(unittest.TestCase):
         self.assertEqual((e["falseExtra"], e["notLabeled"]), (2, 3))
         self.assertEqual(L.fragment_errors(f, [])["notLabeled"], 5)       # no marks: nothing is labeled
         self.assertEqual(L.label_scope(evs, 10.0), [{"from": 10.0, "to": 15.0, "groups": ["bounces", "hits"]}])
+
+    def test_an_extra_between_points_is_apart_unless_a_detected_row_holds_it(self):
+        # point 1: serve 12, bounce 14 (11.5 to 15 s); point 2: serve 30, shot 31 (29.5 to 32 s); a detected row 21 to 25 s
+        evs = [{"kind": "serve", "t": 12.0}, {"kind": "bounce", "t": 14.0}, {"kind": "serve", "t": 30.0}, {"kind": "shot", "t": 31.0}]
+        f = frag(hits=dict(frag()["hits"], false=[31.5, 18.5]),            # a chain shot: always a false extra
+                 bounces=dict(frag()["bounces"], false=[14.5, 18.0, 22.0]),  # in point 1; between points; in the detected row
+                 nets=dict(frag()["nets"], false=[]))
+        e = L.fragment_errors(f, evs, rows=[{"start": 21.0, "end": 25.0}])
+        self.assertEqual((e["falseExtra"], e["betweenPoints"], e["notLabeled"]), (4, 1, 0))
+        self.assertEqual(L.point_spans(evs), [[11.5, 15.0], [29.5, 32.0]])
+        self.assertEqual(L.fragment_errors(f, evs)["betweenPoints"], 0)    # rows not known: no between points
 
     def test_a_fragment_with_no_labels_has_no_measures(self):
         self.assertEqual(L.fragment_measures(frag(labeled=False)), {})

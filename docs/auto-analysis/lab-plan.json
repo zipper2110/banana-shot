@@ -5301,8 +5301,10 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E450"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "a flight that spans a hit or a bounce is split at the turn, so the event is found (up to 15 of the 86 misses, 4 of them serves; E399 option 1)",

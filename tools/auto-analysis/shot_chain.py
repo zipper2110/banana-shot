@@ -174,6 +174,10 @@ SIDE_X = 0.3           # m: a serve flight that starts nearer to the middle has 
 # not in play), and only the call changes (a played-on serve keeps its box call).
 PLAYED_ON = os.environ.get("CHAIN_PLAYED_ON", "1") != "0"
 PO_CUT = os.environ.get("CHAIN_PLAYED_ON_CUT", "")
+# E413 (the user's decision on A173): the cut only past CHAIN_PLAYED_ON_CUT_M m out, one value for both halves, because
+# the bounce place is not precise yet; make it smaller when the place gets more precise. 0 = OUT_MARGIN of the half.
+# Only the point flow uses it: the call, "outMargin" and "callError" of the export do not change.
+PO_CUT_M = float(os.environ.get("CHAIN_PLAYED_ON_CUT_M", "0"))
 OUT_MARGIN = {"near": 0.30, "far": 0.45}
 CALL_ERROR = {"near": 0.19, "far": 0.43}
 SB_SIDE_M = 1.0        # m: "m": the box side only from a serve flight start this far from the middle (E193: 6 of 7 wrong sides had 0.35 to 0.90 m)
@@ -324,9 +328,9 @@ def bounce_half(sh):
 
 
 def clear_out(sh):
-    """A173: True when the shot ends out by OUT_MARGIN or more of its half."""
+    """A173: True when the shot ends out by the cut margin or more: PO_CUT_M (E413), else OUT_MARGIN of its half."""
     kind, m = shot_end(sh)
-    return kind == "out" and m is not None and -m >= OUT_MARGIN[bounce_half(sh)]
+    return kind == "out" and m is not None and -m >= (PO_CUT_M or OUT_MARGIN[bounce_half(sh)])
 
 
 def played_on_last(shots, li):

@@ -42,7 +42,7 @@ class FaultRowShots(unittest.TestCase):
         self.assertEqual([s["t"] for s in got[0]["fault"]["chain"]["shots"]], [100.52, 102.9])
 
     def test_no_shots_when_no_shot_is_at_the_serve(self):
-        # lab m1020 34:36 (E411): the first shot of the removed row is 1.2 s after the serve event; the clip would
+        # lab m1020 34:36 (E412): the first shot of the removed row is 1.2 s after the serve event; the clip would
         # take it as its serve contact. With no shot within shot_chain.SB_AT of the serve event, no shots (the old way).
         chain.FAULT_ROW_SHOTS = True
         got = self.rows(((101.7, "out"),))

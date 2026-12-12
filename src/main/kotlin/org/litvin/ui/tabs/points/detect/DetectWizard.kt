@@ -4,6 +4,7 @@ import org.kordamp.ikonli.Ikon
 import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectImportLab
 import org.litvin.autodetect.DetectLevel
 import org.litvin.autodetect.DetectMode
 import org.litvin.autodetect.DetectPlan

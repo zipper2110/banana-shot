@@ -1,6 +1,7 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectImportLab
 import org.litvin.autodetect.DetectResult
 import org.litvin.ui.commons.AppTheme
 import org.litvin.ui.commons.DialogKit

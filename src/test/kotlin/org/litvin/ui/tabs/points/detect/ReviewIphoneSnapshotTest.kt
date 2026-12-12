@@ -6,6 +6,7 @@ import org.litvin.ScoreboardComponent
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectImportLab
 import org.litvin.autodetect.DetectResult
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts

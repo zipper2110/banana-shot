@@ -161,7 +161,7 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEn
          * short identity of the video (G12). Another video, or another project with the same folder name, gets
          * another work folder, so no run reads the work files of another video.
          */
-        fun workName(projectDir: File, video: File): String = "${projectDir.name}-${VideoIdentity.short(video)}"
+        fun workName(projectDir: File, video: File): String = VideoIdentity.workName(projectDir, video)
     }
 
     /** Stops the active run. The work files stay, so the next run continues after the last complete stage. */

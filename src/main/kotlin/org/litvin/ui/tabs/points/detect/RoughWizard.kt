@@ -1,0 +1,685 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.kordamp.ikonli.material2.Material2AL
+import org.kordamp.ikonli.material2.Material2MZ
+import org.litvin.autodetect.DetectEngine
+import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectLevel
+import org.litvin.autodetect.DetectMode
+import org.litvin.autodetect.DetectResult
+import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectState
+import org.litvin.autodetect.ImportPlan
+import org.litvin.autodetect.VideoIdentity
+import org.litvin.i18n.tr
+import org.litvin.ui.commons.DialogGroup
+import org.litvin.ui.commons.DialogKit
+import org.litvin.ui.commons.Html
+import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.Stack
+import org.litvin.ui.commons.TextRun
+import org.litvin.ui.commons.UiButton
+import org.litvin.ui.commons.UiKit
+import org.litvin.ui.commons.WrapText
+import java.awt.BorderLayout
+import java.awt.Color
+import java.awt.Component
+import java.awt.Dimension
+import java.awt.EventQueue
+import java.awt.FlowLayout
+import java.awt.GraphicsEnvironment
+import java.awt.Insets
+import java.awt.Rectangle
+import java.awt.Window
+import java.awt.event.ActionEvent
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import java.io.File
+import javax.swing.AbstractAction
+import javax.swing.BorderFactory
+import javax.swing.Box
+import javax.swing.JComponent
+import javax.swing.JFrame
+import javax.swing.JLabel
+import javax.swing.JPanel
+import javax.swing.KeyStroke
+import javax.swing.SwingUtilities
+import javax.swing.Timer
+import javax.swing.WindowConstants
+import kotlin.concurrent.thread
+
+/**
+ * A197 (way B, the manager, 2026-12-13): the detection wizard of the first release, Basic Rough only (A194). It runs
+ * the detection with a [DetectEngine]: the in-app runner of the release (S5, A191), or the lab runner with the lab
+ * switch off. The lab wizard with all its steps is [DetectWizard].
+ *
+ * The steps: (0 the earlier run), 1 the notice and the computer check, 2 the match range, 3 "Check and start" (the
+ * filming tips, the run time and the clip times, and the start), 4 the detection. Then the review window opens. The
+ * points get no winners, so there is no player question. A failed or stopped run ends at the end step "Failed" (or
+ * "Stopped"); an import that adds no point ends at a page that tells why.
+ *
+ * The window, the step row, the pages and the buttons are those of [DetectWizard] ([WizardPages]), so both wizards
+ * look the same. The component IDs are the same too.
+ *
+ * - [workRoot]: the folder of the work files of the runs (the free disk of the computer check), or null.
+ * - [workDir]: the work folder of the run of a project video, or null (then step 0 shows no earlier run).
+ * - [loadSettings], [saveSettings]: the saved clip times.
+ */
+internal class RoughWizard(
+    parent: Component,
+    private val engine: DetectEngine,
+    private val host: DetectHost,
+    private val workRoot: File?,
+    private val workDir: (projectDir: File, video: File) -> File?,
+    private val loadSettings: () -> DetectSettings,
+    private val saveSettings: (DetectSettings) -> Unit,
+    private val computerCheckPart: ((File?, Double?) -> ComputerCheckSlot)? = { root, seconds ->
+        ComputerCheckAdapter(ComputerCheckPanel(root, seconds, roughOnly = true))
+    },
+    /** The erase question of step 0: true when the user said yes. Tests give an answer. */
+    private val confirmErase: (Component) -> Boolean = WizardPages::askErase,
+) {
+    /** The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. */
+    enum class Step { EARLIER, NOTICE, RANGE, CHECK_START, PROGRESS, FAILED, NO_POINTS }
+
+    private val owner: Window? = parent as? Window ?: SwingUtilities.getWindowAncestor(parent)
+
+    private val frame = JFrame(WizardTexts.TITLE).apply {
+        defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
+        owner?.iconImages?.takeIf { it.isNotEmpty() }?.let { iconImages = it }
+        rootPane.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke("ESCAPE"), "detect-escape")
+        rootPane.actionMap.put("detect-escape", object : AbstractAction() {
+            override fun actionPerformed(e: ActionEvent?) = dispose()
+        })
+    }
+    private val block = OwnerBlock(owner, frame)
+    private val saved = loadSettings()
+
+    /** The step that the wizard shows. */
+    var step = Step.NOTICE
+        private set
+
+    internal val steps = StepRow(emptyList()).apply { name = "detect-wizard-steps" }
+    private val page = Stack().apply { name = "detect-wizard-page" }
+    private val detail = DialogKit.errorLine("detect-detail")
+    private val actions = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        name = "detect-actions"
+        border = BorderFactory.createEmptyBorder(WizardLayout.ACTIONS_TOP, DialogKit.PAD_X, WizardLayout.ACTIONS_BOTTOM, DialogKit.PAD_X)
+    }
+
+    // Step 0: the earlier run.
+    private var earlier: EarlierRun? = null
+    private var showsEarlier = false
+
+    /** The earlier run of step 0, or null. */
+    internal val earlierRun: EarlierRun? get() = earlier
+
+    // Step 1: the computer check.
+    private val computerCheck: ComputerCheckSlot? by lazy {
+        computerCheckPart?.invoke(workRoot, detectSeconds())?.also { check ->
+            check.whenChanged {
+                if (step == Step.NOTICE) setButtons()
+                if (step == Step.CHECK_START) showTime()
+            }
+        }
+    }
+
+    // Step 2: the video of the step, from the Points tab, and the choice of the user.
+    private var rangeVideo: RangeVideo? = null
+    private var rangeView: BeforeDetection? = null
+    private var rangeChoice: MatchRangeChoice? = null
+
+    /** The choice of step 2, or null before the user leaves step 2. */
+    internal val choice: MatchRangeChoice? get() = rangeChoice
+
+    // Step 3: "Check and start".
+    internal val filmingTips by lazy { FilmingTips() }
+    private val timeText = WrapText("", UiKit.font(13.5f), Palette.FG, 1.45f, WizardLayout.BODY_WIDTH - 60).apply { name = "detect-time-text" }
+    private val padBefore = WizardPages.padChoice("detect-pad-before", saved.padBeforeMs)
+    private val padAfter = WizardPages.padChoice("detect-pad-after", saved.padAfterMs)
+
+    /** The estimated run time in seconds for [estimatedFor] (the match range in ms, or null for all), or null. */
+    internal var runSeconds: Double? = null
+        private set
+    private var estimatedFor: LongRange? = null
+    private var estimating = false
+
+    // Step 4: the progress.
+    private val progress = ProgressView()
+    private val status = JLabel(" ").apply { name = "detect-status" }
+
+    // The end steps.
+    private var failure: EarlierRun? = null
+    private var failureStopped = false
+    private var emptyPlan: ImportPlan? = null
+
+    /** True while the wizard adds the points of a result, so that a second state event does not add them again. */
+    private var adding = false
+
+    private val ticker = Timer(1000) { render() }
+    private var unlisten: (() -> Unit)? = null
+
+    /** Opens the wizard at the step of the state of the runner. The main window is disabled until the wizard closes. */
+    fun open() {
+        open(visible = true)
+    }
+
+    /** Disables the main window, builds the wizard and shows it when [visible] (the tests build it off the screen). */
+    internal fun open(visible: Boolean): JFrame {
+        block.block()
+        try {
+            build()
+            if (visible) frame.isVisible = true
+        } catch (e: Throwable) {
+            frame.dispose()
+            block.release()
+            throw e
+        }
+        return frame
+    }
+
+    /** Builds the wizard at the step of the state of the runner, 80 % of the screen and in its middle, without showing it. */
+    internal fun build(): JFrame {
+        frame.name = "detect-wizard"
+        frame.isResizable = true
+        // A195: the Preview mark in the header
+        val title = DialogKit.head(WizardTexts.TITLE, tr("detect.wizard.subPreview"))
+        val head = Stack(gap = 0).apply {
+            add(title)
+            add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                border = BorderFactory.createEmptyBorder(6, DialogKit.PAD_X, 10, DialogKit.PAD_X)
+                add(steps, BorderLayout.CENTER)
+            })
+        }
+        val body = Stack(pad = Insets(8, DialogKit.PAD_X, 0, DialogKit.PAD_X), gap = 0).apply { add(page) }
+        val scroll = DialogKit.scrollBody(body)
+        val center = PageAndActions(scroll, actions)
+        scroll.viewport.view.addComponentListener(object : ComponentAdapter() {
+            override fun componentResized(event: ComponentEvent?) = center.revalidate()
+        })
+        frame.contentPane = JPanel(BorderLayout()).apply {
+            background = Palette.OVERLAY
+            add(head, BorderLayout.NORTH)
+            add(center, BorderLayout.CENTER)
+        }
+        frame.addWindowListener(object : WindowAdapter() {
+            override fun windowClosed(event: WindowEvent?) {
+                try {
+                    unlisten?.invoke()
+                    ticker.stop()
+                    releaseVideo()
+                    saveSettings(settings())
+                } finally {
+                    block.release()
+                }
+            }
+        })
+        unlisten = engine.listen { EventQueue.invokeLater(::render) }
+        startStep()
+        frame.pack()
+        placeOnScreen()
+        return frame
+    }
+
+    /** The first step: the state of the runner, an earlier run, or the notice. */
+    private fun startStep() {
+        val state = engine.state
+        val dir = host.projectDir
+        earlier = dir?.let { EarlierRun.read(it, workFolder()) }
+        // A155: a finished run of now whose result is not added yet: the wizard adds it.
+        val finishedNow = state is DetectState.Finished && state.projectDir == dir && !EarlierRun.imported(dir!!, state.resultFile)
+        showsEarlier = earlier != null && !(state is DetectState.Running && state.projectDir == dir) && !finishedNow
+        when {
+            state is DetectState.Running && state.projectDir == dir -> show(Step.PROGRESS)
+            finishedNow && state is DetectState.Finished -> {
+                show(Step.NOTICE)
+                addResult(state.resultFile)
+            }
+            earlier != null -> show(Step.EARLIER)
+            else -> show(Step.NOTICE)
+        }
+    }
+
+    /** The work folder of the project video, or null when the project has no single video file. */
+    private fun workFolder(): File? {
+        val dir = host.projectDir ?: return null
+        val video = host.video ?: return null
+        return runCatching { workDir(dir, video) }.getOrNull()
+    }
+
+    /** The length of the video that the run detects: the match range, the trim, or the full video. */
+    private fun detectSeconds(): Double? {
+        (rangeChoice as? MatchRangeChoice.Range)?.range?.let { return (it.endMs - it.startMs) / 1000.0 }
+        host.trimRangeMs?.let { return (it.last - it.first) / 1000.0 }
+        return host.videoSeconds
+    }
+
+    private fun placeOnScreen() {
+        val area = screenArea()
+        val w = (area.width * WizardLayout.SCREEN_PART).toInt()
+        val h = (area.height * WizardLayout.SCREEN_PART).toInt()
+        frame.minimumSize = Dimension(minOf(WizardLayout.MIN_WIDTH, area.width), minOf(WizardLayout.MIN_HEIGHT, area.height))
+        frame.setBounds(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h)
+        frame.validate()
+    }
+
+    private fun screenArea(): Rectangle = runCatching {
+        val config = owner?.graphicsConfiguration
+            ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+        val bounds = config.bounds
+        val insets = frame.toolkit.getScreenInsets(config)
+        Rectangle(bounds.x + insets.left, bounds.y + insets.top, bounds.width - insets.left - insets.right, bounds.height - insets.top - insets.bottom)
+    }.getOrElse { Rectangle(0, 0, 1280, 800) }
+
+    // ---- The steps.
+
+    private fun rowSteps(): List<Step> {
+        val list = ArrayList<Step>()
+        if (showsEarlier) list += Step.EARLIER
+        list += listOf(Step.NOTICE, Step.RANGE, Step.CHECK_START, Step.PROGRESS)
+        if (step == Step.FAILED) list += Step.FAILED
+        return list
+    }
+
+    private fun rowLabel(s: Step): String = when (s) {
+        Step.EARLIER -> WizardTexts.ROW_EARLIER
+        Step.NOTICE -> WizardTexts.ROW_NOTICE
+        Step.RANGE -> WizardTexts.ROW_RANGE
+        Step.CHECK_START -> tr("detect.wiz.row.checkStart")
+        Step.PROGRESS -> WizardTexts.ROW_DETECTION
+        Step.FAILED -> if (failureStopped) WizardTexts.ROW_STOPPED else WizardTexts.ROW_FAILED
+        Step.NO_POINTS -> WizardTexts.ROW_REVIEW
+    }
+
+    private fun syncRow() {
+        val row = rowSteps()
+        val failed = step == Step.FAILED
+        // The review window is the last item of the row, but not after a failed run.
+        steps.labels = row.map(::rowLabel) + if (failed) emptyList() else listOf(WizardTexts.ROW_REVIEW)
+        steps.firstNumber = if (showsEarlier) 0 else 1
+        steps.crossed = if (failed) row.indexOf(Step.PROGRESS) else null
+        steps.failedEnd = failed
+        // A run with no points is at the review item
+        steps.current = if (step == Step.NO_POINTS) row.size else row.indexOf(step).coerceAtLeast(0)
+    }
+
+    /** Goes to [next]: the step row, the page and the buttons of that step. The window keeps its size and place. */
+    internal fun show(next: Step) {
+        if (step == Step.RANGE && next != Step.RANGE) rangeView?.pause()
+        step = next
+        syncRow()
+        say(" ")
+        page.removeAll()
+        page.add(
+            when (next) {
+                Step.EARLIER -> Column(earlierPage())
+                Step.NOTICE -> Column(WizardPages.notice(computerCheck?.component))
+                Step.RANGE -> rangePage()
+                Step.CHECK_START -> Column(checkStartPage())
+                Step.PROGRESS -> Column(progress.page(null))
+                Step.FAILED -> Column(WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true))
+                Step.NO_POINTS -> Column(emptyPlan?.let(WizardPages::noPoints) ?: JPanel())
+            },
+        )
+        render()
+        setButtons()
+        page.revalidate()
+        frame.validate()
+        frame.repaint()
+    }
+
+    private fun setButtons() {
+        val left = ArrayList<JComponent>()
+        val right = ArrayList<JComponent>()
+        fun back(to: Step) = WizardPages.button(WizardTexts.BACK, "detect-back") { show(to) }
+        when (step) {
+            Step.EARLIER -> {
+                val run = earlier
+                left += WizardPages.button(tr("detect.erase"), "detect-reset", UiButton.Kind.DANGER, tr("detect.erase.tip")) { eraseAndStartOver() }
+                if (run != null && run.finished && run.result != null) {
+                    if (!run.imported) {
+                        right += WizardPages.button(WizardTexts.USE_RESULT, "detect-use-result", UiButton.Kind.LIME, WizardTexts.USE_RESULT_TIP) {
+                            addResult(run.result)
+                        }
+                    }
+                } else {
+                    right += WizardPages.button(WizardTexts.CONTINUE, "detect-continue", UiButton.Kind.LIME, WizardTexts.CONTINUE_TIP) {
+                        continueRun()
+                    }.apply { isEnabled = !engine.isRunning }
+                }
+            }
+            Step.NOTICE -> {
+                if (showsEarlier) left += back(Step.EARLIER) else left += WizardPages.button(WizardTexts.CANCEL, "detect-cancel") { frame.dispose() }
+                val below = computerCheck?.belowMinimum == true
+                right += WizardPages.button(if (below) ComputerCheckTexts.PROCEED_ANYWAY else WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) {
+                    show(Step.RANGE)
+                }
+            }
+            Step.RANGE -> {
+                left += back(Step.NOTICE)
+                left += WizardPages.button(WizardTexts.FULL_VIDEO, "detect-full", tip = WizardTexts.FULL_VIDEO_TIP) {
+                    rangeChoice = MatchRangeChoice.FullVideo
+                    afterRange()
+                }
+                right += WizardPages.button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME, WizardTexts.RANGE_NEXT_TIP) {
+                    rangeView?.let { rangeChoice = MatchRangeChoice.Range(it.range) }
+                    afterRange()
+                }.apply { isEnabled = rangeView != null }
+            }
+            Step.CHECK_START -> {
+                right += back(Step.RANGE)
+                right += startButton()
+            }
+            Step.PROGRESS -> {
+                val running = engine.state is DetectState.Running && mine(engine.state)
+                if (running) {
+                    left += WizardPages.button(WizardTexts.STOP, "detect-stop", UiButton.Kind.DANGER, WizardTexts.STOP_TIP) { engine.stop() }
+                } else {
+                    right += back(Step.CHECK_START)
+                }
+                val close = if (running) tr("detect.wizard.closeContinue") else WizardTexts.CLOSE
+                right += WizardPages.button(close, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { frame.dispose() }
+            }
+            Step.FAILED -> {
+                left += WizardPages.button(WizardTexts.CLOSE, "detect-close") { frame.dispose() }
+                right += WizardPages.button(WizardTexts.TRY_AGAIN, "detect-try-again", UiButton.Kind.LIME, WizardTexts.TRY_AGAIN_TIP) {
+                    startRun()
+                }.apply { isEnabled = !engine.isRunning }
+            }
+            Step.NO_POINTS -> {
+                if (host.autoPoints().isNotEmpty()) {
+                    left += WizardPages.button(WizardTexts.OPEN_REVIEW, "detect-open-review") {
+                        frame.dispose()
+                        EventQueue.invokeLater { host.openReview() }
+                    }
+                }
+                right += WizardPages.button(WizardTexts.CLOSE, "detect-close", UiButton.Kind.LIME) { frame.dispose() }
+            }
+        }
+        val row = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+            isOpaque = false
+            name = "detect-button-row"
+            (left + right).forEachIndexed { i, b ->
+                if (i > 0) add(Box.createHorizontalStrut(WizardLayout.BUTTON_GAP))
+                add(b)
+            }
+            isVisible = componentCount > 0
+        }
+        val inner = JPanel(BorderLayout(0, WizardLayout.DETAIL_GAP)).apply {
+            isOpaque = false
+            add(detail, BorderLayout.NORTH)
+            add(row, BorderLayout.CENTER)
+        }
+        actions.removeAll()
+        actions.add(if (step == Step.RANGE && rangeView != null) inner else Column(inner), BorderLayout.CENTER)
+        actions.revalidate()
+        actions.repaint()
+    }
+
+    private fun startButton() = UiButton(WizardTexts.START, Material2MZ.PLAY_ARROW, UiButton.Kind.LIME).apply {
+        name = "detect-start"
+        isEnabled = !engine.isRunning
+        addActionListener { startRun() }
+    }
+
+    // ---- Step 0: the earlier run.
+
+    private fun earlierPage(): JComponent {
+        val run = earlier ?: return JPanel()
+        val review = if (run.finished) {
+            WizardPages.reviewGroup(host.autoPoints()) {
+                frame.dispose()
+                EventQueue.invokeLater { host.openReview() }
+            }
+        } else {
+            null
+        }
+        return WizardPages.earlier(run, WizardPages.doneSteps(run, rough = true), review, checking = false)
+    }
+
+    /** Step 0 "Continue the run": the earlier run again, with the clip times and the range of that run. */
+    private fun continueRun() {
+        val run = earlier ?: return
+        rangeChoice = null
+        launch(settings(), run.rangeMs)
+    }
+
+    private fun eraseAndStartOver() {
+        val dir = host.projectDir ?: return
+        if (engine.isRunning) {
+            say(WizardTexts.ALREADY_RUNNING, Palette.RED)
+            return
+        }
+        if (!confirmErase(frame)) return
+        val work = earlier?.work ?: workFolder()
+        val files = File(dir, DetectImport.FOLDER)
+        val root = workRoot
+        val cleared = (work == null || !work.exists() || (root != null && EarlierRun.clearWork(root, work))) &&
+            (!files.exists() || files.deleteRecursively())
+        if (!cleared) {
+            say(tr("detect.erase.failed"), Palette.RED)
+            return
+        }
+        host.eraseAllPoints()
+        val state = engine.state
+        if ((state is DetectState.Finished && state.projectDir == dir) || (state is DetectState.Failed && state.projectDir == dir)) {
+            engine.reset()
+        }
+        earlier = null
+        showsEarlier = false
+        failure = null
+        show(Step.NOTICE)
+    }
+
+    // ---- Step 2: the match range.
+
+    private fun rangePage(): JComponent {
+        if (rangeView == null) {
+            rangeVideo = host.openRangeVideo()
+            rangeView = rangeVideo?.let(::BeforeDetection)
+        }
+        return rangeView?.component ?: Column(
+            WrapText(WizardTexts.NO_VIDEO, UiKit.font(14f), Palette.FG_2, 1.45f, WizardLayout.BODY_WIDTH).apply { name = "detect-range-none" },
+        )
+    }
+
+    private fun afterRange() {
+        computerCheck?.setVideoSeconds(detectSeconds())
+        show(Step.CHECK_START)
+    }
+
+    /** Closes the video of step 2, so that the Points tab has it again. */
+    private fun releaseVideo() {
+        rangeVideo?.close()
+        rangeVideo = null
+        rangeView = null
+    }
+
+    // ---- Step 3: "Check and start".
+
+    /** The filming tips, the close note, the run time and the clip times (A194, with no video check: A197 Q1). */
+    private fun checkStartPage(): JComponent {
+        estimate()
+        return Stack(gap = 12).apply {
+            name = "detect-check-start"
+            add(filmingTipsGroup(filmingTips))
+            add(WrapText(WizardTexts.NOTICE_CLOSE, UiKit.font(13.5f), Palette.FG_2, 1.45f, WizardLayout.NOTICE_WIDTH).apply { name = "detect-notice-close" })
+            add(DialogGroup(tr("detect.time.title"), Material2MZ.SCHEDULE, "detect-time").apply { text(timeText) })
+            add(WizardPages.clips(padBefore, padAfter))
+        }
+    }
+
+    /**
+     * The run time of the range on this computer, outside the event thread: the estimate of the runner, else the Rough
+     * estimate of the computer check (A166). Once for each range.
+     */
+    private fun estimate() {
+        val video = host.video
+        val range = rangeMs()
+        if (video == null || estimating || (estimatedFor == range && runSeconds != null)) return showTime()
+        estimating = true
+        showTime()
+        thread(name = "autodetect-rough-estimate", isDaemon = true) {
+            val seconds = runCatching { engine.estimateSeconds(video, range) }.getOrNull()
+            EventQueue.invokeLater {
+                estimating = false
+                estimatedFor = range
+                runSeconds = seconds
+                showTime()
+            }
+        }
+    }
+
+    /** The time block: the class of the computer and the estimated run time, when it is known. */
+    private fun showTime() {
+        val parts = ArrayList<String>()
+        computerCheck?.className?.let { parts += tr("detect.time.computer", "class" to it) }
+        val seconds = runSeconds ?: computerCheck?.roughSeconds
+        parts += when {
+            estimating -> tr("detect.level.estimating")
+            seconds != null -> tr("detect.time.estimateRough", "time" to DetectTexts.duration(seconds.toLong()))
+            else -> tr("detect.time.unknown")
+        }
+        timeText.runs = listOf(TextRun(parts.joinToString(" "), UiKit.font(13.5f), Palette.FG))
+    }
+
+    /** The settings of a run: Basic Rough (no ball stages), with the clip times of step 3. */
+    private fun settings(): DetectSettings = DetectSettings(
+        level = DetectLevel.BASIC,
+        mode = DetectMode.ROUGH,
+        padBeforeMs = padBefore.selectedItem as? Int ?: 0,
+        padAfterMs = padAfter.selectedItem as? Int ?: 0,
+    ).normalized()
+
+    /** The settings of the controls now. For the tests. */
+    internal fun currentSettings(): DetectSettings = settings()
+
+    private fun rangeMs(): LongRange? = (rangeChoice as? MatchRangeChoice.Range)?.range?.let { it.startMs..it.endMs }
+
+    private fun startRun() {
+        // A81: the run detects only in the match range, and the project trim becomes that range.
+        val choice = rangeChoice ?: MatchRangeChoice.FullVideo
+        val duration = rangeVideo?.durationMs
+        val rangeMs = rangeMs() ?: if (step == Step.FAILED) failure?.rangeMs else null
+        launch(settings(), rangeMs) { if (choice is MatchRangeChoice.Range && duration != null) host.applyMatchRange(choice.range, duration) }
+    }
+
+    /**
+     * Starts a run with [settings] in [rangeMs], and goes to the progress. [beforeStart] runs after the checks, just
+     * before the start. False when the run did not start (the wizard then shows why).
+     */
+    private fun launch(settings: DetectSettings, rangeMs: LongRange?, beforeStart: () -> Unit = {}): Boolean {
+        val dir = host.projectDir
+        val video = host.video
+        if (dir == null || video == null) {
+            say(WizardTexts.NEEDS_VIDEO, Palette.RED)
+            return false
+        }
+        saveSettings(settings)
+        val workName = runCatching { VideoIdentity.workName(dir, video) }.getOrElse {
+            say(WizardTexts.noVideoFile(it.message), Palette.RED)
+            return false
+        }
+        if (engine.isRunning) {
+            say(WizardTexts.ALREADY_RUNNING, Palette.RED)
+            return false
+        }
+        releaseVideo()
+        beforeStart()
+        if (!engine.start(dir, workName, video, settings, host.videoSeconds, rangeMs)) {
+            say(WizardTexts.ALREADY_RUNNING, Palette.RED)
+            return false
+        }
+        failure = null
+        show(Step.PROGRESS)
+        return true
+    }
+
+    // ---- The result.
+
+    /** Reads the result [file] and adds its points: Rough gives no winners, so there is no player question (A194). */
+    private fun addResult(file: File) {
+        if (adding) return
+        val dir = host.projectDir ?: return
+        val read = runCatching { DetectResult.read(file) }.getOrElse {
+            say(WizardTexts.noResultFile(it.message), Palette.RED)
+            return
+        }
+        DetectImport.check(read, host.video)?.let { problem ->
+            say(DetectTexts.importProblem(problem), Palette.RED)
+            return
+        }
+        adding = true
+        try {
+            val settings = settings()
+            saveSettings(settings)
+            val plan = host.importResult(file, settings, swapped = false, rangeMs = read.rangeMs()) ?: return
+            PendingPlayers.clear(dir)
+            engine.reset()
+            if (plan.points.isNotEmpty()) {
+                // The review of the new points is the last item of the step row: a window of its own.
+                frame.dispose()
+                EventQueue.invokeLater { host.openReview() }
+            } else {
+                emptyPlan = plan
+                show(Step.NO_POINTS)
+            }
+        } finally {
+            adding = false
+        }
+    }
+
+    private fun showFailure(state: DetectState.Failed) {
+        failureStopped = state.message == null
+        failure = state.logFile?.parentFile?.let { work -> host.projectDir?.let { EarlierRun.read(it, work) } }
+        show(Step.FAILED)
+    }
+
+    private fun mine(state: DetectState): Boolean = when (state) {
+        is DetectState.Running -> state.projectDir == host.projectDir
+        is DetectState.Finished -> state.projectDir == host.projectDir
+        is DetectState.Failed -> state.projectDir == host.projectDir
+        DetectState.Idle -> true
+    }
+
+    /** Shows the state of the run. At the end of a run of the progress step, adds the points or shows the failure. */
+    private fun render() {
+        val state = engine.state
+        val running = state is DetectState.Running
+        status.text = when {
+            state is DetectState.Running && !mine(state) -> WizardTexts.otherProject(state.projectDir.name)
+            state is DetectState.Running -> DetectTexts.running(state)
+            state is DetectState.Failed && mine(state) && state.message != null -> WizardTexts.failed(DetectTexts.error(state.message))
+            state is DetectState.Failed && mine(state) -> WizardTexts.STOPPED
+            else -> host.projectDir?.let(DetectImport::latestResult)
+                ?.let { file -> runCatching { DetectTexts.result(DetectResult.read(file)) }.getOrNull() }
+                ?: WizardTexts.NO_RESULT
+        }
+        if (state is DetectState.Running && mine(state)) {
+            progress.showRun(state)
+        } else if (step == Step.PROGRESS) {
+            progress.showState(status.text)
+        }
+        if (step == Step.PROGRESS && state is DetectState.Finished && mine(state) && !adding) {
+            addResult(state.resultFile)
+            return
+        }
+        if (step == Step.PROGRESS && state is DetectState.Failed && mine(state)) {
+            showFailure(state)
+            return
+        }
+        if (step == Step.PROGRESS && !running && actions.componentCount > 0 && frame.isDisplayable) setButtons()
+        if (running) ticker.start() else ticker.stop()
+    }
+
+    private fun say(text: String, color: Color = Palette.FG_2) {
+        detail.foreground = color
+        detail.text = if (color == Palette.RED || text.isBlank()) text else Html.wrappedTooltip(text, WizardLayout.BODY_WIDTH * 3 / 4)
+        detail.isVisible = text.isNotBlank()
+        actions.revalidate()
+    }
+}

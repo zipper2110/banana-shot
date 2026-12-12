@@ -1,0 +1,326 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.junit.jupiter.api.Test
+import org.litvin.adjustments.TrimRange
+import org.litvin.autodetect.DetectEngine
+import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectLevel
+import org.litvin.autodetect.DetectMode
+import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectStage
+import org.litvin.autodetect.DetectState
+import org.litvin.autodetect.ImportPlan
+import org.litvin.autodetect.ImportRow
+import org.litvin.autodetect.VideoIdentity
+import org.litvin.points.AutoKind
+import org.litvin.points.AutoMarkV1
+import org.litvin.points.PointV1
+import org.litvin.ui.commons.WrapText
+import org.litvin.ui.tabs.points.ui.ScorePlayers
+import java.awt.Component
+import java.awt.Container
+import java.awt.image.BufferedImage
+import java.io.File
+import java.nio.file.Files
+import javax.imageio.ImageIO
+import javax.swing.JButton
+import javax.swing.JFrame
+import javax.swing.JLabel
+import javax.swing.JPanel
+import javax.swing.SwingUtilities
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * A197 (way B): the release wizard (Basic Rough only) on a [DetectEngine]. The engine here is a fake: the wizard needs
+ * no lab runner. No window shows on the screen. With -Ddetect.snapshot=<folder> the test writes a picture of each step.
+ */
+class RoughWizardTest {
+    /** A runner of the test: it keeps the start, and the test sets its state. */
+    private class FakeEngine(private val estimate: Double? = null) : DetectEngine {
+        override var state: DetectState = DetectState.Idle
+        private val listeners = mutableListOf<(DetectState) -> Unit>()
+        val starts = mutableListOf<Triple<String, DetectSettings, LongRange?>>()
+        var resets = 0
+        var stops = 0
+
+        override fun listen(listener: (DetectState) -> Unit): () -> Unit {
+            listeners += listener
+            return { listeners -= listener }
+        }
+
+        override fun start(
+            projectDir: File,
+            workName: String,
+            video: File,
+            settings: DetectSettings,
+            videoSeconds: Double?,
+            rangeMs: LongRange?,
+        ): Boolean {
+            if (isRunning) return false
+            starts += Triple(workName, settings, rangeMs)
+            state = DetectState.Running(projectDir, videoSeconds = videoSeconds, ballPass = settings.effectiveBallPass)
+            return true
+        }
+
+        override fun stop() {
+            stops++
+        }
+
+        override fun reset() {
+            resets++
+            state = DetectState.Idle
+        }
+
+        override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? = estimate
+
+        fun publish(next: DetectState) {
+            state = next
+            listeners.toList().forEach { it(next) }
+        }
+    }
+
+    private class Host(override val projectDir: File?, override val video: File? = null) : DetectHost {
+        val imports = mutableListOf<Triple<File, DetectSettings, Boolean>>()
+        val lookSwaps = mutableListOf<List<Boolean>?>()
+        var points = listOf<PointV1>()
+        var reviews = 0
+        var plan = ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), listOf(ImportRow(0, pointId = "a")))
+        override val videoSeconds: Double? = 600.0
+        override var trimRangeMs: LongRange? = null
+        override val advancedScoring = false
+        override val players = ScorePlayers("Anna", "Bea")
+        override fun autoPoints() = points
+        override fun openReview() {
+            reviews++
+        }
+        override fun openRangeVideo(): RangeVideo? = null
+        override fun applyMatchRange(range: TrimRange, durationMs: Long) {}
+        override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>?): ImportPlan? {
+            imports += Triple(resultFile, settings, swapped)
+            this.lookSwaps += lookSwaps
+            return plan
+        }
+    }
+
+    private class Root(val root: File) {
+        val project = File(root, "project").apply { mkdirs() }
+        val workRoot = File(root, "work").apply { mkdirs() }
+        val video = File(root, "match.mp4").apply { writeBytes(ByteArray(4096) { (it % 251).toByte() }) }
+        val work get() = File(workRoot, VideoIdentity.workName(project, video))
+        var saved = DetectSettings()
+
+        fun result(json: String): File =
+            File(project, DetectImport.FOLDER).apply { mkdirs() }.resolve("result-20261213-010203.json").apply { writeText(json) }
+    }
+
+    private fun withRoot(block: (Root) -> Unit) {
+        val root = Files.createTempDirectory("rough-wizard").toFile()
+        try {
+            block(Root(root))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    /** Builds the wizard on the EDT; the [block] runs on the test thread, so that it can wait for the estimate. */
+    private fun wizard(root: Root, engine: FakeEngine, host: Host = Host(root.project, root.video), block: (RoughWizard, JFrame) -> Unit) {
+        lateinit var wizard: RoughWizard
+        lateinit var frame: JFrame
+        SwingUtilities.invokeAndWait {
+            wizard = RoughWizard(
+                JPanel(), engine, host, root.workRoot,
+                workDir = { dir, video -> File(root.workRoot, VideoIdentity.workName(dir, video)) },
+                loadSettings = { root.saved },
+                saveSettings = { root.saved = it },
+                computerCheckPart = null,
+                confirmErase = { true },
+            )
+            frame = wizard.build()
+        }
+        try {
+            block(wizard, frame)
+        } finally {
+            SwingUtilities.invokeAndWait { frame.dispose() }
+        }
+    }
+
+    private fun edt(action: () -> Unit) = SwingUtilities.invokeAndWait(action)
+
+    @Test
+    fun `the release wizard has the Rough steps, and Check and start has the tips, the run time and the clip times`() = withRoot { root ->
+        val engine = FakeEngine(estimate = 300.0)
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                assertEquals(RoughWizard.Step.NOTICE, wizard.step)
+                assertEquals(listOf("Before you start", "Match range", "Check and start", "Detection", "Review"), wizard.steps.labels)
+                assertTrue(labels(frame).any { it.startsWith("Preview · ") }, "${labels(frame)}")
+                frame.setSize(1200, 800)
+                snapshot(frame, "rough-1-notice")
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-full").doClick()
+                assertEquals(RoughWizard.Step.CHECK_START, wizard.step)
+                assertEquals(2, wizard.steps.current)
+                assertNull(frame.find("detect-scope"))                          // no level and no mode
+                assertNull(frame.find("detect-mode"))
+                assertNull(frame.find("detect-vcheck"))                         // no video check in the release (A197 Q1)
+                assertNotNull(frame.find("detect-vcheck-tips"))                 // the filming tips stay
+                assertNotNull(frame.find("detect-notice-close"))
+                assertNotNull(frame.find("detect-pad-before"))
+                assertNotNull(frame.find("detect-pad-after"))
+                assertTrue(frame.button("detect-start").isEnabled)
+                assertEquals(DetectLevel.BASIC, wizard.currentSettings().level)
+                assertEquals(DetectMode.ROUGH, wizard.currentSettings().mode)
+                assertFalse(wizard.currentSettings().ballPass)
+            }
+            // The estimate of the runner comes from a thread of its own
+            val until = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < until) {
+                var done = false
+                edt { done = wizard.runSeconds != null }
+                if (done) break
+                Thread.sleep(20)
+            }
+            edt {
+                assertEquals(300.0, wizard.runSeconds)
+                assertEquals("The detection takes about 5 min.", text(frame, "detect-time-text"))
+                snapshot(frame, "rough-3-check-and-start")
+                frame.button("detect-back").doClick()
+                assertEquals(RoughWizard.Step.RANGE, wizard.step)
+            }
+        }
+    }
+
+    @Test
+    fun `the start runs Basic Rough on the engine, and the result adds the points with no player question`() = withRoot { root ->
+        val engine = FakeEngine()
+        val host = Host(root.project, root.video)
+        wizard(root, engine, host) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-full").doClick()
+                frame.button("detect-start").doClick()
+                assertEquals(RoughWizard.Step.PROGRESS, wizard.step)
+                assertEquals(1, engine.starts.size)
+                val (workName, settings, range) = engine.starts.single()
+                assertEquals(VideoIdentity.workName(root.project, root.video), workName)
+                assertEquals(DetectMode.ROUGH, settings.effectiveMode)
+                assertNull(range)
+                assertEquals(setOf("detect-stop", "detect-close"), buttons(frame))
+            }
+            // The same result asks the player question in the lab wizard (a rally with the near end)
+            val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
+            edt { engine.publish(DetectState.Finished(root.project, file)) }
+            edt { }
+            assertEquals(1, host.imports.size)
+            assertFalse(host.imports.single().third)
+            assertEquals(listOf<List<Boolean>?>(null), host.lookSwaps)
+            assertEquals(1, engine.resets)
+            edt { }
+            assertEquals(1, host.reviews)
+        }
+    }
+
+    @Test
+    fun `the release wizard shows the detection, a failed run and an earlier run`() = withRoot { root ->
+        val engine = FakeEngine()
+        engine.state = DetectState.Running(root.project, DetectStage.IMAGE, 0.4, System.currentTimeMillis() - 60_000, videoSeconds = 600.0, ballPass = false)
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                assertEquals(RoughWizard.Step.PROGRESS, wizard.step)
+                assertEquals(3, wizard.steps.current)
+                frame.setSize(1200, 800)
+                snapshot(frame, "rough-4-detection")
+                engine.publish(DetectState.Failed(root.project, "Out of memory", null))
+            }
+            edt {
+                assertEquals(RoughWizard.Step.FAILED, wizard.step)
+                assertEquals(3, wizard.steps.crossed)
+                assertEquals(setOf("detect-close", "detect-try-again"), buttons(frame))
+            }
+        }
+        engine.state = DetectState.Idle
+        File(root.work.apply { mkdirs() }, "run.log").writeText("@stage media skip\n@stage audio skip\n@stage image start\n@progress image 0.5\n")
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                assertEquals(RoughWizard.Step.EARLIER, wizard.step)
+                assertEquals("2 of 4", text(frame, "detect-earlier-done"))      // the Rough stages only
+                assertEquals(0, wizard.steps.firstNumber)
+                frame.setSize(1200, 800)
+                snapshot(frame, "rough-0-earlier")
+                frame.button("detect-reset").doClick()                          // erase and start over
+                assertEquals(RoughWizard.Step.NOTICE, wizard.step)
+                assertFalse(root.work.exists())
+            }
+        }
+    }
+
+    @Test
+    fun `an import with no new point ends at the page that tells why`() = withRoot { root ->
+        val engine = FakeEngine()
+        val host = Host(root.project, root.video).apply { plan = ImportPlan(emptyList(), emptyMap(), emptyMap(), emptyList()) }
+        val file = root.result("""{"videoSeconds": 600, "rallies": []}""")
+        engine.state = DetectState.Finished(root.project, file)
+        wizard(root, engine, host) { wizard, frame ->
+            edt {
+                assertEquals(RoughWizard.Step.NO_POINTS, wizard.step)
+                assertNotNull(frame.find("detect-no-points"))
+                assertEquals(wizard.steps.labels.size - 1, wizard.steps.current)   // at the review item
+            }
+        }
+    }
+
+    /** The texts of all labels of the window. */
+    private fun labels(c: Container): List<String> =
+        c.components.flatMap { child -> listOfNotNull((child as? JLabel)?.text) + ((child as? Container)?.let(::labels) ?: emptyList()) }
+
+    private fun text(frame: JFrame, name: String): String = when (val c = frame.find(name)) {
+        is WrapText -> c.text
+        is JLabel -> c.text
+        else -> error("no text $name")
+    }
+
+    private fun snapshot(frame: JFrame, name: String) {
+        val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return
+        val component = frame.contentPane
+        frame.validate()
+        val scale = component.graphicsConfiguration?.defaultTransform ?: java.awt.geom.AffineTransform()
+        val image = BufferedImage(
+            kotlin.math.ceil(component.width * scale.scaleX).toInt().coerceAtLeast(1),
+            kotlin.math.ceil(component.height * scale.scaleY).toInt().coerceAtLeast(1),
+            BufferedImage.TYPE_INT_RGB,
+        )
+        val g = image.createGraphics()
+        g.transform(java.awt.geom.AffineTransform.getScaleInstance(scale.scaleX, scale.scaleY))
+        component.printAll(g)
+        g.dispose()
+        ImageIO.write(image, "png", File(folder, "$name.png"))
+    }
+
+    private fun JFrame.button(name: String) = find(name) as JButton
+
+    private fun buttons(frame: JFrame): Set<String> {
+        val out = HashSet<String>()
+        fun walk(c: Container): Unit = c.components.forEach { child ->
+            if (child is JButton && child.isVisible && child.name?.startsWith("detect-") == true) out += child.name
+            if (child is Container) walk(child)
+        }
+        walk(frame.contentPane)
+        return out
+    }
+
+    private fun Container.find(name: String): Component? {
+        for (child in components) {
+            if (child.name == name) return child
+            if (child is Container) child.find(name)?.let { return it }
+        }
+        return null
+    }
+
+    private companion object {
+        fun auto(id: String, startMs: Int) = PointV1(id = id, startMs = startMs, endMs = startMs + 5_000, auto = AutoMarkV1(AutoKind.RALLY, null, false))
+    }
+}

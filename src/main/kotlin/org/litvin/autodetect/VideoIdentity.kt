@@ -31,6 +31,13 @@ object VideoIdentity {
     /** The short identity in the name of a work folder: 8 hex digits. */
     fun short(video: File): String = of(video).take(8)
 
+    /**
+     * The name of the work folder for [video] of the project in [projectDir]: the project folder name and the
+     * short identity of the video (G12). Another video, or another project with the same folder name, gets
+     * another work folder, so no run reads the work files of another video. A197: both runners use it.
+     */
+    fun workName(projectDir: File, video: File): String = "${projectDir.name}-${short(video)}"
+
     private fun read(file: RandomAccessFile, from: Long, count: Int): ByteArray {
         val bytes = ByteArray(count)
         file.seek(from)

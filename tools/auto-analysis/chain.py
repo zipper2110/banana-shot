@@ -108,6 +108,12 @@ STANCE_MAX = 1.5
 # bench, 538 real points): 3 s no change; 5 s loses 1 real point (m1015 3418: the side of the next row is wrong);
 # 7 s loses 3 and removes 1 false row. On at 3 s (no loss); point 74 (a gap of 4 s) stays a row with a winner.
 FAULT_GAP = float(os.environ.get("CHAIN_FAULT_GAP", "3"))
+# A181 (E411): a fault rally that fault_rallies removes gives its shots in the clip window (FAULT_BEFORE, FAULT_AFTER
+# around the serve event) to the fault clip of the next rally ("fromRally"). Before, that clip had no shots, so the
+# review window and case_history did not see its serve (lab: 7 labeled first-serve faults). Only when a shot of the
+# row is at the serve event (shot_chain.SB_AT): else the clip would take a later shot as its serve contact (lab m1020
+# 34:36). "0" = the old way.
+FAULT_ROW_SHOTS = os.environ.get("CHAIN_FAULT_ROW_SHOTS", "1") != "0"
 # A161 (E357; iPhone point 122 with the plite curves): the FAULT_GAP shortcut only for a row with short play: its chain
 # shots up to the row end lie within FAULT_GAP_PLAY s of its first shot. A fault serve ends at once (the user's labels:
 # in 59 fault serves the last event is 1.6 s or less after the serve; a return of the dead ball comes about 1 s later,
@@ -984,6 +990,9 @@ def fault_rallies(rows, serves):
                 if nxt.get("fault") is None and e:
                     e = e[0]
                     nxt["fault"] = {"t": e[0], "kind": e[2], "speed": 3.6 * float(np.linalg.norm(e[3]["v0"])), "fromRally": True}
+                    fs = [dict(x) for x in r["chain"]["shots"] if e[0] - FAULT_BEFORE <= x["t"] <= e[0] + FAULT_AFTER]
+                    if FAULT_ROW_SHOTS and any(abs(x["t"] - e[0]) <= sc.SB_AT for x in fs):     # A181: a shot at the serve
+                        nxt["fault"]["chain"] = {"shots": fs}
                 elif nxt.get("fault") is None and (no_end or y_side) and r["chain"]["shots"]:
                     sh = r["chain"]["shots"][0]
                     nxt["fault"] = {"t": sh["t"], "kind": "chain", "speed": sh.get("kmh"), "fromRally": True,

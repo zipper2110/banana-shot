@@ -34,6 +34,7 @@ Open the app in Russian and look at these texts where you see them:
 | Levels | `detect.level.*` (names, `.what`, `.note`, the estimate) | Settings page |
 | Rough and Precise | `detect.mode.*` | Settings page |
 | Import | `detect.import.filled` | Message after an import |
+| Preview and Rough (release) | `detect.vcheck.rough.*` (5), `detect.wizard.subPreview`, `detect.preview.title`, `.text`, `.feedback`, `.report`, `detect.event.noShot` | Check and start page, the wizard header, the first-use popup |
 
 Send the bad texts to the manager in chat. A stream fixes them in `messages_ru.properties`.
 

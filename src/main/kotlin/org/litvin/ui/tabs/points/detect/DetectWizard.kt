@@ -1345,7 +1345,7 @@ internal class DetectWizard(
             return
         }
         DetectImport.check(read, host.video)?.let { problem ->
-            say(problem, Palette.RED)
+            say(DetectTexts.importProblem(problem), Palette.RED)
             return
         }
         resultFile = file

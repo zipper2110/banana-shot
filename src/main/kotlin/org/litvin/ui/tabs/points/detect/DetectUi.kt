@@ -235,6 +235,13 @@ internal object DetectTexts {
         ScoreReason.SCORE_LOST -> tr("detect.ui.reason.scoreLost")
     }
 
+    /** The text of a result that does not import ([org.litvin.autodetect.DetectImport.check]). */
+    fun importProblem(problem: org.litvin.autodetect.ImportProblem): String = when (problem) {
+        is org.litvin.autodetect.ImportProblem.NewerVersion ->
+            tr("detect.import.newerVersion", "version" to problem.version.toString(), "max" to problem.max.toString())
+        is org.litvin.autodetect.ImportProblem.OtherVideo -> tr("detect.import.otherVideo", "name" to problem.name)
+    }
+
     fun imported(plan: ImportPlan): String {
         val faults = if (plan.faultCount > 0) ", " + tr("detect.ui.imported.faults", "count" to plan.faultCount) else ""
         val there = plan.rows.count { it.skipped == SkipReason.OVERLAP }

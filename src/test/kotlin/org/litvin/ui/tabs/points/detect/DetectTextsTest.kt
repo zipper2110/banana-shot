@@ -103,4 +103,14 @@ class DetectTextsTest {
         assertEquals("Automatic point · no winner detected", DetectTexts.rowNote(rally))
         assertEquals("Automatic point", DetectTexts.rowNote(rally, rough = true))
     }
+
+    @Test
+    fun `a result that does not import has a catalog text (A197)`() {
+        val newer = org.litvin.autodetect.ImportProblem.NewerVersion(3, 2)
+        val other = org.litvin.autodetect.ImportProblem.OtherVideo("match.mp4")
+        assertEquals("The result file has version 3. This app reads version 2 or lower: update the app.", DetectTexts.importProblem(newer))
+        assertEquals("The result is for another video (match.mp4). Start a new detection for this video.", DetectTexts.importProblem(other))
+        I18n.install(Messages.of(AppLanguage.RUSSIAN))
+        assertEquals("Результат относится к другому видео (match.mp4). Запустите новый поиск для этого видео.", DetectTexts.importProblem(other))
+    }
 }

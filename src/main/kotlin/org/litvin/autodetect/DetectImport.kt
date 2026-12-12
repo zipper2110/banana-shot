@@ -19,6 +19,15 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
+/** Why a result does not import (G14). The wizard shows it as a catalog text (DetectTexts.importProblem). */
+sealed interface ImportProblem {
+    /** The result has the contract version [version]; this app reads [max] or lower. */
+    data class NewerVersion(val version: Int, val max: Int) : ImportProblem
+
+    /** The result is for another video, with the file name [name]. */
+    data class OtherVideo(val name: String) : ImportProblem
+}
+
 /** Why the import did not add a detected rally. */
 enum class SkipReason {
     /** A clip of the project is already at this time. */
@@ -115,16 +124,16 @@ object DetectImport {
      * of a newer lab script, or of another video. A result with [DetectResult.videoId] must have the identity of
      * [video]; an old result with no identity must have the file name of [video].
      */
-    fun check(result: DetectResult, video: File?): String? {
+    fun check(result: DetectResult, video: File?): ImportProblem? {
         if (result.version > DetectResult.CONTRACT_VERSION) {
-            return "The result file has version ${result.version}. This app reads version ${DetectResult.CONTRACT_VERSION} or lower: update the app."
+            return ImportProblem.NewerVersion(result.version, DetectResult.CONTRACT_VERSION)
         }
         if (video == null) return null
         val other = when (val id = result.videoId) {
             null -> result.video.isNotBlank() && File(result.video).name != video.name
             else -> runCatching { VideoIdentity.of(video) }.getOrNull()?.let { it != id } ?: false
         }
-        return if (other) "The result is for another video (${File(result.video).name}). Start a new detection for this video." else null
+        return if (other) ImportProblem.OtherVideo(File(result.video).name) else null
     }
 
     /** The kind of the detection data of a fault clip ([faultDetection]). */

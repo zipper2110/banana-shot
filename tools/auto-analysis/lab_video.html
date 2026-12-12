@@ -94,7 +94,7 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
         <span>Show</span><select id="tlSpan"><option value="0">the whole item</option><option value="120">2 min</option><option value="30" selected>30 s</option><option value="10">10 s</option></select>
         <span class="mute small">around the playhead</span>
         <span class="legend small"><span><i class="sw" style="background:var(--ok)"></i>found</span><span><i class="sw" style="background:var(--bad)"></i>missed (label)</span><span><i class="sw" style="background:var(--warn)"></i>false (detection)</span><span><i class="sw" style="background:#9a9a9a"></i>not labeled (kind or time)</span><span><i class="sw" style="background:#5f7480"></i>between points</span></span>
-        <span class="legend shape"><span>▲ serve</span><span>△ shot</span><span>● bounce in</span><span>◉ bounce out</span><span>○ hidden bounce</span><span>■ net</span><span>point at a mark: near or far and more</span></span>
+        <span class="legend shape"><span>▲ serve</span><span>△ shot</span><span>● bounce in</span><span>◉ bounce out</span><span>○ hidden bounce</span><span>■ net</span><span><i style="display:inline-block;width:22px;height:7px;border-radius:3px;background:var(--near);opacity:.55;vertical-align:middle"></i> shot by near</span><span><i style="display:inline-block;width:22px;height:7px;border-radius:3px;background:var(--far);opacity:.55;vertical-align:middle"></i> shot by far</span><span>point at a mark: near or far and more</span></span>
       </div>
       <div id="tl"><canvas id="tlc" height="146"></canvas></div>
     </section>
@@ -326,6 +326,7 @@ function drawTimeline() {
   const mark = (lane, t, shape, col, tip, opt = {}) => {
     if (!vis(t)) return;
     const cx = X(t), cy = Y(lane) + LH(lane) / 2, r = 5;
+    if (cx < lw - 1) return;                          // E462: not over the lane names
     tlTips.push([cx, cy, `${fmt(t)} ${tip}`]);
     x.fillStyle = col; x.strokeStyle = col; x.lineWidth = 1.6; x.beginPath();
     if (shape === "serve" || shape === "shot") { x.moveTo(cx, cy - r - 1); x.lineTo(cx + r, cy + r - 1); x.lineTo(cx - r, cy + r - 1); x.closePath(); shape === "serve" ? x.fill() : x.stroke(); }
@@ -336,6 +337,23 @@ function drawTimeline() {
   const outOf = c => c && !(Math.abs(c[0]) <= SW && Math.abs(c[1]) <= BL);
   D.points.forEach(p => barr(0, p.start, p.end, css("--accent"), `point ${p.n}`));
   D.rows.forEach(r => barr(1, r.start, r.end, r.fault ? css("--warn") : css("--mute"), (r.case || "") + (r.nearWins == null ? "" : r.nearWins ? " · near wins" : " · far wins")));
+  // E462: each shot as a bar from its hit to the next hit, or to the end of its point when that is earlier (as the
+  // shot track of the app's review timeline, ReviewWindow + ShotViews: a 7 px rounded bar in the hitter's colour; the
+  // lab has no player names, so near and far colours). The markers with their result colours are drawn on top.
+  const pointEnd = (t, spans) => { const s = spans.find(p => p.start - 1 <= t && t <= p.end + 2); return s ? Math.max(s.end, t + 0.3) : t + 1.5; };
+  const shotBars = (lane, hits, spans) => {
+    const hs = hits.slice().sort((p, q) => p.t - q.t);
+    hs.forEach((h, k) => {
+      const end = Math.min(pointEnd(h.t, spans), hs[k + 1] ? hs[k + 1].t : Infinity);
+      if (end < view[0] || h.t > view[1] || !h.side) return;
+      const xa = Math.max(lw, X(h.t)), xb = Math.min(W - 6, X(end)), cy = Y(lane) + LH(lane) / 2;
+      x.fillStyle = css(h.side === "near" ? "--near" : "--far"); x.globalAlpha = .55;
+      x.beginPath(); x.roundRect ? x.roundRect(xa, cy - 3.5, Math.max(2, xb - xa - 1), 7, 3) : x.rect(xa, cy - 3.5, Math.max(2, xb - xa - 1), 7); x.fill();
+      x.globalAlpha = 1;
+    });
+  };
+  shotBars(2, D.labels.filter(e => e.kind === "serve" || e.kind === "shot").map(e => ({t: e.t, side: e.end})), D.points.length ? D.points : D.rows);
+  shotBars(3, D.shots.map(s => ({t: s.t, side: s.near ? "near" : "far"})), D.rows.length ? D.rows : D.points);
   const sideTxt = s => s ? " " + s : "";
   D.labels.forEach(e => {
     const res = ` · ${e.res}`;

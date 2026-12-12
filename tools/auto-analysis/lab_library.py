@@ -429,7 +429,9 @@ def _flights_folder(video):
                     if os.path.exists(os.path.join(d, "fullflights_s0.35.json")):
                         return d
     d = os.path.join(LAB, "data", video)
-    return d if os.path.exists(os.path.join(d, "fullflights_s0.35_ev.json")) else None
+    if os.path.exists(os.path.join(d, "fullflights_s0.35_ev.json")):
+        return d
+    return _app_folder(video)                          # an app video (iPhone): its stored heavy stages (E446)
 
 
 def _detection(video):
@@ -465,35 +467,93 @@ def _rows(video):
     return _cached(("rows", video), [cases.STATE, os.path.join(HERE, "hard_cases.json")], make)
 
 
-def _ball_track(video, a, b):
-    """The ball track in [a, b]: the best blob of each frame (t, x, y; px of the 1920 frame)."""
+BALL_PAD = 3.0                                         # s around the shown range for the linked path (A187)
+
+
+def _app_folder(video):
+    """The work folder of the stored heavy stages of an app video (the "full" refresh, else the "light" one), or None."""
+    import cases
+    st = cases.read_state().get("app", {}).get(video, {})
+    for key in ("full", "light"):
+        d = (st.get(key) or {}).get("folder")
+        if d and os.path.exists(os.path.join(d, "fullflights_s0.35.json")):
+            return d
+    return None
+
+
+def blob_source(video):
+    """(blob file, start s, folder) that the detection of this video used (A187, E446), or None.
+    A lab match: the _e27 file of the bench flights (bench.LAB_BLOB_TAG; the default lab.BLOB_TAG file is the old pre-E27
+    one). An app video: the file of the ball tag in the "flights" stage key of its work folder (stage_keys.json)."""
+    import glob
+    import ball_full, bench, lab
+    if video in ball_full.WINDOWS:
+        start, dur = ball_full.WINDOWS[video]
+        p = os.path.join(lab.mdir(video), f"wasb_{int(start)}_{int(dur)}_s0.35{bench.LAB_BLOB_TAG}_k2.npy")
+        return (p, float(start), lab.mdir(video)) if os.path.exists(p) else None
+    d = _app_folder(video)
+    if d is None:
+        return None
+    key = (_json(os.path.join(d, "stage_keys.json")) or {}).get("flights") or ""
+    tag = key.rsplit("_", 1)[0] if key.count("_") >= 2 else ""
+    hits = sorted(glob.glob(os.path.join(d, f"wasb_*_s0.35{tag}_k2.npy")))
+    if not hits:
+        return None
+    start = float(os.path.basename(hits[0]).split("_")[1])
+    return hits[0], start, d
+
+
+def _clock(folder, start):
+    """The true time of each frame index of a blob file of this folder (ball_full.clock with the folder given)."""
     import numpy as np
-    import ball_full, lab
-    if video not in ball_full.WINDOWS:
+    import ball_full
+    pv = os.path.join(folder, "pts_video.npy")
+    if os.path.exists(pv):
+        tv = np.load(pv)
+        n30 = len(np.load(os.path.join(folder, "pts.npy"))) // 2 + 1
+        tt = np.repeat(tv[ball_full.slot_frames(tv, n30)], 2)
+        tt[1::2] += 1 / 60.0
+        return tt[int(round(start * 60)):]
+    t = np.load(os.path.join(folder, "pts.npy"))
+    return t[np.searchsorted(t, start - 1e-4):]
+
+
+def linked_path(rows):
+    """The ball path of the flights: ball_events.select(moving(link(rows))) (rows: frame, x, y, score, peak).
+    Returns an array (frame, x, y, peak, track id)."""
+    import numpy as np
+    from ball_tracks import link, moving
+    from ball_events import select
+    if len(rows) < 2:
+        return np.zeros((0, 5))
+    return np.asarray(select(moving(link(rows))))
+
+
+def _ball_track(video, a, b):
+    """The ball path in [a, b] (A187, E446): the linked path of the blob file that the detection used, over [a, b] +-
+    BALL_PAD s. [[t, x, y, track id]] in px of the 1920 frame. (Before E446: the best blob of each frame of the old file:
+    one-frame spikes that the flights do not have.)"""
+    import numpy as np
+    src = blob_source(video)
+    if src is None:
         return []
-    start, dur = ball_full.WINDOWS[video]
-    path = lab.blob_file(lab.mdir(video), start, dur)
-    if not os.path.exists(path):
-        return []
+    path, start, folder = src
 
     def make():
         d = np.load(path)
         d = d[np.argsort(d[:, 0], kind="stable")]
-        tt = ball_full.clock(video, start)
+        tt = _clock(folder, start)
         ft = tt[np.minimum(d[:, 0].astype(int), len(tt) - 1)]
-        return d, ft
-    d, ft = _cached(("blobs", path), [path], make)
-    i0, i1 = np.searchsorted(ft, a), np.searchsorted(ft, b)
-    seg, t = d[i0:i1], ft[i0:i1]
-    out, last = [], None
-    for k in range(len(seg)):                          # the best blob of each frame
-        if last is not None and t[k] == out[-1][0]:
-            if seg[k, 3] > last:
-                out[-1] = [float(t[k]), round(float(seg[k, 1]), 1), round(float(seg[k, 2]), 1)]
-                last = seg[k, 3]
-            continue
-        out.append([float(t[k]), round(float(seg[k, 1]), 1), round(float(seg[k, 2]), 1)])
-        last = seg[k, 3]
+        return d, ft, tt
+    d, ft, tt = _cached(("blobs", path), [path], make)
+    i0, i1 = np.searchsorted(ft, a - BALL_PAD), np.searchsorted(ft, b + BALL_PAD)
+    p = linked_path(d[i0:i1])
+    out = []
+    for fr, x, y, _peak, tid in p:
+        t = float(tt[min(int(fr), len(tt) - 1)])
+        if a <= t <= b:
+            out.append([round(t, 4), round(float(x), 1), round(float(y), 1), int(tid)])
+    out.sort(key=lambda r: r[0])
     return out
 
 

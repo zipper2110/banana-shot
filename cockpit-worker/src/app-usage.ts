@@ -2,6 +2,8 @@ import type { Env } from './env';
 import { type Period, dataStart, dates, parseDate, weekOf, weeks } from './period';
 
 const ENCODERS = ['software', 'nvenc', 'amf', 'qsv', 'videotoolbox'] as const;
+/** A196: the hardware classes of the detection runs. */
+const DETECT_HARDWARE = ['gpu', 'cpu'] as const;
 
 /** Decision 10: never the smoke rows; the development versions only when the page asks for them. */
 export const FILTER = "app_version <> 'synthetic-smoke' AND (? = 1 OR app_version NOT LIKE '%-SNAPSHOT')";
@@ -15,6 +17,11 @@ function sumOfEncoders(prefix: string): string {
   return ENCODERS.map(encoder => counter(`${prefix}${encoder}`)).join(' + ');
 }
 
+/** A196: the sum of a detection key over the hardware classes. */
+function sumOfHardware(prefix: string): string {
+  return DETECT_HARDWARE.map(hardware => counter(`${prefix}${hardware}`)).join(' + ');
+}
+
 const DAILY = `SELECT date(first_received_at / 1000, 'unixepoch') AS day,
   COUNT(*) AS sessions,
   SUM(json_extract(counters, '$.session_n_1') IS NOT NULL) AS first_sessions,
@@ -25,7 +32,10 @@ const DAILY = `SELECT date(first_received_at / 1000, 'unixepoch') AS day,
   SUM(${counter('video_open_failed')}) AS video_open_failed,
   SUM(${sumOfEncoders('export_started_')}) AS exports_started,
   SUM(${sumOfEncoders('export_completed_')}) AS exports_completed,
-  SUM(${sumOfEncoders('export_failed_')}) AS exports_failed
+  SUM(${sumOfEncoders('export_failed_')}) AS exports_failed,
+  SUM(${sumOfHardware('detect_started_')}) AS detects_started,
+  SUM(${sumOfHardware('detect_completed_')}) AS detects_completed,
+  SUM(${sumOfHardware('detect_failed_')}) AS detects_failed
 FROM analytics_session WHERE ${IN_PERIOD} GROUP BY day ORDER BY day`;
 
 const VERSIONS = `SELECT app_version AS version, COUNT(*) AS sessions,
@@ -102,6 +112,8 @@ interface DailyRow {
   day: string; sessions: number; first_sessions: number; extended_sessions: number; active_s: number;
   unclean_exits: number; uncaught_errors: number; video_open_failed: number;
   exports_started: number; exports_completed: number; exports_failed: number;
+  /** A196: the detection runs of all sessions (essential and extended, schema version 5 and later). */
+  detects_started: number; detects_completed: number; detects_failed: number;
 }
 
 type Totals = Omit<DailyRow, 'day'>;
@@ -121,6 +133,8 @@ export interface AppUsage {
   /** Attribute key and value -> extended sessions. An array value is its JSON text, for example '["padel","tennis"]'. */
   attributes: { key: string; value: string; sessions: number }[];
   encoders: { encoder: string; started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null }[];
+  /** A196: the detection runs of each hardware class. Speed: seconds of video for each second of run time. */
+  detection: { hardware: string; started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null }[];
   /** B-11 E2: the language groups of all sessions. Each group has at least 5 sessions. */
   languages: Languages;
   retention: { ranAt: number; deletedCount: number; oldestReceivedAt: number | null } | null;
@@ -143,6 +157,7 @@ export interface Languages {
 const ZERO: Totals = {
   sessions: 0, first_sessions: 0, extended_sessions: 0, active_s: 0, unclean_exits: 0, uncaught_errors: 0,
   video_open_failed: 0, exports_started: 0, exports_completed: 0, exports_failed: 0,
+  detects_started: 0, detects_completed: 0, detects_failed: 0,
 };
 
 function add(target: Totals, row: Totals) {
@@ -193,6 +208,7 @@ export async function loadAppUsage(env: Env, period: Period, includeDev: boolean
     crashes: crashes.results,
     attributes: attributes.results,
     encoders: encoderTable(counters.results),
+    detection: detectionTable(counters.results),
     languages: languageTables(languageRows.results, period),
     retention: retention ? { ranAt: retention.ran_at, deletedCount: retention.deleted_count, oldestReceivedAt: retention.oldest_received_at } : null,
   };
@@ -210,6 +226,24 @@ function encoderTable(counters: AppUsage['counters']): AppUsage['encoders'] {
       failed: value(`export_failed_${encoder}`),
       cancelled: value(`export_cancelled_${encoder}`),
       interrupted: value(`export_interrupted_${encoder}`),
+      speed: runS > 0 ? Math.round(100 * videoS / runS) / 100 : null,
+    };
+  }).sort((a, b) => b.started - a.started);
+}
+
+/** A196: the detection runs of each hardware class, as the encoder table of the exports. */
+function detectionTable(counters: AppUsage['counters']): AppUsage['detection'] {
+  const total = new Map(counters.map(row => [row.key, row.total]));
+  const value = (key: string) => total.get(key) ?? 0;
+  return DETECT_HARDWARE.map(hardware => {
+    const runS = value(`detect_run_s_${hardware}`), videoS = value(`detect_video_s_${hardware}`);
+    return {
+      hardware,
+      started: value(`detect_started_${hardware}`),
+      completed: value(`detect_completed_${hardware}`),
+      failed: value(`detect_failed_${hardware}`),
+      cancelled: value(`detect_cancelled_${hardware}`),
+      interrupted: value(`detect_interrupted_${hardware}`),
       speed: runS > 0 ? Math.round(100 * videoS / runS) / 100 : null,
     };
   }).sort((a, b) => b.started - a.started);

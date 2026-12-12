@@ -29,7 +29,7 @@ cannot decide the direction of the app.
 
 | Level | When | Counters |
 |---|---|---|
-| `essential` | On by default, from the app start. The user can turn it off. | `unclean_exit`, `uncaught_error`, `session_n_<bucket>`, the crash keys (`crash_*`, B-67), and the attributes `language` and `os_language` (since schema 4, B-11 E2) |
+| `essential` | On by default, from the app start. The user can turn it off. | `unclean_exit`, `uncaught_error`, `session_n_<bucket>`, the crash keys (`crash_*`, B-67), the detection run counts `detect_started_<hw>`, `detect_completed_<hw>`, `detect_failed_<hw>` (A196, schema 5), and the attributes `language` and `os_language` (since schema 4, B-11 E2) |
 | `extended` | Only when the user selects it. It needs the essential level. | All counter keys, and the attributes (see "Attributes") |
 | (off) | Only when the user turns off the essential level. | Nothing is sent. |
 
@@ -93,6 +93,15 @@ cannot decide the direction of the app.
   essential level now sends the app language and the Windows display
   language. The app asks each user again. Schema 4 summaries must have
   notice version 3. A user who turned off the statistics sees no change.
+- Changed on 2026-12-12 (A196, the decision of the author): the notice
+  version is 4, because the essential level now sends the number of runs of
+  the automatic point detection (started, completed, failed; GPU or CPU).
+  This is the one feature use on the essential level. The reason: the
+  detection is the new feature of the first release, and the author must see
+  how much people use it and if it works on their computers; the opt-in
+  extended level alone shows few, untypical users. The app asks each user
+  again. Schema 5 summaries must have notice version 4. An essential summary
+  of schema 2 to 4 cannot have a detection key.
 
 ## What stays from the first attempt
 
@@ -188,6 +197,8 @@ the most time and hides the wait from the user.
   and 4. The Worker keeps one notice version for each schema version, so the
   new notice version needs a new schema version. The attributes stay in one
   JSON column, so the database does not change.
+- `schema_version` 5 added the detection run counts on the essential level
+  (2026-12-12, A196). The Worker accepts versions 2 to 5.
 - `level` is `essential` or `extended`. An essential summary can contain only
   the essential counter keys (see "Levels").
 - `snapshot` starts at 0 and increases by 1 with each send. The server keeps
@@ -320,6 +331,40 @@ programmatic UI updates, or changes that have no effect.
   start.
 - All exports are MP4, so there is no container counter.
 
+### Detection
+
+A196 (M7, 2026-12-12): the rally detection runs (Basic Rough in the first release). `<hw>` is the hardware class:
+`gpu` (an NVIDIA GPU with CUDA, or an Apple chip) or `cpu` (no GPU that the detection can use; `GpuKind` of the
+computer check). Only the class goes out, never the name of the GPU.
+
+| Key | Meaning |
+|---|---|
+| `detect_started_<hw>` | A detection run started. |
+| `detect_completed_<hw>` | The run completed. |
+| `detect_failed_<hw>` | The run failed. |
+| `detect_cancelled_<hw>` | The user stopped the run. |
+| `detect_interrupted_<hw>` | The run was active when the app closed. |
+| `detect_run_s_<hw>` | Sum of run times of the completed runs, in seconds. |
+| `detect_video_s_<hw>` | Sum of detected video lengths of the completed runs (the match range, or the full video), in seconds. |
+| `detect_rallies` | Sum of the rallies that the completed runs found. |
+| `detect_found_none` | Completed runs that found no rally. |
+| `detect_cpu_fallback` | Completed runs that moved stages to the CPU after a fault (result.json `recovery`, A134). |
+| `detect_fail_<reason>` | Failures by reason: `no_message` (the watchdog), `script` (an `@error` line of the script), `other`. |
+| `detect_len_<b>` | Started runs by the detected length: `lt15m`, `15_45m`, `45_90m`, `90_150m`, `150mp`. An upper limit belongs to the range below it. |
+
+- `detect_video_s / detect_run_s` gives the speed of each hardware class. Without the video length, the run time
+  does not count either.
+- `detect_rallies / detect_completed` gives the rallies per run; `detect_rallies / detect_video_s` the rallies for
+  each hour.
+- The app never sends the error text: only the reason from the fixed list.
+- Level: `detect_started_<hw>`, `detect_completed_<hw>` and `detect_failed_<hw>` are essential since schema 5
+  (notice version 4); the other detection keys are extended. The author: "we should have at least something for the
+  essential analytics level to see how much people use it". `DETECT_ESSENTIAL_KEYS` (app, `AnalyticsSchema`) and
+  `DETECT_ESSENTIAL_KEYS` (Worker, `counters.ts`) are the one place on each side for the level of a detection key.
+  The reason and the balance are in `legitimate-interest.md`.
+- The cockpit shows the runs per day from all sessions (the "Detection runs per day" chart), and the other
+  detection tables from the extended sessions.
+
 ## Attributes
 
 Decided on 2026-10-09 (B-44). The attributes are values of the session, as
@@ -405,6 +450,7 @@ counter keys. `EnabledAnalytics` converts each event to counter changes.
 | Score recorded | Points tab |
 | Color, crop or rotation changed | The Colors and Transform sub-tabs of Colors & Transform, user input only |
 | Export started and result | `RenderQueueManager`: `RUNNING` and `finishRequest`. Use a small listener with only the facts above, not `RenderJob`. |
+| Detection run started and result (A196) | `DetectAnalytics` (the `app` package): a listener of `DetectRunner` states. The exit (`beginAnalyticsExit`) counts an active run as interrupted before the runner stops. |
 
 ### Desktop classes
 

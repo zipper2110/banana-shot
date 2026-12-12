@@ -149,6 +149,23 @@
     <section class="card"><div class="card-head"><h3>Resolutions</h3></div><div id="export-res"></div></section>
   </div>
 
+  <h2 class="group" id="detection">Detection</h2>
+  <section class="card">
+    <div class="card-head"><h3>Detection runs per day</h3><p class="hint">All sessions: the essential level also counts the runs (app versions with notice version 4).</p></div>
+    <div class="chart" id="detects-daily"></div>
+  </section>
+  <div class="grid two">
+    <section class="card">
+      <div class="card-head"><h3>Hardware</h3><p class="hint">Extended sessions only. Stopped: cancelled, or the app closed during the run. Speed: seconds of video for each second of run time.</p></div>
+      <div id="detect-hardware"></div>
+    </section>
+    <section class="card"><div class="card-head"><h3>Results</h3><p class="hint">Rallies per run: the rallies of the completed runs.</p></div><div id="detect-results"></div></section>
+  </div>
+  <div class="grid two">
+    <section class="card"><div class="card-head"><h3>Failure reasons</h3></div><div id="detect-fails"></div></section>
+    <section class="card"><div class="card-head"><h3>Video length</h3><p class="hint">The length that a started run detects: the match range, or the full video.</p></div><div id="detect-lengths"></div></section>
+  </div>
+
   <h2 class="group" id="errors">Errors</h2>
   <section class="card">
     <div class="card-head"><h3>Errors per day</h3><p class="hint">A crash shows on the day of the next start of the app. Failed video opens and failed exports come only from extended sessions.</p></div>

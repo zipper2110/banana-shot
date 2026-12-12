@@ -1,0 +1,65 @@
+{
+ "format": "case/1",
+ "id": "MG04",
+ "level": "unit",
+ "kind": "serve-fault",
+ "tags": [
+  "far serve",
+  "net stop"
+ ],
+ "video": "m1020",
+ "range": {
+  "eval": [
+   2692.73,
+   2699.73
+  ],
+  "run": [
+   2677.73,
+   2704.73
+  ]
+ },
+ "fragment": "m002",
+ "labels": [
+  {
+   "source": "case_lib labels/m002.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "far",
+    "t": 2693.7291
+   },
+   {
+    "kind": "net",
+    "net": "stop",
+    "px": [
+     1097,
+     562.9
+    ],
+    "t": 2694.3123
+   }
+  ],
+  "judge": {
+   "text": "a first-serve fault (far serve, label_faults: net stop; the first serve of a new point, so the next serve is its second serve (gap 6.2 s)): a fault clip, and no point with a winner"
+  }
+ },
+ "checks": [
+  {
+   "type": "fault",
+   "start": 2692.73,
+   "end": 2695.23
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  null,
+  null
+ ],
+ "status": "open",
+ "found": "E465 (S4, A30): a labeled first-serve fault of the medium fragment m002"
+}

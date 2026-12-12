@@ -1,6 +1,6 @@
 {
-  "schema_version": 4,
-  "notice_version": 3,
+  "schema_version": 5,
+  "notice_version": 4,
   "level": "essential",
   "session_id": "00000000-0000-4000-8000-0000000005e0",
   "app_version": "synthetic-smoke",
@@ -9,7 +9,9 @@
   "final": false,
   "duration_s": 0,
   "active_s": 0,
-  "counters": {},
+  "counters": {
+    "detect_started_gpu": 1
+  },
   "attributes": {
     "language": "en",
     "os_language": "other"

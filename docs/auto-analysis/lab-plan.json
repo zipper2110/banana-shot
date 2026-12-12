@@ -5052,9 +5052,10 @@
    "issues": [],
    "owner": "S3",
    "journal": [
-    "E386"
+    "E386",
+    "E413"
    ],
-   "status": "in_progress",
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the chain keeps a point going when a hit follows an out bounce in the same rally, for serves and other shots; the winner comes from the real end of the rally",

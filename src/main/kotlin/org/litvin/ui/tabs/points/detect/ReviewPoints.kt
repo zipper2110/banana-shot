@@ -1,0 +1,39 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.litvin.points.PointV1
+import org.litvin.scoring.Outcome
+import org.litvin.ui.tabs.points.ui.ScorePlayers
+
+/**
+ * What a review window needs from the Points tab (A197): the points, their bounds, delete, add and review. The
+ * release review ([RoughReview]) needs only this; the lab review needs [ReviewHost]. Each change goes into the
+ * project at once.
+ */
+internal interface ReviewPoints {
+    val players: ScorePlayers
+
+    /** All clips of the project, in time order. */
+    fun points(): List<PointV1>
+
+    fun winnerOf(pointId: String): Outcome
+
+    /** Moves the start and the end of the clip. Returns false when the project does not accept the new times. */
+    fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean
+
+    fun deletePoint(pointId: String)
+
+    /** Deletes an automatic clip that the user declined (a false rally), and records it for the lab. */
+    fun declinePoint(pointId: String) = deletePoint(pointId)
+
+    /** Puts back a deleted clip with its id, its mark and [winner] (Undo). False when the project does not accept it. */
+    fun restorePoint(point: PointV1, winner: Outcome): Boolean = false
+
+    /** Adds a clip. Returns its id, or null when the project does not accept the clip. */
+    fun addPoint(startMs: Long, endMs: Long): String?
+
+    /** Marks the automatic clips as reviewed. */
+    fun markChecked(pointIds: Collection<String>)
+
+    /** The warnings of the newest detection result, for example "no court found". The window shows them at the top. */
+    fun warnings(): List<String> = emptyList()
+}

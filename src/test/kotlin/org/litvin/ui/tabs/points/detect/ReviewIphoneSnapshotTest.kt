@@ -309,7 +309,7 @@ class ReviewIphoneSnapshotTest {
         )
         shot(host, frames, board, folder, "review-iphone-gap-rows", selected.afterId, host.list[selected.afterIndex - 1].endMs + 2_000L) { window ->
             assertEquals(gapRows.map { it.key }, window.gapKeys)
-            window.gapAction(selected.key, ReviewWindow.GapAction.PLAY)
+            window.gapAction(selected.key, ReviewGapAction.PLAY)
             val list = window.contentPane.find("review-list") as javax.swing.JList<*>
             assertEquals("GapItem", list.selectedValue!!.javaClass.simpleName)
         }

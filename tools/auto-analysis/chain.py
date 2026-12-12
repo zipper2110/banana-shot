@@ -506,7 +506,7 @@ def evidence(mid, seg, full, serves, p=PARAMS, prob=None):
                         # side of the box: only with CHAIN_SERVE_BOX (A31), from the start of the serve flight.
                         s0 = fault["chain"]["shots"][0] if fault["chain"]["shots"] else None
                         if s0 is not None and s0["end"] in ("in", "out") and s0.get("court"):
-                            x0 = float(c[-1][3]["p0"][0]) if sc.SERVE_BOX != "0" else None
+                            x0 = (side_x(c[-1]) if BOX_CONTACT else float(c[-1][3]["p0"][0])) if sc.SERVE_BOX != "0" else None
                             s0["margin"] = round(sc.serve_margin(s0["court"][0], abs(s0["court"][1]), x0), 2)
                             s0["end"] = sc.serve_end(s0["margin"], s0.get("sigma"))   # A34 "m": out only beyond the place error
                     except Exception as e:           # the fault candidate stays, with no shots
@@ -744,14 +744,33 @@ def serve_side_name(side):
     return "deuce" if bool(near) == bool(x_pos) else "ad"
 
 
+# A178 (S5): the serve side x of a serve event from the start of its flight for the serve tests (serve_ball.start_of: the
+# contact of a far serve with a toss anchor), not from p0. The first sample of such a flight can be 0.35 s after the
+# contact, on the other side of the center line (m1021 37:15.95 page time: contact x +0.55 m, p0 x -1.02 m; then A38
+# added no second-serve row). CHAIN_SIDE_CONTACT=0 gives the old way (p0).
+SIDE_CONTACT = os.environ.get("CHAIN_SIDE_CONTACT", "1") != "0"
+
+
+# A179 (S5): the fault serve box side (CHAIN_SERVE_BOX) from side_x of the fault candidate (the contact of a far serve
+# with a toss anchor), not from p0. CHAIN_BOX_CONTACT=0 gives the old way.
+BOX_CONTACT = os.environ.get("CHAIN_BOX_CONTACT", "1") != "0"
+
+
+def side_x(e):
+    """The x (m) of the serve flight start of serve event e (see SIDE_CONTACT)."""
+    from serve_ball import start_of
+    f = e[3]
+    return float(start_of(f)[1][0] if SIDE_CONTACT and f.get("contact") is not None else f["p0"][0])
+
+
 def serve_side(serves, a, flight_min=None):
     """(server near?, x side of the serve flight start > 0?) of the first serve event (not a toss alone) of a rally
     that starts at a, or None. A168: flight_min: the distance from the middle that the flight start needs (None:
     SIDE_X)."""
     ev = [e for e in serves if a - 1.0 <= e[0] <= a + 2.5 and serve_fact(e)]
-    if not ev or abs(ev[0][3]["p0"][0]) < (SIDE_X if flight_min is None else max(SIDE_X, flight_min)):
+    if not ev or abs(side_x(ev[0])) < (SIDE_X if flight_min is None else max(SIDE_X, flight_min)):
         return None
-    return ev[0][1], ev[0][3]["p0"][0] > 0
+    return ev[0][1], side_x(ev[0]) > 0
 
 
 def serve_fact(e):
@@ -803,8 +822,8 @@ def serve_pose_side(mid, pose, serves, a, server_near, feet=False, flight_min=No
     x = None if pose is None else pose_feet_x(mid, pose, t, near)
     if x is not None and abs(x) >= SIDE_X:
         return (near, x > 0, True) if feet else (near, x > 0)
-    if ev and abs(ev[0][3]["p0"][0]) >= (SIDE_X if flight_min is None else max(SIDE_X, flight_min)):
-        return (near, ev[0][3]["p0"][0] > 0, False) if feet else (near, ev[0][3]["p0"][0] > 0)
+    if ev and abs(side_x(ev[0])) >= (SIDE_X if flight_min is None else max(SIDE_X, flight_min)):
+        return (near, side_x(ev[0]) > 0, False) if feet else (near, side_x(ev[0]) > 0)
     return None
 
 
@@ -858,7 +877,7 @@ def second_serve_segs(rows, serves, flights, prob, hi=0.5):
         ev = [e for e in serves if 0 < e[0] - r["end"] <= SS_NEXT and e[2] in ("serve", "toss+serve") and bool(e[1]) == s1[0]]
         if not ev:
             continue
-        t, x = float(ev[0][0]), float(ev[0][3]["p0"][0])
+        t, x = float(ev[0][0]), side_x(ev[0])
         if abs(x) < SIDE_X or (x > 0) != s1[1]:
             continue
         nxt = rows[i + 1]["start"] if i + 1 < len(rows) else float("inf")

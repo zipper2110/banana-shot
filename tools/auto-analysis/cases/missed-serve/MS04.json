@@ -45,8 +45,8 @@
   }
  ],
  "baseline": [
-  "fail"
+  "pass"
  ],
- "status": "open",
+ "status": "regression",
  "found": "E366 (A160 seen layer): no serve event; no shot at the contact (the flight starts at the contact)"
 }

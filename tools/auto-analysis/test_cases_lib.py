@@ -289,6 +289,15 @@ class CaseLibTest(unittest.TestCase):
         self.assertEqual((r["verdict"], r["hold"]), ("skip", True))
         with self.assertRaisesRegex(ValueError, "server"):
             cases.check_form(case(checks=[dict(chk, server="near")]))
+        # the names: P1 of the marks can be P2 of the rows (as identity.py); one swap for the case, by the most agreement
+        chk2 = dict(chk, start=30.0, end=40.0, winner="P2")
+        rows = [dict(good, server="P2", winner="P2"), dict(good, start=30.5, end=39.0, server="P2", winner="P1")]
+        r = self.run_lab(case(checks=[chk, chk2], baseline=["pass", "pass"]), [], rows)
+        self.assertEqual([x["verdict"] for x in r], ["pass", "pass"])
+        self.assertIn("names swapped", r[0]["text"])
+        rows[1] = dict(rows[1], winner="P2")                   # one point against the swap of the case
+        r = self.run_lab(case(checks=[chk, chk2], baseline=["pass", "pass"]), [], rows)
+        self.assertEqual([x["verdict"] for x in r], ["pass", "fail"])
 
     def test_an_integration_case_of_a_medium_fragment(self):
         d = os.path.join(self.tmp, "m1020")
@@ -315,7 +324,42 @@ class CaseLibTest(unittest.TestCase):
         self.assertEqual(len(c["expect"]["seen"]), 6)
         self.assertNotIn("rate", c["expect"]["seen"][0])
         with self.assertRaisesRegex(ValueError, "no labels"):
-            cases.from_integration("m8", "L2Y", "E1", data_root=self.tmp, labels=L)
+            cases.from_integration("m8", "L2Y", "E1", data_root=self.tmp, labels=L, manifest={})
+        # marks only (a medium fragment with no event labels): the server end of ends.json serverNearRules, no fault
+        json.dump([{"id": "a", "nearPlayer": "P1", "winnerNear": True, "serverNearRules": True},
+                   {"id": "b", "nearPlayer": "P1", "winnerNear": False, "serverNearRules": False}],
+                  open(os.path.join(d, "ends.json"), "w"))
+        man = {"m7": {"id": "m7", "match": "m1020", "level": "medium", "labelWindow": [95.0, 260.0], "kinds": ["end-change"]}}
+        m = cases.check_form(cases.from_integration("m7", "L2M", "E1", data_root=self.tmp, labels=L, manifest=man))
+        self.assertEqual(m["checks"], [
+            {"type": "row", "start": 100.0, "end": 110.0, "nearWins": True, "serverNear": True, "server": "P1", "winner": "P1"},
+            {"type": "row", "start": 200.0, "end": 208.0, "nearWins": False, "serverNear": False, "server": "P2", "winner": "P2"}])
+        self.assertEqual((m["expect"]["seen"], m["tags"]), ([], ["end-change", "marks only"]))
+
+    def test_unit_cases_of_the_labeled_fault_serves(self):
+        ev = lambda k, t, **kw: dict(kind=k, t=t, rate=0, **kw)
+        L = {"m9": {"match": "m1020", "level": "medium", "labelWindow": [95.0, 260.0], "events": [
+            ev("serve", 101.0, end="near"), ev("shot", 102.0, end="far"),
+            ev("serve", 196.0, end="far"), ev("net", 196.6, net="stop"), ev("serve", 201.0, end="far"),
+            ev("shot", 202.0, end="near"),
+            ev("serve", 230.0, end="near"), ev("bounce", 230.8, out=True, seen=True), ev("serve", 236.0, end="near")]}}
+        cs = cases.from_fault_serves("m9", "FX", "E1", labels=L, holds=[(230.0, "doubtful")])
+        self.assertEqual([c["id"] for c in cs], ["FX01", "FX02"])
+        a, b = (cases.check_form(c) for c in cs)
+        self.assertEqual((a["level"], a["kind"], a["fragment"]), ("unit", "serve-fault", "m9"))
+        self.assertEqual(a["checks"], [{"type": "fault", "start": 195.0, "end": 197.5}, {"type": "event"}])
+        self.assertEqual(a["range"]["eval"], [195.0, 200.8])
+        self.assertEqual([(e["kind"], e["t"]) for e in a["expect"]["seen"]], [("serve", 196.0), ("net", 196.6)])
+        self.assertIn("net stop", a["tags"])
+        self.assertEqual([k.get("hold") for k in b["checks"]], ["doubtful", "doubtful"])
+
+    def test_new_baselines(self):
+        got = {0: "pass", 1: "fail", 2: "stale", 3: "pass", 4: "pass"}
+        old = [None, None, None, "fail", "pass"]
+        self.assertEqual(cases.new_baseline(old, got), ["pass", "fail", None, "fail", "pass"])
+        # A177 --fixed: a check that passes again (baseline fail, now pass) gets the baseline pass
+        self.assertEqual(cases.new_baseline(old, got, fixed=True), ["pass", "fail", None, "pass", "pass"])
+        self.assertEqual(cases.new_baseline(["pass"], {0: "fail"}, fixed=True), ["pass"])     # BROKEN stays
 
     def test_the_event_check_calls_match_case(self):
         import score_events

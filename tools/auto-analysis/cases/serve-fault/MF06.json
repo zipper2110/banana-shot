@@ -1,0 +1,74 @@
+{
+ "format": "case/1",
+ "id": "MF06",
+ "level": "unit",
+ "kind": "serve-fault",
+ "tags": [
+  "near serve",
+  "bounce out"
+ ],
+ "video": "m1015",
+ "range": {
+  "eval": [
+   3188.53,
+   3195.71
+  ],
+  "run": [
+   3173.53,
+   3200.71
+  ]
+ },
+ "fragment": "m001",
+ "labels": [
+  {
+   "source": "case_lib labels/m001.events.json (the label page)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [
+   {
+    "kind": "serve",
+    "end": "near",
+    "t": 3189.5292
+   },
+   {
+    "kind": "bounce",
+    "out": true,
+    "seen": true,
+    "px": [
+     827.6,
+     494.9
+    ],
+    "court": [
+     -2.349,
+     10.649
+    ],
+    "t": 3190.4457,
+    "pageCourt": [
+     -2.564,
+     17.32
+    ]
+   }
+  ],
+  "judge": {
+   "text": "a first-serve fault (near serve, label_faults: out bounce; the first serve of a new point, so the next serve is its second serve (gap 6.4 s)): a fault clip, and no point with a winner"
+  }
+ },
+ "checks": [
+  {
+   "type": "fault",
+   "start": 3188.53,
+   "end": 3191.03
+  },
+  {
+   "type": "event"
+  }
+ ],
+ "baseline": [
+  "pass",
+  "pass"
+ ],
+ "status": "regression",
+ "found": "E393 (S5, A162)"
+}

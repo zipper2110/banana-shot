@@ -1,0 +1,238 @@
+{
+ "format": "case/1",
+ "id": "L2D",
+ "level": "integration",
+ "kind": "games-sequence",
+ "tags": [
+  "end-change",
+  "marks only"
+ ],
+ "video": "m1030",
+ "range": {
+  "eval": [
+   862.57,
+   1451.95
+  ],
+  "run": [
+   847.57,
+   1456.95
+  ]
+ },
+ "fragment": "m004",
+ "labels": [
+  {
+   "source": "gt.json and ends.json of m1030 (the user's point marks)",
+   "labeler": "user"
+  }
+ ],
+ "expect": {
+  "seen": [],
+  "judge": {
+   "text": "20 marked points in a sequence: each row with the winner end, the server end, the server and the winner (P1, P2) and the first-serve fault"
+  }
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 887.57,
+   "end": 892.72,
+   "nearWins": false,
+   "serverNear": true,
+   "server": "P1",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 901.76,
+   "end": 909.9,
+   "nearWins": false,
+   "serverNear": true,
+   "server": "P1",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 920.57,
+   "end": 941.2,
+   "nearWins": true,
+   "serverNear": true,
+   "server": "P1",
+   "winner": "P1"
+  },
+  {
+   "type": "row",
+   "start": 955.7,
+   "end": 970.79,
+   "nearWins": false,
+   "serverNear": true,
+   "server": "P1",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 987.31,
+   "end": 997.08,
+   "nearWins": true,
+   "serverNear": true,
+   "server": "P1",
+   "winner": "P1"
+  },
+  {
+   "type": "row",
+   "start": 1010.41,
+   "end": 1019.64,
+   "nearWins": false,
+   "serverNear": true,
+   "server": "P1",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 1039.08,
+   "end": 1050.53,
+   "nearWins": true,
+   "serverNear": false,
+   "server": "P2",
+   "winner": "P1"
+  },
+  {
+   "type": "row",
+   "start": 1070.48,
+   "end": 1077.01,
+   "nearWins": false,
+   "serverNear": false,
+   "server": "P2",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 1086.39,
+   "end": 1092.24,
+   "nearWins": false,
+   "serverNear": false,
+   "server": "P2",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 1113.12,
+   "end": 1129.15,
+   "nearWins": false,
+   "serverNear": false,
+   "server": "P2",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 1145.97,
+   "end": 1152.18,
+   "nearWins": false,
+   "serverNear": false,
+   "server": "P2",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 1192.91,
+   "end": 1201.36,
+   "nearWins": true,
+   "serverNear": false,
+   "server": "P1",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 1216.54,
+   "end": 1233.99,
+   "nearWins": false,
+   "serverNear": false,
+   "server": "P1",
+   "winner": "P1"
+  },
+  {
+   "type": "row",
+   "start": 1250.45,
+   "end": 1257.13,
+   "nearWins": true,
+   "serverNear": false,
+   "server": "P1",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 1281.66,
+   "end": 1288.71,
+   "nearWins": true,
+   "serverNear": false,
+   "server": "P1",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 1296.96,
+   "end": 1304.06,
+   "nearWins": false,
+   "serverNear": false,
+   "server": "P1",
+   "winner": "P1"
+  },
+  {
+   "type": "row",
+   "start": 1322.67,
+   "end": 1338.09,
+   "nearWins": false,
+   "serverNear": false,
+   "server": "P1",
+   "winner": "P1"
+  },
+  {
+   "type": "row",
+   "start": 1344.77,
+   "end": 1371.3,
+   "nearWins": true,
+   "serverNear": false,
+   "server": "P1",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 1384.08,
+   "end": 1391.94,
+   "nearWins": true,
+   "serverNear": false,
+   "server": "P1",
+   "winner": "P2"
+  },
+  {
+   "type": "row",
+   "start": 1400.63,
+   "end": 1408.39,
+   "serverNear": false,
+   "server": "P2"
+  }
+ ],
+ "baseline": [
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "fail",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "fail"
+ ],
+ "status": "open",
+ "found": "E393 (S5, A162)"
+}

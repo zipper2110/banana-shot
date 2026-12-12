@@ -5468,8 +5468,10 @@
    "milestone": "M7",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "planned",
+   "journal": [
+    "E453"
+   ],
+   "status": "in_progress",
    "waitingFor": "",
    "expected": {
     "outcome": "the image model (DINOv2 small) and the rally model run as ONNX files in the app process; the sound features are in Kotlin; Rough runs with no Python",

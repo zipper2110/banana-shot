@@ -5510,8 +5510,10 @@
    "milestone": "M7",
    "issues": [],
    "owner": "S3",
-   "journal": [],
-   "status": "planned",
+   "journal": [
+    "E416"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "more real rallies found and fewer false clips in Rough (most false clips are first-serve faults and lets)",

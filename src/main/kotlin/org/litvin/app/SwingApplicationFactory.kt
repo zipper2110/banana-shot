@@ -357,6 +357,9 @@ object SwingApplicationFactory {
                 detect = org.litvin.autodetect.DetectLab.load(services.paths.root)?.let {
                     org.litvin.autodetect.DetectRunner(it, services.paths.root)
                 }?.also { runner -> closeActions += runner::stop },
+                detectPreviewNotice = org.litvin.ui.tabs.points.detect.PreferencesDetectPreviewNotice(scoreboardPreferences, services.dialogs) { message ->
+                    feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message))
+                },
             )
             closeActions += pointsPanel::close
 

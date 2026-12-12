@@ -4,6 +4,8 @@
 
 AppInfo.kt | BananaShot | The app name is the same in all languages.
 AppInfo.kt | Dmitrii Litvin | The name of the author.
+ui/tabs/points/detect/ReviewWindow.kt | OFF | A value in the saved overlay switches file, not a text for the user.
+ui/tabs/points/detect/ReviewWindow.kt | The video is HDR | The start of a warning of the lab script detect.py: the review finds that warning by it.
 scoring/ScoreboardSettingsV1.kt | BananaShot app | The credit line of the scoreboard is the brand text.
 ui/feedback/FeedbackDialog.kt | BananaShot ${state.systemSummary} | The app name and the system facts of the report.
 ui/tabs/share/SwingSharePanel.kt | 1280 × 720 PNG | A size and a file type.

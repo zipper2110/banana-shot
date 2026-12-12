@@ -102,6 +102,9 @@ class SwingPointsPanel(
     modeDefaults: ScoringModeDefaults = ScoringModeDefaults.NONE,
     // The automatic point detection, or null on a PC with no lab (docs/auto-analysis/app-integration.md).
     private val detect: org.litvin.autodetect.DetectRunner? = null,
+    /** A195: the popup at the first use of the detection in the release view (a preview, with a feedback button). */
+    private val detectPreviewNotice: org.litvin.ui.tabs.points.detect.DetectPreviewNotice =
+        org.litvin.ui.tabs.points.detect.DetectPreviewNotice.NONE,
 ) : JPanel(BorderLayout()), AutoCloseable {
 
     constructor() : this(
@@ -257,6 +260,9 @@ class SwingPointsPanel(
     private var detectReview: org.litvin.ui.tabs.points.detect.ReviewWindow? = null
 
     /** What the review window changes in the project. */
+    /** A195: the release view of the detection (Basic Rough only, no winners): [org.litvin.autodetect.DetectLab.roughOnly]. */
+    private val detectRough: Boolean get() = detect?.lab?.roughOnly == true
+
     private val reviewHost = object : org.litvin.ui.tabs.points.detect.ReviewHost {
         override val players get() = scoring.scorePlayers
 
@@ -363,7 +369,7 @@ class SwingPointsPanel(
 
         override fun reviewTab() = detect?.loadReviewTab()
 
-        override fun roughOnly() = detect?.lab?.roughOnly == true
+        override fun roughOnly() = detectRough
 
         override fun setReviewTab(tab: String) {
             detect?.saveReviewTab(tab)
@@ -568,8 +574,8 @@ class SwingPointsPanel(
                 label = point.label,
                 flags = emptySet(),
                 favorite = point.favorite,
-                autoNote = point.auto?.takeIf { detect != null && !it.checked }?.let(org.litvin.ui.tabs.points.detect.DetectTexts::rowNote),
-                autoWeak = point.auto?.isWeak() == true,
+                autoNote = point.auto?.takeIf { detect != null && !it.checked }?.let { org.litvin.ui.tabs.points.detect.DetectTexts.rowNote(it, detectRough) },
+                autoWeak = point.auto?.isWeak(detectRough) == true,
                 replays = point.replays.mapIndexed { index, replay ->
                     ReplayRowDto(
                         index = index,
@@ -679,7 +685,8 @@ class SwingPointsPanel(
         override fun createPointAt(ms: Long) = dispatcher.onPointStart(ms)
         override fun editPoint(id: String, patch: PointPatch) = this@SwingPointsPanel.editPoint(id, patch)
         override fun outcomeForm(id: String) = scoring.outcomeForm(id)
-        override fun extraFields(id: String) = detect?.let {
+        // A195: the score reason row is a lab part
+        override fun extraFields(id: String) = detect?.takeIf { !detectRough }?.let {
             org.litvin.ui.tabs.points.detect.ReasonField(scoring.reasonOf(id)) { reason -> scoring.setReason(id, reason) }
         }
         override fun deletePoint(id: String) = this@SwingPointsPanel.deletePoint(id)
@@ -933,7 +940,7 @@ class SwingPointsPanel(
                 add(scoring.matchEndNotice, BorderLayout.NORTH)
                 add(scoring.settingsButtons, BorderLayout.CENTER)
                 detect?.let {
-                    add(org.litvin.ui.tabs.points.detect.DetectBar(it, detectHost).also { bar -> detectBar = bar }, BorderLayout.SOUTH)
+                    add(org.litvin.ui.tabs.points.detect.DetectBar(it, detectHost, previewNotice = detectPreviewNotice).also { bar -> detectBar = bar }, BorderLayout.SOUTH)
                 }
             }, BorderLayout.SOUTH)
         }
@@ -992,7 +999,8 @@ class SwingPointsPanel(
      */
     fun startDetection() {
         if (detect == null || projectDir == null) return
-        scoring.skipScoreSettingsPrompt()
+        // The lab wizard asks the names; the release view (A195) has no players step, so the scoring settings still open
+        if (!detectRough) scoring.skipScoreSettingsPrompt()
         EventQueue.invokeLater { detectBar?.openWizard() }
     }
 

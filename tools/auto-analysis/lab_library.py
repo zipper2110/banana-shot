@@ -838,9 +838,31 @@ def media_path(item_id):
     return os.path.join(CASE_ROOT, fr["clip"]) if fr else video_file(c["video"])
 
 
+# A188: the label page from the lab dashboard (the video page opens it at the same time; an http page cannot open a
+# file:// page). /lab-ws/<rel> maps to D:/bananashot-lab/ws/<rel> for these files only, so the relative clip paths of
+# manifest.js (../../s1/cases/frags/<id>/clip.mp4) work. The page itself is the git copy (the same as the user's copy).
+WS = os.path.join(LAB, "ws")
+LABEL_WS = [(re.compile(r"s4/events/label_events\.html"), lambda rel: os.path.join(HERE, "label_events.html"), "text/html; charset=utf-8"),
+            (re.compile(r"s4/events/(manifest|faults|sides)\.js"), lambda rel: os.path.join(WS, rel), "text/javascript; charset=utf-8"),
+            (re.compile(r"s\d+/cases/frags/[A-Za-z0-9_-]+/clip\.mp4"), lambda rel: os.path.join(WS, rel), "video/mp4")]
+
+
+def label_ws_file(rel):
+    """(path, content type) of an allowed file of the label page, or None (any other path: not served)."""
+    for pat, where, ctype in LABEL_WS:
+        if pat.fullmatch(rel):
+            p = where(rel)
+            return (p, ctype) if os.path.isfile(p) else None
+    return None
+
+
 def send_media(h, item_id):
-    """The video file with HTTP range support (seek). Only the file of a known item."""
-    path = media_path(item_id)
+    """The video file of a known item with HTTP range support (seek)."""
+    return send_file(h, media_path(item_id))
+
+
+def send_file(h, path):
+    """A local video file with HTTP range support (seek). path comes from the code, never from the request."""
     if not path or not os.path.isfile(path):
         return h._send(404, "no video file", "text/plain")
     size = os.path.getsize(path)

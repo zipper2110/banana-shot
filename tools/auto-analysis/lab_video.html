@@ -83,9 +83,10 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
         <label class="tg"><input type="checkbox" id="oBounce" checked> bounces</label>
         <label class="tg"><input type="checkbox" id="oLabel" checked> label marks</label>
         <label class="tg"><input type="checkbox" id="oMini" checked> mini court</label>
+        <button id="btnLabel" title="L: the label page at this time, paused (a new tab)">Open in label page</button>
         <span id="note"></span>
       </div>
-      <div class="keys"><kbd>Space</kbd> or a click: play / pause · <kbd>1</kbd>–<kbd>6</kbd>: speed 2, 1.5, 1, 0.5, 0.25, 0.1× · <kbd>←</kbd> <kbd>→</kbd>: playing: 1 s back / forward (<kbd>Shift</kbd> 5 s); paused: one frame (<kbd>Shift</kbd> 10) · <kbd>,</kbd> <kbd>.</kbd>: one frame · <kbd>G</kbd>: zoom 3× at the mouse · <kbd>V</kbd>: zoom 2× · <kbd>C</kbd>: comment at this time</div>
+      <div class="keys"><kbd>Space</kbd> or a click: play / pause · <kbd>1</kbd>–<kbd>6</kbd>: speed 2, 1.5, 1, 0.5, 0.25, 0.1× · <kbd>←</kbd> <kbd>→</kbd>: playing: 1 s back / forward (<kbd>Shift</kbd> 5 s); paused: one frame (<kbd>Shift</kbd> 10) · <kbd>,</kbd> <kbd>.</kbd>: one frame · <kbd>G</kbd>: zoom 3× at the mouse · <kbd>V</kbd>: zoom 2× · <kbd>C</kbd>: comment at this time · <kbd>L</kbd>: open in the label page at this time</div>
     </section>
     <section>
       <h2>Timeline <small>the labels and the detection side by side; click to go to a time</small></h2>
@@ -372,6 +373,14 @@ async function addComment(atTime) {
   D.comments.push(c); $("#ctext").value = ""; $("#cMsg").textContent = "saved"; renderComments(); draw();
 }
 $("#cAt").onclick = () => addComment(true);
+// A188: the label page (served by the lab dashboard) at the current page time, paused, in a new tab. A label change
+// there shows here after a reload (the item data is read again from the label files; no cache).
+function labelPageUrl(t) {
+  const p = new URLSearchParams({frag: D.type === "fragment" ? D.id : "", video: D.video, t: fmt(t)});
+  return "/lab-ws/s4/events/label_events.html?" + p.toString();
+}
+function openLabelPage() { play(false); window.open(labelPageUrl(curT()), "_blank"); }
+$("#btnLabel").onclick = openLabelPage;
 $("#cGen").onclick = () => addComment(false);
 
 function renderAbout() {
@@ -413,6 +422,7 @@ document.addEventListener("keydown", e => {
     "1": () => setRate(0), "2": () => setRate(1), "3": () => setRate(2), "4": () => setRate(3), "5": () => setRate(4), "6": () => setRate(5),
     "g": () => setZoom(zoom === "g" ? "" : "g"), "v": () => setZoom(zoom === "v" ? "" : "v"),
     "c": () => $("#ctext").focus(),
+    "l": openLabelPage,
   };
   if (map[k]) { e.preventDefault(); map[k](); draw(); }
 });

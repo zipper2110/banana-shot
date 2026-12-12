@@ -197,6 +197,44 @@ class OneMark(unittest.TestCase):
         self.assertEqual([s["oneMark"] for s in shots] + [b["oneMark"] for b in bounces], [True, False, False, True])
 
 
+class LabelPage(unittest.TestCase):
+    """A188: the label page from the lab dashboard (only its own files), and fresh labels after a save."""
+
+    def test_only_the_files_of_the_label_page_are_served(self):
+        old = L.WS
+        L.WS = tempfile.mkdtemp()
+        try:
+            for rel in ("s4/events/manifest.js", "s1/cases/frags/s001/clip.mp4", "s4/events/secret.json"):
+                os.makedirs(os.path.dirname(os.path.join(L.WS, rel)), exist_ok=True)
+                open(os.path.join(L.WS, rel), "w").write("x")
+            self.assertTrue(L.label_ws_file("s4/events/label_events.html")[0].endswith("label_events.html"))
+            self.assertEqual(L.label_ws_file("s4/events/manifest.js")[1], "text/javascript; charset=utf-8")
+            self.assertEqual(L.label_ws_file("s1/cases/frags/s001/clip.mp4")[1], "video/mp4")
+            for rel in ("s4/events/secret.json", "s4/events/../../s1/x.mp4", "s1/cases/frags/../../x/clip.mp4", "C:/Windows/win.ini"):
+                self.assertIsNone(L.label_ws_file(rel), rel)
+        finally:
+            L.WS = old
+
+    def test_the_labels_are_read_again_after_a_label_file_changes(self):
+        import time
+        import case_lib
+        old = (case_lib.LABELS, case_lib.labels)
+        d = tempfile.mkdtemp()
+        reads = []
+        try:
+            case_lib.LABELS = d
+            case_lib.labels = lambda warn=None, raw=False: reads.append(1) or {"n": len(reads)}
+            f = os.path.join(d, "s001.events.json")
+            open(f, "w").write("{}")
+            self.assertEqual(L.labels(), L.labels())
+            self.assertEqual(len(reads), 1)                               # the cache
+            open(f, "w").write('{"events": []}')                          # the user saves a change
+            os.utime(f, (time.time() + 5, time.time() + 5))
+            self.assertEqual(L.labels(), {"n": 2})
+        finally:
+            case_lib.LABELS, case_lib.labels = old
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

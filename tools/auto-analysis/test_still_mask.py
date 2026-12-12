@@ -58,6 +58,18 @@ class StillMask(unittest.TestCase):
         roll = flight(0, 120, 500.0, 600.0, 0.5, 0.0)              # 30 px/s
         self.assertTrue(b3.still_mask(rows_of(roll)).all())
 
+    def test_a_ball_rolling_to_a_stop_goes(self):
+        # m1021 14:52 to 14:59 (library RC06): a ball rolls 13 px/s for 7 s, then lies still
+        roll = flight(0, 420, 959.0, 518.0, -0.22, 0.2) + still(420, 800, 867.0, 602.0)
+        k = b3.still_mask(rows_of(roll))
+        self.assertLess(k.sum(), 0.05 * len(roll))
+
+    def test_a_flight_past_a_still_ball_stays(self):
+        lie = still(0, 600, 900.0, 600.0)
+        fl = flight(300, 60, 700.0, 400.0, 6.0, 6.0)            # passes the still ball at frame 333
+        k = b3.still_mask(rows_of(lie + fl))
+        self.assertGreaterEqual(k[len(lie):].sum(), 54)
+
     def test_no_rows(self):
         self.assertEqual(len(b3.still_mask(np.zeros((0, 5), np.float32))), 0)
 

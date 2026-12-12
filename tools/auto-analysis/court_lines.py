@@ -15,8 +15,17 @@ from the right one), else the default (DEFAULT_BASE for a baseline, DEFAULT_WIDT
 half-height width with no blur correction gives the centre service line (5 cm by the rules) as 5.3 to 5.6 cm on the
 lab and the iPhone; a blur correction of 1.5 px (court_refine BLUR) gives 3.8 cm, too small. So no correction.
 
-For drawing (the video page, the mini court): rects(widths) gives each line as an axis-aligned rectangle in court
-metres; map its 4 corners to the picture with the court homography.
+For drawing (the video page, the mini court; A190 for S4):
+- rects(widths) gives the 9 lines and the 2 centre marks, each as an axis-aligned rectangle ((x0, y0), (x1, y1)) in
+  court metres (x0 < x1, y0 < y1). Map its 4 corners to the picture with the court homography (the inverse of
+  picture px -> court m) and fill the polygon. The lines overlap at the corners: fill all with one colour.
+- widths: the "lines" of <work folder>/court_lines.json (measure(), the CLI below), or None for the defaults.
+  court_lines.json: {"lines": {name: {"width" m, "flag": "sure" | "copied" | "default", "measured" m, "px5",
+  "n", "from" (copied only)}}, "windows", "rule"}.
+- edges(widths) gives the inner and outer edge of each line ({"axis", "inner", "outer", "from", "to"}).
+- A 1 px line at a model number is the OUTER edge of the line: the paint is inside it.
+- With the defaults: near_base x -5.485..5.485, y -11.885..-11.785; near_serv x -4.115..4.115, y -6.40..-6.35;
+  center x -0.025..0.025, y -6.40..6.40; right_sgl x 4.065..4.115, y -11.885..11.885 (the far lines mirror).
 
 Usage: python court_lines.py <work or match folder> [--out file]   (default out: <folder>/court_lines.json)
 """

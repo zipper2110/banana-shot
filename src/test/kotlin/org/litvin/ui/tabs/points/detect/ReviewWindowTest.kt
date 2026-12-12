@@ -54,6 +54,8 @@ class ReviewWindowTest {
         override fun detectionOf(pointId: String) = rallies[pointId]
         val levels = mutableMapOf<String, org.litvin.autodetect.DetectLevel>()
         override fun levelOf(pointId: String) = levels[pointId]
+        var rough = false
+        override fun roughOnly() = rough
         override fun reviewTab() = savedTab
         override fun setReviewTab(tab: String) {
             savedTab = tab
@@ -600,6 +602,28 @@ class ReviewWindowTest {
         click("review-switch-server")
         assertEquals("Serves: Bea", text("review-server"))
         assertEquals(mapOf("a" to 2), host.servers)
+    }
+
+    @Test
+    fun `the release view has no winner markup, no near end and server lines and no Expert tab (A194)`() {
+        // The saved tab is Expert, and point b has no level (a point that the user added): both show as in the release
+        review(auto("a", 10_000), auto("b", 30_000), tab = ReviewTab.EXPERT.name, setup = {
+            rough = true
+            levels["a"] = org.litvin.autodetect.DetectLevel.BASIC
+        }) {
+            assertNull(window.contentPane.find("review-tab"))
+            assertNull(window.contentPane.find("points-serve"))                  // the outcome markup is not there
+            assertFalse(shown("review-point-note"))                               // an Expert part
+            assertNull(window.rootPane.actionMap.get("review.S"))
+            val hidden = listOf("review-near", "review-swap", "review-server", "review-switch-server", "review-serve-side")
+            hidden.forEach { assertFalse(shown(it), it) }
+            snapshot(window, "a194-review", height = 900)
+            next()
+            hidden.forEach { assertFalse(shown(it), it) }
+            assertTrue(shown("review-accept-all"))
+            click("review-accept-all")
+            assertEquals(1, closedCalls)
+        }
     }
 
     @Test

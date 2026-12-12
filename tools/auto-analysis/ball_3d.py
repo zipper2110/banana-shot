@@ -167,6 +167,108 @@ def more_kinks(path, kk, P, sc, bad=5.0, rounds=2):
     return kk
 
 
+# A184 (S5, E450): a flight across a hit or a bounce. A183 (E399) found 15 misses where one fitted flight goes across
+# the event time: the image speed of a far ball changes little at a hit or a bounce, so no kink passes the limits of
+# kinks() and more_kinks(). split_kinks: for each segment between two kinks, the best split into two ballistic fits
+# (each part SPLIT_MIN_N samples or more). If the one fit has an rms of SPLIT_FLOOR px or more and the two fits
+# together have SPLIT_RATIO of it or less, a kink goes at the first sample of the second part. Two rounds.
+# FLIGHT_SPLIT=0: the old way.
+FLIGHT_SPLIT = os.environ.get("FLIGHT_SPLIT", "1") == "1"
+SPLIT_MIN_N, SPLIT_FLOOR, SPLIT_RATIO = 8, 2.0, 0.5
+SPLIT_CANDS = 24       # split points of the coarse pass; then each sample near the best one
+# Lab gates (E450): the image kink (local m/s, as kinks()) and the turn of the image direction (degrees) at the split
+SPLIT_KINK_MIN = float(os.environ.get("FLIGHT_SPLIT_KINK", "0"))
+SPLIT_TURN_MIN = float(os.environ.get("FLIGHT_SPLIT_TURN", "0"))
+
+
+def _rms(P, s):
+    return fit_flight(P, (s[:, 0] - s[0, 0]) / 60.0, s[:, 1:3].astype(np.float64))[2]
+
+
+def _lin_rms(P, s):
+    """lin_rms with numpy arrays (the fast gravity-only fit; the split scan calls it for each split point)."""
+    t = (s[:, 0] - s[0, 0]) / 60.0
+    xy = s[:, 1:3].astype(np.float64)
+    m = P[None, :2, :] - xy[:, :, None] * P[None, 2:3, :]                       # n, 2, 4: m . (X, 1) = 0
+    A = np.concatenate([m[:, :, :3], m[:, :, :3] * t[:, None, None]], 2).reshape(-1, 6)
+    rhs = (-m[:, :, 3] + m[:, :, 2] * 0.5 * G * (t * t)[:, None]).ravel()
+    sol = np.linalg.lstsq(A, rhs, rcond=None)[0]
+    X = sol[:3] + np.outer(t, sol[3:]) - np.outer(0.5 * G * t ** 2, [0, 0, 1])
+    return float(np.sqrt(((project(P, X) - xy) ** 2).sum(1).mean()))
+
+
+BEST_STATE = {}       # the last best_split with two fits: vA (m/s at the end of the first fit), vB (start of the second), dP (m)
+
+
+def best_split(P, seg):
+    """(rms of the one fit, rms of the two fits, index of the first sample of the second part) or None. The one fit
+    and the two fits are fit_flight (with drag); the split point is the best one of the fast fit (_lin_rms). With a
+    one fit below SPLIT_FLOOR, the two fits are not made (two = one)."""
+    n = len(seg)
+    if n < 2 * SPLIT_MIN_N:
+        return None
+    one = _rms(P, seg)
+    if one < SPLIT_FLOOR:
+        BEST_STATE.clear()
+        return one, one, n // 2
+
+    def lin2(i):
+        a, b = _lin_rms(P, seg[:i]), _lin_rms(P, seg[i:])
+        return float(np.sqrt((a * a * i + b * b * (n - i)) / n))
+    step = max(1, (n - 2 * SPLIT_MIN_N) // SPLIT_CANDS)
+    r, i = min((lin2(i), i) for i in range(SPLIT_MIN_N, n - SPLIT_MIN_N + 1, step))
+    if step > 1:
+        r, i = min([(r, i)] + [(lin2(j), j) for j in range(max(SPLIT_MIN_N, i - step + 1), min(n - SPLIT_MIN_N, i + step - 1) + 1) if j != i])
+    sa, sb = seg[:i], seg[i:]
+    pa, va, a = fit_flight(P, (sa[:, 0] - sa[0, 0]) / 60.0, sa[:, 1:3].astype(np.float64))
+    pb, vb, b = fit_flight(P, (sb[:, 0] - sb[0, 0]) / 60.0, sb[:, 1:3].astype(np.float64))
+    tb = (sb[0, 0] - sa[0, 0]) / 60.0                       # the time of the split in the fit of the first part
+    X = simulate(pa, va, [tb - 1 / 60, tb])
+    BEST_STATE.update(vA=(X[1] - X[0]) * 60, vB=np.asarray(vb), dP=float(np.linalg.norm(X[1] - np.asarray(pb))))
+    return one, float(np.sqrt((a * a * i + b * b * (n - i)) / n)), i
+
+
+def kink_row(seg, i, sc):
+    """A kink row as kinks() gives it (frame, x, y, dvx, dvy, vbx, vby, vax, vay, gap) at sample i of seg."""
+    from ball_events import HALF
+    f, x, y = seg[:, 0], seg[:, 1], seg[:, 2]
+    ppm = sc.m(np.array([y[i]]))[0]
+    b, a = np.arange(max(0, i - HALF), i), np.arange(i, min(len(seg), i + HALF))
+    vel = lambda k: (np.polyfit(f[k], x[k], 1)[0] * 60 / ppm, np.polyfit(f[k], y[k], 1)[0] * 60 / ppm)
+    vb, va = vel(b), vel(a)
+    return np.array([f[i], x[i], y[i], va[0] - vb[0], va[1] - vb[1], *vb, *va, 0], np.float32)
+
+
+def split_kinks(path, kk, P, sc, rounds=2, log=None):
+    """A184: kk with the split kinks added. log: a list; each tested segment adds (f0, f1, one, two, frame, added)."""
+    kk = kk.reshape(-1, 10)
+    for _ in range(rounds):
+        cuts = [-1e9] + [k[0] for k in kk] + [1e9]
+        add = []
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            seg = path[(path[:, 0] > a + 1) & (path[:, 0] < b - 1)]
+            r = best_split(P, seg)
+            if r is None:
+                continue
+            one, two, i = r
+            ok = one >= SPLIT_FLOOR and two <= SPLIT_RATIO * one
+            st = None
+            if two < one:
+                k = kink_row(seg, i, sc)
+                st = dict(BEST_STATE, kink=float(np.hypot(k[3], k[4])), turn=float(np.degrees(abs(np.arctan2(
+                    k[5] * k[8] - k[6] * k[7], k[5] * k[7] + k[6] * k[8])))))
+                ok = ok and st["kink"] >= SPLIT_KINK_MIN and st["turn"] >= SPLIT_TURN_MIN
+            if log is not None:
+                log.append((float(seg[0, 0]), float(seg[-1, 0]), one, two, float(seg[i, 0]), ok, st))
+            if ok:
+                add.append(k)
+        if not add:
+            break
+        kk = np.concatenate([kk, np.array(add)])
+        kk = kk[np.argsort(kk[:, 0])]
+    return kk
+
+
 SERVE_Y = 11.7        # m from the net: contact point of a serve (a little inside the baseline)
 # E127: the second pass of flights() (the bounce anchor at the end of a segment) also keeps the serve start anchor
 # of serve_prior. Before, the fit with only the bounce anchor put the start of 11 far serves of the lab starts back at
@@ -663,6 +765,7 @@ def flights(path, kk, P, Hm=None, min_pts=8, free=None):
     return out
 
 
+SPLIT_LOG = None      # A184: a list to collect the split tests of fit_window (lab scripts)
 EVENTS = True         # E17d: also the events (ball_bounce.py) and, for each flight, the fit that ends at its bounce event (evFit). The old fields do not change
 
 
@@ -686,6 +789,8 @@ def fit_window(mid, rows, w0, w1, t_ref, debug=None):
     P, f, C = camera(Hm)
     path = select(moving(link(rows)))
     kk = more_kinks(path, kinks(path, Scale(Hm)), P, Scale(Hm))
+    if FLIGHT_SPLIT:                                     # A184
+        kk = split_kinks(path, kk, P, Scale(Hm), log=SPLIT_LOG)
     free = [] if EVENTS else None
     raw = flights(path, kk, P, Hm, free=free)
     evs = []

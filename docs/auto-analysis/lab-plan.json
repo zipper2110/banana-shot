@@ -5432,6 +5432,28 @@
     "a switch with a test; the seen layer, the library and the case history with no loss",
     "m001 point 67 checked on the video page"
    ]
+  },
+  {
+   "id": "A190",
+   "kind": "fix",
+   "title": "Court lines with their real width in the court model, the in/out call and the overlays",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S3",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the court model knows which edge of each line its coordinates mean and the width of each line (about 5 cm, the baseline up to 10 cm; measured on the user's courts); the in/out call uses the outer edge of the line and the ball radius (a ball that touches the line is in); the overlays draw the lines with their width",
+    "impact": "a systematic in/out bias of a few cm near the lines goes away; the overlay shows the real lines",
+    "text": "User request 2026-12-12. S3 owns the court model and the call; S4 draws the overlay from S3's line model."
+   },
+   "doneWhen": [
+    "how the model and the call use the lines now, stated",
+    "line widths in the model, the call uses the outer edge and the ball radius, with tests",
+    "in/out on the lab and m001 with no loss",
+    "the video page draws the lines with their width"
+   ]
   }
  ],
  "links": [

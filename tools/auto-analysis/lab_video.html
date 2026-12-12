@@ -175,13 +175,13 @@ function winAt(t) {
   return best;
 }
 function hAt(t) { const w = winAt(t); return w && w.H; }
-// E461: court m -> px for the court lines: the refined model of the window (court_refine, "ground"; its near half model
-// for y < 0 and its far half model for y > 0, as court_refine.to_court), else the court track (it can be off by up
-// to half a line width: S3)
+// E461: court m -> px for the court lines: the refined HALF models of the window (court_refine, "ground": H_near for
+// y < 0, H_far for y > 0, as court_refine.to_court; right to about 1 cm, S3). Not the one-plane refined H (off at the
+// near baseline by design) and the court track H (about 8 cm inside at the near baseline) only where no half models exist.
 function linePx(t) {
   const w = winAt(t), g = w && w.ground;
-  if (!g) { const Hi = inv3(w.H); return {refined: false, px: (x, y) => apply(Hi, x, y)}; }
-  const n = inv3(g.H_near || g.H), f = inv3(g.H_far || g.H);
+  if (!g || !g.H_near || !g.H_far) { const Hi = inv3(w.H); return {refined: false, px: (x, y) => apply(Hi, x, y)}; }
+  const n = inv3(g.H_near), f = inv3(g.H_far);
   return {refined: true, px: (x, y, far) => apply(far ? f : n, x, y)};
 }
 // E461: the thickness of a quad (area / the longer side), in its own units
@@ -211,7 +211,7 @@ function draw() {
   const sw = zoom ? 1.2 : 2.5;
   if ($("#oCourt").checked && D.court.length) {
     const Hi = inv3(hAt(t)), L = (x1, y1, x2, y2, c, w) => { const a = apply(Hi, x1, y1), b = apply(Hi, x2, y2); return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${w}" opacity=".8"/>`; };
-    const c = "#22e1ff";                                // cyan: apart from the white lines of the court
+    const c = "#ff7a1a";                                // E461 (user): orange bands on the blue court, apart from the yellow net
     // E461: each line as its paint (court_lines.rects of S3 with the widths of this court, inside the outer edges), a
     // filled quad through the refined model (else the court track); a line across the net in two parts (one per half
     // model). A quad thinner than 1 screen px gets a 1 px outline, so the far lines show. The net stays a line.
@@ -304,7 +304,7 @@ function drawMini(t) {
   m.style.display = "block";
   const L = (x1, y1, x2, y2, c, w) => `<line x1="${x1}" y1="${-y1}" x2="${x2}" y2="${-y2}" stroke="${c}" stroke-width="${w}"/>`;
   let g = `<rect x="-7.3" y="-15.3" width="14.6" height="30.6" rx="1" fill="rgba(0,0,0,.6)"/>`;
-  const c = "#b8b5b5";
+  const c = "#ff7a1a";                                 // E461 (user): orange, as the video overlay
   // E461: the lines to scale (court_lines.rects: 5 cm paint inside the outer edges); the svg y is up = far
   const k = svgScale(m);                                // E461: a line thinner than 1 screen px gets a 1 px outline
   g += ((D.courtLines || {}).rects || []).map(([, x0, y0, x1, y1]) => `<rect x="${x0}" y="${-y1}" width="${x1 - x0}" height="${y1 - y0}" fill="${c}"` +

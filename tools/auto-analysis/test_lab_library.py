@@ -56,7 +56,18 @@ class Measures(unittest.TestCase):
 
     def test_the_error_kinds(self):
         e = L.fragment_errors(frag())
-        self.assertEqual(e, {"missed": 4, "wrongName": 2, "wrongInOut": 1, "falseExtra": 3})
+        self.assertEqual(e, {"missed": 4, "wrongName": 2, "wrongInOut": 1, "falseExtra": 3, "notLabeled": 0})
+
+    def test_a_false_extra_counts_only_for_the_labeled_kinds_and_time(self):
+        # marks: a serve at 12 and a bounce at 14 (no net marks); the last mark + 1 s = 15 s
+        evs = [{"kind": "serve", "t": 12.0}, {"kind": "bounce", "t": 14.0}]
+        f = frag(hits=dict(frag()["hits"], false=[13.0, 30.0]),          # 13: labeled; 30: after the last mark
+                 bounces=dict(frag()["bounces"], false=[14.5, 21.0]),     # 14.5: labeled; 21: after the last mark
+                 nets=dict(frag()["nets"], false=[12.5]))                 # no net marks: not labeled
+        e = L.fragment_errors(f, evs)
+        self.assertEqual((e["falseExtra"], e["notLabeled"]), (2, 3))
+        self.assertEqual(L.fragment_errors(f, [])["notLabeled"], 5)       # no marks: nothing is labeled
+        self.assertEqual(L.label_scope(evs, 10.0), [{"from": 10.0, "to": 15.0, "groups": ["bounces", "hits"]}])
 
     def test_a_fragment_with_no_labels_has_no_measures(self):
         self.assertEqual(L.fragment_measures(frag(labeled=False)), {})

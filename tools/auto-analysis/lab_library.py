@@ -234,16 +234,39 @@ def fragment_measures(f):
             "lastEnd": _pct(s["lastOk"], s["lastN"])}
 
 
-def fragment_errors(f):
-    """The counts of the error kinds of a history fragment: missed, wrong name, wrong in/out, false extra."""
+# E444 (manager): a fragment labels only some event kinds and only up to its last mark. A false extra counts only for the
+# kinds and the time that the fragment labels; the rest is "not labeled" (a detection the labels cannot judge).
+GROUP_OF = {"serve": "hits", "shot": "hits", "bounce": "bounces", "net": "nets"}
+END_PAD = 1.0                                          # s after the last mark that the labels still cover
+
+
+def label_scope(evs, start):
+    """The labeled part of a label file: [{"from", "to", "groups"}] (no marks: nothing is labeled). start = the label
+    window start (source s); "to" = the last mark + END_PAD; groups = the event groups (hits, bounces, nets) with a mark."""
+    ts = [e["t"] for e in evs if e.get("kind") in GROUP_OF]
+    if not ts:
+        return []
+    return [{"from": min(start, min(ts)), "to": max(ts) + END_PAD, "groups": sorted({GROUP_OF[e["kind"]] for e in evs if e.get("kind") in GROUP_OF})}]
+
+
+def in_scope(scopes, group, t):
+    return any(s["from"] <= t <= s["to"] and group in s["groups"] for s in scopes)
+
+
+def fragment_errors(f, evs=None):
+    """The counts of the error kinds of a history fragment: missed, wrong name, wrong in/out, false extra (inside the
+    labeled kinds and time, E444) and not labeled. evs = the label marks of the fragment (None: all counts as labeled)."""
     if not f or not f.get("labeled"):
         return {}
     h, b, n = f["hits"], f["bounces"], f["nets"]
     er = f.get("errors") or {}
+    falses = [(g, t) for g, x in (("hits", h), ("bounces", b), ("nets", n)) for t in x["false"]]
+    sc = None if evs is None else label_scope([e for e in evs if f["window"][0] <= e["t"] <= f["window"][1]], f["window"][0])
+    judged = sum(sc is None or in_scope(sc, g, t) for g, t in falses)
     return {"missed": len(h["missed"]) + len(b["missed"]) + len(n["missed"]),
             "wrongName": (h["matched"] - h["hitterOk"]) + (n["matched"] - n.get("kindOk", n["matched"])),
             "wrongInOut": er.get("inOutN", 0) - er.get("inOutOk", 0) if er else 0,
-            "falseExtra": len(h["false"]) + len(b["false"]) + len(n["false"])}
+            "falseExtra": judged, "notLabeled": len(falses) - judged}
 
 
 def serve_found(f, evs):
@@ -302,7 +325,7 @@ def catalog():
                           "conditions": conditions(f["match"]), "kinds": f.get("kinds", []),
                           "labels": label_counts(win), "labeled": f.get("labeled", False),
                           "status": "measured" if f.get("labeled") else "no labels",
-                          "measures": ms, "before": mo, "errors": fragment_errors(f),
+                          "measures": ms, "before": mo, "errors": fragment_errors(f, evs),
                           "comments": ncom.get(f["id"], 0), "testOnly": r.get("testOnly", False)})
     # cases: the newest library run, and the run before for the change
     runs = library_runs()
@@ -350,7 +373,7 @@ def totals(items):
             cat[k] = {"right": sum(v[0] for v in vals), "of": sum(v[1] for v in vals),
                       "rightBefore": sum(v[0] for v in olds), "ofBefore": sum(v[1] for v in olds),
                       "casesPass": sum(i["status"] == "pass" for i in caseN), "cases": len(caseN)}
-        err = {k: sum(i.get("errors", {}).get(k, 0) for i in its) for k in ("missed", "wrongName", "wrongInOut", "falseExtra")}
+        err = {k: sum(i.get("errors", {}).get(k, 0) for i in its) for k in ("missed", "wrongName", "wrongInOut", "falseExtra", "notLabeled")}
         st = {}
         for i in its:
             if i["type"] == "case":
@@ -515,6 +538,14 @@ def item(item_id):
             seen_t.add(k)
             uniq.append(e)
     evs = uniq
+    # E444: the labeled kinds and time of each label file of this match that overlaps the item
+    scopes = []
+    for fid, lbf in L.items():
+        if lbf.get("match") != video:
+            continue
+        fe = [e for e in lbf.get("events", []) if a - END_PAD <= e["t"] <= b + END_PAD]
+        lw = (man.get(fid) or {}).get("labelWindow")
+        scopes += label_scope(fe, lw[0] if lw else min([e["t"] for e in fe], default=a))
     rows, rows_src = _rows(video)
     fl, bev, nets, ffolder = _detection(video)
     rws = [x for x in rows if x["end"] > a and x["start"] < b]
@@ -542,9 +573,17 @@ def item(item_id):
                                "cause": causes.get((item_id, round(e["t"], 3)), "")})
         used = {i for i, _ in pairs}
         for i, p in enumerate(pred):
-            p["_res"] = "found" if i in used else "false"
-            if i not in used:
+            if i in used:
+                p["_res"] = "found"
+            elif in_scope(scopes, kind + "s", p["t"]):
+                p["_res"] = "false"
                 errors.append({"kind": "falseExtra", "what": kind, "t": p["t"], "time": fmt(p["t"]), "text": f"false {kind} (no label)", "cause": ""})
+            else:
+                p["_res"] = "unlabeled"
+                why = ("outside the time that the labels cover (after the last mark or before the label window)"
+                       if any(kind + "s" in x["groups"] for x in scopes) else f"the labels of this part have no {kind}s")
+                errors.append({"kind": "notLabeled", "what": kind, "t": p["t"], "time": fmt(p["t"]), "cause": "",
+                               "text": f"{kind} detection, not labeled: {why}"})
         return got
     gh = lane(lh, mh, shots, "hit")
     lane(lb, mb, dbounce, "bounce")
@@ -591,7 +630,7 @@ def item(item_id):
             "nets": [{"t": e["t"], "kind": e["kind"], "res": e.get("_res")} for e in dnet],
             "flights": [f for f in fl if f["t1"] > a and f["t0"] < b],
             "ball": _ball_track(video, a, b), "court": _court_track(video, a, b),
-            "errors": errors, "comments": cm, "checks": checks,
+            "errors": errors, "comments": cm, "checks": checks, "labeledScope": scopes,
             "sources": {"rows": rows_src, "flights": ffolder, "labels": "case_lib.labels (the truth: played on, track court)"}}
 
 

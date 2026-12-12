@@ -27,6 +27,10 @@ import kotlin.math.floor
  * - The match range of the settings limits the rows (as `detect.match_range`: whole seconds, at least 10 s). The
  *   threshold of the settings is not used: the Rough rows have their own limits ([RoughRows]).
  * - No cache: a second run reads the video again.
+ * - The work folder gets the files that [org.litvin.ui.tabs.points.detect.EarlierRun] reads, as `detect.py` writes
+ *   them: `run.log` with the lines `@stage <code> start|done`, `@progress <code> <part>`, `@result <file>` and
+ *   `@error <text>`; `stage_times.json` (the seconds of each stage); `settings.json` with the match range. A stop
+ *   writes no `@error` line, so the run is "stopped", not "failed". The stack trace of a fault goes to `error.log`.
  */
 class OnnxRoughRunner(
     private val modelDir: File,
@@ -67,12 +71,13 @@ class OnnxRoughRunner(
     }
 
     /**
-     * The run time on this computer: the seconds of the video or the range, times the measured cost of one second
-     * (E454: 0.30 s with 8 threads on the dev PC, 95 % of it the image stage), scaled by the count of threads. Null when
-     * the length of the video is not known.
+     * The run time on this computer: the seconds of the video times the measured cost of one second (E454: 0.30 s with
+     * 16 threads on the dev PC, 8 cores with 2 threads each; 95 % of it the image stage), scaled by the count of threads.
+     * The run reads the full video also for a match range (the range limits only the rows, as `detect.py`), so the
+     * range does not make the run shorter (E455). Null when the length of the video is not known.
      */
     override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? {
-        val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: videoSeconds(video) ?: return null
+        val seconds = videoSeconds(video) ?: rangeMs?.let { (it.last - it.first) / 1000.0 } ?: return null
         return seconds * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
     }
 
@@ -95,9 +100,10 @@ class OnnxRoughRunner(
     }
 
     private fun run(projectDir: File, work: File, video: File, settings: DetectSettings, rangeMs: LongRange?) {
-        val log = File(work, "run.log")
+        val log = RunLog(work)
         val t0 = System.nanoTime()
         try {
+            log.begin(rangeMs)
             if (!isAvailable()) throw IllegalStateException("The Rough model files are not in $modelDir.")
             nativePath()
             var stage = ""
@@ -107,11 +113,22 @@ class OnnxRoughRunner(
                 rangeOf = { n -> matchRange(rangeMs, n).also { range = it }?.let { it.first.toDouble()..it.second.toDouble() } },
                 progress = { name, part ->
                     if (name != stage) {
-                        if (stage.isNotEmpty()) feed.stageDone(stage, null)
+                        if (stage.isNotEmpty()) {
+                            feed.stageDone(stage, null)
+                            log.stageDone(stage)
+                        }
                         stage = name
                         feed.stageStart(name)
+                        log.stageStart(name)
                     }
-                    if (part < 1.0) feed.progress(name, part) else feed.stageDone(name, null)
+                    if (part < 1.0) {
+                        feed.progress(name, part)
+                        log.progress(name, part)
+                    } else {
+                        feed.stageDone(name, null)
+                        log.stageDone(name)
+                        stage = ""
+                    }
                 },
                 cancel = { stopped },
             )
@@ -120,14 +137,67 @@ class OnnxRoughRunner(
                 (System.nanoTime() - t0) / 1e9))
             val folder = File(projectDir, DetectImport.FOLDER).apply { mkdirs() }
             val copy = file.copyTo(File(folder, "result-${LocalDateTime.now().format(DetectImport.STAMP)}.json"), overwrite = true)
-            log.writeText("rough run: ${result.rows.size} rows, ${result.seconds} s of video, stages ${result.stageSeconds}\n")
+            log.text("rough run: ${result.rows.size} rows, ${result.seconds} s of video, stages ${result.stageSeconds}")
+            log.line("@result ${copy.absolutePath}")
             feed.finished(projectDir, copy)
-        } catch (e: InterruptedException) {
-            feed.failed(projectDir, null, null)
         } catch (e: Throwable) {
-            logger.warn(e) { "Rough run failed" }
-            runCatching { log.writeText("rough run failed: ${e.stackTraceToString()}") }
-            feed.failed(projectDir, if (stopped) null else e.message ?: e.javaClass.simpleName, log.takeIf { it.isFile })
+            val stop = stopped || e is InterruptedException
+            if (stop) {
+                log.text("rough run stopped")
+            } else {
+                logger.warn(e) { "Rough run failed" }
+                log.error(e)
+            }
+            feed.failed(projectDir, if (stop) null else e.message ?: e.javaClass.simpleName, log.file.takeIf { it.isFile })
+        }
+    }
+
+    /** The files of the work folder that the wizard reads (see the class comment). Faults of these files are ignored. */
+    private class RunLog(private val work: File) {
+        val file = File(work, "run.log")
+        private val times = linkedMapOf<String, Double>()
+        private val started = HashMap<String, Long>()
+        private var lastPart = -1.0
+
+        fun begin(rangeMs: LongRange?) = safe {
+            file.writeText("")
+            val settings = File(work, "settings.json")
+            if (rangeMs == null) settings.delete()
+            else DetectJson.mapper.writeValue(settings, mapOf("range" to listOf(rangeMs.first / 1000.0, rangeMs.last / 1000.0)))
+            File(work, "stage_times.json").delete()
+            File(work, "error.log").delete()
+        }
+
+        fun stageStart(code: String) {
+            started[code] = System.nanoTime()
+            lastPart = -1.0
+            line("@stage $code start")
+        }
+
+        fun progress(code: String, part: Double) {
+            if (part - lastPart < 0.01) return
+            lastPart = part
+            line("@progress $code ${"%.3f".format(java.util.Locale.ROOT, part)}")
+        }
+
+        fun stageDone(code: String) {
+            val t = started.remove(code) ?: return
+            line("@stage $code done")
+            times[code] = Math.round((System.nanoTime() - t) / 1e8) / 10.0
+            safe { DetectJson.mapper.writeValue(File(work, "stage_times.json"), times) }
+        }
+
+        fun error(e: Throwable) {
+            safe { File(work, "error.log").writeText(e.stackTraceToString()) }
+            line("@error ${(e.message ?: e.javaClass.simpleName).replace('\n', ' ')}")
+        }
+
+        fun text(text: String) = line(text)
+
+        fun line(text: String) = safe { file.appendText(text + "\n") }
+
+        private fun safe(block: () -> Unit) {
+            runCatching(block)
         }
     }
 
@@ -167,9 +237,12 @@ class OnnxRoughRunner(
         const val RALLY_MODEL = "basedelta"
         const val ENGINE = "onnx-rough-1"
 
-        /** E454: the run time for one second of video with [REFERENCE_THREADS] threads (dev PC, m1015 and m1020). */
+        /**
+         * E454: the run time for one second of video with [REFERENCE_THREADS] threads (the dev PC: 8 cores, 16 logical
+         * processors; 5 lab videos, 0.29 to 0.33 s). The integration run (E455) measured 181 s for a 600 s clip.
+         */
         const val SECONDS_PER_VIDEO_SECOND = 0.30
-        const val REFERENCE_THREADS = 8
+        const val REFERENCE_THREADS = 16
 
         /**
          * The folder of the Rough model files: the property `bananashot.roughModels`, else `natives/<platform>/models`

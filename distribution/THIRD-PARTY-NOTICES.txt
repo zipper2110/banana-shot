@@ -127,6 +127,28 @@ of materials (bananashot-sbom.json) for the exact Maven dependency set.
   ikonli-material2-pack contains the Material Design icons fonts of Google
   (Apache License 2.0). ikonli-feather-pack contains the Feather 4.28 icons
   font (MIT License). https://feathericons.com/
+- ONNX Runtime 1.32.0 (com.microsoft.onnxruntime:onnxruntime)
+  Copyright (c) Microsoft Corporation.
+  License: MIT License. https://github.com/microsoft/onnxruntime
+  The Windows release has the unmodified DLLs of the JAR (onnxruntime.dll,
+  onnxruntime4j_jni.dll, onnxruntime_providers_shared.dll) in
+  natives/windows-x64/onnxruntime, with the notices of the components that
+  ONNX Runtime contains (natives/windows-x64/onnxruntime/ThirdPartyNotices.txt).
+
+Rough detection model
+The Rough level of the automatic point detection runs this picture model on
+the computer of the user. The file is in natives/windows-x64/models.
+- DINOv2 ViT-S/14 (the weights "vit_small_patch14_dinov2.lvd142m" of timm,
+  from https://github.com/facebookresearch/dinov2)
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+  License: Apache License 2.0. The full text is at the end of this file.
+  Changes: BananaShot converted the weights to the ONNX format
+  (dinov2_s14_252x448.onnx) with a fixed input size of 448 x 252 pixels, the
+  input normalization in the graph, and the mean of the patch tokens and of
+  six picture cells as outputs. The position embedding is resized to this
+  input size (as timm does); the other weights are not changed.
+The rally model of the Rough level (rally_basedelta.json) is a part of
+BananaShot.
 
 Thumbnail fonts
 The thumbnail styles of the Share tab use these fonts from Google Fonts. The
@@ -165,7 +187,8 @@ https://github.com/zipper2110/banana-shot.
 ===============================================================================
 APACHE LICENSE 2.0
 Kotlin, JetBrains Java Annotations, Jackson, kotlin-logging, FlatLaf, JNA,
-Ikonli, the Material Design icons, and the Permanent Marker font
+Ikonli, the Material Design icons, the Permanent Marker font, and the DINOv2
+model weights
 ===============================================================================
 
                                  Apache License
@@ -566,12 +589,13 @@ in any resulting litigation.
 
 ===============================================================================
 MIT LICENSE
-SLF4J, JSVG, and the Feather icons
+SLF4J, JSVG, the Feather icons, and ONNX Runtime
 ===============================================================================
 
 Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland) (SLF4J)
 Copyright (c) 2021-2024 Jannis Weis (JSVG)
 Copyright (c) 2013-2017 Cole Bemis (Feather)
+Copyright (c) Microsoft Corporation (ONNX Runtime)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

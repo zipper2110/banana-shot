@@ -99,6 +99,38 @@ if (-not (Test-Path -LiteralPath $icon)) {
     & (Join-Path $PSScriptRoot "New-AppIcon.ps1") -OutputPath $icon
 }
 
+# A191: ONNX Runtime. The Maven jar has the native files of 5 platforms (56 MB). The app image gets the Windows
+# files in natives/windows-x64/onnxruntime (OnnxRoughRunner sets onnxruntime.native.path to this folder, so ONNX
+# Runtime does not copy them to %TEMP%), and the jar in the input loses its folder ai/onnxruntime/native.
+# The DLLs keep the signature of Microsoft.
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$ortJar = Get-ChildItem -LiteralPath $inputDirectory -Filter "onnxruntime-*.jar" | Select-Object -First 1
+if (-not $ortJar) { throw "The ONNX Runtime JAR was not found in $inputDirectory." }
+$ortDirectory = Join-Path $nativeDirectory "onnxruntime"
+$ortZip = [IO.Compression.ZipFile]::Open($ortJar.FullName, [IO.Compression.ZipArchiveMode]::Update)
+try {
+    $native = @($ortZip.Entries | Where-Object { $_.FullName -like "ai/onnxruntime/native/*" })
+    if ($native.Count -gt 0) {
+        New-Item -ItemType Directory -Path $ortDirectory -Force | Out-Null
+        foreach ($entry in $native | Where-Object { $_.FullName -like "ai/onnxruntime/native/win-x64/*" -and $_.Name }) {
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $ortDirectory $entry.Name), $true)
+        }
+        $notices = $ortZip.GetEntry("ThirdPartyNotices.txt")
+        if ($notices) {
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($notices, (Join-Path $ortDirectory "ThirdPartyNotices.txt"), $true)
+        }
+        $native | ForEach-Object { $_.Delete() }
+    }
+} finally {
+    $ortZip.Dispose()
+}
+foreach ($dll in @("onnxruntime.dll", "onnxruntime4j_jni.dll", "onnxruntime_providers_shared.dll", "ThirdPartyNotices.txt")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $ortDirectory $dll))) {
+        throw "The ONNX Runtime file $dll is missing in $ortDirectory."
+    }
+}
+
 $mainJar = Get-ChildItem -LiteralPath $inputDirectory -Filter "bananashot-*.jar" |
     Where-Object { $_.Name -notlike "*sources*" } |
     Sort-Object LastWriteTime -Descending |

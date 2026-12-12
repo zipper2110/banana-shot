@@ -64,4 +64,51 @@ class DetectPreviewNoticeTest {
         override fun syncSpi() = Unit
         override fun flushSpi() = Unit
     }
+
+    /**
+     * With -Ddetect.snapshot=<folder>: a PNG of the popup in English and in Russian. The message box of the app
+     * (MessageDialog.build, the same box as dialogs.confirm) is built and painted, but never shown on the screen.
+     */
+    @Test
+    fun `snapshot of the popup`() {
+        val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return
+        if (java.awt.GraphicsEnvironment.isHeadless()) return
+        try {
+            for ((language, name) in listOf(org.litvin.i18n.AppLanguage.ENGLISH to "a195-preview-popup", org.litvin.i18n.AppLanguage.RUSSIAN to "a195-preview-popup-ru")) {
+                org.litvin.i18n.I18n.install(org.litvin.i18n.Messages.of(language))
+                javax.swing.SwingUtilities.invokeAndWait {
+                    val dialog = org.litvin.ui.commons.MessageDialog.build(
+                        null,
+                        org.litvin.ui.commons.MessageKind.QUESTION,
+                        tr("detect.preview.title"),
+                        tr("detect.preview.text"),
+                        listOf(
+                            org.litvin.ui.commons.MessageButton(tr("common.close")),
+                            org.litvin.ui.commons.MessageButton(tr("detect.preview.feedback"), org.litvin.ui.commons.UiButton.Kind.LIME),
+                        ),
+                        defaultIndex = 1,
+                    ) {}
+                    try {
+                        val root = dialog.rootPane
+                        val scale = root.graphicsConfiguration?.defaultTransform ?: java.awt.geom.AffineTransform()
+                        val image = java.awt.image.BufferedImage(
+                            kotlin.math.ceil(root.width * scale.scaleX).toInt().coerceAtLeast(1),
+                            kotlin.math.ceil(root.height * scale.scaleY).toInt().coerceAtLeast(1),
+                            java.awt.image.BufferedImage.TYPE_INT_RGB,
+                        )
+                        val g = image.createGraphics()
+                        g.transform(java.awt.geom.AffineTransform.getScaleInstance(scale.scaleX, scale.scaleY))
+                        root.printAll(g)
+                        g.dispose()
+                        java.io.File(folder).mkdirs()
+                        javax.imageio.ImageIO.write(image, "png", java.io.File(folder, "$name.png"))
+                    } finally {
+                        dialog.dispose()
+                    }
+                }
+            }
+        } finally {
+            org.litvin.i18n.I18n.install(org.litvin.i18n.Messages.english())
+        }
+    }
 }

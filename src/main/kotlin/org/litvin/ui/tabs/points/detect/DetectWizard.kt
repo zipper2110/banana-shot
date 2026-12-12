@@ -313,6 +313,13 @@ internal class DetectWizard(
      * Tests give a fake.
      */
     private val videoCheckPart: ((org.litvin.autodetect.DetectLab) -> org.litvin.autodetect.VideoCheckSource)? = WizardParts.videoCheck,
+    /**
+     * A194 (the user, 2026-12-12): the view of the first release, Basic Rough only. The wizard has no players and score
+     * step, no settings step and no identify step: (earlier run), computer check, match range, "Check and start" (the
+     * video check, the run time and the clip times, and the start), detection, review. The points get no winners. False:
+     * the lab view with all steps. The lab switch is [org.litvin.autodetect.DetectLab.labTools].
+     */
+    private val roughOnly: Boolean = runner.lab.roughOnly,
 ) {
     /** The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. */
     enum class Step { EARLIER, NOTICE, RANGE, PLAYERS_SCORE, SETTINGS, VIDEO_CHECK, PROGRESS, IDENTIFY, FAILED, NO_POINTS }
@@ -630,11 +637,23 @@ internal class DetectWizard(
 
     // ---- The steps.
 
+    /**
+     * A194: the step with the start button in the release view: "Check and start" (the video check step, or the settings
+     * step with no video check).
+     */
+    private fun checkStep(): Step = if (videoCheckPart != null) Step.VIDEO_CHECK else Step.SETTINGS
+
     /** The steps of the step row, for the end step of the wizard now. */
     private fun rowSteps(): List<Step> {
         val list = ArrayList<Step>()
         if (showsEarlier) list += Step.EARLIER
         list += listOf(Step.NOTICE, Step.RANGE)
+        if (roughOnly) {
+            // A194: no players and score, no settings step of its own, no identify step
+            list += listOf(checkStep(), Step.PROGRESS)
+            if (step == Step.FAILED) list += Step.FAILED
+            return list
+        }
         if (playersScorePart != null) list += Step.PLAYERS_SCORE
         list += Step.SETTINGS
         if (videoCheckPart != null) list += Step.VIDEO_CHECK
@@ -648,8 +667,11 @@ internal class DetectWizard(
         Step.NOTICE -> WizardTexts.ROW_NOTICE
         Step.RANGE -> WizardTexts.ROW_RANGE
         Step.PLAYERS_SCORE -> WizardTexts.ROW_PLAYERS_SCORE
-        Step.SETTINGS -> WizardTexts.ROW_SETTINGS
-        Step.VIDEO_CHECK -> VideoCheckTexts.ROW
+        Step.SETTINGS, Step.VIDEO_CHECK -> when {
+            roughOnly -> tr("detect.wiz.row.checkStart")
+            s == Step.SETTINGS -> WizardTexts.ROW_SETTINGS
+            else -> VideoCheckTexts.ROW
+        }
         Step.PROGRESS -> WizardTexts.ROW_DETECTION
         Step.IDENTIFY, Step.NO_POINTS -> WizardTexts.ROW_IDENTIFY
         Step.FAILED -> if (failureStopped) WizardTexts.ROW_STOPPED else WizardTexts.ROW_FAILED
@@ -663,7 +685,9 @@ internal class DetectWizard(
         steps.firstNumber = if (showsEarlier) 0 else 1
         steps.crossed = if (failed) row.indexOf(Step.PROGRESS) else null
         steps.failedEnd = failed
-        steps.current = row.indexOf(if (step == Step.NO_POINTS) Step.IDENTIFY else step).coerceAtLeast(0)
+        // A194: the release view has no identify step: a run with no points is at the review item
+        steps.current = if (roughOnly && (step == Step.NO_POINTS || step == Step.IDENTIFY)) row.size
+            else row.indexOf(if (step == Step.NO_POINTS) Step.IDENTIFY else step).coerceAtLeast(0)
     }
 
     /** Goes to [next]: the step row, the page and the buttons of that step. The window keeps its size and place. */
@@ -681,7 +705,7 @@ internal class DetectWizard(
                 Step.RANGE -> rangePage()
                 Step.PLAYERS_SCORE -> Column(playersScorePage())
                 Step.SETTINGS -> Column(settingsPage).also { estimateLevels() }
-                Step.VIDEO_CHECK -> Column(videoCheckPage())
+                Step.VIDEO_CHECK -> Column(videoCheckPage()).also { if (roughOnly) estimateLevels() }
                 Step.PROGRESS -> Column(runPage)
                 Step.IDENTIFY -> Column(identifyPage())
                 Step.FAILED -> Column(failedPage())
@@ -744,7 +768,7 @@ internal class DetectWizard(
                 right += button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) { savePlayersScore() }
             }
             Step.SETTINGS -> {
-                right += back(if (playersScorePart != null) Step.PLAYERS_SCORE else Step.RANGE)
+                right += back(if (playersScorePart != null && !roughOnly) Step.PLAYERS_SCORE else Step.RANGE)
                 if (videoCheckPart != null) {
                     right += button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) { show(Step.VIDEO_CHECK) }
                 } else {
@@ -753,7 +777,7 @@ internal class DetectWizard(
             }
             Step.VIDEO_CHECK -> {
                 // A169: the start is on this step. A poor score warns, but the user can start.
-                right += back(Step.SETTINGS)
+                right += back(if (roughOnly) Step.RANGE else Step.SETTINGS)
                 right += startButton()
             }
             Step.PROGRESS -> {
@@ -762,7 +786,7 @@ internal class DetectWizard(
                 if (running) {
                     left += button(WizardTexts.STOP, "detect-stop", UiButton.Kind.DANGER, WizardTexts.STOP_TIP) { runner.stop() }
                 } else {
-                    right += back(Step.SETTINGS)
+                    right += back(if (roughOnly) checkStep() else Step.SETTINGS)
                 }
                 val close = if (running) tr("detect.wizard.closeContinue") else WizardTexts.CLOSE
                 right += button(close, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { frame.dispose() }
@@ -842,7 +866,7 @@ internal class DetectWizard(
         val facts = DialogGroup(WizardTexts.ROW_EARLIER, Material2AL.HISTORY, labelWidth = earlierLabelWidth()).apply {
             row(WizardTexts.EARLIER_STATE, fact(state, "detect-earlier-state", if (run.failed) Palette.RED_TEXT else Palette.FG))
             run.error?.let { row(WizardTexts.EARLIER_ERROR, fact(it, "detect-earlier-error", Palette.RED_TEXT)) }
-            row(WizardTexts.EARLIER_DONE, fact(WizardTexts.doneSteps(run.doneStages.size, DetectStage.entries.size), "detect-earlier-done"))
+            row(WizardTexts.EARLIER_DONE, fact(doneSteps(run), "detect-earlier-done"))
             if (run.runAgain.isNotEmpty()) {
                 row(WizardTexts.EARLIER_AGAIN, fact(WizardTexts.runsAgain(run.runAgain), "detect-earlier-again", Palette.YELLOW_TEXT))
             }
@@ -899,6 +923,14 @@ internal class DetectWizard(
         }
     }
 
+    /** "4 of 9 steps done" of [run]. A194: the release view counts the Rough stages only. */
+    private fun doneSteps(run: EarlierRun): String =
+        if (roughOnly) {
+            WizardTexts.doneSteps(run.doneStages.count { it in DetectStage.ROUGH }, DetectStage.ROUGH.size)
+        } else {
+            WizardTexts.doneSteps(run.doneStages.size, DetectStage.entries.size)
+        }
+
     private fun fact(text: String, id: String, color: Color = Palette.FG) =
         WrapText(text, UiKit.font(13.5f), color, 1.4f, NOTICE_WIDTH / 2).apply { name = id }
 
@@ -947,7 +979,9 @@ internal class DetectWizard(
     /** After step 2: the players and score step, or the settings when that step is not there. */
     private fun afterRange() {
         computerCheck?.setVideoSeconds(detectSeconds())
-        if (playersScorePart != null) {
+        if (roughOnly) {
+            show(checkStep())
+        } else if (playersScorePart != null) {
             playersScore = null
             show(Step.PLAYERS_SCORE)
         } else {
@@ -983,21 +1017,28 @@ internal class DetectWizard(
 
     // ---- Step 4: the settings.
 
+    /** The block of the run time (the user, 2026-12-11). */
+    private fun timeGroup() = DialogGroup(tr("detect.time.title"), Material2MZ.SCHEDULE, "detect-time").apply { text(timeText) }
+
+    /** The block of the clip times before and after a rally. */
+    private fun clipsGroup() =
+        DialogGroup(WizardTexts.CLIPS, Material2AL.ADD, labelWidth = rowLabelWidth(WizardTexts.BEFORE, WizardTexts.AFTER)).apply {
+            row(WizardTexts.BEFORE, leftAligned(padBefore))
+            row(WizardTexts.AFTER, leftAligned(padAfter))
+        }
+
     private fun settingsPage(): JComponent {
         val detect = DialogGroup(WizardTexts.WHAT, Material2AL.INSIGHTS).apply {
             wide(scope)
             wide(mode)
             text(levelNote)
         }
-        val time = DialogGroup(tr("detect.time.title"), Material2MZ.SCHEDULE, "detect-time").apply { text(timeText) }
+        val time = timeGroup()
         showLevelNote()
-        val clips = DialogGroup(WizardTexts.CLIPS, Material2AL.ADD, labelWidth = rowLabelWidth(WizardTexts.BEFORE, WizardTexts.AFTER)).apply {
-            row(WizardTexts.BEFORE, leftAligned(padBefore))
-            row(WizardTexts.AFTER, leftAligned(padAfter))
-        }
+        val clips = clipsGroup()
         return Stack(gap = 12).apply {
             name = "detect-settings"
-            add(detect)
+            if (!roughOnly) add(detect)     // A194: the release view has no level and no mode
             add(time)
             add(clips)
             // The user (2026-12-11): the close note is only where the user starts or watches the run. A WrapText in the
@@ -1015,8 +1056,8 @@ internal class DetectWizard(
      * of the simple mode: the defaults of [DetectSettings], not the values of an old settings file.
      */
     private fun settings(
-        level: DetectLevel = scope.selected ?: DetectLevel.MEDIUM,
-        runMode: DetectMode = if (level == DetectLevel.BASIC) basicMode else DetectMode.PRECISE,
+        level: DetectLevel = if (roughOnly) DetectLevel.BASIC else scope.selected ?: DetectLevel.MEDIUM,
+        runMode: DetectMode = if (level != DetectLevel.BASIC) DetectMode.PRECISE else if (roughOnly) DetectMode.ROUGH else basicMode,
     ): DetectSettings = DetectSettings(
         level = level,
         mode = runMode,
@@ -1035,7 +1076,7 @@ internal class DetectWizard(
      * Only Rough runs with no ball stages, so Precise Basic takes the estimate of Medium.
      */
     private fun showLevelNote() {
-        val level = scope.selected ?: DetectLevel.MEDIUM
+        val level = if (roughOnly) DetectLevel.BASIC else scope.selected ?: DetectLevel.MEDIUM
         val basic = level == DetectLevel.BASIC
         mode.selected = if (basic) basicMode else DetectMode.PRECISE
         mode.components.firstOrNull { it.name == "detect-mode-${DetectMode.ROUGH.ordinal}" }?.let { rough ->
@@ -1043,7 +1084,7 @@ internal class DetectWizard(
             (rough as? JComponent)?.toolTipText = if (basic) null else tr("detect.mode.needsBall")
         }
         mode.repaint()
-        val rough = basic && basicMode == DetectMode.ROUGH
+        val rough = basic && (roughOnly || basicMode == DetectMode.ROUGH)
         val seconds = levelSeconds[if (rough) DetectLevel.BASIC else DetectLevel.MEDIUM]
         val why = if (basic) "" else " " + tr("detect.mode.needsBall")
         levelNote.runs = listOf(org.litvin.ui.commons.TextRun(tr(LEVEL_KEYS.getValue(level)[2]) + why, UiKit.font(13.5f), Palette.FG))
@@ -1061,6 +1102,7 @@ internal class DetectWizard(
         val runMode = if (rough) DetectMode.ROUGH else DetectMode.PRECISE
         parts += when {
             estimating -> tr("detect.level.estimating")
+            seconds != null && roughOnly -> tr("detect.time.estimateRough", "time" to DetectTexts.duration(seconds.toLong()))
             seconds != null -> tr(
                 "detect.time.estimate",
                 "level" to tr(LEVEL_KEYS.getValue(level)[0]), "mode" to tr(MODE_KEYS.getValue(runMode)[0]),
@@ -1079,6 +1121,8 @@ internal class DetectWizard(
      * each set of run settings runs once ([planCache]); while a plan runs, the note says "estimating".
      */
     private fun estimateLevels() {
+        // A194: the check step shows again when the video check ends; the plans that run go on
+        if (estimating) return showLevelNote()
         val job = levelJob()
         if (levelKeys().all { planCache.containsKey(it) }) return applyLevelSeconds(job())
         estimating = true
@@ -1211,10 +1255,19 @@ internal class DetectWizard(
     private fun videoCheckPage(): JComponent {
         val key = org.litvin.autodetect.VideoCheckResult.keyOf(settings())
         if (checkOutcome == null && !checking) startVideoCheck()
-        return if (checking) {
+        val check = if (checking) {
             VideoCheckPage.running(key, checkBar, checkCount, filmingTips)
         } else {
-            VideoCheckPage.result(checkOutcome, key, WizardTexts.NOTICE_CLOSE, filmingTips)
+            VideoCheckPage.result(checkOutcome, key, WizardTexts.NOTICE_CLOSE, filmingTips, otherLevels = !roughOnly)
+        }
+        if (!roughOnly) return check
+        // A194: "Check and start": the video check, the run time and the clip times (no settings step)
+        showLevelNote()
+        return Stack(gap = 12).apply {
+            name = "detect-check-start"
+            add(check)
+            add(timeGroup())
+            add(clipsGroup())
         }
     }
 
@@ -1296,8 +1349,9 @@ internal class DetectWizard(
         }
         resultFile = file
         result = read
-        questions = DetectImport.questionRallies(read, read.rangeMs())
-        plainQuestion = DetectImport.needsPlainQuestion(read, read.rangeMs())
+        // A194 (the user, 2026-12-12): Rough gives no winners, so the release view asks no player question
+        questions = if (roughOnly) emptyList() else DetectImport.questionRallies(read, read.rangeMs())
+        plainQuestion = !roughOnly && DetectImport.needsPlainQuestion(read, read.rangeMs())
         answers.clear()
         answers += given.take(questionCount())
         if (questionCount() == 0 || answers.size >= questionCount()) {
@@ -1401,7 +1455,7 @@ internal class DetectWizard(
         ).apply {
             stage?.let { row(if (failureStopped) WizardTexts.STOPPED_STEP else WizardTexts.FAILED_STEP, fact(it, "detect-failed-stage")) }
             if (!failureStopped && error != null) row(WizardTexts.EARLIER_ERROR, fact(error, "detect-failed-error", Palette.RED_TEXT))
-            run?.let { row(WizardTexts.EARLIER_DONE, fact(WizardTexts.doneSteps(it.doneStages.size, DetectStage.entries.size), "detect-failed-done")) }
+            run?.let { row(WizardTexts.EARLIER_DONE, fact(doneSteps(it), "detect-failed-done")) }
             run?.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-failed-time")) }
             state?.logFile?.let { row(WizardTexts.LOG_FILE, fact(it.absolutePath, "detect-failed-log", Palette.FG_2)) }
         }

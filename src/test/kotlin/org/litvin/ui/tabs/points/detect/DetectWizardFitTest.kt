@@ -90,11 +90,11 @@ class DetectWizardFitTest {
             File(project, DetectImport.FOLDER).apply { mkdirs() }.resolve("result-20261209-010203.json").apply { writeText(json) }
 
         fun state(state: DetectState) {
-            DetectRunner::class.java.getDeclaredField("state").apply { isAccessible = true }.set(runner, state)
+            runner.setState(state)
         }
 
         fun publish(state: DetectState) {
-            DetectRunner::class.java.getDeclaredMethod("publish", DetectState::class.java).apply { isAccessible = true }.invoke(runner, state)
+            runner.setState(state, notify = true)
         }
     }
 

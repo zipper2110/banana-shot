@@ -115,6 +115,14 @@ internal interface ReviewHost {
      */
     fun levelOf(pointId: String): DetectLevel? = null
 
+    /**
+     * A194 (the user, 2026-12-12): the view of the first release, Basic Rough only. The points have no winners ("we give
+     * no winners for the rough"; the winners stay in the Points tab): the window has no outcome markup, no near end and
+     * server lines, no scoreboard, no game check and no Expert tab. The lab switch is
+     * [org.litvin.autodetect.DetectLab.labTools].
+     */
+    fun roughOnly(): Boolean = false
+
     /** The note of the user about the detection of the clip. */
     fun noteOf(pointId: String): String = ""
 
@@ -527,8 +535,12 @@ internal class ReviewWindow(
     /** The data of the detection overlay, or null when the run wrote none. */
     private val overlayFile: File? = overlayInfo?.file
 
-    /** The open tab. The window keeps it for the next time (A61). */
-    private var tab: ReviewTab = ReviewTab.entries.firstOrNull { it.name == host.reviewTab() } ?: ReviewTab.USER
+    /** A194: the release view (see [ReviewHost.roughOnly]). */
+    private val roughOnly = host.roughOnly()
+
+    /** The open tab. The window keeps it for the next time (A61). A194: the release view has only the User tab. */
+    private var tab: ReviewTab =
+        if (roughOnly) ReviewTab.USER else ReviewTab.entries.firstOrNull { it.name == host.reviewTab() } ?: ReviewTab.USER
     private val expert get() = tab == ReviewTab.EXPERT
     private val tabChoice = SegmentedChoice(
         "review-tab",
@@ -1091,7 +1103,7 @@ internal class ReviewWindow(
             add(video, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
-                add(markup.panel, BorderLayout.NORTH)
+                if (!roughOnly) add(markup.panel, BorderLayout.NORTH)     // A194: no winners
                 add(controls, BorderLayout.CENTER)
                 add(playbackBar, BorderLayout.SOUTH)
             }, BorderLayout.SOUTH)
@@ -1107,7 +1119,7 @@ internal class ReviewWindow(
                     font = UiKit.font(16f, UiKit.Weight.SEMIBOLD)
                     foreground = Palette.FG
                 }, BorderLayout.CENTER)
-                add(tabChoice.apply { preferredSize = Dimension(TAB_CHOICE_WIDTH, preferredSize.height) }, BorderLayout.EAST)
+                if (!roughOnly) add(tabChoice.apply { preferredSize = Dimension(TAB_CHOICE_WIDTH, preferredSize.height) }, BorderLayout.EAST)
             })
             add(sub)
             // The warnings of the detection, for example "no court found": they tell why the points have no winners.
@@ -1242,11 +1254,11 @@ internal class ReviewWindow(
         // Q, W, E, the ending keys, X, and L: the keys of the outcome markup, as in the Points tab (A85). R accepts the
         // point and goes to the next point, as R goes to the next point in the Points tab (A74 review item 25). The
         // review does not bind Shift+R, Ctrl+R, or Ctrl+Shift+R.
-        markup.keys().forEach { key -> bind(key.stroke) { key.action() } }
+        if (!roughOnly) markup.keys().forEach { key -> bind(key.stroke) { key.action() } }
         bind("R") { acceptAndNext() }
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
-        bind("S") { switchServer() }
+        if (!roughOnly) bind("S") { switchServer() }
         bind("DELETE") { deleteSelected() }
         bind("ctrl Z") { undoLast() }
         bind("ESCAPE") { close() }
@@ -1438,7 +1450,7 @@ internal class ReviewWindow(
         serverButton.isEnabled = point != null && point.endMs > point.startMs
         // A Basic result gives rallies only (no near end, no server, no serve side): the window hides those lines.
         // The serve button under the video stays for all levels.
-        val basic = point?.let { host.levelOf(it.id) } == DetectLevel.BASIC
+        val basic = roughOnly || point?.let { host.levelOf(it.id) } == DetectLevel.BASIC
         listOf(nearRow, nearLabel, swapButton, serverRow, serverLabel, serverButton, sideLabel).forEach { it.isVisible = !basic }
         markup.pointId = point?.id
         acceptButton.isEnabled = point != null
@@ -1937,7 +1949,8 @@ internal class ReviewWindow(
         if (!checkShown) {
             // The places of the current points and score (the game 11 report: never a stale check).
             reload()
-            if (serverPlaces.isNotEmpty()) {
+            // A194: the release view has no servers, so no game check
+            if (!roughOnly && serverPlaces.isNotEmpty()) {
                 checkShown = true
                 refreshCheck()
                 player.pause()
@@ -2187,7 +2200,7 @@ internal class ReviewWindow(
     private fun drawOverlay(nowMs: Long, force: Boolean = false) {
         overlayShownMs = nowMs
         val detect = overlay?.takeIf { detectOverlayOn }
-        val board = host.scoreboardAt(nowMs)
+        val board = if (roughOnly) null else host.scoreboardAt(nowMs)     // A194: no score with no winners
         // The User tab draws the court image only for a point that shows its shots (an Advanced result).
         val court = courtOverlay.takeIf { it.active && courtSwitch.isSelected && (expert || shotsShown) }
         court?.setTime(nowMs)

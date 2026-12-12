@@ -300,6 +300,31 @@ class LabelFiles(unittest.TestCase):
         self.assertEqual(len(os.listdir(L.label_backup_dir())), 1)
 
 
+class MatchLabels(unittest.TestCase):
+    """E448: two label files of the same match overlap (m001 and s024): each user mark is used once."""
+
+    def lab(self):
+        ev = lambda *ts: [{"kind": "shot", "t": t} for t in ts]
+        return {"m001": {"match": "m1015", "labelWindow": [100, 200], "savedAt": "2026-12-11", "events": ev(110, 150.3096, 190)},
+                "s024": {"match": "m1015", "labelWindow": [140, 220], "savedAt": "2026-11-29", "events": ev(150.3262, 150.3096, 210)},
+                "s099": {"match": "m1020", "labelWindow": [100, 200], "savedAt": "2026-12-12", "events": ev(150)}}
+
+    def test_the_own_fragment_first_others_only_outside_its_window(self):
+        got = [(e["t"]) for e in L.match_labels(self.lab(), "m1015", 100, 220, own="m001")]
+        self.assertEqual(got, [110, 150.3096, 190, 210])          # s024: 1 frame off and the same time dropped; 210 kept
+
+    def test_with_no_own_fragment_the_newest_file_first(self):
+        got = [(e["t"]) for e in L.match_labels(self.lab(), "m1015", 100, 220)]
+        self.assertEqual(got, [110, 150.3096, 190, 210])
+        lab = self.lab()
+        lab["s024"]["savedAt"] = "2026-12-12"
+        got = [(e["t"]) for e in L.match_labels(lab, "m1015", 100, 220)]
+        self.assertEqual(got, [110, 150.3096, 150.3262, 210])     # s024 newer: its marks in 140-220, m001 outside
+
+    def test_the_range(self):
+        self.assertEqual([e["t"] for e in L.match_labels(self.lab(), "m1015", 120, 200, own="m001")], [150.3096, 190])
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

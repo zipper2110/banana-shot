@@ -5210,7 +5210,9 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": ["E398"],
+   "journal": [
+    "E398"
+   ],
    "status": "done",
    "waitingFor": "",
    "expected": {
@@ -5251,8 +5253,10 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S4",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E441"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the case history reports bounces found among the seen bounces apart from the hidden ones the user marked with the I key (16 of the 69 misses are hidden)",

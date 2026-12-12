@@ -633,10 +633,13 @@ async function save(next) {
     flash("NOT SAVED: the fragment list changed. Reload the page (F5)", "#b3261e", 5000);
     return;
   }
+  if (folderReady() && !(await fewerOk(it.id, dr.events.length))) {
+    flash(`NOT SAVED: the label file of ${it.id} has more marks`, "#b3261e", 6000); return;
+  }
   store[it.id] = fragDoc(it, dr);
   dr.dirty = false; dr.activeMs = store[it.id].labelSeconds * 1000;
   localStorage.setItem(STORE, JSON.stringify(store));
-  await writeFile(it.id);
+  await writeFile(it.id, true);
   if (folderReady() && !lastWrite.startsWith("ok")) flash(lastWrite, "#b3261e", 8000);      // A188: a refused or failed write
   else if (folderReady()) flash("saved " + dr.events.length + " marks", "#2f7a4c");
   else { flash("NOT WRITTEN TO A FILE: no label folder. Press O", "#b3261e", 3000); warnNoFolder.done = false; warnNoFolder(); }
@@ -727,15 +730,37 @@ async function readFiles() {
     } catch (e) { /* no mapped marks */ }
   }
   localStorage.setItem(STORE, JSON.stringify(store));
-  items.forEach((it, i) => {        // a draft made before the folder was read gets the mapped marks
+  // A draft made before the folder was read (for example the open fragment before a folder pick) has the marks of
+  // the browser store, maybe none. Every draft with no change of the user is made again from the marks of the files
+  // (else a save would write that draft over the file). A draft with changes stays; the save guard checks it.
+  items.forEach((it, i) => {
     const dr = drafts[i];
-    if (dr && mapped[it.id] && !saved(it) && !dr.dirty && !dr.events.length) delete drafts[i];
+    if (!dr || dr.dirty) return;
+    delete drafts[i];
+    if (dr.activeMs) draftOf(i).activeMs = Math.max(draftOf(i).activeMs, dr.activeMs);
   });
+  if (cur >= 0 && !SIDES_MODE && !FAULTS_MODE) render();
 }
-async function writeFile(id) {
+// The number of marks in the label file of a fragment, or null (no folder, no file, not readable).
+async function fileMarks(id) {
+  if (!dir || !dirOk) return null;
+  try {
+    const fh = await dir.getFileHandle(id + ".events.json");
+    const doc = JSON.parse(await (await fh.getFile()).text());
+    return Array.isArray(doc.events) ? doc.events.length : null;
+  } catch (e) { return null; }
+}
+// The save guard: a doc with fewer marks than the label file is written only after a confirm of the user.
+async function fewerOk(id, n) {
+  const f = await fileMarks(id);
+  return f === null || n >= f ||
+    confirm(`${id}: the label file has ${f} marks, this save has only ${n}.\nReplace the file with ${n} marks?`);
+}
+async function writeFile(id, checked = false) {
   if (!dir) { lastWrite = "no folder"; return; }
   try {
     if (!dirOk && !(await ensureDir(true))) { lastWrite = "no permission"; return; }
+    if (!checked && !(await fewerOk(id, (store[id].events || []).length))) { lastWrite = `NOT SAVED: ${id} has more marks in the file`; return; }
     const fh = await dir.getFileHandle(id + ".events.json", {create: true});
     const w = await fh.createWritable();
     await w.write(JSON.stringify(store[id], null, 1));

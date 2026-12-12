@@ -24,6 +24,12 @@ For drawing (the video page, the mini court; A190 for S4):
   "n", "from" (copied only)}}, "windows", "rule"}.
 - edges(widths) gives the inner and outer edge of each line ({"axis", "inner", "outer", "from", "to"}).
 - A 1 px line at a model number is the OUTER edge of the line: the paint is inside it.
+- Use the refined half models to map the corners: court_track_refined.json "H_near" for y < 0 and "H_far" for
+  y > 0 (as court_refine.to_court). E414, the paint centre of the near baseline (it should be w/2 inside the outer
+  edge, about +3.7 cm): H_near +2.4 to +3.6 cm on the lab, m1116 and the iPhone; the one-plane refined "H" +2 to
+  +8 cm (it does not fit the near baseline); court_track.json "H" -4.3 to -4.9 cm on the lab (outside the edge: its
+  near baseline is about 8 cm inside the true outer edge), -1.7 m1116, -0.3 iPhone. The ground points of the ball
+  use the half models (ball_events.ground_fix).
 - With the defaults: near_base x -5.485..5.485, y -11.885..-11.785; near_serv x -4.115..4.115, y -6.40..-6.35;
   center x -0.025..0.025, y -6.40..6.40; right_sgl x 4.065..4.115, y -11.885..11.885 (the far lines mirror).
 
@@ -153,12 +159,26 @@ def measure(folder, windows=WINDOWS):
                      "defaultWidth": DEFAULT_WIDTH}}
 
 
+def write(folder, out=None):
+    """measure(folder) to out (default <folder>/court_lines.json). Returns the result."""
+    r = measure(folder)
+    with open(out or os.path.join(folder, "court_lines.json"), "w") as f:
+        json.dump(r, f, indent=1)
+    return r
+
+
+def write_defaults(out, error):
+    """The default widths of each line (flag "default") with the error of the measure (detect.py: no failed run)."""
+    r = {"lines": decide([]), "windows": 0, "error": error}
+    with open(out, "w") as f:
+        json.dump(r, f, indent=1)
+    return r
+
+
 if __name__ == "__main__":
     folder = sys.argv[1]
     out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else os.path.join(folder, "court_lines.json")
-    r = measure(folder)
-    with open(out, "w") as f:
-        json.dump(r, f, indent=1)
+    r = write(folder, out)
     for n, e in r["lines"].items():
         m = f"  (measured {e['measured'] * 100:.1f} cm, 5 cm = {e['px5']} px, n {e['n']})" if "measured" in e else ""
         print(f"{n:10s} {e['width'] * 100:5.1f} cm  {e['flag']:7s} {e.get('from', '')}{m}")

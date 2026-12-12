@@ -211,7 +211,7 @@ function draw() {
     const m = b.margin, txt = m == null ? "" : m >= 0 ? `in ${m.toFixed(2)} m` : `out ${(-m).toFixed(2)} m`;
     const col = resColor(b.res);
     g += `<rect x="${b.px[0] - 9}" y="${b.px[1] - 9}" width="18" height="18" fill="none" stroke="${col}" stroke-width="${sw}"/>` +
-         `<text x="${b.px[0] + 14}" y="${b.px[1] + 22}" fill="${col}" font-size="${zoom ? 12 : 22}" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">detection ${txt}</text>`;
+         `<text x="${b.px[0] + 14}" y="${b.px[1] + 22}" fill="${col}" font-size="${zoom ? 12 : 22}" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">${b.oneMark ? "found" : "detection"} ${txt}</text>`;
   }
   // A188: the hits (serve and shot) of the labels (triangle up) and of the detection (triangle down), coloured by result.
   // A hit with no marked pixel takes the ball path point at its time.
@@ -222,12 +222,12 @@ function draw() {
              `<text x="${x + 16}" y="${y + dy}" fill="${col}" font-size="${zoom ? 12 : 22}" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">${txt}</text>`;
     };
     if ($("#oLabel").checked) for (const e of D.labels)
-      if ((e.kind === "serve" || e.kind === "shot") && e.px && near(e.t, 0.4)) g += tri(e.px[0], e.px[1], true, resColor(e.res), e.kind === "serve", `label ${e.kind} ${e.end || ""}`, -14);
+      if ((e.kind === "serve" || e.kind === "shot") && e.px && !e.oneMark && near(e.t, 0.4)) g += tri(e.px[0], e.px[1], true, resColor(e.res), e.kind === "serve", `label ${e.kind} ${e.end || ""}`, -14);
     for (const s of D.shots)
-      if (s.px && near(s.t, 0.4)) g += tri(s.px[0], s.px[1], false, resColor(s.res), s.serve, `detection ${s.serve ? "serve" : "hit"} ${s.near ? "near" : "far"}`, 30);
+      if (s.px && near(s.t, 0.4)) g += tri(s.px[0], s.px[1], false, resColor(s.res), s.serve, `${s.oneMark ? "found" : "detection"} ${s.serve ? "serve" : "hit"} ${s.near ? "near" : "far"}`, 30);
   }
   if ($("#oLabel").checked) for (const e of D.labels) {
-    if (!e.px || !near(e.t, 0.6) || e.kind === "serve" || e.kind === "shot") continue;
+    if (!e.px || !near(e.t, 0.6) || e.kind === "serve" || e.kind === "shot" || e.oneMark) continue;   // A188: one mark for a clean match
     const col = resColor(e.res), x = e.px[0], y = e.px[1];
     const what = e.kind === "bounce" ? `${e.out ? "out" : "in"}${e.seen === false ? " (hidden)" : ""}` : e.kind === "net" ? `net ${e.net}` : e.kind;
     g += `<path d="M${x} ${y - 12} L${x + 12} ${y} L${x} ${y + 12} L${x - 12} ${y} Z" fill="none" stroke="${col}" stroke-width="${sw}"/>` +

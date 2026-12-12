@@ -180,6 +180,23 @@ class Banner(unittest.TestCase):
         self.assertEqual((L.side_of([0, 3.0]), L.side_of([0, -3.0]), L.side_of(None)), ("far", "near", None))
 
 
+class OneMark(unittest.TestCase):
+    """A188 (user): a clean match draws one mark (the detection); an error pair keeps both marks."""
+
+    def test_only_a_clean_match_with_a_detection_pixel_draws_one_mark(self):
+        shots = [{"px": [10, 10]}, {"px": None}]
+        bounces = [{"px": [20, 20]}, {"px": [30, 30]}]
+        labels = [{"kind": "serve", "res": "found", "pair": 0, "pairError": False},     # clean: one mark
+                  {"kind": "shot", "res": "found", "pair": 1, "pairError": False},      # the detection has no pixel
+                  {"kind": "bounce", "res": "found", "pair": 0, "pairError": True},     # wrong in/out: both marks
+                  {"kind": "bounce", "res": "found", "pair": 1, "pairError": False},    # clean: one mark
+                  {"kind": "bounce", "res": "missed", "pair": None},                    # a miss: the label mark
+                  {"kind": "net", "res": "found", "pair": 0}]                           # a net keeps its label mark
+        L.one_mark(labels, shots, bounces)
+        self.assertEqual([e["oneMark"] for e in labels], [True, False, False, True, False, False])
+        self.assertEqual([s["oneMark"] for s in shots] + [b["oneMark"] for b in bounces], [True, False, False, True])
+
+
 class MediaPath(unittest.TestCase):
     def setUp(self):
         self.old = L.manifest

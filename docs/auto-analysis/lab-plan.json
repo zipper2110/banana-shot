@@ -5119,8 +5119,10 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S4",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E440"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "a table of the missed hits (m001 87/102) and bounces (76/91) over all labeled fragments, by kind (far player, fast ball, after the net, serve, near the frame edge...), with a proposed owner for each kind",
@@ -5199,6 +5201,67 @@
     "tests first; switches for the old way",
     "before/after numbers of each part (seen layer, faults, library, case history)",
     "no loss, or a reason to keep a part off"
+   ]
+  },
+  {
+   "id": "A180",
+   "kind": "fix",
+   "title": "Event kind at flight breaks: labeled hits taken as 'other', labeled bounces taken as 'hit', 'other' or 'end'",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S5",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "ball_bounce gives the right kind at a flight break: 27 labeled hits now 'other', 32 labeled bounces now hit/other/end (E440)",
+    "impact": "the largest single cause of missed hits and bounces (31 of 38 hits and 32 of 46 bounces that have a track)",
+    "text": "Night pool, 2026-12-12, from S4 A176. Measure on a bench with the rebuilt courts first."
+   },
+   "doneWhen": [
+    "a cause split of the wrong kinds with page times",
+    "a fix with a switch, test first",
+    "the seen layer, library and case history show no loss"
+   ]
+  },
+  {
+   "id": "A181",
+   "kind": "fix",
+   "title": "First-serve faults with no rally row and no fault clip",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S3",
+   "journal": [],
+   "status": "planned",
+   "waitingFor": "S3 A142 job",
+   "expected": {
+    "outcome": "the 23 labeled first-serve faults that have no row and no clip (E440) get a fault clip or a row; the bounces of far fault serves after the point are no longer missed",
+    "impact": "more faults found; fewer missed hits and bounces at faults",
+    "text": "Night pool, 2026-12-12, from S4 A176. After A142."
+   },
+   "doneWhen": [
+    "a cause table with page times",
+    "a fix with a switch if it helps, library and case history with no loss"
+   ]
+  },
+  {
+   "id": "A182",
+   "kind": "build",
+   "title": "Case history: count seen bounces apart from hidden (inferred) bounces",
+   "milestone": "M3",
+   "issues": [],
+   "owner": "S4",
+   "journal": [],
+   "status": "in_progress",
+   "waitingFor": "",
+   "expected": {
+    "outcome": "the case history reports bounces found among the seen bounces apart from the hidden ones the user marked with the I key (16 of the 69 misses are hidden)",
+    "impact": "the bounce numbers show real detection errors only",
+    "text": "Night pool, 2026-12-12, from A176. S1 is closed; the manager OKs the S1 files for this."
+   },
+   "doneWhen": [
+    "the new count in case_history with a test",
+    "a fresh history with both counts"
    ]
   }
  ],

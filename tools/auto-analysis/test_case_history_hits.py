@@ -93,6 +93,43 @@ class SeenBounces(unittest.TestCase):
         t = ch.total([f])
         self.assertEqual((t["bounces_seenMatched"], t["bounces_seenLabeled"], t["bounces_hiddenMatched"], t["bounces_hiddenLabeled"]), (1, 2, 1, 2))
 
+class LastShotEnd(unittest.TestCase):
+    """E442 (manager, after S4 E441; meanings from S3): "own" and "stop" (also _early) are net ends. "back_stop" is the
+    end of the shot before the last tracked shot (net, out, or own = net); with no such shot it has no end. A point
+    whose chain case has no end counts as a miss, not dropped, and apart as "chain has no end"."""
+    def setUp(self):
+        self.old = ch.window, ch.se.chain_shots, ch.lm.event_errors
+        ch.window = lambda row, L=None: (100.0, 200.0)
+        ch.se.chain_shots = lambda data, a, b: []
+        ch.lm.event_errors = lambda *a: {}
+
+    def tearDown(self):
+        ch.window, ch.se.chain_shots, ch.lm.event_errors = self.old
+
+    def test_the_end_of_the_new_chain_cases(self):
+        end = lambda c, shots=(): ch.chain_end({"chain": {"used": True, "case": c, "shots": [{"end": k} for k in shots]}})
+        self.assertEqual([end(c) for c in ("own", "own_early", "stop", "stop_early", "out_line", "in_early", "net_hi", "back", "none")],
+                         ["net", "net", "net", "net", "out", "in", "net", None, None])
+        self.assertEqual(end("back_stop", ["in", "out", "none"]), "out")      # the shot before the last ended out
+        self.assertEqual(end("back_stop", ["in", "own", "in"]), "net")        # own: it did not cross the net
+        self.assertEqual(end("back_stop", ["in", "in", "none"]), None)        # the old rule only: not known
+
+    def test_a_point_with_no_chain_end_counts_as_a_miss(self):
+        pts, rows, ev = [], [], []
+        for k, (case, label_out) in enumerate([("out_seen", True), ("own", False), ("back", True)]):
+            a = 110.0 + 20 * k
+            pts.append({"id": f"p{k}", "startMs": a * 1000, "endMs": (a + 6) * 1000})
+            rows.append({"start": a - 1, "end": a + 6, "chain": {"used": True, "case": case, "shots": []}, "serverNear": True})
+            ev += [{"kind": "serve", "end": "near", "t": a + 0.5},
+                   {"kind": "bounce", "out": False, "seen": True, "t": a + 1.3, "court": [0.0, 4.0]},
+                   {"kind": "shot", "end": "far", "t": a + 2.1}]
+            ev.append({"kind": "bounce", "out": True, "seen": True, "t": a + 3.0, "court": [0.0, -13.0]} if label_out
+                      else {"kind": "net", "net": "stop", "t": a + 2.6})
+        f = ch.fragment({"id": "x001", "match": "m1021", "points": pts}, {"events": ev}, {"full": {"events": []}, "nets": []}, rows)
+        self.assertEqual((f["serves"]["lastOk"], f["serves"]["lastN"], f["serves"]["lastNoEnd"]), (2, 3, 1))
+        t = ch.total([f])
+        self.assertEqual((t["serve_lastOk"], t["serve_lastN"], t["serve_lastNoEnd"]), (2, 3, 1))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -65,6 +65,7 @@ def modules(*entries, folder=HERE):
 _INFO = {}
 ALL = "*"
 _DYNAMIC = {"globals", "vars", "eval", "exec", "locals"}
+_JOB = __import__("re").compile(r"^[A-Za-z_]\w*:[A-Za-z_]\w*$")      # A180: a "module:name" string of a job function
 
 
 def _local(m, folder):
@@ -204,6 +205,13 @@ def reach(*entries, folder=HERE):
                     use(x.module.split(".")[0], [ALL if a.name == "*" else a.name for a in x.names])
                 elif isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in _DYNAMIC:
                     use(m, [ALL])
+                elif isinstance(x, ast.Constant) and isinstance(x.value, str) and _JOB.match(x.value) \
+                        and _local(x.value.split(":")[0], folder):
+                    # A180: a "module:name" string (ball_full.fit_chunks: the job function of a process pool, resolved
+                    # with import_module) reaches name of module
+                    mod, name = x.value.split(":")
+                    run(mod)
+                    use(mod, [name])
                 elif isinstance(x, ast.Call) and (getattr(x.func, "id", None) == "__import__"
                                                   or getattr(x.func, "attr", None) == "import_module"):
                     for a in x.args[:1]:

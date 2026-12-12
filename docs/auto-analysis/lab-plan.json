@@ -5210,8 +5210,10 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E398"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "ball_bounce gives the right kind at a flight break: 27 labeled hits now 'other', 32 labeled bounces now hit/other/end (E440)",
@@ -5251,8 +5253,10 @@
    "milestone": "M3",
    "issues": [],
    "owner": "S4",
-   "journal": [],
-   "status": "in_progress",
+   "journal": [
+    "E441"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the case history reports bounces found among the seen bounces apart from the hidden ones the user marked with the I key (16 of the 69 misses are hidden)",

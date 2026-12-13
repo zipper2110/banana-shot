@@ -13,6 +13,14 @@ import kotlin.test.assertTrue
 /** A197 item 29: the video of a run of several files, the offsets, the identity, and the split at a file boundary. */
 class DetectVideoTest {
     @Test
+    fun `the no-sound warning of a file shows in the app language, other warnings as they are`() {
+        assertEquals(
+            "There is no sound in b.mp4. The detection in this file can be less exact.\n• The court is not plausible.",
+            org.litvin.ui.tabs.points.detect.DetectTexts.warnings(listOf("no sound in b.mp4", "The court is not plausible.")).let { it!!.removePrefix("• ") },
+        )
+    }
+
+    @Test
     fun `the offsets are the sums of the durations before each file`() {
         val video = DetectVideo.ofFiles(listOf(File("a.mp4") to 300_500L, File("b.mp4") to 200_000L, File("c.mp4") to 99_000L))
         assertEquals(listOf(0L, 300_500L, 500_500L), video.parts.map { it.offsetMs })

@@ -270,7 +270,18 @@ internal object DetectTexts {
 
     /** All warnings of a result (G13), one on each line, or null when there is none. */
     fun warnings(warnings: List<String>): String? =
-        warnings.takeIf { it.isNotEmpty() }?.joinToString("\n") { if (warnings.size > 1) "• $it" else it }
+        warnings.takeIf { it.isNotEmpty() }?.map(::warning)?.joinToString("\n") { if (warnings.size > 1) "• $it" else it }
+
+    /**
+     * One warning of a result in the app language when the app knows it, else the English text of the runner. A197 item
+     * 29: "no sound in <file>" of the Rough runner (a file of a match of several files with no sound).
+     */
+    fun warning(text: String): String =
+        text.takeIf { it.startsWith(NO_SOUND_PREFIX) }?.let { tr("detect.wiz.noSound", "name" to it.removePrefix(NO_SOUND_PREFIX).trim()) } ?: text
+
+    /** The start of the no-sound warning of the Rough runner (S5: OnnxRoughRunner.NO_SOUND_WARNING). */
+    private const val NO_SOUND_PREFIX = "no sound in "
+
 }
 
 /**

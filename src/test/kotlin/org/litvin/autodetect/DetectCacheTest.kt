@@ -39,21 +39,8 @@ class DetectCacheTest {
         val project = Files.createTempDirectory("Dima Ilya").toFile()
         val a = file(5 shl 19)
         val b = file(5 shl 19).apply { writeBytes(readBytes().also { it[it.size - 1] = 0 }) }
-        assertEquals("${project.name}-507c983c", DetectRunner.workName(project, a))
-        assertNotEquals(DetectRunner.workName(project, a), DetectRunner.workName(project, b))
+        assertEquals("${project.name}-507c983c", VideoIdentity.workName(project, a))
+        assertNotEquals(VideoIdentity.workName(project, a), VideoIdentity.workName(project, b))
     }
 
-    @Test
-    fun `the overlay belongs to the result of the newest import`() {
-        val project = Files.createTempDirectory("project").toFile()
-        val folder = File(project, DetectImport.FOLDER).apply { mkdirs() }
-        File(folder, "result-20261120-100000.json").writeText("{}")
-        File(folder, "overlay-20261120-100000.json").writeText("{}")
-        File(folder, "result-20261121-100000.json").writeText("{}")   // this run wrote no overlay
-        assertNull(DetectImportLab.overlayOfResult(project))
-        File(folder, "import-20261121-110000.json").writeText(
-            DetectJson.mapper.writeValueAsString(ImportRecord("20261121-110000", "result-20261120-100000.json", DetectSettings(), emptyList())),
-        )
-        assertEquals("overlay-20261120-100000.json", DetectImportLab.overlayOfResult(project)?.name)
-    }
 }

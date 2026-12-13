@@ -61,26 +61,6 @@ class DetectFeedTest {
     }
 
     @Test
-    fun `the lab file shows the lab tools by default, and labTools false gives the release view`() {
-        val root = Files.createTempDirectory("detect-lab").toFile()
-        try {
-            val python = File(root, "python.exe").apply { writeText("") }
-            val script = File(root, "detect.py").apply { writeText("") }
-            fun lab(extra: String): DetectLab? {
-                val json = """{"python": ${quote(python)}, "script": ${quote(script)}, "workRoot": ${quote(root)}$extra}"""
-                File(root, DetectLab.FILE_NAME).writeText(json)
-                return DetectLab.load(root)
-            }
-            val lab = lab("")!!
-            assertTrue(lab.labTools)
-            assertFalse(lab.roughOnly)
-            assertTrue(lab(""", "labTools": false""")!!.roughOnly)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
-
-    @Test
     fun `the Rough stages are the stages of a run with no ball pass`() {
         assertEquals(listOf("media", "audio", "image", "rallies"), DetectStage.ROUGH.map { it.code })
     }

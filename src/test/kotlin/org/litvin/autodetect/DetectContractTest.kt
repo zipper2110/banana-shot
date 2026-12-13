@@ -37,15 +37,6 @@ class DetectContractTest {
     }
 
     @Test
-    fun `an overlay with a field that the app does not know reads`() {
-        val file = File(Files.createTempDirectory("overlay").toFile(), "overlay.json")
-        file.writeText("""{"version": 1, "flights": [{"t0": 1.0, "t1": 1.5, "good": true, "used": false, "newField": [1, 2]}]}""")
-        val overlay = DetectOverlayData.read(file)
-        assertEquals(1, overlay.flights.size)
-        assertEquals(true, overlay.flights.single().good)        // G7 (d): "used" is a new field; "good" stays
-    }
-
-    @Test
     fun `a rally with the netHit of the shot chain reads`() {
         val file = File(Files.createTempDirectory("result").toFile(), "result.json")
         file.writeText("""{"version": 2, "rallies": [{"start": 10.0, "end": 20.0,

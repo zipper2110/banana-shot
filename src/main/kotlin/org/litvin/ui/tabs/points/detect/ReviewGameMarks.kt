@@ -129,8 +129,12 @@ internal object ReviewGameMarks {
      *   the end of a set by the same count), and in a tie-break after each 6 points.
      * - In each later game, the expected end of the server of the score ([servers]) is checked at the first sure point
      *   of the game that is not in a tie-break. Only the first wrong game gets a warning: the games after it depend on it.
-     * - [ids]: only the points with a known game (the points before each of them have a winner). From the game of the
-     *   first point of [stayed] ("They stayed on their ends") on, there is no check.
+     * - [ids]: only the points with a known game (the points before each of them have a winner).
+     * - [switches] (A197 item 34): the answers of the user. From the game of a switch on (the game of its point now, or
+     *   the saved game when the point is gone), the players change ends by the rule ([Switch.changes]) or keep their
+     *   ends (then the server end alternates each game, as the server). At a switch, the expected end follows the end
+     *   that the run saw at its point.
+     * The result has the point and the rule at its game (true: the standard end changes).
      */
     fun endsCheck(
         ids: List<String>,
@@ -139,11 +143,13 @@ internal object ReviewGameMarks {
         places: Map<String, Place>,
         firstPoint: String,
         firstServer: Int,
-        stayed: Set<String>,
-    ): String? {
+        switches: List<Switch> = emptyList(),
+    ): EndsWarning? {
         val anchor = places[firstPoint]?.takeIf { firstPoint in ids } ?: return null
         val anchorNear = seen[firstPoint]?.near ?: return null
-        val stop = stayed.mapNotNull { places[it]?.game }.minOrNull() ?: Int.MAX_VALUE
+        // The switches by game; a later answer for the same game wins
+        val switchAt = HashMap<Int, Switch>()
+        switches.forEach { switch -> switchAt[places[switch.point]?.game ?: switch.game] = switch }
         // The game in set and the tie-break points of each game, and the first sure point of each game
         val inSet = HashMap<Int, Int>()
         val tiebreakPoints = HashMap<Int, Int>()
@@ -156,19 +162,33 @@ internal object ReviewGameMarks {
         }
         val last = inSet.keys.maxOrNull() ?: return null
         var nearPlayer = if (anchorNear) firstServer else 3 - firstServer
+        var standard = switchAt.filterKeys { it <= anchor.game }.maxByOrNull { it.key }?.value?.changes ?: true
         for (game in anchor.game..last) {
-            if (game >= stop) return null
-            if (game > anchor.game) {
+            val switch = switchAt[game]?.takeIf { game > anchor.game }
+            if (switch != null) standard = switch.changes
+            if (game > anchor.game && standard) {
                 val before = game - 1
                 val changes = (if ((inSet[before] ?: 0) % 2 == 0) 1 else 0) + ((tiebreakPoints[before] ?: 0) - 1).coerceAtLeast(0) / 6
                 if (changes % 2 == 1) nearPlayer = 3 - nearPlayer
             }
+            // At a switch the expected end follows the end that the run saw at its point
+            switch?.point?.takeIf { it in ids }?.let { at ->
+                val near = seen[at]?.near ?: return@let
+                val server = servers[at] ?: return@let
+                nearPlayer = if (near) server else 3 - server
+            }
             val point = firstOfGame[game] ?: continue
             val server = servers[point] ?: continue
-            if (seen.getValue(point).near != (server == nearPlayer)) return point
+            if (seen.getValue(point).near != (server == nearPlayer)) return EndsWarning(point, standard)
         }
         return null
     }
+
+    /** A197 item 34: a switch of the end rule at the game of [point] (see [endsCheck]). */
+    data class Switch(val point: String, val game: Int, val changes: Boolean)
+
+    /** A197 item 34: the warning of [endsCheck] at [point]; [standard]: the standard end changes are the rule there. */
+    data class EndsWarning(val point: String, val standard: Boolean)
 
     /** The marks of the points of [timeline], by point id. [ids] are the ids of the points in the order of the timeline. */
     fun of(ids: List<String>, timeline: ScoringEngine.Timeline): Map<String, Mark> {

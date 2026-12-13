@@ -127,7 +127,7 @@ internal class RoughReview(
     }
 
     // A197 item 33: the ends of the players across games
-    /** The answers of the review for the ends ([EndsRecord]): the first server, a skip, and "They stayed". */
+    /** The answers of the review for the ends ([EndsRecord]): the first server, a skip, and the switches of the rule. */
     private var ends: org.litvin.autodetect.EndsRecord = reviewDir?.let { org.litvin.autodetect.EndsRecord.read(it) } ?: org.litvin.autodetect.EndsRecord()
 
     /** The point of the first-server question, or null when the review does not ask. */
@@ -135,6 +135,12 @@ internal class RoughReview(
 
     /** The warning of the check across games: the point and its text, or null. */
     private var endsWarning: Pair<String, String>? = null
+
+    /** A197 item 34: the rule at the warning across games (true: the standard end changes). */
+    private var endsStandard = true
+
+    /** The games of the points at the last check (for the game of a switch). */
+    private var lastPlaces: Map<String, ReviewGameMarks.Place> = emptyMap()
 
     /** The warnings where the user chose "Check the points" (until the score changes). */
     private val endsChecking = HashSet<String>()
@@ -295,13 +301,18 @@ internal class RoughReview(
         }
     }
 
+    /** A197 item 34: "They stayed on their ends" (standard rule) or "They changed ends here" (ends kept). */
+    private val endsSwitchButton by lazy {
+        button(tr("review.ends.stayed"), null, "review-ends-switch", tr("review.ends.stayedTip")) { endsSwitch() }
+    }
+
     /** A197 item 33: the two answers to the warning across games, under the warning of the selected point. */
     private val endsAnswers: JPanel by lazy {
         JPanel(GridLayout(1, 2, 8, 0)).apply {
             name = "review-ends-answers"
             isOpaque = false
             isVisible = false
-            add(button(tr("review.ends.stayed"), null, "review-ends-stayed", tr("review.ends.stayedTip")) { endsStayed() })
+            add(endsSwitchButton)
             add(button(tr("review.ends.checkPoints"), null, "review-ends-check", tr("review.ends.checkTip")) { endsCheckPoints() })
         }
     }
@@ -1137,12 +1148,16 @@ internal class RoughReview(
         places: Map<String, ReviewGameMarks.Place>,
         servers: Map<String, Int?>,
     ) {
+        lastPlaces = places
         val ids = points.map { it.id }
         val answered = ends.firstPoint?.takeIf { it in ids && it in seen && ends.firstServer != null }
         endsAskPoint = if (reviewDir == null || ends.skipped || answered != null) null else ReviewGameMarks.firstSurePoint(ids, seen, places)
-        endsWarning = answered?.let { first ->
-            ReviewGameMarks.endsCheck(known, seen, servers, places, first, ends.firstServer!!, ends.stayed.toSet())
-        }?.let { id ->
+        val switches = ends.switches.map { ReviewGameMarks.Switch(it.point, it.game, it.changes) }
+        val warning = answered?.let { first -> ReviewGameMarks.endsCheck(known, seen, servers, places, first, ends.firstServer!!, switches) }
+        endsStandard = warning?.standard ?: true
+        endsSwitchButton.text = tr(if (endsStandard) "review.ends.stayed" else "review.ends.changedHere")
+        endsSwitchButton.toolTipText = tr(if (endsStandard) "review.ends.stayedTip" else "review.ends.changedHereTip")
+        endsWarning = warning?.point?.let { id ->
             val args = arrayOf("point" to ids.indexOf(id) + 1, "game" to (places[id]?.game ?: 0) + 1)
             id to if (id in endsChecking) tr("review.ends.check", *args) else tr("review.ends.changed", *args)
         }
@@ -1169,10 +1184,14 @@ internal class RoughReview(
         reload()
     }
 
-    /** "They stayed on their ends": from the game of the warning on, the expected ends follow the video. */
-    internal fun endsStayed() {
+    /**
+     * A197 item 34: "They stayed on their ends" (under the standard rule) or "They changed ends here" (when the players
+     * keep their ends): from the game of the warning on, the other rule. The check goes on with it.
+     */
+    internal fun endsSwitch() {
         val id = endsWarning?.first ?: return
-        writeEnds(ends.copy(stayed = ends.stayed + id))
+        val game = lastPlaces[id]?.game ?: 0
+        writeEnds(ends.copy(switches = ends.switches + org.litvin.autodetect.EndsSwitch(id, game, changes = !endsStandard)))
         reload()
     }
 

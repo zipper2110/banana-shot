@@ -10,15 +10,16 @@ import java.io.File
  * - [firstPoint], [firstServer]: the first point with a sure server end, and the player (1 or 2) that serves there.
  *   With this answer the review checks the server end of each game against the end changes of the rules.
  * - [skipped]: the user skipped the question. Then there is no check across games.
- * - [stayed]: the points where the user said "They stayed on their ends". From the game of the first of them on, the
- *   expected ends follow the video: no check across games.
+ * - [switches] (A197 item 34): the answers "They stayed on their ends" (changes = false: from that game on the players
+ *   keep their ends) and "They changed ends here" (changes = true: from that game on the standard end changes again).
+ *   Each switch has its point and the game of the point (counted from 0) when the user answered.
  */
 data class EndsRecord(
     val version: Int = 1,
     val firstPoint: String? = null,
     val firstServer: Int? = null,
     val skipped: Boolean = false,
-    val stayed: List<String> = emptyList(),
+    val switches: List<EndsSwitch> = emptyList(),
 ) {
     @get:JsonIgnore
     val answered: Boolean get() = firstPoint != null && firstServer != null
@@ -37,3 +38,6 @@ data class EndsRecord(
         }
     }
 }
+
+/** A197 item 34: a switch of the end rule at the game of [point] ([game] when the user answered; see [EndsRecord]). */
+data class EndsSwitch(val point: String = "", val game: Int = 0, val changes: Boolean = false)

@@ -705,7 +705,7 @@ class RoughReviewTest {
     }
 
     @Test
-    fun `the first-server question turns on the check across games, and They stayed on their ends quiets it (item 33)`() {
+    fun `the first-server question turns on the check across games, and They stayed on their ends switches the rule (items 33-34)`() {
         val dir = Files.createTempDirectory("ends-check").toFile()
         try {
             // 3 games of 4 points; the run sees the first point of each game. By the rules Anna (the first server) is near
@@ -745,13 +745,17 @@ class RoughReviewTest {
                     click("review-ends-check")                                        // the warning stays, with what can be wrong
                     assertTrue((window.contentPane.find("review-game-warning") as JLabel).text.contains("may be missing"))
                     assertFalse(shown("review-ends-answers"))
-                    window.endsStayed()
+                    assertEquals("They stayed on their ends", (window.contentPane.find("review-ends-switch") as JButton).text)
+                    window.endsSwitch()                                               // item 34: the ends kept from game 3
                     assertNull(window.endsWarningId)
                     assertFalse("i" in window.gameWarningIds)
                 }
             }
             val record = org.litvin.autodetect.EndsRecord.read(dir)
-            assertEquals(Triple("a", 1, listOf("i")), Triple(record.firstPoint, record.firstServer, record.stayed))
+            assertEquals(
+                Triple("a", 1, listOf(org.litvin.autodetect.EndsSwitch("i", 2, changes = false))),
+                Triple(record.firstPoint, record.firstServer, record.switches),
+            )
         } finally {
             dir.deleteRecursively()
         }

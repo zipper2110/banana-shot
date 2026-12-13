@@ -238,7 +238,7 @@ class RoughWizardTest {
                         "Delete a false point with “Delete”.",
                     WizardPages.resultLimitsText(),
                 )
-                assertEquals(setOf("detect-close", "detect-result-next"), buttons(frame))
+                assertEquals(setOf("detect-reset", "detect-close", "detect-result-next"), buttons(frame))
                 frame.setSize(1200, 800)
                 snapshot(frame, "a197-rough-5-result")
                 frame.button("detect-result-next").doClick()
@@ -265,6 +265,16 @@ class RoughWizardTest {
             assertEquals(0, host.reviews)
             assertTrue(host.imports.isEmpty())                                      // the points are already there
         }
+        // A197 item 18: "Erase and start over" on the Result page removes the run and goes back to the first step
+        wizard(root, engine, host) { wizard, frame ->
+            edt {
+                assertEquals(RoughWizard.Step.RESULT, wizard.step)
+                frame.button("detect-reset").doClick()
+                assertEquals(RoughWizard.Step.NOTICE, wizard.step)
+                assertFalse(File(root.project, DetectImport.FOLDER).exists())
+            }
+        }
+        root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}, {"start": 30.0, "end": 40.0}]}""")
         // After the first reviewed point: step 0 with "Continue review" and "Erase and start over", as before
         host.points = listOf(auto("a", 10_000).let { it.copy(auto = it.auto!!.copy(checked = true)) }, auto("b", 30_000))
         wizard(root, engine, host) { wizard, _ -> edt { assertEquals(RoughWizard.Step.EARLIER, wizard.step) } }

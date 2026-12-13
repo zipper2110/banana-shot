@@ -1,5 +1,7 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.ui.tabs.points.ScoreRequest
+import org.litvin.ui.tabs.points.PointControlsState
 import java.nio.file.Files
 import java.awt.geom.Rectangle2D
 import java.awt.Graphics2D
@@ -53,15 +55,26 @@ class RoughReviewTest {
 
         override fun points() = list.sortedBy { it.startMs }
         override fun winnerOf(pointId: String) = winners[pointId] ?: Outcome.NONE
-        override fun winnerSet(pointId: String) = winners[pointId]
-        override fun setWinner(pointId: String, outcome: Outcome) {
-            winners[pointId] = outcome
-            scoring?.setWinner(pointId, outcome)
-        }
-        override var canSetWinner = true
-        /** The scoring of the Points tab, for the scoreboard on the video (A197 item 12). */
+        override fun winnerSet(pointId: String) = scoring?.outcomeSet(pointId) ?: winners[pointId]
+        /** False: no open project, so the review has no markup (A197 item 17). */
+        var keepsWinners = true
+        val serverSwitches = mutableListOf<String>()
+        /** The scoring of the Points tab, for the scoreboard and the markup (A197 items 12 and 17). */
         var scoring: PointsScoring? = null
         override fun scoreboardAt(timeMs: Long) = scoring?.scoreboardAt(timeMs)
+        override fun markup(onScoreChanged: () -> Unit): ReviewMarkup? {
+            val real = scoring
+            if (real != null) {
+                val markup = ReviewMarkup(real.reviewScoring {})
+                real.reviewShown(ReviewRenderer { markup.render(); onScoreChanged() })
+                return markup
+            }
+            return if (keepsWinners) ReviewMarkup(WinnerScoring(this)) else null
+        }
+        override fun switchServer(pointId: String) {
+            serverSwitches += pointId
+            scoring?.switchServerOf(pointId)
+        }
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             if (endMs <= startMs) return false
             list = list.map { if (it.id == pointId) it.copy(startMs = startMs.toInt(), endMs = endMs.toInt()) else it }
@@ -92,6 +105,25 @@ class RoughReviewTest {
         }
 
         fun open() = list.filter { it.auto?.checked == false }.map { it.id }
+    }
+
+    /** The basic markup of the fake host: the winner of each clip only, as the default markup of the lab review. */
+    private class WinnerScoring(private val host: Host) : ReviewScoring {
+        override val players get() = host.players
+        override val isAdvanced = false
+        override fun stateOf(pointId: String?): PointControlsState {
+            val points = host.points()
+            val index = points.indexOfFirst { it.id == pointId }
+            if (index < 0) return PointControlsState(total = points.size)
+            return PointControlsState(index = index, total = points.size, outcome = host.winners[pointId] ?: Outcome.NONE, canScore = true)
+        }
+        override fun apply(request: ScoreRequest, pointId: String) {
+            if (request is ScoreRequest.Winner) host.winners[pointId] = request.outcome
+        }
+        override fun answerServer(pointId: String, player: Int) {}
+        override fun overrideScore(pointId: String, parent: javax.swing.JComponent) {}
+        override fun endingOf(pointId: String): org.litvin.scoring.Ending? = null
+        override fun choiceOf(choices: List<org.litvin.scoring.EndingChoice>, pointId: String) = choices.first()
     }
 
     private class Player : SwingMediaPlayer {
@@ -170,11 +202,10 @@ class RoughReviewTest {
     @Test
     fun `the release review has the points and no lab parts, and Accept all marks them and closes`() =
         review(rough("a", 10_000), rough("b", 30_000), setup = { warningList = listOf("No tennis court found in the video.") }) {
-            listOf("review-tab", "points-serve", "review-near", "review-server", "review-serve-side", "review-overlay-row",
+            listOf("review-tab", "review-near", "review-server", "review-serve-side", "review-overlay-row",
                 "review-court-switch", "review-colors-help", "review-evidence", "review-note", "review-check").forEach {
                 assertNull(window.contentPane.find(it), it)
             }
-            assertNull(window.rootPane.actionMap.get("review.S"))
             assertNull(window.rootPane.actionMap.get("review.V"))
             assertEquals("To review: 2 of 2 points", text("review-count"))
             assertTrue(text("review-warning").contains("No tennis court found in the video."))
@@ -256,20 +287,25 @@ class RoughReviewTest {
         }
 
     @Test
-    fun `the winner buttons of the Points tab set the winner by hand, and the winner is optional (A197)`() =
+    fun `the controls of the Points tab are under the video, above the point bar, and set the winner by hand (A197 items 11, 17)`() =
         review(rough("a", 10_000), rough("b", 30_000), rough("c", 50_000), rough("d", 70_000)) {
-            assertTrue(shown("review-winner"))
-            val p1 = window.contentPane.find("review-winner-1") as JButton
-            val none = window.contentPane.find("review-no-winner") as JButton
-            val p2 = window.contentPane.find("review-winner-2") as JButton
-            assertEquals(listOf("Anna", "No winner", "Bea"), listOf(p1.text, none.text, p2.text))
-            assertFalse(p1.isSelected || none.isSelected || p2.isSelected)          // a Rough run gives no winner
-            click("review-winner-1")                                                // a: Anna
+            val markup = assertNotNull(window.contentPane.find("review-markup"))
+            assertEquals(java.awt.BorderLayout.NORTH, (markup.parent.layout as java.awt.BorderLayout).getConstraints(markup))
+            assertNotNull(window.contentPane.find("points-serve"))
+            assertNotNull(window.contentPane.find("points-override-score"))
+            val p1 = window.contentPane.find("points-player-1-point") as JButton
+            val none = window.contentPane.find("points-no-point") as JButton
+            val p2 = window.contentPane.find("points-player-2-point") as JButton
+            assertEquals(listOf("Anna", "Bea"), listOf(p1.text, p2.text))
+            assertFalse(p1.isSelected || p2.isSelected)                             // a Rough run gives no winner
+            click("points-player-1-point")                                          // a: Anna
             assertEquals(Outcome.P1, host.winners["a"])
             assertTrue(p1.isSelected)
             key("R")                                                                // accept a with a winner, and go to b
             key("E")                                                                // b: Bea, by its key
             assertEquals(Outcome.P2, host.winners["b"])
+            key("S")                                                                // b: the other player serves
+            assertEquals(listOf("b"), host.serverSwitches)
             key("R")                                                                // accept b, and go to c
             key("W")                                                                // c: "No winner", as W in the Points tab
             assertEquals(Outcome.NONE, host.winners["c"])
@@ -304,7 +340,7 @@ class RoughReviewTest {
                 }
                 val atB = boardAt(31_000)
                 assertEquals(atB, boardAt(51_000))                                   // no winners: the score stays
-                click("review-winner-1")                                             // a (selected): Anna
+                click("points-player-1-point")                                       // a (selected): Anna
                 val atBAfter = boardAt(31_000)
                 assertTrue(atB != atBAfter, "the board at b must show the point of a")
                 assertEquals(atBAfter, boardAt(51_000))                              // b has no winner: no change
@@ -323,10 +359,11 @@ class RoughReviewTest {
     }
 
     @Test
-    fun `with no project that keeps winners, the review shows no winner buttons and binds no keys (A197)`() =
-        review(rough("a", 10_000), setup = { canSetWinner = false }) {
-            assertFalse(shown("review-winner"))
+    fun `with no open project, the review shows no controls of the Points tab and binds no keys (A197)`() =
+        review(rough("a", 10_000), setup = { keepsWinners = false }) {
+            assertNull(window.contentPane.find("review-markup"))
             assertNull(window.rootPane.actionMap.get("review.Q"))
+            assertNull(window.rootPane.actionMap.get("review.S"))
             click("review-accept-all")
             assertEquals(emptyList(), host.open())
         }

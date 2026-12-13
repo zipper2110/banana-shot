@@ -21,7 +21,6 @@ import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
-import org.litvin.ui.tabs.points.ui.OutcomeButton
 import org.litvin.ui.tabs.points.ui.PlaybackBar
 import java.awt.BorderLayout
 import java.awt.Component
@@ -128,27 +127,14 @@ internal class RoughReview(
     }
 
     /**
-     * A197 (the user, 2026-12-13): the winner buttons of the Points tab, with the same names, colors and keys (Q, W, E).
-     * The winner is optional: Accept and "Accept all" need none. The buttons show only when the project keeps winners.
+     * A197 item 17 (the user, 2026-12-13): the controls of the point bar of the Points tab under the video, above the
+     * point bar, as in the lab review: the serve button (S), the winner buttons (Q, W, E) and Override score. They change
+     * the score of the project as in the Points tab, and the scoreboard on the video follows at once. The winner is
+     * optional: Accept and "Accept all" need none. Null when no project is open: then the review has no markup.
      */
-    private val winnerButtons: List<Pair<OutcomeButton, Outcome>> = listOf(
-        OutcomeButton(1, AppShortcuts.SCORE_PLAYER_1.display).apply { name = "review-winner-1" } to Outcome.P1,
-        OutcomeButton(0, AppShortcuts.SCORE_NO_POINT.display).apply { name = "review-no-winner" } to Outcome.NONE,
-        OutcomeButton(2, AppShortcuts.SCORE_PLAYER_2.display).apply { name = "review-winner-2" } to Outcome.P2,
-    ).onEach { (button, outcome) ->
-        when (outcome) {
-            Outcome.P1 -> button.setPlayer(host.players.p1Name, host.players.p1Color)
-            Outcome.P2 -> button.setPlayer(host.players.p2Name, host.players.p2Color)
-            Outcome.NONE -> button.setPlayer(tr("points.outcome.noWinner"), Palette.LINE_6)
-        }
-        button.addActionListener { setWinner(outcome); focusVideo() }
-    }
-
-    private val winnerRow = JPanel(GridLayout(1, 3, 6, 0)).apply {
-        name = "review-winner"
-        isOpaque = false
-        isVisible = host.canSetWinner
-        winnerButtons.forEach { add(it.first) }
+    private val markup: ReviewMarkup? = host.markup { scoreChanged() }?.apply {
+        onChanged = { scoreChanged() }
+        onSwitchServer = { switchServer() }
     }
 
     private val sub = JLabel().apply {
@@ -306,6 +292,7 @@ internal class RoughReview(
             add(video, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
+                markup?.let { add(it.panel, BorderLayout.NORTH) }       // A197 item 17: above the point bar
                 add(controls, BorderLayout.CENTER)
                 add(playbackBar, BorderLayout.SOUTH)
             }, BorderLayout.SOUTH)
@@ -349,7 +336,6 @@ internal class RoughReview(
         val selected = Stack(pad = Insets(12, 16, 12, 16), gap = 8).apply {
             isOpaque = false
             add(pointTitle)
-            add(winnerRow)
             add(pair(acceptButton, deleteButton))
             add(pair(addButton, gapButton))
             add(message)
@@ -410,19 +396,25 @@ internal class RoughReview(
         bind("DELETE") { deleteSelected() }
         bind("ctrl Z") { undoLast() }
         bind("ESCAPE") { close() }
-        if (host.canSetWinner) {
-            bind(AppShortcuts.SCORE_PLAYER_1.keyStroke) { setWinner(Outcome.P1) }
-            bind(AppShortcuts.SCORE_NO_POINT.keyStroke) { setWinner(Outcome.NONE) }
-            bind(AppShortcuts.SCORE_PLAYER_2.keyStroke) { setWinner(Outcome.P2) }
+        markup?.let { m ->
+            // The keys of the markup are the keys of the Points tab: Q, W, E (and the advanced keys), and S for the serve
+            m.keys().forEach { key -> bind(key.stroke) { key.action() } }
+            bind(AppShortcuts.SWITCH_SERVE.keyStroke) { switchServer() }
         }
     }
 
-    /** A197: the winner of the selected point by hand (a button or Q, W, E). The row shows it at once. */
-    internal fun setWinner(outcome: Outcome) {
+    /** A197 item 17: the other player serves the selected point (the serve button or S), as S in the Points tab. */
+    private fun switchServer() {
         val id = selectedId ?: return
-        if (!host.canSetWinner) return
-        host.setWinner(id, outcome)
+        host.switchServer(id)
+        scoreChanged()
+    }
+
+    /** The score of the project changed (a winner, the server, Override score): the rows, the markup and the board. */
+    private fun scoreChanged() {
+        if (closed) return
         reload()
+        markup?.render()
         drawBoard(player.currentTimeMs(), force = true)
     }
 
@@ -506,8 +498,7 @@ internal class RoughReview(
         } ?: tr("detect.review.noPoint")
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null
-        val winner = point?.let { host.winnerSet(it.id) }
-        winnerButtons.forEach { (button, outcome) -> button.update(point != null, point != null && winner == outcome, next = false) }
+        if (markup != null && markup.pointId != point?.id) markup.pointId = point?.id
         addButton.isEnabled = point != null
         acceptAllButton.isEnabled = points.isNotEmpty()
         gapButton.isEnabled = gapRows.isNotEmpty()
@@ -916,6 +907,7 @@ internal class RoughReview(
         player.onTimeChanged = null
         player.onStatusChanged = null
         player.setPreviewOverlay(null)
+        markup?.let(host::markupClosed)
         player.pause()
         player.close()
         dispose()

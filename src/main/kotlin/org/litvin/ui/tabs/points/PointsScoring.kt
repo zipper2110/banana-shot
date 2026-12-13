@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points
 
+import java.awt.Component
 import org.litvin.ui.commons.ErrorTexts
 import org.litvin.OverlaySpan
 import org.litvin.ScoreboardComponent
@@ -128,6 +129,8 @@ internal class PointsScoring(
     private val scoreSettingsEditor: ScoreSettingsEditor = ScoreSettingsDialog,
     /** Before the first Scoring rules of a project: the popup of an experimental sport, once for each sport. */
     private val onFirstScoreSettings: (Sport) -> Unit = {},
+    /** Override score: the dialog gives the new score, or null on Cancel. Tests give their own answer. */
+    private val overrideEditor: (Component, OverrideScoreInput) -> ScoreOverrideV1? = { parent, input -> OverrideScoreDialog.show(parent, input) },
 ) {
     /**
      * The serve button and the outcome buttons, in the point bar under the video.
@@ -831,7 +834,7 @@ internal class PointsScoring(
                 runCatching { timelineOf(trial).statesAfterPoint.getOrNull(index)?.isTiebreak }.getOrNull() ?: state.isTiebreak
             },
         )
-        val result = OverrideScoreDialog.show(parent, input) ?: return
+        val result = overrideEditor(parent, input) ?: return
         change {
             val overrides = if (result.isEmpty()) it.scoreOverrides - point.id else it.scoreOverrides + (point.id to result)
             it.copy(scoreOverrides = overrides)

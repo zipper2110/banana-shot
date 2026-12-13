@@ -25,11 +25,19 @@ internal interface ReviewPoints {
      */
     fun winnerSet(pointId: String): Outcome? = null
 
-    /** A197 (the user, 2026-12-13): sets the winner of the clip by hand, as the winner buttons of the Points tab do. */
-    fun setWinner(pointId: String, outcome: Outcome) {}
+    /**
+     * A197 item 17 (the user, 2026-12-13): the controls of the point bar of the Points tab for the review (the serve
+     * button, the winner buttons with Q, W, E, and Override score), the same part as in the lab review. Null when no
+     * project is open: the review then shows no markup. [onScoreChanged] runs after each change of the score, for
+     * example after Override score, so that the review shows the new score at once.
+     */
+    fun markup(onScoreChanged: () -> Unit): ReviewMarkup? = null
 
-    /** A197: true when the project keeps winners. The release review then shows the winner buttons. */
-    val canSetWinner: Boolean get() = false
+    /** The review window closed: [markup] does not show any more. */
+    fun markupClosed(markup: ReviewMarkup) {}
+
+    /** The serve button or S: the other player serves the clip, as S in the Points tab. The next points follow. */
+    fun switchServer(pointId: String) {}
 
     /**
      * A197 item 12 (the user, 2026-12-13): the scoreboard at [timeMs], with the scene and the style of the scoreboard of

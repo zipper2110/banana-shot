@@ -420,6 +420,10 @@ internal class RoughWizard(
                 }.apply { isEnabled = !engine.isRunning }
             }
             Step.RESULT -> {
+                // A197 item 18: "Erase and start over" of step 0 (the same text, question and effect), not the main button
+                left += WizardPages.button(tr("detect.erase"), "detect-reset", UiButton.Kind.SECONDARY, tr("detect.erase.tip")) {
+                    eraseAndStartOver()
+                }
                 // The points are already in the project: Close keeps them, and "Detect points" comes back to this page.
                 left += WizardPages.button(WizardTexts.CLOSE, "detect-close") { frame.dispose() }
                 right += WizardPages.button(WizardTexts.NEXT, "detect-result-next", UiButton.Kind.LIME) {

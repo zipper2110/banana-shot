@@ -272,10 +272,30 @@ class SwingPointsPanel internal constructor(
 
         override fun winnerSet(pointId: String) = scoring.outcomeSet(pointId)
 
-        // A197: the same change as a winner button of the Points tab (PointEndings.withWinnerOnly), with no question
-        override fun setWinner(pointId: String, outcome: org.litvin.scoring.Outcome) = scoring.setWinner(pointId, outcome)
+        // A197 item 17: the markup of the lab review (the point bar controls of this tab) for the release review
+        private var reviewRenderer: org.litvin.ui.tabs.points.detect.ReviewRenderer? = null
 
-        override val canSetWinner: Boolean get() = scoring.canRecordWinners
+        override fun markup(onScoreChanged: () -> Unit): org.litvin.ui.tabs.points.detect.ReviewMarkup? {
+            if (!scoring.canRecordWinners) return null
+            val markup = org.litvin.ui.tabs.points.detect.ReviewMarkup(scoring.reviewScoring { scoring.setPoints(dispatcher.getCompletedPoints()) })
+            val renderer = org.litvin.ui.tabs.points.detect.ReviewRenderer {
+                markup.render()
+                onScoreChanged()
+            }
+            reviewRenderer = renderer
+            scoring.reviewShown(renderer)
+            return markup
+        }
+
+        override fun markupClosed(markup: org.litvin.ui.tabs.points.detect.ReviewMarkup) {
+            reviewRenderer?.let(scoring::reviewClosed)
+            reviewRenderer = null
+        }
+
+        override fun switchServer(pointId: String) {
+            scoring.setPoints(dispatcher.getCompletedPoints())
+            scoring.switchServerOf(pointId)
+        }
 
         override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
 

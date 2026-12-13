@@ -120,6 +120,10 @@ internal interface DetectHost {
     val playersScore: PlayersScore
         get() = PlayersScore(players.p1Name, players.p2Name, players.p1Color, players.p2Color)
 
+    /** A197 item 32: the sport of the project (the match format of a run comes from it and the names). */
+    val sport: org.litvin.scoring.Sport
+        get() = org.litvin.scoring.Sport.TENNIS
+
     /** A150: the scoring rules of the project: the final score of the "Players and score" step follows them. */
     val matchRules: org.litvin.scoring.MatchRulesV1
         get() = org.litvin.scoring.MatchRulesV1()
@@ -160,6 +164,7 @@ internal object DetectTexts {
         DetectStage.POSE -> tr("detect.step.pose")
         DetectStage.RALLIES -> tr("detect.step.rallies")
         DetectStage.WINNERS -> tr("detect.step.winners")
+        DetectStage.SERVE -> tr("detect.step.serve")
     }
 
     /**

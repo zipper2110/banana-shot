@@ -224,6 +224,8 @@ class SwingPointsPanel internal constructor(
 
         override val matchRules get() = scoring.matchRules
 
+        override val sport get() = scoring.sport
+
         override fun savePlayersScore(value: org.litvin.ui.tabs.points.detect.PlayersScore) =
             scoring.savePlayersScore(value.p1Name, value.p2Name, value.p1Color, value.p2Color, value.finalScore)
 

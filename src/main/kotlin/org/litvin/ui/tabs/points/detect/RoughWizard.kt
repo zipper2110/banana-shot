@@ -625,12 +625,16 @@ internal class RoughWizard(
         }
     }
 
-    /** The settings of a run: Basic Rough (no ball stages), with the clip times of step 3. */
+    /**
+     * The settings of a run: Basic Rough (no ball stages), with the clip times of step 3. A197 item 32: the match format
+     * of the project (the names of the players step, which writes them into the project before this step).
+     */
     private fun settings(): DetectSettings = DetectSettings(
         level = DetectLevel.BASIC,
         mode = DetectMode.ROUGH,
         padBeforeMs = padBefore.selectedItem as? Int ?: 0,
         padAfterMs = padAfter.selectedItem as? Int ?: 0,
+        format = host.playersScore.let { DetectSettings.formatOf(host.sport, it.p1Name, it.p2Name) },
     ).normalized()
 
     /** The settings of the controls now. For the tests. */

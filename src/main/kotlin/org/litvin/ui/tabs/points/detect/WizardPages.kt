@@ -82,9 +82,11 @@ internal object WizardPages {
     /** "4 of 9 steps done" of [run]. A194: [rough] (the release view) counts the Rough stages only. */
     fun doneSteps(run: EarlierRun, rough: Boolean): String =
         if (rough) {
-            WizardTexts.doneSteps(run.doneStages.count { it in DetectStage.ROUGH }, DetectStage.ROUGH.size)
+            // A197 item 32: a finished run did all its steps (a run of before, or a run with no court, has no serve step)
+            val total = DetectStage.ROUGH.size
+            WizardTexts.doneSteps(if (run.finished) total else run.doneStages.count { it in DetectStage.ROUGH }, total)
         } else {
-            WizardTexts.doneSteps(run.doneStages.size, DetectStage.entries.size)
+            WizardTexts.doneSteps(run.doneStages.size, DetectStage.LAB.size)
         }
 
     /**

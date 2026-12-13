@@ -89,8 +89,6 @@ data class ShareProject(
         },
     )
 
-    private fun isTeam(name: String) = TEAM_SEPARATORS.any { it in name }
-
     /** The name of a side, or empty when the user did not type a name. */
     private fun sideName(name: String, side: Int): String {
         val trimmed = name.trim()
@@ -115,6 +113,9 @@ data class ShareProject(
 
     companion object {
         private val TEAM_SEPARATORS = listOf("/", "&", "+", " and ", " y ")
+
+        /** True when [name] is a team of two players, such as "Dima / Yana". */
+        fun isTeam(name: String) = TEAM_SEPARATORS.any { it in name }
 
         /**
          * The date on the thumbnail, for example "19 Oct 2026". The thumbnail is a text of the video, so the month

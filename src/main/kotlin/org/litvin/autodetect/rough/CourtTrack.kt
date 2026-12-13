@@ -74,22 +74,24 @@ class CourtTrack(private val det: CourtDetect, private val n: Int, private val p
         }
         if (found == null) return null
         var c = det.toImg(found.model!!, CourtDetect.COURT4); var ref = 2.0
+        log?.invoke("start row $first at ${times[first]}: cost ${found.cost} margin ${found.margin} corners ${c.joinToString { "%.1f".format(it) }}")
         val out = ArrayList<Window>()
         for ((i, t) in times.withIndex()) {
             val t1 = if (i + 1 < times.size) times[i + 1] else n
             val tm = System.nanoTime()
             val img = picture(t)
-            var f = if (img == null) Fit(c, CAP, CAP, false, "lost") else fitPicture(img, c, ref)
+            var f = if (img == null) Fit(c, CAP, CAP, false, "lost") else fitPicture(img, c, ref, keepStart = true)
             if (f.ok && !hasCamera(f.corners)) f = Fit(f.corners, f.v, f.chk, false, "no camera")
             stepSeconds.merge(f.how, (System.nanoTime() - tm) / 1e9, Double::plus)
             if (f.ok) { c = f.corners; ref = min(max(f.v, 1.0), 5.0) }
+            log?.invoke("row $t: ${f.how} chk ${f.chk} corners ${f.corners.joinToString { "%.1f".format(it) }}")
             out.add(Window(t, t1, f.corners, toH(f.corners), f.chk, f.ok, f.how))
         }
         if (first > 0) stepSeconds["start at row"] = first.toDouble()
         return out
     }
 
-    private class Fit(val corners: DoubleArray, val v: Double, val chk: Double, val ok: Boolean, val how: String)
+    internal class Fit(val corners: DoubleArray, val v: Double, val chk: Double, val ok: Boolean, val how: String)
 
     /** court_track.fit_window. */
     private fun fitWindow(t0: Int, start: DoubleArray, refCost: Double, one: Boolean): Fit {
@@ -97,23 +99,30 @@ class CourtTrack(private val det: CourtDetect, private val n: Int, private val p
         return fitPicture(img, start, refCost)
     }
 
+    /** A debug log of the fit steps (the lab checks); null in the app. */
+    var log: ((String) -> Unit)? = null
+
     /** The steps of court_track.fit_window on the picture [img]. */
-    private fun fitPicture(img: ByteArray, start: DoubleArray, refCost: Double): Fit {
+    internal fun fitPicture(img: ByteArray, start: DoubleArray, refCost: Double, keepStart: Boolean = false): Fit {
         val low = det.hidden(toH(start), CourtDetect.SAMPLES, true).any { it }
         val mask = if (low) CourtImage.lineMask(img, w, h) else CourtImage.trackMask(img, w, h)
         val dt = CourtImage.distance(mask, w, h)
         val fine = trackCost(dt, start)
         var best: Pair<DoubleArray, Double>? = null
+        var wideRan = false
+        log?.invoke("low $low mask ${mask.count { it }} fine(start) ${fine(start)}")
         if (fine(start) < refCost * 1.15 + 0.2) {
             val (c, v) = det.refine(fine, start)
             if (valid(c)) best = Pair(c, v)
         }
         if (best == null) {
+            wideRan = true
             val wide = trackCost(dt, start, cap = 45.0)
             for ((dx, dy) in listOf(Pair(0, 0), Pair(-30, 0), Pair(30, 0), Pair(0, -30), Pair(0, 30))) {
                 val s0 = DoubleArray(8) { start[it] + (if (it % 2 == 0) dx else dy) }
                 val (c1, _) = det.refine(wide, s0)
                 val (c2, v2) = det.refine(trackCost(dt, c1, limit = 25.0), c1)
+                log?.invoke("wide $dx $dy: c1 ${c1.joinToString { "%.1f".format(it) }} c2 ${c2.joinToString { "%.1f".format(it) }} v2 $v2 valid ${valid(c2)}")
                 if (valid(c2) && (best == null || v2 < best.second)) best = Pair(c2, v2)
                 if (best != null && best.second < refCost * 1.3 + 0.5) break
             }
@@ -124,6 +133,18 @@ class CourtTrack(private val det: CourtDetect, private val n: Int, private val p
             val th = CourtImage.tophat(CourtImage.gray(img, w, h), w, h)
             val r = check(th, best.first)
             c = r.first; chk = r.second
+            log?.invoke("check ${c.joinToString { "%.1f".format(it) }} chk $chk")
+            if (keepStart && wideRan) {
+                // Plan (b), E-row of S5: on ONE picture the players cover the lines, so the wide search can end on a
+                // wrong court with a check cost under TRUST (iPhone row 1221: 111 px off, check 0.93). The check of
+                // the start court decides: keep the court with the lower check cost.
+                val rs = check(th, start)
+                log?.invoke("start check ${rs.second}")
+                if (rs.second < chk) {
+                    c = rs.first; chk = rs.second
+                    if (chk < TRUST) return Fit(c, fine(c), chk, true, "track")
+                }
+            }
             if (chk < TRUST) return Fit(c, best.second, chk, true, "track")
         }
         val r = det.detect(img, prior = toH(start))

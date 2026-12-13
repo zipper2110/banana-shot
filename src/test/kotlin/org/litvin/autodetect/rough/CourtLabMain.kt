@@ -53,6 +53,7 @@ fun main(args: Array<String>) {
                 val f = File(files[s.coerceIn(0, files.size - 1)])
                 (if (f.isFile) readBgr(f) else null).also { reads++; readS += (System.nanoTime() - t1) / 1e9 }
             }
+            if (System.getenv("COURT_LOG") == "1") track.log = { System.err.println(it) }
             val ws = if (args[0] == "rows") track.runAt(mapper.readTree(File(args[3])).map { it.asInt() }) else track.run()
             val secs = (System.nanoTime() - t) / 1e9
             val peak = java.lang.management.ManagementFactory.getMemoryPoolMXBeans().sumOf { it.peakUsage?.used ?: 0L }
@@ -61,6 +62,15 @@ fun main(args: Array<String>) {
                 "jumps" to ws?.let { CourtTrack.jumps(det, it).map { j -> listOf(j.first, j.second) } },
                 "seconds" to secs, "readSeconds" to readS, "pictures" to reads, "steps" to track.stepSeconds, "peakJvmBytes" to peak))
             println("track ${ws?.size} windows, ${"%.0f".format(java.util.Locale.ROOT, secs)} s, pictures $reads")
+        }
+        "fit" -> {
+            // fit <picture> <8 corner values, comma separated> <ref cost>: one court_track.fit_window step, with its log
+            val bgr = readBgr(File(args[1]))
+            val start = args[2].split(",").map { it.toDouble() }.toDoubleArray()
+            val track = CourtTrack(CourtDetect(), 1) { bgr }
+            track.log = { println(it) }
+            val f = track.fitPicture(bgr, start, args[3].toDouble())
+            println("result ${f.how} ok ${f.ok} v ${f.v} chk ${f.chk} corners ${f.corners.joinToString { "%.1f".format(it) }}")
         }
         else -> error("mode")
     }

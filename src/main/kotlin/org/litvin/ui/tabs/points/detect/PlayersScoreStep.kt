@@ -41,19 +41,6 @@ import javax.swing.text.DocumentFilter
 import kotlin.concurrent.thread
 
 /**
- * What the "Players and score" step gives (A150): the names and the colors of the players, and the final score of the
- * match (null: the user did not type one). The user says who is who on the Identify players step (the user,
- * 2026-12-11): this step does not tie player 1 to an end of the court.
- */
-internal data class PlayersScore(
-    val p1Name: String,
-    val p2Name: String,
-    val p1Color: Color,
-    val p2Color: Color,
-    val finalScore: FinalScoreV1? = null,
-)
-
-/**
  * The texts of the "Players and score" step (A150). Casual and simple words, as in the site copy. The user
  * (2026-12-11): all texts of the step are in the catalogs ("detect.players.*", "detect.score.*").
  */

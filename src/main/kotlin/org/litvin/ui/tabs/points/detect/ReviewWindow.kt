@@ -163,7 +163,7 @@ internal interface ReviewHost : ReviewPoints {
 }
 
 /** The scoring of the default markup of [ReviewHost]: basic mode, with the winner of each clip only. */
-internal class BasicReviewScoring(private val host: ReviewHost) : ReviewMarkup.Scoring {
+internal class BasicReviewScoring(private val host: ReviewHost) : ReviewScoring {
     override val players: ScorePlayers get() = host.players
     override val isAdvanced: Boolean = false
 

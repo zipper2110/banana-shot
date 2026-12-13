@@ -83,7 +83,7 @@ import org.litvin.shared.util.Timecode
  * - Keyboard mappings: Space, C, V, A, Delete, Left/Right, Shift+Left/Right, and Up/Down for the speed
  * - Autosave of the EDL (edl.json) with a 300 ms debounce
  */
-class SwingPointsPanel(
+class SwingPointsPanel internal constructor(
     private val player: SwingMediaPlayer,
     private val adjustments: AdjustmentsSession,
     autosaveExecutor: ExecutorService,
@@ -101,7 +101,7 @@ class SwingPointsPanel(
     // The default scoring mode of new projects (B-68).
     modeDefaults: ScoringModeDefaults = ScoringModeDefaults.NONE,
     // The automatic point detection, or null on a PC with no lab (docs/auto-analysis/app-integration.md).
-    private val detect: org.litvin.autodetect.DetectRunner? = null,
+    private val detect: org.litvin.ui.tabs.points.detect.DetectSetup? = null,
     /** A195: the popup at the first use of the detection in the release view (a preview, with a feedback button). */
     private val detectPreviewNotice: org.litvin.ui.tabs.points.detect.DetectPreviewNotice =
         org.litvin.ui.tabs.points.detect.DetectPreviewNotice.NONE,
@@ -226,8 +226,7 @@ class SwingPointsPanel(
         // The user (2026-12-10, "Erase and start over"): all points go, also the user's. The points list, the Detect
         // points button and the review follow at once (onPointsChanged), and the autosave writes the project.
         override fun eraseAllPoints() {
-            recordNearPlayers = emptyMap()
-            recordDetections = emptyMap()
+            detectLab?.erased()
             dispatcher.clearAll()
             setSelectedVisual(-1)
         }
@@ -260,24 +259,16 @@ class SwingPointsPanel(
     private var detectReview: org.litvin.ui.tabs.points.detect.ReviewView? = null
 
     /** What the review window changes in the project. */
-    /** A195: the release view of the detection (Basic Rough only, no winners): [org.litvin.autodetect.DetectLab.roughOnly]. */
-    private val detectRough: Boolean get() = detect?.lab?.roughOnly == true
+    /** A195: the release view of the detection (Basic Rough only, no winners): [org.litvin.ui.tabs.points.detect.DetectSetup.roughOnly]. */
+    private val detectRough: Boolean get() = detect?.roughOnly == true
 
-    private val reviewHost = object : org.litvin.ui.tabs.points.detect.ReviewHost {
+    /** The clips of the Points tab for the review windows (A197: the release part of the review host). */
+    private val reviewPoints = object : org.litvin.ui.tabs.points.detect.ReviewPoints {
         override val players get() = scoring.scorePlayers
 
         override fun points(): List<PointV1> = dispatcher.getCompletedPoints().sortedWith(compareBy({ it.startMs }, { it.endMs }))
 
         override fun winnerOf(pointId: String) = scoring.winnerOf(pointId)
-
-        override fun nearPlayerOf(pointId: String): Int? =
-            dispatcher.getCompletedPoints().firstOrNull { it.id == pointId }?.auto?.nearPlayer ?: recordNearPlayers[pointId]
-
-        override fun setWinner(pointId: String, winner: org.litvin.scoring.Outcome) {
-            // The scoring must know the clips of the project as they are now.
-            scoring.setPoints(dispatcher.getCompletedPoints())
-            scoring.setWinner(pointId, winner)
-        }
 
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             val label = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId }?.label
@@ -292,21 +283,7 @@ class SwingPointsPanel(
 
         override fun declinePoint(pointId: String) {
             val point = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId } ?: return
-            val mark = point.auto
-            val dir = projectDir?.let(::File)
-            if (mark != null && dir != null) {
-                val detection = recordDetections[pointId]
-                val rally = detection?.rally
-                runCatching {
-                    org.litvin.autodetect.DetectDeclined.add(
-                        dir,
-                        org.litvin.autodetect.DeclinedPoint(
-                            pointId, point.startMs, point.endMs, mark.kind.name, mark.winnerPercent, mark.nearPlayer,
-                            rally?.start, rally?.end, rally?.prob, detection?.resultFile, detection?.importFile,
-                        ),
-                    )
-                }.onFailure { io.github.oshai.kotlinlogging.KotlinLogging.logger {}.warn(it) { "Declined point not recorded" } }
-            }
+            detectLab?.pointDeclined(point)
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.moveServerMarkFrom(pointId)
             deletePoint(pointId)
@@ -314,9 +291,7 @@ class SwingPointsPanel(
 
         override fun restorePoint(point: PointV1, winner: org.litvin.scoring.Outcome): Boolean {
             if (!dispatcher.restorePoint(point)) return false
-            projectDir?.let(::File)?.let { dir ->
-                runCatching { org.litvin.autodetect.DetectDeclined.remove(dir, point.id) }
-            }
+            detectLab?.pointRestored(point.id)
             scoring.setPoints(dispatcher.getCompletedPoints())
             if (scoring.winnerOf(point.id) != winner) scoring.setWinner(point.id, winner)
             return true
@@ -336,80 +311,20 @@ class SwingPointsPanel(
             dispatcher.markChecked(pointIds)
         }
 
-        override fun detectionOf(pointId: String) = recordDetections[pointId]?.rally
-
-        override fun levelOf(pointId: String) = recordDetections[pointId]?.level
-
-        override fun gameEnds() = scoring.gameEndIds()
-
-        override fun gameMarks() = scoring.gameMarks()
-
-        override fun gamePlaces() = scoring.gamePlaces()
-
-        override fun handServers() = scoring.serverMarkIds()
-
-        override fun scoreOverrides() = scoring.scoreOverrideIds()
-
-        override fun serverOf(pointId: String) = scoring.serverOf(pointId)
-
-        override fun scoreServeSideOf(pointId: String) = scoring.serveSideOf(pointId)
-
-        override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
-
-        override fun markup() = scoring.reviewMarkup { scoring.setPoints(dispatcher.getCompletedPoints()) }
-
-        override fun markupClosed(markup: org.litvin.ui.tabs.points.detect.ReviewMarkup) = scoring.reviewClosed(markup)
-
-        override fun switchServer(pointId: String) {
-            scoring.setPoints(dispatcher.getCompletedPoints())
-            scoring.switchServerOf(pointId)
-        }
-
-        override fun overlayLayers() = detect?.loadOverlayLayers() ?: emptySet()
-
-        override fun reviewTab() = detect?.loadReviewTab()
-
-        override fun roughOnly() = detectRough
-
-        override fun setReviewTab(tab: String) {
-            detect?.saveReviewTab(tab)
-        }
-
-        override fun setOverlayLayers(layers: Set<String>) {
-            detect?.saveOverlayLayers(layers)
-        }
-
-        override fun noteOf(pointId: String) = detectNotes[pointId]?.text.orEmpty()
-
         override fun warnings() = detectWarnings
 
-        override fun setNote(pointId: String, text: String) {
-            val dir = projectDir?.let(::File) ?: return
-            val point = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId } ?: return
-            val detection = recordDetections[pointId]
-            val rally = detection?.rally
-            runCatching {
-                org.litvin.autodetect.DetectNotes.save(
-                    dir,
-                    org.litvin.autodetect.DetectNote(
-                        pointId, text, point.startMs, point.endMs, rally?.start, rally?.end,
-                        resultFile = detection?.resultFile, importFile = detection?.importFile,
-                    ),
-                )
-                detectNotes = org.litvin.autodetect.DetectNotes.read(dir)
-            }.onFailure { io.github.oshai.kotlinlogging.KotlinLogging.logger {}.warn(it) { "Detection note not saved" } }
-        }
+        override fun overlayLayers() = detect?.prefs?.loadOverlayLayers() ?: emptySet()
 
-        override fun swapWinners(pointIds: Set<String>) {
-            scoring.swapWinners(pointIds)
-            dispatcher.swapNearPlayers(pointIds, recordNearPlayers)
+        override fun setOverlayLayers(layers: Set<String>) {
+            detect?.prefs?.saveOverlayLayers(layers)
         }
     }
 
-    /** The player at the near end for the clips of an import before the mark of a clip had this value. */
-    private var recordNearPlayers: Map<String, Int> = emptyMap()
-    private var recordDetections: Map<String, org.litvin.autodetect.PointDetection> = emptyMap()
-    private var detectNotes: Map<String, org.litvin.autodetect.DetectNote> = emptyMap()
+    /** The lab parts of the detection (the lab review, the lab records), or null in the release (A197). */
+    private val detectLab: DetectPanelLab? by lazy {
+        detect?.panelLab(reviewPoints, dispatcher, scoring) { projectDir?.let(::File) }
+    }
+
     private var detectWarnings: List<String> = emptyList()
 
     // UI controls
@@ -1572,10 +1487,7 @@ class SwingPointsPanel(
         applyReplay(replays.stop())
         player.deactivatePreview("detection review")
         // The text is English only, as all texts of the detection are.
-        recordNearPlayers = runCatching { org.litvin.autodetect.DetectImportLab.nearPlayersOfRecords(File(dir)) }.getOrDefault(emptyMap())
-        recordDetections = runCatching { org.litvin.autodetect.DetectImport.detectionsOfRecords(File(dir)) }.getOrDefault(emptyMap())
-        detectNotes = runCatching { org.litvin.autodetect.DetectNotes.read(File(dir)) }.getOrDefault(emptyMap())
-        detectWarnings = org.litvin.autodetect.DetectImportLab.latestImportWarnings(File(dir))
+        detectWarnings = org.litvin.autodetect.DetectImport.latestImportWarnings(File(dir))
         busyNote.text = org.litvin.ui.tabs.points.detect.DetectTexts.REVIEW_BUSY
         videoCards.show(videoArea, BUSY_CARD)
         val closed: () -> Unit = {
@@ -1588,29 +1500,19 @@ class SwingPointsPanel(
             }
         }
         val selectId = org.litvin.ui.tabs.points.detect.reviewSelectId(selected, dispatcher.getCompletedPoints(), fromPoint = false)
-        // A197 (way B): the release view has its own review window, with no lab parts.
-        detectReview = if (detectRough) {
-            org.litvin.ui.tabs.points.detect.RoughReview(
-                owner = SwingUtilities.getWindowAncestor(this),
+        // A197 (way B): the release view has its own review window, with no lab parts. The lab opens its own window
+        // when the lab switch is on.
+        val owner = SwingUtilities.getWindowAncestor(this)
+        detectReview = detectLab?.openReview(owner, replayPlayers(), file, File(dir), adjustments.get(), selectId, closed)
+            ?: org.litvin.ui.tabs.points.detect.RoughReview(
+                owner = owner,
                 player = replayPlayers(),
                 videoFile = file,
                 adjustments = adjustments.get(),
-                host = reviewHost,
+                host = reviewPoints,
                 selectId = selectId,
                 onClosed = closed,
             ).also { it.isVisible = true }
-        } else {
-            org.litvin.ui.tabs.points.detect.ReviewWindow(
-                owner = SwingUtilities.getWindowAncestor(this),
-                player = replayPlayers(),
-                videoFile = file,
-                adjustments = adjustments.get(),
-                host = reviewHost,
-                overlayInfo = org.litvin.autodetect.DetectImportLab.overlayInfo(File(dir)),
-                selectId = selectId,
-                onClosed = closed,
-            ).also { it.isVisible = true }
-        }
     }
 
     /**

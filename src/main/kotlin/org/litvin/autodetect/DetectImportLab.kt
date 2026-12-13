@@ -95,20 +95,6 @@ object DetectImportLab {
     }
 
     /**
-     * The warnings of the result of the newest import of the project, for example "no court found". Empty when the
-     * project has no import or the files do not open.
-     */
-    fun latestImportWarnings(projectDir: File): List<String> {
-        val folder = File(projectDir, DetectImport.FOLDER)
-        val newest = folder.listFiles { f -> f.isFile && f.name.startsWith("import-") && f.name.endsWith(".json") }
-            ?.maxByOrNull { it.name } ?: return emptyList()
-        return runCatching {
-            val record = DetectJson.mapper.readValue(newest, ImportRecord::class.java)
-            DetectResult.read(File(folder, record.resultFile)).warnings
-        }.getOrDefault(emptyList())
-    }
-
-    /**
      * The overlay data of the result of the newest import of the project (G12: the overlay belongs to its result), or
      * of the newest result when the project has no import. Null when that run wrote no overlay: an overlay of another
      * run does not match the clips.

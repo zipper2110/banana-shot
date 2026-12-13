@@ -5,7 +5,6 @@ import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectResult
-import org.litvin.autodetect.DetectRunner
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
@@ -313,7 +312,8 @@ internal class ReasonField(current: ScoreReason?, private val onSave: (ScoreReas
  * The Points tab calls [refresh] when the clips or the project change.
  */
 internal class DetectBar(
-    private val runner: DetectRunner,
+    /** The detection of the app (A197: the release setup or the lab setup). */
+    private val setup: DetectSetup,
     private val host: DetectHost,
     /** A195: the popup at the first use in the release view ([org.litvin.autodetect.DetectLab.roughOnly]). */
     private val previewNotice: DetectPreviewNotice = DetectPreviewNotice.NONE,
@@ -353,27 +353,13 @@ internal class DetectBar(
      */
     fun openWizard() {
         // A195: the first use in the release view shows the preview popup first; "Send feedback" opens only the feedback
-        if (runner.lab.roughOnly && previewNotice.showOnce(this)) return
-        if (runner.lab.roughOnly) roughWizard().open() else DetectWizard(this, runner, host).open()
-    }
-
-    /**
-     * A197 (way B): the release wizard with the lab runner (the lab switch off). The work files are in the work root of
-     * the lab. With the in-app runner of S5 (A191), the app gives that runner and its work root in place of these.
-     */
-    internal fun roughWizard(): RoughWizard {
-        val root = runner.lab.workRoot.takeIf { it.isNotBlank() }?.let(::File)
-        return RoughWizard(
-            this, runner, host, root,
-            workDir = { dir, video -> root?.let { File(it, DetectRunner.workName(dir, video)) } },
-            loadSettings = runner::loadSettings,
-            saveSettings = runner::saveSettings,
-        )
+        if (setup.roughOnly && previewNotice.showOnce(this)) return
+        setup.openWizard(this, host)
     }
 
     override fun addNotify() {
         super.addNotify()
-        unlisten = runner.listen { EventQueue.invokeLater(::refresh) }
+        unlisten = setup.engine.listen { EventQueue.invokeLater(::refresh) }
         refresh()
     }
 
@@ -392,7 +378,7 @@ internal class DetectBar(
     }
 
     private fun render() {
-        val state = runner.state
+        val state = setup.engine.state
         if (state is DetectState.Running) ticker.start() else ticker.stop()
         val next = lookOf(state, host.projectDir, detected)
         show(next, if (next == Look.RUNNING) DetectProgress.of(state as DetectState.Running, nowMs()).totalPart else null)

@@ -262,11 +262,12 @@ object SwingApplicationFactory {
             fun showHelp(page: HelpPage, tab: HelpPage? = page) = helpDialog.value.open(page, tab)
 
             // Only a PC with the lab has the detection: the file autodetect.json in the app data folder.
-            val detectRunner = org.litvin.autodetect.DetectLab.load(services.paths.root)?.let {
-                org.litvin.autodetect.DetectRunner(it, services.paths.root)
-            }?.also { runner -> closeActions += runner::stop }
+            // A197: the lab detection on a PC with the lab (autodetect.json in the app data folder), else the in-app
+            // Rough runner when its model files are there, else no detection.
+            val detectSetup = org.litvin.ui.tabs.points.detect.DetectSetups.load(services.paths.root)
+                ?.also { setup -> closeActions += setup.engine::stop }
             // A196: the detection runs report their facts to the analytics. The exit counts an active run as interrupted.
-            val detectAnalytics = detectRunner?.let { DetectAnalytics.attach(it, analytics) }
+            val detectAnalytics = detectSetup?.let { DetectAnalytics.attach(it.engine, analytics) }
 
             // Exports report their facts to the analytics (B-9). The exit stops this before the exports stop.
             val renderAnalytics = RenderAnalytics(analytics)
@@ -360,7 +361,7 @@ object SwingApplicationFactory {
                 },
                 replayPlayers = { services.mediaPlayers.create(MediaScreen.REPLAY_EDITOR) },
                 modeDefaults = scoringModeDefaults,
-                detect = detectRunner,
+                detect = detectSetup,
                 detectPreviewNotice = org.litvin.ui.tabs.points.detect.PreferencesDetectPreviewNotice(scoreboardPreferences, services.dialogs) { message ->
                     feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message))
                 },

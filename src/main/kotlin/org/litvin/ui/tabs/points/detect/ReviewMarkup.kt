@@ -31,31 +31,7 @@ import javax.swing.JPanel
  * The review window has no pending point, so the Points tab selection and the pending point do not change. The review
  * window binds [keys]; it has its own keys for the server and for the move between points.
  */
-internal class ReviewMarkup(private val scoring: Scoring) {
-    /** What the markup needs from the scoring of the Points tab. */
-    interface Scoring {
-        val players: ScorePlayers
-        val isAdvanced: Boolean
-
-        /** The state of the point controls for the clip with [pointId] (null: no clip). */
-        fun stateOf(pointId: String?): PointControlsState
-
-        /** Does what the same key does in the Points tab, on the clip with [pointId]. */
-        fun apply(request: ScoreRequest, pointId: String)
-
-        /** The answer to "Who serves?" for the clip with [pointId] (advanced mode). */
-        fun answerServer(pointId: String, player: Int)
-
-        /** Opens Override score for the clip with [pointId]. */
-        fun overrideScore(pointId: String, parent: JComponent)
-
-        /** The ending of the clip with [pointId] in the score, or null. */
-        fun endingOf(pointId: String): Ending?
-
-        /** The choice of an ending key for the clip with [pointId]: Z has one choice for each server (B-76). */
-        fun choiceOf(choices: List<EndingChoice>, pointId: String): EndingChoice
-    }
-
+internal class ReviewMarkup(private val scoring: ReviewScoring) : ReviewRenderer {
     /** The clip that the review selects, or null. */
     var pointId: String? = null
         set(value) {
@@ -123,7 +99,7 @@ internal class ReviewMarkup(private val scoring: Scoring) {
     fun isServeFault(point: PointV1): Boolean =
         point.auto?.kind == AutoKind.FAULT || (scoring.isAdvanced && scoring.endingOf(point.id) == Ending.SERVE_FAULT)
 
-    fun render() {
+    override fun render() {
         val id = pointId
         val state = scoring.stateOf(id)
         controls.setPlayers(scoring.players)

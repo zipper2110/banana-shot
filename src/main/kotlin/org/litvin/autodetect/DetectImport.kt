@@ -368,6 +368,20 @@ object DetectImport {
         )
     }
 
+    /**
+     * The warnings of the result of the newest import of the project, for example "no court found". Empty when the
+     * project has no import or the files do not open.
+     */
+    fun latestImportWarnings(projectDir: File): List<String> {
+        val folder = File(projectDir, DetectImport.FOLDER)
+        val newest = folder.listFiles { f -> f.isFile && f.name.startsWith("import-") && f.name.endsWith(".json") }
+            ?.maxByOrNull { it.name } ?: return emptyList()
+        return runCatching {
+            val record = DetectJson.mapper.readValue(newest, ImportRecord::class.java)
+            DetectResult.read(File(folder, record.resultFile)).warnings
+        }.getOrDefault(emptyList())
+    }
+
     /** The detected rally for each clip of the imports of the project, from the import records and their result files. */
     fun detectionsOfRecords(projectDir: File): Map<String, PointDetection> {
         val folder = File(projectDir, FOLDER)

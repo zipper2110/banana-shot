@@ -108,11 +108,13 @@ class OnnxRoughRunner(
      */
     /** A197: the stage times of [STAGE_SECONDS] on this computer (the same thread rule as [estimateSeconds]). */
     override val stageWeights: Map<DetectStage, Double>
-        get() = STAGE_SECONDS.mapValues { it.value * REFERENCE_THREADS / threads.coerceAtLeast(1) }
+        get() = (STAGE_SECONDS + (if (RoughServeStage.available(modelDir)) mapOf(DetectStage.SERVE to SERVE_SECONDS) else emptyMap()))
+            .mapValues { it.value * REFERENCE_THREADS / threads.coerceAtLeast(1) }
 
     override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? {
         val seconds = videoSeconds(video) ?: rangeMs?.let { (it.last - it.first) / 1000.0 } ?: return null
-        return seconds * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
+        val serve = if (RoughServeStage.available(modelDir)) SERVE_SECONDS else 0.0
+        return seconds * (SECONDS_PER_VIDEO_SECOND + serve) * REFERENCE_THREADS / threads.coerceAtLeast(1)
     }
 
     /**
@@ -158,28 +160,29 @@ class OnnxRoughRunner(
             nativePath()
             var stage = ""
             var range: Pair<Int, Int>? = null
+            val onProgress = { name: String, part: Double ->
+                if (name != stage) {
+                    if (stage.isNotEmpty()) {
+                        feed.stageDone(stage, null)
+                        log.stageDone(stage)
+                    }
+                    stage = name
+                    feed.stageStart(name)
+                    log.stageStart(name)
+                }
+                if (part < 1.0) {
+                    feed.progress(name, part)
+                    log.progress(name, part)
+                } else {
+                    feed.stageDone(name, null)
+                    log.stageDone(name)
+                    stage = ""
+                }
+            }
             val result = RoughPipeline(ffmpeg, ffprobe, modelDir, threads).run(
                 parts,
                 rangeOf = { n -> matchRange(rangeMs, n).also { range = it }?.let { it.first.toDouble()..it.second.toDouble() } },
-                progress = { name, part ->
-                    if (name != stage) {
-                        if (stage.isNotEmpty()) {
-                            feed.stageDone(stage, null)
-                            log.stageDone(stage)
-                        }
-                        stage = name
-                        feed.stageStart(name)
-                        log.stageStart(name)
-                    }
-                    if (part < 1.0) {
-                        feed.progress(name, part)
-                        log.progress(name, part)
-                    } else {
-                        feed.stageDone(name, null)
-                        log.stageDone(name)
-                        stage = ""
-                    }
-                },
+                progress = onProgress,
                 part = { index, count ->
                     if (count > 1) {
                         log.line("@file ${index + 1} $count")
@@ -188,9 +191,22 @@ class OnnxRoughRunner(
                 },
                 cancel = { stopped },
             )
+            val input = serveInputOf(settings)
+            var serveSeconds: Double? = null
+            val serve = if (RoughServeStage.available(modelDir) && result.rows.isNotEmpty()) {
+                val t = System.nanoTime()
+                onProgress(RoughServeStage.SERVE, 0.0)
+                val files = result.parts.filter { it.used }.map { RoughServeStage.FileRef(it.video, it.startS, it.seconds, it.probe) }
+                RoughServeStage(ffmpeg, ffprobe, modelDir, poseThreads(threads))
+                    .run(result.rows, files, input.doubles, input.court, { onProgress(RoughServeStage.SERVE, minOf(0.99, it)) }, { stopped })
+                    .also {
+                        onProgress(RoughServeStage.SERVE, 1.0)
+                        serveSeconds = (System.nanoTime() - t) / 1e9
+                    }
+            } else null
             val file = File(work, "result.json")
             DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(file, resultJson(video.files[0], work, settings, result, range,
-                (System.nanoTime() - t0) / 1e9, video.identity()))
+                (System.nanoTime() - t0) / 1e9, video.identity(), serve, input, serveSeconds))
             val folder = File(projectDir, DetectImport.FOLDER).apply { mkdirs() }
             val copy = file.copyTo(File(folder, "result-${LocalDateTime.now().format(DetectImport.STAMP)}.json"), overwrite = true)
             log.text("rough run: ${result.rows.size} rows, ${result.seconds} s of video, stages ${result.stageSeconds}")
@@ -265,6 +281,9 @@ class OnnxRoughRunner(
         range: Pair<Int, Int>?,
         totalSeconds: Double,
         videoId: String = VideoIdentity.of(video),
+        serve: RoughServeStage.Output? = null,
+        serveInput: RoughServeInput = RoughServeInput(),
+        serveSeconds: Double? = null,
     ): Map<String, Any?> = linkedMapOf(
         "version" to 2,
         "video" to video.absolutePath,
@@ -278,21 +297,58 @@ class OnnxRoughRunner(
             "level" to settings.effectiveLevel.code,
             "threshold" to DetectSettings.RUN_THRESHOLD,
             "shortPoints" to DetectSettings.RUN_SHORT_POINTS,
+            "format" to if (serveInput.doubles) "doubles" else "singles",
         ) + (range?.let { mapOf("range" to listOf(it.first.toDouble(), it.second.toDouble())) } ?: emptyMap()),
         "range" to range?.let { listOf(it.first.toDouble(), it.second.toDouble()) },
         "machine" to "app",
         "rallyModel" to RALLY_MODEL,
         "engine" to ENGINE,
         "cache" to mapOf("ballFile" to null, "stageKeys" to mapOf("rallies" to "$ENGINE:$RALLY_MODEL")),
-        "stageSeconds" to r.stageSeconds.mapValues { Math.round(it.value * 10) / 10.0 },
+        "stageSeconds" to (r.stageSeconds + (serveSeconds?.let { mapOf(RoughServeStage.SERVE to it) } ?: emptyMap()))
+            .mapValues { Math.round(it.value * 10) / 10.0 },
         "thisRunSeconds" to Math.round(totalSeconds * 10) / 10.0,
         "created" to LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT)),
         "partial" to false,
-        "warnings" to r.silentParts.map { "$NO_SOUND_WARNING ${it.video.name}" },
-        "rallies" to r.rows.map { mapOf("start" to it.start, "end" to it.end, "kind" to "rally", "prob" to it.prob) },
+        "warnings" to r.silentParts.map { "$NO_SOUND_WARNING ${it.video.name}" } +
+            (if (serve != null && serveInput.doubles && serveInput.court == null) listOf(NO_COURT_WARNING) else emptyList()),
+        "rallies" to ralliesJson(r.rows, serve),
+        "removedRows" to removedJson(r.rows, serve),
         "curve" to curveJson(r),
         "model" to modelId,
     ) + (if (r.parts.size > 1) mapOf("parts" to r.parts.map { partJson(it) }) else emptyMap())
+
+    /**
+     * The rows of "rallies": each row with no serve step as before; with the serve step the rows that the fault rule
+     * removed go, and each row gets "serverNear" (true, false or null), "serveSide" ("deuce", "ad" or null) and
+     * "serveSure" (both known).
+     */
+    internal fun ralliesJson(rows: List<RoughRows.Row>, serve: RoughServeStage.Output?): List<Map<String, Any?>> =
+        rows.indices.filter { serve == null || it !in serve.removed }.map { i ->
+            val row = rows[i]
+            val base = linkedMapOf<String, Any?>("start" to row.start, "end" to row.end, "kind" to "rally", "prob" to row.prob)
+            serve?.serves?.getOrNull(i)?.let { s ->
+                base["serverNear"] = s.near
+                base["serveSide"] = s.side
+                base["serveSure"] = s.sure
+            }
+            base
+        }
+
+    /**
+     * The rows that the same-side fault rule removed (the first serve was a fault, E468): start, end, prob, the reason
+     * "fault", the serve, and "next" = the index in "rallies" of the next row that stays (null: none). The review shows
+     * them as declined rows that the user can bring back.
+     */
+    internal fun removedJson(rows: List<RoughRows.Row>, serve: RoughServeStage.Output?): List<Map<String, Any?>> {
+        if (serve == null || serve.removed.isEmpty()) return emptyList()
+        val kept = rows.indices.filter { it !in serve.removed }
+        return serve.removed.sorted().map { i ->
+            val s = serve.serves[i]
+            val next = kept.indexOfFirst { it > i }.takeIf { it >= 0 }
+            linkedMapOf("start" to rows[i].start, "end" to rows[i].end, "prob" to rows[i].prob, "reason" to "fault",
+                "serverNear" to s.near, "serveSide" to s.side, "next" to next)
+        }
+    }
 
     /**
      * Item 31: the rally probability of each second that [RoughRows] segments (the label mode reads it for the "maybe"
@@ -352,6 +408,15 @@ class OnnxRoughRunner(
         /** Item 29: the start of the warning for a file with no sound; the file name follows. */
         const val NO_SOUND_WARNING = "no sound in"
 
+        /** The serve step of a doubles match with no court in the project: the rows get no server and no side. */
+        const val NO_COURT_WARNING = "doubles with no court: no server end and serve side"
+
+        /**
+         * The threads of the pose models (the serve step): half of [threads] (the logical processors), at most 8. On the
+         * PC with 16 logical processors 16 threads took 3.1 s for each picture, 8 threads 1.2 s (E468).
+         */
+        internal fun poseThreads(threads: Int): Int = (threads / 2).coerceIn(1, 8)
+
         /**
          * E454: the run time for one second of video with [REFERENCE_THREADS] threads (the dev PC: 8 cores, 16 logical
          * processors; 5 lab videos, 0.29 to 0.33 s). The integration run (E455) measured 181 s for a 600 s clip.
@@ -364,6 +429,23 @@ class OnnxRoughRunner(
          * bars (E454, the m1020 clip, 900 s of video: media 6 s, audio 7 s, image 250 s, rallies 1 s). The lab weights of
          * [DetectProgress] are the times of the Python script: with them the bars ran to 97 % at 31 % of the image stage.
          */
+        /**
+         * The serve step for one second of video with [REFERENCE_THREADS] threads (E468: 3 pictures for each row, about
+         * 107 rows in an hour, 1.2 s for each picture with 8 pose threads: 6.3 min for each hour of video).
+         */
+        const val SERVE_SECONDS = 0.105
+
+        /**
+         * The input of the serve step from the run settings: doubles when [DetectSettings.format] is doubles; the court
+         * from [DetectSettings.court] (the 4 service-box corners on the singles side lines, [RoughServe.SERVICE_CORNERS]),
+         * when it has 4 points.
+         */
+        internal fun serveInputOf(settings: DetectSettings): RoughServeInput = RoughServeInput(
+            doubles = settings.format == DetectSettings.FORMAT_DOUBLES,
+            court = settings.court?.takeIf { c -> c.size == 4 && c.all { it.size == 2 } }
+                ?.let { c -> RoughCourt(c.map { doubleArrayOf(it[0], it[1]) }, RoughServe.SERVICE_CORNERS) },
+        )
+
         val STAGE_SECONDS: Map<DetectStage, Double> = mapOf(
             DetectStage.MEDIA to 6.0 / 900,
             DetectStage.AUDIO to 7.0 / 900,

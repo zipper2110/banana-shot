@@ -113,4 +113,45 @@ class OnnxRoughRunnerTest {
         File(dir, RoughPipeline.RALLY_FILE).writeText("rally2")
         assertNotEquals(id, OnnxRoughRunner.modelId(dir))
     }
+
+    @Test
+    fun `serve step - the rows get the serve, the fault rows move to removedRows`() {
+        val runner = OnnxRoughRunner(File("."), File("."), "ffmpeg", "ffprobe")
+        val rows = listOf(RoughRows.Row(10.0, 18.0, 0.8), RoughRows.Row(25.0, 40.0, 0.9), RoughRows.Row(60.0, 70.0, 0.7))
+        // no serve step: the rows as before, no removed rows
+        assertEquals(rows.map { mapOf("start" to it.start, "end" to it.end, "kind" to "rally", "prob" to it.prob) }, runner.ralliesJson(rows, null))
+        assertEquals(emptyList<Any>(), runner.removedJson(rows, null))
+        val serves = listOf(RoughServe.Serve(true, "deuce"), RoughServe.Serve(true, "deuce"), RoughServe.Serve(null, "ad"))
+        val out = RoughServeStage.Output(serves, setOf(0), 9)
+        val kept = runner.ralliesJson(rows, out)
+        assertEquals(listOf(25.0, 60.0), kept.map { it["start"] })
+        assertEquals(listOf(true, null), kept.map { it["serverNear"] })
+        assertEquals(listOf("deuce", "ad"), kept.map { it["serveSide"] })
+        assertEquals(listOf(true, false), kept.map { it["serveSure"] })
+        val removed = runner.removedJson(rows, out).single()
+        assertEquals(10.0, removed["start"])
+        assertEquals("fault", removed["reason"])
+        assertEquals(0, removed["next"])
+    }
+
+    @Test
+    fun `serve input from the settings - format and the 4 service corners`() {
+        assertEquals(false, OnnxRoughRunner.serveInputOf(DetectSettings()).doubles)
+        val noCourt = OnnxRoughRunner.serveInputOf(DetectSettings(format = DetectSettings.FORMAT_DOUBLES))
+        assertEquals(true, noCourt.doubles)
+        assertNull(noCourt.court)
+        val pts = listOf(listOf(500.0, 900.0), listOf(1400.0, 900.0), listOf(1200.0, 400.0), listOf(700.0, 400.0))
+        val court = OnnxRoughRunner.serveInputOf(DetectSettings(format = DetectSettings.FORMAT_DOUBLES, court = pts)).court!!
+        assertEquals(RoughServe.SERVICE_CORNERS, court.metres)
+        assertEquals(1400.0, court.pixels[1][0])
+        assertNull(OnnxRoughRunner.serveInputOf(DetectSettings(format = DetectSettings.FORMAT_DOUBLES, court = pts.take(3))).court)
+    }
+
+    @Test
+    fun `pose threads - half of the logical processors, 1 to 8`() {
+        assertEquals(8, OnnxRoughRunner.poseThreads(16))
+        assertEquals(4, OnnxRoughRunner.poseThreads(8))
+        assertEquals(1, OnnxRoughRunner.poseThreads(1))
+        assertEquals(8, OnnxRoughRunner.poseThreads(64))
+    }
 }

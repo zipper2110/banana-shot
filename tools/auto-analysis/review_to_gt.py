@@ -4,7 +4,8 @@ label mode. Read only on the project folder.
 The project gives:
   edl.json                      the points after the review (PointV1: id, startMs, endMs, auto.checked)
   autodetect/import-*.json      the import records: the rally index of each automatic point and its result file
-  autodetect/result-*.json      the run results: the rally rows (start, end in s), "engine" and "rallyModel"
+  autodetect/result-*.json      the run results: the rally rows (start, end in s), "model" (S5: 12 hex digits of
+                                the model files hash), else "engine" and "rallyModel"
   autodetect/declined.json      the deleted automatic clips, with "reason" ("fault" or "other"; null = "other")
   autodetect/gaps.json          label mode (S2, item 31): the items (key, kind "long" | "start" | "end" | "weak",
                                 startMs, endMs, state "open" | "closed" | "added", pointIds, changed), "rule",
@@ -14,7 +15,7 @@ gt.json keeps the "points" format of prep.write_gt (id, startMs, endMs, outcome)
 has no winners: outcome is "UNKNOWN". New fields: "bounds" of each point ("auto": the bounds of the rally row,
 "edited", or "added": a point that the user made), "negatives" (the hard negatives for training), "span" (the checked
 part of the video, ms: the "start" item to the "end" item), "checked" (the items), "source" "review", "model"
-("<engine>:<rallyModel>" of the runs), "rule" and "reviewMinutes".
+(the "model" hash of the runs, or "<engine>:<rallyModel>" for a result with no hash), "rule" and "reviewMinutes".
 
 Usage: python review_to_gt.py <match id> [--allow-no-model] [--dry-run]
 """
@@ -46,7 +47,8 @@ def _rows(auto):
         for row in rec.get("rows", []):
             pid, r = row.get("pointId"), row.get("rally")
             if pid and r is not None and r < len(rallies):
-                model = f"{res['engine']}:{res['rallyModel']}" if res.get("engine") and res.get("rallyModel") else None
+                model = res.get("model") or (f"{res['engine']}:{res['rallyModel']}"
+                                             if res.get("engine") and res.get("rallyModel") else None)
                 out[pid] = (rallies[r]["start"], rallies[r]["end"], model)
     return out
 

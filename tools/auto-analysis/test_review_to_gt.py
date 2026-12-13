@@ -73,6 +73,14 @@ class Export(unittest.TestCase):
             rg.build(self.tmp)
         self.assertIsNone(rg.build(self.tmp, allow_no_model=True)["model"])
 
+    def test_the_model_hash_comes_first(self):
+        project(self.tmp, [auto_point("a", 10000, 20000)], [(10.0, 20.0)], [(0, "a")])
+        res = os.path.join(self.tmp, "autodetect", "result-20261214-100000.json")
+        r = json.load(open(res))
+        r["model"] = "0123456789ab"
+        json.dump(r, open(res, "w"))
+        self.assertEqual(rg.build(self.tmp)["model"], "0123456789ab")
+
     def test_the_points_keep_the_lab_format(self):
         project(self.tmp, [auto_point("b", 31000, 40000), auto_point("a", 10000, 20000)],
                 [(10.0, 20.0), (30.0, 40.0)], [(0, "a"), (1, "b")])

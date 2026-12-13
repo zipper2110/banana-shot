@@ -86,8 +86,8 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
          * except its sub-stages that did not skip (the resumed iPhone run: ball skip, then the net masks).
          */
         private fun noPlanWeight(state: DetectState.Running, stage: DetectStage): Double {
-            if (!mainSkipped(state, stage)) return weight(stage)
-            return weight(stage) * SUB_STAGES.filter { it.value.parent == stage && it.key !in state.skipped }.values.sumOf { it.share }
+            if (!mainSkipped(state, stage)) return weight(state, stage)
+            return weight(state, stage) * SUB_STAGES.filter { it.value.parent == stage && it.key !in state.skipped }.values.sumOf { it.share }
         }
 
         /** A152: the part of the bar of [stage] for its own progress lines (with the plan: its own plan seconds). */
@@ -105,7 +105,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
         private fun subSeconds(state: DetectState.Running, name: String): Double? {
             val parent = SUB_STAGES[name]?.parent ?: return null
             return planSeconds(state, name)?.takeIf { it > 0 }
-                ?: state.videoSeconds?.takeIf { it > 0 }?.let { weight(parent) * SUB_STAGES.getValue(name).share * it }
+                ?: state.videoSeconds?.takeIf { it > 0 }?.let { weight(state, parent) * SUB_STAGES.getValue(name).share * it }
         }
 
         /** The stages of a run without the ball analysis ("Rallies only"). */
@@ -126,6 +126,9 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
         fun stages(ballPass: Boolean): List<DetectStage> = if (ballPass) DetectStage.entries else FAST
 
         fun weight(stage: DetectStage) = WEIGHT.getValue(stage)
+
+        /** A197: the weight of [stage] for the runner of [state] ([DetectState.Running.weights]), else the lab weight. */
+        fun weight(state: DetectState.Running, stage: DetectStage) = state.weights?.get(stage) ?: weight(stage)
 
         /**
          * A152: the expected seconds of [stage] in the run [state] before the speed factor: the time of the plan, else

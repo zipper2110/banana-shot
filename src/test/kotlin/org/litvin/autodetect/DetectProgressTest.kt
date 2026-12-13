@@ -181,4 +181,48 @@ class DetectProgressTest {
         f.at(636, "@stage image start")       // audio: 60 s for a reference of 30 s
         assertEquals(636.0 / 318.0, f.state.speedFactor!!, 1e-9)
     }
+
+    /**
+     * A197: the in-app Rough run of the app run (S2, 2026-12-13: 600 s of video, media 3.5 s, audio 3.6 s, image 157 s,
+     * one image line each 1.5 s), replayed through [DetectFeed] up to 31 % of the image stage.
+     */
+    private fun roughRunAtImage31(weights: Map<DetectStage, Double>?): DetectProgress {
+        var now = 0L
+        val feed = DetectFeed().apply {
+            nowMs = { now }
+            begin(DetectState.Running(File("project"), startedAtMs = 0, stageStartedAtMs = 0, videoSeconds = 600.0, ballPass = false, weights = weights))
+        }
+        fun at(ms: Long, line: String) {
+            now = ms
+            feed.line(line)
+        }
+        at(0, "@stage media start")
+        at(0, "@progress media 0.000")
+        at(3_500, "@stage media done")
+        at(3_500, "@stage audio start")
+        for (i in 1..9) at(3_500 + i * 360L, "@progress audio ${"%.3f".format(java.util.Locale.ROOT, i / 10.0)}")
+        at(7_100, "@stage audio done")
+        at(7_100, "@stage image start")
+        var part = 0.0
+        var ms = 7_100L
+        while (part < 0.31) {
+            at(ms, "@progress image ${"%.3f".format(java.util.Locale.ROOT, part)}")
+            part += 1.5 / 157
+            ms += 1_500
+        }
+        return DetectProgress.of(feed.state as DetectState.Running, ms - 1_000)
+    }
+
+    @Test
+    fun `the in-app runner gives its stage times, and at 31 percent of the image stage the total shows about 31 percent`() {
+        val rough = roughRunAtImage31(org.litvin.autodetect.rough.OnnxRoughRunner.STAGE_SECONDS)
+        assertEquals(3, rough.step)
+        assertTrue(rough.stepPart!! in 0.28..0.40, "step ${rough.stepPart}")
+        assertTrue(rough.totalPart in 0.28..0.40, "total ${rough.totalPart}")
+        // The left time: the rest of the image stage (about 108 s) and the rallies
+        assertTrue(rough.leftSeconds!! in 80..140, "left ${rough.leftSeconds}")
+        // The fault before (the lab times of the Python script): the bars ran to 97 %
+        val lab = roughRunAtImage31(null)
+        assertTrue(lab.totalPart > 0.9, "lab weights: total ${lab.totalPart}")
+    }
 }

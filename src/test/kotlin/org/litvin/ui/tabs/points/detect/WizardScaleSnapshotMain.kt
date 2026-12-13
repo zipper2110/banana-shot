@@ -1,0 +1,145 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.litvin.adjustments.TrimRange
+import org.litvin.autodetect.DetectEngine
+import org.litvin.autodetect.DetectFeed
+import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectState
+import org.litvin.autodetect.ImportPlan
+import org.litvin.autodetect.VideoIdentity
+import org.litvin.autodetect.rough.OnnxRoughRunner
+import org.litvin.points.PointV1
+import org.litvin.ui.tabs.points.ui.ScorePlayers
+import java.awt.Component
+import java.awt.Container
+import java.awt.geom.AffineTransform
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
+import javax.swing.AbstractButton
+import javax.swing.JButton
+import javax.swing.JFrame
+import javax.swing.JLabel
+import javax.swing.JPanel
+import javax.swing.SwingUtilities
+import kotlin.math.ceil
+
+/**
+ * A197 (S2, the manager 2026-12-13): the release wizard at the size that it has on the user's screen (80 % of the work
+ * area 1536x912) at the display scale of this JVM. Start it once with -Dsun.java2d.uiScale=1.0 and once with 1.25.
+ * No window shows on the screen. It paints each page at the scale of the display (as the screen does), and it lists
+ * the texts that do not fit: [WizardFit.fitProblems], and each label or button narrower than its text.
+ *
+ * Usage: WizardScaleSnapshotMain <out folder>
+ */
+object WizardScaleSnapshotMain {
+    private class Engine : DetectEngine {
+        val feed = DetectFeed()
+        override val state: DetectState get() = feed.state
+        override fun listen(listener: (DetectState) -> Unit) = feed.listen(listener)
+        override fun start(projectDir: File, workName: String, video: File, settings: DetectSettings, videoSeconds: Double?, rangeMs: LongRange?) = false
+        override fun stop() {}
+        override fun reset() {}
+        override fun estimateSeconds(video: File, rangeMs: LongRange?) = 180.0
+    }
+
+    private class Host(override val projectDir: File, override val video: File) : DetectHost {
+        override val videoSeconds: Double? = 600.0
+        override val trimRangeMs: LongRange? = null
+        override val advancedScoring = false
+        override val players = ScorePlayers("Anna", "Bea")
+        override fun autoPoints() = emptyList<PointV1>()
+        override fun openReview() {}
+        override fun openRangeVideo(): RangeVideo? = null
+        override fun applyMatchRange(range: TrimRange, durationMs: Long) {}
+        override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>?): ImportPlan? = null
+    }
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val out = File(args[0]).apply { mkdirs() }
+        val root = File(out, "work-${System.nanoTime()}").apply { mkdirs() }
+        val project = File(root, "project").apply { mkdirs() }
+        val video = File(root, "match.mp4").apply { writeBytes(ByteArray(4096) { (it % 251).toByte() }) }
+        val engine = Engine()
+        val host = Host(project, video)
+        var problems = 0
+        SwingUtilities.invokeAndWait {
+            val wizard = RoughWizard(
+                JPanel(), engine, host, root,
+                workDir = { dir, v -> File(root, VideoIdentity.workName(dir, v)) },
+                loadSettings = { DetectSettings() },
+                saveSettings = {},
+                computerCheckPart = null,
+                confirmErase = { true },
+            )
+            val frame = wizard.build()
+            frame.addNotify()
+            // 80 % of the work area 1536x912 (RoughWizard.placeOnScreen)
+            frame.setBounds(0, 0, (1536 * WizardLayout.SCREEN_PART).toInt(), (912 * WizardLayout.SCREEN_PART).toInt())
+            val scale = frame.graphicsConfiguration.defaultTransform.scaleX
+            val tag = "${(scale * 100).toInt()}"
+            println("display scale $scale, window ${frame.width}x${frame.height}")
+            fun page(name: String) {
+                frame.validate()
+                lay(frame.contentPane)
+                val found = WizardFit.fitProblems(frame.contentPane) + narrowTexts(frame.contentPane)
+                problems += found.size
+                println("$name: ${if (found.isEmpty()) "all texts fit" else found.joinToString("; ")}")
+                snapshot(frame, File(out, "wizard-$tag-$name.png"))
+            }
+            page("notice")
+            wizard.show(RoughWizard.Step.RANGE)
+            frame.contentPane.find("detect-full")?.let { (it as JButton).doClick() }
+            page("check-and-start")
+            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
+            engine.feed.line("@stage image start")
+            engine.feed.line("@progress image 0.310")
+            wizard.show(RoughWizard.Step.PROGRESS)
+            page("progress")
+            frame.dispose()
+        }
+        root.deleteRecursively()
+        println(if (problems == 0) "ALL TEXTS FIT" else "$problems TEXT PROBLEMS")
+        System.exit(0)
+    }
+
+    /** The shown labels and buttons with a plain text that is wider than the label (Swing would cut it with "..."). */
+    private fun narrowTexts(root: Container): List<String> = root.descendants().filter { it.isShowingInTree() }.mapNotNull { c ->
+        val text = (c as? JLabel)?.text ?: (c as? AbstractButton)?.text ?: return@mapNotNull null
+        if (text.isBlank() || text.startsWith("<html", ignoreCase = true)) return@mapNotNull null
+        val need = c.getFontMetrics(c.font).stringWidth(text) + ((c as? JLabel)?.insets?.let { it.left + it.right } ?: 0)
+        if (c is JLabel && c.width < need) "\"$text\" needs $need px, has ${c.width} px" else null
+    }
+
+    private fun Component.isShowingInTree(): Boolean {
+        var c: Component? = this
+        while (c != null) {
+            if (!c.isVisible) return false
+            c = c.parent
+        }
+        return width > 0 && height > 0
+    }
+
+    private fun Component.descendants(): List<Component> =
+        listOf(this) + if (this is Container) components.flatMap { it.descendants() } else emptyList()
+
+    private fun Container.find(name: String): Component? = descendants().firstOrNull { it.name == name }
+
+    private fun lay(c: Container) {
+        c.doLayout()
+        c.components.filterIsInstance<Container>().forEach(::lay)
+    }
+
+    /** Paints the window at the scale of the display, as the screen shows it. */
+    private fun snapshot(frame: JFrame, file: File) {
+        val pane = frame.contentPane
+        val t = frame.graphicsConfiguration?.defaultTransform ?: AffineTransform()
+        val image = BufferedImage(ceil(pane.width * t.scaleX).toInt().coerceAtLeast(1), ceil(pane.height * t.scaleY).toInt().coerceAtLeast(1), BufferedImage.TYPE_INT_RGB)
+        val g = image.createGraphics()
+        g.transform(AffineTransform.getScaleInstance(t.scaleX, t.scaleY))
+        pane.printAll(g)
+        g.dispose()
+        ImageIO.write(image, "png", file)
+    }
+}

@@ -8,6 +8,7 @@ import org.litvin.autodetect.DetectFeed
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectJson
 import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.VideoIdentity
 import java.io.File
@@ -66,7 +67,7 @@ class OnnxRoughRunner(
         stopped = false
         val work = File(workRoot, workName).apply { mkdirs() }
         val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: videoSeconds
-        feed.begin(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = false))
+        feed.begin(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = false, weights = stageWeights))
         thread(name = "rough-run", isDaemon = true) { run(projectDir, work, video, settings, rangeMs) }
         return true
     }
@@ -77,6 +78,10 @@ class OnnxRoughRunner(
      * The run reads the full video also for a match range (the range limits only the rows, as `detect.py`), so the
      * range does not make the run shorter (E455). Null when the length of the video is not known.
      */
+    /** A197: the stage times of [STAGE_SECONDS] on this computer (the same thread rule as [estimateSeconds]). */
+    override val stageWeights: Map<DetectStage, Double>
+        get() = STAGE_SECONDS.mapValues { it.value * REFERENCE_THREADS / threads.coerceAtLeast(1) }
+
     override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? {
         val seconds = videoSeconds(video) ?: rangeMs?.let { (it.last - it.first) / 1000.0 } ?: return null
         return seconds * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
@@ -244,6 +249,18 @@ class OnnxRoughRunner(
          */
         const val SECONDS_PER_VIDEO_SECOND = 0.30
         const val REFERENCE_THREADS = 16
+
+        /**
+         * A197: the run time of each stage for one second of video with [REFERENCE_THREADS] threads, for the progress
+         * bars (E454, the m1020 clip, 900 s of video: media 6 s, audio 7 s, image 250 s, rallies 1 s). The lab weights of
+         * [DetectProgress] are the times of the Python script: with them the bars ran to 97 % at 31 % of the image stage.
+         */
+        val STAGE_SECONDS: Map<DetectStage, Double> = mapOf(
+            DetectStage.MEDIA to 6.0 / 900,
+            DetectStage.AUDIO to 7.0 / 900,
+            DetectStage.IMAGE to 250.0 / 900,
+            DetectStage.RALLIES to 1.0 / 900,
+        )
 
         /**
          * The folder of the Rough model files: the property `bananashot.roughModels`, else `natives/<platform>/models`

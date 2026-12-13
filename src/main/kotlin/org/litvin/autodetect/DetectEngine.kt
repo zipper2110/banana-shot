@@ -52,4 +52,11 @@ interface DetectEngine {
      * the full video), or null when the runner has no estimate.
      */
     fun estimateSeconds(video: File, rangeMs: LongRange?): Double? = null
+
+    /**
+     * A197: the run time of each stage for one second of video on this computer, for the progress bars
+     * ([DetectProgress]): the runner puts them into its [DetectState.Running.weights]. Null: the times of the lab script
+     * ([DetectProgress.weight]).
+     */
+    val stageWeights: Map<DetectStage, Double>? get() = null
 }

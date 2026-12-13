@@ -2,9 +2,10 @@ package org.litvin.ui.tabs.points.detect
 
 import org.junit.jupiter.api.Test
 import org.litvin.adjustments.TrimRange
-import org.litvin.autodetect.DetectLab
+import org.litvin.autodetect.DetectEngine
+import org.litvin.autodetect.DetectFeed
 import org.litvin.autodetect.DetectProgress
-import org.litvin.autodetect.DetectRunner
+import org.litvin.autodetect.DetectPrefs
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
@@ -48,14 +49,26 @@ class DetectBarTest {
         override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>?): ImportPlan? = null
     }
 
-    private fun withBar(block: (DetectBar, DetectRunner, File) -> Unit) = withBarHost { bar, runner, host -> block(bar, runner, host.projectDir!!) }
+    /** A runner with no run: the test sets its state (A197: the release setup, no lab runner). */
+    private class Engine : DetectEngine {
+        val feed = DetectFeed()
+        override val state: DetectState get() = feed.state
+        override fun listen(listener: (DetectState) -> Unit) = feed.listen(listener)
+        override fun start(projectDir: File, workName: String, video: File, settings: DetectSettings, videoSeconds: Double?, rangeMs: LongRange?) = false
+        override fun stop() {}
+        override fun reset() {}
+        fun setRunning(running: DetectState.Running) = feed.begin(running)
+    }
 
-    private fun withBarHost(block: (DetectBar, DetectRunner, Host) -> Unit) {
+    private fun withBar(block: (DetectBar, Engine, File) -> Unit) = withBarHost { bar, runner, host -> block(bar, runner, host.projectDir!!) }
+
+    private fun withBarHost(block: (DetectBar, Engine, Host) -> Unit) {
         val root = Files.createTempDirectory("detect-bar").toFile()
         try {
             val host = Host(File(root, "project").apply { mkdirs() })
-            val runner = DetectRunner(DetectLab("python", "detect.py", File(root, "work").path), File(root, "appdata").apply { mkdirs() })
-            SwingUtilities.invokeAndWait { block(DetectBar(LabDetectSetup(runner), host) { NOW }, runner, host) }
+            val runner = Engine()
+            val setup = RoughSetup(runner, File(root, "work"), DetectPrefs(File(root, "appdata").apply { mkdirs() }))
+            SwingUtilities.invokeAndWait { block(DetectBar(setup, host) { NOW }, runner, host) }
         } finally {
             root.deleteRecursively()
         }

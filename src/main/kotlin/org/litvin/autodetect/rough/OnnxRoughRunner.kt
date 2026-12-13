@@ -13,6 +13,7 @@ import org.litvin.autodetect.VideoIdentity
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -227,7 +228,7 @@ class OnnxRoughRunner(
         "cache" to mapOf("ballFile" to null, "stageKeys" to mapOf("rallies" to "$ENGINE:$RALLY_MODEL")),
         "stageSeconds" to r.stageSeconds.mapValues { Math.round(it.value * 10) / 10.0 },
         "thisRunSeconds" to Math.round(totalSeconds * 10) / 10.0,
-        "created" to LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")),
+        "created" to LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT)),
         "partial" to false,
         "warnings" to emptyList<String>(),
         "rallies" to r.rows.map { mapOf("start" to it.start, "end" to it.end, "kind" to "rally", "prob" to it.prob) },

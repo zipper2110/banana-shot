@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 import org.litvin.i18n.AppLanguage
 import org.litvin.i18n.I18n
 import org.litvin.i18n.Messages
-import org.litvin.ui.tabs.points.detect.DetectWizardFitTest
+import org.litvin.ui.tabs.points.detect.WizardFit
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -89,7 +89,7 @@ class NewProjectDetectTest {
                         dialog.pack()
                         dialog.validate()
                         val content = dialog.contentPane as Container
-                        problems += (DetectWizardFitTest.fitProblems(content) + DetectWizardFitTest.buttonsOutOfView(content)).map { "$code: $it" }
+                        problems += (WizardFit.fitProblems(content) + WizardFit.buttonsOutOfView(content)).map { "$code: $it" }
                         snapshot(dialog, "a153/new-project/$code")
                     } finally {
                         dialog.dispose()

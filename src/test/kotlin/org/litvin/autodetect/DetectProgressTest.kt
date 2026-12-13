@@ -104,20 +104,20 @@ class DetectProgressTest {
         assertNotNull(of(running(DetectStage.BALL, 0.2, 400, videoSeconds = null)).leftSeconds)
     }
 
-    /** A runner fed with script lines at the times of a test clock. */
+    /** The state of a run fed with script lines at the times of a test clock (A197: the release [DetectFeed]). */
     private class Feed {
         var now = 0L
-        val runner = DetectRunner(DetectLab(), File("unused")).apply {
+        val feed = DetectFeed().apply {
             nowMs = { now }
-            setRunning(DetectState.Running(File("project"), startedAtMs = 0, videoSeconds = 6_000.0))
+            begin(DetectState.Running(File("project"), startedAtMs = 0, videoSeconds = 6_000.0))
         }
 
         fun at(seconds: Long, line: String) {
             now = seconds * 1000
-            runner.feed(line)
+            feed.line(line)
         }
 
-        val state get() = runner.state as DetectState.Running
+        val state get() = feed.state as DetectState.Running
         fun part(seconds: Long) = DetectProgress.of(state, seconds * 1000)
     }
 

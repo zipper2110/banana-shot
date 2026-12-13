@@ -57,13 +57,4 @@ class DetectFixtureTest {
         assertTrue(parsed.single { it.kind == "@overlay" }.text.endsWith("overlay.json"))
     }
 
-    @Test
-    fun `the overlay of the lab script reads`() {
-        val overlay = DetectOverlayData.read(fixture("overlay.json"))
-        assertTrue(overlay.court.isNotEmpty() && overlay.court.all { it.lines.isNotEmpty() && it.t1 > it.t0 })
-        assertTrue(overlay.flights.isNotEmpty() && overlay.flights.all { it.t1 >= it.t0 })
-        assertTrue(overlay.events.isNotEmpty() && overlay.events.all { it.kind.isNotEmpty() })
-        assertTrue(overlay.ball.all { it.size == 3 })
-        assertTrue(overlay.poses.all { it.size == 1 + 2 * 17 })
-    }
 }

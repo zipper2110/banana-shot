@@ -136,6 +136,43 @@ object DetectImport {
         return if (other) ImportProblem.OtherVideo(File(result.video).name) else null
     }
 
+    /**
+     * A197 item 29: [check] for the video of a run: one file as [check], or the files of a match of several files. A
+     * result of several files must have the identity of the same files in the same order ([DetectVideo.identity]).
+     */
+    fun checkVideo(result: DetectResult, video: DetectVideo?): ImportProblem? {
+        if (video == null || !video.isJoined) return check(result, video?.single)
+        check(result, null)?.let { return it }
+        val id = runCatching { video.identity() }.getOrNull() ?: return null
+        return if (result.videoId != id) ImportProblem.OtherVideo(File(result.video).name) else null
+    }
+
+    /**
+     * A197 item 29: a point never spans two files of a match of several files. Each rally that crosses the start of a
+     * file of [parts] is cut there; a piece shorter than [MIN_PIECE_S] goes. No parts: no change. The runner cuts its
+     * rows already; this is the same rule for any result.
+     */
+    fun splitAtParts(rallies: List<DetectedRally>, parts: List<ResultPart>): List<DetectedRally> {
+        if (parts.size < 2) return rallies
+        val cuts = parts.drop(1).map { it.offsetMs / 1000.0 }
+        return rallies.flatMap { rally ->
+            val inside = cuts.filter { it > rally.start && it < rally.end }
+            if (inside.isEmpty()) return@flatMap listOf(rally)
+            val bounds = listOf(rally.start) + inside + rally.end
+            bounds.zipWithNext().filter { (a, b) -> b - a >= MIN_PIECE_S }.map { (a, b) -> rally.copy(start = a, end = b) }
+        }
+    }
+
+    /** A197 item 29: the timeline ms [startMs, endMs) of the file of [parts] that has [timeMs]; the full time with no parts. */
+    internal fun partBounds(parts: List<ResultPart>, timeMs: Long): Pair<Long, Long> {
+        if (parts.size < 2) return 0L to Long.MAX_VALUE
+        val part = parts.lastOrNull { it.offsetMs <= timeMs } ?: parts.first()
+        return part.offsetMs to part.offsetMs + part.durationMs
+    }
+
+    /** A197 item 29: a piece of a rally cut at a file boundary that is shorter than this (seconds) goes. */
+    const val MIN_PIECE_S = 1.0
+
     /** The kind of the detection data of a fault clip ([faultDetection]). */
     const val FAULT_KIND = "fault"
 
@@ -194,8 +231,10 @@ object DetectImport {
         order.forEachIndexed { k, (index, rally) ->
             val swap = swappedOf(rally, swapped, lookSwaps)
             // The limits of this rally: the middle of the gap to its neighbors.
-            val lower = if (k == 0) 0L else maxOf(0L, (minOf(rawEnd[k - 1], rawStart[k]) + rawStart[k]) / 2)
-            val upper = if (k == order.lastIndex) videoEndMs else maxOf(rawEnd[k], (rawEnd[k] + maxOf(rawEnd[k], rawStart[k + 1])) / 2)
+            // A197 item 29: the padding stays in the file of the rally (a point never spans two files)
+            val (partStart, partEnd) = partBounds(result.parts, rawStart[k])
+            val lower = maxOf(partStart, if (k == 0) 0L else maxOf(0L, (minOf(rawEnd[k - 1], rawStart[k]) + rawStart[k]) / 2))
+            val upper = minOf(partEnd, if (k == order.lastIndex) videoEndMs else maxOf(rawEnd[k], (rawEnd[k] + maxOf(rawEnd[k], rawStart[k + 1])) / 2))
             val start = Timecode.roundTo10ms((rawStart[k] - s.padBeforeMs).coerceIn(lower, maxOf(lower, rawEnd[k])))
             val end = Timecode.roundTo10ms((rawEnd[k] + s.padAfterMs).coerceIn(rawStart[k], minOf(upper, videoEndMs)))
             val fill = if (rangeMs != null && (rawStart[k] < rangeMs.first || rawEnd[k] > rangeMs.last)) null else openClip(rawStart[k], rawEnd[k])
@@ -347,7 +386,10 @@ object DetectImport {
      */
     fun importRallies(result: DetectResult): List<DetectedRally> =
         if (DetectLevel.ofResult(result.settings) != DetectLevel.BASIC) result.rallies
-        else result.rallies.map { DetectedRally(start = it.start, end = it.end, kind = it.kind, prob = it.prob, pNotPoint = it.pNotPoint) }
+        else splitAtParts(
+            result.rallies.map { DetectedRally(start = it.start, end = it.end, kind = it.kind, prob = it.prob, pNotPoint = it.pNotPoint) },
+            result.parts,
+        )
 
     /** True when player 1 of the detection is player 2 of the project in [rally]: the swap of its look, else [swapped]. */
     fun swappedOf(rally: DetectedRally, swapped: Boolean, lookSwaps: List<Boolean>?): Boolean =

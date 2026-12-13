@@ -126,6 +126,9 @@ class SwingPointsPanel internal constructor(
 
     /** The video files of a project of several files (B-49), for the timeline. Empty for one file. */
     private var timelineFiles: List<TimelineFile> = emptyList()
+
+    /** A197 item 29: the source video of the open project (one file or the EDL of several files), or null. */
+    private var mediaSource: SourceVideo? = null
     private var isMediaLoaded: Boolean = false
     private var loadErrorShown: Boolean = false
 
@@ -196,6 +199,15 @@ class SwingPointsPanel internal constructor(
 
         // A match of several files has no single video file (B-49).
         override val video: File? get() = pendingMediaFile?.takeIf { timelineFiles.size <= 1 }
+
+        // A197 item 29: the release runner reads a match of several files too, with the places of the files on the timeline
+        override val detectVideo: org.litvin.autodetect.DetectVideo?
+            get() {
+                val source = mediaSource?.takeIf { it.isJoined } ?: return video?.let { org.litvin.autodetect.DetectVideo.of(it) }
+                return org.litvin.autodetect.DetectVideo(
+                    source.parts.map { org.litvin.autodetect.DetectVideo.Part(File(it.path), it.offsetMs, it.durationMs) },
+                )
+            }
 
         override val videoSeconds: Double? get() = player.totalDurationMs().takeIf { it > 0 }?.let { it / 1000.0 }
 
@@ -977,6 +989,7 @@ class SwingPointsPanel internal constructor(
             val src = ProjectSource.mediaPath(path, manifest)
             val source = src?.takeIf { it.isNotBlank() }?.let(SourceVideo::of)
             timelineFiles = source?.let(TimelineFile::of).orEmpty()
+            mediaSource = source
             if (source == null || !source.filesExist()) {
                 dialogs.showError(
                     this,

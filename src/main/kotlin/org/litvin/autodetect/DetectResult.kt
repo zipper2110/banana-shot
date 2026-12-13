@@ -199,6 +199,9 @@ data class LookSegment(
 )
 
 /** The result file of a run. [stageSeconds] has the run time of each stage. */
+/** A197 item 29: one file of a run of several files ([DetectResult.parts]). */
+data class ResultPart(val path: String = "", val offsetMs: Long = 0L, val durationMs: Long = 0L, val videoId: String? = null)
+
 data class DetectResult(
     val version: Int = 1,
     val video: String = "",
@@ -229,6 +232,11 @@ data class DetectResult(
      * and in a run with one look of the players: then the import asks the player question once.
      */
     val looks: List<LookSegment> = emptyList(),
+    /**
+     * A197 item 29: the files of a run of a match of several files, in play order, with their places on the project
+     * timeline. Empty for one file. The rows of [rallies] are in timeline seconds.
+     */
+    val parts: List<ResultPart> = emptyList(),
 ) {
     /** The match range of the run in ms, or null for the full video. The import skips the rallies outside it. */
     fun rangeMs(): LongRange? = range?.takeIf { it.size == 2 }?.let { (it[0] * 1000).toLong()..(it[1] * 1000).toLong() }

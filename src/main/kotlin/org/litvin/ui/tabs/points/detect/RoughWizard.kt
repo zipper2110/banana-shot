@@ -72,7 +72,7 @@ internal class RoughWizard(
     private val engine: DetectEngine,
     private val host: DetectHost,
     private val workRoot: File?,
-    private val workDir: (projectDir: File, video: File) -> File?,
+    private val workDir: (projectDir: File, video: org.litvin.autodetect.DetectVideo) -> File?,
     private val loadSettings: () -> DetectSettings,
     private val saveSettings: (DetectSettings) -> Unit,
     private val computerCheckPart: ((File?, Double?) -> ComputerCheckSlot)? = { root, seconds ->
@@ -289,8 +289,17 @@ internal class RoughWizard(
     /** The work folder of the project video, or null when the project has no single video file. */
     private fun workFolder(): File? {
         val dir = host.projectDir ?: return null
-        val video = host.video ?: return null
+        val video = runVideo() ?: return null
         return runCatching { workDir(dir, video) }.getOrNull()
+    }
+
+    /**
+     * A197 item 29: the video of a run: one file, or several files when the runner takes them
+     * ([DetectEngine.supportsSeveralFiles]). Null when the project has no video the runner can read.
+     */
+    private fun runVideo(): org.litvin.autodetect.DetectVideo? {
+        val video = host.detectVideo ?: return null
+        return video.takeIf { !it.isJoined || engine.supportsSeveralFiles }
     }
 
     /** The length of the video that the run detects: the match range, the trim, or the full video. */
@@ -587,7 +596,7 @@ internal class RoughWizard(
      * estimate of the computer check (A166). Once for each range.
      */
     private fun estimate() {
-        val video = host.video
+        val video = runVideo()
         val range = rangeMs()
         if (video == null || estimating || (estimatedFor == range && runSeconds != null)) return showTime()
         estimating = true
@@ -643,9 +652,14 @@ internal class RoughWizard(
      */
     private fun launch(settings: DetectSettings, rangeMs: LongRange?, beforeStart: () -> Unit = {}): Boolean {
         val dir = host.projectDir
-        val video = host.video
+        val video = runVideo()
         if (dir == null || video == null) {
-            say(WizardTexts.NEEDS_VIDEO, Palette.RED)
+            say(tr("detect.wiz.needsVideoAny"), Palette.RED)
+            return false
+        }
+        // A197 item 29: all files of the video must be on the disk
+        video.missingFiles().firstOrNull()?.let { missing ->
+            say(tr("detect.wiz.fileMissing", "name" to missing.name), Palette.RED)
             return false
         }
         saveSettings(settings)
@@ -678,7 +692,7 @@ internal class RoughWizard(
             say(WizardTexts.noResultFile(it.message), Palette.RED)
             return
         }
-        DetectImport.check(read, host.video)?.let { problem ->
+        DetectImport.checkVideo(read, runVideo())?.let { problem ->
             say(DetectTexts.importProblem(problem), Palette.RED)
             return
         }

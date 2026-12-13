@@ -348,7 +348,10 @@ internal class ProgressView {
     fun showRun(state: DetectState.Running) {
         val progress = DetectProgress.of(state)
         runState.isVisible = false
-        stepText.text = DetectTexts.step(state, progress)
+        // A197 item 29: a video of several files says which file the run reads ("file 2 of 3")
+        val file = state.fileNumber?.takeIf { (state.fileCount ?: 0) > 1 }
+            ?.let { tr("detect.wiz.filePart", "n" to it, "count" to state.fileCount!!) }
+        stepText.text = listOfNotNull(DetectTexts.step(state, progress), file).joinToString(" · ")
         stepPercent.text = DetectTexts.percent(progress.stepPart)
         stepBar.part = progress.stepPart
         totalText.text = WizardTexts.TOTAL

@@ -30,6 +30,7 @@ import javax.swing.JPanel
 import javax.swing.SwingUtilities
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -40,8 +41,10 @@ import kotlin.test.assertTrue
  */
 class RoughWizardTest {
     /** A runner of the test: it keeps the start, and the test sets its state. */
-    private class FakeEngine(private val estimate: Double? = null) : DetectEngine {
+    private class FakeEngine(private val estimate: Double? = null, override val supportsSeveralFiles: Boolean = false) : DetectEngine {
         override var state: DetectState = DetectState.Idle
+        /** A197 item 29: the videos of the starts of several files. */
+        val videos = mutableListOf<org.litvin.autodetect.DetectVideo>()
         private val listeners = mutableListOf<(DetectState) -> Unit>()
         val starts = mutableListOf<Triple<String, DetectSettings, LongRange?>>()
         var resets = 0
@@ -66,6 +69,24 @@ class RoughWizardTest {
             return true
         }
 
+        override fun start(
+            projectDir: File,
+            workName: String,
+            video: org.litvin.autodetect.DetectVideo,
+            settings: DetectSettings,
+            videoSeconds: Double?,
+            rangeMs: LongRange?,
+        ): Boolean {
+            if (!video.isJoined) return start(projectDir, workName, video.single!!, settings, videoSeconds, rangeMs)
+            if (isRunning) return false
+            videos += video
+            starts += Triple(workName, settings, rangeMs)
+            state = DetectState.Running(projectDir, videoSeconds = videoSeconds, ballPass = false)
+            return true
+        }
+
+        override fun estimateSeconds(video: org.litvin.autodetect.DetectVideo, rangeMs: LongRange?): Double? = estimate
+
         override fun stop() {
             stops++
         }
@@ -84,6 +105,9 @@ class RoughWizardTest {
     }
 
     private class Host(override val projectDir: File?, override val video: File? = null) : DetectHost {
+        /** A197 item 29: a video of several files, or null for [video]. */
+        var joined: org.litvin.autodetect.DetectVideo? = null
+        override val detectVideo get() = joined ?: video?.let { org.litvin.autodetect.DetectVideo.of(it) }
         val imports = mutableListOf<Triple<File, DetectSettings, Boolean>>()
         val lookSwaps = mutableListOf<List<Boolean>?>()
         var points = listOf<PointV1>()
@@ -161,7 +185,7 @@ class RoughWizardTest {
             edt {
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
                 assertEquals(listOf("Before you start", "Match range", "Players", "Settings", "Detection", "Result", "Review"), wizard.steps.labels)
-                assertTrue(labels(frame).any { it == "Preview · one video file" }, "${labels(frame)}")   // A197 item 28: no "singles"
+                assertTrue(labels(frame).any { it == "Preview · one match, one camera" }, "${labels(frame)}")   // A197 items 28-29
                 assertEquals(                                                     // A197 item 27
                     "The detection works best for singles. In doubles, it can miss more points, mostly short ones.",
                     text(frame, "detect-notice-doubles"),
@@ -240,6 +264,50 @@ class RoughWizardTest {
                 assertEquals(host.players.p2Color, value.p2Color)
                 assertNull(value.finalScore)
             }
+        }
+    }
+
+    @Test
+    fun `a project of several files runs on all files with their timeline places, and a missing file blocks Start (A197 item 29)`() = withRoot { root ->
+        val engine = FakeEngine(estimate = 120.0, supportsSeveralFiles = true)
+        val host = Host(root.project, video = null)
+        val second = File(root.root, "match-2.mp4").apply { writeBytes(ByteArray(2048) { (it % 13).toByte() }) }
+        host.joined = org.litvin.autodetect.DetectVideo.ofFiles(listOf(root.video to 300_000L, second to 200_000L))
+        wizard(root, engine, host) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-full").doClick()
+                frame.button("detect-next").doClick()
+                assertEquals(RoughWizard.Step.CHECK_START, wizard.step)
+            }
+            val until = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < until) {
+                var done = false
+                edt { done = wizard.runSeconds != null }
+                if (done) break
+                Thread.sleep(20)
+            }
+            edt {
+                assertEquals(120.0, wizard.runSeconds)                              // the estimate of all files
+                // A missing file: Start says which file, and no run starts
+                second.renameTo(File(root.root, "away.mp4"))
+                frame.button("detect-start").doClick()
+                assertEquals(RoughWizard.Step.CHECK_START, wizard.step)
+                assertTrue(engine.starts.isEmpty())
+                assertTrue(labels(frame).any { it == "A video file of the project is missing: match-2.mp4." }, "${labels(frame)}")
+                File(root.root, "away.mp4").renameTo(second)
+                frame.button("detect-start").doClick()
+                assertEquals(RoughWizard.Step.PROGRESS, wizard.step)
+                val video = engine.videos.single()
+                assertEquals(listOf(0L, 300_000L), video.parts.map { it.offsetMs })
+                assertEquals(listOf(root.video, second), video.files)
+                // The work folder comes from the ordered list of files
+                assertEquals(VideoIdentity.workName(root.project, video), engine.starts.single().first)
+                assertNotEquals(VideoIdentity.workName(root.project, root.video), engine.starts.single().first)
+                // The progress says which file the run reads
+                engine.publish(DetectState.Running(root.project, DetectStage.IMAGE, 0.2, videoSeconds = 500.0, ballPass = false, fileNumber = 2, fileCount = 2))
+            }
+            edt { assertTrue(text(frame, "detect-step").endsWith(" · file 2 of 2"), text(frame, "detect-step")) }
         }
     }
 

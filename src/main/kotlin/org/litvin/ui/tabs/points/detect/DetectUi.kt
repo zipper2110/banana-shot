@@ -69,6 +69,13 @@ internal interface DetectHost {
     /** The video of the project when it is one file, or null. The detection does not read a match of several files. */
     val video: File?
 
+    /**
+     * A197 item 29: the video of the project for the release runner: one file, or the files of a match of several
+     * files with their places on the project timeline. Null when the project has no video. The default: [video].
+     */
+    val detectVideo: org.litvin.autodetect.DetectVideo?
+        get() = video?.let { org.litvin.autodetect.DetectVideo.of(it) }
+
     /** The length of the video in seconds, or null when the tab does not know it. */
     val videoSeconds: Double?
 

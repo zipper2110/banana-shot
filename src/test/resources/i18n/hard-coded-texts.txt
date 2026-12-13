@@ -18,3 +18,4 @@ export/ExportSleepBlock.kt | PreventUserIdleSystemSleep | The type of a macOS po
 export/ExportSleepBlock.kt | BananaShot video export | The name of the macOS power assertion. Only `pmset -g assertions` shows it.
 media/SourceVideo.kt | # mpv EDL v0 | The header of an mpv EDL file. mpv reads it; the user does not see it.
 autodetect/rough/OnnxRoughRunner.kt | no sound in | The start of a result warning: the app finds it by this exact prefix and shows a localized text.
+autodetect/rough/OnnxRoughRunner.kt | doubles with no court: no server end and serve side | A result warning of the serve step: the app finds it by this exact text and shows a localized text.

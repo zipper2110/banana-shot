@@ -1,0 +1,182 @@
+package org.litvin.autodetect.rough
+
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/**
+ * The server end, the serve side and the same-side fault rule of the Rough rows (the lab methods of E468 and E470,
+ * tools of ws/s5/a_serve: serve_mvp.serve_nocourt, dbl_eval.v2 and dbl_eval.rule).
+ *
+ * The input of a row: the people of the pictures of the seconds a - 1, a and a + 1 (a = the start second of the row),
+ * as [Frame] with ds = -1, 0, 1. Picture pixels are those of the lab frame (1920 px wide).
+ */
+object RoughServe {
+    const val UP = 0.5
+    /** E468: the side needs the near and the far player at least this far apart in x (pixels of the 1920 frame). */
+    const val SIDE_DX = 40.0
+    /** E470: the side needs the server at least this far from the center line (m). */
+    const val SIDE_X = 0.3
+    /** E468: the fault rule removes a row when the next row starts at most this time after its end (s). */
+    const val FAULT_NEXT_S = 15.0
+    /** E470: in doubles the two servers must stand within this x distance (m). */
+    const val SAME_SPOT_M = 1.0
+    val WINDOW = intArrayOf(-1, 0, 1)
+
+    class Frame(val ds: Int, val people: List<RoughPose.Person>)
+
+    /**
+     * The serve of a row. [near]: the server is at the near end (null: not known). [side]: "deuce", "ad" or null.
+     * [spotX]: the court x of the server in m (doubles only, for the same-spot check).
+     */
+    data class Serve(val near: Boolean?, val side: String?, val spotX: Double? = null) {
+        val sure: Boolean get() = near != null && side != null
+    }
+
+    /** server_end.wrist_up: the height of the higher wrist above the shoulders in torso lengths (NaN: not seen). */
+    fun wristUp(p: RoughPose.Person): Double {
+        val k = p.kp
+        fun x(i: Int) = k[3 * i].toDouble()
+        fun y(i: Int) = k[3 * i + 1].toDouble()
+        fun c(i: Int) = k[3 * i + 2].toDouble()
+        if (minOf(minOf(c(5), c(6)), minOf(c(11), c(12))) < 0.3 || maxOf(c(9), c(10)) < 0.3) return Double.NaN
+        val torso = hypot((x(5) + x(6)) / 2 - (x(11) + x(12)) / 2, (y(5) + y(6)) / 2 - (y(11) + y(12)) / 2) + 1e-3
+        val wr = listOf(9, 10).filter { c(it) > 0.3 }.minOf { y(it) }
+        return ((y(5) + y(6)) / 2 - wr) / torso
+    }
+
+    /**
+     * server_end.near_far (a singles rule): the near player = the tallest person (score above 0.5) with the box bottom
+     * in the lower 55 % of the picture, at least 150 px tall; the far player = the person nearest to the middle among
+     * those above the middle of the near player, 40 px to 0.7 x the near height tall, within 620 px of the middle.
+     */
+    fun nearFar(people: List<RoughPose.Person>, w: Int, h: Int): Pair<RoughPose.Person?, RoughPose.Person?> {
+        val near = people.filter { it.score > 0.5 && it.y2 > 0.45 * h }
+        if (near.isEmpty()) return null to null
+        val r = near.maxBy { it.height }
+        if (r.height < 150) return null to null
+        val mid = w / 2.0
+        val far = people.filter {
+            it.score > 0.4 && it.y2 < r.y1 + 0.5 * r.height && it.height > 40 && it.height < 0.7 * r.height && abs(it.cx - mid) < 620
+        }
+        return r to far.minByOrNull { abs(it.cx - mid) }
+    }
+
+    /**
+     * E468 singles, no court: the end of the higher raised wrist of the near and the far player (at least [UP]); the
+     * side by the diagonal rule: deuce when the near player stands right of the far player (median over the pictures
+     * up to the row start, at least [SIDE_DX] apart).
+     */
+    fun singles(frames: List<Frame>, w: Int, h: Int): Serve {
+        val nu = ArrayList<Double>()
+        val fu = ArrayList<Double>()
+        val dx = ArrayList<Double>()
+        for (f in frames.sortedBy { it.ds }) {
+            val (r, fr) = nearFar(f.people, w, h)
+            if (r != null) nu.add(wristUp(r))
+            if (fr != null) fu.add(wristUp(fr))
+            if (r != null && fr != null && f.ds <= 0) dx.add((r.cx - fr.cx).toDouble())
+        }
+        val nmax = nu.filter { it.isFinite() }.maxOrNull() ?: -9.0
+        val fmax = fu.filter { it.isFinite() }.maxOrNull() ?: -9.0
+        val near = if (maxOf(nmax, fmax) < UP) null else nmax > fmax
+        val d = if (dx.isEmpty()) 0.0 else median(dx)
+        val side = if (near == null || abs(d) < SIDE_DX) null else if (d > 0) "deuce" else "ad"
+        return Serve(near, side)
+    }
+
+    /**
+     * E470 doubles v2 with a court ([toCourt]: picture pixels to court metres, y < 0 = the near half): the server = the
+     * highest raised wrist (at least [UP]) among the people with a box score of 0.4 or more whose feet are 9 to 20 m from
+     * the net and at most 6 m from the center line; the side from the server's own x: its x at that picture and the x of
+     * the nearest person of the same end (within 1.2 m) in each picture before; at least [SIDE_X] from the center line.
+     */
+    fun doubles(frames: List<Frame>, toCourt: (Double, Double) -> DoubleArray): Serve {
+        class C(val ds: Int, val x: Double, val y: Double, val up: Double)
+        val c = ArrayList<C>()
+        for (f in frames.sortedBy { it.ds }) for (p in f.people) {
+            if (p.score < 0.4) continue
+            val m = toCourt(p.cx.toDouble(), p.y2.toDouble())
+            if (abs(m[1]) < 9 || abs(m[1]) > 20 || abs(m[0]) > 6) continue
+            c.add(C(f.ds, m[0], m[1], wristUp(p)))
+        }
+        var best: C? = null
+        for (p in c) if (p.up.isFinite() && p.up >= UP && (best == null || p.up > best.up)) best = p
+        if (best == null) return Serve(null, null)
+        val near = best.y < 0
+        val xs = arrayListOf(best.x)
+        for (ds in frames.map { it.ds }.distinct().sorted()) {
+            if (ds >= best.ds) continue
+            c.filter { it.ds == ds && (it.y < 0) == near && abs(it.x - best.x) < 1.2 }.minByOrNull { abs(it.x - best.x) }?.let { xs.add(it.x) }
+        }
+        val x = median(xs)
+        val side = if (abs(x) < SIDE_X) null else if (near == (x > 0)) "deuce" else "ad"
+        return Serve(near, side, x)
+    }
+
+    /**
+     * The same-side fault rule (E468, E470): row k goes when row k and row k + 1 are both sure, have the same end and
+     * side, and row k + 1 starts at most [next] s after the end of row k; in doubles ([sameSpot]) also the server x of
+     * the two rows within [SAME_SPOT_M]. The earlier row goes: it is the first serve that was a fault. Returns the
+     * indexes of the rows that go.
+     */
+    fun faultRows(starts: DoubleArray, ends: DoubleArray, serves: List<Serve>, sameSpot: Boolean, next: Double = FAULT_NEXT_S): Set<Int> {
+        val gone = LinkedHashSet<Int>()
+        for (k in 0 until serves.size - 1) {
+            val a = serves[k]
+            val b = serves[k + 1]
+            if (!a.sure || !b.sure) continue
+            if (sameSpot) {
+                val xa = a.spotX ?: continue
+                val xb = b.spotX ?: continue
+                if (abs(xa - xb) > SAME_SPOT_M) continue
+            }
+            if (a.near == b.near && a.side == b.side && starts[k + 1] - ends[k] <= next) gone.add(k)
+        }
+        return gone
+    }
+
+    /**
+     * The map of picture pixels to court metres from the 4 corners of the doubles court in the picture, in the order
+     * near-left, near-right, far-right, far-left (near = the half nearer to the camera; x > 0 is right in the picture
+     * for the near half).
+     */
+    fun courtMap(corners: List<DoubleArray>): (Double, Double) -> DoubleArray {
+        require(corners.size == 4) { "the court needs 4 corners" }
+        val hx = 10.97 / 2
+        val hy = 23.77 / 2
+        val dst = listOf(doubleArrayOf(-hx, -hy), doubleArrayOf(hx, -hy), doubleArrayOf(hx, hy), doubleArrayOf(-hx, hy))
+        val m = homography(corners, dst)
+        return { x, y ->
+            val w = m[6] * x + m[7] * y + 1.0
+            doubleArrayOf((m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w)
+        }
+    }
+
+    /** cv2.getPerspectiveTransform: the 8 values (h33 = 1) that map the 4 points [src] to [dst]. */
+    internal fun homography(src: List<DoubleArray>, dst: List<DoubleArray>): DoubleArray {
+        val a = Array(8) { DoubleArray(9) }
+        for (i in 0 until 4) {
+            val (x, y) = src[i]
+            val (u, v) = dst[i]
+            a[2 * i] = doubleArrayOf(x, y, 1.0, 0.0, 0.0, 0.0, -x * u, -y * u, u)
+            a[2 * i + 1] = doubleArrayOf(0.0, 0.0, 0.0, x, y, 1.0, -x * v, -y * v, v)
+        }
+        for (col in 0 until 8) {
+            val piv = (col until 8).maxBy { abs(a[it][col]) }
+            val t = a[col]; a[col] = a[piv]; a[piv] = t
+            require(abs(a[col][col]) > 1e-12) { "the 4 court corners are on one line" }
+            for (r in 0 until 8) if (r != col) {
+                val f = a[r][col] / a[col][col]
+                for (k in col until 9) a[r][k] -= f * a[col][k]
+            }
+        }
+        return DoubleArray(8) { a[it][8] / a[it][it] }
+    }
+
+    /** numpy.median. */
+    internal fun median(v: List<Double>): Double {
+        val s = v.sorted()
+        val n = s.size
+        return if (n % 2 == 1) s[n / 2] else (s[n / 2 - 1] + s[n / 2]) / 2
+    }
+}

@@ -139,10 +139,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
     fun pictures(video: File, probe: Probe, cancel: () -> Boolean = { false }, sink: (Int, ByteArray) -> Unit): Int {
         // The lab frame: 1920 px wide, the height of "scale=1920:-2" (an even number); then the PIL draft at half size
         // when both sides stay at least twice the output size (JpegImagePlugin.draft: scale 2), else at full size.
-        val fw = LAB_WIDTH
-        val fh = if (probe.width != null && probe.height != null) {
-            maxOf(2, Math.round(LAB_WIDTH.toDouble() * probe.height / probe.width / 2).toInt() * 2)
-        } else LAB_WIDTH * 9 / 16
+        val (fw, fh) = frameSize(probe)
         val half = fw / (2 * WIDTH) >= 1 && fh / (2 * HEIGHT) >= 1
         val scale = "format=nv12,scale=$fw:$fh"
         val cmd = if (probe.fps1) {
@@ -175,11 +172,65 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         return count
     }
 
+    /** The start time of the file (ffprobe format start_time, the time of its first packet); 0 when ffprobe gives none. */
+    fun startTime(video: File): Double {
+        val p = ProcessBuilder(ffprobe, "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", video.absolutePath)
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val text = p.inputStream.bufferedReader().readText().trim()
+        p.waitFor()
+        return text.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
+    }
+
+    /**
+     * The serve step: the pictures at the packet times [times] (sorted, the times of [Probe.pictureTimes]) as BGR bytes
+     * of the lab frame size [frameSize]. One ffmpeg seek to the first time (the time stamps stay those of the file, so a
+     * picture is found by its own time); [keyOnly]: decode only the keyframes (the pictures of a video with a keyframe
+     * each second are keyframes). [start] is [startTime] of the file. A picture that ffmpeg does not give is null.
+     */
+    fun framesAt(video: File, probe: Probe, times: DoubleArray, keyOnly: Boolean, start: Double): List<ByteArray?> {
+        if (times.isEmpty()) return emptyList()
+        val (fw, fh) = frameSize(probe)
+        val sel = times.joinToString("+") { t -> "between(t\\,%.6f\\,%.6f)".format(java.util.Locale.ROOT, t - EPS, t + EPS) }
+        val cmd = ArrayList<String>()
+        cmd += listOf(ffmpeg, "-v", "error")
+        if (keyOnly) cmd += listOf("-skip_frame", "nokey")
+        cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(java.util.Locale.ROOT, maxOf(0.0, times[0] - start + EPS)),
+            "-i", video.absolutePath, "-an", "-vf", "select=$sel,format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
+            "-frames:v", times.size.toString(), "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1")
+        val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val out = ArrayList<ByteArray?>()
+        try {
+            p.inputStream.use { input ->
+                while (out.size < times.size) {
+                    val buf = ByteArray(fw * fh * 3)
+                    if (!readFully(input, buf)) break
+                    out.add(buf)
+                }
+            }
+        } finally {
+            if (p.isAlive) p.destroyForcibly()
+        }
+        p.waitFor()
+        while (out.size < times.size) out.add(null)
+        return out
+    }
+
     companion object {
         const val WIDTH = 448
         const val HEIGHT = 252
         /** The width of the lab keyframe files (prep.py). */
         const val LAB_WIDTH = 1920
+
+        /** A half window around a picture time (s) that finds the picture by its time stamp. */
+        private const val EPS = 0.0005
+
+        /** The lab frame: 1920 px wide, the height of "scale=1920:-2" (an even number). */
+        fun frameSize(probe: Probe): Pair<Int, Int> {
+            val fh = if (probe.width != null && probe.height != null) {
+                maxOf(2, Math.round(LAB_WIDTH.toDouble() * probe.height / probe.width / 2).toInt() * 2)
+            } else LAB_WIDTH * 9 / 16
+            return LAB_WIDTH to fh
+        }
 
         /** prep.fps1_time: the time of picture k of "fps=1:round=down" (the last frame before k + 1 s). */
         internal fun fps1Time(frames: DoubleArray, k: Int): Double {

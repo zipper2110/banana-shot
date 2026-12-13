@@ -177,6 +177,15 @@ internal class RoughReview(
         foreground = Palette.FG
     }
 
+    /** A197 item 23: the serve side of the selected point that the score expects. Hidden with no side. */
+    private val sideLabel = JLabel().apply {
+        name = "review-serve-side"
+        font = UiKit.font(12.5f)
+        foreground = Palette.FG
+        toolTipText = tr("detect.review.sideTip")
+        isVisible = false
+    }
+
     /** A197 item 20: the game check text of the selected point, by point id, from the last [reload]. */
     private var gameWarnings: Map<String, String> = emptyMap()
 
@@ -349,6 +358,7 @@ internal class RoughReview(
         val selected = Stack(pad = Insets(12, 16, 12, 16), gap = 8).apply {
             isOpaque = false
             add(pointTitle)
+            add(sideLabel)
             add(gameWarning)
             add(pair(acceptButton, deleteButton))
             add(pair(addButton, gapButton))
@@ -470,8 +480,12 @@ internal class RoughReview(
                     "from" to (before?.let(host.players::name) ?: "?"), "to" to (servers[id]?.let(host.players::name) ?: "?"),
                 )
             }
+            val winners = points.map { host.winnerSet(it.id) }
             val rows = points.mapIndexed { index, point ->
-                Row(index + 1, point, host.winnerSet(point.id), gaps[index], servers[point.id], point.id in warned)
+                Row(
+                    index + 1, point, winners[index], gaps[index], servers[point.id], point.id in warned,
+                    serveSide(points, winners, places, index),
+                )
             }
             // A gap row goes between the two points of its gap (A92).
             val gapsBefore = gapRows.associateBy { it.afterIndex }
@@ -533,6 +547,9 @@ internal class RoughReview(
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null
         if (markup != null && markup.pointId != point?.id) markup.pointId = point?.id
+        val side = point?.let { p -> (0 until model.size).firstNotNullOfOrNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.point.id == p.id } }?.side }
+        sideLabel.text = side?.let { tr("detect.serve.side", "side" to it.label) }
+        sideLabel.isVisible = side != null
         val warning = point?.let { gameWarnings[it.id] }
         gameWarning.text = warning?.let { Html.wrappedTooltip(it, SIDE_WIDTH - 32) }
         gameWarning.isVisible = warning != null
@@ -968,6 +985,10 @@ internal class RoughReview(
     internal val gameRowTexts: List<String>
         get() = (0 until model.size).mapNotNull { (model[it] as? GameItem)?.mark?.let(::gameText) }
 
+    /** A197 item 23: the serve sides of the point rows, in list order. For the tests. */
+    internal val rowSides: List<ServeSide?>
+        get() = (0 until model.size).mapNotNull { model[it] as? PointItem }.map { it.row.side }
+
     /** A197 item 20: the ids of the point rows with the game check warning, in list order. For the tests. */
     internal val gameWarningIds: List<String>
         get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.midGame }?.point?.id }
@@ -993,7 +1014,20 @@ internal class RoughReview(
         val server: Int? = null,
         /** A197 item 20: the server changes inside the game of the score at this point. */
         val midGame: Boolean = false,
+        /** A197 item 23: the serve side that the score expects, or null when the score before the point is not known. */
+        val side: ServeSide? = null,
     )
+
+    /**
+     * A197 item 23: the serve side of the point at [index] from the project score (the user's winners, servers and
+     * overrides). Null when a point before it in the same game of the score has no winner: the score before the point
+     * is then not known. "No point" (W) is a choice of the user: the score stays, so it is known. The tie-break rule and the deciding point are those of [PointsScoring.serveSideOf].
+     */
+    private fun serveSide(points: List<PointV1>, winners: List<Outcome?>, places: Map<String, ReviewGameMarks.Place>, index: Int): ServeSide? {
+        val game = places[points[index].id]?.game ?: return null
+        val unknown = (0 until index).any { i -> places[points[i].id]?.game == game && winners[i] == null }
+        return if (unknown) null else host.serveSideOf(points[index].id)
+    }
 
     /**
      * The text after the time of a point row: the winner that the user set (here or in the Points tab), else no text. A
@@ -1128,7 +1162,17 @@ internal class RoughReview(
                 }
                 g2.color = if (selected) Palette.FG else Palette.FG_3
                 g2.drawString(whoText(current), WHO_X, baseline)
-                if (current.midGame) paintWarningSign(g2, WHO_X + g2.fontMetrics.stringWidth(whoText(current)) + 8, height / 2)
+                var markX = WHO_X + g2.fontMetrics.stringWidth(whoText(current)) + 8
+                if (current.midGame) {
+                    paintWarningSign(g2, markX, height / 2)
+                    markX += SIGN_SIZE + 8
+                }
+                // A197 item 23: the serve side that the score expects, small and muted, after the winner
+                current.side?.let { side ->
+                    g2.font = UiKit.font(11f)
+                    g2.color = Palette.FG_3
+                    g2.drawString(side.label, markX, baseline)
+                }
                 current.gapMs?.let { gap ->
                     val text = ReviewGaps.text(gap)
                     g2.font = UiKit.font(11.5f)

@@ -134,6 +134,7 @@ object RoughAppRunMain {
             log("wizard at ${wizard.step}")
             wizard.show(RoughWizard.Step.RANGE)
             frame.button("detect-full").doClick()
+            frame.button("detect-next").doClick()                   // A197 item 21: the players step
         }
         waitFor(20_000) { onEdt { wizard.runSeconds != null } }
         edt {

@@ -100,6 +100,8 @@ object WizardScaleSnapshotMain {
             page("notice")
             wizard.show(RoughWizard.Step.RANGE)
             frame.contentPane.find("detect-full")?.let { (it as JButton).doClick() }
+            page("players")                                         // A197 item 21
+            frame.contentPane.find("detect-next")?.let { (it as JButton).doClick() }
             page("check-and-start")
             engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
             engine.feed.line("@stage image start")

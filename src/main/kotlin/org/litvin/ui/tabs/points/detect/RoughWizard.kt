@@ -78,6 +78,13 @@ internal class RoughWizard(
     private val computerCheckPart: ((File?, Double?) -> ComputerCheckSlot)? = { root, seconds ->
         ComputerCheckAdapter(ComputerCheckPanel(root, seconds, roughOnly = true))
     },
+    /**
+     * A197 item 24: the live load strip under the progress bars, as in the lab wizard. Rough runs on the CPU, so the
+     * strip shows CPU and RAM only (no GPU sampler). Null: no strip (tests).
+     */
+    private val liveLoadPart: (() -> JComponent)? = {
+        LoadStrip { onSample -> org.litvin.autodetect.SystemLoad(gpuKind = { org.litvin.autodetect.GpuKind.NONE }, onSample = onSample) }
+    },
     /** The erase question of step 0: true when the user said yes. Tests give an answer. */
     private val confirmErase: (Component) -> Boolean = WizardPages::askErase,
 ) {
@@ -85,7 +92,16 @@ internal class RoughWizard(
      * The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. A197 item 13: [RESULT] comes after a run
      * that added points; the review opens only from it (Next).
      */
-    enum class Step { EARLIER, NOTICE, RANGE, CHECK_START, PROGRESS, RESULT, FAILED, NO_POINTS }
+    enum class Step { EARLIER, NOTICE, RANGE, PLAYERS, CHECK_START, PROGRESS, RESULT, FAILED, NO_POINTS }
+
+    /** A197 item 21: the players step, made once for each open of the wizard, so Back keeps what the user typed. */
+    private var playersStep: PlayersStep? = null
+
+    /** A197 item 24: one load strip for the wizard, so that its line keeps the samples when the page changes. */
+    private val liveLoad: JComponent? by lazy { liveLoadPart?.invoke() }
+
+    private fun playersPage(): JComponent =
+        (playersStep ?: PlayersStep(host.playersScore, host::savePlayersScore).also { playersStep = it }).component
 
     private val owner: Window? = parent as? Window ?: SwingUtilities.getWindowAncestor(parent)
 
@@ -306,7 +322,7 @@ internal class RoughWizard(
     private fun rowSteps(): List<Step> {
         val list = ArrayList<Step>()
         if (showsEarlier) list += Step.EARLIER
-        list += listOf(Step.NOTICE, Step.RANGE, Step.CHECK_START, Step.PROGRESS)
+        list += listOf(Step.NOTICE, Step.RANGE, Step.PLAYERS, Step.CHECK_START, Step.PROGRESS)
         if (step == Step.FAILED) list += Step.FAILED else list += Step.RESULT
         return list
     }
@@ -315,6 +331,7 @@ internal class RoughWizard(
         Step.EARLIER -> WizardTexts.ROW_EARLIER
         Step.NOTICE -> WizardTexts.ROW_NOTICE
         Step.RANGE -> WizardTexts.ROW_RANGE
+        Step.PLAYERS -> tr("detect.players.title")           // A197 item 21: the names and the colors, no score
         Step.CHECK_START -> tr("detect.wiz.row.settings")     // A197: a settings step (the user, 2026-12-13)
         Step.PROGRESS -> WizardTexts.ROW_DETECTION
         Step.RESULT -> tr("detect.wiz.row.result")
@@ -346,8 +363,9 @@ internal class RoughWizard(
                 Step.EARLIER -> Column(earlierPage())
                 Step.NOTICE -> Column(WizardPages.notice(computerCheck?.component))
                 Step.RANGE -> rangePage()
+                Step.PLAYERS -> Column(playersPage())
                 Step.CHECK_START -> Column(checkStartPage())
-                Step.PROGRESS -> Column(progress.page(null))
+                Step.PROGRESS -> Column(progress.page(liveLoad))
                 Step.RESULT -> Column(WizardPages.result(resultCount))
                 Step.FAILED -> Column(WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true))
                 Step.NO_POINTS -> Column(emptyPlan?.let(WizardPages::noPoints) ?: JPanel())
@@ -398,8 +416,15 @@ internal class RoughWizard(
                     afterRange()
                 }.apply { isEnabled = rangeView != null }
             }
-            Step.CHECK_START -> {
+            Step.PLAYERS -> {
                 right += back(Step.RANGE)
+                right += WizardPages.button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) {
+                    playersStep?.save()
+                    show(Step.CHECK_START)
+                }
+            }
+            Step.CHECK_START -> {
+                right += back(Step.PLAYERS)
                 right += startButton()
                 right += timeText
             }
@@ -528,9 +553,10 @@ internal class RoughWizard(
         )
     }
 
+    /** A197 item 21: the players step comes after the match range, where the lab wizard has its players step. */
     private fun afterRange() {
         computerCheck?.setVideoSeconds(detectSeconds())
-        show(Step.CHECK_START)
+        show(Step.PLAYERS)
     }
 
     /** Closes the video of step 2, so that the Points tab has it again. */

@@ -51,6 +51,9 @@ internal interface ReviewPoints {
     /** A197 item 20: the game of each clip in the project score, and its point in a tie-break ([ReviewGameMarks.places]). */
     fun gamePlaces(): Map<String, ReviewGameMarks.Place> = emptyMap()
 
+    /** A197 item 23: the serve side of the clip in the project score ([PointsScoring.serveSideOf]), or null. */
+    fun serveSideOf(pointId: String): ServeSide? = null
+
     /**
      * A197 item 12 (the user, 2026-12-13): the scoreboard at [timeMs], with the scene and the style of the scoreboard of
      * the Points tab, so the score follows the winners. Null when no board shows at that time.

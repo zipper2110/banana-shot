@@ -110,6 +110,7 @@ object RoughWizardRunMain {
             log("wizard 1 at ${w1.step}")
             w1.show(RoughWizard.Step.RANGE)
             f1.button("detect-full").doClick()
+            f1.button("detect-next").doClick()                      // A197 item 21: the players step
         }
         waitFor(10_000) { onEdt { w1.runSeconds != null } }
         val estimate = onEdt { w1.runSeconds }

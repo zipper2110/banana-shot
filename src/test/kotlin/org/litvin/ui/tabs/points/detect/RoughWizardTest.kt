@@ -93,6 +93,10 @@ class RoughWizardTest {
         override var trimRangeMs: LongRange? = null
         override val advancedScoring = false
         override val players = ScorePlayers("Anna", "Bea")
+        val saved = mutableListOf<PlayersScore>()
+        override fun savePlayersScore(value: PlayersScore) {
+            saved += value
+        }
         override fun autoPoints() = points
         override fun openReview() {
             reviews++
@@ -156,14 +160,16 @@ class RoughWizardTest {
         wizard(root, engine) { wizard, frame ->
             edt {
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
-                assertEquals(listOf("Before you start", "Match range", "Settings", "Detection", "Result", "Review"), wizard.steps.labels)
+                assertEquals(listOf("Before you start", "Match range", "Players", "Settings", "Detection", "Result", "Review"), wizard.steps.labels)
                 assertTrue(labels(frame).any { it.startsWith("Preview · ") }, "${labels(frame)}")
                 frame.setSize(1200, 800)
                 snapshot(frame, "rough-1-notice")
                 wizard.show(RoughWizard.Step.RANGE)
                 frame.button("detect-full").doClick()
+                assertEquals(RoughWizard.Step.PLAYERS, wizard.step)                 // A197 item 21
+                frame.button("detect-next").doClick()
                 assertEquals(RoughWizard.Step.CHECK_START, wizard.step)
-                assertEquals(2, wizard.steps.current)
+                assertEquals(3, wizard.steps.current)
                 assertNull(frame.find("detect-scope"))                          // no level and no mode
                 assertNull(frame.find("detect-mode"))
                 assertNull(frame.find("detect-vcheck"))                         // no video check in the release (A197 Q1)
@@ -192,7 +198,43 @@ class RoughWizardTest {
                 assertEquals("about 5 min", text(frame, "detect-time-text"))
                 snapshot(frame, "rough-3-check-and-start")
                 frame.button("detect-back").doClick()
+                assertEquals(RoughWizard.Step.PLAYERS, wizard.step)
+            }
+        }
+    }
+
+    @Test
+    fun `the players step after the match range writes the names and the colors into the project (A197 item 21)`() = withRoot { root ->
+        val host = Host(root.project, root.video)
+        wizard(root, FakeEngine(), host) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-full").doClick()
+                assertEquals(RoughWizard.Step.PLAYERS, wizard.step)
+                assertEquals("Players", wizard.steps.labels[wizard.steps.current])
+                val p1 = frame.find("detect-player-1-name") as javax.swing.JTextField
+                val p2 = frame.find("detect-player-2-name") as javax.swing.JTextField
+                assertEquals("Anna", p1.text)
+                assertEquals("Bea", p2.text)
+                assertNotNull(frame.find("detect-player-1-color"))
+                assertNotNull(frame.find("detect-player-2-color"))
+                assertNull(frame.find("detect-colors-status"))                      // no shirt check in the release
+                assertNull(frame.find("detect-score-row-1-p1"))                     // no final score field
+                p1.text = "  Kim "
+                frame.button("detect-back").doClick()                               // Back keeps the typed name
                 assertEquals(RoughWizard.Step.RANGE, wizard.step)
+                frame.button("detect-full").doClick()
+                assertEquals("  Kim ", (frame.find("detect-player-1-name") as javax.swing.JTextField).text)
+                p2.text = " "                                                       // a blank name keeps the project name
+                assertTrue(host.saved.isEmpty())
+                frame.button("detect-next").doClick()
+                assertEquals(RoughWizard.Step.CHECK_START, wizard.step)
+                val value = host.saved.single()
+                assertEquals("Kim", value.p1Name)
+                assertEquals("Bea", value.p2Name)
+                assertEquals(host.players.p1Color, value.p1Color)
+                assertEquals(host.players.p2Color, value.p2Color)
+                assertNull(value.finalScore)
             }
         }
     }
@@ -205,6 +247,7 @@ class RoughWizardTest {
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
                 frame.button("detect-full").doClick()
+                frame.button("detect-next").doClick()
                 frame.button("detect-start").doClick()
                 assertEquals(RoughWizard.Step.PROGRESS, wizard.step)
                 assertEquals(1, engine.starts.size)
@@ -227,8 +270,8 @@ class RoughWizardTest {
             assertEquals(0, host.reviews)
             edt {
                 assertEquals(RoughWizard.Step.RESULT, wizard.step)
-                assertEquals(4, wizard.steps.current)
-                assertEquals("Result", wizard.steps.labels[4])
+                assertEquals(5, wizard.steps.current)
+                assertEquals("Result", wizard.steps.labels[5])
                 assertEquals("The detection is finished. It found 1 point.", text(frame, "detect-result-title"))
                 assertNotNull(frame.find("detect-result-step3"))
                 assertNotNull(frame.find("detect-result-limits"))                   // A197 item 16
@@ -287,14 +330,15 @@ class RoughWizardTest {
         wizard(root, engine) { wizard, frame ->
             edt {
                 assertEquals(RoughWizard.Step.PROGRESS, wizard.step)
-                assertEquals(3, wizard.steps.current)
+                assertEquals(4, wizard.steps.current)
+                assertNotNull(frame.find("detect-load"))                            // A197 item 24: the load strip
                 frame.setSize(1200, 800)
                 snapshot(frame, "rough-4-detection")
                 engine.publish(DetectState.Failed(root.project, "Out of memory", null))
             }
             edt {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
-                assertEquals(3, wizard.steps.crossed)
+                assertEquals(4, wizard.steps.crossed)
                 assertEquals(setOf("detect-close", "detect-try-again"), buttons(frame))
             }
         }

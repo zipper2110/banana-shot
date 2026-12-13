@@ -78,6 +78,8 @@ class RoughReviewTest {
         }
         override fun gameMarks() = scoring?.gameMarks().orEmpty()
         override fun serverOf(pointId: String) = scoring?.serverOf(pointId)
+        override fun gamePlaces() = scoring?.gamePlaces().orEmpty()
+        override fun serveSideOf(pointId: String) = scoring?.serveSideOf(pointId)
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             if (endMs <= startMs) return false
             list = list.map { if (it.id == pointId) it.copy(startMs = startMs.toInt(), endMs = endMs.toInt()) else it }
@@ -205,10 +207,11 @@ class RoughReviewTest {
     @Test
     fun `the release review has the points and no lab parts, and Accept all marks them and closes`() =
         review(rough("a", 10_000), rough("b", 30_000), setup = { warningList = listOf("No tennis court found in the video.") }) {
-            listOf("review-tab", "review-near", "review-server", "review-serve-side", "review-overlay-row",
+            listOf("review-tab", "review-near", "review-server", "review-overlay-row",
                 "review-court-switch", "review-colors-help", "review-evidence", "review-note", "review-check").forEach {
                 assertNull(window.contentPane.find(it), it)
             }
+            assertFalse(shown("review-serve-side"))                    // A197 item 23: from the score only; no score here
             assertNull(window.rootPane.actionMap.get("review.V"))
             assertEquals("To review: 2 of 2 points", text("review-count"))
             assertTrue(text("review-warning").contains("No tennis court found in the video."))
@@ -433,6 +436,34 @@ class RoughReviewTest {
                 assertEquals(listOf(1, 1, 1, 1, 2, 2), window.rowServers)
                 assertEquals(emptyList(), window.gameWarningIds)
                 assertFalse(shown("review-game-warning"))
+            }
+        }
+    }
+
+    @Test
+    fun `the serve side comes from the project score and stops after a point with no winner (A197 item 23)`() {
+        val points = ('a'..'f').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+        val deuce = ServeSide.DEUCE
+        val ad = ServeSide.AD
+        // A game with known winners: right, left, right, left... (deuce, ad), from the count of points in the game
+        withScoring(points) { scoring ->
+            review(*points.toTypedArray(), setup = { this.scoring = scoring }) {
+                listOf("Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)            // a, b, c: Anna; d: Bea
+                assertEquals(listOf(deuce, ad, deuce, ad, deuce, null), window.rowSides)  // f: e has no winner
+                list.selectedIndex = 1                                                // b
+                assertTrue(shown("review-serve-side"))
+                assertEquals("Serve side: ad", (window.contentPane.find("review-serve-side") as JLabel).text)
+                key("W")                                                              // b: no point; the score stays
+                assertEquals(listOf(deuce, ad, ad, deuce, ad, null), window.rowSides)
+            }
+        }
+        // A gap in the winners: no side after it in the same game
+        withScoring(points) { scoring ->
+            review(*points.toTypedArray(), setup = { this.scoring = scoring }) {
+                listOf("Q", "R", "R", "Q").forEach(::key)                             // a: Anna; b: no winner; c: Anna
+                assertEquals(listOf(deuce, ad, null, null, null, null), window.rowSides)
+                list.selectedIndex = 2                                                // c
+                assertFalse(shown("review-serve-side"))
             }
         }
     }

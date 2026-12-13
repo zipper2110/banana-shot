@@ -304,6 +304,8 @@ class SwingPointsPanel internal constructor(
 
         override fun gamePlaces() = scoring.gamePlaces()
 
+        override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)
+
         override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
 
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
@@ -319,7 +321,9 @@ class SwingPointsPanel internal constructor(
 
         override fun declinePoint(pointId: String) {
             val point = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId } ?: return
-            detectLab?.pointDeclined(point)
+            // A197 item 25: the release writes the same record of the deleted point as the lab (local, for the statistics)
+            val lab = detectLab
+            if (lab != null) lab.pointDeclined(point) else projectDir?.let { DeclinedRecord.declined(File(it), point) }
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.moveServerMarkFrom(pointId)
             deletePoint(pointId)
@@ -327,7 +331,8 @@ class SwingPointsPanel internal constructor(
 
         override fun restorePoint(point: PointV1, winner: org.litvin.scoring.Outcome): Boolean {
             if (!dispatcher.restorePoint(point)) return false
-            detectLab?.pointRestored(point.id)
+            val lab = detectLab
+            if (lab != null) lab.pointRestored(point.id) else projectDir?.let { DeclinedRecord.restored(File(it), point.id) }
             scoring.setPoints(dispatcher.getCompletedPoints())
             if (scoring.winnerOf(point.id) != winner) scoring.setWinner(point.id, winner)
             return true
@@ -950,8 +955,8 @@ class SwingPointsPanel internal constructor(
      */
     fun startDetection() {
         if (detect == null || projectDir == null) return
-        // The lab wizard asks the names; the release view (A195) has no players step, so the scoring settings still open
-        if (!detectRough) scoring.skipScoreSettingsPrompt()
+        // A197 items 21-22: the lab and the release wizards both ask the names now, so the scoring settings do not open
+        scoring.skipScoreSettingsPrompt()
         EventQueue.invokeLater { detectBar?.openWizard() }
     }
 

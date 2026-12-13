@@ -5468,8 +5468,12 @@
    "milestone": "M7",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "planned",
+   "journal": [
+    "E453",
+    "E454",
+    "E455"
+   ],
+   "status": "in_progress",
    "waitingFor": "",
    "expected": {
     "outcome": "the image model (DINOv2 small) and the rally model run as ONNX files in the app process; the sound features are in Kotlin; Rough runs with no Python",
@@ -5490,9 +5494,12 @@
    "milestone": "M7",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "waiting",
-   "waitingFor": "A191",
+   "journal": [
+    "E456"
+   ],
+   "status": "in_progress",
+   "waitingFor": "",
+   "note": "Mac (E456): MacBook Air M1 8 GB, 900 s clip of m1020: 160 s (0.18 s for each video second), RSS 771 MiB, peak footprint 1.0 GiB, rows equal to the PC (31 of 31). PC: 264 s (0.29 s). Open: the old PC, the new-CPU PC, the kit with no setup by hand.",
    "expected": {
     "outcome": "a kit that the user runs on a MacBook Air 8 GB, a 5-year-old PC with a weak GPU, and a new-CPU PC with no GPU; it records the run time, the memory and the result",
     "impact": "we know how Rough runs on weak computers; no time limit, the times are tracked",
@@ -5510,8 +5517,10 @@
    "milestone": "M7",
    "issues": [],
    "owner": "S3",
-   "journal": [],
-   "status": "planned",
+   "journal": [
+    "E416"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "more real rallies found and fewer false clips in Rough (most false clips are first-serve faults and lets)",
@@ -5572,8 +5581,11 @@
    "milestone": "M7",
    "issues": [],
    "owner": "S4",
-   "journal": [],
-   "status": "planned",
+   "journal": [
+    "E464",
+    "E466"
+   ],
+   "status": "done",
    "waitingFor": "",
    "expected": {
     "outcome": "the analytics count each detection run and the number of rallies it found (and the run end: done or failed)",

@@ -29,8 +29,8 @@ interface DetectEngine {
     /**
      * Starts a run for the video [video] of the project in [projectDir]. [workName] names the work folder of the
      * project: a second run for the same project can continue from the files of the first. [videoSeconds] is the length
-     * of the video (for the time estimate). [rangeMs] is the match range (null: the full video). [plan] is the plan of a
-     * lab run ([DetectPlan]); a runner that has no plan ignores it. Returns false when a run is active.
+     * of the video (for the time estimate). [rangeMs] is the match range (null: the full video). Returns false when a run
+     * is active.
      */
     fun start(
         projectDir: File,
@@ -39,7 +39,6 @@ interface DetectEngine {
         settings: DetectSettings,
         videoSeconds: Double? = null,
         rangeMs: LongRange? = null,
-        plan: DetectPlan? = null,
     ): Boolean
 
     /** Stops the active run. The work files stay. */
@@ -53,4 +52,11 @@ interface DetectEngine {
      * the full video), or null when the runner has no estimate.
      */
     fun estimateSeconds(video: File, rangeMs: LongRange?): Double? = null
+
+    /**
+     * A197: the run time of each stage for one second of video on this computer, for the progress bars
+     * ([DetectProgress]): the runner puts them into its [DetectState.Running.weights]. Null: the times of the lab script
+     * ([DetectProgress.weight]).
+     */
+    val stageWeights: Map<DetectStage, Double>? get() = null
 }

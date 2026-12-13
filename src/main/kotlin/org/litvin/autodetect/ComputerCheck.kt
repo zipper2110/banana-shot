@@ -76,6 +76,12 @@ data class ComputerCheck(
     val rangeSeconds: Double?,
     /** A166: the estimate of a Basic Rough run (no ball stages) on this computer. */
     val rough: SpeedEstimate = roughEstimate(facts),
+    /**
+     * A194 (the manager, 2026-12-12): the release view runs Basic Rough only. The class comes from the Rough estimate,
+     * and no GPU is no warning (Rough runs on the CPU). The RAM minimum stays (8 GB) until the A192 kit measures the peak
+     * memory.
+     */
+    val roughOnly: Boolean = false,
 ) {
     /** The disk space that a run of the range needs, in MB, or null when the range is not known. */
     val diskNeedMb: Long? get() = rangeSeconds?.let(::diskNeedMb)
@@ -83,14 +89,17 @@ data class ComputerCheck(
     val ramBelowMinimum: Boolean get() = facts.totalRamMb?.let { it < MIN_RAM_MEASURED_MB } ?: false
     val ramBelowRecommended: Boolean get() = facts.totalRamMb?.let { it < RECOMMENDED_RAM_MEASURED_MB } ?: false
     val diskTooSmall: Boolean get() = diskNeedMb?.let { need -> facts.freeDiskMb?.let { it < need } } ?: false
-    val tooSlow: Boolean get() = estimate.hoursPerHour > SLOW_MAX_H
+    val tooSlow: Boolean get() = !roughOnly && estimate.hoursPerHour > SLOW_MAX_H
+
+    /** The estimate of the class: Rough in the release view ([roughOnly]), else the full run. */
+    val classEstimate: SpeedEstimate get() = if (roughOnly) rough else estimate
 
     val speedClass: SpeedClass
         get() = when {
             ramBelowMinimum || diskTooSmall -> SpeedClass.BELOW_MINIMUM
             tooSlow -> SpeedClass.BASIC_ONLY
-            estimate.hoursPerHour > MEDIUM_MAX_H -> SpeedClass.SLOW
-            estimate.hoursPerHour > FAST_MAX_H -> SpeedClass.MEDIUM
+            classEstimate.hoursPerHour > MEDIUM_MAX_H -> SpeedClass.SLOW
+            classEstimate.hoursPerHour > FAST_MAX_H -> SpeedClass.MEDIUM
             else -> SpeedClass.FAST
         }
 
@@ -179,7 +188,8 @@ data class ComputerCheck(
             GpuKind.OTHER, GpuKind.NONE -> SpeedEstimate(CPU_ROUGH, CPU_ROUGH.hoursPerHour, true)
         }
 
-        fun of(facts: MachineFacts, rangeSeconds: Double?) = ComputerCheck(facts, estimate(facts), rangeSeconds)
+        fun of(facts: MachineFacts, rangeSeconds: Double?, roughOnly: Boolean = false) =
+            ComputerCheck(facts, estimate(facts), rangeSeconds, roughOnly = roughOnly)
     }
 }
 

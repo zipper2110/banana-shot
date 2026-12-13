@@ -221,7 +221,7 @@ internal class ReviewCourtOverlay {
         /** The net goes 0.914 m past each doubles line. */
         const val NET_HALF = 6.4
         const val CHIP_TEXT = "2nd serve"
-        const val NO_SHOT = "No shot yet."
+        val NO_SHOT get() = org.litvin.i18n.tr("detect.event.noShot")
         /** The space over the court at the top of the video, and under a board or a panel over it (px at 1280 px). */
         const val TOP_MARGIN = 14.0
         const val GAP = 10.0

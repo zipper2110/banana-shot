@@ -24,15 +24,19 @@ reason: the essential level is on by default, and it rests on legitimate
 interest. Update `docs/analytics/legitimate-interest.md` first. Increase the notice version if the new
 key collects a new type of data. The app then asks the user again.
 
-- Notice version: 3 (B-11 E2, 2026-10-19). Version 3 moves the app language
-  to the essential level and adds the Windows display language there. Both
-  are codes of a fixed language list, never a region.
+- Notice version: 4 (A196, 2026-12-12). Version 4 adds the number of runs of
+  the automatic point detection (started, completed, failed; GPU or CPU only)
+  to the essential level. The other detection counts are extended.
+- Version 3 (B-11 E2, 2026-10-19) moved the app language to the essential
+  level and added the Windows display language there. Both are codes of a
+  fixed language list, never a region.
 - Version 2 (B-44, 2026-10-09) added the session attributes: the theme, the
   accent (default or custom), the app language, and the sports of the
   projects. Version 1 was effective from 6 October 2026 (B-10 decision 29).
-- Effective date: 19 October 2026. It is on the site page ("Effective from").
-  When the notice version changes, write the new date. If the site deploy of
-  version 3 is later, change the date to the deploy date.
+- Effective date: 12 December 2026 (version 4). It is on the site page
+  ("Effective from"). When the notice version changes, write the new date.
+  The site deploy of version 4 goes with the Worker deploy, on the word of
+  the author; if it is later, change the date to the deploy date.
 
 The "Version check and updates" section of the same page tells about the
 request to GitHub (`docs/licensing/build-expiry-spec.md`). That request is

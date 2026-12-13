@@ -5,7 +5,6 @@ import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectResult
-import org.litvin.autodetect.DetectRunner
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
@@ -211,15 +210,18 @@ internal object DetectTexts {
         )
     }
 
-    /** The tooltip of the mark of an automatic clip in the points list. */
-    fun rowNote(mark: AutoMarkV1): String {
+    /**
+     * The tooltip of the mark of an automatic clip in the points list. [rough] (A195, the release view): a clip has no
+     * winner by design, so the text says only the kind.
+     */
+    fun rowNote(mark: AutoMarkV1, rough: Boolean = false): String {
         val kind = when (mark.kind) {
             AutoKind.RALLY -> tr("detect.ui.mark.rally")
             AutoKind.SHORT -> tr("detect.ui.mark.short")
             AutoKind.FAULT -> tr("detect.ui.mark.fault")
         }
         return when {
-            mark.kind == AutoKind.FAULT -> kind
+            mark.kind == AutoKind.FAULT || rough -> kind
             mark.winnerPercent == null -> tr("detect.ui.mark.noWinner", "kind" to kind)
             else -> tr("detect.ui.mark.confidence", "kind" to kind, "percent" to mark.winnerPercent.toString())
         }
@@ -230,6 +232,13 @@ internal object DetectTexts {
         ScoreReason.PLAYERS_CALL -> tr("detect.ui.reason.playersCall")
         ScoreReason.REPLAYED -> tr("detect.ui.reason.replayed")
         ScoreReason.SCORE_LOST -> tr("detect.ui.reason.scoreLost")
+    }
+
+    /** The text of a result that does not import ([org.litvin.autodetect.DetectImport.check]). */
+    fun importProblem(problem: org.litvin.autodetect.ImportProblem): String = when (problem) {
+        is org.litvin.autodetect.ImportProblem.NewerVersion ->
+            tr("detect.import.newerVersion", "version" to problem.version.toString(), "max" to problem.max.toString())
+        is org.litvin.autodetect.ImportProblem.OtherVideo -> tr("detect.import.otherVideo", "name" to problem.name)
     }
 
     fun imported(plan: ImportPlan): String {
@@ -257,9 +266,12 @@ internal object DetectTexts {
         warnings.takeIf { it.isNotEmpty() }?.joinToString("\n") { if (warnings.size > 1) "• $it" else it }
 }
 
-/** True for an automatic clip that the user should check first: no winner, a low confidence, or a short point. */
-internal fun AutoMarkV1.isWeak(): Boolean =
-    kind == AutoKind.SHORT || (kind == AutoKind.RALLY && (winnerPercent ?: 0) < WEAK_WINNER_PERCENT)
+/**
+ * True for an automatic clip that the user should check first: no winner, a low confidence, or a short point. [rough]
+ * (A195, the release view): no winner is normal, so only a short point.
+ */
+internal fun AutoMarkV1.isWeak(rough: Boolean = false): Boolean =
+    kind == AutoKind.SHORT || (!rough && kind == AutoKind.RALLY && (winnerPercent ?: 0) < WEAK_WINNER_PERCENT)
 
 private const val WEAK_WINNER_PERCENT = 70
 
@@ -300,8 +312,11 @@ internal class ReasonField(current: ScoreReason?, private val onSave: (ScoreReas
  * The Points tab calls [refresh] when the clips or the project change.
  */
 internal class DetectBar(
-    private val runner: DetectRunner,
+    /** The detection of the app (A197: the release setup or the lab setup). */
+    private val setup: DetectSetup,
     private val host: DetectHost,
+    /** A195: the popup at the first use in the release view ([org.litvin.autodetect.DetectLab.roughOnly]). */
+    private val previewNotice: DetectPreviewNotice = DetectPreviewNotice.NONE,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) : Stack(gap = 6) {
     internal enum class Look { IDLE, RUNNING, DONE }
@@ -337,12 +352,14 @@ internal class DetectBar(
      * (A147, A150 (1)). One wizard for both starts.
      */
     fun openWizard() {
-        DetectWizard(this, runner, host).open()
+        // A195: the first use in the release view shows the preview popup first; "Send feedback" opens only the feedback
+        if (setup.roughOnly && previewNotice.showOnce(this)) return
+        setup.openWizard(this, host)
     }
 
     override fun addNotify() {
         super.addNotify()
-        unlisten = runner.listen { EventQueue.invokeLater(::refresh) }
+        unlisten = setup.engine.listen { EventQueue.invokeLater(::refresh) }
         refresh()
     }
 
@@ -361,7 +378,7 @@ internal class DetectBar(
     }
 
     private fun render() {
-        val state = runner.state
+        val state = setup.engine.state
         if (state is DetectState.Running) ticker.start() else ticker.stop()
         val next = lookOf(state, host.projectDir, detected)
         show(next, if (next == Look.RUNNING) DetectProgress.of(state as DetectState.Running, nowMs()).totalPart else null)

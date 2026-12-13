@@ -754,11 +754,19 @@ class DetectWizardFlowTest {
             assertEquals(DetectLevel.BASIC, wizard.currentSettings().level)
             assertEquals(DetectMode.ROUGH, wizard.currentSettings().mode)
             assertFalse(wizard.currentSettings().ballPass)
+            // A195: no level names in the release view, and the Preview mark in the header
+            assertEquals(
+                "The app checks if this video suits the detection. This takes about a minute. You can start the detection now, or wait for the result.",
+                text(dialog, "detect-vcheck-text"),
+            )
+            assertTrue(labels(dialog).any { it.startsWith("Preview · ") }, "${labels(dialog)}")
             wizard.applyLevelSeconds(mapOf(DetectLevel.BASIC to 300.0, DetectLevel.MEDIUM to 3_600.0))
             assertTrue(text(dialog, "detect-time-text").endsWith("The detection takes about 5 min."), text(dialog, "detect-time-text"))
             // Rough only: no tip of a better level
             wizard.applyVideoCheck(VideoCheckOutcome.Done(VideoCheckFixtures.soSoMedium()))
             assertNull(dialog.find("detect-vcheck-better"))
+            assertFalse(text(dialog, "detect-vcheck-text").contains("Basic"), text(dialog, "detect-vcheck-text"))
+            assertTrue(text(dialog, "detect-vcheck-text").contains("the detection"), text(dialog, "detect-vcheck-text"))
             assertNotNull(dialog.find("detect-time"))
             dialog.setSize(1200, 800)
             snapshot(dialog, "a194-3-check-and-start")
@@ -1244,6 +1252,10 @@ class DetectWizardFlowTest {
             folder.deleteRecursively()
         }
     }
+
+    /** The texts of all labels of the window. */
+    private fun labels(c: Container): List<String> =
+        c.components.flatMap { child -> listOfNotNull((child as? JLabel)?.text) + ((child as? Container)?.let(::labels) ?: emptyList()) }
 
     private fun text(dialog: JFrame, name: String): String = when (val c = dialog.find(name)) {
         is WrapText -> c.text

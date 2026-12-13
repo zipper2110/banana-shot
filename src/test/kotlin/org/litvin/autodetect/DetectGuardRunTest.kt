@@ -30,7 +30,7 @@ class DetectGuardRunTest {
         runner.listen { if (it is DetectState.Failed || it is DetectState.Finished) ended.countDown() }
         val project = File(root, "project").apply { mkdirs() }
         val video = File(root, "v.mp4").apply { writeText("") }
-        assertTrue(runner.start(project, "w", video, DetectSettings(ballPass = true), plan = DetectPlan(emptyList(), 0.0, null, 0.0)))
+        assertTrue(runner.startWithPlan(project, "w", video, DetectSettings(ballPass = true), plan = DetectPlan(emptyList(), 0.0, null, 0.0)))
         assertTrue(ended.await(60, TimeUnit.SECONDS), "the run must end")
         return runner.state
     }

@@ -86,10 +86,31 @@ class DetectTextsTest {
             ),
         )
         assertEquals(
-            "Added 1 points. Filled 2 clips of the earlier detection with their winners and servers. Skipped 1: a clip is already there.",
+            "Added 1 point. Filled 2 clips of the earlier detection with their winners and servers. Skipped 1: a clip is already there.",
             DetectTexts.imported(plan),
         )
         I18n.install(Messages.of(AppLanguage.RUSSIAN))
         assertTrue(DetectTexts.imported(plan).contains("2 клипа прошлого поиска получили победителей и подающих."), DetectTexts.imported(plan))
+    }
+
+    @Test
+    fun `in the release view a Rough clip with no winner is not weak and its mark has no winner text (A195)`() {
+        val rally = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, null, false)
+        val short = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.SHORT, null, false)
+        assertTrue(rally.isWeak())
+        kotlin.test.assertFalse(rally.isWeak(rough = true))
+        assertTrue(short.isWeak(rough = true))
+        assertEquals("Automatic point · no winner detected", DetectTexts.rowNote(rally))
+        assertEquals("Automatic point", DetectTexts.rowNote(rally, rough = true))
+    }
+
+    @Test
+    fun `a result that does not import has a catalog text (A197)`() {
+        val newer = org.litvin.autodetect.ImportProblem.NewerVersion(3, 2)
+        val other = org.litvin.autodetect.ImportProblem.OtherVideo("match.mp4")
+        assertEquals("The result file has version 3. This app reads version 2 or lower: update the app.", DetectTexts.importProblem(newer))
+        assertEquals("The result is for another video (match.mp4). Start a new detection for this video.", DetectTexts.importProblem(other))
+        I18n.install(Messages.of(AppLanguage.RUSSIAN))
+        assertEquals("Результат относится к другому видео (match.mp4). Запустите новый поиск для этого видео.", DetectTexts.importProblem(other))
     }
 }

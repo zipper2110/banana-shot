@@ -66,6 +66,23 @@ class ComputerCheckPanelTest {
     }
 
     @Test
+    fun `the release view takes the class from the Rough time, no GPU is no problem, and the RAM minimum stays (A195)`() {
+        val cpu = pc.copy(gpu = "Intel(R) UHD Graphics", gpuKind = GpuKind.OTHER)
+        assertEquals(SpeedClass.BASIC_ONLY, ComputerCheck.of(cpu, 5_400.0).speedClass)
+        assertEquals(SpeedClass.FAST, ComputerCheck.of(cpu, 5_400.0, roughOnly = true).speedClass)
+        assertTrue(ComputerCheck.of(weak, 5_400.0, roughOnly = true).belowMinimum)
+        lateinit var release: ComputerCheckPanel
+        SwingUtilities.invokeAndWait {
+            release = ComputerCheckPanel(null, 5_400.0, probeNow = false, roughOnly = true)
+            release.show(cpu)
+        }
+        assertEquals("Fast", ComputerCheckTexts.className(assertNotNull(release.check).speedClass))
+        // no scale with the class names (one of them is "Basic only")
+        assertTrue(card(release).preferredSize.height < card(panel(cpu, 5_400.0)).preferredSize.height)
+        snapshot(release.component, "a195-computer-check-release")
+    }
+
+    @Test
     fun `below the minimum, the panel says why and that the computer is not supported`() {
         val p = panel(weak, 5_400.0)
         val check = assertNotNull(p.check)

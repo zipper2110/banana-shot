@@ -6,6 +6,7 @@ import org.litvin.ScoreboardComponent
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectImportLab
 import org.litvin.autodetect.DetectResult
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
@@ -20,6 +21,7 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.ScoreboardSceneImage
+import org.litvin.ui.tabs.points.reviewMarkup
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.Component
 import java.awt.Graphics
@@ -308,7 +310,7 @@ class ReviewIphoneSnapshotTest {
         )
         shot(host, frames, board, folder, "review-iphone-gap-rows", selected.afterId, host.list[selected.afterIndex - 1].endMs + 2_000L) { window ->
             assertEquals(gapRows.map { it.key }, window.gapKeys)
-            window.gapAction(selected.key, ReviewWindow.GapAction.PLAY)
+            window.gapAction(selected.key, ReviewGapAction.PLAY)
             val list = window.contentPane.find("review-list") as javax.swing.JList<*>
             assertEquals("GapItem", list.selectedValue!!.javaClass.simpleName)
         }
@@ -385,7 +387,7 @@ class ReviewIphoneSnapshotTest {
         val player = Player(frames, board)
         lateinit var window: ReviewWindow
         SwingUtilities.invokeAndWait {
-            window = ReviewWindow(null, player, File("D:/IMG_0004.MOV"), AdjustmentsV1(), host, DetectImport.OverlayInfo(File(work, "overlay.json"), null), pointId) {}
+            window = ReviewWindow(null, player, File("D:/IMG_0004.MOV"), AdjustmentsV1(), host, DetectImportLab.OverlayInfo(File(work, "overlay.json"), null), pointId) {}
             player.court = { area -> window.courtOverlay.shapes(area) }
             before(window)
         }

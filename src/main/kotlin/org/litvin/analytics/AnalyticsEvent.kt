@@ -46,6 +46,57 @@ sealed class AnalyticsEvent {
     /** A started export ended. */
     data class ExportFinished(val encoder: Encoder, val outcome: ExportOutcome) : AnalyticsEvent()
 
+    /**
+     * A196: a detection run started. [hardware] is the class of the computer. [length] is the length of video that the
+     * run detects (the match range, or the full video), or null when the app does not know it.
+     */
+    data class DetectStarted(val hardware: Hardware, val length: DetectLength?) : AnalyticsEvent()
+
+    /** A196: a started detection run ended. */
+    data class DetectFinished(val hardware: Hardware, val outcome: DetectOutcome) : AnalyticsEvent()
+
+    sealed interface DetectOutcome {
+        /**
+         * [runMs] is the run time. [videoS] is the length of video that the run detected. [rallies] is the number of
+         * rallies that the run found, or null when the app could not read the result. [cpuFallback] is true when the
+         * run moved stages to the CPU after a fault of the GPU.
+         */
+        data class Completed(val runMs: Long, val videoS: Long, val rallies: Int?, val cpuFallback: Boolean) : DetectOutcome
+        data class Failed(val reason: DetectFailReason) : DetectOutcome
+        /** The user stopped the run. */
+        data object Cancelled : DetectOutcome
+        /** The run was active when the app closed. */
+        data object Interrupted : DetectOutcome
+    }
+
+    /** A196: the class of the computer for the detection. Only the class, never the name of the GPU. */
+    enum class Hardware(internal val key: String) {
+        /** An NVIDIA GPU with CUDA, or an Apple chip. */
+        GPU("gpu"),
+        /** No GPU that the detection can use. */
+        CPU("cpu"),
+    }
+
+    enum class DetectFailReason(internal val key: String) {
+        /** The run sent no message for the time limit (the watchdog stopped it). */
+        NO_MESSAGE("no_message"),
+        /** The detection script reported an error. The app never sends the text of the error. */
+        SCRIPT("script"),
+        OTHER("other"),
+    }
+
+    /** A196: the length of video that a detection run detects. */
+    enum class DetectLength(internal val key: String, private val maxSeconds: Double) {
+        LT15M("lt15m", 15 * 60.0), M15_45("15_45m", 45 * 60.0), M45_90("45_90m", 90 * 60.0),
+        M90_150("90_150m", 150 * 60.0), M150P("150mp", Double.MAX_VALUE);
+
+        companion object {
+            /** The range of [seconds]: an upper limit belongs to the range below it. Null for null or a value under 0. */
+            fun ofSeconds(seconds: Double?): DetectLength? =
+                seconds?.takeIf { it >= 0 }?.let { s -> entries.first { s < it.maxSeconds || it == M150P } }
+        }
+    }
+
     sealed interface ExportOutcome {
         /** [runMs] is the run time of the job. [videoS] is the length of the output video. */
         data class Completed(val runMs: Long, val videoS: Long) : ExportOutcome

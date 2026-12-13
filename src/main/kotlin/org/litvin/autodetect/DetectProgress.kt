@@ -42,6 +42,8 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             DetectStage.POSE to 0.144,
             DetectStage.RALLIES to 0.001,
             DetectStage.WINNERS to 0.002,
+            // A197 item 32: only the release runner has this stage, and it gives its own weight
+            DetectStage.SERVE to 0.0,
         )
 
         /**
@@ -123,7 +125,11 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
         /** Between two progress lines the bar moves on by at most this part, or 1.5 times the mean step of the lines. */
         private const val MIN_AHEAD = 0.02
 
-        fun stages(ballPass: Boolean): List<DetectStage> = if (ballPass) DetectStage.entries else FAST
+        fun stages(ballPass: Boolean): List<DetectStage> = if (ballPass) DetectStage.LAB else FAST
+
+        /** A197 item 32: the stages of the run [state]; a runner with a weight for [DetectStage.SERVE] has that stage last. */
+        fun stages(state: DetectState.Running): List<DetectStage> =
+            stages(state.ballPass) + listOfNotNull(DetectStage.SERVE.takeIf { !state.ballPass && state.weights?.containsKey(it) == true })
 
         fun weight(stage: DetectStage) = WEIGHT.getValue(stage)
 
@@ -158,7 +164,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
         }
 
         fun of(state: DetectState.Running, nowMs: Long = System.currentTimeMillis()): DetectProgress {
-            val stages = stages(state.ballPass)
+            val stages = stages(state)
             val stage = state.stage
             // A stage that is not in the list of this run (the script decides) counts as the nearest stage before it.
             val index = if (stage == null) -1 else stages.indexOfLast { it.ordinal <= stage.ordinal }

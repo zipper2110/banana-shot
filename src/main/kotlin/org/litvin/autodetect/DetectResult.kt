@@ -68,6 +68,8 @@ data class DetectedRally(
     val confident: Boolean? = null,
     /** The serve side that the detection saw: "deuce", "ad", or null when it is not known (A86, chain.serve_side_name). */
     val serveSide: String? = null,
+    /** A197 item 32 (the Rough runner): true when [serverNear] and [serveSide] are both known and agree. */
+    val serveSure: Boolean? = null,
     /**
      * A115: the index of the look of the players in [DetectResult.looks] (a new look after a clothes change). Null in a
      * result with no looks: then all rallies have one look.
@@ -242,6 +244,12 @@ data class DetectResult(
      * places as "maybe" rows). Null in a result of before, or of another engine.
      */
     val curve: ResultCurve? = null,
+    /**
+     * A197 item 32: the rows that a rule of the run removed from [rallies], for example the same-side fault rule (the
+     * next row has the same server end and serve side, so this row was a fault serve). The import records them as
+     * declined clips that the user can bring back.
+     */
+    val removedRows: List<RemovedRow> = emptyList(),
 ) {
     /** The match range of the run in ms, or null for the full video. The import skips the rallies outside it. */
     fun rangeMs(): LongRange? = range?.takeIf { it.size == 2 }?.let { (it[0] * 1000).toLong()..(it[1] * 1000).toLong() }
@@ -275,3 +283,20 @@ internal object DetectJson {
 data class ResultCurve(val stepS: Double = 1.0, val parts: List<CurvePart> = emptyList())
 
 data class CurvePart(val offsetMs: Long = 0L, val prob: List<Double?> = emptyList())
+
+/**
+ * A197 item 32: a row that a rule of the run removed ([DetectResult.removedRows]). The times are seconds of the
+ * timeline. [reason]: [REASON_FAULT] for the same-side fault rule. [next]: the index in [DetectResult.rallies] of the
+ * row after it, or null.
+ */
+data class RemovedRow(
+    val start: Double = 0.0,
+    val end: Double = 0.0,
+    val prob: Double? = null,
+    val reason: String? = null,
+    val next: Int? = null,
+) {
+    companion object {
+        const val REASON_FAULT = "fault"
+    }
+}

@@ -16,13 +16,22 @@ enum class DetectStage(val code: String) {
     POSE("pose"),
     RALLIES("rallies"),
     WINNERS("winners"),
+
+    /**
+     * A197 item 32: the server end and the serve side of each Rough row (the pose at the row starts), and the same-side
+     * fault rule. Only the release runner has it: it is not a stage of the lab script ([LAB]).
+     */
+    SERVE("serve"),
     ;
 
     companion object {
         fun of(code: String): DetectStage? = entries.firstOrNull { it.code == code }
 
         /** A194: the stages of a Rough run (no ball pass): the rally boundaries from the sound and the picture. */
-        val ROUGH: List<DetectStage> get() = listOf(MEDIA, AUDIO, IMAGE, RALLIES)
+        val ROUGH: List<DetectStage> get() = listOf(MEDIA, AUDIO, IMAGE, RALLIES, SERVE)
+
+        /** The stages of the lab script (all but [SERVE]), in run order. */
+        val LAB: List<DetectStage> get() = entries.filter { it != SERVE }
     }
 }
 

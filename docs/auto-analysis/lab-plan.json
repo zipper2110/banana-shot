@@ -5494,9 +5494,12 @@
    "milestone": "M7",
    "issues": [],
    "owner": "S5",
-   "journal": [],
-   "status": "waiting",
-   "waitingFor": "A191",
+   "journal": [
+    "E456"
+   ],
+   "status": "in_progress",
+   "waitingFor": "",
+   "note": "Mac (E456): MacBook Air M1 8 GB, 900 s clip of m1020: 160 s (0.18 s for each video second), RSS 771 MiB, peak footprint 1.0 GiB, rows equal to the PC (31 of 31). PC: 264 s (0.29 s). Open: the old PC, the new-CPU PC, the kit with no setup by hand.",
    "expected": {
     "outcome": "a kit that the user runs on a MacBook Air 8 GB, a 5-year-old PC with a weak GPU, and a new-CPU PC with no GPU; it records the run time, the memory and the result",
     "impact": "we know how Rough runs on weak computers; no time limit, the times are tracked",

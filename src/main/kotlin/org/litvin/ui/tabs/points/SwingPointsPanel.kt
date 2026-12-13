@@ -69,6 +69,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import org.litvin.projects.ProjectVideoLanguage
 import org.litvin.i18n.tr
+import org.litvin.ui.tabs.points.detect.isWeak
 import org.litvin.shared.util.Timecode
 
 /**
@@ -82,7 +83,7 @@ import org.litvin.shared.util.Timecode
  * - Keyboard mappings: Space, C, V, A, Delete, Left/Right, Shift+Left/Right, and Up/Down for the speed
  * - Autosave of the EDL (edl.json) with a 300 ms debounce
  */
-class SwingPointsPanel(
+class SwingPointsPanel internal constructor(
     private val player: SwingMediaPlayer,
     private val adjustments: AdjustmentsSession,
     autosaveExecutor: ExecutorService,
@@ -99,6 +100,11 @@ class SwingPointsPanel(
     private val replayPlayers: () -> SwingMediaPlayer = { MpvSwingMediaPlayerAdapter() },
     // The default scoring mode of new projects (B-68).
     modeDefaults: ScoringModeDefaults = ScoringModeDefaults.NONE,
+    // The automatic point detection, or null on a PC with no lab (docs/auto-analysis/app-integration.md).
+    private val detect: org.litvin.ui.tabs.points.detect.DetectSetup? = null,
+    /** A195: the popup at the first use of the detection in the release view (a preview, with a feedback button). */
+    private val detectPreviewNotice: org.litvin.ui.tabs.points.detect.DetectPreviewNotice =
+        org.litvin.ui.tabs.points.detect.DetectPreviewNotice.NONE,
 ) : JPanel(BorderLayout()), AutoCloseable {
 
     constructor() : this(
@@ -152,6 +158,12 @@ class SwingPointsPanel(
     // The open replay editor, or null. While it is open, it uses the video, and this player shows a note.
     private var replayEditor: org.litvin.ui.tabs.points.replay.ReplayEditorWindow? = null
     private val videoCards = java.awt.CardLayout()
+
+    /** The note in place of the video while another window uses the video. */
+    private val busyNote = javax.swing.JLabel().apply {
+        font = org.litvin.ui.commons.UiKit.font(14f)
+        foreground = Palette.FG_2
+    }
     private val videoArea = JPanel(videoCards)
 
     // The comment that the comment dialog shows on the video before Save, or null when no dialog is open.
@@ -174,6 +186,146 @@ class SwingPointsPanel(
     // Current project manifest path (projectDir derived from it)
     private var manifestPath: String? = null
     private var projectDir: String? = null
+
+    /**
+     * What the automatic detection needs from this tab. This declaration must be before the side column,
+     * because the side column uses it when the panel is made.
+     */
+    private val detectHost = object : org.litvin.ui.tabs.points.detect.DetectHost {
+        override val projectDir: File? get() = this@SwingPointsPanel.projectDir?.let(::File)
+
+        // A match of several files has no single video file (B-49).
+        override val video: File? get() = pendingMediaFile?.takeIf { timelineFiles.size <= 1 }
+
+        override val videoSeconds: Double? get() = player.totalDurationMs().takeIf { it > 0 }?.let { it / 1000.0 }
+
+        override val trimRangeMs: LongRange? get() = trimRange()?.let { it.startMs..it.endMs }
+
+        override val advancedScoring: Boolean get() = scoring.isAdvanced
+
+        override val players get() = scoring.scorePlayers
+
+        override val playersScore: org.litvin.ui.tabs.points.detect.PlayersScore
+            get() = scoring.scorePlayers.let {
+                org.litvin.ui.tabs.points.detect.PlayersScore(it.p1Name, it.p2Name, it.p1Color, it.p2Color, scoring.finalScore)
+            }
+
+        override val matchRules get() = scoring.matchRules
+
+        override fun savePlayersScore(value: org.litvin.ui.tabs.points.detect.PlayersScore) =
+            scoring.savePlayersScore(value.p1Name, value.p2Name, value.p1Color, value.p2Color, value.finalScore)
+
+        override fun autoPoints(): List<PointV1> = dispatcher.getCompletedPoints().filter { it.auto != null }.sortedBy { it.startMs }
+
+        override fun openReview() = openDetectReview()
+
+        override fun openRangeVideo() = openDetectRangeVideo()
+
+        override fun applyMatchRange(range: TrimRange, durationMs: Long) = applyDetectRange(range, durationMs)
+
+        // The user (2026-12-10, "Erase and start over"): all points go, also the user's. The points list, the Detect
+        // points button and the review follow at once (onPointsChanged), and the autosave writes the project.
+        override fun eraseAllPoints() {
+            detectLab?.erased()
+            dispatcher.clearAll()
+            setSelectedVisual(-1)
+        }
+
+        override fun importResult(
+            resultFile: File,
+            settings: org.litvin.autodetect.DetectSettings,
+            swapped: Boolean,
+            rangeMs: LongRange?,
+            lookSwaps: List<Boolean>?,
+        ): org.litvin.autodetect.ImportPlan? {
+            val dir = this@SwingPointsPanel.projectDir ?: return null
+            // The import changes the project files, so the files must have all changes of the tab first.
+            autosave.flush()
+            return try {
+                val plan = org.litvin.autodetect.DetectImport.apply(File(dir), resultFile, settings, swapped, rangeMs, lookSwaps)
+                loadEdl(EdlIO.readForProjectDir(dir))
+                scoring.load(dir, ProjectVideoLanguage.read(manifestPath))
+                plan
+            } catch (t: Throwable) {
+                dialogs.showError(this@SwingPointsPanel, ErrorTexts.of(t), tr("points.error.refresh"))
+                null
+            }
+        }
+    }
+
+    private var detectBar: org.litvin.ui.tabs.points.detect.DetectBar? = null
+
+    // The review window of the automatic points. While it is open, it uses the video, as the replay editor does.
+    private var detectReview: org.litvin.ui.tabs.points.detect.ReviewView? = null
+
+    /** What the review window changes in the project. */
+    /** A195: the release view of the detection (Basic Rough only, no winners): [org.litvin.ui.tabs.points.detect.DetectSetup.roughOnly]. */
+    private val detectRough: Boolean get() = detect?.roughOnly == true
+
+    /** The clips of the Points tab for the review windows (A197: the release part of the review host). */
+    private val reviewPoints = object : org.litvin.ui.tabs.points.detect.ReviewPoints {
+        override val players get() = scoring.scorePlayers
+
+        override fun points(): List<PointV1> = dispatcher.getCompletedPoints().sortedWith(compareBy({ it.startMs }, { it.endMs }))
+
+        override fun winnerOf(pointId: String) = scoring.winnerOf(pointId)
+
+        override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
+            val label = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId }?.label
+            val done = dispatcher.updatePoint(pointId, startMs, endMs, label)
+            dispatcher.consumeUserMessage()
+            return done
+        }
+
+        override fun deletePoint(pointId: String) {
+            if (dispatcher.deletePoint(pointId)) analytics.record(AnalyticsEvent.PointDeleted)
+        }
+
+        override fun declinePoint(pointId: String) {
+            val point = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId } ?: return
+            detectLab?.pointDeclined(point)
+            scoring.setPoints(dispatcher.getCompletedPoints())
+            scoring.moveServerMarkFrom(pointId)
+            deletePoint(pointId)
+        }
+
+        override fun restorePoint(point: PointV1, winner: org.litvin.scoring.Outcome): Boolean {
+            if (!dispatcher.restorePoint(point)) return false
+            detectLab?.pointRestored(point.id)
+            scoring.setPoints(dispatcher.getCompletedPoints())
+            if (scoring.winnerOf(point.id) != winner) scoring.setWinner(point.id, winner)
+            return true
+        }
+
+        override fun addPoint(startMs: Long, endMs: Long): String? {
+            val before = dispatcher.getCompletedPoints().map { it.id }.toSet()
+            dispatcher.clearPending()
+            dispatcher.onPointStart(startMs)
+            val added = dispatcher.onPointEnd(endMs)
+            dispatcher.clearPending()
+            dispatcher.consumeUserMessage()
+            return if (added) dispatcher.getCompletedPoints().firstOrNull { it.id !in before }?.id else null
+        }
+
+        override fun markChecked(pointIds: Collection<String>) {
+            dispatcher.markChecked(pointIds)
+        }
+
+        override fun warnings() = detectWarnings
+
+        override fun overlayLayers() = detect?.prefs?.loadOverlayLayers() ?: emptySet()
+
+        override fun setOverlayLayers(layers: Set<String>) {
+            detect?.prefs?.saveOverlayLayers(layers)
+        }
+    }
+
+    /** The lab parts of the detection (the lab review, the lab records), or null in the release (A197). */
+    private val detectLab: DetectPanelLab? by lazy {
+        detect?.panelLab(reviewPoints, dispatcher, scoring) { projectDir?.let(::File) }
+    }
+
+    private var detectWarnings: List<String> = emptyList()
 
     // UI controls
     private var playbackBar: PlaybackBar
@@ -337,6 +489,8 @@ class SwingPointsPanel(
                 label = point.label,
                 flags = emptySet(),
                 favorite = point.favorite,
+                autoNote = point.auto?.takeIf { detect != null && !it.checked }?.let { org.litvin.ui.tabs.points.detect.DetectTexts.rowNote(it, detectRough) },
+                autoWeak = point.auto?.isWeak(detectRough) == true,
                 replays = point.replays.mapIndexed { index, replay ->
                     ReplayRowDto(
                         index = index,
@@ -446,6 +600,10 @@ class SwingPointsPanel(
         override fun createPointAt(ms: Long) = dispatcher.onPointStart(ms)
         override fun editPoint(id: String, patch: PointPatch) = this@SwingPointsPanel.editPoint(id, patch)
         override fun outcomeForm(id: String) = scoring.outcomeForm(id)
+        // A195: the score reason row is a lab part
+        override fun extraFields(id: String) = detect?.takeIf { !detectRough }?.let {
+            org.litvin.ui.tabs.points.detect.ReasonField(scoring.reasonOf(id)) { reason -> scoring.setReason(id, reason) }
+        }
         override fun deletePoint(id: String) = this@SwingPointsPanel.deletePoint(id)
         override fun toggleFavorite(id: String) = this@SwingPointsPanel.toggleFavorite(id)
         override fun selectByVisualIndex(index: Int) = this@SwingPointsPanel.setSelectedVisualAndScroll(index)
@@ -505,10 +663,7 @@ class SwingPointsPanel(
         videoArea.add(JPanel(java.awt.GridBagLayout()).apply {
             name = "points-replay-busy"
             background = Palette.VIDEO_BG
-            add(javax.swing.JLabel(tr("replay.editor.busy")).apply {
-                font = org.litvin.ui.commons.UiKit.font(14f)
-                foreground = Palette.FG_2
-            })
+            add(busyNote)
         }, BUSY_CARD)
         leftColumn.add(videoArea, BorderLayout.CENTER)
         leftColumn.add(JPanel(BorderLayout()).apply {
@@ -572,6 +727,8 @@ class SwingPointsPanel(
         // Dispatcher callback to refresh UI for all leaf components
         dispatcher.onPointsChanged = ::onPointsChanged
         commentDispatcher.onCommentsChanged = ::onPointsChanged
+        // A winner or an ending from the user ends the review of an automatic clip.
+        scoring.onPointJudged = { id -> dispatcher.markChecked(listOf(id)) }
 
         // Consolidated keybindings helper
         keybindings = Keybindings(this, { isTextEditingFocus() }, object : PointsKeyActions {
@@ -697,6 +854,9 @@ class SwingPointsPanel(
                 isOpaque = false
                 add(scoring.matchEndNotice, BorderLayout.NORTH)
                 add(scoring.settingsButtons, BorderLayout.CENTER)
+                detect?.let {
+                    add(org.litvin.ui.tabs.points.detect.DetectBar(it, detectHost, previewNotice = detectPreviewNotice).also { bar -> detectBar = bar }, BorderLayout.SOUTH)
+                }
             }, BorderLayout.SOUTH)
         }
     }
@@ -743,6 +903,20 @@ class SwingPointsPanel(
         player.seek(target)
         updateTimeUI(target)
         timeline.repaint()
+    }
+
+    /** True when this PC has the automatic detection (the lab). */
+    val hasDetection: Boolean get() = detect != null
+
+    /**
+     * A150: the New project window started the detection of the new project, which this tab shows now. The Scoring
+     * settings do not open by themselves (the wizard asks the names), and the detection wizard opens.
+     */
+    fun startDetection() {
+        if (detect == null || projectDir == null) return
+        // The lab wizard asks the names; the release view (A195) has no players step, so the scoring settings still open
+        if (!detectRough) scoring.skipScoreSettingsPrompt()
+        EventQueue.invokeLater { detectBar?.openWizard() }
     }
 
     fun setProjectManifest(path: String) {
@@ -893,6 +1067,8 @@ class SwingPointsPanel(
             showComments(commentPreview.setComments(commentDispatcher.state().comments))
             updateCountBadge(dispatcher.getCompletedPoints())
             pushCardsState()
+            detectBar?.refresh()
+            detectReview?.pointsChanged()
             timeline.revalidate()
             timeline.repaint()
             if (!skipAutosave) scheduleAutosave()
@@ -1058,6 +1234,8 @@ class SwingPointsPanel(
         maybeShowDispatcherHint()
         hints.dismiss(HintId.POINT_ROW)
         if (!updated) return
+        // An edit of an automatic clip ends its review.
+        dispatcher.markChecked(listOf(id))
         // The Edit dialog of advanced mode can also change the outcome (B-68). The scoring needs the new times first.
         patch.outcome?.let { outcome ->
             scoring.setPoints(dispatcher.getCompletedPoints())
@@ -1295,12 +1473,99 @@ class SwingPointsPanel(
     }
 
     /**
+     * Opens the review window of the automatic points (docs/auto-analysis/app-integration.md, decision 21). While
+     * the window is open, it uses the video, and this player shows a note.
+     */
+    private fun openDetectReview() {
+        detectReview?.let { it.toFront(); return }
+        if (replayEditor != null) return
+        val file = pendingMediaFile ?: return
+        val dir = projectDir ?: return
+        val playhead = player.currentTimeMs()
+        val selected = (selectedEvent() as? PointEventDto)?.point?.id
+        player.pause()
+        applyReplay(replays.stop())
+        player.deactivatePreview("detection review")
+        // The text is English only, as all texts of the detection are.
+        detectWarnings = org.litvin.autodetect.DetectImport.latestImportWarnings(File(dir))
+        busyNote.text = org.litvin.ui.tabs.points.detect.DetectTexts.REVIEW_BUSY
+        videoCards.show(videoArea, BUSY_CARD)
+        val closed: () -> Unit = {
+            detectReview = null
+            videoCards.show(videoArea, VIDEO_CARD)
+            if (active) {
+                player.activatePreview("detection review closed")
+                player.seek(playhead)
+                EventQueue.invokeLater { player.component.requestFocusInWindow() }
+            }
+        }
+        val selectId = org.litvin.ui.tabs.points.detect.reviewSelectId(selected, dispatcher.getCompletedPoints(), fromPoint = false)
+        // A197 (way B): the release view has its own review window, with no lab parts. The lab opens its own window
+        // when the lab switch is on.
+        val owner = SwingUtilities.getWindowAncestor(this)
+        detectReview = detectLab?.openReview(owner, replayPlayers(), file, File(dir), adjustments.get(), selectId, closed)
+            ?: org.litvin.ui.tabs.points.detect.RoughReview(
+                owner = owner,
+                player = replayPlayers(),
+                videoFile = file,
+                adjustments = adjustments.get(),
+                host = reviewPoints,
+                selectId = selectId,
+                onClosed = closed,
+            ).also { it.isVisible = true }
+    }
+
+    /**
+     * A136: the video of the match range step of the detection wizard. The step uses the video while it is open, as
+     * the review window does. Returns null while the review window or the replay editor has the video.
+     */
+    private fun openDetectRangeVideo(): org.litvin.ui.tabs.points.detect.RangeVideo? {
+        if (detectReview != null || replayEditor != null) return null
+        val file = pendingMediaFile ?: return null
+        val total = player.totalDurationMs().takeIf { it > 0L } ?: return null
+        val playhead = player.currentTimeMs()
+        player.pause()
+        applyReplay(replays.stop())
+        player.deactivatePreview("detection wizard")
+        busyNote.text = org.litvin.ui.tabs.points.detect.BEFORE_DETECTION_BUSY
+        videoCards.show(videoArea, BUSY_CARD)
+        return org.litvin.ui.tabs.points.detect.RangeVideo(
+            player = replayPlayers(),
+            video = file,
+            durationMs = total,
+            initial = trimRange(),
+            adjustments = adjustments.get(),
+            points = dispatcher.getCompletedPoints().map { it.startMs.toLong() to it.endMs.toLong() },
+        ) {
+            videoCards.show(videoArea, VIDEO_CARD)
+            if (active) {
+                player.activatePreview("detection wizard video closed")
+                player.seek(insideTrim(playhead))
+            }
+        }
+    }
+
+    /**
+     * A81: the project trim becomes [range] (the snap rule of the Adjust tab: an end within 100 ms of the video start
+     * or end is no trim at that end).
+     */
+    private fun applyDetectRange(range: TrimRange, total: Long) {
+        adjustments.set {
+            it.copy(
+                trimStartMs = range.startMs.takeIf { ms -> ms >= TRIM_SNAP_MS },
+                trimEndMs = range.endMs.takeIf { ms -> total - ms >= TRIM_SNAP_MS },
+            )
+        }
+    }
+
+    /**
      * Opens the replay editor for the point with [pointId], or for the point at the playhead (B-50 T4). With
      * [addNew], the editor adds a replay at the playhead. Else it selects the replay [replayIndex], or adds one when
      * the point has no replay. While the editor is open, it uses the video, and this player shows a note.
      */
     fun openReplayEditor(pointId: String? = null, replayIndex: Int? = null, addNew: Boolean = false) {
         replayEditor?.let { it.toFront(); return }
+        detectReview?.let { it.toFront(); return }
         val playhead = player.currentTimeMs()
         val points = dispatcher.getCompletedPoints()
         // A fault clip of zero length has no video, so it has no replay (B-68).
@@ -1313,6 +1578,7 @@ class SwingPointsPanel(
         player.pause()
         applyReplay(replays.stop())
         player.deactivatePreview("replay editor")
+        busyNote.text = tr("replay.editor.busy")
         videoCards.show(videoArea, BUSY_CARD)
         val number = points.sortedBy { it.startMs }.indexOfFirst { it.id == point.id } + 1
         val select = when {
@@ -1532,6 +1798,7 @@ class SwingPointsPanel(
         if (!closed.compareAndSet(false, true)) return
         replayEditor?.cancel()
         idleUiTimer.stop()
+        detectReview?.close()
         keybindings?.uninstall()
         keybindings = null
         dispatcher.onPointsChanged = null
@@ -1556,6 +1823,9 @@ class SwingPointsPanel(
     private companion object {
         const val VIDEO_CARD = "video"
         const val BUSY_CARD = "busy"
+
+        /** A81: as SNAP_MS of the Adjust tab, an end of the trim this close to the video start or end is no trim. */
+        const val TRIM_SNAP_MS = 100L
 
         /** A point stays active while the playhead is this close to it. */
         const val NEAR_POINT_MS = 2_000L

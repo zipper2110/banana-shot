@@ -8,6 +8,7 @@ import java.awt.Dimension
 import java.awt.Font
 import java.awt.Graphics
 import java.awt.GraphicsEnvironment
+import java.awt.geom.RoundRectangle2D
 import javax.swing.Icon
 import javax.swing.JButton
 import kotlin.math.ceil
@@ -22,11 +23,21 @@ import kotlin.math.ceil
 internal class UiButton(
     text: String,
     ikon: Ikon? = null,
-    private val kind: Kind = Kind.SECONDARY,
+    kind: Kind = Kind.SECONDARY,
     private val buttonHeight: Int = HEIGHT,
     private val fontSize: Float = 12.5f,
 ) : JButton(text) {
     enum class Kind { SECONDARY, LIME, DANGER, GHOST, QUIET, LIME_OUTLINE }
+
+    /** The look of the button. A change can show a new state, for example a done task (A155). */
+    var kind: Kind = kind
+        set(value) {
+            if (field == value) return
+            field = value
+            cachedIcon = null
+            revalidate()
+            repaint()
+        }
 
     private val textFont
         get() = when (kind) {
@@ -63,8 +74,60 @@ internal class UiButton(
             repaint()
         }
 
+    /** The key chips of the hotkey after the text, for example listOf("R"). Empty shows no chip. */
+    var keys: List<String> = emptyList()
+        set(value) {
+            field = value
+            revalidate()
+            repaint()
+        }
+
     /** True: the button fills the width that the layout gives it. */
     var stretch = false
+
+    /**
+     * The done part (0 to 1) of a task that the button stands for, painted as a lime fill from the left edge under the
+     * text, for example a detection run (A154). Null: no fill.
+     */
+    var progress: Double? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            repaint()
+        }
+
+    /**
+     * True: a text that is wider than the button shows in 2 lines, split at a space (A153, long translations). Only for a
+     * button with a text and no icon, detail or keys. The preferred width is then the width of the 2 lines, and a text
+     * that fits shows in 1 line as before.
+     */
+    var wrap = false
+        set(value) {
+            if (field == value) return
+            field = value
+            revalidate()
+            repaint()
+        }
+
+    /** The 2 lines of the text with the smallest width, or null when the text has no space or [wrap] is off. */
+    private fun twoLines(text: String?): Pair<String, String>? {
+        if (!wrap || text.isNullOrBlank() || ikon != null || swatch != null || detail != null || keys.isNotEmpty()) return null
+        val spaces = text.indices.filter { text[it] == ' ' }
+        return spaces.map { text.substring(0, it) to text.substring(it + 1) }
+            .minByOrNull { (a, b) -> maxOf(UiKit.textWidth(a, textFont), UiKit.textWidth(b, textFont)) }
+    }
+
+    /**
+     * A text that sets the smallest width of the button. A text that changes often, for example a percent, then does not
+     * move the layout. Null: the width of the text.
+     */
+    var widthText: String? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            revalidate()
+            repaint()
+        }
 
     init {
         isContentAreaFilled = false
@@ -89,8 +152,11 @@ internal class UiButton(
 
     private fun detailWidth(): Float = detail?.let { DETAIL_GAP + UiKit.textWidth(it, DETAIL_FONT) } ?: 0f
 
+    private fun keysWidth(): Float =
+        if (keys.isEmpty()) 0f else KEYS_GAP + keys.sumOf { KeyChips.width(it, KEY_STYLE) } + KEY_GAP * (keys.size - 1f)
+
     private fun contentWidth(text: String? = this.text): Float =
-        leadingWidth(text) + UiKit.textWidth(text.orEmpty(), textFont) + detailWidth()
+        leadingWidth(text) + UiKit.textWidth(text.orEmpty(), textFont) + detailWidth() + keysWidth()
 
     /** The preferred width of this button with [text]. An empty text gives the width of the icon button. */
     fun preferredWidthFor(text: String?): Int {
@@ -98,7 +164,15 @@ internal class UiButton(
         return ceil(contentWidth(text)).toInt() + padding * 2 + 2
     }
 
-    override fun getPreferredSize() = Dimension(preferredWidthFor(text), buttonHeight)
+    override fun getPreferredSize(): Dimension {
+        val lines = twoLines(text)
+        val textWidth = if (lines != null) {
+            maxOf(preferredWidthFor(lines.first), preferredWidthFor(lines.second))
+        } else {
+            preferredWidthFor(text)
+        }
+        return Dimension(maxOf(textWidth, widthText?.let(::preferredWidthFor) ?: 0), buttonHeight)
+    }
 
     override fun getMinimumSize() = preferredSize
     override fun getMaximumSize() = if (stretch) Dimension(Int.MAX_VALUE, buttonHeight) else preferredSize
@@ -151,7 +225,18 @@ internal class UiButton(
             }
             val alpha = if (isEnabled) 1f else 0.35f
             if (alpha < 1f) g2.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha)
-            UiKit.paintBox(g2, 0, 0, width, height, 4, fill, border)
+            val part = progress
+            if (part == null) {
+                UiKit.paintBox(g2, 0, 0, width, height, 4, fill, border)
+            } else {
+                UiKit.paintBox(g2, 0, 0, width, height, 4, fill, null)
+                val clip = g2.clip
+                g2.clip(RoundRectangle2D.Float(0f, 0f, width.toFloat(), height.toFloat(), 8f, 8f))
+                g2.color = Palette.LIME_GLOW
+                g2.fillRect(0, 0, (width * part.coerceIn(0.0, 1.0)).toInt(), height)
+                g2.clip = clip
+                UiKit.paintBox(g2, 0, 0, width, height, 4, null, Palette.LIME_LINE)
+            }
             var x = (width - contentWidth()) / 2f
             val color = swatch
             val icon = iconFor(iconColor)
@@ -162,10 +247,29 @@ internal class UiButton(
                 icon.paintIcon(this, g2, x.toInt(), (height - icon.iconHeight) / 2)
                 x += ICON_SIZE + GAP
             }
-            UiKit.drawText(g2, text.orEmpty(), textFont, fg, x, 0f, height.toFloat())
+            // 2 lines only when the 1-line text does not fit in the button; a text that fits looks as before.
+            val lines = twoLines(text)?.takeIf { contentWidth() + WRAP_MARGIN * 2 > width }
+            if (lines != null) {
+                // Two lines in the center of the button (A153).
+                val lineHeight = height / 2f - 2f
+                val top = (height - 2 * lineHeight) / 2f
+                listOf(lines.first, lines.second).forEachIndexed { i, line ->
+                    val lx = (width - UiKit.textWidth(line, textFont)) / 2f
+                    UiKit.drawText(g2, line, textFont, fg, lx, top + i * lineHeight + (if (i == 0) 2f else -2f), lineHeight)
+                }
+            } else {
+                UiKit.drawText(g2, text.orEmpty(), textFont, fg, x, 0f, height.toFloat())
+            }
             detail?.let {
                 x += UiKit.textWidth(text.orEmpty(), textFont) + DETAIL_GAP
                 UiKit.drawText(g2, it, DETAIL_FONT, Palette.FG_2, x, 0f, height.toFloat())
+            }
+            if (keys.isNotEmpty()) {
+                x = (width + contentWidth()) / 2f - keysWidth() + KEYS_GAP
+                for (key in keys) {
+                    KeyChips.paint(g2, key, x.toInt(), (height - KEY_STYLE.height) / 2, KEY_STYLE)
+                    x += KeyChips.width(key, KEY_STYLE) + KEY_GAP
+                }
             }
             if (isFocusOwner) {
                 g2.composite = AlphaComposite.SrcOver
@@ -177,6 +281,9 @@ internal class UiButton(
     }
 
     companion object {
+        /** The smallest space on each side of a text in 1 line, before the text of a [wrap] button goes to 2 lines. */
+        private const val WRAP_MARGIN = 4
+
         /** The height of a dialog button. */
         const val HEIGHT = 30
 
@@ -189,6 +296,9 @@ internal class UiButton(
         private const val SWATCH_GAP = 8
         private const val DETAIL_GAP = 8
         private val DETAIL_FONT get() = MonoFont.of(12f)
+        private const val KEYS_GAP = 8
+        private const val KEY_GAP = 3
+        private val KEY_STYLE get() = KeyChipStyle.SMALL
     }
 }
 

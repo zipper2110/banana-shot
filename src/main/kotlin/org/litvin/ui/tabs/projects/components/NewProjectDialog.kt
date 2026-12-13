@@ -47,6 +47,10 @@ data class NewProjectRequest(
      * priority for [sport]. A sport that is not in the map starts with its default rules.
      */
     val sportRules: Map<Sport, MatchRulesV1> = emptyMap(),
+    /** A150: the dialog shows "Create and detect points" (only a PC with the automatic detection has it). */
+    val offerDetection: Boolean = false,
+    /** A150: the user clicked "Create and detect points": the detection starts after the project opens. */
+    val startDetection: Boolean = false,
 )
 
 /** Opens the "New project" dialog and returns the confirmed values, or null after Cancel. Tests replace the dialog with a fake. */
@@ -100,6 +104,9 @@ class NewProjectDialog private constructor(
             dialog.isVisible = true
             return dialog.result
         }
+
+        /** The dialog with [initial], not shown, for the tests. */
+        internal fun build(initial: NewProjectRequest): NewProjectDialog = NewProjectDialog(null, initial, { _, _ -> null }, videoCheck)
     }
 
     private var result: NewProjectRequest? = null
@@ -148,6 +155,20 @@ class NewProjectDialog private constructor(
         addActionListener { create() }
     }
 
+    /** A150: creates the project, opens the Points tab, and starts the detection wizard. */
+    private val detectButton = UiButton(tr("projects.new.createDetect"), Material2AL.INSIGHTS, UiButton.Kind.LIME_OUTLINE).apply {
+        name = "new-project-create-detect"
+        toolTipText = tr("projects.new.createDetect.tooltip")
+        isVisible = initial.offerDetection
+        addActionListener { create(startDetection = true) }
+    }
+
+    /** True when the running video check started from "Create and detect points". */
+    private var detectAfterCheck = false
+
+    /** The detection choice of the dialog: "Create and detect points" is there. */
+    private val offerDetection = initial.offerDetection
+
     private var sport = initial.sport
     private val sportChoice = SegmentedChoice(
         "new-project-sport",
@@ -181,7 +202,7 @@ class NewProjectDialog private constructor(
             DialogKit.WIDE,
             DialogKit.head(tr("projects.new.title")),
             form(),
-            DialogKit.footer(right = listOf(cancelButton, createButton)),
+            DialogKit.footer(right = listOf(cancelButton, detectButton, createButton)),
         )
         rootPane.defaultButton = createButton
         DialogKit.onEscape(this) { dispose() }
@@ -254,6 +275,8 @@ class NewProjectDialog private constructor(
         showVideoExplanation(null)
         val valid = nameMessage == null && videoMessage == null
         createButton.isEnabled = valid && !checking
+        // The detection reads one video file: a match of several files (B-49) has no detection.
+        detectButton.isEnabled = valid && !checking && files.size <= 1
         // The input boxes paint a red border for an error.
         contentPane?.repaint()
         return valid
@@ -324,12 +347,14 @@ class NewProjectDialog private constructor(
         }
     }
 
-    private fun create() {
+    private fun create(startDetection: Boolean = false) {
         if (checking || !validateFields()) return
         val request = currentRequest()
         checking = true
+        detectAfterCheck = startDetection
         createButton.isEnabled = false
-        createButton.text = tr("projects.new.checking")
+        detectButton.isEnabled = false
+        (if (startDetection) detectButton else createButton).text = tr("projects.new.checking")
         Thread({
             // Each file of a match of several files must open (B-49). The problem names the file.
             val problem = request.sourceVideoPaths.firstNotNullOfOrNull { path ->
@@ -344,6 +369,7 @@ class NewProjectDialog private constructor(
     private fun onVideoChecked(request: NewProjectRequest, problem: VideoProblem?) {
         checking = false
         createButton.text = tr("projects.new.create")
+        detectButton.text = tr("projects.new.createDetect")
         if (!isDisplayable) return
         // The user changed a field during the check. The next click checks the new values.
         if (request != currentRequest()) {
@@ -351,7 +377,7 @@ class NewProjectDialog private constructor(
             return
         }
         if (problem == null) {
-            result = request
+            result = request.copy(startDetection = detectAfterCheck)
             dispose()
             return
         }
@@ -370,6 +396,7 @@ class NewProjectDialog private constructor(
             sport = sport,
             rules = rulesGroups[sport]?.rules ?: sport.defaultRules(),
             sourceVideoPaths = paths,
+            offerDetection = offerDetection,
         )
     }
 

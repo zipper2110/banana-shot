@@ -27,6 +27,8 @@ import org.litvin.i18n.tr
  * left, the seek and play buttons in the center, and Comment on the right. Frame step is next to the seek buttons,
  * because it changes what Left and Right do. The bar has playback controls only; the mark buttons are in the point bar
  * above it.
+ * [actions]: other buttons for the right side, in the place of Comment and the replay button (the review window of the
+ * automatic points gives "Start here" and "End here", A82). Null: Comment and the replay button.
  */
 internal class PlaybackBar(
     onTogglePlay: () -> Unit,
@@ -37,6 +39,7 @@ internal class PlaybackBar(
     onToggleFrameStep: () -> Unit = {},
     /** The replay button at the right end of the bar (B-50 T5). */
     onReplay: () -> Unit = {},
+    private val actions: List<UiButton>? = null,
 ) : JPanel() {
 
     /** A seek tooltip, for example "Seek back 5 seconds [Shift+Left]". */
@@ -112,6 +115,13 @@ internal class PlaybackBar(
         addActionListener { onToggleFrameStep() }
     }
 
+    /** The buttons on the right of the transport, from left to right. */
+    private val rightButtons: List<UiButton> = actions ?: listOf(commentButton, replayButton)
+    private val actionTexts: List<String> = actions.orEmpty().map { it.text.orEmpty() }
+
+    /** The full text of right button [index]. Comment and the replay button read it again for a language change. */
+    private fun rightText(index: Int): String = if (actions != null) actionTexts[index] else if (index == 0) COMMENT_TEXT else REPLAY_TEXT
+
     init {
         isOpaque = true
         background = Palette.OVERLAY
@@ -123,8 +133,7 @@ internal class PlaybackBar(
         add(clock)
         add(speed)
         add(transport)
-        add(commentButton)
-        add(replayButton)
+        rightButtons.forEach { add(it) }
         add(frameStep)
         playButton.addActionListener { onTogglePlay() }
         seekButtons.forEach { button -> button.addActionListener { onNudge(button.deltaMs) } }
@@ -175,7 +184,7 @@ internal class PlaybackBar(
 
         override fun preferredLayoutSize(parent: Container): Dimension {
             val insets = parent.insets
-            val content = listOf(clock, speed, transport, commentButton, replayButton, frameStep).maxOf { it.preferredSize.height }
+            val content = (listOf(clock, speed, transport, frameStep) + rightButtons).maxOf { it.preferredSize.height }
             val left = leftWidth(speedCompact = false, frameStepCompact = false)
             val side = max(left, rightWidth())
             return Dimension(insets.left + insets.right + side * 2 + transport.preferredSize.width + GRID_GAP * 2, insets.top + insets.bottom + content)
@@ -206,30 +215,29 @@ internal class PlaybackBar(
             place(frameStep, max(stepMinX, centerX - GRID_GAP - step), step, seekButtons.first().preferredSize.height)
             val rightStart = centerX + center + GRID_GAP
             fitRightSide(parent.width - insets.right - rightStart)
-            val replay = replayButton.preferredWidthFor(replayButton.text)
-            val replayX = max(rightStart, parent.width - insets.right - replay)
-            place(replayButton, replayX, replay)
-            val button = commentButton.preferredWidthFor(commentButton.text)
-            place(commentButton, max(rightStart, replayX - SPEED_GAP - button), button)
+            // From the right end: the last button at the right edge, each other button on the left of the next one.
+            var right = parent.width - insets.right + SPEED_GAP
+            rightButtons.asReversed().forEach { button ->
+                val w = button.preferredWidthFor(button.text)
+                val x = max(rightStart, right - SPEED_GAP - w)
+                place(button, x, w)
+                right = x
+            }
         }
 
-        /** The width of Comment and the replay button on the right of the transport, with or without their texts. */
-        private fun rightWidth(commentText: Boolean = true, replayText: Boolean = true) =
-            commentButton.preferredWidthFor(if (commentText) COMMENT_TEXT else "") + SPEED_GAP +
-                replayButton.preferredWidthFor(if (replayText) REPLAY_TEXT else "")
+        /** The width of the right buttons when the first [withText] buttons show their texts and the others do not. */
+        private fun rightWidth(withText: Int = rightButtons.size) =
+            rightButtons.indices.sumOf { rightButtons[it].preferredWidthFor(if (it < withText) rightText(it) else "") } +
+                SPEED_GAP * (rightButtons.size - 1).coerceAtLeast(0)
 
         /**
-         * A narrow right side shows the replay button without its text first, and then Comment without its text.
-         * The tooltips keep the names. A long translation must not push the buttons out of the bar (B-11 E4-T8).
+         * A narrow right side shows the last button without its text first (the replay button), then the one before it
+         * (Comment), and so on. The tooltips keep the names. A long translation must not push the buttons out of the
+         * bar (B-11 E4-T8).
          */
         private fun fitRightSide(space: Int) {
-            val (commentText, replayText) = when {
-                rightWidth() <= space -> true to true
-                rightWidth(replayText = false) <= space -> true to false
-                else -> false to false
-            }
-            setText(commentButton, if (commentText) COMMENT_TEXT else "")
-            setText(replayButton, if (replayText) REPLAY_TEXT else "")
+            val withText = (rightButtons.size downTo 0).firstOrNull { rightWidth(it) <= space } ?: 0
+            rightButtons.forEachIndexed { index, button -> setText(button, if (index < withText) rightText(index) else "") }
         }
 
         // Only a change sets the text, because a new text starts a new layout pass.

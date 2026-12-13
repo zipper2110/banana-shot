@@ -42,6 +42,15 @@ internal class SeekButton(
             repaint()
         }
 
+    /** False hides the key chips, for a bar that is too narrow also without the direction icon (A153). The tooltip names the keys. */
+    var showKeys = true
+        set(value) {
+            if (field == value) return
+            field = value
+            revalidate()
+            repaint()
+        }
+
     private val labelFont get() = UiKit.font(12.5f, UiKit.Weight.SEMIBOLD)
 
     init {
@@ -62,18 +71,20 @@ internal class SeekButton(
         repaint()
     }
 
-    private fun keysWidth() = keys.sumOf { KeyChips.width(it, KeyChipStyle.SEEK) } + KEY_GAP * (keys.size - 1)
+    private fun keysWidth(shown: Boolean = showKeys) = if (!shown) 0 else keys.sumOf { KeyChips.width(it, KeyChipStyle.SEEK) } + KEY_GAP * (keys.size - 1)
 
     /** The icon is 18 px wide with -2 px margins on both sides, as in the design. */
     private fun iconWidth(direction: Boolean = showDirection) = if (direction) 14 + GAP else 0
 
-    private fun contentWidth(direction: Boolean = showDirection): Float =
-        iconWidth(direction) + UiKit.textWidth(label, labelFont) + GAP + KEYS_MARGIN + keysWidth()
+    private fun contentWidth(direction: Boolean = showDirection, keys: Boolean = showKeys): Float =
+        iconWidth(direction) + UiKit.textWidth(label, labelFont) +
+            (if (keys) (GAP + KEYS_MARGIN + keysWidth(true)).toFloat() else if (direction && !iconFirst) GAP.toFloat() else 0f)
 
-    /** The preferred width with or without the direction icon, so that a layout can select one without a change. */
-    fun preferredWidth(direction: Boolean) = max(MIN_WIDTH, ceil(contentWidth(direction)).toInt() + PADDING * 2)
+    /** The preferred width with or without the direction icon and the keys, so that a layout can select one without a change. */
+    fun preferredWidth(direction: Boolean, keys: Boolean = true) =
+        max(if (keys) MIN_WIDTH else 0, ceil(contentWidth(direction, keys)).toInt() + PADDING * 2)
 
-    override fun getPreferredSize() = Dimension(preferredWidth(showDirection), HEIGHT)
+    override fun getPreferredSize() = Dimension(preferredWidth(showDirection, showKeys), HEIGHT)
     override fun getMinimumSize() = preferredSize
     override fun getMaximumSize() = preferredSize
 
@@ -102,7 +113,7 @@ internal class SeekButton(
             if (showDirection && !iconFirst) paintIcon()
             x += KEYS_MARGIN
             val chipY = (height - KeyChips.HEIGHT) / 2
-            for (key in keys) {
+            if (showKeys) for (key in keys) {
                 KeyChips.paint(g2, key, x.toInt(), chipY, KeyChipStyle.SEEK)
                 x += KeyChips.width(key, KeyChipStyle.SEEK) + KEY_GAP
             }

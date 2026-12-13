@@ -261,6 +261,14 @@ object SwingApplicationFactory {
             val helpDialog = lazy { HelpDialog(frame, onTellUs = { feedback.open(FeedbackRequest(FeedbackTopic.QUESTION)) }) }
             fun showHelp(page: HelpPage, tab: HelpPage? = page) = helpDialog.value.open(page, tab)
 
+            // Only a PC with the lab has the detection: the file autodetect.json in the app data folder.
+            // A197: the lab detection on a PC with the lab (autodetect.json in the app data folder), else the in-app
+            // Rough runner when its model files are there, else no detection.
+            val detectSetup = org.litvin.ui.tabs.points.detect.DetectSetups.load(services.paths.root)
+                ?.also { setup -> closeActions += setup.engine::stop }
+            // A196: the detection runs report their facts to the analytics. The exit counts an active run as interrupted.
+            val detectAnalytics = detectSetup?.let { DetectAnalytics.attach(it.engine, analytics) }
+
             // Exports report their facts to the analytics (B-9). The exit stops this before the exports stop.
             val renderAnalytics = RenderAnalytics(analytics)
             RenderQueueManager.runListener = renderAnalytics
@@ -353,6 +361,10 @@ object SwingApplicationFactory {
                 },
                 replayPlayers = { services.mediaPlayers.create(MediaScreen.REPLAY_EDITOR) },
                 modeDefaults = scoringModeDefaults,
+                detect = detectSetup,
+                detectPreviewNotice = org.litvin.ui.tabs.points.detect.PreferencesDetectPreviewNotice(scoreboardPreferences, services.dialogs) { message ->
+                    feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message))
+                },
             )
             closeActions += pointsPanel::close
 
@@ -491,6 +503,7 @@ object SwingApplicationFactory {
                 services.filePicker,
                 services.dialogs,
                 themeSettings = themeSettings,
+                offerDetection = { pointsPanel.hasDetection },
             ).apply {
                 // B-49: the warning about different video formats opens the feedback form with the formats.
                 onRequestFormatSupport = { text -> feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = text)) }
@@ -513,6 +526,8 @@ object SwingApplicationFactory {
                     showTitle(tr("tab.points"))
                     goTo(CARD_POINTS)
                 }
+                // A150: "Create and detect points" in the New project window: the wizard opens on the Points tab.
+                onStartDetection = { pointsPanel.startDetection() }
                 onCurrentProjectNameChanged = { name ->
                     projectName = name
                     updateTitle()
@@ -710,6 +725,7 @@ object SwingApplicationFactory {
             fun beginAnalyticsExit() {
                 if (RenderQueueManager.runListener === renderAnalytics) RenderQueueManager.runListener = null
                 RenderQueueManager.runningExports().forEach(renderAnalytics::interrupted)
+                detectAnalytics?.interrupted()
                 analyticsController?.beginFinalSend()
             }
 

@@ -56,6 +56,9 @@ import org.litvin.ui.tabs.points.ui.ScoreboardSettingsDialog
 import org.litvin.ui.tabs.points.ui.TimingContext
 import org.litvin.ui.tabs.points.ui.ScoringButton
 import org.litvin.ui.tabs.points.ui.ScorePlayers
+import org.litvin.ui.tabs.points.detect.ReviewRenderer
+import org.litvin.ui.tabs.points.detect.ReviewScoring
+import org.litvin.ui.tabs.points.detect.ServeSide
 import org.litvin.ui.tabs.points.ui.ScoringUi
 import java.awt.Color
 import java.awt.EventQueue
@@ -265,6 +268,26 @@ internal class PointsScoring(
         onOverlayChanged()
     }
 
+    // The scoreboard of the review window (A82): the span and the scene that it showed last.
+    private var reviewSpan: OverlaySpan? = null
+    private var reviewScene: ScoreboardScene? = null
+
+    /**
+     * The scoreboard at [timeMs] for the review window of the automatic points (A82): the same spans and the same
+     * style as the board on the video of this tab, so the score follows the winners of the review. Null when no
+     * board shows at that time.
+     */
+    fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? {
+        val span = spans.lastOrNull { it.startMs <= timeMs && timeMs < it.endMs } ?: return null
+        if (span != reviewSpan) {
+            reviewSpan = span
+            reviewScene = runCatching {
+                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(span), style()) }
+            }.getOrNull()
+        }
+        return reviewScene?.let { it to style() }
+    }
+
     /** The ASS events of the scoreboard in [area], or nothing when no point is selected. */
     fun scoreboardEvents(area: Rectangle2D.Double): List<String> {
         val current = scene ?: return emptyList()
@@ -467,21 +490,14 @@ internal class PointsScoring(
                 }
             })
         }
-        bind(AppShortcuts.SCORE_PLAYER_1.keyStroke, "points.scoreP1") { onScoreRequest(ScoreRequest.Winner(Outcome.P1)) }
-        bind(AppShortcuts.SCORE_NO_POINT.keyStroke, "points.scoreNone") { onScoreRequest(ScoreRequest.Winner(Outcome.NONE)) }
-        bind(AppShortcuts.SCORE_PLAYER_2.keyStroke, "points.scoreP2") { onScoreRequest(ScoreRequest.Winner(Outcome.P2)) }
-        // The ending keys of advanced mode: the top-row digit, the numpad digit, and the Shift form (B-68). Z has two
-        // buttons, one in each group (B-76): the key selects the button that the server can use.
-        EndingChoice.entries.groupBy(EndingButtons::keyOf).forEach { (shortcut, choices) ->
-            val name = "points.ending.${shortcut.keyStroke}"
-            (listOf(shortcut.keyStroke) + AppShortcuts.alsoBound(shortcut)).forEachIndexed { index, stroke ->
-                bind(stroke, "$name.$index") {
-                    val server = endingServer()
-                    val choice = choices.firstOrNull { PointEndings.isAvailable(it, server) } ?: choices.first()
-                    requestEnding(choice, fromKey = true)
-                }
-            }
-        }
+        // Q, W, E, the ending keys, X, and L: the same keys as in the review window (A85). Z has two buttons, one in
+        // each group (B-76): the key selects the button that the server can use.
+        ScoringKeys.of(
+            onWinner = { onScoreRequest(ScoreRequest.Winner(it)) },
+            onEnding = { choices -> requestEnding(choiceFor(choices, endingServer()), fromKey = true) },
+            onFault = { requestServeEnding(ScoreRequest.Fault) },
+            onLet = { requestServeEnding(ScoreRequest.Let) },
+        ).forEach { bind(it.stroke, it.name, it.action) }
         bind(AppShortcuts.NEXT_POINT.keyStroke, "points.nextPoint") {
             // R closes the error kind question without an answer (B-68).
             closeErrorQuestion()
@@ -494,8 +510,6 @@ internal class PointsScoring(
             hints.dismiss(HintId.SCORING_KEYS)
         }
         bind(AppShortcuts.SWITCH_SERVE.keyStroke, "points.switchServe") { switchServer() }
-        bind(AppShortcuts.SERVE_FAULT.keyStroke, "points.serveFault") { requestServeEnding(ScoreRequest.Fault) }
-        bind(AppShortcuts.LET.keyStroke, "points.let") { requestServeEnding(ScoreRequest.Let) }
         bind(AppShortcuts.NEXT_PACK.keyStroke, "points.nextPack") { goToPack(+1) }
         bind(AppShortcuts.PREVIOUS_PACK.keyStroke, "points.previousPack") { goToPack(-1) }
     }
@@ -576,6 +590,7 @@ internal class PointsScoring(
         if (!score.isAdvanced || !ClipOutcomes.allows(point, outcome)) return
         if (ClipOutcomes.current(score, pointId) == ClipOutcomes.normalized(outcome)) return
         change { ClipOutcomes.apply(it, pointId, outcome) }
+        onPointJudged?.invoke(pointId)
     }
 
     /**
@@ -711,8 +726,47 @@ internal class PointsScoring(
      * S or the serve button: the other side serves the selected point. Without a known server, side 1 serves.
      * When the change gives a new winner to an ace or a double fault, the user confirms it first (B-68).
      */
-    private fun switchServer() {
-        val index = selectedIndex()
+    private fun switchServer() = switchServerAt(selectedIndex())
+
+    /** S in the review window: the other side serves the clip with [pointId], as [switchServer] does. */
+    fun switchServerOf(pointId: String) = switchServerAt(points.indexOfFirst { it.id == pointId })
+
+    /**
+     * Before the clip with [pointId] is deleted: its server mark goes to the next clip, with the server that the
+     * score gives that clip now. Thus the score keeps its servers when the user declines the clip with the server
+     * mark of the import.
+     */
+    fun moveServerMarkFrom(pointId: String) {
+        if (pointId !in score.serverMarks) return
+        val index = points.indexOfFirst { it.id == pointId }
+        val next = points.getOrNull(index + 1)
+        val server = timeline?.serverOfPoint?.getOrNull(index + 1)
+        change { current ->
+            val without = current.serverMarks - pointId
+            if (next == null || server == null || next.id in without) current.copy(serverMarks = without)
+            else current.copy(serverMarks = without + (next.id to if (server == 1) Outcome.P1 else Outcome.P2))
+        }
+    }
+
+    /** The server (1 or 2) of the clip with [pointId] in the score, or null when the score has no server mark. */
+    fun serverOf(pointId: String): Int? = timeline?.serverOfPoint?.getOrNull(points.indexOfFirst { it.id == pointId })
+
+    /**
+     * The serve side of the clip with [pointId] in the score (A87): deuce after an even count of points in its game, ad
+     * after an odd count; a tie-break uses its own count. Null when the score gives no side: manual scoring, a deciding
+     * point (the receiver chooses the side), or a clip after the end of the match.
+     */
+    fun serveSideOf(pointId: String): ServeSide? {
+        val index = points.indexOfFirst { it.id == pointId }
+        val line = timeline ?: return null
+        val rules = score.rules.normalized()
+        if (index < 0 || rules.manualScoring) return null
+        val before = line.stateBefore(index)
+        if (before.matchEnded || ScoringEngine.isDecidingPoint(before, rules)) return null
+        return ServeSide.afterPoints(before.p1Pts + before.p2Pts)
+    }
+
+    private fun switchServerAt(index: Int) {
         val point = points.getOrNull(index) ?: return
         if (!PointEndings.canScore(point, score)) return
         val next = if (timeline?.serverOfPoint?.getOrNull(index) == 1) Outcome.P2 else Outcome.P1
@@ -743,8 +797,8 @@ internal class PointsScoring(
      * Opens Override score for the selected point. The dialog shows the score after the point without its override.
      * Save keeps the typed parts; an empty override removes the override of the point.
      */
-    private fun openOverride() {
-        val index = selectedIndex()
+    private fun openOverride(pointId: String? = selectedId, parent: JComponent = controls) {
+        val index = points.indexOfFirst { it.id == pointId }
         val point = points.getOrNull(index) ?: return
         val current = score.scoreOverrides[point.id] ?: ScoreOverrideV1()
         val withoutThis = score.copy(scoreOverrides = score.scoreOverrides - point.id)
@@ -777,7 +831,7 @@ internal class PointsScoring(
                 runCatching { timelineOf(trial).statesAfterPoint.getOrNull(index)?.isTiebreak }.getOrNull() ?: state.isTiebreak
             },
         )
-        val result = OverrideScoreDialog.show(controls, input) ?: return
+        val result = OverrideScoreDialog.show(parent, input) ?: return
         change {
             val overrides = if (result.isEmpty()) it.scoreOverrides - point.id else it.scoreOverrides + (point.id to result)
             it.copy(scoreOverrides = overrides)
@@ -878,35 +932,145 @@ internal class PointsScoring(
         p2Color = ScoringUi.parseColor(score.player2ColorHex, Color(ScoreboardComponent.DEFAULT_PLAYER2_RGB)),
     )
 
-    private fun setOutcome(outcome: Outcome) {
-        val point = points.getOrNull(selectedIndex()) ?: return
+    private fun pointOf(pointId: String?): PointV1? = points.firstOrNull { it.id == pointId }
+
+    private fun setOutcome(outcome: Outcome, pointId: String? = selectedId) {
+        val point = pointOf(pointId) ?: return
         if (point.endMs <= point.startMs) return
         if (score.outcomes[point.id] != outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withWinnerOnly(it, point.id, outcome) }
+        onPointJudged?.invoke(point.id)
     }
 
     /** An ending key of advanced mode: the new winner and the new ending of the selected point (B-68). */
-    private fun setEnding(choice: EndingChoice) {
-        val point = points.getOrNull(selectedIndex()) ?: return
+    private fun setEnding(choice: EndingChoice, pointId: String? = selectedId) {
+        val point = pointOf(pointId) ?: return
         if (point.endMs <= point.startMs) return
         if (score.outcomes[point.id] != choice.outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withEnding(it, point.id, choice) }
+        onPointJudged?.invoke(point.id)
     }
+
+    /** The choice of an ending key that [server] can use: Z has one choice for each server (B-76). */
+    private fun choiceFor(choices: List<EndingChoice>, server: Int?): EndingChoice =
+        choices.firstOrNull { PointEndings.isAvailable(it, server) } ?: choices.first()
 
     /**
      * X or L on the selected point (B-68): the clip becomes a fault clip or a let clip. Only a fault clip can have zero
      * length, so L does nothing on a clip of zero length.
      */
-    private fun setServeEnding(ending: Ending) {
-        val point = points.getOrNull(selectedIndex()) ?: return
+    private fun setServeEnding(ending: Ending, pointId: String? = selectedId) {
+        val point = pointOf(pointId) ?: return
         if (PointEndings.isZeroLength(point) && !PointEndings.allowsZeroLength(ending)) return
         change { PointEndings.withServeEnding(it, point.id, ending) }
+        onPointJudged?.invoke(point.id)
     }
 
     /**
      * Reads score.json, applies [update], and writes the file, so that the other fields stay as they are. The winners
      * of the aces and the double faults then come from the details (B-68).
      */
+    /** Called after the user gave the clip with this id a winner or an ending (the review of a detection). */
+    var onPointJudged: ((String) -> Unit)? = null
+
+    /** The names and the colors of the players now. */
+    val scorePlayers: ScorePlayers get() = players()
+
+    /** The scoring rules of the project. */
+    val matchRules: org.litvin.scoring.MatchRulesV1 get() = score.rules
+
+    /** A150: the final score that the user typed in the detection wizard, or null. */
+    val finalScore: org.litvin.scoring.FinalScoreV1? get() = score.finalScore
+
+    /**
+     * A150: the names, the colors and the final score of the "Players and score" step of the detection wizard. A blank
+     * name is the default name of the side. The step asked the names, so the Scoring settings do not open by themselves
+     * for this project after it.
+     */
+    fun savePlayersScore(p1Name: String, p2Name: String, p1Color: Color, p2Color: Color, finalScore: org.litvin.scoring.FinalScoreV1?) {
+        change {
+            it.copy(
+                player1Name = p1Name.trim().ifBlank { it.sport.defaultSideName(1) },
+                player2Name = p2Name.trim().ifBlank { it.sport.defaultSideName(2) },
+                player1ColorHex = org.litvin.ui.commons.ColorPickerDialog.hex(p1Color),
+                player2ColorHex = org.litvin.ui.commons.ColorPickerDialog.hex(p2Color),
+                finalScore = finalScore?.takeUnless { score -> score.isEmpty },
+                scoreSettingsReviewed = true,
+            )
+        }
+    }
+
+    /**
+     * A150: the New project window started the detection. The wizard asks the names, so the Scoring settings do not
+     * open by themselves for this project.
+     */
+    fun skipScoreSettingsPrompt() {
+        if (projectDir == null || score.scoreSettingsReviewed) return
+        change { it.copy(scoreSettingsReviewed = true) }
+        // The notice of an experimental sport shows as at the first Scoring settings.
+        onFirstScoreSettings(score.sport)
+    }
+
+    val isAdvanced: Boolean get() = score.isAdvanced
+
+    /** The winner of the clip with [pointId] in the score file. */
+    fun winnerOf(pointId: String): Outcome = score.outcomeOf(pointId)
+
+    /** The ids of the clips after which the score has one game more (or a new set). */
+    fun gameEndIds(): Set<String> {
+        val states = timeline ?: return emptySet()
+        val ids = LinkedHashSet<String>()
+        states.statesAfterPoint.forEachIndexed { index, after ->
+            val before = states.stateBefore(index)
+            val games = { s: ScoringEngine.MatchState -> s.gamesP1 + s.gamesP2 + 100 * (s.setsP1 + s.setsP2) }
+            if (games(after) != games(before)) points.getOrNull(index)?.let { ids += it.id }
+        }
+        return ids
+    }
+
+    /** The game ends and the set ends of the score, by clip id, for the points list of the review window ("Game markers"). */
+    fun gameMarks(): Map<String, org.litvin.ui.tabs.points.detect.ReviewGameMarks.Mark> =
+        timeline?.let { org.litvin.ui.tabs.points.detect.ReviewGameMarks.of(points.map { point -> point.id }, it) }.orEmpty()
+
+    /** The ids of the clips with a server that the user set (S), for the server check of the review window. */
+    fun serverMarkIds(): Set<String> = score.serverMarks.keys
+
+    /** The ids of the clips after which the user changed the score by hand, for the server check of the review window. */
+    fun scoreOverrideIds(): Set<String> = score.scoreOverrides.keys
+
+    /** The game of each clip and its point in a tie-break, for the server markers of the review window. */
+    fun gamePlaces(): Map<String, org.litvin.ui.tabs.points.detect.ReviewGameMarks.Place> =
+        timeline?.let { org.litvin.ui.tabs.points.detect.ReviewGameMarks.places(points.map { point -> point.id }, it) }.orEmpty()
+
+    /** Gives the clip with [pointId] the winner [outcome] with no ending kind, as Q, W, and E do (the review window). */
+    fun setWinner(pointId: String, outcome: Outcome) {
+        val point = points.firstOrNull { it.id == pointId } ?: return
+        if (point.endMs <= point.startMs || projectDir == null) return
+        if (score.outcomeOf(pointId) != outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
+        change { PointEndings.withWinnerOnly(it, pointId, outcome) }
+        onPointJudged?.invoke(pointId)
+    }
+
+    /**
+     * Gives each clip of [pointIds] that has a winner and no ending kind the other winner. This corrects a wrong
+     * answer to "Who is at the near end?" of the automatic detection.
+     */
+    fun swapWinners(pointIds: Set<String>) = change { current ->
+        current.copy(outcomes = current.outcomes.mapValues { (id, outcome) ->
+            if (id !in pointIds || current.details[id]?.ending != null) outcome
+            else when (outcome) {
+                Outcome.P1 -> Outcome.P2
+                Outcome.P2 -> Outcome.P1
+                else -> outcome
+            }
+        })
+    }
+
+    /** Why the players counted the point with [pointId] differently from the video, or null. */
+    fun reasonOf(pointId: String): org.litvin.scoring.ScoreReason? = score.reasons[pointId]
+
+    fun setReason(pointId: String, reason: org.litvin.scoring.ScoreReason?) = change { it.withReason(pointId, reason) }
+
     private fun change(update: (ScoreV1) -> ScoreV1) {
         val dir = projectDir ?: return
         val current = readScore() ?: return
@@ -1023,32 +1187,109 @@ internal class PointsScoring(
                     serve = labels.second,
                 ),
             )
+            review?.render()
             return
         }
-        controls.render(
-            PointControlsState(
-                index = index,
-                total = points.size,
-                number = packRows.of(points, score).number(point.id),
-                favorite = point.favorite,
-                hasPrevious = index > 0,
-                hasNext = index + 1 < points.size,
-                outcome = score.outcomeOf(point.id),
-                canScore = PointEndings.canScore(point, score),
-                pending = pending,
-                server = timeline?.serverOfPoint?.getOrNull(index),
-                serverMarked = point.id in score.serverMarks,
-                overridden = score.scoreOverrides[point.id]?.isEmpty() == false,
-                advanced = advanced,
-                askServer = asking,
-                endingServer = endingServer(),
-                ending = EndingChoice.of(score.outcomeOf(point.id), score.detailOf(point.id).ending),
-                serve = labels.second,
-                serveEnding = score.detailOf(point.id).ending?.takeIf { it == Ending.SERVE_FAULT || it == Ending.LET },
-                zeroLength = PointEndings.isZeroLength(point),
-            ),
-        )
+        controls.render(pointState(index, point, pending, endingServer(), labels.second))
+        review?.render()
     }
+
+    /** The state of the point controls for the clip [point] at [index] of [points]. */
+    private fun pointState(index: Int, point: PointV1, pending: Boolean, endingServer: Int?, serve: Int) = PointControlsState(
+        index = index,
+        total = points.size,
+        number = packRows.of(points, score).number(point.id),
+        favorite = point.favorite,
+        hasPrevious = index > 0,
+        hasNext = index + 1 < points.size,
+        outcome = score.outcomeOf(point.id),
+        canScore = PointEndings.canScore(point, score),
+        pending = pending,
+        server = timeline?.serverOfPoint?.getOrNull(index),
+        serverMarked = point.id in score.serverMarks,
+        overridden = score.scoreOverrides[point.id]?.isEmpty() == false,
+        advanced = score.isAdvanced,
+        askServer = serveQuestion.isOpen,
+        endingServer = endingServer,
+        ending = EndingChoice.of(score.outcomeOf(point.id), score.detailOf(point.id).ending),
+        serve = serve,
+        serveEnding = score.detailOf(point.id).ending?.takeIf { it == Ending.SERVE_FAULT || it == Ending.LET },
+        zeroLength = PointEndings.isZeroLength(point),
+    )
+
+    // ---- The outcome markup of the review window (A85) ----------------------------------------------------------
+
+    // The markup of the open review window, or null. It renders again after each change of the score.
+    private var review: ReviewRenderer? = null
+
+    /**
+     * The scoring of the outcome markup of the review window (A85): the same controls as the point bar, for the clip
+     * that the review selects. [sync] runs before each change, so that the scoring knows the clips of the project as
+     * they are now. The lab makes the markup with it ([reviewMarkup]) and gives it to [reviewShown].
+     */
+    fun reviewScoring(sync: () -> Unit): ReviewScoring =
+        object : ReviewScoring {
+            override val players: ScorePlayers get() = players()
+            override val isAdvanced: Boolean get() = score.isAdvanced
+            override fun stateOf(pointId: String?): PointControlsState = reviewState(pointId)
+            override fun apply(request: ScoreRequest, pointId: String) {
+                sync()
+                reviewScore(request, pointId)
+            }
+            override fun answerServer(pointId: String, player: Int) {
+                sync()
+                if (score.isAdvanced && serveQuestion.isOpen && points.any { it.id == pointId }) markNewServer(pointId, player)
+            }
+            override fun overrideScore(pointId: String, parent: JComponent) {
+                sync()
+                openOverride(pointId, parent)
+            }
+            override fun endingOf(pointId: String): Ending? = score.detailOf(pointId).ending
+            override fun choiceOf(choices: List<EndingChoice>, pointId: String): EndingChoice =
+                choiceFor(choices, timeline?.serverOfPoint?.getOrNull(points.indexOfFirst { it.id == pointId }))
+        }
+
+    /** The markup of the review window that opened: it renders again after each change of the score. */
+    fun reviewShown(markup: ReviewRenderer) {
+        review = markup
+    }
+
+    /** The review window closed: its markup does not render any more. */
+    fun reviewClosed(markup: ReviewRenderer) {
+        if (review === markup) review = null
+    }
+
+    /** The state of the point controls for the clip with [pointId] of the review. The review has no pending point. */
+    private fun reviewState(pointId: String?): PointControlsState {
+        val index = points.indexOfFirst { it.id == pointId }
+        val point = points.getOrNull(index)
+            ?: return PointControlsState(total = points.size, advanced = score.isAdvanced, askServer = serveQuestion.isOpen)
+        val server = timeline?.serverOfPoint?.getOrNull(index)
+        val serve = if (score.isAdvanced) packs.of(point.id)?.serve ?: packs.serveAt(point.startMs.toLong()) else 1
+        return pointState(index, point, pending = false, endingServer = server, serve = serve)
+    }
+
+    /**
+     * A markup key or button of the review window on the clip with [pointId] (A85). It does as the same key in the
+     * Points tab on the selected point, but the Points tab selection does not change, and the error kind question does
+     * not open.
+     */
+    private fun reviewScore(request: ScoreRequest, pointId: String) {
+        val index = points.indexOfFirst { it.id == pointId }
+        if (index < 0) return
+        promptScoreSettings()
+        when (request) {
+            is ScoreRequest.Winner -> setOutcome(request.outcome, pointId)
+            is ScoreRequest.WithEnding -> {
+                if (!score.isAdvanced || serveQuestion.isOpen) return
+                if (!PointEndings.isAvailable(request.choice, timeline?.serverOfPoint?.getOrNull(index))) return
+                setEnding(request.choice, pointId)
+            }
+            ScoreRequest.Fault -> if (score.isAdvanced && !serveQuestion.isOpen) setServeEnding(Ending.SERVE_FAULT, pointId)
+            ScoreRequest.Let -> if (score.isAdvanced) setServeEnding(Ending.LET, pointId)
+        }
+    }
+
 
     /** The error kind strip: the open question, or the active clip with an error ending (B-68). */
     private fun renderErrorStrip() {

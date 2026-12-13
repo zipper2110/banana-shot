@@ -77,6 +77,8 @@ sealed class ProjectsIntent {
         val rules: MatchRulesV1 = sport.defaultRules(),
         /** All video files of the match in play order (B-49). The first is [sourceVideoPath]. */
         val sourceVideoPaths: List<String> = listOf(sourceVideoPath),
+        /** A150: the user clicked "Create and detect points": the detection starts after the project opens. */
+        val startDetection: Boolean = false,
     ) : ProjectsIntent()
     data class OpenProject(val manifestPath: String) : ProjectsIntent()
     data class RenameProject(val manifestPath: String, val name: String) : ProjectsIntent()
@@ -120,7 +122,8 @@ sealed class ProjectsViewEffect {
         val initialDirectory: String?,
     ) : ProjectsViewEffect()
 
-    data class ProjectOpened(val manifestPath: String) : ProjectsViewEffect()
+    /** The project opened. [startDetection] (A150): the detection of the new project starts on the Points tab. */
+    data class ProjectOpened(val manifestPath: String, val startDetection: Boolean = false) : ProjectsViewEffect()
 
     /**
      * The video files of the new project have different formats (B-49). The app does not support this yet.

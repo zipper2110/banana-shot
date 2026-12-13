@@ -182,6 +182,39 @@ class PointsDispatcher {
         return true
     }
 
+    /**
+     * Marks the automatic clips with [ids] as checked by the user (the review of a detection). Returns the count of
+     * the changed clips.
+     */
+    fun markChecked(ids: Collection<String>): Int {
+        var changed = 0
+        points.forEachIndexed { index, point ->
+            val mark = point.auto ?: return@forEachIndexed
+            if (!mark.checked && point.id in ids) {
+                points[index] = point.copy(auto = mark.copy(checked = true))
+                changed++
+            }
+        }
+        if (changed > 0) onPointsChanged?.invoke()
+        return changed
+    }
+
+    /**
+     * Gives the automatic clips with [ids] the other player at the near end (the review of a detection, "Swap
+     * players"). [fallback] gives the player at the near end for a clip that does not have it in its mark.
+     */
+    fun swapNearPlayers(ids: Collection<String>, fallback: Map<String, Int> = emptyMap()) {
+        var changed = false
+        points.forEachIndexed { index, point ->
+            val mark = point.auto ?: return@forEachIndexed
+            if (point.id !in ids) return@forEachIndexed
+            val near = mark.nearPlayer ?: fallback[point.id] ?: return@forEachIndexed
+            points[index] = point.copy(auto = mark.copy(nearPlayer = if (near == 1) 2 else 1))
+            changed = true
+        }
+        if (changed) onPointsChanged?.invoke()
+    }
+
     /** Toggle favorite status for a completed point by id. Returns true if updated. */
     fun toggleFavorite(id: String): Boolean {
         val idx = points.indexOfFirst { it.id == id }
@@ -206,6 +239,18 @@ class PointsDispatcher {
             return true
         }
         return false
+    }
+
+    /**
+     * Puts back a deleted point with its id and its mark (Undo in the review window). Returns false when a point has
+     * its id, or when it is over another point.
+     */
+    fun restorePoint(point: PointV1): Boolean {
+        if (points.any { it.id == point.id } || overlapsExisting(point.startMs, point.endMs)) return false
+        points.add(point)
+        sortPoints()
+        onPointsChanged?.invoke()
+        return true
     }
 
     fun clearAll() {

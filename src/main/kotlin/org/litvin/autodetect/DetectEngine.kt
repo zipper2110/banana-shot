@@ -41,6 +41,23 @@ interface DetectEngine {
         rangeMs: LongRange? = null,
     ): Boolean
 
+    /**
+     * A197 item 29: starts a run for [video], one file or the files of a match of several files ([DetectVideo]). The
+     * other values are those of the [start] for one file. The default runs one file with [start] and refuses several
+     * files (false): only a runner with [supportsSeveralFiles] takes them.
+     */
+    fun start(
+        projectDir: File,
+        workName: String,
+        video: DetectVideo,
+        settings: DetectSettings,
+        videoSeconds: Double? = null,
+        rangeMs: LongRange? = null,
+    ): Boolean = video.single?.let { start(projectDir, workName, it, settings, videoSeconds, rangeMs) } ?: false
+
+    /** A197 item 29: true when the runner takes a video of several files ([start] with a [DetectVideo]). */
+    val supportsSeveralFiles: Boolean get() = false
+
     /** Stops the active run. The work files stay. */
     fun stop()
 
@@ -52,6 +69,9 @@ interface DetectEngine {
      * the full video), or null when the runner has no estimate.
      */
     fun estimateSeconds(video: File, rangeMs: LongRange?): Double? = null
+
+    /** A197 item 29: the estimate for [video] (one file or several files). The default: one file only. */
+    fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?): Double? = video.single?.let { estimateSeconds(it, rangeMs) }
 
     /**
      * A197: the run time of each stage for one second of video on this computer, for the progress bars

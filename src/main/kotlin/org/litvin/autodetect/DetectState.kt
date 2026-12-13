@@ -86,6 +86,9 @@ sealed interface DetectState {
          * ([DetectEngine.stageWeights]), or null for the times of the lab script ([DetectProgress.weight]).
          */
         val weights: Map<DetectStage, Double>? = null,
+        /** A197 item 29: the file (1 to [fileCount]) that the run reads now, for a video of several files; else null. */
+        val fileNumber: Int? = null,
+        val fileCount: Int? = null,
     ) : DetectState
 
     /** The run ended. [resultFile] is the copy of the result in the project folder. */

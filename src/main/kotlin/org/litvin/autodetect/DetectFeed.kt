@@ -177,6 +177,12 @@ class DetectFeed {
     }
 
     /** The run ended; [resultFile] is the copy of its result in the project folder. */
+    /** A197 item 29: the run reads file [number] of [count] now ("file 2 of 3"). No change when no run is active. */
+    fun filePart(number: Int, count: Int) {
+        val running = state as? DetectState.Running ?: return
+        publish(running.copy(fileNumber = number, fileCount = count))
+    }
+
     fun finished(projectDir: File, resultFile: File) = publish(DetectState.Finished(projectDir, resultFile))
 
     /** The run failed ([message]) or was stopped (null). [logFile]: the log of the run, or null. */

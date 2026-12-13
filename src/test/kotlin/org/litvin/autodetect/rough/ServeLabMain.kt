@@ -9,7 +9,10 @@ import java.io.File
  * Arguments: video, prob.npy (the lab rally probability of each second), output JSON, "singles" or "doubles",
  * the court corners JSON ([[x, y] x 4] in the pixels of the 1920 px frame, or "-"), t0, t1 (the rows that end after
  * t0 and start before t1, as the lab eval span), the model folder.
- * Output: the rows, the serve of each row, the removed rows, the people of each picture, the seconds and the pictures.
+ * Doubles: the court of each row comes from the court detection (E472); the court corners file is then only a start
+ * court for a file where the detection finds none.
+ * Output: the rows, the serve and the court of each row, the removed rows, the people of each picture, the seconds and
+ * the pictures.
  */
 fun main(args: Array<String>) {
     val video = File(args[0])
@@ -42,10 +45,12 @@ fun main(args: Array<String>) {
         "threads" to threads,
         "rows" to rows.mapIndexed { i, row ->
             val s = r.serves[i]
-            mapOf("start" to row.start, "end" to row.end, "near" to s.near, "side" to s.side, "spotX" to s.spotX, "removed" to (i in r.removed))
+            mapOf("start" to row.start, "end" to row.end, "near" to s.near, "side" to s.side, "spotX" to s.spotX, "removed" to (i in r.removed),
+                "court" to r.courts.getOrNull(i)?.toList())
         },
         "pictures" to r.pictures,
         "stepSeconds" to stepS,
+        "courtSeconds" to r.courtSeconds,
         "probeSeconds" to (tStep - t) / 1e9,
         "peakJvmBytes" to java.lang.management.ManagementFactory.getMemoryPoolMXBeans().sumOf { it.peakUsage?.used ?: 0L },
         "pictureTimes" to pics.keys.associate { it.toString() to probe.pictureTimes[it] },

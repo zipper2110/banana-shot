@@ -92,6 +92,12 @@ class RoughReviewTest {
             declined += pointId
             deletePoint(pointId)
         }
+        /** A197 item 31: the delete reasons of label mode. */
+        val reasons = mutableMapOf<String, String>()
+        override fun declinePoint(pointId: String, reason: String?) {
+            reason?.let { reasons[pointId] = it }
+            declinePoint(pointId)
+        }
         override fun restorePoint(point: PointV1, winner: Outcome): Boolean {
             list = list + point
             winners[point.id] = winner
@@ -189,12 +195,17 @@ class RoughReviewTest {
         val list get() = window.contentPane.find("review-list") as javax.swing.JList<*>
     }
 
-    private fun review(vararg points: PointV1, setup: Host.() -> Unit = {}, block: Opened.() -> Unit) {
+    private fun review(vararg points: PointV1, setup: Host.() -> Unit = {}, block: Opened.() -> Unit) =
+        review(points.toList(), null, false, setup, block)
+
+    private fun review(
+        points: List<PointV1>, projectDir: File?, labelMode: Boolean, setup: Host.() -> Unit = {}, block: Opened.() -> Unit,
+    ) {
         SwingUtilities.invokeAndWait {
-            val host = Host(points.toList()).apply(setup)
+            val host = Host(points).apply(setup)
             val player = Player()
             lateinit var opened: Opened
-            val window = RoughReview(null, player, File("video.mp4"), AdjustmentsV1(), host, null) { opened.closedCalls++ }
+            val window = RoughReview(null, player, File("video.mp4"), AdjustmentsV1(), host, null, projectDir, labelMode) { opened.closedCalls++ }
             opened = Opened(window, host, player)
             try {
                 opened.block()
@@ -509,6 +520,84 @@ class RoughReviewTest {
         pane.printAll(g)
         g.dispose()
         ImageIO.write(image, "png", File(folder, "$name.png"))
+    }
+
+    @Test
+    fun `with label mode off the review has no label parts and writes no gaps file`() {
+        val dir = Files.createTempDirectory("label-off").toFile()
+        try {
+            review(listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 120_000)), dir, labelMode = false) {
+                assertNull(window.contentPane.find("review-label-status"))
+                assertNull(window.rootPane.actionMap.get("review.shift DELETE"))
+                assertNull(window.labelStatusText)
+                assertEquals(emptyList(), window.labelKeys)
+                key("DELETE")
+                assertEquals(listOf("a"), host.declined)
+                assertEquals(emptyMap(), host.reasons)                            // the normal delete has no reason
+            }
+            assertFalse(org.litvin.autodetect.LabelRecord.file(dir).exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `label mode shows the gap, start, end and weak rows, keeps their states in gaps json, and marks the review complete`() {
+        val dir = Files.createTempDirectory("label-on").toFile()
+        try {
+            // The run of the project: a curve with one weak place at 100-102 s (the maybe row).
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            val prob = MutableList<Double?>(600) { 0.0 }.apply { this[100] = 0.2; this[101] = 0.12 }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0L, prob)))),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord("2026-12-13T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(), emptyList()),
+            )
+            val points = listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 50_000), rough("d", 200_000))
+            var left = emptyList<PointV1>()
+            review(points, dir, labelMode = true) {
+                assertEquals(listOf("start:|a", "long:c|d", "weak:100", "end:d|"), window.labelKeys)
+                assertEquals("Label mode: 8 open", window.labelStatusText)
+                assertTrue(shown("review-label-status"))
+                window.labelAction("long:c|d", ReviewGapAction.CLOSE)
+                assertEquals(listOf("start:|a", "weak:100", "end:d|"), window.labelKeys)
+                window.labelAction("weak:100", ReviewGapAction.ADD)                // a point at the weak place
+                assertEquals(100_000 to 102_000, host.points().first { it.id == "new0" }.let { it.startMs to it.endMs })
+                fun state(key: String) = org.litvin.autodetect.LabelRecord.read(dir)!!.items.first { it.key == key }
+                assertEquals("added" to listOf("new0"), state("weak:100").let { it.state to it.pointIds })
+                assertEquals("closed", state("long:c|d").state)
+                key("ctrl Z")                                                     // the add goes, and the row is open again
+                assertEquals("open" to emptyList(), state("weak:100").let { it.state to it.pointIds })
+                assertTrue("weak:100" in window.labelKeys)
+                window.labelAction("weak:100", ReviewGapAction.ADD)
+                assertFalse("weak:100" in window.labelKeys)                       // the new point touches it
+                list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().contains("id=a") }
+                key("shift DELETE")                                               // a: a fault serve
+                assertEquals(mapOf("a" to "fault"), host.reasons)
+                assertEquals("Point 1 is deleted as a fault serve. Ctrl+Z puts it back.", text("review-message"))
+                key("DELETE")                                                     // b (selected next): another reason
+                assertEquals(mapOf("a" to "fault", "b" to "other"), host.reasons)
+                window.labelKeys.forEach { window.labelAction(it, ReviewGapAction.CLOSE) }
+                assertEquals(emptyList(), window.labelKeys)
+                assertEquals("Label mode: 2 open", window.labelStatusText)          // c and d are not checked yet
+                click("review-accept-all")
+                left = host.points()
+            }
+            val file = org.litvin.autodetect.LabelRecord.read(dir)!!
+            assertTrue(file.complete)
+            assertNotNull(file.completed)
+            assertNotNull(file.firstOpened)
+            assertEquals("added", file.items.first { it.key == "weak:100" }.state)
+            review(left, dir, labelMode = true) {                                  // the states come back at the next open
+                assertEquals(emptyList(), window.labelKeys)
+                assertEquals("Label mode: complete · 0 min", window.labelStatusText)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     private companion object {

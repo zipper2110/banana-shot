@@ -237,6 +237,11 @@ data class DetectResult(
      * timeline. Empty for one file. The rows of [rallies] are in timeline seconds.
      */
     val parts: List<ResultPart> = emptyList(),
+    /**
+     * A197 item 31: the rally probability of each second of the Rough run (the label mode of the review shows its weak
+     * places as "maybe" rows). Null in a result of before, or of another engine.
+     */
+    val curve: ResultCurve? = null,
 ) {
     /** The match range of the run in ms, or null for the full video. The import skips the rallies outside it. */
     fun rangeMs(): LongRange? = range?.takeIf { it.size == 2 }?.let { (it[0] * 1000).toLong()..(it[1] * 1000).toLong() }
@@ -261,3 +266,12 @@ internal object DetectJson {
         .setSerializationInclusion(JsonInclude.Include.NON_NULL)
         .enable(SerializationFeature.INDENT_OUTPUT)
 }
+
+/**
+ * A197 item 31: the rally probability curve of a Rough run, one list for each video file. [stepS]: the seconds of one
+ * value. The value i of a part is for the time [CurvePart.offsetMs] + i x [stepS] on the timeline; null is a second
+ * with no value.
+ */
+data class ResultCurve(val stepS: Double = 1.0, val parts: List<CurvePart> = emptyList())
+
+data class CurvePart(val offsetMs: Long = 0L, val prob: List<Double?> = emptyList())

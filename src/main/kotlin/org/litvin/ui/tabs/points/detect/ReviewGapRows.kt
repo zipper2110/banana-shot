@@ -45,7 +45,10 @@ internal object ReviewGapRows {
     val CHIP_FONT: java.awt.Font get() = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
 
     /** The height of the row of [gap]: a line for each reason, and the line of the buttons. */
-    fun height(gap: ReviewGaps.GapRow): Int = ROW_TOP + gap.reasons.size * ROW_LINE + CHIP_HEIGHT + 2 * CHIP_BOTTOM
+    fun height(gap: ReviewGaps.GapRow): Int = height(gap.reasons.size)
+
+    /** The height of a gap row with [lines] reason lines (A197 item 31: the rows of label mode too). */
+    fun height(lines: Int): Int = ROW_TOP + lines * ROW_LINE + CHIP_HEIGHT + 2 * CHIP_BOTTOM
 
     /** The buttons of a gap row of the height [height], in row coordinates: a line at the bottom of the row. */
     fun chips(metrics: FontMetrics, height: Int): List<Pair<ReviewGapAction, Rectangle>> {
@@ -61,7 +64,11 @@ internal object ReviewGapRows {
      * Paints the row of [gap] in a cell of [width] x [height]: a yellow strip, the reasons, and the buttons Play, "Add a
      * point here", and "Nothing missing". [metrics]: the metrics of [CHIP_FONT] that the hit test of the list uses.
      */
-    fun paint(g: Graphics, gap: ReviewGaps.GapRow, width: Int, height: Int, selected: Boolean, metrics: FontMetrics) {
+    fun paint(g: Graphics, gap: ReviewGaps.GapRow, width: Int, height: Int, selected: Boolean, metrics: FontMetrics) =
+        paint(g, gap.reasons, width, height, selected, metrics)
+
+    /** Paints a gap row with the reason lines [reasons] (A197 item 31: the rows of label mode too). */
+    fun paint(g: Graphics, reasons: List<String>, width: Int, height: Int, selected: Boolean, metrics: FontMetrics) {
         val g2 = UiKit.smooth(g)
         try {
             g2.color = if (selected) Palette.SELECTED else Palette.PANEL
@@ -75,7 +82,7 @@ internal object ReviewGapRows {
             if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
             g2.font = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
             g2.color = Palette.YELLOW_TEXT
-            gap.reasons.forEachIndexed { index, text ->
+            reasons.forEachIndexed { index, text ->
                 g2.drawString(text, TEXT_X, ROW_TOP + index * ROW_LINE + g2.fontMetrics.ascent)
             }
             g2.font = CHIP_FONT

@@ -24,8 +24,11 @@ class DeclinedRecordTest {
             assertNull(record.winnerPercent)                    // Rough gives no winner
             assertNull(record.resultFile)                       // no import record in this project
             assertTrue(record.declined.isNotBlank())
+            assertNull(record.reason)                           // A197 item 31: no reason outside label mode
             DeclinedRecord.restored(dir, "a")
             assertTrue(DetectDeclined.read(dir).isEmpty())
+            DeclinedRecord.declined(dir, PointV1(id = "f", startMs = 1_000, endMs = 9_000, auto = AutoMarkV1()), "fault")
+            assertEquals("fault", DetectDeclined.read(dir).single().reason)
         } finally {
             dir.deleteRecursively()
         }

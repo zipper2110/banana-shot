@@ -15,8 +15,11 @@ import java.io.File
 internal object DeclinedRecord {
     private val logger = KotlinLogging.logger {}
 
-    /** Writes the record of [point] (an automatic clip) in the project in [projectDir]. A manual clip has no record. */
-    fun declined(projectDir: File, point: PointV1) {
+    /**
+     * Writes the record of [point] (an automatic clip) in the project in [projectDir]. A manual clip has no record.
+     * [reason]: A197 item 31, the delete reason of label mode (DeclinedPoint.REASON_FAULT or REASON_OTHER), else null.
+     */
+    fun declined(projectDir: File, point: PointV1, reason: String? = null) {
         val mark = point.auto ?: return
         runCatching {
             val detection = DetectImport.detectionsOfRecords(projectDir)[point.id]
@@ -25,7 +28,7 @@ internal object DeclinedRecord {
                 projectDir,
                 DeclinedPoint(
                     point.id, point.startMs, point.endMs, mark.kind.name, mark.winnerPercent, mark.nearPlayer,
-                    rally?.start, rally?.end, rally?.prob, detection?.resultFile, detection?.importFile,
+                    rally?.start, rally?.end, rally?.prob, detection?.resultFile, detection?.importFile, reason = reason,
                 ),
             )
         }.onFailure { logger.warn(it) { "Declined point not recorded" } }

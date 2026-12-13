@@ -331,11 +331,13 @@ class SwingPointsPanel internal constructor(
             if (dispatcher.deletePoint(pointId)) analytics.record(AnalyticsEvent.PointDeleted)
         }
 
-        override fun declinePoint(pointId: String) {
+        override fun declinePoint(pointId: String) = declinePoint(pointId, null)
+
+        override fun declinePoint(pointId: String, reason: String?) {
             val point = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId } ?: return
             // A197 item 25: the release writes the same record of the deleted point as the lab (local, for the statistics)
             val lab = detectLab
-            if (lab != null) lab.pointDeclined(point) else projectDir?.let { DeclinedRecord.declined(File(it), point) }
+            if (lab != null) lab.pointDeclined(point) else projectDir?.let { DeclinedRecord.declined(File(it), point, reason) }
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.moveServerMarkFrom(pointId)
             deletePoint(pointId)
@@ -1566,6 +1568,7 @@ class SwingPointsPanel internal constructor(
                 host = reviewPoints,
                 selectId = selectId,
                 onClosed = closed,
+                projectDir = File(dir),
             ).also { it.isVisible = true }
     }
 

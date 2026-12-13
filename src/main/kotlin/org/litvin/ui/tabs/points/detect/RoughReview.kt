@@ -4,6 +4,11 @@ import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.SessionSettings
 import org.litvin.adjustments.AdjustmentsV1
+import org.litvin.autodetect.DeclinedPoint
+import org.litvin.autodetect.LabelFile
+import org.litvin.autodetect.LabelItem
+import org.litvin.autodetect.LabelMode
+import org.litvin.autodetect.LabelRecord
 import org.litvin.i18n.tr
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardScene
@@ -77,6 +82,10 @@ internal class RoughReview(
     private val host: ReviewPoints,
     /** The point to select first, or null for the first point to review. */
     selectId: String?,
+    /** The folder of the project, or null. Label mode needs it (A197 item 31). */
+    projectDir: File? = null,
+    /** A197 item 31: the hidden label mode ([LabelMode]). Off for normal users. */
+    labelMode: Boolean = projectDir != null && LabelMode.isOn(),
     private val onClosed: () -> Unit,
 ) : JFrame(tr("detect.review.title")), ReviewView {
     private var points: List<PointV1> = emptyList()
@@ -90,6 +99,38 @@ internal class RoughReview(
 
     /** The key of the selected gap row, or null when a point row is selected. */
     private var selectedGap: String? = null
+
+    /**
+     * A197 item 31, label mode: the project folder (null when label mode is off). The user checks all places where a
+     * point can be missing (the rows of [LabelRecord]); the states go into `autodetect/gaps.json` at once.
+     */
+    private val labelDir: File? = projectDir?.takeIf { labelMode }
+    private var labelFile: LabelFile = labelDir?.let { dir ->
+        val saved = LabelRecord.read(dir) ?: LabelFile()
+        saved.copy(firstOpened = saved.firstOpened ?: LabelRecord.now())
+    } ?: LabelFile()
+    private var labelWritten: LabelFile? = null
+
+    /** The current rows of label mode with their states (open, closed, added). */
+    private var labelRows: List<LabelItem> = emptyList()
+    private val labelCurve = labelDir?.let(LabelRecord::curve)
+    private var lastActionMs = System.currentTimeMillis()
+
+    /** Counts the review time of label mode: a key press or a mouse press in the window is a user action. */
+    private val actionListener = java.awt.event.AWTEventListener { event ->
+        val source = event.source as? Component ?: return@AWTEventListener
+        if (SwingUtilities.getWindowAncestor(source) != this && source != this) return@AWTEventListener
+        val now = System.currentTimeMillis()
+        labelFile = labelFile.copy(activeMs = labelFile.activeMs + minOf(now - lastActionMs, LabelRecord.IDLE_CAP_MS).coerceAtLeast(0))
+        lastActionMs = now
+    }
+
+    /** The open items and the complete mark of label mode, under the heading. Hidden when label mode is off. */
+    private val labelStatus = JLabel(" ").apply {
+        name = "review-label-status"
+        font = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
+        isVisible = labelDir != null
+    }
 
     /** The deletes and the adds of the review, the last at the end: Ctrl+Z undoes them. */
     private val undoSteps = ArrayDeque<UndoStep>()
@@ -148,9 +189,13 @@ internal class RoughReview(
         // A press on a button of a gap row runs its action, and does not select the row.
         override fun processMouseEvent(event: MouseEvent) {
             if (event.id == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(event)) {
-                gapActionAt(event.x, event.y)?.let { (gap, action) ->
+                gapActionAt(event.x, event.y)?.let { (item, action) ->
                     event.consume()
-                    runGapAction(gap, action)
+                    when (item) {
+                        is GapItem -> runGapAction(item.gap, action)
+                        is LabelRowItem -> runLabelAction(item.row, action)
+                        else -> Unit
+                    }
                     return
                 }
             }
@@ -236,6 +281,7 @@ internal class RoughReview(
                 when (val item = list.selectedValue) {
                     is PointItem -> select(item.row.point.id, play = true)
                     is GapItem -> playGap(item.gap)
+                    is LabelRowItem -> playLabel(item.row)
                     // A game row is not a place to select: the selection goes back to the point or the gap
                     is GameItem -> EventQueue.invokeLater { syncListSelection() }
                     null -> Unit
@@ -255,6 +301,7 @@ internal class RoughReview(
         player.setRate(SessionSettings.toRate(SessionSettings.clampIndex(SessionSettings.playbackSpeedIndex)))
         reload()
         reviewStartPoint(points, selectId)?.let { select(it.id, play = false) }
+        if (labelDir != null) Toolkit.getDefaultToolkit().addAWTEventListener(actionListener, java.awt.AWTEvent.KEY_EVENT_MASK or java.awt.AWTEvent.MOUSE_EVENT_MASK)
     }
 
     // ---- Layout --------------------------------------------------------------------------------------
@@ -330,6 +377,7 @@ internal class RoughReview(
                 foreground = Palette.FG
             })
             add(sub)
+            if (labelDir != null) add(labelStatus)
             // The warnings of the detection, one on each line.
             DetectTexts.warnings(host.warnings())?.let { text ->
                 add(JLabel(Html.wrappedTooltip(text, SIDE_WIDTH - 32)).apply {
@@ -419,6 +467,8 @@ internal class RoughReview(
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
         bind("DELETE") { deleteSelected() }
+        // A197 item 31: label mode has a second delete: the clip is a fault serve, not a rally.
+        if (labelDir != null) bind("shift DELETE") { deleteSelected(DeclinedPoint.REASON_FAULT) }
         bind("ctrl Z") { undoLast() }
         bind("ESCAPE") { close() }
         markup?.let { m ->
@@ -466,8 +516,10 @@ internal class RoughReview(
         listSync = true
         try {
             val gaps = ReviewGaps.gaps(points)
-            gapRows = ReviewGaps.gapRows(points, emptySet(), { null }, { null }, gapClosed)
-            if (gapRows.none { it.key == selectedGap }) selectedGap = null
+            gapRows = if (labelDir == null) ReviewGaps.gapRows(points, emptySet(), { null }, { null }, gapClosed) else emptyList()
+            if (labelDir != null) refreshLabel()
+            val labelOpen = labelRows.filter { it.state == LabelItem.STATE_OPEN }
+            if (gapRows.none { it.key == selectedGap } && labelOpen.none { it.key == selectedGap }) selectedGap = null
             val servers = points.associate { it.id to host.serverOf(it.id) }
             // A197 item 20: the game check of the project score: the server changes inside a game of the score, so a point
             // is probably missing in that game or a winner is wrong. Only the user's winners, servers and overrides.
@@ -493,9 +545,13 @@ internal class RoughReview(
             // A197 item 19: a game row goes after the last point of its game. The rows come from the project score (the
             // user's winners, servers and overrides): a point with no winner does not change the score.
             val marks = host.gameMarks()
+            // A197 item 31: an open row of label mode goes before the first point that starts at its start or later.
+            var nextLabel = 0
             val items = rows.flatMapIndexed { index, row ->
-                listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row), marks[row.point.id]?.let(::GameItem))
-            }
+                val label = ArrayList<Item>()
+                while (nextLabel < labelOpen.size && labelOpen[nextLabel].startMs <= row.point.startMs) label += LabelRowItem(labelOpen[nextLabel++])
+                label + listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row), marks[row.point.id]?.let(::GameItem))
+            } + labelOpen.drop(nextLabel).map(::LabelRowItem)
             if (model.size != items.size) {
                 model.clear()
                 items.forEach(model::addElement)
@@ -556,8 +612,9 @@ internal class RoughReview(
         gameWarning.isVisible = warning != null
         addButton.isEnabled = point != null
         acceptAllButton.isEnabled = points.isNotEmpty()
-        gapButton.isEnabled = gapRows.isNotEmpty()
-        gapButton.toolTipText = tr("detect.review.nextGapTipCount", "count" to gapRows.size)
+        val gapCount = if (labelDir != null) labelRows.count { it.state == LabelItem.STATE_OPEN } else gapRows.size
+        gapButton.isEnabled = gapCount > 0
+        gapButton.toolTipText = tr("detect.review.nextGapTipCount", "count" to gapCount)
         refreshPlayButton()
     }
 
@@ -609,6 +666,7 @@ internal class RoughReview(
             val index = (0 until model.size).firstOrNull { index ->
                 when (val item = model[index]) {
                     is GapItem -> selectedGap != null && item.gap.key == selectedGap
+                    is LabelRowItem -> selectedGap != null && item.row.key == selectedGap
                     is PointItem -> selectedGap == null && item.row.point.id == selectedId
                     is GameItem -> false
                 }
@@ -776,7 +834,7 @@ internal class RoughReview(
      * Delete: an automatic point goes with no question, and the project records it as declined. Ctrl+Z puts it back.
      * A point that the user added needs a confirmation.
      */
-    private fun deleteSelected() {
+    private fun deleteSelected(reason: String? = labelDir?.let { DeclinedPoint.REASON_OTHER }) {
         val point = selectedPoint() ?: return
         player.pause()
         if (point.auto == null) {
@@ -794,12 +852,17 @@ internal class RoughReview(
         val index = points.indexOf(point)
         val next = points.getOrNull(index + 1) ?: points.getOrNull(index - 1)
         val winner = host.winnerOf(point.id)
-        if (point.auto != null) host.declinePoint(point.id) else host.deletePoint(point.id)
+        when {
+            point.auto == null -> host.deletePoint(point.id)
+            reason == null -> host.declinePoint(point.id)
+            else -> host.declinePoint(point.id, reason)
+        }
         undoSteps.addLast(UndoStep.Deleted(point, winner))
         selectedId = next?.id
         reload()
         next?.let { select(it.id, play = false) }
-        say(tr("detect.review.deleted", "number" to index + 1))
+        val fault = reason == DeclinedPoint.REASON_FAULT && point.auto != null
+        say(if (fault) tr("detect.label.faultDeleted", "number" to index + 1) else tr("detect.review.deleted", "number" to index + 1))
     }
 
     /** Ctrl+Z: undoes the last delete (puts the point back) or the last add (removes the new point). */
@@ -828,6 +891,12 @@ internal class RoughReview(
             return
         }
         host.deletePoint(step.pointId)
+        step.labelKey?.let { key ->
+            labelFile.items.firstOrNull { it.key == key }?.let { item ->
+                val left = item.pointIds - step.pointId
+                labelFile = LabelRecord.setState(labelFile, key, if (left.isEmpty()) LabelItem.STATE_OPEN else LabelItem.STATE_ADDED, left)
+            }
+        }
         reload()
         step.afterId.let { if (points.any { p -> p.id == it }) select(it, play = false) }
         say(tr("detect.review.addRemoved"))
@@ -858,12 +927,16 @@ internal class RoughReview(
     private sealed interface UndoStep {
         data class Deleted(val point: PointV1, val winner: Outcome) : UndoStep
 
-        /** [afterId]: the point that was selected when the user added [pointId]. */
-        data class Added(val pointId: String, val afterId: String) : UndoStep
+        /** [afterId]: the point that was selected when the user added [pointId]. [labelKey]: the row of label mode. */
+        data class Added(val pointId: String, val afterId: String, val labelKey: String? = null) : UndoStep
     }
 
     /** G: goes to the next open gap row after the playhead (after the last row, the first row), and plays its gap (A92). */
     internal fun nextLongGap() {
+        if (labelDir != null) {
+            nextLabelRow()
+            return
+        }
         if (gapRows.isEmpty()) {
             say(tr("detect.review.noGap"))
             return
@@ -909,9 +982,120 @@ internal class RoughReview(
         gapRows.firstOrNull { it.key == key }?.let { runGapAction(it, action) }
     }
 
+    // ---- Label mode (A197 item 31) ----------------------------------------------------------------
+
+    /** Computes the rows of label mode again, gives them the saved states, and writes gaps.json when it changed. */
+    private fun refreshLabel() {
+        val dir = labelDir ?: return
+        val rows = LabelRecord.rows(points, player.totalDurationMs(), labelCurve)
+        val (file, current) = LabelRecord.merge(labelFile, rows, points.none { it.auto?.checked == false })
+        labelFile = file
+        labelRows = current
+        writeLabel(dir)
+        val open = points.count { it.auto?.checked == false } + current.count { it.state == LabelItem.STATE_OPEN }
+        labelStatus.text = if (file.complete) {
+            tr("detect.label.complete", "minutes" to ((file.activeMs + 30_000) / 60_000).toString())
+        } else {
+            tr("detect.label.open", "count" to open.toString())
+        }
+        labelStatus.foreground = if (file.complete) Palette.LIME else Palette.YELLOW
+    }
+
+    private fun writeLabel(dir: File) {
+        if (labelFile == labelWritten) return
+        runCatching { LabelRecord.write(dir, labelFile) }.onSuccess { labelWritten = labelFile }
+    }
+
+    /** The reason lines of the row [row] of label mode. */
+    private fun labelReasons(row: LabelItem): List<String> {
+        val seconds = ((row.endMs - row.startMs + 500) / 1000).toString()
+        return listOf(
+            when (row.kind) {
+                LabelItem.KIND_START -> tr("detect.label.start", "n" to seconds)
+                LabelItem.KIND_END -> tr("detect.label.end", "n" to seconds)
+                LabelItem.KIND_WEAK -> tr("detect.label.weak", "n" to seconds)
+                else -> tr("detect.gaps.longReason", "name" to ReviewGaps.LONG_TEXT, "n" to seconds)
+            },
+        )
+    }
+
+    /** G in label mode: the next open row after the playhead (after the last row, the first row). */
+    private fun nextLabelRow() {
+        val open = labelRows.filter { it.state == LabelItem.STATE_OPEN }
+        if (open.isEmpty()) {
+            say(tr("detect.review.noGap"))
+            return
+        }
+        val now = player.currentTimeMs()
+        playLabel(open.firstOrNull { it.startMs > now + END_NEAR_MS } ?: open.first())
+    }
+
+    /** Selects the row [row] of label mode and plays its time. The side shows the point before it. */
+    private fun playLabel(row: LabelItem) {
+        val before = points.lastOrNull { it.endMs <= row.startMs }
+        if (before != null) select(before.id, play = false)
+        selectedGap = row.key
+        gapView = before?.let { it.id to row.startMs..row.endMs }
+        refresh()
+        syncListSelection()
+        player.seek(row.startMs)
+        showTime(row.startMs)
+        stopAtMs = row.endMs
+        player.play()
+        refreshPlayButton()
+    }
+
+    /** Runs [action] on the row [row] of label mode. */
+    internal fun runLabelAction(row: LabelItem, action: ReviewGapAction) {
+        val dir = labelDir ?: return
+        when (action) {
+            ReviewGapAction.PLAY -> playLabel(row)
+            ReviewGapAction.ADD -> {
+                player.pause()
+                // A point at the playhead when it is inside the row, else at the start of the row; not over other points.
+                val anchor = player.currentTimeMs().takeIf { it >= row.startMs && it < row.endMs } ?: row.startMs
+                val prevEnd = maxOf(row.startMs, points.filter { it.endMs <= anchor }.maxOfOrNull { it.endMs.toLong() } ?: 0L)
+                val nextStart = minOf(row.endMs, points.filter { it.startMs >= anchor }.minOfOrNull { it.startMs.toLong() } ?: Long.MAX_VALUE)
+                val range = ReviewAdd.rangeAfter(prevEnd, nextStart, player.totalDurationMs())
+                val id = range?.let { host.addPoint(it.first, it.last) }
+                if (id == null) {
+                    say(tr("detect.review.noRoom"))
+                    return
+                }
+                labelFile = LabelRecord.setState(labelFile, row.key, LabelItem.STATE_ADDED, row.pointIds + id)
+                undoSteps.addLast(UndoStep.Added(id, points.lastOrNull { it.endMs <= row.startMs }?.id ?: "", row.key))
+                if (selectedGap == row.key) selectedGap = null
+                reload()
+                select(id, play = true)
+                say(tr("detect.review.added"))
+            }
+            ReviewGapAction.CLOSE -> {
+                labelFile = LabelRecord.setState(labelFile, row.key, LabelItem.STATE_CLOSED, row.pointIds)
+                if (selectedGap == row.key) selectedGap = null
+                reload()
+                say(tr("detect.review.gapClosed"))
+            }
+        }
+        writeLabel(dir)
+    }
+
+    /** The open rows of label mode, in list order. For tests. */
+    internal val labelKeys: List<String> get() = (0 until model.size).mapNotNull { (model[it] as? LabelRowItem)?.row?.key }
+
+    /** For tests: runs [action] on the open row of label mode with the key [key]. */
+    internal fun labelAction(key: String, action: ReviewGapAction) {
+        labelRows.firstOrNull { it.key == key && it.state == LabelItem.STATE_OPEN }?.let { runLabelAction(it, action) }
+    }
+
+    /** For tests: the text of the label status line, or null when label mode is off. */
+    internal val labelStatusText: String? get() = labelStatus.text.takeIf { labelDir != null }
+
+    /** For tests: the delete keys of the window (Delete, and Shift+Delete in label mode). */
+    internal fun deleteSelectedAs(reason: String?) = deleteSelected(reason)
+
     /** The area of the button [action] of the gap row at the list index [index], in list coordinates, or null. */
     internal fun gapButtonBounds(index: Int, action: ReviewGapAction): Rectangle? {
-        if (model.getElementAt(index) !is GapItem) return null
+        if (model.getElementAt(index) !is GapItem && model.getElementAt(index) !is LabelRowItem) return null
         val cell = list.getCellBounds(index, index) ?: return null
         return gapChips(cell.height).firstOrNull { it.first == action }?.second?.let {
             Rectangle(cell.x + it.x, cell.y + it.y, it.width, it.height)
@@ -919,12 +1103,12 @@ internal class RoughReview(
     }
 
     /** The gap row and the action of the button at [x], [y] of the list, or null. */
-    private fun gapActionAt(x: Int, y: Int): Pair<ReviewGaps.GapRow, ReviewGapAction>? {
+    private fun gapActionAt(x: Int, y: Int): Pair<Item, ReviewGapAction>? {
         val index = list.locationToIndex(java.awt.Point(x, y)).takeIf { it >= 0 } ?: return null
-        val item = model.getElementAt(index) as? GapItem ?: return null
+        val item = model.getElementAt(index).takeIf { it is GapItem || it is LabelRowItem } ?: return null
         val cell = list.getCellBounds(index, index) ?: return null
         if (y < cell.y || y >= cell.y + cell.height) return null
-        return gapChips(cell.height).firstOrNull { it.second.contains(x - cell.x, y - cell.y) }?.let { item.gap to it.first }
+        return gapChips(cell.height).firstOrNull { it.second.contains(x - cell.x, y - cell.y) }?.let { item to it.first }
     }
 
     private fun gapChips(height: Int): List<Pair<ReviewGapAction, Rectangle>> =
@@ -959,6 +1143,13 @@ internal class RoughReview(
     /** Closes the window. The review stays open for the clips that are not accepted (decision 25). */
     override fun close() {
         if (closed) return
+        labelDir?.let { dir ->
+            Toolkit.getDefaultToolkit().removeAWTEventListener(actionListener)
+            // "Accept all" checks the points just before the close: the complete mark needs the points of now.
+            points = host.points()
+            refreshLabel()
+            writeLabel(dir)
+        }
         closed = true
         player.onTimeChanged = null
         player.onStatusChanged = null
@@ -978,6 +1169,9 @@ internal class RoughReview(
     private data class PointItem(val row: Row) : Item
 
     private data class GapItem(val gap: ReviewGaps.GapRow) : Item
+
+    /** A197 item 31: an open row of label mode (a long gap, the start or end of the video, or a weak place). */
+    private data class LabelRowItem(val row: LabelItem) : Item
 
     /** A197 item 19: a game row after the last point of a game: the game score, or the set score after a set. */
     private data class GameItem(val mark: ReviewGameMarks.Mark) : Item
@@ -1055,6 +1249,7 @@ internal class RoughReview(
 
         override fun getPreferredSize(): Dimension = when (val current = item) {
             is GapItem -> Dimension(1, ReviewGapRows.height(current.gap))
+            is LabelRowItem -> Dimension(1, ReviewGapRows.height(labelReasons(current.row).size))
             is GameItem -> Dimension(1, if (current.mark.set != null) SET_ROW_HEIGHT else GAME_ROW_HEIGHT)
             else -> Dimension(1, ROW_HEIGHT)
         }
@@ -1063,6 +1258,7 @@ internal class RoughReview(
             when (val current = item) {
                 is PointItem -> paintPoint(g, current.row)
                 is GapItem -> ReviewGapRows.paint(g, current.gap, width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT))
+                is LabelRowItem -> ReviewGapRows.paint(g, labelReasons(current.row), width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT))
                 is GameItem -> paintGame(g, current.mark)
                 null -> Unit
             }

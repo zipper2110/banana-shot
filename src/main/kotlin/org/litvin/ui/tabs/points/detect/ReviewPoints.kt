@@ -68,6 +68,9 @@ internal interface ReviewPoints {
     /** Deletes an automatic clip that the user declined (a false rally), and records it for the lab. */
     fun declinePoint(pointId: String) = deletePoint(pointId)
 
+    /** A197 item 31: deletes the automatic clip with a delete reason of label mode ("fault" or "other"). */
+    fun declinePoint(pointId: String, reason: String?) = declinePoint(pointId)
+
     /** Puts back a deleted clip with its id, its mark and [winner] (Undo). False when the project does not accept it. */
     fun restorePoint(point: PointV1, winner: Outcome): Boolean = false
 

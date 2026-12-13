@@ -23,7 +23,17 @@ data class DeclinedPoint(
     val resultFile: String? = null,
     val importFile: String? = null,
     val declined: String = "",
-)
+    /**
+     * A197 item 31 (label mode): why the user deleted the clip: [REASON_FAULT] (a fault serve, not a rally) or
+     * [REASON_OTHER]. Null when the review had no label mode (and in the records of before).
+     */
+    val reason: String? = null,
+) {
+    companion object {
+        const val REASON_FAULT = "fault"
+        const val REASON_OTHER = "other"
+    }
+}
 
 data class DeclinedPointsFile(val version: Int = 1, val points: List<DeclinedPoint> = emptyList())
 

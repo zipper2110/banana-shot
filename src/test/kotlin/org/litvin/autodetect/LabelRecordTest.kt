@@ -1,0 +1,84 @@
+package org.litvin.autodetect
+
+import org.junit.jupiter.api.Test
+import org.litvin.points.AutoKind
+import org.litvin.points.AutoMarkV1
+import org.litvin.points.PointV1
+import java.nio.file.Files
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** A197 item 31: the rows, the file and the switch of the hidden label mode ([LabelRecord], [LabelMode]). */
+class LabelRecordTest {
+    private fun auto(id: String, startS: Int, endS: Int) =
+        PointV1(id = id, startMs = startS * 1000, endMs = endS * 1000, auto = AutoMarkV1(AutoKind.RALLY, null, false))
+
+    private fun manual(id: String, startS: Int, endS: Int) = PointV1(id = id, startMs = startS * 1000, endMs = endS * 1000)
+
+    @Test
+    fun `a gap is long over 1,5 x the match median and over 20 s, and the start and the end of the video are rows`() {
+        // Gaps 10, 10, 10, 16, 40 s: median 10 s. 16 s is over 1.5 x but not over 20 s; 40 s is a long gap.
+        val points = listOf(auto("a", 5, 15), auto("b", 25, 35), auto("c", 45, 55), auto("d", 65, 75), auto("e", 91, 100), auto("f", 140, 150))
+        val rows = LabelRecord.rows(points, 600_000L, null)
+        assertEquals(listOf("start:|a", "long:e|f", "end:f|"), rows.map { it.key })
+        assertEquals(listOf(0L to 5_000L, 100_000L to 140_000L, 150_000L to 600_000L), rows.map { it.startMs to it.endMs })
+        assertTrue(rows.all { it.state == LabelItem.STATE_OPEN })
+        // A point that the user added does not split a gap, and the video length 0 (not known yet) gives no end row.
+        assertEquals(listOf("start:|a", "long:e|f"), LabelRecord.rows(points + manual("m", 110, 120), 0L, null).map { it.key })
+        // No automatic point: one row over the whole video.
+        assertEquals(listOf("start:|"), LabelRecord.rows(listOf(manual("m", 10, 20)), 60_000L, null).map { it.key })
+    }
+
+    @Test
+    fun `a weak place starts at 0,15, goes on while 0,10 or more, and must touch no point`() {
+        val prob = MutableList<Double?>(60) { 0.0 }
+        prob[10] = 0.12; prob[11] = 0.2; prob[12] = 0.11; prob[13] = 0.05   // 10-13 s: one weak place
+        prob[20] = 0.3                                                         // inside the point 19-25 s
+        prob[30] = 0.12; prob[31] = null                                       // under 0.15: none
+        val curve = ResultCurve(1.0, listOf(CurvePart(0L, prob.subList(0, 30)), CurvePart(30_000L, listOf(0.0, 0.5, 0.4))))
+        val weak = LabelRecord.weak(listOf(auto("a", 19, 25)), curve)
+        assertEquals(listOf("weak:10" to (10_000L to 13_000L), "weak:31" to (31_000L to 33_000L)), weak.map { it.key to (it.startMs to it.endMs) })
+    }
+
+    @Test
+    fun `the saved states stay, an old item stays in the file, and the file is complete only with no open row and no unchecked point`() {
+        val dir = Files.createTempDirectory("label-record").toFile()
+        try {
+            assertNull(LabelRecord.read(dir))
+            val rows = listOf(LabelItem("start:|a", "start", 0, 5_000), LabelItem("long:b|c", "long", 50_000, 90_000))
+            val first = LabelRecord.merge(LabelFile(items = listOf(LabelItem("weak:7", "weak", 7_000, 8_000, LabelItem.STATE_CLOSED))), rows, allChecked = true)
+            assertFalse(first.first.complete)
+            assertEquals(listOf("start:|a", "weak:7", "long:b|c"), first.first.items.map { it.key })
+            var file = LabelRecord.setState(first.first, "start:|a", LabelItem.STATE_CLOSED, emptyList())
+            file = LabelRecord.setState(file, "long:b|c", LabelItem.STATE_ADDED, listOf("new0"))
+            LabelRecord.write(dir, file)
+            val read = assertNotNull(LabelRecord.read(dir))
+            val (merged, current) = LabelRecord.merge(read, rows, allChecked = true)
+            assertEquals(listOf(LabelItem.STATE_CLOSED, LabelItem.STATE_ADDED), current.map { it.state })
+            assertEquals(listOf("new0"), current[1].pointIds)
+            assertTrue(merged.complete)
+            assertNotNull(merged.completed)
+            assertFalse(LabelRecord.merge(read, rows, allChecked = false).first.complete)
+            assertTrue(LabelRecord.file(dir).readText().contains(LabelRecord.RULE))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `label mode is off by default, and on with the property or the marker file`() {
+        val dir = Files.createTempDirectory("label-mode").toFile()
+        try {
+            assertFalse(LabelMode.isOn(null, dir))
+            assertFalse(LabelMode.isOn("false", dir))
+            assertTrue(LabelMode.isOn("true", null))
+            java.io.File(dir, LabelMode.MARKER_FILE).writeText("")
+            assertTrue(LabelMode.isOn(null, dir))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+}

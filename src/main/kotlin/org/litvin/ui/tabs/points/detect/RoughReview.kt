@@ -176,6 +176,17 @@ internal class RoughReview(
         font = UiKit.font(13f, UiKit.Weight.SEMIBOLD)
         foreground = Palette.FG
     }
+
+    /** A197 item 20: the game check text of the selected point, by point id, from the last [reload]. */
+    private var gameWarnings: Map<String, String> = emptyMap()
+
+    /** A197 item 20: the game check of the selected point (the lab text), under its title. Hidden with no warning. */
+    private val gameWarning = JLabel().apply {
+        name = "review-game-warning"
+        font = UiKit.font(12f)
+        foreground = Palette.RED_TEXT
+        isVisible = false
+    }
     private val acceptButton = button(tr("detect.review.accept"), Material2AL.CHECK, "review-accept", tr("detect.review.acceptTip"), UiButton.Kind.LIME_OUTLINE, listOf("R")) { acceptAndNext() }
     private val deleteButton = button(
         tr("detect.review.delete"),
@@ -215,6 +226,8 @@ internal class RoughReview(
                 when (val item = list.selectedValue) {
                     is PointItem -> select(item.row.point.id, play = true)
                     is GapItem -> playGap(item.gap)
+                    // A game row is not a place to select: the selection goes back to the point or the gap
+                    is GameItem -> EventQueue.invokeLater { syncListSelection() }
                     null -> Unit
                 }
             }
@@ -336,6 +349,7 @@ internal class RoughReview(
         val selected = Stack(pad = Insets(12, 16, 12, 16), gap = 8).apply {
             isOpaque = false
             add(pointTitle)
+            add(gameWarning)
             add(pair(acceptButton, deleteButton))
             add(pair(addButton, gapButton))
             add(message)
@@ -443,10 +457,30 @@ internal class RoughReview(
             val gaps = ReviewGaps.gaps(points)
             gapRows = ReviewGaps.gapRows(points, emptySet(), { null }, { null }, gapClosed)
             if (gapRows.none { it.key == selectedGap }) selectedGap = null
-            val rows = points.mapIndexed { index, point -> Row(index + 1, point, host.winnerSet(point.id), gaps[index]) }
+            val servers = points.associate { it.id to host.serverOf(it.id) }
+            // A197 item 20: the game check of the project score: the server changes inside a game of the score, so a point
+            // is probably missing in that game or a winner is wrong. Only the user's winners, servers and overrides.
+            val places = host.gamePlaces()
+            val warned = ReviewGameMarks.midGame(points.map { it.id }, servers, places)
+            gameWarnings = warned.associateWith { id ->
+                val index = points.indexOfFirst { it.id == id }
+                val before = points.subList(0, index).lastOrNull { servers[it.id] != null }?.let { servers[it.id] }
+                tr(
+                    "review.server.midGame", "point" to index + 1, "game" to (places[id]?.game ?: 0) + 1,
+                    "from" to (before?.let(host.players::name) ?: "?"), "to" to (servers[id]?.let(host.players::name) ?: "?"),
+                )
+            }
+            val rows = points.mapIndexed { index, point ->
+                Row(index + 1, point, host.winnerSet(point.id), gaps[index], servers[point.id], point.id in warned)
+            }
             // A gap row goes between the two points of its gap (A92).
             val gapsBefore = gapRows.associateBy { it.afterIndex }
-            val items = rows.flatMapIndexed { index, row -> listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row)) }
+            // A197 item 19: a game row goes after the last point of its game. The rows come from the project score (the
+            // user's winners, servers and overrides): a point with no winner does not change the score.
+            val marks = host.gameMarks()
+            val items = rows.flatMapIndexed { index, row ->
+                listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row), marks[row.point.id]?.let(::GameItem))
+            }
             if (model.size != items.size) {
                 model.clear()
                 items.forEach(model::addElement)
@@ -499,6 +533,9 @@ internal class RoughReview(
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null
         if (markup != null && markup.pointId != point?.id) markup.pointId = point?.id
+        val warning = point?.let { gameWarnings[it.id] }
+        gameWarning.text = warning?.let { Html.wrappedTooltip(it, SIDE_WIDTH - 32) }
+        gameWarning.isVisible = warning != null
         addButton.isEnabled = point != null
         acceptAllButton.isEnabled = points.isNotEmpty()
         gapButton.isEnabled = gapRows.isNotEmpty()
@@ -555,6 +592,7 @@ internal class RoughReview(
                 when (val item = model[index]) {
                     is GapItem -> selectedGap != null && item.gap.key == selectedGap
                     is PointItem -> selectedGap == null && item.row.point.id == selectedId
+                    is GameItem -> false
                 }
             }
             if (index == null) {
@@ -923,8 +961,39 @@ internal class RoughReview(
 
     private data class GapItem(val gap: ReviewGaps.GapRow) : Item
 
+    /** A197 item 19: a game row after the last point of a game: the game score, or the set score after a set. */
+    private data class GameItem(val mark: ReviewGameMarks.Mark) : Item
+
+    /** The texts of the game rows of the list, in list order. For the tests. */
+    internal val gameRowTexts: List<String>
+        get() = (0 until model.size).mapNotNull { (model[it] as? GameItem)?.mark?.let(::gameText) }
+
+    /** A197 item 20: the ids of the point rows with the game check warning, in list order. For the tests. */
+    internal val gameWarningIds: List<String>
+        get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.midGame }?.point?.id }
+
+    /** The servers of the point rows (the color ring), in list order. For the tests. */
+    internal val rowServers: List<Int?>
+        get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.server }
+
+    /** The text of a game row, with the name of the winner at [NAME_MARK] (the same texts as the lab review). */
+    private fun gameMarkText(mark: ReviewGameMarks.Mark): String {
+        val args = arrayOf("name" to NAME_MARK, "won" to mark.won, "lost" to mark.lost)
+        return mark.set?.let { tr("review.setEnd", *args, "set" to it) } ?: tr("review.gameEnd", *args)
+    }
+
+    private fun gameText(mark: ReviewGameMarks.Mark): String = gameMarkText(mark).replace(NAME_MARK, host.players.name(mark.winner))
+
     /** [gapMs]: the gap to the point before it (null for the first point), as plain text. */
-    private data class Row(val number: Int, val point: PointV1, val winner: Outcome?, val gapMs: Long? = null)
+    private data class Row(
+        val number: Int,
+        val point: PointV1,
+        val winner: Outcome?,
+        val gapMs: Long? = null,
+        val server: Int? = null,
+        /** A197 item 20: the server changes inside the game of the score at this point. */
+        val midGame: Boolean = false,
+    )
 
     /**
      * The text after the time of a point row: the winner that the user set (here or in the Points tab), else no text. A
@@ -951,6 +1020,7 @@ internal class RoughReview(
 
         override fun getPreferredSize(): Dimension = when (val current = item) {
             is GapItem -> Dimension(1, ReviewGapRows.height(current.gap))
+            is GameItem -> Dimension(1, if (current.mark.set != null) SET_ROW_HEIGHT else GAME_ROW_HEIGHT)
             else -> Dimension(1, ROW_HEIGHT)
         }
 
@@ -958,16 +1028,77 @@ internal class RoughReview(
             when (val current = item) {
                 is PointItem -> paintPoint(g, current.row)
                 is GapItem -> ReviewGapRows.paint(g, current.gap, width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT))
+                is GameItem -> paintGame(g, current.mark)
                 null -> Unit
             }
         }
 
         /** A point row: the number, the start, the length, the winner, the gap before it, and the review state. */
+        /**
+         * A197 item 19: a game row (the look of the lab review): a quiet divider with the game score and the name of the
+         * winner in the color of the player. A set row is stronger: a darker band, a brighter line, and the set score.
+         */
+        private fun paintGame(g: Graphics, mark: ReviewGameMarks.Mark) {
+            val g2 = UiKit.smooth(g)
+            try {
+                val set = mark.set != null
+                g2.color = if (set) Palette.BG else Palette.PANEL
+                g2.fillRect(0, 0, width, height)
+                g2.color = Palette.LINE
+                g2.drawLine(0, height - 1, width, height - 1)
+                val text = gameMarkText(mark)
+                val name = host.players.name(mark.winner)
+                val before = text.substringBefore(NAME_MARK)
+                val after = text.substringAfter(NAME_MARK, "")
+                val plain = UiKit.font(if (set) 12f else 11f, if (set) UiKit.Weight.SEMIBOLD else UiKit.Weight.REGULAR)
+                val bold = UiKit.font(if (set) 12f else 11f, UiKit.Weight.BOLD)
+                val textColor = if (set) Palette.FG_2 else Palette.FG_3
+                val baseline = (height + g2.getFontMetrics(plain).ascent - g2.getFontMetrics(plain).descent) / 2
+                val mid = height / 2
+                var x = GAME_TEXT_X
+                g2.color = if (set) Palette.FG_3 else Palette.LINE_3
+                g2.stroke = java.awt.BasicStroke(if (set) 2f else 1f)
+                g2.drawLine(14, mid, x - 8, mid)
+                g2.font = plain
+                g2.color = textColor
+                g2.drawString(before, x, baseline)
+                x += g2.fontMetrics.stringWidth(before)
+                g2.font = bold
+                g2.color = host.players.color(mark.winner)
+                g2.drawString(name, x, baseline)
+                x += g2.fontMetrics.stringWidth(name)
+                g2.font = plain
+                g2.color = textColor
+                g2.drawString(after, x, baseline)
+                x += g2.fontMetrics.stringWidth(after)
+                g2.color = if (set) Palette.FG_3 else Palette.LINE_3
+                if (x + 8 < width - 16) g2.drawLine(x + 8, mid, width - 16, mid)
+            } finally {
+                g2.dispose()
+            }
+        }
+
+        /** A red warning triangle with "!", its left side at [x] and its middle at [midY] (the lab review look). */
+        private fun paintWarningSign(g2: java.awt.Graphics2D, x: Int, midY: Int) {
+            val top = midY - SIGN_SIZE / 2
+            g2.color = Palette.RED
+            g2.fillPolygon(intArrayOf(x, x + SIGN_SIZE / 2, x + SIGN_SIZE), intArrayOf(top + SIGN_SIZE, top, top + SIGN_SIZE), 3)
+            g2.color = Palette.VIDEO_BG
+            g2.font = UiKit.font(10f, UiKit.Weight.BOLD)
+            val metrics = g2.fontMetrics
+            g2.drawString("!", x + (SIGN_SIZE - metrics.stringWidth("!")) / 2, top + SIGN_SIZE - 2)
+        }
+
         private fun paintPoint(g: Graphics, current: Row) {
             val point = current.point
             val g2 = UiKit.smooth(g)
             try {
-                g2.color = if (selected) Palette.SELECTED else Palette.PANEL
+                // A197 item 20: the row where the server changes inside a game is red, as in the lab review
+                g2.color = when {
+                    selected -> Palette.SELECTED
+                    current.midGame -> Palette.RED_ROW
+                    else -> Palette.PANEL
+                }
                 g2.fillRect(0, 0, width, height)
                 g2.color = Palette.LINE
                 g2.drawLine(0, height - 1, width, height - 1)
@@ -988,8 +1119,16 @@ internal class RoughReview(
                 g2.font = UiKit.font(12f)
                 g2.color = Palette.FG_2
                 g2.drawString(seconds(point.endMs - point.startMs), 132, baseline)
+                // A197 item 19: a ring in the color of the server of the project score (the look of the lab review)
+                current.server?.let { server ->
+                    g2.color = host.players.color(server)
+                    g2.stroke = java.awt.BasicStroke(2f)
+                    g2.drawOval(SERVER_RING_X, height / 2 - 4, 8, 8)
+                    g2.stroke = java.awt.BasicStroke(1f)
+                }
                 g2.color = if (selected) Palette.FG else Palette.FG_3
                 g2.drawString(whoText(current), WHO_X, baseline)
+                if (current.midGame) paintWarningSign(g2, WHO_X + g2.fontMetrics.stringWidth(whoText(current)) + 8, height / 2)
                 current.gapMs?.let { gap ->
                     val text = ReviewGaps.text(gap)
                     g2.font = UiKit.font(11.5f)
@@ -1022,6 +1161,12 @@ internal class RoughReview(
 
         const val ROW_HEIGHT = 32
         const val WHO_X = 186
+        const val SERVER_RING_X = 173
+        const val SIGN_SIZE = 13
+        const val GAME_ROW_HEIGHT = 20
+        const val SET_ROW_HEIGHT = 26
+        const val GAME_TEXT_X = 48
+        const val NAME_MARK = "\u0001"
 
         /** The gap text of a row ends this far from the right edge, before the state mark. */
         const val GAP_RIGHT = 40

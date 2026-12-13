@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.i18n.tr
 import org.litvin.ui.tabs.points.ScoreRequest
 import org.litvin.ui.tabs.points.PointControlsState
 import java.nio.file.Files
@@ -75,6 +76,8 @@ class RoughReviewTest {
             serverSwitches += pointId
             scoring?.switchServerOf(pointId)
         }
+        override fun gameMarks() = scoring?.gameMarks().orEmpty()
+        override fun serverOf(pointId: String) = scoring?.serverOf(pointId)
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             if (endMs <= startMs) return false
             list = list.map { if (it.id == pointId) it.copy(startMs = startMs.toInt(), endMs = endMs.toInt()) else it }
@@ -353,6 +356,102 @@ class RoughReviewTest {
                 window.onTime(71_000)
                 snapshot(window, "a197-rough-review-winner", height = 784, width = 1320)   // 86 % of 1536x912
             }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the game rows and the server rings come from the project score and change at once (A197 item 19)`() {
+        val dir = Files.createTempDirectory("a197-games").toFile()
+        try {
+            ScoreIO.writeForProjectDir(dir.path, ScoreV1(scoreSettingsReviewed = true))
+            val points = ('a'..'f').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            lateinit var scoring: PointsScoring
+            SwingUtilities.invokeAndWait {
+                scoring = PointsScoring(
+                    onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
+                    onScoreRequest = {}, loadFrame = {}, scoreSettingsEditor = ScoreSettingsEditor { _, current -> current },
+                )
+                scoring.load(dir.path)
+                scoring.setPoints(points)
+            }
+            review(*points.toTypedArray(), setup = { this.scoring = scoring }) {
+                assertEquals(emptyList(), window.gameRowTexts)                     // no winners: no game row
+                assertTrue(window.rowServers.isEmpty())                             // no server mark: no ring
+                listOf("Q", "R", "Q", "R", "Q", "R", "R").forEach(::key)            // a, b, c: Anna; d: no winner
+                assertEquals(emptyList(), window.gameRowTexts)                      // 40-0: the game is not over
+                key("Q")                                                            // e: Anna wins the game at once
+                assertEquals(listOf("Game · Anna 1–0"), window.gameRowTexts)
+                // The lab review gives the same rows for the same score when each point has a winner
+                list.selectedIndex = 3                                              // d
+                key("E")                                                            // d: Bea (40-15 after d)
+                assertEquals(listOf("Game · Anna 1–0"), window.gameRowTexts)        // Anna still wins the game at e
+                list.selectedIndex = (0 until list.model.size).last()               // f
+                key("Q")                                                            // f: 15-0 in game 2, no new row
+                val ids = points.map { it.id }
+                val lab = ReviewGameMarks.shown(ids, ids.map { true }, scoring.gameMarks()).values.map { mark ->
+                    tr("review.gameEnd", "name" to host.players.name(mark.winner), "won" to mark.won, "lost" to mark.lost)
+                }
+                assertEquals(listOf("Game · Anna 1–0"), lab)
+                assertEquals(lab, window.gameRowTexts)
+                // S: the other player serves f; the rings follow the servers of the score at once
+                key("S")
+                assertEquals(ids.map { scoring.serverOf(it) }, ids.map { id -> host.serverOf(id) })
+                assertEquals(ids.mapNotNull { scoring.serverOf(it) }, window.rowServers)
+                assertTrue(window.rowServers.isNotEmpty())
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the game check warns when a game of the project score has a wrong point count, and not for a correct game (A197 item 20)`() {
+        val points = ('a'..'f').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+        // A missed point: game 1 had 4 points, but the list has only a, b and c. The user sees Bea serve at d and sets it
+        // (S): the score still counts d in game 1, so the server changes inside game 1.
+        withScoring(points) { scoring ->
+            review(*points.toTypedArray(), setup = { this.scoring = scoring }) {
+                listOf("S", "Q", "R", "Q", "R", "Q", "R").forEach(::key)            // a: Anna serves; a, b, c: Anna
+                assertEquals(emptyList(), window.gameWarningIds)
+                assertFalse(shown("review-game-warning"))
+                key("S")                                                            // d: Bea serves
+                assertEquals(listOf("d"), window.gameWarningIds)
+                assertTrue(shown("review-game-warning"))
+                val text = (window.contentPane.find("review-game-warning") as JLabel).text
+                assertTrue(text.contains("Point 4, game 1") && text.contains("Anna → Bea"), text)
+                key("S")                                                            // the mark goes away: no warning
+                assertEquals(emptyList(), window.gameWarningIds)
+            }
+        }
+        // A correct game: 4 points of Anna, then Bea serves game 2 as the score gives
+        withScoring(points) { scoring ->
+            review(*points.toTypedArray(), setup = { this.scoring = scoring }) {
+                listOf("S", "Q", "R", "Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)
+                assertEquals(listOf("Game · Anna 1–0"), window.gameRowTexts)
+                assertEquals(listOf(1, 1, 1, 1, 2, 2), window.rowServers)
+                assertEquals(emptyList(), window.gameWarningIds)
+                assertFalse(shown("review-game-warning"))
+            }
+        }
+    }
+
+    /** A project with [points] and the scoring of the Points tab, for the score parts of the review. */
+    private fun withScoring(points: List<PointV1>, block: (PointsScoring) -> Unit) {
+        val dir = Files.createTempDirectory("a197-check").toFile()
+        try {
+            ScoreIO.writeForProjectDir(dir.path, ScoreV1(scoreSettingsReviewed = true))
+            lateinit var scoring: PointsScoring
+            SwingUtilities.invokeAndWait {
+                scoring = PointsScoring(
+                    onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
+                    onScoreRequest = {}, loadFrame = {}, scoreSettingsEditor = ScoreSettingsEditor { _, current -> current },
+                )
+                scoring.load(dir.path)
+                scoring.setPoints(points)
+            }
+            block(scoring)
         } finally {
             dir.deleteRecursively()
         }

@@ -40,6 +40,18 @@ internal interface ReviewPoints {
     fun switchServer(pointId: String) {}
 
     /**
+     * A197 item 19 (the user, 2026-12-13): the game ends and the set ends of the project score ([ReviewGameMarks.of]), by
+     * clip id: the user's winners, servers and overrides, as in the Points tab. Not the detection.
+     */
+    fun gameMarks(): Map<String, ReviewGameMarks.Mark> = emptyMap()
+
+    /** A197 item 19: the server (1 or 2) of the clip in the project score, or null when the score has no server. */
+    fun serverOf(pointId: String): Int? = null
+
+    /** A197 item 20: the game of each clip in the project score, and its point in a tie-break ([ReviewGameMarks.places]). */
+    fun gamePlaces(): Map<String, ReviewGameMarks.Place> = emptyMap()
+
+    /**
      * A197 item 12 (the user, 2026-12-13): the scoreboard at [timeMs], with the scene and the style of the scoreboard of
      * the Points tab, so the score follows the winners. Null when no board shows at that time.
      */

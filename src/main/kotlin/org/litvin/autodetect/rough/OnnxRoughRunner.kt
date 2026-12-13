@@ -290,7 +290,34 @@ class OnnxRoughRunner(
         "partial" to false,
         "warnings" to r.silentParts.map { "$NO_SOUND_WARNING ${it.video.name}" },
         "rallies" to r.rows.map { mapOf("start" to it.start, "end" to it.end, "kind" to "rally", "prob" to it.prob) },
+        "curve" to curveJson(r),
+        "model" to modelId,
     ) + (if (r.parts.size > 1) mapOf("parts" to r.parts.map { partJson(it) }) else emptyMap())
+
+    /**
+     * Item 31: the rally probability of each second that [RoughRows] segments (the label mode reads it for the "maybe"
+     * rows). One list for each file that the run read; prob[i] is the second i from the start of that file (the time
+     * base of the rows), at offsetMs on the timeline; 3 decimals; a NaN second is null.
+     */
+    internal fun curveJson(r: RoughPipeline.Result): Map<String, Any?> {
+        val read = r.parts.filter { it.used }
+        val slices = if (read.isEmpty()) listOf(0L to r.prob.asList()) else {
+            var k = 0
+            read.map { p -> Math.round(p.startS * 1000) to r.prob.asList().subList(k, k + p.seconds).also { k += p.seconds } }
+        }
+        return linkedMapOf(
+            "stepS" to 1.0,
+            "parts" to slices.map { (offset, prob) ->
+                linkedMapOf("offsetMs" to offset, "prob" to prob.map { if (it.isNaN()) null else Math.round(it * 1000.0) / 1000.0 })
+            },
+        )
+    }
+
+    /**
+     * Item 31: a short identity of the Rough model files: the first 12 hex digits of the SHA-256 of the SHA-256 values of
+     * [RoughPipeline.DINO_FILE] and [RoughPipeline.RALLY_FILE] (in this order). Null when a file cannot be read.
+     */
+    internal val modelId: String? by lazy { modelId(modelDir) }
 
     /**
      * Item 29: one file of the match in result.json ([DetectVideo]): the path, the start and the length on the timeline in
@@ -308,6 +335,19 @@ class OnnxRoughRunner(
     companion object {
         const val RALLY_MODEL = "basedelta"
         const val ENGINE = "onnx-rough-1"
+
+        /** Item 31: see [modelId]. */
+        internal fun modelId(modelDir: File): String? = runCatching {
+            fun sha(bytes: (java.security.MessageDigest) -> Unit) =
+                java.security.MessageDigest.getInstance("SHA-256").also(bytes).digest()
+            val parts = listOf(RoughPipeline.DINO_FILE, RoughPipeline.RALLY_FILE).map { name ->
+                sha { md -> File(modelDir, name).inputStream().use { input ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+                } }
+            }
+            java.util.HexFormat.of().formatHex(sha { md -> parts.forEach { md.update(it) } }).substring(0, 12)
+        }.getOrNull()
 
         /** Item 29: the start of the warning for a file with no sound; the file name follows. */
         const val NO_SOUND_WARNING = "no sound in"

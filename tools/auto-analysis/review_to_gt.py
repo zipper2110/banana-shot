@@ -13,7 +13,8 @@ The project gives:
 
 gt.json keeps the "points" format of prep.write_gt (id, startMs, endMs, outcome), so lab.gt_points reads it. Rough
 has no winners: outcome is "UNKNOWN". New fields: "bounds" of each point ("auto": the bounds of the rally row,
-"edited", or "added": a point that the user made), "negatives" (the hard negatives for training), "span" (the checked
+"edited", or "added": a point that the user made), "negatives" (the hard negatives for training: deleted by the user, or
+removed by the fault rule and confirmed by the user), "span" (the checked
 part of the video, ms: the "start" item to the "end" item), "checked" (the items), "source" "review", "model"
 (the "model" hash of the runs, or "<engine>:<rallyModel>" for a result with no hash), "rule" and "reviewMinutes".
 
@@ -79,8 +80,12 @@ def build(project_dir, allow_no_model=False):
             bounds = "auto" if same else "edited"
         points.append({"id": p["id"], "startMs": p["startMs"], "endMs": p["endMs"], "outcome": "UNKNOWN", "bounds": bounds})
     declined = _read(os.path.join(auto, "declined.json"), {"points": []}).get("points", [])
-    negatives = [{"startMs": d["pointStartMs"], "endMs": d["pointEndMs"], "reason": d.get("reason") or "other"}
-                 for d in sorted(declined, key=lambda d: d["pointStartMs"])]
+    # S2 item 32: "removedBy" "rule" = the same-side fault rule removed the row at import; it is a negative only when
+    # the user confirmed it ("kept": true). A row that the user brought back has no record (it is a point again).
+    negatives = [{"startMs": d["pointStartMs"], "endMs": d["pointEndMs"], "reason": d.get("reason") or "other",
+                  "by": "rule" if d.get("removedBy") == "rule" else "user"}
+                 for d in sorted(declined, key=lambda d: d["pointStartMs"])
+                 if d.get("removedBy") != "rule" or d.get("kept")]
     starts = [i["startMs"] for i in items if i.get("kind") == "start"]
     ends = [i["endMs"] for i in items if i.get("kind") == "end"]
     span = [min(starts) if starts else max(0, pts[0]["startMs"] - 20000) if pts else 0,

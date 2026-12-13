@@ -64,6 +64,12 @@ data class ImportPlan(
     val detectedServers: Map<String, Int> = emptyMap(),
     /** The clips of the project that this import filled with the data of their rally (A159), with the new auto mark. */
     val updated: List<PointV1> = emptyList(),
+    /**
+     * A197 item 32: the rows that a rule of the run removed ([DetectResult.removedRows]), as declined clips that the
+     * user can bring back in the review. [removedRows] has the index of each in [DetectResult.removedRows].
+     */
+    val removed: List<DeclinedPoint> = emptyList(),
+    val removedRows: List<ImportRow> = emptyList(),
 ) {
     /** The count of the new clips that give a point or a rally (not the fault clips, not the [updated] clips). */
     val rallyCount: Int get() = rows.count { it.pointId != null && !it.updated }
@@ -93,6 +99,11 @@ data class ImportRecord(
      * Null in an old record and for a result with one look: then [swapped] is for all rallies.
      */
     val lookSwaps: List<Boolean>? = null,
+    /**
+     * A197 item 32: the removed rows of the result ([DetectResult.removedRows]) that the import recorded as declined
+     * clips. [ImportRow.rally] is the index in [DetectResult.removedRows].
+     */
+    val removed: List<ImportRow> = emptyList(),
 ) {
     /** True when player 1 of the detection is player 2 of the project in [rally]. */
     fun swappedOf(rally: DetectedRally): Boolean = DetectImport.swappedOf(rally, swapped, lookSwaps)
@@ -204,6 +215,7 @@ object DetectImport {
         rangeMs: LongRange? = null,
         lookSwaps: List<Boolean>? = null,
         upgradable: Set<String> = emptySet(),
+        declined: List<DeclinedPoint> = emptyList(),
     ): ImportPlan {
         val s = settings.normalized()
         val videoEndMs = if (result.videoSeconds > 0) result.videoSeconds * 1000L else Long.MAX_VALUE
@@ -292,7 +304,51 @@ object DetectImport {
                 }
             }
         }
-        return ImportPlan(points, outcomes, details, rows.sortedBy { it.rally }, servers, updated)
+        val (removed, removedRows) = removedClips(result, existing + points, declined, s, rangeMs, videoEndMs, newId)
+        return ImportPlan(points, outcomes, details, rows.sortedBy { it.rally }, servers, updated, removed, removedRows)
+    }
+
+    /**
+     * A197 item 32: the clips of the rows that a rule of the run removed ([DetectResult.removedRows]), as declined clips
+     * ([DeclinedPoint.REMOVED_BY_RULE]). Each gets the clip times of the settings, between the clips of [clips] and in
+     * its file. A row outside [rangeMs], a row with no room, or a row at a declined clip of [declined] (a second
+     * import) gives no clip.
+     */
+    private fun removedClips(
+        result: DetectResult,
+        clips: List<PointV1>,
+        declined: List<DeclinedPoint>,
+        s: DetectSettings,
+        rangeMs: LongRange?,
+        videoEndMs: Long,
+        newId: () -> String,
+    ): Pair<List<DeclinedPoint>, List<ImportRow>> {
+        val taken = clips.map { it.startMs.toLong() to it.endMs.toLong() }.toMutableList()
+        val removed = ArrayList<DeclinedPoint>()
+        val rows = ArrayList<ImportRow>()
+        result.removedRows.forEachIndexed { index, row ->
+            val rawStart = (row.start * 1000).roundToLong()
+            val rawEnd = (row.end * 1000).roundToLong()
+            if (rangeMs != null && (rawStart < rangeMs.first || rawEnd > rangeMs.last)) return@forEachIndexed
+            if (declined.any { rawStart < it.pointEndMs && it.pointStartMs < rawEnd }) return@forEachIndexed
+            val (partStart, partEnd) = partBounds(result.parts, rawStart)
+            val lower = maxOf(partStart, taken.filter { it.second <= rawStart }.maxOfOrNull { it.second } ?: 0L)
+            val upper = minOf(partEnd, videoEndMs, taken.filter { it.first >= rawEnd }.minOfOrNull { it.first } ?: Long.MAX_VALUE)
+            val start = Timecode.roundTo10ms((rawStart - s.padBeforeMs).coerceIn(lower, maxOf(lower, rawEnd)))
+                .let { if (it < lower) it + 10 else it }
+            val end = Timecode.roundTo10ms((rawEnd + s.padAfterMs).coerceIn(rawStart, maxOf(rawStart, upper)))
+                .let { if (it > upper) it - 10 else it }
+            if (end - start < MIN_CLIP_MS || taken.any { start < it.second && it.first < end }) return@forEachIndexed
+            val id = newId()
+            taken.add(start.toLong() to end.toLong())
+            removed += DeclinedPoint(
+                pointId = id, pointStartMs = start.toInt(), pointEndMs = end.toInt(), kind = AutoKind.RALLY.name,
+                rallyStart = row.start, rallyEnd = row.end, rallyProb = row.prob,
+                reason = row.reason ?: DeclinedPoint.REASON_FAULT, removedBy = DeclinedPoint.REMOVED_BY_RULE,
+            )
+            rows += ImportRow(index, pointId = id)
+        }
+        return removed to rows
     }
 
     /**
@@ -305,7 +361,9 @@ object DetectImport {
             val auto = point.auto
             val rally = detections[point.id]?.rally
             auto != null && auto.kind != AutoKind.FAULT && !auto.checked && score.outcomeOf(point.id) == Outcome.NONE &&
-                rally != null && rally.winner == null && rally.server == null && rally.serverNear == null &&
+                rally != null && rally.winner == null && rally.server == null &&
+                // A197 item 32: a Rough row has the server end, but no winner and no near player
+                (rally.serverNear == null || detections[point.id]?.level == DetectLevel.BASIC) &&
                 rally.p1Near == null && rally.chain == null
         }.map { it.id }.toSet()
 
@@ -362,9 +420,9 @@ object DetectImport {
         val upgradable = upgradableClips(edl.points, score, detectionsOfRecords(projectDir))
         val plan = plan(
             result, edl.points, score.isAdvanced, settings, swapped = swapped, rangeMs = rangeMs, lookSwaps = lookSwaps,
-            upgradable = upgradable,
+            upgradable = upgradable, declined = DetectDeclined.read(projectDir),
         )
-        if (plan.points.isEmpty() && plan.updated.isEmpty()) return plan
+        if (plan.points.isEmpty() && plan.updated.isEmpty() && plan.removed.isEmpty()) return plan
         val filled = plan.updated.associateBy { it.id }
         val points = (edl.points.map { filled[it.id] ?: it } + plan.points).sortedWith(compareBy({ it.startMs }, { it.endMs }))
         EdlIO.writeForProjectDir(dir, edl.copy(points = points))
@@ -374,10 +432,14 @@ object DetectImport {
         val stamp = LocalDateTime.now().format(STAMP)
         val record = ImportRecord(
             stamp, resultFile.name, settings.normalized(), plan.rows, swapped, rangeMs?.first, rangeMs?.last,
-            existingPointIds = edl.points.map { it.id }, lookSwaps = lookSwaps,
+            existingPointIds = edl.points.map { it.id }, lookSwaps = lookSwaps, removed = plan.removedRows,
         )
         val folder = File(projectDir, FOLDER).apply { mkdirs() }
-        JsonFileIO.writeAtomically(DetectJson.mapper, File(folder, "import-$stamp.json").absolutePath, record)
+        val recordName = "import-$stamp.json"
+        JsonFileIO.writeAtomically(DetectJson.mapper, File(folder, recordName).absolutePath, record)
+        if (plan.removed.isNotEmpty()) {
+            DetectDeclined.addAll(projectDir, plan.removed.map { it.copy(resultFile = resultFile.name, importFile = recordName) })
+        }
         return plan
     }
 
@@ -390,7 +452,13 @@ object DetectImport {
     fun importRallies(result: DetectResult): List<DetectedRally> =
         if (DetectLevel.ofResult(result.settings) != DetectLevel.BASIC) result.rallies
         else splitAtParts(
-            result.rallies.map { DetectedRally(start = it.start, end = it.end, kind = it.kind, prob = it.prob, pNotPoint = it.pNotPoint) },
+            // A197 item 32: the Rough runner gives the server end and the serve side of each row
+            result.rallies.map {
+                DetectedRally(
+                    start = it.start, end = it.end, kind = it.kind, prob = it.prob, pNotPoint = it.pNotPoint,
+                    serverNear = it.serverNear, serveSide = it.serveSide, serveSure = it.serveSure,
+                )
+            },
             result.parts,
         )
 
@@ -445,6 +513,13 @@ object DetectImport {
                     row.faultPointId?.let { faultId ->
                         faultDetection(rally)?.let { found[faultId] = PointDetection(it, record.swappedOf(rally), record.resultFile, file.name, level) }
                     }
+                }
+                // A197 item 32: a removed row that the user brought back
+                record.removed.forEach { row ->
+                    val id = row.pointId ?: return@forEach
+                    val removed = result.removedRows.getOrNull(row.rally) ?: return@forEach
+                    val rally = DetectedRally(start = removed.start, end = removed.end, prob = removed.prob)
+                    found[id] = PointDetection(rally, record.swapped, record.resultFile, file.name, level)
                 }
             }
         }

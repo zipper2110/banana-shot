@@ -460,4 +460,89 @@ class DetectImportTest {
         assertEquals(DetectMode.PRECISE, DetectSettings(level = DetectLevel.MEDIUM, mode = DetectMode.ROUGH).normalized().mode)
         assertEquals(DetectMode.ROUGH, DetectSettings(ballPass = false).effectiveMode)        // a settings file of before
     }
+
+    // ---- A197 item 32: the server end and side of the Rough runner, and its removed rows ----
+
+    private fun roughResult(vararg rallies: DetectedRally, removed: List<RemovedRow> = emptyList()) = DetectResult(
+        videoSeconds = 600, rallies = rallies.toList(), removedRows = removed,
+        settings = mapOf("level" to "basic", "mode" to "rough", "ballPass" to false),
+    )
+
+    @Test
+    fun `a Rough result keeps the server end and the serve side of each row, and its clips stay upgradable`() {
+        val row = DetectedRally(start = 10.0, end = 20.0, prob = 0.9, serverNear = true, serveSide = "ad", serveSure = true)
+        val read = DetectImport.importRallies(roughResult(row)).single()
+        assertEquals(Triple(true, "ad", true), Triple(read.serverNear, read.serveSide, read.serveSure))
+        // The server end alone does not give a server player (the release has no near player)
+        assertNull(DetectImport.serverPlayer(read, swapped = false))
+        val point = PointV1(id = "p", startMs = 10_000, endMs = 20_000, auto = org.litvin.points.AutoMarkV1(AutoKind.RALLY))
+        val detection = PointDetection(read, swapped = false, level = DetectLevel.BASIC)
+        assertEquals(setOf("p"), DetectImport.upgradableClips(listOf(point), ScoreV1(), mapOf("p" to detection)))
+        // A Medium row with the server end is not a rallies-only row
+        assertEquals(emptySet(), DetectImport.upgradableClips(listOf(point), ScoreV1(), mapOf("p" to detection.copy(level = DetectLevel.MEDIUM))))
+    }
+
+    @Test
+    fun `a removed row becomes a declined clip between the clips, and not over a clip, out of the range, or twice`() {
+        val removed = listOf(
+            RemovedRow(start = 22.0, end = 27.0, prob = 0.6, reason = "fault", next = 1),       // between the two rallies
+            RemovedRow(start = 9.0, end = 12.0, prob = 0.5, reason = "fault", next = 0),        // over the first rally
+            RemovedRow(start = 500.0, end = 505.0, prob = 0.5, reason = "fault"),               // out of the range
+        )
+        val result = roughResult(DetectedRally(start = 10.0, end = 20.0), DetectedRally(start = 30.0, end = 40.0), removed = removed)
+        val settings = DetectSettings(padBeforeMs = 2_000, padAfterMs = 2_000)
+        val plan = DetectImport.plan(result, emptyList(), advanced = false, settings, ids, rangeMs = 0L..400_000L)
+        // The rallies are 8-22 s and 28-42 s; the removed row gets 22-28 s (its padding stops at the clips)
+        assertEquals(listOf(8_000 to 22_000, 28_000 to 42_000), plan.points.map { it.startMs to it.endMs })
+        val clip = plan.removed.single()
+        assertEquals(22_000 to 28_000, clip.pointStartMs to clip.pointEndMs)
+        assertEquals(Triple("fault", DeclinedPoint.REMOVED_BY_RULE, true), Triple(clip.reason, clip.removedBy, clip.openRemoved))
+        assertEquals(Triple(22.0, 27.0, 0.6), Triple(clip.rallyStart, clip.rallyEnd, clip.rallyProb))
+        assertEquals(listOf(ImportRow(0, pointId = clip.pointId)), plan.removedRows)
+        // A second import: the declined clip is there, so no second record
+        val again = DetectImport.plan(result, plan.points, advanced = false, settings, ids, rangeMs = 0L..400_000L, declined = plan.removed)
+        assertEquals(emptyList(), again.removed)
+    }
+
+    @Test
+    fun `apply records the removed rows as declined clips, and a clip that the user brings back has its row`() {
+        val dir = Files.createTempDirectory("detect-import").toFile()
+        try {
+            val file = File(File(dir, DetectImport.FOLDER).apply { mkdirs() }, "result-1.json")
+            DetectJson.mapper.writeValue(file, roughResult(
+                DetectedRally(start = 10.0, end = 20.0), DetectedRally(start = 30.0, end = 40.0),
+                removed = listOf(RemovedRow(start = 22.0, end = 27.0, prob = 0.6, reason = "fault", next = 1)),
+            ))
+
+            DetectImport.apply(dir, file, DetectSettings())
+
+            val declined = DetectDeclined.read(dir).single()
+            val record = File(dir, DetectImport.FOLDER).listFiles { f -> f.name.startsWith("import-") }!!.single()
+            assertEquals("result-1.json" to record.name, declined.resultFile to declined.importFile)
+            assertTrue(declined.openRemoved)
+            assertEquals(2, EdlIO.readForProjectDir(dir.absolutePath).points.size)       // not a point of the project
+            val detection = DetectImport.detectionsOfRecords(dir).getValue(declined.pointId)
+            assertEquals(22.0 to 27.0, detection.rally.start to detection.rally.end)
+            DetectImport.apply(dir, file, DetectSettings())                               // a second import adds nothing
+            assertEquals(1, DetectDeclined.read(dir).size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the match format comes from the sport and the names, and the settings file does not keep it`() {
+        assertEquals("doubles", DetectSettings.formatOf(org.litvin.scoring.Sport.PADEL, "A", "B"))
+        assertEquals("doubles", DetectSettings.formatOf(org.litvin.scoring.Sport.BEACH_TENNIS, "A", "B"))
+        assertEquals("doubles", DetectSettings.formatOf(org.litvin.scoring.Sport.TENNIS, "Dima / Yana", "Ann & Bea"))
+        assertEquals("singles", DetectSettings.formatOf(org.litvin.scoring.Sport.TENNIS, "Dima / Yana", "Bea"))
+        assertEquals("singles", DetectSettings.formatOf(org.litvin.scoring.Sport.TENNIS, "Anna", "Bea"))
+        val root = Files.createTempDirectory("detect-format").toFile()
+        try {
+            DetectSettings.save(root, DetectSettings(format = "doubles", court = listOf(listOf(1.0, 2.0))))
+            assertEquals(null to null, DetectSettings.load(root).let { it.format to it.court })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

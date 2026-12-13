@@ -18,8 +18,9 @@ internal object ReviewGameMarks {
     /**
      * The place of a point in the score ("Server markers"): [game] counts the games of the match from 0. [tiebreakPoint]
      * is the count of the points of the tie-break before this point, or null when the point is not in a tie-break.
+     * A197 item 33: [set] counts the sets from 0, and [gameInSet] the games of the set before this game.
      */
-    data class Place(val game: Int, val tiebreakPoint: Int? = null)
+    data class Place(val game: Int, val tiebreakPoint: Int? = null, val set: Int = 0, val gameInSet: Int = 0)
 
     /** The places of the points of [timeline], by point id. [ids] are the ids of the points in the order of the timeline. */
     fun places(ids: List<String>, timeline: ScoringEngine.Timeline): Map<String, Place> {
@@ -28,7 +29,10 @@ internal object ReviewGameMarks {
         timeline.statesAfterPoint.forEachIndexed { index, after ->
             val id = ids.getOrNull(index) ?: return@forEachIndexed
             val before = timeline.stateBefore(index)
-            places[id] = Place(game, (before.p1Pts + before.p2Pts).takeIf { before.isTiebreak })
+            places[id] = Place(
+                game, (before.p1Pts + before.p2Pts).takeIf { before.isTiebreak }, before.setsP1 + before.setsP2,
+                before.gamesP1 + before.gamesP2,
+            )
             val games = { s: ScoringEngine.MatchState -> s.gamesP1 + s.gamesP2 + 100 * (s.setsP1 + s.setsP2) }
             if (games(after) != games(before)) game++
         }
@@ -62,6 +66,108 @@ internal object ReviewGameMarks {
             last = server to place
         }
         return out
+    }
+
+    /** A197 item 32: what the run saw at the serve of a point: the server at the near end ([near]) and the side. */
+    data class Seen(val near: Boolean, val side: ServeSide)
+
+    /** A197 item 32: why the serve check warns at a point. */
+    enum class ServeProblem {
+        /** The server is at the other end than at an earlier point of the same game. */
+        END,
+
+        /** The serve side is not the side that the score expects. */
+        SIDE,
+    }
+
+    /**
+     * A197 item 32 (the user, gap-program row "Serve check of the score"; the rules of S3's check.py, E471): the points
+     * where the serve that the run saw ([seen]: only the sure rows) does not agree with the score. [ids] in list order;
+     * [sides]: the side that the score expects at each point, or null when it is not known; [places]: the games.
+     * - [ServeProblem.END]: inside a game, the end differs from the majority of the earlier sure ends of the game (on a
+     *   tie, the first of them). The server of a game does not change ends, so a point is missing or extra in the game,
+     *   or a winner is wrong. Only the odd point gets the warning, so one wrong end gives one warning. No end check in a
+     *   tie-break (the server changes each 2 points, the players change ends each 6 points), and none across games: the
+     *   players do not always change ends by the rule (E470).
+     * - [ServeProblem.SIDE]: the side differs from the side of the score.
+     * A point can have both problems.
+     */
+    fun serveCheck(ids: List<String>, seen: Map<String, Seen>, sides: Map<String, ServeSide?>, places: Map<String, Place>): Map<String, List<ServeProblem>> {
+        val out = LinkedHashMap<String, List<ServeProblem>>()
+        val ends = HashMap<Int, MutableList<Boolean>>()
+        for (id in ids) {
+            val saw = seen[id] ?: continue
+            val problems = ArrayList<ServeProblem>()
+            val expected = sides[id]
+            if (expected != null && expected != saw.side) problems += ServeProblem.SIDE
+            val place = places[id]
+            if (place != null && place.tiebreakPoint == null) {
+                val earlier = ends.getOrPut(place.game) { ArrayList() }
+                if (earlier.isNotEmpty()) {
+                    val near = earlier.count { it }
+                    val far = earlier.size - near
+                    val majority = if (near == far) earlier.first() else near > far
+                    if (saw.near != majority) problems.add(0, ServeProblem.END)
+                }
+                earlier += saw.near
+            }
+            if (problems.isNotEmpty()) out[id] = problems
+        }
+        return out
+    }
+
+    /** A197 item 33: the first point of [ids] with a sure serve in [seen] that is not in a tie-break, or null. */
+    fun firstSurePoint(ids: List<String>, seen: Map<String, Seen>, places: Map<String, Place>): String? =
+        ids.firstOrNull { it in seen && places[it]?.tiebreakPoint == null }
+
+    /**
+     * A197 item 33 (the user, gap-program row "Serve check across games"): the first point where the server end that
+     * the run saw is not the end that the score and the end changes expect, or null.
+     * - [firstPoint] and [firstServer]: the answer of the user. The player [firstServer] serves at [firstPoint], so this
+     *   player is at the end that the run saw there, in that game.
+     * - The players change ends after the games 1, 3, 5… of each set (after a game whose count in its set is odd; at
+     *   the end of a set by the same count), and in a tie-break after each 6 points.
+     * - In each later game, the expected end of the server of the score ([servers]) is checked at the first sure point
+     *   of the game that is not in a tie-break. Only the first wrong game gets a warning: the games after it depend on it.
+     * - [ids]: only the points with a known game (the points before each of them have a winner). From the game of the
+     *   first point of [stayed] ("They stayed on their ends") on, there is no check.
+     */
+    fun endsCheck(
+        ids: List<String>,
+        seen: Map<String, Seen>,
+        servers: Map<String, Int?>,
+        places: Map<String, Place>,
+        firstPoint: String,
+        firstServer: Int,
+        stayed: Set<String>,
+    ): String? {
+        val anchor = places[firstPoint]?.takeIf { firstPoint in ids } ?: return null
+        val anchorNear = seen[firstPoint]?.near ?: return null
+        val stop = stayed.mapNotNull { places[it]?.game }.minOrNull() ?: Int.MAX_VALUE
+        // The game in set and the tie-break points of each game, and the first sure point of each game
+        val inSet = HashMap<Int, Int>()
+        val tiebreakPoints = HashMap<Int, Int>()
+        val firstOfGame = HashMap<Int, String>()
+        for (id in ids) {
+            val place = places[id] ?: continue
+            inSet[place.game] = place.gameInSet
+            place.tiebreakPoint?.let { tiebreakPoints[place.game] = maxOf(tiebreakPoints[place.game] ?: 0, it + 1) }
+            if (place.tiebreakPoint == null && id in seen) firstOfGame.putIfAbsent(place.game, id)
+        }
+        val last = inSet.keys.maxOrNull() ?: return null
+        var nearPlayer = if (anchorNear) firstServer else 3 - firstServer
+        for (game in anchor.game..last) {
+            if (game >= stop) return null
+            if (game > anchor.game) {
+                val before = game - 1
+                val changes = (if ((inSet[before] ?: 0) % 2 == 0) 1 else 0) + ((tiebreakPoints[before] ?: 0) - 1).coerceAtLeast(0) / 6
+                if (changes % 2 == 1) nearPlayer = 3 - nearPlayer
+            }
+            val point = firstOfGame[game] ?: continue
+            val server = servers[point] ?: continue
+            if (seen.getValue(point).near != (server == nearPlayer)) return point
+        }
+        return null
     }
 
     /** The marks of the points of [timeline], by point id. [ids] are the ids of the points in the order of the timeline. */

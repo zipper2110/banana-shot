@@ -80,11 +80,11 @@ internal object WizardPages {
     private fun earlierLabelWidth() = rowLabelWidth(WizardTexts.EARLIER_STATE, WizardTexts.EARLIER_ERROR, WizardTexts.EARLIER_DONE, WizardTexts.EARLIER_AGAIN, WizardTexts.EARLIER_DETECTED, WizardTexts.EARLIER_ADDED, WizardTexts.EARLIER_TIME, WizardTexts.REVIEW_POINTS, WizardTexts.REVIEW_STATE)
 
     /** "4 of 9 steps done" of [run]. A194: [rough] (the release view) counts the Rough stages only. */
-    fun doneSteps(run: EarlierRun, rough: Boolean): String =
+    fun doneSteps(run: EarlierRun, rough: Boolean, serve: Boolean = true): String =
         if (rough) {
-            // A197 item 32: a finished run did all its steps (a run of before, or a run with no court, has no serve step)
-            val total = DetectStage.ROUGH.size
-            WizardTexts.doneSteps(if (run.finished) total else run.doneStages.count { it in DetectStage.ROUGH }, total)
+            // A197 item 32: the serve step only when the runner has it ([serve]); a finished run did all its steps
+            val stages = DetectStage.ROUGH.filter { serve || it != DetectStage.SERVE }
+            WizardTexts.doneSteps(if (run.finished) stages.size else run.doneStages.count { it in stages }, stages.size)
         } else {
             WizardTexts.doneSteps(run.doneStages.size, DetectStage.LAB.size)
         }
@@ -213,7 +213,7 @@ internal object WizardPages {
      * The end step of a failed or [stopped] run: the facts of the run [run] (its work files), and the error of [state].
      * [rough] (the release view) counts the Rough stages only.
      */
-    fun failed(run: EarlierRun?, stopped: Boolean, state: DetectState.Failed?, rough: Boolean): JComponent {
+    fun failed(run: EarlierRun?, stopped: Boolean, state: DetectState.Failed?, rough: Boolean, serve: Boolean = true): JComponent {
         val stage = run?.openStage?.let(DetectTexts::stage)
         val error = state?.message?.let(DetectTexts::error) ?: run?.error
         val facts = DialogGroup(
@@ -223,7 +223,7 @@ internal object WizardPages {
         ).apply {
             stage?.let { row(if (stopped) WizardTexts.STOPPED_STEP else WizardTexts.FAILED_STEP, fact(it, "detect-failed-stage")) }
             if (!stopped && error != null) row(WizardTexts.EARLIER_ERROR, fact(error, "detect-failed-error", Palette.RED_TEXT))
-            run?.let { row(WizardTexts.EARLIER_DONE, fact(doneSteps(it, rough), "detect-failed-done")) }
+            run?.let { row(WizardTexts.EARLIER_DONE, fact(doneSteps(it, rough, serve), "detect-failed-done")) }
             run?.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-failed-time")) }
             state?.logFile?.let { row(WizardTexts.LOG_FILE, fact(it.absolutePath, "detect-failed-log", Palette.FG_2)) }
         }

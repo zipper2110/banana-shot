@@ -73,7 +73,7 @@ class DetectFeedTest {
 
     @Test
     fun `the Rough stages are the stages of a run with no ball pass`() {
-        assertEquals(listOf("media", "audio", "image", "rallies"), DetectStage.ROUGH.map { it.code })
+        assertEquals(listOf("media", "audio", "image", "rallies", "serve"), DetectStage.ROUGH.map { it.code })
     }
 
     private fun quote(file: File) = "\"" + file.absolutePath.replace("\\", "\\\\") + "\""

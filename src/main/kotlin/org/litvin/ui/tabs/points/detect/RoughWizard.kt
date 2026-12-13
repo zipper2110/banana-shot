@@ -376,7 +376,7 @@ internal class RoughWizard(
                 Step.CHECK_START -> Column(checkStartPage())
                 Step.PROGRESS -> Column(progress.page(liveLoad))
                 Step.RESULT -> Column(WizardPages.result(resultCount))
-                Step.FAILED -> Column(WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true))
+                Step.FAILED -> Column(WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true, serve = hasServe()))
                 Step.NO_POINTS -> Column(emptyPlan?.let(WizardPages::noPoints) ?: JPanel())
             },
         )
@@ -513,7 +513,7 @@ internal class RoughWizard(
         } else {
             null
         }
-        return WizardPages.earlier(run, WizardPages.doneSteps(run, rough = true), review, checking = false)
+        return WizardPages.earlier(run, WizardPages.doneSteps(run, rough = true, serve = hasServe()), review, checking = false)
     }
 
     /** Step 0 "Continue the run": the earlier run again, with the clip times and the range of that run. */
@@ -624,6 +624,9 @@ internal class RoughWizard(
             else -> ""
         }
     }
+
+    /** A197 item 32: the runner has the serve step (its pose models are there). */
+    private fun hasServe(): Boolean = engine.stageWeights?.containsKey(org.litvin.autodetect.DetectStage.SERVE) == true
 
     /**
      * The settings of a run: Basic Rough (no ball stages), with the clip times of step 3. A197 item 32: the match format

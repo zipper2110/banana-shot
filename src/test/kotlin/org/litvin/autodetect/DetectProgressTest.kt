@@ -225,4 +225,16 @@ class DetectProgressTest {
         val lab = roughRunAtImage31(null)
         assertTrue(lab.totalPart > 0.9, "lab weights: total ${lab.totalPart}")
     }
+
+    @Test
+    fun `the serve stage is a stage of the release runner only`() {
+        assertEquals(listOf("media", "audio", "image", "rallies", "serve"), DetectStage.ROUGH.map { it.code })
+        kotlin.test.assertFalse(DetectStage.SERVE in DetectStage.LAB)
+        assertEquals(DetectStage.LAB, DetectProgress.stages(ballPass = true))
+        val lab = DetectState.Running(java.io.File("p"), videoSeconds = 100.0, ballPass = false)
+        assertEquals(4, DetectProgress.stages(lab).size)                             // a lab run with no ball pass
+        val runner = lab.copy(weights = mapOf(DetectStage.IMAGE to 0.2, DetectStage.SERVE to 0.05))
+        assertEquals(DetectStage.SERVE, DetectProgress.stages(runner).last())
+        assertEquals(5, DetectProgress.of(runner.copy(stage = DetectStage.SERVE, stageStartedAtMs = 0L), 1_000L).step)
+    }
 }

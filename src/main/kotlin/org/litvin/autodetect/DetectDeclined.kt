@@ -28,10 +28,22 @@ data class DeclinedPoint(
      * [REASON_OTHER]. Null when the review had no label mode (and in the records of before).
      */
     val reason: String? = null,
+    /**
+     * A197 item 32: [REMOVED_BY_RULE] when a rule of the run removed the row (the same-side fault rule), not the user.
+     * The review shows such a clip as a row that the user can bring back. Null: the user declined the clip.
+     */
+    val removedBy: String? = null,
+    /** A197 item 32: true when the user said in the review that the rule was right ("Nothing missing"). */
+    val kept: Boolean? = null,
 ) {
+    /** A197 item 32: a clip that a rule removed and that the user did not check yet. */
+    @get:com.fasterxml.jackson.annotation.JsonIgnore
+    val openRemoved: Boolean get() = removedBy == REMOVED_BY_RULE && kept != true
+
     companion object {
         const val REASON_FAULT = "fault"
         const val REASON_OTHER = "other"
+        const val REMOVED_BY_RULE = "rule"
     }
 }
 
@@ -53,6 +65,18 @@ object DetectDeclined {
     fun add(projectDir: File, point: DeclinedPoint) {
         val stamped = point.copy(declined = LocalDateTime.now().withNano(0).toString())
         write(projectDir, read(projectDir).filter { it.pointId != point.pointId } + stamped)
+    }
+
+    /** A197 item 32: adds [points] (the removed rows of an import), with the time now. Records of the same clips are replaced. */
+    fun addAll(projectDir: File, points: List<DeclinedPoint>) {
+        val stamp = LocalDateTime.now().withNano(0).toString()
+        val ids = points.map { it.pointId }.toSet()
+        write(projectDir, read(projectDir).filter { it.pointId !in ids } + points.map { it.copy(declined = stamp) })
+    }
+
+    /** A197 item 32: replaces the record of the clip [point] as it is (its time stays). */
+    fun put(projectDir: File, point: DeclinedPoint) {
+        write(projectDir, read(projectDir).filter { it.pointId != point.pointId } + point)
     }
 
     /** Removes the record of the clip with [pointId] (Undo of the decline). */

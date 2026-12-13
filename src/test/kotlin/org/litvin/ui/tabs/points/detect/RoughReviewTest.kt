@@ -602,6 +602,161 @@ class RoughReviewTest {
         }
     }
 
+    @Test
+    fun `a row that the fault rule removed shows in the list, comes back with Add, goes again with Ctrl+Z, and closes with Nothing missing`() {
+        val dir = Files.createTempDirectory("removed-rows").toFile()
+        try {
+            // The run: a has the serve side "ad"; the row 22-27 s was removed by the same-side fault rule
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(
+                    settings = mapOf("level" to "basic", "mode" to "rough"),
+                    rallies = listOf(
+                        org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0, serverNear = true, serveSide = "ad", serveSure = true),
+                        org.litvin.autodetect.DetectedRally(start = 30.0, end = 40.0),
+                    ),
+                ),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-13T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    listOf(org.litvin.autodetect.ImportRow(0, pointId = "a"), org.litvin.autodetect.ImportRow(1, pointId = "b")),
+                ),
+            )
+            val removed = org.litvin.autodetect.DeclinedPoint(
+                pointId = "r1", pointStartMs = 22_000, pointEndMs = 27_000, kind = "RALLY", rallyStart = 22.0, rallyEnd = 27.0,
+                reason = "fault", removedBy = org.litvin.autodetect.DeclinedPoint.REMOVED_BY_RULE,
+            )
+            org.litvin.autodetect.DetectDeclined.addAll(dir, listOf(removed))
+            fun record() = org.litvin.autodetect.DetectDeclined.read(dir).firstOrNull { it.pointId == "r1" }
+            review(listOf(rough("a", 10_000), rough("b", 30_000)), dir, labelMode = false) {
+                assertEquals(listOf("r1"), window.removedIds)
+                assertTrue(list.model.getElementAt(1).toString().startsWith("RemovedItem"))      // between a and b
+                assertEquals(listOf(null, null), window.rowSides)                            // the side text is of the score only
+                window.removedAction("r1", ReviewGapAction.ADD)
+                assertEquals(listOf("a", "r1", "b"), host.points().map { it.id })
+                assertEquals(true, host.points().first { it.id == "r1" }.auto?.checked)
+                assertNull(record())
+                assertEquals(emptyList(), window.removedIds)
+                assertEquals(tr("detect.review.removed.back"), text("review-message"))
+                key("ctrl Z")                                                             // the point goes; the row is open again
+                assertEquals(listOf("a", "b"), host.points().map { it.id })
+                assertEquals(emptyList(), host.declined)                                  // not a delete of the user
+                assertEquals(true, record()?.openRemoved)
+                assertEquals(listOf("r1"), window.removedIds)
+                window.removedAction("r1", ReviewGapAction.CLOSE)
+                assertEquals(emptyList(), window.removedIds)
+                assertEquals(true, record()?.kept)
+            }
+            review(listOf(rough("a", 10_000), rough("b", 30_000)), dir, labelMode = false) {
+                assertEquals(emptyList(), window.removedIds)                              // the kept row stays closed
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the serve check warns where the sure server end or serve side of the run does not agree with the score`() {
+        val dir = Files.createTempDirectory("serve-check").toFile()
+        try {
+            val points = ('a'..'f').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            // The run: a near and deuce (right); b deuce (the score says ad); c far (the server end changes in the game);
+            // d not sure (no check); e and f no data
+            val seen = listOf(
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = false, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = false, serveSide = "deuce", serveSure = false),
+            ).mapIndexed { i, r -> r.copy(start = 10.0 + i * 20, end = 20.0 + i * 20) }
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(settings = mapOf("level" to "basic", "mode" to "rough"), rallies = seen),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-13T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    seen.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            withScoring(points) { scoring ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    // No winner yet: the games of b and c are not known, so no check
+                    assertEquals(emptyList(), window.gameWarningIds)
+                    listOf("Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)        // a, b, c: Anna; d: Bea
+                    assertEquals(listOf("b", "c"), window.gameWarningIds)
+                    list.selectedIndex = 1                                            // b
+                    assertTrue(shown("review-game-warning"))
+                    assertTrue((window.contentPane.find("review-game-warning") as JLabel).text.contains("expects the ad side"))
+                    list.selectedIndex = 2                                            // c
+                    assertTrue((window.contentPane.find("review-game-warning") as JLabel).text.contains("other end"))
+                    list.selectedIndex = 0                                            // a
+                    key("W")                                                          // a: no point, so the score expects deuce at b
+                    assertEquals(listOf("c"), window.gameWarningIds)
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the first-server question turns on the check across games, and They stayed on their ends quiets it (item 33)`() {
+        val dir = Files.createTempDirectory("ends-check").toFile()
+        try {
+            // 3 games of 4 points; the run sees the first point of each game. By the rules Anna (the first server) is near
+            // in game 1, the players change ends after game 1, so Anna serves game 3 from the far end. The players did
+            // not change ends: the run sees her near in game 3.
+            val points = ('a'..'l').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            val seen = listOf(0 to true, 4 to true, 8 to true).map { (i, near) ->
+                i to org.litvin.autodetect.DetectedRally(
+                    start = 10.0 + i * 20, end = 20.0 + i * 20, serverNear = near, serveSide = "deuce", serveSure = true,
+                )
+            }
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(settings = mapOf("level" to "basic", "mode" to "rough"), rallies = seen.map { it.second }),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-13T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    seen.mapIndexed { k, (i, _) -> org.litvin.autodetect.ImportRow(k, pointId = points[i].id) },
+                ),
+            )
+            withScoring(points) { scoring ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertEquals("a", window.endsAskId)
+                    assertTrue(shown("review-ends-ask"))
+                    click("review-ends-p1")                                           // Anna serves at point 1
+                    assertNull(window.endsAskId)
+                    assertFalse(shown("review-ends-ask"))
+                    assertEquals(1, host.serverOf("a"))
+                    repeat(points.size) { listOf("Q", "R").forEach(::key) }           // Anna wins each point
+                    assertEquals("i", window.endsWarningId)                          // game 3: the server is not at the far end
+                    assertTrue("i" in window.gameWarningIds)
+                    list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().contains("id=i") }
+                    assertTrue(shown("review-ends-answers"))
+                    click("review-ends-check")                                        // the warning stays, with what can be wrong
+                    assertTrue((window.contentPane.find("review-game-warning") as JLabel).text.contains("may be missing"))
+                    assertFalse(shown("review-ends-answers"))
+                    window.endsStayed()
+                    assertNull(window.endsWarningId)
+                    assertFalse("i" in window.gameWarningIds)
+                }
+            }
+            val record = org.litvin.autodetect.EndsRecord.read(dir)
+            assertEquals(Triple("a", 1, listOf("i")), Triple(record.firstPoint, record.firstServer, record.stayed))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     private companion object {
         /** A point of a Rough run: a rally with no winner and no near end. */
         fun rough(id: String, startMs: Int) = PointV1(id = id, startMs = startMs, endMs = startMs + 10_000, auto = AutoMarkV1(AutoKind.RALLY, null, false))

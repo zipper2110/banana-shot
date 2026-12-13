@@ -25,8 +25,10 @@ import java.io.File
  *   mode (A84, the user, 2026-12-08). On by default; the wizard has no switch (A149).
  * - [format] (A197 item 32): [FORMAT_SINGLES], [FORMAT_DOUBLES], or null (not known: the runner uses singles). The
  *   release wizard sets it from the project ([formatOf]). The Rough runner finds the server and the serve side with it.
- * - [court] (A197 item 32): the 4 corners of the doubles court in the picture, [x, y] in pixels of a 1920 px wide
- *   picture: near left, near right, far right, far left. Null: no court (then doubles rows get no server and no side).
+ * - [court] (A197 item 32): the 4 corners of the service boxes in the picture (where the service lines meet the singles
+ *   side lines; always in the picture, also with a low doubles camera), [x, y] in pixels of the picture scaled to
+ *   1920 px wide: near left, near right, far right, far left. Null: no court (then doubles rows get no server and no
+ *   side).
  */
 data class DetectSettings(
     val ballPass: Boolean = true,

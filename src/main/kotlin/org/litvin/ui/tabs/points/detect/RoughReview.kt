@@ -882,11 +882,14 @@ internal class RoughReview(
     /** [gapMs]: the gap to the point before it (null for the first point), as plain text. */
     private data class Row(val number: Int, val point: PointV1, val winner: Outcome, val gapMs: Long? = null)
 
-    /** The text after the time of a point row: the winner of the Points tab, or "no winner". */
+    /**
+     * The text after the time of a point row: the winner that the user set in the Points tab, else no text. A Rough
+     * run gives no winners, so "no winner" on each row tells nothing (the manager, 2026-12-13).
+     */
     private fun whoText(row: Row): String = when (row.winner) {
         Outcome.P1 -> host.players.name(1)
         Outcome.P2 -> host.players.name(2)
-        else -> tr("detect.review.noWinner")
+        else -> ""
     }
 
     private inner class RowRenderer : JComponent(), ListCellRenderer<Item> {

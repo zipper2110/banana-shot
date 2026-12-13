@@ -135,17 +135,25 @@ object RoughServe {
         return gone
     }
 
+    /** The 4 corners of the doubles court (m): near-left, near-right, far-right, far-left (y < 0 = the near half). */
+    val DOUBLES_CORNERS: List<DoubleArray> = corners(10.97 / 2, 23.77 / 2)
+
     /**
-     * The map of picture pixels to court metres from the 4 corners of the doubles court in the picture, in the order
-     * near-left, near-right, far-right, far-left (near = the half nearer to the camera; x > 0 is right in the picture
-     * for the near half).
+     * The 4 corners of the service boxes on the singles side lines (m), in the same order. They are in the picture
+     * also for a low camera, where the near baseline corners are often outside it (m1016: x = -508 px).
      */
-    fun courtMap(corners: List<DoubleArray>): (Double, Double) -> DoubleArray {
-        require(corners.size == 4) { "the court needs 4 corners" }
-        val hx = 10.97 / 2
-        val hy = 23.77 / 2
-        val dst = listOf(doubleArrayOf(-hx, -hy), doubleArrayOf(hx, -hy), doubleArrayOf(hx, hy), doubleArrayOf(-hx, hy))
-        val m = homography(corners, dst)
+    val SERVICE_CORNERS: List<DoubleArray> = corners(8.23 / 2, 6.40)
+
+    private fun corners(hx: Double, hy: Double) =
+        listOf(doubleArrayOf(-hx, -hy), doubleArrayOf(hx, -hy), doubleArrayOf(hx, hy), doubleArrayOf(-hx, hy))
+
+    /**
+     * The map of picture pixels to court metres from 4 points of the court: [pixels] in the picture and the same
+     * points [metres] on the court (x > 0 is right in the picture for the near half, y < 0 is the near half).
+     */
+    fun courtMap(pixels: List<DoubleArray>, metres: List<DoubleArray> = DOUBLES_CORNERS): (Double, Double) -> DoubleArray {
+        require(pixels.size == 4 && metres.size == 4) { "the court needs 4 points" }
+        val m = homography(pixels, metres)
         return { x, y ->
             val w = m[6] * x + m[7] * y + 1.0
             doubleArrayOf((m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w)

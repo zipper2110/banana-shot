@@ -73,7 +73,8 @@ internal object DetectReplay {
 
     /** The lines "<ms> <line>" of a file (a replay file), or run.log with run.times beside it. */
     fun read(file: File): List<Pair<Long, String>> {
-        val times = File(file.parentFile, TIMES_FILE)
+        // The lab runner writes run.times beside run.log (A152): [TIMES_FILE] of the lab, here by its name.
+        val times = File(file.parentFile, "run.times")
         if (file.name == "run.log" && times.isFile) {
             return times.readLines().filter { it.isNotBlank() }.map { it.trim().toLong() }.zip(file.readLines())
         }

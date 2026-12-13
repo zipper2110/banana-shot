@@ -74,4 +74,8 @@ internal data class ShotView(
             "net" -> tr("detect.shot.how.net")
             else -> tr("detect.shot.how.unknown")
         }
+
+    /** One line about the shot, for the tooltip of the timeline. */
+    val tip: String
+        get() = tr("detect.shot.tip", "number" to number.toString(), "who" to who, "how" to howText, "outcome" to outcome)
 }

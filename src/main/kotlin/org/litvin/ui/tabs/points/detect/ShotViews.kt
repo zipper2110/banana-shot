@@ -107,10 +107,6 @@ internal object ShotViews {
         )
     }
 
-    /** One line about a shot, for the tooltip of the timeline. */
-    fun tip(shot: ShotView): String =
-        tr("detect.shot.tip", "number" to shot.number.toString(), "who" to shot.who, "how" to shot.howText, "outcome" to shot.outcome)
-
     /** Minutes, seconds, and tenths of the video time. */
     fun clock(ms: Long): String = String.format(Locale.ROOT, "%d:%04.1f", ms / 60_000, (ms % 60_000) / 100 / 10.0)
 

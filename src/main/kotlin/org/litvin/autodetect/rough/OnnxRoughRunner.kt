@@ -10,6 +10,7 @@ import org.litvin.autodetect.DetectJson
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
+import org.litvin.autodetect.DetectVideo
 import org.litvin.autodetect.VideoIdentity
 import java.io.File
 import java.time.LocalDateTime
@@ -62,11 +63,38 @@ class OnnxRoughRunner(
         settings: DetectSettings,
         videoSeconds: Double?,
         rangeMs: LongRange?,
+    ): Boolean = startRun(projectDir, workName, DetectVideo.of(video), settings, videoSeconds, rangeMs)
+
+    /** Item 29: this runner takes a video of several files. */
+    override val supportsSeveralFiles: Boolean get() = true
+
+    /**
+     * Item 29: starts a run for [video], one file or the files of a match ([DetectVideo]). A video of one file runs as
+     * [start] with that file. The rows are in seconds of the project timeline ([DetectVideo.Part.offsetMs]).
+     */
+    @Synchronized
+    override fun start(
+        projectDir: File,
+        workName: String,
+        video: DetectVideo,
+        settings: DetectSettings,
+        videoSeconds: Double?,
+        rangeMs: LongRange?,
+    ): Boolean = startRun(projectDir, workName, video, settings, videoSeconds, rangeMs)
+
+    @Synchronized
+    private fun startRun(
+        projectDir: File,
+        workName: String,
+        video: DetectVideo,
+        settings: DetectSettings,
+        timelineSeconds: Double?,
+        rangeMs: LongRange?,
     ): Boolean {
         if (isRunning) return false
         stopped = false
         val work = File(workRoot, workName).apply { mkdirs() }
-        val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: videoSeconds
+        val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: timelineSeconds
         feed.begin(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = false, weights = stageWeights))
         thread(name = "rough-run", isDaemon = true) { run(projectDir, work, video, settings, rangeMs) }
         return true
@@ -87,6 +115,20 @@ class OnnxRoughRunner(
         return seconds * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
     }
 
+    /**
+     * Item 29: the run time for [video]. For several files: the seconds of the files that the match range touches (the
+     * run reads only those) times the cost of one second. Null when the length of a counted file is not known.
+     */
+    override fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?): Double? {
+        video.single?.let { return estimateSeconds(it, rangeMs) }
+        var sum = 0.0
+        for (p in video.parts) {
+            if (rangeMs != null && !(p.offsetMs < rangeMs.last && p.endMs > rangeMs.first)) continue
+            sum += p.durationMs.takeIf { it > 0 }?.let { it / 1000.0 } ?: videoSeconds(p.file) ?: return null
+        }
+        return sum * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
+    }
+
     /** The length of the video from ffprobe (format duration), or null. */
     private fun videoSeconds(video: File): Double? = runCatching {
         val p = ProcessBuilder(ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video.absolutePath)
@@ -105,7 +147,9 @@ class OnnxRoughRunner(
         if (!isRunning) feed.idle()
     }
 
-    private fun run(projectDir: File, work: File, video: File, settings: DetectSettings, rangeMs: LongRange?) {
+    private fun run(projectDir: File, work: File, video: DetectVideo, settings: DetectSettings, rangeMs: LongRange?) {
+        val parts = video.single?.let { listOf(RoughPipeline.Part(it, 0.0)) }
+            ?: video.parts.map { RoughPipeline.Part(it.file, it.offsetMs / 1000.0, it.durationMs.takeIf { d -> d > 0 }?.let { d -> d / 1000.0 }) }
         val log = RunLog(work)
         val t0 = System.nanoTime()
         try {
@@ -115,7 +159,7 @@ class OnnxRoughRunner(
             var stage = ""
             var range: Pair<Int, Int>? = null
             val result = RoughPipeline(ffmpeg, ffprobe, modelDir, threads).run(
-                video,
+                parts,
                 rangeOf = { n -> matchRange(rangeMs, n).also { range = it }?.let { it.first.toDouble()..it.second.toDouble() } },
                 progress = { name, part ->
                     if (name != stage) {
@@ -136,11 +180,17 @@ class OnnxRoughRunner(
                         stage = ""
                     }
                 },
+                part = { index, count ->
+                    if (count > 1) {
+                        log.line("@file ${index + 1} $count")
+                        feed.filePart(index + 1, count)
+                    }
+                },
                 cancel = { stopped },
             )
             val file = File(work, "result.json")
-            DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(file, resultJson(video, work, settings, result, range,
-                (System.nanoTime() - t0) / 1e9))
+            DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(file, resultJson(video.files[0], work, settings, result, range,
+                (System.nanoTime() - t0) / 1e9, video.identity()))
             val folder = File(projectDir, DetectImport.FOLDER).apply { mkdirs() }
             val copy = file.copyTo(File(folder, "result-${LocalDateTime.now().format(DetectImport.STAMP)}.json"), overwrite = true)
             log.text("rough run: ${result.rows.size} rows, ${result.seconds} s of video, stages ${result.stageSeconds}")
@@ -214,12 +264,15 @@ class OnnxRoughRunner(
         r: RoughPipeline.Result,
         range: Pair<Int, Int>?,
         totalSeconds: Double,
+        videoId: String = VideoIdentity.of(video),
     ): Map<String, Any?> = linkedMapOf(
         "version" to 2,
         "video" to video.absolutePath,
-        "videoId" to VideoIdentity.of(video),
+        "videoId" to videoId,
         "work" to work.absolutePath,
-        "videoSeconds" to r.seconds,
+        // item 29: for several files, the end of the last file on the timeline in whole seconds (up), as DetectResult reads
+        // an Int; the rows are in timeline seconds
+        "videoSeconds" to if (r.parts.size > 1) ceil(r.timelineSeconds - 1e-9).toInt() else r.seconds,
         "settings" to linkedMapOf(
             "ballPass" to false,
             "level" to settings.effectiveLevel.code,
@@ -235,13 +288,29 @@ class OnnxRoughRunner(
         "thisRunSeconds" to Math.round(totalSeconds * 10) / 10.0,
         "created" to LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT)),
         "partial" to false,
-        "warnings" to emptyList<String>(),
+        "warnings" to r.silentParts.map { "$NO_SOUND_WARNING ${it.video.name}" },
         "rallies" to r.rows.map { mapOf("start" to it.start, "end" to it.end, "kind" to "rally", "prob" to it.prob) },
+    ) + (if (r.parts.size > 1) mapOf("parts" to r.parts.map { partJson(it) }) else emptyMap())
+
+    /**
+     * Item 29: one file of the match in result.json ([DetectVideo]): the path, the start and the length on the timeline in
+     * ms, the identity, and if the run read it and if it has sound.
+     */
+    private fun partJson(p: RoughPipeline.PartInfo): Map<String, Any?> = linkedMapOf(
+        "path" to p.video.absolutePath,
+        "offsetMs" to Math.round(p.startS * 1000),
+        "durationMs" to Math.round(p.lengthS * 1000),
+        "videoId" to VideoIdentity.of(p.video),
+        "read" to p.used,
+        "sound" to p.hasAudio,
     )
 
     companion object {
         const val RALLY_MODEL = "basedelta"
         const val ENGINE = "onnx-rough-1"
+
+        /** Item 29: the start of the warning for a file with no sound; the file name follows. */
+        const val NO_SOUND_WARNING = "no sound in"
 
         /**
          * E454: the run time for one second of video with [REFERENCE_THREADS] threads (the dev PC: 8 cores, 16 logical

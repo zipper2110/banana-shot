@@ -64,6 +64,24 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         return Probe(times, fps1, frames.last().toInt() + 1, frames, w, h)
     }
 
+    /** Item 29: true when [video] has a sound stream (ffprobe lists stream a:0). */
+    fun hasAudio(video: File): Boolean {
+        val p = ProcessBuilder(ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index",
+            "-of", "csv=p=0", video.absolutePath).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val text = p.inputStream.bufferedReader().readText().trim()
+        if (p.waitFor() != 0) throw IOException("ffprobe failed on $video")
+        return text.isNotEmpty()
+    }
+
+    /** Item 29: the length of [video] in seconds (ffprobe format duration), or null when ffprobe gives none. */
+    fun duration(video: File): Double? {
+        val p = ProcessBuilder(ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+            video.absolutePath).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val text = p.inputStream.bufferedReader().readText().trim()
+        p.waitFor()
+        return text.toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }
+    }
+
     /** The displayed width and height of the video stream (ffmpeg turns the frames by the rotation of the stream). */
     private fun size(video: File): Pair<Int?, Int?> {
         val p = ProcessBuilder(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",

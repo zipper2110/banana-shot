@@ -41,6 +41,19 @@ class RoughImage(model: File, threads: Int = Runtime.getRuntime().availableProce
         return dino.toTypedArray() to delta.toTypedArray()
     }
 
+    /**
+     * Item 29: the rows of the file so far (as [features]), then a new start for the next file: no rows, and no picture
+     * before (so the first dinodelta row of each file is 0, as in a run on that file alone). The ONNX session stays.
+     */
+    fun endPart(): Pair<Array<FloatArray>, Array<FloatArray>> {
+        val r = features()
+        dino.clear()
+        delta.clear()
+        prevGrid = null
+        prevFull = null
+        return r
+    }
+
     val count: Int get() = dino.size + pending.size
 
     private fun flush() {

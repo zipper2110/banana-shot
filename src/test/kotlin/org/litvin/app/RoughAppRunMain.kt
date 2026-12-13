@@ -56,7 +56,11 @@ import javax.swing.SwingUtilities
  * the import into the Points tab, and the release review ([RoughReview], on the clips of the Points tab). It prints
  * "CHECK pass/FAIL" lines and writes snapshots to `out/snap`. It writes only into [out].
  *
- * Usage: RoughAppRunMain <video> <out folder> <model folder>
+ * The run gives no model folder: the app finds the model files by its own lookup ([OnnxRoughRunner.defaultModelDir]:
+ * `natives/<platform>/models` of the app folder, else `target/native/<platform>/models` of the working folder, which
+ * Get-NativeDependencies.ps1 fills). Start it in the folder of the tree.
+ *
+ * Usage: RoughAppRunMain <video> <out folder>
  */
 object RoughAppRunMain {
     private val T0 = System.nanoTime()
@@ -71,13 +75,16 @@ object RoughAppRunMain {
     fun main(args: Array<String>) {
         val video = File(args[0])
         val out = File(args[1]).apply { mkdirs() }
-        System.setProperty("bananashot.roughModels", File(args[2]).absolutePath)
         val snap = File(out, "snap").apply { mkdirs() }
         val appData = File(out, "appdata").apply { mkdirs() }
         val seconds = probeSeconds(org.litvin.ApplicationLayout.current().ffprobeExecutable, video)
         log("video ${video.name}, $seconds s")
 
         check("no lab setup on the class path", runCatching { Class.forName(DetectSetups.LAB_CLASS) }.isFailure)
+        val layout = org.litvin.ApplicationLayout.current()
+        val models = OnnxRoughRunner.defaultModelDir(layout)
+        log("app folder natives ${layout.nativeRoot}; model folder ${models.absolutePath}: ${models.list()?.sorted()}")
+        check("no model folder is given by hand", System.getProperty("bananashot.roughModels") == null)
 
         val repository = FileProjectsRepository(File(out, "projects"), newWork = AllowNewWork)
         val project = repository.createProject(video.absolutePath, "rough-app-run")

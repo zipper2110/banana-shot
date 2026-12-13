@@ -60,6 +60,42 @@ class RoughPipelineTest {
     }
 
     @Test
+    fun `a range-only read has the range and the margins, inside the file`() {
+        val m = RoughPipeline.MARGIN_S
+        assertEquals(0 to 300, RoughPipeline.window(null, 0.0, 300))
+        assertEquals(147 - m to 1998 + m, RoughPipeline.window(147.0..1998.0, 0.0, 8891))
+        assertEquals(0 to 100 + m, RoughPipeline.window(20.5..99.2, 0.0, 8891))
+        // the second file of a match starts at 600 s on the timeline
+        assertEquals(0 to 200 + m, RoughPipeline.window(650.0..800.0, 600.0, 300))
+        assertEquals(440 to 600, RoughPipeline.window(500.0..700.0, 0.0, 600))
+    }
+
+    @Test
+    fun `the rows of a range-only read are the rows of the full read inside the range`() {
+        val p = FloatArray(1000) { s -> if ((s / 20) % 3 == 1) 0.8f else if (s % 7 == 0) 0.3f else 0.1f }
+        val full = listOf(info(0, 0.0, 1000.0, 1000))
+        val range = 205.0..610.0
+        val (from, to) = RoughPipeline.window(range, 0.0, 1000)
+        val part = RoughPipeline.PartInfo(0, File("part0.mp4"), 0.0, 1000.0, 1000, hasAudio = true, used = true,
+            probe = RoughMedia.Probe(DoubleArray(0), false, 1000, DoubleArray(0)), from = from, to = to)
+        val rows = RoughPipeline.rowsOf(p.copyOfRange(from, to), listOf(part), listOf(part), range)
+        assertTrue(rows.isNotEmpty())
+        assertEquals(RoughPipeline.rowsOf(p, full, full, range), rows)
+    }
+
+    @Test
+    fun `the pictures of a range-only read start one picture before the first second`() {
+        // a keyframe at each second + 0.2 s: the picture of second s is s
+        val times = DoubleArray(300) { it + 0.2 }
+        val probe = RoughMedia.Probe(times, false, 300, times)
+        fun part(from: Int, to: Int) = RoughPipeline.PartInfo(0, File("a.mp4"), 0.0, 300.0, 300, hasAudio = true,
+            used = true, probe = probe, from = from, to = to)
+        assertEquals(0 to 300, RoughPipeline.pictureSpan(part(0, 300)))
+        assertEquals(99 to 101, RoughPipeline.pictureSpan(part(100, 200)))
+        assertEquals(0 to 50, RoughPipeline.pictureSpan(part(0, 50)))
+    }
+
+    @Test
     fun `the timeline end is the end of the last file in whole seconds`() {
         assertEquals(120, RoughPipeline.timelineEnd(listOf(0.0 to 120.0)))
         assertEquals(61, RoughPipeline.timelineEnd(listOf(0.0 to 30.02, 30.02 to 30.5)))

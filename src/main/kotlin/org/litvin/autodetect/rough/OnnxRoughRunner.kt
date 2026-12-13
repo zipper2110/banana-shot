@@ -94,7 +94,7 @@ class OnnxRoughRunner(
         if (isRunning) return false
         stopped = false
         val work = File(workRoot, workName).apply { mkdirs() }
-        val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: timelineSeconds
+        val seconds = readSeconds(rangeMs, timelineSeconds)
         feed.begin(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = false, weights = stageWeights))
         thread(name = "rough-run", isDaemon = true) { run(projectDir, work, video, settings, rangeMs) }
         return true
@@ -103,8 +103,8 @@ class OnnxRoughRunner(
     /**
      * The run time on this computer: the seconds of the video times the measured cost of one second (E454: 0.30 s with
      * 16 threads on the dev PC, 8 cores with 2 threads each; 95 % of it the image stage), scaled by the count of threads.
-     * The run reads the full video also for a match range (the range limits only the rows, as `detect.py`), so the
-     * range does not make the run shorter (E455). Null when the length of the video is not known.
+     * With a match range, the run reads only the range and [RoughPipeline.MARGIN_S] s at each edge ([readSeconds]; S5
+     * range-only read). Null when the length of the video and the range are not known.
      */
     /** A197: the stage times of [STAGE_SECONDS] on this computer (the same thread rule as [estimateSeconds]). */
     override val stageWeights: Map<DetectStage, Double>
@@ -112,21 +112,25 @@ class OnnxRoughRunner(
             .mapValues { it.value * REFERENCE_THREADS / threads.coerceAtLeast(1) }
 
     override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? {
-        val seconds = videoSeconds(video) ?: rangeMs?.let { (it.last - it.first) / 1000.0 } ?: return null
+        val seconds = readSeconds(rangeMs, videoSeconds(video)) ?: return null
         val serve = if (RoughServeStage.available(modelDir)) SERVE_SECONDS else 0.0
         return seconds * (SECONDS_PER_VIDEO_SECOND + serve) * REFERENCE_THREADS / threads.coerceAtLeast(1)
     }
 
     /**
-     * Item 29: the run time for [video]. For several files: the seconds of the files that the match range touches (the
-     * run reads only those) times the cost of one second. Null when the length of a counted file is not known.
+     * Item 29: the run time for [video]. For several files: the seconds that the run reads (the match range and the
+     * margins, inside each file that the range touches) times the cost of one second. Null when the length of a counted
+     * file is not known.
      */
     override fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?): Double? {
         video.single?.let { return estimateSeconds(it, rangeMs) }
         var sum = 0.0
         for (p in video.parts) {
             if (rangeMs != null && !(p.offsetMs < rangeMs.last && p.endMs > rangeMs.first)) continue
-            sum += p.durationMs.takeIf { it > 0 }?.let { it / 1000.0 } ?: videoSeconds(p.file) ?: return null
+            val length = p.durationMs.takeIf { it > 0 }?.let { it / 1000.0 } ?: videoSeconds(p.file) ?: return null
+            val (from, to) = RoughPipeline.window(rangeMs?.let { it.first / 1000.0..it.last / 1000.0 }, p.offsetMs / 1000.0,
+                ceil(length - 1e-9).toInt())
+            sum += minOf(length, (to - from).toDouble())
         }
         return sum * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
     }
@@ -359,7 +363,7 @@ class OnnxRoughRunner(
         val read = r.parts.filter { it.used }
         val slices = if (read.isEmpty()) listOf(0L to r.prob.asList()) else {
             var k = 0
-            read.map { p -> Math.round(p.startS * 1000) to r.prob.asList().subList(k, k + p.seconds).also { k += p.seconds } }
+            read.map { p -> Math.round((p.startS + p.from) * 1000) to r.prob.asList().subList(k, k + p.read).also { k += p.read } }
         }
         return linkedMapOf(
             "stepS" to 1.0,
@@ -478,6 +482,17 @@ class OnnxRoughRunner(
          * detect.match_range: the range in whole seconds (start down, end up) inside 0 to [n]; null for no range and for
          * the full video. A range of less than 10 s is an error.
          */
+        /**
+         * The seconds that a run reads: with no [rangeMs], [total] (the length of the video); with a match range, the range
+         * and [RoughPipeline.MARGIN_S] s at each edge, inside the video when [total] is known. Null: nothing known.
+         */
+        internal fun readSeconds(rangeMs: LongRange?, total: Double?): Double? {
+            rangeMs ?: return total
+            val from = maxOf(0.0, floor(rangeMs.first / 1000.0) - RoughPipeline.MARGIN_S)
+            val to = ceil(rangeMs.last / 1000.0) + RoughPipeline.MARGIN_S
+            return (if (total != null) minOf(total, to) else to) - from
+        }
+
         internal fun matchRange(rangeMs: LongRange?, n: Int): Pair<Int, Int>? {
             rangeMs ?: return null
             val a = maxOf(0, floor(rangeMs.first / 1000.0).toInt())

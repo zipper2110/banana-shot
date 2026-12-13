@@ -74,11 +74,14 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
-    fun `the estimate of several files counts only the files that the range touches`(@TempDir dir: File) {
+    fun `the estimate of several files counts only the seconds that the run reads`(@TempDir dir: File) {
         val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", threads = 16)
         val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 600_000L, File(dir, "b.mp4") to 300_000L))
         assertEquals(900 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, null)!!, 1e-9)
-        assertEquals(300 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, 650_000L..800_000L)!!, 1e-9)
+        // the range 650 to 800 s is in file b (600 to 900 s): its seconds 0 to 200 and the 60 s margin after the range
+        assertEquals(260 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, 650_000L..800_000L)!!, 1e-9)
+        // the range 500 to 700 s: file a from 440 s to its end (160 s), file b from 0 to 160 s
+        assertEquals(320 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, 500_000L..700_000L)!!, 1e-9)
         assertEquals(true, runner.supportsSeveralFiles)
     }
 
@@ -100,6 +103,24 @@ class OnnxRoughRunnerTest {
         val three = RoughPipeline.Result(emptyList(), prob, 5, probe, emptyArray(), emptyArray(), emptyArray(), emptyArray(), emptyMap(), parts, 64.4)
         val curve = runner.curveJson(three)["parts"] as List<*>
         assertEquals(listOf(mapOf("offsetMs" to 60_000L, "prob" to listOf(0.123, null, 0.9)), mapOf("offsetMs" to 62_500L, "prob" to listOf(0.5, 0.25))), curve)
+        // a range-only read of one file: the seconds 100 to 105 of a file of 600 s; the curve starts at 100 s
+        val window = listOf(RoughPipeline.PartInfo(0, File(dir, "a.mp4"), 0.0, 600.0, 600, hasAudio = true, used = true, probe = probe,
+            from = 100, to = 105))
+        val ranged = RoughPipeline.Result(emptyList(), prob, 600, probe, emptyArray(), emptyArray(), emptyArray(), emptyArray(), emptyMap(), window, 600.0)
+        assertEquals(listOf(mapOf("offsetMs" to 100_000L, "prob" to listOf(0.123, null, 0.9, 0.5, 0.25))), runner.curveJson(ranged)["parts"])
+    }
+
+    @Test
+    fun `the read seconds are the range and the margins, inside the video`() {
+        val m = RoughPipeline.MARGIN_S.toDouble()
+        assertEquals(3600.0, OnnxRoughRunner.readSeconds(null, 3600.0))
+        assertNull(OnnxRoughRunner.readSeconds(null, null))
+        assertEquals(1851.0 + 2 * m, OnnxRoughRunner.readSeconds(147_000L..1_998_000L, 8891.0))
+        // the margins stop at the start and at the end of the video
+        assertEquals(1000.0 + m, OnnxRoughRunner.readSeconds(0L..1_000_000L, 8891.0))
+        assertEquals(91.0 + m, OnnxRoughRunner.readSeconds(8_800_000L..8_891_000L, 8891.0))
+        // the length of the video is not known: the range and both margins
+        assertEquals(100.0 + 2 * m, OnnxRoughRunner.readSeconds(500_000L..600_000L, null))
     }
 
     @Test

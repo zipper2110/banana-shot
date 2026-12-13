@@ -18,11 +18,16 @@ import kotlin.math.sin
  *
  * The lab cuts the audio into blocks of [CHUNK_S] s, and the flux starts again at 0 in each block; this port does the
  * same. The frames are on one grid: frame j starts at sample j x [HOP] (a block is 60000 frames).
+ *
+ * A range-only read: [offsetSeconds] is the second of the video of the first sample. The frames and the blocks keep the
+ * grid of the full video, and row i is the second [offsetSeconds] + i. The first frame of the read has no frame before
+ * it, so its flux is 0 (as at a block start).
  */
-class RoughMel(private val seconds: Int) {
+class RoughMel(private val seconds: Int, private val offsetSeconds: Int = 0) {
     private val ring = FloatArray(NFFT)          // the last NFFT mono samples
     private var samples = 0L                     // mono samples so far
-    private var frame = 0L                       // the next frame to compute
+    private val firstFrame = offsetSeconds.toLong() * PER_SECOND
+    private var frame = firstFrame               // the next frame to compute (on the grid of the full video)
     private val re = DoubleArray(NFFT)
     private val im = DoubleArray(NFFT)
     private val mel = DoubleArray(NMEL)
@@ -49,7 +54,7 @@ class RoughMel(private val seconds: Int) {
 
     private fun computeFrame() {
         val j = frame++
-        val second = j / PER_SECOND
+        val second = j / PER_SECOND - offsetSeconds
         if (second >= seconds) return
         val start = samples - NFFT
         for (i in 0 until NFFT) {
@@ -64,7 +69,7 @@ class RoughMel(private val seconds: Int) {
             mel[m] = ln(s + 1e-8)
         }
         val inSecond = (j % PER_SECOND).toInt()
-        val blockStart = j % FRAMES_PER_CHUNK == 0L
+        val blockStart = j % FRAMES_PER_CHUNK == 0L || j == firstFrame
         if (inSecond == 0) {
             sumLevel.fill(0.0); sumFlux.fill(0.0); maxLevel.fill(Double.NEGATIVE_INFINITY)
         }

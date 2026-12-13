@@ -81,6 +81,11 @@ sealed interface DetectState {
         val plan: DetectPlan? = null,
         /** The stages of the script that printed "skip" in this run (their cache is valid; DetectProgress counts them 0). */
         val skipped: Set<String> = emptySet(),
+        /**
+         * A197: the run time of each stage for one second of video for the runner of this run
+         * ([DetectEngine.stageWeights]), or null for the times of the lab script ([DetectProgress.weight]).
+         */
+        val weights: Map<DetectStage, Double>? = null,
     ) : DetectState
 
     /** The run ended. [resultFile] is the copy of the result in the project folder. */

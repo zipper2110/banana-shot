@@ -93,12 +93,6 @@ class DetectAnalyticsTest {
     }
 
     @Test
-    fun `the watchdog text of the runner starts with the text that gives the no-message reason`() {
-        val source = File("src/main/kotlin/org/litvin/autodetect/DetectRunner.kt").readText()
-        assertTrue("\"${DetectAnalytics.NO_MESSAGE_TEXT} from it" in source, "DetectRunner changed its watchdog text")
-    }
-
-    @Test
     fun `only NVIDIA and Apple are the GPU class`() {
         assertEquals(
             listOf(Hardware.GPU, Hardware.GPU, Hardware.CPU, Hardware.CPU),

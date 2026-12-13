@@ -6,10 +6,6 @@ import java.io.File
 import java.time.LocalDateTime
 import kotlin.concurrent.thread
 
-private const val OVERLAY_LAYERS_FILE = "autodetect-overlay-layers.txt"
-
-private const val REVIEW_TAB_FILE = "autodetect-review-tab.txt"
-
 /** A152: the file beside run.log with the time of each line (ms after the start, one line for each line of run.log). */
 const val TIMES_FILE = "run.times"
 
@@ -48,31 +44,23 @@ class DetectRunner(val lab: DetectLab, private val appDataRoot: File) : DetectEn
 
     override val isRunning: Boolean get() = state is DetectState.Running
 
+    /** The kept choices of the user (A197: the release reads them with no lab runner). */
+    val prefs = DetectPrefs(appDataRoot)
+
     /** The settings that the user used last. */
-    fun loadSettings(): DetectSettings = DetectSettings.load(appDataRoot)
+    fun loadSettings(): DetectSettings = prefs.loadSettings()
 
     /** The names of the overlay parts that the user had on in the review window. */
-    fun loadOverlayLayers(): Set<String> = runCatching {
-        File(appDataRoot, OVERLAY_LAYERS_FILE).takeIf { it.isFile }?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
-    }.getOrNull() ?: emptySet()
+    fun loadOverlayLayers(): Set<String> = prefs.loadOverlayLayers()
 
     /** The tab of the review window that the user had open the last time (A61), or null. */
-    fun loadReviewTab(): String? = runCatching {
-        File(appDataRoot, REVIEW_TAB_FILE).takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
-    }.getOrNull()
+    fun loadReviewTab(): String? = prefs.loadReviewTab()
 
-    fun saveReviewTab(tab: String) {
-        runCatching { File(appDataRoot, REVIEW_TAB_FILE).writeText(tab) }.onFailure { logger.warn(it) { "Review tab not saved" } }
-    }
+    fun saveReviewTab(tab: String) = prefs.saveReviewTab(tab)
 
-    fun saveOverlayLayers(layers: Set<String>) {
-        runCatching { File(appDataRoot, OVERLAY_LAYERS_FILE).writeText(layers.joinToString(System.lineSeparator())) }
-            .onFailure { logger.warn(it) { "Overlay switches not saved" } }
-    }
+    fun saveOverlayLayers(layers: Set<String>) = prefs.saveOverlayLayers(layers)
 
-    fun saveSettings(settings: DetectSettings) {
-        runCatching { DetectSettings.save(appDataRoot, settings) }.onFailure { logger.warn(it) { "Detection settings not saved" } }
-    }
+    fun saveSettings(settings: DetectSettings) = prefs.saveSettings(settings)
 
     /**
      * Starts a run for the video [video] of the project in [projectDir]. [workName] names the work folder of the

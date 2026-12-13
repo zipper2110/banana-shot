@@ -90,7 +90,7 @@ internal class ReviewBoundsBar(
     override fun getToolTipText(event: MouseEvent): String? {
         if (event.y < shotsTop) return null
         val ms = msAt(event.x)
-        return shots.lastOrNull { ms >= it.startMs && ms <= it.untilMs }?.let(ShotViews::tip)
+        return shots.lastOrNull { ms >= it.startMs && ms <= it.untilMs }?.tip
     }
 
     private val shotsTop get() = LABEL_HEIGHT + TRACK_HEIGHT + SHOTS_GAP

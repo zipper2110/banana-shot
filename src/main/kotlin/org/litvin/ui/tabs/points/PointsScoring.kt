@@ -56,7 +56,8 @@ import org.litvin.ui.tabs.points.ui.ScoreboardSettingsDialog
 import org.litvin.ui.tabs.points.ui.TimingContext
 import org.litvin.ui.tabs.points.ui.ScoringButton
 import org.litvin.ui.tabs.points.ui.ScorePlayers
-import org.litvin.ui.tabs.points.detect.ReviewMarkup
+import org.litvin.ui.tabs.points.detect.ReviewRenderer
+import org.litvin.ui.tabs.points.detect.ReviewScoring
 import org.litvin.ui.tabs.points.detect.ServeSide
 import org.litvin.ui.tabs.points.ui.ScoringUi
 import java.awt.Color
@@ -1219,14 +1220,15 @@ internal class PointsScoring(
     // ---- The outcome markup of the review window (A85) ----------------------------------------------------------
 
     // The markup of the open review window, or null. It renders again after each change of the score.
-    private var review: ReviewMarkup? = null
+    private var review: ReviewRenderer? = null
 
     /**
-     * The outcome markup for the review window (A85): the same controls as the point bar, for the clip that the review
-     * selects. [sync] runs before each change, so that the scoring knows the clips of the project as they are now.
+     * The scoring of the outcome markup of the review window (A85): the same controls as the point bar, for the clip
+     * that the review selects. [sync] runs before each change, so that the scoring knows the clips of the project as
+     * they are now. The lab makes the markup with it ([reviewMarkup]) and gives it to [reviewShown].
      */
-    fun reviewMarkup(sync: () -> Unit): ReviewMarkup = ReviewMarkup(
-        object : ReviewMarkup.Scoring {
+    fun reviewScoring(sync: () -> Unit): ReviewScoring =
+        object : ReviewScoring {
             override val players: ScorePlayers get() = players()
             override val isAdvanced: Boolean get() = score.isAdvanced
             override fun stateOf(pointId: String?): PointControlsState = reviewState(pointId)
@@ -1245,11 +1247,15 @@ internal class PointsScoring(
             override fun endingOf(pointId: String): Ending? = score.detailOf(pointId).ending
             override fun choiceOf(choices: List<EndingChoice>, pointId: String): EndingChoice =
                 choiceFor(choices, timeline?.serverOfPoint?.getOrNull(points.indexOfFirst { it.id == pointId }))
-        },
-    ).also { review = it }
+        }
+
+    /** The markup of the review window that opened: it renders again after each change of the score. */
+    fun reviewShown(markup: ReviewRenderer) {
+        review = markup
+    }
 
     /** The review window closed: its markup does not render any more. */
-    fun reviewClosed(markup: ReviewMarkup) {
+    fun reviewClosed(markup: ReviewRenderer) {
         if (review === markup) review = null
     }
 

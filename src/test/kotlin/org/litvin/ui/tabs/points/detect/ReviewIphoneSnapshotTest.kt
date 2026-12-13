@@ -21,6 +21,7 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.ScoreboardSceneImage
+import org.litvin.ui.tabs.points.reviewMarkup
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.Component
 import java.awt.Graphics

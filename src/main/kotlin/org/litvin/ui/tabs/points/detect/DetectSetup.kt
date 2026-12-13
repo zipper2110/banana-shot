@@ -1,0 +1,93 @@
+package org.litvin.ui.tabs.points.detect
+
+import io.github.oshai.kotlinlogging.KotlinLogging
+import org.litvin.autodetect.DetectEngine
+import org.litvin.autodetect.DetectPrefs
+import org.litvin.autodetect.VideoIdentity
+import org.litvin.autodetect.rough.OnnxRoughRunner
+import org.litvin.autodetect.rough.RoughPipeline
+import org.litvin.ui.tabs.points.DetectPanelLab
+import org.litvin.ui.tabs.points.PointsScoring
+import org.litvin.ApplicationLayout
+import org.litvin.points.components.PointsDispatcher
+import java.awt.Component
+import java.io.File
+
+/**
+ * The detection of the app for the Points tab (A197): the runner, the kept choices, and the wizard. The release gives
+ * [RoughSetup]. The lab gives its own setup from a lab file ([DetectSetups.LAB_CLASS]), so that no release file
+ * refers to a lab file.
+ */
+internal interface DetectSetup {
+    val engine: DetectEngine
+    val prefs: DetectPrefs
+
+    /** True: the view of the first release (Basic Rough only, no winners). */
+    val roughOnly: Boolean
+
+    /** Opens the detection wizard for [host]. */
+    fun openWizard(owner: Component, host: DetectHost)
+
+    /**
+     * The lab parts of the Points tab (the lab review, the lab records of the review), or null (the release). [points]
+     * gives the clips of the Points tab; [projectDir] is the open project.
+     */
+    fun panelLab(points: ReviewPoints, dispatcher: PointsDispatcher, scoring: PointsScoring, projectDir: () -> File?): DetectPanelLab? = null
+}
+
+/** The detection of the first release: [engine] (the in-app runner) and the release wizard ([RoughWizard]). */
+internal class RoughSetup(
+    override val engine: DetectEngine,
+    /** The folder of the work folders of the runs, or null when the runner does not tell it. */
+    private val workRoot: File?,
+    override val prefs: DetectPrefs,
+) : DetectSetup {
+    override val roughOnly: Boolean get() = true
+
+    override fun openWizard(owner: Component, host: DetectHost) = wizard(owner, host).open()
+
+    /** The release wizard. Internal for tests. */
+    internal fun wizard(owner: Component, host: DetectHost) = RoughWizard(
+        owner, engine, host, workRoot,
+        workDir = { dir, video -> workRoot?.let { File(it, VideoIdentity.workName(dir, video)) } },
+        loadSettings = prefs::loadSettings,
+        saveSettings = prefs::saveSettings,
+    )
+}
+
+/** Gives a lab setup (in a lab file): its class name is [DetectSetups.LAB_CLASS]. */
+internal fun interface DetectSetupSource {
+    /** The lab setup, or null when the PC has no lab (no autodetect.json in [appDataRoot]). */
+    fun load(appDataRoot: File): DetectSetup?
+}
+
+/** Makes the detection of the app (A197). */
+internal object DetectSetups {
+    private val logger = KotlinLogging.logger {}
+
+    /** The object of the lab setup ([DetectSetupSource]). The release has no such class. */
+    const val LAB_CLASS = "org.litvin.ui.tabs.points.detect.LabDetectSetups"
+
+    /** The work folders of the in-app runs, in the app data folder. */
+    const val WORK_FOLDER = "detect-work"
+
+    /**
+     * The detection of the app: the lab setup when the PC has the lab; else the in-app Rough runner when its model
+     * files are there ([OnnxRoughRunner.defaultModelDir]); else null (no detection).
+     */
+    fun load(appDataRoot: File): DetectSetup? = lab(appDataRoot) ?: rough(appDataRoot)
+
+    private fun lab(appDataRoot: File): DetectSetup? {
+        val source = runCatching { Class.forName(LAB_CLASS).getField("INSTANCE").get(null) as? DetectSetupSource }.getOrNull() ?: return null
+        return runCatching { source.load(appDataRoot) }.onFailure { logger.warn(it) { "No lab detection" } }.getOrNull()
+    }
+
+    private fun rough(appDataRoot: File): DetectSetup? = runCatching {
+        val layout = ApplicationLayout.current()
+        val models = OnnxRoughRunner.defaultModelDir(layout)
+        if (!File(models, RoughPipeline.DINO_FILE).isFile || !File(models, RoughPipeline.RALLY_FILE).isFile) return null
+        OnnxRoughRunner.nativePath(layout)
+        val workRoot = File(appDataRoot, WORK_FOLDER).apply { mkdirs() }
+        RoughSetup(OnnxRoughRunner(models, workRoot, layout.ffmpegExecutable, layout.ffprobeExecutable), workRoot, DetectPrefs(appDataRoot))
+    }.onFailure { logger.warn(it) { "No in-app detection" } }.getOrNull()
+}

@@ -55,7 +55,7 @@ class DetectBarTest {
         try {
             val host = Host(File(root, "project").apply { mkdirs() })
             val runner = DetectRunner(DetectLab("python", "detect.py", File(root, "work").path), File(root, "appdata").apply { mkdirs() })
-            SwingUtilities.invokeAndWait { block(DetectBar(runner, host) { NOW }, runner, host) }
+            SwingUtilities.invokeAndWait { block(DetectBar(LabDetectSetup(runner), host) { NOW }, runner, host) }
         } finally {
             root.deleteRecursively()
         }

@@ -327,14 +327,14 @@ class DetectImportTest {
     fun `the warnings come from the result of the newest import`() {
         val dir = Files.createTempDirectory("detect-warn").toFile()
         try {
-            assertEquals(emptyList(), DetectImportLab.latestImportWarnings(dir))
+            assertEquals(emptyList(), DetectImport.latestImportWarnings(dir))
             val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
             DetectJson.mapper.writeValue(File(folder, "result-1.json"), result(rally(10.0, 20.0)).copy(warnings = listOf("old")))
             DetectJson.mapper.writeValue(File(folder, "result-2.json"), result(rally(10.0, 20.0)).copy(warnings = listOf("No court")))
             DetectJson.mapper.writeValue(File(folder, "import-1.json"), ImportRecord("1", "result-1.json", DetectSettings(), emptyList()))
             DetectJson.mapper.writeValue(File(folder, "import-2.json"), ImportRecord("2", "result-2.json", DetectSettings(), emptyList()))
 
-            assertEquals(listOf("No court"), DetectImportLab.latestImportWarnings(dir))
+            assertEquals(listOf("No court"), DetectImport.latestImportWarnings(dir))
         } finally {
             dir.deleteRecursively()
         }

@@ -6,7 +6,7 @@ import org.litvin.analytics.AnalyticsEvent
 import org.litvin.analytics.AnalyticsEvent.DetectOutcome
 import org.litvin.autodetect.ComputerProbe
 import org.litvin.autodetect.DetectResult
-import org.litvin.autodetect.DetectRunner
+import org.litvin.autodetect.DetectEngine
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.GpuKind
 import java.io.File
@@ -73,7 +73,7 @@ internal class DetectAnalytics(
         internal const val NO_MESSAGE_TEXT = "The detection stopped: no message"
 
         /** Listens to [runner]. The class of the computer comes from a probe on a background thread (nvidia-smi). */
-        fun attach(runner: DetectRunner, analytics: Analytics, probe: ComputerProbe = ComputerProbe.system()): DetectAnalytics {
+        fun attach(runner: DetectEngine, analytics: Analytics, probe: ComputerProbe = ComputerProbe.system()): DetectAnalytics {
             val hardware = CompletableFuture.supplyAsync { hardwareOf(probe.facts(null).gpuKind) }
             val detectAnalytics = DetectAnalytics(analytics, { runCatching { hardware.join() }.getOrDefault(AnalyticsEvent.Hardware.CPU) })
             runner.listen(detectAnalytics::onState)

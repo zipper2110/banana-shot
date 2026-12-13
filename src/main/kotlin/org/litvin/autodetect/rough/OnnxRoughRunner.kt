@@ -1,0 +1,298 @@
+package org.litvin.autodetect.rough
+
+import io.github.oshai.kotlinlogging.KotlinLogging
+import org.litvin.ApplicationLayout
+import org.litvin.RuntimeLayout
+import org.litvin.autodetect.DetectEngine
+import org.litvin.autodetect.DetectFeed
+import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectJson
+import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectStage
+import org.litvin.autodetect.DetectState
+import org.litvin.autodetect.VideoIdentity
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.concurrent.thread
+import kotlin.math.ceil
+import kotlin.math.floor
+
+/**
+ * A191: the Rough level in the app, with no Python ([DetectEngine]). It runs [RoughPipeline] (ffprobe and ffmpeg as
+ * separate processes, DINOv2 in ONNX Runtime, the rally model in Kotlin) and writes `result.json` version 2 with the
+ * rows of `rallies` (start, end, kind "rally", prob), as `detect.py` with no ball pass. [DetectImport] reads it.
+ *
+ * - [modelDir]: the folder of [RoughPipeline.DINO_FILE] and [RoughPipeline.RALLY_FILE] ([defaultModelDir]).
+ * - [workRoot]: the work folders of the runs (result.json and run.log of each run).
+ * - The match range of the settings limits the rows (as `detect.match_range`: whole seconds, at least 10 s). The
+ *   threshold of the settings is not used: the Rough rows have their own limits ([RoughRows]).
+ * - No cache: a second run reads the video again.
+ * - The work folder gets the files that [org.litvin.ui.tabs.points.detect.EarlierRun] reads, as `detect.py` writes
+ *   them: `run.log` with the lines `@stage <code> start|done`, `@progress <code> <part>`, `@result <file>` and
+ *   `@error <text>`; `stage_times.json` (the seconds of each stage); `settings.json` with the match range. A stop
+ *   writes no `@error` line, so the run is "stopped", not "failed". The stack trace of a fault goes to `error.log`.
+ */
+class OnnxRoughRunner(
+    private val modelDir: File,
+    private val workRoot: File,
+    private val ffmpeg: String,
+    private val ffprobe: String,
+    private val threads: Int = Runtime.getRuntime().availableProcessors(),
+) : DetectEngine {
+    private val logger = KotlinLogging.logger {}
+    private val feed = DetectFeed()
+
+    @Volatile
+    private var stopped = false
+
+    override val state: DetectState get() = feed.state
+
+    override fun listen(listener: (DetectState) -> Unit): () -> Unit = feed.listen(listener)
+
+    /** True when both model files are there. */
+    fun isAvailable(): Boolean = File(modelDir, RoughPipeline.DINO_FILE).isFile && File(modelDir, RoughPipeline.RALLY_FILE).isFile
+
+    @Synchronized
+    override fun start(
+        projectDir: File,
+        workName: String,
+        video: File,
+        settings: DetectSettings,
+        videoSeconds: Double?,
+        rangeMs: LongRange?,
+    ): Boolean {
+        if (isRunning) return false
+        stopped = false
+        val work = File(workRoot, workName).apply { mkdirs() }
+        val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: videoSeconds
+        feed.begin(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = false, weights = stageWeights))
+        thread(name = "rough-run", isDaemon = true) { run(projectDir, work, video, settings, rangeMs) }
+        return true
+    }
+
+    /**
+     * The run time on this computer: the seconds of the video times the measured cost of one second (E454: 0.30 s with
+     * 16 threads on the dev PC, 8 cores with 2 threads each; 95 % of it the image stage), scaled by the count of threads.
+     * The run reads the full video also for a match range (the range limits only the rows, as `detect.py`), so the
+     * range does not make the run shorter (E455). Null when the length of the video is not known.
+     */
+    /** A197: the stage times of [STAGE_SECONDS] on this computer (the same thread rule as [estimateSeconds]). */
+    override val stageWeights: Map<DetectStage, Double>
+        get() = STAGE_SECONDS.mapValues { it.value * REFERENCE_THREADS / threads.coerceAtLeast(1) }
+
+    override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? {
+        val seconds = videoSeconds(video) ?: rangeMs?.let { (it.last - it.first) / 1000.0 } ?: return null
+        return seconds * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
+    }
+
+    /** The length of the video from ffprobe (format duration), or null. */
+    private fun videoSeconds(video: File): Double? = runCatching {
+        val p = ProcessBuilder(ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video.absolutePath)
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val text = p.inputStream.bufferedReader().readText().trim()
+        p.waitFor()
+        text.toDoubleOrNull()
+    }.getOrNull()
+
+    override fun stop() {
+        stopped = true
+    }
+
+    @Synchronized
+    override fun reset() {
+        if (!isRunning) feed.idle()
+    }
+
+    private fun run(projectDir: File, work: File, video: File, settings: DetectSettings, rangeMs: LongRange?) {
+        val log = RunLog(work)
+        val t0 = System.nanoTime()
+        try {
+            log.begin(rangeMs)
+            if (!isAvailable()) throw IllegalStateException("The Rough model files are not in $modelDir.")
+            nativePath()
+            var stage = ""
+            var range: Pair<Int, Int>? = null
+            val result = RoughPipeline(ffmpeg, ffprobe, modelDir, threads).run(
+                video,
+                rangeOf = { n -> matchRange(rangeMs, n).also { range = it }?.let { it.first.toDouble()..it.second.toDouble() } },
+                progress = { name, part ->
+                    if (name != stage) {
+                        if (stage.isNotEmpty()) {
+                            feed.stageDone(stage, null)
+                            log.stageDone(stage)
+                        }
+                        stage = name
+                        feed.stageStart(name)
+                        log.stageStart(name)
+                    }
+                    if (part < 1.0) {
+                        feed.progress(name, part)
+                        log.progress(name, part)
+                    } else {
+                        feed.stageDone(name, null)
+                        log.stageDone(name)
+                        stage = ""
+                    }
+                },
+                cancel = { stopped },
+            )
+            val file = File(work, "result.json")
+            DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(file, resultJson(video, work, settings, result, range,
+                (System.nanoTime() - t0) / 1e9))
+            val folder = File(projectDir, DetectImport.FOLDER).apply { mkdirs() }
+            val copy = file.copyTo(File(folder, "result-${LocalDateTime.now().format(DetectImport.STAMP)}.json"), overwrite = true)
+            log.text("rough run: ${result.rows.size} rows, ${result.seconds} s of video, stages ${result.stageSeconds}")
+            log.line("@result ${copy.absolutePath}")
+            feed.finished(projectDir, copy)
+        } catch (e: Throwable) {
+            val stop = stopped || e is InterruptedException
+            if (stop) {
+                log.text("rough run stopped")
+            } else {
+                logger.warn(e) { "Rough run failed" }
+                log.error(e)
+            }
+            feed.failed(projectDir, if (stop) null else e.message ?: e.javaClass.simpleName, log.file.takeIf { it.isFile })
+        }
+    }
+
+    /** The files of the work folder that the wizard reads (see the class comment). Faults of these files are ignored. */
+    private class RunLog(private val work: File) {
+        val file = File(work, "run.log")
+        private val times = linkedMapOf<String, Double>()
+        private val started = HashMap<String, Long>()
+        private var lastPart = -1.0
+
+        fun begin(rangeMs: LongRange?) = safe {
+            file.writeText("")
+            val settings = File(work, "settings.json")
+            if (rangeMs == null) settings.delete()
+            else DetectJson.mapper.writeValue(settings, mapOf("range" to listOf(rangeMs.first / 1000.0, rangeMs.last / 1000.0)))
+            File(work, "stage_times.json").delete()
+            File(work, "error.log").delete()
+        }
+
+        fun stageStart(code: String) {
+            started[code] = System.nanoTime()
+            lastPart = -1.0
+            line("@stage $code start")
+        }
+
+        fun progress(code: String, part: Double) {
+            if (part - lastPart < 0.01) return
+            lastPart = part
+            line("@progress $code ${"%.3f".format(java.util.Locale.ROOT, part)}")
+        }
+
+        fun stageDone(code: String) {
+            val t = started.remove(code) ?: return
+            line("@stage $code done")
+            times[code] = Math.round((System.nanoTime() - t) / 1e8) / 10.0
+            safe { DetectJson.mapper.writeValue(File(work, "stage_times.json"), times) }
+        }
+
+        fun error(e: Throwable) {
+            safe { File(work, "error.log").writeText(e.stackTraceToString()) }
+            line("@error ${(e.message ?: e.javaClass.simpleName).replace('\n', ' ')}")
+        }
+
+        fun text(text: String) = line(text)
+
+        fun line(text: String) = safe { file.appendText(text + "\n") }
+
+        private fun safe(block: () -> Unit) {
+            runCatching(block)
+        }
+    }
+
+    internal fun resultJson(
+        video: File,
+        work: File,
+        settings: DetectSettings,
+        r: RoughPipeline.Result,
+        range: Pair<Int, Int>?,
+        totalSeconds: Double,
+    ): Map<String, Any?> = linkedMapOf(
+        "version" to 2,
+        "video" to video.absolutePath,
+        "videoId" to VideoIdentity.of(video),
+        "work" to work.absolutePath,
+        "videoSeconds" to r.seconds,
+        "settings" to linkedMapOf(
+            "ballPass" to false,
+            "level" to settings.effectiveLevel.code,
+            "threshold" to DetectSettings.RUN_THRESHOLD,
+            "shortPoints" to DetectSettings.RUN_SHORT_POINTS,
+        ) + (range?.let { mapOf("range" to listOf(it.first.toDouble(), it.second.toDouble())) } ?: emptyMap()),
+        "range" to range?.let { listOf(it.first.toDouble(), it.second.toDouble()) },
+        "machine" to "app",
+        "rallyModel" to RALLY_MODEL,
+        "engine" to ENGINE,
+        "cache" to mapOf("ballFile" to null, "stageKeys" to mapOf("rallies" to "$ENGINE:$RALLY_MODEL")),
+        "stageSeconds" to r.stageSeconds.mapValues { Math.round(it.value * 10) / 10.0 },
+        "thisRunSeconds" to Math.round(totalSeconds * 10) / 10.0,
+        "created" to LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT)),
+        "partial" to false,
+        "warnings" to emptyList<String>(),
+        "rallies" to r.rows.map { mapOf("start" to it.start, "end" to it.end, "kind" to "rally", "prob" to it.prob) },
+    )
+
+    companion object {
+        const val RALLY_MODEL = "basedelta"
+        const val ENGINE = "onnx-rough-1"
+
+        /**
+         * E454: the run time for one second of video with [REFERENCE_THREADS] threads (the dev PC: 8 cores, 16 logical
+         * processors; 5 lab videos, 0.29 to 0.33 s). The integration run (E455) measured 181 s for a 600 s clip.
+         */
+        const val SECONDS_PER_VIDEO_SECOND = 0.30
+        const val REFERENCE_THREADS = 16
+
+        /**
+         * A197: the run time of each stage for one second of video with [REFERENCE_THREADS] threads, for the progress
+         * bars (E454, the m1020 clip, 900 s of video: media 6 s, audio 7 s, image 250 s, rallies 1 s). The lab weights of
+         * [DetectProgress] are the times of the Python script: with them the bars ran to 97 % at 31 % of the image stage.
+         */
+        val STAGE_SECONDS: Map<DetectStage, Double> = mapOf(
+            DetectStage.MEDIA to 6.0 / 900,
+            DetectStage.AUDIO to 7.0 / 900,
+            DetectStage.IMAGE to 250.0 / 900,
+            DetectStage.RALLIES to 1.0 / 900,
+        )
+
+        /**
+         * The folder of the Rough model files: the property `bananashot.roughModels`, else `natives/<platform>/models`
+         * of the app folder, else `target/native/<platform>/models` (development).
+         */
+        fun defaultModelDir(layout: RuntimeLayout = ApplicationLayout.current()): File {
+            System.getProperty("bananashot.roughModels")?.let { return File(it) }
+            val platform = layout.nativeRoot.name
+            return listOf(File(layout.nativeRoot, "models"), File("target/native/$platform/models"))
+                .firstOrNull { File(it, RoughPipeline.DINO_FILE).isFile } ?: File(layout.nativeRoot, "models")
+        }
+
+        /**
+         * ONNX Runtime loads its DLLs from `natives/<platform>/onnxruntime` of the app folder when that folder exists
+         * (not from a copy in %TEMP%). Call before the first ONNX Runtime class loads.
+         */
+        fun nativePath(layout: RuntimeLayout = ApplicationLayout.current()) {
+            if (System.getProperty("onnxruntime.native.path") != null) return
+            val dir = File(layout.nativeRoot, "onnxruntime")
+            if (dir.isDirectory) System.setProperty("onnxruntime.native.path", dir.absolutePath)
+        }
+
+        /**
+         * detect.match_range: the range in whole seconds (start down, end up) inside 0 to [n]; null for no range and for
+         * the full video. A range of less than 10 s is an error.
+         */
+        internal fun matchRange(rangeMs: LongRange?, n: Int): Pair<Int, Int>? {
+            rangeMs ?: return null
+            val a = maxOf(0, floor(rangeMs.first / 1000.0).toInt())
+            val b = minOf(n, ceil(rangeMs.last / 1000.0).toInt())
+            require(b - a >= 10) { "The match range ${rangeMs.first / 1000.0} s to ${rangeMs.last / 1000.0} s is shorter than 10 s (the video has $n s)." }
+            return if (a == 0 && b >= n) null else a to b
+        }
+    }
+}

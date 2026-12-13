@@ -86,7 +86,9 @@ class DetectImportTest {
     fun `winners off gives clips with no winner`() {
         val plan = DetectImport.plan(result(rally(10.0, 20.0)), emptyList(), advanced = false, DetectSettings(addWinners = false), ids)
 
-        assertEquals(Outcome.NONE, plan.outcomes.values.single())
+        // A197 window check: no outcome is written for a clip with no winner; the score reads it as NONE
+        assertEquals(emptyMap(), plan.outcomes)
+        assertEquals(1, plan.points.size)
     }
 
     @Test
@@ -177,7 +179,7 @@ class DetectImportTest {
         val detected = result(rally(10.0, 20.0, "P1"), rally(30.0, 40.0, "P2"), rally(50.0, 60.0, winner = null, confidence = null))
         val plan = DetectImport.plan(detected, emptyList(), advanced = false, DetectSettings(), ids, swapped = true)
 
-        assertEquals(listOf(Outcome.P2, Outcome.P1, Outcome.NONE), plan.points.map { plan.outcomes[it.id] })
+        assertEquals(listOf(Outcome.P2, Outcome.P1, null), plan.points.map { plan.outcomes[it.id] })
     }
 
     @Test

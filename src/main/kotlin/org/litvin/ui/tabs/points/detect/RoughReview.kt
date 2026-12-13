@@ -723,6 +723,9 @@ internal class RoughReview(
         gapButton.isEnabled = gapCount > 0
         gapButton.toolTipText = tr("detect.review.nextGapTipCount", "count" to gapCount)
         refreshPlayButton()
+        // A197 window check: a warning and its answers make the point panel taller, and the list shorter. The list
+        // brings the selected row into view again after that layout, else the selected row can be under the panel.
+        SwingUtilities.invokeLater { list.selectedIndex.takeIf { it >= 0 }?.let(list::ensureIndexIsVisible) }
     }
 
     private fun refreshPlayButton() {

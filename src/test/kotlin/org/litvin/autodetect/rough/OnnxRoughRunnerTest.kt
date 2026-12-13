@@ -24,6 +24,14 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
+    fun `the progress counts the full video also for a match range, because the run reads the full video`() {
+        assertEquals(8891.0, OnnxRoughRunner.runSeconds(8891.0, 147_000L..1_998_000L))
+        assertEquals(1851.0, OnnxRoughRunner.runSeconds(null, 147_000L..1_998_000L))
+        assertEquals(8891.0, OnnxRoughRunner.runSeconds(8891.0, null))
+        assertNull(OnnxRoughRunner.runSeconds(null, null))
+    }
+
+    @Test
     fun `the result file is read by DetectResult`(@TempDir dir: File) {
         val video = File(dir, "v.mp4").apply { writeBytes(ByteArray(1000) { it.toByte() }) }
         val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe")

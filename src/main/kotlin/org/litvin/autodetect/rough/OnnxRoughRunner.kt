@@ -94,7 +94,7 @@ class OnnxRoughRunner(
         if (isRunning) return false
         stopped = false
         val work = File(workRoot, workName).apply { mkdirs() }
-        val seconds = rangeMs?.let { (it.last - it.first) / 1000.0 } ?: timelineSeconds
+        val seconds = runSeconds(timelineSeconds, rangeMs)
         feed.begin(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = false, weights = stageWeights))
         thread(name = "rough-run", isDaemon = true) { run(projectDir, work, video, settings, rangeMs) }
         return true
@@ -473,6 +473,15 @@ class OnnxRoughRunner(
             val dir = File(layout.nativeRoot, "onnxruntime")
             if (dir.isDirectory) System.setProperty("onnxruntime.native.path", dir.absolutePath)
         }
+
+        /**
+         * A197 (S2, Part A of the window check): the video seconds that the run reads, for the progress and the time
+         * left: the full timeline also for a match range, because the run reads the full video (E455); the range length
+         * only when the full length is not known. Before, the range length made the time left far too short (m1116,
+         * a 31 min range: "about 12 min left" in a run of 54 min).
+         */
+        internal fun runSeconds(timelineSeconds: Double?, rangeMs: LongRange?): Double? =
+            timelineSeconds?.takeIf { it > 0 } ?: rangeMs?.let { (it.last - it.first) / 1000.0 }
 
         /**
          * detect.match_range: the range in whole seconds (start down, end up) inside 0 to [n]; null for no range and for

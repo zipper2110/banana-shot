@@ -45,10 +45,17 @@ class Export(unittest.TestCase):
         self.assertEqual([(p["id"], p["startMs"], p["endMs"], p["bounds"]) for p in g["points"]],
                          [("a", 10000, 20000, "auto"), ("b", 31000, 40000, "edited"), ("c", 50000, 55000, "added")])
         self.assertTrue(all(p["outcome"] == "UNKNOWN" for p in g["points"]))
-        self.assertEqual(g["negatives"], [{"startMs": 44000, "endMs": 47000, "reason": "fault"},
-                                          {"startMs": 70000, "endMs": 75000, "reason": "other"}])
+        self.assertEqual(g["negatives"], [{"startMs": 44000, "endMs": 47000, "reason": "fault", "by": "user"},
+                                          {"startMs": 70000, "endMs": 75000, "reason": "other", "by": "user"}])
         self.assertEqual(g["span"], [0, 90000])
         self.assertEqual((g["source"], g["model"], g["reviewMinutes"]), ("review", "onnx-rough-1:basedelta", 12.5))
+
+    def test_a_rule_row_is_a_negative_only_when_the_user_confirmed_it(self):
+        project(self.tmp, [auto_point("a", 10000, 20000)], [(10.0, 20.0)], [(0, "a")],
+                declined=[{"pointId": "r1", "pointStartMs": 30000, "pointEndMs": 35000, "reason": "fault", "removedBy": "rule",
+                           "kept": True},
+                          {"pointId": "r2", "pointStartMs": 40000, "pointEndMs": 45000, "reason": "fault", "removedBy": "rule"}])
+        self.assertEqual(rg.build(self.tmp)["negatives"], [{"startMs": 30000, "endMs": 35000, "reason": "fault", "by": "rule"}])
 
     def test_not_complete_is_refused(self):
         project(self.tmp, [auto_point("a", 10000, 20000)], [(10.0, 20.0)], [(0, "a")], complete=False)

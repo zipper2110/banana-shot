@@ -301,7 +301,10 @@ internal class RoughReview(
         player.setRate(SessionSettings.toRate(SessionSettings.clampIndex(SessionSettings.playbackSpeedIndex)))
         reload()
         reviewStartPoint(points, selectId)?.let { select(it.id, play = false) }
-        if (labelDir != null) Toolkit.getDefaultToolkit().addAWTEventListener(actionListener, java.awt.AWTEvent.KEY_EVENT_MASK or java.awt.AWTEvent.MOUSE_EVENT_MASK)
+        if (labelDir != null) {
+            Toolkit.getDefaultToolkit().addAWTEventListener(actionListener, java.awt.AWTEvent.KEY_EVENT_MASK or java.awt.AWTEvent.MOUSE_EVENT_MASK)
+            deleteButton.toolTipText = tr("detect.label.deleteTip")       // the second delete key of label mode
+        }
     }
 
     // ---- Layout --------------------------------------------------------------------------------------

@@ -44,6 +44,15 @@ class LabelRecordTest {
     }
 
     @Test
+    fun `the curve of a real result json gives the weak places, with a null second skipped`() {
+        // The shape of OnnxRoughRunner.curveJson (S5, 45ede939): a NaN second is null.
+        val text = "{\"curve\": {\"stepS\": 1.0, \"parts\": [{\"offsetMs\": 30000, \"prob\": [0.0, null, 0.2, 0.12, 0.0, null]}]}}"
+        val result = DetectJson.mapper.readValue(text, DetectResult::class.java)
+        val weak = LabelRecord.weak(emptyList(), result.curve)
+        assertEquals(listOf("weak:32" to (32_000L to 34_000L)), weak.map { it.key to (it.startMs to it.endMs) })
+    }
+
+    @Test
     fun `the saved states stay, an old item stays in the file, and the file is complete only with no open row and no unchecked point`() {
         val dir = Files.createTempDirectory("label-record").toFile()
         try {

@@ -531,6 +531,7 @@ class RoughReviewTest {
                 assertNull(window.rootPane.actionMap.get("review.shift DELETE"))
                 assertNull(window.labelStatusText)
                 assertEquals(emptyList(), window.labelKeys)
+                assertEquals(tr("detect.review.deleteTip"), (window.contentPane.find("review-delete") as JButton).toolTipText)
                 key("DELETE")
                 assertEquals(listOf("a"), host.declined)
                 assertEquals(emptyMap(), host.reasons)                            // the normal delete has no reason
@@ -562,6 +563,7 @@ class RoughReviewTest {
                 assertEquals(listOf("start:|a", "long:c|d", "weak:100", "end:d|"), window.labelKeys)
                 assertEquals("Label mode: 8 open", window.labelStatusText)
                 assertTrue(shown("review-label-status"))
+                assertTrue((window.contentPane.find("review-delete") as JButton).toolTipText.contains("Shift+Delete"))
                 window.labelAction("long:c|d", ReviewGapAction.CLOSE)
                 assertEquals(listOf("start:|a", "weak:100", "end:d|"), window.labelKeys)
                 window.labelAction("weak:100", ReviewGapAction.ADD)                // a point at the weak place

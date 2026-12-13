@@ -112,30 +112,15 @@ class RoughServeTest {
         val mid = m(960.0, 650.0)
         assertTrue(abs(mid[0]) < 0.01)
         // the service corners: the same map from the 4 points that the doubles map gives for them
-        val inv = RoughServe.SERVICE_CORNERS.map { c -> findPixel(m, c) }
-        val m2 = RoughServe.courtMap(inv)
+        val toPixel = RoughServe.courtMap(RoughServe.DOUBLES_CORNERS, corners)
+        val inv = RoughServe.SERVICE_CORNERS.map { c -> toPixel(c[0], c[1]) }
+        assertEquals(553.1985, inv[0][0], 1e-3)
+        assertEquals(742.394, inv[0][1], 1e-3)
+        val m2 = RoughServe.courtMap(inv, RoughServe.SERVICE_CORNERS)
         val p = m2(700.0, 800.0)
         val q = m(700.0, 800.0)
         assertEquals(q[0], p[0], 1e-6)
         assertEquals(q[1], p[1], 1e-6)
-    }
-
-    /** The pixel that [m] maps to the court point [c] (Newton steps on the 2 x 2 system). */
-    private fun findPixel(m: (Double, Double) -> DoubleArray, c: DoubleArray): DoubleArray {
-        var x = 960.0
-        var y = 600.0
-        repeat(50) {
-            val f = m(x, y)
-            val fx = m(x + 1e-3, y)
-            val fy = m(x, y + 1e-3)
-            val a = (fx[0] - f[0]) / 1e-3; val b = (fy[0] - f[0]) / 1e-3
-            val cc = (fx[1] - f[1]) / 1e-3; val d = (fy[1] - f[1]) / 1e-3
-            val e0 = c[0] - f[0]; val e1 = c[1] - f[1]
-            val det = a * d - b * cc
-            x += (d * e0 - b * e1) / det
-            y += (a * e1 - cc * e0) / det
-        }
-        return doubleArrayOf(x, y)
     }
 
     @Test

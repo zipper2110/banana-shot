@@ -151,7 +151,7 @@ object RoughServe {
      * The map of picture pixels to court metres from 4 points of the court: [pixels] in the picture and the same
      * points [metres] on the court (x > 0 is right in the picture for the near half, y < 0 is the near half).
      */
-    fun courtMap(pixels: List<DoubleArray>, metres: List<DoubleArray> = DOUBLES_CORNERS): (Double, Double) -> DoubleArray {
+    fun courtMap(pixels: List<DoubleArray>, metres: List<DoubleArray>): (Double, Double) -> DoubleArray {
         require(pixels.size == 4 && metres.size == 4) { "the court needs 4 points" }
         val m = homography(pixels, metres)
         return { x, y ->

@@ -135,6 +135,19 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
+    fun `serve input from the settings - format and the 4 service corners`() {
+        assertEquals(false, OnnxRoughRunner.serveInputOf(DetectSettings()).doubles)
+        val noCourt = OnnxRoughRunner.serveInputOf(DetectSettings(format = DetectSettings.FORMAT_DOUBLES))
+        assertEquals(true, noCourt.doubles)
+        assertNull(noCourt.court)
+        val pts = listOf(listOf(500.0, 900.0), listOf(1400.0, 900.0), listOf(1200.0, 400.0), listOf(700.0, 400.0))
+        val court = OnnxRoughRunner.serveInputOf(DetectSettings(format = DetectSettings.FORMAT_DOUBLES, court = pts)).court!!
+        assertEquals(RoughServe.SERVICE_CORNERS, court.metres)
+        assertEquals(1400.0, court.pixels[1][0])
+        assertNull(OnnxRoughRunner.serveInputOf(DetectSettings(format = DetectSettings.FORMAT_DOUBLES, court = pts.take(3))).court)
+    }
+
+    @Test
     fun `pose threads - half of the logical processors, 1 to 8`() {
         assertEquals(8, OnnxRoughRunner.poseThreads(16))
         assertEquals(4, OnnxRoughRunner.poseThreads(8))

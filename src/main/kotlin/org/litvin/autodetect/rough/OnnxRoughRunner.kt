@@ -48,13 +48,6 @@ class OnnxRoughRunner(
     @Volatile
     private var stopped = false
 
-    /**
-     * The serve step (E468, E470): the match format and the court of the project. The app sets it; the default is
-     * singles with no court.
-     */
-    @Volatile
-    var serveInput: (File) -> RoughServeInput = { RoughServeInput() }
-
     override val state: DetectState get() = feed.state
 
     override fun listen(listener: (DetectState) -> Unit): () -> Unit = feed.listen(listener)
@@ -115,11 +108,13 @@ class OnnxRoughRunner(
      */
     /** A197: the stage times of [STAGE_SECONDS] on this computer (the same thread rule as [estimateSeconds]). */
     override val stageWeights: Map<DetectStage, Double>
-        get() = STAGE_SECONDS.mapValues { it.value * REFERENCE_THREADS / threads.coerceAtLeast(1) }
+        get() = (STAGE_SECONDS + (if (RoughServeStage.available(modelDir)) mapOf(DetectStage.SERVE to SERVE_SECONDS) else emptyMap()))
+            .mapValues { it.value * REFERENCE_THREADS / threads.coerceAtLeast(1) }
 
     override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? {
         val seconds = videoSeconds(video) ?: rangeMs?.let { (it.last - it.first) / 1000.0 } ?: return null
-        return seconds * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
+        val serve = if (RoughServeStage.available(modelDir)) SERVE_SECONDS else 0.0
+        return seconds * (SECONDS_PER_VIDEO_SECOND + serve) * REFERENCE_THREADS / threads.coerceAtLeast(1)
     }
 
     /**
@@ -196,7 +191,7 @@ class OnnxRoughRunner(
                 },
                 cancel = { stopped },
             )
-            val input = serveInput(projectDir)
+            val input = serveInputOf(settings)
             var serveSeconds: Double? = null
             val serve = if (RoughServeStage.available(modelDir) && result.rows.isNotEmpty()) {
                 val t = System.nanoTime()
@@ -434,6 +429,23 @@ class OnnxRoughRunner(
          * bars (E454, the m1020 clip, 900 s of video: media 6 s, audio 7 s, image 250 s, rallies 1 s). The lab weights of
          * [DetectProgress] are the times of the Python script: with them the bars ran to 97 % at 31 % of the image stage.
          */
+        /**
+         * The serve step for one second of video with [REFERENCE_THREADS] threads (E468: 3 pictures for each row, about
+         * 107 rows in an hour, 1.2 s for each picture with 8 pose threads: 6.3 min for each hour of video).
+         */
+        const val SERVE_SECONDS = 0.105
+
+        /**
+         * The input of the serve step from the run settings: doubles when [DetectSettings.format] is doubles; the court
+         * from [DetectSettings.court] (the 4 service-box corners on the singles side lines, [RoughServe.SERVICE_CORNERS]),
+         * when it has 4 points.
+         */
+        internal fun serveInputOf(settings: DetectSettings): RoughServeInput = RoughServeInput(
+            doubles = settings.format == DetectSettings.FORMAT_DOUBLES,
+            court = settings.court?.takeIf { c -> c.size == 4 && c.all { it.size == 2 } }
+                ?.let { c -> RoughCourt(c.map { doubleArrayOf(it[0], it[1]) }, RoughServe.SERVICE_CORNERS) },
+        )
+
         val STAGE_SECONDS: Map<DetectStage, Double> = mapOf(
             DetectStage.MEDIA to 6.0 / 900,
             DetectStage.AUDIO to 7.0 / 900,

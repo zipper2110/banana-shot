@@ -7,8 +7,10 @@ import java.io.File
  * pictures of the seconds a - 1, a and a + 1 of its file (the pictures of the image stage, [RoughMedia.Probe.pictureOfSecond]),
  * the people ([RoughPose]), the server end and the serve side ([RoughServe]), then the same-side fault rule.
  * - Singles: the E468 rule with no court.
- * - Doubles: the E470 rule; it needs the court ([RoughCourt]). With no court the rows of a doubles match get no serve,
- *   and the fault rule is off.
+ * - Doubles: the E470 rule with the court of each row (E472, plan (b)): a [CourtDetect] at the start of each file (a
+ *   file has its own camera position), then a [CourtTrack] fit on the picture of the row start. A row with no trusted
+ *   court gets no serve (so the fault rule does not use it). A court of the project ([RoughCourt]) is only a start
+ *   court for a file where the detection finds none.
  * The rows do not change here: [Output.removed] names the rows that the fault rule takes out.
  */
 class RoughServeStage(
@@ -17,8 +19,17 @@ class RoughServeStage(
     private val modelDir: File,
     private val threads: Int = Runtime.getRuntime().availableProcessors(),
 ) {
-    /** [serves]: one for each row; [removed]: the indexes of the rows that the fault rule takes out. */
-    class Output(val serves: List<RoughServe.Serve>, val removed: Set<Int>, val pictures: Int)
+    /**
+     * [serves]: one for each row; [removed]: the indexes of the rows that the fault rule takes out; [courts]: doubles
+     * only, the court of each row (the 4 service-line corners as [CourtDetect.COURT4] in pixels; null: no trusted court).
+     */
+    class Output(
+        val serves: List<RoughServe.Serve>,
+        val removed: Set<Int>,
+        val pictures: Int,
+        val courts: List<DoubleArray?> = emptyList(),
+        val courtSeconds: Double = 0.0,
+    )
 
     /** A file of the match: its start on the timeline, its count of seconds, its frame times. */
     class FileRef(val video: File, val startS: Double, val seconds: Int, val probe: RoughMedia.Probe)
@@ -40,11 +51,13 @@ class RoughServeStage(
         people: (File, Int, List<RoughPose.Person>) -> Unit = { _, _, _ -> },
     ): Output {
         if (rows.isEmpty()) return Output(emptyList(), emptySet(), 0)
-        if (doubles && court == null) return Output(rows.map { RoughServe.Serve(null, null) }, emptySet(), 0)
-        val toCourt = court?.let { RoughServe.courtMap(it.pixels, it.metres) }
         val media = RoughMedia(ffmpeg, ffprobe)
         val starts = HashMap<File, Double>()
         var pictures = 0
+        val courts = ArrayList<DoubleArray?>()
+        var courtNanos = 0L
+        var track: CourtTrack? = null
+        var trackFile: FileRef? = null
         val serves = RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads).use { pose ->
             rows.mapIndexed { i, row ->
                 if (cancel()) throw InterruptedException("stopped")
@@ -58,6 +71,26 @@ class RoughServeStage(
                 val start = starts.getOrPut(f.video) { media.startTime(f.video) }
                 val decoded = media.framesAt(f.video, f.probe, times, !f.probe.fps1, start)
                 val (w, h) = RoughMedia.frameSize(f.probe)
+                var toCourt: ((Double, Double) -> DoubleArray)? = null
+                if (doubles) {
+                    val t0 = System.nanoTime()
+                    if (trackFile !== f) {
+                        trackFile = f
+                        track = CourtTrack(CourtDetect(w, h), minOf(f.seconds, k.size)) { s -> picture(media, f, k, s, start) }
+                        val inFile = rows.filter { r -> (files.lastOrNull { it.startS <= r.start + 1e-6 } ?: files.first()) === f }
+                            .map { r -> Math.round(r.start - f.startS).toInt() }
+                        track!!.startAt(inFile, court?.let { startCorners(it) })
+                    }
+                    val pa = idx.distinct().sorted().indexOf(if (a in 0 until minOf(f.seconds, k.size)) k[a] else -1)
+                    val win = track!!.rowAt(a, a + 1, if (pa >= 0) decoded[pa] else null)
+                    courtNanos += System.nanoTime() - t0
+                    courts.add(if (win.ok) win.corners else null)
+                    if (!win.ok) return@mapIndexed RoughServe.Serve(null, null)
+                    val c = win.corners
+                    toCourt = RoughServe.courtMap(
+                        listOf(doubleArrayOf(c[0], c[1]), doubleArrayOf(c[2], c[3]), doubleArrayOf(c[6], c[7]), doubleArrayOf(c[4], c[5])),
+                        RoughServe.SERVICE_CORNERS)
+                }
                 val found = HashMap<Int, List<RoughPose.Person>>()
                 idx.distinct().sorted().forEachIndexed { j, pic ->
                     decoded[j]?.let { found[pic] = pose.persons(it, w, h).also { p -> people(f.video, pic, p) }; pictures++ }
@@ -68,11 +101,30 @@ class RoughServeStage(
         }
         val removed = RoughServe.faultRows(rows.map { it.start }.toDoubleArray(), rows.map { it.end }.toDoubleArray(), serves, doubles)
         progress(1.0)
-        return Output(serves, removed, pictures)
+        return Output(serves, removed, pictures, courts, courtNanos / 1e9)
+    }
+
+    /** The picture of second [s] of the file [f] (BGR, the lab frame size), or null. */
+    private fun picture(media: RoughMedia, f: FileRef, k: IntArray, s: Int, start: Double): ByteArray? {
+        if (s !in k.indices) return null
+        return media.framesAt(f.video, f.probe, doubleArrayOf(f.probe.pictureTimes[k[s]]), !f.probe.fps1, start).firstOrNull()
     }
 
     companion object {
         const val SERVE = "serve"
+
+        /** The 4 service-line corners ([CourtDetect.COURT4] order, pixels) of a court of the project. */
+        internal fun startCorners(court: RoughCourt): DoubleArray? = runCatching {
+            val m = RoughServe.homography(court.metres, court.pixels)
+            val out = DoubleArray(8)
+            for (i in 0 until 4) {
+                val x = CourtDetect.COURT4[2 * i]; val y = CourtDetect.COURT4[2 * i + 1]
+                val w = m[6] * x + m[7] * y + 1.0
+                out[2 * i] = (m[0] * x + m[1] * y + m[2]) / w
+                out[2 * i + 1] = (m[3] * x + m[4] * y + m[5]) / w
+            }
+            out
+        }.getOrNull()
 
         fun available(modelDir: File): Boolean =
             File(modelDir, RoughPose.DETECTOR_FILE).isFile && File(modelDir, RoughPose.POSE_FILE).isFile

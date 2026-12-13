@@ -64,31 +64,49 @@ class CourtTrack(private val det: CourtDetect, private val n: Int, private val p
      * start to the next one.
      */
     fun runAt(times: List<Int>): List<Window>? {
-        if (times.isEmpty()) return null
-        var found: CourtDetect.Result? = null
-        var first = 0
+        if (!startAt(times)) return null
+        return times.mapIndexed { i, t -> rowAt(t, if (i + 1 < times.size) times[i + 1] else n, picture(t)) }
+    }
+
+    /** The court of plan (b) before the next row: corners and the reference fit cost; null before [startAt]. */
+    private var rowCorners: DoubleArray? = null
+    private var rowRef = 2.0
+
+    /**
+     * The start of plan (b): the detection on the median of 9 pictures (8 s apart) at the first of [times] (then the
+     * next ones, up to 5), then on single pictures. Else the [given] court (4 corners as [CourtDetect.COURT4], in
+     * pixels) when there is one. False: no court; [rowAt] then gives "lost" windows.
+     */
+    fun startAt(times: List<Int>, given: DoubleArray? = null): Boolean {
+        rowCorners = null
+        rowRef = 2.0
         loop@ for (frames in intArrayOf(9, 1)) for (i in times.indices.take(5)) {
             val img = frameAt(times[i], frames) ?: continue
             val r = det.detect(img)
-            if (r.model != null && r.ok) { found = r; first = i; break@loop }
+            if (r.model != null && r.ok) {
+                rowCorners = det.toImg(r.model, CourtDetect.COURT4)
+                log?.invoke("start row $i at ${times[i]}: cost ${r.cost} margin ${r.margin}")
+                if (i > 0) stepSeconds["start at row"] = i.toDouble()
+                break@loop
+            }
         }
-        if (found == null) return null
-        var c = det.toImg(found.model!!, CourtDetect.COURT4); var ref = 2.0
-        log?.invoke("start row $first at ${times[first]}: cost ${found.cost} margin ${found.margin} corners ${c.joinToString { "%.1f".format(it) }}")
-        val out = ArrayList<Window>()
-        for ((i, t) in times.withIndex()) {
-            val t1 = if (i + 1 < times.size) times[i + 1] else n
-            val tm = System.nanoTime()
-            val img = picture(t)
-            var f = if (img == null) Fit(c, CAP, CAP, false, "lost") else fitPicture(img, c, ref, keepStart = true)
-            if (f.ok && !hasCamera(f.corners)) f = Fit(f.corners, f.v, f.chk, false, "no camera")
-            stepSeconds.merge(f.how, (System.nanoTime() - tm) / 1e9, Double::plus)
-            if (f.ok) { c = f.corners; ref = min(max(f.v, 1.0), 5.0) }
-            log?.invoke("row $t: ${f.how} chk ${f.chk} corners ${f.corners.joinToString { "%.1f".format(it) }}")
-            out.add(Window(t, t1, f.corners, toH(f.corners), f.chk, f.ok, f.how))
-        }
-        if (first > 0) stepSeconds["start at row"] = first.toDouble()
-        return out
+        if (rowCorners == null && given != null && valid(given)) rowCorners = given.copyOf()
+        return rowCorners != null
+    }
+
+    /**
+     * One row of plan (b): the fit of the court before it on [img], the picture of second [t] (null: "lost"). The
+     * window goes to [t1]. A trusted fit becomes the court for the next row.
+     */
+    fun rowAt(t: Int, t1: Int, img: ByteArray?): Window {
+        val c = rowCorners ?: return Window(t, t1, DoubleArray(8), DoubleArray(9), CAP, false, "lost")
+        val tm = System.nanoTime()
+        var f = if (img == null) Fit(c, CAP, CAP, false, "lost") else fitPicture(img, c, rowRef, keepStart = true)
+        if (f.ok && !hasCamera(f.corners)) f = Fit(f.corners, f.v, f.chk, false, "no camera")
+        stepSeconds.merge(f.how, (System.nanoTime() - tm) / 1e9, Double::plus)
+        log?.invoke("row $t: ${f.how} chk ${f.chk} corners ${f.corners.joinToString { "%.1f".format(java.util.Locale.ROOT, it) }}")
+        if (f.ok) { rowCorners = f.corners; rowRef = min(max(f.v, 1.0), 5.0) }
+        return Window(t, t1, f.corners, toH(f.corners), f.chk, f.ok, f.how)
     }
 
     internal class Fit(val corners: DoubleArray, val v: Double, val chk: Double, val ok: Boolean, val how: String)
@@ -122,7 +140,7 @@ class CourtTrack(private val det: CourtDetect, private val n: Int, private val p
                 val s0 = DoubleArray(8) { start[it] + (if (it % 2 == 0) dx else dy) }
                 val (c1, _) = det.refine(wide, s0)
                 val (c2, v2) = det.refine(trackCost(dt, c1, limit = 25.0), c1)
-                log?.invoke("wide $dx $dy: c1 ${c1.joinToString { "%.1f".format(it) }} c2 ${c2.joinToString { "%.1f".format(it) }} v2 $v2 valid ${valid(c2)}")
+                log?.invoke("wide $dx $dy: c1 ${c1.joinToString { "%.1f".format(java.util.Locale.ROOT, it) }} c2 ${c2.joinToString { "%.1f".format(java.util.Locale.ROOT, it) }} v2 $v2 valid ${valid(c2)}")
                 if (valid(c2) && (best == null || v2 < best.second)) best = Pair(c2, v2)
                 if (best != null && best.second < refCost * 1.3 + 0.5) break
             }
@@ -133,7 +151,7 @@ class CourtTrack(private val det: CourtDetect, private val n: Int, private val p
             val th = CourtImage.tophat(CourtImage.gray(img, w, h), w, h)
             val r = check(th, best.first)
             c = r.first; chk = r.second
-            log?.invoke("check ${c.joinToString { "%.1f".format(it) }} chk $chk")
+            log?.invoke("check ${c.joinToString { "%.1f".format(java.util.Locale.ROOT, it) }} chk $chk")
             if (keepStart && wideRan) {
                 // Plan (b), E-row of S5: on ONE picture the players cover the lines, so the wide search can end on a
                 // wrong court with a check cost under TRUST (iPhone row 1221: 111 px off, check 0.93). The check of

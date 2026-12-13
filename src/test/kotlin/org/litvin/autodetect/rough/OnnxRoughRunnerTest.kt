@@ -1,6 +1,7 @@
 package org.litvin.autodetect.rough
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -79,5 +80,37 @@ class OnnxRoughRunnerTest {
         assertEquals(900 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, null)!!, 1e-9)
         assertEquals(300 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, 650_000L..800_000L)!!, 1e-9)
         assertEquals(true, runner.supportsSeveralFiles)
+    }
+
+    @Test
+    fun `the curve has one list for each read file, on the time base of the rows`(@TempDir dir: File) {
+        val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe")
+        val probe = RoughMedia.Probe(doubleArrayOf(0.0), false, 3, doubleArrayOf(0.0))
+        val prob = floatArrayOf(0.12345f, Float.NaN, 0.9f, 0.5f, 0.25f)
+        // one file (no part list, as in the tests): one list at offset 0
+        val one = RoughPipeline.Result(emptyList(), prob, 5, probe, emptyArray(), emptyArray(), emptyArray(), emptyArray(), emptyMap())
+        assertEquals(mapOf("stepS" to 1.0, "parts" to listOf(mapOf("offsetMs" to 0L, "prob" to listOf(0.123, null, 0.9, 0.5, 0.25)))),
+            runner.curveJson(one))
+        // three files, the first outside the match range (not read): the read files 2 and 3 with their own offsets
+        val parts = listOf(
+            RoughPipeline.PartInfo(0, File(dir, "a.mp4"), 0.0, 60.0, 60, hasAudio = true, used = false, probe = probe),
+            RoughPipeline.PartInfo(1, File(dir, "b.mp4"), 60.0, 2.5, 3, hasAudio = true, used = true, probe = probe),
+            RoughPipeline.PartInfo(2, File(dir, "c.mp4"), 62.5, 1.9, 2, hasAudio = true, used = true, probe = probe),
+        )
+        val three = RoughPipeline.Result(emptyList(), prob, 5, probe, emptyArray(), emptyArray(), emptyArray(), emptyArray(), emptyMap(), parts, 64.4)
+        val curve = runner.curveJson(three)["parts"] as List<*>
+        assertEquals(listOf(mapOf("offsetMs" to 60_000L, "prob" to listOf(0.123, null, 0.9)), mapOf("offsetMs" to 62_500L, "prob" to listOf(0.5, 0.25))), curve)
+    }
+
+    @Test
+    fun `the model id is a short hash of both model files and null when a file is missing`(@TempDir dir: File) {
+        assertNull(OnnxRoughRunner.modelId(dir))
+        File(dir, RoughPipeline.DINO_FILE).writeText("dino")
+        File(dir, RoughPipeline.RALLY_FILE).writeText("rally")
+        val id = OnnxRoughRunner.modelId(dir)!!
+        assertEquals(12, id.length)
+        assertEquals(id, OnnxRoughRunner.modelId(dir))
+        File(dir, RoughPipeline.RALLY_FILE).writeText("rally2")
+        assertNotEquals(id, OnnxRoughRunner.modelId(dir))
     }
 }

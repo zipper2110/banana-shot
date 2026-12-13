@@ -20,6 +20,7 @@ import javax.swing.border.EmptyBorder
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -66,20 +67,89 @@ class ComputerCheckPanelTest {
     }
 
     @Test
-    fun `the release view takes the class from the Rough time, no GPU is no problem, and the RAM minimum stays (A195)`() {
-        val cpu = pc.copy(gpu = "Intel(R) UHD Graphics", gpuKind = GpuKind.OTHER)
-        assertEquals(SpeedClass.BASIC_ONLY, ComputerCheck.of(cpu, 5_400.0).speedClass)
-        assertEquals(SpeedClass.FAST, ComputerCheck.of(cpu, 5_400.0, roughOnly = true).speedClass)
-        assertTrue(ComputerCheck.of(weak, 5_400.0, roughOnly = true).belowMinimum)
+    fun `the release view has a CPU row and no GPU row, no speed rating, the free memory and the disk need of the in-app run (A197)`() {
+        // The user's check (2026-12-13): the GPU row said "The detection uses CUDA", and the card said "Fast" from the GPU.
+        val laptop = pc.copy(gpu = "NVIDIA GeForce RTX 3060 Laptop GPU", cpu = "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz", threads = 16)
         lateinit var release: ComputerCheckPanel
         SwingUtilities.invokeAndWait {
             release = ComputerCheckPanel(null, 5_400.0, probeNow = false, roughOnly = true)
-            release.show(cpu)
+            release.show(laptop)
         }
-        assertEquals("Fast", ComputerCheckTexts.className(assertNotNull(release.check).speedClass))
-        // no scale with the class names (one of them is "Basic only")
-        assertTrue(card(release).preferredSize.height < card(panel(cpu, 5_400.0)).preferredSize.height)
-        snapshot(release.component, "a195-computer-check-release")
+        val check = assertNotNull(release.check)
+        val names = names(release.component)
+        assertTrue("detect-check-cpu" in names && "detect-check-gpu" !in names, "$names")
+        assertEquals("11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz", ComputerCheckTexts.cpuValue(check.facts))
+        assertEquals("16 threads", ComputerCheckTexts.cpuNote(check.facts))
+        // No rating: the card says only that the computer meets the minimum, and the time step names no class.
+        assertEquals("Meets the minimum", card(release).accessibleContext.accessibleName)
+        assertNull(ComputerCheckAdapter(release).className)
+        assertNull(check.roughSeconds)                 // the lab GPU time is not an estimate of the in-app runner
+        // RAM (the user, 2026-12-13): the available memory now and the need of about 1 GB; no recommended RAM size
+        assertEquals("5.1\u00a0GB available now", ComputerCheckTexts.ramFreeValue(check.facts))
+        assertEquals("The run needs about 1\u00a0GB of free memory", ComputerCheckTexts.ramNeedNote(check))
+        assertFalse(check.ramLow)
+        // A 4 GB computer is not below the minimum any more; little free memory is a warning to close apps, not a block
+        val small = ComputerCheck.of(pc.copy(totalRamMb = 4_000, freeRamMb = 1_400), 5_400.0, roughOnly = true)
+        assertFalse(small.belowMinimum)
+        assertTrue(small.ramLow)
+        assertEquals("Close other apps: the run needs about 1\u00a0GB of free memory", ComputerCheckTexts.ramNeedNote(small))
+        assertFalse(ComputerCheck.of(pc.copy(freeRamMb = 1_600), 5_400.0, roughOnly = true).ramLow)
+        assertTrue(ComputerCheck.of(pc.copy(totalRamMb = 4_000), 5_400.0).belowMinimum)     // the lab view keeps the 8 GB
+        // Disk: the fixed need of the in-app run, for each length
+        assertEquals(ComputerCheck.RELEASE_DISK_MB, check.diskNeedMb)
+        assertEquals(ComputerCheck.RELEASE_DISK_MB, ComputerCheck.of(pc, null, roughOnly = true).diskNeedMb)
+        assertEquals("The run needs 0.1\u00a0GB", ComputerCheckTexts.diskNote(check))
+        // Below the minimum stays for the disk
+        assertTrue(ComputerCheck.of(weak.copy(freeDiskMb = 50), 5_400.0, roughOnly = true).belowMinimum)
+        assertTrue(card(release).preferredSize.height < card(panel(laptop, 5_400.0)).preferredSize.height)   // no scale
+        snapshot(release.component, "a197-computer-check-release")
+    }
+
+    @Test
+    fun `the lab view keeps the GPU row, the class and the 16 GB (A197)`() {
+        val lab = panel(pc.copy(cpu = "Intel", threads = 16), 5_400.0)
+        val names = names(lab.component)
+        assertTrue("detect-check-gpu" in names && "detect-check-cpu" !in names, "$names")
+        assertEquals("Fast", ComputerCheckAdapter(lab).className)
+        assertEquals("Recommended 16\u00a0GB", ComputerCheckTexts.ramNote(assertNotNull(lab.check)))
+        assertFalse(assertNotNull(lab.check).ramLow)
+        assertEquals("The detection uses CUDA", ComputerCheckTexts.gpuNote(lab.check!!.facts))
+    }
+
+    @Test
+    fun `the filming tips are the 5 slides that the user chose (A197 item 10)`() {
+        assertEquals(
+            listOf(FilmingTip.BEHIND, FilmingTip.LANDSCAPE, FilmingTip.COURT, FilmingTip.SOUND, FilmingTip.STILL),
+            FilmingTip.entries,
+        )
+        assertEquals("Where to put the camera", FilmingTip.BEHIND.title)
+        assertEquals("Keep the camera still", FilmingTip.STILL.title)
+        lateinit var tips: FilmingTips
+        SwingUtilities.invokeAndWait { tips = FilmingTips() }
+        val count = generateSequence(listOf<java.awt.Component>(tips)) { level ->
+            level.flatMap { (it as? Container)?.components?.toList().orEmpty() }.takeIf { it.isNotEmpty() }
+        }.flatten().first { it.name == "detect-tips-count" } as javax.swing.JLabel
+        assertEquals("1 of 5", count.text)
+        snapshotTips()
+    }
+
+    /** A197: the picture of each tip, side by side, for the manager. */
+    private fun snapshotTips() {
+        val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return
+        SwingUtilities.invokeAndWait {
+            val w = FilmingTipPicture.W
+            val h = FilmingTipPicture.H
+            val image = java.awt.image.BufferedImage((w + 10) * FilmingTip.entries.size, h, java.awt.image.BufferedImage.TYPE_INT_RGB)
+            val g = image.createGraphics()
+            FilmingTip.entries.forEachIndexed { i, tip ->
+                val picture = FilmingTipPicture(tip).apply { setSize(w, h) }
+                val gi = g.create((w + 10) * i, 0, w, h)
+                picture.paint(gi)
+                gi.dispose()
+            }
+            g.dispose()
+            javax.imageio.ImageIO.write(image, "png", java.io.File(folder, "a197-filming-tips.png"))
+        }
     }
 
     @Test

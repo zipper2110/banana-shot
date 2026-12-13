@@ -1,7 +1,9 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.export.scoreboard.ScoreboardScene
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
+import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 
 /**
@@ -16,6 +18,24 @@ internal interface ReviewPoints {
     fun points(): List<PointV1>
 
     fun winnerOf(pointId: String): Outcome
+
+    /**
+     * A197: the outcome that the user set for the clip (P1, P2, or [Outcome.NONE] for "No winner"), or null when the
+     * clip has none. A Rough run sets none.
+     */
+    fun winnerSet(pointId: String): Outcome? = null
+
+    /** A197 (the user, 2026-12-13): sets the winner of the clip by hand, as the winner buttons of the Points tab do. */
+    fun setWinner(pointId: String, outcome: Outcome) {}
+
+    /** A197: true when the project keeps winners. The release review then shows the winner buttons. */
+    val canSetWinner: Boolean get() = false
+
+    /**
+     * A197 item 12 (the user, 2026-12-13): the scoreboard at [timeMs], with the scene and the style of the scoreboard of
+     * the Points tab, so the score follows the winners. Null when no board shows at that time.
+     */
+    fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
 
     /** Moves the start and the end of the clip. Returns false when the project does not accept the new times. */
     fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean

@@ -5,25 +5,29 @@ import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.SessionSettings
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.i18n.tr
+import org.litvin.export.scoreboard.ScoreboardAss
+import org.litvin.export.scoreboard.ScoreboardScene
 import org.litvin.media.PlayerStatus
+import org.litvin.media.VideoOverlay
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
+import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.shared.util.Timecode
+import org.litvin.ui.commons.AppShortcuts
 import org.litvin.ui.commons.Html
 import org.litvin.ui.commons.MessageDialog
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.Stack
-import org.litvin.ui.commons.SwitchBox
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
+import org.litvin.ui.tabs.points.ui.OutcomeButton
 import org.litvin.ui.tabs.points.ui.PlaybackBar
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.EventQueue
-import java.awt.FlowLayout
 import java.awt.Graphics
 import java.awt.GraphicsEnvironment
 import java.awt.GridLayout
@@ -124,18 +128,27 @@ internal class RoughReview(
     }
 
     /**
-     * Fast review (A74 review item 28): a point plays from [FAST_LEAD_MS] before its end. The window keeps the choice
-     * in the same place as the lab review ([ReviewPoints.overlayLayers]).
+     * A197 (the user, 2026-12-13): the winner buttons of the Points tab, with the same names, colors and keys (Q, W, E).
+     * The winner is optional: Accept and "Accept all" need none. The buttons show only when the project keeps winners.
      */
-    private val fastSwitch = SwitchBox(tr("detect.review.fast"), 12f).apply {
-        name = "review-fast"
-        toolTipText = tr("detect.review.fastTip")
-        isFocusable = false
-        isSelected = FAST_ON in host.overlayLayers()
-        addActionListener {
-            val others = host.overlayLayers() - FAST_ON
-            host.setOverlayLayers(if (isSelected) others + FAST_ON else others)
+    private val winnerButtons: List<Pair<OutcomeButton, Outcome>> = listOf(
+        OutcomeButton(1, AppShortcuts.SCORE_PLAYER_1.display).apply { name = "review-winner-1" } to Outcome.P1,
+        OutcomeButton(0, AppShortcuts.SCORE_NO_POINT.display).apply { name = "review-no-winner" } to Outcome.NONE,
+        OutcomeButton(2, AppShortcuts.SCORE_PLAYER_2.display).apply { name = "review-winner-2" } to Outcome.P2,
+    ).onEach { (button, outcome) ->
+        when (outcome) {
+            Outcome.P1 -> button.setPlayer(host.players.p1Name, host.players.p1Color)
+            Outcome.P2 -> button.setPlayer(host.players.p2Name, host.players.p2Color)
+            Outcome.NONE -> button.setPlayer(tr("points.outcome.noWinner"), Palette.LINE_6)
         }
+        button.addActionListener { setWinner(outcome); focusVideo() }
+    }
+
+    private val winnerRow = JPanel(GridLayout(1, 3, 6, 0)).apply {
+        name = "review-winner"
+        isOpaque = false
+        isVisible = host.canSetWinner
+        winnerButtons.forEach { add(it.first) }
     }
 
     private val sub = JLabel().apply {
@@ -272,18 +285,22 @@ internal class RoughReview(
             background = Palette.VIDEO_BG
             add(player.component, BorderLayout.CENTER)
         }
-        val hint = JLabel(tr("detect.review.barHint")).apply {
+        // A197 item 15 (the user, 2026-12-13): the hint is under the bar, with the tip icon of "Tips for filming", and
+        // the bar block has a smaller top margin, so the video gets more height.
+        val hint = JLabel(tr("detect.review.barHint"), UiKit.icon(Material2AL.LIGHTBULB, 14, Palette.FG_3), JLabel.LEFT).apply {
+            name = "review-bar-hint"
             font = UiKit.font(11.5f)
             foreground = Palette.FG_3
+            iconTextGap = 6
         }
-        val controls = JPanel(BorderLayout(0, 8)).apply {
+        val controls = JPanel(BorderLayout(0, 6)).apply {
             background = Palette.OVERLAY
             border = BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
-                BorderFactory.createEmptyBorder(10, 16, 12, 16),
+                BorderFactory.createEmptyBorder(4, 16, 8, 16),
             )
-            add(hint, BorderLayout.NORTH)
             add(bar, BorderLayout.CENTER)
+            add(hint, BorderLayout.SOUTH)
         }
         return JPanel(BorderLayout()).apply {
             add(video, BorderLayout.CENTER)
@@ -324,18 +341,15 @@ internal class RoughReview(
             add(left)
             add(right)
         }
+        // A197 item 14 (the user, 2026-12-13): no Fast review switch in the release review for now
         val listBox = JPanel(BorderLayout()).apply {
             isOpaque = false
             add(scroll, BorderLayout.CENTER)
-            add(JPanel(FlowLayout(FlowLayout.LEFT, 16, 6)).apply {
-                isOpaque = false
-                border = BorderFactory.createMatteBorder(0, 0, 1, 0, Palette.LINE)
-                add(fastSwitch)
-            }, BorderLayout.SOUTH)
         }
         val selected = Stack(pad = Insets(12, 16, 12, 16), gap = 8).apply {
             isOpaque = false
             add(pointTitle)
+            add(winnerRow)
             add(pair(acceptButton, deleteButton))
             add(pair(addButton, gapButton))
             add(message)
@@ -396,6 +410,20 @@ internal class RoughReview(
         bind("DELETE") { deleteSelected() }
         bind("ctrl Z") { undoLast() }
         bind("ESCAPE") { close() }
+        if (host.canSetWinner) {
+            bind(AppShortcuts.SCORE_PLAYER_1.keyStroke) { setWinner(Outcome.P1) }
+            bind(AppShortcuts.SCORE_NO_POINT.keyStroke) { setWinner(Outcome.NONE) }
+            bind(AppShortcuts.SCORE_PLAYER_2.keyStroke) { setWinner(Outcome.P2) }
+        }
+    }
+
+    /** A197: the winner of the selected point by hand (a button or Q, W, E). The row shows it at once. */
+    internal fun setWinner(outcome: Outcome) {
+        val id = selectedId ?: return
+        if (!host.canSetWinner) return
+        host.setWinner(id, outcome)
+        reload()
+        drawBoard(player.currentTimeMs(), force = true)
     }
 
     private fun focusVideo() {
@@ -423,7 +451,7 @@ internal class RoughReview(
             val gaps = ReviewGaps.gaps(points)
             gapRows = ReviewGaps.gapRows(points, emptySet(), { null }, { null }, gapClosed)
             if (gapRows.none { it.key == selectedGap }) selectedGap = null
-            val rows = points.mapIndexed { index, point -> Row(index + 1, point, host.winnerOf(point.id), gaps[index]) }
+            val rows = points.mapIndexed { index, point -> Row(index + 1, point, host.winnerSet(point.id), gaps[index]) }
             // A gap row goes between the two points of its gap (A92).
             val gapsBefore = gapRows.associateBy { it.afterIndex }
             val items = rows.flatMapIndexed { index, row -> listOfNotNull(gapsBefore[index]?.let(::GapItem), PointItem(row)) }
@@ -478,6 +506,8 @@ internal class RoughReview(
         } ?: tr("detect.review.noPoint")
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null
+        val winner = point?.let { host.winnerSet(it.id) }
+        winnerButtons.forEach { (button, outcome) -> button.update(point != null, point != null && winner == outcome, next = false) }
         addButton.isEnabled = point != null
         acceptAllButton.isEnabled = points.isNotEmpty()
         gapButton.isEnabled = gapRows.isNotEmpty()
@@ -498,6 +528,31 @@ internal class RoughReview(
     private fun showTime(ms: Long) {
         bar.setPlayhead(ms)
         playbackBar.setTime(ms, player.totalDurationMs())
+        drawBoard(ms)
+    }
+
+    /** The scoreboard that the video shows now, or null. */
+    private var shownBoard: Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
+
+    /**
+     * A197 item 12 (the user, 2026-12-13): the scoreboard of the Points tab on the video, with its style. It follows the
+     * winners: a winner set here changes the score at once; a point with no winner does not change it. No lab overlay
+     * (no markup, servers or court image). The overlay changes only when the board changes.
+     */
+    private fun drawBoard(nowMs: Long, force: Boolean = false) {
+        if (closed) return
+        val board = host.scoreboardAt(nowMs)
+        if (!force && board == shownBoard) return
+        shownBoard = board
+        if (board == null) {
+            player.setPreviewOverlay(null)
+            return
+        }
+        val (scene, style) = board
+        player.setPreviewOverlay(VideoOverlay { area ->
+            runCatching { ScoreboardAss.events(scene, ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height)) }
+                .getOrDefault(emptyList())
+        })
     }
 
     /** Selects the row of the selected gap row, or else of the selected point, and brings it into view. */
@@ -568,11 +623,8 @@ internal class RoughReview(
         refreshPlayButton()
     }
 
-    /** Where the playback of [point] starts: its start, or with Fast review [FAST_LEAD_MS] before its end. */
-    private fun playStart(point: PointV1): Long {
-        val start = point.startMs.toLong()
-        return if (fastSwitch.isSelected) maxOf(start, point.endMs.toLong() - FAST_LEAD_MS) else start
-    }
+    /** Where the playback of [point] starts: its start (A197 item 14: no Fast review in the release review). */
+    private fun playStart(point: PointV1): Long = point.startMs.toLong()
 
     /** The time where the playback from [nowMs] pauses (A91): the end of the selected clip, else the end of the range. */
     private fun stopFor(nowMs: Long): Long? {
@@ -880,16 +932,18 @@ internal class RoughReview(
     private data class GapItem(val gap: ReviewGaps.GapRow) : Item
 
     /** [gapMs]: the gap to the point before it (null for the first point), as plain text. */
-    private data class Row(val number: Int, val point: PointV1, val winner: Outcome, val gapMs: Long? = null)
+    private data class Row(val number: Int, val point: PointV1, val winner: Outcome?, val gapMs: Long? = null)
 
     /**
-     * The text after the time of a point row: the winner that the user set in the Points tab, else no text. A Rough
-     * run gives no winners, so "no winner" on each row tells nothing (the manager, 2026-12-13).
+     * The text after the time of a point row: the winner that the user set (here or in the Points tab), else no text. A
+     * Rough run gives no winners, so "no winner" on each row tells nothing (the manager, 2026-12-13). A197: "No
+     * winner" shows only when the user chose it (W), as in the Points tab.
      */
     private fun whoText(row: Row): String = when (row.winner) {
         Outcome.P1 -> host.players.name(1)
         Outcome.P2 -> host.players.name(2)
-        else -> ""
+        Outcome.NONE -> tr("points.outcome.noWinner")
+        null -> ""
     }
 
     private inner class RowRenderer : JComponent(), ListCellRenderer<Item> {
@@ -974,11 +1028,6 @@ internal class RoughReview(
         const val MIN_HEIGHT = 620
         const val SIDE_WIDTH = 440
 
-        /** The mark of Fast review in the kept choices of the review (the same value as in the lab review). */
-        const val FAST_ON = "FAST_REVIEW"
-
-        /** Fast review plays a point from this time before its end (A74 review item 28). */
-        const val FAST_LEAD_MS = 7_000L
         const val ROW_HEIGHT = 32
         const val WHO_X = 186
 

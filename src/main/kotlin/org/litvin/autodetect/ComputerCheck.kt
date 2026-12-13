@@ -23,7 +23,8 @@ enum class GpuKind {
  * The facts of the computer for the computer check (A148). A null value is not known. [os] is "Windows", "macOS" or
  * "Linux". [freeRamMb] is the memory that new programs can get now (Windows: the available physical memory; macOS: the
  * free and the inactive pages; Linux: MemAvailable). [freeDiskMb] is the free space of the drive of [diskPath], the
- * work folder of the detection. [cpu] is the name of the processor (on a Mac, the chip: "Apple M1").
+ * work folder of the detection. [cpu] is the name of the processor (on a Mac, the chip: "Apple M1"). [threads] is the
+ * count of logical processors that the JVM can use (the in-app Rough runner uses all of them).
  */
 data class MachineFacts(
     val os: String,
@@ -34,6 +35,7 @@ data class MachineFacts(
     val gpu: String?,
     val gpuKind: GpuKind,
     val cpu: String? = null,
+    val threads: Int? = null,
 )
 
 /** The class of the computer for the detection: the run time for each hour of video (the user, 2026-12-09, item 13). */
@@ -83,11 +85,21 @@ data class ComputerCheck(
      */
     val roughOnly: Boolean = false,
 ) {
-    /** The disk space that a run of the range needs, in MB, or null when the range is not known. */
-    val diskNeedMb: Long? get() = rangeSeconds?.let(::diskNeedMb)
+    /**
+     * The disk space that a run of the range needs, in MB, or null when the range is not known. The release view: the
+     * fixed [RELEASE_DISK_MB] for each length (the in-app runner keeps no frames and no sound files).
+     */
+    val diskNeedMb: Long? get() = if (roughOnly) RELEASE_DISK_MB else rangeSeconds?.let(::diskNeedMb)
 
-    val ramBelowMinimum: Boolean get() = facts.totalRamMb?.let { it < MIN_RAM_MEASURED_MB } ?: false
+    /** Below the minimum RAM: a block. The release view has no RAM minimum (A197: the run needs about 1 GB). */
+    val ramBelowMinimum: Boolean get() = !roughOnly && facts.totalRamMb?.let { it < MIN_RAM_MEASURED_MB } ?: false
     val ramBelowRecommended: Boolean get() = facts.totalRamMb?.let { it < RECOMMENDED_RAM_MEASURED_MB } ?: false
+
+    /**
+     * A197 (the user, 2026-12-13): the release view: the available memory now is less than the need of the run
+     * ([RELEASE_RAM_NEED_MB]) and a margin ([RELEASE_RAM_MARGIN_MB]). A warning, not a block: the user closes other apps.
+     */
+    val ramLow: Boolean get() = roughOnly && facts.freeRamMb?.let { it < RELEASE_RAM_NEED_MB + RELEASE_RAM_MARGIN_MB } ?: false
     val diskTooSmall: Boolean get() = diskNeedMb?.let { need -> facts.freeDiskMb?.let { it < need } } ?: false
     val tooSlow: Boolean get() = !roughOnly && estimate.hoursPerHour > SLOW_MAX_H
 
@@ -109,8 +121,12 @@ data class ComputerCheck(
     /** The estimated run time of the range in seconds, or null when the range is not known. */
     val runSeconds: Double? get() = rangeSeconds?.let { it * estimate.hoursPerHour }
 
-    /** A166: the estimated run time of a Basic Rough run of the range in seconds, or null when the range is not known. */
-    val roughSeconds: Double? get() = rangeSeconds?.let { it * rough.hoursPerHour }
+    /**
+     * A166: the estimated run time of a Basic Rough run of the range in seconds, or null when the range is not known.
+     * The release view: null. The estimates of [rough] are the times of the lab script (with the GPU); the in-app runner
+     * gives its own estimate ([org.litvin.autodetect.DetectEngine.estimateSeconds]).
+     */
+    val roughSeconds: Double? get() = if (roughOnly) null else rangeSeconds?.let { it * rough.hoursPerHour }
 
     companion object {
         /** The classes by the run hours for each hour of video (item 13): fast up to 2 h, medium up to 4 h, slow up to 10 h. */
@@ -138,6 +154,23 @@ data class ComputerCheck(
 
         /** A fixed part of the disk need: the files that a run writes and removes, and the project files. */
         const val DISK_RESERVE_MB = 1024L
+
+        /**
+         * A197: the disk need of a run in the release view, for each length of video. The in-app Rough run of the
+         * app run (S2, 2026-12-13, 10 minutes of video) wrote 16 KB: run.log, result.json and the import files of the
+         * project (ffmpeg gives the frames and the sound through pipes). 100 MB is a large margin over that.
+         */
+        const val RELEASE_DISK_MB = 100L
+
+        /**
+         * A197: the free memory that a run of the release view needs: the peak of the in-app Rough run is below 1 GB
+         * (the A192 kit, the PC and the Mac). The text names 1 GB (the user, 2026-12-13).
+         */
+        const val RELEASE_RAM_NEED_MB = 1024L
+        const val RELEASE_RAM_NEED_GB = 1
+
+        /** A197: the margin over [RELEASE_RAM_NEED_MB] before the release view warns about the available memory. */
+        const val RELEASE_RAM_MARGIN_MB = 512L
 
         fun diskNeedMb(rangeSeconds: Double): Long = (rangeSeconds / 3600.0 * DISK_MB_PER_HOUR).toLong() + DISK_RESERVE_MB
 
@@ -217,7 +250,7 @@ object SystemFacts {
 
     fun read(workRoot: File?): MachineFacts {
         val disk = workRoot?.let(::existingParent)
-        val cpu = if (os == "macOS") command(listOf("sysctl", "-n", "machdep.cpu.brand_string"))?.trim() else null
+        val cpu = cpuName()
         val (gpu, kind) = gpu(cpu)
         return MachineFacts(
             os = os,
@@ -228,8 +261,25 @@ object SystemFacts {
             gpu = gpu,
             gpuKind = kind,
             cpu = cpu,
+            threads = Runtime.getRuntime().availableProcessors(),
         )
     }
+
+    /** The name of the processor: sysctl on a Mac, the registry on Windows, /proc/cpuinfo on Linux; null when not known. */
+    fun cpuName(): String? = when (os) {
+        "macOS" -> command(listOf("sysctl", "-n", "machdep.cpu.brand_string"))?.trim()
+        "Windows" -> command(listOf("reg", "query", "HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "/v", "ProcessorNameString"))
+            ?.let(::windowsCpuName)
+        else -> runCatching { linuxCpuName(File("/proc/cpuinfo").readText()) }.getOrNull()
+    }?.takeIf { it.isNotBlank() }
+
+    /** The value of ProcessorNameString in the output of `reg query`. */
+    internal fun windowsCpuName(regQuery: String): String? =
+        Regex("ProcessorNameString\\s+REG_SZ\\s+(.+)").find(regQuery)?.groupValues?.get(1)?.trim()
+
+    /** The first "model name" of /proc/cpuinfo. */
+    internal fun linuxCpuName(cpuinfo: String): String? =
+        Regex("^model name\\s*:\\s*(.+)$", RegexOption.MULTILINE).find(cpuinfo)?.groupValues?.get(1)?.trim()
 
     fun totalRamMb(): Long? = bean?.totalMemorySize?.takeIf { it > 0 }?.let { it / MB }
 

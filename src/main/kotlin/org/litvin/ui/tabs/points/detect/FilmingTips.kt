@@ -33,13 +33,12 @@ import kotlin.math.roundToInt
 /** A169: the filming tips of the slideshow of the video check step, from the site guide record-tennis-match-with-phone. */
 internal enum class FilmingTip(private val titleKey: String, private val textKey: String) {
     BEHIND("detect.vcheck.slide.behind.title", "detect.vcheck.slide.behind.text"),
-    HIGH("detect.vcheck.slide.high.title", "detect.vcheck.slide.high.text"),
     LANDSCAPE("detect.vcheck.slide.landscape.title", "detect.vcheck.slide.landscape.text"),
     COURT("detect.vcheck.slide.court.title", "detect.vcheck.slide.court.text"),
-    QUALITY("detect.vcheck.slide.quality.title", "detect.vcheck.slide.quality.text"),
-    HDR("detect.vcheck.slide.hdr.title", "detect.vcheck.slide.hdr.text"),
     SOUND("detect.vcheck.slide.sound.title", "detect.vcheck.slide.sound.text"),
-    POWER("detect.vcheck.slide.power.title", "detect.vcheck.slide.power.text"),
+
+    /** A197 item 10 (the user, 2026-12-13): a tripod or a clamp, and no zoom. */
+    STILL("detect.vcheck.slide.still.title", "detect.vcheck.slide.still.text"),
     ;
 
     val title: String get() = tr(titleKey)
@@ -60,21 +59,10 @@ internal class FilmingTipPicture(var tip: FilmingTip) : JComponent() {
             g2.draw(RoundRectangle2D.Double(0.0, 0.0, W - 1.0, H - 1.0, 14.0, 14.0))
             when (tip) {
                 FilmingTip.BEHIND -> behind(g2)
-                FilmingTip.HIGH -> high(g2)
                 FilmingTip.LANDSCAPE -> landscape(g2)
                 FilmingTip.COURT -> court(g2)
-                FilmingTip.QUALITY -> {
-                    pill(g2, tr("detect.vcheck.badge.resolution"), 46, Palette.LIME)
-                    pill(g2, tr("detect.vcheck.badge.fps"), 84, Palette.LIME)
-                }
-                FilmingTip.HDR -> {
-                    pill(g2, tr("detect.vcheck.badge.hdr"), 66, Palette.FG_3)
-                    g2.color = Palette.RED
-                    g2.stroke = BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-                    g2.drawLine(70, 104, 150, 36)
-                }
                 FilmingTip.SOUND -> sound(g2)
-                FilmingTip.POWER -> power(g2)
+                FilmingTip.STILL -> still(g2)
             }
         } finally {
             g2.dispose()
@@ -120,33 +108,7 @@ internal class FilmingTipPicture(var tip: FilmingTip) : JComponent() {
         g.fillOval(x + 4, y + 2, 6, 6)
     }
 
-    /** A side view: a high pole behind the court, the camera on its top, and the lines to both ends of the court. */
-    private fun high(g: Graphics2D) {
-        g.color = Palette.LINE_6
-        g.stroke = BasicStroke(1.5f)
-        g.drawLine(8, 116, 212, 116)
-        g.color = Palette.COURT_HARD
-        g.fillRect(64, 112, 142, 4)
-        g.color = Palette.COURT_LINE
-        g.drawLine(135, 116, 135, 104)
-        g.color = Palette.LINE_6
-        g.stroke = BasicStroke(3f)
-        g.drawLine(40, 116, 40, 26)
-        g.color = Palette.LIME
-        g.stroke = BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, floatArrayOf(4f, 4f), 0f)
-        g.drawLine(46, 26, 64, 112)
-        g.drawLine(46, 26, 206, 112)
-        camera(g, 36, 16)
-        arrow(g, 20, 96, 20, 34)
-    }
 
-    private fun arrow(g: Graphics2D, x1: Int, y1: Int, x2: Int, y2: Int) {
-        g.color = Palette.LIME
-        g.stroke = BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-        g.drawLine(x1, y1, x2, y2)
-        g.drawLine(x2, y2, x2 - 7, y2 + 9)
-        g.drawLine(x2, y2, x2 + 7, y2 + 9)
-    }
 
     /** A phone in landscape with a check mark, and a phone in portrait with a cross. */
     private fun landscape(g: Graphics2D) {
@@ -206,20 +168,6 @@ internal class FilmingTipPicture(var tip: FilmingTip) : JComponent() {
         g.drawPolyline(intArrayOf(190 - c, 190, 190), intArrayOf(122, 122, 122 - c), 3)
     }
 
-    private fun pill(g: Graphics2D, text: String, y: Int, edge: Color) {
-        val font = UiKit.font(17f, UiKit.Weight.BOLD)
-        val w = max(90, UiKit.textWidth(text, font).roundToInt() + 32)
-        val x = (W - w) / 2
-        g.color = Palette.RAISED
-        g.fillRoundRect(x, y - 16, w, 32, 32, 32)
-        g.color = edge
-        g.stroke = BasicStroke(2f)
-        g.drawRoundRect(x, y - 16, w, 32, 32, 32)
-        g.font = font
-        g.color = Palette.FG_STRONG
-        val m = g.fontMetrics
-        g.drawString(text, x + (w - m.stringWidth(text)) / 2, y + (m.ascent - m.descent) / 2)
-    }
 
     /** A ball, a speaker and the sound waves. */
     private fun sound(g: Graphics2D) {
@@ -232,16 +180,25 @@ internal class FilmingTipPicture(var tip: FilmingTip) : JComponent() {
         for (r in listOf(16, 30, 44)) g.draw(Arc2D.Double(120.0 - r, 70.0 - r, 2.0 * r, 2.0 * r, -45.0, 90.0, Arc2D.OPEN))
     }
 
-    /** A full battery with a charge mark. */
-    private fun power(g: Graphics2D) {
+    /** A197: a phone in landscape on a tripod, and a lock mark: the camera does not move. */
+    private fun still(g: Graphics2D) {
         g.color = Palette.FG_2
-        g.stroke = BasicStroke(3f)
-        g.drawRoundRect(60, 44, 92, 52, 10, 10)
-        g.fillRoundRect(153, 60, 7, 20, 4, 4)
+        g.stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        g.drawLine(100, 84, 70, 128)
+        g.drawLine(100, 84, 130, 128)
+        g.drawLine(100, 84, 100, 128)
+        g.fillRoundRect(92, 76, 16, 10, 4, 4)
+        phone(g, 60, 28, 80, 46, Palette.LIME)
+        perspectiveCourt(g, 74, 35, 52, 32)
         g.color = Palette.LIME
-        g.fillRoundRect(66, 50, 80, 40, 6, 6)
+        g.stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        g.draw(Arc2D.Double(162.0, 40.0, 24.0, 28.0, 0.0, 180.0, Arc2D.OPEN))
+        g.drawLine(162, 54, 162, 60)
+        g.drawLine(186, 54, 186, 60)
+        g.fillRoundRect(156, 58, 36, 28, 6, 6)
         g.color = Palette.INSET
-        g.fillPolygon(Polygon(intArrayOf(110, 94, 104, 98, 116, 106), intArrayOf(54, 72, 72, 86, 66, 66), 6))
+        g.fillOval(170, 66, 8, 8)
+        g.fillRect(172, 72, 4, 8)
     }
 
     companion object {

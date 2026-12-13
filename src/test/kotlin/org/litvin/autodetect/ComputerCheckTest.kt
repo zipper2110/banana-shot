@@ -119,4 +119,14 @@ class ComputerCheckTest {
         assertEquals(1.0, SystemLoad.parseGpuLine(" 100 ")!!, 1e-9)
         assertNull(SystemLoad.parseGpuLine("[N/A]"))
     }
+
+    @Test
+    fun `the CPU name comes from the registry on Windows and from cpuinfo on Linux (A197)`() {
+        val reg = "\r\nHKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\r\n" +
+            "    ProcessorNameString    REG_SZ    11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz\r\n\r\n"
+        assertEquals("11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz", SystemFacts.windowsCpuName(reg))
+        assertNull(SystemFacts.windowsCpuName("ERROR: The system was unable to find the specified registry key or value."))
+        val cpuinfo = "processor\t: 0\nvendor_id\t: AuthenticAMD\nmodel name\t: AMD Ryzen 7 5800X 8-Core Processor\nprocessor\t: 1\n"
+        assertEquals("AMD Ryzen 7 5800X 8-Core Processor", SystemFacts.linuxCpuName(cpuinfo))
+    }
 }

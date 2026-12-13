@@ -32,6 +32,10 @@ internal object ComputerCheckTexts {
     val RAM get() = tr("detect.cc.ram")
     val DISK get() = tr("detect.cc.disk")
     val GPU get() = tr("detect.cc.gpu")
+    val CPU get() = tr("detect.cc.cpu")
+
+    /** A197: the class word of the release view when the computer meets the minimum (no rating of the speed). */
+    val MEETS_MINIMUM get() = tr("detect.cc.meetsMinimum")
     val UNKNOWN get() = tr("detect.cc.unknown")
 
     /** The name of the class (catalog: the settings step uses it in a sentence, the user, 2026-12-11). */
@@ -65,6 +69,15 @@ internal object ComputerCheckTexts {
         else -> tr("detect.cc.ramNote.rec", "rec" to gbWhole(ComputerCheck.RECOMMENDED_RAM_GB))
     }
 
+    /** A197: the RAM row of the release view: the available memory now, not the size of the RAM. */
+    fun ramFreeValue(f: MachineFacts) = f.freeRamMb?.let { tr("detect.cc.ramAvailable", "free" to gb(it)) } ?: UNKNOWN
+
+    /** A197: the need of the run (about 1 GB of free memory), and "close other apps" when the memory is low. */
+    fun ramNeedNote(check: ComputerCheck): String {
+        val need = gbWhole(ComputerCheck.RELEASE_RAM_NEED_GB)
+        return if (check.ramLow) tr("detect.cc.ramNote.closeApps", "need" to need) else tr("detect.cc.ramNote.need", "need" to need)
+    }
+
     fun diskValue(check: ComputerCheck): String {
         val free = check.facts.freeDiskMb ?: return UNKNOWN
         val drive = check.facts.diskPath?.let(::drive)   // a Windows drive only
@@ -79,6 +92,11 @@ internal object ComputerCheckTexts {
         GpuKind.OTHER -> tr("detect.cc.gpu.otherValue", "gpu" to f.gpu.toString())
         GpuKind.NONE -> tr("detect.cc.gpu.none")
     }
+
+    /** A197: the CPU row of the release view: the name of the processor, and the threads (no claim about the speed). */
+    fun cpuValue(f: MachineFacts) = f.cpu ?: UNKNOWN
+
+    fun cpuNote(f: MachineFacts) = f.threads?.let { tr("detect.cc.cpuNote.threads", "count" to it) } ?: ""
 
     fun gpuNote(f: MachineFacts) = when (f.gpuKind) {
         GpuKind.NVIDIA -> tr("detect.cc.gpuNote.cuda")
@@ -107,7 +125,13 @@ internal object ComputerCheckTexts {
  * The probe runs once, on a thread of its own (it starts nvidia-smi or sysctl). [onResult] then gets the check on the
  * EDT. [setRangeSeconds] changes the range of the estimate.
  *
- * Component IDs: detect-computer-check, detect-check-class, detect-check-ram, detect-check-disk, detect-check-gpu.
+ * Component IDs: detect-computer-check, detect-check-class, detect-check-ram, detect-check-disk, detect-check-gpu,
+ * detect-check-cpu.
+ *
+ * A197 (the manager, 2026-12-13): the release view ([roughOnly]) runs Rough on the CPU only. It has a CPU row in place
+ * of the GPU row, no rating of the speed (the card says only whether the computer meets the minimum), the available
+ * memory against the need of the run with a warning only (the user, 2026-12-13: no recommended RAM size), and the disk
+ * need of the in-app runner ([ComputerCheck.RELEASE_DISK_MB]).
  */
 internal class ComputerCheckPanel(
     private val workRoot: File?,
@@ -134,6 +158,7 @@ internal class ComputerCheckPanel(
     private val ram = MeterRow(ComputerCheckTexts.RAM).apply { name = "detect-check-ram" }
     private val disk = MeterRow(ComputerCheckTexts.DISK).apply { name = "detect-check-disk" }
     private val gpu = MeterRow(ComputerCheckTexts.GPU).apply { name = "detect-check-gpu" }
+    private val cpu = MeterRow(ComputerCheckTexts.CPU).apply { name = "detect-check-cpu" }
 
     val component: JComponent = JPanel().apply {
         name = "detect-computer-check"
@@ -142,7 +167,7 @@ internal class ComputerCheckPanel(
         add(classCard)
         add(ram)
         add(disk)
-        add(gpu)
+        add(if (roughOnly) cpu else gpu)
     }
 
     init {
@@ -172,21 +197,34 @@ internal class ComputerCheckPanel(
         check = c
         classCard.check = c
         val f = c.facts
-        val total = f.totalRamMb
-        ram.set(
-            ComputerCheckTexts.ramValue(f), ComputerCheckTexts.ramNote(c),
-            when {
-                total == null -> Level.UNKNOWN
-                c.ramBelowMinimum -> Level.BAD
-                c.ramBelowRecommended -> Level.WARN
-                else -> Level.OK
-            },
-            bar = total?.let {
-                val scale = maxOf(32 * 1024.0, it * 1.1)
-                Bar(it / scale, f.freeRamMb?.let { free -> free / scale },
-                    listOf(ComputerCheck.MIN_RAM_GB * 1024 / scale to "${ComputerCheck.MIN_RAM_GB}", ComputerCheck.RECOMMENDED_RAM_GB * 1024 / scale to "${ComputerCheck.RECOMMENDED_RAM_GB}"))
-            },
-        )
+        if (roughOnly) {
+            // A197: the available memory now and the need of the run; a warning (no block) when it is low
+            ram.set(
+                ComputerCheckTexts.ramFreeValue(f), ComputerCheckTexts.ramNeedNote(c),
+                when {
+                    f.freeRamMb == null -> Level.UNKNOWN
+                    c.ramLow -> Level.WARN
+                    else -> Level.OK
+                },
+                bar = null,
+            )
+        } else {
+            val total = f.totalRamMb
+            ram.set(
+                ComputerCheckTexts.ramValue(f), ComputerCheckTexts.ramNote(c),
+                when {
+                    total == null -> Level.UNKNOWN
+                    c.ramBelowMinimum -> Level.BAD
+                    c.ramBelowRecommended -> Level.WARN
+                    else -> Level.OK
+                },
+                bar = total?.let {
+                    val scale = maxOf(32 * 1024.0, it * 1.1)
+                    Bar(it / scale, f.freeRamMb?.let { free -> free / scale },
+                        listOf(ComputerCheck.MIN_RAM_GB * 1024 / scale to "${ComputerCheck.MIN_RAM_GB}", ComputerCheck.RECOMMENDED_RAM_GB * 1024 / scale to "${ComputerCheck.RECOMMENDED_RAM_GB}"))
+                },
+            )
+        }
         val need = c.diskNeedMb
         val free = f.freeDiskMb
         disk.set(
@@ -198,17 +236,19 @@ internal class ComputerCheckPanel(
             },
             bar = if (free != null && need != null) Bar((need.toDouble() / free).coerceAtMost(1.0), null, emptyList()) else null,
         )
-        gpu.set(
-            ComputerCheckTexts.gpuValue(f), ComputerCheckTexts.gpuNote(f),
-            if (roughOnly) Level.OK else gpuLevel(f),     // A194: Rough runs on the CPU
-            bar = null,
-        )
+        if (roughOnly) {
+            // A197: the in-app Rough runs on the CPU: its name and threads, with no level (no claim about the speed)
+            cpu.set(ComputerCheckTexts.cpuValue(f), ComputerCheckTexts.cpuNote(f), Level.NONE, bar = null)
+        } else {
+            gpu.set(ComputerCheckTexts.gpuValue(f), ComputerCheckTexts.gpuNote(f), gpuLevel(f), bar = null)
+        }
         component.revalidate()
         component.repaint()
         onResult?.invoke(c)
     }
 
-    internal enum class Level { OK, WARN, BAD, UNKNOWN }
+    /** The dot of a row. [NONE]: a row with no requirement (the CPU of the release view) has no dot. */
+    internal enum class Level { OK, WARN, BAD, UNKNOWN, NONE }
 
     /** A bar: [fill] and [inner] (a lighter part from the left, for example the free RAM) are 0 to 1; [ticks] mark limits. */
     internal data class Bar(val fill: Double, val inner: Double?, val ticks: List<Pair<Double, String>>)
@@ -218,7 +258,7 @@ internal class ComputerCheckPanel(
         var check: ComputerCheck? = null
             set(value) {
                 field = value
-                getAccessibleContext().accessibleName = value?.let { ComputerCheckTexts.className(it.speedClass) }
+                getAccessibleContext().accessibleName = value?.let(::word)
                 revalidate()
                 repaint()
             }
@@ -232,7 +272,11 @@ internal class ComputerCheckPanel(
             if (c.belowMinimum) listOf(ComputerCheckTexts.NOT_SUPPORTED) + ComputerCheckTexts.reasons(c) else emptyList()
         } ?: emptyList()
 
-        /** A194: the release view has no scale: each computer that Rough can use is fast for it. */
+        /** A197: the word of the card: the class, or in the release view only whether the computer meets the minimum. */
+        private fun word(c: ComputerCheck): String =
+            if (c.roughOnly && !c.belowMinimum) ComputerCheckTexts.MEETS_MINIMUM else ComputerCheckTexts.className(c.speedClass)
+
+        /** A194: the release view has no scale (A197: and no rating of the speed). */
         private val scaled get() = check?.roughOnly != true
 
         override fun getPreferredSize() = Dimension(WIDTH_PX, TOP + lines().size * LINE + (if (scaled) SCALE_H else 0) + 20)
@@ -257,8 +301,8 @@ internal class ComputerCheckPanel(
                 UiKit.drawText(g2, ComputerCheckTexts.CHECKING, UiKit.font(16f), Palette.FG_2, PAD.toFloat(), 32f, 26f)
                 return
             }
-            val color = classColor(c.speedClass)
-            UiKit.drawText(g2, ComputerCheckTexts.className(c.speedClass), UiKit.font(22f, UiKit.Weight.BOLD), color, PAD.toFloat(), 30f, 30f)
+            val color = if (c.roughOnly && !c.belowMinimum) Palette.FG else classColor(c.speedClass)
+            UiKit.drawText(g2, word(c), UiKit.font(22f, UiKit.Weight.BOLD), color, PAD.toFloat(), 30f, 30f)
             val font = UiKit.font(13.5f)
             lines().forEachIndexed { i, text ->
                 val ink = if (i > 0) Palette.FG_2 else Palette.RED_TEXT
@@ -351,14 +395,14 @@ internal class ComputerCheckPanel(
                     Level.OK -> Palette.GREEN
                     Level.WARN -> Palette.YELLOW
                     Level.BAD -> Palette.RED
-                    Level.UNKNOWN -> Palette.FG_3
+                    Level.UNKNOWN, Level.NONE -> Palette.FG_3
                 }
                 g2.color = dot
-                g2.fillOval(4, 14, 10, 10)
+                if (level != Level.NONE) g2.fillOval(4, 14, 10, 10)
                 UiKit.drawText(g2, label, UiKit.font(14f, UiKit.Weight.SEMIBOLD), Palette.FG, 24f, 8f, 22f)
                 val textX = 74f
                 val barW = 200
-                val textW = width - textX - barW - 18
+                val textW = width - textX - (if (bar != null) barW else 0) - 18
                 UiKit.drawText(g2, UiKit.ellipsize(value, UiKit.font(14f), textW), UiKit.font(14f), Palette.FG, textX, 8f, 22f)
                 UiKit.drawText(g2, UiKit.ellipsize(note, UiKit.font(12f), textW), UiKit.font(12f), Palette.FG_2, textX, 29f, 18f)
                 bar?.let { paintBar(g2, it, width - barW - 4, 15, barW, dot) }

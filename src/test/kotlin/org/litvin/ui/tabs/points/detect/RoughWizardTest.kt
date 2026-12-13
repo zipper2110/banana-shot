@@ -151,12 +151,12 @@ class RoughWizardTest {
     private fun edt(action: () -> Unit) = SwingUtilities.invokeAndWait(action)
 
     @Test
-    fun `the release wizard has the Rough steps, and Check and start has the tips, the run time and the clip times`() = withRoot { root ->
+    fun `the release wizard has the Rough steps, and the Settings step has the tips, the clip times and the run time at Start`() = withRoot { root ->
         val engine = FakeEngine(estimate = 300.0)
         wizard(root, engine) { wizard, frame ->
             edt {
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
-                assertEquals(listOf("Before you start", "Match range", "Check and start", "Detection", "Review"), wizard.steps.labels)
+                assertEquals(listOf("Before you start", "Match range", "Settings", "Detection", "Result", "Review"), wizard.steps.labels)
                 assertTrue(labels(frame).any { it.startsWith("Preview · ") }, "${labels(frame)}")
                 frame.setSize(1200, 800)
                 snapshot(frame, "rough-1-notice")
@@ -168,7 +168,10 @@ class RoughWizardTest {
                 assertNull(frame.find("detect-mode"))
                 assertNull(frame.find("detect-vcheck"))                         // no video check in the release (A197 Q1)
                 assertNotNull(frame.find("detect-vcheck-tips"))                 // the filming tips stay
-                assertNotNull(frame.find("detect-notice-close"))
+                // A197 (the user, 2026-12-13): no close note and no run time box; the run time is on the Start row
+                assertNull(frame.find("detect-notice-close"))
+                assertNull(frame.find("detect-time"))
+                assertTrue(frame.find("detect-button-row")!!.let { row -> (row as java.awt.Container).components.any { it.name == "detect-time-text" } })
                 assertNotNull(frame.find("detect-pad-before"))
                 assertNotNull(frame.find("detect-pad-after"))
                 assertTrue(frame.button("detect-start").isEnabled)
@@ -186,7 +189,7 @@ class RoughWizardTest {
             }
             edt {
                 assertEquals(300.0, wizard.runSeconds)
-                assertEquals("The detection takes about 5 min.", text(frame, "detect-time-text"))
+                assertEquals("about 5 min", text(frame, "detect-time-text"))
                 snapshot(frame, "rough-3-check-and-start")
                 frame.button("detect-back").doClick()
                 assertEquals(RoughWizard.Step.RANGE, wizard.step)
@@ -220,8 +223,44 @@ class RoughWizardTest {
             assertEquals(listOf<List<Boolean>?>(null), host.lookSwaps)
             assertEquals(1, engine.resets)
             edt { }
+            // A197 item 13: the Result step first; the review opens only with Next
+            assertEquals(0, host.reviews)
+            edt {
+                assertEquals(RoughWizard.Step.RESULT, wizard.step)
+                assertEquals(4, wizard.steps.current)
+                assertEquals("Result", wizard.steps.labels[4])
+                assertEquals("The detection is finished. It found 1 point.", text(frame, "detect-result-title"))
+                assertNotNull(frame.find("detect-result-step3"))
+                assertEquals(setOf("detect-close", "detect-result-next"), buttons(frame))
+                frame.setSize(1200, 800)
+                snapshot(frame, "a197-rough-5-result")
+                frame.button("detect-result-next").doClick()
+            }
+            edt { }
             assertEquals(1, host.reviews)
+            assertFalse(frame.isDisplayable)
         }
+    }
+
+    @Test
+    fun `Detect points comes back to the Result step while no point of the added run is reviewed (A197)`() = withRoot { root ->
+        val engine = FakeEngine()
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}, {"start": 30.0, "end": 40.0}]}""")
+        File(root.project, DetectImport.FOLDER).resolve("import-20261213-010203.json")
+            .writeText("""{"created": "2026-12-13", "resultFile": "${file.name}", "settings": {}, "rows": []}""")
+        val host = Host(root.project, root.video).apply { points = listOf(auto("a", 10_000), auto("b", 30_000)) }
+        wizard(root, engine, host) { wizard, frame ->
+            edt {
+                assertEquals(RoughWizard.Step.RESULT, wizard.step)
+                assertEquals("The detection is finished. It found 2 points.", text(frame, "detect-result-title"))
+                frame.button("detect-close").doClick()
+            }
+            assertEquals(0, host.reviews)
+            assertTrue(host.imports.isEmpty())                                      // the points are already there
+        }
+        // After the first reviewed point: step 0 with "Continue review" and "Erase and start over", as before
+        host.points = listOf(auto("a", 10_000).let { it.copy(auto = it.auto!!.copy(checked = true)) }, auto("b", 30_000))
+        wizard(root, engine, host) { wizard, _ -> edt { assertEquals(RoughWizard.Step.EARLIER, wizard.step) } }
     }
 
     @Test
@@ -268,7 +307,7 @@ class RoughWizardTest {
             edt {
                 assertEquals(RoughWizard.Step.NO_POINTS, wizard.step)
                 assertNotNull(frame.find("detect-no-points"))
-                assertEquals(wizard.steps.labels.size - 1, wizard.steps.current)   // at the review item
+                assertEquals(wizard.steps.labels.size - 2, wizard.steps.current)   // at the Result item (A197)
             }
         }
     }

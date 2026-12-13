@@ -1016,6 +1016,12 @@ internal class PointsScoring(
     /** The winner of the clip with [pointId] in the score file. */
     fun winnerOf(pointId: String): Outcome = score.outcomeOf(pointId)
 
+    /** A197: the outcome that the user set for the point, or null when it has none ([winnerOf] gives NONE then). */
+    fun outcomeSet(pointId: String): Outcome? = score.outcomes[pointId]
+
+    /** A197: true when a project is open, so that [setWinner] keeps the winner. */
+    val canRecordWinners: Boolean get() = projectDir != null
+
     /** The ids of the clips after which the score has one game more (or a new set). */
     fun gameEndIds(): Set<String> {
         val states = timeline ?: return emptySet()

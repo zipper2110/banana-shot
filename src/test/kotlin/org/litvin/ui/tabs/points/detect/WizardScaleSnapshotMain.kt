@@ -55,6 +55,8 @@ object WizardScaleSnapshotMain {
         override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>?): ImportPlan? = null
     }
 
+    private const val PROBE_WAIT_MS = 14_000L
+
     @JvmStatic
     fun main(args: Array<String>) {
         val out = File(args[0]).apply { mkdirs() }
@@ -64,30 +66,37 @@ object WizardScaleSnapshotMain {
         val engine = Engine()
         val host = Host(project, video)
         var problems = 0
+        lateinit var wizard: RoughWizard
+        lateinit var frame: JFrame
+        var tag = ""
+        fun page(name: String) {
+            frame.validate()
+            lay(frame.contentPane)
+            val found = WizardFit.fitProblems(frame.contentPane) + narrowTexts(frame.contentPane)
+            problems += found.size
+            println("$name: ${if (found.isEmpty()) "all texts fit" else found.joinToString("; ")}")
+            snapshot(frame, File(out, "wizard-$tag-$name.png"))
+        }
         SwingUtilities.invokeAndWait {
-            val wizard = RoughWizard(
+            // The real computer check of the release view (A197): it reads this computer on a thread of its own.
+            wizard = RoughWizard(
                 JPanel(), engine, host, root,
                 workDir = { dir, v -> File(root, VideoIdentity.workName(dir, v)) },
                 loadSettings = { DetectSettings() },
                 saveSettings = {},
-                computerCheckPart = null,
                 confirmErase = { true },
             )
-            val frame = wizard.build()
+            frame = wizard.build()
             frame.addNotify()
             // 80 % of the work area 1536x912 (RoughWizard.placeOnScreen)
             frame.setBounds(0, 0, (1536 * WizardLayout.SCREEN_PART).toInt(), (912 * WizardLayout.SCREEN_PART).toInt())
             val scale = frame.graphicsConfiguration.defaultTransform.scaleX
-            val tag = "${(scale * 100).toInt()}"
+            tag = "${(scale * 100).toInt()}"
             println("display scale $scale, window ${frame.width}x${frame.height}")
-            fun page(name: String) {
-                frame.validate()
-                lay(frame.contentPane)
-                val found = WizardFit.fitProblems(frame.contentPane) + narrowTexts(frame.contentPane)
-                problems += found.size
-                println("$name: ${if (found.isEmpty()) "all texts fit" else found.joinToString("; ")}")
-                snapshot(frame, File(out, "wizard-$tag-$name.png"))
-            }
+        }
+        // The probe starts short commands (nvidia-smi, reg, PowerShell) with time limits of 4 and 8 s.
+        Thread.sleep(PROBE_WAIT_MS)
+        SwingUtilities.invokeAndWait {
             page("notice")
             wizard.show(RoughWizard.Step.RANGE)
             frame.contentPane.find("detect-full")?.let { (it as JButton).doClick() }
@@ -97,6 +106,9 @@ object WizardScaleSnapshotMain {
             engine.feed.line("@progress image 0.310")
             wizard.show(RoughWizard.Step.PROGRESS)
             page("progress")
+            wizard.resultCount = 23                                   // A197 item 13: the Result step
+            wizard.show(RoughWizard.Step.RESULT)
+            page("result")
             frame.dispose()
         }
         root.deleteRecursively()

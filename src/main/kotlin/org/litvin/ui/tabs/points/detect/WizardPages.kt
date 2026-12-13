@@ -233,6 +233,52 @@ internal object WizardPages {
         }
     }
 
+    /**
+     * A197 item 13 (the user, 2026-12-13): the Result step of the release wizard, after the import of [count] points. It
+     * says what the review window is for and how to use it. The review opens only with Next.
+     */
+    fun result(count: Int): JComponent = Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
+        name = "detect-result"
+        add(JLabel(UiKit.icon(Material2AL.CHECK_CIRCLE, 48, Palette.LIME)).apply {
+            name = "detect-result-icon"
+            horizontalAlignment = SwingConstants.LEFT
+        })
+        add(WrapText(tr("detect.result.title", "count" to count), UiKit.font(20f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f,
+            WizardLayout.NOTICE_WIDTH).apply { name = "detect-result-title" })
+        add(WrapText(tr("detect.result.text"), UiKit.font(15f), Palette.FG, 1.45f, WizardLayout.NOTICE_WIDTH)
+            .apply { name = "detect-result-text" })
+        listOf("detect.result.step1", "detect.result.step2", "detect.result.step3").forEachIndexed { i, key ->
+            add(resultStep(i + 1, tr(key), "detect-result-step${i + 1}"))
+        }
+        add(WrapText(tr("detect.result.next"), UiKit.font(13.5f), Palette.FG_2, 1.45f, WizardLayout.NOTICE_WIDTH)
+            .apply { name = "detect-result-hint" })
+    }
+
+    /** A numbered line of the Result step: the number in a circle, and the text. */
+    private fun resultStep(number: Int, text: String, id: String) = JPanel(BorderLayout(14, 0)).apply {
+        isOpaque = false
+        add(object : JComponent() {
+            init {
+                preferredSize = Dimension(26, 26)
+            }
+
+            override fun paintComponent(g: java.awt.Graphics) {
+                val g2 = g.create() as java.awt.Graphics2D
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+                g2.color = Palette.LINE_6
+                g2.drawOval(1, 1, 23, 23)
+                g2.font = UiKit.font(13f, UiKit.Weight.SEMIBOLD)
+                g2.color = Palette.FG
+                val s = number.toString()
+                val m = g2.fontMetrics
+                g2.drawString(s, 13 - m.stringWidth(s) / 2, 13 + (m.ascent - m.descent) / 2)
+                g2.dispose()
+            }
+        }.let { circle -> JPanel(BorderLayout()).apply { isOpaque = false; add(circle, BorderLayout.NORTH) } }, BorderLayout.WEST)
+        add(WrapText(text, UiKit.font(15f), Palette.FG, 1.45f, WizardLayout.NOTICE_WIDTH - 40).apply { name = id }, BorderLayout.CENTER)
+    }
+
     /** The end page of an import that added no point (A147 (12)). */
     fun noPoints(plan: ImportPlan): JComponent = Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
         name = "detect-no-points"

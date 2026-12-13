@@ -35,7 +35,8 @@ internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : Com
     override val roughSeconds: Double? get() = panel.check?.roughSeconds
     override val noGpu: Boolean
         get() = panel.check?.facts?.gpuKind.let { it == org.litvin.autodetect.GpuKind.OTHER || it == org.litvin.autodetect.GpuKind.NONE }
-    override val className: String? get() = panel.check?.speedClass?.let(ComputerCheckTexts::className)
+    /** A197: the release view rates no speed: no class. */
+    override val className: String? get() = panel.check?.takeIf { !it.roughOnly }?.speedClass?.let(ComputerCheckTexts::className)
     override fun setVideoSeconds(seconds: Double?) = panel.setRangeSeconds(seconds)
     override fun whenChanged(action: () -> Unit) {
         panel.onResult = { action() }

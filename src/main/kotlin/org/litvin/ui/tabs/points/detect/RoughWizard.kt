@@ -81,8 +81,11 @@ internal class RoughWizard(
     /** The erase question of step 0: true when the user said yes. Tests give an answer. */
     private val confirmErase: (Component) -> Boolean = WizardPages::askErase,
 ) {
-    /** The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. */
-    enum class Step { EARLIER, NOTICE, RANGE, CHECK_START, PROGRESS, FAILED, NO_POINTS }
+    /**
+     * The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. A197 item 13: [RESULT] comes after a run
+     * that added points; the review opens only from it (Next).
+     */
+    enum class Step { EARLIER, NOTICE, RANGE, CHECK_START, PROGRESS, RESULT, FAILED, NO_POINTS }
 
     private val owner: Window? = parent as? Window ?: SwingUtilities.getWindowAncestor(parent)
 
@@ -114,6 +117,9 @@ internal class RoughWizard(
     private var earlier: EarlierRun? = null
     private var showsEarlier = false
 
+    /** The number of points that the run added: the Result step shows it. */
+    internal var resultCount = 0
+
     /** The earlier run of step 0, or null. */
     internal val earlierRun: EarlierRun? get() = earlier
 
@@ -137,7 +143,12 @@ internal class RoughWizard(
 
     // Step 3: "Check and start".
     internal val filmingTips by lazy { FilmingTips() }
-    private val timeText = WrapText("", UiKit.font(13.5f), Palette.FG, 1.45f, WizardLayout.BODY_WIDTH - 60).apply { name = "detect-time-text" }
+    /** A197 (the user, 2026-12-13): the run time, in a muted text on the row of the Start button. */
+    private val timeText = JLabel().apply {
+        name = "detect-time-text"
+        font = UiKit.font(13f)
+        foreground = Palette.FG_2
+    }
     private val padBefore = WizardPages.padChoice("detect-pad-before", saved.padBeforeMs)
     private val padAfter = WizardPages.padChoice("detect-pad-after", saved.padAfterMs)
 
@@ -239,9 +250,24 @@ internal class RoughWizard(
                 show(Step.NOTICE)
                 addResult(state.resultFile)
             }
+            earlier?.let(::resultAgain) == true -> {
+                showsEarlier = false
+                resultCount = host.autoPoints().size
+                show(Step.RESULT)
+            }
             earlier != null -> show(Step.EARLIER)
             else -> show(Step.NOTICE)
         }
+    }
+
+    /**
+     * A197 item 13: true when "Detect points" must come back to the Result step: the run of [run] is finished and added,
+     * and the user has not reviewed one of its points yet. After the first reviewed point, step 0 shows the run with
+     * "Continue review" and "Erase and start over", as before.
+     */
+    private fun resultAgain(run: EarlierRun): Boolean {
+        val auto = host.autoPoints()
+        return run.finished && run.imported && auto.isNotEmpty() && auto.none { it.auto?.checked == true }
     }
 
     /** The work folder of the project video, or null when the project has no single video file. */
@@ -281,7 +307,7 @@ internal class RoughWizard(
         val list = ArrayList<Step>()
         if (showsEarlier) list += Step.EARLIER
         list += listOf(Step.NOTICE, Step.RANGE, Step.CHECK_START, Step.PROGRESS)
-        if (step == Step.FAILED) list += Step.FAILED
+        if (step == Step.FAILED) list += Step.FAILED else list += Step.RESULT
         return list
     }
 
@@ -289,8 +315,9 @@ internal class RoughWizard(
         Step.EARLIER -> WizardTexts.ROW_EARLIER
         Step.NOTICE -> WizardTexts.ROW_NOTICE
         Step.RANGE -> WizardTexts.ROW_RANGE
-        Step.CHECK_START -> tr("detect.wiz.row.checkStart")
+        Step.CHECK_START -> tr("detect.wiz.row.settings")     // A197: a settings step (the user, 2026-12-13)
         Step.PROGRESS -> WizardTexts.ROW_DETECTION
+        Step.RESULT -> tr("detect.wiz.row.result")
         Step.FAILED -> if (failureStopped) WizardTexts.ROW_STOPPED else WizardTexts.ROW_FAILED
         Step.NO_POINTS -> WizardTexts.ROW_REVIEW
     }
@@ -303,8 +330,8 @@ internal class RoughWizard(
         steps.firstNumber = if (showsEarlier) 0 else 1
         steps.crossed = if (failed) row.indexOf(Step.PROGRESS) else null
         steps.failedEnd = failed
-        // A run with no points is at the review item
-        steps.current = if (step == Step.NO_POINTS) row.size else row.indexOf(step).coerceAtLeast(0)
+        // A run with no points is at the Result item: its page is the result
+        steps.current = row.indexOf(if (step == Step.NO_POINTS) Step.RESULT else step).coerceAtLeast(0)
     }
 
     /** Goes to [next]: the step row, the page and the buttons of that step. The window keeps its size and place. */
@@ -321,6 +348,7 @@ internal class RoughWizard(
                 Step.RANGE -> rangePage()
                 Step.CHECK_START -> Column(checkStartPage())
                 Step.PROGRESS -> Column(progress.page(null))
+                Step.RESULT -> Column(WizardPages.result(resultCount))
                 Step.FAILED -> Column(WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true))
                 Step.NO_POINTS -> Column(emptyPlan?.let(WizardPages::noPoints) ?: JPanel())
             },
@@ -373,6 +401,7 @@ internal class RoughWizard(
             Step.CHECK_START -> {
                 right += back(Step.RANGE)
                 right += startButton()
+                right += timeText
             }
             Step.PROGRESS -> {
                 val running = engine.state is DetectState.Running && mine(engine.state)
@@ -389,6 +418,14 @@ internal class RoughWizard(
                 right += WizardPages.button(WizardTexts.TRY_AGAIN, "detect-try-again", UiButton.Kind.LIME, WizardTexts.TRY_AGAIN_TIP) {
                     startRun()
                 }.apply { isEnabled = !engine.isRunning }
+            }
+            Step.RESULT -> {
+                // The points are already in the project: Close keeps them, and "Detect points" comes back to this page.
+                left += WizardPages.button(WizardTexts.CLOSE, "detect-close") { frame.dispose() }
+                right += WizardPages.button(WizardTexts.NEXT, "detect-result-next", UiButton.Kind.LIME) {
+                    frame.dispose()
+                    EventQueue.invokeLater { host.openReview() }
+                }
             }
             Step.NO_POINTS -> {
                 if (host.autoPoints().isNotEmpty()) {
@@ -501,14 +538,16 @@ internal class RoughWizard(
 
     // ---- Step 3: "Check and start".
 
-    /** The filming tips, the close note, the run time and the clip times (A194, with no video check: A197 Q1). */
+    /**
+     * The settings step: the filming tips and the clip times (A194, with no video check: A197 Q1). A197 (the user,
+     * 2026-12-13): no close note (the Detection step has "Close and continue the detection") and no run time box (the
+     * run time is next to the Start button).
+     */
     private fun checkStartPage(): JComponent {
         estimate()
         return Stack(gap = 12).apply {
             name = "detect-check-start"
             add(filmingTipsGroup(filmingTips))
-            add(WrapText(WizardTexts.NOTICE_CLOSE, UiKit.font(13.5f), Palette.FG_2, 1.45f, WizardLayout.NOTICE_WIDTH).apply { name = "detect-notice-close" })
-            add(DialogGroup(tr("detect.time.title"), Material2MZ.SCHEDULE, "detect-time").apply { text(timeText) })
             add(WizardPages.clips(padBefore, padAfter))
         }
     }
@@ -534,17 +573,17 @@ internal class RoughWizard(
         }
     }
 
-    /** The time block: the class of the computer and the estimated run time, when it is known. */
+    /**
+     * The run time next to the Start button: "about 38 min", or no text when it is not known. A197: no class of the
+     * computer (no rating of the speed in the release view).
+     */
     private fun showTime() {
-        val parts = ArrayList<String>()
-        computerCheck?.className?.let { parts += tr("detect.time.computer", "class" to it) }
         val seconds = runSeconds ?: computerCheck?.roughSeconds
-        parts += when {
+        timeText.text = when {
             estimating -> tr("detect.level.estimating")
-            seconds != null -> tr("detect.time.estimateRough", "time" to DetectTexts.duration(seconds.toLong()))
-            else -> tr("detect.time.unknown")
+            seconds != null -> tr("detect.time.about", "time" to DetectTexts.duration(seconds.toLong()))
+            else -> ""
         }
-        timeText.runs = listOf(TextRun(parts.joinToString(" "), UiKit.font(13.5f), Palette.FG))
     }
 
     /** The settings of a run: Basic Rough (no ball stages), with the clip times of step 3. */
@@ -621,9 +660,9 @@ internal class RoughWizard(
             PendingPlayers.clear(dir)
             engine.reset()
             if (plan.points.isNotEmpty()) {
-                // The review of the new points is the last item of the step row: a window of its own.
-                frame.dispose()
-                EventQueue.invokeLater { host.openReview() }
+                // A197 item 13: the Result step first; the review window (the last item of the row) opens with Next.
+                resultCount = plan.points.size
+                show(Step.RESULT)
             } else {
                 emptyPlan = plan
                 show(Step.NO_POINTS)

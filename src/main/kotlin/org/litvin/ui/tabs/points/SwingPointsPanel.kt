@@ -270,6 +270,15 @@ class SwingPointsPanel internal constructor(
 
         override fun winnerOf(pointId: String) = scoring.winnerOf(pointId)
 
+        override fun winnerSet(pointId: String) = scoring.outcomeSet(pointId)
+
+        // A197: the same change as a winner button of the Points tab (PointEndings.withWinnerOnly), with no question
+        override fun setWinner(pointId: String, outcome: org.litvin.scoring.Outcome) = scoring.setWinner(pointId, outcome)
+
+        override val canSetWinner: Boolean get() = scoring.canRecordWinners
+
+        override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
+
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             val label = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId }?.label
             val done = dispatcher.updatePoint(pointId, startMs, endMs, label)

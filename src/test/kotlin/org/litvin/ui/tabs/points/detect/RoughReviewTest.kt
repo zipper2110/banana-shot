@@ -1,5 +1,18 @@
 package org.litvin.ui.tabs.points.detect
 
+import java.nio.file.Files
+import java.awt.geom.Rectangle2D
+import java.awt.Graphics2D
+import java.awt.Graphics
+import java.awt.Color
+import org.litvin.ui.commons.ScoreboardSceneImage
+import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.export.scoreboard.ScoreboardAss
+import org.litvin.scoring.ScoreboardSettingsV1
+import org.litvin.scoring.ScoreV1
+import org.litvin.scoring.ScoreIO
+import org.litvin.ui.tabs.points.ui.ScoreSettingsEditor
+import org.litvin.ui.tabs.points.PointsScoring
 import org.junit.jupiter.api.Test
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.media.PlayerStatus
@@ -40,6 +53,15 @@ class RoughReviewTest {
 
         override fun points() = list.sortedBy { it.startMs }
         override fun winnerOf(pointId: String) = winners[pointId] ?: Outcome.NONE
+        override fun winnerSet(pointId: String) = winners[pointId]
+        override fun setWinner(pointId: String, outcome: Outcome) {
+            winners[pointId] = outcome
+            scoring?.setWinner(pointId, outcome)
+        }
+        override var canSetWinner = true
+        /** The scoring of the Points tab, for the scoreboard on the video (A197 item 12). */
+        var scoring: PointsScoring? = null
+        override fun scoreboardAt(timeMs: Long) = scoring?.scoreboardAt(timeMs)
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             if (endMs <= startMs) return false
             list = list.map { if (it.id == pointId) it.copy(startMs = startMs.toInt(), endMs = endMs.toInt()) else it }
@@ -73,7 +95,23 @@ class RoughReviewTest {
     }
 
     private class Player : SwingMediaPlayer {
-        override val component: Component = JPanel()
+        /** The overlay that the review sends to the video (the ASS events of mpv). */
+        var overlay: VideoOverlay? = null
+        /** For the snapshot: the scoreboard of a time, drawn with Java2D at the place of the mpv overlay. */
+        var board: ((Long) -> Pair<ScoreboardScene, ScoreboardSettingsV1>?)? = null
+        override val component: Component = object : JPanel() {
+            override fun paintComponent(g: Graphics) {
+                super.paintComponent(g)
+                val (scene, style) = board?.invoke(timeMs) ?: return
+                val w = width.toDouble()
+                val h = (w * 9 / 16).coerceAtMost(height.toDouble())
+                val y = (height - h) / 2
+                g.color = Color.BLACK
+                g.fillRect(0, y.toInt(), width, h.toInt())
+                val place = ScoreboardAss.place(scene, style, 0.0, y, w, h)
+                ScoreboardSceneImage.draw(g as Graphics2D, scene, place.x, place.y, place.scale)
+            }
+        }
         override var onReady: (() -> Unit)? = null
         override var onStatusChanged: ((PlayerStatus) -> Unit)? = null
         override var onTimeChanged: ((Long) -> Unit)? = null
@@ -93,7 +131,9 @@ class RoughReviewTest {
         override fun applyGeometryAdjustments(adj: AdjustmentsV1) = true
         override fun applyPreviewAdjustments(adj: AdjustmentsV1) = Unit
         override fun applyPreviewRotation(rotationDeg: Float, reason: String) = Unit
-        override fun setPreviewOverlay(overlay: VideoOverlay?) = Unit
+        override fun setPreviewOverlay(overlay: VideoOverlay?) {
+            this.overlay = overlay
+        }
         override fun stepFrameForward(maximumTimeMs: Long): Long { timeMs += 33; return timeMs }
         override fun stepFrameBackward(minimumTimeMs: Long): Long { timeMs -= 33; return timeMs }
         override fun nextFrame() = Unit
@@ -140,6 +180,9 @@ class RoughReviewTest {
             assertTrue(text("review-warning").contains("No tennis court found in the video."))
             assertEquals("Point 1 · 00:00:10.0 · 10.0\u00A0s", text("review-point-title"))
             assertEquals(2, list.model.size)
+            val hint = window.contentPane.find("review-bar-hint") as JLabel                 // A197 item 15: under the bar, with an icon
+            assertEquals(java.awt.BorderLayout.SOUTH, (hint.parent.layout as java.awt.BorderLayout).getConstraints(hint))
+            assertNotNull(hint.icon)
             snapshot(window, "rough-review")
             key("R")                                                              // accept a, and play b
             assertEquals(listOf("b"), host.open())
@@ -204,18 +247,93 @@ class RoughReviewTest {
     }
 
     @Test
-    fun `Fast review keeps its choice with the other saved choices`() = review(rough("a", 10_000), setup = { layers = setOf("COURT_OFF") }) {
-        val fast = window.contentPane.find("review-fast") as org.litvin.ui.commons.SwitchBox
-        assertFalse(fast.isSelected)
-        fast.doClick()
-        assertEquals(setOf("COURT_OFF", "FAST_REVIEW"), host.layers)
-        fast.doClick()
-        assertEquals(setOf("COURT_OFF"), host.layers)
+    fun `the release review has no Fast review switch, and a point plays from its start (A197 item 14)`() =
+        review(rough("a", 10_000), setup = { layers = setOf("FAST_REVIEW") }) {
+            assertNull(window.contentPane.find("review-fast"))
+            key("SPACE")
+            assertEquals(10_000L, player.timeMs)
+            assertEquals(setOf("FAST_REVIEW"), host.layers)                       // the lab choice stays as it is
+        }
+
+    @Test
+    fun `the winner buttons of the Points tab set the winner by hand, and the winner is optional (A197)`() =
+        review(rough("a", 10_000), rough("b", 30_000), rough("c", 50_000), rough("d", 70_000)) {
+            assertTrue(shown("review-winner"))
+            val p1 = window.contentPane.find("review-winner-1") as JButton
+            val none = window.contentPane.find("review-no-winner") as JButton
+            val p2 = window.contentPane.find("review-winner-2") as JButton
+            assertEquals(listOf("Anna", "No winner", "Bea"), listOf(p1.text, none.text, p2.text))
+            assertFalse(p1.isSelected || none.isSelected || p2.isSelected)          // a Rough run gives no winner
+            click("review-winner-1")                                                // a: Anna
+            assertEquals(Outcome.P1, host.winners["a"])
+            assertTrue(p1.isSelected)
+            key("R")                                                                // accept a with a winner, and go to b
+            key("E")                                                                // b: Bea, by its key
+            assertEquals(Outcome.P2, host.winners["b"])
+            key("R")                                                                // accept b, and go to c
+            key("W")                                                                // c: "No winner", as W in the Points tab
+            assertEquals(Outcome.NONE, host.winners["c"])
+            assertTrue(none.isSelected)
+            key("R")                                                                // accept c, and go to d
+            key("R")                                                                // accept d with no winner
+            assertNull(host.winners["d"])
+            assertEquals(emptyList(), host.open())
+        }
+
+    @Test
+    fun `the review shows the scoreboard of the Points tab, and a winner set here changes the score at once (A197 item 12)`() {
+        val dir = Files.createTempDirectory("a197-board").toFile()
+        try {
+            ScoreIO.writeForProjectDir(dir.path, ScoreV1(scoreSettingsReviewed = true))
+            val points = listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 50_000), rough("d", 70_000))
+            lateinit var scoring: PointsScoring
+            SwingUtilities.invokeAndWait {
+                scoring = PointsScoring(
+                    onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
+                    onScoreRequest = {}, loadFrame = {}, scoreSettingsEditor = ScoreSettingsEditor { _, current -> current },
+                )
+                scoring.load(dir.path)
+                scoring.setPoints(points)
+            }
+            review(*points.toTypedArray(), setup = { this.scoring = scoring }) {
+                player.board = { t -> host.scoreboardAt(t) }
+                fun boardAt(ms: Long): String {
+                    window.onTime(ms)
+                    val overlay = assertNotNull(player.overlay, "no scoreboard at $ms")
+                    return overlay.assEvents(Rectangle2D.Double(0.0, 0.0, 1920.0, 1080.0)).joinToString("\n")
+                }
+                val atB = boardAt(31_000)
+                assertEquals(atB, boardAt(51_000))                                   // no winners: the score stays
+                click("review-winner-1")                                             // a (selected): Anna
+                val atBAfter = boardAt(31_000)
+                assertTrue(atB != atBAfter, "the board at b must show the point of a")
+                assertEquals(atBAfter, boardAt(51_000))                              // b has no winner: no change
+                key("R")                                                             // accept a, go to b
+                key("R")                                                             // accept b with no winner, go to c
+                key("E")                                                             // c: Bea
+                assertTrue(atBAfter != boardAt(71_000))
+                key("R")                                                             // accept c, go to d
+                player.seek(71_000)
+                window.onTime(71_000)
+                snapshot(window, "a197-rough-review-winner", height = 784, width = 1320)   // 86 % of 1536x912
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
-    private fun snapshot(window: RoughReview, name: String, height: Int = 780) {
+    @Test
+    fun `with no project that keeps winners, the review shows no winner buttons and binds no keys (A197)`() =
+        review(rough("a", 10_000), setup = { canSetWinner = false }) {
+            assertFalse(shown("review-winner"))
+            assertNull(window.rootPane.actionMap.get("review.Q"))
+            click("review-accept-all")
+            assertEquals(emptyList(), host.open())
+        }
+
+    private fun snapshot(window: RoughReview, name: String, height: Int = 780, width: Int = 1300) {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return
-        window.setSize(1300, height)
+        window.setSize(width, height)
         window.addNotify()
         window.validate()
         val pane = window.contentPane

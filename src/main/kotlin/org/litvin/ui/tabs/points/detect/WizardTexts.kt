@@ -57,6 +57,9 @@ internal object WizardTexts {
     val STATE_PARTIAL get() = tr("detect.wiz.state.partial")
     val NOTICE_TITLE get() = tr("detect.wiz.notice.title")
     val NOTICE_APPS get() = tr("detect.wiz.notice.apps")
+
+    /** A197 item 27: singles work best; doubles can miss more points, mostly short ones (E467). */
+    val NOTICE_DOUBLES get() = tr("detect.wiz.notice.doubles")
     val FULL_VIDEO get() = tr("detect.wiz.fullVideo")
     val FULL_VIDEO_TIP get() = tr("detect.wiz.fullVideo.tip")
     val RANGE_NEXT_TIP get() = tr("detect.wiz.range.nextTip")

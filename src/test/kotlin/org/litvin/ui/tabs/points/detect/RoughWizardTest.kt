@@ -161,7 +161,11 @@ class RoughWizardTest {
             edt {
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
                 assertEquals(listOf("Before you start", "Match range", "Players", "Settings", "Detection", "Result", "Review"), wizard.steps.labels)
-                assertTrue(labels(frame).any { it.startsWith("Preview · ") }, "${labels(frame)}")
+                assertTrue(labels(frame).any { it == "Preview · one video file" }, "${labels(frame)}")   // A197 item 28: no "singles"
+                assertEquals(                                                     // A197 item 27
+                    "The detection works best for singles. In doubles, it can miss more points, mostly short ones.",
+                    text(frame, "detect-notice-doubles"),
+                )
                 frame.setSize(1200, 800)
                 snapshot(frame, "rough-1-notice")
                 wizard.show(RoughWizard.Step.RANGE)

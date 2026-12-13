@@ -166,6 +166,8 @@ internal object WizardPages {
         add(WrapText(WizardTexts.NOTICE_TITLE, UiKit.font(22f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, WizardLayout.NOTICE_WIDTH)
             .apply { name = "detect-notice-title" })
         add(noticeLine(Material2AL.APPS, WizardTexts.NOTICE_APPS, "detect-notice-apps"))
+        // A197 item 27: the detection works best for singles (E467: doubles miss more short points, same false points)
+        add(noticeLine(Material2AL.INFO, WizardTexts.NOTICE_DOUBLES, "detect-notice-doubles"))
         // The computer check shows its own note when the computer is below the minimum (A148). The user (2026-12-11):
         // no time and no mode on this step; the run time is only on the settings step.
         computerCheck?.let { add(it) }

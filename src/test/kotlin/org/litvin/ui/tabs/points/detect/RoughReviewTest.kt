@@ -515,6 +515,14 @@ class RoughReviewTest {
         /** A point of a Rough run: a rally with no winner and no near end. */
         fun rough(id: String, startMs: Int) = PointV1(id = id, startMs = startMs, endMs = startMs + 10_000, auto = AutoMarkV1(AutoKind.RALLY, null, false))
     }
+
+    @Test
+    fun `the racket of the server is white on a dark player color and dark on a light player color`() {
+        assertEquals(org.litvin.ui.commons.Palette.PURE_WHITE, serverInk(java.awt.Color(0xC62828)))
+        assertEquals(org.litvin.ui.commons.Palette.PURE_WHITE, serverInk(java.awt.Color(0x1565C0)))
+        assertEquals(org.litvin.ui.commons.Palette.ON_LIGHT, serverInk(java.awt.Color(0xFFD54F)))
+        assertEquals(org.litvin.ui.commons.Palette.ON_LIGHT, serverInk(java.awt.Color(0xB2FF59)))
+    }
 }
 
 private fun Container.find(name: String): Component? {

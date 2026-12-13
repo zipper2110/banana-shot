@@ -235,8 +235,11 @@ object DetectImport {
             val (partStart, partEnd) = partBounds(result.parts, rawStart[k])
             val lower = maxOf(partStart, if (k == 0) 0L else maxOf(0L, (minOf(rawEnd[k - 1], rawStart[k]) + rawStart[k]) / 2))
             val upper = minOf(partEnd, if (k == order.lastIndex) videoEndMs else maxOf(rawEnd[k], (rawEnd[k] + maxOf(rawEnd[k], rawStart[k + 1])) / 2))
+            // The 10 ms grid must not move a point out of its file (a file starts at any ms): one step back in.
             val start = Timecode.roundTo10ms((rawStart[k] - s.padBeforeMs).coerceIn(lower, maxOf(lower, rawEnd[k])))
+                .let { if (it < partStart) it + 10 else it }
             val end = Timecode.roundTo10ms((rawEnd[k] + s.padAfterMs).coerceIn(rawStart[k], minOf(upper, videoEndMs)))
+                .let { if (it > partEnd) it - 10 else it }
             val fill = if (rangeMs != null && (rawStart[k] < rangeMs.first || rawEnd[k] > rangeMs.last)) null else openClip(rawStart[k], rawEnd[k])
             val from = fill?.startMs ?: maxOf(start, lastEnd)
 

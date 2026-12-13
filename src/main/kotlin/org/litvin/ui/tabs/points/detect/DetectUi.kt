@@ -277,10 +277,8 @@ internal object DetectTexts {
      * 29: "no sound in <file>" of the Rough runner (a file of a match of several files with no sound).
      */
     fun warning(text: String): String =
-        text.takeIf { it.startsWith(NO_SOUND_PREFIX) }?.let { tr("detect.wiz.noSound", "name" to it.removePrefix(NO_SOUND_PREFIX).trim()) } ?: text
+        text.takeIf { it.startsWith(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING) }?.let { tr("detect.wiz.noSound", "name" to it.removePrefix(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING).trim()) } ?: text
 
-    /** The start of the no-sound warning of the Rough runner (S5: OnnxRoughRunner.NO_SOUND_WARNING). */
-    private const val NO_SOUND_PREFIX = "no sound in "
 
 }
 

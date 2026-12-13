@@ -23,6 +23,7 @@ import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.tabs.points.ui.PlaybackBar
 import java.awt.BorderLayout
+import java.awt.Color
 import java.awt.Component
 import java.awt.Cursor
 import java.awt.Dimension
@@ -1113,6 +1114,18 @@ internal class RoughReview(
         }
 
         /** A red warning triangle with "!", its left side at [x] and its middle at [midY] (the lab review look). */
+        /** The racket of the server on a disc in [color], centered at [SERVER_RING_X] + [SERVER_DISC] / 2. */
+        private fun paintServer(g2: java.awt.Graphics2D, color: Color, midY: Int) {
+            val x = SERVER_RING_X - (SERVER_DISC - 8) / 2
+            val y = midY - SERVER_DISC / 2
+            g2.color = color
+            g2.fillOval(x, y, SERVER_DISC, SERVER_DISC)
+            val icon = serverIcons.getOrPut(color) { UiKit.icon(Material2MZ.SPORTS_TENNIS, SERVER_RACKET, serverInk(color)) }
+            icon.paintIcon(this, g2, x + (SERVER_DISC - icon.iconWidth) / 2, y + (SERVER_DISC - icon.iconHeight) / 2)
+        }
+
+        private val serverIcons = HashMap<Color, javax.swing.Icon>()
+
         private fun paintWarningSign(g2: java.awt.Graphics2D, x: Int, midY: Int) {
             val top = midY - SIGN_SIZE / 2
             g2.color = Palette.RED
@@ -1153,13 +1166,9 @@ internal class RoughReview(
                 g2.font = UiKit.font(12f)
                 g2.color = Palette.FG_2
                 g2.drawString(seconds(point.endMs - point.startMs), 132, baseline)
-                // A197 item 19: a ring in the color of the server of the project score (the look of the lab review)
-                current.server?.let { server ->
-                    g2.color = host.players.color(server)
-                    g2.stroke = java.awt.BasicStroke(2f)
-                    g2.drawOval(SERVER_RING_X, height / 2 - 4, 8, 8)
-                    g2.stroke = java.awt.BasicStroke(1f)
-                }
+                // A197 item 19: the server of the project score. Item 30: a racket (the icon of the serve button) on a
+                // disc in the server color, not a ring, because a ring looks like a winner mark.
+                current.server?.let { server -> paintServer(g2, host.players.color(server), height / 2) }
                 g2.color = if (selected) Palette.FG else Palette.FG_3
                 g2.drawString(whoText(current), WHO_X, baseline)
                 var markX = WHO_X + g2.fontMetrics.stringWidth(whoText(current)) + 8
@@ -1206,6 +1215,8 @@ internal class RoughReview(
         const val ROW_HEIGHT = 32
         const val WHO_X = 186
         const val SERVER_RING_X = 173
+        const val SERVER_DISC = 14
+        const val SERVER_RACKET = 11
         const val SIGN_SIZE = 13
         const val GAME_ROW_HEIGHT = 20
         const val SET_ROW_HEIGHT = 26
@@ -1222,3 +1233,14 @@ internal class RoughReview(
         const val END_NEAR_MS = 250L
     }
 }
+
+/**
+ * The racket color on the server disc of the release review list (A197 item 30): white or the dark text color, the one
+ * with more contrast on [fill].
+ */
+internal fun serverInk(fill: Color): Color =
+    if (org.litvin.ui.tabs.points.ui.ScoringUi.contrast(Palette.PURE_WHITE, fill) >= org.litvin.ui.tabs.points.ui.ScoringUi.contrast(Palette.ON_LIGHT, fill)) {
+        Palette.PURE_WHITE
+    } else {
+        Palette.ON_LIGHT
+    }

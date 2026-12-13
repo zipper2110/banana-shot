@@ -68,4 +68,17 @@ class DetectVideoTest {
         val one = DetectImport.plan(result.copy(parts = emptyList()), emptyList<PointV1>(), advanced = false, settings = DetectSettings(padBeforeMs = 2_000, padAfterMs = 2_000))
         assertEquals(listOf(93_000 to 99_500, 99_500 to 106_000), one.points.map { it.startMs to it.endMs })
     }
+
+    @Test
+    fun `the 10 ms grid does not move a point out of its file`() {
+        // The m1015 check: the second file starts at 200981 ms, and a row starts there. 200981 rounds to 200980.
+        val result = DetectResult(
+            videoSeconds = 600,
+            settings = mapOf("level" to "basic", "mode" to "rough"),
+            rallies = listOf(DetectedRally(190.0, 200.976), DetectedRally(200.981, 212.981)),
+            parts = listOf(ResultPart("a.mp4", 0L, 200_981L), ResultPart("b.mp4", 200_981L, 399_019L)),
+        )
+        val plan = DetectImport.plan(result, emptyList<PointV1>(), advanced = false, settings = DetectSettings())
+        assertEquals(listOf(190_000 to 200_980, 200_990 to 212_980), plan.points.map { it.startMs to it.endMs })
+    }
 }

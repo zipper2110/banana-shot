@@ -45,6 +45,17 @@ class DetectFeedTest {
     }
 
     @Test
+    fun `the file of a run of several files shows in its stage only`() {
+        val feed = DetectFeed()
+        feed.begin(DetectState.Running(dir))
+        feed.stageStart("audio")
+        feed.filePart(2, 2)
+        assertEquals(2 to 2, (feed.state as DetectState.Running).let { it.fileNumber to it.fileCount })
+        feed.stageStart("rallies")
+        assertEquals(null to null, (feed.state as DetectState.Running).let { it.fileNumber to it.fileCount })
+    }
+
+    @Test
     fun `the end of a run and the reset reach the listeners`() {
         val feed = DetectFeed()
         val states = ArrayList<DetectState>()

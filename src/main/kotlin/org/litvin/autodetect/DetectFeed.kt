@@ -210,12 +210,15 @@ class DetectFeed {
         }
     }
 
-    /** The state at the start of [stage]: the time of the stage that ended goes into the speed factor. */
+    /**
+     * The state at the start of [stage]: the time of the stage that ended goes into the speed factor. The file of the
+     * last stage goes (A197 item 29): the runner gives the file again with [filePart], and a stage over all files has none.
+     */
     private fun nextStage(running: DetectState.Running, stage: DetectStage, now: Long): DetectState.Running {
         val factor = closeSegment(running, now, 1.0)
         segmentStartPart = 0.0
         return running.copy(stage = stage, progress = null, stageStartedAtMs = now, progressAtStart = null, progressAtMs = null,
-            reports = 0, subStage = null, floor = 0.0, speedFactor = factor)
+            reports = 0, subStage = null, floor = 0.0, speedFactor = factor, fileNumber = null, fileCount = null)
     }
 
     /** Sets the state (tests): [notify] false sets it with no call of the listeners. */

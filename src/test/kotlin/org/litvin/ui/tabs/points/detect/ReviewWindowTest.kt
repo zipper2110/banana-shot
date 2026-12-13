@@ -1140,7 +1140,7 @@ class ReviewWindowTest {
     }
 
     /** A left press on the button [action] of the gap row at the list index [index]. */
-    private fun Opened.pressGapButton(index: Int, action: ReviewWindow.GapAction) {
+    private fun Opened.pressGapButton(index: Int, action: ReviewGapAction) {
         val box = assertNotNull(window.gapButtonBounds(index, action))
         list().dispatchEvent(
             MouseEvent(list(), MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK, box.centerX.toInt(), box.centerY.toInt(), 1, false, MouseEvent.BUTTON1),
@@ -1167,11 +1167,11 @@ class ReviewWindowTest {
 
             // Play plays the gap again from its start.
             player.timeMs = 170_000
-            pressGapButton(5, ReviewWindow.GapAction.PLAY)
+            pressGapButton(5, ReviewGapAction.PLAY)
             assertEquals(140_000L, player.timeMs)
             assertEquals(5, list().selectedIndex)
 
-            pressGapButton(5, ReviewWindow.GapAction.CLOSE)
+            pressGapButton(5, ReviewGapAction.CLOSE)
             assertEquals(9, list().model.size)
             assertEquals(emptyList(), window.gapKeys)
             assertEquals("The gap row is closed: no point is missing there.", text("review-message"))
@@ -1203,7 +1203,7 @@ class ReviewWindowTest {
             } as javax.swing.JComponent).toolTipText
             assertEquals(null, tip)
 
-            pressGapButton(1, ReviewWindow.GapAction.ADD)
+            pressGapButton(1, ReviewGapAction.ADD)
             // A93: the gap of 20 s with 5 s cut at each end. The new point is selected and plays.
             assertEquals(25_000 to 35_000, host.list.first { it.id == "new" }.let { it.startMs to it.endMs })
             assertTrue(text("review-point-title").startsWith("Point 2 "))

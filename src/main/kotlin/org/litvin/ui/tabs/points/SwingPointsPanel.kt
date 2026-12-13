@@ -257,7 +257,7 @@ class SwingPointsPanel(
     private var detectBar: org.litvin.ui.tabs.points.detect.DetectBar? = null
 
     // The review window of the automatic points. While it is open, it uses the video, as the replay editor does.
-    private var detectReview: org.litvin.ui.tabs.points.detect.ReviewWindow? = null
+    private var detectReview: org.litvin.ui.tabs.points.detect.ReviewView? = null
 
     /** What the review window changes in the project. */
     /** A195: the release view of the detection (Basic Rough only, no winners): [org.litvin.autodetect.DetectLab.roughOnly]. */
@@ -1578,24 +1578,39 @@ class SwingPointsPanel(
         detectWarnings = org.litvin.autodetect.DetectImportLab.latestImportWarnings(File(dir))
         busyNote.text = org.litvin.ui.tabs.points.detect.DetectTexts.REVIEW_BUSY
         videoCards.show(videoArea, BUSY_CARD)
-        detectReview = org.litvin.ui.tabs.points.detect.ReviewWindow(
-            owner = SwingUtilities.getWindowAncestor(this),
-            player = replayPlayers(),
-            videoFile = file,
-            adjustments = adjustments.get(),
-            host = reviewHost,
-            overlayInfo = org.litvin.autodetect.DetectImportLab.overlayInfo(File(dir)),
-            selectId = org.litvin.ui.tabs.points.detect.reviewSelectId(selected, dispatcher.getCompletedPoints(), fromPoint = false),
-            onClosed = {
-                detectReview = null
-                videoCards.show(videoArea, VIDEO_CARD)
-                if (active) {
-                    player.activatePreview("detection review closed")
-                    player.seek(playhead)
-                    EventQueue.invokeLater { player.component.requestFocusInWindow() }
-                }
-            },
-        ).also { it.isVisible = true }
+        val closed: () -> Unit = {
+            detectReview = null
+            videoCards.show(videoArea, VIDEO_CARD)
+            if (active) {
+                player.activatePreview("detection review closed")
+                player.seek(playhead)
+                EventQueue.invokeLater { player.component.requestFocusInWindow() }
+            }
+        }
+        val selectId = org.litvin.ui.tabs.points.detect.reviewSelectId(selected, dispatcher.getCompletedPoints(), fromPoint = false)
+        // A197 (way B): the release view has its own review window, with no lab parts.
+        detectReview = if (detectRough) {
+            org.litvin.ui.tabs.points.detect.RoughReview(
+                owner = SwingUtilities.getWindowAncestor(this),
+                player = replayPlayers(),
+                videoFile = file,
+                adjustments = adjustments.get(),
+                host = reviewHost,
+                selectId = selectId,
+                onClosed = closed,
+            ).also { it.isVisible = true }
+        } else {
+            org.litvin.ui.tabs.points.detect.ReviewWindow(
+                owner = SwingUtilities.getWindowAncestor(this),
+                player = replayPlayers(),
+                videoFile = file,
+                adjustments = adjustments.get(),
+                host = reviewHost,
+                overlayInfo = org.litvin.autodetect.DetectImportLab.overlayInfo(File(dir)),
+                selectId = selectId,
+                onClosed = closed,
+            ).also { it.isVisible = true }
+        }
     }
 
     /**

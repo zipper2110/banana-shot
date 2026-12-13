@@ -70,37 +70,16 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** What the review window needs from the Points tab. Each change goes into the project at once. */
-internal interface ReviewHost {
-    val players: ScorePlayers
-
-    /** All clips of the project, in time order. */
-    fun points(): List<PointV1>
-
-    fun winnerOf(pointId: String): Outcome
-
+/**
+ * What the lab review window needs from the Points tab: [ReviewPoints], and the winners, the servers, the
+ * detection data and the overlay of the lab view.
+ */
+internal interface ReviewHost : ReviewPoints {
     /** The player (1 or 2) that the detection saw at the near end in the clip, or null when it is not known. */
     fun nearPlayerOf(pointId: String): Int?
 
     /** Gives the clip the winner, with no ending kind. */
     fun setWinner(pointId: String, winner: Outcome)
-
-    /** Moves the start and the end of the clip. Returns false when the project does not accept the new times. */
-    fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean
-
-    fun deletePoint(pointId: String)
-
-    /** Deletes an automatic clip that the user declined (a false rally), and records it for the lab. */
-    fun declinePoint(pointId: String) = deletePoint(pointId)
-
-    /** Puts back a deleted clip with its id, its mark and [winner] (Undo). False when the project does not accept it. */
-    fun restorePoint(point: PointV1, winner: Outcome): Boolean = false
-
-    /** Adds a clip. Returns its id, or null when the project does not accept the clip. */
-    fun addPoint(startMs: Long, endMs: Long): String?
-
-    /** Marks the automatic clips as reviewed. */
-    fun markChecked(pointIds: Collection<String>)
 
     /** Gives each of the clips the other winner. */
     fun swapWinners(pointIds: Set<String>)
@@ -127,14 +106,6 @@ internal interface ReviewHost {
     fun noteOf(pointId: String): String = ""
 
     fun setNote(pointId: String, text: String) {}
-
-    /** The warnings of the newest detection result, for example "no court found". The window shows them at the top. */
-    fun warnings(): List<String> = emptyList()
-
-    /** The names of the overlay parts ([OverlayLayer]) that the user had on the last time. */
-    fun overlayLayers(): Set<String> = emptySet()
-
-    fun setOverlayLayers(layers: Set<String>) {}
 
     /** The name of the [ReviewTab] that the user had open the last time, or null. */
     fun reviewTab(): String? = null
@@ -253,264 +224,6 @@ internal enum class SwapScope {
 }
 
 /**
- * The bar under the video of the review window (decision 22): the selected clip in lime with an edge at each end, the
- * time around it, the other clips as dim blocks, and the playhead. A drag of an edge moves the start or the end of
- * the clip. A click or a drag in another place moves the playhead.
- *
- * During a drag of an edge, [onPreview] gets the time of the edge, so the video can show it. [onCommit] gets the new
- * start and end when the user releases the edge.
- */
-internal class ReviewBoundsBar(
-    private val onPreview: (Long) -> Unit,
-    private val onCommit: (Long, Long) -> Unit,
-    private val onSeek: (Long) -> Unit,
-) : JComponent() {
-    private var windowStart = 0L
-    private var windowEnd = 1L
-    private var start = 0L
-    private var end = 0L
-    private var minStart = 0L
-    private var maxEnd = 1L
-    private var others: List<LongRange> = emptyList()
-    private var playheadMs = 0L
-    private var hasPoint = false
-    private var shots: List<ShotView> = emptyList()
-
-    private enum class Drag { NONE, START, END, SEEK }
-
-    private var drag = Drag.NONE
-
-    /** The start and the end that the bar shows now: during a drag, the times of the drag. */
-    val shownStart: Long get() = start
-    val shownEnd: Long get() = end
-
-    init {
-        name = "review-bounds-bar"
-        isOpaque = false
-        val mouse = object : MouseAdapter() {
-            override fun mousePressed(e: MouseEvent) {
-                if (!isEnabled || !hasPoint) return
-                drag = edgeAt(e.x).takeUnless { it == Drag.NONE } ?: Drag.SEEK
-                moved(e.x)
-            }
-
-            override fun mouseDragged(e: MouseEvent) = moved(e.x)
-
-            override fun mouseReleased(e: MouseEvent) {
-                val was = drag
-                drag = Drag.NONE
-                if (was == Drag.START || was == Drag.END) onCommit(start, end)
-            }
-
-            override fun mouseMoved(e: MouseEvent) {
-                cursor = if (hasPoint && edgeAt(e.x) != Drag.NONE) Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR) else Cursor.getDefaultCursor()
-            }
-        }
-        addMouseListener(mouse)
-        addMouseMotionListener(mouse)
-        javax.swing.ToolTipManager.sharedInstance().registerComponent(this)
-    }
-
-    /**
-     * Shows the shots of the clip below the bar, on two tracks. The upper track has the color of the hitter from the
-     * start of the shot to the next shot. The lower track shows the time with a ball track, and its color says how
-     * the hitter is known (white: the hit was seen, blue: the ball came back, gray: the hit was not seen). A line at
-     * the end of the shot is green for in, red for out, and yellow for net.
-     */
-    fun setShots(shots: List<ShotView>) {
-        if (shots == this.shots) return
-        this.shots = shots
-        repaint()
-    }
-
-    /** The shot under the pointer on the shot tracks. */
-    override fun getToolTipText(event: MouseEvent): String? {
-        if (event.y < shotsTop) return null
-        val ms = msAt(event.x)
-        return shots.lastOrNull { ms >= it.startMs && ms <= it.untilMs }?.let(ShotViews::tip)
-    }
-
-    private val shotsTop get() = LABEL_HEIGHT + TRACK_HEIGHT + SHOTS_GAP
-
-    /**
-     * Shows the clip from [pointStart] to [pointEnd] in the window from [windowStart] to [windowEnd]. The edges stay
-     * between [minStart] and [maxEnd], the ends of the free time around the clip. Null times show an empty bar.
-     */
-    fun setState(windowStart: Long, windowEnd: Long, pointStart: Long?, pointEnd: Long?, minStart: Long, maxEnd: Long, others: List<LongRange>) {
-        if (drag == Drag.START || drag == Drag.END) return
-        this.windowStart = windowStart
-        this.windowEnd = windowEnd.coerceAtLeast(windowStart + 1)
-        hasPoint = pointStart != null && pointEnd != null
-        start = pointStart ?: 0L
-        end = pointEnd ?: 0L
-        this.minStart = minStart
-        this.maxEnd = maxEnd
-        this.others = others
-        repaint()
-    }
-
-    fun setPlayhead(ms: Long) {
-        if (ms == playheadMs) return
-        playheadMs = ms
-        repaint()
-    }
-
-    private val trackX get() = PAD
-    private val trackWidth get() = (width - 2 * PAD).coerceAtLeast(1)
-
-    private fun xOf(ms: Long): Int = trackX + ((ms - windowStart).toDouble() / (windowEnd - windowStart) * trackWidth).roundToInt()
-
-    private fun msAt(x: Int): Long =
-        (windowStart + (x - trackX).toDouble() / trackWidth * (windowEnd - windowStart)).roundToLong().coerceIn(windowStart, windowEnd)
-
-    private fun edgeAt(x: Int): Drag {
-        val toStart = abs(x - xOf(start))
-        val toEnd = abs(x - xOf(end))
-        return when {
-            toStart > GRAB && toEnd > GRAB -> Drag.NONE
-            // Between two near edges, the nearer edge wins. Outside the clip, the edge on that side wins.
-            toStart <= toEnd -> Drag.START
-            else -> Drag.END
-        }
-    }
-
-    private fun moved(x: Int) {
-        val ms = msAt(x)
-        when (drag) {
-            Drag.START -> {
-                start = ms.coerceIn(minStart, end - MIN_LENGTH_MS)
-                onPreview(start)
-            }
-            Drag.END -> {
-                end = ms.coerceIn(start + MIN_LENGTH_MS, maxEnd)
-                onPreview(end)
-            }
-            Drag.SEEK -> onSeek(ms)
-            Drag.NONE -> return
-        }
-        repaint()
-    }
-
-    override fun getPreferredSize() = Dimension(400, BAR_HEIGHT)
-
-    override fun paintComponent(g: Graphics) {
-        val g2 = UiKit.smooth(g)
-        try {
-            val top = LABEL_HEIGHT
-            val h = TRACK_HEIGHT
-            g2.color = Palette.BG
-            g2.fillRoundRect(trackX, top, trackWidth, h, 8, 8)
-            g2.color = Palette.LINE_2
-            g2.drawRoundRect(trackX, top, trackWidth, h, 8, 8)
-            // A tick for each second, so the user sees the length of a drag.
-            g2.color = Palette.LINE_2
-            var tick = (windowStart / 1000 + 1) * 1000
-            while (tick < windowEnd) {
-                val x = xOf(tick)
-                g2.drawLine(x, top + h - (if (tick % 5000 == 0L) 9 else 4), x, top + h - 1)
-                tick += 1000
-            }
-            g2.clipRect(trackX, 0, trackWidth + 1, height)
-            others.forEach { other ->
-                val x1 = xOf(other.first.coerceAtLeast(windowStart))
-                val x2 = xOf(other.last.coerceAtMost(windowEnd))
-                if (x2 > x1) {
-                    g2.color = Palette.LINE_3
-                    g2.fillRoundRect(x1, top + 6, x2 - x1, h - 12, 6, 6)
-                }
-            }
-            if (hasPoint) {
-                val x1 = xOf(start)
-                val x2 = xOf(end)
-                g2.color = Palette.LIME_GLOW
-                g2.fillRect(x1, top + 1, x2 - x1, h - 1)
-                g2.color = Palette.LIME
-                g2.fillRoundRect(x1 - EDGE / 2, top - 2, EDGE, h + 4, 4, 4)
-                g2.fillRoundRect(x2 - EDGE / 2, top - 2, EDGE, h + 4, 4, 4)
-            }
-            g2.clip = null
-            if (hasPoint) {
-                g2.font = UiKit.font(11f)
-                g2.color = Palette.FG_2
-                val metrics = g2.fontMetrics
-                val startText = Timecode.format(start)
-                val endText = Timecode.format(end)
-                val length = tr("detect.review.seconds", "seconds" to String.format(Locale.ROOT, "%.1f", (end - start) / 1000.0))
-                val startX = (xOf(start) - metrics.stringWidth(startText) / 2).coerceIn(0, width - metrics.stringWidth(startText))
-                val endX = (xOf(end) - metrics.stringWidth(endText) / 2).coerceIn(0, width - metrics.stringWidth(endText))
-                g2.drawString(startText, startX, metrics.ascent)
-                // The two times can be at the same place for a short clip: then only the start shows.
-                if (endX > startX + metrics.stringWidth(startText) + 8) g2.drawString(endText, endX, metrics.ascent)
-                val middle = (xOf(start) + xOf(end) - metrics.stringWidth(length)) / 2
-                if (xOf(end) - xOf(start) > metrics.stringWidth(length) + 24) {
-                    g2.color = Palette.FG
-                    g2.drawString(length, middle, top + (h + metrics.ascent) / 2 - 1)
-                }
-            }
-            g2.clipRect(trackX, 0, trackWidth + 1, height)
-            val upper = shotsTop
-            val lower = upper + SHOT_TRACK + 2
-            shots.forEach { shot ->
-                val x1 = xOf(shot.startMs)
-                g2.color = shot.color
-                g2.fillRoundRect(x1, upper, (xOf(shot.untilMs) - x1 - 1).coerceAtLeast(2), SHOT_TRACK, 3, 3)
-                g2.color = shot.howColor
-                g2.fillRoundRect(x1, lower, (xOf(shot.trackedMs) - x1).coerceAtLeast(2), SHOT_TRACK, 3, 3)
-            }
-            shots.forEach { shot ->
-                val color = shot.endColor ?: return@forEach
-                val x = xOf(shot.endMs ?: shot.trackedMs)
-                g2.color = Palette.BG
-                g2.fillRect(x - 2, upper - 2, 5, 2 * SHOT_TRACK + 6)
-                g2.color = color
-                if (shot.predicted) {
-                    // A predicted end: a broken line.
-                    val part = (2 * SHOT_TRACK + 6) / 5
-                    (0..2).forEach { g2.fillRect(x - 1, upper - 2 + 2 * it * part, 3, part) }
-                } else {
-                    g2.fillRect(x - 1, upper - 2, 3, 2 * SHOT_TRACK + 6)
-                }
-            }
-            g2.clip = null
-            if (playheadMs in windowStart..windowEnd) {
-                val x = xOf(playheadMs)
-                g2.color = Palette.FG
-                g2.fillRect(x - 1, top - 3, 2, height - top + 2)
-            }
-        } finally {
-            g2.dispose()
-        }
-    }
-
-    private companion object {
-        const val PAD = 10
-        const val LABEL_HEIGHT = 18
-        const val TRACK_HEIGHT = 42
-
-        /** Below the bar: two shot tracks of this height. */
-        const val SHOTS_GAP = 6
-        const val SHOT_TRACK = 7
-        const val BAR_HEIGHT = LABEL_HEIGHT + TRACK_HEIGHT + SHOTS_GAP + 2 * SHOT_TRACK + 6
-        const val EDGE = 6
-        const val GRAB = 9
-        const val MIN_LENGTH_MS = 300L
-    }
-}
-
-/** The point that the review window selects when it opens: [selectId], else the first point not reviewed, else the first point. */
-internal fun reviewStartPoint(points: List<PointV1>, selectId: String?): PointV1? =
-    points.firstOrNull { it.id == selectId } ?: points.firstOrNull { it.auto?.checked == false } ?: points.firstOrNull()
-
-/**
- * The selectId of the review window. [selected]: the point selected in the Points tab; [points]: the points of the
- * project. [fromPoint]: the user opened the review from that selected point. A button of the detection wizard ("Start
- * review", "Continue review", "Back to review") gives null: the window opens on the first point not yet reviewed, not
- * on the point that the Points tab selected (user bug, 2026-12-10: the last point after a run).
- */
-internal fun reviewSelectId(selected: String?, points: List<PointV1>, fromPoint: Boolean): String? =
-    if (!fromPoint) null else selected?.takeIf { id -> points.any { it.id == id && it.auto?.checked == false } }
-
-/**
  * The review window of the automatic points (decisions 21 to 26 of docs/auto-analysis/app-integration.md): a window
  * that is not modal, with its own player, as the replay editor is. The user plays each point, corrects its winner and
  * its bounds, deletes wrong points, and adds missing points. "Accept all points and close" completes the review.
@@ -531,7 +244,7 @@ internal class ReviewWindow(
     /** The point to select first, or null for the first point to review. */
     selectId: String?,
     private val onClosed: () -> Unit,
-) : JFrame(tr("detect.review.title")) {
+) : JFrame(tr("detect.review.title")), ReviewView {
     /** The data of the detection overlay, or null when the run wrote none. */
     private val overlayFile: File? = overlayInfo?.file
 
@@ -1273,7 +986,7 @@ internal class ReviewWindow(
     private fun selectedPoint(): PointV1? = points.firstOrNull { it.id == selectedId }
 
     /** The Points tab calls it after the clips of the project changed. */
-    fun pointsChanged() {
+    override fun pointsChanged() {
         if (!closed) reload()
     }
 
@@ -1832,39 +1545,18 @@ internal class ReviewWindow(
         say(
             tr(
                 "detect.review.gapPlayed",
-                "number" to number, "total" to gapRows.size, "point" to gap.afterIndex + 1, "add" to GapAction.ADD.text,
+                "number" to number, "total" to gapRows.size, "point" to gap.afterIndex + 1, "add" to ReviewGapAction.ADD.text,
             ),
         )
     }
 
-    /** The actions of a gap row (A92). */
-    internal enum class GapAction {
-        PLAY,
-        ADD,
-        CLOSE;
-
-        val text: String
-            get() = when (this) {
-                PLAY -> tr("detect.review.gap.play")
-                ADD -> tr("detect.review.gap.add")
-                CLOSE -> tr("detect.review.gap.close")
-            }
-
-        val tip: String
-            get() = when (this) {
-                PLAY -> tr("detect.review.gap.playTip")
-                ADD -> tr("detect.review.gap.addTip")
-                CLOSE -> tr("detect.review.gap.closeTip")
-            }
-    }
-
     /** Runs the action [action] of the gap row [gap]. */
-    internal fun runGapAction(gap: ReviewGaps.GapRow, action: GapAction) {
+    internal fun runGapAction(gap: ReviewGaps.GapRow, action: ReviewGapAction) {
         when (action) {
-            GapAction.PLAY -> playGap(gap)
+            ReviewGapAction.PLAY -> playGap(gap)
             // The path of "Add point after this one" (A93): the same range rule and the same Ctrl+Z step.
-            GapAction.ADD -> addAfter(gap.beforeId)
-            GapAction.CLOSE -> {
+            ReviewGapAction.ADD -> addAfter(gap.beforeId)
+            ReviewGapAction.CLOSE -> {
                 gapClosed += gap.key
                 if (selectedGap == gap.key) selectedGap = null
                 reload()
@@ -1874,7 +1566,7 @@ internal class ReviewWindow(
     }
 
     /** For tests: runs [action] on the open gap row with the key [key] ("beforeId|afterId"). */
-    internal fun gapAction(key: String, action: GapAction) {
+    internal fun gapAction(key: String, action: ReviewGapAction) {
         gapRows.firstOrNull { it.key == key }?.let { runGapAction(it, action) }
     }
 
@@ -1882,7 +1574,7 @@ internal class ReviewWindow(
     internal val gapKeys: List<String> get() = gapRows.map { it.key }
 
     /** The area of the button [action] of the gap row at the list index [index], in list coordinates, or null. */
-    internal fun gapButtonBounds(index: Int, action: GapAction): Rectangle? {
+    internal fun gapButtonBounds(index: Int, action: ReviewGapAction): Rectangle? {
         if (model.getElementAt(index) !is GapItem) return null
         val cell = list.getCellBounds(index, index) ?: return null
         return gapChips(cell.height).firstOrNull { it.first == action }?.second?.let {
@@ -1901,7 +1593,7 @@ internal class ReviewWindow(
     }
 
     /** The gap row and the action of the button at [x], [y] of the list, or null. */
-    private fun gapActionAt(x: Int, y: Int): Pair<ReviewGaps.GapRow, GapAction>? {
+    private fun gapActionAt(x: Int, y: Int): Pair<ReviewGaps.GapRow, ReviewGapAction>? {
         val index = list.locationToIndex(java.awt.Point(x, y)).takeIf { it >= 0 } ?: return null
         val item = model.getElementAt(index) as? GapItem ?: return null
         val cell = list.getCellBounds(index, index) ?: return null
@@ -1909,16 +1601,9 @@ internal class ReviewWindow(
         return gapChips(cell.height).firstOrNull { it.second.contains(x - cell.x, y - cell.y) }?.let { item.gap to it.first }
     }
 
-    /** The buttons of a gap row of the height [height], in row coordinates: a line at the bottom of the row. */
-    private fun gapChips(height: Int): List<Pair<GapAction, Rectangle>> {
-        val metrics = list.getFontMetrics(GAP_CHIP_FONT)
-        var x = GAP_TEXT_X
-        val y = height - GAP_CHIP_BOTTOM - GAP_CHIP_HEIGHT
-        return GapAction.entries.map { action ->
-            val width = metrics.stringWidth(action.text) + 2 * GAP_CHIP_PAD + (if (action == GapAction.PLAY) GAP_PLAY_ICON else 0)
-            (action to Rectangle(x, y, width, GAP_CHIP_HEIGHT)).also { x += width + GAP_CHIP_GAP }
-        }
-    }
+    /** The buttons of a gap row of the height [height], in row coordinates ([ReviewGapRows.chips]). */
+    private fun gapChips(height: Int): List<Pair<ReviewGapAction, Rectangle>> =
+        ReviewGapRows.chips(list.getFontMetrics(ReviewGapRows.CHIP_FONT), height)
 
     /**
      * Selects the point before the point at [index], and plays the gap between them. The playback pauses at the start
@@ -2237,7 +1922,7 @@ internal class ReviewWindow(
     // ---- Close ---------------------------------------------------------------------------------------
 
     /** Closes the window. The review stays open for the clips that are not accepted (decision 25). */
-    fun close() {
+    override fun close() {
         if (closed) return
         closed = true
         saveNote()
@@ -2343,8 +2028,7 @@ internal class ReviewWindow(
     }
 
     /** The height of the gap row [gap]: a text line for each reason, and a line of buttons. */
-    private fun gapRowHeight(gap: ReviewGaps.GapRow): Int =
-        GAP_ROW_TOP + gap.reasons.size * GAP_ROW_LINE + GAP_CHIP_HEIGHT + 2 * GAP_CHIP_BOTTOM
+    private fun gapRowHeight(gap: ReviewGaps.GapRow): Int = ReviewGapRows.height(gap)
 
     private inner class RowRenderer : JComponent(), ListCellRenderer<Item> {
         private var item: Item? = null
@@ -2378,44 +2062,8 @@ internal class ReviewWindow(
          * A gap row (A92): a yellow strip, the reasons, and the buttons Play, "Add a point here", and "Nothing missing".
          * The buttons are painted; the list runs their actions ([gapActionAt]).
          */
-        private fun paintGap(g: Graphics, gap: ReviewGaps.GapRow) {
-            val g2 = UiKit.smooth(g)
-            try {
-                g2.color = if (selected) Palette.SELECTED else Palette.PANEL
-                g2.fillRect(0, 0, width, height)
-                g2.color = Palette.YELLOW_TINT
-                g2.fillRect(0, 0, width, height)
-                g2.color = Palette.LINE
-                g2.drawLine(0, height - 1, width, height - 1)
-                g2.color = Palette.YELLOW
-                g2.fillRect(0, 0, 4, height - 1)
-                if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
-                g2.font = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
-                g2.color = Palette.YELLOW_TEXT
-                gap.reasons.forEachIndexed { index, text ->
-                    g2.drawString(text, GAP_TEXT_X, GAP_ROW_TOP + index * GAP_ROW_LINE + g2.fontMetrics.ascent)
-                }
-                g2.font = GAP_CHIP_FONT
-                gapChips(height).forEach { (action, box) ->
-                    g2.color = Palette.YELLOW_TINT
-                    g2.fillRoundRect(box.x, box.y, box.width, box.height, 8, 8)
-                    g2.color = Palette.YELLOW_LINE
-                    g2.drawRoundRect(box.x, box.y, box.width, box.height, 8, 8)
-                    g2.color = Palette.FG
-                    var textX = box.x + GAP_CHIP_PAD
-                    val textY = box.y + (box.height + g2.fontMetrics.ascent - g2.fontMetrics.descent) / 2
-                    if (action == GapAction.PLAY) {
-                        // A small play triangle before the text.
-                        val top = box.y + box.height / 2 - 4
-                        g2.fillPolygon(intArrayOf(textX, textX + 7, textX), intArrayOf(top, top + 4, top + 8), 3)
-                        textX += GAP_PLAY_ICON
-                    }
-                    g2.drawString(action.text, textX, textY)
-                }
-            } finally {
-                g2.dispose()
-            }
-        }
+        private fun paintGap(g: Graphics, gap: ReviewGaps.GapRow) =
+            ReviewGapRows.paint(g, gap, width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT))
 
         /**
          * A game row ("Game markers"): a quiet divider with the game score, the name of the winner in the color of the
@@ -2628,17 +2276,6 @@ internal class ReviewWindow(
 
         /** The gap text of a row ends this far from the right edge, before the state mark. */
         const val GAP_RIGHT = 40
-
-        /** The layout of a gap row (A92): the text starts at [GAP_TEXT_X]; a reason line has [GAP_ROW_LINE] px. */
-        const val GAP_TEXT_X = 14
-        const val GAP_ROW_TOP = 8
-        const val GAP_ROW_LINE = 18
-        const val GAP_CHIP_HEIGHT = 22
-        const val GAP_CHIP_BOTTOM = 6
-        const val GAP_CHIP_PAD = 9
-        const val GAP_CHIP_GAP = 6
-        const val GAP_PLAY_ICON = 11
-        val GAP_CHIP_FONT: java.awt.Font get() = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
 
         /** The tooltip of "Next gap row". With the count of the open gap rows, it is detect.review.nextGapTipCount. */
         val GAP_BUTTON_TIP: String get() = tr("detect.review.nextGapTip")

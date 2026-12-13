@@ -250,9 +250,15 @@ internal object WizardPages {
         listOf("detect.result.step1", "detect.result.step2", "detect.result.step3").forEachIndexed { i, key ->
             add(resultStep(i + 1, tr(key), "detect-result-step${i + 1}"))
         }
+        // A197 item 16 (the user, 2026-12-13): the detection can miss points and add false points; how to fix both
+        add(Callout(Material2AL.INFO, tr("detect.result.limits.title"), resultLimitsText()).apply { name = "detect-result-limits" })
         add(WrapText(tr("detect.result.next"), UiKit.font(13.5f), Palette.FG_2, 1.45f, WizardLayout.NOTICE_WIDTH)
             .apply { name = "detect-result-hint" })
     }
+
+    /** The text of the limits note: the button names are the names that the review window shows. */
+    fun resultLimitsText(): String =
+        tr("detect.result.limits.text", "add" to tr("detect.review.gap.add"), "delete" to tr("detect.review.delete"))
 
     /** A numbered line of the Result step: the number in a circle, and the text. */
     private fun resultStep(number: Int, text: String, id: String) = JPanel(BorderLayout(14, 0)).apply {

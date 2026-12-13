@@ -231,6 +231,13 @@ class RoughWizardTest {
                 assertEquals("Result", wizard.steps.labels[4])
                 assertEquals("The detection is finished. It found 1 point.", text(frame, "detect-result-title"))
                 assertNotNull(frame.find("detect-result-step3"))
+                assertNotNull(frame.find("detect-result-limits"))                   // A197 item 16
+                assertEquals(
+                    "It can miss some points, and it can add some false points. Add a missed point by hand: the review " +
+                        "window marks unusually long gaps between points, and “Add a point here” adds a point there. " +
+                        "Delete a false point with “Delete”.",
+                    WizardPages.resultLimitsText(),
+                )
                 assertEquals(setOf("detect-close", "detect-result-next"), buttons(frame))
                 frame.setSize(1200, 800)
                 snapshot(frame, "a197-rough-5-result")

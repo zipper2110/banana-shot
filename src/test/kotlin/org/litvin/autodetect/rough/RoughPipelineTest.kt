@@ -47,6 +47,20 @@ class RoughPipelineTest {
     }
 
     @Test
+    fun `a rally that gets its high seconds after a cut keeps its piece before the cut`() {
+        // S2's check (3 files of m1015): the one-file row 197 to 213 s; the cut at 200.98 s; the seconds before the cut
+        // are between LO and HI, so only the start rule over the whole match finds them
+        val a = info(0, 0.0, 19.6, 20)
+        val b = info(1, 19.6, 20.0, 20)
+        val p = FloatArray(20) { if (it >= 16) 0.3f else 0.05f } + prob(20, 0..5)
+        val rows = RoughPipeline.rowsOf(p, listOf(a, b), listOf(a, b), null)
+        assertEquals(listOf(16.0 to 19.6, 19.6 to 25.6), rows.map { it.start to it.end })
+        // a piece before the cut of less than MIN_LEN goes
+        val short = FloatArray(20) { if (it >= 18) 0.3f else 0.05f } + prob(20, 0..5)
+        assertEquals(listOf(19.6 to 25.6), RoughPipeline.rowsOf(short, listOf(a, b), listOf(a, b), null).map { it.start to it.end })
+    }
+
+    @Test
     fun `the match range is on the timeline and a file outside it is not read`() {
         val a = info(0, 0.0, 30.0, 30)
         val b = info(1, 30.0, 30.0, 30)

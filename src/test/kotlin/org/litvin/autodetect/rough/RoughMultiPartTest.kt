@@ -88,6 +88,26 @@ class RoughMultiPartTest {
         assertTrue("no sound" in e.message!!, e.message)
     }
 
+    @Test
+    fun `the rally over the first cut of S2's three files keeps its piece before the cut`() {
+        heavy()
+        val dir = File(System.getProperty("bananashot.roughCutDir", "D:/bananashot-lab/ws/s2/a197/cut"))
+        val files = (0..2).map { File(dir, "three_$it.mp4") }
+        assumeTrue(files.all { it.isFile }, "no cut files of S2")
+        val r = pipeline().run(files.map { RoughPipeline.Part(it) })
+        val cut = r.parts[1].startS
+        val first = r.parts[0].seconds
+        println("cut at $cut s; prob around the cut: " +
+            (first - 8 until first + 14).joinToString(" ") { "%d:%.2f".format(java.util.Locale.ROOT, it, r.prob[it]) })
+        println("rows: " + r.rows.joinToString(" ") { "%.3f-%.3f".format(java.util.Locale.ROOT, it.start, it.end) })
+        // the one-file run has the row 197 to 213 s
+        assertTrue(r.rows.any { it.start in 196.0..198.0 && kotlin.math.abs(it.end - cut) < 1e-6 }, "the piece before the cut")
+        assertTrue(r.rows.any { kotlin.math.abs(it.start - cut) < 1e-6 && it.end in 212.0..214.0 }, "the piece after the cut")
+        for (row in r.rows) for (p in r.parts.drop(1)) {
+            assertTrue(row.end <= p.startS + 1e-9 || row.start >= p.startS - 1e-9, "row $row spans the cut at ${p.startS}")
+        }
+    }
+
     private fun same(name: String, want: Array<FloatArray>, got: Array<FloatArray>) {
         assertEquals(want.size, got.size, "$name rows")
         for (i in want.indices) {

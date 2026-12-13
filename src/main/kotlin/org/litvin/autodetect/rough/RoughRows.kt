@@ -21,15 +21,24 @@ object RoughRows {
     /** The rows of [prob] (one value for each second) inside [t0] to [t1] s ([t1] null: to the end). */
     fun rows(prob: FloatArray, t0: Double = 0.0, t1: Double? = null): List<Row> {
         val end = t1 ?: prob.size.toDouble()
-        return segment(prob).filter { (a, b) -> a >= t0 && b <= end }.map { (a, b) ->
-            val from = a.toInt()
-            val to = minOf(b.toInt() + 1, prob.size)
-            Row(a, b, (NumpyMath.sum(prob, from, to) / (to - from)).toDouble())
-        }
+        return segment(prob).filter { (a, b) -> a >= t0 && b <= end }.map { (a, b) -> row(prob, a, b) }
+    }
+
+    /** The row from [a] to [b] s of [prob] with the float32 mean of the probabilities (one value after the end too). */
+    internal fun row(prob: FloatArray, a: Double, b: Double): Row {
+        val from = a.toInt()
+        val to = minOf(b.toInt() + 1, prob.size)
+        return Row(a, b, (NumpyMath.sum(prob, from, to) / (to - from)).toDouble())
     }
 
     /** lab.segment(prob, hi=HI, lo=LO, min_len=MIN_LEN, join_gap=JOIN, smooth=1, step=1). */
-    internal fun segment(p: FloatArray): List<Pair<Double, Double>> {
+    internal fun segment(p: FloatArray): List<Pair<Double, Double>> = joinAndFilter(hysteresis(p))
+
+    /**
+     * The first step of [segment]: a row starts where the probability is [HI] or more (and goes back while it stays [LO]
+     * or more, but not into the row before), and ends at the first second under [LO].
+     */
+    internal fun hysteresis(p: FloatArray): List<Pair<Double, Double>> {
         val segs = ArrayList<Pair<Double, Double>>()
         var inside = false
         var start = 0
@@ -46,6 +55,11 @@ object RoughRows {
             }
         }
         if (inside) segs.add(start.toDouble() to p.size.toDouble())
+        return segs
+    }
+
+    /** The second step of [segment]: rows with a gap of less than [JOIN] s join; rows of less than [MIN_LEN] s go. */
+    internal fun joinAndFilter(segs: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
         val joined = ArrayList<Pair<Double, Double>>()
         for ((a, b) in segs) {
             if (joined.isNotEmpty() && a - joined.last().second < JOIN) joined[joined.size - 1] = joined.last().first to b

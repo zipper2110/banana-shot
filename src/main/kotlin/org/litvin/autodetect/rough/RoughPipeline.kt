@@ -245,10 +245,11 @@ class RoughPipeline(
             ceil(files.maxOf { it.first + it.second } - 1e-9).toInt()
 
         /**
-         * Item 29: the rows of [prob] (the joined seconds of the files [read]) on the timeline. Each file gets its rows from
-         * its own seconds ([RoughRows.rows]), so no row joins or spans over a file boundary. A row starts at the start of
-         * its file plus its second, and ends at the latest at the start of the next file in [all]; a row that is then
-         * shorter than [RoughRows.MIN_LEN] goes. Then the rows outside [range] go (for one file: the same rows as
+         * Item 29: the rows of [prob] (the joined seconds of the files [read]) on the timeline. The start rule
+         * ([RoughRows.hysteresis]) runs over all files, as in a run on one file; then each row is cut at each file
+         * boundary, and the join and the length rule ([RoughRows.joinAndFilter]) run on the pieces of each file, so no row
+         * joins or spans over a file boundary. A row starts at the start of its file plus its second, and ends at the
+         * latest at the start of the next file in [all]; a row that is then shorter than [RoughRows.MIN_LEN] goes. Then the rows outside [range] go (for one file: the same rows as
          * [RoughRows.rows] with the range).
          */
         internal fun rowsOf(
@@ -257,13 +258,25 @@ class RoughPipeline(
             all: List<PartInfo>,
             range: ClosedFloatingPointRange<Double>?,
         ): List<RoughRows.Row> {
+            // the start rule runs over the whole match: a rally that starts before a cut and gets its high seconds after
+            // the cut keeps its piece before the cut (S2's check: the rally of 197 to 213 s over a cut at 200.98 s)
+            val raw = RoughRows.hysteresis(prob)
             val out = ArrayList<RoughRows.Row>()
             var offset = 0
             for (info in read) {
-                val slice = prob.copyOfRange(offset, offset + info.seconds)
-                offset += info.seconds
+                val lo = offset
+                val hi = offset + info.seconds
+                offset = hi
+                val slice = prob.copyOfRange(lo, hi)
+                // the pieces of the rows inside this file, in seconds of the file; the join and the length rule per file
+                val pieces = raw.mapNotNull { (a, b) ->
+                    val pa = maxOf(a, lo.toDouble()) - lo
+                    val pb = minOf(b, hi.toDouble()) - lo
+                    if (pb > pa) pa to pb else null
+                }
                 val next = all.getOrNull(info.index + 1)?.startS ?: Double.POSITIVE_INFINITY
-                for (r in RoughRows.rows(slice)) {
+                for ((pa, pb) in RoughRows.joinAndFilter(pieces)) {
+                    val r = RoughRows.row(slice, pa, pb)
                     val a = info.startS + r.start
                     val b = minOf(info.startS + r.end, next)
                     if (b - a >= RoughRows.MIN_LEN) out.add(RoughRows.Row(a, b, r.prob))

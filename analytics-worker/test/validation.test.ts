@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ARRAY_ATTRIBUTES, ATTRIBUTE_VALUES, ESSENTIAL_ATTRIBUTES, LANGUAGES } from '../src/attributes';
-import { COUNTER_KEYS, ESSENTIAL_COUNTER_KEYS } from '../src/counters';
+import { COUNTER_KEYS, DETECT_ESSENTIAL_KEYS, ESSENTIAL_COUNTER_KEYS } from '../src/counters';
 import { appVersionText, validateSummary } from '../src/validation';
 import { bodyOf, contractArrayAttributes, contractAttributes, contractEssentialAttributes, contractCounterKeys, contractEssentialCounterKeys, invalidSummaries, smokeSummary, summary, validSummaries } from './fixtures';
 
@@ -139,11 +139,26 @@ describe('fields', () => {
     expect(accepted(summary({ os_family: os }))).toBe(true);
   });
 
-  it('accepts each essential key in an essential summary, and refuses the other keys', () => {
+  it('accepts each essential key in an essential summary of schema version 5, and refuses the other keys', () => {
+    const v5 = { schema_version: 5, notice_version: 4 };
     for (const key of COUNTER_KEYS) {
-      expect(accepted(summary({ level: 'essential', counters: { [key]: 1 } }))).toBe(ESSENTIAL_COUNTER_KEYS.has(key));
-      expect(accepted(summary({ level: 'extended', counters: { [key]: 1 } }))).toBe(true);
+      expect(accepted(summary({ ...v5, level: 'essential', counters: { [key]: 1 } }))).toBe(ESSENTIAL_COUNTER_KEYS.has(key));
+      expect(accepted(summary({ ...v5, level: 'extended', counters: { [key]: 1 } }))).toBe(true);
     }
+  });
+
+  it('accepts the detection run counts on the essential level only from schema version 5 (A196)', () => {
+    expect([...DETECT_ESSENTIAL_KEYS].sort()).toEqual(
+      ['detect_completed_cpu', 'detect_completed_gpu', 'detect_failed_cpu', 'detect_failed_gpu', 'detect_started_cpu', 'detect_started_gpu'],
+    );
+    for (const key of DETECT_ESSENTIAL_KEYS) {
+      for (const [schema, notice] of [[2, 1], [3, 2], [4, 3]]) {
+        expect(accepted(summary({ schema_version: schema, notice_version: notice, level: 'essential', counters: { [key]: 1 } }))).toBe(false);
+        expect(accepted(summary({ schema_version: schema, notice_version: notice, level: 'extended', counters: { [key]: 1 } }))).toBe(true);
+      }
+    }
+    expect(accepted(summary({ schema_version: 5, notice_version: 4, level: 'essential', counters: { detect_rallies: 3 } }))).toBe(false);
+    expect(accepted(summary({ schema_version: 4, notice_version: 3, level: 'essential', counters: { session_n_1: 1 } }))).toBe(true);
   });
 
   it('returns the level', () => {
@@ -170,10 +185,13 @@ describe('schema version', () => {
     expect(validateSummary(summary({ schema_version: 1, level: undefined }))).toEqual({ status: 410 });
   });
 
-  it('accepts version 2 with notice version 1, version 3 with notice version 2, and version 4 with notice version 3', () => {
+  it('accepts version 2 with notice version 1, version 3 with notice version 2, version 4 with notice version 3, and version 5 with notice version 4', () => {
     expect(accepted(summary({ schema_version: 2, notice_version: 1 }))).toBe(true);
     expect(accepted(summary({ schema_version: 3, notice_version: 2 }))).toBe(true);
     expect(accepted(summary({ schema_version: 4, notice_version: 3 }))).toBe(true);
+    expect(accepted(summary({ schema_version: 5, notice_version: 4 }))).toBe(true);
+    expect(accepted(summary({ schema_version: 5, notice_version: 3 }))).toBe(false);
+    expect(accepted(summary({ schema_version: 4, notice_version: 4 }))).toBe(false);
     expect(accepted(summary({ schema_version: 2, notice_version: 2 }))).toBe(false);
     expect(accepted(summary({ schema_version: 3, notice_version: 1 }))).toBe(false);
     expect(accepted(summary({ schema_version: 3, notice_version: 3 }))).toBe(false);
@@ -181,7 +199,7 @@ describe('schema version', () => {
   });
 
   it('gives 400 for a version above the current version, 0, or a text', () => {
-    expect(validateSummary(summary({ schema_version: 5, notice_version: 3 }))).toEqual({ status: 400 });
+    expect(validateSummary(summary({ schema_version: 6, notice_version: 4 }))).toEqual({ status: 400 });
     expect(validateSummary(summary({ schema_version: 0 }))).toEqual({ status: 400 });
     expect(validateSummary(summary({ schema_version: '2' }))).toEqual({ status: 400 });
   });

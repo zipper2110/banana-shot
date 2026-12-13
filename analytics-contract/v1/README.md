@@ -20,6 +20,9 @@ identifiers, paths, media data, or user-entered values.
   - Schema 3 (notice version 2): only an extended summary has attributes, and not `os_language`.
   - Schema 4 (notice version 3): an essential summary can have the essential attributes. An
     extended summary can have all attributes.
+  - Schema 5 (notice version 4, A196): an essential summary can also have the detection run counts
+    `detect_started_<hw>`, `detect_completed_<hw>` and `detect_failed_<hw>` (`hw`: `gpu`, `cpu`). An essential
+    summary of schema 2 to 4 cannot have them. The other detection keys stay extended.
 - The language values (B-11 E2): `language` (the app language) and `os_language` (the Windows
   display language) use one fixed list. It has the primary language subtags (ISO 639-1, lower case)
   of the Windows display languages, and `other`. Never a region or a full locale. A new app
@@ -34,5 +37,5 @@ identifiers, paths, media data, or user-entered values.
 - `invalid-summaries.json`: summaries that the Worker refuses with `400`. Each item has a `name`
   and a `payload` (a JSON value) or a `raw` body (text that is not valid JSON).
 - `smoke-summary.json`: the synthetic essential summary for the deployment check. It has the two
-  language attributes, so the check covers them. Its
+  language attributes and a detection run count, so the check covers them. Its
   `app_version` is `synthetic-smoke`. The queries exclude this value.

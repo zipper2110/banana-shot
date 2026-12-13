@@ -9,6 +9,11 @@ attributes are on the essential level.
 Update for the crash keys (B-67): draft by Claude, 2026-11-11. Reviewed and
 approved by the author, 2026-11-16, with the new privacy text of the site.
 
+Update for the detection run counts (A196, M7 first release): draft by Claude,
+2026-12-12, after the decision of the author ("we should have at least
+something for the essential analytics level to see how much people use it").
+The author must review it before the release.
+
 This assessment covers only the essential level of the usage statistics
 (`docs/analytics/design.md`, "Levels"). The extended level uses consent
 (GDPR Article 6(1)(a)), so it needs no assessment. Review this file when an
@@ -29,6 +34,12 @@ essential key, the retention, or the processor changes.
   app interface) and `os_language` (the Windows display language). Each is
   one code from a fixed list of about 40 primary language subtags, or
   `other`. Never a region or a full locale.
+- Since schema 5 (A196): the counters `detect_started_<hw>`,
+  `detect_completed_<hw>`, and `detect_failed_<hw>`: the number of runs of
+  the automatic point detection that started, completed, and failed in the
+  session. `<hw>` is `gpu` (an NVIDIA GPU or an Apple chip) or `cpu`. The
+  other detection counters (rallies, run time, video length, failure
+  reasons) stay on the extended level.
 - Data that Cloudflare receives for the delivery: the IP address. The Worker
   does not store it. The rate limit keeps a keyed hash of it for one hour.
 - Data on the device: the session count in the Java preferences gives
@@ -61,6 +72,18 @@ languages of the real users.
 - The interest is lawful. Localization planning is a usual interest of a
   software provider.
 
+The interest of the detection run counts: know if people use the automatic
+point detection, a new feature of the first release (a free preview), and if
+it works on their computers. The detection is the largest piece of work of
+the release, and it runs for hours on the computer of the user. If the runs
+fail on many computers, or on the computers without a GPU, the author must
+see it soon after the release.
+
+- The interest is real and present: the detection ships in the first release
+  as a preview. Its future (more levels, the paid version) depends on use.
+- The interest is lawful. Stability monitoring of a new feature is a usual
+  interest of a software provider, the same interest as `unclean_exit`.
+
 ## 2. Necessity test
 
 - The opt-in extended level alone does not meet the purpose. Few users
@@ -88,6 +111,22 @@ The language attributes:
   region. The app language alone does not show the users that a translation
   can help, because these users now use the app in English. The Windows
   language alone does not show if the users use a translation.
+
+The detection run counts:
+
+- The extended level alone does not meet the purpose, for the same reason as
+  above: few users select an opt-in. A failure rate from few, untypical users
+  does not show if the feature works.
+- A less intrusive way with the same result is not known. The crash keys show
+  only crashes of the app, not a failed run of the detection process.
+- The counts are the minimum: three counts and a class of two values. No
+  video data, no file names, no error text, no GPU name, no time of a run,
+  and no number of rallies. The class GPU or CPU is necessary, because the
+  detection works differently on the two (a run on the CPU takes many hours)
+  and a failure on one class needs another fix.
+- The essential level now has this one feature use. The rule "the essential
+  level has no feature use" changes for this case only. Other feature use
+  stays on the extended level.
 
 ## 3. Balancing test
 
@@ -127,6 +166,19 @@ Safeguards:
   not show a language combined with an app version.
 - The notice version increases from 2 to 3. The first-start dialog shows
   again, and it names the two languages under the essential level.
+
+The detection run counts (A196):
+
+- Purpose and necessity: see sections 1 and 2.
+- Balance: six counters with small numbers (a user starts few runs) in a
+  session that already has the crash keys. They do not identify a person,
+  and they do not link two sessions. The GPU class is coarser than the
+  encoder of the export, which is extended data.
+- New fact: the essential level tells that the user used one feature. A
+  user can expect this less than the crash counts. Thus the notice version
+  increases from 3 to 4: the first-start dialog shows again, and it names the
+  number of detection runs under the essential level. The off switch stops
+  the counts as all other essential data.
 
 The crash keys (B-67):
 

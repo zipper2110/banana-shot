@@ -7,15 +7,17 @@ package org.litvin.analytics
 object AnalyticsSchema {
     /**
      * Version 2 adds the `level` field. The Worker refuses version 1 with 410. Version 3 adds `attributes`. Version 4
-     * adds `os_language`, and the essential level sends the language attributes (B-11 E2).
+     * adds `os_language`, and the essential level sends the language attributes (B-11 E2). Version 5: the essential
+     * level sends the detection run counts ([DETECT_ESSENTIAL_KEYS], A196).
      */
-    const val SCHEMA_VERSION = 4
+    const val SCHEMA_VERSION = 5
     /**
-     * Version 2 tells about the attributes. Version 3 tells about the language attributes on the essential level. The
-     * Worker accepts notice version 3 only with schema version 4. The check in `Build-AppImage.ps1` and the GitHub
-     * variable `ANALYTICS_NOTICE_VERSION` have the same value.
+     * Version 2 tells about the attributes. Version 3 tells about the language attributes on the essential level.
+     * Version 4 tells about the detection run counts on the essential level (A196). The Worker accepts notice version 4
+     * only with schema version 5. The checks in `Build-AppImage.ps1`, `Validate-AppImage.ps1`, `build-app-image.sh` and
+     * the GitHub variable `ANALYTICS_NOTICE_VERSION` have the same value.
      */
-    const val NOTICE_VERSION = 3
+    const val NOTICE_VERSION = 4
     const val MAX_COUNTER_VALUE = 1_000_000
     /** 7 days. `duration_s` and `active_s` are clamped to this value. */
     const val MAX_SECONDS = 604_800
@@ -23,6 +25,32 @@ object AnalyticsSchema {
 
     const val UNCLEAN_EXIT = "unclean_exit"
     const val UNCAUGHT_ERROR = "uncaught_error"
+
+    /**
+     * A196: the keys of the detection runs (`docs/analytics/design.md`, "Detection"). [DETECT_ESSENTIAL_KEYS] is the
+     * one place in the app that gives the level of a detection key.
+     */
+    val DETECT_KEYS: Set<String> = buildSet {
+        listOf("started", "completed", "failed", "cancelled", "interrupted", "run_s", "video_s").forEach { result ->
+            AnalyticsEvent.Hardware.entries.forEach { add("detect_${result}_${it.key}") }
+        }
+        addAll(listOf("detect_rallies", "detect_found_none", "detect_cpu_fallback"))
+        AnalyticsEvent.DetectFailReason.entries.forEach { add("detect_fail_${it.key}") }
+        AnalyticsEvent.DetectLength.entries.forEach { add("detect_len_${it.key}") }
+    }
+
+    /**
+     * A196: the detection keys of the essential level (the user, 2026-12-12: "we should have at least something for
+     * the essential analytics level to see how much people use it"): the runs started, completed and failed of each
+     * hardware class. The other detection keys stay extended. A change of this list needs the same change in
+     * `essentialCounterKeys` of `analytics-contract/v1/counter-keys.json` and in the Worker list, a new
+     * [NOTICE_VERSION], and the privacy texts (`docs/analytics/design.md`, "Levels").
+     */
+    val DETECT_ESSENTIAL_KEYS: Set<String> = buildSet {
+        listOf("started", "completed", "failed").forEach { result ->
+            AnalyticsEvent.Hardware.entries.forEach { add("detect_${result}_${it.key}") }
+        }
+    }
 
     /** The keys of the essential level. All other keys need the extended level. */
     val ESSENTIAL_KEYS: Set<String> = buildSet {
@@ -33,6 +61,7 @@ object AnalyticsSchema {
         AnalyticsCrash.Kind.entries.forEach { add(crashKind(it)) }
         AnalyticsCrash.Library.entries.forEach { add(crashLibrary(it)) }
         AnalyticsCrash.Activity.entries.forEach { add(crashActivity(it)) }
+        addAll(DETECT_ESSENTIAL_KEYS)
     }
 
     fun crashKind(kind: AnalyticsCrash.Kind) = "crash_${kind.key}"
@@ -64,6 +93,7 @@ object AnalyticsSchema {
         AnalyticsEvent.FailReason.entries.forEach { add("export_fail_${it.key}") }
         AnalyticsEvent.ExportOption.entries.forEach { add("export_opt_${it.key}") }
         AnalyticsEvent.Resolution.entries.forEach { add("export_res_${it.key}") }
+        addAll(DETECT_KEYS)
     }
 
     /**
@@ -118,6 +148,7 @@ object AnalyticsSchema {
         AnalyticsEvent.ColorChanged -> "color_changed"
         AnalyticsEvent.CropRotateChanged -> "crop_rotate_changed"
         is AnalyticsEvent.TabShown, is AnalyticsEvent.WindowActive, is AnalyticsEvent.ExportStarted,
-        is AnalyticsEvent.ExportFinished, is AnalyticsEvent.Settings, is AnalyticsEvent.SportUsed -> null
+        is AnalyticsEvent.ExportFinished, is AnalyticsEvent.Settings, is AnalyticsEvent.SportUsed,
+        is AnalyticsEvent.DetectStarted, is AnalyticsEvent.DetectFinished -> null
     }
 }

@@ -2,15 +2,15 @@
   "labRoot": "D:/bananashot-lab/data",
   "projectsRoot": "%APPDATA%/BananaShot/projects",
   "matches": [
-    {"id": "m1001", "video": "D:/PXL_20261001_2_Yana_Ilya_Masha.mp4", "project": "Dima-Yana = Iliya-Marina", "sport": "tennis", "format": "doubles", "place": "indoor hall"},
-    {"id": "m1015", "video": "D:/PXL_20261015_1_Vika.mp4", "project": "Dima - Vika", "sport": "tennis", "format": "singles"},
-    {"id": "m1016", "video": "D:/PXL_20261016_2_Yana_Ilya_Masha.mp4", "project": "Dima_Yana vs Iliya_Marina", "sport": "tennis", "format": "doubles"},
-    {"id": "m1017", "video": "D:/PXL_20261017_2_beach.mp4", "project": "Beach tennis 1", "sport": "beach tennis", "format": "doubles"},
-    {"id": "m1020", "video": "D:/PXL_20261020_1_Iliya.mp4", "project": "Dima Ilya", "sport": "tennis", "format": "singles"},
-    {"id": "m1021", "video": "D:/PXL_20261021_1_Stas.mp4", "project": "Dima Stas", "sport": "tennis", "format": "singles"},
-    {"id": "m1030", "video": "D:/PXL_20261030_1_Edvard.mp4", "project": "Edvard - Dima", "sport": "tennis", "format": "singles"},
-    {"id": "m0913", "video": "D:/PXL_20260913_1_Vlad.mp4", "project": null, "sport": "tennis", "format": "?"},
-    {"id": "m1113", "video": "D:/PXL_20261113_1_Misha.mp4", "project": "Dima-Misha", "sport": "tennis", "format": "singles", "testOnly": true},
-    {"id": "m1116", "video": "D:/PXL_20261116_1_Igor.mp4", "project": "Dima - Igor", "sport": "tennis", "format": "singles", "testOnly": true}
+    {"id": "m1001", "video": "D:/PXL_20261001_2_Yana_Ilya_Masha.mp4", "project": "Dima-Yana = Iliya-Marina", "sport": "tennis", "format": "doubles", "place": "indoor hall", "venue": "batumi-airport-hall", "testOnly": false},
+    {"id": "m1015", "video": "D:/PXL_20261015_1_Vika.mp4", "project": "Dima - Vika", "sport": "tennis", "format": "singles", "venue": "batumi-tennis-club", "testOnly": false},
+    {"id": "m1016", "video": "D:/PXL_20261016_2_Yana_Ilya_Masha.mp4", "project": "Dima_Yana vs Iliya_Marina", "sport": "tennis", "format": "doubles", "venue": "batumi-airport-hall", "testOnly": false},
+    {"id": "m1017", "video": "D:/PXL_20261017_2_beach.mp4", "project": "Beach tennis 1", "sport": "beach tennis", "format": "doubles", "venue": "batumi-magnolia-beach", "testOnly": false},
+    {"id": "m1020", "video": "D:/PXL_20261020_1_Iliya.mp4", "project": "Dima Ilya", "sport": "tennis", "format": "singles", "venue": "batumi-tennis-club", "testOnly": false},
+    {"id": "m1021", "video": "D:/PXL_20261021_1_Stas.mp4", "project": "Dima Stas", "sport": "tennis", "format": "singles", "venue": "batumi-tennis-club", "testOnly": false},
+    {"id": "m1030", "video": "D:/PXL_20261030_1_Edvard.mp4", "project": "Edvard - Dima", "sport": "tennis", "format": "singles", "venue": "batumi-tennis-club", "testOnly": false},
+    {"id": "m0913", "video": "D:/PXL_20260913_1_Vlad.mp4", "project": null, "sport": "tennis", "format": "?", "venue": "hall-m0913", "testOnly": false},
+    {"id": "m1113", "video": "D:/PXL_20261113_1_Misha.mp4", "project": "Dima-Misha", "sport": "tennis", "format": "singles", "testOnly": true, "venue": "batumi-tennis-club"},
+    {"id": "m1116", "video": "D:/PXL_20261116_1_Igor.mp4", "project": "Dima - Igor", "sport": "tennis", "format": "singles", "testOnly": true, "venue": "batumi-tennis-club"}
   ]
 }

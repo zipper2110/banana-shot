@@ -131,7 +131,7 @@ if ($feedbackEndpoint) {
 }
 
 # The usage analytics (B-9 decision 4). The same rules as AnalyticsBuildConfig.fromProperties in the app.
-$expectedNoticeVersion = "3"
+$expectedNoticeVersion = "4"
 function Get-LauncherProperty([string]$name) {
     $prefix = "-D$name="
     $line = Get-Content -LiteralPath $launcherConfig | Where-Object { $_.Contains($prefix) } | Select-Object -First 1
@@ -154,6 +154,24 @@ if ($analyticsValues.Count -eq 0) {
     }
     if ($analyticsNotice -ne $expectedNoticeVersion) {
         throw "The analytics notice version '$analyticsNotice' is not $expectedNoticeVersion, the notice version of the app."
+    }
+}
+
+# A191: the Rough level. The model files, the ONNX Runtime DLLs, and a C++ runtime that ONNX Runtime can use: ONNX
+# Runtime 1.32 stops the JVM in msvcp140.dll when the runtime loaded an older msvcp140.dll than 14.40 (JDK 22 has
+# 14.36). The JVM loads the msvcp140.dll of runtime\bin first.
+$nativesHome = Join-Path $AppHome "natives\windows-x64"
+foreach ($file in @("models\dinov2_s14_252x448.onnx", "models\rally_basedelta.json", "onnxruntime\onnxruntime.dll",
+        "onnxruntime\onnxruntime4j_jni.dll", "onnxruntime\onnxruntime_providers_shared.dll")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $nativesHome $file))) {
+        throw "The app image has no natives\windows-x64\$file (the Rough level)."
+    }
+}
+$msvcp = Join-Path $AppHome "runtime\bin\msvcp140.dll"
+if (Test-Path -LiteralPath $msvcp) {
+    $msvcpVersion = [version](Get-Item -LiteralPath $msvcp).VersionInfo.FileVersion.Split(' ')[0]
+    if ($msvcpVersion -lt [version]"14.40") {
+        throw "The bundled runtime has msvcp140.dll $msvcpVersion. ONNX Runtime needs 14.40 or later: use a newer JDK build."
     }
 }
 

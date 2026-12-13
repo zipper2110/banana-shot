@@ -32,5 +32,23 @@
     "sourceUrl": "https://github.com/zipper2110/banana-shot/releases/download/natives-2026-11/natives-macos-arm64-source.tar",
     "sourceSha256": "f49904549148f1514497e9e97235905090da8e655eacc2fce3a5beaaad696280",
     "extractedDirectory": "ffmpeg"
+  },
+  "roughModels": {
+    "comment": "A191: the model files of the Rough level, the same files as on Windows (distribution/windows/native-dependencies.json). The release 'models-2026-12' keeps them; they are not in git.",
+    "release": "models-2026-12",
+    "files": [
+      {
+        "name": "dinov2_s14_252x448.onnx",
+        "url": "https://github.com/zipper2110/banana-shot/releases/download/models-2026-12/dinov2_s14_252x448.onnx",
+        "sha256": "40ac8494c9d8203050f1f90a45af5d674c8359b410126987ca740b9ff8611caa",
+        "license": "Apache-2.0"
+      },
+      {
+        "name": "rally_basedelta.json",
+        "url": "https://github.com/zipper2110/banana-shot/releases/download/models-2026-12/rally_basedelta.json",
+        "sha256": "c462002a86357a49fa1d0ce1569346a6b011d7398c558a27112e706cca8f08e0",
+        "license": "BananaShot"
+      }
+    ]
   }
 }

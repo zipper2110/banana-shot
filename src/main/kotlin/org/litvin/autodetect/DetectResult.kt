@@ -250,6 +250,12 @@ data class DetectResult(
      * declined clips that the user can bring back.
      */
     val removedRows: List<RemovedRow> = emptyList(),
+    /**
+     * The user (2026-12-14, "Singles or doubles (user)"): the match format of the run. The runner writes it; the Result
+     * step shows [ResultFormat.seen] and a warning when it is not the format that the user chose. Null in a result of
+     * before.
+     */
+    val format: ResultFormat? = null,
 ) {
     /** The match range of the run in ms, or null for the full video. The import skips the rallies outside it. */
     fun rangeMs(): LongRange? = range?.takeIf { it.size == 2 }?.let { (it[0] * 1000).toLong()..(it[1] * 1000).toLong() }
@@ -299,4 +305,21 @@ data class RemovedRow(
     companion object {
         const val REASON_FAULT = "fault"
     }
+}
+
+/**
+ * The match format of a run (result.json "format"): [chosen] is the format of the run settings (the choice of the
+ * user), [seen] the format that the video looks like (null: not known, for example with too few checked rows), [share]
+ * the share of the checked rows that looked like doubles, and [rows] the number of rows that the runner checked. The
+ * detection never changes the choice of the user.
+ */
+data class ResultFormat(
+    val chosen: String? = null,
+    val seen: String? = null,
+    val share: Double? = null,
+    val rows: Int? = null,
+) {
+    /** True when the video looks like the other format than the one that the user chose. */
+    @get:com.fasterxml.jackson.annotation.JsonIgnore
+    val mismatch: Boolean get() = seen != null && chosen != null && seen != chosen
 }

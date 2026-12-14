@@ -24,7 +24,8 @@ import java.io.File
  * - [advancedFaults]: the import adds a serve fault clip for a first-serve fault candidate in the advanced scoring
  *   mode (A84, the user, 2026-12-08). On by default; the wizard has no switch (A149).
  * - [format] (A197 item 32): [FORMAT_SINGLES], [FORMAT_DOUBLES], or null (not known: the runner uses singles). The
- *   release wizard sets it from the project ([formatOf]). The Rough runner finds the server and the serve side with it.
+ *   release wizard sets it only from the choice of the user on the players step ([MatchFormatChoice]; the user,
+ *   2026-12-14: not from the names). The Rough runner finds the server and the serve side with it.
  * - [court] (A197 item 32): the 4 corners of the service boxes in the picture (where the service lines meet the singles
  *   side lines; always in the picture, also with a low doubles camera), [x, y] in pixels of the picture scaled to
  *   1920 px wide: near left, near right, far right, far left. Optional: the Rough runner finds the court in the
@@ -67,17 +68,6 @@ data class DetectSettings(
 
         const val FORMAT_SINGLES = "singles"
         const val FORMAT_DOUBLES = "doubles"
-
-        /**
-         * A197 item 32: the match format of a project: padel and beach tennis are doubles; tennis is doubles when both
-         * names are teams (as the share text, [org.litvin.share.ShareProject.isTeam]); else singles.
-         */
-        fun formatOf(sport: org.litvin.scoring.Sport, p1Name: String, p2Name: String): String = when (sport) {
-            org.litvin.scoring.Sport.PADEL, org.litvin.scoring.Sport.BEACH_TENNIS -> FORMAT_DOUBLES
-            org.litvin.scoring.Sport.TENNIS ->
-                if (org.litvin.share.ShareProject.isTeam(p1Name) && org.litvin.share.ShareProject.isTeam(p2Name)) FORMAT_DOUBLES else FORMAT_SINGLES
-            org.litvin.scoring.Sport.TABLE_TENNIS -> FORMAT_SINGLES
-        }
 
         /**
          * A149: the rally probability that starts a rally, for each run. The lab default (pipeline.py, detect.py);

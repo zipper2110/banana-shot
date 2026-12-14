@@ -275,7 +275,12 @@ internal object WizardPages {
      * A197 item 13 (the user, 2026-12-13): the Result step of the release wizard, after the import of [count] points. It
      * says what the review window is for and how to use it. The review opens only with Next.
      */
-    fun result(count: Int): JComponent = Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
+    /**
+     * The Result step: [count] points. [format]: the match format of the run (the user, 2026-12-14): a line with the
+     * format that the video looks like, and a warning when it is not the format that the user chose. Nothing when the
+     * run does not know it.
+     */
+    fun result(count: Int, format: org.litvin.autodetect.ResultFormat? = null): JComponent = Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
         name = "detect-result"
         add(JLabel(UiKit.icon(Material2AL.CHECK_CIRCLE, 48, Palette.LIME)).apply {
             name = "detect-result-icon"
@@ -285,6 +290,12 @@ internal object WizardPages {
             WizardLayout.NOTICE_WIDTH).apply { name = "detect-result-title" })
         add(WrapText(tr("detect.result.text"), UiKit.font(15f), Palette.FG, 1.45f, WizardLayout.NOTICE_WIDTH)
             .apply { name = "detect-result-text" })
+        resultFormatLine(format)?.let { line ->
+            add(WrapText(line, UiKit.font(15f, UiKit.Weight.SEMIBOLD), Palette.FG, 1.45f, WizardLayout.NOTICE_WIDTH).apply { name = "detect-result-format" })
+        }
+        resultMismatchText(format)?.let { text ->
+            add(Callout(Material2AL.ERROR_OUTLINE, tr("detect.result.mismatch.title"), text).apply { name = "detect-result-mismatch" })
+        }
         listOf("detect.result.step1", "detect.result.step2", "detect.result.step3").forEachIndexed { i, key ->
             add(resultStep(i + 1, tr(key), "detect-result-step${i + 1}"))
         }
@@ -292,6 +303,23 @@ internal object WizardPages {
         add(Callout(Material2AL.INFO, tr("detect.result.limits.title"), resultLimitsText()).apply { name = "detect-result-limits" })
         add(WrapText(tr("detect.result.next"), UiKit.font(13.5f), Palette.FG_2, 1.45f, WizardLayout.NOTICE_WIDTH)
             .apply { name = "detect-result-hint" })
+    }
+
+    /** The line of the format that the video looks like, or null when the run does not know it. */
+    fun resultFormatLine(format: org.litvin.autodetect.ResultFormat?): String? = when (format?.seen) {
+        org.litvin.autodetect.DetectSettings.FORMAT_SINGLES -> tr("detect.result.format.singles")
+        org.litvin.autodetect.DetectSettings.FORMAT_DOUBLES -> tr("detect.result.format.doubles")
+        else -> null
+    }
+
+    /** The warning text when the video looks like the other format than the one that the user chose, or null. */
+    fun resultMismatchText(format: org.litvin.autodetect.ResultFormat?): String? = when {
+        format == null || !format.mismatch -> null
+        format.chosen == org.litvin.autodetect.DetectSettings.FORMAT_SINGLES && format.seen == org.litvin.autodetect.DetectSettings.FORMAT_DOUBLES ->
+            tr("detect.result.mismatch.singles")
+        format.chosen == org.litvin.autodetect.DetectSettings.FORMAT_DOUBLES && format.seen == org.litvin.autodetect.DetectSettings.FORMAT_SINGLES ->
+            tr("detect.result.mismatch.doubles")
+        else -> null
     }
 
     /** The text of the limits note (the user, 2026-12-14: "Result step warning text (user)"). */

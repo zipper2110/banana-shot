@@ -110,6 +110,8 @@ object RoughWizardRunMain {
             log("wizard 1 at ${w1.step}")
             w1.show(RoughWizard.Step.RANGE)
             f1.button("detect-full").doClick()
+            // The user (2026-12-14): the players step waits for singles or doubles (-Ddetect.format=doubles for doubles)
+            f1.button("detect-format-${if (System.getProperty("detect.format") == "doubles") 1 else 0}").doClick()
             f1.button("detect-next").doClick()                      // A197 item 21: the players step
         }
         waitFor(10_000) { onEdt { w1.runSeconds != null } }

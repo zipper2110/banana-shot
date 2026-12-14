@@ -15,6 +15,7 @@ import org.litvin.autodetect.VideoIdentity
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
+import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.Component
@@ -116,7 +117,7 @@ class RoughWizardTest {
         override val videoSeconds: Double? = 600.0
         override var trimRangeMs: LongRange? = null
         override val advancedScoring = false
-        override val players = ScorePlayers("Anna", "Bea")
+        override var players = ScorePlayers("Anna", "Bea")
         val saved = mutableListOf<PlayersScore>()
         override fun savePlayersScore(value: PlayersScore) {
             saved += value
@@ -202,8 +203,19 @@ class RoughWizardTest {
                 wizard.show(RoughWizard.Step.RANGE)
                 frame.button("detect-full").doClick()
                 assertEquals(RoughWizard.Step.PLAYERS, wizard.step)                 // A197 item 21
+                // The user (2026-12-14): Next waits for the singles or doubles choice; no choice from the names
+                assertNull((frame.find("detect-format") as SegmentedChoice<*>).selected)
+                assertFalse(frame.button("detect-next").isEnabled)
+                assertEquals("Pick singles or doubles first.", frame.button("detect-next").toolTipText)
+                assertNull(wizard.currentSettings().format)
+                frame.setSize(1200, 800)
+                snapshot(frame, "rough-2-players")
+                frame.button("detect-format-1").doClick()                           // Doubles
+                assertTrue(frame.button("detect-next").isEnabled)
                 frame.button("detect-next").doClick()
                 assertEquals(RoughWizard.Step.CHECK_START, wizard.step)
+                assertEquals("doubles", wizard.currentSettings().format)
+                assertEquals("doubles", org.litvin.autodetect.MatchFormatChoice.read(root.project))
                 assertEquals(3, wizard.steps.current)
                 assertNull(frame.find("detect-scope"))                          // no level and no mode
                 assertNull(frame.find("detect-mode"))
@@ -262,6 +274,7 @@ class RoughWizardTest {
                 assertEquals("  Kim ", (frame.find("detect-player-1-name") as javax.swing.JTextField).text)
                 p2.text = " "                                                       // a blank name keeps the project name
                 assertTrue(host.saved.isEmpty())
+                frame.button("detect-format-0").doClick()
                 frame.button("detect-next").doClick()
                 assertEquals(RoughWizard.Step.CHECK_START, wizard.step)
                 val value = host.saved.single()
@@ -275,6 +288,48 @@ class RoughWizardTest {
     }
 
     @Test
+    fun `team names do not choose doubles, and a saved choice of the project shows selected (the user, 2026-12-14)`() = withRoot { root ->
+        val host = Host(root.project, root.video).apply { players = ScorePlayers("Dima / Yana", "Ann / Bea") }
+        wizard(root, FakeEngine(), host) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-full").doClick()
+                assertNull((frame.find("detect-format") as SegmentedChoice<*>).selected)   // team names: still no choice
+                assertFalse(frame.button("detect-next").isEnabled)
+                assertNull(wizard.currentSettings().format)
+            }
+        }
+        org.litvin.autodetect.MatchFormatChoice.write(root.project, "doubles")
+        wizard(root, FakeEngine(), host) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-full").doClick()
+                assertEquals("doubles", (frame.find("detect-format") as SegmentedChoice<*>).selected)
+                assertTrue(frame.button("detect-next").isEnabled)
+                assertEquals("doubles", wizard.currentSettings().format)
+                frame.button("detect-format-0").doClick()                           // the user changes it
+                frame.button("detect-next").doClick()
+                assertEquals("singles", org.litvin.autodetect.MatchFormatChoice.read(root.project))
+            }
+        }
+    }
+
+    @Test
+    fun `the Result step shows the format that the run found, and warns only when it is not the chosen format`() {
+        val doubles = org.litvin.autodetect.ResultFormat(chosen = "doubles", seen = "doubles", share = 0.9, rows = 20)
+        assertEquals("Format found: doubles", WizardPages.resultFormatLine(doubles))
+        assertNull(WizardPages.resultMismatchText(doubles))                          // a match: no warning
+        assertEquals(
+            "You chose doubles, but the video looks like singles. The serve sides and the score checks may be wrong. " +
+                "Run the detection again as singles.",
+            WizardPages.resultMismatchText(doubles.copy(seen = "singles")),
+        )
+        assertNull(WizardPages.resultFormatLine(doubles.copy(seen = null)))          // not known: nothing
+        assertNull(WizardPages.resultMismatchText(doubles.copy(seen = null)))
+        assertNull(WizardPages.resultFormatLine(null))
+    }
+
+    @Test
     fun `a project of several files runs on all files with their timeline places, and a missing file blocks Start (A197 item 29)`() = withRoot { root ->
         val engine = FakeEngine(estimate = 120.0, supportsSeveralFiles = true)
         val host = Host(root.project, video = null)
@@ -284,6 +339,7 @@ class RoughWizardTest {
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
                 frame.button("detect-full").doClick()
+                frame.button("detect-format-0").doClick()
                 frame.button("detect-next").doClick()
                 assertEquals(RoughWizard.Step.CHECK_START, wizard.step)
             }
@@ -326,6 +382,7 @@ class RoughWizardTest {
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
                 frame.button("detect-full").doClick()
+                frame.button("detect-format-0").doClick()                           // Singles
                 frame.button("detect-next").doClick()
                 frame.button("detect-start").doClick()
                 assertEquals(RoughWizard.Step.PROGRESS, wizard.step)
@@ -333,11 +390,15 @@ class RoughWizardTest {
                 val (workName, settings, range) = engine.starts.single()
                 assertEquals(VideoIdentity.workName(root.project, root.video), workName)
                 assertEquals(DetectMode.ROUGH, settings.effectiveMode)
+                assertEquals("singles", settings.format)                            // only the choice of the user
                 assertNull(range)
                 assertEquals(setOf("detect-stop", "detect-close"), buttons(frame))
             }
-            // The same result asks the player question in the lab wizard (a rally with the near end)
-            val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}]}""")
+            // The same result asks the player question in the lab wizard (a rally with the near end). The run saw doubles.
+            val file = root.result(
+                """{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0, "p1Near": true}],""" +
+                    """ "format": {"chosen": "singles", "seen": "doubles", "share": 0.8, "rows": 12}}""",
+            )
             edt { engine.publish(DetectState.Finished(root.project, file)) }
             edt { }
             assertEquals(1, host.imports.size)
@@ -359,6 +420,11 @@ class RoughWizardTest {
                         "a correct score, make sure to double-check the detected points.",
                     WizardPages.resultLimitsText(),
                 )
+                // The user (2026-12-14): the format that the run found, and a warning, because the user chose singles
+                assertEquals("Format found: doubles", text(frame, "detect-result-format"))
+                assertNotNull(frame.find("detect-result-mismatch"))
+                assertEquals("singles", host.imports.single().second.format)        // the run does not change the choice
+                assertEquals("singles", org.litvin.autodetect.MatchFormatChoice.read(root.project))
                 assertEquals(setOf("detect-reset", "detect-close", "detect-result-next"), buttons(frame))
                 frame.setSize(1200, 800)
                 snapshot(frame, "a197-rough-5-result")
@@ -381,6 +447,8 @@ class RoughWizardTest {
             edt {
                 assertEquals(RoughWizard.Step.RESULT, wizard.step)
                 assertEquals("The detection is finished. It found 2 points.", text(frame, "detect-result-title"))
+                assertNull(frame.find("detect-result-format"))                      // a result of before: no format line
+                assertNull(frame.find("detect-result-mismatch"))
                 frame.button("detect-close").doClick()
             }
             assertEquals(0, host.reviews)

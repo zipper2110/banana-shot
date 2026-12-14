@@ -8,6 +8,7 @@ import org.litvin.autodetect.DetectLevel
 import org.litvin.autodetect.DetectMode
 import org.litvin.autodetect.DetectResult
 import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.MatchFormatChoice
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.VideoIdentity
@@ -101,7 +102,14 @@ internal class RoughWizard(
     private val liveLoad: JComponent? by lazy { liveLoadPart?.invoke() }
 
     private fun playersPage(): JComponent =
-        (playersStep ?: PlayersStep(host.playersScore, host::savePlayersScore).also { playersStep = it }).component
+        (playersStep ?: PlayersStep(host.playersScore, host::savePlayersScore, initialFormat(), onFormat = ::render).also { playersStep = it })
+            .component
+
+    /**
+     * The user (2026-12-14, "Singles or doubles, no names (user)"): the singles or doubles choice that the project saved
+     * ([MatchFormatChoice]), or null: the user picks one. The names of the players do not set it.
+     */
+    private fun initialFormat(): String? = host.projectDir?.let(MatchFormatChoice::read)
 
     private val owner: Window? = parent as? Window ?: SwingUtilities.getWindowAncestor(parent)
 
@@ -135,6 +143,9 @@ internal class RoughWizard(
 
     /** The number of points that the run added: the Result step shows it. */
     internal var resultCount = 0
+
+    /** The match format of the run of the Result step (the user, 2026-12-14), or null. */
+    internal var resultFormat: org.litvin.autodetect.ResultFormat? = null
 
     /** The earlier run of step 0, or null. */
     internal val earlierRun: EarlierRun? get() = earlier
@@ -269,6 +280,7 @@ internal class RoughWizard(
             earlier?.let(::resultAgain) == true -> {
                 showsEarlier = false
                 resultCount = host.autoPoints().size
+                resultFormat = dir?.let { org.litvin.autodetect.DetectImport.newestRun(it)?.second?.format }
                 show(Step.RESULT)
             }
             earlier != null -> show(Step.EARLIER)
@@ -375,7 +387,7 @@ internal class RoughWizard(
                 Step.PLAYERS -> Column(playersPage())
                 Step.CHECK_START -> Column(checkStartPage())
                 Step.PROGRESS -> Column(progress.page(liveLoad))
-                Step.RESULT -> Column(WizardPages.result(resultCount))
+                Step.RESULT -> Column(WizardPages.result(resultCount, resultFormat))
                 Step.FAILED -> Column(WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true, serve = hasServe()))
                 Step.NO_POINTS -> Column(emptyPlan?.let(WizardPages::noPoints) ?: JPanel())
             },
@@ -427,10 +439,14 @@ internal class RoughWizard(
             }
             Step.PLAYERS -> {
                 right += back(Step.RANGE)
-                right += WizardPages.button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) {
+                // The user (2026-12-14): Next needs the singles or doubles choice
+                val chosen = playersStep?.format != null
+                right += WizardPages.button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME, tr("detect.players.formatTip").takeUnless { chosen }) {
                     playersStep?.save()
+                    val format = playersStep?.format
+                    host.projectDir?.let { dir -> if (format != null) runCatching { MatchFormatChoice.write(dir, format) } }
                     show(Step.CHECK_START)
-                }
+                }.apply { isEnabled = chosen }
             }
             Step.CHECK_START -> {
                 right += back(Step.PLAYERS)
@@ -637,7 +653,8 @@ internal class RoughWizard(
         mode = DetectMode.ROUGH,
         padBeforeMs = padBefore.selectedItem as? Int ?: 0,
         padAfterMs = padAfter.selectedItem as? Int ?: 0,
-        format = host.playersScore.let { DetectSettings.formatOf(host.sport, it.p1Name, it.p2Name) },
+        // The user (2026-12-14): only the singles or doubles choice of the players step (also the saved one) sets the format
+        format = playersStep?.format ?: host.projectDir?.let(MatchFormatChoice::read),
     ).normalized()
 
     /** The settings of the controls now. For the tests. */
@@ -705,7 +722,8 @@ internal class RoughWizard(
         }
         adding = true
         try {
-            val settings = settings()
+            // The user (2026-12-14): the format of the run is the choice of the user; the run keeps it in its result
+            val settings = settings().let { s -> if (s.format == null) s.copy(format = read.format?.chosen) else s }
             saveSettings(settings)
             val plan = host.importResult(file, settings, swapped = false, rangeMs = read.rangeMs()) ?: return
             PendingPlayers.clear(dir)
@@ -713,6 +731,7 @@ internal class RoughWizard(
             if (plan.points.isNotEmpty()) {
                 // A197 item 13: the Result step first; the review window (the last item of the row) opens with Next.
                 resultCount = plan.points.size
+                resultFormat = read.format
                 show(Step.RESULT)
             } else {
                 emptyPlan = plan

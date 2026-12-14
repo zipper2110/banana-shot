@@ -134,6 +134,8 @@ object RoughAppRunMain {
             log("wizard at ${wizard.step}")
             wizard.show(RoughWizard.Step.RANGE)
             frame.button("detect-full").doClick()
+            // The user (2026-12-14): the players step waits for singles or doubles (-Ddetect.format=doubles for doubles)
+            frame.button("detect-format-${if (System.getProperty("detect.format") == "doubles") 1 else 0}").doClick()
             frame.button("detect-next").doClick()                   // A197 item 21: the players step
         }
         waitFor(20_000) { onEdt { wizard.runSeconds != null } }

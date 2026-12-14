@@ -601,18 +601,42 @@ class DetectImportTest {
     }
 
     @Test
-    fun `the match format comes from the sport and the names, and the settings file does not keep it`() {
-        assertEquals("doubles", DetectSettings.formatOf(org.litvin.scoring.Sport.PADEL, "A", "B"))
-        assertEquals("doubles", DetectSettings.formatOf(org.litvin.scoring.Sport.BEACH_TENNIS, "A", "B"))
-        assertEquals("doubles", DetectSettings.formatOf(org.litvin.scoring.Sport.TENNIS, "Dima / Yana", "Ann & Bea"))
-        assertEquals("singles", DetectSettings.formatOf(org.litvin.scoring.Sport.TENNIS, "Dima / Yana", "Bea"))
-        assertEquals("singles", DetectSettings.formatOf(org.litvin.scoring.Sport.TENNIS, "Anna", "Bea"))
+    fun `the settings file of the app does not keep the match format, and an old file with a format loads`() {
         val root = Files.createTempDirectory("detect-format").toFile()
         try {
             DetectSettings.save(root, DetectSettings(format = "doubles", court = listOf(listOf(1.0, 2.0))))
             assertEquals(null to null, DetectSettings.load(root).let { it.format to it.court })
+            File(root, DetectSettings.FILE_NAME).writeText("""{"padBeforeMs":1000,"format":"doubles"}""")
+            assertEquals(1000 to null, DetectSettings.load(root).let { it.padBeforeMs to it.format })
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `the singles or doubles choice is saved in the project, and a project of before has none`() {
+        val dir = Files.createTempDirectory("format-choice").toFile()
+        try {
+            assertNull(MatchFormatChoice.read(dir))                                         // a project of before: the user picks
+            MatchFormatChoice.write(dir, DetectSettings.FORMAT_DOUBLES)
+            assertEquals("doubles", MatchFormatChoice.read(dir))
+            MatchFormatChoice.write(dir, DetectSettings.FORMAT_SINGLES)
+            assertEquals("singles", MatchFormatChoice.read(dir))
+            File(File(dir, DetectImport.FOLDER), MatchFormatChoice.FILE_NAME).writeText("""{"format":"mixed"}""")
+            assertNull(MatchFormatChoice.read(dir))                                         // not a known format
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the result file has the match format of the run, and a mismatch is a seen format that is not the chosen one`() {
+        val json = """{"version":2,"rallies":[],"format":{"chosen":"singles","seen":"doubles","share":0.8,"rows":40}}"""
+        val format = assertNotNull(DetectJson.mapper.readValue(json, DetectResult::class.java).format)
+        assertEquals(ResultFormat("singles", "doubles", 0.8, 40), format)
+        assertTrue(format.mismatch)
+        assertTrue(!format.copy(seen = "singles").mismatch)
+        assertTrue(!format.copy(seen = null).mismatch)
+        assertNull(DetectJson.mapper.readValue("""{"version":2,"rallies":[]}""", DetectResult::class.java).format)
     }
 }

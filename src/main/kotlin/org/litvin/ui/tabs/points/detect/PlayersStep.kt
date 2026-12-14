@@ -1,11 +1,13 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.kordamp.ikonli.material2.Material2MZ
+import org.litvin.autodetect.DetectSettings
 import org.litvin.i18n.tr
 import org.litvin.ui.commons.ColorPickerDialog
 import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.SwatchButton
 import org.litvin.ui.commons.UiKit
@@ -25,9 +27,34 @@ import javax.swing.text.AbstractDocument
  * shirt color check (it needs the ball stages) and no final score field (it has the rules checks of the lab).
  * [save] writes through [DetectHost.savePlayersScore], as the lab step does: the final score of the project stays.
  *
- * Component IDs: detect-players, detect-player-1-name, detect-player-2-name, detect-player-1-color, detect-player-2-color.
+ * The user (2026-12-14, "Singles or doubles (user)"): the step asks if the match is singles or doubles ([format]). The
+ * names do not show doubles when a doubles match has no team names (E493), so the choice has a default only when the
+ * project tells it ([initialFormat]: the format of the last run of the project, or doubles from team names, padel or
+ * beach tennis). Else the user picks one before Next ([onFormat] tells the wizard).
+ *
+ * Component IDs: detect-players, detect-format (detect-format-0 singles, detect-format-1 doubles), detect-player-1-name,
+ * detect-player-2-name, detect-player-1-color, detect-player-2-color.
  */
-internal class PlayersStep(private val initial: PlayersScore, private val onSave: (PlayersScore) -> Unit) {
+internal class PlayersStep(
+    private val initial: PlayersScore,
+    private val onSave: (PlayersScore) -> Unit,
+    initialFormat: String? = null,
+    private val onFormat: () -> Unit = {},
+) {
+    private val formatChoice = SegmentedChoice(
+        "detect-format",
+        listOf(
+            SegmentedChoice.Option(DetectSettings.FORMAT_SINGLES, tr("detect.players.singles")),
+            SegmentedChoice.Option(DetectSettings.FORMAT_DOUBLES, tr("detect.players.doubles")),
+        ),
+    ).apply {
+        selected = initialFormat?.takeIf { it == DetectSettings.FORMAT_SINGLES || it == DetectSettings.FORMAT_DOUBLES }
+        onChange { onFormat() }
+    }
+
+    /** The match format that the user chose ([DetectSettings.FORMAT_SINGLES] or [DetectSettings.FORMAT_DOUBLES]), or null. */
+    val format: String? get() = formatChoice.selected
+
     private val p1Name = nameField("detect-player-1-name", initial.p1Name)
     private val p2Name = nameField("detect-player-2-name", initial.p2Name)
     private val p1Swatch = swatch("detect-player-1-color", initial.p1Color, 1)
@@ -37,6 +64,7 @@ internal class PlayersStep(private val initial: PlayersScore, private val onSave
         name = "detect-players"
         add(DialogGroup(tr("detect.players.title"), Material2MZ.PEOPLE).apply {
             text(WrapText(tr("detect.players.guide"), UiKit.font(13.5f), Palette.FG, 1.4f, TEXT_WIDTH).apply { name = "detect-players-guide" })
+            row(tr("detect.players.format"), formatRow())
             row(player(1), playerRow(p1Swatch, p1Name))
             row(player(2), playerRow(p2Swatch, p2Name))
         })
@@ -69,6 +97,13 @@ internal class PlayersStep(private val initial: PlayersScore, private val onSave
         }
     }
 
+    /** The format choice at its own width, at the left of its row. */
+    private fun formatRow() = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        formatChoice.preferredSize = java.awt.Dimension(FORMAT_WIDTH, formatChoice.preferredSize.height)
+        add(formatChoice, BorderLayout.WEST)
+    }
+
     private fun playerRow(swatch: SwatchButton, field: JTextField) = JPanel(BorderLayout(8, 0)).apply {
         isOpaque = false
         add(swatch, BorderLayout.WEST)
@@ -78,5 +113,6 @@ internal class PlayersStep(private val initial: PlayersScore, private val onSave
     private companion object {
         const val TEXT_WIDTH = WizardLayout.BODY_WIDTH - 60
         const val NAME_COLUMNS = 18
+        const val FORMAT_WIDTH = 240
     }
 }

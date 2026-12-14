@@ -49,6 +49,12 @@ class LabelRecordTest {
         // A point that starts at the range start gives no start row; no automatic point: one row over the range
         assertEquals(listOf("end:c|"), LabelRecord.rows(listOf(auto("a", 30, 50), auto("c", 80, 90)), 600_000L, null, 30_000L..500_000L).map { it.key })
         assertEquals(listOf(30_000L to 500_000L), LabelRecord.rows(emptyList(), 600_000L, null, 30_000L..500_000L).map { it.startMs to it.endMs })
+        // A range run (S5, 628de0c2): the curve starts at the read window (the range start minus a margin), so prob[i]
+        // is the second offset + i. A weak place in the margin (25-27 s) is outside the range; one at 33-35 s stays.
+        val window = MutableList<Double?>(80) { 0.0 }.apply { this[0] = 0.2; this[1] = 0.2; this[8] = 0.2; this[9] = 0.2 }
+        val read = ResultCurve(1.0, listOf(CurvePart(25_000L, window)))
+        assertEquals(listOf("weak:33" to (33_000L to 35_000L)), LabelRecord.rows(points, 600_000L, read, 30_000L..500_000L)
+            .filter { it.kind == LabelItem.KIND_WEAK }.map { it.key to (it.startMs to it.endMs) })
         // A range end after the video end stops at the video end
         assertEquals(600_000L, LabelRecord.rows(points, 600_000L, null, 30_000L..900_000L).last().endMs)
     }

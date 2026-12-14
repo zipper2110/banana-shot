@@ -126,10 +126,23 @@ class RoughImage(model: File, threads: Int = ortThreads(), private val batch: In
         /**
          * E491: the ONNX Runtime threads of DINOv2 for [logical] processors: half of them minus 2, from 4 to 6. On the
          * dev PC (16 logical processors) DINOv2 alone took the same time with 4 and 16 threads; more threads only took
-         * the cores from the picture reader. The system property `bananashot.roughOrtThreads` sets another count (tests).
+         * the cores from the picture reader. The rule assumes 2 logical processors on each core (SMT).
+         *
+         * Apple silicon ([os] Mac, [arch] aarch64) has no SMT: all logical processors. S6 on a MacBook Air M1 (8 cores,
+         * m1113t 0 to 600 s): 8 threads 91 s, 6 threads 97 s, the E491 rule (4) 113 s; the rows and all features were
+         * byte-equal. Windows and Intel Macs keep the E491 rule.
+         *
+         * The system property `bananashot.roughOrtThreads` sets another count (tests); it wins over both rules.
          */
-        fun ortThreads(logical: Int = Runtime.getRuntime().availableProcessors()): Int =
-            System.getProperty("bananashot.roughOrtThreads")?.toIntOrNull()?.takeIf { it > 0 } ?: (logical / 2 - 2).coerceIn(4, 6)
+        fun ortThreads(
+            logical: Int = Runtime.getRuntime().availableProcessors(),
+            os: String = System.getProperty("os.name").orEmpty(),
+            arch: String = System.getProperty("os.arch").orEmpty(),
+        ): Int {
+            System.getProperty("bananashot.roughOrtThreads")?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+            val appleSilicon = os.startsWith("Mac", ignoreCase = true) && arch.equals("aarch64", ignoreCase = true)
+            return if (appleSilicon) logical.coerceAtLeast(1) else (logical / 2 - 2).coerceIn(4, 6)
+        }
 
         /** 1 - a.b / (|a| |b| + 1e-6) over the [DIM] values at offset + j * stride. */
         internal fun cosDistance(a: FloatArray, b: FloatArray, stride: Int, offset: Int): Float {

@@ -488,6 +488,9 @@ class OnnxRoughRunner(
          * threads: E454 (the dev PC, 8 cores, 16 logical processors; 5 lab videos, 0.29 to 0.33 s before the rule) times
          * the E492 ratio 0.70 (the m1020 clip of 900 s on the same day: before the rule 326 s and 320 s, with the rule
          * 230 s and 222 s). The ratio keeps the E454 calibration; the times of one day differ by up to 20 %.
+         * The MacBook Air M1 (S6, all 8 threads, m1113t 0 to 600 s) took 0.151 s: the estimate is about 40 % too long
+         * there. It stays: one Mac and one clip only, a long estimate is the safe side, and the bars correct the time
+         * left with the measured speed during the run ([DetectState.Running.speedFactor]).
          */
         const val SECONDS_PER_VIDEO_SECOND = 0.21
 

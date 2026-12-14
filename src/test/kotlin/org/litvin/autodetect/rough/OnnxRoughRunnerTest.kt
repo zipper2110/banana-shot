@@ -106,8 +106,21 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
-    fun `DINOv2 gets half of the logical processors minus 2, from 4 to 6`() {
-        assertEquals(listOf(4, 4, 4, 4, 5, 6, 6, 6), listOf(2, 4, 8, 12, 14, 16, 20, 64).map { RoughImage.ortThreads(it) })
+    fun `DINOv2 gets half of the logical processors minus 2, from 4 to 6, and all of them on Apple silicon`() {
+        val logical = listOf(2, 4, 8, 12, 14, 16, 20, 64)
+        assertEquals(listOf(4, 4, 4, 4, 5, 6, 6, 6), logical.map { RoughImage.ortThreads(it, "Windows 11", "amd64") })
+        // an Intel Mac keeps the rule; Apple silicon has no SMT: all logical processors (S6, M1: 8 threads 91 s, 4 threads 113 s)
+        assertEquals(listOf(4, 4, 4, 4, 5, 6, 6, 6), logical.map { RoughImage.ortThreads(it, "Mac OS X", "x86_64") })
+        assertEquals(logical, logical.map { RoughImage.ortThreads(it, "Mac OS X", "aarch64") })
+        assertEquals(4, RoughImage.ortThreads(8, "Linux", "aarch64"), "only macOS on arm64")
+        // the property wins over both rules
+        System.setProperty("bananashot.roughOrtThreads", "3")
+        try {
+            assertEquals(3, RoughImage.ortThreads(8, "Mac OS X", "aarch64"))
+            assertEquals(3, RoughImage.ortThreads(16, "Windows 11", "amd64"))
+        } finally {
+            System.clearProperty("bananashot.roughOrtThreads")
+        }
     }
 
     @Test

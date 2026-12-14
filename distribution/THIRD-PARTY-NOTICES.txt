@@ -137,7 +137,8 @@ of materials (bananashot-sbom.json) for the exact Maven dependency set.
 
 Rough detection model
 The Rough level of the automatic point detection runs this picture model on
-the computer of the user. The file is in natives/windows-x64/models.
+the computer of the user. The file is in natives/windows-x64/models (Windows)
+and natives/macos-arm64/models (macOS).
 - DINOv2 ViT-S/14 (the weights "vit_small_patch14_dinov2.lvd142m" of timm,
   from https://github.com/facebookresearch/dinov2)
   Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -153,7 +154,8 @@ BananaShot.
 Serve step models
 The serve step of the automatic point detection (the server end and the serve
 side of each point) runs these person and pose models on the computer of the
-user. The files are in the models folder of the natives.
+user. The files are in natives/windows-x64/models (Windows) and
+natives/macos-arm64/models (macOS).
 - YOLOX-m (yolox_m.onnx of the YOLOX release 0.1.1rc0, from
   https://github.com/Megvii-BaseDetection/YOLOX)
   Copyright (c) 2021-2022 Megvii Inc. All rights reserved.

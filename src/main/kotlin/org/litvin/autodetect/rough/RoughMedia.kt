@@ -153,21 +153,22 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         // when both sides stay at least twice the output size (JpegImagePlugin.draft: scale 2), else at full size.
         val (fw, fh) = frameSize(probe)
         val half = fw / (2 * WIDTH) >= 1 && fh / (2 * HEIGHT) >= 1
-        val scale = "format=nv12,scale=$fw:$fh"
+        val scale = hwScale(fw, fh) ?: "format=nv12,scale=$fw:$fh"
+        val hw = hwArgs()
         val cmd = if (probe.fps1) {
             val seek = if (first > 0) listOf("-ss", first.toString()) else emptyList()
-            listOf(ffmpeg, "-v", "error") + seek + listOf("-i", video.absolutePath, "-an", "-vf", "fps=1:round=down,$scale",
+            listOf(ffmpeg, "-v", "error") + seek + hw + listOf("-i", video.absolutePath, "-an", "-vf", "fps=1:round=down,$scale",
                 "-frames:v", (count ?: (probe.pictureTimes.size - first)).toString(), "-f", "rawvideo", "-pix_fmt", "rgb24",
                 "pipe:1")
         } else if (first > 0) {
             val t0 = probe.pictureTimes[first]
             listOf(ffmpeg, "-v", "error", "-skip_frame", "nokey", "-copyts", "-noaccurate_seek", "-ss",
-                "%.6f".format(Locale.ROOT, maxOf(0.0, t0 - start + EPS)), "-i", video.absolutePath, "-an",
+                "%.6f".format(Locale.ROOT, maxOf(0.0, t0 - start + EPS))) + hw + listOf("-i", video.absolutePath, "-an",
                 "-vf", "select=gte(t\\,%.6f),$scale".format(Locale.ROOT, t0 - EPS), "-fps_mode", "passthrough") +
                 (count?.let { listOf("-frames:v", it.toString()) } ?: emptyList()) +
                 listOf("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
         } else {
-            listOf(ffmpeg, "-v", "error", "-skip_frame", "nokey", "-i", video.absolutePath, "-an", "-vf", scale,
+            listOf(ffmpeg, "-v", "error", "-skip_frame", "nokey") + hw + listOf("-i", video.absolutePath, "-an", "-vf", scale,
                 "-fps_mode", "passthrough") + (count?.let { listOf("-frames:v", it.toString()) } ?: emptyList()) +
                 listOf("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
         }
@@ -305,6 +306,20 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
          * 0.64 s for each sampled picture with blocks of 60, against 0.29 s for a read picture).
          */
         private const val BLOCK = 2
+
+        /**
+         * E490 (S5, a measure of the hardware decode; not set in the release): more ffmpeg input options for [pictures],
+         * from the system property `bananashot.roughHwArgs` (for example "-hwaccel d3d11va -hwaccel_device 0").
+         */
+        internal fun hwArgs(): List<String> =
+            System.getProperty("bananashot.roughHwArgs")?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() } ?: emptyList()
+
+        /**
+         * E490: a filter in place of the CPU scale of [pictures], from the system property `bananashot.roughHwScale`
+         * ({W} and {H} are the lab frame size; for example "scale_d3d11=width={W}:height={H},hwdownload,format=nv12").
+         */
+        internal fun hwScale(fw: Int, fh: Int): String? =
+            System.getProperty("bananashot.roughHwScale")?.replace("{W}", fw.toString())?.replace("{H}", fh.toString())
 
         /** The lab frame: 1920 px wide, the height of "scale=1920:-2" (an even number). */
         fun frameSize(probe: Probe): Pair<Int, Int> {

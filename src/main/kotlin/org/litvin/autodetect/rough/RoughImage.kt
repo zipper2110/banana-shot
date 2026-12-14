@@ -140,7 +140,8 @@ class RoughImage(model: File, threads: Int = ortThreads(), private val batch: In
             arch: String = System.getProperty("os.arch").orEmpty(),
         ): Int {
             System.getProperty("bananashot.roughOrtThreads")?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
-            return if (appleSilicon(os, arch)) logical.coerceAtLeast(1) else (logical / 2 - 2).coerceIn(4, 6)
+            val c = cores(logical, os, arch)
+            return if (appleSilicon(os, arch)) c else (c - 2).coerceIn(4, 6)
         }
 
         /** Apple silicon: macOS ([os] "Mac ...") on [arch] aarch64. It has no SMT: one logical processor on each core. */
@@ -149,7 +150,8 @@ class RoughImage(model: File, threads: Int = ortThreads(), private val batch: In
 
         /**
          * The cores for [logical] processors: all of them on Apple silicon ([appleSilicon]), else half of them (the E491
-         * rule: 2 logical processors on each core, SMT).
+         * rule: 2 logical processors on each core, SMT). The one rule of [ortThreads], [OnnxRoughRunner.poseThreads] and
+         * the serve estimate ([OnnxRoughRunner.serveSecondsFor]).
          */
         fun cores(
             logical: Int = Runtime.getRuntime().availableProcessors(),

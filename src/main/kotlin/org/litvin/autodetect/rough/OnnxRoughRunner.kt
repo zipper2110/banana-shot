@@ -478,10 +478,16 @@ class OnnxRoughRunner(
         }
 
         /**
-         * The threads of the pose models (the serve step): half of [threads] (the logical processors), at most 8. On the
-         * PC with 16 logical processors 16 threads took 3.1 s for each picture, 8 threads 1.2 s (E468).
+         * The threads of the pose models (the serve step): the cores of [threads] logical processors ([RoughImage.cores]),
+         * at most 8. On the PC with 16 logical processors 16 threads took 3.1 s for each picture, 8 threads 1.2 s (E468).
+         * Apple silicon has no SMT: all logical processors. Before, the M1 (8 cores) got 4 threads; on the PC 4 threads
+         * took 4.44 s for each row and 8 threads 3.26 s, with byte-equal people (S5 P1, m1116, 46 rows).
          */
-        internal fun poseThreads(threads: Int): Int = (threads / 2).coerceIn(1, 8)
+        internal fun poseThreads(
+            threads: Int,
+            os: String = System.getProperty("os.name").orEmpty(),
+            arch: String = System.getProperty("os.arch").orEmpty(),
+        ): Int = RoughImage.cores(threads, os, arch).coerceIn(1, 8)
 
         /**
          * The run time for one second of video with the E491 thread rule ([RoughImage.ortThreads]), not scaled by the

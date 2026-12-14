@@ -306,10 +306,15 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
-    fun `pose threads - half of the logical processors, 1 to 8`() {
-        assertEquals(8, OnnxRoughRunner.poseThreads(16))
-        assertEquals(4, OnnxRoughRunner.poseThreads(8))
-        assertEquals(1, OnnxRoughRunner.poseThreads(1))
-        assertEquals(8, OnnxRoughRunner.poseThreads(64))
+    fun `pose threads - the cores, 1 to 8, and all logical processors on Apple silicon`() {
+        assertEquals(8, OnnxRoughRunner.poseThreads(16, "Windows 11", "amd64"))
+        assertEquals(4, OnnxRoughRunner.poseThreads(8, "Windows 11", "amd64"))
+        assertEquals(1, OnnxRoughRunner.poseThreads(1, "Windows 11", "amd64"))
+        assertEquals(8, OnnxRoughRunner.poseThreads(64, "Windows 11", "amd64"))
+        assertEquals(4, OnnxRoughRunner.poseThreads(8, "Mac OS X", "x86_64"), "an Intel Mac keeps the rule")
+        // Apple silicon has no SMT: all logical processors, at most 8 (S5 P1: 4 threads +36 % time, byte-equal people)
+        assertEquals(8, OnnxRoughRunner.poseThreads(8, "Mac OS X", "aarch64"))
+        assertEquals(8, OnnxRoughRunner.poseThreads(10, "Mac OS X", "aarch64"))
+        assertEquals(4, OnnxRoughRunner.poseThreads(4, "Mac OS X", "aarch64"))
     }
 }

@@ -735,6 +735,17 @@ internal class PointsScoring(
     fun switchServerOf(pointId: String) = switchServerAt(points.indexOfFirst { it.id == pointId })
 
     /**
+     * A197 window check: [player] (1 or 2) serves the clip with [pointId] (the first-server question of the review).
+     * Unlike [switchServerOf], it does not toggle: before the first server mark the score has no server, and a toggle
+     * then always gave player 1. Nothing changes when the score already gives [player].
+     */
+    fun setServerOf(pointId: String, player: Int) {
+        val index = points.indexOfFirst { it.id == pointId }
+        if (index < 0 || timeline?.serverOfPoint?.getOrNull(index) == player) return
+        setServerAt(index, if (player == 2) Outcome.P2 else Outcome.P1)
+    }
+
+    /**
      * Before the clip with [pointId] is deleted: its server mark goes to the next clip, with the server that the
      * score gives that clip now. Thus the score keeps its servers when the user declines the clip with the server
      * mark of the import.
@@ -769,10 +780,13 @@ internal class PointsScoring(
         return ServeSide.afterPoints(before.p1Pts + before.p2Pts)
     }
 
-    private fun switchServerAt(index: Int) {
+    private fun switchServerAt(index: Int) =
+        setServerAt(index, if (timeline?.serverOfPoint?.getOrNull(index) == 1) Outcome.P2 else Outcome.P1)
+
+    /** [next] serves the clip at [index]; the user confirms when the change gives other points new winners. */
+    private fun setServerAt(index: Int, next: Outcome) {
         val point = points.getOrNull(index) ?: return
         if (!PointEndings.canScore(point, score)) return
-        val next = if (timeline?.serverOfPoint?.getOrNull(index) == 1) Outcome.P2 else Outcome.P1
         val preview = runCatching { ServerChanges.preview(points, score, withServer(score, index, point, next)) }.getOrNull()
         if (preview != null) {
             val message = ServerChangeText.message(preview, players(), score.sport)

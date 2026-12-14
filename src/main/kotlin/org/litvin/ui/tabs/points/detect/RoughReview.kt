@@ -1177,7 +1177,7 @@ internal class RoughReview(
     internal fun answerFirstServer(player: Int) {
         val id = endsAskPoint ?: return
         writeEnds(ends.copy(firstPoint = id, firstServer = player, skipped = false))
-        if (host.serverOf(id) != player) host.switchServer(id)
+        host.setServer(id, player)
         scoreChanged()
     }
 

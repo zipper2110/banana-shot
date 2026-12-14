@@ -124,11 +124,14 @@ class OnnxRoughRunner(
     /**
      * Item 29: the run time for [video]. For several files: the cost seconds of each file that the match range touches
      * (the match range and the margins inside the file, and the picture pairs outside them) times the cost of one
-     * second. Null when the length of a counted file is not known.
+     * second, and the serve step for the read seconds (as for one file; before, the serve step was not counted: m1015
+     * in 2 files, 601 s, "about 3 min" for a run of 270 s with 79 s of serve step). Null when the length of a counted
+     * file is not known.
      */
     override fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?): Double? {
         video.single?.let { return estimateSeconds(it, rangeMs) }
         var sum = 0.0
+        var readSum = 0.0
         for (p in video.parts) {
             if (rangeMs != null && !(p.offsetMs < rangeMs.last && p.endMs > rangeMs.first)) continue
             val length = p.durationMs.takeIf { it > 0 }?.let { it / 1000.0 } ?: videoSeconds(p.file) ?: return null
@@ -136,8 +139,10 @@ class OnnxRoughRunner(
                 ceil(length - 1e-9).toInt())
             val read = minOf(length, (to - from).toDouble())
             sum += read + OUTSIDE_COST * (length - read)
+            readSum += read
         }
-        return sum * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
+        val serve = if (RoughServeStage.available(modelDir)) SERVE_SECONDS else 0.0
+        return (sum * SECONDS_PER_VIDEO_SECOND + readSum * serve) * REFERENCE_THREADS / threads.coerceAtLeast(1)
     }
 
     /** The length of the video from ffprobe (format duration), or null. */

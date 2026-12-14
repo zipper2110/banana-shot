@@ -507,6 +507,39 @@ class DetectImportTest {
     }
 
     @Test
+    fun `the gap items come from the rows of the run, inside the range, and a second import adds none at an item`() {
+        // Inner gaps 10, 10, 10 and 70 s (median 10 s): the 70 s gap is an item; the start edge (10 s) is not; the end
+        // edge goes to the range end (160-300 s)
+        val rallies = listOf(10 to 20, 30 to 40, 50 to 60, 70 to 80, 150 to 160).map { (a, b) -> DetectedRally(start = a.toDouble(), end = b.toDouble()) }
+        val fault = RemovedRow(start = 100.0, end = 105.0, prob = 0.6, reason = "fault", next = 4)
+        val result = roughResult(*rallies.toTypedArray(), removed = listOf(fault))
+        val plan = DetectImport.plan(result, emptyList(), advanced = false, DetectSettings(), ids, rangeMs = 0L..300_000L)
+        assertEquals(listOf(80_000 to 150_000, 160_000 to 300_000), plan.gapItems.map { it.pointStartMs to it.pointEndMs })
+        plan.gapItems.forEach { item ->
+            assertEquals(Triple(DeclinedPoint.REASON_GAP, DeclinedPoint.REMOVED_BY_RULE, true), Triple(item.reason, item.removedBy, item.openRemoved))
+            assertTrue(item.gapItem)
+        }
+        // A second import: no new item at an item; a gap item does not block the fault row in its gap
+        val again = DetectImport.plan(result, plan.points, advanced = false, DetectSettings(), ids, rangeMs = 0L..300_000L, declined = plan.gapItems)
+        assertEquals(emptyList(), again.gapItems)
+        assertEquals(listOf(100_000), again.removed.map { (it.rallyStart!! * 1000).toInt() })
+    }
+
+    @Test
+    fun `a gap item does not cross a file boundary, and the edges of each file are gaps`() {
+        // File 1: 0-100 s with rows 10-20, 30-40, 50-60 (median 10 s); file 2: 100-300 s with the row 200-210
+        val result = roughResult(
+            DetectedRally(start = 10.0, end = 20.0), DetectedRally(start = 30.0, end = 40.0),
+            DetectedRally(start = 50.0, end = 60.0), DetectedRally(start = 200.0, end = 210.0),
+        ).copy(videoSeconds = 300, parts = listOf(ResultPart("a.mp4", 0L, 100_000L), ResultPart("b.mp4", 100_000L, 200_000L)))
+        val plan = DetectImport.plan(result, emptyList(), advanced = false, DetectSettings(), ids)
+        assertEquals(
+            listOf(60_000 to 100_000, 100_000 to 200_000, 210_000 to 300_000),
+            plan.gapItems.map { it.pointStartMs to it.pointEndMs },
+        )
+    }
+
+    @Test
     fun `apply records the removed rows as declined clips, and a clip that the user brings back has its row`() {
         val dir = Files.createTempDirectory("detect-import").toFile()
         try {
@@ -518,15 +551,19 @@ class DetectImportTest {
 
             DetectImport.apply(dir, file, DetectSettings())
 
-            val declined = DetectDeclined.read(dir).single()
+            val declined = DetectDeclined.read(dir).single { !it.gapItem }
             val record = File(dir, DetectImport.FOLDER).listFiles { f -> f.name.startsWith("import-") }!!.single()
             assertEquals("result-1.json" to record.name, declined.resultFile to declined.importFile)
             assertTrue(declined.openRemoved)
             assertEquals(2, EdlIO.readForProjectDir(dir.absolutePath).points.size)       // not a point of the project
             val detection = DetectImport.detectionsOfRecords(dir).getValue(declined.pointId)
             assertEquals(22.0 to 27.0, detection.rally.start to detection.rally.end)
+            // The gap item of the run (40-600 s), and the rule in the record
+            val gap = DetectDeclined.read(dir).single { it.gapItem }
+            assertEquals(Triple(40_000, 600_000, "result-1.json"), Triple(gap.pointStartMs, gap.pointEndMs, gap.resultFile))
+            assertTrue(DetectImport.hasGapItems(dir))
             DetectImport.apply(dir, file, DetectSettings())                               // a second import adds nothing
-            assertEquals(1, DetectDeclined.read(dir).size)
+            assertEquals(2, DetectDeclined.read(dir).size)
         } finally {
             dir.deleteRecursively()
         }

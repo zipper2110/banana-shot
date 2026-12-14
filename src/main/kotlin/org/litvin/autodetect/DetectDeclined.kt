@@ -35,14 +35,25 @@ data class DeclinedPoint(
     val removedBy: String? = null,
     /** A197 item 32: true when the user said in the review that the rule was right ("Nothing missing"). */
     val kept: Boolean? = null,
+    /** A gap item ([gapItem]): the point that the user added there in the review, or null. */
+    val addedId: String? = null,
 ) {
     /** A197 item 32: a clip that a rule removed and that the user did not check yet. */
     @get:com.fasterxml.jackson.annotation.JsonIgnore
     val openRemoved: Boolean get() = removedBy == REMOVED_BY_RULE && kept != true
 
+    /**
+     * A gap item of the run ([REASON_GAP], [GapItems]): a long gap between the rows, not a clip. [pointStartMs] and
+     * [pointEndMs] are the gap; [pointId] is the id of the item. [kept]: true when the user closed it or added a point
+     * there ([addedId]).
+     */
+    @get:com.fasterxml.jackson.annotation.JsonIgnore
+    val gapItem: Boolean get() = removedBy == REMOVED_BY_RULE && reason == REASON_GAP
+
     companion object {
         const val REASON_FAULT = "fault"
         const val REASON_OTHER = "other"
+        const val REASON_GAP = "gap"
         const val REMOVED_BY_RULE = "rule"
     }
 }

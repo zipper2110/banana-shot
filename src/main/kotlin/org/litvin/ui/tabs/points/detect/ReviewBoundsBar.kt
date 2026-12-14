@@ -35,6 +35,8 @@ internal class ReviewBoundsBar(
     private var minStart = 0L
     private var maxEnd = 1L
     private var others: List<LongRange> = emptyList()
+    private var gapItems: List<LongRange> = emptyList()
+    private var gapItemSelected: LongRange? = null
     private var playheadMs = 0L
     private var hasPoint = false
     private var shots: List<ShotView> = emptyList()
@@ -98,8 +100,20 @@ internal class ReviewBoundsBar(
     /**
      * Shows the clip from [pointStart] to [pointEnd] in the window from [windowStart] to [windowEnd]. The edges stay
      * between [minStart] and [maxEnd], the ends of the free time around the clip. Null times show an empty bar.
+     * Gap items: [gapItems] are the open gap items of the run (a yellow outline with no fill, not a point), and
+     * [gapItemSelected] is the gap item of the selected row (a yellow band with no handles).
      */
-    fun setState(windowStart: Long, windowEnd: Long, pointStart: Long?, pointEnd: Long?, minStart: Long, maxEnd: Long, others: List<LongRange>) {
+    fun setState(
+        windowStart: Long,
+        windowEnd: Long,
+        pointStart: Long?,
+        pointEnd: Long?,
+        minStart: Long,
+        maxEnd: Long,
+        others: List<LongRange>,
+        gapItems: List<LongRange> = emptyList(),
+        gapItemSelected: LongRange? = null,
+    ) {
         if (drag == Drag.START || drag == Drag.END) return
         this.windowStart = windowStart
         this.windowEnd = windowEnd.coerceAtLeast(windowStart + 1)
@@ -109,6 +123,8 @@ internal class ReviewBoundsBar(
         this.minStart = minStart
         this.maxEnd = maxEnd
         this.others = others
+        this.gapItems = gapItems
+        this.gapItemSelected = gapItemSelected
         repaint()
     }
 
@@ -180,6 +196,18 @@ internal class ReviewBoundsBar(
                 if (x2 > x1) {
                     g2.color = Palette.LINE_3
                     g2.fillRoundRect(x1, top + 6, x2 - x1, h - 12, 6, 6)
+                }
+            }
+            gapItems.forEach { place ->
+                val x1 = xOf(place.first.coerceAtLeast(windowStart))
+                val x2 = xOf(place.last.coerceAtMost(windowEnd))
+                if (x2 > x1) {
+                    if (place == gapItemSelected) {
+                        g2.color = Palette.YELLOW_LINE
+                        g2.fillRoundRect(x1, top + 3, x2 - x1, h - 6, 6, 6)
+                    }
+                    g2.color = Palette.YELLOW
+                    g2.drawRoundRect(x1, top + 3, x2 - x1, h - 6, 6, 6)
                 }
             }
             if (hasPoint) {

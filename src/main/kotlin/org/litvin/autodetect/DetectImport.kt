@@ -70,6 +70,8 @@ data class ImportPlan(
      */
     val removed: List<DeclinedPoint> = emptyList(),
     val removedRows: List<ImportRow> = emptyList(),
+    /** The gap items of the run ([GapItems]), as records that the review shows. A second import adds none at an item. */
+    val gapItems: List<DeclinedPoint> = emptyList(),
 ) {
     /** The count of the new clips that give a point or a rally (not the fault clips, not the [updated] clips). */
     val rallyCount: Int get() = rows.count { it.pointId != null && !it.updated }
@@ -104,6 +106,11 @@ data class ImportRecord(
      * clips. [ImportRow.rally] is the index in [DetectResult.removedRows].
      */
     val removed: List<ImportRow> = emptyList(),
+    /**
+     * The rule of the gap items ([GapItems.RULE]) when this import made them, or null in an old record. With it, the
+     * review shows the gap items of the run in the place of the gap rows that it computes from the points of now.
+     */
+    val gapRule: String? = null,
 ) {
     /** True when player 1 of the detection is player 2 of the project in [rally]. */
     fun swappedOf(rally: DetectedRally): Boolean = DetectImport.swappedOf(rally, swapped, lookSwaps)
@@ -307,9 +314,48 @@ object DetectImport {
                 }
             }
         }
-        val (removed, removedRows) = removedClips(result, existing + points, declined, s, rangeMs, videoEndMs, newId)
-        return ImportPlan(points, outcomes, details, rows.sortedBy { it.rally }, servers, updated, removed, removedRows)
+        val (removed, removedRows) = removedClips(result, existing + points, declined.filterNot { it.gapItem }, s, rangeMs, videoEndMs, newId)
+        val rallies = rawStart.indices.map { rawStart[it]..rawEnd[it] }
+        val gaps = gapItems(result, rallies, declined, rangeMs, videoEndMs, newId)
+        return ImportPlan(points, outcomes, details, rows.sortedBy { it.rally }, servers, updated, removed, removedRows, gaps)
     }
+
+    /**
+     * The gap items ([GapItems]) of the rows [rallies] of [result] (ms, the rows of the run before the user deletes
+     * one). The spans are the files of the run (one span: the video), cut to [rangeMs]. An item at a gap item of
+     * [declined] (a second import) gives no record, so the state of the user stays.
+     */
+    private fun gapItems(
+        result: DetectResult,
+        rallies: List<LongRange>,
+        declined: List<DeclinedPoint>,
+        rangeMs: LongRange?,
+        videoEndMs: Long,
+        newId: () -> String,
+    ): List<DeclinedPoint> {
+        val end = if (videoEndMs != Long.MAX_VALUE) videoEndMs else rallies.maxOfOrNull { it.last } ?: 0L
+        val files = if (result.parts.size >= 2) result.parts.map { it.offsetMs..it.offsetMs + it.durationMs } else listOf(0L..end)
+        val spans = files.mapNotNull { file ->
+            val start = maxOf(file.first, rangeMs?.first ?: file.first)
+            val stop = minOf(file.last, rangeMs?.last ?: file.last)
+            if (stop > start) start..stop else null
+        }
+        val old = declined.filter { it.gapItem }
+        return GapItems.items(rallies, spans)
+            .filter { gap -> old.none { gap.first < it.pointEndMs && it.pointStartMs < gap.last } }
+            .map { gap ->
+                DeclinedPoint(
+                    pointId = newId(), pointStartMs = gap.first.toInt(), pointEndMs = gap.last.toInt(),
+                    reason = DeclinedPoint.REASON_GAP, removedBy = DeclinedPoint.REMOVED_BY_RULE,
+                )
+            }
+    }
+
+    /** True when an import of the project in [projectDir] made the gap items of its run ([ImportRecord.gapRule]). */
+    fun hasGapItems(projectDir: File): Boolean = runCatching {
+        File(projectDir, FOLDER).listFiles { f -> f.isFile && f.name.startsWith("import-") && f.name.endsWith(".json") }
+            ?.any { DetectJson.mapper.readValue(it, ImportRecord::class.java).gapRule != null } == true
+    }.getOrDefault(false)
 
     /**
      * A197 item 32: the clips of the rows that a rule of the run removed ([DetectResult.removedRows]), as declined clips
@@ -425,7 +471,7 @@ object DetectImport {
             result, edl.points, score.isAdvanced, settings, swapped = swapped, rangeMs = rangeMs, lookSwaps = lookSwaps,
             upgradable = upgradable, declined = DetectDeclined.read(projectDir),
         )
-        if (plan.points.isEmpty() && plan.updated.isEmpty() && plan.removed.isEmpty()) return plan
+        if (plan.points.isEmpty() && plan.updated.isEmpty() && plan.removed.isEmpty() && plan.gapItems.isEmpty()) return plan
         val filled = plan.updated.associateBy { it.id }
         val points = (edl.points.map { filled[it.id] ?: it } + plan.points).sortedWith(compareBy({ it.startMs }, { it.endMs }))
         EdlIO.writeForProjectDir(dir, edl.copy(points = points))
@@ -436,12 +482,13 @@ object DetectImport {
         val record = ImportRecord(
             stamp, resultFile.name, settings.normalized(), plan.rows, swapped, rangeMs?.first, rangeMs?.last,
             existingPointIds = edl.points.map { it.id }, lookSwaps = lookSwaps, removed = plan.removedRows,
+            gapRule = GapItems.RULE,
         )
         val folder = File(projectDir, FOLDER).apply { mkdirs() }
         val recordName = "import-$stamp.json"
         JsonFileIO.writeAtomically(DetectJson.mapper, File(folder, recordName).absolutePath, record)
-        if (plan.removed.isNotEmpty()) {
-            DetectDeclined.addAll(projectDir, plan.removed.map { it.copy(resultFile = resultFile.name, importFile = recordName) })
+        if (plan.removed.isNotEmpty() || plan.gapItems.isNotEmpty()) {
+            DetectDeclined.addAll(projectDir, (plan.removed + plan.gapItems).map { it.copy(resultFile = resultFile.name, importFile = recordName) })
         }
         return plan
     }

@@ -348,9 +348,9 @@ class RoughWizardTest {
                 assertNotNull(frame.find("detect-result-step3"))
                 assertNotNull(frame.find("detect-result-limits"))                   // A197 item 16
                 assertEquals(
-                    "It can miss some points, and it can add some false points. Add a missed point by hand: the review " +
-                        "window marks unusually long gaps between points, and “Add a point here” adds a point there. " +
-                        "Delete a false point with “Delete”.",
+                    "It can miss some points, and it can add some false points. The review window marks long gaps between " +
+                        "points with a yellow row, because a point may be missing there: “Add a point here” adds a point " +
+                        "there. Delete a false point with “Delete”.",
                     WizardPages.resultLimitsText(),
                 )
                 assertEquals(setOf("detect-reset", "detect-close", "detect-result-next"), buttons(frame))

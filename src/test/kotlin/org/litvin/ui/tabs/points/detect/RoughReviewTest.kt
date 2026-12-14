@@ -700,6 +700,74 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `a gap item of the run shows as a row, R adds a point there, Delete closes it, Ctrl+Z undoes both, and Accept all leaves it open`() {
+        val dir = Files.createTempDirectory("gap-items").toFile()
+        try {
+            // The import made the gap items of the run: the review computes no gap rows from the points of now
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-14T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(), emptyList(),
+                    gapRule = org.litvin.autodetect.GapItems.RULE,
+                ),
+            )
+            val item = org.litvin.autodetect.DeclinedPoint(
+                pointId = "g1", pointStartMs = 40_000, pointEndMs = 100_000,
+                reason = org.litvin.autodetect.DeclinedPoint.REASON_GAP, removedBy = org.litvin.autodetect.DeclinedPoint.REMOVED_BY_RULE,
+            )
+            org.litvin.autodetect.DetectDeclined.addAll(dir, listOf(item))
+            fun record() = org.litvin.autodetect.DetectDeclined.read(dir).first { it.pointId == "g1" }
+            val points = listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 110_000))
+            fun ids(host: Host) = host.points().sortedBy { it.startMs }.map { it.id }
+            review(points, dir, labelMode = false) {
+                assertEquals(listOf("g1"), window.removedIds)
+                assertTrue((0 until list.model.size).none { list.model.getElementAt(it).toString().startsWith("GapItem") })
+                assertEquals("To review: 3 of 3 points · 1 long gap to check", text("review-count"))
+                val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
+                val close = assertNotNull(window.gapButtonBounds(index, ReviewGapAction.CLOSE))
+                val tip = java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, close.x + 2, close.y + 2, 0, false)
+                assertEquals(tr("detect.review.gapItem.closeTip"), list.getToolTipText(tip))
+                key("G")                                                                  // G goes to the gap item
+                assertEquals("Long gap · 00:00:40.0 · 1:00", text("review-point-title"))
+                key("R")                                                                  // R adds a point in the gap
+                assertEquals(listOf("a", "b", "new0", "c"), ids(host))
+                assertEquals(45_000 to 95_000, host.points().first { it.id == "new0" }.let { it.startMs to it.endMs })
+                assertEquals(true to "new0", record().kept to record().addedId)
+                assertEquals(emptyList(), window.removedIds)
+                assertEquals(tr("detect.review.added"), text("review-message"))
+                key("ctrl Z")                                                             // the point goes; the item is open again
+                assertEquals(listOf("a", "b", "c"), ids(host))
+                assertEquals(true, record().openRemoved)
+                assertNull(record().addedId)
+                key("G")
+                key("DELETE")                                                             // Delete closes the item; no point goes
+                assertEquals(listOf("a", "b", "c"), ids(host))
+                assertEquals(emptyList(), host.declined)
+                assertEquals(true, record().kept)
+                assertEquals(tr("detect.review.gapClosed"), text("review-message"))
+                assertEquals("To review: 3 of 3 points", text("review-count"))
+                key("ctrl Z")                                                             // the item is open again
+                assertEquals(listOf("g1"), window.removedIds)
+                assertEquals(tr("detect.review.gapItem.reopened"), text("review-message"))
+                click("review-accept-all")                                                // the points only
+                assertEquals(emptyList(), host.open())
+                assertEquals(true, record().openRemoved)
+            }
+            val checked = points.map { it.copy(auto = it.auto?.copy(checked = true)) }
+            review(checked, dir, labelMode = false) {
+                assertEquals(listOf("g1"), window.removedIds)                             // still open in the next review
+                assertEquals("All 3 points are reviewed · 1 long gap to check", text("review-count"))
+            }
+            review(points, dir, labelMode = true) {
+                assertEquals(emptyList(), window.removedIds)                              // label mode has its own gap rows
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `the serve check warns where the sure server end or serve side of the run does not agree with the score`() {
         val dir = Files.createTempDirectory("serve-check").toFile()
         try {

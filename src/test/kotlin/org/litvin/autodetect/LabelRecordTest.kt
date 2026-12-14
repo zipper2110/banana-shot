@@ -33,6 +33,27 @@ class LabelRecordTest {
     }
 
     @Test
+    fun `with a match range the rows use only the time inside it (F5)`() {
+        // The range 30-500 s of a 600 s video; the points of the run are inside it
+        val points = listOf(auto("a", 40, 50), auto("b", 60, 70), auto("c", 80, 90))
+        val prob = MutableList<Double?>(600) { 0.0 }
+        prob[10] = 0.2; prob[11] = 0.2                       // 10-12 s: before the range
+        prob[29] = 0.2; prob[30] = 0.2; prob[31] = 0.2       // 29-32 s: across the range start, cut to 30-32 s
+        prob[520] = 0.2; prob[521] = 0.2                     // after the range
+        val curve = ResultCurve(1.0, listOf(CurvePart(0L, prob)))
+        val rows = LabelRecord.rows(points, 600_000L, curve, 30_000L..500_000L)
+        assertEquals(
+            listOf("weak:29" to (30_000L to 32_000L), "start:|a" to (30_000L to 40_000L), "end:c|" to (90_000L to 500_000L)),
+            rows.map { it.key to (it.startMs to it.endMs) },
+        )
+        // A point that starts at the range start gives no start row; no automatic point: one row over the range
+        assertEquals(listOf("end:c|"), LabelRecord.rows(listOf(auto("a", 30, 50), auto("c", 80, 90)), 600_000L, null, 30_000L..500_000L).map { it.key })
+        assertEquals(listOf(30_000L to 500_000L), LabelRecord.rows(emptyList(), 600_000L, null, 30_000L..500_000L).map { it.startMs to it.endMs })
+        // A range end after the video end stops at the video end
+        assertEquals(600_000L, LabelRecord.rows(points, 600_000L, null, 30_000L..900_000L).last().endMs)
+    }
+
+    @Test
     fun `a weak place starts at 0,15, goes on while 0,10 or more, and must touch no point`() {
         val prob = MutableList<Double?>(60) { 0.0 }
         prob[10] = 0.12; prob[11] = 0.2; prob[12] = 0.11; prob[13] = 0.05   // 10-13 s: one weak place

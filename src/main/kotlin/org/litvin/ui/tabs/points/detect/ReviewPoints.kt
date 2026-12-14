@@ -17,6 +17,10 @@ internal interface ReviewPoints {
     /** All clips of the project, in time order. */
     fun points(): List<PointV1>
 
+    /** A197 F5: the match range of the project (its trim) in ms, or null for the whole video. Label mode uses only it. */
+    val matchRangeMs: LongRange?
+        get() = null
+
     fun winnerOf(pointId: String): Outcome
 
     /**

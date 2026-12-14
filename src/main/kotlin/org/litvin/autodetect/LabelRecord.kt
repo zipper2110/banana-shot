@@ -103,15 +103,19 @@ object LabelRecord {
      * The rows of [points] (all points of the project, in any order): the long gaps between the automatic points (the
      * points that the user added do not split a gap), the start and the end of the video ([videoMs], 0 when not known
      * yet), and the weak places of [curve] that touch no point. All rows are open; [merge] gives them the saved states.
+     * A197 F5: with the match range [rangeMs], the video outside it is not part of the match: the start row starts at
+     * the range start, the end row ends at the range end, and the weak places are cut to the range (none outside it).
      */
-    fun rows(points: List<PointV1>, videoMs: Long, curve: ResultCurve?): List<LabelItem> {
-        val auto = points.filter { it.auto != null }.sortedBy { it.startMs }
+    fun rows(points: List<PointV1>, videoMs: Long, curve: ResultCurve?, rangeMs: LongRange? = null): List<LabelItem> {
+        val from = rangeMs?.first?.coerceAtLeast(0L) ?: 0L
+        val to = rangeMs?.last?.let { if (videoMs > 0) minOf(it, videoMs) else it } ?: videoMs
+        val auto = points.filter { it.auto != null && (rangeMs == null || (it.endMs > from && it.startMs < to)) }.sortedBy { it.startMs }
         val result = ArrayList<LabelItem>()
         if (auto.isEmpty()) {
-            if (videoMs > 0) result += LabelItem("${LabelItem.KIND_START}:|", LabelItem.KIND_START, 0L, videoMs)
+            if (to > from) result += LabelItem("${LabelItem.KIND_START}:|", LabelItem.KIND_START, from, to)
         } else {
             val first = auto.first()
-            if (first.startMs >= MIN_END_MS) result += LabelItem("${LabelItem.KIND_START}:|${first.id}", LabelItem.KIND_START, 0L, first.startMs.toLong())
+            if (first.startMs - from >= MIN_END_MS) result += LabelItem("${LabelItem.KIND_START}:|${first.id}", LabelItem.KIND_START, from, first.startMs.toLong())
             val gaps = auto.zipWithNext { a, b -> (b.startMs - a.endMs).toLong().coerceAtLeast(0) }
             val median = median(gaps)
             auto.zipWithNext().forEachIndexed { index, (a, b) ->
@@ -121,9 +125,13 @@ object LabelRecord {
                 }
             }
             val last = auto.last()
-            if (videoMs - last.endMs >= MIN_END_MS) result += LabelItem("${LabelItem.KIND_END}:${last.id}|", LabelItem.KIND_END, last.endMs.toLong(), videoMs)
+            if (to - last.endMs >= MIN_END_MS) result += LabelItem("${LabelItem.KIND_END}:${last.id}|", LabelItem.KIND_END, last.endMs.toLong(), to)
         }
-        result += weak(points, curve)
+        result += if (rangeMs == null) weak(points, curve) else weak(points, curve).mapNotNull { item ->
+            val start = maxOf(item.startMs, from)
+            val end = minOf(item.endMs, to)
+            item.takeIf { end - start >= WEAK_MIN_MS }?.copy(startMs = start, endMs = end)
+        }
         return result.sortedWith(compareBy({ it.startMs }, { it.endMs }))
     }
 

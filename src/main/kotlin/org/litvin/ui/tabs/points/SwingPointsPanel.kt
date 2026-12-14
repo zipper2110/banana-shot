@@ -282,6 +282,8 @@ class SwingPointsPanel internal constructor(
 
         override fun points(): List<PointV1> = dispatcher.getCompletedPoints().sortedWith(compareBy({ it.startMs }, { it.endMs }))
 
+        override val matchRangeMs: LongRange? get() = trimRange()?.let { it.startMs..it.endMs }
+
         override fun winnerOf(pointId: String) = scoring.winnerOf(pointId)
 
         override fun winnerSet(pointId: String) = scoring.outcomeSet(pointId)

@@ -55,6 +55,8 @@ class RoughReviewTest {
         private var next = 0
 
         override fun points() = list.sortedBy { it.startMs }
+        var range: LongRange? = null
+        override val matchRangeMs: LongRange? get() = range
         override fun winnerOf(pointId: String) = winners[pointId] ?: Outcome.NONE
         override fun winnerSet(pointId: String) = scoring?.outcomeSet(pointId) ?: winners[pointId]
         /** False: no open project, so the review has no markup (A197 item 17). */
@@ -596,6 +598,39 @@ class RoughReviewTest {
             review(left, dir, labelMode = true) {                                  // the states come back at the next open
                 assertEquals(emptyList(), window.labelKeys)
                 assertEquals("Label mode: complete · 0 min", window.labelStatusText)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `label mode uses only the match range, and a row with no point before it shows no point (F4, F5)`() {
+        val dir = Files.createTempDirectory("label-range").toFile()
+        try {
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            // Weak places at 5-7 s (before the range) and at 22-24 s (inside the range, before the first point)
+            val prob = MutableList<Double?>(600) { 0.0 }.apply { this[5] = 0.2; this[6] = 0.2; this[22] = 0.2; this[23] = 0.2 }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0L, prob)))),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord("2026-12-13T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(), emptyList()),
+            )
+            val points = listOf(rough("a", 30_000), rough("b", 50_000))
+            review(points, dir, labelMode = true, setup = { range = 20_000L..80_000L }) {
+                // The start row starts at the range start, the end row ends at the range end; no row before 20 s
+                assertEquals(listOf("start:|a", "weak:22", "end:b|"), window.labelKeys)
+                assertEquals(listOf(20_000L, 22_000L, 60_000L), window.labelItems.map { it.startMs })
+                assertEquals(80_000L, window.labelItems.last().endMs)
+                assertEquals("Label mode: 5 open", window.labelStatusText)
+                list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().contains("id=b") }
+                assertEquals("Point 2 · 00:00:50.0 · 10.0\u00A0s", text("review-point-title"))
+                // The weak row at 22 s has no point before it: the side shows no point, not point 2
+                list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().contains("key=weak:22") }
+                assertEquals("No point selected", text("review-point-title"))
             }
         } finally {
             dir.deleteRecursively()

@@ -1237,7 +1237,7 @@ internal class RoughReview(
     /** Selects the removed row [row] and plays its time. The side shows the point before it. */
     private fun playRemoved(row: DeclinedPoint) {
         val before = points.lastOrNull { it.endMs <= row.pointStartMs }
-        if (before != null) select(before.id, play = false)
+        if (before != null) select(before.id, play = false) else selectedId = null
         selectedGap = removedKey(row)
         gapView = before?.let { it.id to row.pointStartMs.toLong()..row.pointEndMs.toLong() }
         refresh()
@@ -1310,7 +1310,7 @@ internal class RoughReview(
     /** Computes the rows of label mode again, gives them the saved states, and writes gaps.json when it changed. */
     private fun refreshLabel() {
         val dir = labelDir ?: return
-        val rows = LabelRecord.rows(points, player.totalDurationMs(), labelCurve)
+        val rows = LabelRecord.rows(points, player.totalDurationMs(), labelCurve, host.matchRangeMs)
         val (file, current) = LabelRecord.merge(labelFile, rows, points.none { it.auto?.checked == false } && removedRows.isEmpty())
         labelFile = file
         labelRows = current
@@ -1356,7 +1356,8 @@ internal class RoughReview(
     /** Selects the row [row] of label mode and plays its time. The side shows the point before it. */
     private fun playLabel(row: LabelItem) {
         val before = points.lastOrNull { it.endMs <= row.startMs }
-        if (before != null) select(before.id, play = false)
+        // A197 F4: with no point before the row, the side shows no point (not the point that was selected before)
+        if (before != null) select(before.id, play = false) else selectedId = null
         selectedGap = row.key
         gapView = before?.let { it.id to row.startMs..row.endMs }
         refresh()
@@ -1404,6 +1405,9 @@ internal class RoughReview(
 
     /** The open rows of label mode, in list order. For tests. */
     internal val labelKeys: List<String> get() = (0 until model.size).mapNotNull { (model[it] as? LabelRowItem)?.row?.key }
+
+    /** For tests: the rows of label mode in the list (A197 F5). */
+    internal val labelItems: List<LabelItem> get() = (0 until model.size).mapNotNull { (model[it] as? LabelRowItem)?.row }
 
     /** For tests: runs [action] on the open row of label mode with the key [key]. */
     internal fun labelAction(key: String, action: ReviewGapAction) {

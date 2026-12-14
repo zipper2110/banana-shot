@@ -220,7 +220,7 @@ class OnnxRoughRunner(
             } else null
             val file = File(work, "result.json")
             DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(file, resultJson(video.files[0], work, settings, result, range,
-                (System.nanoTime() - t0) / 1e9, video.identity(), serve, input, serveSeconds))
+                (System.nanoTime() - t0) / 1e9, video.identity(), serve, input, serveSeconds, RoughServeStage.available(modelDir)))
             val folder = File(projectDir, DetectImport.FOLDER).apply { mkdirs() }
             val copy = file.copyTo(File(folder, "result-${LocalDateTime.now().format(DetectImport.STAMP)}.json"), overwrite = true)
             log.text("rough run: ${result.rows.size} rows, ${result.seconds} s of video, stages ${result.stageSeconds}")
@@ -298,6 +298,7 @@ class OnnxRoughRunner(
         serve: RoughServeStage.Output? = null,
         serveInput: RoughServeInput = RoughServeInput(),
         serveSeconds: Double? = null,
+        serveModels: Boolean = true,
     ): Map<String, Any?> = linkedMapOf(
         "version" to 2,
         "video" to video.absolutePath,
@@ -324,7 +325,7 @@ class OnnxRoughRunner(
         "created" to LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT)),
         "partial" to false,
         "warnings" to r.silentParts.map { "$NO_SOUND_WARNING ${it.video.name}" } +
-            (if (serve != null && serveInput.doubles && serveInput.court == null) listOf(NO_COURT_WARNING) else emptyList()),
+            serveWarnings(r.rows.size, serve, serveInput.doubles, serveModels),
         "rallies" to ralliesJson(r.rows, serve),
         "removedRows" to removedJson(r.rows, serve),
         "curve" to curveJson(r),
@@ -366,8 +367,9 @@ class OnnxRoughRunner(
 
     /**
      * Item 31: the rally probability of each second that [RoughRows] segments (the label mode reads it for the "maybe"
-     * rows). One list for each file that the run read; prob[i] is the second i from the start of that file (the time
-     * base of the rows), at offsetMs on the timeline; 3 decimals; a NaN second is null.
+     * rows). One list for each file that the run read; prob[i] is the second from + i of that file
+     * ([RoughPipeline.PartInfo.from]: 0 with no match range, the start of the read seconds with a range), at
+     * offsetMs = (file start + from) on the timeline (the time base of the rows); 3 decimals; a NaN second is null.
      */
     internal fun curveJson(r: RoughPipeline.Result): Map<String, Any?> {
         val read = r.parts.filter { it.used }
@@ -422,8 +424,27 @@ class OnnxRoughRunner(
         /** Item 29: the start of the warning for a file with no sound; the file name follows. */
         const val NO_SOUND_WARNING = "no sound in"
 
-        /** The serve step of a doubles match with no court in the project: the rows get no server and no side. */
-        const val NO_COURT_WARNING = "doubles with no court: no server end and serve side"
+        /**
+         * The serve step of a doubles match found no ok court at any row (the court of each file comes from the
+         * detection, E472; the project court is only a start court): the rows get no server and no side.
+         */
+        const val NO_COURT_WARNING = "doubles: the court was not found: no server and serve side"
+
+        /** The serve models (the pose models) are not there: the serve step does not run, the rows get no server and side. */
+        const val NO_SERVE_MODELS_WARNING = "no serve models: no server and serve side"
+
+        /**
+         * The serve warnings of a result with [rows] rows: [NO_SERVE_MODELS_WARNING] when the serve models are not there
+         * ([models] false); [NO_COURT_WARNING] for a doubles match ([doubles]) when the serve step found no ok court at any
+         * row. Before, the court warning came for each doubles match with no project court, also when the serve step
+         * found the court by itself (S2 window check, m1016: 39 of 60 rows with a server).
+         */
+        internal fun serveWarnings(rows: Int, serve: RoughServeStage.Output?, doubles: Boolean, models: Boolean): List<String> = when {
+            rows == 0 -> emptyList()
+            !models -> listOf(NO_SERVE_MODELS_WARNING)
+            serve != null && doubles && serve.courts.none { it != null } -> listOf(NO_COURT_WARNING)
+            else -> emptyList()
+        }
 
         /**
          * The threads of the pose models (the serve step): half of [threads] (the logical processors), at most 8. On the

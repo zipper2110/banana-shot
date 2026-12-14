@@ -47,6 +47,11 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
     private val det: OrtSession = env.createSession(detector.absolutePath, options())
     private val pos: OrtSession = env.createSession(pose.absolutePath, options())
     private val detInput: FloatBuffer = direct(3 * DET_SIZE * DET_SIZE)
+
+    // S5 (f), lab only: another YOLOX file (another input size) for the full frame; the 2 tiles keep the 640 file
+    private val fullDet: OrtSession? = System.getProperty(FULL_DETECTOR_PROPERTY)?.let { env.createSession(File(it).absolutePath, options()) }
+    private val fullSize: Int = fullDet?.inputInfo?.values?.first()?.let { (it.info as ai.onnxruntime.TensorInfo).shape[3].toInt() } ?: DET_SIZE
+    private val fullInput: FloatBuffer? = fullDet?.let { direct(3 * fullSize * fullSize) }
     private val poseInput: FloatBuffer = direct(3 * POSE_W * POSE_H)
 
     /** The people of a BGR picture of [w] x [h] pixels. */
@@ -60,7 +65,9 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         val out = ArrayList<FloatArray>()
         for ((x0, y0, x1, y1) in tiles(w, h)) {
             val tile = if (x0 == 0 && y0 == 0 && x1 == w && y1 == h) bgr else crop(bgr, w, x0, y0, x1, y1)
-            for (b in yolox(tile, x1 - x0, y1 - y0)) {
+            val full = x0 == 0 && y0 == 0 && x1 == w && y1 == h && fullDet != null
+            val boxes = if (full) yolox(tile, x1 - x0, y1 - y0, fullDet!!, fullSize, fullInput!!) else yolox(tile, x1 - x0, y1 - y0)
+            for (b in boxes) {
                 if ((x0 > 0 && b[0] < 3) || (x1 < w && b[2] > (x1 - x0) - 3)) continue
                 out.add(floatArrayOf(b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0))
             }
@@ -69,24 +76,25 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
     }
 
     /** rtmlib YOLOX (no NMS in the model): the person boxes with a score above 0.3 in the pixels of [img]. */
-    private fun yolox(img: ByteArray, w: Int, h: Int): List<FloatArray> {
-        val ratio = minOf(DET_SIZE.toDouble() / h, DET_SIZE.toDouble() / w)
+    private fun yolox(
+        img: ByteArray, w: Int, h: Int, det: OrtSession = this.det, size: Int = DET_SIZE, input: FloatBuffer = detInput,
+    ): List<FloatArray> {
+        val ratio = minOf(size.toDouble() / h, size.toDouble() / w)
         val rw = (w * ratio).toInt()
         val rh = (h * ratio).toInt()
         val small = resizeBilinear(img, w, h, rw, rh)
-        val plane = DET_SIZE * DET_SIZE
-        val input = detInput
+        val plane = size * size
         for (i in 0 until 3 * plane) input.put(i, 114f)
         for (y in 0 until rh) for (x in 0 until rw) {
             val s = (y * rw + x) * 3
-            val d = y * DET_SIZE + x
+            val d = y * size + x
             for (c in 0 until 3) input.put(c * plane + d, (small[s + c].toInt() and 0xFF).toFloat())
         }
         input.rewind()
-        OnnxTensor.createTensor(env, input, longArrayOf(1, 3, DET_SIZE.toLong(), DET_SIZE.toLong())).use { t ->
+        OnnxTensor.createTensor(env, input, longArrayOf(1, 3, size.toLong(), size.toLong())).use { t ->
             det.run(mapOf(det.inputNames.first() to t)).use { out ->
                 val o = out.get(0) as OnnxTensor
-                return decodeYolox(o.floatBuffer, o.info.shape[2].toInt(), ratio)
+                return decodeYolox(o.floatBuffer, o.info.shape[2].toInt(), ratio, size)
             }
         }
     }
@@ -141,6 +149,7 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
     }
 
     override fun close() {
+        fullDet?.close()
         det.close()
         pos.close()
     }
@@ -152,6 +161,9 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         /** HRNet-w32 COCO 256 x 192 of the MMPose zoo (Apache-2.0), exported to ONNX (ws/s5/a_coco/export.py, E473). */
         const val POSE_FILE = "hrnet_w32_coco_256x192.onnx"
         const val KEYPOINTS = 17
+
+        /** Lab only (S5 (f)): the path of a YOLOX file with another input size for the full frame. */
+        const val FULL_DETECTOR_PROPERTY = "bananashot.serveFullDetector"
         private const val DET_SIZE = 640
         private const val DET_SCORE = 0.3
         private const val NMS_IOU = 0.45

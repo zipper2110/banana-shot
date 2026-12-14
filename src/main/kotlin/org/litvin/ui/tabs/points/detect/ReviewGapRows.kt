@@ -50,12 +50,15 @@ internal object ReviewGapRows {
     /** The height of a gap row with [lines] reason lines (A197 item 31: the rows of label mode too). */
     fun height(lines: Int): Int = ROW_TOP + lines * ROW_LINE + CHIP_HEIGHT + 2 * CHIP_BOTTOM
 
-    /** The buttons of a gap row of the height [height], in row coordinates: a line at the bottom of the row. */
-    fun chips(metrics: FontMetrics, height: Int): List<Pair<ReviewGapAction, Rectangle>> {
+    /**
+     * The buttons of a gap row of the height [height], in row coordinates: a line at the bottom of the row. [text]: the
+     * text of each button (a possible point of a warning gap has its own texts).
+     */
+    fun chips(metrics: FontMetrics, height: Int, text: (ReviewGapAction) -> String = { it.text }): List<Pair<ReviewGapAction, Rectangle>> {
         var x = TEXT_X
         val y = height - CHIP_BOTTOM - CHIP_HEIGHT
         return ReviewGapAction.entries.map { action ->
-            val width = metrics.stringWidth(action.text) + 2 * CHIP_PAD + (if (action == ReviewGapAction.PLAY) PLAY_ICON else 0)
+            val width = metrics.stringWidth(text(action)) + 2 * CHIP_PAD + (if (action == ReviewGapAction.PLAY) PLAY_ICON else 0)
             (action to Rectangle(x, y, width, CHIP_HEIGHT)).also { x += width + CHIP_GAP }
         }
     }
@@ -67,8 +70,16 @@ internal object ReviewGapRows {
     fun paint(g: Graphics, gap: ReviewGaps.GapRow, width: Int, height: Int, selected: Boolean, metrics: FontMetrics) =
         paint(g, gap.reasons, width, height, selected, metrics)
 
-    /** Paints a gap row with the reason lines [reasons] (A197 item 31: the rows of label mode too). */
-    fun paint(g: Graphics, reasons: List<String>, width: Int, height: Int, selected: Boolean, metrics: FontMetrics) {
+    /** Paints a gap row with the reason lines [reasons] (A197 item 31: the rows of label mode too). [text]: as for [chips]. */
+    fun paint(
+        g: Graphics,
+        reasons: List<String>,
+        width: Int,
+        height: Int,
+        selected: Boolean,
+        metrics: FontMetrics,
+        text: (ReviewGapAction) -> String = { it.text },
+    ) {
         val g2 = UiKit.smooth(g)
         try {
             g2.color = if (selected) Palette.SELECTED else Palette.PANEL
@@ -86,7 +97,7 @@ internal object ReviewGapRows {
                 g2.drawString(text, TEXT_X, ROW_TOP + index * ROW_LINE + g2.fontMetrics.ascent)
             }
             g2.font = CHIP_FONT
-            chips(metrics, height).forEach { (action, box) ->
+            chips(metrics, height, text).forEach { (action, box) ->
                 g2.color = Palette.YELLOW_TINT
                 g2.fillRoundRect(box.x, box.y, box.width, box.height, 8, 8)
                 g2.color = Palette.YELLOW_LINE
@@ -100,7 +111,7 @@ internal object ReviewGapRows {
                     g2.fillPolygon(intArrayOf(textX, textX + 7, textX), intArrayOf(top, top + 4, top + 8), 3)
                     textX += PLAY_ICON
                 }
-                g2.drawString(action.text, textX, textY)
+                g2.drawString(text(action), textX, textY)
             }
         } finally {
             g2.dispose()

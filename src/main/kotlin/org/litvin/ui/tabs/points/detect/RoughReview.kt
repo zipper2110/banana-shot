@@ -10,6 +10,7 @@ import org.litvin.autodetect.LabelFile
 import org.litvin.autodetect.LabelItem
 import org.litvin.autodetect.LabelMode
 import org.litvin.autodetect.LabelRecord
+import org.litvin.autodetect.WarningCandidates
 import org.litvin.i18n.tr
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardScene
@@ -117,6 +118,24 @@ internal class RoughReview(
      * a row in the list: "Add a point here" brings the point back, "Nothing missing" keeps it removed.
      */
     private var removedRows: List<DeclinedPoint> = emptyList()
+
+    /**
+     * Idea 6: the newest import of the project and its run, read once: the curve, the rows of the run (also the rows
+     * that a rule removed) and the clip padding, for the possible points of the warning gaps ([candidateRows]).
+     */
+    private val newestRun: Pair<org.litvin.autodetect.ImportRecord, org.litvin.autodetect.DetectResult>? by lazy {
+        reviewDir?.let { org.litvin.autodetect.DetectImport.newestRun(it) }
+    }
+
+    /** Idea 6: the rows of the run in ms (the rallies and the removed rows of the result). */
+    private val runRowsMs: List<LongRange> by lazy {
+        val result = newestRun?.second ?: return@lazy emptyList()
+        (org.litvin.autodetect.DetectImport.importRallies(result).map { it.start to it.end } + result.removedRows.map { it.start to it.end })
+            .map { (start, end) -> Math.round(start * 1000)..Math.round(end * 1000) }
+    }
+
+    /** Idea 6: the points with a serve warning of the serve check (not the check across games), from [serveCheck]. */
+    private var serveWarned: Set<String> = emptySet()
 
     /** True when the import of the run made its gap items ([org.litvin.autodetect.GapItems]). */
     private val runGapItems: Boolean = reviewDir?.let { org.litvin.autodetect.DetectImport.hasGapItems(it) } == true
@@ -613,11 +632,6 @@ internal class RoughReview(
             removedRows = readRemoved()
             if (labelDir != null) refreshLabel()
             val labelOpen = labelRows.filter { it.state == LabelItem.STATE_OPEN }
-            if (gapRows.none { it.key == selectedGap } && labelOpen.none { it.key == selectedGap } &&
-                removedRows.none { removedKey(it) == selectedGap }
-            ) {
-                selectedGap = null
-            }
             val servers = points.associate { it.id to host.serverOf(it.id) }
             // A197 item 20: the game check of the project score: the server changes inside a game of the score, so a point
             // is probably missing in that game or a winner is wrong. Only the user's winners, servers and overrides.
@@ -640,6 +654,13 @@ internal class RoughReview(
             val serveWarnings = serveCheck(known, sides, places, servers)
             gameWarnings = (gameWarnings.keys + serveWarnings.keys).associateWith { id ->
                 listOfNotNull(gameWarnings[id], serveWarnings[id]).joinToString(" ")
+            }
+            // Idea 6: the possible point of each warning gap, live: it goes when its warning goes
+            removedRows = (removedRows + candidateRows()).sortedBy { it.pointStartMs }
+            if (gapRows.none { it.key == selectedGap } && labelOpen.none { it.key == selectedGap } &&
+                removedRows.none { removedKey(it) == selectedGap }
+            ) {
+                selectedGap = null
             }
             val rows = points.mapIndexed { index, point ->
                 Row(
@@ -697,8 +718,8 @@ internal class RoughReview(
                 minStart,
                 maxEnd,
                 points.filter { it.id != point.id }.map { it.startMs.toLong()..it.endMs.toLong() },
-                gapItemRows.map { it.pointStartMs.toLong()..it.pointEndMs.toLong() },
-                selectedGapItem()?.let { it.pointStartMs.toLong()..it.pointEndMs.toLong() },
+                removedRows.filter { it.gapItem || it.candidate }.map { it.pointStartMs.toLong()..it.pointEndMs.toLong() },
+                selectedRuleRow()?.let { it.pointStartMs.toLong()..it.pointEndMs.toLong() },
             )
         }
         val open = points.count { it.auto?.checked == false }
@@ -708,11 +729,19 @@ internal class RoughReview(
             tr("detect.review.allReviewed", "count" to points.size)
         }
         // Gap items: the open items do not block the reviewed mark; the status line counts them.
-        sub.text = if (gapItemRows.isEmpty()) status else {
-            tr("detect.review.withGapItems", "status" to status, "items" to tr("detect.review.gapItem.count", "count" to gapItemRows.size))
-        }
-        val gapItem = selectedGapItem()
-        pointTitle.text = if (gapItem != null) {
+        // Idea 6: the same for the possible points of the warning gaps
+        val candidates = removedRows.count { it.candidate }
+        sub.text = listOfNotNull(
+            gapItemRows.size.takeIf { it > 0 }?.let { tr("detect.review.gapItem.count", "count" to it) },
+            candidates.takeIf { it > 0 }?.let { tr("detect.review.candidate.count", "count" to it) },
+        ).fold(status) { text, items -> tr("detect.review.withGapItems", "status" to text, "items" to items) }
+        val gapItem = selectedRuleRow()
+        pointTitle.text = if (gapItem != null && gapItem.candidate) {
+            tr(
+                "detect.review.candidate.title",
+                "start" to Timecode.format(gapItem.pointStartMs.toLong()), "length" to seconds(gapItem.pointEndMs - gapItem.pointStartMs),
+            )
+        } else if (gapItem != null) {
             tr(
                 "detect.review.gapItem.title",
                 "start" to Timecode.format(gapItem.pointStartMs.toLong()), "length" to gapLength(gapItem),
@@ -952,8 +981,8 @@ internal class RoughReview(
 
     /** Accepts the selected clip, and plays the next clip to review after it. After the last, it goes to the first. */
     private fun acceptAndNext() {
-        // Gap items: on a gap item, R and Enter add a point there.
-        selectedGapItem()?.let { runRemovedAction(it, ReviewGapAction.ADD); return }
+        // Gap items and possible points: R and Enter add a point there.
+        selectedRuleRow()?.let { runRemovedAction(it, ReviewGapAction.ADD); return }
         val current = selectedPoint() ?: return
         host.markChecked(listOf(current.id))
         reload()
@@ -967,8 +996,8 @@ internal class RoughReview(
      * A point that the user added needs a confirmation.
      */
     private fun deleteSelected(reason: String? = labelDir?.let { DeclinedPoint.REASON_OTHER }) {
-        // Gap items: on a gap item, Delete closes it ("Nothing missing"); no point goes.
-        selectedGapItem()?.let { runRemovedAction(it, ReviewGapAction.CLOSE); return }
+        // Gap items and possible points: Delete closes the row ("Nothing missing", "Not a point"); no point goes.
+        selectedRuleRow()?.let { runRemovedAction(it, ReviewGapAction.CLOSE); return }
         val point = selectedPoint() ?: return
         player.pause()
         if (point.auto == null) {
@@ -1008,6 +1037,7 @@ internal class RoughReview(
             is UndoStep.BroughtBack -> undoBringBack(step)
             is UndoStep.Kept -> undoKeep(step)
             is UndoStep.GapAdded -> undoGapAdd(step)
+            is UndoStep.CandidateDone -> undoCandidate(step)
         }
     }
 
@@ -1075,6 +1105,9 @@ internal class RoughReview(
 
         /** The user added the point [pointId] at the gap item [row]. */
         data class GapAdded(val row: DeclinedPoint, val pointId: String) : UndoStep
+
+        /** Idea 6: the user decided a possible point: [recordId] is its record; [pointId] the point it became, or null. */
+        data class CandidateDone(val recordId: String, val pointId: String?) : UndoStep
     }
 
     /** G: goes to the next open gap row after the playhead (after the last row, the first row), and plays its gap (A92). */
@@ -1145,10 +1178,13 @@ internal class RoughReview(
     ): Map<String, String> {
         val seen = seenServes()
         refreshEnds(seen, known, places, servers)
+        serveWarned = emptySet()
         if (seen.isEmpty()) return endsWarning?.let { (id, text) -> mapOf(id to text) } ?: emptyMap()
         val ids = points.map { it.id }
         val scoreSides = ids.zip(sides).toMap()
-        val checked = ReviewGameMarks.serveCheck(known, seen, scoreSides, places).mapValues { (id, problems) ->
+        val problems = ReviewGameMarks.serveCheck(known, seen, scoreSides, places)
+        serveWarned = problems.keys
+        val checked = problems.mapValues { (id, problems) ->
             val index = ids.indexOf(id)
             problems.joinToString(" ") { problem ->
                 when (problem) {
@@ -1263,8 +1299,9 @@ internal class RoughReview(
     /** The open gap items of the run ([GapItems]), in time order. */
     private val gapItemRows: List<DeclinedPoint> get() = removedRows.filter { it.gapItem }
 
-    /** The gap item of the selected row, or null. */
-    private fun selectedGapItem(): DeclinedPoint? = selectedGap?.let { key -> gapItemRows.firstOrNull { removedKey(it) == key } }
+    /** The gap item or the possible point of a warning gap of the selected row, or null. */
+    private fun selectedRuleRow(): DeclinedPoint? =
+        selectedGap?.let { key -> removedRows.firstOrNull { (it.gapItem || it.candidate) && removedKey(it) == key } }
 
     /** The length of the gap item [row], for example "1:42". */
     private fun gapLength(row: DeclinedPoint): String {
@@ -1274,13 +1311,21 @@ internal class RoughReview(
 
     /** The reason line of the removed row [row]. */
     private fun removedReasons(row: DeclinedPoint): List<String> =
-        if (row.gapItem) {
+        if (row.candidate) {
+            listOf(tr("detect.review.candidate.reason", "n" to ((row.pointEndMs - row.pointStartMs + 500) / 1000).toString()))
+        } else if (row.gapItem) {
             listOf(tr("detect.review.gapItem.reason", "length" to gapLength(row)))
         } else {
             listOf(tr("detect.review.removed.reason", "n" to ((row.pointEndMs - row.pointStartMs + 500) / 1000).toString()))
         }
 
-    private fun removedTip(row: DeclinedPoint, action: ReviewGapAction): String = if (row.gapItem) {
+    private fun removedTip(row: DeclinedPoint, action: ReviewGapAction): String = if (row.candidate) {
+        when (action) {
+            ReviewGapAction.PLAY -> tr("detect.review.candidate.playTip")
+            ReviewGapAction.ADD -> tr("detect.review.candidate.addTip")
+            ReviewGapAction.CLOSE -> tr("detect.review.candidate.closeTip")
+        }
+    } else if (row.gapItem) {
         when (action) {
             ReviewGapAction.PLAY -> tr("detect.review.gapItem.playTip")
             ReviewGapAction.ADD -> tr("detect.review.gapItem.addTip")
@@ -1317,7 +1362,7 @@ internal class RoughReview(
         val dir = reviewDir ?: return
         when (action) {
             ReviewGapAction.PLAY -> playRemoved(row)
-            ReviewGapAction.ADD -> if (row.gapItem) addAtGapItem(row, dir) else {
+            ReviewGapAction.ADD -> if (row.candidate) addAtCandidate(row, dir) else if (row.gapItem) addAtGapItem(row, dir) else {
                 player.pause()
                 val point = PointV1(
                     id = row.pointId, startMs = row.pointStartMs, endMs = row.pointEndMs,
@@ -1335,7 +1380,7 @@ internal class RoughReview(
                 select(point.id, play = true)
                 say(tr("detect.review.removed.back"))
             }
-            ReviewGapAction.CLOSE -> {
+            ReviewGapAction.CLOSE -> if (row.candidate) closeCandidate(row, dir) else {
                 runCatching { DetectDeclined.put(dir, row.copy(kept = true)) }
                 if (row.gapItem) undoSteps.addLast(UndoStep.Kept(row))
                 if (selectedGap == removedKey(row)) selectedGap = null
@@ -1369,6 +1414,102 @@ internal class RoughReview(
         reload()
         select(id, play = true)
         say(tr("detect.review.added"))
+    }
+
+    // ---- The possible points of the warning gaps (idea 6) --------------------------------------------
+
+    /**
+     * The open possible points of the warning gaps ([WarningCandidates]): for each point with a warning of the serve
+     * check, the candidate of the gap from the end of the point before it to its start. A point of the run has the
+     * times of its row; the gap of the first point starts [WarningCandidates.FIRST_GAP_MS] before the first row. The
+     * rows of the run and the points that are not rows of the run are taken. A candidate at a decided record (a point,
+     * or "Not a point") does not show. None in label mode, and none without a curve.
+     */
+    private fun candidateRows(): List<DeclinedPoint> {
+        val dir = reviewDir ?: return emptyList()
+        if (labelDir != null || serveWarned.isEmpty()) return emptyList()
+        val curve = newestRun?.second?.curve ?: return emptyList()
+        val decided = runCatching { DetectDeclined.read(dir) }.getOrDefault(emptyList()).filter { it.candidate }
+        val taken = runRowsMs + points.filter { detections[it.id] == null }.map { it.startMs.toLong()..it.endMs.toLong() }
+        fun startOf(point: PointV1) = detections[point.id]?.rally?.let { Math.round(it.start * 1000) } ?: point.startMs.toLong()
+        fun endOf(point: PointV1) = detections[point.id]?.rally?.let { Math.round(it.end * 1000) } ?: point.endMs.toLong()
+        val firstGapStart = ((runRowsMs.minOfOrNull { it.first } ?: 0L) - WarningCandidates.FIRST_GAP_MS).coerceAtLeast(0L)
+        return points.withIndex().filter { it.value.id in serveWarned }.mapNotNull { (index, warned) ->
+            val gapStart = points.getOrNull(index - 1)?.let(::endOf) ?: firstGapStart
+            val stretch = WarningCandidates.candidate(curve, gapStart, startOf(warned), taken) ?: return@mapNotNull null
+            if (decided.any { stretch.startMs < it.pointEndMs && it.pointStartMs < stretch.endMs }) return@mapNotNull null
+            DeclinedPoint(
+                pointId = "cand:${warned.id}", pointStartMs = stretch.startMs.toInt(), pointEndMs = stretch.endMs.toInt(),
+                rallyStart = stretch.startMs / 1000.0, rallyEnd = stretch.endMs / 1000.0, rallyProb = stretch.peak,
+                reason = DeclinedPoint.REASON_CANDIDATE, removedBy = DeclinedPoint.REMOVED_BY_RULE,
+            )
+        }
+    }
+
+    /**
+     * "Make it a point" of the possible point [row]: an automatic point that the user checked, with no winner. Its
+     * times: the stretch with the clip padding of the import, cut at the points around it. The decided record keeps the
+     * stretch and the point ([DeclinedPoint.addedId]). Ctrl+Z removes the point and opens the row again.
+     */
+    private fun addAtCandidate(row: DeclinedPoint, dir: File) {
+        player.pause()
+        val settings = (newestRun?.first?.settings ?: org.litvin.autodetect.DetectSettings()).normalized()
+        val lower = points.filter { it.startMs < row.pointStartMs }.maxOfOrNull { it.endMs.toLong() } ?: 0L
+        val upper = points.filter { it.startMs >= row.pointStartMs }.minOfOrNull { it.startMs.toLong() } ?: Long.MAX_VALUE
+        val total = player.totalDurationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
+        val start = maxOf(lower, row.pointStartMs - settings.padBeforeMs.toLong(), 0L)
+        val end = minOf(upper, total, row.pointEndMs + settings.padAfterMs.toLong())
+        val id = org.litvin.points.EdlIO.generateId()
+        val point = PointV1(id = id, startMs = start.toInt(), endMs = end.toInt(), auto = AutoMarkV1(AutoKind.RALLY, checked = true))
+        if (end - start < ReviewAdd.MIN_MS || !host.restorePoint(point, Outcome.NONE)) {
+            say(tr("detect.review.noRoom"))
+            return
+        }
+        val recordId = "cand-$id"
+        runCatching { DetectDeclined.put(dir, row.copy(pointId = recordId, kept = true, addedId = id)) }
+        undoSteps.addLast(UndoStep.CandidateDone(recordId, id))
+        if (selectedGap == removedKey(row)) selectedGap = null
+        reload()
+        select(id, play = true)
+        say(tr("detect.review.candidate.back"))
+    }
+
+    /** "Not a point" of the possible point [row]: a decided record, so the row does not show again. Ctrl+Z opens it. */
+    private fun closeCandidate(row: DeclinedPoint, dir: File) {
+        val recordId = "cand-${org.litvin.points.EdlIO.generateId()}"
+        runCatching { DetectDeclined.put(dir, row.copy(pointId = recordId, kept = true)) }
+        undoSteps.addLast(UndoStep.CandidateDone(recordId, null))
+        if (selectedGap == removedKey(row)) selectedGap = null
+        reload()
+        say(tr("detect.review.candidate.closed"))
+    }
+
+    /** Ctrl+Z of a decided possible point: the point goes (if it became one), and the record goes. */
+    private fun undoCandidate(step: UndoStep.CandidateDone) {
+        player.pause()
+        step.pointId?.let { id ->
+            if (points.none { it.id == id }) {
+                say(tr("detect.review.addedGone"))
+                return
+            }
+            host.deletePoint(id)
+        }
+        reviewDir?.let { dir -> runCatching { DetectDeclined.remove(dir, step.recordId) } }
+        reload()
+        say(tr("detect.review.candidate.reopened"))
+    }
+
+    /** The texts of the buttons of the removed row [row]: a possible point has its own texts. */
+    private fun removedChipText(row: DeclinedPoint): (ReviewGapAction) -> String = if (!row.candidate) {
+        { it.text }
+    } else {
+        { action ->
+            when (action) {
+                ReviewGapAction.PLAY -> action.text
+                ReviewGapAction.ADD -> tr("detect.review.candidate.add")
+                ReviewGapAction.CLOSE -> tr("detect.review.candidate.close")
+            }
+        }
     }
 
     /** Ctrl+Z of a point that the user added at a gap item: the point goes, and the item is open again. */
@@ -1520,7 +1661,7 @@ internal class RoughReview(
     internal fun gapButtonBounds(index: Int, action: ReviewGapAction): Rectangle? {
         if (model.getElementAt(index).let { it !is GapItem && it !is LabelRowItem && it !is RemovedItem }) return null
         val cell = list.getCellBounds(index, index) ?: return null
-        return gapChips(cell.height).firstOrNull { it.first == action }?.second?.let {
+        return gapChips(cell.height, model.getElementAt(index)).firstOrNull { it.first == action }?.second?.let {
             Rectangle(cell.x + it.x, cell.y + it.y, it.width, it.height)
         }
     }
@@ -1531,11 +1672,12 @@ internal class RoughReview(
         val item = model.getElementAt(index).takeIf { it is GapItem || it is LabelRowItem || it is RemovedItem } ?: return null
         val cell = list.getCellBounds(index, index) ?: return null
         if (y < cell.y || y >= cell.y + cell.height) return null
-        return gapChips(cell.height).firstOrNull { it.second.contains(x - cell.x, y - cell.y) }?.let { item to it.first }
+        return gapChips(cell.height, item).firstOrNull { it.second.contains(x - cell.x, y - cell.y) }?.let { item to it.first }
     }
 
-    private fun gapChips(height: Int): List<Pair<ReviewGapAction, Rectangle>> =
-        ReviewGapRows.chips(list.getFontMetrics(ReviewGapRows.CHIP_FONT), height)
+    private fun gapChips(height: Int, item: Item): List<Pair<ReviewGapAction, Rectangle>> = ReviewGapRows.chips(
+        list.getFontMetrics(ReviewGapRows.CHIP_FONT), height, if (item is RemovedItem) removedChipText(item.row) else ReviewGapAction::text,
+    )
 
     /** Selects the point before the point at [index], and plays the gap between them. For the first point, it plays the point. */
     private fun playGapBefore(index: Int) {
@@ -1686,7 +1828,10 @@ internal class RoughReview(
                 is PointItem -> paintPoint(g, current.row)
                 is GapItem -> ReviewGapRows.paint(g, current.gap, width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT))
                 is LabelRowItem -> ReviewGapRows.paint(g, labelReasons(current.row), width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT))
-                is RemovedItem -> ReviewGapRows.paint(g, removedReasons(current.row), width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT))
+                is RemovedItem -> ReviewGapRows.paint(
+                    g, removedReasons(current.row), width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT),
+                    removedChipText(current.row),
+                )
                 is GameItem -> paintGame(g, current.mark)
                 null -> Unit
             }

@@ -50,10 +50,19 @@ data class DeclinedPoint(
     @get:com.fasterxml.jackson.annotation.JsonIgnore
     val gapItem: Boolean get() = removedBy == REMOVED_BY_RULE && reason == REASON_GAP
 
+    /**
+     * A possible point of a warning gap ([REASON_CANDIDATE], [WarningCandidates]). The review computes the open ones
+     * live; the file keeps only the ones that the user decided ([kept] true): "Not a point", or a point ([addedId]).
+     * [pointStartMs] and [pointEndMs] are the stretch of the curve.
+     */
+    @get:com.fasterxml.jackson.annotation.JsonIgnore
+    val candidate: Boolean get() = removedBy == REMOVED_BY_RULE && reason == REASON_CANDIDATE
+
     companion object {
         const val REASON_FAULT = "fault"
         const val REASON_OTHER = "other"
         const val REASON_GAP = "gap"
+        const val REASON_CANDIDATE = "candidate"
         const val REMOVED_BY_RULE = "rule"
     }
 }

@@ -813,6 +813,88 @@ class RoughReviewTest {
         }
     }
 
+    @Test
+    fun `a serve warning shows the possible point of the curve in the gap before it, and its decision stays (idea 6)`() {
+        val dir = Files.createTempDirectory("warn-candidates").toFile()
+        try {
+            val points = ('a'..'f').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            // The run as in the serve-check test: the warnings come at b (serve side) and c (server end)
+            val seen = listOf(
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = false, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DetectedRally(serverNear = false, serveSide = "deuce", serveSure = false),
+            ).mapIndexed { i, r -> r.copy(start = 10.0 + i * 20, end = 20.0 + i * 20) }
+            // The curve: 2 s at 22 s (the gap of b: too short) and 5 s at 42 s (the gap of c, 40-50 s)
+            val prob = MutableList<Double?>(120) { 0.0 }
+            (22..23).forEach { prob[it] = 0.5 }
+            (42..46).forEach { prob[it] = 0.2 }
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(
+                    settings = mapOf("level" to "basic", "mode" to "rough"), rallies = seen,
+                    curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, prob))),
+                ),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-14T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(padBeforeMs = 3_000, padAfterMs = 1_000),
+                    seen.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            fun records() = org.litvin.autodetect.DetectDeclined.read(dir)
+            withScoring(points) { scoring ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertEquals(emptyList(), window.removedIds)                          // no warning yet: no candidate
+                    listOf("Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)        // a, b, c: Anna; d: Bea
+                    assertEquals(listOf("b", "c"), window.gameWarningIds)
+                    assertEquals(listOf("cand:c"), window.removedIds)                     // the gap of b has no stretch of 3 s
+                    assertTrue(text("review-count").endsWith(" · 1 possible point to check"), text("review-count"))
+                    val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
+                    val add = assertNotNull(window.gapButtonBounds(index, ReviewGapAction.ADD))
+                    val tip = java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, add.x + 2, add.y + 2, 0, false)
+                    assertEquals(tr("detect.review.candidate.addTip"), list.getToolTipText(tip))
+                    list.selectedIndex = 0
+                    key("G")                                                              // G goes to the possible point
+                    assertEquals("Possible point · 00:00:42.0 · 5.0\u00a0s", text("review-point-title"))
+                    key("R")                                                              // R makes it a point
+                    val added = host.points().single { it.id !in points.map(PointV1::id) }
+                    // The stretch 42-47 s with the padding of the import (3 s, 1 s), cut at the end of b (40 s)
+                    assertEquals(40_000 to 48_000, added.startMs to added.endMs)
+                    assertEquals(true, added.auto?.checked)
+                    assertEquals(Outcome.NONE, host.winnerOf(added.id))
+                    assertEquals(added.id, records().single().addedId)
+                    assertEquals(tr("detect.review.candidate.back"), text("review-message"))
+                    assertEquals(emptyList(), window.removedIds)
+                    key("ctrl Z")                                                         // the point and the record go
+                    assertEquals(points.map(PointV1::id), host.points().map(PointV1::id))
+                    assertEquals(emptyList(), records())
+                    assertEquals(listOf("cand:c"), window.removedIds)
+                    assertEquals(tr("detect.review.candidate.reopened"), text("review-message"))
+                    list.selectedIndex = 0
+                    key("G")
+                    key("DELETE")                                                         // Not a point: no point goes
+                    assertEquals(points.map(PointV1::id), host.points().map(PointV1::id))
+                    assertEquals(emptyList(), host.declined)
+                    assertEquals(true to (42_000 to 47_000), records().single().let { it.kept to (it.pointStartMs to it.pointEndMs) })
+                    assertEquals(tr("detect.review.candidate.closed"), text("review-message"))
+                    assertEquals(emptyList(), window.removedIds)
+                }
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertEquals(listOf("b", "c"), window.gameWarningIds)
+                    assertEquals(emptyList(), window.removedIds)                          // the decision stays
+                }
+            }
+            review(points, dir, labelMode = true) {
+                assertEquals(emptyList(), window.removedIds)                              // none in label mode
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     /**
      * The first-server question at point 1 of 3 games of 4 points, the answer [answer], with the server marks [marks] in
      * the score before it: the servers of the first point of each game, and the server marks after the answer.

@@ -314,7 +314,7 @@ object DetectImport {
                 }
             }
         }
-        val (removed, removedRows) = removedClips(result, existing + points, declined.filterNot { it.gapItem }, s, rangeMs, videoEndMs, newId)
+        val (removed, removedRows) = removedClips(result, existing + points, declined.filterNot { it.gapItem || it.candidate }, s, rangeMs, videoEndMs, newId)
         val rallies = rawStart.indices.map { rawStart[it]..rawEnd[it] }
         val gaps = gapItems(result, rallies, declined, rangeMs, videoEndMs, newId)
         return ImportPlan(points, outcomes, details, rows.sortedBy { it.rally }, servers, updated, removed, removedRows, gaps)
@@ -350,6 +350,15 @@ object DetectImport {
                 )
             }
     }
+
+    /** The newest import record of the project in [projectDir] and its result, or null. */
+    fun newestRun(projectDir: File): Pair<ImportRecord, DetectResult>? = runCatching {
+        val folder = File(projectDir, FOLDER)
+        val file = folder.listFiles { f -> f.isFile && f.name.startsWith("import-") && f.name.endsWith(".json") }
+            ?.maxByOrNull { it.name } ?: return null
+        val record = DetectJson.mapper.readValue(file, ImportRecord::class.java)
+        record to DetectResult.read(File(folder, record.resultFile))
+    }.getOrNull()
 
     /** True when an import of the project in [projectDir] made the gap items of its run ([ImportRecord.gapRule]). */
     fun hasGapItems(projectDir: File): Boolean = runCatching {

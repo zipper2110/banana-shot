@@ -14,7 +14,8 @@ import kotlin.test.assertTrue
 /**
  * The Rough ports against the lab Python (A191). The reference files are in the lab folder (REF): a 700 s clip of
  * the m1015 sound (audio.flac of the lab, 24-bit) with feat_audio.npy and feat_mel.npy of the lab scripts, and the
- * rows of lab.segment with the Rough limits (rows.json). The test is skipped on a computer with no lab folder.
+ * rows of lab.segment with the E482 Rough limits (rows_e482.json: the curves of the old rows.json and the full E467
+ * curves of the 8 serve videos; make_rows_e482.py). The test is skipped on a computer with no lab folder.
  *
  * Bars: the hit counts (columns 0 to 4 of the sound features) are equal; the other sound values and the mel values
  * differ by 1e-3 or less; the rows are equal and their prob differs by 1e-6 or less.
@@ -41,7 +42,7 @@ class RoughLabReferenceTest {
 
     @Test
     fun `the rows are the lab rows`() {
-        val file = File(ref, "rows.json")
+        val file = File(ref, "rows_e482.json")
         assumeTrue(file.isFile, "no lab reference folder")
         val cases = ObjectMapper().readTree(file)
         for (case in cases) {

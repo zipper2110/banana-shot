@@ -1,6 +1,5 @@
 package org.litvin.autodetect.rough
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.io.TempDir
 import org.litvin.ApplicationLayout
@@ -15,8 +14,8 @@ import kotlin.test.assertTrue
  * Item 29: Rough runs on real video (about 3 minutes of CPU). The test runs only with `-Dbananashot.roughHeavy=true`
  * and the lab files: the 120 s kit clip of m1020 and the result of the kit run on the dev PC before item 29 (A192).
  *
- * - One file gives exactly the result of before (the A191 equality holds): the same rows and the same probability and
- *   feature values.
+ * - One file gives exactly the result of before (the A191 equality holds): the same probability and feature values,
+ *   and the rows of that probability (the reference rows.json has the row limits of before E482).
  * - With two files, each file gets exactly the features of a run on that file alone; the rows are on the timeline and
  *   none spans the two files; a file with no sound gets NaN sound rows and a warning; a match range reads only the files
  *   that it touches.
@@ -39,8 +38,7 @@ class RoughMultiPartTest {
     fun `one file gives exactly the result of before item 29`() {
         heavy()
         val r = pipeline().run(clip)
-        val want = ObjectMapper().readTree(File(ref, "rows.json"))["rows"].map { Triple(it[0].asDouble(), it[1].asDouble(), it[2].asDouble()) }
-        assertEquals(want, r.rows.map { Triple(it.start, it.end, it.prob) })
+        assertEquals(RoughRows.rows(Npy.read1(File(ref, "prob.npy"))), r.rows)
         assertEquals(Npy.read1(File(ref, "prob.npy")).toList(), r.prob.toList(), "prob")
         same("audio", Npy.read2(File(ref, "audio.npy")), r.audio)
         same("mel", Npy.read2(File(ref, "mel.npy")), r.mel)

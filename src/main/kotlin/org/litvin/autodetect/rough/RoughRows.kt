@@ -7,13 +7,15 @@ package org.litvin.autodetect.rough
  * the first second under [LO]. Rows with a gap of less than [JOIN] s join; rows of less than [MIN_LEN] s go. The prob
  * of a row is the float32 mean of the probabilities from its start to its end (one value after the end too, as the lab).
  *
- * The limits are the Rough values of chain.py (A193, S3: ROUGH_HI, ROUGH_LO, ROUGH_JOIN), not the threshold setting.
+ * The limits are not the threshold setting. They are the values of the Rough recall step 1 (E482, S3: the lowest cost
+ * of 5 x missed + 1 x false rows on 6 lab videos; before: HI 0.45, LO 0.25, MIN_LEN 2 s of chain.py, A193). The lab
+ * reference is lab.segment with these values (smooth 1).
  */
 object RoughRows {
-    const val HI = 0.45
-    const val LO = 0.25
+    const val HI = 0.15
+    const val LO = 0.05
     const val JOIN = 3.5
-    const val MIN_LEN = 2.0
+    const val MIN_LEN = 3.0
 
     /** One row: [start] and [end] in seconds of the video, and the mean probability [prob]. */
     data class Row(val start: Double, val end: Double, val prob: Double)

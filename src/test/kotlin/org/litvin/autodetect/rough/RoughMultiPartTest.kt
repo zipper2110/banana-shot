@@ -46,6 +46,21 @@ class RoughMultiPartTest {
         same("mel", Npy.read2(File(ref, "mel.npy")), r.mel)
         same("dino", Npy.read2(File(ref, "dino.npy")), r.dino)
         same("dinodelta", Npy.read2(File(ref, "dinodelta.npy")), r.dinodelta)
+
+        // S5 range-only read: a range in the second half reads the pictures from 15 s (the range and 60 s before it);
+        // the read pictures are exactly those of the full read (the seek finds the keyframes), the sound is all read
+        val ranged = pipeline().run(clip, rangeOf = { 75.0..100.0 })
+        val info = ranged.parts.single()
+        assertEquals(15, info.from)
+        assertEquals(ranged.parts.single().read, ranged.prob.size)
+        val first = RoughPipeline.pictureSpan(info).first
+        assertTrue(first > 0 && ranged.dino.size < r.dino.size, "pictures from $first: ${ranged.dino.size}")
+        same("range dino", r.dino.copyOfRange(first, first + ranged.dino.size), ranged.dino)
+        // the first read picture has no picture before it in the read (its dinodelta row is 0 and is not used)
+        same("range dinodelta", r.dinodelta.copyOfRange(first + 1, first + ranged.dinodelta.size),
+            ranged.dinodelta.copyOfRange(1, ranged.dinodelta.size))
+        same("range audio", r.audio, ranged.audio)
+        assertTrue(ranged.rows.all { it.start >= 75.0 && it.end <= 100.0 })
     }
 
     @Test

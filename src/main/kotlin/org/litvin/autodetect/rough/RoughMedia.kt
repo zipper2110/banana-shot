@@ -6,6 +6,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -134,42 +135,116 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
     /**
      * The pictures of [probe] as RGB bytes of [WIDTH] x [HEIGHT] (rows from the top, 3 bytes for each pixel); [sink]
-     * gets (index, bytes). Returns the count of pictures.
+     * gets (index, bytes). Returns the count of pictures. A range-only read: [first] is the index of the first picture
+     * and [count] the count of pictures (null: to the end). With [first] > 0, ffmpeg seeks: to the keyframe at the time
+     * of the picture (the keyframe pictures, found by their time stamp as in [framesAt]), or to the second [first] (one
+     * picture each second: the grid of "fps=1" stays that of the full read). [start] is [startTime] of the file.
      */
-    fun pictures(video: File, probe: Probe, cancel: () -> Boolean = { false }, sink: (Int, ByteArray) -> Unit): Int {
+    fun pictures(
+        video: File,
+        probe: Probe,
+        cancel: () -> Boolean = { false },
+        first: Int = 0,
+        count: Int? = null,
+        start: Double = 0.0,
+        sink: (Int, ByteArray) -> Unit,
+    ): Int {
         // The lab frame: 1920 px wide, the height of "scale=1920:-2" (an even number); then the PIL draft at half size
         // when both sides stay at least twice the output size (JpegImagePlugin.draft: scale 2), else at full size.
         val (fw, fh) = frameSize(probe)
         val half = fw / (2 * WIDTH) >= 1 && fh / (2 * HEIGHT) >= 1
         val scale = "format=nv12,scale=$fw:$fh"
         val cmd = if (probe.fps1) {
-            listOf(ffmpeg, "-v", "error", "-i", video.absolutePath, "-an", "-vf", "fps=1:round=down,$scale",
-                "-frames:v", probe.pictureTimes.size.toString(), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
+            val seek = if (first > 0) listOf("-ss", first.toString()) else emptyList()
+            listOf(ffmpeg, "-v", "error") + seek + listOf("-i", video.absolutePath, "-an", "-vf", "fps=1:round=down,$scale",
+                "-frames:v", (count ?: (probe.pictureTimes.size - first)).toString(), "-f", "rawvideo", "-pix_fmt", "rgb24",
+                "pipe:1")
+        } else if (first > 0) {
+            val t0 = probe.pictureTimes[first]
+            listOf(ffmpeg, "-v", "error", "-skip_frame", "nokey", "-copyts", "-noaccurate_seek", "-ss",
+                "%.6f".format(Locale.ROOT, maxOf(0.0, t0 - start + EPS)), "-i", video.absolutePath, "-an",
+                "-vf", "select=gte(t\\,%.6f),$scale".format(Locale.ROOT, t0 - EPS), "-fps_mode", "passthrough") +
+                (count?.let { listOf("-frames:v", it.toString()) } ?: emptyList()) +
+                listOf("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
         } else {
             listOf(ffmpeg, "-v", "error", "-skip_frame", "nokey", "-i", video.absolutePath, "-an", "-vf", scale,
-                "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
+                "-fps_mode", "passthrough") + (count?.let { listOf("-frames:v", it.toString()) } ?: emptyList()) +
+                listOf("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
         }
         val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        var count = 0
+        var done = 0
         try {
             p.inputStream.use { input ->
                 while (true) {
                     if (cancel()) throw InterruptedException("stopped")
                     val buf = ByteArray(fw * fh * 3)
                     if (!readFully(input, buf)) break
-                    val small = if (half) {
-                        PilResize.bilinear(PilResize.reduce2(buf, fw, fh), (fw + 1) / 2, (fh + 1) / 2, WIDTH, HEIGHT)
-                    } else {
-                        PilResize.bilinear(buf, fw, fh, WIDTH, HEIGHT)
-                    }
-                    sink(count++, small)
+                    sink(first + done++, small(buf, fw, fh, half))
                 }
             }
         } finally {
             if (p.isAlive) p.destroyForcibly()
         }
         if (p.waitFor() != 0 && !cancel()) throw IOException("ffmpeg could not read the pictures of $video")
-        return count
+        return done
+    }
+
+    /** The lab picture of a 1920 px frame: the PIL draft at half size ([half]), then the PIL BILINEAR resize. */
+    private fun small(buf: ByteArray, fw: Int, fh: Int, half: Boolean): ByteArray = if (half) {
+        PilResize.bilinear(PilResize.reduce2(buf, fw, fh), (fw + 1) / 2, (fh + 1) / 2, WIDTH, HEIGHT)
+    } else {
+        PilResize.bilinear(buf, fw, fh, WIDTH, HEIGHT)
+    }
+
+    /**
+     * S5 range-only read, option B: the pictures [indices] of [probe] (sorted, given in [groups] that stay together) as
+     * in [pictures], found by their time stamps as in [framesAt]. One ffmpeg process for each block of up to
+     * [BLOCK] pictures (the select filter must stay short). When ffmpeg gives fewer pictures than asked in a block, the
+     * block goes (the order of the pictures would not be sure). [sink] gets (index, bytes). [start] is [startTime].
+     */
+    fun picturesAt(
+        video: File,
+        probe: Probe,
+        groups: List<IntArray>,
+        start: Double,
+        cancel: () -> Boolean = { false },
+        sink: (Int, ByteArray) -> Unit,
+    ) {
+        val (fw, fh) = frameSize(probe)
+        val half = fw / (2 * WIDTH) >= 1 && fh / (2 * HEIGHT) >= 1
+        val blocks = ArrayList<IntArray>()
+        var cur = ArrayList<Int>()
+        for (g in groups) {
+            if (cur.isNotEmpty() && cur.size + g.size > BLOCK) { blocks += cur.toIntArray(); cur = ArrayList() }
+            cur.addAll(g.asList())
+        }
+        if (cur.isNotEmpty()) blocks += cur.toIntArray()
+        for (idx in blocks) {
+            if (cancel()) throw InterruptedException("stopped")
+            val times = DoubleArray(idx.size) { probe.pictureTimes[idx[it]] }
+            val sel = times.joinToString("+") { t -> "between(t\\,%.6f\\,%.6f)".format(Locale.ROOT, t - EPS, t + EPS) }
+            val cmd = arrayListOf(ffmpeg, "-v", "error")
+            if (!probe.fps1) cmd += listOf("-skip_frame", "nokey")
+            cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, times[0] - start + EPS)),
+                "-i", video.absolutePath, "-an", "-vf", "select=$sel,format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
+                "-frames:v", idx.size.toString(), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
+            val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            val out = ArrayList<ByteArray>()
+            try {
+                p.inputStream.use { input ->
+                    while (out.size < idx.size) {
+                        if (cancel()) throw InterruptedException("stopped")
+                        val buf = ByteArray(fw * fh * 3)
+                        if (!readFully(input, buf)) break
+                        out.add(small(buf, fw, fh, half))
+                    }
+                }
+            } finally {
+                if (p.isAlive) p.destroyForcibly()
+            }
+            p.waitFor()
+            if (out.size == idx.size) for (i in idx.indices) sink(idx[i], out[i])
+        }
     }
 
     /** The start time of the file (ffprobe format start_time, the time of its first packet); 0 when ffprobe gives none. */
@@ -223,6 +298,13 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
         /** A half window around a picture time (s) that finds the picture by its time stamp. */
         private const val EPS = 0.0005
+
+        /**
+         * The most pictures of one ffmpeg process of [picturesAt]: one pair. A process decodes every keyframe from its
+         * first picture to its last, so a block of many pairs 10 s apart decodes all keyframes between them (m1016:
+         * 0.64 s for each sampled picture with blocks of 60, against 0.29 s for a read picture).
+         */
+        private const val BLOCK = 2
 
         /** The lab frame: 1920 px wide, the height of "scale=1920:-2" (an even number). */
         fun frameSize(probe: Probe): Pair<Int, Int> {

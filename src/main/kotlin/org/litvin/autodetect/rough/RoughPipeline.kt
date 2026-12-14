@@ -5,6 +5,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * The Rough level with no Python (A191): the stages media, audio, image and rallies of detect.py with no ball pass.
@@ -18,6 +19,13 @@ import kotlin.math.ceil
  * standardization, one GRU pass). The rally rows come from the probability of each file alone, so a row never spans
  * two files. Each stage runs one time over all files (media of all files, then audio, then image), so the stage weights
  * of the progress bars stay.
+ *
+ * S5 range-only read (E455 Next, option B): with a match range, the image stage reads only the pictures of the range
+ * plus [MARGIN_S] s at each edge ([PartInfo.from] to [PartInfo.to] of each file). The margin gives the GRU and the row
+ * rules their context at the range edges. The model was trained with the standardization over the full video, so the
+ * standardization numbers come from the full video: the sound features of all seconds (the sound stage is cheap and
+ * reads the full files), and DINO on one picture pair each [SAMPLE_S] s outside the read seconds (the picture and the
+ * picture before it, for dinodelta). The rows stay in timeline seconds.
  */
 class RoughPipeline(
     private val ffmpeg: String,
@@ -34,6 +42,7 @@ class RoughPipeline(
     /**
      * A file of the run: [index] in the list of parts, the start [startS] and the length [lengthS] on the timeline, the
      * count of rows [seconds] (int(last packet time) + 1), and [used] (false: outside the match range, not read).
+     * [from] and [to]: the seconds of the file that the run read (the match range and the margins; all: 0 to [seconds]).
      */
     class PartInfo(
         val index: Int,
@@ -44,12 +53,18 @@ class RoughPipeline(
         val hasAudio: Boolean,
         val used: Boolean,
         val probe: RoughMedia.Probe,
-    )
+        val from: Int = 0,
+        val to: Int = seconds,
+    ) {
+        /** The count of seconds that the run read. */
+        val read: Int get() = to - from
+    }
 
     /**
-     * The output: the rows (timeline seconds), the probability of each second of the files that were read (joined), the
-     * features (joined, for the tests), the stage times and the [parts]. [seconds] is the size of [prob]; [timelineSeconds]
-     * is the end of the last file on the timeline (for one file: [seconds]).
+     * The output: the rows (timeline seconds), the probability of each second that was read (the [PartInfo.from] to
+     * [PartInfo.to] seconds of the files that were read, joined), the features (joined, for the tests), the stage times
+     * and the [parts]. [seconds] is the count of rows of the files that were read (with no range: the size of [prob]);
+     * [timelineSeconds] is the end of the last file on the timeline (for one file: [seconds]).
      */
     class Result(
         val rows: List<RoughRows.Row>,
@@ -122,7 +137,8 @@ class RoughPipeline(
         val range = rangeOf(n)
         val infos = probed.mapIndexed { i, p ->
             val used = range == null || (p.start < range.endInclusive && p.start + p.length > range.start)
-            PartInfo(i, parts[i].video, p.start, p.length, p.probe.seconds, p.sound, used, p.probe)
+            val (from, to) = window(range, p.start, p.probe.seconds)
+            PartInfo(i, parts[i].video, p.start, p.length, p.probe.seconds, p.sound, used, p.probe, from, to)
         }
         val read = infos.filter { it.used }
         check(read.isNotEmpty()) { "The match range is outside the video files." }
@@ -162,29 +178,35 @@ class RoughPipeline(
 
         val pictures = stage(IMAGE) {
             RoughImage(File(modelDir, DINO_FILE), threads).use { img ->
-                val total = read.sumOf { it.probe.pictureTimes.size }.coerceAtLeast(1)
+                val spans = read.map { pictureSpan(it) }
+                val samples = read.map { samplePairs(it) }
+                val total = (spans.sumOf { it.second } + samples.sumOf { g -> g.sumOf { it.size } }).coerceAtLeast(1)
                 var k = 0
-                read.map { info ->
-                    part(info.index, parts.size)
-                    // The decode and the resize run on their own thread while ONNX Runtime works on the pictures before
-                    // (E454: one thread for both made the image stage 31 % slower).
+                // The decode and the resize run on their own thread while ONNX Runtime works on the pictures before
+                // (E454: one thread for both made the image stage 31 % slower). Returns the indices of the pictures.
+                fun feed(produce: (stop: () -> Boolean, sink: (Int, ByteArray) -> Unit) -> Unit): IntArray {
                     val queue = ArrayBlockingQueue<Any>(QUEUE)
                     val stop = AtomicBoolean(false)
                     val reader = thread(name = "rough-pictures", isDaemon = true) {
                         val end: Any = try {
-                            media.pictures(info.video, info.probe, { stop.get() || cancel() }) { _, rgb -> queue.put(rgb) }
+                            produce({ stop.get() || cancel() }) { i, rgb -> queue.put(i to rgb) }
                             END
                         } catch (e: Throwable) {
                             e
                         }
                         if (!stop.get()) queue.put(end)
                     }
+                    val got = ArrayList<Int>()
                     try {
                         while (true) {
                             val item = queue.take()
                             if (item === END) break
                             if (item is Throwable) throw item
-                            img.add(item as ByteArray)
+                            val pair = item as Pair<*, *>
+                            val i = pair.first as Int
+                            val rgb = pair.second as ByteArray
+                            img.add(rgb)
+                            got += i
                             if (++k % 8 == 0) progress(IMAGE, minOf(0.99, k.toDouble() / total))
                         }
                     } finally {
@@ -192,7 +214,21 @@ class RoughPipeline(
                         queue.clear()
                         reader.join(10_000)
                     }
-                    img.endPart()
+                    return got.toIntArray()
+                }
+                read.mapIndexed { j, info ->
+                    part(info.index, parts.size)
+                    val (first, count) = spans[j]
+                    val all = first == 0 && count == info.probe.pictureTimes.size
+                    val pairs = samples[j]
+                    val start = if (first > 0 || pairs.isNotEmpty()) media.startTime(info.video) else 0.0
+                    feed { stop, sink -> media.pictures(info.video, info.probe, stop, first, if (all) null else count, start, sink) }
+                    val window = img.endPart()
+                    // option B: the picture pairs outside the read seconds, for the standardization numbers only
+                    val sampled = if (pairs.isEmpty()) IntArray(0) else feed { stop, sink ->
+                        media.picturesAt(info.video, info.probe, pairs, start, stop, sink)
+                    }
+                    Pictures(first, window, sampled, if (pairs.isEmpty()) null else img.endPart())
                 }
             }
         }
@@ -204,28 +240,76 @@ class RoughPipeline(
                 read.indices.flatMap { j ->
                     val info = read[j]
                     val k = info.probe.pictureOfSecond()
-                    fun bySecond(rows: Array<FloatArray>, width: Int) =
-                        List(info.seconds) { s -> if (rows.isEmpty()) FloatArray(width) else rows[minOf(k[s], rows.size - 1)] }
+                    val pics = pictures[j]
+                    // the picture rows start at the picture [first]; second s of the read is the second from + s of the file
+                    fun bySecond(rows: Array<FloatArray>, width: Int) = List(info.read) { s ->
+                        if (rows.isEmpty()) FloatArray(width) else rows[(k[info.from + s] - pics.first).coerceIn(0, rows.size - 1)]
+                    }
                     when (name) {
-                        "audio" -> sound[j].first.asList()
-                        "mel" -> sound[j].second.asList()
-                        "dino" -> bySecond(pictures[j].first, 2 * RoughImage.DIM)
-                        "dinodelta" -> bySecond(pictures[j].second, 7)
+                        "audio" -> sound[j].first.asList().subList(info.from, info.to)
+                        "mel" -> sound[j].second.asList().subList(info.from, info.to)
+                        "dino" -> bySecond(pics.window.first, 2 * RoughImage.DIM)
+                        "dinodelta" -> bySecond(pics.window.second, 7)
                         else -> error("the Rough port has no feature part \"$name\"")
                     }
                 }.toTypedArray()
             }
-            val p = net.prob(joined)
+            // option B: with a range-only read, the standardization numbers of the full video
+            val stats = if (read.all { it.from == 0 && it.to == it.seconds }) null else net.feats.map { name ->
+                when (name) {
+                    "audio" -> RallyNet.stats(sound.flatMap { it.first.asList() }.toTypedArray())
+                    "mel" -> RallyNet.stats(sound.flatMap { it.second.asList() }.toTypedArray())
+                    "dino" -> RallyNet.stats(sampleRows(read, pictures, dino = true))
+                    "dinodelta" -> RallyNet.stats(sampleRows(read, pictures, dino = false))
+                    else -> error("the Rough port has no feature part \"$name\"")
+                }
+            }
+            val p = net.prob(joined, stats)
             p to rowsOf(p, read, infos, range)
         }
         return Result(
-            rows, prob, prob.size, read.first().probe,
+            rows, prob, read.sumOf { it.seconds }, read.first().probe,
             sound.flatMap { it.first.asList() }.toTypedArray(),
             sound.flatMap { it.second.asList() }.toTypedArray(),
-            pictures.flatMap { it.first.asList() }.toTypedArray(),
-            pictures.flatMap { it.second.asList() }.toTypedArray(),
-            times, infos, if (parts.size == 1) prob.size.toDouble() else infos.maxOf { it.startS + it.lengthS },
+            pictures.flatMap { it.window.first.asList() }.toTypedArray(),
+            pictures.flatMap { it.window.second.asList() }.toTypedArray(),
+            times, infos, if (parts.size == 1) infos[0].seconds.toDouble() else infos.maxOf { it.startS + it.lengthS },
         )
+    }
+
+    /**
+     * The pictures of one file: the rows of the read pictures from the picture [first] ([window]: dino, dinodelta), and
+     * the pictures [sampled] outside the read seconds with their rows [samples] (option B; null: none).
+     */
+    private class Pictures(
+        val first: Int,
+        val window: Pair<Array<FloatArray>, Array<FloatArray>>,
+        val sampled: IntArray,
+        val samples: Pair<Array<FloatArray>, Array<FloatArray>>?,
+    )
+
+    /**
+     * Option B: the dino ([dino] true) or the dinodelta rows of the seconds 0, [SAMPLE_S], 2 x [SAMPLE_S], ... of each
+     * file of [read] (the full-video sample of the standardization): from the sampled pairs, else from the read pictures.
+     * A second with no picture (ffmpeg did not give it) has no row.
+     */
+    private fun sampleRows(read: List<PartInfo>, pictures: List<Pictures>, dino: Boolean): Array<FloatArray> {
+        val out = ArrayList<FloatArray>()
+        for ((j, info) in read.withIndex()) {
+            val pics = pictures[j]
+            val k = info.probe.pictureOfSecond()
+            val window = if (dino) pics.window.first else pics.window.second
+            val sampled = pics.samples?.let { if (dino) it.first else it.second }
+            val at = HashMap<Int, Int>().apply { pics.sampled.forEachIndexed { r, i -> put(i, r) } }
+            for (s in 0 until info.seconds step SAMPLE_S) {
+                val p = k[s]
+                val r = at[p]
+                if (r != null && sampled != null) out += sampled[r]
+                // a read picture; the first one only at the file start (its dinodelta row has no picture before it)
+                else if (p - pics.first in window.indices && (p > pics.first || pics.first == 0)) out += window[p - pics.first]
+            }
+        }
+        return out.toTypedArray()
     }
 
     private class Probed(val probe: RoughMedia.Probe, val sound: Boolean, val start: Double, val length: Double)
@@ -238,6 +322,56 @@ class RoughPipeline(
         const val DINO_FILE = "dinov2_s14_252x448.onnx"
         const val RALLY_FILE = "rally_basedelta.json"
         private const val QUEUE = 16
+
+        /** The seconds that a range-only read adds at each edge of the match range (the context of the GRU and the rows). */
+        const val MARGIN_S = 60
+
+        /** Option B: the step of the picture pairs outside the read seconds (the standardization numbers of DINO). */
+        const val SAMPLE_S = 10
+
+        /**
+         * Option B: the picture pairs of [info] for the seconds 0, [SAMPLE_S], ... outside the read seconds: for each, the
+         * picture before (when there is one) and the picture of the second. Sorted; none when the run reads all seconds.
+         */
+        internal fun samplePairs(info: PartInfo): List<IntArray> {
+            if (info.from == 0 && info.to == info.seconds || info.probe.pictureTimes.isEmpty()) return emptyList()
+            val k = info.probe.pictureOfSecond()
+            val (first, count) = pictureSpan(info)
+            val taken = HashSet<Int>()
+            val out = ArrayList<IntArray>()
+            for (s in 0 until info.seconds step SAMPLE_S) {
+                if (s in info.from until info.to) continue
+                val p = k[s]
+                if (p in first until first + count || !taken.add(p)) continue
+                out += if (p == 0) intArrayOf(0) else intArrayOf(p - 1, p)
+            }
+            return out
+        }
+
+        /**
+         * The seconds [from] to [to] of a file at [start] on the timeline with [seconds] rows that the run reads for
+         * [range]: the range and [MARGIN_S] s at each edge, inside the file. No range: all seconds.
+         */
+        internal fun window(range: ClosedFloatingPointRange<Double>?, start: Double, seconds: Int): Pair<Int, Int> {
+            range ?: return 0 to seconds
+            val from = (floor(range.start - start).toInt() - MARGIN_S).coerceIn(0, seconds)
+            val to = (ceil(range.endInclusive - start - 1e-9).toInt() + MARGIN_S).coerceIn(from, seconds)
+            return from to to
+        }
+
+        /**
+         * The pictures that the run reads for the seconds [PartInfo.from] to [PartInfo.to] of [info]: the first index and
+         * the count. The picture before the first needed picture is read too, so that its dinodelta row (the change to the
+         * picture before) is as in a full read.
+         */
+        internal fun pictureSpan(info: PartInfo): Pair<Int, Int> {
+            val n = info.probe.pictureTimes.size
+            if (info.from == 0 && info.to == info.seconds || info.read <= 0 || n == 0) return 0 to n
+            val k = info.probe.pictureOfSecond()
+            val first = maxOf(0, k[info.from] - 1)
+            val last = k[info.to - 1]
+            return first to (last - first + 1)
+        }
         private val END = Any()
 
         /** The end of the timeline in whole seconds (up) for files of (start, length); one file: its count of rows. */
@@ -260,12 +394,12 @@ class RoughPipeline(
             val out = ArrayList<RoughRows.Row>()
             var offset = 0
             for (info in read) {
-                val slice = prob.copyOfRange(offset, offset + info.seconds)
-                offset += info.seconds
+                val slice = prob.copyOfRange(offset, offset + info.read)
+                offset += info.read
                 val next = all.getOrNull(info.index + 1)?.startS ?: Double.POSITIVE_INFINITY
                 for (r in RoughRows.rows(slice)) {
-                    val a = info.startS + r.start
-                    val b = minOf(info.startS + r.end, next)
+                    val a = info.startS + info.from + r.start
+                    val b = minOf(info.startS + info.from + r.end, next)
                     if (b - a >= RoughRows.MIN_LEN) out.add(RoughRows.Row(a, b, r.prob))
                 }
             }

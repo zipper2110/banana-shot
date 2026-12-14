@@ -190,6 +190,13 @@ class RoughWizardTest {
                     "The detection works best for singles. In doubles, it can miss more points, mostly short ones.",
                     text(frame, "detect-notice-doubles"),
                 )
+                // The card that says that the detection runs on this computer (the user, 2026-12-14)
+                assertTrue(assertNotNull(frame.find("detect-notice-local")).isVisible)
+                assertEquals("Runs on your computer", text(frame, "detect-notice-local-title"))
+                assertEquals(
+                    "The detection runs right here on this computer. Nothing from your video is sent anywhere.",
+                    text(frame, "detect-notice-local-text"),
+                )
                 frame.setSize(1200, 800)
                 snapshot(frame, "rough-1-notice")
                 wizard.show(RoughWizard.Step.RANGE)

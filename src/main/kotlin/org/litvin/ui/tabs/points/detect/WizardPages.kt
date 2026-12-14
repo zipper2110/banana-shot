@@ -170,9 +170,43 @@ internal object WizardPages {
         add(noticeLine(Material2AL.APPS, WizardTexts.NOTICE_APPS, "detect-notice-apps"))
         // A197 item 27: the detection works best for singles (E467: doubles miss more short points, same false points)
         add(noticeLine(Material2AL.INFO, WizardTexts.NOTICE_DOUBLES, "detect-notice-doubles"))
+        // The user (2026-12-14): a card that says that the detection runs on this computer
+        add(localCard())
         // The computer check shows its own note when the computer is below the minimum (A148). The user (2026-12-11):
         // no time and no mode on this step; the run time is only on the settings step.
         computerCheck?.let { add(it) }
+    }
+
+    /**
+     * The card of step 1 that says that the detection runs on this computer: the look of the computer check card
+     * ([ComputerCheckPanel.ClassCard]: [Palette.CARD], [Palette.LINE], corner 10). The only detection engine
+     * ([org.litvin.autodetect.rough.OnnxRoughRunner]) reads the video with the local ffmpeg and runs the local models.
+     */
+    private fun localCard(): JComponent = object : JPanel(BorderLayout(14, 0)) {
+        override fun paintComponent(g: java.awt.Graphics) {
+            val g2 = UiKit.smooth(g)
+            try {
+                UiKit.paintBox(g2, 0, 0, width - 1, height - 1, 10, Palette.CARD, Palette.LINE)
+            } finally {
+                g2.dispose()
+            }
+        }
+    }.apply {
+        name = "detect-notice-local"
+        isOpaque = false
+        border = javax.swing.BorderFactory.createEmptyBorder(14, 16, 14, 16)
+        val textWidth = WizardLayout.NOTICE_WIDTH - 32 - 40
+        add(
+            JLabel(UiKit.icon(org.kordamp.ikonli.material2.Material2OutlinedAL.LAPTOP, 26, Palette.FG_2)).apply { verticalAlignment = SwingConstants.TOP },
+            BorderLayout.WEST,
+        )
+        add(JPanel(BorderLayout(0, 4)).apply {
+            isOpaque = false
+            add(WrapText(WizardTexts.NOTICE_LOCAL_TITLE, UiKit.font(16f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, textWidth)
+                .apply { name = "detect-notice-local-title" }, BorderLayout.NORTH)
+            add(WrapText(WizardTexts.NOTICE_LOCAL_TEXT, UiKit.font(15f), Palette.FG, 1.45f, textWidth)
+                .apply { name = "detect-notice-local-text" }, BorderLayout.CENTER)
+        }, BorderLayout.CENTER)
     }
 
     private fun noticeLine(icon: Ikon, text: String, id: String, color: Color = Palette.FG, size: Float = 16f) =

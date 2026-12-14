@@ -144,8 +144,10 @@ JOIN_GAP = float(os.environ.get("CHAIN_JOIN_GAP", "2.5"))
 # A193 (E416, manager and user decision): the row settings of the Rough level (no flights: no ball pass, or no ball
 # stages). Lab LOMO 525 -> 530 found, 39 -> 38 false; m1116 196 found, 7 -> 6 false; iPhone 120 -> 121 found. A missed
 # point costs the user more review time than a false clip. The "threshold" setting (the app sends 0.5) and JOIN_GAP
-# stay for the ball path. The app port of Rough (S5, A191) uses the same three numbers.
-ROUGH_HI, ROUGH_LO, ROUGH_JOIN = 0.45, 0.25, 3.5
+# stay for the ball path. The app port of Rough (S5, A191) uses the same numbers.
+# E482 (S3, "Rough recall first", 5:1 cost = 5 x missed + 1 x false; manager decision after E482, app claude/s5-rows):
+# HI 0.45 -> 0.15, LO 0.25 -> 0.05, minimum length 2 -> 3 s; the join stays 3.5 s. Lab FIT cost 462 -> 343.
+ROUGH_HI, ROUGH_LO, ROUGH_JOIN, ROUGH_MIN_LEN = 0.15, 0.05, 3.5, 3.0
 # A59 (E218, MVP measure 3): the GRU start of a rally is 1 to 2.5 s off the marked start at 52 of the 68 lab start
 # misses; the marks start about 1.3 s before the serve event. CHAIN_START_CLAMP=1: the start of a result row is clipped
 # to [s - START_C - START_W, s - START_C + START_W], s = the first serve event (not a toss alone) from start - 1 to
@@ -628,13 +630,13 @@ def segments(prob, full, cfg, t0=0.0, t1=None):
     """Step 1. The rally segments (start, end, prob; prob -1 = a short point) and the ball serve events inside
     t0 to t1 (s). full: the flights file, or None when the video has no ball stages (then: no short points).
     cfg: the settings of detect.py ("threshold", "shortPoints"; with no flights the Rough settings ROUGH_HI, ROUGH_LO and
-    ROUGH_JOIN, A193)."""
+    ROUGH_JOIN, ROUGH_MIN_LEN; A193, E482)."""
     hi = float(cfg.get("threshold", 0.5))
     lo = max(0.05, hi - 0.15)
     if full is None:
         t1 = len(prob) if t1 is None else t1
         return [(float(a), float(b), float(prob[int(a):int(b) + 1].mean()))
-                for a, b in lab.segment(prob, smooth=1, hi=ROUGH_HI, lo=ROUGH_LO, min_len=2.0, join_gap=ROUGH_JOIN)
+                for a, b in lab.segment(prob, smooth=1, hi=ROUGH_HI, lo=ROUGH_LO, min_len=ROUGH_MIN_LEN, join_gap=ROUGH_JOIN)
                 if a >= t0 and b <= t1], []                     # A193: the Rough settings
     serves = serve_events(full["flights"], t0, len(prob) if t1 is None else t1)
     # E61: short points are off by default. Only 18 of 62 added short points were real on the 4 lab matches, and no

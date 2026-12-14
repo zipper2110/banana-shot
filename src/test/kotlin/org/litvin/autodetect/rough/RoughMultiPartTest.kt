@@ -14,8 +14,9 @@ import kotlin.test.assertTrue
  * Item 29: Rough runs on real video (about 3 minutes of CPU). The test runs only with `-Dbananashot.roughHeavy=true`
  * and the lab files: the 120 s kit clip of m1020 and the result of the kit run on the dev PC before item 29 (A192).
  *
- * - One file gives exactly the result of before (the A191 equality holds): the same probability and feature values,
- *   and the rows of that probability (the reference rows.json has the row limits of before E482).
+ * - One file gives exactly the features of before (the A191 equality holds). The kit run had the first rally model,
+ *   so the probability must be the rally model of the app (basedelta-r2) on the kit features, and the rows must be the
+ *   rows of that probability.
  * - With two files, each file gets exactly the features of a run on that file alone; the rows are on the timeline and
  *   none spans the two files; a file with no sound gets NaN sound rows and a warning; a match range reads only the files
  *   that it touches.
@@ -38,8 +39,10 @@ class RoughMultiPartTest {
     fun `one file gives exactly the result of before item 29`() {
         heavy()
         val r = pipeline().run(clip)
-        assertEquals(RoughRows.rows(Npy.read1(File(ref, "prob.npy"))), r.rows)
-        assertEquals(Npy.read1(File(ref, "prob.npy")).toList(), r.prob.toList(), "prob")
+        val net = RallyNet.load(File(OnnxRoughRunner.defaultModelDir(), RoughPipeline.RALLY_FILE))
+        val want = net.prob(net.feats.map { Npy.read2(File(ref, "$it.npy")) })
+        assertEquals(want.toList(), r.prob.toList(), "prob")
+        assertEquals(RoughRows.rows(want), r.rows)
         same("audio", Npy.read2(File(ref, "audio.npy")), r.audio)
         same("mel", Npy.read2(File(ref, "mel.npy")), r.mel)
         same("dino", Npy.read2(File(ref, "dino.npy")), r.dino)

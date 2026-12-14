@@ -69,11 +69,12 @@
         "source": "timm vit_small_patch14_dinov2.lvd142m (https://github.com/facebookresearch/dinov2), exported by tools/auto-analysis A191 (ws/s5/a191/export_dino.py)"
       },
       {
-        "name": "rally_basedelta.json",
-        "url": "https://github.com/zipper2110/banana-shot/releases/download/models-2026-12/rally_basedelta.json",
-        "sha256": "c462002a86357a49fa1d0ce1569346a6b011d7398c558a27112e706cca8f08e0",
+        "name": "rally_basedelta_r2.json",
+        "url": "https://github.com/zipper2110/banana-shot/releases/download/models-2026-12/rally_basedelta_r2.json",
+        "sha256": "f8bc3263e071d302cf08251d6df2040930a1a099116d43de6b75f224133c6a67",
+        "size": 10490226,
         "license": "BananaShot",
-        "source": "the rally model basedelta of tools/auto-analysis, 3 seeds (ws/s5/a191/export_rally.py)"
+        "source": "the rally model basedelta-r2 of tools/auto-analysis (Rough recall step 2), 3 seeds (ws/s3/a_retrain/export.py, the format of ws/s5/a191/export_rally.py)"
       },
       {
         "name": "yolox_m_coco.onnx",

@@ -125,7 +125,7 @@ done
 NATIVES="$CONTENTS/natives/macos-arm64"
 for path in mpv/libmpv.dylib mpv/libmpv.2.dylib mpv/libMoltenVK.dylib ffmpeg/bin/ffmpeg ffmpeg/bin/ffprobe \
   java/libjnidispatch.jnilib java/libflatlaf-macos-arm64.dylib models/dinov2_s14_252x448.onnx \
-  models/rally_basedelta.json onnxruntime/libonnxruntime.dylib onnxruntime/libonnxruntime4j_jni.dylib \
+  models/rally_basedelta_r2.json onnxruntime/libonnxruntime.dylib onnxruntime/libonnxruntime4j_jni.dylib \
   onnxruntime/ThirdPartyNotices.txt; do
   [[ -e "$NATIVES/$path" ]] || fail "The native file is missing: $NATIVES/$path"
 done

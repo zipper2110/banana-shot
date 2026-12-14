@@ -59,16 +59,18 @@ get_dependency ffmpeg
 # download and SHA-256 check, then a copy to natives/macos-arm64/models (OnnxRoughRunner.defaultModelDir).
 mkdir -p "$OUT/models"
 models=0
+model_paths=()
 while name="$(value "roughModels.files.$models.name" 2>/dev/null)"; do
   [[ -n "$name" && "$name" != */* ]] || { echo "Bad model file name in the manifest: $name" >&2; exit 1; }
   fetch_verified "$CACHE/$name" "$(value "roughModels.files.$models.url")" "$(value "roughModels.files.$models.sha256")"
   cp "$CACHE/$name" "$OUT/models/$name"
+  model_paths+=("models/$name")
   models=$((models + 1))
 done
 [[ "$models" -gt 0 ]] || { echo "The manifest has no roughModels files." >&2; exit 1; }
 
 for path in mpv/libmpv.dylib mpv/libmpv.2.dylib mpv/libMoltenVK.dylib ffmpeg/bin/ffmpeg ffmpeg/bin/ffprobe \
-  models/dinov2_s14_252x448.onnx models/rally_basedelta_r2.json; do
+  "${model_paths[@]}"; do
   [[ -e "$OUT/$path" ]] || { echo "The native files are incomplete: $OUT/$path" >&2; exit 1; }
 done
 # The files have an ad-hoc signature. An Apple Silicon Mac does not run unsigned arm64 code.

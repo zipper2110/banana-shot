@@ -161,8 +161,12 @@ if ($analyticsValues.Count -eq 0) {
 # Runtime 1.32 stops the JVM in msvcp140.dll when the runtime loaded an older msvcp140.dll than 14.40 (JDK 22 has
 # 14.36). The JVM loads the msvcp140.dll of runtime\bin first.
 $nativesHome = Join-Path $AppHome "natives\windows-x64"
-foreach ($file in @("models\dinov2_s14_252x448.onnx", "models\rally_basedelta_r2.json", "onnxruntime\onnxruntime.dll",
-        "onnxruntime\onnxruntime4j_jni.dll", "onnxruntime\onnxruntime_providers_shared.dll")) {
+# The model files are each file of roughModels in native-dependencies.json (the Rough level and the serve step).
+$modelsManifest = Get-Content -LiteralPath (Join-Path $repoRoot "distribution\windows\native-dependencies.json") -Raw | ConvertFrom-Json
+$modelFiles = @($modelsManifest.roughModels.files | ForEach-Object { "models\$($_.name)" })
+if ($modelFiles.Count -eq 0) { throw "The manifest has no roughModels files." }
+foreach ($file in $modelFiles + @("onnxruntime\onnxruntime.dll", "onnxruntime\onnxruntime4j_jni.dll",
+        "onnxruntime\onnxruntime_providers_shared.dll")) {
     if (-not (Test-Path -LiteralPath (Join-Path $nativesHome $file))) {
         throw "The app image has no natives\windows-x64\$file (the Rough level)."
     }

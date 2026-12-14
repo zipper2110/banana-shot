@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.litvin.autodetect.DetectJson
 import org.litvin.autodetect.DetectResult
 import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectVideo
 import java.io.File
 
@@ -192,6 +193,28 @@ class OnnxRoughRunnerTest {
         // no serve models: the serve step does not run
         assertEquals(listOf(OnnxRoughRunner.NO_SERVE_MODELS_WARNING), OnnxRoughRunner.serveWarnings(3, null, doubles = true, models = false))
         assertEquals(listOf(OnnxRoughRunner.NO_SERVE_MODELS_WARNING), OnnxRoughRunner.serveWarnings(3, null, doubles = false, models = false))
+    }
+
+    @Test
+    fun `range stage weights - media and sound follow the full video, the serve step the read seconds`() {
+        val base = OnnxRoughRunner.STAGE_SECONDS + mapOf(DetectStage.SERVE to OnnxRoughRunner.SERVE_SECONDS)
+        assertEquals(base, OnnxRoughRunner.rangeWeights(base, null, 7654.0))
+        assertEquals(base, OnnxRoughRunner.rangeWeights(base, 1_790_000L..3_600_000L, null))
+        // m1016, range 1790 to 3600 s of 7654 s: the progress gives each stage weight x the cost seconds
+        val range = 1_790_000L..3_600_000L
+        val cost = OnnxRoughRunner.costSeconds(range, 7654.0)!!
+        val read = OnnxRoughRunner.readSeconds(range, 7654.0)!!
+        val w = OnnxRoughRunner.rangeWeights(base, range, 7654.0)
+        fun time(stage: DetectStage) = w.getValue(stage) * cost
+        // media and sound: the full video (measured: 46.8 s and 68.7 s; weights 6 and 7 s for each 900 s)
+        assertEquals(base.getValue(DetectStage.MEDIA) * 7654.0, time(DetectStage.MEDIA), 1e-6)
+        assertEquals(base.getValue(DetectStage.AUDIO) * 7654.0, time(DetectStage.AUDIO), 1e-6)
+        // image: the cost seconds (measured 1106 s); serve: the read seconds
+        assertEquals(base.getValue(DetectStage.IMAGE) * cost, time(DetectStage.IMAGE), 1e-6)
+        assertEquals(base.getValue(DetectStage.SERVE) * read, time(DetectStage.SERVE), 1e-6)
+        assertEquals(1106.0, time(DetectStage.IMAGE), 0.05 * 1106)
+        assertEquals(46.8, time(DetectStage.MEDIA), 0.2 * 46.8)
+        assertEquals(68.7, time(DetectStage.AUDIO), 0.2 * 68.7)
     }
 
     @Test

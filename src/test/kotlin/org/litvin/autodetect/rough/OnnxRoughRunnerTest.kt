@@ -178,6 +178,23 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
+    fun `serve warnings - no court only when the serve step found no court at any row`() {
+        val serves = List(3) { RoughServe.Serve(null, null) }
+        val court = DoubleArray(8)
+        val found = RoughServeStage.Output(serves, emptySet(), 9, listOf(null, court, null))
+        val none = RoughServeStage.Output(serves, emptySet(), 9, listOf(null, null, null))
+        // doubles with no project court: the serve step found the court by itself at one row, so no warning
+        assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(3, found, doubles = true, models = true))
+        assertEquals(listOf(OnnxRoughRunner.NO_COURT_WARNING), OnnxRoughRunner.serveWarnings(3, none, doubles = true, models = true))
+        // singles have no court step; no rows: nothing to warn about
+        assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(3, RoughServeStage.Output(serves, emptySet(), 9), doubles = false, models = true))
+        assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(0, null, doubles = true, models = true))
+        // no serve models: the serve step does not run
+        assertEquals(listOf(OnnxRoughRunner.NO_SERVE_MODELS_WARNING), OnnxRoughRunner.serveWarnings(3, null, doubles = true, models = false))
+        assertEquals(listOf(OnnxRoughRunner.NO_SERVE_MODELS_WARNING), OnnxRoughRunner.serveWarnings(3, null, doubles = false, models = false))
+    }
+
+    @Test
     fun `serve input from the settings - format and the 4 service corners`() {
         assertEquals(false, OnnxRoughRunner.serveInputOf(DetectSettings()).doubles)
         val noCourt = OnnxRoughRunner.serveInputOf(DetectSettings(format = DetectSettings.FORMAT_DOUBLES))

@@ -279,10 +279,14 @@ internal object DetectTexts {
 
     /**
      * One warning of a result in the app language when the app knows it, else the English text of the runner. A197 item
-     * 29: "no sound in <file>" of the Rough runner (a file of a match of several files with no sound).
+     * 29: "no sound in <file>" of the Rough runner (a file of a match of several files with no sound). The serve warnings
+     * of the Rough runner: no court found in a doubles match, no serve models.
      */
-    fun warning(text: String): String =
-        text.takeIf { it.startsWith(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING) }?.let { tr("detect.wiz.noSound", "name" to it.removePrefix(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING).trim()) } ?: text
+    fun warning(text: String): String = when (text) {
+        org.litvin.autodetect.rough.OnnxRoughRunner.NO_COURT_WARNING -> tr("detect.wiz.noCourt")
+        org.litvin.autodetect.rough.OnnxRoughRunner.NO_SERVE_MODELS_WARNING -> tr("detect.wiz.noServeModels")
+        else -> text.takeIf { it.startsWith(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING) }?.let { tr("detect.wiz.noSound", "name" to it.removePrefix(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING).trim()) } ?: text
+    }
 
 
 }

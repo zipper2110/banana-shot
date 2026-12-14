@@ -27,8 +27,8 @@ import java.io.File
  *   release wizard sets it from the project ([formatOf]). The Rough runner finds the server and the serve side with it.
  * - [court] (A197 item 32): the 4 corners of the service boxes in the picture (where the service lines meet the singles
  *   side lines; always in the picture, also with a low doubles camera), [x, y] in pixels of the picture scaled to
- *   1920 px wide: near left, near right, far right, far left. Null: no court (then doubles rows get no server and no
- *   side).
+ *   1920 px wide: near left, near right, far right, far left. Optional: the Rough runner finds the court in the
+ *   video by itself (E472); a given court is only its start court. The app gives none.
  */
 data class DetectSettings(
     val ballPass: Boolean = true,

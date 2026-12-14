@@ -282,7 +282,10 @@ object DetectImport {
                     val faultId = faultClip()
                     val mark = fill.auto!!.copy(winnerPercent = percent.takeIf { winner != Outcome.NONE }, nearPlayer = nearPlayer(rally, swap))
                     updated += fill.copy(auto = mark)
-                    outcomes[fill.id] = winner
+                    // A197 window check: no outcome for a clip with no winner (outcomeOf gives NONE). Thus the score
+                    // keeps "not set" apart from the "No point" of the user, which the release review needs to know
+                    // the games (the serve check of item 32 counted the clips of the run as decided).
+                    if (winner != Outcome.NONE) outcomes[fill.id] = winner
                     serverPlayer(rally, swap)?.let { servers[fill.id] = it }
                     rows += ImportRow(index, pointId = fill.id, faultPointId = faultId, updated = true)
                     lastEnd = maxOf(lastEnd, fill.endMs)
@@ -297,7 +300,7 @@ object DetectImport {
                         id = id, startMs = from, endMs = end,
                         auto = AutoMarkV1(kind, percent.takeIf { winner != Outcome.NONE }, nearPlayer = nearPlayer(rally, swap)),
                     )
-                    outcomes[id] = winner
+                    if (winner != Outcome.NONE) outcomes[id] = winner
                     serverPlayer(rally, swap)?.let { servers[id] = it }
                     rows += ImportRow(index, pointId = id, faultPointId = faultId)
                     lastEnd = end

@@ -294,9 +294,8 @@ internal object WizardPages {
             .apply { name = "detect-result-hint" })
     }
 
-    /** The text of the limits note: the button names are the names that the review window shows. */
-    fun resultLimitsText(): String =
-        tr("detect.result.limits.text", "add" to tr("detect.review.candidate.add"), "delete" to tr("detect.review.delete"))
+    /** The text of the limits note (the user, 2026-12-14: "Result step warning text (user)"). */
+    fun resultLimitsText(): String = tr("detect.result.limits.text")
 
     /** A numbered line of the Result step: the number in a circle, and the text. */
     private fun resultStep(number: Int, text: String, id: String) = JPanel(BorderLayout(14, 0)).apply {

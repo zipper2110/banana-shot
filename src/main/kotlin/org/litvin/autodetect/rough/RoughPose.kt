@@ -27,7 +27,8 @@ import kotlin.math.sign
  *
  * Memory (S5, the M1 run: peak RSS 2 GB in the serve step): the model inputs are 2 direct buffers that all runs use
  * again (ONNX Runtime reads them with no copy), the YOLOX output is read as one float buffer (not 8400 Java arrays),
- * and the full-frame tile is the picture itself (no copy). The people are byte-equal to the code before.
+ * and the full-frame tile is the picture itself (no copy). The people are byte-equal to the code before. The ONNX
+ * Runtime memory arena stays on: with it off the step took 6 to 11 % longer for 160 to 170 MB less memory (S5 P3).
  */
 class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.getRuntime().availableProcessors()) : AutoCloseable {
 
@@ -42,10 +43,6 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         setIntraOpNumThreads(threads)
         setInterOpNumThreads(1)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        if (System.getProperty(ARENA_PROPERTY) == "off") {
-            setCPUArenaAllocator(false)
-            setMemoryPatternOptimization(false)
-        }
     }
     private val det: OrtSession = env.createSession(detector.absolutePath, options())
     private val pos: OrtSession = env.createSession(pose.absolutePath, options())
@@ -155,9 +152,6 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         /** HRNet-w32 COCO 256 x 192 of the MMPose zoo (Apache-2.0), exported to ONNX (ws/s5/a_coco/export.py, E473). */
         const val POSE_FILE = "hrnet_w32_coco_256x192.onnx"
         const val KEYPOINTS = 17
-
-        /** The system property that turns the ONNX Runtime memory arena off ("off"; the S5 memory check). */
-        const val ARENA_PROPERTY = "bananashot.serveArena"
         private const val DET_SIZE = 640
         private const val DET_SCORE = 0.3
         private const val NMS_IOU = 0.45

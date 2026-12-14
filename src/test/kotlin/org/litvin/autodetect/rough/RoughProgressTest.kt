@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 class RoughProgressTest {
     private val videoSeconds = 900.0
 
-    /** The estimate of the stages for [videoSeconds] with the reference weights (16 threads): 264 s in all. */
+    /** The estimate of the stages for [videoSeconds] with the reference weights (E492): 187 s in all. */
     private val estimated = OnnxRoughRunner.STAGE_SECONDS.mapValues { it.value * videoSeconds }
 
     /**

@@ -102,8 +102,10 @@ class OnnxRoughRunner(
     }
 
     /**
-     * The run time on this computer: the seconds of the video times the measured cost of one second (E454: 0.30 s with
-     * 16 threads on the dev PC, 8 cores with 2 threads each; 95 % of it the image stage), scaled by the count of threads.
+     * The run time on this computer: the seconds of the video times the measured cost of one second
+     * ([SECONDS_PER_VIDEO_SECOND]; 95 % of it the image stage), and the serve step scaled by the count of threads.
+     * The Rough part is not scaled by the threads (E491: DINOv2 runs on 4 to 6 threads, [RoughImage.ortThreads], and took
+     * the same time with 4 and 16 threads; before, 16 / threads showed the Mac M1 run 3 times too long, E456).
      * With a match range, the image stage reads only the range and [RoughPipeline.MARGIN_S] s at each edge, and one
      * picture pair each [RoughPipeline.SAMPLE_S] s outside them ([costSeconds]; S5 range-only read, option B). The serve
      * step works only on the rows of the range ([readSeconds]). Null when the length of the video and the range are not
@@ -111,15 +113,17 @@ class OnnxRoughRunner(
      */
     /** A197: the stage times of [STAGE_SECONDS] on this computer (the same thread rule as [estimateSeconds]). */
     override val stageWeights: Map<DetectStage, Double>
-        get() = (STAGE_SECONDS + (if (RoughServeStage.available(modelDir)) mapOf(DetectStage.SERVE to SERVE_SECONDS) else emptyMap()))
-            .mapValues { it.value * REFERENCE_THREADS / threads.coerceAtLeast(1) }
+        get() = STAGE_SECONDS + (if (RoughServeStage.available(modelDir)) mapOf(DetectStage.SERVE to serveSeconds()) else emptyMap())
+
+    /** The serve step for one second of video on this computer: [SERVE_SECONDS] scaled by the count of threads. */
+    private fun serveSeconds(): Double = SERVE_SECONDS * REFERENCE_THREADS / threads.coerceAtLeast(1)
 
     override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? {
         val total = videoSeconds(video)
         val read = readSeconds(rangeMs, total) ?: return null
         val cost = costSeconds(rangeMs, total) ?: return null
-        val serve = if (RoughServeStage.available(modelDir)) SERVE_SECONDS else 0.0
-        return (cost * SECONDS_PER_VIDEO_SECOND + read * serve) * REFERENCE_THREADS / threads.coerceAtLeast(1)
+        val serve = if (RoughServeStage.available(modelDir)) serveSeconds() else 0.0
+        return cost * SECONDS_PER_VIDEO_SECOND + read * serve
     }
 
     /**
@@ -142,8 +146,8 @@ class OnnxRoughRunner(
             sum += read + OUTSIDE_COST * (length - read)
             readSum += read
         }
-        val serve = if (RoughServeStage.available(modelDir)) SERVE_SECONDS else 0.0
-        return (sum * SECONDS_PER_VIDEO_SECOND + readSum * serve) * REFERENCE_THREADS / threads.coerceAtLeast(1)
+        val serve = if (RoughServeStage.available(modelDir)) serveSeconds() else 0.0
+        return sum * SECONDS_PER_VIDEO_SECOND + readSum * serve
     }
 
     /** The length of the video from ffprobe (format duration), or null. */
@@ -454,15 +458,20 @@ class OnnxRoughRunner(
         internal fun poseThreads(threads: Int): Int = (threads / 2).coerceIn(1, 8)
 
         /**
-         * E454: the run time for one second of video with [REFERENCE_THREADS] threads (the dev PC: 8 cores, 16 logical
-         * processors; 5 lab videos, 0.29 to 0.33 s). The integration run (E455) measured 181 s for a 600 s clip.
+         * The run time for one second of video with the E491 thread rule ([RoughImage.ortThreads]), not scaled by the
+         * threads: E454 (the dev PC, 8 cores, 16 logical processors; 5 lab videos, 0.29 to 0.33 s before the rule) times
+         * the E492 ratio 0.70 (the m1020 clip of 900 s on the same day: before the rule 326 s and 320 s, with the rule
+         * 230 s and 222 s). The ratio keeps the E454 calibration; the times of one day differ by up to 20 %.
          */
-        const val SECONDS_PER_VIDEO_SECOND = 0.30
+        const val SECONDS_PER_VIDEO_SECOND = 0.21
+
+        /** The threads of the serve step reference ([SERVE_SECONDS]): the serve step is still scaled by the threads. */
         const val REFERENCE_THREADS = 16
 
         /**
-         * A197: the run time of each stage for one second of video with [REFERENCE_THREADS] threads, for the progress
-         * bars (E454, the m1020 clip, 900 s of video: media 6 s, audio 7 s, image 250 s, rallies 1 s). The lab weights of
+         * A197: the run time of each stage for one second of video, for the progress bars (E454, the m1020 clip, 900 s
+         * of video: media 6 s, audio 7 s, image 250 s, rallies 1 s; the image stage times the E492 ratio of the E491
+         * thread rule, 0.69: 309 s before, 213 s with the rule, the mean of 2 runs each). The lab weights of
          * [DetectProgress] are the times of the Python script: with them the bars ran to 97 % at 31 % of the image stage.
          */
         /**
@@ -485,7 +494,7 @@ class OnnxRoughRunner(
         val STAGE_SECONDS: Map<DetectStage, Double> = mapOf(
             DetectStage.MEDIA to 6.0 / 900,
             DetectStage.AUDIO to 7.0 / 900,
-            DetectStage.IMAGE to 250.0 / 900,
+            DetectStage.IMAGE to 173.0 / 900,
             DetectStage.RALLIES to 1.0 / 900,
         )
 

@@ -177,7 +177,7 @@ class RoughPipeline(
         }
 
         val pictures = stage(IMAGE) {
-            RoughImage(File(modelDir, DINO_FILE), threads).use { img ->
+            RoughImage(File(modelDir, DINO_FILE), RoughImage.ortThreads(threads)).use { img ->
                 val spans = read.map { pictureSpan(it) }
                 val samples = read.map { samplePairs(it) }
                 val total = (spans.sumOf { it.second } + samples.sumOf { g -> g.sumOf { it.size } }).coerceAtLeast(1)

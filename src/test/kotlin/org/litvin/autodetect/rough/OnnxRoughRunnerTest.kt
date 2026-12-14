@@ -89,6 +89,28 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
+    fun `the Rough estimate does not scale with the threads, the serve step does`(@TempDir dir: File) {
+        // E491: DINOv2 runs on 4 to 6 threads on each computer (before: 16 / threads, 2 x too long with 8 threads)
+        val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 400_000L, File(dir, "b.mp4") to 200_000L))
+        for (threads in listOf(4, 8, 16)) {
+            assertEquals(600 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND,
+                OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", threads = threads).estimateSeconds(video, null)!!, 1e-9)
+        }
+        val models = File(dir, "models").apply { mkdirs() }
+        File(models, RoughPose.DETECTOR_FILE).writeText("x")
+        File(models, RoughPose.POSE_FILE).writeText("x")
+        val serve8 = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 8).stageWeights.getValue(DetectStage.SERVE)
+        assertEquals(2 * OnnxRoughRunner.SERVE_SECONDS, serve8, 1e-12)
+        assertEquals(OnnxRoughRunner.STAGE_SECONDS.getValue(DetectStage.IMAGE),
+            OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 8).stageWeights.getValue(DetectStage.IMAGE), 1e-12)
+    }
+
+    @Test
+    fun `DINOv2 gets half of the logical processors minus 2, from 4 to 6`() {
+        assertEquals(listOf(4, 4, 4, 4, 5, 6, 6, 6), listOf(2, 4, 8, 12, 14, 16, 20, 64).map { RoughImage.ortThreads(it) })
+    }
+
+    @Test
     fun `the estimate of several files counts the serve step as for one file`(@TempDir dir: File) {
         // the serve step runs when its two pose models are there (the files only need to exist here)
         val models = File(dir, "models").apply { mkdirs() }
@@ -209,10 +231,11 @@ class OnnxRoughRunnerTest {
         // media and sound: the full video (measured: 46.8 s and 68.7 s; weights 6 and 7 s for each 900 s)
         assertEquals(base.getValue(DetectStage.MEDIA) * 7654.0, time(DetectStage.MEDIA), 1e-6)
         assertEquals(base.getValue(DetectStage.AUDIO) * 7654.0, time(DetectStage.AUDIO), 1e-6)
-        // image: the cost seconds (measured 1106 s); serve: the read seconds
+        // image: the cost seconds (measured 1106 s before the E491 thread rule, times the E492 ratio 0.69); serve: the
+        // read seconds
         assertEquals(base.getValue(DetectStage.IMAGE) * cost, time(DetectStage.IMAGE), 1e-6)
         assertEquals(base.getValue(DetectStage.SERVE) * read, time(DetectStage.SERVE), 1e-6)
-        assertEquals(1106.0, time(DetectStage.IMAGE), 0.05 * 1106)
+        assertEquals(1106.0 * 0.69, time(DetectStage.IMAGE), 0.05 * 1106 * 0.69)
         assertEquals(46.8, time(DetectStage.MEDIA), 0.2 * 46.8)
         assertEquals(68.7, time(DetectStage.AUDIO), 0.2 * 68.7)
     }

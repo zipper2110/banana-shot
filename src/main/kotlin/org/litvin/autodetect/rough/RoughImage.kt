@@ -16,12 +16,14 @@ import kotlin.math.sqrt
  * the lab file) and the feat_dinodelta row (the cosine distance to the picture before, for each of the 6 grid cells
  * and for the patch mean; computed from the float32 values, as the lab).
  */
-class RoughImage(model: File, threads: Int = Runtime.getRuntime().availableProcessors(), private val batch: Int = BATCH) :
+class RoughImage(model: File, threads: Int = ortThreads(), private val batch: Int = BATCH) :
     AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession = env.createSession(model.absolutePath, OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        // E491: the threads do not spin while they wait, so the picture reader keeps its cores
+        addConfigEntry("session.intra_op.allow_spinning", "0")
     })
     private val pending = ArrayList<ByteArray>()
     private val dino = ArrayList<FloatArray>()
@@ -98,6 +100,14 @@ class RoughImage(model: File, threads: Int = Runtime.getRuntime().availableProce
     companion object {
         const val DIM = 384
         const val BATCH = 8
+
+        /**
+         * E491: the ONNX Runtime threads of DINOv2 for [logical] processors: half of them minus 2, from 4 to 6. On the
+         * dev PC (16 logical processors) DINOv2 alone took the same time with 4 and 16 threads; more threads only took
+         * the cores from the picture reader. The system property `bananashot.roughOrtThreads` sets another count (tests).
+         */
+        fun ortThreads(logical: Int = Runtime.getRuntime().availableProcessors()): Int =
+            System.getProperty("bananashot.roughOrtThreads")?.toIntOrNull()?.takeIf { it > 0 } ?: (logical / 2 - 2).coerceIn(4, 6)
 
         /** 1 - a.b / (|a| |b| + 1e-6) over the [DIM] values at offset + j * stride. */
         internal fun cosDistance(a: FloatArray, b: FloatArray, stride: Int, offset: Int): Float {

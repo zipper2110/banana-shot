@@ -7,6 +7,10 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import kotlin.math.abs
 
 /**
@@ -173,16 +177,27 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         }
         val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         var done = 0
+        // E491: the PilResize step runs on [RESIZE_THREADS] threads; the sink gets the pictures in their order
+        val pool = Executors.newFixedThreadPool(RESIZE_THREADS) { r -> Thread(r, "rough-resize").apply { isDaemon = true } }
+        val window = ArrayDeque<Future<ByteArray>>()
+        fun next(): ByteArray = try {
+            window.removeFirst().get()
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
+        }
         try {
             p.inputStream.use { input ->
                 while (true) {
                     if (cancel()) throw InterruptedException("stopped")
                     val buf = ByteArray(fw * fh * 3)
                     if (!readFully(input, buf)) break
-                    sink(first + done++, small(buf, fw, fh, half))
+                    window.addLast(pool.submit(Callable { small(buf, fw, fh, half) }))
+                    if (window.size >= 2 * RESIZE_THREADS) sink(first + done++, next())
                 }
+                while (window.isNotEmpty()) sink(first + done++, next())
             }
         } finally {
+            pool.shutdownNow()
             if (p.isAlive) p.destroyForcibly()
         }
         if (p.waitFor() != 0 && !cancel()) throw IOException("ffmpeg could not read the pictures of $video")
@@ -305,6 +320,9 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
          * 0.64 s for each sampled picture with blocks of 60, against 0.29 s for a read picture).
          */
         private const val BLOCK = 2
+
+        /** E491: the threads of the PilResize step of [pictures] (the pictures are equal with 1 and 4 threads). */
+        const val RESIZE_THREADS = 2
 
         /** The lab frame: 1920 px wide, the height of "scale=1920:-2" (an even number). */
         fun frameSize(probe: Probe): Pair<Int, Int> {

@@ -44,9 +44,10 @@
         "license": "Apache-2.0"
       },
       {
-        "name": "rally_basedelta.json",
-        "url": "https://github.com/zipper2110/banana-shot/releases/download/models-2026-12/rally_basedelta.json",
-        "sha256": "c462002a86357a49fa1d0ce1569346a6b011d7398c558a27112e706cca8f08e0",
+        "name": "rally_basedelta_r2.json",
+        "url": "https://github.com/zipper2110/banana-shot/releases/download/models-2026-12/rally_basedelta_r2.json",
+        "sha256": "f8bc3263e071d302cf08251d6df2040930a1a099116d43de6b75f224133c6a67",
+        "size": 10490226,
         "license": "BananaShot"
       }
     ]

@@ -161,7 +161,7 @@ if ($analyticsValues.Count -eq 0) {
 # Runtime 1.32 stops the JVM in msvcp140.dll when the runtime loaded an older msvcp140.dll than 14.40 (JDK 22 has
 # 14.36). The JVM loads the msvcp140.dll of runtime\bin first.
 $nativesHome = Join-Path $AppHome "natives\windows-x64"
-foreach ($file in @("models\dinov2_s14_252x448.onnx", "models\rally_basedelta.json", "onnxruntime\onnxruntime.dll",
+foreach ($file in @("models\dinov2_s14_252x448.onnx", "models\rally_basedelta_r2.json", "onnxruntime\onnxruntime.dll",
         "onnxruntime\onnxruntime4j_jni.dll", "onnxruntime\onnxruntime_providers_shared.dll")) {
     if (-not (Test-Path -LiteralPath (Join-Path $nativesHome $file))) {
         throw "The app image has no natives\windows-x64\$file (the Rough level)."

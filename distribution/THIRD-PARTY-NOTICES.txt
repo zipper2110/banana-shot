@@ -147,7 +147,7 @@ the computer of the user. The file is in natives/windows-x64/models.
   input normalization in the graph, and the mean of the patch tokens and of
   six picture cells as outputs. The position embedding is resized to this
   input size (as timm does); the other weights are not changed.
-The rally model of the Rough level (rally_basedelta.json) is a part of
+The rally model of the Rough level (rally_basedelta_r2.json) is a part of
 BananaShot.
 
 Thumbnail fonts

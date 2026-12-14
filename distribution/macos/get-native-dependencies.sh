@@ -68,7 +68,7 @@ done
 [[ "$models" -gt 0 ]] || { echo "The manifest has no roughModels files." >&2; exit 1; }
 
 for path in mpv/libmpv.dylib mpv/libmpv.2.dylib mpv/libMoltenVK.dylib ffmpeg/bin/ffmpeg ffmpeg/bin/ffprobe \
-  models/dinov2_s14_252x448.onnx models/rally_basedelta.json; do
+  models/dinov2_s14_252x448.onnx models/rally_basedelta_r2.json; do
   [[ -e "$OUT/$path" ]] || { echo "The native files are incomplete: $OUT/$path" >&2; exit 1; }
 done
 # The files have an ad-hoc signature. An Apple Silicon Mac does not run unsigned arm64 code.

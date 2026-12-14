@@ -88,6 +88,23 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
+    fun `the estimate of several files counts the serve step as for one file`(@TempDir dir: File) {
+        // the serve step runs when its two pose models are there (the files only need to exist here)
+        val models = File(dir, "models").apply { mkdirs() }
+        File(models, RoughPose.DETECTOR_FILE).writeText("x")
+        File(models, RoughPose.POSE_FILE).writeText("x")
+        val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16)
+        // m1015 in 2 files (A197 window check): 300.972 s and 299.259 s; the run took 270 s (serve step 79 s)
+        val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 300_972L, File(dir, "b.mp4") to 299_259L))
+        val perSecond = OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND + OnnxRoughRunner.SERVE_SECONDS
+        assertEquals(600.231 * perSecond, runner.estimateSeconds(video, null)!!, 1e-6)
+        // the range 100 to 200 s: file a from 40 to 260 s; the serve step only for the read seconds
+        val read = 220.0
+        assertEquals((read + OnnxRoughRunner.OUTSIDE_COST * (300.972 - read)) * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND +
+            read * OnnxRoughRunner.SERVE_SECONDS, runner.estimateSeconds(video, 100_000L..200_000L)!!, 1e-6)
+    }
+
+    @Test
     fun `the curve has one list for each read file, on the time base of the rows`(@TempDir dir: File) {
         val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe")
         val probe = RoughMedia.Probe(doubleArrayOf(0.0), false, 3, doubleArrayOf(0.0))

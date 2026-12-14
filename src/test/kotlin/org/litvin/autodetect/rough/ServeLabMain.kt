@@ -6,7 +6,8 @@ import java.io.File
 
 /**
  * The lab check of the serve step (E468, E470): the step of the app on the rows of a lab rally curve.
- * Arguments: video, prob.npy (the lab rally probability of each second), output JSON, "singles" or "doubles",
+ * Arguments: video, prob.npy (the lab rally probability of each second), output JSON, "singles" or "doubles" (the
+ * format of the settings; the people vote is only reported, E493),
  * the court corners JSON ([[x, y] x 4] in the pixels of the 1920 px frame, or "-"), t0, t1 (the rows that end after
  * t0 and start before t1, as the lab eval span), the model folder.
  * Doubles: the court of each row comes from the court detection (E472); the court corners file is then only a start
@@ -48,6 +49,7 @@ fun main(args: Array<String>) {
             mapOf("start" to row.start, "end" to row.end, "near" to s.near, "side" to s.side, "spotX" to s.spotX, "removed" to (i in r.removed),
                 "court" to r.courts.getOrNull(i)?.toList())
         },
+        "format" to OnnxRoughRunner.formatJson(doubles, r),
         "pictures" to r.pictures,
         "stepSeconds" to stepS,
         "courtSeconds" to r.courtSeconds,

@@ -22,6 +22,16 @@ object RoughServe {
     const val SAME_SPOT_M = 1.0
     val WINDOW = intArrayOf(-1, 0, 1)
 
+    /** E493: the people say doubles from this [doublesShare] on (the middle of the lab gap 0.18 to 0.80). */
+    const val DOUBLES_SHARE = 0.5
+
+    /** E493: the vote needs at least this many row starts with a picture; with fewer, the format is not known. */
+    const val MIN_VOTE_ROWS = 10
+
+    /** The format that the people show: "doubles", "singles", or null when fewer than [MIN_VOTE_ROWS] row starts. */
+    fun seenFormat(share: Double, rows: Int): String? =
+        if (rows < MIN_VOTE_ROWS) null else if (share >= DOUBLES_SHARE) "doubles" else "singles"
+
     class Frame(val ds: Int, val people: List<RoughPose.Person>)
 
     /**
@@ -50,15 +60,37 @@ object RoughServe {
      * those above the middle of the near player, 40 px to 0.7 x the near height tall, within 620 px of the middle.
      */
     fun nearFar(people: List<RoughPose.Person>, w: Int, h: Int): Pair<RoughPose.Person?, RoughPose.Person?> {
-        val near = people.filter { it.score > 0.5 && it.y2 > 0.45 * h }
-        if (near.isEmpty()) return null to null
-        val r = near.maxBy { it.height }
-        if (r.height < 150) return null to null
+        val r = nearPlayer(people, h) ?: return null to null
         val mid = w / 2.0
-        val far = people.filter {
+        return r to farCandidates(people, r, w).minByOrNull { abs(it.cx - mid) }
+    }
+
+    /** The near player of [nearFar]: the tallest person (score above 0.5) in the lower 55 %, at least 150 px tall. */
+    private fun nearPlayer(people: List<RoughPose.Person>, h: Int): RoughPose.Person? =
+        people.filter { it.score > 0.5 && it.y2 > 0.45 * h }.maxByOrNull { it.height }?.takeIf { it.height >= 150 }
+
+    /** The far candidates of [nearFar] for the near player [r]. */
+    private fun farCandidates(people: List<RoughPose.Person>, r: RoughPose.Person, w: Int): List<RoughPose.Person> {
+        val mid = w / 2.0
+        return people.filter {
             it.score > 0.4 && it.y2 < r.y1 + 0.5 * r.height && it.height > 40 && it.height < 0.7 * r.height && abs(it.cx - mid) < 620
         }
-        return r to far.minByOrNull { abs(it.cx - mid) }
+    }
+
+    /**
+     * E493: the doubles vote with no court: the share of the rows whose row start picture has 2 or more far candidates
+     * of [nearFar] (a row with no picture or no near player counts as no). [rows]: the people of the row start picture
+     * of each row, and the frame size (w, h). Lab set with the release pose pair: doubles m1001 0.80, m1016 0.87;
+     * singles m1015 0.15, m1020 0.01, m1021 0.12, m1030 0.18, m1116 0.01, iPhone 0.08. Doubles from [DOUBLES_SHARE].
+     * The vote is only reported ([seenFormat]): the rule of the serve step follows the format of the settings.
+     */
+    fun doublesShare(rows: List<Pair<List<RoughPose.Person>, Pair<Int, Int>>>): Double {
+        if (rows.isEmpty()) return 0.0
+        val two = rows.count { (people, size) ->
+            val r = nearPlayer(people, size.second)
+            r != null && farCandidates(people, r, size.first).size >= 2
+        }
+        return two.toDouble() / rows.size
     }
 
     /**

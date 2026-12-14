@@ -342,6 +342,7 @@ class OnnxRoughRunner(
         "thisRunSeconds" to Math.round(totalSeconds * 10) / 10.0,
         "created" to LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT)),
         "partial" to false,
+        "format" to formatJson(serveInput.doubles, serve),
         "warnings" to r.silentParts.map { "$NO_SOUND_WARNING ${it.video.name}" } +
             serveWarnings(r.rows.size, serve, serveInput.doubles, serveModels),
         "rallies" to ralliesJson(r.rows, serve),
@@ -457,6 +458,18 @@ class OnnxRoughRunner(
          * row. Before, the court warning came for each doubles match with no project court, also when the serve step
          * found the court by itself (S2 window check, m1016: 39 of 60 rows with a server).
          */
+        /**
+         * E493 and the user decision "Singles or doubles": the format of the run ("chosen": the settings; the serve step
+         * uses it) and the format that the people show ("seen", [RoughServe.seenFormat]; null with no serve step or too
+         * few row starts), the share of the row starts with 2 or more far people, and the count of row starts used.
+         */
+        internal fun formatJson(doubles: Boolean, serve: RoughServeStage.Output?): Map<String, Any?> = linkedMapOf(
+            "chosen" to if (doubles) DetectSettings.FORMAT_DOUBLES else DetectSettings.FORMAT_SINGLES,
+            "seen" to serve?.seen,
+            "share" to serve?.let { Math.round(it.doublesShare * 1000) / 1000.0 },
+            "rows" to (serve?.voteRows ?: 0),
+        )
+
         internal fun serveWarnings(rows: Int, serve: RoughServeStage.Output?, doubles: Boolean, models: Boolean): List<String> = when {
             rows == 0 -> emptyList()
             !models -> listOf(NO_SERVE_MODELS_WARNING)

@@ -201,6 +201,32 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
+    fun `the result file has the chosen format and the format that the people show (E493)`(@TempDir dir: File) {
+        val video = File(dir, "v.mp4").apply { writeBytes(ByteArray(1000) { it.toByte() }) }
+        val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe")
+        val probe = RoughMedia.Probe(doubleArrayOf(0.0, 1.0), false, 120, doubleArrayOf(0.0, 1.0))
+        val r = RoughPipeline.Result(listOf(RoughRows.Row(10.0, 25.0, 0.8)), FloatArray(120), 120, probe,
+            emptyArray(), emptyArray(), emptyArray(), emptyArray(), mapOf("media" to 1.0))
+        val serves = listOf(RoughServe.Serve(null, null))
+        val settings = DetectSettings(ballPass = false)
+        // singles chosen, the people show doubles (m1001 with no team names): a mismatch for the result page
+        val mismatch = RoughServeStage.Output(serves, emptySet(), 3, doubles = false, doublesShare = 0.8037, voteRows = 121)
+        val json = runner.resultJson(video, dir, settings, r, null, 1.0, serve = mismatch)
+        assertEquals(mapOf("chosen" to "singles", "seen" to "doubles", "share" to 0.804, "rows" to 121), json["format"])
+        assertEquals(emptyList<Any>(), json["warnings"])
+        // doubles chosen and seen; too few row starts: not known; no serve step: only the chosen format
+        val doubles = DetectSettings(ballPass = false, format = DetectSettings.FORMAT_DOUBLES)
+        val same = RoughServeStage.Output(serves, emptySet(), 3, listOf(null), doubles = true, doublesShare = 0.87, voteRows = 40)
+        val j2 = runner.resultJson(video, dir, doubles, r, null, 1.0, serve = same, serveInput = OnnxRoughRunner.serveInputOf(doubles))
+        assertEquals(mapOf("chosen" to "doubles", "seen" to "doubles", "share" to 0.87, "rows" to 40), j2["format"])
+        assertEquals(listOf(OnnxRoughRunner.NO_COURT_WARNING), j2["warnings"])
+        val few = RoughServeStage.Output(serves, emptySet(), 3, doubles = false, doublesShare = 1.0, voteRows = RoughServe.MIN_VOTE_ROWS - 1)
+        assertEquals(null, runner.resultJson(video, dir, settings, r, null, 1.0, serve = few)["format"].let { (it as Map<*, *>)["seen"] })
+        assertEquals(mapOf("chosen" to "singles", "seen" to null, "share" to null, "rows" to 0),
+            runner.resultJson(video, dir, settings, r, null, 1.0)["format"])
+    }
+
+    @Test
     fun `serve warnings - no court only when the serve step found no court at any row`() {
         val serves = List(3) { RoughServe.Serve(null, null) }
         val court = DoubleArray(8)

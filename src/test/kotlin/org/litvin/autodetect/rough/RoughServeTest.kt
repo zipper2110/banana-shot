@@ -124,6 +124,98 @@ class RoughServeTest {
     }
 
     @Test
+    fun `the doubles vote counts the rows with 2 or more far people at the row start`() {
+        // E493, m1001 point 10 (a far ad serve): the near player, the far net player and the far server
+        val near = person(160f, 427f, 726f, 993f)
+        val farNet = person(870f, 73f, 952f, 225f)
+        val farServer = person(1360f, 2f, 1420f, 107f)
+        val size = 1920 to 1080
+        assertEquals(1.0, RoughServe.doublesShare(listOf(listOf(near, farNet, farServer) to size)))
+        // singles: one far player; a row with no near player counts as no
+        assertEquals(0.0, RoughServe.doublesShare(listOf(listOf(near, farNet) to size, listOf(farNet, farServer) to size)))
+        val share = RoughServe.doublesShare(List(4) { listOf(near, farNet, farServer) to size } + List(4) { listOf(near, farServer) to size })
+        assertEquals(0.5, share)
+        assertTrue(share >= RoughServe.DOUBLES_SHARE)
+        assertEquals(0.0, RoughServe.doublesShare(emptyList()))
+        assertEquals("doubles", RoughServe.seenFormat(0.5, RoughServe.MIN_VOTE_ROWS))
+        assertEquals("singles", RoughServe.seenFormat(0.18, 200))
+        assertNull(RoughServe.seenFormat(1.0, RoughServe.MIN_VOTE_ROWS - 1))
+    }
+
+    // ---- the saved people of the app serve step on the lab rows (E473 port, a_poseapp) ----
+
+    private val poseApp = java.io.File("D:/bananashot-lab/ws/s5/a_poseapp")
+    private val userTruth = java.io.File("D:/bananashot-lab/ws/s5/a_far/truth_m1001_user.json")
+
+    /** The rows of a saved run: the start, the frames of the seconds a - 1, a, a + 1, and the saved court (or null). */
+    private class SavedRow(val start: Double, val frames: List<RoughServe.Frame>, val court: DoubleArray?)
+
+    private fun saved(m: String): List<SavedRow> {
+        val json = com.fasterxml.jackson.databind.ObjectMapper().readTree(java.io.File(poseApp, "app_$m.json"))
+        val times = json["pictureTimes"].properties().associate { it.key.toInt() to it.value.asDouble() }
+        fun peopleAt(s: Int): List<RoughPose.Person>? {
+            val k = times.minByOrNull { abs(it.value - (s + 0.5)) }?.takeIf { abs(it.value - (s + 0.5)) <= 1.0 }?.key ?: return null
+            return json["people"][k.toString()].map { p ->
+                val v = FloatArray(p.size()) { p[it].floatValue() }
+                RoughPose.Person(v[0], v[1], v[2], v[3], v[4], v.copyOfRange(5, v.size))
+            }
+        }
+        return json["rows"].map { r ->
+            val a = Math.round(r["start"].asDouble()).toInt()
+            val frames = RoughServe.WINDOW.toList().mapNotNull { ds -> peopleAt(a + ds)?.let { RoughServe.Frame(ds, it) } }
+            val court = r["court"]?.takeIf { it.isArray }?.let { c -> DoubleArray(c.size()) { c[it].asDouble() } }
+            SavedRow(r["start"].asDouble(), frames, court)
+        }
+    }
+
+    private fun share(rows: List<SavedRow>) =
+        RoughServe.doublesShare(rows.map { r -> r.frames.firstOrNull { it.ds == 0 }?.people.orEmpty() to (1920 to 1080) })
+
+    @Test
+    fun `the vote says doubles for m1001 and m1016 and singles for m1116 on the saved people`() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.io.File(poseApp, "app_m1001.json").isFile, "no saved app people")
+        val dbl1 = share(saved("m1001"))
+        val dbl2 = share(saved("m1016"))
+        val sgl = share(saved("m1116"))
+        println("VOTE m1001 $dbl1, m1016 $dbl2, m1116 $sgl")
+        assertEquals(listOf("doubles", "doubles", "singles"), listOf(dbl1, dbl2, sgl).map { RoughServe.seenFormat(it, 200) })
+    }
+
+    /**
+     * E493, the user range of m1001 (a doubles match): the rule follows the format of the settings. Singles (the user
+     * run, no team names): the far sides mostly wrong. Doubles (the saved court of each row): the right side of each
+     * row that has one, on more rows. The people show doubles in both cases. The truth: the score replay
+     * (truth_m1001_user.json).
+     */
+    @Test
+    fun `on the user range of m1001 a doubles setting gives the right sides and a singles setting the old ones`() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.io.File(poseApp, "app_m1001.json").isFile && userTruth.isFile, "no saved app people")
+        val truth = com.fasterxml.jackson.databind.ObjectMapper().readTree(userTruth)["side"]
+        val rows = saved("m1001").filter { it.start in 3074.8..6897.2 }
+        assertTrue(share(rows) >= RoughServe.DOUBLES_SHARE)
+        var singlesOk = 0; var singlesN = 0; var farOk = 0; var farN = 0; var doublesOk = 0; var doublesN = 0; var withTruth = 0
+        for (r in rows) {
+            val want = truth[Math.round(r.start).toInt().toString()]?.asText() ?: continue
+            withTruth++
+            val s = RoughServe.singles(r.frames, 1920, 1080)
+            if (s.side != null) {
+                singlesN++; if (s.side == want) singlesOk++
+                if (s.near == false) { farN++; if (s.side == want) farOk++ }
+            }
+            val c = r.court ?: continue
+            val toCourt = RoughServe.courtMap(
+                listOf(doubleArrayOf(c[0], c[1]), doubleArrayOf(c[2], c[3]), doubleArrayOf(c[6], c[7]), doubleArrayOf(c[4], c[5])),
+                RoughServe.SERVICE_CORNERS)
+            val d = RoughServe.doubles(r.frames, toCourt)
+            if (d.side != null) { doublesN++; if (d.side == want) doublesOk++ }
+        }
+        println("USER RANGE rows with truth $withTruth: singles $singlesOk/$singlesN (far $farOk/$farN), doubles $doublesOk/$doublesN")
+        assertEquals(doublesN, doublesOk, "the doubles rule gives no wrong side")
+        assertTrue(doublesN > singlesN, "the doubles rule covers more rows: $doublesN against $singlesN")
+        assertTrue(farOk * 2 < farN, "the singles rule had most far sides wrong: $farOk/$farN")
+    }
+
+    @Test
     fun `median as numpy`() {
         assertEquals(2.0, RoughServe.median(listOf(3.0, 1.0, 2.0)))
         assertEquals(2.5, RoughServe.median(listOf(4.0, 1.0, 2.0, 3.0)))

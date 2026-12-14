@@ -6,6 +6,9 @@ import java.io.File
  * The serve step after the Rough rows (gap program "Server end and side into the app", E468, E470): for each row the
  * pictures of the seconds a - 1, a and a + 1 of its file (the pictures of the image stage, [RoughMedia.Probe.pictureOfSecond]),
  * the people ([RoughPose]), the server end and the serve side ([RoughServe]), then the same-side fault rule.
+ * - The rule follows the format of the settings (the user, gap-program "Singles or doubles (user)"). The people also
+ *   vote on the format (E493, [RoughServe.doublesShare]); the vote does not change the rule, it is only reported, so
+ *   the app can show a mismatch (m1001, a doubles match run as singles: far side 4 of 19 right).
  * - Singles: the E468 rule with no court.
  * - Doubles: the E470 rule with the court of each row (E472, plan (b)): a [CourtDetect] at the start of each file (a
  *   file has its own camera position), then a [CourtTrack] fit on the picture of the row start. A row with no trusted
@@ -22,6 +25,8 @@ class RoughServeStage(
     /**
      * [serves]: one for each row; [removed]: the indexes of the rows that the fault rule takes out; [courts]: doubles
      * only, the court of each row (the 4 service-line corners as [CourtDetect.COURT4] in pixels; null: no trusted court).
+     * E493: [doubles] = the rule that ran (the format of the settings); [doublesShare] and [voteRows]: the vote of the
+     * people ([RoughServe.doublesShare]); [seen] = the format that the people show, or null (too few row starts).
      */
     class Output(
         val serves: List<RoughServe.Serve>,
@@ -29,7 +34,12 @@ class RoughServeStage(
         val pictures: Int,
         val courts: List<DoubleArray?> = emptyList(),
         val courtSeconds: Double = 0.0,
-    )
+        val doubles: Boolean = false,
+        val doublesShare: Double = 0.0,
+        val voteRows: Int = 0,
+    ) {
+        val seen: String? get() = RoughServe.seenFormat(doublesShare, voteRows)
+    }
 
     /** A file of the match: its start on the timeline, its count of seconds, its frame times. */
     class FileRef(val video: File, val startS: Double, val seconds: Int, val probe: RoughMedia.Probe)
@@ -50,7 +60,7 @@ class RoughServeStage(
         cancel: () -> Boolean = { false },
         people: (File, Int, List<RoughPose.Person>) -> Unit = { _, _, _ -> },
     ): Output {
-        if (rows.isEmpty()) return Output(emptyList(), emptySet(), 0)
+        if (rows.isEmpty()) return Output(emptyList(), emptySet(), 0, doubles = doubles)
         val media = RoughMedia(ffmpeg, ffprobe)
         val starts = HashMap<File, Double>()
         var pictures = 0
@@ -58,8 +68,11 @@ class RoughServeStage(
         var courtNanos = 0L
         var track: CourtTrack? = null
         var trackFile: FileRef? = null
+        // E493: the people of the row start picture of each row (null: no picture), for the vote
+        val rowStart = ArrayList<Pair<List<RoughPose.Person>, Pair<Int, Int>>?>()
         val serves = RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads).use { pose ->
             rows.mapIndexed { i, row ->
+                rowStart.add(null)
                 if (cancel()) throw InterruptedException("stopped")
                 progress(i.toDouble() / rows.size)
                 val f = files.lastOrNull { it.startS <= row.start + 1e-6 } ?: files.first()
@@ -96,12 +109,14 @@ class RoughServeStage(
                     decoded[j]?.let { found[pic] = pose.persons(it, w, h).also { p -> people(f.video, pic, p) }; pictures++ }
                 }
                 val frames = seconds.mapIndexedNotNull { j, s -> found[idx[j]]?.let { RoughServe.Frame(s - a, it) } }
+                rowStart[i] = frames.firstOrNull { it.ds == 0 }?.let { it.people to (w to h) }
                 if (doubles) RoughServe.doubles(frames, toCourt!!) else RoughServe.singles(frames, w, h)
             }
         }
         val removed = RoughServe.faultRows(rows.map { it.start }.toDoubleArray(), rows.map { it.end }.toDoubleArray(), serves, doubles)
         progress(1.0)
-        return Output(serves, removed, pictures, courts, courtNanos / 1e9)
+        val used = rowStart.filterNotNull()
+        return Output(serves, removed, pictures, courts, courtNanos / 1e9, doubles, RoughServe.doublesShare(used), used.size)
     }
 
     /** The picture of second [s] of the file [f] (BGR, the lab frame size), or null. */

@@ -69,7 +69,10 @@ class Truth(unittest.TestCase):
         project(d, [clip("a", 100, 110, 1), clip("f", 115, 118, 1), clip("b", 120, 130, 1), clip("c", 140, 150)],
                 {"a": "P1", "f": "NONE", "b": "P2", "c": "P1", "gone": "P2"}, {"a": "P1"},
                 [{"pointStartMs": 50000, "pointEndMs": 60000, "kind": "RALLY"},
-                 {"pointStartMs": 131000, "pointEndMs": 138000, "kind": "SHORT"}])
+                 {"pointStartMs": 131000, "pointEndMs": 138000, "kind": "SHORT"},
+                 {"pointStartMs": 151000, "pointEndMs": 155000, "kind": "RALLY", "reason": "fault", "removedBy": "rule",
+                  "kept": True},
+                 {"pointStartMs": 60000, "pointEndMs": 100000, "reason": "gap", "removedBy": "rule", "kept": True}])
         return d, ib.make_truth(d)
 
     def test_points_faults_added_and_deleted(self):
@@ -82,7 +85,8 @@ class Truth(unittest.TestCase):
         self.assertEqual(1, p[3]["nearPlayer"])                 # from the nearest clip of the same game
         self.assertEqual([True, None, False, True], [x["winnerNear"] for x in p])
         self.assertEqual([1, 1, 1, 1], [x["server"] for x in p])
-        self.assertEqual([True, False], [x["warmup"] for x in t["deleted"]])
+        self.assertEqual([True, False], [x["warmup"] for x in t["deleted"]])     # the 2 rule records are skipped
+        self.assertEqual([50.0, 131.0], [x["start"] for x in t["deleted"]])
         self.assertTrue(t["detectionSwapped"])
 
     def test_the_truth_is_not_written_in_the_project(self):

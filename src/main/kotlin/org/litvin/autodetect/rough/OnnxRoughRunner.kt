@@ -119,8 +119,8 @@ class OnnxRoughRunner(
     override val stageWeights: Map<DetectStage, Double>
         get() = STAGE_SECONDS + (if (RoughServeStage.available(modelDir)) mapOf(DetectStage.SERVE to serveSeconds()) else emptyMap())
 
-    /** The serve step for one second of video on this computer: [SERVE_SECONDS] scaled by the count of threads. */
-    private fun serveSeconds(): Double = SERVE_SECONDS * REFERENCE_THREADS / threads.coerceAtLeast(1)
+    /** The serve step for one second of video on this computer ([serveSecondsFor] the threads of this runner). */
+    private fun serveSeconds(): Double = serveSecondsFor(threads)
 
     override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? {
         val total = videoSeconds(video)
@@ -478,10 +478,16 @@ class OnnxRoughRunner(
         }
 
         /**
-         * The threads of the pose models (the serve step): half of [threads] (the logical processors), at most 8. On the
-         * PC with 16 logical processors 16 threads took 3.1 s for each picture, 8 threads 1.2 s (E468).
+         * The threads of the pose models (the serve step): the cores of [threads] logical processors ([RoughImage.cores]),
+         * at most 8. On the PC with 16 logical processors 16 threads took 3.1 s for each picture, 8 threads 1.2 s (E468).
+         * Apple silicon has no SMT: all logical processors. Before, the M1 (8 cores) got 4 threads; on the PC 4 threads
+         * took 4.44 s for each row and 8 threads 3.26 s, with byte-equal people (S5 P1, m1116, 46 rows).
          */
-        internal fun poseThreads(threads: Int): Int = (threads / 2).coerceIn(1, 8)
+        internal fun poseThreads(
+            threads: Int,
+            os: String = System.getProperty("os.name").orEmpty(),
+            arch: String = System.getProperty("os.arch").orEmpty(),
+        ): Int = RoughImage.cores(threads, os, arch).coerceIn(1, 8)
 
         /**
          * The run time for one second of video with the E491 thread rule ([RoughImage.ortThreads]), not scaled by the
@@ -494,8 +500,22 @@ class OnnxRoughRunner(
          */
         const val SECONDS_PER_VIDEO_SECOND = 0.21
 
-        /** The threads of the serve step reference ([SERVE_SECONDS]): the serve step is still scaled by the threads. */
-        const val REFERENCE_THREADS = 16
+        /** The cores of the serve step reference ([SERVE_SECONDS]): the dev PC, 8 cores (16 logical processors). */
+        const val REFERENCE_CORES = 8
+
+        /**
+         * The serve step for one second of video on a computer with [logical] processors: [SERVE_SECONDS] times
+         * [REFERENCE_CORES] / the cores ([RoughImage.cores], the Apple silicon rule of [RoughImage.ortThreads]), with at
+         * most [REFERENCE_CORES] cores (the pose has at most 8 threads, [poseThreads]). Before, the step was scaled by the
+         * logical processors: the M1 run of S6 (8 cores, 8 logical processors, 206 rows in 8087 s) got 0.21 s for each
+         * second of video and took 0.124 s; the estimate of the run was about 40 % too long. The PC values stay (16
+         * logical processors: 0.105; 8: 0.21).
+         */
+        internal fun serveSecondsFor(
+            logical: Int,
+            os: String = System.getProperty("os.name").orEmpty(),
+            arch: String = System.getProperty("os.arch").orEmpty(),
+        ): Double = SERVE_SECONDS * REFERENCE_CORES / RoughImage.cores(logical, os, arch).coerceIn(1, REFERENCE_CORES)
 
         /**
          * A197: the run time of each stage for one second of video, for the progress bars (E454, the m1020 clip, 900 s
@@ -504,7 +524,7 @@ class OnnxRoughRunner(
          * [DetectProgress] are the times of the Python script: with them the bars ran to 97 % at 31 % of the image stage.
          */
         /**
-         * The serve step for one second of video with [REFERENCE_THREADS] threads (E468: 3 pictures for each row, about
+         * The serve step for one second of video with [REFERENCE_CORES] cores (E468: 3 pictures for each row, about
          * 107 rows in an hour, 1.2 s for each picture with 8 pose threads: 6.3 min for each hour of video).
          */
         const val SERVE_SECONDS = 0.105

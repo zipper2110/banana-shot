@@ -4,6 +4,8 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.exp
 import kotlin.math.floor
@@ -22,6 +24,11 @@ import kotlin.math.sign
  *   for each box.
  * The picture is BGR bytes of the lab frame (1920 px wide). The pixel steps follow OpenCV (resize and warpAffine with
  * INTER_LINEAR) in floating point; OpenCV uses fixed point, so a pixel can differ by 1 level.
+ *
+ * Memory (S5, the M1 run: peak RSS 2 GB in the serve step): the model inputs are 2 direct buffers that all runs use
+ * again (ONNX Runtime reads them with no copy), the YOLOX output is read as one float buffer (not 8400 Java arrays),
+ * and the full-frame tile is the picture itself (no copy). The people are byte-equal to the code before. The ONNX
+ * Runtime memory arena stays on: with it off the step took 6 to 11 % longer for 160 to 170 MB less memory (S5 P3).
  */
 class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.getRuntime().availableProcessors()) : AutoCloseable {
 
@@ -39,6 +46,8 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
     }
     private val det: OrtSession = env.createSession(detector.absolutePath, options())
     private val pos: OrtSession = env.createSession(pose.absolutePath, options())
+    private val detInput: FloatBuffer = direct(3 * DET_SIZE * DET_SIZE)
+    private val poseInput: FloatBuffer = direct(3 * POSE_W * POSE_H)
 
     /** The people of a BGR picture of [w] x [h] pixels. */
     fun persons(bgr: ByteArray, w: Int, h: Int): List<Person> {
@@ -50,7 +59,7 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
     internal fun detect(bgr: ByteArray, w: Int, h: Int): List<FloatArray> {
         val out = ArrayList<FloatArray>()
         for ((x0, y0, x1, y1) in tiles(w, h)) {
-            val tile = crop(bgr, w, x0, y0, x1, y1)
+            val tile = if (x0 == 0 && y0 == 0 && x1 == w && y1 == h) bgr else crop(bgr, w, x0, y0, x1, y1)
             for (b in yolox(tile, x1 - x0, y1 - y0)) {
                 if ((x0 > 0 && b[0] < 3) || (x1 < w && b[2] > (x1 - x0) - 3)) continue
                 out.add(floatArrayOf(b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0))
@@ -66,16 +75,18 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         val rh = (h * ratio).toInt()
         val small = resizeBilinear(img, w, h, rw, rh)
         val plane = DET_SIZE * DET_SIZE
-        val input = FloatArray(3 * plane) { 114f }
+        val input = detInput
+        for (i in 0 until 3 * plane) input.put(i, 114f)
         for (y in 0 until rh) for (x in 0 until rw) {
             val s = (y * rw + x) * 3
             val d = y * DET_SIZE + x
-            for (c in 0 until 3) input[c * plane + d] = (small[s + c].toInt() and 0xFF).toFloat()
+            for (c in 0 until 3) input.put(c * plane + d, (small[s + c].toInt() and 0xFF).toFloat())
         }
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 3, DET_SIZE.toLong(), DET_SIZE.toLong())).use { t ->
+        input.rewind()
+        OnnxTensor.createTensor(env, input, longArrayOf(1, 3, DET_SIZE.toLong(), DET_SIZE.toLong())).use { t ->
             det.run(mapOf(det.inputNames.first() to t)).use { out ->
-                @Suppress("UNCHECKED_CAST")
-                return decodeYolox((out.get(0).value as Array<Array<FloatArray>>)[0], ratio)
+                val o = out.get(0) as OnnxTensor
+                return decodeYolox(o.floatBuffer, o.info.shape[2].toInt(), ratio)
             }
         }
     }
@@ -89,7 +100,7 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         val aspect = POSE_W.toDouble() / POSE_H
         if (sw > sh * aspect) sh = sw / aspect else sw = sh * aspect
         val input = warp(bgr, w, h, cx, cy, sw)
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 3, POSE_H.toLong(), POSE_W.toLong())).use { t ->
+        OnnxTensor.createTensor(env, input, longArrayOf(1, 3, POSE_H.toLong(), POSE_W.toLong())).use { t ->
             pos.run(mapOf(pos.inputNames.first() to t)).use { out ->
                 @Suppress("UNCHECKED_CAST")
                 val kp = heatmapKeypoints((out.get(0).value as Array<Array<Array<FloatArray>>>)[0], cx, cy, sw, sh)
@@ -105,10 +116,10 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
      * input; warpAffine samples the picture at the inverse map of each integer output pixel (border 0); then the RGB
      * order and (value / 255 - mean) / std with the ImageNet mean and std (the MMPose 0.x training config).
      */
-    private fun warp(bgr: ByteArray, w: Int, h: Int, cx: Double, cy: Double, sw: Double): FloatArray {
+    private fun warp(bgr: ByteArray, w: Int, h: Int, cx: Double, cy: Double, sw: Double): FloatBuffer {
         val s = POSE_W / sw
         val plane = POSE_W * POSE_H
-        val out = FloatArray(3 * plane)
+        val out = poseInput
         for (y in 0 until POSE_H) {
             val fy = (y - POSE_H * 0.5) / s + cy
             for (x in 0 until POSE_W) {
@@ -122,7 +133,7 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
                         if (xx < 0 || yy < 0 || xx >= w || yy >= h) 0.0 else (bgr[(yy * w + xx) * 3 + c].toInt() and 0xFF).toDouble()
                     val v = (1 - ay) * ((1 - ax) * px(x0, y0) + ax * px(x0 + 1, y0)) + ay * ((1 - ax) * px(x0, y0 + 1) + ax * px(x0 + 1, y0 + 1))
                     val rgb = 2 - c
-                    out[rgb * plane + y * POSE_W + x] = ((v.roundToInt().coerceIn(0, 255) / 255.0 - MEAN[rgb]) / STD[rgb]).toFloat()
+                    out.put(rgb * plane + y * POSE_W + x, ((v.roundToInt().coerceIn(0, 255) / 255.0 - MEAN[rgb]) / STD[rgb]).toFloat())
                 }
             }
         }
@@ -158,18 +169,26 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
          * [NMS_IOU]. Each box: x1, y1, x2, y2, score.
          */
         internal fun decodeYolox(raw: Array<FloatArray>, ratio: Double, size: Int = DET_SIZE): List<FloatArray> {
+            val cols = raw.firstOrNull()?.size ?: 0
+            val flat = FloatBuffer.allocate(raw.size * cols)
+            for (r in raw) flat.put(r)
+            return decodeYolox(flat.rewind() as FloatBuffer, cols, ratio, size)
+        }
+
+        /** [decodeYolox] on the output as one buffer: row i is the [cols] floats from i x [cols]. */
+        internal fun decodeYolox(raw: FloatBuffer, cols: Int, ratio: Double, size: Int = DET_SIZE): List<FloatArray> {
             val boxes = ArrayList<FloatArray>()
             var row = 0
             for (stride in intArrayOf(8, 16, 32)) {
                 val n = size / stride
                 for (gy in 0 until n) for (gx in 0 until n) {
-                    val o = raw[row++]
-                    val score = o[4] * o[5]
+                    val o = row++ * cols
+                    val score = raw.get(o + 4) * raw.get(o + 5)
                     if (score.toDouble() <= DET_SCORE) continue
-                    val cx = (o[0] + gx).toDouble() * stride
-                    val cy = (o[1] + gy).toDouble() * stride
-                    val bw = exp(o[2].toDouble()) * stride
-                    val bh = exp(o[3].toDouble()) * stride
+                    val cx = (raw.get(o) + gx).toDouble() * stride
+                    val cy = (raw.get(o + 1) + gy).toDouble() * stride
+                    val bw = exp(raw.get(o + 2).toDouble()) * stride
+                    val bh = exp(raw.get(o + 3).toDouble()) * stride
                     boxes.add(floatArrayOf(((cx - bw / 2) / ratio).toFloat(), ((cy - bh / 2) / ratio).toFloat(),
                         ((cx + bw / 2) / ratio).toFloat(), ((cy + bh / 2) / ratio).toFloat(), score))
                 }
@@ -229,6 +248,9 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         }
 
         /** pose_extract.tiles: the full frame, then 2 overlapping tiles of the upper part (y from 5 % to 65 %). */
+        private fun direct(floats: Int): FloatBuffer =
+            ByteBuffer.allocateDirect(4 * floats).order(ByteOrder.nativeOrder()).asFloatBuffer()
+
         internal fun tiles(w: Int, h: Int): List<IntArray> {
             val y0 = (0.05 * h).toInt()
             val y1 = (0.65 * h).toInt()

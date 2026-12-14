@@ -58,6 +58,28 @@ class RoughImage(model: File, threads: Int = ortThreads(), private val batch: In
 
     val count: Int get() = dino.size + pending.size
 
+    /** The count of pictures of this file with rows (the pictures of a batch get their rows when the batch is full). */
+    val rows: Int get() = dino.size
+
+    /**
+     * The rows of the pictures [from] to [rows] of this file, and the values of the last picture (for [restore]).
+     * Only right after a full batch: then no picture waits for its rows.
+     */
+    fun snapshot(from: Int): RoughResume.Rows {
+        check(pending.isEmpty()) { "a picture waits for its rows" }
+        return RoughResume.Rows(dino.subList(from, dino.size).toTypedArray(), delta.subList(from, delta.size).toTypedArray(),
+            prevGrid, prevFull)
+    }
+
+    /** A continued file: the saved rows of its first pictures and the values of the last of them (the picture before). */
+    fun restore(saved: RoughResume.Rows) {
+        check(pending.isEmpty() && dino.isEmpty()) { "restore only at the start of a file" }
+        dino.addAll(saved.dino)
+        delta.addAll(saved.delta)
+        prevGrid = saved.prevGrid
+        prevFull = saved.prevFull
+    }
+
     private fun flush() {
         if (pending.isEmpty()) return
         val b = pending.size

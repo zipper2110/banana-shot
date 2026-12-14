@@ -1,6 +1,8 @@
 package org.litvin.autodetect.rough
 
+import org.litvin.autodetect.VideoIdentity
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -26,6 +28,10 @@ import kotlin.math.floor
  * standardization numbers come from the full video: the sound features of all seconds (the sound stage is cheap and
  * reads the full files), and DINO on one picture pair each [SAMPLE_S] s outside the read seconds (the picture and the
  * picture before it, for dinodelta). The rows stay in timeline seconds.
+ *
+ * A continued run ([RoughResume]): the media stage, the audio of each file and the DINO rows of each file come from the
+ * saved results of an earlier run when their key is the same; the image stage continues after the last saved chunk.
+ * The rally stage always runs (about 1 s).
  */
 class RoughPipeline(
     private val ffmpeg: String,
@@ -98,6 +104,8 @@ class RoughPipeline(
      * Item 29: runs the stages on the files [parts] of one match, in timeline order. [rangeOf]: for the length of the
      * timeline in whole seconds, the range t0 to t1 s of the rows (null: all); only the files that the range touches are
      * read. [part]: (index, count) when a stage starts on a file. The other arguments are as in the run of one video.
+     * [resume]: the saved results of an earlier run (null: none are read or saved). [skipped]: a stage whose results all
+     * came from [resume] (it does not run). [resumed]: (stage, part) the part of a stage that an earlier run did.
      */
     fun run(
         parts: List<Part>,
@@ -105,9 +113,17 @@ class RoughPipeline(
         progress: (String, Double) -> Unit = { _, _ -> },
         part: (Int, Int) -> Unit = { _, _ -> },
         cancel: () -> Boolean = { false },
+        resume: RoughResume? = null,
+        skipped: (String) -> Unit = {},
+        resumed: (String, Double) -> Unit = { _, _ -> },
     ): Result {
         require(parts.isNotEmpty()) { "no video file" }
         val media = RoughMedia(ffmpeg, ffprobe)
+        val ids by lazy { parts.map { VideoIdentity.of(it.video) } }
+        // a fault of a save never stops the run: the run only cannot continue from that point later
+        fun save(body: (RoughResume) -> Unit) {
+            if (resume != null) runCatching { body(resume) }
+        }
         val times = LinkedHashMap<String, Double>()
         fun <T> stage(name: String, body: () -> T): T {
             progress(name, 0.0)
@@ -118,7 +134,8 @@ class RoughPipeline(
             return r
         }
 
-        val probed = stage(MEDIA) {
+        val mediaKey by lazy { "media|" + parts.indices.joinToString(";") { i -> "${ids[i]},${parts[i].startS},${parts[i].lengthS}" } }
+        val probed = resume?.media(mediaKey)?.takeIf { it.size == parts.size }?.also { skipped(MEDIA) } ?: stage(MEDIA) {
             var next = 0.0
             parts.mapIndexed { i, p ->
                 part(i, parts.size)
@@ -132,7 +149,7 @@ class RoughPipeline(
                 next = start + length
                 Probed(probe, sound, start, length)
             }
-        }
+        }.also { p -> save { it.saveMedia(mediaKey, p) } }
         val n = timelineEnd(probed.map { it.start to maxOf(it.length, it.probe.seconds.toDouble()) })
         val range = rangeOf(n)
         val infos = probed.mapIndexed { i, p ->
@@ -149,17 +166,28 @@ class RoughPipeline(
             )
         }
 
-        val sound = stage(AUDIO) {
+        val audioKeys by lazy { read.map { "audio|${ids[it.index]}|${it.seconds}|${it.hasAudio}" } }
+        // no sound: NaN rows; the rally model skips NaN in the standardization and puts the match mean there
+        fun silent(info: PartInfo) = Array(info.seconds) { FloatArray(RoughAudio.COLUMNS) { Float.NaN } } to
+            Array(info.seconds) { FloatArray(3 * RoughMel.NMEL) { Float.NaN } }
+        val savedSound = read.mapIndexed { j, info -> if (info.hasAudio) resume?.audio(info.index, audioKeys[j]) else null }
+        val sound = if (resume != null && read.indices.all { savedSound[it] != null || !read[it].hasAudio }) {
+            skipped(AUDIO)
+            read.mapIndexed { j, info -> savedSound[j] ?: silent(info) }
+        } else stage(AUDIO) {
             val total = read.sumOf { it.seconds } * RoughAudio.SAMPLE_RATE.toDouble()
             var done = 0L
-            read.map { info ->
+            read.mapIndexed { j, info ->
                 part(info.index, parts.size)
-                if (!info.hasAudio) {
+                val saved = savedSound[j]
+                if (saved != null) {
                     done += info.seconds.toLong() * RoughAudio.SAMPLE_RATE
                     progress(AUDIO, minOf(0.99, done / total))
-                    // no sound: NaN rows; the rally model skips NaN in the standardization and puts the match mean there
-                    Array(info.seconds) { FloatArray(RoughAudio.COLUMNS) { Float.NaN } } to
-                        Array(info.seconds) { FloatArray(3 * RoughMel.NMEL) { Float.NaN } }
+                    saved
+                } else if (!info.hasAudio) {
+                    done += info.seconds.toLong() * RoughAudio.SAMPLE_RATE
+                    progress(AUDIO, minOf(0.99, done / total))
+                    silent(info)
                 } else {
                     val a = RoughAudio()
                     val m = RoughMel(info.seconds)
@@ -171,20 +199,39 @@ class RoughPipeline(
                         progress(AUDIO, minOf(0.99, (done + frames) / total))
                     }
                     done += info.seconds.toLong() * RoughAudio.SAMPLE_RATE
-                    a.features(info.seconds) to m.features()
+                    (a.features(info.seconds) to m.features()).also { f -> save { it.saveAudio(info.index, audioKeys[j], f.first, f.second) } }
                 }
             }
         }
 
-        val pictures = stage(IMAGE) {
+        val spans = read.map { pictureSpan(it) }
+        val samples = read.map { samplePairs(it) }
+        val imageKeys = if (resume == null) emptyList() else {
+            val dino = dinoSha()
+            read.mapIndexed { j, info ->
+                "image|${RoughResume.PIXEL_PATH}|$dino|${ids[info.index]}|${spans[j].first}|${spans[j].second}|" +
+                    "${samples[j].joinToString(";") { it.joinToString(",") }}|${resume.chunk}"
+            }
+        }
+        val savedImage = read.mapIndexed { j, info -> resume?.image(info.index, imageKeys[j]) }
+        val pictures = if (savedImage.all { it != null }) {
+            skipped(IMAGE)
+            savedImage.mapIndexed { j, d -> Pictures(spans[j].first, d!!.window, d.sampled, d.samples) }
+        } else stage(IMAGE) {
             RoughImage(File(modelDir, DINO_FILE), RoughImage.ortThreads(threads)).use { img ->
-                val spans = read.map { pictureSpan(it) }
-                val samples = read.map { samplePairs(it) }
                 val total = (spans.sumOf { it.second } + samples.sumOf { g -> g.sumOf { it.size } }).coerceAtLeast(1)
-                var k = 0
+                // the saved chunks of the files that are not done (read before the stage, for the part done)
+                val savedChunks = read.mapIndexed { j, info ->
+                    if (savedImage[j] != null) null else resume?.chunks(info.index, imageKeys[j])?.takeIf { it.dino.size < spans[j].second }
+                }
+                var k = read.indices.sumOf { j ->
+                    if (savedImage[j] != null) spans[j].second + samples[j].sumOf { it.size } else savedChunks[j]?.dino?.size ?: 0
+                }
+                if (k > 0) resumed(IMAGE, k.toDouble() / total)
                 // The decode and the resize run on their own thread while ONNX Runtime works on the pictures before
                 // (E454: one thread for both made the image stage 31 % slower). Returns the indices of the pictures.
-                fun feed(produce: (stop: () -> Boolean, sink: (Int, ByteArray) -> Unit) -> Unit): IntArray {
+                // [added]: after each picture that went to DINOv2.
+                fun feed(added: () -> Unit = {}, produce: (stop: () -> Boolean, sink: (Int, ByteArray) -> Unit) -> Unit): IntArray {
                     val queue = ArrayBlockingQueue<Any>(QUEUE)
                     val stop = AtomicBoolean(false)
                     val reader = thread(name = "rough-pictures", isDaemon = true) {
@@ -206,6 +253,7 @@ class RoughPipeline(
                             val i = pair.first as Int
                             val rgb = pair.second as ByteArray
                             img.add(rgb)
+                            added()
                             got += i
                             if (++k % 8 == 0) progress(IMAGE, minOf(0.99, k.toDouble() / total))
                         }
@@ -217,18 +265,34 @@ class RoughPipeline(
                     return got.toIntArray()
                 }
                 read.mapIndexed { j, info ->
-                    part(info.index, parts.size)
                     val (first, count) = spans[j]
-                    val all = first == 0 && count == info.probe.pictureTimes.size
+                    savedImage[j]?.let { d -> return@mapIndexed Pictures(first, d.window, d.sampled, d.samples) }
+                    part(info.index, parts.size)
+                    // a continued file: the rows of the saved chunks, then the pictures after them
+                    val from = savedChunks[j]?.let { img.restore(it); it.dino.size } ?: 0
+                    val all = first == 0 && from == 0 && count == info.probe.pictureTimes.size
                     val pairs = samples[j]
-                    val start = if (first > 0 || pairs.isNotEmpty()) media.startTime(info.video) else 0.0
-                    feed { stop, sink -> media.pictures(info.video, info.probe, stop, first, if (all) null else count, start, sink) }
+                    val start = if (first + from > 0 || pairs.isNotEmpty()) media.startTime(info.video) else 0.0
+                    var edge = from + (resume?.chunk ?: Int.MAX_VALUE)
+                    // a chunk is saved right after the batch that fills it (the chunk is a multiple of the batch)
+                    val chunkDone = {
+                        if (resume != null && img.rows == edge) {
+                            val rows = img.snapshot(edge - resume.chunk)
+                            save { it.saveChunk(info.index, edge / resume.chunk - 1, imageKeys[j], rows) }
+                            edge += resume.chunk
+                        }
+                    }
+                    if (count - from > 0) feed(chunkDone) { stop, sink ->
+                        media.pictures(info.video, info.probe, stop, first + from, if (all) null else count - from, start, sink)
+                    }
                     val window = img.endPart()
                     // option B: the picture pairs outside the read seconds, for the standardization numbers only
                     val sampled = if (pairs.isEmpty()) IntArray(0) else feed { stop, sink ->
                         media.picturesAt(info.video, info.probe, pairs, start, stop, sink)
                     }
-                    Pictures(first, window, sampled, if (pairs.isEmpty()) null else img.endPart())
+                    val sampleRows = if (pairs.isEmpty()) null else img.endPart()
+                    save { it.saveImage(info.index, imageKeys[j], RoughResume.ImageDone(window, sampled, sampleRows)) }
+                    Pictures(first, window, sampled, sampleRows)
                 }
             }
         }
@@ -312,7 +376,21 @@ class RoughPipeline(
         return out.toTypedArray()
     }
 
-    private class Probed(val probe: RoughMedia.Probe, val sound: Boolean, val start: Double, val length: Double)
+    internal class Probed(val probe: RoughMedia.Probe, val sound: Boolean, val start: Double, val length: Double)
+
+    /** The SHA-256 of the DINO model (the key of the saved DINO rows); about 0.3 s for the 87 MB file. */
+    private fun dinoSha(): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        File(modelDir, DINO_FILE).inputStream().use { input ->
+            val buf = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return java.util.HexFormat.of().formatHex(md.digest())
+    }
 
     companion object {
         const val MEDIA = "media"

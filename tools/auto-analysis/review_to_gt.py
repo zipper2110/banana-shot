@@ -24,6 +24,7 @@ Usage: python review_to_gt.py <match id> [--allow-no-model] [--dry-run]
 import glob, json, os, sys
 
 BOUNDS_MS = 50          # a point whose start and end are this near to its rally row keeps the bounds of the row
+CAND_MARGIN_MS = 1000  # a "candidate" negative is cut where it is within this time of a point (S3: the serve wait, an added point)
 
 
 class NotReady(Exception):
@@ -90,6 +91,8 @@ def build(project_dir, allow_no_model=False):
                   "by": "rule" if d.get("removedBy") == "rule" else "user"}
                  for d in sorted(declined, key=lambda d: d["pointStartMs"])
                  if d.get("removedBy") != "rule" or (d.get("kept") and d.get("reason") != "gap" and not d.get("addedId"))]
+    negatives = sorted((x for n in negatives for x in (cut(n, points) if n["reason"] == "candidate" else [n])),
+                       key=lambda x: x["startMs"])
     starts = [i["startMs"] for i in items if i.get("kind") == "start"]
     ends = [i["endMs"] for i in items if i.get("kind") == "end"]
     span = [min(starts) if starts else max(0, pts[0]["startMs"] - 20000) if pts else 0,
@@ -97,6 +100,16 @@ def build(project_dir, allow_no_model=False):
     active = gaps.get("activeMs")
     return {"points": points, "negatives": negatives, "span": span, "checked": items, "source": "review",
             "model": model, "rule": gaps.get("rule"), "reviewMinutes": None if active is None else round(active / 60000, 1)}
+
+
+def cut(neg, points, margin=CAND_MARGIN_MS):
+    """The parts of a negative that are more than margin ms from each point (S3: a candidate stretch often touches the
+    serve wait before a point, or a point that the user added next to it)."""
+    parts = [(neg["startMs"], neg["endMs"])]
+    for p in points:
+        a, b = p["startMs"] - margin, p["endMs"] + margin
+        parts = [q for s, e in parts for q in ((s, min(e, a)), (max(s, b), e)) if q[1] > q[0]]
+    return [dict(neg, startMs=s, endMs=e) for s, e in parts]
 
 
 def write(out_dir, g):

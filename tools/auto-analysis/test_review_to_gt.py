@@ -66,6 +66,19 @@ class Export(unittest.TestCase):
                            "kept": True}])
         self.assertEqual(rg.build(self.tmp)["negatives"], [{"startMs": 50000, "endMs": 54000, "reason": "candidate", "by": "rule"}])
 
+    def test_a_candidate_negative_is_cut_one_second_from_each_point(self):
+        project(self.tmp, [auto_point("a", 10000, 20000), auto_point("b", 26000, 30000)], [(10.0, 20.0), (26.0, 30.0)],
+                [(0, "a"), (1, "b")],
+                declined=[{"pointId": "c1", "pointStartMs": 18000, "pointEndMs": 34000, "reason": "candidate", "removedBy": "rule",
+                           "kept": True},
+                          {"pointId": "c2", "pointStartMs": 9500, "pointEndMs": 20500, "reason": "candidate", "removedBy": "rule",
+                           "kept": True},
+                          {"pointId": "f1", "pointStartMs": 19000, "pointEndMs": 23000, "reason": "fault"}])
+        self.assertEqual(rg.build(self.tmp)["negatives"], [
+            {"startMs": 19000, "endMs": 23000, "reason": "fault", "by": "user"},          # not a candidate: not cut
+            {"startMs": 21000, "endMs": 25000, "reason": "candidate", "by": "rule"},
+            {"startMs": 31000, "endMs": 34000, "reason": "candidate", "by": "rule"}])     # c2 is all within 1 s of a point
+
     def test_a_gap_item_is_never_a_negative(self):
         project(self.tmp, [auto_point("a", 10000, 20000), {"id": "g", "startMs": 30000, "endMs": 34000}], [(10.0, 20.0)],
                 [(0, "a")],

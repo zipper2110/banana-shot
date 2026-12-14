@@ -135,7 +135,7 @@ class OnnxRoughRunner(
             val (from, to) = RoughPipeline.window(rangeMs?.let { it.first / 1000.0..it.last / 1000.0 }, p.offsetMs / 1000.0,
                 ceil(length - 1e-9).toInt())
             val read = minOf(length, (to - from).toDouble())
-            sum += read + 2.0 * (length - read) / RoughPipeline.SAMPLE_S
+            sum += read + OUTSIDE_COST * (length - read)
         }
         return sum * SECONDS_PER_VIDEO_SECOND * REFERENCE_THREADS / threads.coerceAtLeast(1)
     }
@@ -499,15 +499,22 @@ class OnnxRoughRunner(
         }
 
         /**
-         * The cost of a run in seconds of a full read: [readSeconds], and for a match range with a known [total] the
-         * picture pairs outside the read seconds (2 pictures each [RoughPipeline.SAMPLE_S] s; the image stage is 95 % of
-         * the cost). Null: nothing known.
+         * The cost of a run in seconds of a full read: [readSeconds], and for a match range with a known [total]
+         * [OUTSIDE_COST] for each second outside the read seconds. Null: nothing known.
          */
         internal fun costSeconds(rangeMs: LongRange?, total: Double?): Double? {
             val read = readSeconds(rangeMs, total) ?: return null
             if (rangeMs == null || total == null) return read
-            return read + 2.0 * (total - read) / RoughPipeline.SAMPLE_S
+            return read + OUTSIDE_COST * (total - read)
         }
+
+        /**
+         * The cost of one second outside the read seconds of a range-only read, in seconds of a full read: the picture
+         * pair each [RoughPipeline.SAMPLE_S] s (one ffmpeg process for each pair, about 1.65 times a read picture) and the
+         * sound of the full video. Measured (S5, 16 threads): m1116 range 2:27-33:18, 1389 s (estimate 1321 s); m1016
+         * range 30:00-60:00, 1222 s (estimate 1213 s).
+         */
+        const val OUTSIDE_COST = 0.36
 
         internal fun matchRange(rangeMs: LongRange?, n: Int): Pair<Int, Int>? {
             rangeMs ?: return null

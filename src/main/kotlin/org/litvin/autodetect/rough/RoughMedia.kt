@@ -299,8 +299,12 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         /** A half window around a picture time (s) that finds the picture by its time stamp. */
         private const val EPS = 0.0005
 
-        /** The most pictures of one ffmpeg process of [picturesAt]. */
-        private const val BLOCK = 60
+        /**
+         * The most pictures of one ffmpeg process of [picturesAt]: one pair. A process decodes every keyframe from its
+         * first picture to its last, so a block of many pairs 10 s apart decodes all keyframes between them (m1016:
+         * 0.64 s for each sampled picture with blocks of 60, against 0.29 s for a read picture).
+         */
+        private const val BLOCK = 2
 
         /** The lab frame: 1920 px wide, the height of "scale=1920:-2" (an even number). */
         fun frameSize(probe: Probe): Pair<Int, Int> {

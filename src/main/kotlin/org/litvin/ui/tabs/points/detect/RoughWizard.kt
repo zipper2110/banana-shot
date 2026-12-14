@@ -102,8 +102,13 @@ internal class RoughWizard(
     private val liveLoad: JComponent? by lazy { liveLoadPart?.invoke() }
 
     private fun playersPage(): JComponent =
-        (playersStep ?: PlayersStep(host.playersScore, host::savePlayersScore, initialFormat(), onFormat = ::render).also { playersStep = it })
+        (playersStep ?: PlayersStep(host.playersScore, host::savePlayersScore, initialFormat(), onFormat = ::formatPicked).also { playersStep = it })
             .component
+
+    /** The user picked singles or doubles: Next of the players step is on now. */
+    private fun formatPicked() {
+        if (step == Step.PLAYERS) setButtons()
+    }
 
     /**
      * The user (2026-12-14, "Singles or doubles, no names (user)"): the singles or doubles choice that the project saved

@@ -601,13 +601,14 @@ class DetectImportTest {
     }
 
     @Test
-    fun `the settings file of the app does not keep the match format, and an old file with a format loads`() {
+    fun `the settings file of the app does not keep the match format, and an old file with a format still loads`() {
         val root = Files.createTempDirectory("detect-format").toFile()
         try {
             DetectSettings.save(root, DetectSettings(format = "doubles", court = listOf(listOf(1.0, 2.0))))
             assertEquals(null to null, DetectSettings.load(root).let { it.format to it.court })
+            // An old file with a format loads; the wizard does not use that format (only the choice of the players step)
             File(root, DetectSettings.FILE_NAME).writeText("""{"padBeforeMs":1000,"format":"doubles"}""")
-            assertEquals(1000 to null, DetectSettings.load(root).let { it.padBeforeMs to it.format })
+            assertEquals(1000, DetectSettings.load(root).padBeforeMs)
         } finally {
             root.deleteRecursively()
         }

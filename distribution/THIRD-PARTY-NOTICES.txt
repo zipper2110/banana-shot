@@ -147,8 +147,27 @@ the computer of the user. The file is in natives/windows-x64/models.
   input normalization in the graph, and the mean of the patch tokens and of
   six picture cells as outputs. The position embedding is resized to this
   input size (as timm does); the other weights are not changed.
-The rally model of the Rough level (rally_basedelta.json) is a part of
+The rally model of the Rough level (rally_basedelta_r2.json) is a part of
 BananaShot.
+
+Serve step models
+The serve step of the automatic point detection (the server end and the serve
+side of each point) runs these person and pose models on the computer of the
+user. The files are in the models folder of the natives.
+- YOLOX-m (yolox_m.onnx of the YOLOX release 0.1.1rc0, from
+  https://github.com/Megvii-BaseDetection/YOLOX)
+  Copyright (c) 2021-2022 Megvii Inc. All rights reserved.
+  License: Apache License 2.0. The full text is at the end of this file.
+  Training data: COCO 2017 (trained from scratch).
+  Changes: the file name is yolox_m_coco.onnx; the file is not changed.
+- HRNet-w32 for COCO keypoints, 256 x 192 (the MMPose model zoo,
+  https://github.com/open-mmlab/mmpose)
+  Copyright 2018-2020 Open-MMLab. All rights reserved.
+  License: Apache License 2.0. The full text is at the end of this file.
+  Training data: COCO 2017 person keypoints; the backbone was pretrained on
+  ImageNet-1k.
+  Changes: BananaShot converted the weights to the ONNX format
+  (hrnet_w32_coco_256x192.onnx); the weights are not changed.
 
 Thumbnail fonts
 The thumbnail styles of the Share tab use these fonts from Google Fonts. The
@@ -187,8 +206,8 @@ https://github.com/zipper2110/banana-shot.
 ===============================================================================
 APACHE LICENSE 2.0
 Kotlin, JetBrains Java Annotations, Jackson, kotlin-logging, FlatLaf, JNA,
-Ikonli, the Material Design icons, the Permanent Marker font, and the DINOv2
-model weights
+Ikonli, the Material Design icons, the Permanent Marker font, and the DINOv2,
+YOLOX-m, and HRNet-w32 model weights
 ===============================================================================
 
                                  Apache License

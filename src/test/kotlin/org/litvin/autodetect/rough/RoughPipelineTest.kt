@@ -22,7 +22,7 @@ class RoughPipelineTest {
         cases += Triple(p, 25.0, 170.0)
         cases += Triple(p, 41.0, 300.0)
         // the lab cases of the A191 reference, when the lab folder is there
-        val ref = File(System.getProperty("bananashot.roughRef", "D:/bananashot-lab/ws/s5/a191/ref"), "rows_e482.json")
+        val ref = File(System.getProperty("bananashot.roughRef", "D:/bananashot-lab/ws/s5/a191/ref"), "rows_r2.json")
         if (ref.isFile) for (case in ObjectMapper().readTree(ref)) {
             cases += Triple(case["prob"].map { it.asDouble().toFloat() }.toFloatArray(), case["t0"].asDouble(),
                 case["t1"].takeUnless { it.isNull }?.asDouble())

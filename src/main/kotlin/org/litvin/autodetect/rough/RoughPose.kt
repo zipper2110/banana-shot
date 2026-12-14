@@ -5,16 +5,21 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.File
 import java.nio.FloatBuffer
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /**
- * The people of one picture: the port of the lab pose step (tools/auto-analysis/pose_extract.py through rtmlib 0.0.16)
- * with ONNX Runtime on the CPU.
- * - Person boxes: the YOLOX-m detector (Human-Art, 640 x 640, the NMS is inside the ONNX file) on the full frame and on
- *   2 overlapping tiles of the upper part of the frame (the far players are small); a box with a score of 0.3 or less
- *   goes, a box cut by an inner tile edge goes, and duplicate boxes of the tiles merge ([merge]).
- * - Body poses: RTMPose-m (body7, 17 COCO keypoints, input 192 x 256, SimCC) for each box.
+ * The people of one picture: the port of the lab pose step (tools/auto-analysis/pose_extract.py tiles and merge) with
+ * the COCO pose pair of E473 (the user's choice: models trained on COCO, the HRNet backbone on ImageNet-1k) and ONNX
+ * Runtime on the CPU. The lab reference is ws/s5/a_coco/coco_pose.py (rtmlib 0.0.16 YOLOX decode and crop).
+ * - Person boxes: YOLOX-m of the YOLOX authors (COCO, 640 x 640, raw output with no NMS in the file: [decodeYolox]) on
+ *   the full frame and on 2 overlapping tiles of the upper part of the frame (the far players are small); the person
+ *   class only, a box with a score of 0.3 or less goes, a box cut by an inner tile edge goes, and duplicate boxes of the
+ *   tiles merge ([merge]).
+ * - Body poses: HRNet-w32 (MMPose COCO, 17 COCO keypoints, input 192 x 256, heatmaps of 48 x 64: [heatmapKeypoints])
+ *   for each box.
  * The picture is BGR bytes of the lab frame (1920 px wide). The pixel steps follow OpenCV (resize and warpAffine with
  * INTER_LINEAR) in floating point; OpenCV uses fixed point, so a pixel can differ by 1 level.
  */
@@ -54,7 +59,7 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         return merge(out)
     }
 
-    /** rtmlib YOLOX (human mode, NMS in the model): the boxes with a score above 0.3 in the pixels of [img]. */
+    /** rtmlib YOLOX (no NMS in the model): the person boxes with a score above 0.3 in the pixels of [img]. */
     private fun yolox(img: ByteArray, w: Int, h: Int): List<FloatArray> {
         val ratio = minOf(DET_SIZE.toDouble() / h, DET_SIZE.toDouble() / w)
         val rw = (w * ratio).toInt()
@@ -70,15 +75,12 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 3, DET_SIZE.toLong(), DET_SIZE.toLong())).use { t ->
             det.run(mapOf(det.inputNames.first() to t)).use { out ->
                 @Suppress("UNCHECKED_CAST")
-                val dets = (out.get(0).value as Array<Array<FloatArray>>)[0]
-                return dets.filter { it[4] > DET_SCORE }.map { d ->
-                    floatArrayOf((d[0] / ratio).toFloat(), (d[1] / ratio).toFloat(), (d[2] / ratio).toFloat(), (d[3] / ratio).toFloat())
-                }
+                return decodeYolox((out.get(0).value as Array<Array<FloatArray>>)[0], ratio)
             }
         }
     }
 
-    /** rtmlib RTMPose for one box: the top-down affine crop (padding 1.25), the normalization, SimCC decoding. */
+    /** The top-down pose of one box: the rtmlib crop (padding 1.25), the MMPose normalization, the heatmap decode. */
     private fun pose(bgr: ByteArray, w: Int, h: Int, b: FloatArray): Person {
         val cx = (b[0] + b[2]) * 0.5
         val cy = (b[1] + b[3]) * 0.5
@@ -90,22 +92,9 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 3, POSE_H.toLong(), POSE_W.toLong())).use { t ->
             pos.run(mapOf(pos.inputNames.first() to t)).use { out ->
                 @Suppress("UNCHECKED_CAST")
-                val sx = (out.get(0).value as Array<Array<FloatArray>>)[0]
-                @Suppress("UNCHECKED_CAST")
-                val sy = (out.get(1).value as Array<Array<FloatArray>>)[0]
-                val kp = FloatArray(KEYPOINTS * 3)
+                val kp = heatmapKeypoints((out.get(0).value as Array<Array<Array<FloatArray>>>)[0], cx, cy, sw, sh)
                 var sum = 0.0
-                for (k in 0 until KEYPOINTS) {
-                    val ix = argmax(sx[k])
-                    val iy = argmax(sy[k])
-                    val v = 0.5f * (sx[k][ix] + sy[k][iy])
-                    val lx = if (v <= 0f) -1.0 else ix.toDouble()
-                    val ly = if (v <= 0f) -1.0 else iy.toDouble()
-                    kp[3 * k] = (lx / SIMCC_SPLIT / POSE_W * sw + cx - sw / 2).toFloat()
-                    kp[3 * k + 1] = (ly / SIMCC_SPLIT / POSE_H * sh + cy - sh / 2).toFloat()
-                    kp[3 * k + 2] = v
-                    sum += v
-                }
+                for (k in 0 until KEYPOINTS) sum += kp[3 * k + 2]
                 return Person(b[0], b[1], b[2], b[3], (sum / KEYPOINTS).toFloat(), kp)
             }
         }
@@ -113,8 +102,8 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
 
     /**
      * top_down_affine with rotation 0: the scale s = [POSE_W] / [sw] maps the center (cx, cy) to the center of the
-     * input; warpAffine samples the picture at the inverse map of each integer output pixel (border 0); then
-     * (value - mean) / std for each channel of the BGR picture (rtmlib uses the mean of the RGB order on BGR).
+     * input; warpAffine samples the picture at the inverse map of each integer output pixel (border 0); then the RGB
+     * order and (value / 255 - mean) / std with the ImageNet mean and std (the MMPose 0.x training config).
      */
     private fun warp(bgr: ByteArray, w: Int, h: Int, cx: Double, cy: Double, sw: Double): FloatArray {
         val s = POSE_W / sw
@@ -132,7 +121,8 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
                     fun px(xx: Int, yy: Int): Double =
                         if (xx < 0 || yy < 0 || xx >= w || yy >= h) 0.0 else (bgr[(yy * w + xx) * 3 + c].toInt() and 0xFF).toDouble()
                     val v = (1 - ay) * ((1 - ax) * px(x0, y0) + ax * px(x0 + 1, y0)) + ay * ((1 - ax) * px(x0, y0 + 1) + ax * px(x0 + 1, y0 + 1))
-                    out[c * plane + y * POSE_W + x] = ((v.roundToInt().coerceIn(0, 255) - MEAN[c]) / STD[c]).toFloat()
+                    val rgb = 2 - c
+                    out[rgb * plane + y * POSE_W + x] = ((v.roundToInt().coerceIn(0, 255) / 255.0 - MEAN[rgb]) / STD[rgb]).toFloat()
                 }
             }
         }
@@ -145,17 +135,98 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
     }
 
     companion object {
-        const val DETECTOR_FILE = "yolox_m_8xb8-300e_humanart-c2c7a14a.onnx"
-        const val POSE_FILE = "rtmpose-m_simcc-body7_pt-body7_420e-256x192-e48f03d0_20230504.onnx"
+        /** yolox_m.onnx of the YOLOX release 0.1.1rc0 (Megvii, Apache-2.0, COCO), renamed. */
+        const val DETECTOR_FILE = "yolox_m_coco.onnx"
+
+        /** HRNet-w32 COCO 256 x 192 of the MMPose zoo (Apache-2.0), exported to ONNX (ws/s5/a_coco/export.py, E473). */
+        const val POSE_FILE = "hrnet_w32_coco_256x192.onnx"
         const val KEYPOINTS = 17
         private const val DET_SIZE = 640
-        private const val DET_SCORE = 0.3f
+        private const val DET_SCORE = 0.3
+        private const val NMS_IOU = 0.45
         private const val POSE_W = 192
         private const val POSE_H = 256
         private const val PADDING = 1.25f
-        private const val SIMCC_SPLIT = 2.0
-        private val MEAN = doubleArrayOf(123.675, 116.28, 103.53)
-        private val STD = doubleArrayOf(58.395, 57.12, 57.375)
+        private val MEAN = doubleArrayOf(0.485, 0.456, 0.406)
+        private val STD = doubleArrayOf(0.229, 0.224, 0.225)
+
+        /**
+         * The rtmlib YOLOX postprocess of an ONNX file with no NMS, for the person class: row i of [raw] (strides 8, 16
+         * and 32 on the [size] input, each grid row by row) is (dx, dy, log w, log h, objectness, 80 class scores); the
+         * box center = (d + grid) x stride, the size = exp(log size) x stride; the score = objectness x the score of class
+         * 0 (person). The boxes with a score above [DET_SCORE] are divided by [ratio] and go through [nms] with
+         * [NMS_IOU]. Each box: x1, y1, x2, y2, score.
+         */
+        internal fun decodeYolox(raw: Array<FloatArray>, ratio: Double, size: Int = DET_SIZE): List<FloatArray> {
+            val boxes = ArrayList<FloatArray>()
+            var row = 0
+            for (stride in intArrayOf(8, 16, 32)) {
+                val n = size / stride
+                for (gy in 0 until n) for (gx in 0 until n) {
+                    val o = raw[row++]
+                    val score = o[4] * o[5]
+                    if (score.toDouble() <= DET_SCORE) continue
+                    val cx = (o[0] + gx).toDouble() * stride
+                    val cy = (o[1] + gy).toDouble() * stride
+                    val bw = exp(o[2].toDouble()) * stride
+                    val bh = exp(o[3].toDouble()) * stride
+                    boxes.add(floatArrayOf(((cx - bw / 2) / ratio).toFloat(), ((cy - bh / 2) / ratio).toFloat(),
+                        ((cx + bw / 2) / ratio).toFloat(), ((cy + bh / 2) / ratio).toFloat(), score))
+                }
+            }
+            return nms(boxes, NMS_IOU)
+        }
+
+        /**
+         * rtmlib nms: the boxes (x1, y1, x2, y2, score) by score, highest first; a box goes when its overlap with a kept
+         * box (intersection over union, the sizes + 1 pixel as rtmlib) is above [iou].
+         */
+        internal fun nms(boxes: List<FloatArray>, iou: Double): List<FloatArray> {
+            val order = boxes.sortedByDescending { it[4] }
+            val gone = BooleanArray(order.size)
+            val keep = ArrayList<FloatArray>()
+            for (i in order.indices) {
+                if (gone[i]) continue
+                val a = order[i]
+                keep.add(a)
+                val areaA = (a[2] - a[0] + 1) * (a[3] - a[1] + 1)
+                for (j in i + 1 until order.size) {
+                    if (gone[j]) continue
+                    val b = order[j]
+                    val iw = maxOf(0f, minOf(a[2], b[2]) - maxOf(a[0], b[0]) + 1)
+                    val ih = maxOf(0f, minOf(a[3], b[3]) - maxOf(a[1], b[1]) + 1)
+                    val inter = iw * ih
+                    if (inter / (areaA + (b[2] - b[0] + 1) * (b[3] - b[1] + 1) - inter) > iou) gone[j] = true
+                }
+            }
+            return keep
+        }
+
+        /**
+         * The MMPose 0.x heatmap decode with no flip, for a crop of [sw] x [sh] pixels around ([cx], [cy]): for each
+         * keypoint the first maximum of its heatmap, a shift of 0.25 heatmap pixel to the higher neighbour in x and in y
+         * (not at the edge), then the heatmap pixel back to the picture. The score = the heatmap maximum. Out: 17 x
+         * (x, y, score).
+         */
+        internal fun heatmapKeypoints(hm: Array<Array<FloatArray>>, cx: Double, cy: Double, sw: Double, sh: Double): FloatArray {
+            val kp = FloatArray(hm.size * 3)
+            for (k in hm.indices) {
+                val m = hm[k]
+                val hh = m.size
+                val ww = m[0].size
+                var bx = 0
+                var by = 0
+                for (y in 0 until hh) for (x in 0 until ww) if (m[y][x] > m[by][bx]) { bx = x; by = y }
+                var px = bx.toDouble()
+                var py = by.toDouble()
+                if (bx in 1 until ww - 1) px += 0.25 * sign((m[by][bx + 1] - m[by][bx - 1]).toDouble())
+                if (by in 1 until hh - 1) py += 0.25 * sign((m[by + 1][bx] - m[by - 1][bx]).toDouble())
+                kp[3 * k] = (px * sw / ww + cx - sw / 2).toFloat()
+                kp[3 * k + 1] = (py * sh / hh + cy - sh / 2).toFloat()
+                kp[3 * k + 2] = m[by][bx]
+            }
+            return kp
+        }
 
         /** pose_extract.tiles: the full frame, then 2 overlapping tiles of the upper part (y from 5 % to 65 %). */
         internal fun tiles(w: Int, h: Int): List<IntArray> {
@@ -224,12 +295,6 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
                 }
             }
             return out
-        }
-
-        private fun argmax(v: FloatArray): Int {
-            var best = 0
-            for (i in 1 until v.size) if (v[i] > v[best]) best = i
-            return best
         }
     }
 }

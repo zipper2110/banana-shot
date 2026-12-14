@@ -638,5 +638,10 @@ class DetectImportTest {
         assertTrue(!format.copy(seen = "singles").mismatch)
         assertTrue(!format.copy(seen = null).mismatch)
         assertNull(DetectJson.mapper.readValue("""{"version":2,"rallies":[]}""", DetectResult::class.java).format)
+        // A short run: fewer than 10 checked rows, so the runner does not know the format (seen null)
+        val short = """{"version":2,"rallies":[],"format":{"chosen":"doubles","seen":null,"share":0.5,"rows":4}}"""
+        val unknown = assertNotNull(DetectJson.mapper.readValue(short, DetectResult::class.java).format)
+        assertEquals(ResultFormat("doubles", null, 0.5, 4), unknown)
+        assertTrue(!unknown.mismatch)
     }
 }

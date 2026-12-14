@@ -216,6 +216,8 @@ class RoughWizardTest {
                 assertEquals(RoughWizard.Step.CHECK_START, wizard.step)
                 assertEquals("doubles", wizard.currentSettings().format)
                 assertEquals("doubles", org.litvin.autodetect.MatchFormatChoice.read(root.project))
+                // The choice reaches the serve step of the Rough runner
+                assertTrue(org.litvin.autodetect.rough.OnnxRoughRunner.serveInputOf(wizard.currentSettings()).doubles)
                 assertEquals(3, wizard.steps.current)
                 assertNull(frame.find("detect-scope"))                          // no level and no mode
                 assertNull(frame.find("detect-mode"))
@@ -391,6 +393,7 @@ class RoughWizardTest {
                 assertEquals(VideoIdentity.workName(root.project, root.video), workName)
                 assertEquals(DetectMode.ROUGH, settings.effectiveMode)
                 assertEquals("singles", settings.format)                            // only the choice of the user
+                assertFalse(org.litvin.autodetect.rough.OnnxRoughRunner.serveInputOf(settings).doubles)
                 assertNull(range)
                 assertEquals(setOf("detect-stop", "detect-close"), buttons(frame))
             }

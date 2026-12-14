@@ -22,6 +22,8 @@ class RoughImage(model: File, threads: Int = Runtime.getRuntime().availableProce
     private val session: OrtSession = env.createSession(model.absolutePath, OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        // E491 (S5, a measure; not set in the release): the ONNX Runtime threads do not spin while they wait
+        if (System.getProperty("bananashot.roughOrtSpin") == "0") addConfigEntry("session.intra_op.allow_spinning", "0")
     })
     private val pending = ArrayList<ByteArray>()
     private val dino = ArrayList<FloatArray>()

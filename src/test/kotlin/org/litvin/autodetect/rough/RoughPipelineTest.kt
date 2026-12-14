@@ -96,6 +96,26 @@ class RoughPipelineTest {
     }
 
     @Test
+    fun `option B samples one picture pair each 10 s outside the read seconds`() {
+        val times = DoubleArray(300) { it + 0.2 }
+        val probe = RoughMedia.Probe(times, false, 300, times)
+        fun part(from: Int, to: Int) = RoughPipeline.PartInfo(0, File("a.mp4"), 0.0, 300.0, 300, hasAudio = true,
+            used = true, probe = probe, from = from, to = to)
+        assertTrue(RoughPipeline.samplePairs(part(0, 300)).isEmpty())
+        val pairs = RoughPipeline.samplePairs(part(100, 200)).map { it.toList() }
+        // second 0: picture 0 alone (no picture before it); then the pairs before and after the read pictures 99 to 199
+        assertEquals(listOf(listOf(0)) + (10..90 step 10).map { listOf(it - 1, it) } + (200..290 step 10).map { listOf(it - 1, it) }, pairs)
+    }
+
+    @Test
+    fun `the standardization with its own numbers is the standardization`() {
+        val f = arrayOf(floatArrayOf(1f, Float.NaN), floatArrayOf(2f, 5f), floatArrayOf(4f, 7f))
+        val a = RallyNet.standardize(f)
+        val b = RallyNet.standardize(f, RallyNet.stats(f))
+        for (i in f.indices) assertTrue(a[i].contentEquals(b[i]))
+    }
+
+    @Test
     fun `the timeline end is the end of the last file in whole seconds`() {
         assertEquals(120, RoughPipeline.timelineEnd(listOf(0.0 to 120.0)))
         assertEquals(61, RoughPipeline.timelineEnd(listOf(0.0 to 30.02, 30.02 to 30.5)))

@@ -100,23 +100,12 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
     /**
      * The audio of [video] as 24-bit stereo integers at 24 kHz; [sink] gets (samples, frames) blocks of up to 1 s.
-     * Returns the count of stereo frames. A range-only read: [from] and [to] are the first second and the end second of
-     * the read (null: to the end of the file); ffmpeg seeks to [from] (an exact seek: the first sample is the sample of
-     * the second [from] in a full read).
+     * Returns the count of stereo frames.
      */
-    fun audio(
-        video: File,
-        cancel: () -> Boolean = { false },
-        from: Int = 0,
-        to: Int? = null,
-        sink: (IntArray, Int) -> Unit,
-    ): Long {
-        val cmd = arrayListOf(ffmpeg, "-v", "error")
-        if (from > 0) cmd += listOf("-ss", from.toString())
-        if (to != null) cmd += listOf("-t", (to - from).toString())
-        cmd += listOf("-i", video.absolutePath, "-map", "0:a:0", "-ac", "2", "-ar",
+    fun audio(video: File, cancel: () -> Boolean = { false }, sink: (IntArray, Int) -> Unit): Long {
+        val p = ProcessBuilder(ffmpeg, "-v", "error", "-i", video.absolutePath, "-map", "0:a:0", "-ac", "2", "-ar",
             RoughAudio.SAMPLE_RATE.toString(), "-c:a", "pcm_s32le", "-f", "s32le", "pipe:1")
-        val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
         val bytes = ByteArray(8 * RoughAudio.SAMPLE_RATE)
         val ints = IntArray(2 * RoughAudio.SAMPLE_RATE)
         var carry = 0
@@ -190,12 +179,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
                     if (cancel()) throw InterruptedException("stopped")
                     val buf = ByteArray(fw * fh * 3)
                     if (!readFully(input, buf)) break
-                    val small = if (half) {
-                        PilResize.bilinear(PilResize.reduce2(buf, fw, fh), (fw + 1) / 2, (fh + 1) / 2, WIDTH, HEIGHT)
-                    } else {
-                        PilResize.bilinear(buf, fw, fh, WIDTH, HEIGHT)
-                    }
-                    sink(first + done++, small)
+                    sink(first + done++, small(buf, fw, fh, half))
                 }
             }
         } finally {
@@ -203,6 +187,64 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         }
         if (p.waitFor() != 0 && !cancel()) throw IOException("ffmpeg could not read the pictures of $video")
         return done
+    }
+
+    /** The lab picture of a 1920 px frame: the PIL draft at half size ([half]), then the PIL BILINEAR resize. */
+    private fun small(buf: ByteArray, fw: Int, fh: Int, half: Boolean): ByteArray = if (half) {
+        PilResize.bilinear(PilResize.reduce2(buf, fw, fh), (fw + 1) / 2, (fh + 1) / 2, WIDTH, HEIGHT)
+    } else {
+        PilResize.bilinear(buf, fw, fh, WIDTH, HEIGHT)
+    }
+
+    /**
+     * S5 range-only read, option B: the pictures [indices] of [probe] (sorted, given in [groups] that stay together) as
+     * in [pictures], found by their time stamps as in [framesAt]. One ffmpeg process for each block of up to
+     * [BLOCK] pictures (the select filter must stay short). When ffmpeg gives fewer pictures than asked in a block, the
+     * block goes (the order of the pictures would not be sure). [sink] gets (index, bytes). [start] is [startTime].
+     */
+    fun picturesAt(
+        video: File,
+        probe: Probe,
+        groups: List<IntArray>,
+        start: Double,
+        cancel: () -> Boolean = { false },
+        sink: (Int, ByteArray) -> Unit,
+    ) {
+        val (fw, fh) = frameSize(probe)
+        val half = fw / (2 * WIDTH) >= 1 && fh / (2 * HEIGHT) >= 1
+        val blocks = ArrayList<IntArray>()
+        var cur = ArrayList<Int>()
+        for (g in groups) {
+            if (cur.isNotEmpty() && cur.size + g.size > BLOCK) { blocks += cur.toIntArray(); cur = ArrayList() }
+            cur.addAll(g.asList())
+        }
+        if (cur.isNotEmpty()) blocks += cur.toIntArray()
+        for (idx in blocks) {
+            if (cancel()) throw InterruptedException("stopped")
+            val times = DoubleArray(idx.size) { probe.pictureTimes[idx[it]] }
+            val sel = times.joinToString("+") { t -> "between(t\\,%.6f\\,%.6f)".format(Locale.ROOT, t - EPS, t + EPS) }
+            val cmd = arrayListOf(ffmpeg, "-v", "error")
+            if (!probe.fps1) cmd += listOf("-skip_frame", "nokey")
+            cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, times[0] - start + EPS)),
+                "-i", video.absolutePath, "-an", "-vf", "select=$sel,format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
+                "-frames:v", idx.size.toString(), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
+            val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            val out = ArrayList<ByteArray>()
+            try {
+                p.inputStream.use { input ->
+                    while (out.size < idx.size) {
+                        if (cancel()) throw InterruptedException("stopped")
+                        val buf = ByteArray(fw * fh * 3)
+                        if (!readFully(input, buf)) break
+                        out.add(small(buf, fw, fh, half))
+                    }
+                }
+            } finally {
+                if (p.isAlive) p.destroyForcibly()
+            }
+            p.waitFor()
+            if (out.size == idx.size) for (i in idx.indices) sink(idx[i], out[i])
+        }
     }
 
     /** The start time of the file (ffprobe format start_time, the time of its first packet); 0 when ffprobe gives none. */
@@ -256,6 +298,9 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
         /** A half window around a picture time (s) that finds the picture by its time stamp. */
         private const val EPS = 0.0005
+
+        /** The most pictures of one ffmpeg process of [picturesAt]. */
+        private const val BLOCK = 60
 
         /** The lab frame: 1920 px wide, the height of "scale=1920:-2" (an even number). */
         fun frameSize(probe: Probe): Pair<Int, Int> {

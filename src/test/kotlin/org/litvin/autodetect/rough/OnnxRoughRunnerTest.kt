@@ -78,10 +78,11 @@ class OnnxRoughRunnerTest {
         val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", threads = 16)
         val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 600_000L, File(dir, "b.mp4") to 300_000L))
         assertEquals(900 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, null)!!, 1e-9)
-        // the range 650 to 800 s is in file b (600 to 900 s): its seconds 0 to 200 and the 60 s margin after the range
-        assertEquals(260 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, 650_000L..800_000L)!!, 1e-9)
-        // the range 500 to 700 s: file a from 440 s to its end (160 s), file b from 0 to 160 s
-        assertEquals(320 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, 500_000L..700_000L)!!, 1e-9)
+        // the range 650 to 800 s is in file b (600 to 900 s): its seconds 0 to 200 and the 60 s margin after the range,
+        // and the picture pairs each 10 s of the other 40 s
+        assertEquals((260 + 8) * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, 650_000L..800_000L)!!, 1e-9)
+        // the range 500 to 700 s: file a from 440 s to its end (160 s), file b from 0 to 160 s; pairs in 440 s and 140 s
+        assertEquals((320 + 88 + 28) * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, 500_000L..700_000L)!!, 1e-9)
         assertEquals(true, runner.supportsSeveralFiles)
     }
 
@@ -121,6 +122,9 @@ class OnnxRoughRunnerTest {
         assertEquals(91.0 + m, OnnxRoughRunner.readSeconds(8_800_000L..8_891_000L, 8891.0))
         // the length of the video is not known: the range and both margins
         assertEquals(100.0 + 2 * m, OnnxRoughRunner.readSeconds(500_000L..600_000L, null))
+        // the cost: the read seconds and 2 pictures each 10 s of the other seconds
+        assertEquals(1971.0 + 2 * (8891.0 - 1971.0) / 10, OnnxRoughRunner.costSeconds(147_000L..1_998_000L, 8891.0)!!, 1e-9)
+        assertEquals(3600.0, OnnxRoughRunner.costSeconds(null, 3600.0))
     }
 
     @Test

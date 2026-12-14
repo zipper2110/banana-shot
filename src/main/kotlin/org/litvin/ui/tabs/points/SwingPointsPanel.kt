@@ -313,6 +313,11 @@ class SwingPointsPanel internal constructor(
             scoring.switchServerOf(pointId)
         }
 
+        override fun setServer(pointId: String, player: Int) {
+            scoring.setPoints(dispatcher.getCompletedPoints())
+            scoring.setServerOf(pointId, player)
+        }
+
         // A197 item 19: the game rows and the server rings of the release review come from the project score
         override fun gameMarks() = scoring.gameMarks()
 

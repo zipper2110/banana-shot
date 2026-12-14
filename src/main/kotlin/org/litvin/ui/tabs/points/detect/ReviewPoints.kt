@@ -44,6 +44,12 @@ internal interface ReviewPoints {
     fun switchServer(pointId: String) {}
 
     /**
+     * A197 window check: [player] (1 or 2) serves the clip, as the user answers the first-server question. The result
+     * does not depend on the server that the score gives now (none before the first server mark). The next points follow.
+     */
+    fun setServer(pointId: String, player: Int) {}
+
+    /**
      * A197 item 19 (the user, 2026-12-13): the game ends and the set ends of the project score ([ReviewGameMarks.of]), by
      * clip id: the user's winners, servers and overrides, as in the Points tab. Not the detection.
      */

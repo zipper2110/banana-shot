@@ -78,6 +78,9 @@ class RoughReviewTest {
             serverSwitches += pointId
             scoring?.switchServerOf(pointId)
         }
+        override fun setServer(pointId: String, player: Int) {
+            scoring?.setServerOf(pointId, player)
+        }
         override fun gameMarks() = scoring?.gameMarks().orEmpty()
         override fun serverOf(pointId: String) = scoring?.serverOf(pointId)
         override fun gamePlaces() = scoring?.gamePlaces().orEmpty()
@@ -482,10 +485,13 @@ class RoughReviewTest {
     }
 
     /** A project with [points] and the scoring of the Points tab, for the score parts of the review. */
-    private fun withScoring(points: List<PointV1>, block: (PointsScoring) -> Unit) {
+    private fun withScoring(points: List<PointV1>, block: (PointsScoring) -> Unit) = withScoringDir(points) { scoring, _ -> block(scoring) }
+
+    /** [withScoring] with the score [score] at the start; [block] also gets the folder of the score. */
+    private fun withScoringDir(points: List<PointV1>, score: ScoreV1 = ScoreV1(scoreSettingsReviewed = true), block: (PointsScoring, File) -> Unit) {
         val dir = Files.createTempDirectory("a197-check").toFile()
         try {
-            ScoreIO.writeForProjectDir(dir.path, ScoreV1(scoreSettingsReviewed = true))
+            ScoreIO.writeForProjectDir(dir.path, score)
             lateinit var scoring: PointsScoring
             SwingUtilities.invokeAndWait {
                 scoring = PointsScoring(
@@ -495,7 +501,7 @@ class RoughReviewTest {
                 scoring.load(dir.path)
                 scoring.setPoints(points)
             }
-            block(scoring)
+            block(scoring, dir)
         } finally {
             dir.deleteRecursively()
         }
@@ -737,6 +743,62 @@ class RoughReviewTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    /**
+     * The first-server question at point 1 of 3 games of 4 points, the answer [answer], with the server marks [marks] in
+     * the score before it: the servers of the first point of each game, and the server marks after the answer.
+     */
+    private fun answerFirstServer(answer: Int, marks: Map<String, Outcome> = emptyMap()): Pair<List<Int?>, Map<String, Outcome>> {
+        val dir = Files.createTempDirectory("ends-answer").toFile()
+        try {
+            val points = ('a'..'l').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(
+                    settings = mapOf("level" to "basic", "mode" to "rough"),
+                    rallies = listOf(org.litvin.autodetect.DetectedRally(start = 10.0, end = 20.0, serverNear = true, serveSide = "deuce", serveSure = true)),
+                ),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord("2026-12-14T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(), listOf(org.litvin.autodetect.ImportRow(0, pointId = "a"))),
+            )
+            var servers: List<Int?> = emptyList()
+            var saved: Map<String, Outcome> = emptyMap()
+            withScoringDir(points, ScoreV1(scoreSettingsReviewed = true, serverMarks = marks)) { scoring, scoreDir ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertEquals("a", window.endsAskId)
+                    click("review-ends-p$answer")
+                    assertNull(window.endsAskId)
+                    repeat(points.size) { listOf("Q", "R").forEach(::key) }           // Anna wins each point: 3 games
+                    servers = listOf("a", "e", "i").map { host.serverOf(it) }
+                }
+                saved = ScoreIO.readForProjectDir(scoreDir.path).serverMarks
+            }
+            return servers to saved
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the answer to the first-server question sets the player that the user picks (window check m1016)`() {
+        // Before the fix, the answer toggled the server of the score; with no server mark that always gave player 1
+        assertEquals(listOf(1, 2, 1), answerFirstServer(1).first)
+        assertEquals(listOf(2, 1, 2), answerFirstServer(2).first)
+        assertEquals(listOf<Int?>(2, 1, 2) to mapOf("a" to Outcome.P2), answerFirstServer(2))
+    }
+
+    @Test
+    fun `the answer to the first-server question also sets the player when the score has a server mark`() {
+        assertEquals(listOf<Int?>(2, 1, 2), answerFirstServer(2, mapOf("a" to Outcome.P1)).first)
+        assertEquals(listOf<Int?>(1, 2, 1), answerFirstServer(1, mapOf("a" to Outcome.P2)).first)
+        // The mark already gives the answer: nothing changes
+        assertEquals(listOf<Int?>(2, 1, 2) to mapOf("a" to Outcome.P2), answerFirstServer(2, mapOf("a" to Outcome.P2)))
+        // A later mark stays: the answer sets point 1, and game 3 keeps its own server
+        assertEquals(listOf<Int?>(2, 1, 1), answerFirstServer(2, mapOf("i" to Outcome.P1)).first)
     }
 
     @Test

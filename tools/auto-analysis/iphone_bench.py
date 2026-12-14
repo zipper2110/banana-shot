@@ -14,7 +14,7 @@ The truth (iphone_truth.json):
            winner), nearPlayer (1 or 2), winnerNear, server (1 or 2), serverNear, the score before the clip, added
            (a clip that the user added: no detection row), override (the score override after this clip).
   deleted  the detection rows that the user deleted (declined.json): false rows. warmup = before the first clip.
-           The records of a rule of the run (removedBy "rule": the fault rows of item 32, the gap items) are not
+           The records of a rule of the run (removedBy "rule": the fault rows of item 32, the gap items, the possible points) are not
            rows that the user deleted, so they are skipped.
   The server of each clip comes from the scoring rules of the app (ScoringEngine.timeline: the server changes after
   each game, a tiebreak has its own order, a server mark sets the server of its clip and the rest of the game follows,

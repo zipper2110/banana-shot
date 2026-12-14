@@ -57,6 +57,15 @@ class Export(unittest.TestCase):
                           {"pointId": "r2", "pointStartMs": 40000, "pointEndMs": 45000, "reason": "fault", "removedBy": "rule"}])
         self.assertEqual(rg.build(self.tmp)["negatives"], [{"startMs": 30000, "endMs": 35000, "reason": "fault", "by": "rule"}])
 
+    def test_a_candidate_is_a_negative_only_when_the_user_said_not_a_point(self):
+        project(self.tmp, [auto_point("a", 10000, 20000), {"id": "p", "startMs": 30000, "endMs": 34000}], [(10.0, 20.0)],
+                [(0, "a")],
+                declined=[{"pointId": "c1", "pointStartMs": 30000, "pointEndMs": 34000, "reason": "candidate", "removedBy": "rule",
+                           "kept": True, "addedId": "p"},
+                          {"pointId": "c2", "pointStartMs": 50000, "pointEndMs": 54000, "reason": "candidate", "removedBy": "rule",
+                           "kept": True}])
+        self.assertEqual(rg.build(self.tmp)["negatives"], [{"startMs": 50000, "endMs": 54000, "reason": "candidate", "by": "rule"}])
+
     def test_a_gap_item_is_never_a_negative(self):
         project(self.tmp, [auto_point("a", 10000, 20000), {"id": "g", "startMs": 30000, "endMs": 34000}], [(10.0, 20.0)],
                 [(0, "a")],

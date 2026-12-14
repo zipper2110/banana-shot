@@ -6,7 +6,8 @@ The project gives:
   autodetect/import-*.json      the import records: the rally index of each automatic point and its result file
   autodetect/result-*.json      the run results: the rally rows (start, end in s), "model" (S5: 12 hex digits of
                                 the model files hash), else "engine" and "rallyModel"
-  autodetect/declined.json      the deleted automatic clips, with "reason" ("fault" or "other"; null = "other")
+  autodetect/declined.json      the deleted automatic clips, with "reason" ("fault" or "other"; null = "other"), and the
+                                records of a rule (removedBy "rule"): fault rows, gap items ("gap"), possible points ("candidate")
   autodetect/gaps.json          label mode (S2, item 31): the items (key, kind "long" | "start" | "end" | "weak",
                                 startMs, endMs, state "open" | "closed" | "added", pointIds, changed), "rule",
                                 "complete", "completed", "activeMs" and "firstOpened"
@@ -83,11 +84,12 @@ def build(project_dir, allow_no_model=False):
     # S2 item 32: "removedBy" "rule" = the same-side fault rule removed the row at import; it is a negative only when
     # the user confirmed it ("kept": true). A row that the user brought back has no record (it is a point again).
     # A gap item (removedBy "rule", reason "gap") is a long gap between the rows, not a clip: never a negative, also when
-    # the user closed it ("kept": true).
+    # the user closed it ("kept": true). A possible point of a warning gap (reason "candidate", idea 6, E484): "Not a point"
+    # ("kept": true) is a negative over its curve stretch; a candidate that the user made a point ("addedId") never is.
     negatives = [{"startMs": d["pointStartMs"], "endMs": d["pointEndMs"], "reason": d.get("reason") or "other",
                   "by": "rule" if d.get("removedBy") == "rule" else "user"}
                  for d in sorted(declined, key=lambda d: d["pointStartMs"])
-                 if d.get("removedBy") != "rule" or (d.get("kept") and d.get("reason") != "gap")]
+                 if d.get("removedBy") != "rule" or (d.get("kept") and d.get("reason") != "gap" and not d.get("addedId"))]
     starts = [i["startMs"] for i in items if i.get("kind") == "start"]
     ends = [i["endMs"] for i in items if i.get("kind") == "end"]
     span = [min(starts) if starts else max(0, pts[0]["startMs"] - 20000) if pts else 0,

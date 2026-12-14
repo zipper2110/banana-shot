@@ -1,6 +1,9 @@
 package org.litvin.autodetect.rough
 
 import java.io.File
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /**
  * The serve step after the Rough rows (gap program "Server end and side into the app", E468, E470): for each row the
@@ -9,6 +12,8 @@ import java.io.File
  * - The rule follows the format of the settings (the user, gap-program "Singles or doubles (user)"). The people also
  *   vote on the format (E493, [RoughServe.doublesShare]); the vote does not change the rule, it is only reported, so
  *   the app can show a mismatch (m1001, a doubles match run as singles: far side 4 of 19 right).
+ * - Time (S5): ffmpeg reads the pictures of the next row while the pose of this row runs (one reader thread); the
+ *   people are the same.
  * - Singles: the E468 rule with no court.
  * - Doubles: the E470 rule with the court of each row (E472, plan (b)): a [CourtDetect] at the start of each file (a
  *   file has its own camera position), then a [CourtTrack] fit on the picture of the row start. A row with no trusted
@@ -70,19 +75,37 @@ class RoughServeStage(
         var trackFile: FileRef? = null
         // E493: the people of the row start picture of each row (null: no picture), for the vote
         val rowStart = ArrayList<Pair<List<RoughPose.Person>, Pair<Int, Int>>?>()
-        val serves = RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads).use { pose ->
-            rows.mapIndexed { i, row ->
+        val keys = HashMap<FileRef, IntArray>()
+        // the file, the row start second in it, its picture index of each second, the seconds, their pictures, the
+        // times of the distinct pictures, the start time of the file
+        class Plan(val f: FileRef, val a: Int, val k: IntArray, val seconds: List<Int>, val idx: List<Int>, val times: DoubleArray, val start: Double)
+        fun plan(row: RoughRows.Row): Plan {
+            val f = files.lastOrNull { it.startS <= row.start + 1e-6 } ?: files.first()
+            val a = Math.round(row.start - f.startS).toInt()
+            val k = keys.getOrPut(f) { f.probe.pictureOfSecond() }
+            val seconds = RoughServe.WINDOW.map { a + it }.filter { it in 0 until minOf(f.seconds, k.size) }
+            val idx = seconds.map { k[it] }
+            val times = idx.distinct().sorted().map { f.probe.pictureTimes[it] }.toDoubleArray()
+            val start = starts.getOrPut(f.video) { media.startTime(f.video) }
+            return Plan(f, a, k, seconds, idx, times, start)
+        }
+        val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "serve-pictures").apply { isDaemon = true } }
+        fun read(p: Plan): Future<List<ByteArray?>> = reader.submit<List<ByteArray?>> { media.framesAt(p.f.video, p.f.probe, p.times, !p.f.probe.fps1, p.start) }
+        val serves = try { RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads).use { pose ->
+            var next: Pair<Plan, Future<List<ByteArray?>>> = plan(rows[0]).let { it to read(it) }
+            rows.mapIndexed { i, _ ->
                 rowStart.add(null)
                 if (cancel()) throw InterruptedException("stopped")
                 progress(i.toDouble() / rows.size)
-                val f = files.lastOrNull { it.startS <= row.start + 1e-6 } ?: files.first()
-                val a = Math.round(row.start - f.startS).toInt()
-                val k = f.probe.pictureOfSecond()
-                val seconds = RoughServe.WINDOW.map { a + it }.filter { it in 0 until minOf(f.seconds, k.size) }
-                val idx = seconds.map { k[it] }
-                val times = idx.distinct().sorted().map { f.probe.pictureTimes[it] }.toDoubleArray()
-                val start = starts.getOrPut(f.video) { media.startTime(f.video) }
-                val decoded = media.framesAt(f.video, f.probe, times, !f.probe.fps1, start)
+                val (pl, pending) = next
+                val decoded = try { pending.get() } catch (e: ExecutionException) { throw e.cause ?: e }
+                if (i + 1 < rows.size) next = plan(rows[i + 1]).let { it to read(it) }
+                val f = pl.f
+                val a = pl.a
+                val k = pl.k
+                val seconds = pl.seconds
+                val idx = pl.idx
+                val start = pl.start
                 val (w, h) = RoughMedia.frameSize(f.probe)
                 var toCourt: ((Double, Double) -> DoubleArray)? = null
                 if (doubles) {
@@ -112,6 +135,8 @@ class RoughServeStage(
                 rowStart[i] = frames.firstOrNull { it.ds == 0 }?.let { it.people to (w to h) }
                 if (doubles) RoughServe.doubles(frames, toCourt!!) else RoughServe.singles(frames, w, h)
             }
+        } } finally {
+            reader.shutdownNow()
         }
         val removed = RoughServe.faultRows(rows.map { it.start }.toDoubleArray(), rows.map { it.end }.toDoubleArray(), serves, doubles)
         progress(1.0)

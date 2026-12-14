@@ -292,13 +292,14 @@ class RoughWizardTest {
     @Test
     fun `team names do not choose doubles, and a saved choice of the project shows selected (the user, 2026-12-14)`() = withRoot { root ->
         val host = Host(root.project, root.video).apply { players = ScorePlayers("Dima / Yana", "Ann / Bea") }
+        root.saved = DetectSettings(format = "doubles")                                  // an old app settings file with a format
         wizard(root, FakeEngine(), host) { wizard, frame ->
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
                 frame.button("detect-full").doClick()
                 assertNull((frame.find("detect-format") as SegmentedChoice<*>).selected)   // team names: still no choice
                 assertFalse(frame.button("detect-next").isEnabled)
-                assertNull(wizard.currentSettings().format)
+                assertNull(wizard.currentSettings().format)                         // the old loaded format does not reach the run
             }
         }
         org.litvin.autodetect.MatchFormatChoice.write(root.project, "doubles")
@@ -503,6 +504,35 @@ class RoughWizardTest {
                 frame.button("detect-reset").doClick()                          // erase and start over
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
                 assertFalse(root.work.exists())
+            }
+        }
+    }
+
+    @Test
+    fun `Continue of a stopped run asks singles or doubles first when the project has no choice, and the run gets that choice`() = withRoot { root ->
+        val engine = FakeEngine()
+        File(root.work.apply { mkdirs() }, "run.log").writeText("@stage media skip\n@stage audio skip\n@stage image start\n")
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                assertEquals(RoughWizard.Step.EARLIER, wizard.step)
+                frame.button("detect-continue").doClick()                       // a stopped run of before: no saved choice
+                assertEquals(RoughWizard.Step.PLAYERS, wizard.step)
+                assertTrue(engine.starts.isEmpty())
+                assertFalse(frame.button("detect-next").isEnabled)
+                frame.button("detect-format-1").doClick()                       // Doubles
+                frame.button("detect-next").doClick()                           // the run continues
+                assertEquals("doubles", engine.starts.single().second.format)
+                assertTrue(org.litvin.autodetect.rough.OnnxRoughRunner.serveInputOf(engine.starts.single().second).doubles)
+            }
+        }
+        engine.state = DetectState.Idle
+        org.litvin.autodetect.MatchFormatChoice.write(root.project, "singles")
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                assertEquals(RoughWizard.Step.EARLIER, wizard.step)
+                frame.button("detect-continue").doClick()                       // the saved choice: no question
+                assertEquals("singles", engine.starts.last().second.format)
+                assertEquals(2, engine.starts.size)
             }
         }
     }

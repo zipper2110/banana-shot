@@ -450,7 +450,7 @@ internal class RoughWizard(
                     playersStep?.save()
                     val format = playersStep?.format
                     host.projectDir?.let { dir -> if (format != null) runCatching { MatchFormatChoice.write(dir, format) } }
-                    show(Step.CHECK_START)
+                    if (continueAfterPlayers) continueRun() else show(Step.CHECK_START)
                 }.apply { isEnabled = chosen }
             }
             Step.CHECK_START -> {
@@ -537,9 +537,22 @@ internal class RoughWizard(
         return WizardPages.earlier(run, WizardPages.doneSteps(run, rough = true, serve = hasServe()), review, checking = false)
     }
 
+    /**
+     * True while the players step asks singles or doubles for "Continue the run": its Next continues the run. The user
+     * (2026-12-14): the format of a run comes only from the choice of the user, so a stopped run of a project with no
+     * saved choice (from before) does not continue as singles.
+     */
+    private var continueAfterPlayers = false
+
     /** Step 0 "Continue the run": the earlier run again, with the clip times and the range of that run. */
     private fun continueRun() {
         val run = earlier ?: return
+        if (settings().format == null) {
+            continueAfterPlayers = true
+            show(Step.PLAYERS)
+            return
+        }
+        continueAfterPlayers = false
         rangeChoice = null
         launch(settings(), run.rangeMs)
     }
@@ -585,6 +598,7 @@ internal class RoughWizard(
 
     /** A197 item 21: the players step comes after the match range, where the lab wizard has its players step. */
     private fun afterRange() {
+        continueAfterPlayers = false
         computerCheck?.setVideoSeconds(detectSeconds())
         show(Step.PLAYERS)
     }

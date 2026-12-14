@@ -366,8 +366,9 @@ class OnnxRoughRunner(
 
     /**
      * Item 31: the rally probability of each second that [RoughRows] segments (the label mode reads it for the "maybe"
-     * rows). One list for each file that the run read; prob[i] is the second i from the start of that file (the time
-     * base of the rows), at offsetMs on the timeline; 3 decimals; a NaN second is null.
+     * rows). One list for each file that the run read; prob[i] is the second from + i of that file
+     * ([RoughPipeline.PartInfo.from]: 0 with no match range, the start of the read seconds with a range), at
+     * offsetMs = (file start + from) on the timeline (the time base of the rows); 3 decimals; a NaN second is null.
      */
     internal fun curveJson(r: RoughPipeline.Result): Map<String, Any?> {
         val read = r.parts.filter { it.used }

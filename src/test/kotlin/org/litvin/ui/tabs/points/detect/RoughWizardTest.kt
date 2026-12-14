@@ -28,6 +28,7 @@ import javax.swing.JButton
 import javax.swing.JFrame
 import javax.swing.JLabel
 import javax.swing.JPanel
+import javax.swing.JTextField
 import javax.swing.SwingUtilities
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -208,10 +209,25 @@ class RoughWizardTest {
                 assertFalse(frame.button("detect-next").isEnabled)
                 assertEquals("Pick singles or doubles first.", frame.button("detect-next").toolTipText)
                 assertNull(wizard.currentSettings().format)
+                // No pick yet: the player texts
+                assertTrue("Player 1" in labels(frame) && "Team 1" !in labels(frame))
+                assertTrue(text(frame, "detect-players-guide").startsWith("Enter the names of the players"))
+                assertNull((frame.find("detect-player-1-name") as JTextField).getClientProperty("JTextField.placeholderText"))
                 frame.setSize(1200, 800)
                 snapshot(frame, "rough-2-players")
                 frame.button("detect-format-1").doClick()                           // Doubles
                 assertTrue(frame.button("detect-next").isEnabled)
+                // Doubles: 2 teams (the manager, 2026-12-15)
+                assertTrue("Team 1" in labels(frame) && "Team 2" in labels(frame) && "Player 1" !in labels(frame))
+                assertEquals("Enter the names of the two teams, for example Dima / Yana, and pick a color for each team.", text(frame, "detect-players-guide"))
+                listOf("detect-player-1-name", "detect-player-2-name").forEach {
+                    assertEquals("Name / Name", (frame.find(it) as JTextField).getClientProperty("JTextField.placeholderText"))
+                }
+                snapshot(frame, "rough-2-players-doubles")
+                frame.button("detect-format-0").doClick()                           // Singles: the player texts again
+                assertTrue("Player 2" in labels(frame) && "Team 2" !in labels(frame))
+                assertNull((frame.find("detect-player-2-name") as JTextField).getClientProperty("JTextField.placeholderText"))
+                frame.button("detect-format-1").doClick()                           // Doubles
                 frame.button("detect-next").doClick()
                 assertEquals(RoughWizard.Step.CHECK_START, wizard.step)
                 assertEquals("doubles", wizard.currentSettings().format)

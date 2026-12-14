@@ -1,5 +1,7 @@
 package org.litvin.share
 
+import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.MatchFormatChoice
 import org.litvin.projects.ProjectSource
 import org.litvin.points.EdlIO
 import org.litvin.points.EdlV1
@@ -40,7 +42,8 @@ data class SharePoint(
 
 /**
  * The data of a project that the Share tab uses: the points, the names, and the presets of the text fields.
- * [finalScore] is null when the project has no scored points.
+ * [finalScore] is null when the project has no scored points. [format] is the singles or doubles choice that the user
+ * saved in the Players step of the detection ([MatchFormatChoice]), or null when the project has no saved choice.
  */
 data class ShareProject(
     val projectDir: String,
@@ -51,6 +54,7 @@ data class ShareProject(
     val points: List<SharePoint>,
     val finalScore: String?,
     val videoDate: LocalDate?,
+    val format: String? = null,
 ) {
     val hasFavorites: Boolean get() = points.any { it.favorite }
 
@@ -79,15 +83,22 @@ data class ShareProject(
     )
 
     /**
-     * The sport name for padel and beach tennis, for example "PADEL". For tennis, "DOUBLES" when the names are teams such
-     * as "Dima / Yana", else "SINGLES".
+     * The sport name for padel and beach tennis, for example "PADEL". For tennis, "DOUBLES" or "SINGLES" from the saved
+     * choice of the Players step ([format]); the names never change it. A project with no saved choice (made before the
+     * choice, or never detected) keeps the old rule: "DOUBLES" when both names are teams such as "Dima / Yana".
      */
     fun matchKind(): String = DisplayFormats.upper(
         when (sport) {
             Sport.PADEL, Sport.BEACH_TENNIS, Sport.TABLE_TENNIS -> sport.title
-            Sport.TENNIS -> if (isTeam(score.player1Name) && isTeam(score.player2Name)) tr("share.kind.doubles") else tr("share.kind.singles")
+            Sport.TENNIS -> if (doubles()) tr("share.kind.doubles") else tr("share.kind.singles")
         },
     )
+
+    private fun doubles(): Boolean = when (format) {
+        DetectSettings.FORMAT_DOUBLES -> true
+        DetectSettings.FORMAT_SINGLES -> false
+        else -> isTeam(score.player1Name) && isTeam(score.player2Name)     // no saved choice: the old rule
+    }
 
     /** The name of a side, or empty when the user did not type a name. */
     private fun sideName(name: String, side: Int): String {
@@ -114,7 +125,7 @@ data class ShareProject(
     companion object {
         private val TEAM_SEPARATORS = listOf("/", "&", "+", " and ", " y ")
 
-        /** True when [name] is a team of two players, such as "Dima / Yana". */
+        /** True when [name] is a team of two players, such as "Dima / Yana". Only for a project with no saved choice. */
         fun isTeam(name: String) = TEAM_SEPARATORS.any { it in name }
 
         /**
@@ -148,7 +159,8 @@ data class ShareProject(
                 )
             }
             val finalScore = report?.setScores()?.joinToString(" ") { it.replace('-', '–') }
-            return ShareProject(projectDir, name, sourcePath, score.sport, score, points, finalScore, videoDate)
+            val format = runCatching { MatchFormatChoice.read(File(projectDir)) }.getOrNull()
+            return ShareProject(projectDir, name, sourcePath, score.sport, score, points, finalScore, videoDate, format)
         }
 
         /**

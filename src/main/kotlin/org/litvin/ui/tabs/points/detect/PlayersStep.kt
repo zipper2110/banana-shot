@@ -10,6 +10,7 @@ import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.SwatchButton
+import org.litvin.ui.commons.TextRun
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.tabs.points.ui.MaxLengthFilter
@@ -17,6 +18,7 @@ import org.litvin.ui.tabs.points.ui.ScoreSettingsDialog
 import java.awt.BorderLayout
 import java.awt.Color
 import javax.swing.JComponent
+import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JTextField
 import javax.swing.text.AbstractDocument
@@ -27,13 +29,16 @@ import javax.swing.text.AbstractDocument
  * shirt color check (it needs the ball stages) and no final score field (it has the rules checks of the lab).
  * [save] writes through [DetectHost.savePlayersScore], as the lab step does: the final score of the project stays.
  *
- * The user (2026-12-14, "Singles or doubles (user)"): the step asks if the match is singles or doubles ([format]). The
- * names do not show doubles when a doubles match has no team names (E493), so the choice has a default only when the
- * project tells it ([initialFormat]: the format of the last run of the project, or doubles from team names, padel or
- * beach tennis). Else the user picks one before Next ([onFormat] tells the wizard).
+ * The user (2026-12-14, "Singles or doubles, no names (user)"): the step asks if the match is singles or doubles
+ * ([format]). The names never give a default; only a saved choice of the project shows selected ([initialFormat]).
+ * Else the user picks one before Next ([onFormat] tells the wizard).
  *
- * Component IDs: detect-players, detect-format (detect-format-0 singles, detect-format-1 doubles), detect-player-1-name,
- * detect-player-2-name, detect-player-1-color, detect-player-2-color.
+ * The manager (2026-12-15, "Doubles: 2 teams"): with doubles picked, the rows are "Team 1" and "Team 2", the guide asks
+ * for the names of the two teams, and the name fields show the hint "Name / Name". The score, the review and the serve
+ * check work per side, so a doubles match has 2 teams, not 4 players. Singles, or no pick yet, keeps the player texts.
+ *
+ * Component IDs: detect-players, detect-players-guide, detect-format (detect-format-0 singles, detect-format-1
+ * doubles), detect-player-1-name, detect-player-2-name, detect-player-1-color, detect-player-2-color.
  */
 internal class PlayersStep(
     private val initial: PlayersScore,
@@ -49,7 +54,10 @@ internal class PlayersStep(
         ),
     ).apply {
         selected = initialFormat?.takeIf { it == DetectSettings.FORMAT_SINGLES || it == DetectSettings.FORMAT_DOUBLES }
-        onChange { onFormat() }
+        onChange {
+            showFormat()
+            onFormat()
+        }
     }
 
     /** The match format that the user chose ([DetectSettings.FORMAT_SINGLES] or [DetectSettings.FORMAT_DOUBLES]), or null. */
@@ -60,14 +68,37 @@ internal class PlayersStep(
     private val p1Swatch = swatch("detect-player-1-color", initial.p1Color, 1)
     private val p2Swatch = swatch("detect-player-2-color", initial.p2Color, 2)
 
+    private val guide = WrapText(guideText(), UiKit.font(13.5f), Palette.FG, 1.4f, TEXT_WIDTH).apply { name = "detect-players-guide" }
+    private lateinit var p1Label: JLabel
+    private lateinit var p2Label: JLabel
+
     val component: JComponent = Stack(gap = 12).apply {
         name = "detect-players"
         add(DialogGroup(tr("detect.players.title"), Material2MZ.PEOPLE).apply {
-            text(WrapText(tr("detect.players.guide"), UiKit.font(13.5f), Palette.FG, 1.4f, TEXT_WIDTH).apply { name = "detect-players-guide" })
+            text(guide)
             row(tr("detect.players.format"), formatRow())
-            row(player(1), playerRow(p1Swatch, p1Name))
-            row(player(2), playerRow(p2Swatch, p2Name))
+            p1Label = row(side(1), playerRow(p1Swatch, p1Name))
+            p2Label = row(side(2), playerRow(p2Swatch, p2Name))
         })
+    }
+
+    init {
+        showFormat()
+    }
+
+    private val doubles: Boolean get() = format == DetectSettings.FORMAT_DOUBLES
+
+    private fun guideText() = if (doubles) tr("detect.players.guideTeams") else tr("detect.players.guide")
+
+    /** The texts of the picked format: the guide, the row labels and the hint of the name fields. */
+    private fun showFormat() {
+        guide.runs = listOf(TextRun(guideText(), guide.runs.first().font, guide.runs.first().color))
+        p1Label.text = side(1)
+        p2Label.text = side(2)
+        val hint = if (doubles) tr("detect.players.teamHint") else null
+        listOf(p1Name, p2Name).forEach { it.putClientProperty("JTextField.placeholderText", hint); it.repaint() }
+        component.revalidate()
+        component.repaint()
     }
 
     /** The names and the colors of the page. A blank name keeps the name of the project. */
@@ -81,7 +112,8 @@ internal class PlayersStep(
     /** Writes the names and the colors into the project. */
     fun save() = onSave(value())
 
-    private fun player(n: Int) = tr("detect.players.player", "n" to n)
+    /** "Player 1", or "Team 1" for doubles. */
+    private fun side(n: Int) = if (doubles) tr("detect.players.team", "n" to n) else tr("detect.players.player", "n" to n)
 
     private fun nameField(id: String, text: String) = JTextField(text, NAME_COLUMNS).apply {
         name = id
@@ -92,7 +124,7 @@ internal class PlayersStep(
         name = id
         toolTipText = tr("detect.players.colorTip")
         addActionListener {
-            val chosen = ColorPickerDialog.pick(this, player(player), this.color) ?: return@addActionListener
+            val chosen = ColorPickerDialog.pick(this, side(player), this.color) ?: return@addActionListener
             this.color = chosen
         }
     }

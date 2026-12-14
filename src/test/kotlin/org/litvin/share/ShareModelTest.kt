@@ -51,6 +51,17 @@ class ShareModelTest {
     }
 
     @Test
+    fun theMatchKindFollowsTheSavedPlayersChoiceAndNotTheNames() {
+        assertEquals("DOUBLES", project(points()).matchKind())                       // no saved choice: the old name rule
+        assertEquals("SINGLES", project(points(), ScoreV1(player1Name = "Dima", player2Name = "Ann")).matchKind())
+        org.litvin.autodetect.MatchFormatChoice.write(dir, "singles")
+        assertEquals("SINGLES", project(points()).matchKind())                       // team names, but the user chose singles
+        org.litvin.autodetect.MatchFormatChoice.write(dir, "doubles")
+        assertEquals("DOUBLES", project(points(), ScoreV1(player1Name = "Dima", player2Name = "Ann")).matchKind())
+        assertEquals("doubles", project(points()).format)
+    }
+
+    @Test
     fun thePresetsComeFromTheProject() {
         val score = ScoreV1(
             player1Name = "Dima / Yana",

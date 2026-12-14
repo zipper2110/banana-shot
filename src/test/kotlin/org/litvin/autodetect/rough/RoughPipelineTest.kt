@@ -12,17 +12,17 @@ class RoughPipelineTest {
         RoughPipeline.PartInfo(index, File("part$index.mp4"), start, length, seconds, hasAudio = true, used = used,
             probe = RoughMedia.Probe(DoubleArray(0), false, seconds, DoubleArray(0)))
 
-    private fun prob(seconds: Int, high: IntRange) = FloatArray(seconds) { if (it in high) 0.9f else 0.05f }
+    private fun prob(seconds: Int, high: IntRange) = FloatArray(seconds) { if (it in high) 0.9f else 0.01f }
 
     @Test
     fun `one file gives the rows of RoughRows with the same range`() {
         val cases = mutableListOf<Triple<FloatArray, Double, Double?>>()
-        val p = FloatArray(300) { s -> if ((s / 20) % 2 == 1) 0.8f else if (s % 7 == 0) 0.3f else 0.1f }
+        val p = FloatArray(300) { s -> if ((s / 20) % 2 == 1) 0.8f else if (s % 7 == 0) 0.3f else 0.01f }
         cases += Triple(p, 0.0, null)
         cases += Triple(p, 25.0, 170.0)
         cases += Triple(p, 41.0, 300.0)
         // the lab cases of the A191 reference, when the lab folder is there
-        val ref = File(System.getProperty("bananashot.roughRef", "D:/bananashot-lab/ws/s5/a191/ref"), "rows.json")
+        val ref = File(System.getProperty("bananashot.roughRef", "D:/bananashot-lab/ws/s5/a191/ref"), "rows_e482.json")
         if (ref.isFile) for (case in ObjectMapper().readTree(ref)) {
             cases += Triple(case["prob"].map { it.asDouble().toFloat() }.toFloatArray(), case["t0"].asDouble(),
                 case["t1"].takeUnless { it.isNull }?.asDouble())
@@ -72,7 +72,7 @@ class RoughPipelineTest {
 
     @Test
     fun `the rows of a range-only read are the rows of the full read inside the range`() {
-        val p = FloatArray(1000) { s -> if ((s / 20) % 3 == 1) 0.8f else if (s % 7 == 0) 0.3f else 0.1f }
+        val p = FloatArray(1000) { s -> if ((s / 20) % 3 == 1) 0.8f else if (s % 7 == 0) 0.3f else 0.01f }
         val full = listOf(info(0, 0.0, 1000.0, 1000))
         val range = 205.0..610.0
         val (from, to) = RoughPipeline.window(range, 0.0, 1000)

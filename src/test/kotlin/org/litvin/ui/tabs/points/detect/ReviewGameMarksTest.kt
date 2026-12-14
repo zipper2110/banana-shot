@@ -191,6 +191,32 @@ class ReviewGameMarksTest {
     }
 
     @Test
+    fun `the check across games uses the majority of the sure points of a game, so one wrong end gives no warning (Part B)`() {
+        // Games 0 to 2 by the rules (server ends near, near, far); 3 sure points in game 2
+        val ids = listOf("g0", "g1", "a", "b", "c")
+        val places = mapOf(
+            "g0" to ReviewGameMarks.Place(0, gameInSet = 0), "g1" to ReviewGameMarks.Place(1, gameInSet = 1),
+            "a" to ReviewGameMarks.Place(2, gameInSet = 2), "b" to ReviewGameMarks.Place(2, gameInSet = 2), "c" to ReviewGameMarks.Place(2, gameInSet = 2),
+        )
+        val servers = mapOf("g0" to 1, "g1" to 2, "a" to 1, "b" to 1, "c" to 1)
+        fun seen(a: Boolean, b: Boolean, c: Boolean) =
+            mapOf("g0" to true, "g1" to true, "a" to a, "b" to b, "c" to c).mapValues { ReviewGameMarks.Seen(it.value, ServeSide.DEUCE) }
+        // The first point of game 2 has a wrong end (the m1016 58:46 type): the other two agree with the rules
+        assertNull(ReviewGameMarks.endsCheck(ids, seen(true, false, false), servers, places, "g0", 1))
+        // Two of three points at the other end: the warning is at the first of them
+        assertEquals("b", ReviewGameMarks.endsCheck(ids, seen(false, true, true), servers, places, "g0", 1)?.point)
+        // A tie of two points: the first point decides
+        val two = ids - "c"
+        assertNull(ReviewGameMarks.endsCheck(two, seen(false, true, true), servers, places, "g0", 1))
+        assertEquals("a", ReviewGameMarks.endsCheck(two, seen(true, false, true), servers, places, "g0", 1)?.point)
+        // A switch follows the majority of its game, not a wrong end at its own point: the players changed ends after
+        // game 2 (not by the rules), and the user answers at the point a, whose seen end is wrong
+        val stayed = seen(false, true, true)
+        assertEquals("b", ReviewGameMarks.endsCheck(ids, stayed, servers, places, "g0", 1)?.point)
+        assertNull(ReviewGameMarks.endsCheck(ids, stayed, servers, places, "g0", 1, listOf(ReviewGameMarks.Switch("a", 2, changes = false))))
+    }
+
+    @Test
     fun `a game that is missing in the score gives a warning`() {
         // The real games 0 to 4 by the rules; the score has no point of the real game 1
         val (ids, seen, places) = scoreOf(listOf(true, true, false, false, true), 1)

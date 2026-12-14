@@ -127,13 +127,15 @@ internal object ReviewGameMarks {
      *   player is at the end that the run saw there, in that game.
      * - The players change ends after the games 1, 3, 5… of each set (after a game whose count in its set is odd; at
      *   the end of a set by the same count), and in a tie-break after each 6 points.
-     * - In each later game, the expected end of the server of the score ([servers]) is checked at the first sure point
-     *   of the game that is not in a tie-break. Only the first wrong game gets a warning: the games after it depend on it.
+     * - In each later game, the expected end of the server of the score ([servers]) is checked at the sure points of the
+     *   game that are not in a tie-break, by their majority (on a tie, the first point decides): one wrong end that the
+     *   run saw gives no warning (A197 Part B: 2 of 7 warnings on the true labels of m1016). The warning is at the first
+     *   point of the game that does not agree. Only the first wrong game gets a warning: the games after it depend on it.
      * - [ids]: only the points with a known game (the points before each of them have a winner).
      * - [switches] (A197 item 34): the answers of the user. From the game of a switch on (the game of its point now, or
      *   the saved game when the point is gone), the players change ends by the rule ([Switch.changes]) or keep their
-     *   ends (then the server end alternates each game, as the server). At a switch, the expected end follows the end
-     *   that the run saw at its point.
+     *   ends (then the server end alternates each game, as the server). At a switch, the expected end follows the ends
+     *   that the run saw in its game (their majority; on a tie, the end at its point).
      * The result has the point and the rule at its game (true: the standard end changes).
      */
     fun endsCheck(
@@ -153,13 +155,15 @@ internal object ReviewGameMarks {
         // The game in set and the tie-break points of each game, and the first sure point of each game
         val inSet = HashMap<Int, Int>()
         val tiebreakPoints = HashMap<Int, Int>()
-        val firstOfGame = HashMap<Int, String>()
+        val sureOfGame = HashMap<Int, MutableList<String>>()
         for (id in ids) {
             val place = places[id] ?: continue
             inSet[place.game] = place.gameInSet
             place.tiebreakPoint?.let { tiebreakPoints[place.game] = maxOf(tiebreakPoints[place.game] ?: 0, it + 1) }
-            if (place.tiebreakPoint == null && id in seen) firstOfGame.putIfAbsent(place.game, id)
+            if (place.tiebreakPoint == null && id in seen && servers[id] != null) sureOfGame.getOrPut(place.game) { ArrayList() } += id
         }
+        // The player at the near end by each sure point of [game] (its seen end and its server)
+        fun nearVotes(game: Int) = sureOfGame[game].orEmpty().map { if (seen.getValue(it).near) servers.getValue(it)!! else 3 - servers.getValue(it)!! }
         val last = inSet.keys.maxOrNull() ?: return null
         var nearPlayer = if (anchorNear) firstServer else 3 - firstServer
         var standard = switchAt.filterKeys { it <= anchor.game }.maxByOrNull { it.key }?.value?.changes ?: true
@@ -171,15 +175,23 @@ internal object ReviewGameMarks {
                 val changes = (if ((inSet[before] ?: 0) % 2 == 0) 1 else 0) + ((tiebreakPoints[before] ?: 0) - 1).coerceAtLeast(0) / 6
                 if (changes % 2 == 1) nearPlayer = 3 - nearPlayer
             }
-            // At a switch the expected end follows the end that the run saw at its point
+            // At a switch the expected end follows the ends that the run saw in its game (a tie: the end at its point)
             switch?.point?.takeIf { it in ids }?.let { at ->
                 val near = seen[at]?.near ?: return@let
                 val server = servers[at] ?: return@let
-                nearPlayer = if (near) server else 3 - server
+                val votes = nearVotes(game)
+                val p1 = votes.count { it == 1 }
+                nearPlayer = when {
+                    p1 * 2 > votes.size -> 1
+                    p1 * 2 < votes.size -> 2
+                    else -> if (near) server else 3 - server
+                }
             }
-            val point = firstOfGame[game] ?: continue
-            val server = servers[point] ?: continue
-            if (seen.getValue(point).near != (server == nearPlayer)) return EndsWarning(point, standard)
+            val points = sureOfGame[game] ?: continue
+            val wrong = points.filter { seen.getValue(it).near != (servers.getValue(it) == nearPlayer) }
+            if (wrong.size * 2 > points.size || (wrong.size * 2 == points.size && wrong.first() == points.first())) {
+                return EndsWarning(wrong.first(), standard)
+            }
         }
         return null
     }

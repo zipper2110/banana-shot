@@ -95,7 +95,8 @@ class OnnxRoughRunner(
         stopped = false
         val work = File(workRoot, workName).apply { mkdirs() }
         val seconds = costSeconds(rangeMs, timelineSeconds)
-        feed.begin(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = false, weights = stageWeights))
+        feed.begin(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = false,
+            weights = rangeWeights(stageWeights, rangeMs, timelineSeconds)))
         thread(name = "rough-run", isDaemon = true) { run(projectDir, work, video, settings, rangeMs) }
         return true
     }
@@ -541,6 +542,28 @@ class OnnxRoughRunner(
          * range 30:00-60:00, 1222 s (estimate 1213 s).
          */
         const val OUTSIDE_COST = 0.36
+
+        /**
+         * The stage weights of a run with a match range, for [DetectState.Running.videoSeconds] = [costSeconds]: the
+         * progress gives each stage weight x the video seconds. The media and the sound stages read the full video also
+         * for a range (the packet times of the full file; option B: the full sound), so their weight is scaled by the
+         * full length [total] over the cost seconds; the serve step works only on the rows of the range (the read
+         * seconds). The image stage follows the cost seconds. Before, the media and the sound stages of the m1016 range
+         * run (62 GB, 1810 s of 7654 s) took 3.9 and 4.9 times their weight, and the progress gave that speed to the
+         * image stage (time left 26, then 57, then 21 min). With no range or no known length: [weights].
+         */
+        internal fun rangeWeights(weights: Map<DetectStage, Double>, rangeMs: LongRange?, total: Double?): Map<DetectStage, Double> {
+            if (rangeMs == null || total == null || total <= 0) return weights
+            val cost = costSeconds(rangeMs, total)?.takeIf { it > 0 } ?: return weights
+            val read = readSeconds(rangeMs, total) ?: return weights
+            return weights.mapValues { (stage, w) ->
+                when (stage) {
+                    DetectStage.MEDIA, DetectStage.AUDIO -> w * total / cost
+                    DetectStage.SERVE -> w * read / cost
+                    else -> w
+                }
+            }
+        }
 
         internal fun matchRange(rangeMs: LongRange?, n: Int): Pair<Int, Int>? {
             rangeMs ?: return null

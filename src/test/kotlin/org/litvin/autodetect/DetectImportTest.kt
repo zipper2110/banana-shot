@@ -19,6 +19,17 @@ import kotlin.test.assertTrue
 
 class DetectImportTest {
     private var next = 0
+
+    /** The gap items are off in the release ([GapItems.enabled]); the tests of their code turn them on. */
+    @org.junit.jupiter.api.BeforeEach
+    fun gapItemsOn() {
+        GapItems.enabled = true
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    fun gapItemsOff() {
+        GapItems.enabled = false
+    }
     private val ids: () -> String = { "id${next++}" }
 
     private fun rally(start: Double, end: Double, winner: String? = "P1", confidence: Double? = 0.9, fault: Double? = null, kind: String = "rally") =
@@ -564,6 +575,26 @@ class DetectImportTest {
             assertTrue(DetectImport.hasGapItems(dir))
             DetectImport.apply(dir, file, DetectSettings())                               // a second import adds nothing
             assertEquals(2, DetectDeclined.read(dir).size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `with the gap items off, the import makes no gap record and no gap rule, and the fault rows stay`() {
+        GapItems.enabled = false
+        val dir = Files.createTempDirectory("detect-import").toFile()
+        try {
+            val file = File(File(dir, DetectImport.FOLDER).apply { mkdirs() }, "result-1.json")
+            DetectJson.mapper.writeValue(file, roughResult(
+                DetectedRally(start = 10.0, end = 20.0), DetectedRally(start = 30.0, end = 40.0),
+                removed = listOf(RemovedRow(start = 22.0, end = 27.0, prob = 0.6, reason = "fault", next = 1)),
+            ))
+            val plan = DetectImport.apply(dir, file, DetectSettings())
+            assertEquals(emptyList(), plan.gapItems)
+            assertEquals(listOf(22_000), DetectDeclined.read(dir).map { it.pointStartMs })   // the fault row only
+            assertTrue(DetectDeclined.read(dir).none { it.gapItem })
+            assertTrue(!DetectImport.hasGapItems(dir))
         } finally {
             dir.deleteRecursively()
         }

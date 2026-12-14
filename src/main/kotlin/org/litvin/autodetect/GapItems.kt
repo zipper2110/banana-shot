@@ -15,6 +15,14 @@ package org.litvin.autodetect
  * ([DeclinedPoint.REASON_GAP]). This object is the only place of the rule: a new rule changes [items] and [RULE] here.
  */
 object GapItems {
+    /**
+     * The switch of the gap items. Off (the user, 2026-12-14, "Gap items off (user)"): with the r2 rows the gap items
+     * cost more than they give. When it is off, the import makes no gap records and the review shows no long-gap rows
+     * (also not the gap records of old imports). The code stays; the tests turn it on.
+     */
+    @Volatile
+    var enabled: Boolean = false
+
     const val FACTOR = 2.5
     const val MIN_MS = 20_000L
 

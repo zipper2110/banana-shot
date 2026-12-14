@@ -262,7 +262,7 @@ internal object WizardPages {
 
     /** The text of the limits note: the button names are the names that the review window shows. */
     fun resultLimitsText(): String =
-        tr("detect.result.limits.text", "add" to tr("detect.review.gap.add"), "delete" to tr("detect.review.delete"))
+        tr("detect.result.limits.text", "add" to tr("detect.review.candidate.add"), "delete" to tr("detect.review.delete"))
 
     /** A numbered line of the Result step: the number in a circle, and the text. */
     private fun resultStep(number: Int, text: String, id: String) = JPanel(BorderLayout(14, 0)).apply {

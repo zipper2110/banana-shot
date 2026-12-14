@@ -46,6 +46,17 @@ import kotlin.test.assertTrue
  * screen. With -Ddetect.snapshot=<folder> the test writes a picture of the window.
  */
 class RoughReviewTest {
+    /** The gap items and the long-gap rows are off in the release ([GapItems.enabled]); the tests of their code turn them on. */
+    @org.junit.jupiter.api.BeforeEach
+    fun gapItemsOn() {
+        org.litvin.autodetect.GapItems.enabled = true
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    fun gapItemsOff() {
+        org.litvin.autodetect.GapItems.enabled = false
+    }
+
     private class Host(var list: List<PointV1>) : ReviewPoints {
         override val players = ScorePlayers("Anna", "Bea")
         val winners = mutableMapOf<String, Outcome>()
@@ -272,6 +283,37 @@ class RoughReviewTest {
         key("O")
         assertEquals(19_000, host.points().first().endMs)
         assertEquals(listOf("b"), host.open())
+    }
+
+    @Test
+    fun `with the gap items off, no long-gap row shows, also not the gap record of an old import`() {
+        org.litvin.autodetect.GapItems.enabled = false
+        val starts = listOf(10_000, 40_000, 70_000, 100_000, 130_000, 160_000, 190_000, 270_000, 300_000, 330_000)
+        review(*starts.mapIndexed { i, s -> rough("p$i", s) }.toTypedArray()) {
+            assertEquals(emptyList(), window.gapKeys)
+            assertFalse(window.contentPane.find("review-next-gap")!!.isEnabled)
+        }
+        val dir = Files.createTempDirectory("gap-items-off").toFile()
+        try {
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-14T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(), emptyList(),
+                    gapRule = org.litvin.autodetect.GapItems.RULE,
+                ),
+            )
+            org.litvin.autodetect.DetectDeclined.addAll(dir, listOf(org.litvin.autodetect.DeclinedPoint(
+                pointId = "g1", pointStartMs = 40_000, pointEndMs = 100_000,
+                reason = org.litvin.autodetect.DeclinedPoint.REASON_GAP, removedBy = org.litvin.autodetect.DeclinedPoint.REMOVED_BY_RULE,
+            )))
+            review(listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 110_000)), dir, labelMode = false) {
+                assertEquals(emptyList(), window.removedIds)
+                assertEquals("To review: 3 of 3 points", text("review-count"))
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test
@@ -815,6 +857,7 @@ class RoughReviewTest {
 
     @Test
     fun `a serve warning shows the possible point of the curve in the gap before it, and its decision stays (idea 6)`() {
+        org.litvin.autodetect.GapItems.enabled = false                                       // as in the release
         val dir = Files.createTempDirectory("warn-candidates").toFile()
         try {
             val points = ('a'..'f').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }

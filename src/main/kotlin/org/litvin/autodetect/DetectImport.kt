@@ -316,7 +316,7 @@ object DetectImport {
         }
         val (removed, removedRows) = removedClips(result, existing + points, declined.filterNot { it.gapItem || it.candidate }, s, rangeMs, videoEndMs, newId)
         val rallies = rawStart.indices.map { rawStart[it]..rawEnd[it] }
-        val gaps = gapItems(result, rallies, declined, rangeMs, videoEndMs, newId)
+        val gaps = if (GapItems.enabled) gapItems(result, rallies, declined, rangeMs, videoEndMs, newId) else emptyList()
         return ImportPlan(points, outcomes, details, rows.sortedBy { it.rally }, servers, updated, removed, removedRows, gaps)
     }
 
@@ -491,7 +491,7 @@ object DetectImport {
         val record = ImportRecord(
             stamp, resultFile.name, settings.normalized(), plan.rows, swapped, rangeMs?.first, rangeMs?.last,
             existingPointIds = edl.points.map { it.id }, lookSwaps = lookSwaps, removed = plan.removedRows,
-            gapRule = GapItems.RULE,
+            gapRule = GapItems.RULE.takeIf { GapItems.enabled },
         )
         val folder = File(projectDir, FOLDER).apply { mkdirs() }
         val recordName = "import-$stamp.json"

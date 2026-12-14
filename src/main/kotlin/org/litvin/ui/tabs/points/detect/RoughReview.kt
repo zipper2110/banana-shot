@@ -6,6 +6,7 @@ import org.litvin.SessionSettings
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.autodetect.DeclinedPoint
 import org.litvin.autodetect.DetectDeclined
+import org.litvin.autodetect.GapItems
 import org.litvin.autodetect.LabelFile
 import org.litvin.autodetect.LabelItem
 import org.litvin.autodetect.LabelMode
@@ -628,7 +629,8 @@ internal class RoughReview(
         try {
             val gaps = ReviewGaps.gaps(points)
             // With the gap items of the run, the review does not compute gap rows from the points of now.
-            gapRows = if (labelDir == null && !runGapItems) ReviewGaps.gapRows(points, emptySet(), { null }, { null }, gapClosed) else emptyList()
+            // With the gap items off (GapItems.enabled), no long-gap rows show outside label mode.
+            gapRows = if (labelDir == null && GapItems.enabled && !runGapItems) ReviewGaps.gapRows(points, emptySet(), { null }, { null }, gapClosed) else emptyList()
             removedRows = readRemoved()
             if (labelDir != null) refreshLabel()
             val labelOpen = labelRows.filter { it.state == LabelItem.STATE_OPEN }
@@ -1290,7 +1292,7 @@ internal class RoughReview(
         val dir = reviewDir ?: return emptyList()
         val ids = points.map { it.id }.toSet()
         return runCatching { DetectDeclined.read(dir) }.getOrDefault(emptyList())
-            .filter { it.openRemoved && it.pointId !in ids && !(it.gapItem && labelDir != null) }
+            .filter { it.openRemoved && it.pointId !in ids && !(it.gapItem && (labelDir != null || !GapItems.enabled)) }
             .sortedBy { it.pointStartMs }
     }
 

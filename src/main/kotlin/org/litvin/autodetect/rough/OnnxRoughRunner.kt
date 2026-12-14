@@ -29,7 +29,11 @@ import kotlin.math.floor
  * - [workRoot]: the work folders of the runs (result.json and run.log of each run).
  * - The match range of the settings limits the rows (as `detect.match_range`: whole seconds, at least 10 s). The
  *   threshold of the settings is not used: the Rough rows have their own limits ([RoughRows]).
- * - No cache: a second run reads the video again.
+ * - A run saves the results of each done stage, and the DINO rows of the image stage in chunks of about 1 min, in the
+ *   folder [RoughResume.FOLDER] of the work folder. A new run in the same work folder ("Continue the run", "Try again")
+ *   skips the done stages ("@stage <code> skip") and continues the image stage after the last saved chunk ("@progress
+ *   image <part> start"). The rally stage and the serve step always run again. "Erase and start over" deletes the work
+ *   folder, and with it the saved results.
  * - The work folder gets the files that [org.litvin.ui.tabs.points.detect.EarlierRun] reads, as `detect.py` writes
  *   them: `run.log` with the lines `@stage <code> start|done`, `@progress <code> <part>`, `@result <file>` and
  *   `@error <text>`; `stage_times.json` (the seconds of each stage); `settings.json` with the match range. A stop
@@ -209,6 +213,15 @@ class OnnxRoughRunner(
                     }
                 },
                 cancel = { stopped },
+                resume = RoughResume(File(work, RoughResume.FOLDER)),
+                skipped = { code ->
+                    feed.stageSkip(code)
+                    log.line("@stage $code skip")
+                },
+                resumed = { code, part ->
+                    feed.progress(code, part, start = true)
+                    log.line("@progress $code ${"%.3f".format(Locale.ROOT, part)} start")
+                },
             )
             val input = serveInputOf(settings)
             var serveSeconds: Double? = null

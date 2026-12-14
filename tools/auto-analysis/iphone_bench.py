@@ -14,6 +14,8 @@ The truth (iphone_truth.json):
            winner), nearPlayer (1 or 2), winnerNear, server (1 or 2), serverNear, the score before the clip, added
            (a clip that the user added: no detection row), override (the score override after this clip).
   deleted  the detection rows that the user deleted (declined.json): false rows. warmup = before the first clip.
+           The records of a rule of the run (removedBy "rule": the fault rows of item 32, the gap items) are not
+           rows that the user deleted, so they are skipped.
   The server of each clip comes from the scoring rules of the app (ScoringEngine.timeline: the server changes after
   each game, a tiebreak has its own order, a server mark sets the server of its clip and the rest of the game follows,
   a score override sets the score after its clip). The override at point 75 (3571 s, the user: the players counted
@@ -208,6 +210,7 @@ def make_truth(project):
     score = load_json(os.path.join(project, "score.json"))
     auto = os.path.join(project, "autodetect")
     declined = load_json(os.path.join(auto, "declined.json"))["points"] if os.path.isfile(os.path.join(auto, "declined.json")) else []
+    declined = [x for x in declined if x.get("removedBy") != "rule"]   # a rule record, not a row that the user deleted
     imports = sorted(f for f in os.listdir(auto) if f.startswith("import-")) if os.path.isdir(auto) else []
     swapped = [load_json(os.path.join(auto, f)).get("swapped") for f in imports]
     clips = sorted(edl["points"], key=lambda p: p["startMs"])

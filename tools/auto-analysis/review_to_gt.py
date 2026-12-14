@@ -82,10 +82,12 @@ def build(project_dir, allow_no_model=False):
     declined = _read(os.path.join(auto, "declined.json"), {"points": []}).get("points", [])
     # S2 item 32: "removedBy" "rule" = the same-side fault rule removed the row at import; it is a negative only when
     # the user confirmed it ("kept": true). A row that the user brought back has no record (it is a point again).
+    # A gap item (removedBy "rule", reason "gap") is a long gap between the rows, not a clip: never a negative, also when
+    # the user closed it ("kept": true).
     negatives = [{"startMs": d["pointStartMs"], "endMs": d["pointEndMs"], "reason": d.get("reason") or "other",
                   "by": "rule" if d.get("removedBy") == "rule" else "user"}
                  for d in sorted(declined, key=lambda d: d["pointStartMs"])
-                 if d.get("removedBy") != "rule" or d.get("kept")]
+                 if d.get("removedBy") != "rule" or (d.get("kept") and d.get("reason") != "gap")]
     starts = [i["startMs"] for i in items if i.get("kind") == "start"]
     ends = [i["endMs"] for i in items if i.get("kind") == "end"]
     span = [min(starts) if starts else max(0, pts[0]["startMs"] - 20000) if pts else 0,

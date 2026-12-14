@@ -57,6 +57,16 @@ class Export(unittest.TestCase):
                           {"pointId": "r2", "pointStartMs": 40000, "pointEndMs": 45000, "reason": "fault", "removedBy": "rule"}])
         self.assertEqual(rg.build(self.tmp)["negatives"], [{"startMs": 30000, "endMs": 35000, "reason": "fault", "by": "rule"}])
 
+    def test_a_gap_item_is_never_a_negative(self):
+        project(self.tmp, [auto_point("a", 10000, 20000), {"id": "g", "startMs": 30000, "endMs": 34000}], [(10.0, 20.0)],
+                [(0, "a")],
+                declined=[{"pointId": "gap1", "pointStartMs": 20000, "pointEndMs": 50000, "reason": "gap", "removedBy": "rule",
+                           "kept": True, "addedId": "g"},
+                          {"pointId": "gap2", "pointStartMs": 60000, "pointEndMs": 80000, "reason": "gap", "removedBy": "rule",
+                           "kept": True},
+                          {"pointId": "gap3", "pointStartMs": 82000, "pointEndMs": 88000, "reason": "gap", "removedBy": "rule"}])
+        self.assertEqual(rg.build(self.tmp)["negatives"], [])
+
     def test_not_complete_is_refused(self):
         project(self.tmp, [auto_point("a", 10000, 20000)], [(10.0, 20.0)], [(0, "a")], complete=False)
         with self.assertRaisesRegex(rg.NotReady, "not complete"):

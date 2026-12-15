@@ -28,7 +28,7 @@ const DETECT_ESSENTIAL_RESULTS = ['started', 'completed', 'failed'];
 // format, and to one range key of each measure. A range "lo_hi" is [lo, hi) in percent; "0" and "100" are exact values.
 export const REVIEW_SPORTS = ['tennis', 'padel', 'beach_tennis', 'table_tennis'];
 export const REVIEW_FORMATS = ['singles', 'doubles'];
-/** The ranges of a share that is mostly high: `kept` (kept ÷ detected points) and `serve` (right serve reads). */
+/** The ranges of a share that is mostly high: `kept` (kept ÷ detected points) and `serve` (serve reads that match the score). */
 export const REVIEW_HIGH_RANGES = [
   'lt50', '50_55', '55_60', '60_65', '65_70', '70_75', '75_80', '80_82', '82_84', '84_86', '86_88', '88_90', '90_92',
   '92_94', '94_96', '96_98', '98_100', '100',

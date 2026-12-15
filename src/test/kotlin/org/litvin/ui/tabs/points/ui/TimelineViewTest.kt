@@ -135,7 +135,7 @@ class TimelineViewTest {
         val scale = TimelineScale(ReplayTimeline(listOf(point)), 10_000)
         scale.show(3_000, 5_000)
         for (x in 0..400 step 8) {
-            val back = scale.xAtPlay(scale.playAtX(x, 100, 400), 100, 400)
+            val back = scale.xAtPlay(scale.playAtX(x + 100, 100, 400), 100, 400)
             assertTrue(abs(back - (x + 100)) <= 1, "x $x came back as ${back - 100}")
         }
     }

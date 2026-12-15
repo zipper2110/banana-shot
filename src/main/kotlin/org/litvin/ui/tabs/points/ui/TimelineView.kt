@@ -41,7 +41,8 @@ internal class TimelineView {
         val oldSpan = spanMs(totalMs)
         val at = anchor.coerceIn(0.0, 1.0)
         val anchorMs = offsetMs(totalMs) + at * oldSpan
-        val newSpan = (oldSpan / factor).roundToLong()
+        // The clamp comes first, so that a zoom at the limit does not move the view.
+        val newSpan = (oldSpan / factor).roundToLong().coerceIn(minSpanMs(totalMs), max(1L, totalMs))
         return set((anchorMs - at * newSpan).roundToLong(), newSpan, totalMs)
     }
 

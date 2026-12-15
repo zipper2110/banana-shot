@@ -118,6 +118,12 @@ object WizardScaleSnapshotMain {
             wizard.resultCount = 23                                   // A197 item 13: the Result step
             wizard.show(RoughWizard.Step.RESULT)
             page("result")
+            // The longest Result page: the found format and the mismatch warning in the guide column (singles chosen,
+            // the video looks like doubles)
+            wizard.resultFormat = org.litvin.autodetect.ResultFormat("singles", "doubles", 0.8, 40)
+            wizard.show(RoughWizard.Step.RESULT)
+            page("result-mismatch")
+            wizard.resultFormat = null
             wizard.show(RoughWizard.Step.FAILED)
             page("failed")
             frame.dispose()

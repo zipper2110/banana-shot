@@ -56,6 +56,53 @@ internal object WizardLayout {
     const val MIN_WIDTH = 960
     const val MIN_HEIGHT = 600
 
+    /**
+     * S6 (the user, 2026-12-15): on a small work area (a 1440x900 Mac with the Dock has 1440x780), [SCREEN_PART] gives
+     * a window that is too low for the pages. The window is then at least [COMFORT_WIDTH] x [COMFORT_HEIGHT], and it
+     * keeps [SCREEN_MARGIN] free in the work area.
+     */
+    const val COMFORT_WIDTH = 1280
+    const val COMFORT_HEIGHT = 700
+    const val SCREEN_MARGIN = 40
+
+    /** The bounds of the wizard window in the work area [area] of the screen, in its middle. */
+    fun window(area: java.awt.Rectangle): java.awt.Rectangle {
+        fun size(free: Int, comfort: Int) = minOf(maxOf((free * SCREEN_PART).toInt(), comfort), free - SCREEN_MARGIN).coerceAtLeast(minOf(free, 1))
+        val w = size(area.width, COMFORT_WIDTH)
+        val h = size(area.height, COMFORT_HEIGHT)
+        return java.awt.Rectangle(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h)
+    }
+
+    /**
+     * S6 (the user, 2026-12-15): a page has two columns. The guide column at the left (about 1/3: [GUIDE_MIN] to
+     * [GUIDE_MAX]) has the general and helping information. The work column at the right has the controls of the step
+     * (at most [WORK_MAX]). A width less than [SPLIT_MIN_WIDTH] gives one column: the guide part over the work part.
+     */
+    const val GUIDE_MIN = 260
+    const val GUIDE_MAX = 420
+    const val SPLIT_GAP = 40
+    const val WORK_MAX = 820
+    const val SPLIT_MIN_WIDTH = 820
+    const val STACKED_GAP = 18
+
+    /** The places of the two columns in a page of [width]. In one column ([stacked]), both have the same place. */
+    data class SplitBox(val guideX: Int, val guideWidth: Int, val workX: Int, val workWidth: Int, val stacked: Boolean) {
+        /** The full width of the page: from the guide column to the end of the work column. */
+        val fullWidth get() = if (stacked) workWidth else workX + workWidth - guideX
+    }
+
+    fun split(width: Int): SplitBox {
+        if (width < SPLIT_MIN_WIDTH) {
+            val w = minOf(width, (width * SCREEN_PART_BODY).toInt().coerceIn(BODY_WIDTH, MAX_BODY_WIDTH))
+            val x = (width - w) / 2
+            return SplitBox(x, w, x, w, stacked = true)
+        }
+        val guide = ((width - SPLIT_GAP) / 3).coerceIn(GUIDE_MIN, GUIDE_MAX)
+        val work = minOf(width - SPLIT_GAP - guide, WORK_MAX)
+        val x = (width - guide - SPLIT_GAP - work) / 2
+        return SplitBox(x, guide, x + guide + SPLIT_GAP, work, stacked = false)
+    }
+
     const val MAX_PAD_MS = 6_000
     const val PAD_STEP_MS = 500
     const val PAD_BOX_WIDTH = 110
@@ -116,18 +163,20 @@ internal object WizardPages {
             run.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-earlier-time")) }
         }
         val title = if (run.finished) WizardTexts.EARLIER_TITLE_FINISHED else WizardTexts.EARLIER_TITLE
-        return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
-            name = "detect-earlier"
+        val guide = Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
             add(WrapText(title, UiKit.font(20f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, WizardLayout.NOTICE_WIDTH)
                 .apply { name = "detect-earlier-title" })
-            review?.let { add(it) }
-            add(facts)
             if (checking) add(JLabel(WizardTexts.EARLIER_CHECKING).apply {
                 name = "detect-earlier-checking"
                 font = UiKit.font(12.5f)
                 foreground = Palette.FG_3
             })
         }
+        val work = Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
+            review?.let { add(it) }
+            add(facts)
+        }
+        return Split(guide, work).apply { name = "detect-earlier" }
     }
 
     /**
@@ -159,8 +208,8 @@ internal object WizardPages {
     }
 
     /** Step 1: the notice and the computer check [computerCheck]. */
-    fun notice(computerCheck: JComponent?): JComponent = Stack(pad = Insets(18, 0, 8, 0), gap = 18).apply {
-        name = "detect-notice"
+    fun notice(computerCheck: JComponent?): JComponent = Split(Stack(pad = Insets(18, 0, 8, 0), gap = 18).apply {
+        name = "detect-notice-guide"
         add(JLabel(UiKit.icon(Material2MZ.SPEED, 56, Palette.YELLOW)).apply {
             name = "detect-notice-icon"
             horizontalAlignment = SwingConstants.LEFT
@@ -170,12 +219,13 @@ internal object WizardPages {
         add(noticeLine(Material2AL.APPS, WizardTexts.NOTICE_APPS, "detect-notice-apps"))
         // A197 item 27: the detection works best for singles (E467: doubles miss more short points, same false points)
         add(noticeLine(Material2AL.INFO, WizardTexts.NOTICE_DOUBLES, "detect-notice-doubles"))
+    }, Stack(pad = Insets(18, 0, 8, 0), gap = 18).apply {
         // The user (2026-12-14): a card that says that the detection runs on this computer
         add(localCard())
         // The computer check shows its own note when the computer is below the minimum (A148). The user (2026-12-11):
         // no time and no mode on this step; the run time is only on the settings step.
         computerCheck?.let { add(it) }
-    }
+    }).apply { name = "detect-notice" }
 
     /**
      * The card of step 1 that says that the detection runs on this computer: the look of the computer check card
@@ -261,14 +311,13 @@ internal object WizardPages {
             run?.runSeconds?.let { row(WizardTexts.EARLIER_TIME, fact(DetectTexts.duration(it), "detect-failed-time")) }
             state?.logFile?.let { row(WizardTexts.LOG_FILE, fact(it.absolutePath, "detect-failed-log", Palette.FG_2)) }
         }
-        return Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
-            name = "detect-failed"
+        val guide = Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
             add(JLabel(UiKit.icon(Material2AL.ERROR_OUTLINE, 48, Palette.RED)).apply { horizontalAlignment = SwingConstants.LEFT })
             add(WrapText(if (stopped) WizardTexts.STOPPED_TITLE else WizardTexts.FAILED_TITLE, UiKit.font(20f, UiKit.Weight.BOLD),
                 Palette.FG_STRONG, 1.3f, WizardLayout.NOTICE_WIDTH).apply { name = "detect-failed-title" })
-            add(facts)
             add(WrapText(WizardTexts.SAVED_NOTE, UiKit.font(13.5f), Palette.FG_2, 1.45f, WizardLayout.NOTICE_WIDTH).apply { name = "detect-failed-note" })
         }
+        return Split(guide, Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply { add(facts) }).apply { name = "detect-failed" }
     }
 
     /**
@@ -280,8 +329,8 @@ internal object WizardPages {
      * format that the video looks like, and a warning when it is not the format that the user chose. Nothing when the
      * run does not know it.
      */
-    fun result(count: Int, format: org.litvin.autodetect.ResultFormat? = null): JComponent = Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
-        name = "detect-result"
+    fun result(count: Int, format: org.litvin.autodetect.ResultFormat? = null): JComponent = Split(Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
+        name = "detect-result-guide"
         add(JLabel(UiKit.icon(Material2AL.CHECK_CIRCLE, 48, Palette.LIME)).apply {
             name = "detect-result-icon"
             horizontalAlignment = SwingConstants.LEFT
@@ -296,6 +345,7 @@ internal object WizardPages {
         resultMismatchText(format)?.let { text ->
             add(Callout(Material2AL.ERROR_OUTLINE, tr("detect.result.mismatch.title"), text).apply { name = "detect-result-mismatch" })
         }
+    }, Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply {
         listOf("detect.result.step1", "detect.result.step2", "detect.result.step3").forEachIndexed { i, key ->
             add(resultStep(i + 1, tr(key), "detect-result-step${i + 1}"))
         }
@@ -303,7 +353,7 @@ internal object WizardPages {
         add(Callout(Material2AL.INFO, tr("detect.result.limits.title"), resultLimitsText()).apply { name = "detect-result-limits" })
         add(WrapText(tr("detect.result.next"), UiKit.font(13.5f), Palette.FG_2, 1.45f, WizardLayout.NOTICE_WIDTH)
             .apply { name = "detect-result-hint" })
-    }
+    }).apply { name = "detect-result" }
 
     /** The line of the format that the video looks like, or null when the run does not know it. */
     fun resultFormatLine(format: org.litvin.autodetect.ResultFormat?): String? = when (format?.seen) {
@@ -394,17 +444,18 @@ internal class ProgressView {
             add(left, BorderLayout.CENTER)
             add(right, BorderLayout.EAST)
         }
-        return Stack(pad = Insets(6, 0, 6, 0), gap = 8).apply {
-            name = "detect-run"
+        val guide = Stack(pad = Insets(6, 0, 6, 0), gap = 8).apply {
+            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE).apply { name = "detect-load-note" })
+        }
+        return Split(guide, Stack(pad = Insets(6, 0, 6, 0), gap = 8).apply {
             add(runState)
             add(line(stepText, stepPercent))
             add(stepBar)
             add(JPanel().apply { isOpaque = false; preferredSize = Dimension(1, 4) })
             add(line(totalText, totalPercent))
             add(totalBar, gapAfter = 18)
-            liveLoad?.let { add(it, gapAfter = 12) }
-            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE).apply { name = "detect-load-note" })
-        }
+            liveLoad?.let { add(it) }
+        }).apply { name = "detect-run" }
     }
 
     /** The bars of the run [state] of the project. */
@@ -433,8 +484,9 @@ internal class ProgressView {
 }
 
 /**
- * A page in a column in the middle of the window. The column grows with the window (A147 (3)): [WizardLayout.BODY_WIDTH]
- * at least, [WizardLayout.SCREEN_PART_BODY] of the window width, and [WizardLayout.MAX_BODY_WIDTH] at most.
+ * A page with one part: it takes the full width of the two columns of [Split] ([WizardLayout.split]), so that its edges
+ * are the edges of the other pages. One column: [WizardLayout.BODY_WIDTH] at least, [WizardLayout.SCREEN_PART_BODY] of
+ * the window width, and [WizardLayout.MAX_BODY_WIDTH] at most (A147 (3)).
  */
 internal class Column(private val child: JComponent) : JPanel(null), HeightForWidth {
     init {
@@ -442,16 +494,68 @@ internal class Column(private val child: JComponent) : JPanel(null), HeightForWi
         add(child)
     }
 
-    private fun columnWidth(width: Int) =
-        minOf(width, (width * WizardLayout.SCREEN_PART_BODY).toInt().coerceIn(WizardLayout.BODY_WIDTH, WizardLayout.MAX_BODY_WIDTH))
+    override fun getPreferredSize() = Dimension(WizardLayout.BODY_WIDTH, heightAtWidth(child, WizardLayout.BODY_WIDTH))
+
+    override fun heightForWidth(width: Int): Int = heightAtWidth(child, WizardLayout.split(width).fullWidth)
+
+    override fun doLayout() {
+        val box = WizardLayout.split(width)
+        child.setBounds(box.guideX, 0, box.fullWidth, height)
+    }
+}
+
+/**
+ * S6 (the user, 2026-12-15): a page in two columns ([WizardLayout.split]). [guide] is at the left: the general and
+ * helping information of the step. [work] is at the right: the controls, the bars and the facts of the step. In a
+ * narrow window, [guide] is over [work] in one column.
+ */
+internal class Split(private val guide: JComponent, private val work: JComponent) : JPanel(null), HeightForWidth {
+    init {
+        isOpaque = false
+        add(guide)
+        add(work)
+    }
+
+    override fun getPreferredSize() = Dimension(WizardLayout.BODY_WIDTH, heightForWidth(WizardLayout.BODY_WIDTH))
+
+    override fun heightForWidth(width: Int): Int {
+        val box = WizardLayout.split(width)
+        val g = heightAtWidth(guide, box.guideWidth)
+        val w = heightAtWidth(work, box.workWidth)
+        return if (box.stacked) g + WizardLayout.STACKED_GAP + w else maxOf(g, w)
+    }
+
+    override fun doLayout() {
+        val box = WizardLayout.split(width)
+        val g = heightAtWidth(guide, box.guideWidth)
+        guide.setBounds(box.guideX, 0, box.guideWidth, g)
+        val workY = if (box.stacked) g + WizardLayout.STACKED_GAP else 0
+        work.setBounds(box.workX, workY, box.workWidth, heightAtWidth(work, box.workWidth))
+    }
+}
+
+/**
+ * The buttons of a step under the work column of [Split] ([WizardLayout.split]), or under the full width of a page
+ * with one part ([full]).
+ */
+internal class WorkColumn(private val child: JComponent, private val full: Boolean = false) : JPanel(null), HeightForWidth {
+    init {
+        isOpaque = false
+        add(child)
+    }
+
+    private fun place(width: Int): Pair<Int, Int> {
+        val box = WizardLayout.split(width)
+        return if (full) box.guideX to box.fullWidth else box.workX to box.workWidth
+    }
 
     override fun getPreferredSize() = Dimension(WizardLayout.BODY_WIDTH, heightAtWidth(child, WizardLayout.BODY_WIDTH))
 
-    override fun heightForWidth(width: Int): Int = heightAtWidth(child, columnWidth(width))
+    override fun heightForWidth(width: Int): Int = heightAtWidth(child, place(width).second)
 
     override fun doLayout() {
-        val w = columnWidth(width)
-        child.setBounds((width - w) / 2, 0, w, height)
+        val (x, w) = place(width)
+        child.setBounds(x, 0, w, height)
     }
 }
 

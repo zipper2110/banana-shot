@@ -282,7 +282,14 @@ internal class FilmingTips : JPanel(null), HeightForWidth {
         super.removeNotify()
     }
 
-    private fun textWidth(width: Int) = (width - FilmingTipPicture.W - GAP).coerceAtLeast(120)
+    /** S6: in a narrow column (the guide column of [Split]), the texts are under the picture, at the full width. */
+    private fun narrow(width: Int) = width < FilmingTipPicture.W + GAP + MIN_TEXT_WIDTH
+
+    private fun textWidth(width: Int) = if (narrow(width)) width.coerceAtLeast(120) else (width - FilmingTipPicture.W - GAP).coerceAtLeast(120)
+
+    /** The height of the picture and the texts at [width]: side by side, or the texts under the picture. */
+    private fun contentHeight(width: Int) =
+        if (narrow(width)) FilmingTipPicture.H + GAP + textsHeight(width) else max(FilmingTipPicture.H, textsHeight(width))
 
     /** The height of the texts of the longest tip at [width]. */
     private fun textsHeight(width: Int): Int {
@@ -294,24 +301,26 @@ internal class FilmingTips : JPanel(null), HeightForWidth {
     }
 
     override fun heightForWidth(width: Int): Int =
-        max(FilmingTipPicture.H, textsHeight(width)) + NAV_GAP + nav.preferredSize.height
+        contentHeight(width) + NAV_GAP + nav.preferredSize.height
 
     override fun getPreferredSize(): Dimension = Dimension(FilmingTipPicture.W + GAP + 300, heightForWidth(if (width > 0) width else 600))
 
     override fun doLayout() {
         picture.setBounds(0, 0, FilmingTipPicture.W, FilmingTipPicture.H)
-        val x = FilmingTipPicture.W + GAP
+        val x = if (narrow(width)) 0 else FilmingTipPicture.W + GAP
+        val y = if (narrow(width)) FilmingTipPicture.H + GAP else 0
         val w = textWidth(width)
         val th = heightAtWidth(title, w)
-        title.setBounds(x, 0, w, th)
-        text.setBounds(x, th + 6, w, heightAtWidth(text, w))
-        val navY = max(FilmingTipPicture.H, textsHeight(width)) + NAV_GAP
+        title.setBounds(x, y, w, th)
+        text.setBounds(x, y + th + 6, w, heightAtWidth(text, w))
+        val navY = contentHeight(width) + NAV_GAP
         nav.setBounds(0, navY, width, nav.preferredSize.height)
     }
 
     private companion object {
         const val AUTO_MS = 9_000
         const val GAP = 18
+        const val MIN_TEXT_WIDTH = 240
         const val NAV_GAP = 12
     }
 }

@@ -60,15 +60,19 @@ internal class PlayersStep(
     private val p1Swatch = swatch("detect-player-1-color", initial.p1Color, 1)
     private val p2Swatch = swatch("detect-player-2-color", initial.p2Color, 2)
 
-    val component: JComponent = Stack(gap = 12).apply {
-        name = "detect-players"
-        add(DialogGroup(tr("detect.players.title"), Material2MZ.PEOPLE).apply {
-            text(WrapText(tr("detect.players.guide"), UiKit.font(13.5f), Palette.FG, 1.4f, TEXT_WIDTH).apply { name = "detect-players-guide" })
-            row(tr("detect.players.format"), formatRow())
-            row(player(1), playerRow(p1Swatch, p1Name))
-            row(player(2), playerRow(p2Swatch, p2Name))
-        })
-    }
+    /** S6: the guide text in the guide column ([Split]), the choices in the work column. */
+    val component: JComponent = Split(
+        Stack(pad = java.awt.Insets(4, 0, 0, 0)).apply {
+            add(WrapText(tr("detect.players.guide"), UiKit.font(13.5f), Palette.FG, 1.4f, TEXT_WIDTH).apply { name = "detect-players-guide" })
+        },
+        Stack(gap = 12).apply {
+            add(DialogGroup(tr("detect.players.title"), Material2MZ.PEOPLE).apply {
+                row(tr("detect.players.format"), formatRow())
+                row(player(1), playerRow(p1Swatch, p1Name))
+                row(player(2), playerRow(p2Swatch, p2Name))
+            })
+        },
+    ).apply { name = "detect-players" }
 
     /** The names and the colors of the page. A blank name keeps the name of the project. */
     fun value(): PlayersScore = initial.copy(

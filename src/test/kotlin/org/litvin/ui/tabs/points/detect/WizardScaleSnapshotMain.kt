@@ -30,7 +30,8 @@ import kotlin.math.ceil
  * No window shows on the screen. It paints each page at the scale of the display (as the screen does), and it lists
  * the texts that do not fit: [WizardFit.fitProblems], and each label or button narrower than its text.
  *
- * Usage: WizardScaleSnapshotMain <out folder>
+ * Usage: WizardScaleSnapshotMain <out folder> [work area width] [work area height]. The default work area is 1536x912
+ * (Windows with the taskbar). The Mac 1440x900 with the Dock has 1440x780. Each page line also says if the page scrolls.
  */
 object WizardScaleSnapshotMain {
     private class Engine : DetectEngine {
@@ -60,6 +61,8 @@ object WizardScaleSnapshotMain {
     @JvmStatic
     fun main(args: Array<String>) {
         val out = File(args[0]).apply { mkdirs() }
+        val areaWidth = args.getOrNull(1)?.toInt() ?: 1536
+        val areaHeight = args.getOrNull(2)?.toInt() ?: 912
         val root = File(out, "work-${System.nanoTime()}").apply { mkdirs() }
         val project = File(root, "project").apply { mkdirs() }
         val video = File(root, "match.mp4").apply { writeBytes(ByteArray(4096) { (it % 251).toByte() }) }
@@ -74,7 +77,7 @@ object WizardScaleSnapshotMain {
             lay(frame.contentPane)
             val found = WizardFit.fitProblems(frame.contentPane) + narrowTexts(frame.contentPane)
             problems += found.size
-            println("$name: ${if (found.isEmpty()) "all texts fit" else found.joinToString("; ")}")
+            println("$name: ${scrollState(frame.contentPane)}; ${if (found.isEmpty()) "all texts fit" else found.joinToString("; ")}")
             snapshot(frame, File(out, "wizard-$tag-$name.png"))
         }
         SwingUtilities.invokeAndWait {
@@ -88,10 +91,11 @@ object WizardScaleSnapshotMain {
             )
             frame = wizard.build()
             frame.addNotify()
-            // 80 % of the work area 1536x912 (RoughWizard.placeOnScreen)
-            frame.setBounds(0, 0, (1536 * WizardLayout.SCREEN_PART).toInt(), (912 * WizardLayout.SCREEN_PART).toInt())
+            // The size of RoughWizard.placeOnScreen in the work area
+            val bounds = WizardLayout.window(java.awt.Rectangle(0, 0, areaWidth, areaHeight))
+            frame.setBounds(0, 0, bounds.width, bounds.height)
             val scale = frame.graphicsConfiguration.defaultTransform.scaleX
-            tag = "${(scale * 100).toInt()}"
+            tag = "${areaWidth}x$areaHeight-${(scale * 100).toInt()}"
             println("display scale $scale, window ${frame.width}x${frame.height}")
         }
         // The probe starts short commands (nvidia-smi, reg, PowerShell) with time limits of 4 and 8 s.
@@ -112,6 +116,8 @@ object WizardScaleSnapshotMain {
             wizard.resultCount = 23                                   // A197 item 13: the Result step
             wizard.show(RoughWizard.Step.RESULT)
             page("result")
+            wizard.show(RoughWizard.Step.FAILED)
+            page("failed")
             frame.dispose()
         }
         root.deleteRecursively()
@@ -125,6 +131,15 @@ object WizardScaleSnapshotMain {
         if (text.isBlank() || text.startsWith("<html", ignoreCase = true)) return@mapNotNull null
         val need = c.getFontMetrics(c.font).stringWidth(text) + ((c as? JLabel)?.insets?.let { it.left + it.right } ?: 0)
         if (c is JLabel && c.width < need) "\"$text\" needs $need px, has ${c.width} px" else null
+    }
+
+    /** "fits" or "SCROLLS": the height that the page needs, and the height that the window gives it. */
+    private fun scrollState(root: Container): String {
+        val scroll = root.descendants().filterIsInstance<javax.swing.JScrollPane>().firstOrNull() ?: return "no scroll pane"
+        val view = scroll.viewport.view ?: return "no page"
+        val need = org.litvin.ui.commons.heightAtWidth(view, scroll.viewport.width)
+        val has = scroll.viewport.height
+        return "${if (need > has) "SCROLLS" else "fits"} (page ${need} px, view ${has} px, window ${root.width}x${root.height})"
     }
 
     private fun Component.isShowingInTree(): Boolean {

@@ -230,6 +230,15 @@ mvn compile exec:java
 `exec:java` ignores `-Dexec.mainClass`. To start a different main class, use
 `-Dapp.mainClass=<class>`.
 
+On macOS, the trackpad pinch zooms the Points timeline. `exec:java` runs the
+app in the Maven JVM, so give the option for the pinch in `MAVEN_OPTS`:
+
+```bash
+MAVEN_OPTS="--add-exports=java.desktop/com.apple.eawt.event=ALL-UNNAMED" mvn compile exec:java
+```
+
+Without this option, the pinch does nothing. Cmd + wheel still zooms.
+
 ### Scoreboard previews
 
 To see the scoreboard styles without the app, render a preview sheet. Each

@@ -87,6 +87,8 @@ for option in "jna.nounpack=true" 'jna.boot.library.path=$APPDIR/../natives/maco
   'flatlaf.nativeLibraryPath=$APPDIR/../natives/macos-arm64/java'; do
   grep -qxF "java-options=-D$option" "$CFG" || fail "The launcher has no option -D$option."
 done
+grep -qxF "java-options=--add-exports=java.desktop/com.apple.eawt.event=ALL-UNNAMED" "$CFG" \
+  || fail "The launcher has no option --add-exports for com.apple.eawt.event (the trackpad pinch zoom)."
 FEEDBACK="$(property bananashot.feedback.endpoint)"
 if [[ -n "$FEEDBACK" ]]; then
   [[ "$FEEDBACK" =~ ^https://[^/@?#[:space:]]+(/[^?#[:space:]]*)?/v1/feedback$ ]] \

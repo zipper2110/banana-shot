@@ -346,6 +346,15 @@ class SwingTimelineComponent(
         repaint()
     }
 
+    /** Zooms by [factor] (more than 1 zooms in) at the pointer x [x], as Cmd + wheel does. The trackpad pinch on macOS. */
+    internal fun zoomAtX(factor: Double, x: Int) {
+        if (view.zoomAt(factor, (x - GUTTER).toDouble() / lanesWidth(), scale().playTotalMs)) userChangedView()
+    }
+
+    init {
+        MacTrackpadZoom.install(this, ::zoomAtX)
+    }
+
     /**
      * Keeps the playhead and the selected point in the view. When the playhead moves out of the view, a small step
      * forward (play) pages the view, and a jump (a seek) brings the playhead to the center. A new selected point

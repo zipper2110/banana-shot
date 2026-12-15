@@ -140,6 +140,8 @@ ARGS=(
   --add-modules "$RUNTIME_MODULES"
   --java-options -Dfile.encoding=UTF-8
   --java-options --enable-native-access=ALL-UNNAMED
+  # The trackpad pinch zoom of the Points timeline (MacTrackpadZoom) uses com.apple.eawt.event through reflection.
+  --java-options --add-exports=java.desktop/com.apple.eawt.event=ALL-UNNAMED
   --java-options "-Djna.boot.library.path=$JAVA_NATIVES"
   --java-options -Djna.nounpack=true
   --java-options "-Dflatlaf.nativeLibraryPath=$JAVA_NATIVES"

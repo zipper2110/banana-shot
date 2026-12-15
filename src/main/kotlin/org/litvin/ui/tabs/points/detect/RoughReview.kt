@@ -46,24 +46,19 @@ import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.Graphics
-import java.awt.GraphicsEnvironment
 import java.awt.GridLayout
 import java.awt.Insets
 import java.awt.Rectangle
 import java.awt.Toolkit
-import java.awt.Window
 import java.awt.event.ActionEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
 import java.io.File
 import java.util.Locale
 import javax.swing.AbstractAction
 import javax.swing.BorderFactory
 import javax.swing.DefaultListModel
 import javax.swing.JComponent
-import javax.swing.JFrame
 import javax.swing.JLabel
 import javax.swing.JList
 import javax.swing.JPanel
@@ -73,21 +68,21 @@ import javax.swing.ListCellRenderer
 import javax.swing.ListSelectionModel
 import javax.swing.ScrollPaneConstants
 import javax.swing.SwingUtilities
-import javax.swing.WindowConstants
 import kotlin.math.abs
 
 /**
- * A197 (way B): the review window of the first release (Basic Rough only). It is the User view of the lab review
+ * A197 (way B): the review of the first release (Basic Rough only). S6 (the user, 2026-12-15, the Detect tab): it is a
+ * panel of the Detect tab ([DetectTab]), not a window. It is the User view of the lab review
  * ([ReviewWindow] with [ReviewHost.roughOnly]) with no lab parts: the points have no winners ("we give no winners for
  * the rough"), so the window has no outcome markup, no near end and server lines, no scoreboard, no court image, no
  * overlay, no game check and no Expert tab.
  *
  * The user plays each point, corrects its bounds, deletes wrong points, and adds missing points. "Accept all points
- * and close" completes the review. The window owns [player] and closes it. [onClosed] runs after the window closes.
+ * and close" completes the review. The review owns [player] and closes it. [onClosed] runs after [close]. The keys
+ * work only while the review shows (the bindings are of this panel, [JComponent.WHEN_IN_FOCUSED_WINDOW]).
  * The component names and the keys are the same as in the lab review.
  */
 internal class RoughReview(
-    owner: Window?,
     private val player: SwingMediaPlayer,
     videoFile: File,
     adjustments: AdjustmentsV1,
@@ -101,9 +96,12 @@ internal class RoughReview(
     /** The review accuracy of a finished review goes here ([finishStats]). */
     private val analytics: Analytics = DisabledAnalytics,
     private val onClosed: () -> Unit,
-) : JFrame(tr("detect.review.title")), ReviewView {
+) : JPanel(BorderLayout()), ReviewView {
     private var points: List<PointV1> = emptyList()
     private var selectedId: String? = null
+
+    /** The selected point, or null: the Detect tab opens the review there again when the user comes back. */
+    internal val selectedPointId: String? get() = selectedId
 
     /** The open gap rows of the list (A92): the long gaps. A Rough run gives no server, so no "same server" row. */
     private var gapRows: List<ReviewGaps.GapRow> = emptyList()
@@ -204,7 +202,7 @@ internal class RoughReview(
     /** Counts the review time of label mode: a key press or a mouse press in the window is a user action. */
     private val actionListener = java.awt.event.AWTEventListener { event ->
         val source = event.source as? Component ?: return@AWTEventListener
-        if (SwingUtilities.getWindowAncestor(source) != this && source != this) return@AWTEventListener
+        if (source != this && !SwingUtilities.isDescendingFrom(source, this)) return@AWTEventListener
         val now = System.currentTimeMillis()
         labelFile = labelFile.copy(activeMs = labelFile.activeMs + minOf(now - lastActionMs, LabelRecord.IDLE_CAP_MS).coerceAtLeast(0))
         lastActionMs = now
@@ -392,17 +390,10 @@ internal class RoughReview(
 
     init {
         name = "detect-review"
-        defaultCloseOperation = WindowConstants.DO_NOTHING_ON_CLOSE
-        addWindowListener(object : WindowAdapter() {
-            override fun windowClosing(e: WindowEvent?) = close()
-            override fun windowOpened(e: WindowEvent?) = focusVideo()
-        })
-        contentPane = JPanel(BorderLayout()).apply {
-            isFocusable = true
-            background = Palette.PANEL
-            add(buildVideoColumn(), BorderLayout.CENTER)
-            add(buildSide(), BorderLayout.EAST)
-        }
+        isFocusable = true
+        background = Palette.PANEL
+        add(buildVideoColumn(), BorderLayout.CENTER)
+        add(buildSide(), BorderLayout.EAST)
         installKeys()
         list.addListSelectionListener { event ->
             if (!listSync && !event.valueIsAdjusting) {
@@ -420,9 +411,6 @@ internal class RoughReview(
 
         player.onTimeChanged = { t -> EventQueue.invokeLater { onTime(t) } }
         player.onStatusChanged = { _ -> EventQueue.invokeLater { refreshPlayButton() } }
-
-        owner?.iconImages?.takeIf { it.isNotEmpty() }?.let { iconImages = it }
-        placeOnScreenOf(owner)
 
         player.load(videoFile)
         player.pause()
@@ -455,19 +443,6 @@ internal class RoughReview(
         // Space plays the video, so a button does not take the focus.
         isFocusable = false
         addActionListener { action(); focusVideo() }
-    }
-
-    private fun placeOnScreenOf(owner: Window?) {
-        val config = owner?.graphicsConfiguration
-            ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
-        val screen = config.bounds
-        val insets = Toolkit.getDefaultToolkit().getScreenInsets(config)
-        val usableWidth = screen.width - insets.left - insets.right
-        val usableHeight = screen.height - insets.top - insets.bottom
-        minimumSize = Dimension(MIN_WIDTH.coerceAtMost(usableWidth), MIN_HEIGHT.coerceAtMost(usableHeight))
-        val width = (usableWidth * SCREEN_SHARE).toInt().coerceAtLeast(minimumSize.width)
-        val height = (usableHeight * SCREEN_SHARE).toInt().coerceAtLeast(minimumSize.height)
-        setBounds(screen.x + insets.left + (usableWidth - width) / 2, screen.y + insets.top + (usableHeight - height) / 2, width, height)
     }
 
     private fun buildVideoColumn(): JComponent {
@@ -515,7 +490,7 @@ internal class RoughReview(
             add(endsAsk)
             // The warnings of the detection, one on each line.
             DetectTexts.warnings(host.warnings())?.let { text ->
-                add(JLabel(Html.wrappedTooltip(text, SIDE_WIDTH - 32)).apply {
+                add(JLabel(Html.wrappedTooltip(text, SIDE_MIN_WIDTH - 32)).apply {
                     name = "review-warning"
                     font = UiKit.font(12f)
                     foreground = Palette.YELLOW
@@ -556,11 +531,13 @@ internal class RoughReview(
             add(acceptAllButton)
             add(laterButton)
         }
-        return JPanel(BorderLayout()).apply {
+        // S6 (the Detect tab): a narrow tab gives the side less width, so the controls under the video keep their room
+        return object : JPanel(BorderLayout()) {
+            override fun getPreferredSize() = Dimension(sideWidth(this@RoughReview.width), 100)
+        }.apply {
             name = "review-side"
             background = Palette.PANEL
             border = BorderFactory.createMatteBorder(0, 1, 0, 0, Palette.LINE)
-            preferredSize = Dimension(SIDE_WIDTH, 100)
             add(head, BorderLayout.NORTH)
             add(listBox, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
@@ -572,11 +549,11 @@ internal class RoughReview(
     }
 
     private fun installKeys() {
-        val root = rootPane
         fun bind(key: String, action: () -> Unit) {
             val id = "review.$key"
-            root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key), id)
-            root.actionMap.put(id, object : AbstractAction() {
+            // Swing uses a binding of the focused window only while this panel shows: on another tab, the keys go
+            getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key), id)
+            actionMap.put(id, object : AbstractAction() {
                 override fun actionPerformed(e: ActionEvent?) {
                     // An open menu gets the keys. Escape closes the menu, and not the window.
                     val menus = javax.swing.MenuSelectionManager.defaultManager()
@@ -631,8 +608,16 @@ internal class RoughReview(
     }
 
     private fun focusVideo() {
-        contentPane.requestFocusInWindow()
+        requestFocusInWindow()
     }
+
+    override fun addNotify() {
+        super.addNotify()
+        EventQueue.invokeLater { if (!closed) focusVideo() }
+    }
+
+    /** The Detect tab shows the review already: the focus goes to it. */
+    override fun toFront() = focusVideo()
 
     // ---- State ---------------------------------------------------------------------------------------
 
@@ -792,7 +777,7 @@ internal class RoughReview(
         sideLabel.text = side?.let { tr("detect.serve.side", "side" to it.label) }
         sideLabel.isVisible = side != null
         val warning = point?.let { gameWarnings[it.id] }
-        gameWarning.text = warning?.let { Html.wrappedTooltip(it, SIDE_WIDTH - 32) }
+        gameWarning.text = warning?.let { Html.wrappedTooltip(it, SIDE_MIN_WIDTH - 32) }
         gameWarning.isVisible = warning != null
         endsAnswers.isVisible = point != null && endsWarning?.first == point.id && point.id !in endsChecking
         addButton.isEnabled = point != null
@@ -1266,7 +1251,7 @@ internal class RoughReview(
             id to if (id in endsChecking) tr("review.ends.check", *args) else tr("review.ends.changed", *args)
         }
         endsAsk.isVisible = endsAskPoint != null
-        endsAskPoint?.let { id -> endsAskText.text = Html.wrappedTooltip(tr("review.ends.ask", "point" to ids.indexOf(id) + 1), SIDE_WIDTH - 32) }
+        endsAskPoint?.let { id -> endsAskText.text = Html.wrappedTooltip(tr("review.ends.ask", "point" to ids.indexOf(id) + 1), SIDE_MIN_WIDTH - 32) }
     }
 
     private fun writeEnds(record: org.litvin.autodetect.EndsRecord) {
@@ -1755,7 +1740,6 @@ internal class RoughReview(
         markup?.let(host::markupClosed)
         player.pause()
         player.close()
-        dispose()
         onClosed()
     }
 
@@ -2040,10 +2024,16 @@ internal class RoughReview(
     }
 
     private companion object {
-        const val SCREEN_SHARE = 0.86
-        const val MIN_WIDTH = 1000
-        const val MIN_HEIGHT = 620
         const val SIDE_WIDTH = 440
+        const val SIDE_MIN_WIDTH = 380
+
+        /** Below this width of the review, the side panel gets [SIDE_SHARE] of the width (not less than [SIDE_MIN_WIDTH]). */
+        const val FULL_SIDE_FROM = 1400
+        const val SIDE_SHARE = 0.3
+
+        /** The width of the side panel in a review of [width] px (0: not laid out yet). */
+        fun sideWidth(width: Int): Int =
+            if (width <= 0 || width >= FULL_SIDE_FROM) SIDE_WIDTH else (width * SIDE_SHARE).toInt().coerceIn(SIDE_MIN_WIDTH, SIDE_WIDTH)
 
         const val ROW_HEIGHT = 32
         const val WHO_X = 186

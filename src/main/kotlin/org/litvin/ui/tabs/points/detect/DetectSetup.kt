@@ -25,8 +25,14 @@ internal interface DetectSetup {
     /** True: the view of the first release (Basic Rough only, no winners). */
     val roughOnly: Boolean
 
-    /** Opens the detection wizard for [host]. */
-    fun openWizard(owner: Component, host: DetectHost)
+    /** Opens the detection wizard of the lab for [host]. The release has the Detect tab instead ([tab]). */
+    fun openWizard(owner: Component, host: DetectHost) = Unit
+
+    /**
+     * S6 (the user, 2026-12-15): the Detect tab of the release, with the wizard and the review in the main window, or
+     * null (the lab opens its own wizard window, [openWizard]). [openReview] opens the review at a point (or null).
+     */
+    fun tab(host: DetectHost, openReview: (String?) -> Unit): DetectTab? = null
 
     /**
      * The lab parts of the Points tab (the lab review, the lab records of the review), or null (the release). [points]
@@ -44,11 +50,11 @@ internal class RoughSetup(
 ) : DetectSetup {
     override val roughOnly: Boolean get() = true
 
-    override fun openWizard(owner: Component, host: DetectHost) = wizard(owner, host).open()
+    override fun tab(host: DetectHost, openReview: (String?) -> Unit) = DetectTab(engine, { wizard(host) }, openReview)
 
     /** The release wizard. Internal for tests. */
-    internal fun wizard(owner: Component, host: DetectHost) = RoughWizard(
-        owner, engine, host, workRoot,
+    internal fun wizard(host: DetectHost) = RoughWizard(
+        engine, host, workRoot,
         workDir = { dir, video -> workRoot?.let { File(it, VideoIdentity.workName(dir, video)) } },
         loadSettings = prefs::loadSettings,
         saveSettings = prefs::saveSettings,

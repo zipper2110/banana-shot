@@ -109,6 +109,7 @@ object SwingApplicationFactory {
     private val logger = KotlinLogging.logger {}
     private const val CARD_PROJECTS = "projects"
     private const val CARD_POINTS = "points"
+    private const val CARD_DETECT = "detect"
     private const val CARD_EXPORT = "export"
     private const val CARD_STATS = "stats"
     private const val CARD_SHARE = "share"
@@ -276,13 +277,15 @@ object SwingApplicationFactory {
 
             val sidebar = JPanel().apply {
                 UiStyles.styleSidebarContainer(this)
-                val labels = listOf("nav.projects", "nav.points", "nav.stats", "nav.adjust", "nav.thumbnail", "nav.export", "nav.help", "nav.feedback", "nav.more")
+                val labels = listOf("nav.projects", "nav.detect", "nav.points", "nav.stats", "nav.adjust", "nav.thumbnail", "nav.export", "nav.help", "nav.feedback", "nav.more")
                 preferredSize = Dimension(UiStyles.sidebarWidth(labels.map { tr(it) }), 0)
                 foreground = Palette.FG
             }
 
             lateinit var btnProjects: UiStyles.SidebarButton
             lateinit var btnPoints: UiStyles.SidebarButton
+            // S6 (the user, 2026-12-15): the Detect tab, above Points, when the app has the release detection
+            var btnDetect: UiStyles.SidebarButton? = null
             lateinit var btnAdjustVideo: UiStyles.SidebarButton
             lateinit var btnStats: UiStyles.SidebarButton
             lateinit var btnExport: UiStyles.SidebarButton
@@ -434,6 +437,7 @@ object SwingApplicationFactory {
             fun currentHelpPage(): HelpPage = when (currentCard) {
                 CARD_PROJECTS -> HelpPage.PROJECTS
                 CARD_POINTS -> HelpPage.POINTS
+                CARD_DETECT -> HelpPage.POINTS
                 // The help has a page for each sub-tab of Colors & Transform.
                 CARD_ADJUST_VIDEO -> if (adjustVideoPanel.section == AdjustSection.TRANSFORM) HelpPage.CROP else HelpPage.COLORS
                 CARD_STATS -> HelpPage.STATISTICS
@@ -445,6 +449,7 @@ object SwingApplicationFactory {
             fun analyticsTab(card: String): AnalyticsEvent.Tab? = when (card) {
                 CARD_PROJECTS -> AnalyticsEvent.Tab.PROJECTS
                 CARD_POINTS -> AnalyticsEvent.Tab.POINTS
+                // The Detect tab is an experiment (S6): the analytics do not count it yet
                 // Colors & Transform reports its open sub-tab with the keys of the older Colors and Transform tabs.
                 CARD_ADJUST_VIDEO -> DefaultAdjustVideoPresenter.analyticsTab(adjustVideoPanel.section)
                 CARD_STATS -> AnalyticsEvent.Tab.STATS
@@ -465,6 +470,7 @@ object SwingApplicationFactory {
                 when (currentCard) {
                     CARD_PROJECTS -> projectsPanel.onDeactivated()
                     CARD_POINTS -> pointsPanel.onDeactivated()
+                    CARD_DETECT -> pointsPanel.detectTab?.deactivated()
                     CARD_ADJUST_VIDEO -> adjustVideoPanel.onDeactivated()
                     CARD_SHARE -> sharePanel.onDeactivated()
                     CARD_TEST -> testPanel?.onDeactivated()
@@ -473,6 +479,7 @@ object SwingApplicationFactory {
                 when (card) {
                     CARD_PROJECTS -> projectsPanel.onActivated()
                     CARD_POINTS -> pointsPanel.onActivated()
+                    CARD_DETECT -> pointsPanel.detectTab?.activated()
                     CARD_ADJUST_VIDEO -> adjustVideoPanel.onActivated()
                     CARD_STATS -> statsPanel.onActivated()
                     CARD_EXPORT -> exportPanel.onActivated()
@@ -481,6 +488,7 @@ object SwingApplicationFactory {
                 }
                 btnProjects.active = card == CARD_PROJECTS
                 btnPoints.active = card == CARD_POINTS
+                btnDetect?.active = card == CARD_DETECT
                 btnAdjustVideo.active = card == CARD_ADJUST_VIDEO
                 btnStats.active = card == CARD_STATS
                 btnExport.active = card == CARD_EXPORT
@@ -514,6 +522,7 @@ object SwingApplicationFactory {
                     sharePanel.setProjectManifest(path)
                     testPanel?.setProjectManifest(path)
                     btnPoints.isVisible = true
+                    btnDetect?.isVisible = true
                     btnAdjustVideo.isVisible = true
                     btnStats.isVisible = true
                     btnShare.isVisible = true
@@ -534,6 +543,7 @@ object SwingApplicationFactory {
 
             cards.add(projectsPanel, CARD_PROJECTS)
             cards.add(pointsPanel, CARD_POINTS)
+            pointsPanel.detectTab?.let { tab -> cards.add(tab, CARD_DETECT) }
             cards.add(adjustVideoPanel, CARD_ADJUST_VIDEO)
             cards.add(statsPanel, CARD_STATS)
             cards.add(exportPanel, CARD_EXPORT)
@@ -546,6 +556,22 @@ object SwingApplicationFactory {
             }.apply { name = "nav-projects" }
             addItem(btnProjects)
             addGroup(groupMatch)
+            pointsPanel.detectTab?.let { tab ->
+                val button = UiStyles.sidebarButton(tr("nav.detect"), UiStyles.detectIcon()) {
+                    showTitle(tr("tab.detect"))
+                    goTo(CARD_DETECT, byUser = !navigatingInCode)
+                }.apply { name = "nav-detect" }
+                btnDetect = button
+                addItem(button, groupMatch)
+                // "Detect points" of the Points tab and "Create and detect points" show this tab
+                pointsPanel.onShowDetect = { clickInCode(button) }
+                tab.onReviewDone = { clickInCode(btnPoints) }
+                // The sidebar button shows the progress of a run on all tabs
+                tab.onRun = { part, text ->
+                    button.progress = part
+                    button.toolTipText = text
+                }
+            }
             btnPoints = UiStyles.sidebarButton(tr("nav.points"), UiStyles.pointsIcon()) {
                 showTitle(tr("tab.points"))
                 goTo(CARD_POINTS, byUser = !navigatingInCode)
@@ -690,6 +716,7 @@ object SwingApplicationFactory {
             })
 
             btnPoints.isVisible = false
+            btnDetect?.isVisible = false
             btnAdjustVideo.isVisible = false
             btnStats.isVisible = false
             btnShare.isVisible = false
@@ -701,6 +728,7 @@ object SwingApplicationFactory {
                 val projectTabs = !expired && projectOpen
                 btnProjects.isVisible = !expired
                 btnPoints.isVisible = projectTabs
+                btnDetect?.isVisible = projectTabs
                 btnAdjustVideo.isVisible = projectTabs
                 btnStats.isVisible = projectTabs
                 btnShare.isVisible = projectTabs

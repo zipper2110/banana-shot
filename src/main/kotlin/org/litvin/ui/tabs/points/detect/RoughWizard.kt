@@ -24,31 +24,18 @@ import org.litvin.ui.commons.UiKit
 import org.litvin.ui.commons.WrapText
 import java.awt.BorderLayout
 import java.awt.Color
-import java.awt.Component
-import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.FlowLayout
-import java.awt.GraphicsEnvironment
 import java.awt.Insets
-import java.awt.Rectangle
-import java.awt.Window
-import java.awt.event.ActionEvent
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
 import java.io.File
-import javax.swing.AbstractAction
 import javax.swing.BorderFactory
 import javax.swing.Box
 import javax.swing.JComponent
-import javax.swing.JFrame
 import javax.swing.JLabel
 import javax.swing.JPanel
-import javax.swing.KeyStroke
-import javax.swing.SwingUtilities
 import javax.swing.Timer
-import javax.swing.WindowConstants
 import kotlin.concurrent.thread
 
 /**
@@ -61,15 +48,19 @@ import kotlin.concurrent.thread
  * points get no winners, so there is no player question. A failed or stopped run ends at the end step "Failed" (or
  * "Stopped"); an import that adds no point ends at a page that tells why.
  *
- * The window, the step row, the pages and the buttons are those of [DetectWizard] ([WizardPages]), so both wizards
- * look the same. The component IDs are the same too.
+ * The step row, the pages and the buttons are those of [DetectWizard] ([WizardPages]), so both wizards look the same.
+ * The component IDs are the same too.
+ *
+ * S6 (the user, 2026-12-15, the Detect tab): the wizard is a panel ([view]) of the Detect tab ([DetectTab]), not a
+ * window. It has no Close or Cancel buttons: the user goes to another tab, and a run continues. [caption] names the
+ * step; [onReview] shows the review in the tab. The tab calls [hidden] and [shown] when the user leaves the tab and
+ * comes back, and [dispose] when the project changes.
  *
  * - [workRoot]: the folder of the work files of the runs (the free disk of the computer check), or null.
  * - [workDir]: the work folder of the run of a project video, or null (then step 0 shows no earlier run).
  * - [loadSettings], [saveSettings]: the saved clip times.
  */
 internal class RoughWizard(
-    parent: Component,
     private val engine: DetectEngine,
     private val host: DetectHost,
     private val workRoot: File?,
@@ -87,7 +78,7 @@ internal class RoughWizard(
         LoadStrip { onSample -> org.litvin.autodetect.SystemLoad(gpuKind = { org.litvin.autodetect.GpuKind.NONE }, onSample = onSample) }
     },
     /** The erase question of step 0: true when the user said yes. Tests give an answer. */
-    private val confirmErase: (Component) -> Boolean = WizardPages::askErase,
+    private val confirmErase: (java.awt.Component) -> Boolean = WizardPages::askErase,
 ) {
     /**
      * The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. A197 item 13: [RESULT] comes after a run
@@ -126,17 +117,26 @@ internal class RoughWizard(
      */
     private fun initialFormat(): String? = host.projectDir?.let(MatchFormatChoice::read)
 
-    private val owner: Window? = parent as? Window ?: SwingUtilities.getWindowAncestor(parent)
-
-    private val frame = JFrame(WizardTexts.TITLE).apply {
-        defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
-        owner?.iconImages?.takeIf { it.isNotEmpty() }?.let { iconImages = it }
-        rootPane.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke("ESCAPE"), "detect-escape")
-        rootPane.actionMap.put("detect-escape", object : AbstractAction() {
-            override fun actionPerformed(e: ActionEvent?) = dispose()
-        })
+    /** The panel of the wizard: the step row, the page and the buttons. */
+    val view = JPanel(BorderLayout()).apply {
+        name = "detect-wizard"
+        background = Palette.OVERLAY
     }
-    private val block = OwnerBlock(owner, frame)
+
+    /** The name of the step now ("Detect points — Players and settings"). */
+    var caption = WizardTexts.TITLE
+        private set
+
+    /** Runs when [caption] changes. */
+    var onCaption: (String) -> Unit = {}
+
+    /** The tab shows the review (Next of the Result step, "Continue review"). The default: [DetectHost.openReview]. */
+    var onReview: () -> Unit = { host.openReview() }
+
+    private var disposed = false
+
+    /** The range of step 2 when the user left the tab: the step shows it again when the user comes back. */
+    private var keptRange: org.litvin.adjustments.TrimRange? = null
     private val saved = loadSettings()
 
     /** The step that the wizard shows. */
@@ -215,31 +215,9 @@ internal class RoughWizard(
     private val ticker = Timer(1000) { render() }
     private var unlisten: (() -> Unit)? = null
 
-    /** Opens the wizard at the step of the state of the runner. The main window is disabled until the wizard closes. */
-    fun open() {
-        open(visible = true)
-    }
-
-    /** Disables the main window, builds the wizard and shows it when [visible] (the tests build it off the screen). */
-    internal fun open(visible: Boolean): JFrame {
-        block.block()
-        try {
-            build()
-            if (visible) frame.isVisible = true
-        } catch (e: Throwable) {
-            frame.dispose()
-            block.release()
-            throw e
-        }
-        return frame
-    }
-
-    /** Builds the wizard at the step of the state of the runner, 80 % of the screen and in its middle, without showing it. */
-    internal fun build(): JFrame {
-        frame.name = "detect-wizard"
-        frame.isResizable = true
-        // The user (2026-12-15): no title row. The window caption names the step (see [syncRow]), and step 1 says that
-        // the detection is a preview. The step row is the top of the window.
+    /** Builds the wizard at the step of the state of the runner, and gives its panel ([view]). */
+    fun build(): JComponent {
+        // The user (2026-12-15): no title row. Step 1 says that the detection is a preview. The step row is the top.
         val head = JPanel(BorderLayout()).apply {
             isOpaque = false
             border = BorderFactory.createEmptyBorder(16, DialogKit.PAD_X, 10, DialogKit.PAD_X)
@@ -251,28 +229,50 @@ internal class RoughWizard(
         scroll.viewport.view.addComponentListener(object : ComponentAdapter() {
             override fun componentResized(event: ComponentEvent?) = center.revalidate()
         })
-        frame.contentPane = JPanel(BorderLayout()).apply {
-            background = Palette.OVERLAY
-            add(head, BorderLayout.NORTH)
-            add(center, BorderLayout.CENTER)
-        }
-        frame.addWindowListener(object : WindowAdapter() {
-            override fun windowClosed(event: WindowEvent?) {
-                try {
-                    unlisten?.invoke()
-                    ticker.stop()
-                    releaseVideo()
-                    saveSettings(settings())
-                } finally {
-                    block.release()
-                }
-            }
-        })
+        view.removeAll()
+        view.add(head, BorderLayout.NORTH)
+        view.add(center, BorderLayout.CENTER)
         unlisten = engine.listen { EventQueue.invokeLater(::render) }
         startStep()
-        frame.pack()
-        placeOnScreen()
-        return frame
+        return view
+    }
+
+    /**
+     * The project changed, or the app closes: stops the listener and the timer, gives the video of step 2 back, and
+     * saves the clip times. A second call does nothing.
+     */
+    fun dispose() {
+        if (disposed) return
+        disposed = true
+        unlisten?.invoke()
+        unlisten = null
+        ticker.stop()
+        releaseVideo()
+        saveSettings(settings())
+    }
+
+    /** The user left the Detect tab: step 2 gives its video back to the Points tab, and keeps the range. */
+    fun hidden() {
+        if (step != Step.RANGE) return
+        rangeView?.let { keptRange = it.range; it.pause() }
+        releaseVideo()
+    }
+
+    /**
+     * The user came back to the Detect tab: step 2 opens its video again. A page with no more use (a run with no points)
+     * starts again at the step of the state.
+     */
+    fun shown() {
+        when (step) {
+            Step.RANGE -> if (rangeView == null) show(Step.RANGE)
+            Step.NO_POINTS -> startStep()
+            else -> render()
+        }
+    }
+
+    /** The first steps again (after the review): the state of the runner, an earlier run, or the notice. */
+    fun restart() {
+        if (!disposed) startStep()
     }
 
     /** The first step: the state of the runner, an earlier run, or the notice. */
@@ -333,21 +333,6 @@ internal class RoughWizard(
         return host.videoSeconds
     }
 
-    private fun placeOnScreen() {
-        val area = screenArea()
-        frame.minimumSize = Dimension(minOf(WizardLayout.MIN_WIDTH, area.width), minOf(WizardLayout.MIN_HEIGHT, area.height))
-        frame.bounds = WizardLayout.window(area)
-        frame.validate()
-    }
-
-    private fun screenArea(): Rectangle = runCatching {
-        val config = owner?.graphicsConfiguration
-            ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
-        val bounds = config.bounds
-        val insets = frame.toolkit.getScreenInsets(config)
-        Rectangle(bounds.x + insets.left, bounds.y + insets.top, bounds.width - insets.left - insets.right, bounds.height - insets.top - insets.bottom)
-    }.getOrElse { Rectangle(0, 0, 1280, 800) }
-
     // ---- The steps.
 
     private fun rowSteps(): List<Step> {
@@ -379,11 +364,12 @@ internal class RoughWizard(
         steps.failedEnd = failed
         // A run with no points is at the Result item: its page is the result
         steps.current = row.indexOf(if (step == Step.NO_POINTS) Step.RESULT else step).coerceAtLeast(0)
-        // The window caption: "Detect points — Players", with the name of the step under its circle.
-        frame.title = tr("detect.wiz.windowTitle", "title" to WizardTexts.TITLE, "step" to steps.labels[steps.current])
+        // The caption: "Detect points — Players", with the name of the step under its circle.
+        caption = tr("detect.wiz.windowTitle", "title" to WizardTexts.TITLE, "step" to steps.labels[steps.current])
+        onCaption(caption)
     }
 
-    /** Goes to [next]: the step row, the page and the buttons of that step. The window keeps its size and place. */
+    /** Goes to [next]: the step row, the page and the buttons of that step. */
     internal fun show(next: Step) {
         if (step == Step.RANGE && next != Step.RANGE) rangeView?.pause()
         step = next
@@ -405,8 +391,8 @@ internal class RoughWizard(
         render()
         setButtons()
         page.revalidate()
-        frame.validate()
-        frame.repaint()
+        view.revalidate()
+        view.repaint()
     }
 
     private fun setButtons() {
@@ -430,7 +416,8 @@ internal class RoughWizard(
                 }
             }
             Step.NOTICE -> {
-                if (showsEarlier) left += back(Step.EARLIER) else left += WizardPages.button(WizardTexts.CANCEL, "detect-cancel") { frame.dispose() }
+                // The Detect tab: no Cancel. The user goes to another tab.
+                if (showsEarlier) left += back(Step.EARLIER)
                 val below = computerCheck?.belowMinimum == true
                 right += WizardPages.button(if (below) ComputerCheckTexts.PROCEED_ANYWAY else WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) {
                     show(Step.RANGE)
@@ -464,11 +451,9 @@ internal class RoughWizard(
                 } else {
                     right += back(Step.PLAYERS)
                 }
-                val close = if (running) tr("detect.wizard.closeContinue") else WizardTexts.CLOSE
-                right += WizardPages.button(close, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { frame.dispose() }
+                // The Detect tab: no "Close and continue the detection". The load note above says that the other tabs work.
             }
             Step.FAILED -> {
-                left += WizardPages.button(WizardTexts.CLOSE, "detect-close") { frame.dispose() }
                 right += WizardPages.button(WizardTexts.TRY_AGAIN, "detect-try-again", UiButton.Kind.LIME, WizardTexts.TRY_AGAIN_TIP) {
                     startRun()
                 }.apply { isEnabled = !engine.isRunning }
@@ -478,21 +463,17 @@ internal class RoughWizard(
                 left += WizardPages.button(tr("detect.erase"), "detect-reset", UiButton.Kind.SECONDARY, tr("detect.erase.tip")) {
                     eraseAndStartOver()
                 }
-                // The points are already in the project: Close keeps them, and "Detect points" comes back to this page.
-                left += WizardPages.button(WizardTexts.CLOSE, "detect-close") { frame.dispose() }
+                // The points are already in the project: the tab comes back to this page until the user reviews a point.
                 right += WizardPages.button(WizardTexts.NEXT, "detect-result-next", UiButton.Kind.LIME) {
-                    frame.dispose()
-                    EventQueue.invokeLater { host.openReview() }
+                    EventQueue.invokeLater { onReview() }
                 }
             }
             Step.NO_POINTS -> {
                 if (host.autoPoints().isNotEmpty()) {
-                    left += WizardPages.button(WizardTexts.OPEN_REVIEW, "detect-open-review") {
-                        frame.dispose()
-                        EventQueue.invokeLater { host.openReview() }
+                    right += WizardPages.button(WizardTexts.OPEN_REVIEW, "detect-open-review", UiButton.Kind.LIME) {
+                        EventQueue.invokeLater { onReview() }
                     }
                 }
-                right += WizardPages.button(WizardTexts.CLOSE, "detect-close", UiButton.Kind.LIME) { frame.dispose() }
             }
         }
         val row = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
@@ -543,8 +524,7 @@ internal class RoughWizard(
         val run = earlier ?: return Column(JPanel())
         val review = if (run.finished) {
             WizardPages.reviewGroup(host.autoPoints()) {
-                frame.dispose()
-                EventQueue.invokeLater { host.openReview() }
+                EventQueue.invokeLater { onReview() }
             }
         } else {
             null
@@ -578,7 +558,7 @@ internal class RoughWizard(
             say(WizardTexts.ALREADY_RUNNING, Palette.RED)
             return
         }
-        if (!confirmErase(frame)) return
+        if (!confirmErase(view)) return
         val work = earlier?.work ?: workFolder()
         val files = File(dir, DetectImport.FOLDER)
         val root = workRoot
@@ -603,7 +583,7 @@ internal class RoughWizard(
 
     private fun rangePage(): JComponent {
         if (rangeView == null) {
-            rangeVideo = host.openRangeVideo()
+            rangeVideo = host.openRangeVideo()?.also { video -> keptRange?.let { video.initial = it } }
             rangeView = rangeVideo?.let(::BeforeDetection)
         }
         return rangeView?.component ?: Column(
@@ -801,7 +781,7 @@ internal class RoughWizard(
             showFailure(state)
             return
         }
-        if (step == Step.PROGRESS && !running && actions.componentCount > 0 && frame.isDisplayable) setButtons()
+        if (step == Step.PROGRESS && !running && actions.componentCount > 0 && !disposed) setButtons()
         if (running) ticker.start() else ticker.stop()
     }
 

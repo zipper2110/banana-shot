@@ -86,14 +86,14 @@ object RoughWizardRunMain {
             lateinit var f: JFrame
             edt {
                 w = RoughWizard(
-                    JPanel(), engine, h, workRoot,
+                    engine, h, workRoot,
                     workDir = { dir, v -> File(workRoot, VideoIdentity.workName(dir, v)) },
                     loadSettings = { saved },
                     saveSettings = { saved = it },
                     computerCheckPart = null,
                     confirmErase = { true },
                 )
-                f = w.build()
+                f = w.window()
                 f.setSize(1200, 800)
             }
             return w to f
@@ -119,7 +119,7 @@ object RoughWizardRunMain {
             log("estimate ${"%.0f".format(estimate)} s, text \"${text(f1, "detect-time-text")}\"")
             snapshot(f1, snap, "1-players-and-settings")
             f1.button("detect-start").doClick()
-            check("start goes to the detection step with Stop and Close", w1.step == RoughWizard.Step.PROGRESS && buttons(f1) == setOf("detect-stop", "detect-close"))
+            check("start goes to the detection step with Stop", w1.step == RoughWizard.Step.PROGRESS && "detect-stop" in buttons(f1) && "detect-close" !in buttons(f1))
         }
         waitFor(3_600_000) { (engine.state as? DetectState.Running)?.let { it.stage?.code == "image" && (it.progress ?: 0.0) >= stopAt } == true }
         edt {
@@ -135,7 +135,7 @@ object RoughWizardRunMain {
         waitFor(5_000) { onEdt { w1.step == RoughWizard.Step.FAILED } }
         Thread.sleep(500)
         edt {
-            check("the wizard shows the end step with Try again and Close", w1.step == RoughWizard.Step.FAILED && buttons(f1) == setOf("detect-try-again", "detect-close"))
+            check("the wizard shows the end step with Try again", w1.step == RoughWizard.Step.FAILED && buttons(f1) == setOf("detect-try-again"))
             snapshot(f1, snap, "3-stopped")
         }
         check("no ffmpeg stays after the stop", ffmpegCount() == 0)

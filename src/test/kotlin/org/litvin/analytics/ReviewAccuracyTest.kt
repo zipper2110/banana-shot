@@ -45,4 +45,17 @@ class ReviewAccuracyTest {
         assertTrue(AnalyticsSchema.ESSENTIAL_KEYS.containsAll(keys))
         assertTrue(AnalyticsLevel.ESSENTIAL.counterKeys.containsAll(keys))
     }
+
+    @Test
+    fun `the review event takes the counts, and each percent has its own whole`() {
+        val event = AnalyticsEvent.DetectReviewDone.fromCounts(
+            AnalyticsEvent.Sport.TENNIS, doubles = false,
+            detected = 40, kept = 38, serveReads = 0, serveMatched = 0, final = 42, back = 1, added = 3, moved = 19,
+        )
+        assertEquals(95.0, event.keptPercent)                                    // 38 of the 40 detected points
+        assertNull(event.servePercent)                                           // no sure serve read
+        assertEquals(100.0 / 42, event.backPercent)                              // of the final points
+        assertEquals(300.0 / 42, event.addedPercent)
+        assertEquals(50.0, event.boundsPercent)                                  // 19 of the 38 kept points
+    }
 }

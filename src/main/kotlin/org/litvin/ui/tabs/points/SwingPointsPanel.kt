@@ -1593,6 +1593,7 @@ class SwingPointsPanel internal constructor(
                 selectId = selectId,
                 onClosed = closed,
                 projectDir = File(dir),
+                analytics = analytics,
             ).also { it.isVisible = true }
     }
 

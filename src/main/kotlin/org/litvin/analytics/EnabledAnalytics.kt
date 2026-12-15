@@ -113,6 +113,7 @@ internal class EnabledAnalytics(
                 event.length?.let { count("detect_len_${it.key}") }
             }
             is AnalyticsEvent.DetectFinished -> recordDetectResult(event.hardware.key, event.outcome)
+            is AnalyticsEvent.DetectReviewDone -> recordReviewDone(event)
             is AnalyticsEvent.Settings -> settings = event
             is AnalyticsEvent.SportUsed -> if (level == AnalyticsLevel.EXTENDED) sports += event.sport
             else -> Unit
@@ -152,6 +153,16 @@ internal class EnabledAnalytics(
             AnalyticsEvent.DetectOutcome.Cancelled -> count("detect_cancelled_$hardware")
             AnalyticsEvent.DetectOutcome.Interrupted -> count("detect_interrupted_$hardware")
         }
+    }
+
+    /** The review accuracy: one count in each bucket of the finished review. Call only while holding [lock]. */
+    private fun recordReviewDone(event: AnalyticsEvent.DetectReviewDone) {
+        count("detect_rev_done_${event.sport.key}_${if (event.doubles) "doubles" else "singles"}")
+        event.keptPercent?.let { count("detect_rev_kept_${ReviewAccuracy.percentBucket(it)}") }
+        event.servePercent?.let { count("detect_rev_serve_${ReviewAccuracy.percentBucket(it)}") }
+        event.backPercent?.let { count("detect_rev_back_${ReviewAccuracy.shareBucket(it)}") }
+        event.addedPercent?.let { count("detect_rev_added_${ReviewAccuracy.shareBucket(it)}") }
+        event.boundsPercent?.let { count("detect_rev_bounds_${ReviewAccuracy.shareBucket(it)}") }
     }
 
     override fun beginFinalSend() {

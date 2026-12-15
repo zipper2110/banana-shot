@@ -23,6 +23,11 @@ identifiers, paths, media data, or user-entered values.
   - Schema 5 (notice version 4, A196): an essential summary can also have the detection run counts
     `detect_started_<hw>`, `detect_completed_<hw>` and `detect_failed_<hw>` (`hw`: `gpu`, `cpu`). An essential
     summary of schema 2 to 4 cannot have them. The other detection keys stay extended.
+  - Schema 5 also has the review accuracy keys (A198, the user on 2026-12-15) on the essential level: each finished
+    review adds 1 to `detect_rev_done_<sport>_<format>` and to one range key of each measure:
+    `detect_rev_kept_<p>` and `detect_rev_serve_<p>` (`p`: `lt50`, `50_55` ... `96_98`, `98_100`, `100`), and
+    `detect_rev_back_<s>`, `detect_rev_added_<s>` and `detect_rev_bounds_<s>` (`s`: `0`, `0_1` ... `20_30`, `30p`).
+    The definitions and the range rule are in docs/analytics/design.md, "Detection review accuracy".
 - The language values (B-11 E2): `language` (the app language) and `os_language` (the Windows
   display language) use one fixed list. It has the primary language subtags (ISO 639-1, lower case)
   of the Windows display languages, and `other`. Never a region or a full locale. A new app

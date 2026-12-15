@@ -29,7 +29,7 @@ cannot decide the direction of the app.
 
 | Level | When | Counters |
 |---|---|---|
-| `essential` | On by default, from the app start. The user can turn it off. | `unclean_exit`, `uncaught_error`, `session_n_<bucket>`, the crash keys (`crash_*`, B-67), the detection run counts `detect_started_<hw>`, `detect_completed_<hw>`, `detect_failed_<hw>` (A196, schema 5), and the attributes `language` and `os_language` (since schema 4, B-11 E2) |
+| `essential` | On by default, from the app start. The user can turn it off. | `unclean_exit`, `uncaught_error`, `session_n_<bucket>`, the crash keys (`crash_*`, B-67), the detection run counts `detect_started_<hw>`, `detect_completed_<hw>`, `detect_failed_<hw>` (A196, schema 5), the review accuracy keys `detect_rev_*` (A198, schema 5), and the attributes `language` and `os_language` (since schema 4, B-11 E2) |
 | `extended` | Only when the user selects it. It needs the essential level. | All counter keys, and the attributes (see "Attributes") |
 | (off) | Only when the user turns off the essential level. | Nothing is sent. |
 
@@ -102,6 +102,13 @@ cannot decide the direction of the app.
   extended level alone shows few, untypical users. The app asks each user
   again. Schema 5 summaries must have notice version 4. An essential summary
   of schema 2 to 4 cannot have a detection key.
+- Changed on 2026-12-15 (A198, the decision of the author): the essential
+  level also sends the accuracy of each finished detection review, as ranges
+  (see "Detection review accuracy"). Schema 5 and notice version 4 were not
+  deployed and were in no released app, so the keys go into the same
+  versions. This widens the feature use on the essential level a second
+  time, for the same feature. The reason and the balance are in
+  `legitimate-interest.md`, "Update for the detection accuracy".
 
 ## What stays from the first attempt
 
@@ -197,8 +204,9 @@ the most time and hides the wait from the user.
   and 4. The Worker keeps one notice version for each schema version, so the
   new notice version needs a new schema version. The attributes stay in one
   JSON column, so the database does not change.
-- `schema_version` 5 added the detection run counts on the essential level
-  (2026-12-12, A196). The Worker accepts versions 2 to 5.
+- `schema_version` 5 added the detection run counts (2026-12-12, A196) and
+  the review accuracy keys (2026-12-15, A198) on the essential level. The
+  Worker accepts versions 2 to 5.
 - `level` is `essential` or `extended`. An essential summary can contain only
   the essential counter keys (see "Levels").
 - `snapshot` starts at 0 and increases by 1 with each send. The server keeps
@@ -365,6 +373,40 @@ computer check). Only the class goes out, never the name of the GPU.
 - The cockpit shows the runs per day from all sessions (the "Detection runs per day" chart), and the other
   detection tables from the extended sessions.
 
+### Detection review accuracy
+
+A198 (the author, 2026-12-15): how good the detection is on real videos. The lab videos do not show the variety of
+real cameras, courts and sports, so the author needs this number from the users. A review is finished when the user
+has checked all automatic points and has looked at 50 % or more of them. The app sends one result for each detection
+run. A finished review adds 1 to its `detect_rev_done_<sport>_<format>` key and 1 to one range key of each measure. All `detect_rev_*` keys are on the essential level (schema 5, notice version 4).
+
+| Key | Meaning |
+|---|---|
+| `detect_rev_done_<sport>_<format>` | Finished reviews. `<sport>`: `tennis`, `padel`, `beach_tennis`, `table_tennis` (the sport of the project). `<format>`: `singles`, `doubles`. |
+| `detect_rev_kept_<p>` | Kept detected points ÷ detected points. |
+| `detect_rev_serve_<p>` | Sure serve reads that agree with the score ÷ sure serve reads. A read agrees when its side is the side of the score and its end agrees with the majority end of its game: the same check as the serve warning of the review. It does not tell if the read is the true server. |
+| `detect_rev_back_<s>` | Points brought back from the declined list or the gap rows ÷ final points. |
+| `detect_rev_added_<s>` | Points added by hand ÷ final points. |
+| `detect_rev_bounds_<s>` | Kept points with the start or the end moved by more than 1 s ÷ kept points. |
+
+- `<p>` (a share that is mostly high): `lt50`, `50_55`, `55_60`, `60_65`, `65_70`, `70_75`, `75_80`, `80_82`,
+  `82_84`, `84_86`, `86_88`, `88_90`, `90_92`, `92_94`, `94_96`, `96_98`, `98_100`, `100`.
+- `<s>` (a share that is mostly low): `0`, `0_1`, `1_2`, `2_3`, `3_5`, `5_7`, `7_10`, `10_15`, `15_20`, `20_30`,
+  `30p`.
+- The range rule: the share is in percent. `lo_hi` is [lo, hi): the lower limit belongs to the range, the upper limit
+  to the range above it. `lt50` is [0, 50), and `30p` is 30 % or more. `0` and `100` are only the exact values, so
+  `0_1` is above 0 and below 1, and `98_100` is 98 or more and below 100. (The app side, s2/review-accuracy, confirms
+  this rule; a change goes here first.)
+- A measure with no base (for example no sure serve read, or no kept point) adds no range key for that review.
+- Never sent: the exact counts, the times, the points, the video, or an ID of the review or the project.
+- The level: `REVIEW_KEYS` are in `DETECT_ESSENTIAL_KEYS` (Worker, `counters.ts`); the app side has the same list in
+  `AnalyticsSchema`. `AnalyticsSchemaTest` compares the app list with `analytics-contract/v1/counter-keys.json`.
+- The cockpit ("Detection accuracy") reads the keys of all sessions. The Worker gives the page only groups of at
+  least 5 sessions: from the lowest range up, a range with fewer sessions joins the next range, and a small last group
+  joins the bar before it. A sport format with fewer than 5 sessions shows as "All formats", and the small sports
+  show together as "Other sports". The mean of each measure per sport uses the middle of each range (`lt50` = 25,
+  `30p` = 40) and only the sessions with reviews of that one sport. The session IDs stay in the Worker.
+
 ## Attributes
 
 Decided on 2026-10-09 (B-44). The attributes are values of the session, as
@@ -451,6 +493,7 @@ counter keys. `EnabledAnalytics` converts each event to counter changes.
 | Color, crop or rotation changed | The Colors and Transform sub-tabs of Colors & Transform, user input only |
 | Export started and result | `RenderQueueManager`: `RUNNING` and `finishRequest`. Use a small listener with only the facts above, not `RenderJob`. |
 | Detection run started and result (A196) | `DetectAnalytics` (the `app` package): a listener of `DetectRunner` states. The exit (`beginAnalyticsExit`) counts an active run as interrupted before the runner stops. |
+| Review finished (A198) | `RoughReview.finishStats` at the close of the release review: the event `DetectReviewDone` with the percents of `ReviewTally`. A review is finished when no automatic point and no removed row of the run is open, and the user selected half or more of the detected points (in all opens). One send for each run (`autodetect/review-stats.json`). The serve measure is "the serve read agrees with the score", not "the read is the true server". |
 
 ### Desktop classes
 

@@ -26,14 +26,20 @@ key collects a new type of data. The app then asks the user again.
 
 - Notice version: 4 (A196, 2026-12-12). Version 4 adds the number of runs of
   the automatic point detection (started, completed, failed; GPU or CPU only)
-  to the essential level. The other detection counts are extended.
+  to the essential level. The other detection counts are extended. Before
+  its first deploy, version 4 also got the accuracy ranges of each finished
+  review (A198, 2026-12-15) on the essential level: the share of detected
+  points kept, the shares of points brought back, added by hand, or moved,
+  and how often the serve read matched the score. The serve share tells if
+  the read agrees with the score, not if it is the true server: never write
+  "the serve reads were right".
 - Version 3 (B-11 E2, 2026-10-19) moved the app language to the essential
   level and added the Windows display language there. Both are codes of a
   fixed language list, never a region.
 - Version 2 (B-44, 2026-10-09) added the session attributes: the theme, the
   accent (default or custom), the app language, and the sports of the
   projects. Version 1 was effective from 6 October 2026 (B-10 decision 29).
-- Effective date: 12 December 2026 (version 4). It is on the site page
+- Effective date: 15 December 2026 (version 4, with the accuracy ranges). It is on the site page
   ("Effective from"). When the notice version changes, write the new date.
   The site deploy of version 4 goes with the Worker deploy, on the word of
   the author; if it is later, change the date to the deploy date.

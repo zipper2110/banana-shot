@@ -233,6 +233,7 @@
     renderFeatures(data);
     renderExports(data);
     renderDetection(data);
+    renderAccuracy(data);
     renderErrors(data);
     renderFeedback(data);
     renderSources(data);
@@ -691,6 +692,38 @@
       .sort((a, b) => b.value - a.value);
     ranked($('detect-fails'), list(DETECT_FAILS, 'crit'), { emptyText: 'No failed detection runs.' });
     ranked($('detect-lengths'), list(DETECT_LENGTHS, 'c1'), { emptyText: 'No detection runs in this period.' });
+  }
+
+  /**
+   * A198: the accuracy of the finished detection reviews. The Worker gives only groups of at least 5 sessions: the
+   * bars are in the order of the ranges, and a merged bar names its full range.
+   */
+  function renderAccuracy(data) {
+    const measures = ['kept', 'serve', 'back', 'added', 'bounds'];
+    const ids = ['acc-done', 'acc-means', ...measures.map(measure => `acc-${measure}`)];
+    if (!data.app.ok) return failAll(ids, data.app.error);
+    const accuracy = data.app.data.accuracy;
+    const none = 'Fewer than 5 sessions with a finished review in this period.';
+    if (!accuracy || !accuracy.sessions) {
+      for (const id of ids) empty($(id), none);
+      return;
+    }
+    const sports = { ...ATTRIBUTE_NAMES.sport, other: 'Other sports', all: 'All sports' };
+    const formats = { singles: 'Singles', doubles: 'Doubles', all: 'All formats' };
+    table($('acc-done'), ['Sport', 'Format', 'Reviews', 'Sessions'], [
+      ...accuracy.done.map(cell => [sports[cell.sport] || cell.sport, formats[cell.format] || cell.format, format(cell.reviews), format(cell.sessions)]),
+      ['All sports', 'All formats', format(accuracy.reviews), format(accuracy.sessions)],
+    ]);
+    const mean = value => value === null || value === undefined ? '–' : `${value}%`;
+    table($('acc-means'), ['Sport', 'Sessions', 'Kept', 'Serve', 'Back', 'Added', 'Moved'], accuracy.means.map(row => [
+      sports[row.sport] || row.sport, format(row.sessions), ...measures.map(measure => mean(row.means[measure])),
+    ]));
+    for (const { measure, bars } of accuracy.measures) {
+      const reviews = bars.reduce((sum, bar) => sum + bar.reviews, 0);
+      ranked($(`acc-${measure}`), bars.map(bar => ({
+        name: bar.label, value: bar.reviews, label: `${format(bar.reviews)} · ${percent(bar.reviews, reviews)}`, cls: 'c1',
+      })), { emptyText: none });
+    }
   }
 
   /** B-67: the crash keys (`crash_<kind>`, `crash_lib_<library>`, `crash_at_<activity>`) as three ranked lists. */

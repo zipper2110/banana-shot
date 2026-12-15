@@ -55,6 +55,27 @@ sealed class AnalyticsEvent {
     /** A196: a started detection run ended. */
     data class DetectFinished(val hardware: Hardware, val outcome: DetectOutcome) : AnalyticsEvent()
 
+    /**
+     * The user finished the review of a detection run (the rule is in the review, `RoughReview`). Each percent is
+     * 100 × part ÷ whole of the exact counts ([ReviewAccuracy.percent]), or null when the whole is 0. Only the buckets
+     * of the percents go out, never the counts.
+     * - [keptPercent]: the detected points that the user kept, of the detected points.
+     * - [servePercent]: the sure serve reads that agree with the score, of the sure serve reads ("the serve read agrees
+     *   with the score", not "the read is the true server").
+     * - [backPercent]: the points brought back from the removed rows or the gap rows, of the final points.
+     * - [addedPercent]: the points that the user added by hand, of the final points.
+     * - [boundsPercent]: the kept points with a start or end moved by more than 1 s, of the kept points.
+     */
+    data class DetectReviewDone(
+        val sport: Sport,
+        val doubles: Boolean,
+        val keptPercent: Double?,
+        val servePercent: Double?,
+        val backPercent: Double?,
+        val addedPercent: Double?,
+        val boundsPercent: Double?,
+    ) : AnalyticsEvent()
+
     sealed interface DetectOutcome {
         /**
          * [runMs] is the run time. [videoS] is the length of video that the run detected. [rallies] is the number of

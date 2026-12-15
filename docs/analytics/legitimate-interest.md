@@ -14,6 +14,11 @@ Update for the detection run counts (A196, M7 first release): draft by Claude,
 something for the essential analytics level to see how much people use it").
 The author must review it before the release.
 
+Update for the detection accuracy (A198): draft by Claude, 2026-12-15, after
+the decision of the author to send the accuracy of each finished review on
+the essential level. The author must review it before the release. See the
+section "Update for the detection accuracy".
+
 This assessment covers only the essential level of the usage statistics
 (`docs/analytics/design.md`, "Levels"). The extended level uses consent
 (GDPR Article 6(1)(a)), so it needs no assessment. Review this file when an
@@ -197,6 +202,76 @@ The crash keys (B-67):
 
 Result: the interest of the author is not overridden by the interests or
 rights of the users, with the safeguards above.
+
+## Update for the detection accuracy
+
+Status: draft by Claude, 2026-12-15. The author must review it before the
+release.
+
+The processing: when the user finishes the review of a detection run, the
+app adds 1 to a count of finished reviews for the sport and the format, and 1
+to one range of each of five measures (`docs/analytics/design.md`,
+"Detection review accuracy"): the share of detected points that the user
+kept, the share of sure serve reads that agree with the score, and the shares of points
+that the user brought back, added by hand, or moved by more than 1 s. The
+ranges are wide (for example 90 to 92 %, or 3 to 5 %). The keys are on the
+essential level of schema 5 and notice version 4.
+
+### Purpose test
+
+- The interest: know how good the detection is on the videos of real users,
+  for each sport and format. The author can then see where the detection
+  fails, and if a new version is better or worse.
+- The lab videos do not show this. They come from few cameras, courts and
+  players, and mostly from tennis. Real videos have other cameras, heights,
+  lenses, light, courts and sports. A number from the lab alone can be far
+  from the number that the users see.
+- The interest is real and present: the detection ships in the first release
+  as a preview, and the author promised to improve it from the results. It is
+  lawful: quality monitoring of a feature is a usual interest of a software
+  provider, the same interest as the detection run counts (A196).
+
+### Necessity test
+
+- The extended level alone does not meet the purpose. Opt-in data is small,
+  and the users who opt in are not typical: an accuracy from few, untypical
+  users does not show the accuracy of the feature. This is the same reason as
+  for the detection run counts.
+- A less intrusive way with the same result is not known. The feedback form
+  gives stories, not numbers. A request for test videos gives few videos and
+  needs much more personal data (the video itself).
+- The data is the minimum for the purpose:
+  - only ranges, never the exact counts;
+  - no times, no point data, no video data, no file names;
+  - no ID of the review, the project, or the video;
+  - only finished reviews, so the number is the result of the user, not a
+    review that the user stopped.
+- The sport and the format are necessary, because the detection works
+  differently for each of them, and a fault in one needs its own fix.
+- This widens the "no feature use" exception of the essential level a second
+  time, for the same feature: the run counts (A196) tell that the user used
+  the detection; the accuracy tells how well it worked. Other feature use stays
+  on the extended level.
+
+### Balancing test
+
+- The data does not identify a person, and it does not link two sessions. A
+  range of a share, in a session that already has the run counts, adds no
+  identifier. The number of finished reviews in a session is small.
+- The cockpit shows only groups of at least 5 sessions: a smaller range joins
+  its neighbours, and a small sport joins "Other sports". The session IDs stay
+  in the Worker.
+- New fact for the user: the essential level now also tells how many of the
+  detected points the user kept, added or moved, and how often the serve
+  read matched the score. Notice version 4 names these items under the essential level before
+  its first deploy, so the first-start dialog of notice version 4 covers them.
+  The off switch stops them as all other essential data.
+- The user can expect this: the app calls the detection a preview, and asks
+  for feedback on it. The ranges show the quality of the detection, not the
+  play of the user.
+
+Result (draft): the interest of the author is not overridden by the interests
+or rights of the users, with the safeguards above.
 
 ## Open risk
 

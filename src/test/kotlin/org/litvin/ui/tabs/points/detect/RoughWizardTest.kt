@@ -438,8 +438,8 @@ class RoughWizardTest {
             assertEquals(0, host.reviews)
             edt {
                 assertEquals(RoughWizard.Step.RESULT, wizard.step)
-                assertEquals(5, wizard.steps.current)
-                assertEquals("Result", wizard.steps.labels[5])
+                assertEquals(4, wizard.steps.current)
+                assertEquals("Result", wizard.steps.labels[4])
                 assertEquals("The detection is finished. It found 1 point.", text(frame, "detect-result-title"))
                 assertNotNull(frame.find("detect-result-step3"))
                 assertNotNull(frame.find("detect-result-limits"))                   // A197 item 16
@@ -512,7 +512,7 @@ class RoughWizardTest {
             }
             edt {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
-                assertEquals(4, wizard.steps.crossed)
+                assertEquals(3, wizard.steps.crossed)
                 assertEquals(setOf("detect-close", "detect-try-again"), buttons(frame))
             }
         }

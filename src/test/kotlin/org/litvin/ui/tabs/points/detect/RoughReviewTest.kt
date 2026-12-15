@@ -212,16 +212,17 @@ class RoughReviewTest {
     }
 
     private fun review(vararg points: PointV1, setup: Host.() -> Unit = {}, block: Opened.() -> Unit) =
-        review(points.toList(), null, false, setup, block)
+        review(points.toList(), null, false, setup, block = block)
 
     private fun review(
-        points: List<PointV1>, projectDir: File?, labelMode: Boolean, setup: Host.() -> Unit = {}, block: Opened.() -> Unit,
+        points: List<PointV1>, projectDir: File?, labelMode: Boolean, setup: Host.() -> Unit = {},
+        analytics: org.litvin.analytics.Analytics = org.litvin.analytics.DisabledAnalytics, block: Opened.() -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
             val host = Host(points).apply(setup)
             val player = Player()
             lateinit var opened: Opened
-            val window = RoughReview(null, player, File("video.mp4"), AdjustmentsV1(), host, null, projectDir, labelMode) { opened.closedCalls++ }
+            val window = RoughReview(null, player, File("video.mp4"), AdjustmentsV1(), host, null, projectDir, labelMode, analytics) { opened.closedCalls++ }
             opened = Opened(window, host, player)
             try {
                 opened.block()
@@ -594,6 +595,61 @@ class RoughReviewTest {
         pane.printAll(g)
         g.dispose()
         ImageIO.write(image, "png", File(folder, "$name.png"))
+    }
+
+    @Test
+    fun `a finished review sends its accuracy once for each run, and Accept all with no look does not finish it`() {
+        val dir = Files.createTempDirectory("review-stats").toFile()
+        try {
+            var points = ('a'..'d').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            fun writeImport(name: String) = org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(File(dir, "autodetect").apply { mkdirs() }, "import-$name.json"),
+                org.litvin.autodetect.ImportRecord(
+                    name, "result-$name.json", org.litvin.autodetect.DetectSettings(),
+                    points.mapIndexed { i, p -> org.litvin.autodetect.ImportRow(i, pointId = p.id) }, existingPointIds = emptyList(),
+                ),
+            )
+            writeImport("20261215-100000")
+            val analytics = org.litvin.analytics.RecordingAnalytics()
+            fun open(block: Opened.() -> Unit) = review(points, dir, false, analytics = analytics) { block(); points = host.points() }
+            // "Accept all" at once: all points are checked, but the user looked at none of them
+            open { click("review-accept-all") }
+            assertEquals(emptyList(), analytics.events)
+            assertEquals(false, org.litvin.autodetect.ReviewStatsRecord.read(dir)?.sent)
+            // A second open: the user looks at 2 of the 4 points (half) and closes: the review is finished
+            open {
+                list.selectedIndex = 1
+                list.selectedIndex = 2
+            }
+            val done = org.litvin.analytics.AnalyticsEvent.DetectReviewDone(
+                org.litvin.analytics.AnalyticsEvent.Sport.TENNIS, doubles = false,
+                keptPercent = 100.0, servePercent = null, backPercent = 0.0, addedPercent = 0.0, boundsPercent = 0.0,
+            )
+            assertEquals(listOf<org.litvin.analytics.AnalyticsEvent>(done), analytics.events)
+            // An open after the send sends nothing more for the run
+            open { list.selectedIndex = 3 }
+            assertEquals(1, analytics.events.size)
+            // A new run: points open again; "Continue later" with an open point does not finish it
+            points = points.map { it.copy(auto = it.auto?.copy(checked = false)) }
+            writeImport("20261215-110000")
+            open {
+                list.selectedIndex = 1
+                list.selectedIndex = 2
+                list.selectedIndex = 3
+            }
+            assertEquals(1, analytics.events.size)
+            assertEquals("import-20261215-110000.json", org.litvin.autodetect.ReviewStatsRecord.read(dir)?.importFile)
+            // The user deletes a point and moves the end of one by 2 s, then accepts all: the looks of before add up
+            points = points.filter { it.id != "d" }.map { if (it.id == "c") it.copy(endMs = it.endMs + 2_000) else it }
+            open { click("review-accept-all") }
+            assertEquals(
+                done.copy(keptPercent = 75.0, boundsPercent = 100.0 / 3),
+                analytics.events.last(),
+            )
+            assertEquals(2, analytics.events.size)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

@@ -37,12 +37,24 @@ object AnalyticsSchema {
         addAll(listOf("detect_rallies", "detect_found_none", "detect_cpu_fallback"))
         AnalyticsEvent.DetectFailReason.entries.forEach { add("detect_fail_${it.key}") }
         AnalyticsEvent.DetectLength.entries.forEach { add("detect_len_${it.key}") }
+        addAll(DETECT_REVIEW_KEYS)
     }
+
+    /**
+     * The detection accuracy of each finished review (the user, 2026-12-15), in the buckets of [ReviewAccuracy]. All
+     * these keys are on the essential level: [DETECT_ESSENTIAL_KEYS] has them. Schema version 5, notice version 4.
+     */
+    val DETECT_REVIEW_KEYS: Set<String>
+        get() = buildSet {
+            AnalyticsEvent.Sport.entries.forEach { sport -> listOf("singles", "doubles").forEach { add("detect_rev_done_${sport.key}_$it") } }
+            listOf("kept", "serve").forEach { kind -> ReviewAccuracy.PERCENT_KEYS.forEach { add("detect_rev_${kind}_$it") } }
+            listOf("back", "added", "bounds").forEach { kind -> ReviewAccuracy.SHARE_KEYS.forEach { add("detect_rev_${kind}_$it") } }
+        }
 
     /**
      * A196: the detection keys of the essential level (the user, 2026-12-12: "we should have at least something for
      * the essential analytics level to see how much people use it"): the runs started, completed and failed of each
-     * hardware class. The other detection keys stay extended. A change of this list needs the same change in
+     * hardware class, and the review accuracy ([DETECT_REVIEW_KEYS], 2026-12-15). The other detection keys stay extended. A change of this list needs the same change in
      * `essentialCounterKeys` of `analytics-contract/v1/counter-keys.json` and in the Worker list, a new
      * [NOTICE_VERSION], and the privacy texts (`docs/analytics/design.md`, "Levels").
      */
@@ -50,6 +62,7 @@ object AnalyticsSchema {
         listOf("started", "completed", "failed").forEach { result ->
             AnalyticsEvent.Hardware.entries.forEach { add("detect_${result}_${it.key}") }
         }
+        addAll(DETECT_REVIEW_KEYS)
     }
 
     /** The keys of the essential level. All other keys need the extended level. */
@@ -149,6 +162,6 @@ object AnalyticsSchema {
         AnalyticsEvent.CropRotateChanged -> "crop_rotate_changed"
         is AnalyticsEvent.TabShown, is AnalyticsEvent.WindowActive, is AnalyticsEvent.ExportStarted,
         is AnalyticsEvent.ExportFinished, is AnalyticsEvent.Settings, is AnalyticsEvent.SportUsed,
-        is AnalyticsEvent.DetectStarted, is AnalyticsEvent.DetectFinished -> null
+        is AnalyticsEvent.DetectStarted, is AnalyticsEvent.DetectFinished, is AnalyticsEvent.DetectReviewDone -> null
     }
 }

@@ -4,6 +4,10 @@ import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.SessionSettings
 import org.litvin.adjustments.AdjustmentsV1
+import org.litvin.analytics.Analytics
+import org.litvin.analytics.AnalyticsEvent
+import org.litvin.analytics.DisabledAnalytics
+import org.litvin.analytics.ReviewAccuracy
 import org.litvin.autodetect.DeclinedPoint
 import org.litvin.autodetect.DetectDeclined
 import org.litvin.autodetect.GapItems
@@ -11,6 +15,7 @@ import org.litvin.autodetect.LabelFile
 import org.litvin.autodetect.LabelItem
 import org.litvin.autodetect.LabelMode
 import org.litvin.autodetect.LabelRecord
+import org.litvin.autodetect.ReviewStatsRecord
 import org.litvin.autodetect.WarningCandidates
 import org.litvin.i18n.tr
 import org.litvin.export.scoreboard.ScoreboardAss
@@ -31,6 +36,7 @@ import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
+import org.litvin.ui.tabs.points.analyticsSport
 import org.litvin.ui.tabs.points.ui.GameRowPaint
 import org.litvin.ui.tabs.points.ui.PlaybackBar
 import java.awt.BorderLayout
@@ -92,6 +98,8 @@ internal class RoughReview(
     projectDir: File? = null,
     /** A197 item 31: the hidden label mode ([LabelMode]). Off for normal users. */
     labelMode: Boolean = projectDir != null && LabelMode.isOn(),
+    /** The review accuracy of a finished review goes here ([finishStats]). */
+    private val analytics: Analytics = DisabledAnalytics,
     private val onClosed: () -> Unit,
 ) : JFrame(tr("detect.review.title")), ReviewView {
     private var points: List<PointV1> = emptyList()
@@ -138,6 +146,20 @@ internal class RoughReview(
 
     /** Idea 6: the points with a serve warning of the serve check (not the check across games), from [serveCheck]. */
     private var serveWarned: Set<String> = emptySet()
+
+    /**
+     * The review accuracy: the sure serve reads of the last check where the score knows the side, and the reads with no
+     * serve warning ([ReviewTally.serveReads], [ReviewTally.serveMatched]).
+     */
+    private var serveTally: Pair<Int, Int> = 0 to 0
+
+    /** The review accuracy: the newest import of the project (the run) and its record name, read once. */
+    private val statsRun: Pair<String, org.litvin.autodetect.ImportRecord>? by lazy {
+        reviewDir?.let { ReviewStatsRecord.newestImport(it) }
+    }
+
+    /** The review accuracy: the record of the run ([ReviewStatsRecord]), or null with no project or no import. */
+    private var stats: ReviewStatsRecord? = null
 
     /** True when the import of the run made its gap items ([org.litvin.autodetect.GapItems]). */
     private val runGapItems: Boolean = reviewDir?.let { org.litvin.autodetect.DetectImport.hasGapItems(it) } == true
@@ -408,6 +430,8 @@ internal class RoughReview(
         player.setRate(SessionSettings.toRate(SessionSettings.clampIndex(SessionSettings.playbackSpeedIndex)))
         reload()
         reviewStartPoint(points, selectId)?.let { select(it.id, play = false) }
+        // After the first selection: the point that the window selects at the open is not a point that the user looked at
+        openStats()
         if (labelDir != null) {
             Toolkit.getDefaultToolkit().addAWTEventListener(actionListener, java.awt.AWTEvent.KEY_EVENT_MASK or java.awt.AWTEvent.MOUSE_EVENT_MASK)
             deleteButton.toolTipText = tr("detect.label.deleteTip")       // the second delete key of label mode
@@ -655,6 +679,9 @@ internal class RoughReview(
             val undecided = winners.indexOfFirst { it == null }
             val known = points.take(if (undecided < 0) points.size else undecided + 1).map { it.id }
             val serveWarnings = serveCheck(known, sides, places, servers)
+            val seen = seenServes()
+            val reads = points.indices.filter { points[it].id in seen && points[it].id in known && sides[it] != null }.map { points[it].id }
+            serveTally = reads.size to reads.count { it !in serveWarned }
             gameWarnings = (gameWarnings.keys + serveWarnings.keys).associateWith { id ->
                 listOfNotNull(gameWarnings[id], serveWarnings[id]).joinToString(" ")
             }
@@ -850,6 +877,7 @@ internal class RoughReview(
     private fun select(id: String, play: Boolean) {
         val point = points.firstOrNull { it.id == id } ?: return
         selectedId = id
+        stats?.let { if (id !in it.looked) stats = it.copy(looked = it.looked + id) }
         selectedGap = null
         gapView = null
         say("")
@@ -1078,19 +1106,20 @@ internal class RoughReview(
     }
 
     /** Adds a point after the point [beforeId]. "Add point after" and "Add a point here" of a gap row use this path. */
-    internal fun addAfter(beforeId: String) {
-        val point = points.firstOrNull { it.id == beforeId } ?: return
+    internal fun addAfter(beforeId: String): String? {
+        val point = points.firstOrNull { it.id == beforeId } ?: return null
         val next = points.getOrNull(points.indexOf(point) + 1)
         val range = ReviewAdd.rangeAfter(point.endMs.toLong(), next?.startMs?.toLong(), player.totalDurationMs())
         val id = range?.let { host.addPoint(it.first, it.last) }
         if (id == null) {
             say(tr("detect.review.noRoom"))
-            return
+            return null
         }
         undoSteps.addLast(UndoStep.Added(id, point.id))
         reload()
         select(id, play = true)
         say(tr("detect.review.added"))
+        return id
     }
 
     /** A step that Ctrl+Z undoes. */
@@ -1148,7 +1177,7 @@ internal class RoughReview(
     internal fun runGapAction(gap: ReviewGaps.GapRow, action: ReviewGapAction) {
         when (action) {
             ReviewGapAction.PLAY -> playGap(gap)
-            ReviewGapAction.ADD -> addAfter(gap.beforeId)
+            ReviewGapAction.ADD -> addAfter(gap.beforeId)?.let { id -> stats?.let { stats = it.copy(gapAdded = it.gapAdded + id) } }
             ReviewGapAction.CLOSE -> {
                 gapClosed += gap.key
                 if (selectedGap == gap.key) selectedGap = null
@@ -1718,6 +1747,7 @@ internal class RoughReview(
             refreshLabel()
             writeLabel(dir)
         }
+        runCatching { finishStats() }
         closed = true
         player.onTimeChanged = null
         player.onStatusChanged = null
@@ -1727,6 +1757,78 @@ internal class RoughReview(
         player.close()
         dispose()
         onClosed()
+    }
+
+    // ---- The review accuracy (the user, 2026-12-15) -------------------------------------------------------
+
+    /** The detected points of the run: the rally clips of its import (not the filled older clips, not the fault clips). */
+    private fun detectedIds(): List<String> = statsRun?.second?.rows.orEmpty().filter { !it.updated }.mapNotNull { it.pointId }
+
+    /**
+     * Reads the record of the run at the open. A newer run starts a new record with the bounds of its detected points
+     * of now (the first open of the review for the run).
+     */
+    private fun openStats() {
+        val dir = reviewDir ?: return
+        val (name, _) = statsRun ?: return
+        val saved = ReviewStatsRecord.read(dir)?.takeIf { it.importFile == name }
+        stats = saved ?: ReviewStatsRecord(
+            importFile = name,
+            bounds = detectedIds().mapNotNull { id -> points.firstOrNull { it.id == id }?.let { id to listOf(it.startMs, it.endMs) } }.toMap(),
+        )
+    }
+
+    /**
+     * At the close: when the review is finished ([finished]) and the run did not send yet, sends the accuracy of the run
+     * ([ReviewTally]) once. Writes the record of the run in all cases, so the next open adds up the looked points.
+     */
+    private fun finishStats() {
+        val dir = reviewDir ?: return
+        val record = stats ?: return
+        val now = host.points()
+        val detected = detectedIds()
+        var next = record
+        if (!record.sent && finished(now, detected, record)) {
+            val run = statsRun?.second
+            val declined = runCatching { DetectDeclined.read(dir) }.getOrDefault(emptyList())
+            val back = run?.removed.orEmpty().mapNotNull { it.pointId }.toSet() + declined.mapNotNull { it.addedId } + record.gapAdded
+            val tally = ReviewTally.of(
+                detectedIds = detected,
+                existingIds = run?.existingPointIds.orEmpty().toSet(),
+                backIds = back,
+                firstBounds = record.bounds,
+                points = now,
+                serveReads = serveTally.first,
+                serveMatched = serveTally.second,
+            )
+            val score = runCatching { org.litvin.scoring.ScoreIO.readForProjectDir(dir.absolutePath) }.getOrNull()
+            analytics.record(
+                AnalyticsEvent.DetectReviewDone(
+                    sport = (score?.sport ?: org.litvin.scoring.Sport.TENNIS).analyticsSport(),
+                    doubles = run?.settings?.format == org.litvin.autodetect.DetectSettings.FORMAT_DOUBLES,
+                    keptPercent = ReviewAccuracy.percent(tally.kept, tally.detected),
+                    servePercent = ReviewAccuracy.percent(tally.serveMatched, tally.serveReads),
+                    backPercent = ReviewAccuracy.percent(tally.back, tally.final),
+                    addedPercent = ReviewAccuracy.percent(tally.added, tally.final),
+                    boundsPercent = ReviewAccuracy.percent(tally.moved, tally.kept),
+                ),
+            )
+            next = next.copy(sent = true)
+        }
+        ReviewStatsRecord.write(dir, next)
+        stats = next
+    }
+
+    /**
+     * The rule of a finished review: the run has detected points; no automatic point is open; no row that a rule of the
+     * run removed, and no gap item, is open; and the user looked at (selected) half or more of the detected points, in
+     * all opens of the review. "Accept all" with no look does not finish a review.
+     */
+    private fun finished(now: List<PointV1>, detected: List<String>, record: ReviewStatsRecord): Boolean {
+        if (detected.isEmpty()) return false
+        if (now.any { it.auto?.checked == false }) return false
+        if (readRemoved().isNotEmpty()) return false
+        return detected.count { it in record.looked } * 2 >= detected.size
     }
 
     // ---- List ----------------------------------------------------------------------------------------

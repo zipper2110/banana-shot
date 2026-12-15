@@ -275,6 +275,28 @@ class EnabledAnalyticsTest {
     }
 
     @Test
+    fun `a finished review sends its accuracy buckets on the essential level, and a missing value sends no key`() {
+        // The extended level is off: the essential level sends the review keys
+        run {
+            val session = start(level = AnalyticsLevel.ESSENTIAL)
+            transport.next()
+            session.record(AnalyticsEvent.DetectReviewDone(AnalyticsEvent.Sport.PADEL, doubles = true, 92.5, 80.0, 0.0, 3.0, 100.0 / 3))
+            session.record(AnalyticsEvent.DetectReviewDone(AnalyticsEvent.Sport.TENNIS, doubles = false, 100.0, null, 0.5, 0.0, 0.0))
+            session.sendIfChanged()
+            val review = counters(transport.next()).filterKeys { it.startsWith("detect_rev_") }
+            assertEquals(
+                mapOf(
+                    "detect_rev_done_padel_doubles" to 1, "detect_rev_kept_92_94" to 1, "detect_rev_serve_80_82" to 1,
+                    "detect_rev_back_0" to 1, "detect_rev_added_3_5" to 1, "detect_rev_bounds_30p" to 1,
+                    "detect_rev_done_tennis_singles" to 1, "detect_rev_kept_100" to 1, "detect_rev_back_0_1" to 1,
+                    "detect_rev_added_0" to 1, "detect_rev_bounds_0" to 1,
+                ),
+                review,
+            )
+        }
+    }
+
+    @Test
     fun `a change to the essential level deletes the extended counters and causes a send`() {
         val session = start()
         transport.next()

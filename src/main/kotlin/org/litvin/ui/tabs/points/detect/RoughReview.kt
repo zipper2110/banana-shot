@@ -7,7 +7,6 @@ import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.analytics.Analytics
 import org.litvin.analytics.AnalyticsEvent
 import org.litvin.analytics.DisabledAnalytics
-import org.litvin.analytics.ReviewAccuracy
 import org.litvin.autodetect.DeclinedPoint
 import org.litvin.autodetect.DetectDeclined
 import org.litvin.autodetect.GapItems
@@ -1803,14 +1802,17 @@ internal class RoughReview(
             )
             val score = runCatching { org.litvin.scoring.ScoreIO.readForProjectDir(dir.absolutePath) }.getOrNull()
             analytics.record(
-                AnalyticsEvent.DetectReviewDone(
+                AnalyticsEvent.DetectReviewDone.fromCounts(
                     sport = (score?.sport ?: org.litvin.scoring.Sport.TENNIS).analyticsSport(),
                     doubles = run?.settings?.format == org.litvin.autodetect.DetectSettings.FORMAT_DOUBLES,
-                    keptPercent = ReviewAccuracy.percent(tally.kept, tally.detected),
-                    servePercent = ReviewAccuracy.percent(tally.serveMatched, tally.serveReads),
-                    backPercent = ReviewAccuracy.percent(tally.back, tally.final),
-                    addedPercent = ReviewAccuracy.percent(tally.added, tally.final),
-                    boundsPercent = ReviewAccuracy.percent(tally.moved, tally.kept),
+                    detected = tally.detected,
+                    kept = tally.kept,
+                    serveReads = tally.serveReads,
+                    serveMatched = tally.serveMatched,
+                    final = tally.final,
+                    back = tally.back,
+                    added = tally.added,
+                    moved = tally.moved,
                 ),
             )
             next = next.copy(sent = true)

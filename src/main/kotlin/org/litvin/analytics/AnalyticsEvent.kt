@@ -74,7 +74,34 @@ sealed class AnalyticsEvent {
         val backPercent: Double?,
         val addedPercent: Double?,
         val boundsPercent: Double?,
-    ) : AnalyticsEvent()
+    ) : AnalyticsEvent() {
+        companion object {
+            /**
+             * The event from the exact counts of the review. The percents come from [ReviewAccuracy.percent] here, so a
+             * feature package needs only this facade (`AnalyticsDependencyTest`).
+             */
+            fun fromCounts(
+                sport: Sport,
+                doubles: Boolean,
+                detected: Int,
+                kept: Int,
+                serveReads: Int,
+                serveMatched: Int,
+                final: Int,
+                back: Int,
+                added: Int,
+                moved: Int,
+            ) = DetectReviewDone(
+                sport = sport,
+                doubles = doubles,
+                keptPercent = ReviewAccuracy.percent(kept, detected),
+                servePercent = ReviewAccuracy.percent(serveMatched, serveReads),
+                backPercent = ReviewAccuracy.percent(back, final),
+                addedPercent = ReviewAccuracy.percent(added, final),
+                boundsPercent = ReviewAccuracy.percent(moved, kept),
+            )
+        }
+    }
 
     sealed interface DetectOutcome {
         /**

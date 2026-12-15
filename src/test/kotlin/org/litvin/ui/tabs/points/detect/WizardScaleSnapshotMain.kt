@@ -30,8 +30,10 @@ import kotlin.math.ceil
  * No window shows on the screen. It paints each page at the scale of the display (as the screen does), and it lists
  * the texts that do not fit: [WizardFit.fitProblems], and each label or button narrower than its text.
  *
- * Usage: WizardScaleSnapshotMain <out folder> [work area width] [work area height]. The default work area is 1536x912
- * (Windows with the taskbar). The Mac 1440x900 with the Dock has 1440x780. Each page line also says if the page scrolls.
+ * Usage: WizardScaleSnapshotMain <out folder> [work area WxH]... The default work areas are [AREAS]: 1536x912
+ * (Windows with the taskbar), 1440x780 (the Mac 1440x900 with the menu bar and the Dock, measured 2026-12-15) and
+ * 1280x700. Each page line says if the page scrolls. A page that scrolls, or a control that is cut, is a problem too.
+ * The exit code is 1 when a page has a problem.
  */
 object WizardScaleSnapshotMain {
     private class Engine : DetectEngine {
@@ -51,18 +53,34 @@ object WizardScaleSnapshotMain {
         override val players = ScorePlayers("Anna", "Bea")
         override fun autoPoints() = emptyList<PointV1>()
         override fun openReview() {}
-        override fun openRangeVideo(): RangeVideo? = null
+        // A fake player: the Match range step shows its full page (the video area, the range bar, the play controls)
+        override fun openRangeVideo(): RangeVideo? =
+            RangeVideo(org.litvin.ui.flow.fakes.FakeMediaPlayer(org.litvin.media.MediaScreen.POINTS), video, 600_000L, null)
         override fun applyMatchRange(range: TrimRange, durationMs: Long) {}
         override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>?): ImportPlan? = null
     }
 
     private const val PROBE_WAIT_MS = 14_000L
 
+    /** The work areas of the check: Windows 1536x912, the Mac 1440x780 (with the menu bar and the Dock), 1280x700. */
+    val AREAS = listOf(1536 to 912, 1440 to 780, 1280 to 700)
+
     @JvmStatic
     fun main(args: Array<String>) {
         val out = File(args[0]).apply { mkdirs() }
-        val areaWidth = args.getOrNull(1)?.toInt() ?: 1536
-        val areaHeight = args.getOrNull(2)?.toInt() ?: 912
+        // The old form "<out> 1440 780" still works.
+        val areas = when {
+            args.size == 3 && args[1].all(Char::isDigit) -> listOf(args[1].toInt() to args[2].toInt())
+            args.size > 1 -> args.drop(1).map { a -> a.split('x').let { it[0].toInt() to it[1].toInt() } }
+            else -> AREAS
+        }
+        val problems = areas.sumOf { (w, h) -> check(out, w, h) }
+        println(if (problems == 0) "ALL PAGES FIT" else "$problems FIT PROBLEMS")
+        System.exit(if (problems == 0) 0 else 1)
+    }
+
+    /** Shows each page in the window of the work area [areaWidth] x [areaHeight]. Returns the count of problems. */
+    private fun check(out: File, areaWidth: Int, areaHeight: Int): Int {
         val root = File(out, "work-${System.nanoTime()}").apply { mkdirs() }
         val project = File(root, "project").apply { mkdirs() }
         val video = File(root, "match.mp4").apply { writeBytes(ByteArray(4096) { (it % 251).toByte() }) }
@@ -75,9 +93,9 @@ object WizardScaleSnapshotMain {
         fun page(name: String) {
             frame.validate()
             lay(frame.contentPane)
-            val found = WizardFit.fitProblems(frame.contentPane) + narrowTexts(frame.contentPane)
+            val found = WizardFit.fitProblems(frame.contentPane) + narrowTexts(frame.contentPane) + scrollProblems(frame.contentPane)
             problems += found.size
-            println("$name: ${scrollState(frame.contentPane)}; ${if (found.isEmpty()) "all texts fit" else found.joinToString("; ")}")
+            println("$name: ${scrollState(frame.contentPane)}; ${if (found.isEmpty()) "all fits" else found.joinToString("; ")}")
             snapshot(frame, File(out, "wizard-$tag-$name.png"))
         }
         SwingUtilities.invokeAndWait {
@@ -103,6 +121,7 @@ object WizardScaleSnapshotMain {
         SwingUtilities.invokeAndWait {
             page("notice")
             wizard.show(RoughWizard.Step.RANGE)
+            page("range")
             frame.contentPane.find("detect-full")?.let { (it as JButton).doClick() }
             page("players")                                         // A197 item 21
             frame.contentPane.find("detect-format-1")?.let { (it as JButton).doClick() }   // doubles: the team texts
@@ -129,8 +148,7 @@ object WizardScaleSnapshotMain {
             frame.dispose()
         }
         root.deleteRecursively()
-        println(if (problems == 0) "ALL TEXTS FIT" else "$problems TEXT PROBLEMS")
-        System.exit(0)
+        return problems
     }
 
     /** The shown labels and buttons with a plain text that is wider than the label (Swing would cut it with "..."). */
@@ -139,6 +157,39 @@ object WizardScaleSnapshotMain {
         if (text.isBlank() || text.startsWith("<html", ignoreCase = true)) return@mapNotNull null
         val need = c.getFontMetrics(c.font).stringWidth(text) + ((c as? JLabel)?.insets?.let { it.left + it.right } ?: 0)
         if (c is JLabel && c.width < need) "\"$text\" needs $need px, has ${c.width} px" else null
+    }
+
+    /**
+     * The problems of the page height: the page needs a vertical scroll, or a shown part (a button, a play control, a
+     * text) is not fully in the view or in the window. The user (2026-12-15): all content of each page must fit, with no
+     * scroll.
+     */
+    private fun scrollProblems(root: Container): List<String> {
+        val problems = mutableListOf<String>()
+        val scroll = root.descendants().filterIsInstance<javax.swing.JScrollPane>().firstOrNull()
+        if (scroll != null) {
+            val view = scroll.viewport.view
+            val need = view?.let { org.litvin.ui.commons.heightAtWidth(it, scroll.viewport.width) } ?: 0
+            if (need > scroll.viewport.height) problems += "the page needs a scroll ($need px in a view of ${scroll.viewport.height} px)"
+        }
+        // Each shown part with no shown parts in it (a button, a play control, a text, the video area): own controls such
+        // as PlayButton are not Swing buttons, so the check takes all of them.
+        val leaves = root.descendants().filter { c ->
+            c.isShowingInTree() && c !is javax.swing.JScrollBar && (c !is Container || c.components.none { it.isShowingInTree() })
+        }
+        for (c in leaves) {
+            // The part must be fully in the view of the scroll pane (when it is in one) and in the window.
+            // Each scroll view around the part cuts it: the page view and an inner one, as in the trim side panel.
+            val box = SwingUtilities.convertRectangle(c.parent, c.bounds, root)
+            var area = java.awt.Rectangle(0, 0, root.width, root.height)
+            var up: Container? = c.parent
+            while (up != null && up !== root) {
+                if (up is javax.swing.JViewport) area = area.intersection(SwingUtilities.convertRectangle(up.parent, up.bounds, root))
+                up = up.parent
+            }
+            if (!area.contains(box)) problems += "${c.name ?: c.javaClass.simpleName} is cut (${box.y}..${box.y + box.height} in ${area.y}..${area.y + area.height})"
+        }
+        return problems
     }
 
     /** "fits" or "SCROLLS": the height that the page needs, and the height that the window gives it. */
@@ -150,9 +201,13 @@ object WizardScaleSnapshotMain {
         return "${if (need > has) "SCROLLS" else "fits"} (page ${need} px, view ${has} px, window ${root.width}x${root.height})"
     }
 
+    /**
+     * True when this part and its parents up to the content pane are visible and it has a size. The walk stops at the
+     * content pane: the window of this tool is never visible.
+     */
     private fun Component.isShowingInTree(): Boolean {
         var c: Component? = this
-        while (c != null) {
+        while (c != null && c !is javax.swing.JRootPane) {
             if (!c.isVisible) return false
             c = c.parent
         }

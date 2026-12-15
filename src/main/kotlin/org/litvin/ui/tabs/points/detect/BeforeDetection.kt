@@ -7,6 +7,10 @@ import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.relativeSeekDeltaMs
 import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.UiKit
+import org.litvin.ui.commons.WrapText
+import org.litvin.ui.commons.heightAtWidth
+import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.TrimEditor
 import org.litvin.ui.commons.TrimEnd
 import org.litvin.ui.commons.TrimEndCard
@@ -14,7 +18,9 @@ import org.litvin.ui.commons.TrimTimeline
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.EventQueue
+import java.awt.Insets
 import java.io.File
+import kotlin.math.max
 import javax.swing.JComponent
 import javax.swing.JPanel
 
@@ -80,7 +86,9 @@ internal class BeforeDetection(private val source: RangeVideo) {
     internal val editor: TrimEditor = TrimEditor(
         namePrefix = "detect-range",
         barName = "detect-range-transport",
-        note = REASON,
+        // S6 (the user, 2026-12-15): the reason and the hint show above the video, so that the side panel is low
+        // enough for a low window. There they take room from the video only, which shrinks.
+        hintInPanel = false,
         actions = object : TrimEditor.Actions {
             override fun setEnd(end: TrimEnd) = setEnd(end, player.currentTimeMs())
             override fun goTo(end: TrimEnd) = this@BeforeDetection.goTo(end)
@@ -112,14 +120,33 @@ internal class BeforeDetection(private val source: RangeVideo) {
     val component: JComponent by lazy { build() }
 
     private fun build(): JComponent {
-        val video = JPanel(BorderLayout()).apply {
+        val picture = JPanel(BorderLayout()).apply {
             name = "before-detect-video"
             isOpaque = true
             background = Palette.VIDEO_BG
-            preferredSize = Dimension(VIDEO_WIDTH, VIDEO_HEIGHT)
             add(player.component, BorderLayout.CENTER)
         }
-        val body = editor.layout(video).apply { name = "before-detect" }
+        val texts = Stack(pad = Insets(10, 16, 10, 16), gap = 4).apply {
+            isOpaque = true
+            background = Palette.BG
+            add(WrapText(REASON, UiKit.font(13f), Palette.FG_2).apply { name = "trim-note" })
+            add(WrapText(tr("adjust.trim.hint"), UiKit.font(12f), Palette.FG_3).apply { name = "trim-hint" })
+        }
+        // S6 (the user, 2026-12-15): the video shrinks on a low window, so that the range bar and the play controls
+        // under it always show. The player keeps the aspect of the video in its area.
+        val video = object : JPanel(BorderLayout()) {
+            override fun getMinimumSize() = Dimension(0, heightAtWidth(texts, width.coerceAtLeast(VIDEO_WIDTH)) + VIDEO_MIN_HEIGHT)
+        }.apply {
+            isOpaque = false
+            preferredSize = Dimension(VIDEO_WIDTH, VIDEO_HEIGHT)
+            add(texts, BorderLayout.NORTH)
+            add(picture, BorderLayout.CENTER)
+        }
+        val editorView = editor.layout(video)
+        val column = (editorView.layout as BorderLayout).getLayoutComponent(BorderLayout.CENTER)
+        // The page takes the free height of the wizard: the video column and the side panel must both fit.
+        val body = FillPage(editorView) { max(column.minimumSize.height, editor.controls.preferredSize.height) }
+            .apply { name = "before-detect" }
         editor.installKeys(body, "detectRange")
         player.onTimeChanged = { t -> EventQueue.invokeLater { editor.setPlayhead(t) } }
         player.onStatusChanged = { _ -> EventQueue.invokeLater { editor.setPlaying(player.status() == PlayerStatus.PLAYING) } }
@@ -174,5 +201,8 @@ internal class BeforeDetection(private val source: RangeVideo) {
         /** The video of the step: 16:9, so that the step with the side panel fits on a screen of 1536 x 912. */
         const val VIDEO_WIDTH = 720
         const val VIDEO_HEIGHT = VIDEO_WIDTH * 9 / 16
+
+        /** The lowest video area: on a low window the video shrinks to this height before the page scrolls. */
+        const val VIDEO_MIN_HEIGHT = 160
     }
 }

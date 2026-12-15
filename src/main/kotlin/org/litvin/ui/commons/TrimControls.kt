@@ -25,6 +25,8 @@ internal class TrimControls(
     private val onGoTo: (TrimEnd) -> Unit,
     private val onReset: () -> Unit,
     note: String? = null,
+    /** False: the hint under the cards does not show here (the detection wizard shows it above the video). */
+    hintInPanel: Boolean = true,
 ) : JPanel(BorderLayout()) {
     internal val resetButton = ResetAllButton("trim-reset", tr("adjust.trim.reset")).apply { addActionListener { onReset() } }
 
@@ -62,7 +64,7 @@ internal class TrimControls(
             add(summary)
             add(outsideBanner)
             TrimEnd.entries.forEach { add(cards.getValue(it)) }
-            add(hint)
+            if (hintInPanel) add(hint)
         }
         add(header, BorderLayout.NORTH)
         add(column.inScrollPane(), BorderLayout.CENTER)

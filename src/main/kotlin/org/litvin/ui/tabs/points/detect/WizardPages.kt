@@ -59,10 +59,10 @@ internal object WizardLayout {
     /**
      * S6 (the user, 2026-12-15): on a small work area (a 1440x900 Mac with the Dock has 1440x780), [SCREEN_PART] gives
      * a window that is too low for the pages. The window is then at least [COMFORT_WIDTH] x [COMFORT_HEIGHT], and it
-     * keeps [SCREEN_MARGIN] free in the work area.
+     * keeps [SCREEN_MARGIN] free in the work area. The user (2026-12-15): the Mac window uses the free height (740 of 780).
      */
     const val COMFORT_WIDTH = 1280
-    const val COMFORT_HEIGHT = 700
+    const val COMFORT_HEIGHT = 740
     const val SCREEN_MARGIN = 40
 
     /** The bounds of the wizard window in the work area [area] of the screen, in its middle. */
@@ -579,6 +579,12 @@ internal class PageAndActions(private val scroll: JScrollPane, private val actio
 
     override fun doLayout() {
         val buttons = heightAtWidth(actions, width).coerceAtMost(height)
+        // S6: a FillPage takes the free height above the buttons, less the padding around it
+        FillPage.find(scroll.viewport.view)?.let { fill ->
+            val around = (scroll.viewport.view?.let { heightAtWidth(it, width) } ?: 0) - fill.preferredSize.height
+            fill.offered = height - buttons - around
+            scroll.viewport.invalidate()
+        }
         val page = scroll.viewport.view?.let { heightAtWidth(it, width) } ?: 0
         val pageHeight = minOf(page, height - buttons).coerceAtLeast(0)
         scroll.setBounds(0, 0, width, pageHeight)

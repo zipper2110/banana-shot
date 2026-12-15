@@ -9,6 +9,13 @@ import org.litvin.ui.tabs.points.PointsActions
 import org.litvin.ui.tabs.points.PointsViewState
 import org.litvin.ui.tabs.points.ReplayRowDto
 import org.litvin.ui.tabs.points.TimelineEventDto
+import org.litvin.points.PointV1
+import org.litvin.scoring.Outcome
+import org.litvin.scoring.ScoreIO
+import org.litvin.scoring.ScoreOverrideV1
+import org.litvin.scoring.ScorePairV1
+import org.litvin.scoring.ScoreV1
+import org.litvin.ui.tabs.points.detect.ReviewGameMarks
 import java.awt.Component
 import java.awt.Container
 import java.awt.Point
@@ -218,6 +225,155 @@ class PointsTableViewTest {
             view.scrollToVisualIndex(16)
 
             assertEquals(15 * 45, viewport.viewPosition.y, "the list stays at the edited row")
+        }
+    }
+
+    // ---- The game rows (the user, 2026-12-15, "Game rows on the Points tab")
+
+    private val game = ReviewGameMarks.Mark(1, 1, 0)
+    private val set = ReviewGameMarks.Mark(2, 6, 4, set = 1)
+
+    private fun gameView(actions: PointsActions = NoOpActions, marks: () -> Map<String, ReviewGameMarks.Mark>) =
+        PointsTableView(actions).apply {
+            gameMarks = marks
+            sideName = { if (it == 1) "Dima" else "Yana" }
+            setState(
+                state(
+                    PointEventDto(PointDto("p1", 1_000, 2_000, null)),
+                    PointEventDto(PointDto("p2", 3_000, 4_000, null, replays = listOf(ReplayRowDto(0, speed = 0.5, zoomFactor = null, muted = false, addedMs = 2_000)))),
+                    CommentDto(4, 5_000, 1_000, "Call was in", "#FFFFFF"),
+                    PointEventDto(PointDto("p3", 6_000, 7_000, null)),
+                    PointEventDto(PointDto("p4", 8_000, 9_000, null)),
+                ),
+            )
+        }
+
+    @Test
+    fun aGameRowFollowsTheLastPointOfItsGameAfterItsReplaysAndTheNumbersSkipIt() {
+        SwingUtilities.invokeAndWait {
+            val view = gameView { mapOf("p2" to game, "p3" to set) }
+            assertEquals(
+                listOf("#1", "#2", "Replay 1", "Game · Dima 1–0", "Comment #4", "#3", "Set 1 · Yana 6–4", "#4"),
+                view.visibleTitles(),
+            )
+            assertEquals(listOf("Game · Dima 1–0", "Set 1 · Yana 6–4"), view.gameRowTexts())
+            view.setSize(360, 600)
+            view.layoutRecursively()
+            val rows = view.descendants().filterIsInstance<GameRow>()
+            assertEquals(listOf(GameRowPaint.GAME_HEIGHT, GameRowPaint.SET_HEIGHT), rows.map { it.height })
+            assertEquals(listOf("game-row-p2", "game-row-p3"), rows.map { it.name })
+        }
+    }
+
+    @Test
+    fun theSelectionAndAClickSkipTheGameRows() {
+        val calls = mutableListOf<String>()
+        val actions = object : PointsActions by NoOpActions {
+            override fun selectByVisualIndex(index: Int) { calls += "select $index" }
+            override fun seekTo(ms: Long) { calls += "seek $ms" }
+        }
+        SwingUtilities.invokeAndWait {
+            val view = gameView(actions) { mapOf("p2" to game, "p3" to set) }
+            view.setSize(360, 600)
+            view.layoutRecursively()
+            val gameRows = view.descendants().filterIsInstance<GameRow>()
+            assertTrue(gameRows.all { it.visualIndex == TableRow.NO_INDEX && !it.selectable })
+            // The visual indexes are those of the events: p1 0, p2 1, the comment 2, p3 3, p4 4
+            view.updateSelection(3)
+            assertEquals("#3", view.selectedTitle())
+            assertTrue(gameRows.none { it.selected })
+            view.updateSelection(4)
+            assertEquals("#4", view.selectedTitle())
+            click(gameRows.first())
+            assertEquals(emptyList<String>(), calls, "a click on a game row selects nothing and does not seek")
+        }
+    }
+
+    @Test
+    fun aScoreChangeBuildsTheGameRowsAgainAtOnce() {
+        var marks = mapOf("p2" to game)
+        SwingUtilities.invokeAndWait {
+            val view = gameView { marks }
+            assertEquals(listOf("Game · Dima 1–0"), view.gameRowTexts())
+            val before = view.descendants().filterIsInstance<PointRow>().first()
+            view.scoreChanged()                                          // the same game ends: no new rows
+            assertTrue(before === view.descendants().filterIsInstance<PointRow>().first())
+            marks = mapOf("p1" to game, "p4" to set)                  // a new winner moves the game end
+            view.scoreChanged()
+            assertEquals(listOf("#1", "Game · Dima 1–0", "#2", "Replay 1", "Comment #4", "#3", "#4", "Set 1 · Yana 6–4"), view.visibleTitles())
+        }
+    }
+
+    /** A real project score: the rows come from [org.litvin.ui.tabs.points.PointsScoring.listGameMarks]. */
+    private fun withScore(outcomes: String, overrides: Map<String, ScoreOverrideV1> = emptyMap(), block: (PointsTableView, org.litvin.ui.tabs.points.PointsScoring) -> Unit) {
+        val points = outcomes.indices.map { PointV1(id = "p${it + 1}", startMs = (it + 1) * 10_000, endMs = (it + 1) * 10_000 + 2_000) }
+        val score = ScoreV1(
+            outcomes = points.zip(outcomes.toList()).mapNotNull { (p, c) -> if (c == '1') p.id to Outcome.P1 else if (c == '2') p.id to Outcome.P2 else null }.toMap(),
+            scoreOverrides = overrides,
+            scoreSettingsReviewed = true,
+        )
+        val dir = java.nio.file.Files.createTempDirectory("points-game-rows").toFile()
+        try {
+            ScoreIO.writeForProjectDir(dir.path, score)
+            SwingUtilities.invokeAndWait {
+                lateinit var view: PointsTableView
+                val scoring = org.litvin.ui.tabs.points.PointsScoring(
+                    onStep = {}, onToggleFavorite = {}, onScoreChanged = { view.scoreChanged() }, onError = {}, onOverlayChanged = {},
+                    onScoreRequest = {}, loadFrame = {},
+                )
+                scoring.load(dir.path)
+                scoring.setPoints(points)
+                view = PointsTableView(NoOpActions).apply {
+                    gameMarks = scoring::listGameMarks
+                    sideName = scoring::sideName
+                    sideColor = scoring::sideColor
+                    setState(state(*points.map { PointEventDto(PointDto(it.id, it.startMs.toLong(), it.endMs.toLong(), null)) }.toTypedArray()))
+                }
+                block(view, scoring)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun PointsTableView.titleAfter(): Map<String, String> {
+        val titles = pointAndGameTitles()
+        return titles.zipWithNext().filter { (a, b) -> a.startsWith("#") && !b.startsWith("#") }.associate { it }
+    }
+
+    @Test
+    fun theProjectScoreGivesTheGameRowsAndAPointWithNoWinnerDoesNotEndAGame() {
+        // p3 has no winner: it does not change the score, so the game of player 1 ends after p5
+        withScore("11.11" + "2222") { view, scoring ->
+            val p1 = scoring.sideName(1)
+            val p2 = scoring.sideName(2)
+            assertEquals(mapOf("#5" to "Game · $p1 1–0", "#9" to "Game · $p2 1–1"), view.titleAfter())
+            assertEquals(null, scoring.pointMarks("p5")?.milestone, "no GAME badge on the row")
+            scoring.setWinner("p3", Outcome.P1)                       // now the game ends after p4, at once
+            assertEquals("Game · $p1 1–0", view.titleAfter()["#4"])
+        }
+    }
+
+    @Test
+    fun aSetEndIsASetRowAndTheGamesBeforeItAreGameRows() {
+        withScore("1111".repeat(6) + "2222") { view, scoring ->
+            val p1 = scoring.sideName(1)
+            val after = view.titleAfter()
+            assertEquals("Game · $p1 5–0", after["#20"])
+            assertEquals("Set 1 · $p1 6–0", after["#24"])
+            assertEquals("Game · ${scoring.sideName(2)} 1–0", after["#28"])
+            assertEquals(7, view.gameRowTexts().size)
+        }
+    }
+
+    @Test
+    fun anOverrideMovesTheGameRows() {
+        // After p2 the user typed the games 5–0: p3 and p4 then win the set 6–0
+        withScore("1111", mapOf("p2" to ScoreOverrideV1(games = ScorePairV1(5, 0)))) { view, scoring ->
+            val p1 = scoring.sideName(1)
+            assertEquals("Set 1 · $p1 6–0", view.titleAfter()["#4"])
+            // The typed games are a new game count after p2, so a game row follows p2 (the same rule as the review window)
+            assertEquals("Game · $p1 5–0", view.titleAfter()["#2"])
         }
     }
 

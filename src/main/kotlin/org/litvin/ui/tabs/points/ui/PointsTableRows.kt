@@ -12,6 +12,7 @@ import org.litvin.ui.commons.formatSeconds
 import org.litvin.ui.tabs.points.CommentDto
 import org.litvin.ui.tabs.points.PointDto
 import org.litvin.ui.tabs.points.ReplayRowDto
+import org.litvin.ui.tabs.points.detect.ReviewGameMarks
 import java.awt.Cursor
 import java.awt.Color
 import java.awt.Dimension
@@ -26,7 +27,7 @@ import org.litvin.i18n.tr
 /**
  * The columns of the points table: #, Start, Length, the marks and ★.
  * The widths: 34 px, 70 px, 50 px, the rest and 24 px, with 5 px gaps.
- * The marks (game, set and serve) are at the right end of their column.
+ * The marks (the match trophy and the serve racket) are at the right end of their column.
  * The row actions have no column. They show only on hover, over the marks (see [TableRow.layoutActions]).
  */
 internal data class TableColumns(val width: Int) {
@@ -196,8 +197,8 @@ internal abstract class TableRow(val visualIndex: Int, val startMs: Long) : JPan
 }
 
 /**
- * The game, set, match and serve marks of a point.
- * [milestone] is the "MATCH", "SET" or "GAME" badge text. [milestoneIsSet] is true for the outline badge of SET and MATCH.
+ * The match and serve marks of a point. The end of a game and of a set are [GameRow]s between the points.
+ * [milestone] is the "MATCH" badge text. [milestoneIsSet] is true for the outline badge.
  * A null [serveColor] means that the point has no serve mark.
  */
 internal data class PointMarks(
@@ -363,7 +364,7 @@ internal class PointRow(
     private fun racketWidth(marks: PointMarks) = if (marks.serveOnBadge) RACKET_BADGE else RACKET
 
     /**
-     * The GAME or SET badge at the right end of the marks column, and the serve racket before it.
+     * The match badge at the right end of the marks column, and the serve racket before it.
      * Returns the left end of the painted marks, with a gap.
      */
     private fun paintMarks(g2: Graphics2D, marks: PointMarks, marksRight: Int): Int {
@@ -464,6 +465,32 @@ internal class PointRow(
         const val PACK_LINE_WIDTH = 2
         const val PACK_LINE_INSET = 8
     }
+}
+
+/**
+ * The end of a game or of a set after the last point of the game (the user, 2026-12-15, "Game rows on the Points tab"):
+ * the same row as the review window ([GameRowPaint]). The row is not a point and not a timeline event: it has no visual
+ * index, no selected state, no hover state and no buttons, so a click, the selection and the keys skip it. [pointId] is
+ * the id of the last point of the game. [sideName] and [sideColor] give the name and the color of side 1 or 2 when the row
+ * paints, so a new name or color shows at once.
+ */
+internal class GameRow(
+    val pointId: String,
+    val mark: ReviewGameMarks.Mark,
+    pointEndMs: Long,
+    private val sideName: (Int) -> String,
+    private val sideColor: (Int) -> Color,
+) : TableRow(NO_INDEX, pointEndMs) {
+    override val title: String get() = GameRowPaint.text(mark, sideName(mark.winner))
+    override val selectable = false
+    override val rowHeight: Int get() = GameRowPaint.height(mark)
+
+    init {
+        name = "game-row-$pointId"
+    }
+
+    override fun paintComponent(g: Graphics) =
+        GameRowPaint.paint(g, mark, width, height, sideName(mark.winner), sideColor(mark.winner), TableColumns(width).start)
 }
 
 /** One comment: a color bar, the number, the time and duration, one line of text, and Edit and Delete on hover. */

@@ -426,7 +426,7 @@ class SwingPointsPanel internal constructor(
         onStep = { delta -> goToNeighborPoint(delta) },
         onToggleFavorite = { id -> toggleFavorite(id) },
         onScoreChanged = {
-            cardsView.repaint()
+            cardsView.scoreChanged()
             timeline.repaint()
         },
         onError = { message -> dialogs.showError(this, message, tr("points.error.scoring")) },
@@ -757,6 +757,9 @@ class SwingPointsPanel internal constructor(
         cardsView.winnerColor = scoring::winnerColor
         cardsView.pointMarks = scoring::pointMarks
         cardsView.pointRowInfo = scoring::pointRowInfo
+        cardsView.gameMarks = scoring::listGameMarks
+        cardsView.sideName = scoring::sideName
+        cardsView.sideColor = scoring::sideColor
         add(buildMainArea(leftColumn, buildSideColumn()), BorderLayout.CENTER)
         // Push initial state to views
         pushCardsState()

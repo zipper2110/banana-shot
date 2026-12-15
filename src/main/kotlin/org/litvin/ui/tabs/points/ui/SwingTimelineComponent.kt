@@ -86,6 +86,8 @@ class SwingTimelineComponent(
     private val trimProvider: (sourceTotalMs: Long) -> TrimRange? = { null },
     /** The video files of a project of several files (B-49). Empty for one file. */
     private val filesProvider: () -> List<TimelineFile> = { emptyList() },
+    /** Called after each zoom or scroll of the user. */
+    private val onZoomUsed: () -> Unit = {},
 ) : JComponent() {
 
     private val gutterBg get() = Palette.INSET
@@ -123,10 +125,10 @@ class SwingTimelineComponent(
     private var barGrabPx: Int? = null
 
     /** The zoom buttons in the label column, on the row of the ruler. */
-    private enum class ZoomButton(val ikon: org.kordamp.ikonli.Ikon, val textKey: String) {
-        OUT(Material2MZ.ZOOM_OUT, "timeline.zoomOut"),
-        IN(Material2MZ.ZOOM_IN, "timeline.zoomIn"),
-        FIT(Material2MZ.ZOOM_OUT_MAP, "timeline.zoomFit"),
+    private enum class ZoomButton(val ikon: org.kordamp.ikonli.Ikon, val textKey: String, val keyName: String) {
+        OUT(Material2MZ.ZOOM_OUT, "timeline.zoomOut", "-"),
+        IN(Material2MZ.ZOOM_IN, "timeline.zoomIn", "+"),
+        FIT(Material2MZ.ZOOM_OUT_MAP, "timeline.zoomFit", "0"),
     }
 
     /** The drag position while the user drags the playhead. Null when no drag occurs. */
@@ -299,9 +301,17 @@ class SwingTimelineComponent(
 
     private fun zoomTooltip(button: ZoomButton): String {
         val wheel = tr("timeline.wheel")
-        val zoomKey = tr(if (isMac) "key.withCmd" else "key.withCtrl", "key" to wheel)
-        return Html.wrappedTooltip(tr(button.textKey) + "\n" + tr("timeline.zoomHint", "zoom" to zoomKey, "scroll" to wheel))
+        val withKey = if (isMac) "key.withCmd" else "key.withCtrl"
+        val title = tr(button.textKey, "key" to tr(withKey, "key" to button.keyName))
+        return Html.wrappedTooltip(title + "\n" + tr("timeline.zoomHint", "zoom" to tr(withKey, "key" to wheel), "scroll" to wheel))
     }
+
+    /** The zoom keys (see [TimelineZoomKeys]) do the same as the zoom buttons. */
+    fun zoomIn() = pressZoomButton(ZoomButton.IN)
+
+    fun zoomOut() = pressZoomButton(ZoomButton.OUT)
+
+    fun zoomToFit() = pressZoomButton(ZoomButton.FIT)
 
     /** A zoom button zooms at the playhead when it is in the view, else at the center of the view. */
     private fun pressZoomButton(button: ZoomButton) {
@@ -344,6 +354,7 @@ class SwingTimelineComponent(
         val playhead = playheadPlayMs(scale)
         if (playhead !in scale.viewStartMs..scale.viewEndMs) followPausedUntilMs = System.currentTimeMillis() + FOLLOW_PAUSE_MS
         repaint()
+        onZoomUsed()
     }
 
     /** Zooms by [factor] (more than 1 zooms in) at the pointer x [x], as Cmd + wheel does. The trackpad pinch on macOS. */
@@ -354,6 +365,9 @@ class SwingTimelineComponent(
     init {
         MacTrackpadZoom.install(this, ::zoomAtX)
     }
+
+    /** The area of the three zoom buttons, in the coordinates of this component. The zoom hint points at it. */
+    fun zoomButtonsArea(): Rectangle = ZoomButton.entries.map(::zoomButtonBounds).reduce(Rectangle::union)
 
     /**
      * Keeps the playhead and the selected point in the view. When the playhead moves out of the view, a small step
@@ -945,6 +959,7 @@ class SwingTimelineComponent(
     internal fun zoomButtonCenterForTest(name: String): Point = zoomButtonBounds(ZoomButton.valueOf(name)).let { Point(it.centerX.toInt(), it.centerY.toInt()) }
     internal fun scrollBarThumbForTest(): Rectangle? = thumbBounds(scale())
     internal fun scrollBarTopForTest(): Int = scrollBarTop()
+    internal fun zoomTooltipForTest(name: String): String = zoomTooltip(ZoomButton.valueOf(name))
     internal fun playheadXForTest(): Int = scale().let { it.xAtPlay(playheadPlayMs(it), GUTTER, lanesWidth()) }
     internal fun commentLaneCountForTest(): Int = commentLaneCount()
     internal fun videoTrackTopForTest(): Int = videoTrackTop()

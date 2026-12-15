@@ -3,12 +3,23 @@ package org.litvin.ui.tabs.points.ui
 import org.litvin.points.CommentV1
 import org.litvin.points.PointV1
 import org.litvin.points.ReplayV1
+import java.awt.BorderLayout
 import java.awt.RenderingHints
+import java.awt.Window
 import java.awt.image.BufferedImage
 import java.io.File
 import java.util.Locale
 import javax.imageio.ImageIO
+import javax.swing.JFrame
+import javax.swing.JPanel
+import javax.swing.JWindow
 import javax.swing.SwingUtilities
+import org.litvin.ui.commons.AppLook
+import org.litvin.ui.commons.AppTheme
+import org.litvin.ui.commons.HintBalloon
+import org.litvin.ui.commons.HintController
+import org.litvin.ui.commons.HintId
+import org.litvin.ui.commons.HintRegistry
 
 /**
  * Renders the Points timeline of a long match to PNG files off screen, and measures its paint time. No window shows.
@@ -21,6 +32,9 @@ import javax.swing.SwingUtilities
  * It writes the fit view and two zoom levels, each at 100 % and 125 %, and prints the paint time of each view.
  *
  * Options: `--out=` (default `target/timeline-preview`), `--width=` (default 1600), `--paints=` (default 100).
+ *
+ * With `--mode=hint` it writes only `timeline-hint-125.png`: the zoom hint balloon above the timeline, at 125 %, with
+ * the look of the app. The balloon needs a real window, so a frame shows for a moment, off screen and with no focus.
  */
 fun main(args: Array<String>) {
     val options = args.mapNotNull { arg -> arg.removePrefix("--").split("=", limit = 2).takeIf { it.size == 2 } }
@@ -28,6 +42,11 @@ fun main(args: Array<String>) {
     val out = File(options["out"] ?: "target/timeline-preview").apply { mkdirs() }
     val width = options["width"]?.toInt() ?: 1600
     val paints = options["paints"]?.toInt() ?: 100
+    if (options["mode"] == "hint") {
+        SwingUtilities.invokeAndWait { renderHint(out, width) }
+        // The look and feel and the window leave AWT threads. Stop them, so that exec:java ends.
+        kotlin.system.exitProcess(0)
+    }
     SwingUtilities.invokeAndWait {
         val sample = TimelinePreviewSample()
         val timeline = sample.timeline().apply { setSize(width, preferredSize.height) }
@@ -95,4 +114,41 @@ internal class TimelinePreviewSample {
             return (System.nanoTime() - start) / 1e6 / paints
         }
     }
+}
+
+/** Writes the zoom hint balloon above the timeline at 125 %. */
+private fun renderHint(out: File, width: Int) {
+    AppLook.start(AppTheme.DARK)
+    val sample = TimelinePreviewSample()
+    val timeline = sample.timeline()
+    val frame = JFrame().apply {
+        isUndecorated = true
+        isAutoRequestFocus = false
+        contentPane.add(JPanel(), BorderLayout.CENTER)
+        contentPane.add(timeline, BorderLayout.SOUTH)
+        setBounds(-10_000, -10_000, width, 260 + timeline.preferredSize.height)
+        isVisible = true
+        validate()
+    }
+    val registry = object : HintRegistry {
+        override fun isDismissed(hint: HintId) = false
+        override fun dismiss(hint: HintId) = Unit
+        override fun resetAll() = Unit
+    }
+    TimelineZoomHint.show(HintController(registry), timeline, sample.durationMs)
+    val balloon = Window.getWindows().filterIsInstance<JWindow>().first { it.name == HintBalloon.HOST_NAME && it.isVisible }
+    val scale = 1.25
+    val image = BufferedImage((frame.width * scale).toInt(), (frame.height * scale).toInt(), BufferedImage.TYPE_INT_RGB)
+    val g = image.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+    g.scale(scale, scale)
+    frame.rootPane.printAll(g)
+    g.translate(balloon.x - frame.x, balloon.y - frame.y)
+    balloon.contentPane.printAll(g)
+    g.dispose()
+    val file = File(out, "timeline-hint-125.png")
+    ImageIO.write(image, "png", file)
+    println("wrote ${file.absolutePath}")
+    balloon.dispose()
+    frame.dispose()
 }

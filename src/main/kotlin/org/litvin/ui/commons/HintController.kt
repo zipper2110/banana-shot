@@ -1,5 +1,6 @@
 package org.litvin.ui.commons
 
+import java.awt.Rectangle
 import javax.swing.JComponent
 
 /**
@@ -15,6 +16,7 @@ class HintController(private val registry: HintRegistry) {
         val anchor: JComponent,
         val message: String,
         val placement: HintBalloon.Placement,
+        val area: Rectangle?,
         val onClose: () -> Unit,
     )
 
@@ -43,6 +45,7 @@ class HintController(private val registry: HintRegistry) {
     /**
      * Shows [hint] next to [anchor], or puts it in the queue while another balloon is on the screen.
      * Does nothing for a closed hint. A hint that is already on the screen at a different anchor moves to [anchor].
+     * With an [area], the balloon points at that area of [anchor] (see [HintBalloon.showAt]).
      * [onClose] runs after the user clicks the close button.
      */
     fun show(
@@ -50,10 +53,11 @@ class HintController(private val registry: HintRegistry) {
         anchor: JComponent,
         message: String,
         placement: HintBalloon.Placement = HintBalloon.Placement.RIGHT,
+        area: Rectangle? = null,
         onClose: () -> Unit = {},
     ) {
         if (registry.isDismissed(hint)) return
-        val request = Request(hint, anchor, message, placement, onClose)
+        val request = Request(hint, anchor, message, placement, area, onClose)
         val current = shown
         if (current != null) {
             if (current.request.hint != hint) {
@@ -127,7 +131,7 @@ class HintController(private val registry: HintRegistry) {
             }
         }
         shown = entry
-        balloon.showAt(request.anchor)
+        balloon.showAt(request.anchor, request.area)
         if (balloon.isShown) return true
         if (shown === entry) shown = null
         return false

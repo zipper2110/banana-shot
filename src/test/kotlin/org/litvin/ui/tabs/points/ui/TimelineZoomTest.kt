@@ -32,6 +32,14 @@ class TimelineZoomTest {
             MouseWheelEvent(timeline, MouseEvent.MOUSE_WHEEL, 0, modifiers, x, 30, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, rotation),
         )
 
+        /** A wheel event with a fractional rotation, as a touchpad gives it. */
+        fun preciseWheel(x: Int, rotation: Double, modifiers: Int = 0) = timeline.dispatchEvent(
+            MouseWheelEvent(
+                timeline, MouseEvent.MOUSE_WHEEL, 0, modifiers, x, 30, x, 30, 0, false,
+                MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, rotation.toInt(), rotation,
+            ),
+        )
+
         fun press(x: Int, y: Int) = timeline.dispatchEvent(mouse(MouseEvent.MOUSE_PRESSED, x, y))
         fun drag(x: Int, y: Int) = timeline.dispatchEvent(mouse(MouseEvent.MOUSE_DRAGGED, x, y))
         fun release(x: Int, y: Int) = timeline.dispatchEvent(mouse(MouseEvent.MOUSE_RELEASED, x, y))
@@ -87,6 +95,63 @@ class TimelineZoomTest {
         assertEquals(6_000L to 26_000L, f.timeline.viewForTest())
         f.wheel(GUTTER + 50, -10)
         assertEquals(0L to 20_000L, f.timeline.viewForTest())
+    }
+
+    @Test
+    fun `the mouse wheel with no key scrolls a zoomed view, and a step down goes to later times`() = onEdt {
+        val f = Fixture(100_000)
+        f.timeline.showSourceRangeForTest(40_000, 50_000)
+        f.wheel(GUTTER + 50, 1)
+        assertEquals(41_000L to 51_000L, f.timeline.viewForTest())
+        f.wheel(GUTTER + 50, -3)
+        assertEquals(38_000L to 48_000L, f.timeline.viewForTest())
+    }
+
+    /**
+     * Java on Windows gives a horizontal swipe of a touchpad and a tilt of the mouse wheel (WM_MOUSEHWHEEL) as Shift +
+     * wheel: a step to the right has the rotation +1. A probe with the bundled JDK showed this (2026-12-15).
+     */
+    @Test
+    fun `a horizontal swipe or a wheel tilt scrolls in its direction`() = onEdt {
+        val f = Fixture(100_000)
+        f.timeline.showSourceRangeForTest(40_000, 50_000)
+        f.wheel(GUTTER + 50, 1, InputEvent.SHIFT_DOWN_MASK)
+        assertEquals(41_000L to 51_000L, f.timeline.viewForTest())
+        f.wheel(GUTTER + 50, -2, InputEvent.SHIFT_DOWN_MASK)
+        assertEquals(39_000L to 49_000L, f.timeline.viewForTest())
+    }
+
+    @Test
+    fun `small touchpad steps move the view a little and do not round to 0`() = onEdt {
+        val f = Fixture(100_000)
+        f.timeline.showSourceRangeForTest(40_000, 50_000)
+        f.preciseWheel(GUTTER + 50, 0.1)
+        assertEquals(40_100L to 50_100L, f.timeline.viewForTest())
+        f.preciseWheel(GUTTER + 50, -0.01, InputEvent.SHIFT_DOWN_MASK)
+        assertEquals(40_090L to 50_090L, f.timeline.viewForTest())
+        // A small step with Ctrl zooms a little at the pointer, the left edge of the track: 20 s / 1.25^0.1 = 19.56 s.
+        f.timeline.showSourceRangeForTest(40_000, 60_000)
+        f.preciseWheel(GUTTER, -0.1, InputEvent.CTRL_DOWN_MASK)
+        val (start, end) = f.timeline.viewForTest()
+        assertEquals(40_000L, start)
+        assertTrue(end - start in 19_500L..19_600L, "the view was ${end - start} ms")
+    }
+
+    @Test
+    fun `in the fit view the wheel goes to the parent, and in a zoomed view it does not`() = onEdt {
+        val f = Fixture(100_000)
+        var parentWheels = 0
+        javax.swing.JPanel(null).apply {
+            addMouseWheelListener { parentWheels++ }
+            add(f.timeline)
+        }
+        f.wheel(GUTTER + 50, 1)
+        assertEquals(1, parentWheels)
+        assertEquals(0L to 100_000L, f.timeline.viewForTest())
+        f.timeline.showSourceRangeForTest(40_000, 50_000)
+        f.wheel(GUTTER + 50, 1)
+        assertEquals(1, parentWheels)
+        assertEquals(41_000L to 51_000L, f.timeline.viewForTest())
     }
 
     @Test

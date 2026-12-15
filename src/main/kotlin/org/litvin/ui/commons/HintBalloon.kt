@@ -7,6 +7,7 @@ import java.awt.Cursor
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.GraphicsDevice.WindowTranslucency
+import java.awt.Rectangle
 import java.awt.RenderingHints
 import java.awt.Shape
 import java.awt.Window
@@ -35,6 +36,7 @@ import org.litvin.i18n.tr
  *
  * The balloon is in its own transparent window, owned by the window of the anchor. The video preview is a
  * native window, and a Swing component above it shows a black rectangle around its shape. A window does not.
+ * The balloon can point at an area of the anchor (see [showAt]), for example at a button that the anchor paints.
  * The balloon follows the anchor when the window moves or resizes. It stays until the user clicks the close button,
  * the owner calls [hideBalloon], or the anchor goes off the screen.
  */
@@ -46,6 +48,9 @@ class HintBalloon(
     enum class Placement { RIGHT, LEFT, ABOVE }
 
     private var anchor: JComponent? = null
+
+    /** The area of the anchor that the balloon points at, in the coordinates of the anchor. Null is the full anchor. */
+    private var anchorArea: Rectangle? = null
     private var host: JWindow? = null
 
     /** Called each time the balloon goes off the screen, also after the close button. */
@@ -99,8 +104,11 @@ class HintBalloon(
     val isShown: Boolean
         get() = host != null
 
-    /** Shows the balloon next to [target], at the side that [placement] sets. Does nothing if [target] is not on the screen. */
-    fun showAt(target: JComponent) {
+    /**
+     * Shows the balloon next to [target], at the side that [placement] sets. With an [area], the balloon points at that
+     * area of [target], in the coordinates of [target]. Does nothing if [target] is not on the screen.
+     */
+    fun showAt(target: JComponent, area: Rectangle? = null) {
         hideBalloon()
         val owner = SwingUtilities.getWindowAncestor(target) ?: return
         if (!target.isShowing) return
@@ -112,6 +120,7 @@ class HintBalloon(
             if (supports(owner, WindowTranslucency.PERPIXEL_TRANSLUCENT)) background = Palette.CLEAR
         }
         anchor = target
+        anchorArea = area
         host = window
         target.addComponentListener(anchorListener)
         target.addHierarchyBoundsListener(ancestorListener)
@@ -127,6 +136,7 @@ class HintBalloon(
         anchor?.removeHierarchyBoundsListener(ancestorListener)
         anchor?.removeHierarchyListener(showingListener)
         anchor = null
+        anchorArea = null
         host = null
         if (window != null) {
             window.dispose()
@@ -144,22 +154,23 @@ class HintBalloon(
         // Screen coordinates. The balloon stays inside the window of the anchor.
         val area = window.owner?.bounds ?: return
         val size = preferredSize
-        val location = target.locationOnScreen
+        val box = anchorArea ?: Rectangle(0, 0, target.width, target.height)
+        val location = target.locationOnScreen.apply { translate(box.x, box.y) }
         val x: Int
         val y: Int
         if (placement == Placement.ABOVE) {
             // The arrow is a little to the left of the balloon edge, as in the design, and points at the anchor center.
-            x = (location.x + target.width / 2 - ARROW_OFFSET)
+            x = (location.x + box.width / 2 - ARROW_OFFSET)
                 .coerceAtMost(area.x + area.width - size.width - GAP)
                 .coerceAtLeast(area.x + GAP)
             y = (location.y - GAP - size.height).coerceAtLeast(area.y)
-            arrowCenter = location.x + target.width / 2 - x
+            arrowCenter = location.x + box.width / 2 - x
         } else {
-            x = if (placement == Placement.LEFT) (location.x - GAP - size.width).coerceAtLeast(area.x) else location.x + target.width + GAP
-            y = (location.y + target.height / 2 - size.height / 2)
+            x = if (placement == Placement.LEFT) (location.x - GAP - size.width).coerceAtLeast(area.x) else location.x + box.width + GAP
+            y = (location.y + box.height / 2 - size.height / 2)
                 .coerceAtMost(area.y + area.height - size.height)
                 .coerceAtLeast(area.y)
-            arrowCenter = location.y + target.height / 2 - y
+            arrowCenter = location.y + box.height / 2 - y
         }
         window.setBounds(x, y, size.width, size.height)
         window.validate()

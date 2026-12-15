@@ -13,6 +13,9 @@ enum class HintId(val key: String) {
     /** The Scoring settings button, after the automatic Scoring settings dialog. */
     SCORE_SETTINGS("score-settings"),
 
+    /** The zoom buttons of the Points timeline: the zoom with the buttons, the wheel, the touchpad, and the keys. */
+    TIMELINE_ZOOM("timeline-zoom"),
+
     /** The Next button of the Points tab: the R and Shift+R keys. */
     SCORING_KEYS("scoring-keys"),
 

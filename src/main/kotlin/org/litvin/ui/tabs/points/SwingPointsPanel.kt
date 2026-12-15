@@ -470,6 +470,7 @@ class SwingPointsPanel internal constructor(
         // The trim can change on the Trim sub-tab while this tab is closed.
         moveIntoTrim()
 
+        EventQueue.invokeLater(::showTimelineZoomHint)
         // Do not auto-play; optionally restore focus to player area
         EventQueue.invokeLater {
             player.component.requestFocusInWindow()
@@ -492,6 +493,7 @@ class SwingPointsPanel internal constructor(
         active = false
         replayEditor?.cancel()
         hints.hide(HintId.POINT_ROW)
+        hints.hide(HintId.TIMELINE_ZOOM)
         scoring.onDeactivated()
         saveNow()
         player.pause()
@@ -621,6 +623,8 @@ class SwingPointsPanel internal constructor(
         // The timeline shows only the trimmed part of the video (B-62).
         trimProvider = { total -> adjustments.get().takeIf(TrimRange::isSet)?.let { TrimRange.of(it, total) } },
         filesProvider = { timelineFiles },
+        // A zoom or a scroll is what the zoom hint teaches.
+        onZoomUsed = { hints.dismiss(HintId.TIMELINE_ZOOM) },
     ).apply { name = "points-seek" }
 
     // Autosave controller (debounced, off-EDT persistence). The snapshot is taken on the EDT,
@@ -787,6 +791,7 @@ class SwingPointsPanel internal constructor(
                 updateTimeUI(player.currentTimeMs())
                 timeline.repaint()
                 updatePlayPauseButton()
+                showTimelineZoomHint()
             }
         }
         player.onStatusChanged = { _ -> EventQueue.invokeLater { updatePlayPauseButton(); refreshUiAtCurrentTime() } }
@@ -849,6 +854,8 @@ class SwingPointsPanel internal constructor(
         })
 
         scoring.installKeys(this) { isTextEditingFocus() }
+        // Ctrl (Cmd on macOS) with +, - and 0 zooms the timeline.
+        org.litvin.ui.tabs.points.ui.TimelineZoomKeys.install(this, timeline)
         // F turns Frame step on and off.
         listOf(WHEN_IN_FOCUSED_WINDOW, WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
             .forEach { getInputMap(it).put(KeyStroke.getKeyStroke(AppShortcuts.TOGGLE_FRAME_STEP.keyStroke), "points.toggleFrameStep") }
@@ -1045,6 +1052,11 @@ class SwingPointsPanel internal constructor(
             // The rows are built again after this call, so the hint waits for the new rows.
             if (points.isNotEmpty()) EventQueue.invokeLater(::showPointRowHint)
         }
+    }
+
+    /** A long video: the timeline can zoom (a one-time hint at the zoom buttons). */
+    private fun showTimelineZoomHint() {
+        if (active) org.litvin.ui.tabs.points.ui.TimelineZoomHint.show(hints, timeline, player.totalDurationMs())
     }
 
     /** After the first point: a click on a row goes to the point start, and the actions of a row show only on hover. */

@@ -328,10 +328,8 @@ internal class RoughWizard(
 
     private fun placeOnScreen() {
         val area = screenArea()
-        val w = (area.width * WizardLayout.SCREEN_PART).toInt()
-        val h = (area.height * WizardLayout.SCREEN_PART).toInt()
         frame.minimumSize = Dimension(minOf(WizardLayout.MIN_WIDTH, area.width), minOf(WizardLayout.MIN_HEIGHT, area.height))
-        frame.setBounds(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h)
+        frame.bounds = WizardLayout.window(area)
         frame.validate()
     }
 
@@ -386,14 +384,14 @@ internal class RoughWizard(
         page.removeAll()
         page.add(
             when (next) {
-                Step.EARLIER -> Column(earlierPage())
-                Step.NOTICE -> Column(WizardPages.notice(computerCheck?.component))
+                Step.EARLIER -> earlierPage()
+                Step.NOTICE -> WizardPages.notice(computerCheck?.component)
                 Step.RANGE -> rangePage()
-                Step.PLAYERS -> Column(playersPage())
-                Step.CHECK_START -> Column(checkStartPage())
-                Step.PROGRESS -> Column(progress.page(liveLoad))
-                Step.RESULT -> Column(WizardPages.result(resultCount, resultFormat))
-                Step.FAILED -> Column(WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true, serve = hasServe()))
+                Step.PLAYERS -> playersPage()
+                Step.CHECK_START -> checkStartPage()
+                Step.PROGRESS -> progress.page(liveLoad)
+                Step.RESULT -> WizardPages.result(resultCount, resultFormat)
+                Step.FAILED -> WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true, serve = hasServe())
                 Step.NO_POINTS -> Column(emptyPlan?.let(WizardPages::noPoints) ?: JPanel())
             },
         )
@@ -511,7 +509,15 @@ internal class RoughWizard(
             add(row, BorderLayout.CENTER)
         }
         actions.removeAll()
-        actions.add(if (step == Step.RANGE && rangeView != null) inner else Column(inner), BorderLayout.CENTER)
+        actions.add(
+            when {
+                step == Step.RANGE && rangeView != null -> inner
+                // a page with one part has its buttons under the full width; the other pages under the work column
+                step == Step.NO_POINTS || step == Step.RANGE -> WorkColumn(inner, full = true)
+                else -> WorkColumn(inner)
+            },
+            BorderLayout.CENTER,
+        )
         actions.revalidate()
         actions.repaint()
     }
@@ -525,7 +531,7 @@ internal class RoughWizard(
     // ---- Step 0: the earlier run.
 
     private fun earlierPage(): JComponent {
-        val run = earlier ?: return JPanel()
+        val run = earlier ?: return Column(JPanel())
         val review = if (run.finished) {
             WizardPages.reviewGroup(host.autoPoints()) {
                 frame.dispose()
@@ -619,11 +625,9 @@ internal class RoughWizard(
      */
     private fun checkStartPage(): JComponent {
         estimate()
-        return Stack(gap = 12).apply {
-            name = "detect-check-start"
-            add(filmingTipsGroup(filmingTips))
-            add(WizardPages.clips(padBefore, padAfter))
-        }
+        // S6: the filming tips are help (the guide column); the clip times are the settings (the work column)
+        return Split(filmingTipsGroup(filmingTips), Stack(gap = 12).apply { add(WizardPages.clips(padBefore, padAfter)) })
+            .apply { name = "detect-check-start" }
     }
 
     /**

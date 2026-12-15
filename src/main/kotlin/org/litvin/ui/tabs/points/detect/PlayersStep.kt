@@ -72,15 +72,17 @@ internal class PlayersStep(
     private lateinit var p1Label: JLabel
     private lateinit var p2Label: JLabel
 
-    val component: JComponent = Stack(gap = 12).apply {
-        name = "detect-players"
-        add(DialogGroup(tr("detect.players.title"), Material2MZ.PEOPLE).apply {
-            text(guide)
-            row(tr("detect.players.format"), formatRow())
-            p1Label = row(side(1), playerRow(p1Swatch, p1Name))
-            p2Label = row(side(2), playerRow(p2Swatch, p2Name))
-        })
-    }
+    /** S6: the guide text in the guide column ([Split]), the choices in the work column. */
+    val component: JComponent = Split(
+        Stack(pad = java.awt.Insets(4, 0, 0, 0)).apply { add(guide) },
+        Stack(gap = 12).apply {
+            add(DialogGroup(tr("detect.players.title"), Material2MZ.PEOPLE).apply {
+                row(tr("detect.players.format"), formatRow())
+                p1Label = row(side(1), playerRow(p1Swatch, p1Name))
+                p2Label = row(side(2), playerRow(p2Swatch, p2Name))
+            })
+        },
+    ).apply { name = "detect-players" }
 
     init {
         showFormat()

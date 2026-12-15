@@ -207,8 +207,11 @@ internal object WizardPages {
         }
     }
 
-    /** Step 1: the notice and the computer check [computerCheck]. */
-    fun notice(computerCheck: JComponent?): JComponent = Split(Stack(pad = Insets(18, 0, 8, 0), gap = 18).apply {
+    /**
+     * Step 1: the notice and the computer check [computerCheck]. The preview note ends the notice (the user, 2026-12-15:
+     * it replaces the popup at the first use). Its "Send feedback" runs [onFeedback] with the start of the feedback text.
+     */
+    fun notice(computerCheck: JComponent?, onFeedback: (message: String) -> Unit = {}): JComponent = Split(Stack(pad = Insets(18, 0, 8, 0), gap = 18).apply {
         name = "detect-notice-guide"
         add(JLabel(UiKit.icon(Material2MZ.SPEED, 56, Palette.YELLOW)).apply {
             name = "detect-notice-icon"
@@ -219,6 +222,7 @@ internal object WizardPages {
         add(noticeLine(Material2AL.APPS, WizardTexts.NOTICE_APPS, "detect-notice-apps"))
         // A197 item 27: the detection works best for singles (E467: doubles miss more short points, same false points)
         add(noticeLine(Material2AL.INFO, WizardTexts.NOTICE_DOUBLES, "detect-notice-doubles"))
+        add(previewNote(onFeedback))
     }, Stack(pad = Insets(18, 0, 8, 0), gap = 18).apply {
         // The user (2026-12-14): a card that says that the detection runs on this computer
         add(localCard())
@@ -257,6 +261,22 @@ internal object WizardPages {
             add(WrapText(WizardTexts.NOTICE_LOCAL_TEXT, UiKit.font(15f), Palette.FG, 1.45f, textWidth)
                 .apply { name = "detect-notice-local-text" }, BorderLayout.CENTER)
         }, BorderLayout.CENTER)
+    }
+
+    /** The preview note of step 1: the feature is new and can make errors, and a "Send feedback" button. */
+    private fun previewNote(onFeedback: (message: String) -> Unit): JComponent = Stack(gap = 10).apply {
+        name = "detect-notice-preview-block"
+        add(noticeLine(Material2MZ.SCIENCE, WizardTexts.NOTICE_PREVIEW, "detect-notice-preview"))
+        val feedback = UiButton(WizardTexts.SEND_FEEDBACK, Material2AL.FEEDBACK, UiButton.Kind.QUIET).apply {
+            name = "detect-notice-feedback"
+            addActionListener { onFeedback(WizardTexts.FEEDBACK_START + " ") }
+        }
+        // The button is under the text, after the icon column of the line (icon 26 px and gap 14 px).
+        add(JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+            isOpaque = false
+            border = javax.swing.BorderFactory.createEmptyBorder(0, 40, 0, 0)
+            add(feedback)
+        })
     }
 
     private fun noticeLine(icon: Ikon, text: String, id: String, color: Color = Palette.FG, size: Float = 16f) =

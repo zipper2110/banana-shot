@@ -89,6 +89,12 @@ internal interface DetectHost {
     fun openRangeVideo(): RangeVideo?
 
     /**
+     * The user (2026-12-15): the "Send feedback" link of the preview note on step 1 of the wizard. It opens the
+     * feedback window with [message] as the start of the text. The default does nothing (tests).
+     */
+    fun openFeedback(message: String) = Unit
+
+    /**
      * A81: the project trim becomes [range] of a video of [durationMs] (the snap rule of the Adjust tab: an end near
      * the video start or end is no trim at that end).
      */
@@ -340,8 +346,6 @@ internal class DetectBar(
     /** The detection of the app (A197: the release setup or the lab setup). */
     private val setup: DetectSetup,
     private val host: DetectHost,
-    /** A195: the popup at the first use in the release view ([org.litvin.autodetect.DetectLab.roughOnly]). */
-    private val previewNotice: DetectPreviewNotice = DetectPreviewNotice.NONE,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) : Stack(gap = 6) {
     internal enum class Look { IDLE, RUNNING, DONE }
@@ -377,8 +381,6 @@ internal class DetectBar(
      * (A147, A150 (1)). One wizard for both starts.
      */
     fun openWizard() {
-        // A195: the first use in the release view shows the preview popup first; "Send feedback" opens only the feedback
-        if (setup.roughOnly && previewNotice.showOnce(this)) return
         setup.openWizard(this, host)
     }
 

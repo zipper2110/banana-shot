@@ -102,9 +102,8 @@ class SwingPointsPanel internal constructor(
     modeDefaults: ScoringModeDefaults = ScoringModeDefaults.NONE,
     // The automatic point detection, or null on a PC with no lab (docs/auto-analysis/app-integration.md).
     private val detect: org.litvin.ui.tabs.points.detect.DetectSetup? = null,
-    /** A195: the popup at the first use of the detection in the release view (a preview, with a feedback button). */
-    private val detectPreviewNotice: org.litvin.ui.tabs.points.detect.DetectPreviewNotice =
-        org.litvin.ui.tabs.points.detect.DetectPreviewNotice.NONE,
+    /** Opens the feedback window with a start text: the "Send feedback" link of the detection wizard (the preview note). */
+    private val openFeedback: (message: String) -> Unit = {},
 ) : JPanel(BorderLayout()), AutoCloseable {
 
     constructor() : this(
@@ -234,6 +233,8 @@ class SwingPointsPanel internal constructor(
         override fun openReview() = openDetectReview()
 
         override fun openRangeVideo() = openDetectRangeVideo()
+
+        override fun openFeedback(message: String) = this@SwingPointsPanel.openFeedback(message)
 
         override fun applyMatchRange(range: TrimRange, durationMs: Long) = applyDetectRange(range, durationMs)
 
@@ -929,7 +930,7 @@ class SwingPointsPanel internal constructor(
                 add(scoring.matchEndNotice, BorderLayout.NORTH)
                 add(scoring.settingsButtons, BorderLayout.CENTER)
                 detect?.let {
-                    add(org.litvin.ui.tabs.points.detect.DetectBar(it, detectHost, previewNotice = detectPreviewNotice).also { bar -> detectBar = bar }, BorderLayout.SOUTH)
+                    add(org.litvin.ui.tabs.points.detect.DetectBar(it, detectHost).also { bar -> detectBar = bar }, BorderLayout.SOUTH)
                 }
             }, BorderLayout.SOUTH)
         }

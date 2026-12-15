@@ -61,6 +61,13 @@ internal object WizardTexts {
     /** A197 item 27: singles work best; doubles can miss more points, mostly short ones (E467). */
     val NOTICE_DOUBLES get() = tr("detect.wiz.notice.doubles")
 
+    /** The preview note of step 1 (the user, 2026-12-15: it replaces the popup at the first use) and its feedback link. */
+    val NOTICE_PREVIEW get() = tr("detect.wiz.notice.preview")
+    val SEND_FEEDBACK get() = tr("detect.preview.feedback")
+
+    /** The start of the feedback text from the preview note. */
+    val FEEDBACK_START get() = tr("detect.preview.report")
+
     /** The card of step 1: the detection runs on this computer (the user, 2026-12-14, "Local detection card (user)"). */
     val NOTICE_LOCAL_TITLE get() = tr("detect.wiz.notice.local.title")
     val NOTICE_LOCAL_TEXT get() = tr("detect.wiz.notice.local.text")

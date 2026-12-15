@@ -362,9 +362,7 @@ object SwingApplicationFactory {
                 replayPlayers = { services.mediaPlayers.create(MediaScreen.REPLAY_EDITOR) },
                 modeDefaults = scoringModeDefaults,
                 detect = detectSetup,
-                detectPreviewNotice = org.litvin.ui.tabs.points.detect.PreferencesDetectPreviewNotice(scoreboardPreferences, services.dialogs) { message ->
-                    feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message))
-                },
+                openFeedback = { message -> feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message)) },
             )
             closeActions += pointsPanel::close
 

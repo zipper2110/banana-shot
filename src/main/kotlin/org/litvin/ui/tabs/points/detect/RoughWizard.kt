@@ -385,7 +385,7 @@ internal class RoughWizard(
         page.add(
             when (next) {
                 Step.EARLIER -> earlierPage()
-                Step.NOTICE -> WizardPages.notice(computerCheck?.component)
+                Step.NOTICE -> WizardPages.notice(computerCheck?.component, host::openFeedback)
                 Step.RANGE -> rangePage()
                 Step.PLAYERS -> playersPage()
                 Step.CHECK_START -> checkStartPage()

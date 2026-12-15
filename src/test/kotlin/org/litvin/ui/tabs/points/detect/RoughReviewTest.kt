@@ -526,6 +526,27 @@ class RoughReviewTest {
         }
     }
 
+    @Test
+    fun `a point row shows the winner only as the color bar, and the hover tip says it in words`() {
+        val points = ('a'..'d').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+        withScoring(points) { scoring ->
+            review(*points.toTypedArray(), setup = { this.scoring = scoring }) {
+                listOf("Q", "R", "E", "R").forEach(::key)                            // a: Anna; b: Bea
+                list.selectedIndex = 2
+                key("W")                                                              // c: no winner (W)
+                assertEquals(
+                    listOf(
+                        tr("points.outcome.won.tooltip", "name" to "Anna"), tr("points.outcome.won.tooltip", "name" to "Bea"),
+                        tr("points.outcome.noWinner"), null,
+                    ),
+                    window.rowWinnerTips,                                             // d: no winner set: no tip
+                )
+                list.selectedIndex = 3
+                snapshot(window, "a197-review-winner-bar", height = 784, width = 1320)
+            }
+        }
+    }
+
     /** A project with [points] and the scoring of the Points tab, for the score parts of the review. */
     private fun withScoring(points: List<PointV1>, block: (PointsScoring) -> Unit) = withScoringDir(points) { scoring, _ -> block(scoring) }
 
@@ -565,8 +586,11 @@ class RoughReviewTest {
         window.addNotify()
         window.validate()
         val pane = window.contentPane
-        val image = BufferedImage(pane.width.coerceAtLeast(1), pane.height.coerceAtLeast(1), BufferedImage.TYPE_INT_RGB)
+        // -Ddetect.snapshot.scale=1.25 paints the window as a display at 125 % shows it
+        val scale = System.getProperty("detect.snapshot.scale")?.toDoubleOrNull() ?: 1.0
+        val image = BufferedImage((pane.width * scale).toInt().coerceAtLeast(1), (pane.height * scale).toInt().coerceAtLeast(1), BufferedImage.TYPE_INT_RGB)
         val g = image.createGraphics()
+        g.scale(scale, scale)
         pane.printAll(g)
         g.dispose()
         ImageIO.write(image, "png", File(folder, "$name.png"))

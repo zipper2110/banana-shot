@@ -1751,6 +1751,10 @@ internal class RoughReview(
     internal val gameRowTexts: List<String>
         get() = (0 until model.size).mapNotNull { (model[it] as? GameItem)?.mark?.let(::gameText) }
 
+    /** The hover tips (the winners) of the point rows, in list order. For the tests. */
+    internal val rowWinnerTips: List<String?>
+        get() = (0 until model.size).mapNotNull { model[it] as? PointItem }.map { winnerTip(it.row) }
+
     /** A197 item 23: the serve sides of the point rows, in list order. For the tests. */
     internal val rowSides: List<ServeSide?>
         get() = (0 until model.size).mapNotNull { model[it] as? PointItem }.map { it.row.side }
@@ -1791,15 +1795,15 @@ internal class RoughReview(
     }
 
     /**
-     * The text after the time of a point row: the winner that the user set (here or in the Points tab), else no text. A
-     * Rough run gives no winners, so "no winner" on each row tells nothing (the manager, 2026-12-13). A197: "No
-     * winner" shows only when the user chose it (W), as in the Points tab.
+     * The hover tip of a point row: the winner that the user set (here or in the Points tab), "No winner" when the user
+     * chose it (W), else no tip (a Rough run gives no winners). The user (2026-12-15, "Review rows without the winner
+     * name"): the row paints the winner only as the color bar at the left edge.
      */
-    private fun whoText(row: Row): String = when (row.winner) {
-        Outcome.P1 -> host.players.name(1)
-        Outcome.P2 -> host.players.name(2)
+    private fun winnerTip(row: Row): String? = when (row.winner) {
+        Outcome.P1 -> tr("points.outcome.won.tooltip", "name" to host.players.name(1))
+        Outcome.P2 -> tr("points.outcome.won.tooltip", "name" to host.players.name(2))
         Outcome.NONE -> tr("points.outcome.noWinner")
-        null -> ""
+        null -> null
     }
 
     private inner class RowRenderer : JComponent(), ListCellRenderer<Item> {
@@ -1809,7 +1813,8 @@ internal class RoughReview(
         override fun getListCellRendererComponent(list: JList<out Item>, value: Item, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component {
             item = value
             selected = isSelected
-            toolTipText = null
+            // The winner of a point row is only a color bar; the hover tip says it in words
+            toolTipText = (value as? PointItem)?.row?.let(::winnerTip)
             return this
         }
 
@@ -1879,7 +1884,9 @@ internal class RoughReview(
                     Outcome.P2 -> host.players.color(2)
                     else -> Palette.LINE_3
                 }
-                g2.fillRect(0, 0, 4, height - 1)
+                // The user (2026-12-15, "Review rows without the winner name"): the winner shows only as this bar, 2 times
+                // wider than before; a name after the serve racket looked like the name of the server
+                g2.fillRect(0, 0, WINNER_BAR, height - 1)
                 if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
                 val baseline = (height + g2.getFontMetrics(UiKit.font(13f)).ascent) / 2 - 2
                 g2.font = UiKit.font(12f)
@@ -1894,14 +1901,13 @@ internal class RoughReview(
                 // A197 item 19: the server of the project score. Item 30: a racket (the icon of the serve button) on a
                 // disc in the server color, not a ring, because a ring looks like a winner mark.
                 current.server?.let { server -> paintServer(g2, host.players.color(server), height / 2) }
-                g2.color = if (selected) Palette.FG else Palette.FG_3
-                g2.drawString(whoText(current), WHO_X, baseline)
-                var markX = WHO_X + g2.fontMetrics.stringWidth(whoText(current)) + 8
+                // No winner name: the warning sign and the serve side come right after the serve racket
+                var markX = WHO_X
                 if (current.midGame) {
                     paintWarningSign(g2, markX, height / 2)
                     markX += SIGN_SIZE + 8
                 }
-                // A197 item 23: the serve side that the score expects, small and muted, after the winner
+                // A197 item 23: the serve side that the score expects, small and muted, after the serve racket
                 current.side?.let { side ->
                     g2.font = UiKit.font(11f)
                     g2.color = Palette.FG_3
@@ -1939,6 +1945,7 @@ internal class RoughReview(
 
         const val ROW_HEIGHT = 32
         const val WHO_X = 186
+        const val WINNER_BAR = 8
         const val SERVER_RING_X = 173
         const val SERVER_DISC = 14
         const val SERVER_RACKET = 11

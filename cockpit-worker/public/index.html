@@ -166,6 +166,21 @@
     <section class="card"><div class="card-head"><h3>Video length</h3><p class="hint">The length that a started run detects: the match range, or the full video.</p></div><div id="detect-lengths"></div></section>
   </div>
 
+  <h2 class="group" id="detection-accuracy">Detection accuracy</h2>
+  <div class="grid two">
+    <section class="card"><div class="card-head"><h3>Finished reviews</h3><p class="hint">All sessions: the essential level counts each finished review (app versions with notice version 4). Each row and each bar has at least 5 sessions: a smaller range joins its neighbours, and a small sport joins "Other sports". "All formats": singles and doubles together, because one of them has fewer than 5 sessions.</p></div><div id="acc-done"></div></section>
+    <section class="card"><div class="card-head"><h3>Mean per sport</h3><p class="hint">From the middle of each range ("30% or more" counts as 40%). A sport row uses only the sessions with reviews of that one sport.</p></div><div id="acc-means"></div></section>
+  </div>
+  <div class="grid two">
+    <section class="card"><div class="card-head"><h3>Kept points</h3><p class="hint">Kept detected points ÷ detected points, in each review.</p></div><div id="acc-kept"></div></section>
+    <section class="card"><div class="card-head"><h3>Serve reads</h3><p class="hint">Sure serve reads that match the user's server ÷ sure serve reads.</p></div><div id="acc-serve"></div></section>
+  </div>
+  <div class="grid three">
+    <section class="card"><div class="card-head"><h3>Brought back</h3><p class="hint">Points brought back from the declined list or the gap rows ÷ final points.</p></div><div id="acc-back"></div></section>
+    <section class="card"><div class="card-head"><h3>Added by hand</h3><p class="hint">Points added by hand ÷ final points.</p></div><div id="acc-added"></div></section>
+    <section class="card"><div class="card-head"><h3>Start or end moved</h3><p class="hint">Kept points with the start or end moved by more than 1 s ÷ kept points.</p></div><div id="acc-bounds"></div></section>
+  </div>
+
   <h2 class="group" id="errors">Errors</h2>
   <section class="card">
     <div class="card-head"><h3>Errors per day</h3><p class="hint">A crash shows on the day of the next start of the app. Failed video opens and failed exports come only from extended sessions.</p></div>

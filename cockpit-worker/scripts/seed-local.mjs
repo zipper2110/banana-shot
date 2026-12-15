@@ -102,6 +102,16 @@ for (let day = today - 89 * DAY; day <= today; day += DAY) {
         counters[pick(['export_res_1080', 'export_res_1080', 'export_res_1080', 'export_res_720', 'export_res_2160', 'export_res_1440'])] = started;
       }
     }
+    // A198: the finished detection reviews of the newest version (essential and extended), one range key of each measure.
+    if (version === '1.2.0' && chance(0.3)) {
+      const reviews = int(1, 2);
+      counters[`detect_rev_done_${pick(['tennis', 'tennis', 'tennis', 'padel', 'padel', 'beach_tennis'])}_${pick(['singles', 'singles', 'doubles'])}`] = reviews;
+      counters[`detect_rev_kept_${pick(['lt50', '80_82', '86_88', '88_90', '90_92', '90_92', '92_94', '92_94', '94_96', '96_98'])}`] = reviews;
+      if (chance(0.8)) counters[`detect_rev_serve_${pick(['75_80', '90_92', '94_96', '96_98', '98_100', '100', '100'])}`] = reviews;
+      counters[`detect_rev_back_${pick(['0', '0', '0_1', '1_2', '2_3', '5_7'])}`] = reviews;
+      counters[`detect_rev_added_${pick(['0', '0_1', '1_2', '2_3', '3_5', '3_5', '7_10', '30p'])}`] = reviews;
+      counters[`detect_rev_bounds_${pick(['0', '1_2', '3_5', '5_7', '7_10', '10_15', '20_30'])}`] = reviews;
+    }
     // B-44: version 1.0.1 sends schema 3 with the session attributes (extended level only).
     // B-11 E2: version 1.2.0 sends schema 4 with the language attributes also on the essential level.
     const schema = version === '1.0.0' || version === '1.0.0-SNAPSHOT' ? 2 : version === '1.2.0' ? 4 : 3;

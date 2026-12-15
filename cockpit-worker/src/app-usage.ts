@@ -1,3 +1,4 @@
+import { type Accuracy, type ReviewRow, accuracyOf } from './accuracy';
 import type { Env } from './env';
 import { type Period, dataStart, dates, parseDate, weekOf, weeks } from './period';
 
@@ -99,6 +100,14 @@ const LANGUAGES = `SELECT date(first_received_at / 1000, 'unixepoch') AS day,
   COUNT(*) AS sessions
 FROM analytics_session WHERE ${IN_PERIOD} GROUP BY day, os_language, language`;
 
+/**
+ * A198: the review accuracy keys of all sessions (essential and extended), one row for each key of each session. Only
+ * `accuracyOf` reads these rows: it gives the page groups of at least 5 sessions, and never a session ID.
+ */
+const REVIEWS = `SELECT session_id AS session, c.key AS key, c.value AS value
+FROM analytics_session, json_each(analytics_session.counters) AS c
+WHERE ${IN_PERIOD} AND c.key LIKE 'detect\\_rev\\_%' ESCAPE '\\'`;
+
 /** The smallest group of sessions that the cockpit shows for a language (docs/analytics/legitimate-interest.md). */
 export const MIN_LANGUAGE_SESSIONS = 5;
 export const UNKNOWN_LANGUAGE = 'unknown';
@@ -135,6 +144,8 @@ export interface AppUsage {
   encoders: { encoder: string; started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null }[];
   /** A196: the detection runs of each hardware class. Speed: seconds of video for each second of run time. */
   detection: { hardware: string; started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null }[];
+  /** A198: the accuracy of the finished detection reviews, in groups of at least 5 sessions. */
+  accuracy: Accuracy;
   /** B-11 E2: the language groups of all sessions. Each group has at least 5 sessions. */
   languages: Languages;
   retention: { ranAt: number; deletedCount: number; oldestReceivedAt: number | null } | null;
@@ -172,7 +183,7 @@ export async function loadAppUsage(env: Env, period: Period, includeDev: boolean
   const after = (time: number) => Math.max(time, floor);
   const from = after(Math.min(period.prevStart, period.weeksStart));
   const start = after(period.start);
-  const [dailyRows, versions, osFamilies, shape, counters, crashes, attributes, languageRows, retention] = await Promise.all([
+  const [dailyRows, versions, osFamilies, shape, counters, crashes, attributes, languageRows, retention, reviews] = await Promise.all([
     db.prepare(DAILY).bind(dev, from, period.end).all<DailyRow>(),
     db.prepare(VERSIONS).bind(dev, start, period.end).all<AppUsage['versions'][number]>(),
     db.prepare(OS_FAMILIES).bind(dev, start, period.end).all<AppUsage['osFamilies'][number]>(),
@@ -182,6 +193,7 @@ export async function loadAppUsage(env: Env, period: Period, includeDev: boolean
     db.prepare(ATTRIBUTES).bind(dev, start, period.end).all<AppUsage['attributes'][number]>(),
     db.prepare(LANGUAGES).bind(dev, after(Math.min(period.start, period.weeksStart)), period.end).all<LanguageDayRow>(),
     db.prepare(RETENTION).first<{ ran_at: number; deleted_count: number; oldest_received_at: number | null }>(),
+    db.prepare(REVIEWS).bind(dev, start, period.end).all<ReviewRow>(),
   ]);
 
   const byDay = new Map(dailyRows.results.map(row => [row.day, row]));
@@ -209,6 +221,7 @@ export async function loadAppUsage(env: Env, period: Period, includeDev: boolean
     attributes: attributes.results,
     encoders: encoderTable(counters.results),
     detection: detectionTable(counters.results),
+    accuracy: accuracyOf(reviews.results),
     languages: languageTables(languageRows.results, period),
     retention: retention ? { ranAt: retention.ran_at, deletedCount: retention.deleted_count, oldestReceivedAt: retention.oldest_received_at } : null,
   };

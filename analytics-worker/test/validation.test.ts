@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARRAY_ATTRIBUTES, ATTRIBUTE_VALUES, ESSENTIAL_ATTRIBUTES, LANGUAGES } from '../src/attributes';
-import { COUNTER_KEYS, DETECT_ESSENTIAL_KEYS, ESSENTIAL_COUNTER_KEYS } from '../src/counters';
-import { appVersionText, validateSummary } from '../src/validation';
+import { COUNTER_KEYS, DETECT_ESSENTIAL_KEYS, ESSENTIAL_COUNTER_KEYS, MAX_COUNTER_VALUE, REVIEW_KEYS } from '../src/counters';
+import { MAX_BODY_BYTES, appVersionText, validateSummary } from '../src/validation';
 import { bodyOf, contractArrayAttributes, contractAttributes, contractEssentialAttributes, contractCounterKeys, contractEssentialCounterKeys, invalidSummaries, smokeSummary, summary, validSummaries } from './fixtures';
 
 const accepted = (value: unknown) => 'summary' in validateSummary(value);
@@ -148,7 +148,7 @@ describe('fields', () => {
   });
 
   it('accepts the detection run counts on the essential level only from schema version 5 (A196)', () => {
-    expect([...DETECT_ESSENTIAL_KEYS].sort()).toEqual(
+    expect([...DETECT_ESSENTIAL_KEYS].filter(key => !REVIEW_KEYS.includes(key)).sort()).toEqual(
       ['detect_completed_cpu', 'detect_completed_gpu', 'detect_failed_cpu', 'detect_failed_gpu', 'detect_started_cpu', 'detect_started_gpu'],
     );
     for (const key of DETECT_ESSENTIAL_KEYS) {
@@ -159,6 +159,27 @@ describe('fields', () => {
     }
     expect(accepted(summary({ schema_version: 5, notice_version: 4, level: 'essential', counters: { detect_rallies: 3 } }))).toBe(false);
     expect(accepted(summary({ schema_version: 4, notice_version: 3, level: 'essential', counters: { session_n_1: 1 } }))).toBe(true);
+  });
+
+  it('accepts the review accuracy keys on the essential level only from schema version 5 (A198)', () => {
+    expect(REVIEW_KEYS).toHaveLength(77);
+    expect(new Set(REVIEW_KEYS).size).toBe(77);
+    for (const key of ['detect_rev_done_beach_tennis_doubles', 'detect_rev_kept_lt50', 'detect_rev_kept_100',
+      'detect_rev_serve_98_100', 'detect_rev_back_0', 'detect_rev_added_30p', 'detect_rev_bounds_3_5']) {
+      expect(REVIEW_KEYS).toContain(key);
+      expect(ESSENTIAL_COUNTER_KEYS.has(key)).toBe(true);
+      expect(accepted(summary({ schema_version: 5, notice_version: 4, level: 'essential', counters: { [key]: 1 } }))).toBe(true);
+      expect(accepted(summary({ schema_version: 4, notice_version: 3, level: 'essential', counters: { [key]: 1 } }))).toBe(false);
+    }
+    for (const key of ['detect_rev_kept_91', 'detect_rev_back_30_40', 'detect_rev_done_tennis', 'detect_rev_done_squash_singles']) {
+      expect(accepted(summary({ schema_version: 5, notice_version: 4, level: 'extended', counters: { [key]: 1 } }))).toBe(false);
+    }
+  });
+
+  it('keeps a summary with all counter keys at the largest value 1 KiB below the body limit', () => {
+    const counters = Object.fromEntries([...COUNTER_KEYS].map(key => [key, MAX_COUNTER_VALUE]));
+    const body = JSON.stringify(summary({ schema_version: 5, notice_version: 4, counters }));
+    expect(new TextEncoder().encode(body).length).toBeLessThan(MAX_BODY_BYTES - 1024);
   });
 
   it('returns the level', () => {

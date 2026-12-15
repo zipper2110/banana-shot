@@ -1,7 +1,7 @@
 import { ESSENTIAL_ATTRIBUTES, SCHEMA_4_ATTRIBUTES, validAttributes, type Attributes } from './attributes';
 import { COUNTER_KEYS, ESSENTIAL_COUNTER_KEYS, ESSENTIAL_COUNTER_KEYS_BEFORE_5, MAX_COUNTER_VALUE } from './counters';
 
-/** The largest request body: 8 KiB. A summary with all counter keys is about 2 KiB. */
+/** The largest request body: 8 KiB. A summary with all 200 counter keys at the largest value is about 6.3 KiB. */
 export const MAX_BODY_BYTES = 8 * 1024;
 
 /**

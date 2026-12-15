@@ -566,6 +566,8 @@ object SwingApplicationFactory {
                 // "Detect points" of the Points tab and "Create and detect points" show this tab
                 pointsPanel.onShowDetect = { clickInCode(button) }
                 tab.onReviewDone = { clickInCode(btnPoints) }
+                // The window title names the step of the tab ("Detect points — Players"), only while the tab shows
+                tab.onCaption = { caption -> if (tab.active) showTitle(caption) }
                 // The sidebar button shows the progress of a run on all tabs
                 tab.onRun = { part, text ->
                     button.progress = part

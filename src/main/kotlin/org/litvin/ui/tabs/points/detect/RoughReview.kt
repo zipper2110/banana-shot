@@ -1043,6 +1043,27 @@ internal class RoughReview(
         say(if (fault) tr("detect.label.faultDeleted", "number" to index + 1) else tr("detect.review.deleted", "number" to index + 1))
     }
 
+    /**
+     * The state of this review that the project files do not keep: the undo steps (Ctrl+Z) and the gap rows that the
+     * user closed. The Detect tab gives it to the next review of the same project, when the user comes back to the tab.
+     */
+    internal class Session(internal val undo: List<UndoStep>, internal val gapClosed: Set<String>)
+
+    /** The state of this review for the next review of the same project ([Session]). */
+    internal fun session(): Session = Session(undoSteps.toList(), gapClosed.toSet())
+
+    /**
+     * Continues the [Session] of an earlier review of the same project. A step whose point is gone (for example deleted on
+     * the Points tab) says so at Ctrl+Z, as before.
+     */
+    internal fun continueSession(session: Session) {
+        undoSteps.clear()
+        undoSteps.addAll(session.undo)
+        gapClosed.clear()
+        gapClosed.addAll(session.gapClosed)
+        reload()
+    }
+
     /** Ctrl+Z: undoes the last delete (puts the point back) or the last add (removes the new point). */
     internal fun undoLast() {
         when (val step = undoSteps.removeLastOrNull()) {
@@ -1107,7 +1128,7 @@ internal class RoughReview(
     }
 
     /** A step that Ctrl+Z undoes. */
-    private sealed interface UndoStep {
+    internal sealed interface UndoStep {
         data class Deleted(val point: PointV1, val winner: Outcome) : UndoStep
 
         /** [afterId]: the point that was selected when the user added [pointId]. [labelKey]: the row of label mode. */

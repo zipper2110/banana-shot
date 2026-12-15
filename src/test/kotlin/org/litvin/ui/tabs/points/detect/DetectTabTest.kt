@@ -72,7 +72,13 @@ class DetectTabTest {
         override val matchRangeMs: LongRange? = null
         override fun winnerOf(pointId: String) = Outcome.NONE
         override fun setBounds(pointId: String, startMs: Long, endMs: Long) = true
-        override fun deletePoint(pointId: String) {}
+        override fun deletePoint(pointId: String) {
+            list = list.filter { it.id != pointId }
+        }
+        override fun restorePoint(point: PointV1, winner: Outcome): Boolean {
+            list = (list + point).sortedBy { it.startMs }
+            return true
+        }
         override fun addPoint(startMs: Long, endMs: Long): String? = null
         override fun markChecked(pointIds: Collection<String>) {
             list = list.map { if (it.id in pointIds) it.copy(auto = it.auto?.copy(checked = true)) else it }
@@ -177,6 +183,38 @@ class DetectTabTest {
                 assertEquals(2, closed)
                 assertEquals(1, done)                                               // Accept all: the app shows the Points tab
                 assertFalse(tab.review != null)
+            }
+        }
+
+    @Test
+    fun `the review that opens again continues the undo steps of the review that closed when the user left`() =
+        withTab { tab, _, _, _ ->
+            edt {
+                tab.activated()
+                fun review(points: Points) = RoughReview(FakeMediaPlayer(MediaScreen.REPLAY_EDITOR), File("video.mp4"), AdjustmentsV1(), points, "b") {
+                    tab.reviewClosed()
+                }
+                val points = Points(listOf(auto("a", 10_000), auto("b", 30_000)))
+                val first = review(points)
+                tab.showReview(first)
+                first.deleteSelectedAs(null)                                        // b goes
+                assertEquals(listOf("a"), points.list.map { it.id })
+                tab.deactivated()
+                tab.activated()
+                val second = review(points)
+                tab.showReview(second)
+                second.undoLast()                                                   // Ctrl+Z in the new review: b comes back
+                assertEquals(listOf("a", "b"), points.list.map { it.id })
+                // A project change forgets the steps
+                second.deleteSelectedAs(null)
+                tab.deactivated()
+                tab.projectChanged()
+                tab.activated()
+                val third = review(points)
+                tab.showReview(third)
+                val before = points.list.map { it.id }
+                third.undoLast()
+                assertEquals(before, points.list.map { it.id })
             }
         }
 

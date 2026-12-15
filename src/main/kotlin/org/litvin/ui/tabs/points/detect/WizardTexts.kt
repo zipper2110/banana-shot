@@ -95,6 +95,14 @@ internal object WizardTexts {
     val SAVED_NOTE get() = tr("detect.wiz.failed.savedNote")
     val TRY_AGAIN get() = tr("detect.wiz.tryAgain")
     val TRY_AGAIN_TIP get() = tr("detect.wiz.tryAgain.tip")
+    val START_OVER get() = tr("detect.wiz.startOver")
+    val START_OVER_TIP get() = tr("detect.wiz.startOver.tip")
+
+    /** The reason why the range step has no Next: the range is shorter than [seconds]. */
+    fun rangeTooShort(seconds: Int) = tr("detect.range.tooShort", "seconds" to seconds)
+
+    /** The note of the failed page when the range of the run is shorter than [seconds]: "Try again" cannot help. */
+    fun rangeTooShortNote(seconds: Int) = tr("detect.wiz.failed.rangeNote", "seconds" to seconds)
     val NO_POINTS_TITLE get() = tr("detect.wiz.noPoints.title")
     val OPEN_REVIEW get() = tr("detect.wiz.openReview")
 

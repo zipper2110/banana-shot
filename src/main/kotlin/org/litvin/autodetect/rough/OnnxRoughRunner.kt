@@ -427,6 +427,13 @@ class OnnxRoughRunner(
         const val RALLY_MODEL = "basedelta"
         const val ENGINE = "onnx-rough-1"
 
+        /**
+         * The shortest match range that the runner takes, in seconds. The Match range step of the wizard uses this
+         * limit too, so that a run never starts with a shorter range (the user, 2026-12-16: a range of 8 s failed at
+         * each "Try again").
+         */
+        const val MIN_RANGE_SECONDS = 10
+
         /** Item 31: see [modelId]. */
         internal fun modelId(modelDir: File): String? = runCatching {
             fun sha(bytes: (java.security.MessageDigest) -> Unit) =
@@ -627,7 +634,9 @@ class OnnxRoughRunner(
             rangeMs ?: return null
             val a = maxOf(0, floor(rangeMs.first / 1000.0).toInt())
             val b = minOf(n, ceil(rangeMs.last / 1000.0).toInt())
-            require(b - a >= 10) { "The match range ${rangeMs.first / 1000.0} s to ${rangeMs.last / 1000.0} s is shorter than 10 s (the video has $n s)." }
+            require(b - a >= MIN_RANGE_SECONDS) {
+                "The match range ${rangeMs.first / 1000.0} s to ${rangeMs.last / 1000.0} s is shorter than $MIN_RANGE_SECONDS s (the video has $n s)."
+            }
             return if (a == 0 && b >= n) null else a to b
         }
     }

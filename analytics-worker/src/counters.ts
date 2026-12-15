@@ -23,9 +23,29 @@ const DETECT_KEYS = [
 // The user (2026-12-12): the essential level counts the runs started, completed and failed of each hardware class, so
 // that the author sees how much people use the detection. Only schema version 5 (notice version 4) sends them there.
 const DETECT_ESSENTIAL_RESULTS = ['started', 'completed', 'failed'];
-export const DETECT_ESSENTIAL_KEYS: ReadonlySet<string> = new Set(
-  DETECT_ESSENTIAL_RESULTS.flatMap(result => DETECT_HARDWARE.map(hardware => `detect_${result}_${hardware}`)),
-);
+// A198, the user (2026-12-15): the accuracy of each finished review of the detection, as ranges, on the essential
+// level (docs/analytics/design.md, "Detection review accuracy"). The app adds 1 to the "done" key of the sport and the
+// format, and to one range key of each measure. A range "lo_hi" is [lo, hi) in percent; "0" and "100" are exact values.
+export const REVIEW_SPORTS = ['tennis', 'padel', 'beach_tennis', 'table_tennis'];
+export const REVIEW_FORMATS = ['singles', 'doubles'];
+/** The ranges of a share that is mostly high: `kept` (kept ÷ detected points) and `serve` (right serve reads). */
+export const REVIEW_HIGH_RANGES = [
+  'lt50', '50_55', '55_60', '60_65', '65_70', '70_75', '75_80', '80_82', '82_84', '84_86', '86_88', '88_90', '90_92',
+  '92_94', '94_96', '96_98', '98_100', '100',
+];
+/** The ranges of a share that is mostly low: `back`, `added` (÷ final points) and `bounds` (÷ kept points). */
+export const REVIEW_LOW_RANGES = ['0', '0_1', '1_2', '2_3', '3_5', '5_7', '7_10', '10_15', '15_20', '20_30', '30p'];
+export const REVIEW_HIGH_MEASURES = ['kept', 'serve'];
+export const REVIEW_LOW_MEASURES = ['back', 'added', 'bounds'];
+export const REVIEW_KEYS: readonly string[] = [
+  ...REVIEW_SPORTS.flatMap(sport => REVIEW_FORMATS.map(format => `detect_rev_done_${sport}_${format}`)),
+  ...REVIEW_HIGH_MEASURES.flatMap(measure => REVIEW_HIGH_RANGES.map(range => `detect_rev_${measure}_${range}`)),
+  ...REVIEW_LOW_MEASURES.flatMap(measure => REVIEW_LOW_RANGES.map(range => `detect_rev_${measure}_${range}`)),
+];
+export const DETECT_ESSENTIAL_KEYS: ReadonlySet<string> = new Set([
+  ...DETECT_ESSENTIAL_RESULTS.flatMap(result => DETECT_HARDWARE.map(hardware => `detect_${result}_${hardware}`)),
+  ...REVIEW_KEYS,
+]);
 // The crash of the previous app session (B-67, docs/crashes/b-67-crash-evidence.md).
 export const CRASH_KINDS = ['native', 'memory', 'freeze', 'unknown'];
 export const CRASH_LIBRARIES = ['corevideo', 'graphics', 'mpv', 'ffmpeg', 'jvm', 'system', 'other'];

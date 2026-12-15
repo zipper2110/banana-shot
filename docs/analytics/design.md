@@ -376,9 +376,17 @@ computer check). Only the class goes out, never the name of the GPU.
 ### Detection review accuracy
 
 A198 (the author, 2026-12-15): how good the detection is on real videos. The lab videos do not show the variety of
-real cameras, courts and sports, so the author needs this number from the users. A review is finished when the user
-has checked all automatic points and has looked at 50 % or more of them. The app sends one result for each detection
-run. A finished review adds 1 to its `detect_rev_done_<sport>_<format>` key and 1 to one range key of each measure. All `detect_rev_*` keys are on the essential level (schema 5, notice version 4).
+real cameras, courts and sports, so the author needs this number from the users. A review is finished when all of
+these are true (`RoughReview.finished`):
+
+- the run has detected points;
+- no automatic point is open (all are checked);
+- no row that a rule of the run removed, and no gap item, is open;
+- the user looked at (selected) 50 % or more of the detected points, in all opens of the review together. The point
+  that the window selects when the review opens does not count as looked at, so "Accept all" with no look does not
+  finish a review.
+
+The app sends one result for each detection run. A finished review adds 1 to its `detect_rev_done_<sport>_<format>` key and 1 to one range key of each measure. All `detect_rev_*` keys are on the essential level (schema 5, notice version 4).
 
 | Key | Meaning |
 |---|---|

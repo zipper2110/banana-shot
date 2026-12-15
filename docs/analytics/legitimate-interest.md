@@ -245,7 +245,10 @@ essential level of schema 5 and notice version 4.
   - no times, no point data, no video data, no file names;
   - no ID of the review, the project, or the video;
   - only finished reviews, so the number is the result of the user, not a
-    review that the user stopped.
+    review that the user stopped. A finished review has no open point, no
+    open removed row or gap item, and the user looked at half or more of the
+    detected points (the full rule is in `docs/analytics/design.md`,
+    "Detection review accuracy").
 - The sport and the format are necessary, because the detection works
   differently for each of them, and a fault in one needs its own fix.
 - This widens the "no feature use" exception of the essential level a second

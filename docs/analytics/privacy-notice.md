@@ -28,7 +28,11 @@ key collects a new type of data. The app then asks the user again.
   the automatic point detection (started, completed, failed; GPU or CPU only)
   to the essential level. The other detection counts are extended. Before
   its first deploy, version 4 also got the accuracy ranges of each finished
-  review (A198, 2026-12-15) on the essential level.
+  review (A198, 2026-12-15) on the essential level: the share of detected
+  points kept, the shares of points brought back, added by hand, or moved,
+  and how often the serve read matched the score. The serve share tells if
+  the read agrees with the score, not if it is the true server: never write
+  "the serve reads were right".
 - Version 3 (B-11 E2, 2026-10-19) moved the app language to the essential
   level and added the Windows display language there. Both are codes of a
   fixed language list, never a region.

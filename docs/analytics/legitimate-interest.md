@@ -212,7 +212,7 @@ The processing: when the user finishes the review of a detection run, the
 app adds 1 to a count of finished reviews for the sport and the format, and 1
 to one range of each of five measures (`docs/analytics/design.md`,
 "Detection review accuracy"): the share of detected points that the user
-kept, the share of sure serve reads that were right, and the shares of points
+kept, the share of sure serve reads that agree with the score, and the shares of points
 that the user brought back, added by hand, or moved by more than 1 s. The
 ranges are wide (for example 90 to 92 %, or 3 to 5 %). The keys are on the
 essential level of schema 5 and notice version 4.
@@ -262,8 +262,8 @@ essential level of schema 5 and notice version 4.
   its neighbours, and a small sport joins "Other sports". The session IDs stay
   in the Worker.
 - New fact for the user: the essential level now also tells how many of the
-  detected points the user kept, added or moved, and if the serve reads were
-  right. Notice version 4 names these items under the essential level before
+  detected points the user kept, added or moved, and how often the serve
+  read matched the score. Notice version 4 names these items under the essential level before
   its first deploy, so the first-start dialog of notice version 4 covers them.
   The off switch stops them as all other essential data.
 - The user can expect this: the app calls the detection a preview, and asks

@@ -376,15 +376,15 @@ computer check). Only the class goes out, never the name of the GPU.
 ### Detection review accuracy
 
 A198 (the author, 2026-12-15): how good the detection is on real videos. The lab videos do not show the variety of
-real cameras, courts and sports, so the author needs this number from the users. The app counts each review once,
-when the user finishes it. A finished review adds 1 to its `detect_rev_done_<sport>_<format>` key and 1 to one range
-key of each measure. All `detect_rev_*` keys are on the essential level (schema 5, notice version 4).
+real cameras, courts and sports, so the author needs this number from the users. A review is finished when the user
+has checked all automatic points and has looked at 50 % or more of them. The app sends one result for each detection
+run. A finished review adds 1 to its `detect_rev_done_<sport>_<format>` key and 1 to one range key of each measure. All `detect_rev_*` keys are on the essential level (schema 5, notice version 4).
 
 | Key | Meaning |
 |---|---|
 | `detect_rev_done_<sport>_<format>` | Finished reviews. `<sport>`: `tennis`, `padel`, `beach_tennis`, `table_tennis` (the sport of the project). `<format>`: `singles`, `doubles`. |
 | `detect_rev_kept_<p>` | Kept detected points ÷ detected points. |
-| `detect_rev_serve_<p>` | Sure serve reads that match the server that the user keeps ÷ sure serve reads. |
+| `detect_rev_serve_<p>` | Sure serve reads that agree with the score ÷ sure serve reads. A read agrees when its side is the side of the score and its end agrees with the majority end of its game: the same check as the serve warning of the review. It does not tell if the read is the true server. |
 | `detect_rev_back_<s>` | Points brought back from the declined list or the gap rows ÷ final points. |
 | `detect_rev_added_<s>` | Points added by hand ÷ final points. |
 | `detect_rev_bounds_<s>` | Kept points with the start or the end moved by more than 1 s ÷ kept points. |

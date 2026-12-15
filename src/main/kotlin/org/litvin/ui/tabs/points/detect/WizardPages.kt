@@ -211,12 +211,10 @@ internal object WizardPages {
      * Step 1: the notice and the computer check [computerCheck]. The preview note ends the notice (the user, 2026-12-15:
      * it replaces the popup at the first use). Its "Send feedback" runs [onFeedback] with the start of the feedback text.
      */
-    fun notice(computerCheck: JComponent?, onFeedback: (message: String) -> Unit = {}): JComponent = Split(Stack(pad = Insets(18, 0, 8, 0), gap = 18).apply {
+    fun notice(computerCheck: JComponent?, onFeedback: (message: String) -> Unit = {}): JComponent = Split(Stack(pad = Insets(18, 0, 8, 0), gap = 14).apply {
         name = "detect-notice-guide"
-        add(JLabel(UiKit.icon(Material2MZ.SPEED, 56, Palette.YELLOW)).apply {
-            name = "detect-notice-icon"
-            horizontalAlignment = SwingConstants.LEFT
-        })
+        // The user (2026-12-15): the preview note joined this column, so the big icon above the title went (the page
+        // must fit 1280x700 at 125 % with no scroll).
         add(WrapText(WizardTexts.NOTICE_TITLE, UiKit.font(22f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, WizardLayout.NOTICE_WIDTH)
             .apply { name = "detect-notice-title" })
         add(noticeLine(Material2AL.APPS, WizardTexts.NOTICE_APPS, "detect-notice-apps"))
@@ -264,9 +262,9 @@ internal object WizardPages {
     }
 
     /** The preview note of step 1: the feature is new and can make errors, and a "Send feedback" button. */
-    private fun previewNote(onFeedback: (message: String) -> Unit): JComponent = Stack(gap = 10).apply {
+    private fun previewNote(onFeedback: (message: String) -> Unit): JComponent = Stack(gap = 8).apply {
         name = "detect-notice-preview-block"
-        add(noticeLine(Material2MZ.SCIENCE, WizardTexts.NOTICE_PREVIEW, "detect-notice-preview"))
+        add(noticeLine(Material2MZ.SCIENCE, WizardTexts.NOTICE_PREVIEW, "detect-notice-preview", size = 14f))
         val feedback = UiButton(WizardTexts.SEND_FEEDBACK, Material2AL.FEEDBACK, UiButton.Kind.QUIET).apply {
             name = "detect-notice-feedback"
             addActionListener { onFeedback(WizardTexts.FEEDBACK_START + " ") }
@@ -467,10 +465,8 @@ internal class ProgressView {
             add(left, BorderLayout.CENTER)
             add(right, BorderLayout.EAST)
         }
-        val guide = Stack(pad = Insets(6, 0, 6, 0), gap = 8).apply {
-            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE).apply { name = "detect-load-note" })
-            tips?.let { add(it) }
-        }
+        // The filming tips are the guide column; the load note is under the bars, next to the load of the computer.
+        val guide = Stack(pad = Insets(6, 0, 6, 0), gap = 8).apply { tips?.let { add(it) } }
         return Split(guide, Stack(pad = Insets(6, 0, 6, 0), gap = 8).apply {
             add(runState)
             add(line(stepText, stepPercent))
@@ -478,6 +474,7 @@ internal class ProgressView {
             add(JPanel().apply { isOpaque = false; preferredSize = Dimension(1, 4) })
             add(line(totalText, totalPercent))
             add(totalBar, gapAfter = 18)
+            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE).apply { name = "detect-load-note" }, gapAfter = 10)
             liveLoad?.let { add(it) }
         }).apply { name = "detect-run" }
     }

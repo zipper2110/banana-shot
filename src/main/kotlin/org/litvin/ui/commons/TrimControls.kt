@@ -27,6 +27,8 @@ internal class TrimControls(
     note: String? = null,
     /** False: the hint under the cards does not show here (the detection wizard shows it above the video). */
     hintInPanel: Boolean = true,
+    /** False: the yellow banner ([outsideBanner]) is not in this panel; the detection wizard shows it above the video. */
+    bannerInPanel: Boolean = true,
 ) : JPanel(BorderLayout()) {
     internal val resetButton = ResetAllButton("trim-reset", tr("adjust.trim.reset")).apply { addActionListener { onReset() } }
 
@@ -62,7 +64,7 @@ internal class TrimControls(
         val column = CardColumn().apply {
             if (note != null) add(WrapText(note, UiKit.font(13f), Palette.FG_2).apply { name = "trim-note" })
             add(summary)
-            add(outsideBanner)
+            if (bannerInPanel) add(outsideBanner)
             TrimEnd.entries.forEach { add(cards.getValue(it)) }
             if (hintInPanel) add(hint)
         }

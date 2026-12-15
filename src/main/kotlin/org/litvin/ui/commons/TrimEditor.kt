@@ -33,6 +33,8 @@ internal class TrimEditor(
     note: String? = null,
     /** False: the hint of the trim panel does not show in the panel ([TrimControls]). */
     hintInPanel: Boolean = true,
+    /** False: the yellow banner of the trim panel is not in the panel ([TrimControls]). */
+    bannerInPanel: Boolean = true,
 ) {
     /** What the user can do in the editor. The caller changes the trim or the player. */
     interface Actions {
@@ -55,7 +57,7 @@ internal class TrimEditor(
         fun nudge(deltaMs: Long)
     }
 
-    val controls = TrimControls(onSet = actions::setEnd, onGoTo = actions::goTo, onReset = actions::reset, note = note, hintInPanel = hintInPanel)
+    val controls = TrimControls(onSet = actions::setEnd, onGoTo = actions::goTo, onReset = actions::reset, note = note, hintInPanel = hintInPanel, bannerInPanel = bannerInPanel)
 
     val timeline = TrimTimeline(
         onSeek = { ms ->

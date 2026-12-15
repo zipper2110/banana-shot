@@ -89,6 +89,8 @@ internal class BeforeDetection(private val source: RangeVideo) {
         // S6 (the user, 2026-12-15): the reason and the hint show above the video, so that the side panel is low
         // enough for a low window. There they take room from the video only, which shrinks.
         hintInPanel = false,
+        // The yellow banner (the range cuts off points) too: with it, the side panel was too high for 1280x700.
+        bannerInPanel = false,
         actions = object : TrimEditor.Actions {
             override fun setEnd(end: TrimEnd) = setEnd(end, player.currentTimeMs())
             override fun goTo(end: TrimEnd) = this@BeforeDetection.goTo(end)
@@ -131,6 +133,7 @@ internal class BeforeDetection(private val source: RangeVideo) {
             background = Palette.BG
             add(WrapText(REASON, UiKit.font(13f), Palette.FG_2).apply { name = "trim-note" })
             add(WrapText(tr("adjust.trim.hint"), UiKit.font(12f), Palette.FG_3).apply { name = "trim-hint" })
+            add(editor.controls.outsideBanner)
         }
         // S6 (the user, 2026-12-15): the video shrinks on a low window, so that the range bar and the play controls
         // under it always show. The player keeps the aspect of the video in its area.

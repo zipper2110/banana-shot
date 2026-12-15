@@ -46,7 +46,11 @@ object WizardScaleSnapshotMain {
         override fun estimateSeconds(video: File, rangeMs: LongRange?) = 180.0
     }
 
-    private class Host(override val projectDir: File, override val video: File) : DetectHost {
+    /**
+     * [cutRange]: the project has 2 points, and the range of the step starts after the first one. The step then shows
+     * the yellow banner (the range cuts off points), its highest form.
+     */
+    private class Host(override val projectDir: File, override val video: File, private val cutRange: Boolean = false) : DetectHost {
         override val videoSeconds: Double? = 600.0
         override val trimRangeMs: LongRange? = null
         override val advancedScoring = false
@@ -54,8 +58,11 @@ object WizardScaleSnapshotMain {
         override fun autoPoints() = emptyList<PointV1>()
         override fun openReview() {}
         // A fake player: the Match range step shows its full page (the video area, the range bar, the play controls)
-        override fun openRangeVideo(): RangeVideo? =
-            RangeVideo(org.litvin.ui.flow.fakes.FakeMediaPlayer(org.litvin.media.MediaScreen.POINTS), video, 600_000L, null)
+        override fun openRangeVideo(): RangeVideo? = RangeVideo(
+            org.litvin.ui.flow.fakes.FakeMediaPlayer(org.litvin.media.MediaScreen.POINTS), video, 600_000L,
+            initial = if (cutRange) TrimRange(60_000L, 600_000L) else null,
+            points = if (cutRange) listOf(10_000L to 20_000L, 300_000L to 310_000L) else emptyList(),
+        )
         override fun applyMatchRange(range: TrimRange, durationMs: Long) {}
         override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>?): ImportPlan? = null
     }
@@ -145,6 +152,21 @@ object WizardScaleSnapshotMain {
             wizard.resultFormat = null
             wizard.show(RoughWizard.Step.FAILED)
             page("failed")
+            frame.dispose()
+            // The range page with the yellow banner: a second wizard, because a wizard keeps its range page
+            wizard = RoughWizard(
+                JPanel(), engine, Host(project, video, cutRange = true), root,
+                workDir = { dir, v -> File(root, VideoIdentity.workName(dir, v)) },
+                loadSettings = { DetectSettings() },
+                saveSettings = {},
+                confirmErase = { true },
+            )
+            frame = wizard.build()
+            frame.addNotify()
+            val bounds = WizardLayout.window(java.awt.Rectangle(0, 0, areaWidth, areaHeight))
+            frame.setBounds(0, 0, bounds.width, bounds.height)
+            wizard.show(RoughWizard.Step.RANGE)
+            page("range-cut")
             frame.dispose()
         }
         root.deleteRecursively()

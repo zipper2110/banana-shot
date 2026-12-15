@@ -315,7 +315,14 @@ internal object WizardPages {
      * The end step of a failed or [stopped] run: the facts of the run [run] (its work files), and the error of [state].
      * [rough] (the release view) counts the Rough stages only.
      */
-    fun failed(run: EarlierRun?, stopped: Boolean, state: DetectState.Failed?, rough: Boolean, serve: Boolean = true): JComponent {
+    fun failed(
+        run: EarlierRun?,
+        stopped: Boolean,
+        state: DetectState.Failed?,
+        rough: Boolean,
+        serve: Boolean = true,
+        note: String = WizardTexts.SAVED_NOTE,
+    ): JComponent {
         val stage = run?.openStage?.let(DetectTexts::stage)
         val error = state?.message?.let(DetectTexts::error) ?: run?.error
         val facts = DialogGroup(
@@ -333,7 +340,7 @@ internal object WizardPages {
             add(JLabel(UiKit.icon(Material2AL.ERROR_OUTLINE, 48, Palette.RED)).apply { horizontalAlignment = SwingConstants.LEFT })
             add(WrapText(if (stopped) WizardTexts.STOPPED_TITLE else WizardTexts.FAILED_TITLE, UiKit.font(20f, UiKit.Weight.BOLD),
                 Palette.FG_STRONG, 1.3f, WizardLayout.NOTICE_WIDTH).apply { name = "detect-failed-title" })
-            add(WrapText(WizardTexts.SAVED_NOTE, UiKit.font(13.5f), Palette.FG_2, 1.45f, WizardLayout.NOTICE_WIDTH).apply { name = "detect-failed-note" })
+            add(WrapText(note, UiKit.font(13.5f), Palette.FG_2, 1.45f, WizardLayout.NOTICE_WIDTH).apply { name = "detect-failed-note" })
         }
         return Split(guide, Stack(pad = Insets(18, 0, 8, 0), gap = 16).apply { add(facts) }).apply { name = "detect-failed" }
     }

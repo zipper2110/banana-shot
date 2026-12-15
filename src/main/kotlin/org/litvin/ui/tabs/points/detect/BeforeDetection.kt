@@ -10,6 +10,8 @@ import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.commons.heightAtWidth
+import org.litvin.ui.commons.NoticeBox
+import org.kordamp.ikonli.material2.Material2OutlinedMZ
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.TrimEditor
 import org.litvin.ui.commons.TrimEnd
@@ -73,11 +75,14 @@ internal class RangeVideo(
  * As on the Trim sub-tab: "Reset all" gives the full video, and the yellow banner shows when the range cuts off
  * points of the project (the points stay in the project).
  *
+ * A range shorter than [minRangeMs] (the shortest range of the runner) shows the note detect-range-short above the
+ * video, and the wizard disables Next (the user, 2026-12-16).
+ *
  * Component IDs: before-detect, before-detect-video, trim-note (the reason), the IDs of the trim editor
  * (trim-timeline, trim-start-card, trim-end-card, trim-reset, ...) and of its playback bar (detect-range-play-pause,
  * detect-range-seek-back-5s, ...).
  */
-internal class BeforeDetection(private val source: RangeVideo) {
+internal class BeforeDetection(private val source: RangeVideo, private val minRangeMs: Long = 0L) {
     private val player = source.player
     private val durationMs = source.durationMs
 
@@ -119,6 +124,24 @@ internal class BeforeDetection(private val source: RangeVideo) {
     /** The range that the step shows now. */
     internal val range: TrimRange get() = TrimRange(startMs, endMs)
 
+    /**
+     * True when the range is shorter than [minRangeMs]: the detection cannot run on it. The step then shows
+     * [shortNote], and the wizard disables Next (the user, 2026-12-16).
+     */
+    internal val tooShort: Boolean get() = endMs - startMs < minRangeMs
+
+    /** Runs after each change of the range. The wizard sets its Next button here. */
+    internal var onChange: () -> Unit = {}
+
+    /** The note above the video while the range is too short for the detection. */
+    internal val shortNote = NoticeBox(
+        text = { WizardTexts.rangeTooShort((minRangeMs / 1000).toInt()) },
+        ikon = Material2OutlinedMZ.WARNING,
+    ).apply {
+        name = "detect-range-short"
+        isVisible = false
+    }
+
     /** The view of the step. The first use loads the video at the start of the range. */
     val component: JComponent by lazy { build() }
 
@@ -135,6 +158,7 @@ internal class BeforeDetection(private val source: RangeVideo) {
             add(WrapText(REASON, UiKit.font(13f), Palette.FG_2).apply { name = "trim-note" })
             add(WrapText(tr("adjust.trim.hint"), UiKit.font(12f), Palette.FG_3).apply { name = "trim-hint" })
             add(editor.controls.outsideBanner)
+            add(shortNote)
         }
         // S6 (the user, 2026-12-15): the video shrinks on a low window, so that the range bar and the play controls
         // under it always show. The player keeps the aspect of the video in its area.
@@ -197,6 +221,11 @@ internal class BeforeDetection(private val source: RangeVideo) {
             trimEndMs = endMs.takeIf { it < durationMs },
         )
         editor.render(trim, durationMs, source.points)
+        if (shortNote.isVisible != tooShort) {
+            shortNote.isVisible = tooShort
+            shortNote.parent?.revalidate()
+        }
+        onChange()
     }
 
     internal companion object {

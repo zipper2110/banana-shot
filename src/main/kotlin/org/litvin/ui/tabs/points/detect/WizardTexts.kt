@@ -18,7 +18,6 @@ internal object WizardTexts {
     val ROW_NOTICE get() = tr("detect.wiz.row.notice")
     val ROW_RANGE get() = tr("detect.wiz.row.range")
     val ROW_PLAYERS_SCORE get() = tr("detect.wiz.row.playersScore")
-    val ROW_SETTINGS get() = tr("detect.wiz.row.settings")
     val ROW_DETECTION get() = tr("detect.wiz.row.detection")
     val ROW_IDENTIFY get() = tr("detect.wiz.row.identify")
     val ROW_REVIEW get() = tr("detect.wiz.row.review")

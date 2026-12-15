@@ -45,6 +45,8 @@ internal class PlayersStep(
     private val onSave: (PlayersScore) -> Unit,
     initialFormat: String? = null,
     private val onFormat: () -> Unit = {},
+    /** The settings under the players in the work column (the clip times), or null. */
+    settings: JComponent? = null,
 ) {
     private val formatChoice = SegmentedChoice(
         "detect-format",
@@ -81,6 +83,7 @@ internal class PlayersStep(
                 p1Label = row(side(1), playerRow(p1Swatch, p1Name))
                 p2Label = row(side(2), playerRow(p2Swatch, p2Name))
             })
+            settings?.let { add(it) }
         },
     ).apply { name = "detect-players" }
 

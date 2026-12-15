@@ -457,8 +457,11 @@ internal class ProgressView {
         foreground = Palette.FG
     }
 
-    /** The page of the step. [liveLoad] is the live load strip (A148), or null. */
-    fun page(liveLoad: JComponent?): JComponent {
+    /**
+     * The page of the step. [liveLoad] is the live load strip (A148), or null. [tips] (the filming tips) are in the guide
+     * column, so that the user can read them while the run works (the user, 2026-12-15).
+     */
+    fun page(liveLoad: JComponent?, tips: JComponent? = null): JComponent {
         fun line(left: JComponent, right: JComponent) = JPanel(BorderLayout(8, 0)).apply {
             isOpaque = false
             add(left, BorderLayout.CENTER)
@@ -466,6 +469,7 @@ internal class ProgressView {
         }
         val guide = Stack(pad = Insets(6, 0, 6, 0), gap = 8).apply {
             add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE).apply { name = "detect-load-note" })
+            tips?.let { add(it) }
         }
         return Split(guide, Stack(pad = Insets(6, 0, 6, 0), gap = 8).apply {
             add(runState)

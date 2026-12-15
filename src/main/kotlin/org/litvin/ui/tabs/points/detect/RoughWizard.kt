@@ -93,7 +93,7 @@ internal class RoughWizard(
      * The steps of the wizard, in order. [FAILED] and [NO_POINTS] are end steps. A197 item 13: [RESULT] comes after a run
      * that added points; the review opens only from it (Next).
      */
-    enum class Step { EARLIER, NOTICE, RANGE, PLAYERS, CHECK_START, PROGRESS, RESULT, FAILED, NO_POINTS }
+    enum class Step { EARLIER, NOTICE, RANGE, PLAYERS, PROGRESS, RESULT, FAILED, NO_POINTS }
 
     /** A197 item 21: the players step, made once for each open of the wizard, so Back keeps what the user typed. */
     private var playersStep: PlayersStep? = null
@@ -101,11 +101,21 @@ internal class RoughWizard(
     /** A197 item 24: one load strip for the wizard, so that its line keeps the samples when the page changes. */
     private val liveLoad: JComponent? by lazy { liveLoadPart?.invoke() }
 
-    private fun playersPage(): JComponent =
-        (playersStep ?: PlayersStep(host.playersScore, host::savePlayersScore, initialFormat(), onFormat = ::formatPicked).also { playersStep = it })
-            .component
+    /**
+     * The user (2026-12-15): one step for the players and the settings. The work column has the players, then the clip
+     * times; the Start button and the run time are under them.
+     */
+    private fun playersPage(): JComponent {
+        val players = playersStep ?: PlayersStep(
+            host.playersScore, host::savePlayersScore, initialFormat(),
+            onFormat = ::formatPicked,
+            settings = WizardPages.clips(padBefore, padAfter),
+        ).also { playersStep = it }
+        estimate()
+        return players.component
+    }
 
-    /** The user picked singles or doubles: Next of the players step is on now. */
+    /** The user picked singles or doubles: Start of the players step is on now. */
     private fun formatPicked() {
         if (step == Step.PLAYERS) setButtons()
     }
@@ -160,7 +170,7 @@ internal class RoughWizard(
         computerCheckPart?.invoke(workRoot, detectSeconds())?.also { check ->
             check.whenChanged {
                 if (step == Step.NOTICE) setButtons()
-                if (step == Step.CHECK_START) showTime()
+                if (step == Step.PLAYERS) showTime()
             }
         }
     }
@@ -173,7 +183,7 @@ internal class RoughWizard(
     /** The choice of step 2, or null before the user leaves step 2. */
     internal val choice: MatchRangeChoice? get() = rangeChoice
 
-    // Step 3: "Check and start".
+    // Step 3: the players and the settings. The filming tips are on the Detection step (the user, 2026-12-15).
     internal val filmingTips by lazy { FilmingTips() }
     /** A197 (the user, 2026-12-13): the run time, in a muted text on the row of the Start button. */
     private val timeText = JLabel().apply {
@@ -228,15 +238,12 @@ internal class RoughWizard(
     internal fun build(): JFrame {
         frame.name = "detect-wizard"
         frame.isResizable = true
-        // A195: the Preview mark in the header
-        val title = DialogKit.head(WizardTexts.TITLE, tr("detect.wizard.subPreview"))
-        val head = Stack(gap = 0).apply {
-            add(title)
-            add(JPanel(BorderLayout()).apply {
-                isOpaque = false
-                border = BorderFactory.createEmptyBorder(6, DialogKit.PAD_X, 10, DialogKit.PAD_X)
-                add(steps, BorderLayout.CENTER)
-            })
+        // The user (2026-12-15): no title row. The window caption names the step (see [syncRow]), and step 1 says that
+        // the detection is a preview. The step row is the top of the window.
+        val head = JPanel(BorderLayout()).apply {
+            isOpaque = false
+            border = BorderFactory.createEmptyBorder(16, DialogKit.PAD_X, 10, DialogKit.PAD_X)
+            add(steps, BorderLayout.CENTER)
         }
         val body = Stack(pad = Insets(8, DialogKit.PAD_X, 0, DialogKit.PAD_X), gap = 0).apply { add(page) }
         val scroll = DialogKit.scrollBody(body)
@@ -346,7 +353,7 @@ internal class RoughWizard(
     private fun rowSteps(): List<Step> {
         val list = ArrayList<Step>()
         if (showsEarlier) list += Step.EARLIER
-        list += listOf(Step.NOTICE, Step.RANGE, Step.PLAYERS, Step.CHECK_START, Step.PROGRESS)
+        list += listOf(Step.NOTICE, Step.RANGE, Step.PLAYERS, Step.PROGRESS)
         if (step == Step.FAILED) list += Step.FAILED else list += Step.RESULT
         return list
     }
@@ -355,8 +362,7 @@ internal class RoughWizard(
         Step.EARLIER -> WizardTexts.ROW_EARLIER
         Step.NOTICE -> WizardTexts.ROW_NOTICE
         Step.RANGE -> WizardTexts.ROW_RANGE
-        Step.PLAYERS -> tr("detect.players.title")           // A197 item 21: the names and the colors, no score
-        Step.CHECK_START -> tr("detect.wiz.row.settings")     // A197: a settings step (the user, 2026-12-13)
+        Step.PLAYERS -> tr("detect.wiz.row.playersSettings") // the names, the colors and the clip times (the user, 2026-12-15)
         Step.PROGRESS -> WizardTexts.ROW_DETECTION
         Step.RESULT -> tr("detect.wiz.row.result")
         Step.FAILED -> if (failureStopped) WizardTexts.ROW_STOPPED else WizardTexts.ROW_FAILED
@@ -373,6 +379,8 @@ internal class RoughWizard(
         steps.failedEnd = failed
         // A run with no points is at the Result item: its page is the result
         steps.current = row.indexOf(if (step == Step.NO_POINTS) Step.RESULT else step).coerceAtLeast(0)
+        // The window caption: "Detect points — Players", with the name of the step under its circle.
+        frame.title = tr("detect.wiz.windowTitle", "title" to WizardTexts.TITLE, "step" to steps.labels[steps.current])
     }
 
     /** Goes to [next]: the step row, the page and the buttons of that step. The window keeps its size and place. */
@@ -388,8 +396,7 @@ internal class RoughWizard(
                 Step.NOTICE -> WizardPages.notice(computerCheck?.component, host::openFeedback)
                 Step.RANGE -> rangePage()
                 Step.PLAYERS -> playersPage()
-                Step.CHECK_START -> checkStartPage()
-                Step.PROGRESS -> progress.page(liveLoad)
+                Step.PROGRESS -> progress.page(liveLoad, filmingTipsGroup(filmingTips))
                 Step.RESULT -> WizardPages.result(resultCount, resultFormat)
                 Step.FAILED -> WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true, serve = hasServe())
                 Step.NO_POINTS -> Column(emptyPlan?.let(WizardPages::noPoints) ?: JPanel())
@@ -442,18 +449,12 @@ internal class RoughWizard(
             }
             Step.PLAYERS -> {
                 right += back(Step.RANGE)
-                // The user (2026-12-14): Next needs the singles or doubles choice
+                // The user (2026-12-14): Start needs the singles or doubles choice
                 val chosen = playersStep?.format != null
-                right += WizardPages.button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME, tr("detect.players.formatTip").takeUnless { chosen }) {
-                    playersStep?.save()
-                    val format = playersStep?.format
-                    host.projectDir?.let { dir -> if (format != null) runCatching { MatchFormatChoice.write(dir, format) } }
-                    if (continueAfterPlayers) continueRun() else show(Step.CHECK_START)
-                }.apply { isEnabled = chosen }
-            }
-            Step.CHECK_START -> {
-                right += back(Step.PLAYERS)
-                right += startButton()
+                right += startButton().apply {
+                    isEnabled = chosen && !engine.isRunning
+                    toolTipText = tr("detect.players.formatTip").takeUnless { chosen }
+                }
                 right += timeText
             }
             Step.PROGRESS -> {
@@ -461,7 +462,7 @@ internal class RoughWizard(
                 if (running) {
                     left += WizardPages.button(WizardTexts.STOP, "detect-stop", UiButton.Kind.DANGER, WizardTexts.STOP_TIP) { engine.stop() }
                 } else {
-                    right += back(Step.CHECK_START)
+                    right += back(Step.PLAYERS)
                 }
                 val close = if (running) tr("detect.wizard.closeContinue") else WizardTexts.CLOSE
                 right += WizardPages.button(close, "detect-close", tip = WizardTexts.CLOSE_RUN_TIP) { frame.dispose() }
@@ -525,7 +526,15 @@ internal class RoughWizard(
     private fun startButton() = UiButton(WizardTexts.START, Material2MZ.PLAY_ARROW, UiButton.Kind.LIME).apply {
         name = "detect-start"
         isEnabled = !engine.isRunning
-        addActionListener { startRun() }
+        addActionListener { startFromPlayers() }
+    }
+
+    /** Start of the players step: saves the names, the colors and the format, then starts or continues the run. */
+    private fun startFromPlayers() {
+        playersStep?.save()
+        val format = playersStep?.format
+        host.projectDir?.let { dir -> if (format != null) runCatching { MatchFormatChoice.write(dir, format) } }
+        if (continueAfterPlayers) continueRun() else startRun()
     }
 
     // ---- Step 0: the earlier run.
@@ -544,7 +553,7 @@ internal class RoughWizard(
     }
 
     /**
-     * True while the players step asks singles or doubles for "Continue the run": its Next continues the run. The user
+     * True while the players step asks singles or doubles for "Continue the run": its Start continues the run. The user
      * (2026-12-14): the format of a run comes only from the choice of the user, so a stopped run of a project with no
      * saved choice (from before) does not continue as singles.
      */
@@ -616,19 +625,7 @@ internal class RoughWizard(
         rangeView = null
     }
 
-    // ---- Step 3: "Check and start".
-
-    /**
-     * The settings step: the filming tips and the clip times (A194, with no video check: A197 Q1). A197 (the user,
-     * 2026-12-13): no close note (the Detection step has "Close and continue the detection") and no run time box (the
-     * run time is next to the Start button).
-     */
-    private fun checkStartPage(): JComponent {
-        estimate()
-        // S6: the filming tips are help (the guide column); the clip times are the settings (the work column)
-        return Split(filmingTipsGroup(filmingTips), Stack(gap = 12).apply { add(WizardPages.clips(padBefore, padAfter)) })
-            .apply { name = "detect-check-start" }
-    }
+    // ---- Step 3: the run time of the players and settings step.
 
     /**
      * The run time of the range on this computer, outside the event thread: the estimate of the runner, else the Rough

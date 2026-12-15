@@ -8,6 +8,9 @@ import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.VideoIdentity
 import org.litvin.autodetect.rough.OnnxRoughRunner
+import org.litvin.i18n.AppLanguage
+import org.litvin.i18n.I18n
+import org.litvin.i18n.Messages
 import org.litvin.points.PointV1
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.Component
@@ -34,6 +37,7 @@ import kotlin.math.ceil
  * (Windows with the taskbar), 1440x780 (the Mac 1440x900 with the menu bar and the Dock, measured 2026-12-15) and
  * 1280x700. Each page line says if the page scrolls. A page that scrolls, or a control that is cut, is a problem too.
  * The exit code is 1 when a page has a problem.
+ * -Dwizard.languages=en,de,ja (the codes of [AppLanguage]) makes the pages in each language; the default is English.
  */
 object WizardScaleSnapshotMain {
     private class Engine : DetectEngine {
@@ -81,13 +85,18 @@ object WizardScaleSnapshotMain {
             args.size > 1 -> args.drop(1).map { a -> a.split('x').let { it[0].toInt() to it[1].toInt() } }
             else -> AREAS
         }
-        val problems = areas.sumOf { (w, h) -> check(out, w, h) }
+        val languages = System.getProperty("wizard.languages")?.split(",")?.map(String::trim) ?: listOf("en")
+        val problems = languages.sumOf { code ->
+            I18n.install(Messages.of(AppLanguage.entries.first { it.code == code }))
+            println("language $code")
+            areas.sumOf { (w, h) -> check(out, w, h, code) }
+        }
         println(if (problems == 0) "ALL PAGES FIT" else "$problems FIT PROBLEMS")
         System.exit(if (problems == 0) 0 else 1)
     }
 
     /** Shows each page in the window of the work area [areaWidth] x [areaHeight]. Returns the count of problems. */
-    private fun check(out: File, areaWidth: Int, areaHeight: Int): Int {
+    private fun check(out: File, areaWidth: Int, areaHeight: Int, code: String = "en"): Int {
         val root = File(out, "work-${System.nanoTime()}").apply { mkdirs() }
         val project = File(root, "project").apply { mkdirs() }
         val video = File(root, "match.mp4").apply { writeBytes(ByteArray(4096) { (it % 251).toByte() }) }
@@ -120,7 +129,7 @@ object WizardScaleSnapshotMain {
             val bounds = WizardLayout.window(java.awt.Rectangle(0, 0, areaWidth, areaHeight))
             frame.setBounds(0, 0, bounds.width, bounds.height)
             val scale = frame.graphicsConfiguration.defaultTransform.scaleX
-            tag = "${areaWidth}x$areaHeight-${(scale * 100).toInt()}"
+            tag = "${areaWidth}x$areaHeight-${(scale * 100).toInt()}" + if (code == "en") "" else "-$code"
             println("display scale $scale, window ${frame.width}x${frame.height}")
         }
         // The probe starts short commands (nvidia-smi, reg, PowerShell) with time limits of 4 and 8 s.
@@ -134,8 +143,7 @@ object WizardScaleSnapshotMain {
             frame.contentPane.find("detect-format-1")?.let { (it as JButton).doClick() }   // doubles: the team texts
             page("players-doubles")
             frame.contentPane.find("detect-format-0")?.let { (it as JButton).doClick() }   // the user picks singles or doubles
-            frame.contentPane.find("detect-next")?.let { (it as JButton).doClick() }
-            page("check-and-start")
+            page("players-and-settings")                            // the players and the settings are one step (2026-12-15)
             engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
             engine.feed.line("@stage image start")
             engine.feed.line("@progress image 0.310")

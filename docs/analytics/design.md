@@ -493,6 +493,7 @@ counter keys. `EnabledAnalytics` converts each event to counter changes.
 | Color, crop or rotation changed | The Colors and Transform sub-tabs of Colors & Transform, user input only |
 | Export started and result | `RenderQueueManager`: `RUNNING` and `finishRequest`. Use a small listener with only the facts above, not `RenderJob`. |
 | Detection run started and result (A196) | `DetectAnalytics` (the `app` package): a listener of `DetectRunner` states. The exit (`beginAnalyticsExit`) counts an active run as interrupted before the runner stops. |
+| Review finished (A198) | `RoughReview.finishStats` at the close of the release review: the event `DetectReviewDone` with the percents of `ReviewTally`. A review is finished when no automatic point and no removed row of the run is open, and the user selected half or more of the detected points (in all opens). One send for each run (`autodetect/review-stats.json`). The serve measure is "the serve read agrees with the score", not "the read is the true server". |
 
 ### Desktop classes
 

@@ -158,7 +158,7 @@ private fun segColor(state: SegState): Color = when (state) {
 internal fun eyebrow(text: String, color: Color = Palette.LIME, id: String? = null): JLabel = object : JLabel(DisplayFormats.upper(text)) {
     // The label measures the text without the letter spacing, so it adds the width of the spacing.
     override fun getPreferredSize(): Dimension = super.getPreferredSize().let {
-        Dimension(ceil(UiKit.textWidth(this.text, font)).toInt() + 4, it.height)
+        Dimension(maxOf(ceil(UiKit.textWidth(this.text, font)).toInt() + 4, getFontMetrics(font).stringWidth(this.text) + 2), it.height)
     }
 }.apply {
     name = id
@@ -313,7 +313,20 @@ internal class FocusHero(
         texts.add(eyebrow(eyebrow, eyebrowColor, "detect-hero-eyebrow"))
         val titleText = WrapText(title, UiKit.trackedFont(titleSize, -0.01, UiKit.Weight.SEMIBOLD), Palette.FG, 1.25f, 520).apply { name = titleId }
         texts.add(titleText)
-        lede?.let { texts.add(WrapText(it, UiKit.font(14f), Palette.FG_2, 1.55f, 520).apply { name = ledeId }, gapAfter = extrasGap) }
+        lede?.let { texts.add(WrapText(it, UiKit.font(14f), Palette.FG_2, 1.55f, 520).apply { name = ledeId }) }
+        // A larger gap before the extras: a spacer, which a TIGHT card does not show
+        if (lede != null && extras.isNotEmpty() && extrasGap > textGap) {
+            val extra = extrasGap - textGap
+            texts.add(object : JComponent(), DensityAware {
+                override var density = Density.FULL
+                    set(v) {
+                        field = v
+                        isVisible = v != Density.TIGHT
+                    }
+
+                override fun getPreferredSize() = Dimension(1, extra - textGap)
+            }, gapAfter = textGap)
+        }
         extras.forEach { texts.add(it) }
         picture?.let { add(it) }
         add(texts)

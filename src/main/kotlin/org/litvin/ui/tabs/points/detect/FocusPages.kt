@@ -270,13 +270,14 @@ internal object FocusPages {
      * The main part of the Result step: the format warning (orange: it is not an error) with [startOver] (the user,
      * 2026-12-16), the three tasks of the review (.b-steps), the [warnings] of the run, and the preview note.
      */
-    fun resultMain(format: ResultFormat?, warnings: List<String>, startOver: JComponent): JComponent = Stack(gap = 18).apply {
+    fun resultMain(format: ResultFormat?, warnings: List<String>, startOver: JComponent): JComponent = DensityStack(18, 8).apply {
         name = "detect-result"
         WizardPages.resultMismatchText(format)?.let { text ->
             add(Callout(Material2OutlinedAL.ERROR_OUTLINE, tr("detect.result.mismatch.title"), text, Tone.ORANGE, textId = "detect-result-mismatch-title",
                 secondId = "detect-result-mismatch-text", action = startOver).apply { name = "detect-result-mismatch" })
         }
-        add(eyebrow(FocusTexts.IN_REVIEW, Palette.FG_3), gapAfter = 8)
+        // a TIGHT card (a low tab) does not show the eyebrow: the numbered tasks stay
+        add(HiddenWhenTight(eyebrow(FocusTexts.IN_REVIEW, Palette.FG_3)), gapAfter = 8)
         val icons = listOf(Material2OutlinedAL.FACT_CHECK, Material2OutlinedAL.EMOJI_EVENTS, Material2OutlinedMZ.SCORE)
         add(TileRow(listOf("detect.result.step1", "detect.result.step2", "detect.result.step3").mapIndexed { i, key ->
             ReviewStep(i + 1, icons[i], tr(key), FocusTexts.OPTIONAL.takeIf { i == 1 }, "detect-result-step${i + 1}")
@@ -621,10 +622,12 @@ internal class StageList : JPanel(null), HeightForWidth {
         }
 
         override fun doLayout() {
+            // the state column is 70 px, or wider for a longer word ("Aguardando")
             val r = right.preferredSize
-            right.setBounds(width - PAD_X - RIGHT, (height - r.height) / 2, RIGHT, r.height)
+            val rw = maxOf(RIGHT, r.width)
+            right.setBounds(width - PAD_X - rw, (height - r.height) / 2, rw, r.height)
             val x = PAD_X + DISC_COLUMN + GAP
-            val w = (width - x - RIGHT - GAP - PAD_X).coerceAtLeast(0)
+            val w = (width - x - rw - GAP - PAD_X).coerceAtLeast(0)
             val l = label.preferredSize
             if (state == SegState.NOW) {
                 val top = (height - l.height - BAR_TOP - 8) / 2

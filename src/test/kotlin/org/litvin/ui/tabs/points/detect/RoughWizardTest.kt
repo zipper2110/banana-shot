@@ -215,7 +215,7 @@ class RoughWizardTest {
                 assertEquals("Pick singles or doubles to proceed", frame.button("detect-start").toolTipText)
                 assertNull(wizard.currentSettings().format)
                 // No pick yet: the player texts
-                assertTrue("Player 1" in labels(frame) && "Team 1" !in labels(frame))
+                assertTrue("PLAYER 1" in labels(frame) && "TEAM 1" !in labels(frame))   // option B: upper case side labels
                 assertEquals("The detection works differently for singles and doubles, so pick the correct one.", text(frame, "detect-players-guide"))
                 assertNull((frame.find("detect-player-1-name") as JTextField).getClientProperty("JTextField.placeholderText"))
                 frame.setSize(1200, 800)
@@ -223,7 +223,7 @@ class RoughWizardTest {
                 frame.button("detect-format-1").doClick()                           // Doubles
                 assertTrue(frame.button("detect-start").isEnabled)
                 // Doubles: 2 teams (the manager, 2026-12-15)
-                assertTrue("Team 1" in labels(frame) && "Team 2" in labels(frame) && "Player 1" !in labels(frame))
+                assertTrue("TEAM 1" in labels(frame) && "TEAM 2" in labels(frame) && "PLAYER 1" !in labels(frame))
                 // Option B: the same sentence for both formats; the labels and the hints change
                 assertEquals("The detection works differently for singles and doubles, so pick the correct one.", text(frame, "detect-players-guide"))
                 listOf("detect-player-1-name", "detect-player-2-name").forEach {
@@ -231,7 +231,7 @@ class RoughWizardTest {
                 }
                 snapshot(frame, "rough-2-players-doubles")
                 frame.button("detect-format-0").doClick()                           // Singles: the player texts again
-                assertTrue("Player 2" in labels(frame) && "Team 2" !in labels(frame))
+                assertTrue("PLAYER 2" in labels(frame) && "TEAM 2" !in labels(frame))
                 assertNull((frame.find("detect-player-2-name") as JTextField).getClientProperty("JTextField.placeholderText"))
                 frame.button("detect-format-1").doClick()                           // Doubles
                 // The user (2026-12-15): the players and the settings are one step

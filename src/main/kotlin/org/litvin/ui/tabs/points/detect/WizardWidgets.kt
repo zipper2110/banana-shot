@@ -214,7 +214,17 @@ internal class Callout(
     private val iconOnly: Boolean = false,
     /** The color of the second text; null: --fg (--yellow-text in a warning). */
     secondColor: java.awt.Color? = null,
-) : JPanel(null), HeightForWidth {
+) : JPanel(null), HeightForWidth, DensityAware {
+    private val padY = if (small) 13 else 14
+
+    /** TIGHT (a low tab): 6 px less padding over and under the texts. */
+    override var density = Density.FULL
+        set(v) {
+            field = v
+            val y = if (v == Density.TIGHT) padY - 6 else padY
+            border = BorderFactory.createEmptyBorder(y, 17, y, 17)
+        }
+
     // .callout of the mockups (padding 13 16, a 22 px icon, the title 600 13 px in the tone color, the text --fg; a
     // warning has --yellow-text) and the smaller .again-box (padding 12 16, a 20 px icon)
     private val iconLabel = JLabel(UiKit.icon(icon, if (small) 20 else 22, tone.ink)).apply { verticalAlignment = SwingConstants.TOP }

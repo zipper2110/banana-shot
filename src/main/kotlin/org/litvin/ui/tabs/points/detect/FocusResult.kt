@@ -20,9 +20,16 @@ import javax.swing.JPanel
  * [badge] ("optional", --fg-3 12 px) and the [ikon] (--fg-3) at the right. The [text] (13 px, --fg, 1.5) is under it.
  */
 internal class ReviewStep(number: Int, ikon: Ikon, text: String, badge: String?, textId: String?) : JPanel(null), HeightForWidth, DensityAware {
-    /** TIGHT (a low tab): 4 px less padding over and under the parts. */
+    /**
+     * TIGHT (a low tab): less padding, and the number at the left of the badge and the text, with no icon, so
+     * that the Result page fits a work area of 1280x700.
+     */
     override var density = Density.FULL
-    private val padY get() = if (density == Density.TIGHT) PAD_Y - 4 else PAD_Y
+    private val tight get() = density == Density.TIGHT
+    private val padY get() = if (tight) PAD_Y - 7 else PAD_Y
+    private val padX get() = if (tight) PAD_X - 5 else PAD_X
+    private val textX get() = if (tight) padX + DISC + 10 else PAD_X
+    private val badgeHeight get() = badgeLabel?.preferredSize?.height ?: 0
 
     private val disc = object : JComponent() {
         init {
@@ -54,16 +61,27 @@ internal class ReviewStep(number: Int, ikon: Ikon, text: String, badge: String?,
         add(body)
     }
 
-    override fun heightForWidth(width: Int) = 2 * padY + DISC + GAP + heightAtWidth(body, width - 2 * PAD_X)
+    override fun heightForWidth(width: Int): Int {
+        val textW = width - textX - padX
+        if (!tight) return 2 * padY + DISC + GAP + heightAtWidth(body, textW)
+        return 2 * padY + maxOf(DISC, (if (badgeLabel != null) badgeHeight + 2 else 0) + heightAtWidth(body, textW))
+    }
 
     override fun getPreferredSize() = Dimension(260, heightForWidth(260))
 
     override fun doLayout() {
-        disc.setBounds(PAD_X, padY, DISC, DISC)
+        disc.setBounds(padX, padY, DISC, DISC)
+        icon.isVisible = !tight
+        val w = width - textX - padX
+        if (tight) {
+            badgeLabel?.let { it.setBounds(textX, padY, it.preferredSize.width, badgeHeight) }
+            val top = padY + if (badgeLabel != null) badgeHeight + 2 else 0
+            body.setBounds(textX, top, w, heightAtWidth(body, w))
+            return
+        }
         badgeLabel?.let { val p = it.preferredSize; it.setBounds(PAD_X + DISC + 10, padY + (DISC - p.height) / 2, p.width, p.height) }
         val i = icon.preferredSize
         icon.setBounds(width - PAD_X - i.width, padY + (DISC - i.height) / 2, i.width, i.height)
-        val w = width - 2 * PAD_X
         body.setBounds(PAD_X, padY + DISC + GAP, w, heightAtWidth(body, w))
     }
 
@@ -169,5 +187,58 @@ internal class FactsCard(title: String, private val facts: List<Fact>, id: Strin
         const val LINE_PAD = 11
         const val LIST_BOTTOM = 6
         const val KEY_WIDTH = 120
+    }
+}
+
+/**
+ * The parts of the Result step one under the other: 18 px apart (.b-main gap), 10 px at TIGHT. A part can have its
+ * own gap after it ([gapAfter]).
+ */
+internal class DensityStack(private val gap: Int, private val tightGap: Int) : JPanel(null), HeightForWidth, DensityAware {
+    override var density = Density.FULL
+    private val gapsAfter = HashMap<java.awt.Component, Int>()
+
+    init {
+        isOpaque = false
+    }
+
+    fun add(component: JComponent, gapAfter: Int? = null): JComponent {
+        super.add(component)
+        if (gapAfter != null) gapsAfter[component] = gapAfter
+        return component
+    }
+
+    private val shown get() = components.filter { it.isVisible }
+
+    private fun gapAfter(c: java.awt.Component): Int = gapsAfter[c] ?: if (density == Density.TIGHT) tightGap else gap
+
+    override fun heightForWidth(width: Int): Int {
+        val parts = shown
+        return parts.withIndex().sumOf { (i, c) -> heightAtWidth(c, width) + if (i < parts.lastIndex) gapAfter(c) else 0 }
+    }
+
+    override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX - 64, heightForWidth(FocusLayout.CARD_MAX - 64))
+
+    override fun doLayout() {
+        var y = 0
+        shown.forEach { c ->
+            val h = heightAtWidth(c, width)
+            c.setBounds(0, y, width, h)
+            y += h + gapAfter(c)
+        }
+    }
+}
+
+/** A part that a TIGHT card does not show, for example the eyebrow over the review tasks of the Result step. */
+internal class HiddenWhenTight(part: JComponent) : JPanel(java.awt.BorderLayout()), DensityAware {
+    override var density = Density.FULL
+        set(v) {
+            field = v
+            isVisible = v != Density.TIGHT
+        }
+
+    init {
+        isOpaque = false
+        add(part)
     }
 }

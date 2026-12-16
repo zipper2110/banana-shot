@@ -116,7 +116,7 @@ class RoughWizardTest {
         val lookSwaps = mutableListOf<List<Boolean>?>()
         var points = listOf<PointV1>()
         var reviews = 0
-        var plan = ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), listOf(ImportRow(0, pointId = "a")))
+        var plan: ImportPlan? = ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), listOf(ImportRow(0, pointId = "a")))
         override val videoSeconds: Double? = 600.0
         override var trimRangeMs: LongRange? = null
         override val advancedScoring = false
@@ -536,6 +536,59 @@ class RoughWizardTest {
                 frame.button("detect-reset").doClick()                          // erase and start over
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
                 assertFalse(root.work.exists())
+            }
+        }
+    }
+
+    @Test
+    fun `a failed import ends on the failed page, and Try again adds the points again (S5)`() = withRoot { root ->
+        val engine = FakeEngine()
+        val host = Host(root.project, root.video).apply { plan = null }       // the host showed the error
+        wizard(root, engine, host) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-full").doClick()
+                frame.button("detect-format-0").doClick()
+                frame.button("detect-start").doClick()
+                assertEquals(RoughWizard.Step.PROGRESS, wizard.step)
+            }
+            val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}]}""")
+            edt { engine.publish(DetectState.Finished(root.project, file)) }
+            edt {
+                assertEquals(1, host.imports.size)
+                assertEquals(RoughWizard.Step.FAILED, wizard.step)                 // not the progress with no next step
+                assertEquals(tr("detect.wiz.importFailed"), text(frame, "detect-failed-error"))
+                assertEquals(tr("detect.wiz.failed.importNote"), text(frame, "detect-failed-note"))
+                assertEquals(setOf("detect-start-over", "detect-try-again"), buttons(frame) - "detect-close")
+                host.plan = ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), listOf(ImportRow(0, pointId = "a")))
+                frame.button("detect-try-again").doClick()                         // the import works now
+                assertEquals(2, host.imports.size)
+                assertEquals(RoughWizard.Step.RESULT, wizard.step)
+                assertEquals(1, engine.starts.size)                                 // no new run
+            }
+        }
+    }
+
+    @Test
+    fun `a result of another video ends on the failed page with only start over (S5)`() = withRoot { root ->
+        val engine = FakeEngine()
+        val host = Host(root.project, root.video)
+        wizard(root, engine, host) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-full").doClick()
+                frame.button("detect-format-0").doClick()
+                frame.button("detect-start").doClick()
+            }
+            val file = root.result("""{"videoSeconds": 600, "video": "other.mp4", "rallies": []}""")
+            edt { engine.publish(DetectState.Finished(root.project, file)) }
+            edt {
+                assertTrue(host.imports.isEmpty())
+                assertEquals(RoughWizard.Step.FAILED, wizard.step)
+                assertEquals(tr("detect.wiz.failed.importNoteOver"), text(frame, "detect-failed-note"))
+                assertEquals(setOf("detect-start-over"), buttons(frame) - "detect-close")
+                frame.button("detect-start-over").doClick()
+                assertEquals(RoughWizard.Step.NOTICE, wizard.step)
             }
         }
     }

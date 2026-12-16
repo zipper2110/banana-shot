@@ -96,6 +96,9 @@ internal object WizardTexts {
     val TRY_AGAIN get() = tr("detect.wiz.tryAgain")
     val TRY_AGAIN_TIP get() = tr("detect.wiz.tryAgain.tip")
     val START_OVER get() = tr("detect.wiz.startOver")
+    val IMPORT_FAILED get() = tr("detect.wiz.importFailed")
+    val IMPORT_NOTE get() = tr("detect.wiz.failed.importNote")
+    val IMPORT_NOTE_OVER get() = tr("detect.wiz.failed.importNoteOver")
     val START_OVER_TIP get() = tr("detect.wiz.startOver.tip")
 
     /** The reason why the range step has no Next: the range is shorter than [seconds]. */

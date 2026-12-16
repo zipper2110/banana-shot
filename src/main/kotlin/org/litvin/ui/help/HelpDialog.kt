@@ -211,6 +211,7 @@ class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayou
         fun iconOf(page: HelpPage): Ikon = when (page) {
             HelpPage.OVERVIEW -> Material2AL.HOME
             HelpPage.PROJECTS -> Material2MZ.SOURCE
+            HelpPage.DETECT -> Material2AL.INSIGHTS
             HelpPage.POINTS -> Material2MZ.SPORTS_TENNIS
             HelpPage.ADVANCED_SCORING -> Material2AL.FACT_CHECK
             HelpPage.STATISTICS -> Material2AL.BAR_CHART
@@ -222,7 +223,7 @@ class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayou
 
         /** The group captions of the sidebar. */
         fun captionOf(page: HelpPage): String? = when (page) {
-            HelpPage.POINTS -> tr("nav.group.match")
+            HelpPage.DETECT -> tr("nav.group.match")
             HelpPage.COLORS -> tr("nav.group.video")
             HelpPage.EXPORT -> " "
             else -> null

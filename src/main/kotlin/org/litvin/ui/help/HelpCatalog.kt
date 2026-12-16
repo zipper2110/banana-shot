@@ -12,6 +12,7 @@ import org.litvin.scoring.ScoringMode
 enum class HelpPage(private val titleKey: String, private val paid: Boolean = false) {
     OVERVIEW("help.page.overview"),
     PROJECTS("tab.projects"),
+    DETECT("nav.detect"),
     POINTS("tab.points"),
     ADVANCED_SCORING("help.page.advancedScoring", paid = true),
     STATISTICS("tab.statistics"),
@@ -47,6 +48,19 @@ data class HelpContent(
 )
 
 object HelpCatalog {
+    /**
+     * The keys of the review of the Detect tab that the Points tab does not have (RoughReview.installKeys). The review
+     * binds these key strokes on all systems, also on macOS.
+     */
+    private val REVIEW_ACCEPT = AppShortcuts.NEXT_POINT
+    private val REVIEW_DELETE = AppShortcut("DELETE")
+    private val REVIEW_ADD_AFTER = AppShortcut("N")
+    private val REVIEW_NEXT_GAP = AppShortcut("G")
+    private val REVIEW_START_HERE = AppShortcut("I")
+    private val REVIEW_END_HERE = AppShortcut("O")
+    private val REVIEW_UNDO = AppShortcut("ctrl Z")
+    private val REVIEW_LATER = AppShortcut("ESCAPE")
+
     /** The help pages in the app language. The texts are in the help catalog files. */
     val pages: List<HelpContent>
         get() = pages(advanced = ScoringMode.ADVANCED.available)
@@ -177,6 +191,7 @@ object HelpCatalog {
                 HelpShortcut(AppShortcuts.HELP, tr("help.crop.shortcut.help")),
             ),
         ),
+        detect(),
         HelpContent(
             page = HelpPage.POINTS,
             summary = tr("help.points.summary"),
@@ -382,6 +397,55 @@ object HelpCatalog {
      * Advanced scoring (B-68): the ending keys, the decision rules of the ATP and WTA statisticians, and the error kind
      * question. The shortcut texts use the labels of the ending buttons with the default names of the players.
      */
+    /** The page of the Detect tab: the steps of the detection, the review, and the filming tips. */
+    private fun detect() = HelpContent(
+        page = HelpPage.DETECT,
+        summary = tr("help.detect.summary"),
+        workflow = listOf(
+            tr("help.detect.workflow.1"),
+            tr("help.detect.workflow.2"),
+            tr("help.detect.workflow.3"),
+            tr("help.detect.workflow.4"),
+            tr("help.detect.workflow.5"),
+            tr("help.detect.workflow.6"),
+        ),
+        actions = listOf(
+            tr("help.detect.action.1"),
+            tr("help.detect.action.2"),
+            tr("help.detect.action.3"),
+            tr("help.detect.action.4"),
+            tr("help.detect.action.5"),
+            tr("help.detect.action.6"),
+            tr("help.detect.action.7"),
+        ),
+        goodToKnow = listOf(
+            tr("help.detect.note.1"),
+            tr("help.detect.note.2"),
+            tr("help.detect.note.3"),
+            tr("help.detect.note.4"),
+            tr("help.detect.note.5"),
+            tr("help.detect.note.6"),
+            tr("help.detect.note.7"),
+        ),
+        shortcuts = listOf(
+            HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.detect.shortcut.playPause")),
+            HelpShortcut(REVIEW_ACCEPT, tr("help.detect.shortcut.accept")),
+            HelpShortcut(AppShortcuts.PREVIOUS_POINT, tr("help.detect.shortcut.previous")),
+            HelpShortcut(REVIEW_DELETE, tr("help.detect.shortcut.delete")),
+            HelpShortcut(REVIEW_ADD_AFTER, tr("help.detect.shortcut.addAfter")),
+            HelpShortcut(REVIEW_NEXT_GAP, tr("help.detect.shortcut.nextGap")),
+            HelpShortcut(REVIEW_START_HERE, tr("help.detect.shortcut.startHere")),
+            HelpShortcut(REVIEW_END_HERE, tr("help.detect.shortcut.endHere")),
+            HelpShortcut(AppShortcuts.SCORE_PLAYER_1, tr("help.detect.shortcut.scorePlayer1")),
+            HelpShortcut(AppShortcuts.SCORE_NO_POINT, tr("help.detect.shortcut.scoreNoPoint")),
+            HelpShortcut(AppShortcuts.SCORE_PLAYER_2, tr("help.detect.shortcut.scorePlayer2")),
+            HelpShortcut(AppShortcuts.SWITCH_SERVE, tr("help.detect.shortcut.switchServe")),
+            HelpShortcut(REVIEW_UNDO, tr("help.detect.shortcut.undo")),
+            HelpShortcut(REVIEW_LATER, tr("help.detect.shortcut.later")),
+            HelpShortcut(AppShortcuts.HELP, tr("help.detect.shortcut.help")),
+        ),
+    )
+
     private fun advancedScoring(): HelpContent {
         val player1 = tr("sport.tennis.side", "number" to 1)
         val player2 = tr("sport.tennis.side", "number" to 2)

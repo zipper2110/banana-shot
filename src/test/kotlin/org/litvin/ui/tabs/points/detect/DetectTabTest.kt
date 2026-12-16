@@ -252,6 +252,8 @@ class DetectTabTest {
                 assertSame(again, tab.review)                                       // a review with no open item stays open
                 again.undoLast()                                                    // the undo steps of the closed review
                 assertEquals(listOf("a", "b"), points.list.map { it.id })
+                assertNotNull(tab.wizard!!.onPointsTab).invoke()                    // "Open the Points tab" of step 0
+                assertEquals(1, done)
             }
         }
 

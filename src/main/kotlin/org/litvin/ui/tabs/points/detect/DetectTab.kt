@@ -188,6 +188,8 @@ internal class DetectTab(
         val made = wizards()
         // "Go back to review" of step 0: the review opens again at the point where it closed
         made.onReview = { openReview(reviewAgainAt.also { reviewAgainAt = null }) }
+        // Step 0 "Reviewed": "Open the Points tab" is the main button
+        made.onPointsTab = { onReviewDone() }
         made.onCaption = { text -> if (active && review == null) onCaption(text) }
         wizard = made
         wizardCard.removeAll()

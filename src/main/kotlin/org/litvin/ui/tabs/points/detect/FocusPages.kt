@@ -52,6 +52,9 @@ internal object FocusTexts {
 
 /** The parts of the steps in the focus layout. */
 internal object FocusPages {
+    /** .b-hero .chips of step 5: 12 px of margin over the 8 px gap of the text column. */
+    private const val CHIPS_GAP = 20
+
     /** A text part of a card: [size] px, [color], with the component name [id]. */
     fun text(text: String, id: String? = null, size: Float = 13.5f, color: java.awt.Color = Palette.FG_2, weight: UiKit.Weight = UiKit.Weight.REGULAR) =
         WrapText(text, UiKit.font(size, weight), color, 1.45f, 520).apply { name = id }
@@ -192,12 +195,12 @@ internal object FocusPages {
         val done = states.count { it.second == SegState.DONE }
         val stage = run?.openStage?.takeIf { errorText == null }?.let(DetectTexts::stage)
         val tone = if (stopped) Tone.YELLOW else Tone.RED
+        // .chip.err or .chip.warn; the run time is a line of the "What happened" card
         val chips = listOfNotNull(
             stage?.let {
                 Chip(if (stopped) WizardTexts.stateStopped(it) else WizardTexts.stateFailed(it),
-                    if (stopped) Material2OutlinedMZ.STOP_CIRCLE else Material2OutlinedAL.ERROR_OUTLINE, tone, "detect-failed-stage")
+                    if (stopped) Material2OutlinedMZ.STOP else Material2OutlinedAL.ERROR, tone, "detect-failed-stage")
             },
-            run?.runSeconds?.let { Chip(FocusTexts.runTime(DetectTexts.duration(it)), Material2OutlinedMZ.TIMER, Tone.NEUTRAL, "detect-failed-time") },
         )
         return FocusHero(
             StepDotsArt(states.map { it.second }, FocusTexts.stepsDone(done, states.size)),
@@ -205,69 +208,87 @@ internal object FocusPages {
             if (stopped) WizardTexts.STOPPED_TITLE else WizardTexts.FAILED_TITLE,
             note,
             extras = listOfNotNull(chips.takeIf { it.isNotEmpty() }?.let { WrapRow(it) }),
-            eyebrowColor = tone.ink,
+            // the eyebrow of a failed or stopped run is neutral (.eyebrow with no color)
+            eyebrowColor = Palette.FG_3,
+            extrasGap = CHIPS_GAP,
             titleId = "detect-failed-title",
             ledeId = "detect-failed-note",
         )
     }
 
+    /**
+     * The main part of a failed or stopped run: the strip of the steps of the run (.pipe) and the "What happened"
+     * card. A failed import has only the card with the error.
+     */
     fun failedMain(run: EarlierRun?, stopped: Boolean, state: DetectState.Failed?, serve: Boolean, errorText: String?): JComponent? {
         val error = errorText ?: state?.message?.let(DetectTexts::error) ?: run?.error
         val parts = Stack(gap = FocusLayout.PART_GAP).apply { name = "detect-failed" }
-        if (!stopped && error != null) {
-            parts.add(Callout(Material2OutlinedAL.ERROR_OUTLINE, error, state?.logFile?.absolutePath, Tone.RED, textId = "detect-failed-error",
-                secondId = "detect-failed-log", small = true))
+        val states = failedStages(run, stopped, serve, errorText != null)
+        if (run != null && errorText == null) parts.add(StageStrip(states, "detect-failed-stages"))
+        val facts = buildList {
+            val stage = run?.openStage?.takeIf { errorText == null }
+            stage?.let { add(Fact(if (stopped) WizardTexts.STOPPED_STEP else WizardTexts.FAILED_STEP, DetectTexts.stage(it), id = "detect-failed-step")) }
+            if (!stopped && error != null) add(Fact(WizardTexts.EARLIER_ERROR, error, Fact.Kind.ERROR, "detect-failed-error"))
+            if (run != null && errorText == null) {
+                add(Fact(WizardTexts.EARLIER_DONE, WizardTexts.doneSteps(states.count { it.second == SegState.DONE }, states.size), id = "detect-failed-done"))
+            }
+            run?.runSeconds?.takeIf { errorText == null }?.let {
+                add(Fact(WizardTexts.EARLIER_TIME, DetectTexts.duration(it), id = "detect-failed-time"))
+            }
+            if (!stopped) state?.logFile?.let { add(Fact(WizardTexts.LOG_FILE, it.absolutePath, Fact.Kind.PATH, "detect-failed-log")) }
         }
-        if (run != null && errorText == null) {
-            val states = failedStages(run, stopped, serve, false)
-            parts.add(headRow(FocusTexts.RUN_STEPS, WizardTexts.doneSteps(states.count { it.second == SegState.DONE }, states.size),
-                "detect-failed-done"), gapAfter = 10)
-            parts.add(StageStrip(states, "detect-failed-stages"))
-        }
+        if (facts.isNotEmpty()) parts.add(FactsCard(WizardTexts.WHAT_HAPPENED, facts, "detect-failed-facts"))
         return parts.takeIf { it.componentCount > 0 }
     }
 
     // ---- Step 5: the result.
 
-    fun resultHero(count: Int, format: ResultFormat?, runSeconds: Long?): FocusHero {
+    /**
+     * The hero of the Result step: the clips [art], the title, and the chips: the format that the user picked, as
+     * the detection confirmed it (.chip.ok), or the format that the detection found (.chip.orange), and the run time.
+     */
+    fun resultHero(count: Int, format: ResultFormat?, runSeconds: Long?, art: ClipsArt): FocusHero {
         val mismatch = WizardPages.resultMismatchText(format) != null
         val chips = listOfNotNull(
             WizardPages.resultFormatLine(format)?.let {
-                Chip(it, if (mismatch) Material2OutlinedMZ.WARNING else Material2OutlinedAL.CHECK, if (mismatch) Tone.YELLOW else Tone.LIME, "detect-result-format")
+                Chip(it, if (mismatch) Material2OutlinedAL.ERROR_OUTLINE else Material2OutlinedAL.CHECK, if (mismatch) Tone.ORANGE else Tone.LIME,
+                    "detect-result-format")
             },
-            runSeconds?.let { Chip(FocusTexts.runTime(DetectTexts.duration(it)), Material2OutlinedMZ.TIMER, Tone.NEUTRAL, "detect-result-time") },
+            runSeconds?.let { Chip(DetectTexts.duration(it), Material2OutlinedMZ.TIMER, Tone.NEUTRAL, "detect-result-time") },
         )
-        val art = ClipsArt()
         return FocusHero(
             art, tr("detect.wiz.row.result"), tr("detect.result.title", "count" to count), tr("detect.result.text"),
             extras = listOfNotNull(chips.takeIf { it.isNotEmpty() }?.let { WrapRow(it) }),
             pictureAspect = art.aspect,
+            extrasGap = CHIPS_GAP,
             titleId = "detect-result-title",
             ledeId = "detect-result-text",
         )
     }
 
     /**
-     * The main part of the Result step: the format warning with [startOver] (the user, 2026-12-16), the [warnings] of
-     * the run, the three tasks of the review, and the limits of the detection.
+     * The main part of the Result step: the format warning (orange: it is not an error) with [startOver] (the user,
+     * 2026-12-16), the three tasks of the review (.b-steps), the [warnings] of the run, and the preview note.
      */
-    fun resultMain(format: ResultFormat?, warnings: List<String>, startOver: JComponent): JComponent = Stack(gap = FocusLayout.PART_GAP).apply {
+    fun resultMain(format: ResultFormat?, warnings: List<String>, startOver: JComponent): JComponent = Stack(gap = 18).apply {
         name = "detect-result"
         WizardPages.resultMismatchText(format)?.let { text ->
-            add(Callout(Material2OutlinedMZ.WARNING, tr("detect.result.mismatch.title"), text, Tone.YELLOW, textId = "detect-result-mismatch-title",
-                secondId = "detect-result-mismatch-text", action = startOver, small = true).apply { name = "detect-result-mismatch" })
+            add(Callout(Material2OutlinedAL.ERROR_OUTLINE, tr("detect.result.mismatch.title"), text, Tone.ORANGE, textId = "detect-result-mismatch-title",
+                secondId = "detect-result-mismatch-text", action = startOver).apply { name = "detect-result-mismatch" })
         }
         add(eyebrow(FocusTexts.IN_REVIEW, Palette.FG_3), gapAfter = 8)
+        val icons = listOf(Material2OutlinedAL.FACT_CHECK, Material2OutlinedAL.EMOJI_EVENTS, Material2OutlinedMZ.SCORE)
         add(TileRow(listOf("detect.result.step1", "detect.result.step2", "detect.result.step3").mapIndexed { i, key ->
-            FocusTile(FocusTile.numberHead(i + 1), null, tr(key), id = "detect-result-tile${i + 1}", textId = "detect-result-step${i + 1}",
-                badge = FocusTexts.OPTIONAL.takeIf { i == 1 })
+            ReviewStep(i + 1, icons[i], tr(key), FocusTexts.OPTIONAL.takeIf { i == 1 }, "detect-result-step${i + 1}")
+                .apply { name = "detect-result-tile${i + 1}" }
         }))
         // A197 item 16 (the user, 2026-12-13): the detection can miss points and add false points; how to fix both
+        // (.callout.preview: blue, as the preview tile of step 1)
         val limits = Callout(Material2OutlinedMZ.SCIENCE, tr("detect.result.limits.title"), WizardPages.resultLimitsText(), Tone.BLUE,
-            textId = "detect-result-limits-title", secondId = "detect-result-limits-text", small = true).apply { name = "detect-result-limits" }
+            textId = "detect-result-limits-title", secondId = "detect-result-limits-text").apply { name = "detect-result-limits" }
         // The warnings of the run (no sound, no court, ...) are next to the limits, so that the page stays low
         val notes = DetectTexts.warnings(warnings)?.let { text ->
-            Callout(Material2OutlinedMZ.WARNING, text, null, Tone.YELLOW, textId = "detect-result-warnings-text", small = true)
+            Callout(Material2OutlinedMZ.WARNING, text, null, Tone.YELLOW, textId = "detect-result-warnings-text")
                 .apply { name = "detect-result-warnings" }
         }
         add(if (notes != null) TileRow(listOf(notes, limits)) else limits)
@@ -277,24 +298,63 @@ internal object FocusPages {
 
     fun noPointsHero(plan: ImportPlan?): FocusHero = FocusHero(
         ListArt(), tr("detect.wiz.row.result"), WizardTexts.NO_POINTS_TITLE, plan?.let(WizardTexts::noPointsWhy),
-        eyebrowColor = Palette.BLUE, titleId = "detect-no-points-title", ledeId = "detect-no-points-why",
+        eyebrowColor = Palette.FG_3, titleId = "detect-no-points-title", ledeId = "detect-no-points-why",
     )
+
+    /** The note of the import with no new point when the project has points (.callout.info): the review shows them. */
+    fun noPointsMain(hasPoints: Boolean): JComponent? = if (!hasPoints) null else Callout(
+        Material2OutlinedMZ.RATE_REVIEW, tr("detect.wiz.noPoints.inProject"), tr("detect.wiz.noPoints.inProjectText"), Tone.BLUE,
+        textId = "detect-no-points-in", secondId = "detect-no-points-in-text", iconOnly = true, secondColor = Palette.FG_2,
+    ).apply { name = "detect-no-points-note" }
 }
 
 /**
- * Option B (the user, 2026-12-16): the Detection step. At the left: the total part as a big number, the total bar and
- * the times, a row for each step of the run, and the load note. At the right: the filming tips and the live load.
+ * Option B (the user, 2026-12-16): the Detection step (.c4.b4 of the mockup). At the left: one box with the total (a
+ * big number, the thick live bar and the times) and a row for each step of the run, then the load note. At the right
+ * (360 px): the filming tips and the live load.
  */
 internal class FocusProgress {
-    private val percent = JLabel(" ").apply {
-        name = "detect-total-percent"
-        font = UiKit.font(40f, UiKit.Weight.BOLD)
-        foreground = Palette.FG_STRONG
-    }
-    private val totalBar = ProgressLine("detect-total-bar")
+    // .big-pct: 700 40 px, -.02em, --fg; the "%" is 26 px, 600, --fg-2, 2 px after the number
+    private val percent = object : JComponent() {
+        var value: String = " "
+            set(v) {
+                field = v
+                revalidate()
+                repaint()
+            }
+        private val numberFont get() = UiKit.trackedFont(40f, -0.02, UiKit.Weight.BOLD)
+        private val signFont get() = UiKit.font(26f, UiKit.Weight.SEMIBOLD)
+        private val number get() = value.trim().removeSuffix("%").trim()
+        private val sign get() = if (value.trim().endsWith("%")) "%" else ""
+
+        override fun getPreferredSize() = Dimension(
+            kotlin.math.ceil(UiKit.textWidth(number, numberFont) + (if (sign.isEmpty()) 0f else 2f + UiKit.textWidth(sign, signFont))).toInt(),
+            40,
+        )
+
+        override fun paintComponent(g: Graphics) {
+            val g2 = UiKit.smooth(g)
+            try {
+                // both parts on one baseline
+                val fm = g2.getFontMetrics(numberFont)
+                val base = (height + fm.ascent - fm.descent) / 2f
+                g2.font = numberFont
+                g2.color = Palette.FG
+                g2.drawString(number, 0f, base)
+                if (sign.isNotEmpty()) {
+                    g2.font = signFont
+                    g2.color = Palette.FG_2
+                    g2.drawString(sign, UiKit.textWidth(number, numberFont) + 2f, base)
+                }
+            } finally {
+                g2.dispose()
+            }
+        }
+    }.apply { name = "detect-total-percent" }
+    private val totalBar = LiveBar("detect-total-bar", thick = true)
     private val meta = JLabel(" ").apply {
         name = "detect-total"
-        font = UiKit.font(12.5f)
+        font = UiKit.font(13f)
         foreground = Palette.FG_2
     }
     private val runState = JLabel(" ").apply {
@@ -306,18 +366,43 @@ internal class FocusProgress {
 
     /** The main part of the card. [liveLoad] is the live load strip, or null; [tips] the filming tips. */
     fun page(liveLoad: JComponent?, tips: JComponent?): JComponent {
-        val total = JPanel(BorderLayout(18, 0)).apply {
-            isOpaque = false
-            add(percent, BorderLayout.WEST)
-            add(Stack(gap = 8).apply {
-                add(gapPart(4))
+        // .c4-total: padding 16 18, a gap of 20, --panel-dim, a line under it; the bar and the times 6 px apart. The parts
+        // are children of one panel, so that the glow of the bar is not cut.
+        val total = object : JPanel(null), HeightForWidth {
+            init {
+                isOpaque = false
+                add(percent)
                 add(totalBar)
                 add(meta)
-            }, BorderLayout.CENTER)
+            }
+
+            private val columnHeight get() = BAR + COLUMN_GAP + meta.preferredSize.height
+
+            override fun heightForWidth(width: Int) = PAD_Y + maxOf(percent.preferredSize.height, columnHeight) + PAD_Y + 1
+
+            override fun getPreferredSize() = Dimension(500, heightForWidth(500))
+
+            override fun doLayout() {
+                val inner = height - 2 * PAD_Y - 1
+                val p = percent.preferredSize
+                percent.setBounds(PAD_X, PAD_Y + (inner - p.height) / 2, p.width, p.height)
+                val x = PAD_X + p.width + 20
+                val w = (width - x - PAD_X).coerceAtLeast(0)
+                val top = PAD_Y + (inner - columnHeight) / 2
+                totalBar.setBounds(x - LiveBar.MARGIN, top - LiveBar.MARGIN, w + 2 * LiveBar.MARGIN, BAR + 2 * LiveBar.MARGIN)
+                meta.setBounds(x, top + BAR + COLUMN_GAP, w, meta.preferredSize.height)
+            }
+
+            override fun paintComponent(g: Graphics) {
+                g.color = Palette.PANEL_DIM
+                g.fillRect(0, 0, width, height)
+                g.color = Palette.LINE
+                g.fillRect(0, height - 1, width, 1)
+            }
         }
-        val left = Stack(gap = FocusLayout.PART_GAP).apply {
+        stages.header = total
+        val left = Stack(gap = 16).apply {
             add(runState)
-            add(total)
             add(stages)
             add(Callout(Material2OutlinedMZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE, small = true).apply { name = "detect-load-note" })
         }
@@ -325,14 +410,14 @@ internal class FocusProgress {
             tips?.let { add(it) }
             liveLoad?.let { add(it) }
         }
-        return Columns(left, right, RIGHT_WIDTH).apply { name = "detect-run" }
+        return Columns(left, right, RIGHT_WIDTH, gap = 28).apply { name = "detect-run" }
     }
 
     /** The bars of the run [state] of the project. */
     fun showRun(state: DetectState.Running) {
         val progress = DetectProgress.of(state)
         runState.isVisible = false
-        percent.text = DetectTexts.percent(progress.totalPart)
+        percent.value = DetectTexts.percent(progress.totalPart)
         totalBar.part = progress.totalPart
         val runTime = tr("detect.wizard.runTime", "time" to DetectTexts.duration((System.currentTimeMillis() - state.startedAtMs) / 1000))
         meta.text = listOf(runTime, DetectTexts.left(progress.leftSeconds)).filter { it.isNotBlank() }.joinToString(" · ")
@@ -350,24 +435,33 @@ internal class FocusProgress {
     }
 
     private companion object {
-        const val RIGHT_WIDTH = 330
+        const val RIGHT_WIDTH = 360
+        const val PAD_X = 18
+        const val PAD_Y = 16
+        const val BAR = 16
+        const val COLUMN_GAP = 6
     }
 }
 
 /** Two columns: [left] takes the free width, [right] has [rightWidth]. A narrow part puts [right] under [left]. */
-internal class Columns(private val left: JComponent, private val right: JComponent, private val rightWidth: Int) : JPanel(null), HeightForWidth {
+internal class Columns(
+    private val left: JComponent,
+    private val right: JComponent,
+    private val rightWidth: Int,
+    private val gap: Int = 24,
+) : JPanel(null), HeightForWidth {
     init {
         isOpaque = false
         add(left)
         add(right)
     }
 
-    private fun stacked(width: Int) = width < rightWidth + GAP + MIN_LEFT
+    private fun stacked(width: Int) = width < rightWidth + gap + MIN_LEFT
 
     override fun heightForWidth(width: Int): Int = if (stacked(width)) {
-        heightAtWidth(left, width) + GAP + heightAtWidth(right, width)
+        heightAtWidth(left, width) + gap + heightAtWidth(right, width)
     } else {
-        maxOf(heightAtWidth(left, width - rightWidth - GAP), heightAtWidth(right, rightWidth))
+        maxOf(heightAtWidth(left, width - rightWidth - gap), heightAtWidth(right, rightWidth))
     }
 
     override fun getPreferredSize() = Dimension(FocusLayout.WIDE_CARD_MAX - 64, heightForWidth(FocusLayout.WIDE_CARD_MAX - 64))
@@ -376,26 +470,35 @@ internal class Columns(private val left: JComponent, private val right: JCompone
         if (stacked(width)) {
             val h = heightAtWidth(left, width)
             left.setBounds(0, 0, width, h)
-            right.setBounds(0, h + GAP, width, heightAtWidth(right, width))
+            right.setBounds(0, h + gap, width, heightAtWidth(right, width))
         } else {
-            val lw = width - rightWidth - GAP
+            val lw = width - rightWidth - gap
             left.setBounds(0, 0, lw, heightAtWidth(left, lw))
-            right.setBounds(lw + GAP, 0, rightWidth, heightAtWidth(right, rightWidth))
+            right.setBounds(lw + gap, 0, rightWidth, heightAtWidth(right, rightWidth))
         }
     }
 
     private companion object {
-        const val GAP = 24
         const val MIN_LEFT = 420
     }
 }
 
 /**
- * The steps of a run on the Detection step, one row each: a circle (a check when done, else the number), the name, a
- * bar under the name of the step now, and at the right "Done", the percent of the step now, or "Waiting".
+ * The steps of a run on the Detection step (.slist with .srow rows): [header] (the total) on top, then one row for
+ * each step: a circle (a check when done, a spinning ring for the step now, else the number), the name, a live bar
+ * under the name of the step now, and at the right "Done" (--sage), the percent of the step now (lime), or "Waiting".
  */
 internal class StageList : JPanel(null), HeightForWidth {
     private var rows: List<Row> = emptyList()
+
+    /** The part over the rows (the total block), or null. */
+    var header: JComponent? = null
+        set(value) {
+            field?.let { remove(it) }
+            field = value
+            value?.let { add(it) }
+            revalidate()
+        }
 
     init {
         name = "detect-stages"
@@ -405,7 +508,7 @@ internal class StageList : JPanel(null), HeightForWidth {
     /** Shows [stages] with the step [now] (0-based) at [part]; [file] ("file 2 of 3") goes after the name of the step now. */
     fun show(stages: List<DetectStage>, now: Int, part: Double?, file: String?) {
         if (rows.size != stages.size || rows.map { it.stage } != stages) {
-            removeAll()
+            rows.forEach { remove(it) }
             rows = stages.mapIndexed { i, s -> Row(s, i + 1).also { add(it) } }
             revalidate()
         }
@@ -416,15 +519,27 @@ internal class StageList : JPanel(null), HeightForWidth {
                 else -> SegState.TODO
             }, if (i == now) part else null, if (i == now) file else null)
         }
+        revalidate()
         repaint()
     }
 
-    override fun heightForWidth(width: Int) = rows.size * ROW + 2
+    private fun headerHeight(width: Int) = header?.let { heightAtWidth(it, width - 2) } ?: 0
+
+    override fun heightForWidth(width: Int) = 2 + headerHeight(width) + rows.sumOf { it.rowHeight }
 
     override fun getPreferredSize() = Dimension(500, heightForWidth(500))
 
     override fun doLayout() {
-        rows.forEachIndexed { i, row -> row.setBounds(1, 1 + i * ROW, width - 2, ROW) }
+        var y = 1
+        header?.let { h ->
+            val hh = headerHeight(width)
+            h.setBounds(1, y, width - 2, hh)
+            y += hh
+        }
+        rows.forEach { row ->
+            row.setBounds(1, y, width - 2, row.rowHeight)
+            y += row.rowHeight
+        }
     }
 
     override fun paintComponent(g: Graphics) {
@@ -446,32 +561,47 @@ internal class StageList : JPanel(null), HeightForWidth {
         }
     }
 
-    /** One step of the run. The name label of the step now is "detect-step". */
+    /** One step of the run (.srow: 28 px | the name | 70 px, a gap of 14, padding 14 18). The name label of the step now is "detect-step". */
     private class Row(val stage: DetectStage, private val number: Int) : JPanel(null) {
         private var state = SegState.TODO
-        private var part: Double? = null
-        private val label = JLabel(DetectTexts.stage(stage)).apply { font = UiKit.font(13.5f) }
+        private val label = JLabel(DetectTexts.stage(stage)).apply { font = UiKit.font(13f) }
         private val right = JLabel().apply {
             font = UiKit.font(12.5f)
             horizontalAlignment = SwingConstants.RIGHT
         }
+        private val bar = LiveBar("detect-step-bar", thick = false)
+        private val spin = javax.swing.Timer(30) { if (isShowing) repaint(PAD_X - 4, 0, DISC + 10, height) }
+
+        /** The row of the step now has its bar under the name. */
+        val rowHeight get() = if (state == SegState.NOW) NOW_ROW else ROW
 
         init {
             isOpaque = false
             add(label)
             add(right)
+            add(bar)
+        }
+
+        override fun addNotify() {
+            super.addNotify()
+            spin.start()
+        }
+
+        override fun removeNotify() {
+            spin.stop()
+            super.removeNotify()
         }
 
         fun set(state: SegState, part: Double?, file: String?) {
             this.state = state
-            this.part = part
             val now = state == SegState.NOW
+            bar.isVisible = now
+            bar.part = part
             label.name = if (now) "detect-step" else null
             label.text = listOfNotNull(DetectTexts.stage(stage), file).joinToString(" · ")
-            label.font = UiKit.font(13.5f, if (now) UiKit.Weight.SEMIBOLD else UiKit.Weight.REGULAR)
+            label.font = UiKit.font(13f, if (now) UiKit.Weight.SEMIBOLD else UiKit.Weight.REGULAR)
             label.foreground = when (state) {
-                SegState.DONE -> Palette.FG
-                SegState.NOW -> Palette.FG_STRONG
+                SegState.DONE, SegState.NOW -> Palette.FG
                 else -> Palette.FG_3
             }
             right.text = when (state) {
@@ -480,19 +610,29 @@ internal class StageList : JPanel(null), HeightForWidth {
                 else -> FocusTexts.STAGE_WAITING
             }
             right.name = if (now) "detect-step-percent" else null
-            right.foreground = if (now) Palette.LIME else Palette.FG_3
+            right.font = UiKit.font(12.5f, if (now) UiKit.Weight.SEMIBOLD else UiKit.Weight.REGULAR)
+            right.foreground = when (state) {
+                SegState.DONE -> Palette.DETECT_SAGE
+                SegState.NOW -> Palette.LIME
+                else -> Palette.FG_3
+            }
             revalidate()
             repaint()
         }
 
         override fun doLayout() {
             val r = right.preferredSize
-            val rw = maxOf(r.width, 60)
-            right.setBounds(width - PAD - rw, (height - r.height) / 2, rw, r.height)
-            val x = PAD + DISC + 14
+            right.setBounds(width - PAD_X - RIGHT, (height - r.height) / 2, RIGHT, r.height)
+            val x = PAD_X + DISC_COLUMN + GAP
+            val w = (width - x - RIGHT - GAP - PAD_X).coerceAtLeast(0)
             val l = label.preferredSize
-            val y = if (state == SegState.NOW) height / 2 - l.height + 1 else (height - l.height) / 2
-            label.setBounds(x, y, (width - x - rw - PAD - 12).coerceAtLeast(0), l.height)
+            if (state == SegState.NOW) {
+                val top = (height - l.height - BAR_TOP - 8) / 2
+                label.setBounds(x, top, w, l.height)
+                bar.setBounds(x - LiveBar.MARGIN, top + l.height + BAR_TOP - LiveBar.MARGIN, w + 2 * LiveBar.MARGIN, 8 + 2 * LiveBar.MARGIN)
+            } else {
+                label.setBounds(x, (height - l.height) / 2, w, l.height)
+            }
         }
 
         override fun paintComponent(g: Graphics) {
@@ -506,36 +646,35 @@ internal class StageList : JPanel(null), HeightForWidth {
                     g2.color = Palette.LINE
                     g2.fillRect(0, 0, width, 1)
                 }
-                val cy = height / 2
-                val x = PAD
+                val cy = height / 2f
+                val x = PAD_X + 1f
+                val disc = java.awt.geom.Ellipse2D.Float(x + 0.75f, cy - DISC / 2f + 0.75f, DISC - 1.5f, DISC - 1.5f)
+                g2.stroke = java.awt.BasicStroke(1.5f)
                 when (state) {
                     SegState.DONE -> {
                         g2.color = Palette.LIME_TINT_2
-                        g2.fillOval(x, cy - DISC / 2, DISC, DISC)
+                        g2.fill(disc)
                         g2.color = Palette.LIME_LINE
-                        g2.drawOval(x, cy - DISC / 2, DISC, DISC)
-                        val icon = UiKit.icon(Material2OutlinedAL.CHECK, 15, Palette.LIME)
-                        icon.paintIcon(this, g2, x + (DISC - icon.iconWidth) / 2 + 1, cy - icon.iconHeight / 2)
+                        g2.draw(disc)
+                        val icon = UiKit.icon(Material2OutlinedAL.CHECK, 16, Palette.LIME)
+                        icon.paintIcon(this, g2, (x + (DISC - icon.iconWidth) / 2f).toInt(), (cy - icon.iconHeight / 2f).toInt())
                     }
                     else -> {
                         g2.color = if (state == SegState.NOW) Palette.LIME else Palette.LINE_5
-                        g2.stroke = java.awt.BasicStroke(1.5f)
-                        g2.drawOval(x, cy - DISC / 2, DISC, DISC)
-                        g2.font = UiKit.font(11.5f, UiKit.Weight.BOLD)
-                        g2.color = if (state == SegState.NOW) Palette.FG else Palette.FG_3
+                        g2.draw(disc)
+                        val f = UiKit.font(11.5f, UiKit.Weight.BOLD)
                         val s = number.toString()
-                        val fm = g2.fontMetrics
-                        g2.drawString(s, x + (DISC - fm.stringWidth(s)) / 2f + 0.5f, cy + (fm.ascent - fm.descent) / 2f)
+                        UiKit.drawText(g2, s, f, Palette.FG_3, x + (DISC - UiKit.textWidth(s, f)) / 2f, cy - DISC / 2f, DISC.toFloat())
+                        if (state == SegState.NOW) {
+                            // .st::before: a 2 px ring 4 px out of the circle, lime at its top, that turns once in 1.1 s
+                            val angle = (System.currentTimeMillis() % 1100L) / 1100.0 * 360.0
+                            g2.color = Palette.LIME
+                            g2.stroke = java.awt.BasicStroke(2f)
+                            val o = 3f
+                            g2.draw(java.awt.geom.Arc2D.Double((x - o).toDouble(), (cy - DISC / 2f - o).toDouble(), DISC + 2.0 * o, DISC + 2.0 * o,
+                                45.0 - angle, 90.0, java.awt.geom.Arc2D.OPEN))
+                        }
                     }
-                }
-                if (state == SegState.NOW) {
-                    val bx = label.x
-                    val bw = label.width.coerceAtMost(360)
-                    val by = cy + 5
-                    g2.color = Palette.TRACK
-                    g2.fillRoundRect(bx, by, bw, 6, 6, 6)
-                    g2.color = Palette.LIME_FILL
-                    g2.fillRoundRect(bx, by, (bw * (part ?: 0.0).coerceIn(0.0, 1.0)).toInt().coerceAtLeast(6), 6, 6, 6)
                 }
             } finally {
                 g2.dispose()
@@ -543,12 +682,16 @@ internal class StageList : JPanel(null), HeightForWidth {
         }
 
         private companion object {
-            const val PAD = 16
-            const val DISC = 24
+            const val PAD_X = 18
+            const val DISC_COLUMN = 28
+            const val DISC = 26
+            const val GAP = 14
+            const val RIGHT = 70
+            const val BAR_TOP = 8
+            /** 14 + 26 + 14, and the line over the row */
+            const val ROW = 55
+            /** 14 + the name (19) + 8 + the bar (8) + 14 */
+            const val NOW_ROW = 63
         }
-    }
-
-    private companion object {
-        const val ROW = 44
     }
 }

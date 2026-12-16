@@ -268,37 +268,101 @@ internal class RingArt(private val big: String, private val sub: String, private
     }
 }
 
-/** Step 5: three clips of the match, the middle one with a play sign and a check: the detection found the points. */
-internal class ClipsArt : HeroArt(240.0, 150.0) {
+/**
+ * Step 5 (.clips-art of step-5-result.html, option B): a fan of three rally clips with a check on the front clip. The
+ * clips are 128 x 80 with a 2 px --card border (the front clip: --lime-fill), radius 9, a shadow and a 1 px --line-2
+ * ring; each one has a play disc and its [tags] (the length of the rally) at the bottom left. Q-C (the manager,
+ * 2026-12-16): the clips show real frames of the video ([setFrame], read off the event thread); a clip with no frame
+ * shows a drawn court. The order of the clips: left, right, front.
+ */
+internal class ClipsArt(tags: List<String?> = emptyList()) : HeroArt(220.0, 150.0) {
+    var tags: List<String?> = tags
+        set(v) {
+            field = v
+            repaint()
+        }
+    private val frames = arrayOfNulls<java.awt.image.BufferedImage>(3)
+
+    /** Sets the frame of clip [index] (0: left, 1: right, 2: front). */
+    fun setFrame(index: Int, image: java.awt.image.BufferedImage?) {
+        if (index !in frames.indices) return
+        frames[index] = image
+        repaint()
+    }
+
     override fun paintArt(g: Graphics2D) = with(g) {
-        fun clip(x: Double, y: Double, w: Double, h: Double, angle: Double, time: String?, front: Boolean) {
-            val old = transform
-            rotate(Math.toRadians(angle), x + w / 2, y + h / 2)
-            round(x, y, w, h, 7.0, Palette.COURT_SURROUND, if (front) Palette.LIME else Palette.LINE_5, if (front) 2.5f else 1.5f)
-            // a court in the clip
+        // --x, --y and --r of each clip
+        listOf(Triple(-46.0, 4.0, -12.0), Triple(46.0, 4.0, 12.0), Triple(0.0, -6.0, 0.0)).forEachIndexed { i, (dx, dy, r) ->
+            drawClip(i, dx, dy, r, front = i == 2)
+        }
+        // .check: 30 px, --lime-fill, a 4 px --card ring, at the top right corner of the front clip
+        circle(177.0, 32.0, 19.0, Palette.CARD)
+        circle(177.0, 32.0, 15.0, Palette.LIME_FILL)
+        check(177.0, 32.5, 13.0, Palette.ON_LIME, 2.6f)
+    }
+
+    private fun Graphics2D.drawClip(index: Int, dx: Double, dy: Double, angle: Double, front: Boolean) {
+        val old = transform
+        val oldClip = clip
+        translate(110.0 + dx, 71.0 + dy)
+        rotate(Math.toRadians(angle))
+        val x = -W / 2
+        val y = -H / 2
+        // box-shadow 0 10px 22px -8px --shade-2: soft layers under the clip
+        for (k in 0 until 6) {
+            val spread = -8.0 + k * 2.2
+            round(x - spread, y + 10 - spread, W + 2 * spread, H + 2 * spread, 9.0 + spread.coerceAtLeast(0.0), Palette.withAlpha(Palette.VIDEO_BG, 16))
+        }
+        // the 1 px --line-2 ring, the border, then the video
+        round(x - 1, y - 1, W + 2, H + 2, 10.0, Palette.LINE_2)
+        round(x, y, W, H, 9.0, if (front) Palette.LIME_FILL else Palette.CARD)
+        val inner = java.awt.geom.RoundRectangle2D.Double(x + 2, y + 2, W - 4, H - 4, 14.0, 14.0)
+        color = Palette.VIDEO_BG
+        fill(inner)
+        clip(inner)
+        val frame = frames[index]
+        if (frame != null) {
+            // object-fit: cover
+            val s = maxOf((W - 4) / frame.width, (H - 4) / frame.height)
+            val fw = frame.width * s
+            val fh = frame.height * s
+            setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+            drawImage(frame, java.awt.geom.AffineTransform(s, 0.0, 0.0, s, x + 2 + (W - 4 - fw) / 2, y + 2 + (H - 4 - fh) / 2), null)
+        } else {
+            // no frame: a drawn court
+            color = Palette.COURT_SURROUND
+            fill(inner)
             color = Palette.COURT_HARD
             fill(Path2D.Double().apply {
-                moveTo(x + w * 0.22, y + h * 0.42); lineTo(x + w * 0.78, y + h * 0.42); lineTo(x + w * 0.95, y + h * 0.92); lineTo(x + w * 0.05, y + h * 0.92); closePath()
+                moveTo(x + W * 0.24, y + H * 0.38); lineTo(x + W * 0.76, y + H * 0.38); lineTo(x + W * 0.94, y + H * 0.92); lineTo(x + W * 0.06, y + H * 0.92); closePath()
             })
             color = Palette.COURT_LINE
             stroke = BasicStroke(1.2f)
-            draw(java.awt.geom.Line2D.Double(x + w * 0.15, y + h * 0.6, x + w * 0.85, y + h * 0.6))
-            time?.let {
-                round(x + 8, y + h - 24, 34.0, 17.0, 4.0, Palette.SCRIM)
-                font = UiKit.font(11f, UiKit.Weight.BOLD)
-                color = Palette.FG_STRONG
-                drawString(it, (x + 25 - UiKit.textWidth(it, font) / 2).toFloat(), (y + h - 11.5).toFloat())
-            }
-            transform = old
+            draw(java.awt.geom.Line2D.Double(x + W * 0.15, y + H * 0.6, x + W * 0.85, y + H * 0.6))
         }
-        clip(12.0, 40.0, 96.0, 70.0, -8.0, null, false)
-        clip(132.0, 40.0, 96.0, 70.0, 8.0, null, false)
-        clip(62.0, 28.0, 116.0, 82.0, 0.0, null, true)
-        circle(120.0, 64.0, 13.0, Palette.SCRIM)
-        color = Palette.FG_STRONG
-        fill(Path2D.Double().apply { moveTo(116.0, 57.0); lineTo(126.0, 64.0); lineTo(116.0, 71.0); closePath() })
-        circle(176.0, 32.0, 15.0, Palette.LIME_FILL)
-        check(177.0, 32.0, 15.0, Palette.ON_LIME, 2.6f)
+        // .play: a 26 px disc, black 55 %, with a white 18 px play icon
+        circle(0.0, 0.0, 13.0, Palette.withAlpha(Palette.VIDEO_BG, 140))
+        color = Palette.PURE_WHITE
+        fill(Path2D.Double().apply { moveTo(-3.5, -6.0); lineTo(6.0, 0.0); lineTo(-3.5, 6.0); closePath() })
+        // .tag: 6 px from the left and the bottom edge, black 72 %, white 600 10.5 px, padding 1 6, radius 4
+        tags.getOrNull(index)?.let { tag ->
+            font = UiKit.font(10.5f, UiKit.Weight.SEMIBOLD)
+            val tw = UiKit.textWidth(tag, font) + 12.0
+            val th = 15.0
+            val tx = x + 2 + 6
+            val ty = y + H - 2 - 6 - th
+            round(tx, ty, tw, th, 4.0, Palette.SCRIM_2)
+            color = Palette.PURE_WHITE
+            drawString(tag, (tx + 6).toFloat(), (ty + th / 2 + font.size2D * 0.36).toFloat())
+        }
+        // the old clip is in the space of the old transform
+        transform = old
+        clip = oldClip
+    }
+
+    private companion object {
+        const val W = 128.0
+        const val H = 80.0
     }
 }
 

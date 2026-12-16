@@ -34,8 +34,9 @@ import kotlin.math.ceil
 // (FocusHero), the parts of the step (tiles, boxes, notes), and the action bar at the bottom (FocusFoot). Over the card,
 // the progress of the six steps (FocusSteps).
 //
-// Fit (the user: each page fits 1280x700 at 125 % in all languages): the action bar stays at the bottom of the card,
-// and only the part above it can scroll. On a low tab the card first makes its picture smaller, then hides it.
+// Fit (the user, 2026-12-17: each page fits the work areas 1280x700, 1366x728 and 1536x824 at 100 % in all languages):
+// the action bar stays at the bottom of the card, and only the part above it can scroll. On a low tab the card first
+// makes its picture smaller, then hides it.
 
 /** The sizes of the focus pages. */
 internal object FocusLayout {
@@ -87,9 +88,12 @@ internal enum class Density(
     TIGHT(0, 10, 10, 10, 24, 10),
 }
 
-/** The color of a part: lime (good, next), yellow (warning), red (error), blue (information) or neutral. */
+/**
+ * The color of a part: lime (good, next), yellow (warning), red (error), orange (a warning that is not an error: the
+ * format mismatch), blue (information) or neutral.
+ */
 internal enum class Tone {
-    LIME, YELLOW, RED, BLUE, NEUTRAL;
+    LIME, YELLOW, RED, ORANGE, BLUE, NEUTRAL;
 
     /** The color of an icon, a bar or a dot. */
     val ink: Color
@@ -97,6 +101,7 @@ internal enum class Tone {
             LIME -> Palette.LIME
             YELLOW -> Palette.YELLOW
             RED -> Palette.RED
+            ORANGE -> Palette.ORANGE
             BLUE -> Palette.BLUE
             NEUTRAL -> Palette.FG_3
         }
@@ -107,27 +112,30 @@ internal enum class Tone {
             LIME -> Palette.LIME
             YELLOW -> Palette.YELLOW
             RED -> Palette.RED
+            ORANGE -> Palette.ORANGE
             BLUE -> Palette.BLUE
             NEUTRAL -> Palette.FG
         }
 
-    /** The background of a box: --lime-tint 8 %, --yellow-tint 9 %, --red-tint 10 %, --blue-tint 12 %. */
+    /** The background of a box: --lime-tint 8 %, --yellow-tint 9 %, --red-tint 10 %, orange 12 %, --blue-tint 12 %. */
     val fill: Color
         get() = when (this) {
             LIME -> Palette.withAlpha(ink, 20)
             YELLOW -> Palette.withAlpha(ink, 23)
             RED -> Palette.withAlpha(ink, 26)
+            ORANGE -> Palette.withAlpha(ink, 31)
             BLUE -> Palette.withAlpha(ink, 31)
             NEUTRAL -> Palette.PANEL_DIM
         }
 
-    /** The border of a box: --lime-edge 22 %, --yellow-line 35 %, --red-line 40 %, blue 35 %. */
+    /** The border of a box: --lime-edge 22 %, --yellow-line 35 %, --red-line 40 %, orange 45 %, blue 40 % (.callout.preview). */
     val line: Color
         get() = when (this) {
             LIME -> Palette.withAlpha(ink, 56)
             YELLOW -> Palette.withAlpha(ink, 89)
             RED -> Palette.withAlpha(ink, 102)
-            BLUE -> Palette.withAlpha(ink, 89)
+            ORANGE -> Palette.withAlpha(ink, 115)
+            BLUE -> Palette.withAlpha(ink, 102)
             NEUTRAL -> Palette.LINE
         }
 
@@ -291,6 +299,8 @@ internal class FocusHero(
      * [SMALL_COLUMN_PICTURE] px of height and the texts the rest.
      */
     private val textColumn: Int? = null,
+    /** The gap between the lede and the [extras]: step 5 (.b-hero .chips) adds a margin of 12 px to the 8 px gap. */
+    extrasGap: Int = textGap,
 ) : JPanel(null), HeightForWidth {
     private val texts = Stack(gap = textGap)
 
@@ -303,7 +313,7 @@ internal class FocusHero(
         texts.add(eyebrow(eyebrow, eyebrowColor, "detect-hero-eyebrow"))
         val titleText = WrapText(title, UiKit.trackedFont(titleSize, -0.01, UiKit.Weight.SEMIBOLD), Palette.FG, 1.25f, 520).apply { name = titleId }
         texts.add(titleText)
-        lede?.let { texts.add(WrapText(it, UiKit.font(14f), Palette.FG_2, 1.55f, 520).apply { name = ledeId }) }
+        lede?.let { texts.add(WrapText(it, UiKit.font(14f), Palette.FG_2, 1.55f, 520).apply { name = ledeId }, gapAfter = extrasGap) }
         extras.forEach { texts.add(it) }
         picture?.let { add(it) }
         add(texts)
@@ -1050,15 +1060,18 @@ internal class StageStrip(private val items: List<Pair<String, SegState>>, id: S
 
 /** A small round chip with an icon and a text in the color of [tone], for example "Singles: confirmed by the detection". */
 internal class Chip(text: String, ikon: Ikon?, private val tone: Tone, id: String? = null) :
-    JLabel(text, ikon?.let { UiKit.icon(it, 14, if (tone == Tone.NEUTRAL) Palette.FG_2 else tone.ink) }, SwingConstants.LEFT) {
+    JLabel(text, ikon?.let { UiKit.icon(it, 15, if (tone == Tone.NEUTRAL) Palette.FG_2 else tone.ink) }, SwingConstants.LEFT) {
+    // .chip of the mockups: 24 px high, padding 0 9, radius 12, 12 px text, a 15 px icon 5 px before the text
     init {
         name = id
-        font = UiKit.font(12.5f)
+        font = UiKit.font(12f)
         foreground = if (tone == Tone.NEUTRAL) Palette.FG_2 else tone.text
-        iconTextGap = 6
-        border = BorderFactory.createEmptyBorder(3, 9, 3, 11)
+        iconTextGap = 5
+        border = BorderFactory.createEmptyBorder(0, 10, 0, 10)
         isOpaque = false
     }
+
+    override fun getPreferredSize(): Dimension = super.getPreferredSize().let { Dimension(it.width, HEIGHT_PX) }
 
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
@@ -1066,12 +1079,21 @@ internal class Chip(text: String, ikon: Ikon?, private val tone: Tone, id: Strin
             val arc = height.toDouble()
             g2.color = if (tone == Tone.NEUTRAL) Palette.RAISED else tone.fill
             g2.fill(RoundRectangle2D.Double(0.5, 0.5, width - 1.0, height - 1.0, arc, arc))
-            g2.color = if (tone == Tone.NEUTRAL) Palette.LINE_2 else tone.line
+            // .chip.orange: a 40 % border (the orange callout has 45 %)
+            g2.color = when (tone) {
+                Tone.NEUTRAL -> Palette.LINE_2
+                Tone.ORANGE -> Palette.withAlpha(Palette.ORANGE, 102)
+                else -> tone.line
+            }
             g2.draw(RoundRectangle2D.Double(0.5, 0.5, width - 1.0, height - 1.0, arc, arc))
         } finally {
             g2.dispose()
         }
         super.paintComponent(g)
+    }
+
+    private companion object {
+        const val HEIGHT_PX = 24
     }
 }
 

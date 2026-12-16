@@ -346,11 +346,12 @@ class RoughWizardTest {
     @Test
     fun `the Result step shows the format that the run found, and warns only when it is not the chosen format`() {
         val doubles = org.litvin.autodetect.ResultFormat(chosen = "doubles", seen = "doubles", share = 0.9, rows = 20)
-        assertEquals("Format found: doubles", WizardPages.resultFormatLine(doubles))
+        assertEquals("Doubles: confirmed by the detection", WizardPages.resultFormatLine(doubles))
         assertNull(WizardPages.resultMismatchText(doubles))                          // a match: no warning
+        assertEquals("The detection found singles", WizardPages.resultFormatLine(doubles.copy(seen = "singles")))
         assertEquals(
             "You chose doubles, but the video looks like singles. The serve sides and the score checks may be wrong. " +
-                "Run the detection again as singles.",
+                "Run the detection again as singles to improve the precision.",
             WizardPages.resultMismatchText(doubles.copy(seen = "singles")),
         )
         assertNull(WizardPages.resultFormatLine(doubles.copy(seen = null)))          // not known: nothing
@@ -446,12 +447,12 @@ class RoughWizardTest {
                 assertNotNull(frame.find("detect-result-step3"))
                 assertNotNull(frame.find("detect-result-limits"))                   // A197 item 16
                 assertEquals(
-                    "It can miss some points, and it can add some false points. If you care about consistent rallies and " +
-                        "a correct score, make sure to double-check the detected points.",
+                    "The detection is a preview. It can miss some points, and it can add some false points. If you care " +
+                        "about consistent rallies and a correct score, make sure to double-check the detected points.",
                     WizardPages.resultLimitsText(),
                 )
                 // The user (2026-12-14): the format that the run found, and a warning, because the user chose singles
-                assertEquals("Format found: doubles", text(frame, "detect-result-format"))
+                assertEquals("The detection found doubles", text(frame, "detect-result-format"))
                 assertNotNull(frame.find("detect-result-mismatch"))
                 assertEquals("singles", host.imports.single().second.format)        // the run does not change the choice
                 assertEquals("singles", org.litvin.autodetect.MatchFormatChoice.read(root.project))

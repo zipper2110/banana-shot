@@ -127,6 +127,7 @@ internal object WizardTexts {
     fun stateStopped(stage: String?) = if (stage == null) tr("detect.wiz.state.notFinished") else tr("detect.wiz.state.stoppedDuring", "stage" to stage)
     fun stateFailed(stage: String?) = if (stage == null) tr("detect.wiz.state.failed") else tr("detect.wiz.state.failedDuring", "stage" to stage)
     fun doneSteps(done: Int, all: Int) = tr("detect.wiz.doneSteps", "done" to done, "all" to all)
+    fun stepsSaved(done: Int, all: Int) = tr("detect.wiz.failed.stepsSaved", "done" to done, "all" to all)
     fun rallies(count: Int) = tr("detect.wiz.rallies", "count" to count)
 
     /** The close note of the start and run steps (the button name is the text of [DetectBar]). */

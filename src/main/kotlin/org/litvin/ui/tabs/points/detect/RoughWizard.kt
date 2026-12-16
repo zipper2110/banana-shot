@@ -180,7 +180,7 @@ internal class RoughWizard(
     internal var resultWarnings: List<String> = emptyList()
 
     /** The run time of the run of the Result step in seconds, or null. */
-    private var resultRunSeconds: Long? = null
+    internal var resultRunSeconds: Long? = null
 
     /** The earlier run of step 0, or null. */
     internal val earlierRun: EarlierRun? get() = earlier
@@ -448,12 +448,13 @@ internal class RoughWizard(
             Step.PROGRESS -> FocusPage(focusSteps, FocusCard(null, progress.page(liveLoad, filmingTipsGroup(filmingTips)), foot, "detect-run-card"),
                 FocusLayout.WIDE_CARD_MAX)
             Step.RESULT -> FocusPage(focusSteps, FocusCard(
-                FocusPages.resultHero(resultCount, resultFormat, resultRunSeconds),
+                FocusPages.resultHero(resultCount, resultFormat, resultRunSeconds, resultArt()),
                 FocusPages.resultMain(resultFormat, resultWarnings, startOverButton(UiButton.Kind.SECONDARY)),
                 foot, "detect-result-card",
             ))
             Step.FAILED -> failedPage()
-            Step.NO_POINTS -> FocusPage(focusSteps, FocusCard(FocusPages.noPointsHero(emptyPlan), null, foot, "detect-no-points"))
+            Step.NO_POINTS -> FocusPage(focusSteps, FocusCard(FocusPages.noPointsHero(emptyPlan),
+                FocusPages.noPointsMain(host.autoPoints().isNotEmpty()), foot, "detect-no-points"))
         }
         view.removeAll()
         view.add(content, BorderLayout.CENTER)
@@ -475,6 +476,42 @@ internal class RoughWizard(
             add(FocusPages.noticeTiles(host::openFeedback))
         }
         return FocusPage(focusSteps, FocusCard(hero, main, foot, "detect-notice-card"))
+    }
+
+    /**
+     * Q-C (the manager, 2026-12-16): the clips picture of the Result step. It shows three detected points of the
+     * project (at 20 %, 80 % and 50 % of the list: the left, the right and the front clip) with their lengths, and a
+     * frame of the middle of each point, read off the event thread. With no video or no point, the picture shows
+     * drawn courts. The frames have no adjustments of the project (the host does not give them).
+     */
+    private fun resultArt(): ClipsArt {
+        val points = host.autoPoints().sortedBy { it.startMs }
+        val picks = if (points.isEmpty()) emptyList() else listOf(0.2, 0.8, 0.5).map { points[kotlin.math.round((points.size - 1) * it).toInt()] }
+        val art = ClipsArt(picks.map { clipLength(it.endMs - it.startMs) })
+        val video = host.video?.takeIf { it.isFile }
+        if (video == null || picks.isEmpty()) return art
+        thread(isDaemon = true, name = "detect-result-frames") {
+            org.litvin.media.mpv.MpvFrameReader().use { reader ->
+                val extract = org.litvin.ui.commons.VideoFrameLoader.mpvOrFfmpeg(reader)
+                picks.forEachIndexed { i, p ->
+                    val request = org.litvin.ui.commons.VideoFrameRequest(video.absolutePath, (p.startMs + p.endMs) / 2L,
+                        org.litvin.adjustments.AdjustmentsV1(), CLIP_FRAME_WIDTH)
+                    val image = try {
+                        extract(request)
+                    } catch (failure: Exception) {
+                        null
+                    }
+                    EventQueue.invokeLater { art.setFrame(i, image) }
+                }
+            }
+        }
+        return art
+    }
+
+    /** The length of a clip as the tag of the clips picture: "0:12". */
+    private fun clipLength(ms: Int): String {
+        val s = ((ms + 500) / 1000).coerceAtLeast(0)
+        return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
     }
 
     /** The end step of a failed or stopped run, or of a failed import. */
@@ -592,6 +629,11 @@ internal class RoughWizard(
                 // (the disk, a stop). A range that is too short fails again each time: then only "start over" shows.
                 val again = importAgain
                 val retry = if (importError != null) again != null else !tooShort(failure?.rangeMs)
+                // "1 of 5 steps are saved." (.b-foot .muted.small)
+                failure?.takeIf { importError == null }?.let { run ->
+                    val states = FocusPages.failedStages(run, failureStopped, hasServe(), false)
+                    note = WizardTexts.stepsSaved(states.count { it.second == SegState.DONE }, states.size)
+                }
                 if (retry) {
                     left += startOverButton(UiButton.Kind.SECONDARY)
                     right += bigButton(WizardTexts.TRY_AGAIN, "detect-try-again", Material2OutlinedMZ.REPLAY,
@@ -614,13 +656,13 @@ internal class RoughWizard(
                 }
             }
             Step.NO_POINTS -> {
-                val hasPoints = host.autoPoints().isNotEmpty()
+                // Option B: the main action is the Points tab, as on step 0; the review is the second action
                 onPointsTab?.let { open ->
-                    right += footButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2OutlinedMZ.SPORTS_TENNIS,
-                        if (hasPoints) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) { EventQueue.invokeLater { open() } }
+                    right += bigButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2OutlinedMZ.SPORTS_TENNIS) { EventQueue.invokeLater { open() } }
                 }
-                if (hasPoints) {
-                    right += bigButton(WizardTexts.OPEN_REVIEW, "detect-open-review", Material2OutlinedAL.FACT_CHECK) {
+                if (host.autoPoints().isNotEmpty()) {
+                    right += footButton(WizardTexts.OPEN_REVIEW, "detect-open-review", Material2OutlinedMZ.RATE_REVIEW,
+                        if (onPointsTab == null) UiButton.Kind.LIME else UiButton.Kind.SECONDARY) {
                         EventQueue.invokeLater { onReview() }
                     }
                 }
@@ -1078,5 +1120,8 @@ internal class RoughWizard(
         /** The shortest match range of the runner: the range step and the start use the limit of the runner. */
         const val MIN_RANGE_SECONDS = OnnxRoughRunner.MIN_RANGE_SECONDS
         const val MIN_RANGE_MS = MIN_RANGE_SECONDS * 1000L
+
+        /** The width of the frames of the clips picture: 2x the 124 px of a clip, for a scaled screen. */
+        const val CLIP_FRAME_WIDTH = 320
     }
 }

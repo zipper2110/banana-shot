@@ -1,8 +1,8 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.kordamp.ikonli.material2.Material2OutlinedAL
+import org.litvin.i18n.DisplayFormats
 import org.litvin.i18n.tr
-import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.TextRun
@@ -16,8 +16,8 @@ import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.Graphics
 import java.awt.Graphics2D
-import java.awt.Polygon
-import java.awt.geom.Arc2D
+import java.awt.geom.Ellipse2D
+import java.awt.geom.Line2D
 import java.awt.geom.Path2D
 import java.awt.geom.RoundRectangle2D
 import javax.swing.Box
@@ -25,8 +25,6 @@ import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.Timer
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 // A197: the filming tips (release and lab). The video check pages (lab only) stay in VideoCheckStep.kt.
 
@@ -45,18 +43,21 @@ internal enum class FilmingTip(private val titleKey: String, private val textKey
     val text: String get() = tr(textKey)
 }
 
-/** A169: a simple drawn picture of a filming [tip]. */
+/**
+ * A169: a simple drawn picture of a filming [tip]: the TIPS pictures of design/detect-wizard-redesign/step-4-detection.html
+ * (viewBox 240 x 150), in a box (--panel-dim, --line, radius 10). The picture keeps its aspect in the box.
+ */
 internal class FilmingTipPicture(var tip: FilmingTip) : JComponent() {
     override fun getPreferredSize() = Dimension(W, H)
-    override fun getMinimumSize() = preferredSize
+    override fun getMinimumSize() = Dimension(0, 0)
 
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
-            g2.color = Palette.INSET
-            g2.fill(RoundRectangle2D.Double(0.0, 0.0, W - 1.0, H - 1.0, 14.0, 14.0))
-            g2.color = Palette.LINE_2
-            g2.draw(RoundRectangle2D.Double(0.0, 0.0, W - 1.0, H - 1.0, 14.0, 14.0))
+            UiKit.paintBox(g2, 0, 0, width - 1, height - 1, 10, Palette.PANEL_DIM, Palette.LINE)
+            val s = minOf(width / W.toDouble(), height / H.toDouble())
+            g2.translate((width - W * s) / 2, (height - H * s) / 2)
+            g2.scale(s, s)
             when (tip) {
                 FilmingTip.BEHIND -> behind(g2)
                 FilmingTip.LANDSCAPE -> landscape(g2)
@@ -69,174 +70,195 @@ internal class FilmingTipPicture(var tip: FilmingTip) : JComponent() {
         }
     }
 
-    /** A court seen from above, the camera behind the near baseline in the middle, and its view. */
-    private fun behind(g: Graphics2D) {
-        val left = 80
-        val top = 12
-        val w = 60
-        val h = 100
-        g.color = Palette.LIME_TINT
-        g.fillPolygon(Polygon(intArrayOf(110, left - 6, left + w + 6), intArrayOf(126, top, top), 3))
-        topCourt(g, left, top, w, h)
-        g.color = Palette.LIME
-        g.stroke = BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, floatArrayOf(4f, 4f), 0f)
-        g.drawLine(110, 122, left - 6, top)
-        g.drawLine(110, 122, left + w + 6, top)
-        camera(g, 103, 120)
+    private fun Graphics2D.line(x1: Double, y1: Double, x2: Double, y2: Double, color: Color, width: Float, round: Boolean = false) {
+        this.color = color
+        stroke = if (round) BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND) else BasicStroke(width)
+        draw(Line2D.Double(x1, y1, x2, y2))
     }
 
-    private fun topCourt(g: Graphics2D, left: Int, top: Int, w: Int, h: Int) {
-        g.color = Palette.COURT_HARD
-        g.fillRect(left, top, w, h)
-        g.color = Palette.COURT_LINE
-        g.stroke = BasicStroke(1.5f)
-        g.drawRect(left, top, w, h)
-        g.drawLine(left + 7, top, left + 7, top + h)
-        g.drawLine(left + w - 7, top, left + w - 7, top + h)
-        g.drawLine(left + 7, top + h / 4, left + w - 7, top + h / 4)
-        g.drawLine(left + 7, top + 3 * h / 4, left + w - 7, top + 3 * h / 4)
-        g.drawLine(left + w / 2, top + h / 4, left + w / 2, top + 3 * h / 4)
-        g.stroke = BasicStroke(3f)
-        g.drawLine(left - 4, top + h / 2, left + w + 4, top + h / 2)
+    private fun Graphics2D.box(x: Double, y: Double, w: Double, h: Double, r: Double, fill: Color?, edge: Color? = null, width: Float = 2f) {
+        val shape = RoundRectangle2D.Double(x, y, w, h, 2 * r, 2 * r)
+        fill?.let { color = it; fill(shape) }
+        edge?.let { color = it; stroke = BasicStroke(width); draw(shape) }
     }
 
-    /** A small camera with its lens to the court, with its top left corner at ([x], [y]). */
-    private fun camera(g: Graphics2D, x: Int, y: Int) {
-        g.color = Palette.LIME
-        g.fillRoundRect(x, y, 14, 10, 4, 4)
-        g.color = Palette.INSET
-        g.fillOval(x + 4, y + 2, 6, 6)
+    private fun path(vararg p: Double, close: Boolean = true) = Path2D.Double().apply {
+        moveTo(p[0], p[1])
+        var i = 2
+        while (i < p.size) { lineTo(p[i], p[i + 1]); i += 2 }
+        if (close) closePath()
     }
 
-
-
-    /** A phone in landscape with a check mark, and a phone in portrait with a cross. */
-    private fun landscape(g: Graphics2D) {
-        phone(g, 22, 44, 96, 54, Palette.LIME)
-        perspectiveCourt(g, 40, 52, 60, 40)
-        g.color = Palette.LIME
-        g.stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-        g.drawPolyline(intArrayOf(58, 67, 84), intArrayOf(116, 125, 106), 3)
-        phone(g, 156, 34, 40, 72, Palette.FG_3)
-        g.color = Palette.RED
-        g.drawLine(162, 52, 190, 88)
-        g.drawLine(190, 52, 162, 88)
+    /** A court seen from above, the camera behind the near baseline, and its view. */
+    private fun behind(g: Graphics2D) = with(g) {
+        box(84.0, 10.0, 72.0, 104.0, 2.0, Palette.COURT_HARD)
+        color = Palette.withAlpha(Palette.PURE_WHITE, 217)
+        stroke = BasicStroke(1.5f)
+        draw(java.awt.geom.Rectangle2D.Double(90.0, 16.0, 60.0, 92.0))
+        line(78.0, 62.0, 162.0, 62.0, Palette.PURE_WHITE, 2.5f)
+        val faint = Palette.withAlpha(Palette.PURE_WHITE, 153)
+        line(90.0, 40.0, 150.0, 40.0, faint, 1f)
+        line(90.0, 84.0, 150.0, 84.0, faint, 1f)
+        line(120.0, 40.0, 120.0, 84.0, faint, 1f)
+        color = Palette.withAlpha(Palette.LIME, 20)
+        fill(path(120.0, 132.0, 76.0, 6.0, 164.0, 6.0))
+        color = Palette.LIME
+        stroke = BasicStroke(1.6f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, floatArrayOf(4f, 4f), 0f)
+        draw(path(120.0, 132.0, 76.0, 6.0, close = false))
+        draw(path(120.0, 132.0, 164.0, 6.0, close = false))
+        box(110.0, 126.0, 20.0, 14.0, 3.0, Palette.LIME_FILL)
+        color = Palette.ON_LIME
+        fill(Ellipse2D.Double(116.5, 129.5, 7.0, 7.0))
     }
 
-    private fun phone(g: Graphics2D, x: Int, y: Int, w: Int, h: Int, edge: Color) {
-        g.color = Palette.RAISED
-        g.fillRoundRect(x, y, w, h, 10, 10)
-        g.color = edge
-        g.stroke = BasicStroke(2f)
-        g.drawRoundRect(x, y, w, h, 10, 10)
+    /** A phone in portrait with a cross, the turn arrow, and a phone in landscape with the court. */
+    private fun landscape(g: Graphics2D) = with(g) {
+        box(46.0, 30.0, 44.0, 80.0, 7.0, Palette.RAISED, Palette.LINE_5)
+        line(50.0, 38.0, 86.0, 102.0, Palette.withAlpha(Palette.RED, 217), 2.5f)
+        color = Palette.LIME
+        stroke = BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        draw(java.awt.geom.QuadCurve2D.Double(100.0, 52.0, 120.0, 34.0, 140.0, 52.0))
+        draw(path(136.0, 44.0, 141.0, 53.0, 131.0, 55.0, close = false))
+        box(128.0, 64.0, 90.0, 50.0, 7.0, Palette.RAISED, Palette.LIME)
+        box(136.0, 70.0, 74.0, 38.0, 2.0, Palette.COURT_HARD)
+        color = Palette.PURE_WHITE
+        stroke = BasicStroke(1.2f)
+        draw(path(152.0, 104.0, 160.0, 74.0, 186.0, 74.0, 194.0, 104.0))
+        line(156.0, 88.0, 190.0, 88.0, Palette.PURE_WHITE, 1.6f)
     }
 
-    /** A court in the view of a camera behind the near baseline, in the box at ([x], [y]) of [w] x [h]. */
-    private fun perspectiveCourt(g: Graphics2D, x: Int, y: Int, w: Int, h: Int) {
-        val farLeft = x + w * 0.28
-        val farRight = x + w * 0.72
-        val shape = Path2D.Double().apply {
-            moveTo(farLeft, y.toDouble())
-            lineTo(farRight, y.toDouble())
-            lineTo((x + w).toDouble(), (y + h).toDouble())
-            lineTo(x.toDouble(), (y + h).toDouble())
-            closePath()
-        }
-        g.color = Palette.COURT_HARD
-        g.fill(shape)
-        g.color = Palette.COURT_LINE
-        g.stroke = BasicStroke(1.2f)
-        g.draw(shape)
-        val netY = y + h * 0.38
-        val netLeft = farLeft - (farLeft - x) * 0.38
-        val netRight = farRight + (x + w - farRight) * 0.38
-        g.stroke = BasicStroke(2f)
-        g.drawLine(netLeft.roundToInt() - 2, netY.roundToInt(), netRight.roundToInt() + 2, netY.roundToInt())
+    /** A screen with the whole court in it, its corners marked, and the 1x lens. */
+    private fun court(g: Graphics2D) = with(g) {
+        box(28.0, 20.0, 184.0, 110.0, 10.0, Palette.RAISED, Palette.LINE_5)
+        box(38.0, 28.0, 164.0, 94.0, 3.0, Palette.COURT_SURROUND)
+        val shape = path(58.0, 116.0, 86.0, 40.0, 154.0, 40.0, 182.0, 116.0)
+        color = Palette.COURT_HARD
+        fill(shape)
+        color = Palette.PURE_WHITE
+        stroke = BasicStroke(1.6f)
+        draw(shape)
+        line(74.0, 74.0, 166.0, 74.0, Palette.PURE_WHITE, 2.2f)
+        color = Palette.LIME
+        stroke = BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        draw(path(50.0, 46.0, 50.0, 36.0, 60.0, 36.0, close = false))
+        draw(path(180.0, 36.0, 190.0, 36.0, 190.0, 46.0, close = false))
+        draw(path(190.0, 104.0, 190.0, 114.0, 180.0, 114.0, close = false))
+        draw(path(60.0, 114.0, 50.0, 114.0, 50.0, 104.0, close = false))
+        box(186.0, 122.0, 26.0, 16.0, 8.0, Palette.LIME_FILL)
+        val f = UiKit.font(10f, UiKit.Weight.BOLD)
+        UiKit.drawText(this, "1x", f, Palette.ON_LIME, (199 - UiKit.textWidth("1x", f) / 2).toFloat(), 122f, 16f)
     }
 
-    /** The picture of the camera with the whole court in it, and the corners of the picture. */
-    private fun court(g: Graphics2D) {
-        g.color = Palette.RAISED
-        g.fillRoundRect(30, 18, 160, 104, 8, 8)
-        perspectiveCourt(g, 50, 34, 120, 76)
-        g.color = Palette.LIME
-        g.stroke = BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-        val c = 14
-        g.drawPolyline(intArrayOf(30, 30, 30 + c), intArrayOf(18 + c, 18, 18), 3)
-        g.drawPolyline(intArrayOf(190 - c, 190, 190), intArrayOf(18, 18, 18 + c), 3)
-        g.drawPolyline(intArrayOf(30, 30, 30 + c), intArrayOf(122 - c, 122, 122), 3)
-        g.drawPolyline(intArrayOf(190 - c, 190, 190), intArrayOf(122, 122, 122 - c), 3)
+    /** A ball, a speaker and 3 sound waves. */
+    private fun sound(g: Graphics2D) = with(g) {
+        color = Palette.YELLOW
+        fill(Ellipse2D.Double(51.0, 62.0, 26.0, 26.0))
+        color = Palette.withAlpha(Palette.CARD, 153)
+        stroke = BasicStroke(1.6f)
+        draw(java.awt.geom.QuadCurve2D.Double(54.0, 68.0, 64.0, 75.0, 54.0, 84.0))
+        draw(java.awt.geom.QuadCurve2D.Double(74.0, 66.0, 64.0, 75.0, 74.0, 84.0))
+        color = Palette.LINE_6
+        fill(path(104.0, 60.0, 120.0, 60.0, 142.0, 42.0, 142.0, 108.0, 120.0, 90.0, 104.0, 90.0))
+        color = Palette.LIME
+        stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        draw(java.awt.geom.QuadCurve2D.Double(154.0, 62.0, 162.0, 75.0, 154.0, 88.0))
+        draw(java.awt.geom.QuadCurve2D.Double(166.0, 52.0, 180.0, 75.0, 166.0, 98.0))
+        draw(java.awt.geom.QuadCurve2D.Double(178.0, 42.0, 198.0, 75.0, 178.0, 108.0))
     }
 
-
-    /** A ball, a speaker and the sound waves. */
-    private fun sound(g: Graphics2D) {
-        g.color = Palette.BRAND_GOLD
-        g.fillOval(30, 58, 24, 24)
-        g.color = Palette.FG_2
-        g.fillPolygon(Polygon(intArrayOf(84, 98, 120, 120, 98, 84), intArrayOf(60, 60, 42, 98, 80, 80), 6))
-        g.color = Palette.LIME
-        g.stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-        for (r in listOf(16, 30, 44)) g.draw(Arc2D.Double(120.0 - r, 70.0 - r, 2.0 * r, 2.0 * r, -45.0, 90.0, Arc2D.OPEN))
-    }
-
-    /** A197: a phone in landscape on a tripod, and a lock mark: the camera does not move. */
-    private fun still(g: Graphics2D) {
-        g.color = Palette.FG_2
-        g.stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-        g.drawLine(100, 84, 70, 128)
-        g.drawLine(100, 84, 130, 128)
-        g.drawLine(100, 84, 100, 128)
-        g.fillRoundRect(92, 76, 16, 10, 4, 4)
-        phone(g, 60, 28, 80, 46, Palette.LIME)
-        perspectiveCourt(g, 74, 35, 52, 32)
-        g.color = Palette.LIME
-        g.stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-        g.draw(Arc2D.Double(162.0, 40.0, 24.0, 28.0, 0.0, 180.0, Arc2D.OPEN))
-        g.drawLine(162, 54, 162, 60)
-        g.drawLine(186, 54, 186, 60)
-        g.fillRoundRect(156, 58, 36, 28, 6, 6)
-        g.color = Palette.INSET
-        g.fillOval(170, 66, 8, 8)
-        g.fillRect(172, 72, 4, 8)
+    /** A camera on a tripod, and a crossed zoom glass: the camera does not move and does not zoom. */
+    private fun still(g: Graphics2D) = with(g) {
+        box(88.0, 22.0, 64.0, 38.0, 6.0, Palette.RAISED, Palette.LIME)
+        box(94.0, 27.0, 52.0, 28.0, 2.0, Palette.COURT_HARD)
+        color = Palette.LINE_6
+        fill(java.awt.geom.Rectangle2D.Double(114.0, 60.0, 12.0, 12.0))
+        line(120.0, 72.0, 92.0, 134.0, Palette.LINE_6, 4f, round = true)
+        line(120.0, 72.0, 148.0, 134.0, Palette.LINE_6, 4f, round = true)
+        line(120.0, 72.0, 120.0, 134.0, Palette.LINE_6, 4f, round = true)
+        val saved = transform
+        translate(186.0, 50.0)
+        color = Palette.FG_2
+        stroke = BasicStroke(2.5f)
+        draw(Ellipse2D.Double(-16.0, -16.0, 32.0, 32.0))
+        line(11.0, 11.0, 22.0, 22.0, Palette.FG_2, 3f, round = true)
+        line(-7.0, 0.0, 7.0, 0.0, Palette.FG_2, 2.5f)
+        line(0.0, -7.0, 0.0, 7.0, Palette.FG_2, 2.5f)
+        line(-24.0, -24.0, 26.0, 26.0, Palette.RED, 3f, round = true)
+        transform = saved
     }
 
     companion object {
-        const val W = 220
-        const val H = 140
+        /** The size of the drawing (the viewBox of the mockup). */
+        const val W = 240
+        const val H = 150
     }
 }
 
 /**
- * A169: the slideshow of the filming tips while the video check runs. It goes to the next tip every [AUTO_MS]; the
- * user can page with the arrows. The height is the height of the longest tip, so the page does not jump.
+ * A169: the slideshow of the filming tips on the Detection step (option B, .card.tips): the head (a yellow light bulb
+ * and "Tips for filming"), the picture (170 px high), the title and the text of the tip, and the navigation (the
+ * arrows, a dot for each tip and "4 of 5"). It goes to the next tip every [AUTO_MS]; the user can page with the arrows.
+ * The card grows with the text of the tip (the manager, Q-H).
  */
-internal class FilmingTips : JPanel(null), HeightForWidth {
+internal class FilmingTips : JPanel(null), HeightForWidth, DensityAware {
+    /** FULL: the picture is 170 px high; SMALL: 110 px; TIGHT: no picture. */
+    override var density = Density.FULL
+
+    private val pictureHeight get() = when (density) {
+        Density.FULL -> PICTURE_HEIGHT
+        Density.SMALL -> SMALL_PICTURE_HEIGHT
+        Density.TIGHT -> 0
+    }
+
+    private val head = JLabel(DisplayFormats.upper(tr("detect.vcheck.tips")), UiKit.icon(Material2OutlinedAL.LIGHTBULB, 16, Palette.YELLOW), JLabel.LEFT).apply {
+        font = UiKit.trackedFont(10.5f, 0.12, UiKit.Weight.BOLD)
+        foreground = Palette.FG_3
+        iconTextGap = 7
+    }
     private val picture = FilmingTipPicture(FilmingTip.BEHIND).apply { name = "detect-tips-picture" }
-    private val title = WrapText("", UiKit.font(14.5f, UiKit.Weight.SEMIBOLD), Palette.FG_STRONG, 1.35f, 380).apply { name = "detect-tips-title" }
-    private val text = WrapText("", UiKit.font(13.5f), Palette.FG, 1.45f, 380).apply { name = "detect-tips-text" }
+    private val title = WrapText("", UiKit.font(14.5f, UiKit.Weight.BOLD), Palette.FG, 1.45f, 330).apply { name = "detect-tips-title" }
+    private val text = WrapText("", UiKit.font(13f), Palette.FG_2, 1.5f, 330).apply { name = "detect-tips-text" }
     private val count = JLabel().apply {
         name = "detect-tips-count"
-        font = UiKit.font(12.5f)
-        foreground = Palette.FG_2
+        font = UiKit.font(12f)
+        foreground = Palette.FG_3
     }
-    private val previous = UiButton("", Material2OutlinedAL.CHEVRON_LEFT).apply {
-        name = "detect-tips-previous"
-        toolTipText = tr("detect.vcheck.previous")
-        addActionListener { page(-1) }
-    }
-    private val next = UiButton("", Material2OutlinedAL.CHEVRON_RIGHT).apply {
-        name = "detect-tips-next"
-        toolTipText = tr("detect.vcheck.next")
-        addActionListener { page(1) }
+    private val previous = navButton(Material2OutlinedAL.CHEVRON_LEFT, "detect-tips-previous", tr("detect.vcheck.previous")) { page(-1) }
+    private val next = navButton(Material2OutlinedAL.CHEVRON_RIGHT, "detect-tips-next", tr("detect.vcheck.next")) { page(1) }
+    private val dots = object : JComponent() {
+        override fun getPreferredSize() = Dimension(DOT_ON + (FilmingTip.entries.size - 1) * (DOT + DOT_GAP), DOT)
+
+        override fun paintComponent(g: Graphics) {
+            val g2 = UiKit.smooth(g)
+            try {
+                var x = 0
+                val y = (height - DOT) / 2
+                FilmingTip.entries.indices.forEach { i ->
+                    val w = if (i == index) DOT_ON else DOT
+                    UiKit.paintBox(g2, x, y, w, DOT, 4, if (i == index) Palette.LIME_FILL else Palette.LINE_5, null)
+                    x += w + DOT_GAP
+                }
+            } finally {
+                g2.dispose()
+            }
+        }
     }
     private val nav = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
         isOpaque = false
         add(previous)
-        add(Box.createHorizontalStrut(10))
-        add(count)
-        add(Box.createHorizontalStrut(10))
+        add(Box.createHorizontalStrut(NAV_GAP + 6))
+        add(JPanel(java.awt.GridBagLayout()).apply {
+            isOpaque = false
+            add(dots)
+            preferredSize = Dimension(dots.preferredSize.width, NAV_HEIGHT)
+        })
+        add(Box.createHorizontalStrut(6 + NAV_GAP))
         add(next)
+        add(Box.createHorizontalStrut(NAV_GAP))
+        add(JPanel(java.awt.GridBagLayout()).apply {
+            isOpaque = false
+            add(count)
+        })
     }
     private val timer = Timer(AUTO_MS) { page(1, byUser = false) }
 
@@ -250,12 +272,17 @@ internal class FilmingTips : JPanel(null), HeightForWidth {
     init {
         isOpaque = false
         name = "detect-tips"
-        add(picture)
-        add(title)
-        add(text)
-        add(nav)
+        listOf(head, picture, title, text, nav).forEach { add(it) }
         showTip()
     }
+
+    private fun navButton(ikon: org.kordamp.ikonli.Ikon, id: String, tip: String, action: () -> Unit) =
+        UiButton("", ikon, UiButton.Kind.SECONDARY, NAV_HEIGHT, 12f, padX = 8, iconSize = 16, disabledAlpha = 0.4f).apply {
+            name = id
+            toolTipText = tip
+            preferredSize = Dimension(32, NAV_HEIGHT)
+            addActionListener { action() }
+        }
 
     private fun page(step: Int, byUser: Boolean = true) {
         index += step
@@ -265,9 +292,10 @@ internal class FilmingTips : JPanel(null), HeightForWidth {
     private fun showTip() {
         val tip = FilmingTip.entries[index]
         picture.tip = tip
-        title.runs = listOf(TextRun(tip.title, title.runs.firstOrNull()?.font ?: UiKit.font(14.5f, UiKit.Weight.SEMIBOLD), Palette.FG_STRONG))
-        text.runs = listOf(TextRun(tip.text, UiKit.font(13.5f), Palette.FG))
+        title.runs = listOf(TextRun(tip.title, UiKit.font(14.5f, UiKit.Weight.BOLD), Palette.FG))
+        text.runs = listOf(TextRun(tip.text, UiKit.font(13f), Palette.FG_2))
         count.text = tr("detect.vcheck.count", "n" to index + 1, "of" to FilmingTip.entries.size)
+        dots.repaint()
         revalidate()
         repaint()
     }
@@ -282,50 +310,57 @@ internal class FilmingTips : JPanel(null), HeightForWidth {
         super.removeNotify()
     }
 
-    /** S6: in a narrow column (the guide column of [Split]), the texts are under the picture, at the full width. */
-    private fun narrow(width: Int) = width < FilmingTipPicture.W + GAP + MIN_TEXT_WIDTH
+    private fun inner(width: Int) = (width - 2 * PAD).coerceAtLeast(120)
 
-    private fun textWidth(width: Int) = if (narrow(width)) width.coerceAtLeast(120) else (width - FilmingTipPicture.W - GAP).coerceAtLeast(120)
+    /** .tips .txt: the title and the text, 4 px apart, at least 64 px high. */
+    private fun textsHeight(w: Int) = maxOf(TEXT_MIN, heightAtWidth(title, w) + 4 + heightAtWidth(text, w))
 
-    /** The height of the picture and the texts at [width]: side by side, or the texts under the picture. */
-    private fun contentHeight(width: Int) =
-        if (narrow(width)) FilmingTipPicture.H + GAP + textsHeight(width) else max(FilmingTipPicture.H, textsHeight(width))
-
-    /** The height of the texts of the longest tip at [width]. */
-    private fun textsHeight(width: Int): Int {
-        val w = textWidth(width)
-        return FilmingTip.entries.maxOf { tip ->
-            WrapText(tip.title, UiKit.font(14.5f, UiKit.Weight.SEMIBOLD), Palette.FG_STRONG, 1.35f, w).heightForWidth(w) + 6 +
-                WrapText(tip.text, UiKit.font(13.5f), Palette.FG, 1.45f, w).heightForWidth(w)
-        }
+    override fun heightForWidth(width: Int): Int {
+        val w = inner(width)
+        return 2 * PAD + head.preferredSize.height + GAP + pictureHeight + textsHeight(w) + GAP + NAV_HEIGHT
     }
 
-    override fun heightForWidth(width: Int): Int =
-        contentHeight(width) + NAV_GAP + nav.preferredSize.height
-
-    override fun getPreferredSize(): Dimension = Dimension(FilmingTipPicture.W + GAP + 300, heightForWidth(if (width > 0) width else 600))
+    override fun getPreferredSize(): Dimension = Dimension(360, heightForWidth(if (width > 0) width else 360))
 
     override fun doLayout() {
-        picture.setBounds(0, 0, FilmingTipPicture.W, FilmingTipPicture.H)
-        val x = if (narrow(width)) 0 else FilmingTipPicture.W + GAP
-        val y = if (narrow(width)) FilmingTipPicture.H + GAP else 0
-        val w = textWidth(width)
+        val w = inner(width)
+        var y = PAD
+        head.setBounds(PAD, y, w, head.preferredSize.height)
+        y += head.preferredSize.height + GAP
+        picture.isVisible = pictureHeight > 0
+        picture.setBounds(PAD, y, w, pictureHeight)
+        y += pictureHeight
         val th = heightAtWidth(title, w)
-        title.setBounds(x, y, w, th)
-        text.setBounds(x, y + th + 6, w, heightAtWidth(text, w))
-        val navY = contentHeight(width) + NAV_GAP
-        nav.setBounds(0, navY, width, nav.preferredSize.height)
+        title.setBounds(PAD, y, w, th)
+        text.setBounds(PAD, y + th + 4, w, heightAtWidth(text, w))
+        y += textsHeight(w) + GAP
+        nav.setBounds(PAD, y, w, NAV_HEIGHT)
+    }
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = UiKit.smooth(g)
+        try {
+            UiKit.paintBox(g2, 0, 0, width - 1, height - 1, 10, Palette.CARD, Palette.LINE)
+        } finally {
+            g2.dispose()
+        }
     }
 
     private companion object {
         const val AUTO_MS = 9_000
-        const val GAP = 18
-        const val MIN_TEXT_WIDTH = 240
-        const val NAV_GAP = 12
+        /** .card.tips: padding 14 in a 1 px border; a gap of 12. */
+        const val PAD = 15
+        const val GAP = 12
+        const val PICTURE_HEIGHT = 170
+        const val SMALL_PICTURE_HEIGHT = 110
+        const val TEXT_MIN = 64
+        const val NAV_HEIGHT = 26
+        const val NAV_GAP = 8
+        const val DOT = 7
+        const val DOT_ON = 20
+        const val DOT_GAP = 6
     }
 }
 
-/** The block of the filming [tips] (the slideshow), as the video check step shows it. */
-internal fun filmingTipsGroup(tips: FilmingTips) = DialogGroup(tr("detect.vcheck.tips"), Material2OutlinedAL.LIGHTBULB, "detect-vcheck-tips").apply {
-    indented(tips, 14, 12)
-}
+/** The block of the filming [tips]: option B draws the card in [FilmingTips] itself. */
+internal fun filmingTipsGroup(tips: FilmingTips): JComponent = tips

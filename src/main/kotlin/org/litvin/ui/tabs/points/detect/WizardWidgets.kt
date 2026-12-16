@@ -210,15 +210,22 @@ internal class Callout(
     secondId: String = "detect-callout-second",
     private val action: JComponent? = null,
     small: Boolean = false,
+    /** .callout.info: the box has the card colors and only the icon is in the tone; null: the [tone] colors. */
+    private val iconOnly: Boolean = false,
+    /** The color of the second text; null: --fg (--yellow-text in a warning). */
+    secondColor: java.awt.Color? = null,
 ) : JPanel(null), HeightForWidth {
     // .callout of the mockups (padding 13 16, a 22 px icon, the title 600 13 px in the tone color, the text --fg; a
     // warning has --yellow-text) and the smaller .again-box (padding 12 16, a 20 px icon)
     private val iconLabel = JLabel(UiKit.icon(icon, if (small) 20 else 22, tone.ink)).apply { verticalAlignment = SwingConstants.TOP }
     private val texts = Stack(gap = 0).apply {
-        add(WrapText(text, UiKit.font(13f, UiKit.Weight.SEMIBOLD), tone.text, 1.45f, TEXT_WIDTH).apply {
+        add(WrapText(text, UiKit.font(13f, UiKit.Weight.SEMIBOLD), if (iconOnly) Palette.FG else tone.text, 1.45f, TEXT_WIDTH).apply {
             name = textId
-        })
-        if (second != null) add(WrapText(second, UiKit.font(13f), if (tone == Tone.YELLOW) Palette.YELLOW_TEXT else Palette.FG, 1.45f, TEXT_WIDTH).apply { name = secondId })
+        }, gapAfter = 2)
+        if (second != null) {
+            val color = secondColor ?: if (tone == Tone.YELLOW) Palette.YELLOW_TEXT else Palette.FG
+            add(WrapText(second, UiKit.font(13f), color, 1.45f, TEXT_WIDTH).apply { name = secondId })
+        }
     }
 
     init {
@@ -290,10 +297,11 @@ internal class Callout(
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
-            // an information callout has the card colors (.callout.info)
-            g2.color = if (tone == Tone.BLUE || tone == Tone.NEUTRAL) Palette.CARD else tone.fill
+            // .callout.info and a neutral callout have the card colors; .callout.preview (blue) is tinted
+            val plain = iconOnly || tone == Tone.NEUTRAL
+            g2.color = if (plain) Palette.CARD else tone.fill
             g2.fillRoundRect(0, 0, width - 1, height - 1, 20, 20)
-            g2.color = if (tone == Tone.BLUE || tone == Tone.NEUTRAL) Palette.LINE else tone.line
+            g2.color = if (plain) Palette.LINE else tone.line
             g2.drawRoundRect(0, 0, width - 1, height - 1, 20, 20)
         } finally {
             g2.dispose()

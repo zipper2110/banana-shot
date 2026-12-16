@@ -50,8 +50,12 @@ internal class LoadStrip(private val sampler: ((LoadSample) -> Unit) -> SystemLo
         isOpaque = false
     }
 
-    override fun getPreferredSize() = Dimension(ComputerCheckPanel.WIDTH_PX, 44)
-    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, 44)
+    // Option B (.load of the Detection step): one tile under the other, 10 px apart; no sample yet: no height
+    private val count get() = if (last == null) 0 else if (gpu.isNotEmpty()) 3 else 2
+    private val stripHeight get() = if (count == 0) 0 else count * TILE + (count - 1) * TILE_GAP
+
+    override fun getPreferredSize() = Dimension(ComputerCheckPanel.WIDTH_PX, stripHeight)
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, stripHeight)
 
     override fun addNotify() {
         super.addNotify()
@@ -66,6 +70,7 @@ internal class LoadStrip(private val sampler: ((LoadSample) -> Unit) -> SystemLo
 
     /** Adds a sample (the sampler calls it on the EDT; tests call it). */
     internal fun add(s: LoadSample) {
+        val first = last == null
         last = s
         fun push(q: ArrayDeque<Double>, v: Double?) {
             if (v == null) return
@@ -78,6 +83,7 @@ internal class LoadStrip(private val sampler: ((LoadSample) -> Unit) -> SystemLo
         getAccessibleContext().accessibleName = listOf(
             "${LoadTexts.CPU} ${LoadTexts.percent(s.cpu)}", "${LoadTexts.RAM} ${LoadTexts.ram(s.ramUsedMb, s.ramTotalMb)}",
         ).plus(if (s.gpu != null) listOf("${LoadTexts.GPU} ${LoadTexts.percent(s.gpu)}") else emptyList()).joinToString(", ")
+        if (first) revalidate()
         repaint()
     }
 
@@ -90,32 +96,34 @@ internal class LoadStrip(private val sampler: ((LoadSample) -> Unit) -> SystemLo
                 add(Triple(LoadTexts.RAM, LoadTexts.ram(s.ramUsedMb, s.ramTotalMb), ram))
                 if (gpu.isNotEmpty()) add(Triple(LoadTexts.GPU, LoadTexts.percent(s.gpu), gpu))
             }
-            val gap = 12
-            val w = (width - gap * (parts.size - 1)) / parts.size
-            parts.forEachIndexed { i, (label, value, q) -> paintPart(g2, i * (w + gap), w, label, value, q) }
+            parts.forEachIndexed { i, (label, value, q) -> paintTile(g2, i * (TILE + TILE_GAP), label, value, q) }
         } finally {
             g2.dispose()
         }
     }
 
-    private fun paintPart(g2: Graphics2D, x: Int, w: Int, label: String, value: String, q: ArrayDeque<Double>) {
-        val h = height
-        UiKit.paintBox(g2, x, 0, w - 1, h - 1, 8, Palette.CARD, Palette.LINE)
-        val lf = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
-        val vf = UiKit.font(13f)
-        UiKit.drawText(g2, label, lf, Palette.FG_2, (x + 10).toFloat(), 4f, 18f)
-        UiKit.drawText(g2, value, vf, Palette.FG, (x + 10).toFloat(), 21f, 18f)
-        // the line of the last samples, on the right half of the part
-        val gx = x + w / 2
-        val gw = w / 2 - 10
-        val gy = 8
-        val gh = h - 16
-        if (q.size >= 2 && gw > 10) {
+    /**
+     * .ltile: --inset, --line, radius 10, padding 10 14; the name (10.5 px, 700, .1em, upper case, --fg-3) over the
+     * value (15 px, 650), and the line of the last samples (110 x 32 px) at the right: a 12 % lime area and a 1.6 px line.
+     */
+    private fun paintTile(g2: Graphics2D, y: Int, label: String, value: String, q: ArrayDeque<Double>) {
+        UiKit.paintBox(g2, 0, y, width - 1, TILE - 1, 10, Palette.INSET, Palette.LINE)
+        val lf = UiKit.trackedFont(10.5f, 0.1, UiKit.Weight.BOLD)
+        val vf = UiKit.font(15f, UiKit.Weight.SEMIBOLD)
+        val textTop = y + (TILE - 37) / 2f
+        UiKit.drawText(g2, org.litvin.i18n.DisplayFormats.upper(label), lf, Palette.FG_3, 15f, textTop, 15f)
+        UiKit.drawText(g2, value, vf, Palette.FG, 15f, textTop + 15f, 22f)
+        val gw = SPARK_W
+        val gx = width - 15 - gw
+        val gh = SPARK_H
+        val gy = y + (TILE - gh) / 2
+        if (q.size >= 2) {
             val path = Path2D.Double()
             val area = Path2D.Double()
             q.forEachIndexed { i, v ->
                 val px = gx + gw * (i + HISTORY - q.size) / (HISTORY - 1.0)
-                val py = gy + gh * (1 - v)
+                // the path of the mockup: h - v * h + 1 in a 32 px box with h = 30
+                val py = gy + (gh - 2) * (1 - v) + 1
                 if (i == 0) {
                     path.moveTo(px, py)
                     area.moveTo(px, (gy + gh).toDouble())
@@ -128,9 +136,10 @@ internal class LoadStrip(private val sampler: ((LoadSample) -> Unit) -> SystemLo
             area.lineTo((gx + gw).toDouble(), (gy + gh).toDouble())
             area.closePath()
             val color = color(q.last())
-            g2.color = Palette.LIME_TINT
+            g2.color = Palette.withAlpha(color, 31)
             g2.fill(area)
             g2.color = color
+            g2.stroke = java.awt.BasicStroke(1.6f, java.awt.BasicStroke.CAP_BUTT, java.awt.BasicStroke.JOIN_ROUND)
             g2.draw(path)
         }
     }
@@ -138,6 +147,12 @@ internal class LoadStrip(private val sampler: ((LoadSample) -> Unit) -> SystemLo
     private fun color(v: Double): Color = if (v >= HIGH) Palette.YELLOW else Palette.LIME
 
     companion object {
+        /** The height of a tile (10 + 37 + 10, and the border), the gap between the tiles, and the line of the samples. */
+        const val TILE = 59
+        const val TILE_GAP = 10
+        const val SPARK_W = 110
+        const val SPARK_H = 32
+
         /** The samples on the line: 2 min at one sample each 2 s. */
         const val HISTORY = 60
 

@@ -59,11 +59,17 @@ internal object WizardPages {
             maximumRowCount = 13
         }
 
-    /** The line of the format that the video looks like, or null when the run does not know it. */
-    fun resultFormatLine(format: org.litvin.autodetect.ResultFormat?): String? = when (format?.seen) {
-        org.litvin.autodetect.DetectSettings.FORMAT_SINGLES -> tr("detect.result.format.singles")
-        org.litvin.autodetect.DetectSettings.FORMAT_DOUBLES -> tr("detect.result.format.doubles")
-        else -> null
+    /**
+     * The chip text of the format (option B): the format that the user picked, as the detection confirmed it, or on a
+     * mismatch the format that the detection found. Null when the run does not know it.
+     */
+    fun resultFormatLine(format: org.litvin.autodetect.ResultFormat?): String? {
+        val mismatch = resultMismatchText(format) != null
+        return when (format?.seen) {
+            org.litvin.autodetect.DetectSettings.FORMAT_SINGLES -> tr(if (mismatch) "detect.result.found.singles" else "detect.result.format.singles")
+            org.litvin.autodetect.DetectSettings.FORMAT_DOUBLES -> tr(if (mismatch) "detect.result.found.doubles" else "detect.result.format.doubles")
+            else -> null
+        }
     }
 
     /** The warning text when the video looks like the other format than the one that the user chose, or null. */

@@ -200,6 +200,42 @@ object WizardScaleSnapshotMain {
         return frame to detect
     }
 
+    /**
+     * A failed or stopped run (no [message]) of the 5 steps of the mockup: a work folder with the run [log] and the
+     * stage [times]. The wizard shows the end step on the next event.
+     */
+    private fun failedRun(root: File, project: File, video: File, engine: Engine, wizard: RoughWizard, log: String, times: String?, message: String?) {
+        val work = File(root, VideoIdentity.workName(project, video)).apply { mkdirs() }
+        File(work, "run.log").writeText(log)
+        times?.let { File(work, "stage_times.json").writeText(it) }
+        engine.serve = true
+        engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = engine.stageWeights))
+        wizard.show(RoughWizard.Step.PROGRESS)
+        engine.feed.failed(project, message, File(work, "run.log"))
+    }
+
+    /**
+     * The clips picture of the Result step gets the frames and the tags of the mockup (img/strip-02, -08 and -05 of
+     * the folder in -Dwizard.clipImages). With no folder, the picture keeps its drawn courts.
+     */
+    private fun clipFrames(tab: java.awt.Container) {
+        val folder = System.getProperty("wizard.clipImages")?.let(::File)?.takeIf { it.isDirectory } ?: return
+        val art = tab.descendants().filterIsInstance<ClipsArt>().firstOrNull() ?: return
+        art.tags = listOf("0:09", "0:17", "0:12")
+        listOf("strip-02", "strip-08", "strip-05").forEachIndexed { i, name ->
+            art.setFrame(i, javax.imageio.ImageIO.read(File(folder, "$name.jpg")))
+        }
+    }
+
+    /** The live load strip of [tab] gets 36 samples near [cpu], with [ramGb] of 15.7 GB used (the load of the mockup). */
+    private fun loadSamples(tab: java.awt.Container, cpu: Double, ramGb: Double) {
+        val strip = tab.descendants().filterIsInstance<LoadStrip>().firstOrNull() ?: return
+        repeat(36) { i ->
+            val v = (cpu + kotlin.math.sin(i / 3.0) * 0.10).coerceIn(0.04, 0.96)
+            strip.add(org.litvin.autodetect.LoadSample(v, (ramGb * 1024).toLong(), (15.7 * 1024).toLong(), null))
+        }
+    }
+
     /** Shows each page in the main window of the work area [areaWidth] x [areaHeight]. Returns the count of problems. */
     private fun check(out: File, areaWidth: Int, areaHeight: Int, code: String = "en"): Int {
         val root = File(out, "work-${System.nanoTime()}").apply { mkdirs() }
@@ -292,33 +328,84 @@ object WizardScaleSnapshotMain {
             page("3-players-doubles")
             frame.contentPane.find("detect-format-0")?.let { (it as JButton).doClick() }   // the user picks singles or doubles
             page("3-players-and-settings")                            // the players and the settings are one step (2026-12-15)
-            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
+            // The running state of the mockup: 5 steps (with the serve step), the 3rd one at 34 %
+            engine.serve = true
+            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = engine.stageWeights,
+                startedAtMs = System.currentTimeMillis() - 32_000))
             engine.feed.line("@stage image start")
-            engine.feed.line("@progress image 0.310")
+            engine.feed.line("@progress image 0.340")
         }
         // The tab gives the progress to the sidebar button after the events of the runner
         SwingUtilities.invokeAndWait {
             wizard.show(RoughWizard.Step.PROGRESS)
+            // The mockup: the 4th tip, and the load of the running state (CPU about 53 %, 12.9 of 15.7 GB)
+            wizard.filmingTips.index = 3
+            loadSamples(tab, 0.53, 12.9)
             page("4-detection")
+            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = engine.stageWeights,
+                startedAtMs = System.currentTimeMillis() - 4_000))
+            engine.feed.line("@stage media start")
+            engine.feed.line("@progress media 0.030")
+        }
+        SwingUtilities.invokeAndWait {
+            wizard.filmingTips.index = 0
+            loadSamples(tab, 0.08, 12.8)
+            page("4-starting")
+            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = engine.stageWeights,
+                startedAtMs = System.currentTimeMillis() - 300_000))
+            for (stage in listOf("media", "audio", "image", "court", "ball", "flights", "pose", "rallies", "winners")) {
+                engine.feed.line("@stage $stage start")
+                engine.feed.line("@stage $stage done")
+            }
+            engine.feed.line("@stage serve start")
+            engine.feed.line("@progress serve 0.700")
+        }
+        SwingUtilities.invokeAndWait {
+            wizard.filmingTips.index = 1
+            loadSamples(tab, 0.61, 13.4)
+            page("4-late")
             engine.feed.idle()                                        // the run is done: the buttons of the next pages are on
-            wizard.resultCount = 23                                   // A197 item 13: the Result step
+            // The Result step with the data of the mockup: 38 points, singles confirmed, 7 min
+            wizard.resultCount = 38
+            wizard.resultRunSeconds = 420
+            wizard.resultFormat = org.litvin.autodetect.ResultFormat("singles", "singles", 0.9, 40)
             wizard.show(RoughWizard.Step.RESULT)
+            clipFrames(tab)
             page("5-result")
-            // The longest Result page: the found format and the mismatch warning in the guide column (singles chosen,
-            // the video looks like doubles)
+            // The longest Result page: the found format and the mismatch warning (singles chosen, the video looks like doubles)
             wizard.resultFormat = org.litvin.autodetect.ResultFormat("singles", "doubles", 0.8, 40)
             wizard.show(RoughWizard.Step.RESULT)
+            clipFrames(tab)
             page("5-result-mismatch")
             // Option B (the user, 2026-12-16): the warnings of the run on the Result card, with the mismatch (the highest page)
             wizard.resultWarnings = listOf(OnnxRoughRunner.NO_SOUND_WARNING + " part-2.mp4", OnnxRoughRunner.NO_SERVE_MODELS_WARNING)
             wizard.show(RoughWizard.Step.RESULT)
+            clipFrames(tab)
             page("5-result-warnings")
             wizard.resultWarnings = emptyList()
             wizard.resultFormat = null
-            wizard.show(RoughWizard.Step.FAILED)
+            wizard.resultRunSeconds = null
+            // The failed run of the mockup: "Reading the video" done, "Sound analysis" failed, with the error and the log
+            failedRun(root, project, video, engine, wizard, "@stage media start\n@stage media done\n@stage audio start\n" +
+                "@error The match range 12.433 s to 20.542 s is shorter than 10 s (the video has 806 s).\n", null,
+                "The match range 12.433 s to 20.542 s is shorter than 10 s (the video has 806 s).")
+        }
+        SwingUtilities.invokeAndWait {
             page("5-failed")
-            wizard.showNoPoints(ImportPlan(emptyList(), emptyMap(), emptyMap(), emptyList()))
+            File(root, VideoIdentity.workName(project, video)).deleteRecursively()
+            engine.serve = false
+            // The import with no new point (the mockup: each of the 38 rallies has a clip already); the project has points
+            host.auto = (0 until 38).map { i ->
+                PointV1(id = "p$i", startMs = 20_000 + i * 45_000, endMs = 32_000 + i * 45_000,
+                    auto = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, null, false))
+            }
+            wizard.onPointsTab = {}
+            wizard.showNoPoints(ImportPlan(emptyList(), emptyMap(), emptyMap(), (0 until 38).map {
+                org.litvin.autodetect.ImportRow(it, skipped = org.litvin.autodetect.SkipReason.OVERLAP)
+            }))
             page("5-no-points")
+            wizard.onPointsTab = null
+            host.auto = emptyList()
             // Step 0 (option B): the earlier run in each state
             fun run(finished: Boolean, imported: Boolean, again: Boolean = false) = EarlierRun(
                 work = null, result = if (finished) File(root, "result.json") else null, finished = finished, error = null,
@@ -404,13 +491,14 @@ object WizardScaleSnapshotMain {
             page("1-below")
             check.show(pc.copy(freeRamMb = 1_100))
             page("1-low")
-            // A stopped run: "Try again" and "Change settings and start over"
-            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
-            wizard.show(RoughWizard.Step.PROGRESS)
-            engine.feed.failed(project, null, null)
+            // The stopped run of the mockup: 2 steps done in 1 min, stopped in "Watching the players move"
+            failedRun(root, project, video, engine, wizard, "@stage media start\n@stage media done\n@stage audio start\n@stage audio done\n" +
+                "@stage image start\n", "{ \"media\": 40.0, \"audio\": 25.0 }", null)
         }
         SwingUtilities.invokeAndWait {
             page("5-stopped")
+            File(root, VideoIdentity.workName(project, video)).deleteRecursively()
+            engine.serve = false
             // A failed import (S5): the run is done, and the points could not go into the project (the host gives null)
             val result = File(project, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }.resolve("result-20261216-010203.json")
                 .apply { writeText("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}]}""") }

@@ -219,6 +219,9 @@ internal object Palette {
     /** A failed row of the exports table. */
     val RED_ROW by surface(0x221613)
 
+    /** A warning that is not an error (the format mismatch of the detection): a 50 % mix of [RED] and [YELLOW]. */
+    val ORANGE by onBackground(dark = 0xF8A44E, light = 0xC16715)
+
     /** Information. */
     val BLUE by onBackground(dark = 0x6FB5FF, light = 0x2A7AD4)
     val BLUE_TINT by token { withAlpha(BLUE, 31) }

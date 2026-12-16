@@ -271,3 +271,113 @@ internal class StartButton(text: String) : javax.swing.JButton(text) {
         const val SMALL_GAP = 4
     }
 }
+
+/**
+ * The "lively" progress bar of the Detection step (.b4 .bar with i.live): the fill goes from --lime-deep to --lime-fill
+ * with moving white stripes and a soft glow, and a pulsing head at its front edge. [thick] is the total bar (16 px, a
+ * mark at each 10 %, a 16 px head); else the bar of the step now (8 px, a 10 px head). The glow and the head go out of
+ * the bar, so the component has [MARGIN] px around the bar. The bar moves only while it is shown.
+ */
+internal class LiveBar(componentName: String, private val thick: Boolean) : JComponent() {
+    var part: Double? = null
+        set(value) {
+            field = value
+            repaint()
+        }
+
+    /** The time of the stripes and the head, or null for the clock (the compare snapshots set it). */
+    internal var frozenMs: Long? = null
+
+    private val barHeight get() = if (thick) 16 else 8
+    private val head get() = if (thick) 16 else 10
+    private val timer = javax.swing.Timer(40) { if (isShowing) repaint() }
+
+    init {
+        name = componentName
+        isOpaque = false
+    }
+
+    override fun getPreferredSize() = Dimension(200, barHeight + 2 * MARGIN)
+    override fun getMinimumSize() = Dimension(0, barHeight + 2 * MARGIN)
+
+    override fun addNotify() {
+        super.addNotify()
+        timer.start()
+    }
+
+    override fun removeNotify() {
+        timer.stop()
+        super.removeNotify()
+    }
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = UiKit.smooth(g)
+        try {
+            val x0 = MARGIN.toFloat()
+            val y0 = MARGIN.toFloat()
+            val w = (width - 2 * MARGIN).toFloat().coerceAtLeast(1f)
+            val h = barHeight.toFloat()
+            val r = h
+            val track = RoundRectangle2D.Float(x0, y0, w, h, r, r)
+            g2.color = Palette.TRACK
+            g2.fill(track)
+            val clip = g2.clip
+            g2.clip(track)
+            if (thick) {
+                // a thin mark at each 10 % (--line-2)
+                g2.color = Palette.LINE_2
+                for (k in 1..9) g2.fill(java.awt.geom.Rectangle2D.Float(x0 + w * k / 10f - 1f, y0, 1f, h))
+            }
+            // box-shadow: inset 0 1px 2px --shade-2
+            g2.color = Palette.SHADE_2
+            g2.fill(java.awt.geom.Rectangle2D.Float(x0, y0, w, 1f))
+            g2.clip = clip
+            val p = (part ?: return).coerceIn(0.0, 1.0)
+            val fw = (w * p).toFloat()
+            if (fw <= 0f) return
+            val ms = frozenMs ?: System.currentTimeMillis()
+            val fill = RoundRectangle2D.Float(x0, y0, fw.coerceAtLeast(h), h, r, r)
+            // box-shadow: 0 0 14px --lime-glow
+            for (i in 1..5) {
+                g2.color = Palette.withAlpha(Palette.LIME, 14 - 2 * i)
+                val e = i * 2.2f
+                g2.fill(RoundRectangle2D.Float(x0 - e, y0 - e, fill.width + 2 * e, h + 2 * e, r + 2 * e, r + 2 * e))
+            }
+            g2.paint = java.awt.GradientPaint(x0, 0f, Palette.DETECT_LIME_DEEP, x0 + fill.width, 0f, Palette.LIME_FILL)
+            g2.fill(fill)
+            // repeating-linear-gradient(-45deg, transparent 0 7px, rgba(255,255,255,.26) 7px 14px), moving 19.8 px in 0.9 s
+            val shift = (ms % 900L) / 900f * STRIPE_PERIOD
+            g2.clip(fill)
+            g2.color = Palette.withAlpha(Palette.PURE_WHITE, 66)
+            // The bands go from the bottom left to the top right ("/")
+            var sx = x0 - STRIPE_PERIOD + shift
+            while (sx < x0 + fill.width + h) {
+                g2.fill(java.awt.geom.Path2D.Float().apply {
+                    moveTo(sx + STRIPE_PERIOD / 2f, y0); lineTo(sx + STRIPE_PERIOD, y0)
+                    lineTo(sx + STRIPE_PERIOD - h, y0 + h); lineTo(sx + STRIPE_PERIOD / 2f - h, y0 + h); closePath()
+                })
+                sx += STRIPE_PERIOD
+            }
+            g2.clip = clip
+            // the head: a lime dot with a glow ring that pulses (3 px to 7 px in 1.4 s)
+            val phase = (ms % 1400L) / 1400.0
+            val pulse = (0.5 - 0.5 * Math.cos(phase * 2 * Math.PI)).toFloat()
+            val ring = 3f + 4f * pulse
+            val hx = x0 + fill.width
+            val hy = y0 + h / 2f
+            val hr = head / 2f
+            g2.color = Palette.withAlpha(Palette.LIME, (71 * (1f - pulse)).toInt())
+            g2.fill(java.awt.geom.Ellipse2D.Float(hx - hr - ring, hy - hr - ring, 2 * (hr + ring), 2 * (hr + ring)))
+            g2.color = Palette.LIME_FILL
+            g2.fill(java.awt.geom.Ellipse2D.Float(hx - hr, hy - hr, 2 * hr, 2 * hr))
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    companion object {
+        /** The room around the bar for the glow and the head. */
+        const val MARGIN = 8
+        private const val STRIPE_PERIOD = 19.8f
+    }
+}

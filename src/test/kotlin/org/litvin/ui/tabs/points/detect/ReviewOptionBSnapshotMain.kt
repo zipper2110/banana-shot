@@ -1,0 +1,214 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.litvin.adjustments.AdjustmentsV1
+import org.litvin.autodetect.DeclinedPoint
+import org.litvin.autodetect.DetectDeclined
+import org.litvin.autodetect.DetectImport
+import org.litvin.autodetect.DetectJson
+import org.litvin.autodetect.DetectResult
+import org.litvin.autodetect.DetectSettings
+import org.litvin.autodetect.DetectedRally
+import org.litvin.autodetect.EndsRecord
+import org.litvin.autodetect.ImportRecord
+import org.litvin.autodetect.ImportRow
+import org.litvin.i18n.AppLanguage
+import org.litvin.i18n.I18n
+import org.litvin.i18n.Messages
+import org.litvin.media.MediaScreen
+import org.litvin.points.AutoKind
+import org.litvin.points.AutoMarkV1
+import org.litvin.points.PointV1
+import org.litvin.scoring.Outcome
+import org.litvin.scoring.ScoreIO
+import org.litvin.scoring.ScoreV1
+import org.litvin.ui.commons.HintController
+import org.litvin.ui.commons.HintId
+import org.litvin.ui.commons.HintRegistry
+import org.litvin.ui.flow.fakes.FakeMediaPlayer
+import org.litvin.ui.tabs.points.PointsScoring
+import org.litvin.ui.tabs.points.ui.ScoreSettingsEditor
+import org.litvin.ui.tabs.points.ui.ScorePlayers
+import java.awt.Component
+import java.awt.Container
+import java.awt.image.BufferedImage
+import java.io.File
+import java.nio.file.Files
+import javax.imageio.ImageIO
+import javax.swing.JFrame
+import javax.swing.JList
+import javax.swing.SwingUtilities
+
+/**
+ * S2 (option B "Focus card" of the review, the user, 2026-12-16): the review in each state of the design
+ * (design/detect-wizard-redesign/step-6-review.html: point, gap-row, ends-question, all-reviewed), in each language
+ * and work area, at the scale of this JVM (start it with -Dsun.java2d.uiScale=1.25).
+ *
+ * The review has the size of the Detect tab in a maximized main window: the work area less the sidebar and the title
+ * bar ([SIDEBAR], [FRAME_Y]). A match of 38 points with a scoring, one point removed as a fault serve, and sure serves of
+ * the run (for the first-server question). For each page it writes `<out>/review-<w>x<h>-<lang>-<state>.png` and lists
+ * the texts that do not fit ([WizardFit.fitProblems]) and a list with less than [MIN_ROWS] rows. The exit code is 1 on a
+ * problem.
+ *
+ * Usage: ReviewOptionBSnapshotMain <out> [<w>x<h> ...]; -Dwizard.languages=en,ru,... (default: en).
+ */
+object ReviewOptionBSnapshotMain {
+    /** The work areas of the check, as in [WizardScaleSnapshotMain]. */
+    private val AREAS = listOf(1536 to 912, 1440 to 780, 1280 to 700)
+
+    /** The Detect tab of a maximized main window is this much smaller than the work area (the sidebar, the title bar). */
+    private const val SIDEBAR = 95
+    private const val FRAME_Y = 67
+    private const val MIN_ROWS = 3
+
+    private val STATES = listOf("point", "gap-row", "ends-question", "all-reviewed")
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val out = File(args[0]).apply { mkdirs() }
+        val areas = args.drop(1).map { a -> a.split('x').let { it[0].toInt() to it[1].toInt() } }.ifEmpty { AREAS }
+        val languages = System.getProperty("wizard.languages")?.split(",")?.map(String::trim) ?: listOf("en")
+        var problems = 0
+        for (code in languages) {
+            I18n.install(Messages.of(AppLanguage.entries.first { it.code == code }))
+            println("language $code")
+            for ((w, h) in areas) for (state in STATES) problems += page(out, w, h, code, state)
+        }
+        println(if (problems == 0) "ALL PAGES FIT" else "$problems FIT PROBLEMS")
+        System.exit(if (problems == 0) 0 else 1)
+    }
+
+    /** The 38 points of the design: a seeded match, about 5 to 14 s each, with gaps of 5 to 14 s. */
+    private fun points(): List<PointV1> {
+        val random = java.util.Random(7)
+        var t = 9_000
+        return (1..38).map { n ->
+            val length = if (n == 1) 13_000 else 4_000 + random.nextInt(10) * 1_000
+            if (n > 1) t += if (n == 3) 38_000 else if (n == 2) 24_000 else 5_000 + random.nextInt(9) * 1_000
+            PointV1(id = "p$n", startMs = t, endMs = t + length, auto = AutoMarkV1(AutoKind.RALLY, null, false)).also { t += length }
+        }
+    }
+
+    private class Host(var list: List<PointV1>, val scoring: PointsScoring) : ReviewPoints {
+        override val players = ScorePlayers("M. Espinoza", "Seba H.")
+        override fun points() = list.sortedBy { it.startMs }
+        override val matchRangeMs: LongRange? = null
+        override fun winnerOf(pointId: String) = scoring.outcomeSet(pointId) ?: Outcome.NONE
+        override fun winnerSet(pointId: String) = scoring.outcomeSet(pointId)
+        override fun scoreboardAt(timeMs: Long) = scoring.scoreboardAt(timeMs)
+        override fun markup(onScoreChanged: () -> Unit): ReviewMarkup {
+            val markup = ReviewMarkup(scoring.reviewScoring {})
+            scoring.reviewShown(ReviewRenderer { markup.render(); onScoreChanged() })
+            return markup
+        }
+        override fun switchServer(pointId: String) = scoring.switchServerOf(pointId)
+        override fun setServer(pointId: String, player: Int) = scoring.setServerOf(pointId, player)
+        override fun gameMarks() = scoring.gameMarks()
+        override fun serverOf(pointId: String) = scoring.serverOf(pointId)
+        override fun gamePlaces() = scoring.gamePlaces()
+        override fun serveSideOf(pointId: String) = scoring.serveSideOf(pointId)
+        override fun setBounds(pointId: String, startMs: Long, endMs: Long) = true
+        override fun deletePoint(pointId: String) {
+            list = list.filter { it.id != pointId }
+        }
+        override fun addPoint(startMs: Long, endMs: Long): String? = null
+        override fun markChecked(pointIds: Collection<String>) {
+            list = list.map { if (it.id in pointIds && it.auto != null) it.copy(auto = it.auto.copy(checked = true)) else it }
+        }
+    }
+
+    /** The hints of a new user: the hint of the bounds bar shows, as in the design. */
+    private val hints = HintController(object : HintRegistry {
+        override fun isDismissed(hint: HintId) = false
+        override fun dismiss(hint: HintId) = Unit
+        override fun resetAll() = Unit
+    })
+
+    private fun page(out: File, areaWidth: Int, areaHeight: Int, code: String, state: String): Int {
+        val dir = Files.createTempDirectory("review-option-b").toFile()
+        var found = 0
+        try {
+            val points = points()
+            ScoreIO.writeForProjectDir(dir.path, ScoreV1(scoreSettingsReviewed = true))
+            // The run: sure serves at the first point of the first 3 games, for the first-server question
+            val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
+            val seen = listOf(0, 4, 8).map { i -> i to DetectedRally(start = points[i].startMs / 1000.0, end = points[i].endMs / 1000.0, serverNear = i != 4, serveSide = "deuce", serveSure = true) }
+            DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(settings = mapOf("level" to "basic", "mode" to "rough"), rallies = seen.map { it.second }))
+            DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                ImportRecord("2026-12-16T10:00:00", "result-1.json", DetectSettings(), seen.mapIndexed { k, (i, _) -> ImportRow(k, pointId = points[i].id) }),
+            )
+            // The point after point 2 that the fault rule removed (17 s)
+            val removedStart = points[1].endMs + 3_000
+            DetectDeclined.addAll(dir, listOf(DeclinedPoint(
+                pointId = "r1", pointStartMs = removedStart, pointEndMs = removedStart + 17_000, kind = "RALLY",
+                rallyStart = removedStart / 1000.0, rallyEnd = (removedStart + 17_000) / 1000.0,
+                reason = "fault", removedBy = DeclinedPoint.REMOVED_BY_RULE, kept = if (state == "all-reviewed") true else null,
+            )))
+            if (state != "ends-question") EndsRecord.write(dir, EndsRecord(skipped = true))
+            SwingUtilities.invokeAndWait {
+                val scoring = PointsScoring(
+                    onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
+                    onScoreRequest = {}, loadFrame = {}, scoreSettingsEditor = ScoreSettingsEditor { _, current -> current },
+                )
+                scoring.load(dir.path)
+                scoring.setPoints(points)
+                val host = Host(points, scoring)
+                val reviewed = when (state) {
+                    "ends-question" -> 0
+                    "all-reviewed" -> 38
+                    else -> 12
+                }
+                val review = RoughReview(
+                    FakeMediaPlayer(MediaScreen.REPLAY_EDITOR), File("video.mp4"), AdjustmentsV1(), host, "p1", dir, labelMode = false,
+                    hints = hints,
+                ) {}
+                review.stepLabel = org.litvin.i18n.tr("detect.review.step", "n" to 6, "of" to 6, "step" to WizardTexts.ROW_REVIEW)
+                // The winners and the checks of the reviewed points: Q or E, then R, as the user does
+                fun key(k: String) = review.actionMap.get("review.$k").actionPerformed(null)
+                repeat(reviewed.coerceAtMost(37)) { i -> key(if (i % 3 == 1) "E" else "Q"); key("R") }
+                if (state == "all-reviewed") { key("Q"); host.markChecked(listOf("p38")); review.pointsChanged() }
+                when (state) {
+                    "gap-row" -> (review.descendants().first { it.name == "review-list" } as JList<*>).let { list ->
+                        list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
+                    }
+                    "all-reviewed" -> review.selectPoint("p38")
+                    "ends-question" -> review.selectPoint("p1")
+                }
+                val frame = JFrame().apply {
+                    contentPane = review
+                    setSize(areaWidth - SIDEBAR, areaHeight - FRAME_Y)
+                    addNotify()
+                    validate()
+                }
+                fun lay(c: Container) {
+                    c.doLayout()
+                    c.components.filterIsInstance<Container>().forEach(::lay)
+                }
+                lay(review)
+                frame.validate()
+                val problems = WizardFit.fitProblems(review).toMutableList()
+                val list = review.descendants().first { it.name == "review-list" } as JList<*>
+                val rows = list.parent.height / 32
+                if (rows < MIN_ROWS) problems += "the list shows $rows rows (${list.parent.height} px)"
+                found = problems.size
+                println("$areaWidth x $areaHeight $code $state: review ${review.width}x${review.height}, list ${list.parent.height} px; " +
+                    if (problems.isEmpty()) "all fits" else problems.joinToString("; "))
+                val scale = frame.graphicsConfiguration.defaultTransform.scaleX
+                val image = BufferedImage((review.width * scale).toInt(), (review.height * scale).toInt(), BufferedImage.TYPE_INT_RGB)
+                val g = image.createGraphics()
+                g.scale(scale, scale)
+                review.printAll(g)
+                g.dispose()
+                ImageIO.write(image, "png", File(out, "review-${areaWidth}x$areaHeight-$code-$state.png"))
+                review.close()
+                frame.dispose()
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+        return found
+    }
+
+    private fun Component.descendants(): List<Component> =
+        listOf(this) + if (this is Container) components.flatMap { it.descendants() } else emptyList()
+}

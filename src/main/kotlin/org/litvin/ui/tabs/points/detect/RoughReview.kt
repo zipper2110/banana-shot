@@ -32,6 +32,7 @@ import org.litvin.ui.commons.AppShortcuts
 import org.litvin.ui.commons.Html
 import org.litvin.ui.commons.MessageDialog
 import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
@@ -503,11 +504,7 @@ internal class RoughReview(
             verticalScrollBar.unitIncrement = ROW_HEIGHT
             viewport.background = Palette.PANEL
         }
-        fun pair(left: JComponent, right: JComponent) = JPanel(GridLayout(1, 2, 8, 0)).apply {
-            isOpaque = false
-            add(left)
-            add(right)
-        }
+        fun pair(left: JComponent, right: JComponent) = ButtonPair(left, right)
         // A197 item 14 (the user, 2026-12-13): no Fast review switch in the release review for now
         val listBox = JPanel(BorderLayout()).apply {
             isOpaque = false
@@ -2088,3 +2085,42 @@ internal fun serverInk(fill: Color): Color =
     } else {
         Palette.ON_LIGHT
     }
+
+/**
+ * Two buttons in a row, each with half of the width. S2 (the Detect tab at 125 %, 2026-12-16): when a text does not
+ * fit in half of the width (a long language, a narrow side), the buttons go one under the other with the full width,
+ * so that no text is cut.
+ */
+private class ButtonPair(private val left: JComponent, private val right: JComponent) : JPanel(null), HeightForWidth {
+    init {
+        isOpaque = false
+        add(left)
+        add(right)
+    }
+
+    private fun inRow(width: Int): Boolean =
+        width <= 0 || (width - GAP) / 2 >= maxOf(left.preferredSize.width, right.preferredSize.width)
+
+    override fun heightForWidth(width: Int): Int =
+        if (inRow(width)) maxOf(left.preferredSize.height, right.preferredSize.height)
+        else left.preferredSize.height + GAP + right.preferredSize.height
+
+    override fun getPreferredSize() =
+        Dimension(left.preferredSize.width + GAP + right.preferredSize.width, heightForWidth(width))
+
+    override fun doLayout() {
+        if (inRow(width)) {
+            val half = (width - GAP) / 2
+            left.setBounds(0, 0, half, height)
+            right.setBounds(half + GAP, 0, width - half - GAP, height)
+        } else {
+            val top = left.preferredSize.height
+            left.setBounds(0, 0, width, top)
+            right.setBounds(0, top + GAP, width, right.preferredSize.height)
+        }
+    }
+
+    companion object {
+        const val GAP = 8
+    }
+}

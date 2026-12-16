@@ -8,6 +8,8 @@ import org.litvin.points.AutoMarkV1
 import org.litvin.points.EdlIO
 import org.litvin.points.PointV1
 import org.litvin.projects.FileProjectsRepository
+import org.litvin.autodetect.rough.RoughPipeline
+import org.litvin.scoring.ScoreIO
 import org.litvin.ui.tabs.points.SwingPointsPanel
 import org.litvin.ui.tabs.points.detect.RoughWizard
 import org.litvin.ui.tabs.points.detect.WizardFit
@@ -41,6 +43,10 @@ object DetectTabScreenMain {
         val video = File(args[0])
         val out = File(args[1]).apply { mkdirs() }
         val appData = File(out, "appdata").apply { mkdirs() }
+        // The Detect tab shows only when the model files are there. The check runs no detection: empty files are enough.
+        val models = File(out, "models").apply { mkdirs() }
+        listOf(RoughPipeline.DINO_FILE, RoughPipeline.RALLY_FILE).forEach { File(models, it).writeText("") }
+        System.setProperty("bananashot.roughModels", models.absolutePath)
         val repository = FileProjectsRepository(File(out, "projects"), newWork = AllowNewWork)
         val project = repository.createProject(video.absolutePath, "detect-tab-screen")
         // 40 detected points, 2 of them reviewed, for the review
@@ -49,6 +55,8 @@ object DetectTabScreenMain {
         EdlIO.writeForProjectDir(dir, edl.copy(points = (0 until 40).map { i ->
             PointV1(id = "p$i", startMs = 20_000 + i * 45_000, endMs = 32_000 + i * 45_000, auto = AutoMarkV1(AutoKind.RALLY, null, i < 2))
         }))
+        // The user has seen the score settings: the Points tab opens no dialog.
+        ScoreIO.writeForProjectDir(dir, ScoreIO.readForProjectDir(dir).copy(scoreSettingsReviewed = true))
         val services = AppServices(
             paths = AppDataPaths(appData),
             preferences = PreferencesProvider { RoughAppRunMain.MemoryPreferences() },

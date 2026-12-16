@@ -918,10 +918,16 @@ internal class RoughReview(
         candidateChip.text = tr("detect.review.candidate.count", "count" to candidates)
         candidateChip.isVisible = candidates > 0
         chips.isVisible = removed + longGaps + candidates > 0
-        val gapItem = selectedRuleRow()
+        // Any selected rule row, also a fault serve that a rule removed, names itself in the title and on the video
+        val gapItem = selectedGap?.let { key -> removedRows.firstOrNull { removedKey(it) == key } }
         pointTitle.text = if (gapItem != null && gapItem.candidate) {
             tr(
                 "detect.review.candidate.title",
+                "start" to Timecode.format(gapItem.pointStartMs.toLong()), "length" to seconds(gapItem.pointEndMs - gapItem.pointStartMs),
+            )
+        } else if (gapItem != null && !gapItem.gapItem) {
+            tr(
+                "detect.review.removed.title",
                 "start" to Timecode.format(gapItem.pointStartMs.toLong()), "length" to seconds(gapItem.pointEndMs - gapItem.pointStartMs),
             )
         } else if (gapItem != null) {

@@ -823,6 +823,9 @@ class RoughReviewTest {
                 assertEquals(listOf("r1"), window.removedIds)
                 assertTrue(list.model.getElementAt(1).toString().startsWith("RemovedItem"))      // between a and b
                 assertEquals(listOf(null, null), window.rowSides)                            // the side text is of the score only
+                list.selectedIndex = 1                                                       // option B: the row names itself
+                assertEquals("Removed point · 00:00:22.0 · 5.0\u00A0s", text("review-point-title"))
+                assertEquals("Removed point · 5.0\u00A0s", text("review-video-tag"))
                 window.removedAction("r1", ReviewGapAction.ADD)
                 assertEquals(listOf("a", "r1", "b"), host.points().map { it.id })
                 assertEquals(true, host.points().first { it.id == "r1" }.auto?.checked)

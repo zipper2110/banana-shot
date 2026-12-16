@@ -73,6 +73,7 @@ class RoughSafeFailTest {
     fun `ffprobe is not there - a failed state with the tool-start code, not a crash`(@TempDir dir: File) {
         val runner = OnnxRoughRunner(models(dir), File(dir, "work"), "ffmpeg", File(dir, "no-ffprobe").absolutePath)
         val f = failed(runToEnd(runner, dir))
+        // the error number 2 (no such file) on Windows, Linux and macOS
         assertEquals("${DetectErrors.TOOL_START} no-ffprobe 2", f.message)
     }
 
@@ -126,6 +127,8 @@ class RoughSafeFailTest {
         assertTrue(e.message!!.startsWith("${DetectErrors.TOOL_START} ffmpeg "), e.message)
         val blocked = java.io.IOException("Cannot run program \"C:\\app\\ffmpeg.exe\": CreateProcess error=4551, An Application Control policy has blocked this file")
         assertEquals("${DetectErrors.TOOL_START} ffmpeg 4551", DetectErrors.toolStart("ffmpeg", blocked))
+        val mac = java.io.IOException("Cannot run program \"/app/ffprobe\": Exec failed, error: 2 (No such file or directory)")
+        assertEquals("${DetectErrors.TOOL_START} ffprobe 2", DetectErrors.toolStart("ffprobe", mac))
         assertEquals("${DetectErrors.TOOL_START} ffprobe -", DetectErrors.toolStart("ffprobe", java.io.IOException("no number")))
     }
 

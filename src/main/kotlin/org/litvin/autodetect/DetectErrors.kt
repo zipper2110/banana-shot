@@ -51,8 +51,9 @@ object DetectErrors {
 
     fun cppRuntime(version: String, dll: File) = "$CPP_RUNTIME $version ${dll.absolutePath}"
 
+    /** Windows and Linux write "error=2"; macOS writes "Exec failed, error: 2". */
     fun toolStart(tool: String, e: IOException): String =
-        "$TOOL_START $tool ${Regex("error=(\\d+)").find(e.message.orEmpty())?.groupValues?.get(1) ?: "-"}"
+        "$TOOL_START $tool ${Regex("error(?:=|:\\s*)(\\d+)").find(e.message.orEmpty())?.groupValues?.get(1) ?: "-"}"
 
     fun badVideo(video: File) = "$BAD_VIDEO ${video.name}"
 

@@ -163,7 +163,8 @@ internal class ComputerCheckPanel(
     private val cpu = MeterRow(ComputerCheckTexts.CPU, focus = roughOnly).apply { name = "detect-check-cpu" }
 
     val component: JComponent = if (roughOnly) {
-        FocusCheckBox(classCard, listOf(ram, disk, cpu)) { check }.apply { name = "detect-computer-check" }
+        // Option B of the mockups: RAM and disk in 2 columns; the CPU is not in this view (no requirement)
+        FocusCheckBox(classCard, listOf(ram, disk)) { check }.apply { name = "detect-computer-check" }
     } else {
         JPanel().apply {
             name = "detect-computer-check"
@@ -204,16 +205,21 @@ internal class ComputerCheckPanel(
         classCard.check = c
         val f = c.facts
         if (roughOnly) {
-            // A197: the available memory now and the need of the run; a warning (no block) when it is low
-            ram.set(
-                ComputerCheckTexts.ramFreeValue(f), ComputerCheckTexts.ramNeedNote(c),
-                when {
-                    f.freeRamMb == null -> Level.UNKNOWN
-                    c.ramLow -> Level.WARN
-                    else -> Level.OK
-                },
-                bar = null,
-            )
+            // A197: the available memory now and the need of the run; a warning (no block) when it is low. Below the
+            // minimum: the size of the RAM, the free memory and the reason (option B of the mockups).
+            if (c.ramBelowMinimum) {
+                ram.set(ComputerCheckTexts.ramValue(f), ComputerCheckTexts.reasons(c).first(), Level.BAD, bar = null)
+            } else {
+                ram.set(
+                    ComputerCheckTexts.ramFreeValue(f), ComputerCheckTexts.ramNeedNote(c),
+                    when {
+                        f.freeRamMb == null -> Level.UNKNOWN
+                        c.ramLow -> Level.WARN
+                        else -> Level.OK
+                    },
+                    bar = null,
+                )
+            }
         } else {
             val total = f.totalRamMb
             ram.set(
@@ -234,7 +240,7 @@ internal class ComputerCheckPanel(
         val need = c.diskNeedMb
         val free = f.freeDiskMb
         disk.set(
-            ComputerCheckTexts.diskValue(c), ComputerCheckTexts.diskNote(c),
+            ComputerCheckTexts.diskValue(c), if (roughOnly && c.diskTooSmall) ComputerCheckTexts.reasons(c).last() else ComputerCheckTexts.diskNote(c),
             when {
                 free == null -> Level.UNKNOWN
                 c.diskTooSmall -> Level.BAD
@@ -289,8 +295,7 @@ internal class ComputerCheckPanel(
         private val scaled get() = check?.roughOnly != true
 
         override fun getPreferredSize() = if (focus) {
-            val reasons = check?.let(ComputerCheckTexts::reasons).orEmpty()
-            Dimension(WIDTH_PX, maxOf(FOCUS_DISC, FOCUS_TITLE + reasons.size * FOCUS_LINE + 4))
+            Dimension(WIDTH_PX, FOCUS_DISC)
         } else {
             Dimension(WIDTH_PX, TOP + lines().size * LINE + (if (scaled) SCALE_H else 0) + 20)
         }
@@ -305,24 +310,34 @@ internal class ComputerCheckPanel(
             }
         }
 
-        /** Option B: the icon of the verdict in a circle of its color, the verdict, and the reasons of "below the minimum". */
+        /** The angle of the spinner while the check runs (.pc-box.wait: the icon turns in 1.2 s). */
+        var spin = 0.0
+
+        /**
+         * Option B (.pc-head of the mockups): a 42 px circle in the color of the verdict at 22 %, a filled 26 px icon, and
+         * the verdict (600 17px/1.3). The reasons of "below the minimum" are in the RAM and disk columns.
+         */
         private fun paintFocus(g2: Graphics2D) {
             val c = check
             val tone = focusTone(c)
             g2.color = Palette.withAlpha(tone, 56)
-            g2.fillOval(0, 0, FOCUS_DISC - 1, FOCUS_DISC - 1)
-            val icon = UiKit.icon(focusIcon(c), 22, tone)
-            icon.paintIcon(this, g2, (FOCUS_DISC - icon.iconWidth) / 2, (FOCUS_DISC - icon.iconHeight) / 2)
+            g2.fillOval(0, 0, FOCUS_DISC, FOCUS_DISC)
+            if (c == null) {
+                // progress_activity: an open ring that turns
+                g2.color = tone
+                g2.stroke = BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+                val r = 9.0
+                val m = FOCUS_DISC / 2.0
+                g2.draw(java.awt.geom.Arc2D.Double(m - r, m - r, 2 * r, 2 * r, 90.0 - spin, -270.0, java.awt.geom.Arc2D.OPEN))
+            } else {
+                val icon = UiKit.icon(focusIcon(c), 26, tone)
+                icon.paintIcon(this, g2, (FOCUS_DISC - icon.iconWidth) / 2, (FOCUS_DISC - icon.iconHeight) / 2)
+            }
             val x = (FOCUS_DISC + 14).toFloat()
             val w = (width - x).coerceAtLeast(1f)
-            val reasons = c?.let(ComputerCheckTexts::reasons).orEmpty()
             val titleFont = UiKit.font(17f, UiKit.Weight.SEMIBOLD)
-            val top = if (reasons.isEmpty()) (FOCUS_DISC - 26) / 2f else 0f
-            UiKit.drawText(g2, UiKit.ellipsize(focusVerdict(c), titleFont, w), titleFont, Palette.FG_STRONG, x, top, 26f)
-            val font = UiKit.font(12.5f)
-            reasons.forEachIndexed { i, text ->
-                UiKit.drawText(g2, UiKit.ellipsize(text, font, w), font, Palette.RED_TEXT, x, (FOCUS_TITLE + i * FOCUS_LINE).toFloat(), FOCUS_LINE.toFloat())
-            }
+            val line = 17f * 1.3f
+            UiKit.drawText(g2, UiKit.ellipsize(focusVerdict(c), titleFont, w), titleFont, Palette.FG, x, (FOCUS_DISC - line) / 2f, line)
         }
 
         private fun paintCard(g2: Graphics2D) {
@@ -427,35 +442,59 @@ internal class ComputerCheckPanel(
 
         private val dot
             get() = when (level) {
-                Level.OK -> Palette.GREEN
+                Level.OK -> if (focus) Palette.LIME else Palette.GREEN
                 Level.WARN -> Palette.YELLOW
                 Level.BAD -> Palette.RED
                 Level.UNKNOWN, Level.NONE -> Palette.FG_3
             }
 
-        /** Option B: the dot and the name in capitals, then the value and the note. While the check runs: a gray bar. */
+        /** The start of the moving light on the bar while the check runs (0 to 1). */
+        var shimmer = 0.0
+
+        /**
+         * Option B (.pc-strip > div of the mockups, padding 12 16): the dot and the name (11 px, .08em, 700, --fg-3), the
+         * value (600 14 px) and the note (12 px). While the check runs: a thin bar with a moving light.
+         */
         private fun paintFocus(g2: Graphics2D) {
             val key = UiKit.trackedFont(11f, 0.08, UiKit.Weight.BOLD)
-            var x = 0f
+            val keyLine = 11f * 1.45f
+            var x = FOCUS_PAD_X.toFloat()
             if (level != Level.NONE && value.isNotEmpty()) {
                 g2.color = dot
-                g2.fillOval(0, 5, 8, 8)
-                x = 14f
+                g2.fill(java.awt.geom.Ellipse2D.Double(x.toDouble(), FOCUS_PAD_Y + (keyLine - 8) / 2.0, 8.0, 8.0))
+                x += 15f
             }
-            UiKit.drawText(g2, DisplayFormats.upper(label), key, Palette.FG_3, x, 0f, 18f)
-            val w = width.toFloat()
+            UiKit.drawText(g2, DisplayFormats.upper(label), key, Palette.FG_3, x, FOCUS_PAD_Y.toFloat(), keyLine)
+            val w = (width - 2 * FOCUS_PAD_X).toFloat()
             if (value.isEmpty()) {
-                g2.color = Palette.LINE_2
-                g2.fillRoundRect(0, 28, (width * 0.7).toInt(), 4, 4, 4)
+                // .bar.thin with i.live (45 %): --lime-deep to --lime-fill, and a 60 px light that moves in 1.6 s
+                val y = FOCUS_PAD_Y + keyLine + 8
+                val bar = java.awt.geom.RoundRectangle2D.Double(FOCUS_PAD_X.toDouble(), y.toDouble(), w.toDouble(), 4.0, 4.0, 4.0)
+                g2.color = Palette.TRACK
+                g2.fill(bar)
+                val fill = java.awt.geom.RoundRectangle2D.Double(FOCUS_PAD_X.toDouble(), y.toDouble(), w * 0.45, 4.0, 4.0, 4.0)
+                g2.paint = java.awt.GradientPaint(FOCUS_PAD_X.toFloat(), 0f, Palette.DETECT_LIME_DEEP, FOCUS_PAD_X + w * 0.45f, 0f, Palette.LIME_FILL)
+                g2.fill(fill)
+                val clip = g2.clip
+                g2.clip(fill)
+                val fw = w * 0.45f
+                val sx = FOCUS_PAD_X - 60f + (fw + 120f) * shimmer.toFloat()
+                g2.paint = java.awt.LinearGradientPaint(sx, 0f, sx + 60f, 0f, floatArrayOf(0f, 0.5f, 1f),
+                    arrayOf(Palette.withAlpha(Palette.FG_STRONG, 0), Palette.withAlpha(Palette.FG_STRONG, 89), Palette.withAlpha(Palette.FG_STRONG, 0)))
+                g2.fillRect(sx.toInt(), y.toInt(), 61, 4)
+                g2.clip = clip
                 return
             }
-            UiKit.drawText(g2, UiKit.ellipsize(value, UiKit.font(13.5f), w), UiKit.font(13.5f), Palette.FG, 0f, 20f, 21f)
+            val valueFont = UiKit.font(14f, UiKit.Weight.SEMIBOLD)
+            val valueTop = FOCUS_PAD_Y + keyLine + 3
+            UiKit.drawText(g2, UiKit.ellipsize(value, valueFont, w), valueFont, Palette.FG, FOCUS_PAD_X.toFloat(), valueTop, 14f * 1.45f)
             val noteColor = when (level) {
-                Level.WARN -> Palette.YELLOW_TEXT
-                Level.BAD -> Palette.RED_TEXT
+                Level.WARN -> Palette.YELLOW
+                Level.BAD -> Palette.RED
                 else -> Palette.FG_2
             }
-            UiKit.drawText(g2, UiKit.ellipsize(note, UiKit.font(12f), w), UiKit.font(12f), noteColor, 0f, 41f, 18f)
+            UiKit.drawText(g2, UiKit.ellipsize(note, UiKit.font(12f), w), UiKit.font(12f), noteColor, FOCUS_PAD_X.toFloat(),
+                valueTop + 14f * 1.45f + 3, 12f * 1.45f)
         }
 
         override fun paintComponent(g: Graphics) {
@@ -504,42 +543,87 @@ internal class ComputerCheckPanel(
      */
     internal class FocusCheckBox(private val head: ClassCard, private val rows: List<MeterRow>, private val check: () -> ComputerCheck?) :
         JPanel(null), org.litvin.ui.commons.HeightForWidth {
+        // While the check runs: the spinner of the head and the light on the bars (stops when the check ends or the
+        // box is not shown)
+        private val started = System.nanoTime()
+        private val timer = javax.swing.Timer(1000 / 30) {
+            if (check() != null || !isShowing) {
+                (it.source as javax.swing.Timer).stop()
+                return@Timer
+            }
+            val t = (System.nanoTime() - started) / 1e9
+            head.spin = (t % 1.2) / 1.2 * 360.0
+            rows.forEach { row -> row.shimmer = (t % 1.6) / 1.6 }
+            repaint()
+        }
+
         init {
             isOpaque = false
             add(head)
             rows.forEach { add(it) }
         }
 
-        override fun heightForWidth(width: Int) = PAD_Y + head.preferredSize.height + GAP + 1 + GAP + FOCUS_ROW + PAD_Y
+        override fun addNotify() {
+            super.addNotify()
+            if (check() == null) timer.start()
+        }
+
+        override fun removeNotify() {
+            timer.stop()
+            super.removeNotify()
+        }
+
+        private fun stripHeight() = if (check() == null) WAIT_CELL else CELL
+
+        // .pc-box: 1 px border; .pc-head: padding 14 18, the 42 px disc; .pc-strip: a 1 px top line and the cells
+        override fun heightForWidth(width: Int) = 1 + HEAD_PAD_Y + FOCUS_DISC + HEAD_PAD_Y + 1 + stripHeight() + 1
 
         override fun getPreferredSize() = Dimension(WIDTH_PX, heightForWidth(WIDTH_PX))
 
         override fun doLayout() {
-            val inner = width - 2 * PAD_X
-            val h = head.preferredSize.height
-            head.setBounds(PAD_X, PAD_Y, inner, h)
-            val y = PAD_Y + h + GAP + 1 + GAP
-            val w = (inner - COLUMN_GAP * (rows.size - 1)) / rows.size
-            rows.forEachIndexed { i, row -> row.setBounds(PAD_X + i * (w + COLUMN_GAP), y, w, FOCUS_ROW) }
+            head.setBounds(1 + HEAD_PAD_X, 1 + HEAD_PAD_Y, width - 2 - 2 * HEAD_PAD_X, FOCUS_DISC)
+            val y = stripTop() + 1
+            val w = (width - 2 - (rows.size - 1)) / rows.size.coerceAtLeast(1)
+            rows.forEachIndexed { i, row -> row.setBounds(1 + i * (w + 1), y, w, stripHeight()) }
+            if (check() == null && isShowing && !timer.isRunning) timer.start()
         }
+
+        private fun stripTop() = 1 + HEAD_PAD_Y + FOCUS_DISC + HEAD_PAD_Y
 
         override fun paintComponent(g: Graphics) {
             val g2 = UiKit.smooth(g)
             try {
+                // color-mix(--c 8 %) fill, --card strip, color-mix(--c 30 %) strip line, color-mix(--c 45 %) border
                 val tone = focusTone(check())
-                UiKit.paintBox(g2, 0, 0, width - 1, height - 1, 10, Palette.withAlpha(tone, 20), Palette.withAlpha(tone, 115))
-                g2.color = Palette.withAlpha(tone, 60)
-                g2.fillRect(PAD_X, PAD_Y + head.preferredSize.height + GAP, width - 2 * PAD_X, 1)
+                val box = java.awt.geom.RoundRectangle2D.Double(0.5, 0.5, width - 1.0, height - 1.0, 20.0, 20.0)
+                g2.color = Palette.withAlpha(tone, 20)
+                g2.fill(box)
+                val clip = g2.clip
+                g2.clip(box)
+                val top = stripTop()
+                g2.color = Palette.CARD
+                g2.fillRect(0, top, width, height - top)
+                g2.color = Palette.withAlpha(tone, 77)
+                g2.fillRect(0, top, width, 1)
+                g2.color = Palette.LINE
+                rows.drop(1).forEach { row -> g2.fillRect(row.x - 1, top + 1, 1, height - top - 1) }
+                g2.clip = clip
+                g2.color = Palette.withAlpha(tone, 115)
+                g2.draw(box)
             } finally {
                 g2.dispose()
             }
         }
 
         private companion object {
-            const val PAD_X = 20
-            const val PAD_Y = 16
-            const val GAP = 12
-            const val COLUMN_GAP = 24
+            const val HEAD_PAD_X = 18
+            const val HEAD_PAD_Y = 14
+
+            /** A cell: padding 12, the name line (11 x 1.45), 3, the value line (14 x 1.45), 3, the note line (12 x 1.45). */
+            const val CELL = 12 + 16 + 3 + 20 + 3 + 17 + 12
+
+            /** A cell while the check runs: the name line, 8 and a 4 px bar. */
+            const val WAIT_CELL = 12 + 16 + 8 + 4 + 12
         }
     }
 
@@ -560,20 +644,22 @@ internal class ComputerCheckPanel(
         }
 
         fun focusVerdict(c: ComputerCheck?): String = when {
-            c == null -> ComputerCheckTexts.CHECKING
+            c == null -> tr("detect.cc.focus.checking")
             c.belowMinimum -> tr("detect.cc.focus.below")
             c.ramLow -> tr("detect.cc.focus.low")
             else -> tr("detect.cc.focus.ready")
         }
 
         const val FOCUS_DISC = 42
-        const val FOCUS_TITLE = 26
-        const val FOCUS_LINE = 19
-        const val FOCUS_ROW = 60
+        const val FOCUS_ROW = 83
+
+        /** The padding of a column of the option B box (.pc-strip > div: 12 16). */
+        const val FOCUS_PAD_X = 16
+        const val FOCUS_PAD_Y = 12
 
         fun classColor(c: SpeedClass): Color = when (c) {
             SpeedClass.FAST -> Palette.LIME
-            SpeedClass.MEDIUM -> Palette.SAGE
+            SpeedClass.MEDIUM -> Palette.DETECT_SAGE
             SpeedClass.SLOW -> Palette.YELLOW
             SpeedClass.BASIC_ONLY -> Palette.YELLOW_TEXT
             SpeedClass.BELOW_MINIMUM -> Palette.RED
@@ -581,7 +667,7 @@ internal class ComputerCheckPanel(
 
         fun classTint(c: SpeedClass): Color = when (c) {
             SpeedClass.FAST -> Palette.LIME_TINT_2
-            SpeedClass.MEDIUM -> Palette.SAGE_TINT
+            SpeedClass.MEDIUM -> Palette.DETECT_SAGE_TINT
             SpeedClass.SLOW -> Palette.YELLOW_TINT
             SpeedClass.BASIC_ONLY -> Palette.YELLOW_TINT
             SpeedClass.BELOW_MINIMUM -> Palette.RED_TINT

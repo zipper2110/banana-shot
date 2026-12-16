@@ -19,6 +19,7 @@ import java.awt.Graphics
 import java.awt.Rectangle
 import java.awt.geom.RoundRectangle2D
 import javax.swing.BorderFactory
+import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
@@ -363,6 +364,7 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
     private var left: List<JComponent> = emptyList()
     private var right: List<JComponent> = emptyList()
     private var note: WrapText? = null
+    private var noteIcon: JLabel? = null
 
     /** The density of the card. [FocusCard.fit] sets it while it lays out the card, so a change does not revalidate. */
     var density = Density.FULL
@@ -374,16 +376,21 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
     }
 
     /** Sets the parts of the bar. */
-    fun set(left: List<JComponent>, right: List<JComponent>, note: String? = null, noteColor: Color = Palette.FG_2) {
+    fun set(left: List<JComponent>, right: List<JComponent>, note: String? = null, noteColor: Color = Palette.FG_2, noteIcon: Ikon? = null) {
         (this.left + this.right).forEach(::remove)
         this.note?.let(::remove)
+        this.noteIcon?.let(::remove)
         this.left = left
         this.right = right
+        // .muted.small of the mockups: 12/1.45
         this.note = note?.takeIf { it.isNotBlank() }?.let {
-            WrapText(it, UiKit.font(12f), noteColor, 1.4f, 400).apply { name = "detect-foot-note" }
+            WrapText(it, UiKit.font(12f), noteColor, 1.45f, 400).apply { name = "detect-foot-note" }
         }
+        // An icon before the note (18 px and a space), for example the warning of "below the minimum"
+        this.noteIcon = noteIcon?.takeIf { this.note != null }?.let { JLabel(UiKit.icon(it, 18, noteColor)) }
         (left + right).forEach { add(it) }
         this.note?.let { add(it) }
+        this.noteIcon?.let { add(it) }
         revalidate()
         repaint()
     }
@@ -396,6 +403,12 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
         revalidate()
         repaint()
     }
+
+    /** The room of the icon before the note. */
+    private fun iconRoom() = noteIcon?.let { it.preferredSize.width + ICON_GAP } ?: 0
+
+    /** The height of the note with its icon at [width]. */
+    private fun noteHeight(n: WrapText, width: Int) = maxOf(heightAtWidth(n, width - iconRoom()), noteIcon?.preferredSize?.height ?: 0)
 
     private val shownLeft get() = left.filter { it.isVisible }
     private val shownRight get() = right.filter { it.isVisible }
@@ -413,7 +426,7 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
     private fun noteInRow(width: Int): Boolean {
         val n = note ?: return true
         val room = noteRoom(width)
-        return room >= MIN_NOTE && heightAtWidth(n, room) <= maxOf(rowHeight(), 1) + 6
+        return room >= MIN_NOTE && noteHeight(n, room) <= maxOf(rowHeight(), 1) + 6
     }
 
     override fun heightForWidth(width: Int): Int {
@@ -421,7 +434,7 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
         var h = 2 * density.footPadY
         if (detail.isVisible) h += detail.preferredSize.height + LINE_GAP
         val n = note
-        h += if (n != null && !noteInRow(width)) heightAtWidth(n, inner) + LINE_GAP + rowHeight() else maxOf(rowHeight(), n?.let { heightAtWidth(it, noteRoom(width)) } ?: 0)
+        h += if (n != null && !noteInRow(width)) noteHeight(n, inner) + LINE_GAP + rowHeight() else maxOf(rowHeight(), n?.let { noteHeight(it, noteRoom(width)) } ?: 0)
         return h
     }
 
@@ -438,11 +451,11 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
         val n = note
         val inRow = noteInRow(width)
         if (n != null && !inRow) {
-            val h = heightAtWidth(n, inner)
-            n.setBounds(density.padX, y, inner, h)
+            val h = noteHeight(n, inner)
+            placeNote(n, density.padX, y, inner)
             y += h + LINE_GAP
         }
-        val rowH = maxOf(rowHeight(), if (n != null && inRow) heightAtWidth(n, noteRoom(width)) else 0)
+        val rowH = maxOf(rowHeight(), if (n != null && inRow) noteHeight(n, noteRoom(width)) else 0)
         var x = density.padX
         shownLeft.forEach { c ->
             val d = c.preferredSize
@@ -458,11 +471,24 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
         }
         if (n != null && inRow) {
             val room = noteRoom(width)
-            val textW = minOf(room, ceil(UiKit.textWidth(n.text, n.runs.first().font)).toInt() + 2)
-            val h = heightAtWidth(n, textW)
+            val textW = minOf(room, ceil(UiKit.textWidth(n.text, n.runs.first().font)).toInt() + 2 + iconRoom())
+            val h = noteHeight(n, textW)
             val nx = if (shownLeft.isEmpty()) density.padX else rx + GAP - NOTE_GAP - textW
-            n.setBounds(nx, y + (rowH - h) / 2, textW, h)
+            placeNote(n, nx, y + (rowH - h) / 2, textW)
         }
+    }
+
+    /** Puts the icon and the note at [x], [y] in [width]. */
+    private fun placeNote(n: WrapText, x: Int, y: Int, width: Int) {
+        val icon = noteIcon
+        val tw = width - iconRoom()
+        val th = heightAtWidth(n, tw)
+        if (icon != null) {
+            val d = icon.preferredSize
+            // the icon in the middle of the first line
+            icon.setBounds(x, y + ((n.runs.first().font.size2D * 1.45f - d.height) / 2).toInt(), d.width, d.height)
+        }
+        n.setBounds(x + iconRoom(), y, tw, th)
     }
 
     override fun paintComponent(g: Graphics) {
@@ -477,6 +503,7 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
         const val NOTE_GAP = 16
         const val LINE_GAP = 8
         const val MIN_NOTE = 140
+        const val ICON_GAP = 4
     }
 }
 
@@ -505,7 +532,14 @@ internal class FocusCard(
             field = value
             hero?.density = value
             foot?.density = value
+            main?.let { spread(it, value) }
         }
+
+    /** Gives [d] to each [DensityAware] part of [c]. */
+    private fun spread(c: Component, d: Density) {
+        if (c is DensityAware) c.density = d
+        if (c is java.awt.Container) c.components.forEach { spread(it, d) }
+    }
 
     init {
         name = id
@@ -727,11 +761,23 @@ internal class FocusTile(
     id: String? = null,
     textId: String? = null,
     badge: String? = null,
-) : JPanel(null), HeightForWidth {
-    private val texts = Stack(gap = 6).apply {
+    /**
+     * True: the tile of the mockups (.tile: the icon over the title, padding 16, gap 8, the title 650 13 px, the text
+     * 12.5/1.5) while the card is at full density. When the card must be lower, the icon goes at the left.
+     */
+    private val stackable: Boolean = false,
+) : JPanel(null), HeightForWidth, DensityAware {
+    override var density = Density.FULL
+
+    private val stacked get() = stackable && density == Density.FULL
+
+    private val texts = Stack(gap = if (stackable) STACK_GAP else 6).apply {
         badge?.let { add(JLabel(it).apply { font = UiKit.font(12f); foreground = Palette.FG_3 }, gapAfter = 2) }
-        title?.let { add(WrapText(it, UiKit.font(13.5f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, 220)) }
-        add(WrapText(text, UiKit.font(12.5f), Palette.FG_2, 1.4f, 220).apply { name = textId })
+        title?.let {
+            add(if (stackable) WrapText(it, UiKit.font(13f, UiKit.Weight.BOLD), Palette.FG, 1.45f, 220)
+                else WrapText(it, UiKit.font(13.5f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, 220))
+        }
+        add(WrapText(text, UiKit.font(12.5f), Palette.FG_2, if (stackable) 1.5f else 1.4f, 220).apply { name = textId })
         extra?.let { add(it) }
     }
 
@@ -744,12 +790,22 @@ internal class FocusTile(
 
     private fun textWidth(width: Int) = (width - 2 * PAD_X - head.preferredSize.width - GAP).coerceAtLeast(60)
 
-    override fun heightForWidth(width: Int) = 2 * PAD_Y + maxOf(head.preferredSize.height, heightAtWidth(texts, textWidth(width)))
+    override fun heightForWidth(width: Int) = if (stacked) {
+        2 * STACK_PAD + head.preferredSize.height + STACK_GAP + heightAtWidth(texts, width - 2 * STACK_PAD)
+    } else {
+        2 * PAD_Y + maxOf(head.preferredSize.height, heightAtWidth(texts, textWidth(width)))
+    }
 
     override fun getPreferredSize() = Dimension(280, heightForWidth(280))
 
     override fun doLayout() {
         val d = head.preferredSize
+        if (stacked) {
+            head.setBounds(STACK_PAD, STACK_PAD, d.width, d.height)
+            val w = width - 2 * STACK_PAD
+            texts.setBounds(STACK_PAD, STACK_PAD + d.height + STACK_GAP, w, heightAtWidth(texts, w))
+            return
+        }
         head.setBounds(PAD_X, PAD_Y, d.width, d.height)
         val w = textWidth(width)
         texts.setBounds(PAD_X + d.width + GAP, PAD_Y, w, heightAtWidth(texts, w))
@@ -768,6 +824,10 @@ internal class FocusTile(
         private const val PAD_X = 14
         private const val PAD_Y = 11
         private const val GAP = 12
+
+        /** The padding of a stacked tile (16 px in the 1 px border) and the gap of its parts. */
+        private const val STACK_PAD = 17
+        private const val STACK_GAP = 8
 
         /** The head of a tile: an icon in a circle of [color]. */
         fun iconHead(ikon: Ikon, color: Color): JComponent = Disc(ikon, color, 32)
@@ -1039,6 +1099,28 @@ internal fun gapPart(height: Int): JComponent = JPanel().apply {
 }
 
 /** [component] at its own width, at the left of a full-width row. */
+/** A part of a card that changes its layout with the density of the card ([FocusCard.fit]). */
+internal interface DensityAware {
+    var density: Density
+}
+
+/** A text link with an icon (.link of the mockups: lime, 600, no box), for example "Send feedback". */
+internal fun focusLink(text: String, ikon: Ikon?, id: String, size: Float = 12f, action: () -> Unit): JButton =
+    JButton(text, ikon?.let { UiKit.icon(it, 16, Palette.LIME) }).apply {
+        name = id
+        font = UiKit.font(size, UiKit.Weight.SEMIBOLD)
+        foreground = Palette.LIME
+        isContentAreaFilled = false
+        isBorderPainted = false
+        isFocusPainted = false
+        isOpaque = false
+        border = BorderFactory.createEmptyBorder()
+        margin = java.awt.Insets(0, 0, 0, 0)
+        iconTextGap = 3
+        cursor = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
+        addActionListener { action() }
+    }
+
 internal fun leftOf(component: Component): JComponent = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0)).apply {
     isOpaque = false
     add(component)

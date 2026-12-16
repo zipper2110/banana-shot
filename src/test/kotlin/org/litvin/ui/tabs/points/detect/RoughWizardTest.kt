@@ -199,9 +199,9 @@ class RoughWizardTest {
                 )
                 // The card that says that the detection runs on this computer (the user, 2026-12-14)
                 assertTrue(assertNotNull(frame.find("detect-notice-local")).isVisible)
-                assertEquals("Runs on your computer", text(frame, "detect-notice-local-title"))
+                assertEquals("The detection runs right on your computer", text(frame, "detect-notice-local-title"))
                 assertEquals(
-                    "The detection runs right here on this computer. Nothing from your video is sent anywhere.",
+                    "Nothing from your video is sent anywhere. The detection needs the power of this computer to do the calculations.",
                     text(frame, "detect-notice-local-text"),
                 )
                 frame.setSize(1200, 800)

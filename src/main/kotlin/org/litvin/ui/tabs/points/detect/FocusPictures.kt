@@ -70,34 +70,156 @@ internal abstract class HeroArt(private val designWidth: Double = 220.0, private
     }
 }
 
-/** Step 1: a laptop with a line chart and a chip: the detection runs on this computer. */
+/**
+ * Step 1 (step-1-start.html, option B): a laptop that shows a match video. A scan line moves across the screen, the
+ * rallies under the court light up, a ball flies over the net, and two rings pulse around the laptop. A chip at the
+ * right: the detection uses the power of this computer. A Swing timer moves the picture while it is shown; it stops
+ * when the picture is not shown (an other page, or the card hides the picture to fit).
+ */
 internal class LaptopArt : HeroArt() {
+    private val started = System.nanoTime()
+
+    /** A fixed time of the animation in ms (the snapshot tool), or null for the clock. */
+    var frozenMs: Long? = null
+
+    private val timer = javax.swing.Timer(1000 / 60) {
+        if (!isShowing) (it.source as javax.swing.Timer).stop() else repaint()
+    }
+
+    override fun addNotify() {
+        super.addNotify()
+        if (frozenMs == null) timer.start()
+    }
+
+    override fun removeNotify() {
+        timer.stop()
+        super.removeNotify()
+    }
+
+    override fun setVisible(visible: Boolean) {
+        super.setVisible(visible)
+        if (visible && isDisplayable && frozenMs == null) timer.start() else if (!visible) timer.stop()
+    }
+
+    /** The time of the animation in seconds. */
+    private fun seconds(): Double = (frozenMs ?: ((System.nanoTime() - started) / 1_000_000)) / 1000.0
+
     override fun paintArt(g: Graphics2D) = with(g) {
-        circle(110.0, 70.0, 64.0, null, Palette.withAlpha(Palette.LIME, 40), 2f)
-        circle(110.0, 70.0, 52.0, null, Palette.withAlpha(Palette.LIME, 70), 2f)
+        val t = seconds()
+        // The pulse rings: r52 at (110, 70), 2.4 s, --ease; opacity .7 to 0 and scale .6 to 1.5. The second ring starts
+        // after 1.2 s; before its start it shows with no animation (the CSS has no fill mode).
+        for (delay in listOf(0.0, 1.2)) {
+            val (alpha, scale) = if (t < delay) 1.0 to 1.0 else {
+                val e = EASE.y(((t - delay) % 2.4) / 2.4)
+                0.7 * (1 - e) to 0.6 + 0.9 * e
+            }
+            val r = 52.0 * scale
+            color = Palette.withAlpha(Palette.LIME, (255 * alpha).toInt().coerceIn(0, 255))
+            stroke = BasicStroke((2 * scale).toFloat())
+            draw(Ellipse2D.Double(110 - r, 70 - r, 2 * r, 2 * r))
+        }
         round(52.0, 28.0, 116.0, 78.0, 6.0, Palette.RAISED, Palette.LINE_5)
         round(60.0, 36.0, 100.0, 62.0, 3.0, Palette.INSET)
-        color = Palette.LIME
-        stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        // The match video: a court, the net, and a ball in play
+        round(68.0, 41.0, 84.0, 38.0, 2.0, Palette.RAISED_2)
+        color = Palette.LINE_6
+        stroke = BasicStroke(1f)
+        draw(java.awt.geom.Rectangle2D.Double(70.0, 43.0, 80.0, 34.0))
         draw(Path2D.Double().apply {
-            moveTo(66.0, 86.0); lineTo(80.0, 70.0); lineTo(92.0, 78.0); lineTo(106.0, 56.0); lineTo(120.0, 66.0); lineTo(134.0, 48.0); lineTo(154.0, 62.0)
+            moveTo(70.0, 47.0); lineTo(150.0, 47.0); moveTo(70.0, 73.0); lineTo(150.0, 73.0)
+            moveTo(90.0, 47.0); lineTo(90.0, 73.0); moveTo(130.0, 47.0); lineTo(130.0, 73.0); moveTo(90.0, 60.0); lineTo(130.0, 60.0)
         })
-        circle(134.0, 48.0, 4.0, Palette.LIME_FILL)
+        color = Palette.FG_2
+        stroke = BasicStroke(1.5f)
+        draw(java.awt.geom.Line2D.Double(110.0, 40.0, 110.0, 80.0))
+        val ball = BALL_PATH.at((t % 2.2) / 2.2)
+        circle(ball.x, ball.y, 2.6, Palette.YELLOW)
+        // The rallies under the court: each one is lime for 85 % of a 4 s loop, from its own start (the 1 % fade of the
+        // CSS is 40 ms: the color changes in the middle of it)
+        for ((x, w, delay) in RALLIES) {
+            val lit = t >= delay && ((t - delay) % 4.0) / 4.0 < 0.855
+            round(x, 87.0, w, 6.0, 1.5, if (lit) Palette.LIME else Palette.LINE_5)
+        }
+        // The scan line: 88 px in 4 s, linear
+        round(65.0 + 88.0 * ((t % 4.0) / 4.0), 38.0, 2.0, 57.0, 1.0, Palette.withAlpha(Palette.LIME, 191))
         color = Palette.LINE_5
         fill(Path2D.Double().apply { moveTo(36.0, 110.0); lineTo(184.0, 110.0); lineTo(176.0, 120.0); lineTo(44.0, 120.0); closePath() })
         round(96.0, 110.0, 28.0, 4.0, 2.0, Palette.LINE_6)
-        // the chip: the detection uses the power of this computer
-        circle(150.0, 96.0, 16.0, Palette.LIME_FILL)
+        // The chip at (178, 98): the detection uses the power of this computer
+        circle(178.0, 98.0, 16.0, Palette.LIME_FILL)
         color = Palette.ON_LIME
         stroke = BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
         for (d in listOf(-4.0, 0.0, 4.0)) {
-            draw(java.awt.geom.Line2D.Double(150 + d, 85.5, 150 + d, 88.5))
-            draw(java.awt.geom.Line2D.Double(150 + d, 103.5, 150 + d, 106.5))
-            draw(java.awt.geom.Line2D.Double(139.5, 96 + d, 142.5, 96 + d))
-            draw(java.awt.geom.Line2D.Double(157.5, 96 + d, 160.5, 96 + d))
+            draw(java.awt.geom.Line2D.Double(178 + d, 87.5, 178 + d, 90.5))
+            draw(java.awt.geom.Line2D.Double(178 + d, 105.5, 178 + d, 108.5))
+            draw(java.awt.geom.Line2D.Double(167.5, 98 + d, 170.5, 98 + d))
+            draw(java.awt.geom.Line2D.Double(185.5, 98 + d, 188.5, 98 + d))
         }
-        round(143.0, 89.0, 14.0, 14.0, 2.5, null, Palette.ON_LIME, 2f)
-        round(147.0, 93.0, 6.0, 6.0, 1.0, Palette.ON_LIME)
+        round(171.0, 91.0, 14.0, 14.0, 2.5, null, Palette.ON_LIME, 2f)
+        round(175.0, 95.0, 6.0, 6.0, 1.0, Palette.ON_LIME)
+    }
+
+    private companion object {
+        /** The rallies: x, width and the start of the animation in seconds. */
+        val RALLIES = listOf(
+            Triple(66.0, 8.0, 0.0), Triple(78.0, 12.0, 0.55), Triple(94.0, 6.0, 1.27), Triple(104.0, 14.0, 1.73),
+            Triple(122.0, 9.0, 2.55), Triple(135.0, 7.0, 3.14), Triple(146.0, 8.0, 3.64),
+        )
+
+        /** --ease: cubic-bezier(.2, .7, .2, 1). */
+        val EASE = CubicBezier(0.2, 0.7, 0.2, 1.0)
+
+        /** The path of the ball (animateMotion, paced): M76 66 Q110 46 144 52 Q110 64 76 66. */
+        val BALL_PATH = PacedPath(Path2D.Double().apply {
+            moveTo(76.0, 66.0); quadTo(110.0, 46.0, 144.0, 52.0); quadTo(110.0, 64.0, 76.0, 66.0)
+        })
+    }
+}
+
+/** A CSS timing function cubic-bezier(x1, y1, x2, y2). */
+internal class CubicBezier(private val x1: Double, private val y1: Double, private val x2: Double, private val y2: Double) {
+    private fun bez(t: Double, a: Double, b: Double) = 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t
+
+    /** The output for the input progress [x] (0 to 1). */
+    fun y(x: Double): Double {
+        var lo = 0.0
+        var hi = 1.0
+        repeat(40) {
+            val mid = (lo + hi) / 2
+            if (bez(mid, x1, x2) < x) lo = mid else hi = mid
+        }
+        return bez((lo + hi) / 2, y1, y2)
+    }
+}
+
+/** A path with a point at each part of its length (SVG animateMotion with calcMode "paced"). */
+internal class PacedPath(path: Path2D) {
+    private val points = ArrayList<java.awt.geom.Point2D.Double>()
+    private val lengths = ArrayList<Double>()
+
+    init {
+        val it = path.getPathIterator(null, 0.05)
+        val c = DoubleArray(6)
+        var total = 0.0
+        while (!it.isDone) {
+            it.currentSegment(c)
+            val p = java.awt.geom.Point2D.Double(c[0], c[1])
+            if (points.isNotEmpty()) total += points.last().distance(p)
+            points += p
+            lengths += total
+            it.next()
+        }
+    }
+
+    /** The point at the part [f] (0 to 1) of the length. */
+    fun at(f: Double): java.awt.geom.Point2D.Double {
+        val goal = f.coerceIn(0.0, 1.0) * lengths.last()
+        val i = lengths.indexOfFirst { it >= goal }.coerceAtLeast(1)
+        val a = points[i - 1]
+        val b = points[i]
+        val span = lengths[i] - lengths[i - 1]
+        val k = if (span <= 0) 0.0 else (goal - lengths[i - 1]) / span
+        return java.awt.geom.Point2D.Double(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k)
     }
 }
 

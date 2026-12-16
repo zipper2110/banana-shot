@@ -67,7 +67,7 @@ class ComputerCheckPanelTest {
     }
 
     @Test
-    fun `the release view has a CPU row and no GPU row, no speed rating, the free memory and the disk need of the in-app run (A197)`() {
+    fun `the release view has no CPU and no GPU row, no speed rating, the free memory and the disk need of the in-app run (A197)`() {
         // The user's check (2026-12-13): the GPU row said "The detection uses CUDA", and the card said "Fast" from the GPU.
         val laptop = pc.copy(gpu = "NVIDIA GeForce RTX 3060 Laptop GPU", cpu = "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz", threads = 16)
         lateinit var release: ComputerCheckPanel
@@ -77,7 +77,8 @@ class ComputerCheckPanelTest {
         }
         val check = assertNotNull(release.check)
         val names = names(release.component)
-        assertTrue("detect-check-cpu" in names && "detect-check-gpu" !in names, "$names")
+        // Option B of the mockups: only RAM and disk (the CPU has no requirement); the CPU texts stay for the lab view
+        assertTrue("detect-check-cpu" !in names && "detect-check-gpu" !in names && "detect-check-ram" in names && "detect-check-disk" in names, "$names")
         assertEquals("11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz", ComputerCheckTexts.cpuValue(check.facts))
         assertEquals("16 threads", ComputerCheckTexts.cpuNote(check.facts))
         // No rating: the card says only that the computer meets the minimum, and the time step names no class.

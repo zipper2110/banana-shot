@@ -53,6 +53,11 @@ object WizardScaleSnapshotMain {
         override fun stop() {}
         override fun reset() {}
         override fun estimateSeconds(video: File, rangeMs: LongRange?) = 180.0
+
+        /** True: the runner has the pose models, so the runs have the 5th step "Server and serve side". */
+        var serve = false
+        override val stageWeights: Map<org.litvin.autodetect.DetectStage, Double>?
+            get() = if (serve) OnnxRoughRunner.STAGE_SECONDS + (org.litvin.autodetect.DetectStage.SERVE to 10.0) else null
     }
 
     /**
@@ -93,7 +98,7 @@ object WizardScaleSnapshotMain {
     /** The mockup state of each app page. */
     private val MOCK_OF = mapOf(
         "0-reviewed" to "step-0-earlier-reviewed", "0-open" to "step-0-earlier-open", "0-fresh" to "step-0-earlier-fresh",
-        "0-unused" to "step-0-earlier-unused", "0-stopped" to "step-0-earlier-stopped",
+        "0-unused" to "step-0-earlier-unused", "0-stopped" to "step-0-earlier-stopped", "0-stopped-serve" to "step-0-earlier-stopped",
         "1-notice" to "step-1-start-ok", "1-low" to "step-1-start-low", "1-below" to "step-1-start-below",
         "1-checking" to "step-1-start-checking",
         "2-range" to "step-2-range-full", "2-range-cut" to "step-2-range-set", "2-range-busy" to "step-2-range-busy",
@@ -208,14 +213,28 @@ object WizardScaleSnapshotMain {
             problems += found.size
             println("$name: ${if (pageScroll) scrollState(tab) else "the review (its list scrolls)"}; ${if (found.isEmpty()) "all fits" else found.joinToString("; ")}")
             if (compare != null) {
-                // The compare mode: the tab at exactly the size of the tab of the mockup, painted at scale 1
+                // The compare mode: the tab at exactly the size of the tab of the mockup, painted at scale 1. The step 1
+                // picture shows the time of the mockup renders (3 s), and 4 more frames for the animation check.
                 tab.setBounds(0, 0, areaWidth, areaHeight - TITLE_BAR)
                 lay(tab)
-                val image = BufferedImage(tab.width, tab.height, BufferedImage.TYPE_INT_RGB)
-                val g = image.createGraphics()
-                tab.printAll(g)
-                g.dispose()
-                ImageIO.write(image, "png", File(out, "detect-tab-$tag-$name.png"))
+                fun paintTab(file: File) {
+                    val image = BufferedImage(tab.width, tab.height, BufferedImage.TYPE_INT_RGB)
+                    val g = image.createGraphics()
+                    tab.printAll(g)
+                    g.dispose()
+                    ImageIO.write(image, "png", file)
+                }
+                val arts = tab.descendants().filterIsInstance<LaptopArt>()
+                if (name == "1-notice") {
+                    for (ms in listOf(0L, 1000L, 2000L, 3000L)) {
+                        arts.forEach { it.frozenMs = ms }
+                        val file = File(out, "detect-tab-$tag-1-anim-$ms.png")
+                        paintTab(file)
+                        sideBySide(File(compare, "step-1-start-anim-$ms.png"), file, File(out, "side-1-anim-$ms.png"))
+                    }
+                }
+                arts.forEach { it.frozenMs = 3000L }
+                paintTab(File(out, "detect-tab-$tag-$name.png"))
             } else {
                 snapshot(frame, File(out, "detect-tab-$tag-$name.png"))
             }
@@ -297,6 +316,11 @@ object WizardScaleSnapshotMain {
             )
             wizard.showEarlier(run(finished = false, imported = false, again = true))
             page("0-stopped")
+            // The runner with the pose models: the 5 steps of the mockup
+            engine.serve = true
+            wizard.showEarlier(run(finished = false, imported = false, again = true))
+            page("0-stopped-serve")
+            engine.serve = false
             wizard.showEarlier(run(finished = true, imported = false))
             page("0-unused")
             host.auto = (0 until 38).map { i ->

@@ -510,6 +510,7 @@ internal class RoughWizard(
         val right = ArrayList<JComponent>()
         var note: String? = null
         var noteColor = Palette.FG_2
+        var noteIcon: org.kordamp.ikonli.Ikon? = null
         fun back(to: Step) = footButton(WizardTexts.BACK, "detect-back", Material2OutlinedAL.ARROW_BACK, UiButton.Kind.GHOST) { show(to) }
         when (step) {
             Step.EARLIER -> {
@@ -522,14 +523,19 @@ internal class RoughWizard(
                 val check = computerCheck
                 val below = check?.belowMinimum == true
                 val checking = check?.checking == true
+                // Option B: below the minimum, the note tells what can happen (memory or disk), in red with a warning
                 note = when {
                     checking -> tr("detect.focus.notice.checking")
+                    below && check?.diskBelow == true && check.ramBelow != true -> tr("detect.focus.notice.belowDisk")
                     below -> tr("detect.focus.notice.below")
                     else -> tr("detect.focus.notice.next")
                 }
-                if (below) noteColor = Palette.RED_TEXT
+                if (below) {
+                    noteColor = Palette.RED
+                    noteIcon = Material2OutlinedMZ.WARNING
+                }
                 right += bigButton(if (below) ComputerCheckTexts.PROCEED_ANYWAY else WizardTexts.NEXT, "detect-next",
-                    if (below) null else Material2OutlinedAL.ARROW_FORWARD, if (below) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) {
+                    Material2OutlinedAL.ARROW_FORWARD, if (below) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) {
                     show(Step.RANGE)
                 }.apply { isEnabled = !checking }
             }
@@ -611,7 +617,7 @@ internal class RoughWizard(
                 }
             }
         }
-        foot.set(left, right, note, noteColor)
+        foot.set(left, right, note, noteColor, noteIcon)
     }
 
     private fun startButton() = bigButton(WizardTexts.START, "detect-start", Material2OutlinedMZ.PLAY_ARROW) { startFromPlayers() }.apply {

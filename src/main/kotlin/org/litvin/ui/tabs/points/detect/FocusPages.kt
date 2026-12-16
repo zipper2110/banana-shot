@@ -1,6 +1,8 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.kordamp.ikonli.Ikon
+import org.kordamp.ikonli.material2.Material2AL
+import org.kordamp.ikonli.material2.Material2MZ
 import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.kordamp.ikonli.material2.Material2OutlinedMZ
 import org.litvin.autodetect.DetectProgress
@@ -150,15 +152,19 @@ internal object FocusPages {
 
     /** The tiles of step 1: the other apps, singles or doubles, and the preview note with "Send feedback". */
     fun noticeTiles(onFeedback: (message: String) -> Unit): JComponent {
-        val feedback = UiButton(WizardTexts.SEND_FEEDBACK, Material2OutlinedAL.FEEDBACK, UiButton.Kind.QUIET).apply {
-            name = "detect-notice-feedback"
-            addActionListener { onFeedback(WizardTexts.FEEDBACK_START + " ") }
+        val feedback = focusLink(WizardTexts.SEND_FEEDBACK, Material2OutlinedAL.FEEDBACK, "detect-notice-feedback") {
+            onFeedback(WizardTexts.FEEDBACK_START + " ")
         }
+        // .tile .ic of the mockups: a 36 px circle in the color of the tile (yellow: the speed tip, the player color:
+        // singles, blue: the preview) with a filled 20 px icon
+        fun head(ikon: Ikon, color: java.awt.Color): JComponent = Disc(ikon, color, 36, iconSize = 20)
         return TileRow(listOf(
-            FocusTile(FocusTile.iconHead(Material2OutlinedAL.APPS, Palette.FG_2), tr("detect.focus.notice.apps"), WizardTexts.NOTICE_APPS, textId = "detect-notice-apps"),
-            FocusTile(FocusTile.iconHead(Material2OutlinedMZ.PERSON, Palette.BLUE), tr("detect.focus.notice.singles"), WizardTexts.NOTICE_DOUBLES, textId = "detect-notice-doubles"),
-            FocusTile(FocusTile.iconHead(Material2OutlinedMZ.SCIENCE, Palette.LIME), tr("detect.focus.notice.preview"), tr("detect.focus.notice.previewText"),
-                leftOf(feedback), id = "detect-notice-preview-block", textId = "detect-notice-preview"),
+            FocusTile(head(Material2AL.APPS, Palette.YELLOW), tr("detect.focus.notice.apps"), WizardTexts.NOTICE_APPS,
+                textId = "detect-notice-apps", stackable = true),
+            FocusTile(head(Material2MZ.PERSON, Palette.PLAYER_2), tr("detect.focus.notice.singles"), WizardTexts.NOTICE_DOUBLES,
+                textId = "detect-notice-doubles", stackable = true),
+            FocusTile(head(Material2MZ.SCIENCE, Palette.BLUE), tr("detect.focus.notice.preview"), tr("detect.focus.notice.previewText"),
+                leftOf(feedback), id = "detect-notice-preview-block", textId = "detect-notice-preview", stackable = true),
         )).apply { name = "detect-notice-tiles" }
     }
 

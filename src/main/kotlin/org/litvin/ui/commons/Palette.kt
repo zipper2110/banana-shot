@@ -223,6 +223,18 @@ internal object Palette {
     val BLUE by onBackground(dark = 0x6FB5FF, light = 0x2A7AD4)
     val BLUE_TINT by token { withAlpha(BLUE, 31) }
 
+    /**
+     * The Detect tab colors of the Detect mockups where the shared token has an other hex (the manager, 2026-12-17: the
+     * Detect tab has the exact mock colors; the other tabs keep [LIME_DEEP] and [SAGE]).
+     */
+    val DETECT_LIME_DEEP by accentOf(0x9FBE38)
+    val DETECT_SAGE by accentOf(0xA7B78E)
+    val DETECT_SAGE_TINT by token { withAlpha(DETECT_SAGE, 26) }
+
+    /** The colors of player 1 and player 2 in the Detect wizard (--p1 and --p2 of the Detect mockups). */
+    val PLAYER_1 by onBackground(dark = 0x4DA3FF, light = 0x2A7AD4)
+    val PLAYER_2 by onBackground(dark = 0xFF6B81, light = 0xD93A55)
+
     /** Marked points on the timeline. */
     val GREEN = Color(0x4CAF50)
 

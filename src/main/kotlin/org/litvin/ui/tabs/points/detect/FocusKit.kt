@@ -283,8 +283,16 @@ internal class FocusHero(
     private val pictureAspect: Double = 220.0 / 150.0,
     titleId: String? = null,
     ledeId: String? = null,
+    titleSize: Float = 24f,
+    textGap: Int = TEXT_GAP,
+    /**
+     * The width of the text column, or null. With a column (.b3-hero of step 3: a grid of 1fr and 330 px, a gap of 26,
+     * a padding of 22 28), the picture at FULL takes the rest of the width. A smaller density gives the picture
+     * [SMALL_COLUMN_PICTURE] px of height and the texts the rest.
+     */
+    private val textColumn: Int? = null,
 ) : JPanel(null), HeightForWidth {
-    private val texts = Stack(gap = TEXT_GAP)
+    private val texts = Stack(gap = textGap)
 
     /** The density of the card. [FocusCard.fit] sets it while it lays out the card, so a change does not revalidate. */
     var density = Density.FULL
@@ -293,7 +301,7 @@ internal class FocusHero(
         isOpaque = false
         // .eyebrow, .h1 (600 24px/1.25, -.01em, --fg) and .lede (14px/1.55, --fg-2), 8 px apart (.col.gap-8)
         texts.add(eyebrow(eyebrow, eyebrowColor, "detect-hero-eyebrow"))
-        val titleText = WrapText(title, UiKit.trackedFont(24f, -0.01, UiKit.Weight.SEMIBOLD), Palette.FG, 1.25f, 520).apply { name = titleId }
+        val titleText = WrapText(title, UiKit.trackedFont(titleSize, -0.01, UiKit.Weight.SEMIBOLD), Palette.FG, 1.25f, 520).apply { name = titleId }
         texts.add(titleText)
         lede?.let { texts.add(WrapText(it, UiKit.font(14f), Palette.FG_2, 1.55f, 520).apply { name = ledeId }) }
         extras.forEach { texts.add(it) }
@@ -301,33 +309,42 @@ internal class FocusHero(
         add(texts)
     }
 
-    private fun pictureSize(): Dimension? =
-        picture?.takeIf { density.pictureHeight > 0 }?.let { Dimension((density.pictureHeight * pictureAspect).toInt(), density.pictureHeight) }
+    private val padX get() = if (textColumn != null && density == Density.FULL) COLUMN_PAD_X else density.padX
+    private val padY get() = if (textColumn != null && density == Density.FULL) COLUMN_PAD_Y else density.heroPadY
+    private val gap get() = if (textColumn != null) COLUMN_GAP else PICTURE_GAP
+
+    private fun pictureSize(width: Int = this.width.takeIf { it > 0 } ?: FocusLayout.CARD_MAX): Dimension? {
+        if (picture == null || density.pictureHeight <= 0) return null
+        val column = textColumn ?: return Dimension((density.pictureHeight * pictureAspect).toInt(), density.pictureHeight)
+        val full = (width - 2 * padX - gap - column).coerceAtLeast(1)
+        val w = if (density == Density.FULL) full else minOf(full, (SMALL_COLUMN_PICTURE * pictureAspect).toInt())
+        return Dimension(w, (w / pictureAspect).toInt())
+    }
 
     private fun textWidth(width: Int): Int {
-        val pic = pictureSize()
-        return (width - 2 * density.padX - (if (pic != null) pic.width + PICTURE_GAP else 0)).coerceAtLeast(160)
+        val pic = pictureSize(width)
+        return (width - 2 * padX - (if (pic != null) pic.width + gap else 0)).coerceAtLeast(160)
     }
 
     override fun heightForWidth(width: Int): Int =
-        2 * density.heroPadY + maxOf(pictureSize()?.height ?: 0, heightAtWidth(texts, textWidth(width)))
+        2 * padY + maxOf(pictureSize(width)?.height ?: 0, heightAtWidth(texts, textWidth(width)))
 
     override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX, heightForWidth(FocusLayout.CARD_MAX))
 
     override fun doLayout() {
-        val pic = pictureSize()
+        val pic = pictureSize(width)
         val textW = textWidth(width)
         val textH = heightAtWidth(texts, textW)
-        val inner = height - 2 * density.heroPadY
-        var x = density.padX
+        val inner = height - 2 * padY
+        var x = padX
         if (picture != null) {
             picture.isVisible = pic != null
             if (pic != null) {
-                picture.setBounds(x, density.heroPadY + (inner - pic.height) / 2, pic.width, pic.height)
-                x += pic.width + PICTURE_GAP
+                picture.setBounds(x, padY + (inner - pic.height) / 2, pic.width, pic.height)
+                x += pic.width + gap
             }
         }
-        texts.setBounds(x, density.heroPadY + (inner - textH) / 2, textW, textH)
+        texts.setBounds(x, padY + (inner - textH) / 2, textW, textH)
     }
 
     override fun paintComponent(g: Graphics) {
@@ -345,6 +362,10 @@ internal class FocusHero(
     private companion object {
         const val PICTURE_GAP = 28
         const val TEXT_GAP = 8
+        const val COLUMN_PAD_X = 28
+        const val COLUMN_PAD_Y = 22
+        const val COLUMN_GAP = 26
+        const val SMALL_COLUMN_PICTURE = 150
     }
 }
 

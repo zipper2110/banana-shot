@@ -105,7 +105,7 @@ internal class RoughWizard(
         val players = playersStep ?: PlayersStep(
             host.playersScore, host::savePlayersScore, initialFormat(),
             onFormat = ::formatPicked,
-            settings = WizardPages.clips(padBefore, padAfter),
+            settings = ClipsGroup(padBefore, padAfter),
         ).also { playersStep = it }
         estimate()
         return FocusPage(focusSteps, FocusCard(players.hero, players.main, foot, "detect-players-card"))
@@ -211,7 +211,7 @@ internal class RoughWizard(
 
     // Step 3: the players and the settings. The filming tips are on the Detection step (the user, 2026-12-15).
     internal val filmingTips by lazy { FilmingTips() }
-    /** A197 (the user, 2026-12-13): the run time, in a muted text on the row of the Start button. */
+    /** The run time ("about 38 min"): option B shows it in the Start button ([StartButton.estimate]). */
     private val timeText = JLabel().apply {
         name = "detect-time-text"
         font = UiKit.font(13f)
@@ -494,7 +494,6 @@ internal class RoughWizard(
     private fun footButton(text: String, id: String, ikon: org.kordamp.ikonli.Ikon? = null, kind: UiButton.Kind = UiButton.Kind.SECONDARY,
                            tip: String? = null, action: () -> Unit) = focusButton(text, id, ikon, kind, tip, action)
 
-    /** "Erase the run results and start over" of step 0 and of the Result step: a quiet button at the left. */
     /** "Erase the run results and start over": red on step 0 (.btn-danger-ghost), quiet on the result page (.btn-ghost). */
     private fun eraseButton(kind: UiButton.Kind = UiButton.Kind.GHOST) =
         footButton(tr("detect.erase"), "detect-reset", Material2OutlinedAL.DELETE_FOREVER, kind, tr("detect.erase.tip")) {
@@ -511,7 +510,7 @@ internal class RoughWizard(
         var note: String? = null
         var noteColor = Palette.FG_2
         var noteIcon: org.kordamp.ikonli.Ikon? = null
-        fun back(to: Step) = footButton(WizardTexts.BACK, "detect-back", Material2OutlinedAL.ARROW_BACK, UiButton.Kind.GHOST) { show(to) }
+        fun back(to: Step, kind: UiButton.Kind = UiButton.Kind.GHOST) = footButton(WizardTexts.BACK, "detect-back", Material2OutlinedAL.ARROW_BACK, kind) { show(to) }
         when (step) {
             Step.EARLIER -> {
                 // Option B: the next action is in the card; the bar has only the erase button
@@ -540,18 +539,27 @@ internal class RoughWizard(
                 }.apply { isEnabled = !checking }
             }
             Step.RANGE -> {
-                left += back(Step.NOTICE)
-                left += footButton(WizardTexts.FULL_VIDEO, "detect-full", Material2OutlinedMZ.VIDEO_LIBRARY, tip = WizardTexts.FULL_VIDEO_TIP) {
-                    rangeChoice = MatchRangeChoice.FullVideo
-                    afterRange()
+                // Option B: Back is a .btn, and Next a normal lime button. There is no "Use the full video": Next with
+                // nothing cut detects the full video (the manager, 2026-12-17).
+                left += back(Step.NOTICE, UiButton.Kind.SECONDARY)
+                val view = rangeView
+                val busy = view == null && host.videoSeconds != null
+                when {
+                    busy -> {
+                        note = tr("detect.ui.reviewBusy")
+                        noteColor = Palette.YELLOW
+                        noteIcon = Material2OutlinedMZ.WARNING
+                    }
+                    view?.isFull == true -> note = tr("detect.wiz.range.fullNote")
                 }
-                right += bigButton(WizardTexts.NEXT, "detect-next", Material2OutlinedAL.ARROW_FORWARD, tip = WizardTexts.RANGE_NEXT_TIP) {
+                rangeNoteFull = view?.isFull
+                right += footButton(WizardTexts.NEXT, "detect-next", Material2OutlinedAL.ARROW_FORWARD, UiButton.Kind.LIME, WizardTexts.RANGE_NEXT_TIP) {
                     // The user (2026-12-16): the runner does not take a range shorter than its minimum
-                    val view = rangeView ?: return@bigButton
-                    if (view.tooShort) return@bigButton
-                    rangeChoice = MatchRangeChoice.Range(view.range)
+                    val shown = rangeView
+                    if (shown?.tooShort == true) return@footButton
+                    rangeChoice = if (shown == null || shown.isFull) MatchRangeChoice.FullVideo else MatchRangeChoice.Range(shown.range)
                     afterRange()
-                }.apply { isEnabled = rangeView != null }.also { rangeNext = it }
+                }.apply { isEnabled = !busy }.also { rangeNext = it }
                 syncRangeNext()
             }
             Step.PLAYERS -> {
@@ -559,10 +567,11 @@ internal class RoughWizard(
                 // The user (2026-12-14): Start needs the singles or doubles choice
                 val chosen = playersStep?.format != null
                 if (!chosen) {
+                    // .tipnote: the info icon and the text in --yellow
                     note = FocusTexts.PICK_FORMAT
-                    noteColor = Palette.YELLOW_TEXT
+                    noteColor = Palette.YELLOW
+                    noteIcon = Material2OutlinedAL.INFO
                 }
-                right += timeText
                 right += startButton().apply {
                     isEnabled = chosen && !engine.isRunning
                     toolTipText = tr("detect.players.formatTip").takeUnless { chosen }
@@ -620,9 +629,15 @@ internal class RoughWizard(
         foot.set(left, right, note, noteColor, noteIcon)
     }
 
-    private fun startButton() = bigButton(WizardTexts.START, "detect-start", Material2OutlinedMZ.PLAY_ARROW) { startFromPlayers() }.apply {
+    /** The Start button of step 3, with the run time in it ([timeText]). */
+    private var start: StartButton? = null
+
+    private fun startButton() = StartButton(WizardTexts.START).apply {
+        name = "detect-start"
+        estimate = timeText.text
         isEnabled = !engine.isRunning
-    }
+        addActionListener { startFromPlayers() }
+    }.also { start = it }
 
     /** Start of the players step: saves the names, the colors and the format, then starts or continues the run. */
     private fun startFromPlayers() {
@@ -739,8 +754,12 @@ internal class RoughWizard(
     private fun tooShort(rangeMs: LongRange?): Boolean = rangeMs != null && rangeMs.last - rangeMs.first < MIN_RANGE_MS
 
     /** Sets the Next button of the range step: off, with the reason as its tip, while the range is too short. */
+    /** The range of the last foot of step 2 was the full video (the note "Nothing is cut"), or null. */
+    private var rangeNoteFull: Boolean? = null
+
     private fun syncRangeNext() {
         val view = rangeView ?: return
+        if (step == Step.RANGE && view.isFull != rangeNoteFull) return setButtons()
         val next = rangeNext ?: return
         next.isEnabled = !view.tooShort
         next.toolTipText = if (view.tooShort) WizardTexts.rangeTooShort(MIN_RANGE_SECONDS) else WizardTexts.RANGE_NEXT_TIP
@@ -784,7 +803,11 @@ internal class RoughWizard(
             rangeVideo = host.openRangeVideo()?.also { video -> keptRange?.let { video.initial = it } }
             rangeView = rangeVideo?.let { BeforeDetection(it, MIN_RANGE_MS) }?.also { it.onChange = ::syncRangeNext }
         }
-        val body = rangeView?.component ?: Stack(pad = Insets(24, FocusLayout.PAGE_PAD_X, 24, FocusLayout.PAGE_PAD_X)).apply {
+        val videoMs = host.videoSeconds?.let { (it * 1000).toLong() }
+        val body = rangeView?.component ?: videoMs?.let { ms ->
+            // Another window has the video: the range page with no input under a cover (option B, "busy")
+            BusyRange(ms, host.trimRangeMs?.let { org.litvin.adjustments.TrimRange(it.first, it.last) }).component
+        } ?: Stack(pad = Insets(24, FocusLayout.PAGE_PAD_X, 24, FocusLayout.PAGE_PAD_X)).apply {
             add(WrapText(WizardTexts.NO_VIDEO, UiKit.font(14f), Palette.FG_2, 1.45f, WizardLayout.BODY_WIDTH).apply { name = "detect-range-none" })
         }
         return JPanel(BorderLayout()).apply {
@@ -792,8 +815,22 @@ internal class RoughWizard(
             name = "detect-range-page"
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
-                border = BorderFactory.createEmptyBorder(14, FocusLayout.PAGE_PAD_X, 12, FocusLayout.PAGE_PAD_X)
-                add(focusSteps, BorderLayout.CENTER)
+                // .rb-top: padding 16 40, a line under it, and the steps at most 1100 px wide in the middle
+                border = BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Palette.LINE),
+                    BorderFactory.createEmptyBorder(16, 40, 16, 40))
+                add(object : JPanel(null) {
+                    init {
+                        isOpaque = false
+                        add(focusSteps)
+                    }
+
+                    override fun getPreferredSize(): java.awt.Dimension = focusSteps.preferredSize
+
+                    override fun doLayout() {
+                        val w = minOf(width, 1100)
+                        focusSteps.setBounds((width - w) / 2, 0, w, height)
+                    }
+                }, BorderLayout.CENTER)
             }, BorderLayout.NORTH)
             add(body, BorderLayout.CENTER)
             add(foot, BorderLayout.SOUTH)
@@ -848,6 +885,7 @@ internal class RoughWizard(
             seconds != null -> tr("detect.time.about", "time" to DetectTexts.duration(seconds.toLong()))
             else -> ""
         }
+        start?.estimate = timeText.text
     }
 
     /** A197 item 32: the runner has the serve step (its pose models are there). */

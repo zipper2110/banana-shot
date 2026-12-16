@@ -70,8 +70,6 @@ internal object WizardTexts {
     /** The card of step 1: the detection runs on this computer (the user, 2026-12-14, "Local detection card (user)"). */
     val NOTICE_LOCAL_TITLE get() = tr("detect.wiz.notice.local.title")
     val NOTICE_LOCAL_TEXT get() = tr("detect.wiz.notice.local.text")
-    val FULL_VIDEO get() = tr("detect.wiz.fullVideo")
-    val FULL_VIDEO_TIP get() = tr("detect.wiz.fullVideo.tip")
     val RANGE_NEXT_TIP get() = tr("detect.wiz.range.nextTip")
     val NO_VIDEO get() = tr("detect.wiz.range.noVideo")
     val WHAT get() = tr("detect.wiz.what")

@@ -1,18 +1,14 @@
 package org.litvin.ui.tabs.points.detect
 
-import java.awt.BorderLayout
 import java.awt.Component
-import java.awt.Dimension
 import javax.swing.DefaultListCellRenderer
 import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JList
-import javax.swing.JPanel
 import javax.swing.SwingUtilities
 import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.litvin.autodetect.DetectStage
 import org.litvin.i18n.tr
-import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.UiButton
 
@@ -26,7 +22,6 @@ internal object WizardLayout {
 
     const val MAX_PAD_MS = 6_000
     const val PAD_STEP_MS = 500
-    const val PAD_BOX_WIDTH = 110
 
     /** The item of the clip time drop-down for [ms]: the nearest 0.5 s step from 0 to 6 s. */
     fun padItem(ms: Int): Int = ((ms.coerceIn(0, MAX_PAD_MS) + PAD_STEP_MS / 2) / PAD_STEP_MS) * PAD_STEP_MS
@@ -50,20 +45,6 @@ internal object WizardPages {
         } else {
             WizardTexts.doneSteps(run.doneStages.size, DetectStage.LAB.size)
         }
-
-    /** The block of the clip times before and after a rally. */
-    fun clips(padBefore: JComboBox<Int>, padAfter: JComboBox<Int>) =
-        DialogGroup(WizardTexts.CLIPS, Material2OutlinedAL.ADD, labelWidth = rowLabelWidth(WizardTexts.BEFORE, WizardTexts.AFTER)).apply {
-            row(WizardTexts.BEFORE, leftAligned(padBefore))
-            row(WizardTexts.AFTER, leftAligned(padAfter))
-        }
-
-    /** [box] at its own width, at the left of its row. */
-    private fun leftAligned(box: JComponent): JComponent = JPanel(BorderLayout()).apply {
-        isOpaque = false
-        box.preferredSize = Dimension(WizardLayout.PAD_BOX_WIDTH, box.preferredSize.height)
-        add(box, BorderLayout.WEST)
-    }
 
     /** A drop-down of the clip time: 0 to 6 s in steps of 0.5 s (A147 (5)). The items are ms. */
     fun padChoice(id: String, ms: Int): JComboBox<Int> =

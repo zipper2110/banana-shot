@@ -17,7 +17,6 @@ import org.litvin.i18n.tr
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
-import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.Component
@@ -129,7 +128,7 @@ class RoughWizardTest {
         override fun openReview() {
             reviews++
         }
-        var range: () -> RangeVideo? = { null }
+        var range: () -> RangeVideo? = { RangeVideo(FakeMediaPlayer(600_000L), video ?: File("video.mp4"), 600_000L, null) }
         override fun openRangeVideo(): RangeVideo? = range()
         override fun applyMatchRange(range: TrimRange, durationMs: Long) {}
         override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>?): ImportPlan? {
@@ -207,17 +206,17 @@ class RoughWizardTest {
                 frame.setSize(1200, 800)
                 snapshot(frame, "rough-1-notice")
                 wizard.show(RoughWizard.Step.RANGE)
-                frame.button("detect-full").doClick()
+                frame.button("detect-next").doClick()
                 assertEquals(RoughWizard.Step.PLAYERS, wizard.step)                 // A197 item 21
                 assertEquals("Detect points — Players and settings", frame.title)
                 // The user (2026-12-14): Start waits for the singles or doubles choice; no choice from the names
-                assertNull((frame.find("detect-format") as SegmentedChoice<*>).selected)
+                assertNull((frame.find("detect-format") as FormatChoice).selected)
                 assertFalse(frame.button("detect-start").isEnabled)
-                assertEquals("Pick singles or doubles first.", frame.button("detect-start").toolTipText)
+                assertEquals("Pick singles or doubles to proceed", frame.button("detect-start").toolTipText)
                 assertNull(wizard.currentSettings().format)
                 // No pick yet: the player texts
                 assertTrue("Player 1" in labels(frame) && "Team 1" !in labels(frame))
-                assertTrue(text(frame, "detect-players-guide").startsWith("Enter the names of the players"))
+                assertEquals("The detection works differently for singles and doubles, so pick the correct one.", text(frame, "detect-players-guide"))
                 assertNull((frame.find("detect-player-1-name") as JTextField).getClientProperty("JTextField.placeholderText"))
                 frame.setSize(1200, 800)
                 snapshot(frame, "rough-2-players")
@@ -225,11 +224,8 @@ class RoughWizardTest {
                 assertTrue(frame.button("detect-start").isEnabled)
                 // Doubles: 2 teams (the manager, 2026-12-15)
                 assertTrue("Team 1" in labels(frame) && "Team 2" in labels(frame) && "Player 1" !in labels(frame))
-                assertEquals(
-                    "Enter the names of the two teams, for example Dima / Yana, and pick a color for each team. " +
-                        "The detection works differently for singles and doubles, so pick the correct type: Singles or Doubles.",
-                    text(frame, "detect-players-guide"),
-                )
+                // Option B: the same sentence for both formats; the labels and the hints change
+                assertEquals("The detection works differently for singles and doubles, so pick the correct one.", text(frame, "detect-players-guide"))
                 listOf("detect-player-1-name", "detect-player-2-name").forEach {
                     assertEquals("Name / Name", (frame.find(it) as JTextField).getClientProperty("JTextField.placeholderText"))
                 }
@@ -251,7 +247,8 @@ class RoughWizardTest {
                 // A197 (the user, 2026-12-13): no close note and no run time box; the run time is on the Start row
                 assertNull(frame.find("detect-notice-close"))
                 assertNull(frame.find("detect-time"))
-                assertTrue(frame.find("detect-button-row")!!.let { row -> (row as java.awt.Container).components.any { it.name == "detect-time-text" } })
+                // Option B: the run time is in the Start button
+                assertTrue(frame.find("detect-start") is StartButton)
                 assertNotNull(frame.find("detect-pad-before"))
                 assertNotNull(frame.find("detect-pad-after"))
                 assertTrue(frame.button("detect-start").isEnabled)
@@ -269,7 +266,7 @@ class RoughWizardTest {
             }
             edt {
                 assertEquals(300.0, wizard.runSeconds)
-                assertEquals("about 5 min", text(frame, "detect-time-text"))
+                assertEquals("about 5 min", (frame.find("detect-start") as StartButton).estimate)
                 snapshot(frame, "rough-2-players-and-settings")
                 frame.button("detect-start").doClick()
                 assertEquals(RoughWizard.Step.PROGRESS, wizard.step)
@@ -287,7 +284,7 @@ class RoughWizardTest {
         wizard(root, FakeEngine(), host) { wizard, frame ->
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
-                frame.button("detect-full").doClick()
+                frame.button("detect-next").doClick()
                 assertEquals(RoughWizard.Step.PLAYERS, wizard.step)
                 assertEquals("Players and settings", wizard.steps.labels[wizard.steps.current])
                 val p1 = frame.find("detect-player-1-name") as javax.swing.JTextField
@@ -301,7 +298,7 @@ class RoughWizardTest {
                 p1.text = "  Kim "
                 frame.button("detect-back").doClick()                               // Back keeps the typed name
                 assertEquals(RoughWizard.Step.RANGE, wizard.step)
-                frame.button("detect-full").doClick()
+                frame.button("detect-next").doClick()
                 assertEquals("  Kim ", (frame.find("detect-player-1-name") as javax.swing.JTextField).text)
                 p2.text = " "                                                       // a blank name keeps the project name
                 assertTrue(host.saved.isEmpty())
@@ -325,8 +322,8 @@ class RoughWizardTest {
         wizard(root, FakeEngine(), host) { wizard, frame ->
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
-                frame.button("detect-full").doClick()
-                assertNull((frame.find("detect-format") as SegmentedChoice<*>).selected)   // team names: still no choice
+                frame.button("detect-next").doClick()
+                assertNull((frame.find("detect-format") as FormatChoice).selected)   // team names: still no choice
                 assertFalse(frame.button("detect-start").isEnabled)
                 assertNull(wizard.currentSettings().format)                         // the old loaded format does not reach the run
             }
@@ -335,8 +332,8 @@ class RoughWizardTest {
         wizard(root, FakeEngine(), host) { wizard, frame ->
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
-                frame.button("detect-full").doClick()
-                assertEquals("doubles", (frame.find("detect-format") as SegmentedChoice<*>).selected)
+                frame.button("detect-next").doClick()
+                assertEquals("doubles", (frame.find("detect-format") as FormatChoice).selected)
                 assertTrue(frame.button("detect-start").isEnabled)
                 assertEquals("doubles", wizard.currentSettings().format)
                 frame.button("detect-format-0").doClick()                           // the user changes it
@@ -370,7 +367,7 @@ class RoughWizardTest {
         wizard(root, engine, host) { wizard, frame ->
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
-                frame.button("detect-full").doClick()
+                frame.button("detect-next").doClick()
                 frame.button("detect-format-0").doClick()
                 assertEquals(RoughWizard.Step.PLAYERS, wizard.step)
             }
@@ -412,7 +409,7 @@ class RoughWizardTest {
         wizard(root, engine, host) { wizard, frame ->
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
-                frame.button("detect-full").doClick()
+                frame.button("detect-next").doClick()
                 frame.button("detect-format-0").doClick()                           // Singles
                 frame.button("detect-start").doClick()
                 assertEquals(RoughWizard.Step.PROGRESS, wizard.step)
@@ -551,7 +548,7 @@ class RoughWizardTest {
         wizard(root, engine, host) { wizard, frame ->
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
-                frame.button("detect-full").doClick()
+                frame.button("detect-next").doClick()
                 frame.button("detect-format-0").doClick()
                 frame.button("detect-start").doClick()
                 assertEquals(RoughWizard.Step.PROGRESS, wizard.step)
@@ -580,7 +577,7 @@ class RoughWizardTest {
         wizard(root, engine, host) { wizard, frame ->
             edt {
                 wizard.show(RoughWizard.Step.RANGE)
-                frame.button("detect-full").doClick()
+                frame.button("detect-next").doClick()
                 frame.button("detect-format-0").doClick()
                 frame.button("detect-start").doClick()
             }

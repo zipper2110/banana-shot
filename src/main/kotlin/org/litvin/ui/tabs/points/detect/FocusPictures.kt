@@ -356,58 +356,71 @@ internal class ListArt : HeroArt() {
  * Step 3: a court seen from behind with the players of the format (one or two on each side) in their colors, and the
  * name of each side on a tag. [doubles] null: no choice yet, the players are gray.
  */
-internal class CourtArt : HeroArt(320.0, 160.0) {
+internal class CourtArt : HeroArt(480.0, 250.0) {
     var doubles: Boolean? = null
     var near = ""
     var far = ""
-    var nearColor: Color = Palette.LINE_6
-    var farColor: Color = Palette.LINE_6
+    var nearColor: Color = Palette.LINE_5
+    var farColor: Color = Palette.LINE_5
 
+    // courtSvg() of design/detect-wizard-redesign/step-3-players.html (option B), viewBox 0 0 480 250
     override fun paintArt(g: Graphics2D) = with(g) {
-        // the court in perspective
-        val court = Path2D.Double().apply { moveTo(95.0, 26.0); lineTo(225.0, 26.0); lineTo(292.0, 140.0); lineTo(28.0, 140.0); closePath() }
         color = Palette.COURT_HARD
-        fill(court)
-        color = Palette.COURT_LINE
-        stroke = BasicStroke(1.6f)
-        draw(Path2D.Double().apply { moveTo(108.0, 30.0); lineTo(212.0, 30.0); lineTo(270.0, 134.0); lineTo(50.0, 134.0); closePath() })
-        draw(java.awt.geom.Line2D.Double(123.0, 30.0, 86.0, 134.0))
-        draw(java.awt.geom.Line2D.Double(197.0, 30.0, 234.0, 134.0))
-        draw(java.awt.geom.Line2D.Double(101.0, 95.0, 219.0, 95.0))
-        draw(java.awt.geom.Line2D.Double(160.0, 63.0, 160.0, 95.0))
-        // the net
+        fill(path(120.0 to 40.0, 360.0 to 40.0, 450.0 to 236.0, 30.0 to 236.0))
+        color = Palette.COURT_LINE_3
+        stroke = BasicStroke(2f)
+        draw(path(140.0 to 46.0, 340.0 to 46.0, 420.0 to 228.0, 60.0 to 228.0))
         color = Palette.COURT_LINE_2
-        fill(java.awt.geom.Rectangle2D.Double(76.0, 58.0, 168.0, 9.0))
-        color = Palette.COURT_LINE
-        draw(java.awt.geom.Line2D.Double(76.0, 58.0, 244.0, 58.0))
-        val farInk = if (doubles == null) Palette.LINE_6 else farColor
-        val nearInk = if (doubles == null) Palette.LINE_6 else nearColor
+        stroke = BasicStroke(1.5f)
+        draw(java.awt.geom.Line2D.Double(162.0, 46.0, 106.0, 228.0))
+        draw(java.awt.geom.Line2D.Double(318.0, 46.0, 374.0, 228.0))
+        draw(java.awt.geom.Line2D.Double(125.0, 120.0, 355.0, 120.0))
+        draw(java.awt.geom.Line2D.Double(240.0, 120.0, 240.0, 172.0))
+        draw(java.awt.geom.Line2D.Double(85.0, 172.0, 395.0, 172.0))
+        // the net
+        color = Palette.COURT_NET_BAND
+        fill(java.awt.geom.Rectangle2D.Double(92.0, 98.0, 296.0, 22.0))
+        color = Palette.PURE_WHITE
+        stroke = BasicStroke(2.5f)
+        draw(java.awt.geom.Line2D.Double(92.0, 98.0, 388.0, 98.0))
+        val farInk = if (doubles == null) Palette.LINE_5 else farColor
+        val nearInk = if (doubles == null) Palette.LINE_5 else nearColor
         if (doubles == true) {
-            person(140.0, 50.0, 0.7, farInk); person(180.0, 50.0, 0.7, farInk)
-            person(126.0, 112.0, 1.0, nearInk); person(196.0, 112.0, 1.0, nearInk)
+            person(205.0, 98.0, 0.62, farInk); person(265.0, 98.0, 0.62, farInk)
+            person(175.0, 214.0, 1.0, nearInk); person(305.0, 214.0, 1.0, nearInk)
         } else {
-            person(160.0, 50.0, 0.7, farInk)
-            person(160.0, 112.0, 1.0, nearInk)
+            person(240.0, 96.0, 0.62, farInk)
+            person(240.0, 214.0, 1.0, nearInk)
         }
-        tag(far, 64.0, 14.0, farInk)
-        tag(near, 256.0, 146.0, nearInk)
+        tag(far, 8.0, 30.0, farInk)
+        tag(near, 322.0, 232.0, nearInk)
     }
 
-    private fun Graphics2D.person(cx: Double, footY: Double, scale: Double, ink: Color) {
+    private fun path(vararg points: Pair<Double, Double>) = Path2D.Double().apply {
+        moveTo(points[0].first, points[0].second)
+        points.drop(1).forEach { (x, y) -> lineTo(x, y) }
+        closePath()
+    }
+
+    /** A player at [x], [y] (the hips): the head, the body, and the legs at 75 %. */
+    private fun Graphics2D.person(x: Double, y: Double, scale: Double, ink: Color) {
+        val saved = transform
+        translate(x, y)
+        scale(scale, scale)
         color = ink
-        fill(Ellipse2D.Double(cx - 6 * scale, footY - 42 * scale, 12 * scale, 12 * scale))
-        fill(RoundRectangle2D.Double(cx - 8 * scale, footY - 29 * scale, 16 * scale, 18 * scale, 5 * scale, 5 * scale))
-        fill(java.awt.geom.Rectangle2D.Double(cx - 6 * scale, footY - 12 * scale, 4 * scale, 12 * scale))
-        fill(java.awt.geom.Rectangle2D.Double(cx + 2 * scale, footY - 12 * scale, 4 * scale, 12 * scale))
+        fill(Ellipse2D.Double(-7.0, -37.0, 14.0, 14.0))
+        fill(path(-9.0 to -20.0, 9.0 to -20.0, 12.0 to 2.0, -12.0 to 2.0))
+        color = Palette.withAlpha(ink, 191)
+        fill(RoundRectangle2D.Double(-8.0, 2.0, 6.0, 16.0, 4.0, 4.0))
+        fill(RoundRectangle2D.Double(2.0, 2.0, 6.0, 16.0, 4.0, 4.0))
+        transform = saved
     }
 
-    /** A name tag in the middle at [cx], [cy], with a border in [ink]. */
-    private fun Graphics2D.tag(text: String, cx: Double, cy: Double, ink: Color) {
-        font = UiKit.font(12.5f, UiKit.Weight.BOLD)
-        val shown = UiKit.ellipsize(text, font, 120f)
-        val w = UiKit.textWidth(shown, font) + 26.0
-        round(cx - w / 2, cy - 11, w, 22.0, 11.0, Palette.CARD, ink, 1.6f)
-        color = Palette.FG_STRONG
-        drawString(shown, (cx - UiKit.textWidth(shown, font) / 2).toFloat(), (cy + 4.5).toFloat())
+    /** A name tag: a 150 x 26 box from [x], with its middle at [y] - 2; the text is 700 15 px in --fg. */
+    private fun Graphics2D.tag(text: String, x: Double, y: Double, ink: Color) {
+        round(x, y - 15, 150.0, 26.0, 13.0, Palette.CARD, ink, 1.5f)
+        val f = UiKit.font(15f, UiKit.Weight.BOLD)
+        val shown = UiKit.ellipsize(text, f, 136f)
+        UiKit.drawText(this, shown, f, Palette.FG, (x + 75 - UiKit.textWidth(shown, f) / 2).toFloat(), (y - 15).toFloat(), 26f)
     }
 }

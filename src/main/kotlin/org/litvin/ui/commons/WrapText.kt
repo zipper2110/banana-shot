@@ -39,6 +39,9 @@ internal open class WrapText(
 
     private var pieces = split(runs)
 
+    /** True: each line is in the middle of the width (text-align: center). */
+    var centered = false
+
     /** The plain text, for tests and the accessibility name. */
     open val text: String get() = runs.joinToString("") { it.text }
 
@@ -119,7 +122,7 @@ internal open class WrapText(
         val g2 = UiKit.smooth(g)
         try {
             lines(width).forEachIndexed { index, line ->
-                var x = 0f
+                var x = if (centered) (width - UiKit.textWidth(line.joinToString("") { it.text }.trimEnd(), line.firstOrNull()?.run?.font ?: font)) / 2f else 0f
                 line.forEach { piece ->
                     UiKit.drawText(g2, piece.text, piece.run.font, piece.run.color, x, index * lineHeight, lineHeight)
                     x += piece.width

@@ -74,14 +74,17 @@ object WizardScaleSnapshotMain {
         override val videoSeconds: Double? = 600.0
         override val trimRangeMs: LongRange? = null
         override val advancedScoring = false
-        override val players = ScorePlayers("Anna", "Bea")
+        override val players = ScorePlayers("M. Espinoza", "Seba H.")  // the names of the mockups
 
         /** The automatic points of the project: step 0 shows the review state of a run with added points. */
         var auto: List<PointV1> = emptyList()
         override fun autoPoints() = auto
         override fun openReview() {}
+        /** True: another window has the video (the busy state of step 2). */
+        var busy = false
+
         // A fake player: the Match range step shows its full page (the video area, the range bar, the play controls)
-        override fun openRangeVideo(): RangeVideo? = RangeVideo(
+        override fun openRangeVideo(): RangeVideo? = if (busy) null else RangeVideo(
             org.litvin.ui.flow.fakes.FakeMediaPlayer(org.litvin.media.MediaScreen.POINTS), video, 600_000L,
             initial = if (cutRange) TrimRange(60_000L, 600_000L) else if (shortRange) TrimRange(12_433L, 20_542L) else null,
             points = if (cutRange) listOf(10_000L to 20_000L, 300_000L to 310_000L) else emptyList(),
@@ -112,8 +115,12 @@ object WizardScaleSnapshotMain {
     /** The tab of the mockup in its 1280x800 PNG: right of the sidebar, under the title bar. */
     private val MOCK_TAB = java.awt.Rectangle(78, 76, 1202, 724)
 
-    /** The work areas of the check: Windows 1536x912, the Mac 1440x780 (with the menu bar and the Dock), 1280x700. */
-    val AREAS = listOf(1536 to 912, 1440 to 780, 1280 to 700)
+    /**
+     * The logical work areas of the check (the user, 2026-12-17): 1280x720 less the taskbar (also 1920x1080 at 150 % and
+     * 1600x900 at 125 %), 1366x768 less the taskbar, and 1920x1080 at 125 %. The smaller logical sizes (1024x560,
+     * 1093x614) are no targets.
+     */
+    val AREAS = listOf(1280 to 700, 1366 to 728, 1536 to 824)
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -211,7 +218,8 @@ object WizardScaleSnapshotMain {
             // The check takes the tab only: the sidebar of this tool is a picture of the sidebar of the app
             val found = WizardFit.fitProblems(tab) + narrowTexts(tab) + scrollProblems(tab, pageScroll)
             problems += found.size
-            println("$name: ${if (pageScroll) scrollState(tab) else "the review (its list scrolls)"}; ${if (found.isEmpty()) "all fits" else found.joinToString("; ")}")
+            val density = tab.descendants().filterIsInstance<FocusCard>().joinToString(",") { it.density.name }
+            println("$name [$density]: ${if (pageScroll) scrollState(tab) else "the review (its list scrolls)"}; ${if (found.isEmpty()) "all fits" else found.joinToString("; ")}")
             if (compare != null) {
                 // The compare mode: the tab at exactly the size of the tab of the mockup, painted at scale 1. The step 1
                 // picture shows the time of the mockup renders (3 s), and 4 more frames for the animation check.
@@ -248,7 +256,7 @@ object WizardScaleSnapshotMain {
                 RoughWizard(
                     engine, tabHost, root,
                     workDir = { dir, v -> File(root, VideoIdentity.workName(dir, v)) },
-                    loadSettings = { DetectSettings() },
+                    loadSettings = { DetectSettings(padBeforeMs = 2000, padAfterMs = 1500) },  // the clip times of the mockups
                     saveSettings = {},
                     computerCheckPart = if (check != null) { _, _ -> ComputerCheckAdapter(check) } else { r, s ->
                         ComputerCheckAdapter(ComputerCheckPanel(r, s, roughOnly = true))
@@ -271,9 +279,15 @@ object WizardScaleSnapshotMain {
         Thread.sleep(PROBE_WAIT_MS)
         SwingUtilities.invokeAndWait {
             page("1-notice")
+            host.busy = true
+            wizard.show(RoughWizard.Step.RANGE)
+            page("2-range-busy")
+            host.busy = false
+            wizard.show(RoughWizard.Step.NOTICE)
             wizard.show(RoughWizard.Step.RANGE)
             page("2-range")
-            frame.contentPane.find("detect-full")?.let { (it as JButton).doClick() }
+            frame.contentPane.find("detect-next")?.let { (it as JButton).doClick() }
+            page("3-players-none")
             frame.contentPane.find("detect-format-1")?.let { (it as JButton).doClick() }   // doubles: the team texts
             page("3-players-doubles")
             frame.contentPane.find("detect-format-0")?.let { (it as JButton).doClick() }   // the user picks singles or doubles

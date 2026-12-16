@@ -266,6 +266,9 @@ internal object Palette {
     val COURT_HARD = Color(0x3D6B8C)
     val COURT_LINE = withAlpha(Color.WHITE, 70)
     val COURT_LINE_2 = withAlpha(Color.WHITE, 140)
+    /** The outer lines of the court of the Detect step 3 (rgba(255,255,255,.75)), and its net band (rgba(16,21,28,.45)). */
+    val COURT_LINE_3 = withAlpha(Color.WHITE, 191)
+    val COURT_NET_BAND = withAlpha(Color(0x10151C), 115)
     /** The blue turf of a padel court. */
     val COURT_PADEL = Color(0x2C5DA0)
     /** The glass walls of a padel court: a light tint and a brighter edge. */

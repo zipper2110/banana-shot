@@ -109,14 +109,14 @@ object RoughWizardRunMain {
         edt {
             log("wizard 1 at ${w1.step}")
             w1.show(RoughWizard.Step.RANGE)
-            f1.button("detect-full").doClick()
+            f1.button("detect-next").doClick()
             // The user (2026-12-14): the players step waits for singles or doubles (-Ddetect.format=doubles for doubles)
             f1.button("detect-format-${if (System.getProperty("detect.format") == "doubles") 1 else 0}").doClick()
         }
         waitFor(10_000) { onEdt { w1.runSeconds != null } }
         val estimate = onEdt { w1.runSeconds }
         edt {
-            log("estimate ${"%.0f".format(estimate)} s, text \"${text(f1, "detect-time-text")}\"")
+            log("estimate ${"%.0f".format(estimate)} s, text \"${(f1.find("detect-start") as StartButton).estimate}\"")
             snapshot(f1, snap, "1-players-and-settings")
             f1.button("detect-start").doClick()
             check("start goes to the detection step with Stop", w1.step == RoughWizard.Step.PROGRESS && "detect-stop" in buttons(f1) && "detect-close" !in buttons(f1))

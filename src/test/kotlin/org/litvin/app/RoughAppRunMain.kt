@@ -134,7 +134,7 @@ object RoughAppRunMain {
             frame = wizard.window().apply { setSize(1200, 800) }
             log("wizard at ${wizard.step}")
             wizard.show(RoughWizard.Step.RANGE)
-            frame.button("detect-full").doClick()
+            frame.button("detect-next").doClick()
             // The user (2026-12-14): the players step waits for singles or doubles (-Ddetect.format=doubles for doubles)
             frame.button("detect-format-${if (System.getProperty("detect.format") == "doubles") 1 else 0}").doClick()
         }

@@ -255,8 +255,15 @@ internal class SegmentedChoice<T>(
     }
 }
 
-/** A square button with a round color swatch, for a player color: the `.color-btn` element of the design. */
-internal class SwatchButton(color: Color, private val size: Dimension = Dimension(34, DialogKit.INPUT_HEIGHT)) : JButton() {
+/**
+ * A square button with a round color swatch, for a player color: the `.color-btn` element of the design. [square]: the
+ * `.swatch` of the Detect mockups, a square of the color (radius 3) in a 4 px padding on --inset.
+ */
+internal class SwatchButton(
+    color: Color,
+    private val size: Dimension = Dimension(34, DialogKit.INPUT_HEIGHT),
+    private val square: Boolean = false,
+) : JButton() {
     var color: Color = color
         set(value) {
             field = value
@@ -280,6 +287,12 @@ internal class SwatchButton(color: Color, private val size: Dimension = Dimensio
         val g2 = UiKit.smooth(g)
         try {
             val hover = model.isRollover && isEnabled
+            if (square) {
+                if (hover) UiKit.paintBox(g2, -3, -3, width + 6, height + 6, 7, Palette.LIME_TINT_2, null)
+                UiKit.paintBox(g2, 0, 0, width, height, 4, Palette.INSET, if (isFocusOwner) Palette.LIME_LINE else Palette.LINE_2)
+                UiKit.paintBox(g2, 4, 4, width - 8, height - 8, 3, color, null)
+                return
+            }
             UiKit.paintBox(
                 g2, 0, 0, width, height, 4, if (hover) Palette.RAISED_2 else Palette.RAISED,
                 if (isFocusOwner) Palette.LIME_LINE else if (hover) Palette.HOVER_LINE else Palette.LINE_2,

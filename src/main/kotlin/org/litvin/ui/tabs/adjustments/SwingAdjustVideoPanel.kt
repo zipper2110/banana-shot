@@ -15,6 +15,7 @@ import org.litvin.ui.commons.MessageDialog
 import org.litvin.ui.commons.MessageKind
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SIDE_PANEL_WIDTH
+import org.litvin.ui.commons.SharedPlayhead
 import org.litvin.ui.commons.HeaderTabs
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.tabs.adjustments.presenter.AdjustSection
@@ -56,6 +57,8 @@ import org.litvin.i18n.tr
 class SwingAdjustVideoPanel(
     private val player: SwingMediaPlayer,
     private val presenter: AdjustVideoPresenter = DefaultAdjustVideoPresenter(),
+    /** The last video position of the project, which this tab shares with the Points tab. All sub-tabs use one player. */
+    private val sharedPlayhead: SharedPlayhead = SharedPlayhead(),
 ) : JPanel(BorderLayout()), AdjustVideoView, AutoCloseable {
     private val closed = AtomicBoolean(false)
     private var pendingMediaFile: File? = null
@@ -232,6 +235,8 @@ class SwingAdjustVideoPanel(
         presenter.onActivated()
         ensurePlayerLoaded()
         player.activatePreview("adjust video activated")
+        // The user, 2026-12-16: the video shows the frame of the last position of the Points tab, paused
+        sharedPlayhead.position?.let(::showPosition)
         // The nav button keeps the focus after the tab switch and takes Space. The video must have the focus.
         EventQueue.invokeLater { player.component.requestFocusInWindow() }
     }
@@ -239,6 +244,8 @@ class SwingAdjustVideoPanel(
     fun onDeactivated() {
         setShowingOriginal(false)
         player.pause()
+        // The Points tab shows this position (the user, 2026-12-16). A player with no video has no position.
+        if (player.totalDurationMs() > 0L) sharedPlayhead.leave(player.currentTimeMs())
         player.deactivatePreview("adjust video deactivated")
         presenter.onDeactivated()
     }
@@ -298,6 +305,17 @@ class SwingAdjustVideoPanel(
                 if (duration > 0) playbackBar.setTime(effect.ms, duration)
             }
         }
+    }
+
+    /** Seeks to [ms] in the source video (the tab shows all of it), and moves the playhead of the bars there. */
+    private fun showPosition(ms: Long) {
+        val duration = player.totalDurationMs()
+        val target = SharedPlayhead.clamp(ms, 0L, duration.takeIf { it > 0L }?.minus(1))
+        if (target == player.currentTimeMs()) return
+        player.seek(target)
+        trimTimeline.setPlayhead(target)
+        if (duration > 0) playbackBar.setTime(target, duration)
+        presenter.onIntent(AdjustVideoIntent.PlayheadMoved(target))
     }
 
     /** Shows the controls of [section]. The Transform sub-tab shows the full frame with the crop editor. */

@@ -6,6 +6,7 @@ import org.litvin.SwingMainApp
 import org.litvin.media.MediaScreen
 import org.litvin.ui.UiStyles
 import org.litvin.ui.commons.AppIcon
+import org.litvin.ui.commons.SharedPlayhead
 import org.litvin.ui.commons.AppTheme
 import org.litvin.ui.commons.AppShortcuts
 import org.litvin.ui.commons.HintController
@@ -346,6 +347,8 @@ object SwingApplicationFactory {
             // The default scoring mode of new projects (B-68). The Points tab and More > Settings share it.
             val scoringModeDefaults = PreferencesScoringModeDefaults(scoreboardPreferences)
 
+            // The user, 2026-12-16: the Points tab and the Colors & Transform tab show the same video position
+            val sharedPlayhead = SharedPlayhead()
             val pointsPanel = SwingPointsPanel(
                 services.mediaPlayers.create(MediaScreen.POINTS),
                 services.adjustments,
@@ -363,12 +366,14 @@ object SwingApplicationFactory {
                 modeDefaults = scoringModeDefaults,
                 detect = detectSetup,
                 openFeedback = { message -> feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message)) },
+                sharedPlayhead = sharedPlayhead,
             )
             closeActions += pointsPanel::close
 
             val adjustVideoPanel = SwingAdjustVideoPanel(
                 services.mediaPlayers.create(MediaScreen.ADJUST_VIDEO),
                 DefaultAdjustVideoPresenter(services.adjustments, analytics),
+                sharedPlayhead,
             )
             closeActions += adjustVideoPanel::close
 
@@ -507,6 +512,7 @@ object SwingApplicationFactory {
                 onRequestFormatSupport = { text -> feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = text)) }
                 onProjectOpened = { path ->
                     projectOpen = true
+                    sharedPlayhead.reset()
                     pointsPanel.setProjectManifest(path)
                     adjustVideoPanel.setProjectManifest(path)
                     statsPanel.setProjectManifest(path)

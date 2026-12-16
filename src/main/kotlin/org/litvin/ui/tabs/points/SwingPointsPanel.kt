@@ -3,6 +3,7 @@ package org.litvin.ui.tabs.points
 import org.litvin.projects.ProjectSource
 import org.litvin.media.SourceVideo
 import org.litvin.ui.commons.ErrorTexts
+import org.litvin.ui.commons.SharedPlayhead
 import org.litvin.GeometryViewportPanel
 import org.litvin.analytics.Analytics
 import org.litvin.analytics.AnalyticsEvent
@@ -104,6 +105,8 @@ class SwingPointsPanel internal constructor(
     private val detect: org.litvin.ui.tabs.points.detect.DetectSetup? = null,
     /** Opens the feedback window with a start text: the "Send feedback" link of the detection wizard (the preview note). */
     private val openFeedback: (message: String) -> Unit = {},
+    /** The last video position of the project, which this tab shares with the Colors & Transform tab. */
+    private val sharedPlayhead: SharedPlayhead = SharedPlayhead(),
 ) : JPanel(BorderLayout()), AutoCloseable {
 
     constructor() : this(
@@ -468,6 +471,8 @@ class SwingPointsPanel internal constructor(
         ensurePlayerLoaded()
         player.activatePreview("points activated")
         player.pause()
+        // The user, 2026-12-16: the video shows the frame of the last position of the other tab, paused
+        sharedPlayhead.position?.let { ms -> if (ms != player.currentTimeMs()) showPosition(ms) }
         // The trim can change on the Trim sub-tab while this tab is closed.
         moveIntoTrim()
 
@@ -499,6 +504,8 @@ class SwingPointsPanel internal constructor(
         saveNow()
         player.pause()
         applyReplay(replays.stop())
+        // The other tab shows this position (the user, 2026-12-16). A player with no video has no position.
+        if (player.totalDurationMs() > 0L) sharedPlayhead.leave(player.currentTimeMs())
         player.deactivatePreview("points deactivated")
     }
 
@@ -971,6 +978,14 @@ class SwingPointsPanel internal constructor(
      * Seeks into the trim when the playhead is outside it. The timeline shows only the trim, so the playhead must be
      * in it. A playhead before the trim goes to the trim start, and a playhead after the trim goes to the trim end.
      */
+    /** Seeks to [ms] (in the trim, when the length is known; the ready event moves it in later). */
+    private fun showPosition(ms: Long) {
+        val target = insideTrim(ms)
+        player.seek(target)
+        updateTimeUI(target)
+        timeline.repaint()
+    }
+
     private fun moveIntoTrim() {
         val now = player.currentTimeMs()
         val target = insideTrim(now)

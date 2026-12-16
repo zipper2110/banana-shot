@@ -66,7 +66,7 @@ internal object FocusLayout {
 internal enum class Density(val pictureHeight: Int, val padY: Int, val padX: Int, val footPadY: Int) {
     FULL(150, 24, 32, 14),
     SMALL(104, 16, 28, 12),
-    TIGHT(0, 12, 24, 10),
+    TIGHT(0, 10, 24, 10),
 }
 
 /** The color of a part: lime (good, next), yellow (warning), red (error), blue (information) or neutral. */

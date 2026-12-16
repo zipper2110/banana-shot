@@ -40,6 +40,9 @@ import kotlin.math.ceil
  * 1280x700. Each page line says if the page scrolls. A page that scrolls, or a control that is cut, is a problem too.
  * The exit code is 1 when a page has a problem.
  * -Dwizard.languages=en,de,ja (the codes of [AppLanguage]) makes the pages in each language; the default is English.
+ * -Dwizard.compare=<folder of the mock PNGs> (S3, 2026-12-17: the exact copy of option B): the window has the tab only,
+ * and the tool puts each page next to the option B mockup of the same state (side-<page>.png). Use it with the work
+ * area 1202x754 at -Dsun.java2d.uiScale=1.0: the tab is then 1202x724, as the tab of the mockup at 1280x800.
  */
 object WizardScaleSnapshotMain {
     private class Engine : DetectEngine {
@@ -83,6 +86,26 @@ object WizardScaleSnapshotMain {
     }
 
     private const val PROBE_WAIT_MS = 14_000L
+
+    /** The folder of the mockup PNGs (headless Chrome, 1280x800, ?o=b&t=dark&s=<state>), or null. */
+    private val compare: File? = System.getProperty("wizard.compare")?.let(::File)
+
+    /** The mockup state of each app page. */
+    private val MOCK_OF = mapOf(
+        "0-reviewed" to "step-0-earlier-reviewed", "0-open" to "step-0-earlier-open", "0-fresh" to "step-0-earlier-fresh",
+        "0-unused" to "step-0-earlier-unused", "0-stopped" to "step-0-earlier-stopped",
+        "1-notice" to "step-1-start-ok", "1-low" to "step-1-start-low", "1-below" to "step-1-start-below",
+        "1-checking" to "step-1-start-checking",
+        "2-range" to "step-2-range-full", "2-range-cut" to "step-2-range-set", "2-range-busy" to "step-2-range-busy",
+        "3-players-none" to "step-3-players-none", "3-players-and-settings" to "step-3-players-singles",
+        "3-players-doubles" to "step-3-players-doubles",
+        "4-detection" to "step-4-detection-running", "4-starting" to "step-4-detection-starting", "4-late" to "step-4-detection-late",
+        "5-result" to "step-5-result-finished", "5-result-mismatch" to "step-5-result-mismatch", "5-failed" to "step-5-result-failed",
+        "5-stopped" to "step-5-result-stopped", "5-no-points" to "step-5-result-none",
+    )
+
+    /** The tab of the mockup in its 1280x800 PNG: right of the sidebar, under the title bar. */
+    private val MOCK_TAB = java.awt.Rectangle(78, 76, 1202, 724)
 
     /** The work areas of the check: Windows 1536x912, the Mac 1440x780 (with the menu bar and the Dock), 1280x700. */
     val AREAS = listOf(1536 to 912, 1440 to 780, 1280 to 700)
@@ -156,7 +179,7 @@ object WizardScaleSnapshotMain {
         }
         val frame = JFrame()
         frame.contentPane = JPanel(java.awt.BorderLayout()).apply {
-            add(sidebar, java.awt.BorderLayout.WEST)
+            if (compare == null) add(sidebar, java.awt.BorderLayout.WEST)
             add(tab, java.awt.BorderLayout.CENTER)
         }
         frame.addNotify()
@@ -184,7 +207,19 @@ object WizardScaleSnapshotMain {
             val found = WizardFit.fitProblems(tab) + narrowTexts(tab) + scrollProblems(tab, pageScroll)
             problems += found.size
             println("$name: ${if (pageScroll) scrollState(tab) else "the review (its list scrolls)"}; ${if (found.isEmpty()) "all fits" else found.joinToString("; ")}")
-            snapshot(frame, File(out, "detect-tab-$tag-$name.png"))
+            if (compare != null) {
+                // The compare mode: the tab at exactly the size of the tab of the mockup, painted at scale 1
+                tab.setBounds(0, 0, areaWidth, areaHeight - TITLE_BAR)
+                lay(tab)
+                val image = BufferedImage(tab.width, tab.height, BufferedImage.TYPE_INT_RGB)
+                val g = image.createGraphics()
+                tab.printAll(g)
+                g.dispose()
+                ImageIO.write(image, "png", File(out, "detect-tab-$tag-$name.png"))
+            } else {
+                snapshot(frame, File(out, "detect-tab-$tag-$name.png"))
+            }
+            compare?.let { dir -> MOCK_OF[name]?.let { sideBySide(File(dir, "$it.png"), File(out, "detect-tab-$tag-$name.png"), File(out, "side-$name.png")) } }
         }
         fun makeTab(tabHost: DetectHost, check: ComputerCheckPanel? = null) = DetectTab(
             engine,
@@ -254,10 +289,11 @@ object WizardScaleSnapshotMain {
             // Step 0 (option B): the earlier run in each state
             fun run(finished: Boolean, imported: Boolean, again: Boolean = false) = EarlierRun(
                 work = null, result = if (finished) File(root, "result.json") else null, finished = finished, error = null,
-                openStage = if (finished) null else org.litvin.autodetect.DetectStage.IMAGE,
-                doneStages = if (finished) org.litvin.autodetect.DetectStage.ROUGH else listOf(org.litvin.autodetect.DetectStage.MEDIA, org.litvin.autodetect.DetectStage.AUDIO),
-                runSeconds = 420, rallies = if (finished) 38 else null, partial = false, imported = imported, rangeMs = null,
-                runAgain = if (again) listOf(org.litvin.autodetect.DetectStage.AUDIO to org.litvin.autodetect.PlanStage("audio", org.litvin.autodetect.DetectStage.AUDIO, org.litvin.autodetect.PlanState.RERUN, org.litvin.autodetect.PlanStage.Reason.RANGE)) else emptyList(),
+                // The data of the mockup: stopped in "Rally detection" after 4 min, and that step runs again
+                openStage = if (finished) null else org.litvin.autodetect.DetectStage.RALLIES,
+                doneStages = if (finished) org.litvin.autodetect.DetectStage.ROUGH else listOf(org.litvin.autodetect.DetectStage.MEDIA, org.litvin.autodetect.DetectStage.AUDIO, org.litvin.autodetect.DetectStage.IMAGE),
+                runSeconds = if (finished) 420 else 240, rallies = if (finished) 38 else null, partial = false, imported = imported, rangeMs = null,
+                runAgain = if (again) listOf(org.litvin.autodetect.DetectStage.RALLIES to org.litvin.autodetect.PlanStage("rallies", org.litvin.autodetect.DetectStage.RALLIES, org.litvin.autodetect.PlanState.RERUN, org.litvin.autodetect.PlanStage.Reason.RANGE)) else emptyList(),
             )
             wizard.showEarlier(run(finished = false, imported = false, again = true))
             page("0-stopped")
@@ -265,8 +301,11 @@ object WizardScaleSnapshotMain {
             page("0-unused")
             host.auto = (0 until 38).map { i ->
                 PointV1(id = "p$i", startMs = 20_000 + i * 45_000, endMs = 32_000 + i * 45_000,
-                    auto = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, null, i < 12))
+                    auto = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, null, false))
             }
+            wizard.showEarlier(run(finished = true, imported = true))
+            page("0-fresh")
+            host.auto = host.auto.mapIndexed { i, p -> p.copy(auto = p.auto?.copy(checked = i < 12)) }
             wizard.showEarlier(run(finished = true, imported = true))
             page("0-open")
             host.auto = host.auto.map { it.copy(auto = it.auto?.copy(checked = true)) }
@@ -417,6 +456,21 @@ object WizardScaleSnapshotMain {
 
     private fun Component.descendants(): List<Component> =
         listOf(this) + if (this is Container) components.flatMap { it.descendants() } else emptyList()
+
+    /** The mockup tab at the left, the app tab at the right, with an 8 px gap. */
+    private fun sideBySide(mockFile: File, appFile: File, out: File) {
+        if (!mockFile.isFile) return println("no mockup: $mockFile")
+        val mock = ImageIO.read(mockFile).getSubimage(MOCK_TAB.x, MOCK_TAB.y, MOCK_TAB.width, MOCK_TAB.height)
+        val app = ImageIO.read(appFile)
+        val image = BufferedImage(mock.width + 8 + app.width, maxOf(mock.height, app.height), BufferedImage.TYPE_INT_RGB)
+        val g = image.createGraphics()
+        g.color = java.awt.Color.MAGENTA
+        g.fillRect(mock.width, 0, 8, image.height)
+        g.drawImage(mock, 0, 0, null)
+        g.drawImage(app, mock.width + 8, 0, null)
+        g.dispose()
+        ImageIO.write(image, "png", out)
+    }
 
     private fun Container.find(name: String): Component? = descendants().firstOrNull { it.name == name }
 

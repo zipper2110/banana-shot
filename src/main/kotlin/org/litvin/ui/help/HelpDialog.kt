@@ -5,6 +5,7 @@ import org.kordamp.ikonli.feather.Feather
 import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.AppInfo
+import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.KeyChip
 import org.litvin.ui.commons.KeyChipStyle
 import org.litvin.ui.commons.LeadRow
@@ -45,9 +46,27 @@ class HelpDialog(owner: Window?, onTellUs: (() -> Unit)? = null) : JDialog(owner
     init {
         defaultCloseOperation = WindowConstants.HIDE_ON_CLOSE
         contentPane = helpPanel
-        minimumSize = Dimension(720, 520)
-        size = Dimension(900, 650)
+        val area = workArea(owner)
+        size = fittedSize(area)
+        // A small screen (1280x700 at 125 %: about 1024x560) gets a smaller minimum too, so the window fits it
+        minimumSize = Dimension(minOf(720, size.width), minOf(520, size.height))
         setLocationRelativeTo(owner)
+        if (area != null) DialogKit.keepOnScreen(this)
+    }
+
+    companion object {
+        /** The size of the window: 900 x 650, but not larger than the work area (S3, 2026-12-17). */
+        internal fun fittedSize(area: java.awt.Rectangle?): Dimension =
+            if (area == null) Dimension(900, 650) else Dimension(minOf(900, area.width), minOf(650, area.height))
+
+        /** The screen area of [owner] without the taskbar, the menu bar and the Dock, or null when there is no screen. */
+        private fun workArea(owner: Window?): java.awt.Rectangle? = runCatching {
+            val config = owner?.graphicsConfiguration
+                ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+            val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config)
+            val b = config.bounds
+            java.awt.Rectangle(b.x + insets.left, b.y + insets.top, b.width - insets.left - insets.right, b.height - insets.top - insets.bottom)
+        }.getOrNull()
     }
 
     val selectedPage: HelpPage

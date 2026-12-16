@@ -826,7 +826,10 @@ class RoughReviewTest {
                 list.selectedIndex = 1                                                       // option B: the row names itself
                 assertEquals("Removed point · 00:00:22.0 · 5.0\u00A0s", text("review-point-title"))
                 assertEquals("Removed point · 5.0\u00A0s", text("review-video-tag"))
-                window.removedAction("r1", ReviewGapAction.ADD)
+                // Option B: the row has its own actions; the point actions hide, and R runs "Add a point here"
+                listOf("review-accept", "review-previous", "review-delete", "review-add").forEach { assertFalse(shown(it), it) }
+                assertTrue(shown("review-next-gap"))
+                key("R")
                 assertEquals(listOf("a", "r1", "b"), host.points().map { it.id })
                 assertEquals(true, host.points().first { it.id == "r1" }.auto?.checked)
                 assertNull(record())
@@ -837,9 +840,13 @@ class RoughReviewTest {
                 assertEquals(emptyList(), host.declined)                                  // not a delete of the user
                 assertEquals(true, record()?.openRemoved)
                 assertEquals(listOf("r1"), window.removedIds)
-                window.removedAction("r1", ReviewGapAction.CLOSE)
+                list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
+                key("N")                                                                  // N does nothing on a row to check
+                assertEquals(listOf("a", "b"), host.points().map { it.id })
+                key("DELETE")                                                             // the removal is right: the row closes
                 assertEquals(emptyList(), window.removedIds)
                 assertEquals(true, record()?.kept)
+                assertTrue(shown("review-accept"))                                        // a point is selected again
             }
             review(listOf(rough("a", 10_000), rough("b", 30_000)), dir, labelMode = false) {
                 assertEquals(emptyList(), window.removedIds)                              // the kept row stays closed

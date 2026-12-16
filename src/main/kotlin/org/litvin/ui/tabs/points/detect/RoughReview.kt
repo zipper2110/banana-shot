@@ -293,6 +293,17 @@ internal class RoughReview(
         override fun getToolTipText(event: MouseEvent): String? = gapActionAt(event.x, event.y)?.let { (item, action) ->
             if (item is RemovedItem) removedTip(item.row, action) else action.tip
         } ?: super.getToolTipText(event)
+
+        // The rows to check wrap their texts and buttons at the width of the list: a new width needs new row heights at
+        // once, before the next paint (a resize event comes too late, and the buttons then overlap the text)
+        override fun setBounds(x: Int, y: Int, width: Int, height: Int) {
+            val changed = width != this.width
+            super.setBounds(x, y, width, height)
+            if (changed) {
+                fixedCellHeight = ROW_HEIGHT
+                fixedCellHeight = -1
+            }
+        }
     }.apply {
         name = "review-list"
         selectionMode = ListSelectionModel.SINGLE_SELECTION
@@ -410,6 +421,9 @@ internal class RoughReview(
         listOf("Del"),
     ) { deleteSelected() }
     private val addButton = button(tr("detect.review.add"), Material2AL.ADD, "review-add", tr("detect.review.addTip"), keys = listOf("N")) { addAfterSelected() }
+
+    /** Delete and "Add point after": they hide on a row to check (S2, option B). */
+    private val editPair = ButtonPair(deleteButton, addButton)
     private val gapButton = button(tr("detect.review.nextGap"), Material2MZ.SKIP_NEXT, "review-next-gap", tr("detect.review.nextGapTip"), keys = listOf("G")) { nextLongGap() }
     private val message = JLabel(" ").apply {
         name = "review-message"
@@ -631,13 +645,6 @@ internal class RoughReview(
             viewport.background = Palette.PANEL
             setColumnHeaderView(ColumnNames())
         }
-        // The rows to check wrap their texts at the width of the list: a new width needs new row heights
-        scroll.viewport.addComponentListener(object : java.awt.event.ComponentAdapter() {
-            override fun componentResized(e: java.awt.event.ComponentEvent) {
-                list.fixedCellHeight = ROW_HEIGHT
-                list.fixedCellHeight = -1
-            }
-        })
         // A197 item 14 (the user, 2026-12-13): no Fast review switch in the release review for now
         val actions = Stack(pad = Insets(12, 14, 12, 14), gap = 8).apply {
             isOpaque = true
@@ -645,7 +652,7 @@ internal class RoughReview(
             border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
             add(acceptButton)
             add(ButtonPair(previousButton, gapButton))
-            add(ButtonPair(deleteButton, addButton))
+            add(editPair)
             add(message)
         }
         val footer = Stack(pad = Insets(10, 14, 12, 14), gap = 8).apply {
@@ -947,6 +954,13 @@ internal class RoughReview(
         pointTitle.icon = if (gapItem != null) UiKit.icon(Material2MZ.REPORT, 16, Palette.YELLOW) else null
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null
+        // S2 (option B, as the design): a row to check has its own actions in the list; the point actions hide
+        val onRow = selectedRowToCheck()
+        acceptButton.isVisible = !onRow
+        previousButton.isVisible = !onRow
+        deleteButton.isVisible = !onRow
+        addButton.isVisible = !onRow
+        editPair.isVisible = !onRow
         if (markup != null && markup.pointId != point?.id) markup.pointId = point?.id
         val side = point?.let { p -> (0 until model.size).firstNotNullOfOrNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.point.id == p.id } }?.side }
         sideLabel.text = side?.let { tr("detect.serve.side", "side" to it.label) }
@@ -1225,8 +1239,8 @@ internal class RoughReview(
 
     /** Accepts the selected clip, and plays the next clip to review after it. After the last, it goes to the first. */
     private fun acceptAndNext() {
-        // Gap items and possible points: R and Enter add a point there.
-        selectedRuleRow()?.let { runRemovedAction(it, ReviewGapAction.ADD); return }
+        // The rows to check (S2, option B: all kinds): R and Enter add a point there.
+        if (runSelectedRow(ReviewGapAction.ADD)) return
         val current = selectedPoint() ?: return
         host.markChecked(listOf(current.id))
         reload()
@@ -1240,8 +1254,8 @@ internal class RoughReview(
      * A point that the user added needs a confirmation.
      */
     private fun deleteSelected(reason: String? = labelDir?.let { DeclinedPoint.REASON_OTHER }) {
-        // Gap items and possible points: Delete closes the row ("Nothing missing", "Not a point"); no point goes.
-        selectedRuleRow()?.let { runRemovedAction(it, ReviewGapAction.CLOSE); return }
+        // The rows to check (S2, option B: all kinds): Delete closes the row ("Nothing missing", "Not a point"); no point goes.
+        if (runSelectedRow(ReviewGapAction.CLOSE)) return
         val point = selectedPoint() ?: return
         player.pause()
         if (point.auto == null) {
@@ -1336,7 +1350,26 @@ internal class RoughReview(
 
     /** N, "Add point after this one" (A93): adds a point after the selected point ([ReviewAdd.rangeAfter]). */
     internal fun addAfterSelected() {
+        if (selectedRowToCheck()) return                                 // S2 (option B): a row to check has its own Add
         selectedPoint()?.let { addAfter(it.id) }
+    }
+
+    /** S2 (option B): true when the selected row is a row to check (a gap row, a removed point, a label row). */
+    private fun selectedRowToCheck(): Boolean {
+        val key = selectedGap ?: return false
+        return removedRows.any { removedKey(it) == key } || gapRows.any { it.key == key } || labelRows.any { it.key == key }
+    }
+
+    /**
+     * S2 (option B): runs [action] of the selected row to check. R and Enter run "Add a point here", Delete runs
+     * "Nothing missing" (or "Not a point", "The removal is right"). Ctrl+Z undoes both. False when no such row is selected.
+     */
+    private fun runSelectedRow(action: ReviewGapAction): Boolean {
+        val key = selectedGap ?: return false
+        removedRows.firstOrNull { removedKey(it) == key }?.let { runRemovedAction(it, action); return true }
+        gapRows.firstOrNull { it.key == key }?.let { runGapAction(it, action); return true }
+        labelRows.firstOrNull { it.key == key }?.let { runLabelAction(it, action); return true }
+        return false
     }
 
     /** Adds a point after the point [beforeId]. "Add point after" and "Add a point here" of a gap row use this path. */

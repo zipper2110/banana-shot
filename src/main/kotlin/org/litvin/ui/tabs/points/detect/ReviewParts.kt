@@ -21,7 +21,8 @@ import javax.swing.JPanel
 /**
  * Two buttons in a row, each with half of the width. S2 (the Detect tab at 125 %, 2026-12-16): when a text does not
  * fit in half of the width (a long language, a narrow side), the buttons go one under the other with the full width,
- * so that no text is cut. When [right] is hidden, [left] gets the full width.
+ * so that no text is cut. When one button is hidden, the other gets the full width. Hide the pair itself when both are
+ * hidden.
  */
 internal class ButtonPair(private val left: JComponent, private val right: JComponent) : JPanel(null), HeightForWidth {
     init {
@@ -30,11 +31,14 @@ internal class ButtonPair(private val left: JComponent, private val right: JComp
         add(right)
     }
 
+    /** The one visible button, when the other is hidden. */
+    private val single: JComponent? get() = if (!right.isVisible) left else if (!left.isVisible) right else null
+
     private fun inRow(width: Int): Boolean =
-        !right.isVisible || width <= 0 || (width - GAP) / 2 >= maxOf(left.preferredSize.width, right.preferredSize.width)
+        single != null || width <= 0 || (width - GAP) / 2 >= maxOf(left.preferredSize.width, right.preferredSize.width)
 
     override fun heightForWidth(width: Int): Int = when {
-        !right.isVisible -> left.preferredSize.height
+        single != null -> single!!.preferredSize.height
         inRow(width) -> maxOf(left.preferredSize.height, right.preferredSize.height)
         else -> left.preferredSize.height + GAP + right.preferredSize.height
     }
@@ -44,7 +48,7 @@ internal class ButtonPair(private val left: JComponent, private val right: JComp
 
     override fun doLayout() {
         when {
-            !right.isVisible -> left.setBounds(0, 0, width, height)
+            single != null -> single!!.setBounds(0, 0, width, height)
             inRow(width) -> {
                 val half = (width - GAP) / 2
                 left.setBounds(0, 0, half, height)

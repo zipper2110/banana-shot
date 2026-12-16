@@ -187,7 +187,10 @@ object ReviewOptionBSnapshotMain {
                 lay(review)
                 frame.validate()
                 val problems = WizardFit.fitProblems(review).toMutableList()
+                problems += overlaps(review)
                 val list = review.descendants().first { it.name == "review-list" } as JList<*>
+                problems += staleRows(list)
+                problems += cutKeys(review)
                 val rows = list.parent.height / 32
                 if (rows < MIN_ROWS) problems += "the list shows $rows rows (${list.parent.height} px)"
                 found = problems.size
@@ -208,6 +211,50 @@ object ReviewOptionBSnapshotMain {
         }
         return found
     }
+
+    /** The shown parts that overlap a shown sibling: the fit check does not see them, because nothing is cut. */
+    private fun overlaps(root: Container): List<String> = root.descendants().filterIsInstance<Container>().flatMap { parent ->
+        val shown = parent.components.filter { it.isShowingIn(root) && it.width > 0 && it.height > 0 }
+        shown.indices.flatMap { i ->
+            (i + 1 until shown.size).mapNotNull { j ->
+                val (a, b) = shown[i] to shown[j]
+                if (a.bounds.intersects(b.bounds)) "overlap: ${label(a)} ${a.bounds.short()} and ${label(b)} ${b.bounds.short()} in ${label(parent)}" else null
+            }
+        }
+    }
+
+    /**
+     * The rows of the list whose height is not the height for the width of the list now. The rows to check wrap their
+     * texts and buttons at the width: an old height paints the buttons over the text.
+     */
+    private fun staleRows(list: JList<*>): List<String> {
+        @Suppress("UNCHECKED_CAST")
+        val renderer = list.cellRenderer as javax.swing.ListCellRenderer<Any?>
+        return (0 until list.model.size).mapNotNull { i ->
+            val cell = list.getCellBounds(i, i) ?: return@mapNotNull null
+            val wanted = renderer.getListCellRendererComponent(list, list.model.getElementAt(i), i, false, false).preferredSize.height
+            if (cell.height != wanted) "list row $i: height ${cell.height}, the width ${list.width} needs $wanted" else null
+        }
+    }
+
+    /** The painted key text of the play button: it must fit in the button. */
+    private fun cutKeys(root: Container): List<String> = root.descendants().filterIsInstance<org.litvin.ui.commons.PlayButton>().mapNotNull { button ->
+        val text = org.litvin.ui.commons.UiKit.textWidth(org.litvin.ui.commons.PlayButton.KEY, button.keyFont(button.width))
+        if (text > button.width - 2 * org.litvin.ui.commons.PlayButton.KEY_MARGIN + 0.5f) "play key cut: ${text.toInt()} px in ${button.width} px" else null
+    }
+
+    private fun Component.isShowingIn(root: Container): Boolean {
+        var c: Component? = this
+        while (c != null && c !== root) {
+            if (!c.isVisible) return false
+            c = c.parent
+        }
+        return true
+    }
+
+    private fun label(c: Component) = c.name ?: c.javaClass.simpleName.ifEmpty { c.javaClass.name.substringAfterLast('.') }
+
+    private fun java.awt.Rectangle.short() = "${x},${y} ${width}x$height"
 
     private fun Component.descendants(): List<Component> =
         listOf(this) + if (this is Container) components.flatMap { it.descendants() } else emptyList()

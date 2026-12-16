@@ -245,14 +245,14 @@ object RoughAppRunMain {
         ImageIO.write(image, "png", File(folder, "$name.png"))
     }
 
-    private class Executors : ExecutorProvider {
+    internal class Executors : ExecutorProvider {
         private val executors = mutableListOf<ExecutorService>()
         override fun createExecutor(name: String): ExecutorService = DirectExecutorService().also(executors::add)
         override fun createScheduledExecutor(name: String): ScheduledExecutorService = ScheduledThreadPoolExecutor(1).also(executors::add)
         override fun close() = executors.forEach(ExecutorService::shutdownNow)
     }
 
-    private class DirectExecutorService : AbstractExecutorService() {
+    internal class DirectExecutorService : AbstractExecutorService() {
         private var shutdown = false
         override fun execute(command: Runnable) = command.run()
         override fun shutdown() { shutdown = true }
@@ -263,7 +263,7 @@ object RoughAppRunMain {
     }
 
     /** Media players with no video (no mpv window): the length of the video is [durationMs]. */
-    private class Players(private val durationMs: Double) : MediaPlayerFactory {
+    internal class Players(private val durationMs: Double) : MediaPlayerFactory {
         override fun create(screen: MediaScreen): SwingMediaPlayer = Fake(durationMs)
         override fun close() = Unit
 
@@ -296,7 +296,7 @@ object RoughAppRunMain {
         }
     }
 
-    private object NoOpRenderService : RenderService {
+    internal object NoOpRenderService : RenderService {
         override fun enqueue(job: RenderJob) = Unit
         override fun cancelCurrent() = Unit
         override fun cancelQueued(jobId: String) = false
@@ -304,7 +304,7 @@ object RoughAppRunMain {
         override fun close() = Unit
     }
 
-    private class MemoryPreferences : AbstractPreferences(null, "") {
+    internal class MemoryPreferences : AbstractPreferences(null, "") {
         private val values = mutableMapOf<String, String>()
         override fun putSpi(key: String, value: String) { values[key] = value }
         override fun getSpi(key: String): String? = values[key]
@@ -317,19 +317,19 @@ object RoughAppRunMain {
         override fun flushSpi() = Unit
     }
 
-    private object NoOpFilePicker : FilePicker {
+    internal object NoOpFilePicker : FilePicker {
         override fun chooseSourceVideo(parent: Component?, title: String, initialDirectory: File?, suggestedFile: File?) = null
         override fun chooseExportDestination(parent: Component?, title: String, initialDirectory: File?, suggestedFile: File?) = null
     }
 
     /** No dialog shows: the messages go to the log. A question gets "no". */
-    private object LogDialogs : UserDialogService {
+    internal object LogDialogs : UserDialogService {
         override fun showInfo(parent: Component?, message: String, title: String) = log("dialog info: $title: $message")
         override fun showError(parent: Component?, message: String, title: String) = log("dialog error: $title: $message")
         override fun confirm(parent: Component?, message: String, title: String): Boolean = false.also { log("dialog question: $title: $message") }
     }
 
-    private object NoRenders : CompletedRendersRepository {
+    internal object NoRenders : CompletedRendersRepository {
         override fun loadAll() = emptyList<CompletedRender>()
         override fun append(job: RenderJob) = Unit
         override fun clear() = Unit

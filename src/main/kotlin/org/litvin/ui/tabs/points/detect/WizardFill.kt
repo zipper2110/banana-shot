@@ -13,9 +13,9 @@ import kotlin.math.max
  * 2026-12-15: all content of each page fits, with no scroll). Its parts that can shrink (the video of the match range
  * step) take the free height, and the parts with a fixed height (the range bar, the play controls) always show.
  *
- * [PageAndActions] sets [offered]: the height that the window gives the page. The page is never lower than
- * [minHeight]. When the window is lower than that, the page scrolls, as other pages do, and the size check of the
- * wizard (WizardScaleSnapshotMain) reports it.
+ * Option B (the user, 2026-12-16): the range step puts the page between the progress row and the action bar, so the
+ * page gets the free height. [offered] can set the height that the window gives the page. The page is never lower
+ * than [minHeight]; the size check of the wizard (WizardScaleSnapshotMain) reports a window that is lower.
  */
 internal class FillPage(content: JComponent, private val minHeight: () -> Int) : JPanel(BorderLayout()) {
     /** The height that the window gives the page, or null before the first layout. */

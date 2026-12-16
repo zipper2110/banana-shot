@@ -67,7 +67,10 @@ object WizardScaleSnapshotMain {
         override val trimRangeMs: LongRange? = null
         override val advancedScoring = false
         override val players = ScorePlayers("Anna", "Bea")
-        override fun autoPoints() = emptyList<PointV1>()
+
+        /** The automatic points of the project: step 0 shows the review state of a run with added points. */
+        var auto: List<PointV1> = emptyList()
+        override fun autoPoints() = auto
         override fun openReview() {}
         // A fake player: the Match range step shows its full page (the video area, the range bar, the play controls)
         override fun openRangeVideo(): RangeVideo? = RangeVideo(
@@ -180,15 +183,19 @@ object WizardScaleSnapshotMain {
             println("$name: ${if (pageScroll) scrollState(tab) else "the review (its list scrolls)"}; ${if (found.isEmpty()) "all fits" else found.joinToString("; ")}")
             snapshot(frame, File(out, "detect-tab-$tag-$name.png"))
         }
-        fun makeTab(tabHost: DetectHost) = DetectTab(
+        fun makeTab(tabHost: DetectHost, check: ComputerCheckPanel? = null) = DetectTab(
             engine,
             {
                 // The real computer check of the release view (A197): it reads this computer on a thread of its own.
+                // [check]: a check with fixed facts (option B: the states of step 1).
                 RoughWizard(
                     engine, tabHost, root,
                     workDir = { dir, v -> File(root, VideoIdentity.workName(dir, v)) },
                     loadSettings = { DetectSettings() },
                     saveSettings = {},
+                    computerCheckPart = if (check != null) { _, _ -> ComputerCheckAdapter(check) } else { r, s ->
+                        ComputerCheckAdapter(ComputerCheckPanel(r, s, roughOnly = true))
+                    },
                     confirmErase = { true },
                 )
             },
@@ -222,6 +229,7 @@ object WizardScaleSnapshotMain {
         SwingUtilities.invokeAndWait {
             wizard.show(RoughWizard.Step.PROGRESS)
             page("4-detection")
+            engine.feed.idle()                                        // the run is done: the buttons of the next pages are on
             wizard.resultCount = 23                                   // A197 item 13: the Result step
             wizard.show(RoughWizard.Step.RESULT)
             page("5-result")
@@ -230,9 +238,39 @@ object WizardScaleSnapshotMain {
             wizard.resultFormat = org.litvin.autodetect.ResultFormat("singles", "doubles", 0.8, 40)
             wizard.show(RoughWizard.Step.RESULT)
             page("5-result-mismatch")
+            // Option B (the user, 2026-12-16): the warnings of the run on the Result card, with the mismatch (the highest page)
+            wizard.resultWarnings = listOf(OnnxRoughRunner.NO_SOUND_WARNING + " part-2.mp4", OnnxRoughRunner.NO_SERVE_MODELS_WARNING)
+            wizard.show(RoughWizard.Step.RESULT)
+            page("5-result-warnings")
+            wizard.resultWarnings = emptyList()
             wizard.resultFormat = null
             wizard.show(RoughWizard.Step.FAILED)
             page("5-failed")
+            wizard.showNoPoints(ImportPlan(emptyList(), emptyMap(), emptyMap(), emptyList()))
+            page("5-no-points")
+            // Step 0 (option B): the earlier run in each state
+            fun run(finished: Boolean, imported: Boolean, again: Boolean = false) = EarlierRun(
+                work = null, result = if (finished) File(root, "result.json") else null, finished = finished, error = null,
+                openStage = if (finished) null else org.litvin.autodetect.DetectStage.IMAGE,
+                doneStages = if (finished) org.litvin.autodetect.DetectStage.ROUGH else listOf(org.litvin.autodetect.DetectStage.MEDIA, org.litvin.autodetect.DetectStage.AUDIO),
+                runSeconds = 420, rallies = if (finished) 38 else null, partial = false, imported = imported, rangeMs = null,
+                runAgain = if (again) listOf(org.litvin.autodetect.DetectStage.AUDIO to org.litvin.autodetect.PlanStage("audio", org.litvin.autodetect.DetectStage.AUDIO, org.litvin.autodetect.PlanState.RERUN, org.litvin.autodetect.PlanStage.Reason.RANGE)) else emptyList(),
+            )
+            wizard.showEarlier(run(finished = false, imported = false, again = true))
+            page("0-stopped")
+            wizard.showEarlier(run(finished = true, imported = false))
+            page("0-unused")
+            host.auto = (0 until 38).map { i ->
+                PointV1(id = "p$i", startMs = 20_000 + i * 45_000, endMs = 32_000 + i * 45_000,
+                    auto = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, null, i < 12))
+            }
+            wizard.showEarlier(run(finished = true, imported = true))
+            page("0-open")
+            host.auto = host.auto.map { it.copy(auto = it.auto?.copy(checked = true)) }
+            wizard.onPointsTab = {}
+            wizard.showEarlier(run(finished = true, imported = true))
+            page("0-reviewed")
+            host.auto = emptyList()
             // The review in the tab (S6): the step row, the video and the list side by side
             val review = RoughReview(org.litvin.ui.flow.fakes.FakeMediaPlayer(org.litvin.media.MediaScreen.REPLAY_EDITOR), video, org.litvin.adjustments.AdjustmentsV1(), ReviewHost(), null) {
                 tab.reviewClosed()
@@ -269,6 +307,39 @@ object WizardScaleSnapshotMain {
         // The wizard shows the failure on the next event
         SwingUtilities.invokeAndWait {
             page("5-failed-short")
+            tab.close()
+            frame.dispose()
+            File(root, VideoIdentity.workName(project, video)).deleteRecursively()
+            // Option B: step 1 while the check runs, below the minimum, and with low free memory
+            val check = ComputerCheckPanel(root, 600.0, probeNow = false, roughOnly = true)
+            tab = makeTab(host, check)
+            frame = mainWindow(tab, areaWidth, areaHeight).first
+            tab.activated()
+            wizard = tab.wizard!!
+            wizard.show(RoughWizard.Step.NOTICE)
+            page("1-checking")
+            val pc = org.litvin.autodetect.MachineFacts("Windows 11", 16_384, 6_000, 40_000, "C:\\work", null,
+                org.litvin.autodetect.GpuKind.NONE, "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz", 16)
+            check.show(pc.copy(freeDiskMb = 40))
+            page("1-below")
+            check.show(pc.copy(freeRamMb = 1_100))
+            page("1-low")
+            // A stopped run: "Try again" and "Change settings and start over"
+            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
+            wizard.show(RoughWizard.Step.PROGRESS)
+            engine.feed.failed(project, null, null)
+        }
+        SwingUtilities.invokeAndWait {
+            page("5-stopped")
+            // A failed import (S5): the run is done, and the points could not go into the project (the host gives null)
+            val result = File(project, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }.resolve("result-20261216-010203.json")
+                .apply { writeText("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}]}""") }
+            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
+            wizard.show(RoughWizard.Step.PROGRESS)
+            engine.feed.finished(project, result)
+        }
+        SwingUtilities.invokeAndWait {
+            page("5-import-failed")
             tab.close()
             frame.dispose()
         }

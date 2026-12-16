@@ -458,7 +458,8 @@ class RoughWizardTest {
                 assertNotNull(frame.find("detect-result-mismatch"))
                 assertEquals("singles", host.imports.single().second.format)        // the run does not change the choice
                 assertEquals("singles", org.litvin.autodetect.MatchFormatChoice.read(root.project))
-                assertEquals(setOf("detect-reset", "detect-result-next"), buttons(frame))
+                // Option B (the user, 2026-12-16): the format warning has "Change settings and start over"
+                assertEquals(setOf("detect-reset", "detect-start-over", "detect-result-next"), buttons(frame))
                 frame.setSize(1200, 800)
                 snapshot(frame, "a197-rough-5-result")
                 frame.button("detect-result-next").doClick()

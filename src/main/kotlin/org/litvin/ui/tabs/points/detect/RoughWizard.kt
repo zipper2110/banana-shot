@@ -49,8 +49,12 @@ import kotlin.concurrent.thread
  * points get no winners, so there is no player question. A failed or stopped run ends at the end step "Failed" (or
  * "Stopped"); an import that adds no point ends at a page that tells why.
  *
- * The step row, the pages and the buttons are those of [DetectWizard] ([WizardPages]), so both wizards look the same.
- * The component IDs are the same too.
+ * Option B "Focus card" (the user, 2026-12-16): each step is one centered card ([FocusPage], [FocusCard]) with a
+ * picture, an eyebrow, a title and a short text at the top ([FocusHero]), short tiles in the middle, and the buttons in
+ * a bar at the bottom of the card ([FocusFoot]) that does not scroll away. The progress above the card ([FocusSteps])
+ * shows 6 segments, "Step n of 6 · name" and the next step; the failed and stopped pages show no next step. The match
+ * range uses the full width, with the button bar at the bottom. When the tab is low, the cards make their pictures
+ * smaller or hide them ([Density]). The pages are in [FocusPages] and [FocusProgress].
  *
  * S6 (the user, 2026-12-15, the Detect tab): the wizard is a panel ([view]) of the Detect tab ([DetectTab]), not a
  * window. It has no Close or Cancel buttons: the user goes to another tab, and a run continues. [caption] names the
@@ -104,7 +108,7 @@ internal class RoughWizard(
             settings = WizardPages.clips(padBefore, padAfter),
         ).also { playersStep = it }
         estimate()
-        return players.component
+        return FocusPage(focusSteps, FocusCard(players.hero, players.main, foot, "detect-players-card"))
     }
 
     /** The user picked singles or doubles: Start of the players step is on now. */
@@ -118,10 +122,10 @@ internal class RoughWizard(
      */
     private fun initialFormat(): String? = host.projectDir?.let(MatchFormatChoice::read)
 
-    /** The panel of the wizard: the step row, the page and the buttons. */
+    /** The panel of the wizard: the page of the step (option B: a card with its buttons, or the range step). */
     val view = JPanel(BorderLayout()).apply {
         name = "detect-wizard"
-        background = Palette.OVERLAY
+        background = Palette.BG
     }
 
     /** The name of the step now ("Detect points — Players and settings"). */
@@ -134,6 +138,12 @@ internal class RoughWizard(
     /** The tab shows the review (Next of the Result step, "Continue review"). The default: [DetectHost.openReview]. */
     var onReview: () -> Unit = { host.openReview() }
 
+    /**
+     * Option B (the user, 2026-12-16): opens the Points tab ("Open the Points tab" of step 0 after the review, and of
+     * the page of an import with no new point). Null: the pages show no such button.
+     */
+    var onPointsTab: (() -> Unit)? = null
+
     private var disposed = false
 
     /** The range of step 2 when the user left the tab: the step shows it again when the user comes back. */
@@ -144,14 +154,17 @@ internal class RoughWizard(
     var step = Step.NOTICE
         private set
 
+    /**
+     * The steps of the wizard: the labels, the step now and the failed end. Option B shows them as [focusSteps]; the
+     * Detect tab and the tests read this row.
+     */
     internal val steps = StepRow(emptyList()).apply { name = "detect-wizard-steps" }
-    private val page = Stack().apply { name = "detect-wizard-page" }
-    private val detail = DialogKit.errorLine("detect-detail")
-    private val actions = JPanel(BorderLayout()).apply {
-        isOpaque = false
-        name = "detect-actions"
-        border = BorderFactory.createEmptyBorder(WizardLayout.ACTIONS_TOP, DialogKit.PAD_X, WizardLayout.ACTIONS_BOTTOM, DialogKit.PAD_X)
-    }
+
+    /** Option B: the progress row over the card ("Step 2 of 6 · Match range"). */
+    private val focusSteps = FocusSteps()
+
+    /** Option B: the action bar of the card of the step now (and the bottom bar of the range step). */
+    private val foot = FocusFoot()
 
     // Step 0: the earlier run.
     private var earlier: EarlierRun? = null
@@ -162,6 +175,12 @@ internal class RoughWizard(
 
     /** The match format of the run of the Result step (the user, 2026-12-14), or null. */
     internal var resultFormat: org.litvin.autodetect.ResultFormat? = null
+
+    /** The warnings of the run of the Result step (no sound, no court, serve failed, no serve models). */
+    internal var resultWarnings: List<String> = emptyList()
+
+    /** The run time of the run of the Result step in seconds, or null. */
+    private var resultRunSeconds: Long? = null
 
     /** The earlier run of step 0, or null. */
     internal val earlierRun: EarlierRun? get() = earlier
@@ -208,7 +227,7 @@ internal class RoughWizard(
     private var estimating = false
 
     // Step 4: the progress.
-    private val progress = ProgressView()
+    private val progress = FocusProgress()
     private val status = JLabel(" ").apply { name = "detect-status" }
 
     // The end steps.
@@ -230,21 +249,8 @@ internal class RoughWizard(
 
     /** Builds the wizard at the step of the state of the runner, and gives its panel ([view]). */
     fun build(): JComponent {
-        // The user (2026-12-15): no title row. Step 1 says that the detection is a preview. The step row is the top.
-        val head = JPanel(BorderLayout()).apply {
-            isOpaque = false
-            border = BorderFactory.createEmptyBorder(16, DialogKit.PAD_X, 10, DialogKit.PAD_X)
-            add(steps, BorderLayout.CENTER)
-        }
-        val body = Stack(pad = Insets(8, DialogKit.PAD_X, 0, DialogKit.PAD_X), gap = 0).apply { add(page) }
-        val scroll = DialogKit.scrollBody(body)
-        val center = PageAndActions(scroll, actions)
-        scroll.viewport.view.addComponentListener(object : ComponentAdapter() {
-            override fun componentResized(event: ComponentEvent?) = center.revalidate()
-        })
+        // The user (2026-12-15): no title row. Option B (2026-12-16): each step builds its card in show().
         view.removeAll()
-        view.add(head, BorderLayout.NORTH)
-        view.add(center, BorderLayout.CENTER)
         unlisten = engine.listen { EventQueue.invokeLater(::render) }
         startStep()
         return view
@@ -305,7 +311,10 @@ internal class RoughWizard(
             earlier?.let(::resultAgain) == true -> {
                 showsEarlier = false
                 resultCount = host.autoPoints().size
-                resultFormat = dir?.let { org.litvin.autodetect.DetectImport.newestRun(it)?.second?.format }
+                val newest = dir?.let { org.litvin.autodetect.DetectImport.newestRun(it)?.second }
+                resultFormat = newest?.format
+                resultWarnings = newest?.warnings.orEmpty()
+                resultRunSeconds = earlier?.runSeconds
                 show(Step.RESULT)
             }
             earlier != null -> show(Step.EARLIER)
@@ -380,6 +389,49 @@ internal class RoughWizard(
         // The caption: "Detect points — Players", with the name of the step under its circle.
         caption = tr("detect.wiz.windowTitle", "title" to WizardTexts.TITLE, "step" to steps.labels[steps.current])
         onCaption(caption)
+        syncFocusSteps()
+    }
+
+    /** For the size check (WizardScaleSnapshotMain): step 0 with the earlier run [run]. */
+    internal fun showEarlier(run: EarlierRun) {
+        earlier = run
+        showsEarlier = true
+        show(Step.EARLIER)
+    }
+
+    /** For the size check: the page of an import that added no point, with [plan]. */
+    internal fun showNoPoints(plan: ImportPlan) {
+        emptyPlan = plan
+        show(Step.NO_POINTS)
+    }
+
+    /**
+     * Option B: the progress row over the card. It has the six steps from "Before you start" to "Review"; step 0 has
+     * no row. A failed or stopped run marks the Detection step and has no "Next" text (the user, 2026-12-16).
+     */
+    private fun syncFocusSteps() {
+        val order = listOf(Step.NOTICE, Step.RANGE, Step.PLAYERS, Step.PROGRESS, Step.RESULT)
+        val names = order.map(::rowLabel) + WizardTexts.ROW_REVIEW
+        val now = when (step) {
+            Step.EARLIER -> return
+            Step.FAILED -> order.indexOf(Step.PROGRESS)
+            Step.NO_POINTS -> order.indexOf(Step.RESULT)
+            else -> order.indexOf(step)
+        }
+        val end = step == Step.FAILED || step == Step.NO_POINTS
+        focusSteps.show(
+            FocusTexts.step(now + 1, names.size) + " ·",
+            if (step == Step.FAILED) rowLabel(Step.FAILED) else names[now],
+            names.getOrNull(now + 1)?.takeUnless { end }?.let(FocusTexts::next),
+            names.indices.map { i ->
+                when {
+                    i < now -> SegState.DONE
+                    i > now -> SegState.TODO
+                    step == Step.FAILED -> if (failureStopped) SegState.STOPPED else SegState.FAILED
+                    else -> SegState.NOW
+                }
+            },
+        )
     }
 
     /** Goes to [next]: the step row, the page and the buttons of that step. */
@@ -388,98 +440,137 @@ internal class RoughWizard(
         step = next
         syncRow()
         say(" ")
-        page.removeAll()
-        page.add(
-            when (next) {
-                Step.EARLIER -> earlierPage()
-                Step.NOTICE -> WizardPages.notice(computerCheck?.component, host::openFeedback)
-                Step.RANGE -> rangePage()
-                Step.PLAYERS -> playersPage()
-                Step.PROGRESS -> progress.page(liveLoad, filmingTipsGroup(filmingTips))
-                Step.RESULT -> WizardPages.result(resultCount, resultFormat)
-                Step.FAILED -> WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true, serve = hasServe(),
-                    note = when {
-                        importError != null && importAgain != null -> WizardTexts.IMPORT_NOTE
-                        importError != null -> WizardTexts.IMPORT_NOTE_OVER
-                        tooShort(failure?.rangeMs) -> WizardTexts.rangeTooShortNote(MIN_RANGE_SECONDS)
-                        else -> WizardTexts.SAVED_NOTE
-                    },
-                    errorText = importError,
-                )
-                Step.NO_POINTS -> Column(emptyPlan?.let(WizardPages::noPoints) ?: JPanel())
-            },
-        )
+        val content = when (next) {
+            Step.EARLIER -> earlierPage()
+            Step.NOTICE -> noticePage()
+            Step.RANGE -> rangePage()
+            Step.PLAYERS -> playersPage()
+            Step.PROGRESS -> FocusPage(focusSteps, FocusCard(null, progress.page(liveLoad, filmingTipsGroup(filmingTips)), foot, "detect-run-card"),
+                FocusLayout.WIDE_CARD_MAX)
+            Step.RESULT -> FocusPage(focusSteps, FocusCard(
+                FocusPages.resultHero(resultCount, resultFormat, resultRunSeconds),
+                FocusPages.resultMain(resultFormat, resultWarnings, startOverButton(UiButton.Kind.SECONDARY)),
+                foot, "detect-result-card",
+            ))
+            Step.FAILED -> failedPage()
+            Step.NO_POINTS -> FocusPage(focusSteps, FocusCard(FocusPages.noPointsHero(emptyPlan), null, foot, "detect-no-points"))
+        }
+        view.removeAll()
+        view.add(content, BorderLayout.CENTER)
         render()
         setButtons()
-        page.revalidate()
         view.revalidate()
         view.repaint()
     }
 
+    /** Step 1: the computer check, the notes of the detection, and Next. */
+    private fun noticePage(): JComponent {
+        val hero = FocusHero(
+            LaptopArt(), WizardTexts.ROW_NOTICE, WizardTexts.NOTICE_LOCAL_TITLE, WizardTexts.NOTICE_LOCAL_TEXT,
+            titleId = "detect-notice-local-title", ledeId = "detect-notice-local-text",
+        ).apply { name = "detect-notice-local" }
+        val main = Stack(gap = FocusLayout.PART_GAP).apply {
+            name = "detect-notice"
+            computerCheck?.component?.let { add(it) }
+            add(FocusPages.noticeTiles(host::openFeedback))
+        }
+        return FocusPage(focusSteps, FocusCard(hero, main, foot, "detect-notice-card"))
+    }
+
+    /** The end step of a failed or stopped run, or of a failed import. */
+    private fun failedPage(): JComponent {
+        val note = when {
+            importError != null && importAgain != null -> WizardTexts.IMPORT_NOTE
+            importError != null -> WizardTexts.IMPORT_NOTE_OVER
+            tooShort(failure?.rangeMs) -> WizardTexts.rangeTooShortNote(MIN_RANGE_SECONDS)
+            else -> WizardTexts.SAVED_NOTE
+        }
+        val hero = FocusPages.failedHero(failure, failureStopped, hasServe(), note, importError)
+        val main = FocusPages.failedMain(failure, failureStopped, engine.state as? DetectState.Failed, hasServe(), importError)
+        return FocusPage(focusSteps, FocusCard(hero, main, foot, "detect-failed-card"))
+    }
+
+    /** A button of the action bar. */
+    private fun footButton(text: String, id: String, ikon: org.kordamp.ikonli.Ikon? = null, kind: UiButton.Kind = UiButton.Kind.SECONDARY,
+                           tip: String? = null, action: () -> Unit) = UiButton(text, ikon, kind).apply {
+        name = id
+        toolTipText = tip
+        addActionListener { action() }
+    }
+
+    /** "Erase the run results and start over" of step 0 and of the Result step: a quiet button at the left. */
+    private fun eraseButton() = footButton(tr("detect.erase"), "detect-reset", Material2AL.DELETE_OUTLINE, UiButton.Kind.GHOST, tr("detect.erase.tip")) {
+        eraseAndStartOver()
+    }
+
+    /** "Change settings and start over" (the user, 2026-12-16): back to step 1 with the choices of the user. */
+    private fun startOverButton(kind: UiButton.Kind) = footButton(WizardTexts.START_OVER, "detect-start-over", Material2MZ.TUNE, kind,
+        WizardTexts.START_OVER_TIP) { startOver() }.apply { isEnabled = !engine.isRunning }
+
     private fun setButtons() {
         val left = ArrayList<JComponent>()
         val right = ArrayList<JComponent>()
-        fun back(to: Step) = WizardPages.button(WizardTexts.BACK, "detect-back") { show(to) }
+        var note: String? = null
+        var noteColor = Palette.FG_2
+        fun back(to: Step) = footButton(WizardTexts.BACK, "detect-back", Material2AL.ARROW_BACK, UiButton.Kind.GHOST) { show(to) }
         when (step) {
             Step.EARLIER -> {
-                val run = earlier
-                left += WizardPages.button(tr("detect.erase"), "detect-reset", UiButton.Kind.DANGER, tr("detect.erase.tip")) { eraseAndStartOver() }
-                if (run != null && run.finished && run.result != null) {
-                    if (!run.imported) {
-                        right += WizardPages.button(WizardTexts.USE_RESULT, "detect-use-result", UiButton.Kind.LIME, WizardTexts.USE_RESULT_TIP) {
-                            addResult(run.result)
-                        }
-                    }
-                } else if (tooShort(run?.rangeMs)) {
-                    // The user (2026-12-16): the run cannot continue on a range that is too short
-                    right += WizardPages.button(WizardTexts.START_OVER, "detect-start-over", UiButton.Kind.LIME, WizardTexts.START_OVER_TIP) {
-                        startOver()
-                    }.apply { isEnabled = !engine.isRunning }
-                } else {
-                    right += WizardPages.button(WizardTexts.CONTINUE, "detect-continue", UiButton.Kind.LIME, WizardTexts.CONTINUE_TIP) {
-                        continueRun()
-                    }.apply { isEnabled = !engine.isRunning }
-                }
+                // Option B: the next action is in the card; the bar has only the erase button
+                left += eraseButton()
             }
             Step.NOTICE -> {
                 // The Detect tab: no Cancel. The user goes to another tab.
                 if (showsEarlier) left += back(Step.EARLIER)
-                val below = computerCheck?.belowMinimum == true
-                right += WizardPages.button(if (below) ComputerCheckTexts.PROCEED_ANYWAY else WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME) {
-                    show(Step.RANGE)
+                val check = computerCheck
+                val below = check?.belowMinimum == true
+                val checking = check?.checking == true
+                note = when {
+                    checking -> tr("detect.focus.notice.checking")
+                    below -> tr("detect.focus.notice.below")
+                    else -> tr("detect.focus.notice.next")
                 }
+                if (below) noteColor = Palette.RED_TEXT
+                right += bigButton(if (below) ComputerCheckTexts.PROCEED_ANYWAY else WizardTexts.NEXT, "detect-next",
+                    if (below) null else Material2AL.ARROW_FORWARD, if (below) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) {
+                    show(Step.RANGE)
+                }.apply { isEnabled = !checking }
             }
             Step.RANGE -> {
                 left += back(Step.NOTICE)
-                left += WizardPages.button(WizardTexts.FULL_VIDEO, "detect-full", tip = WizardTexts.FULL_VIDEO_TIP) {
+                left += footButton(WizardTexts.FULL_VIDEO, "detect-full", Material2MZ.VIDEO_LIBRARY, tip = WizardTexts.FULL_VIDEO_TIP) {
                     rangeChoice = MatchRangeChoice.FullVideo
                     afterRange()
                 }
-                right += WizardPages.button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME, WizardTexts.RANGE_NEXT_TIP) {
+                right += bigButton(WizardTexts.NEXT, "detect-next", Material2AL.ARROW_FORWARD, tip = WizardTexts.RANGE_NEXT_TIP) {
                     // The user (2026-12-16): the runner does not take a range shorter than its minimum
-                    val view = rangeView ?: return@button
-                    if (view.tooShort) return@button
+                    val view = rangeView ?: return@bigButton
+                    if (view.tooShort) return@bigButton
                     rangeChoice = MatchRangeChoice.Range(view.range)
                     afterRange()
                 }.apply { isEnabled = rangeView != null }.also { rangeNext = it }
                 syncRangeNext()
             }
             Step.PLAYERS -> {
-                right += back(Step.RANGE)
+                left += back(Step.RANGE)
                 // The user (2026-12-14): Start needs the singles or doubles choice
                 val chosen = playersStep?.format != null
+                if (!chosen) {
+                    note = FocusTexts.PICK_FORMAT
+                    noteColor = Palette.YELLOW_TEXT
+                }
+                right += timeText
                 right += startButton().apply {
                     isEnabled = chosen && !engine.isRunning
                     toolTipText = tr("detect.players.formatTip").takeUnless { chosen }
                 }
-                right += timeText
             }
             Step.PROGRESS -> {
                 val running = engine.state is DetectState.Running && mine(engine.state)
                 if (running) {
-                    left += WizardPages.button(WizardTexts.STOP, "detect-stop", UiButton.Kind.DANGER, WizardTexts.STOP_TIP) { engine.stop() }
+                    note = FocusTexts.PROGRESS_NOTE
+                    right += bigButton(WizardTexts.STOP, "detect-stop", Material2MZ.STOP_CIRCLE, UiButton.Kind.DANGER, WizardTexts.STOP_TIP) { engine.stop() }
                 } else {
-                    right += back(Step.PLAYERS)
+                    left += back(Step.PLAYERS)
                 }
                 // The Detect tab: no "Close and continue the detection". The load note above says that the other tabs work.
             }
@@ -488,68 +579,45 @@ internal class RoughWizard(
                 // (the disk, a stop). A range that is too short fails again each time: then only "start over" shows.
                 val again = importAgain
                 val retry = if (importError != null) again != null else !tooShort(failure?.rangeMs)
-                val over = WizardPages.button(WizardTexts.START_OVER, "detect-start-over", if (retry) null else UiButton.Kind.LIME,
-                    WizardTexts.START_OVER_TIP) { startOver() }.apply { isEnabled = !engine.isRunning }
                 if (retry) {
-                    left += over
-                    right += WizardPages.button(WizardTexts.TRY_AGAIN, "detect-try-again", UiButton.Kind.LIME,
-                        if (again != null) null else WizardTexts.TRY_AGAIN_TIP) {
+                    left += startOverButton(UiButton.Kind.SECONDARY)
+                    right += bigButton(WizardTexts.TRY_AGAIN, "detect-try-again", Material2MZ.REPLAY,
+                        tip = if (again != null) null else WizardTexts.TRY_AGAIN_TIP) {
                         if (again != null) retryImport(again) else startRun()
                     }.apply { isEnabled = !engine.isRunning }
                 } else {
-                    right += over
+                    right += bigButton(WizardTexts.START_OVER, "detect-start-over", Material2MZ.TUNE, tip = WizardTexts.START_OVER_TIP) {
+                        startOver()
+                    }.apply { isEnabled = !engine.isRunning }
                 }
             }
             Step.RESULT -> {
                 // A197 item 18: "Erase and start over" of step 0 (the same text, question and effect), not the main button
-                left += WizardPages.button(tr("detect.erase"), "detect-reset", UiButton.Kind.SECONDARY, tr("detect.erase.tip")) {
-                    eraseAndStartOver()
-                }
+                left += eraseButton()
+                note = tr("detect.result.next")
                 // The points are already in the project: the tab comes back to this page until the user reviews a point.
-                right += WizardPages.button(WizardTexts.NEXT, "detect-result-next", UiButton.Kind.LIME) {
+                right += bigButton(WizardTexts.NEXT, "detect-result-next", Material2AL.ARROW_FORWARD) {
                     EventQueue.invokeLater { onReview() }
                 }
             }
             Step.NO_POINTS -> {
-                if (host.autoPoints().isNotEmpty()) {
-                    right += WizardPages.button(WizardTexts.OPEN_REVIEW, "detect-open-review", UiButton.Kind.LIME) {
+                val hasPoints = host.autoPoints().isNotEmpty()
+                onPointsTab?.let { open ->
+                    right += footButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2MZ.SPORTS_TENNIS,
+                        if (hasPoints) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) { EventQueue.invokeLater { open() } }
+                }
+                if (hasPoints) {
+                    right += bigButton(WizardTexts.OPEN_REVIEW, "detect-open-review", Material2AL.FACT_CHECK) {
                         EventQueue.invokeLater { onReview() }
                     }
                 }
             }
         }
-        val row = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
-            isOpaque = false
-            name = "detect-button-row"
-            (left + right).forEachIndexed { i, b ->
-                if (i > 0) add(Box.createHorizontalStrut(WizardLayout.BUTTON_GAP))
-                add(b)
-            }
-            isVisible = componentCount > 0
-        }
-        val inner = JPanel(BorderLayout(0, WizardLayout.DETAIL_GAP)).apply {
-            isOpaque = false
-            add(detail, BorderLayout.NORTH)
-            add(row, BorderLayout.CENTER)
-        }
-        actions.removeAll()
-        actions.add(
-            when {
-                step == Step.RANGE && rangeView != null -> inner
-                // a page with one part has its buttons under the full width; the other pages under the work column
-                step == Step.NO_POINTS || step == Step.RANGE -> WorkColumn(inner, full = true)
-                else -> WorkColumn(inner)
-            },
-            BorderLayout.CENTER,
-        )
-        actions.revalidate()
-        actions.repaint()
+        foot.set(left, right, note, noteColor)
     }
 
-    private fun startButton() = UiButton(WizardTexts.START, Material2MZ.PLAY_ARROW, UiButton.Kind.LIME).apply {
-        name = "detect-start"
+    private fun startButton() = bigButton(WizardTexts.START, "detect-start", Material2MZ.PLAY_ARROW) { startFromPlayers() }.apply {
         isEnabled = !engine.isRunning
-        addActionListener { startFromPlayers() }
     }
 
     /** Start of the players step: saves the names, the colors and the format, then starts or continues the run. */
@@ -562,16 +630,62 @@ internal class RoughWizard(
 
     // ---- Step 0: the earlier run.
 
+    /**
+     * Option B: the card of the earlier run. Its top says what the run did (the picture: the reviewed part of the points,
+     * a result to add, or a stopped run). Its main part has the steps of a run that is not finished, and a box with the
+     * one next action of the run. Step 0 has no progress row.
+     */
     private fun earlierPage(): JComponent {
-        val run = earlier ?: return Column(JPanel())
-        val review = if (run.finished) {
-            WizardPages.reviewGroup(host.autoPoints()) {
-                EventQueue.invokeLater { onReview() }
+        val run = earlier ?: return FocusPage(null, FocusCard(null, null, foot, "detect-earlier-card"))
+        val auto = host.autoPoints()
+        val title = if (run.finished) WizardTexts.EARLIER_TITLE_FINISHED else WizardTexts.EARLIER_TITLE
+        val hero = FocusHero(
+            FocusPages.earlierArt(run, auto), WizardTexts.ROW_EARLIER, title, FocusPages.earlierLede(run, auto),
+            extras = listOfNotNull(FocusPages.earlierChips(run)), titleId = "detect-earlier-title", ledeId = "detect-earlier-state",
+            eyebrowColor = if (run.failed) Palette.RED else Palette.LIME,
+        )
+        val main = FocusPages.earlierMain(run, WizardPages.doneSteps(run, rough = true, serve = hasServe()), hasServe(), earlierNext(run, auto))
+        return FocusPage(null, FocusCard(hero, main, foot, "detect-earlier-card"))
+    }
+
+    /** The box of the next action of the earlier run [run], or null when it has none. */
+    private fun earlierNext(run: EarlierRun, auto: List<org.litvin.points.PointV1>): JComponent? {
+        fun review() = EventQueue.invokeLater { onReview() }
+        val free = !engine.isRunning
+        return when {
+            !run.finished && tooShort(run.rangeMs) ->
+                // The user (2026-12-16): the run cannot continue on a range that is too short
+                NextBox(Material2MZ.TUNE, tr("detect.focus.earlier.nextStartOver"), WizardTexts.rangeTooShortNote(MIN_RANGE_SECONDS),
+                    listOf(bigButton(WizardTexts.START_OVER, "detect-start-over", Material2MZ.TUNE, tip = WizardTexts.START_OVER_TIP) { startOver() }
+                        .apply { isEnabled = free }), Tone.YELLOW, id = "detect-earlier-next")
+            !run.finished ->
+                NextBox(Material2MZ.PLAY_ARROW, tr("detect.focus.earlier.nextContinue"), tr("detect.focus.earlier.nextContinueText"),
+                    listOf(bigButton(WizardTexts.CONTINUE, "detect-continue", Material2MZ.PLAY_ARROW, tip = WizardTexts.CONTINUE_TIP) { continueRun() }
+                        .apply { isEnabled = free }), id = "detect-earlier-next")
+            run.result != null && !run.imported ->
+                NextBox(Material2AL.DONE_ALL, tr("detect.focus.earlier.nextAdd"), tr("detect.focus.earlier.nextAddText"),
+                    listOf(bigButton(WizardTexts.USE_RESULT, "detect-use-result", Material2AL.DONE_ALL, tip = WizardTexts.USE_RESULT_TIP) {
+                        addResult(run.result)
+                    }), id = "detect-earlier-next")
+            auto.isEmpty() -> null
+            auto.all { it.auto?.checked == true } -> {
+                // S2 (2026-12-16): the review closes itself after the last open item; then this page shows
+                val points = onPointsTab
+                val back = footButton(WizardTexts.BACK_TO_REVIEW, "detect-earlier-review-open", Material2MZ.UNDO,
+                    if (points != null) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) { review() }
+                    .apply { if (points == null) preferredSize = java.awt.Dimension(preferredSize.width, FocusLayout.BIG_BUTTON_HEIGHT) }
+                val open = points?.let { bigButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2MZ.SPORTS_TENNIS) { EventQueue.invokeLater { it() } } }
+                NextBox(Material2AL.ARROW_FORWARD, tr("detect.focus.earlier.nextPoints"), tr("detect.focus.earlier.nextPointsText"),
+                    listOfNotNull(open, back), id = "detect-earlier-next")
             }
-        } else {
-            null
+            else -> {
+                val started = auto.any { it.auto?.checked == true }
+                NextBox(Material2AL.FACT_CHECK, tr(if (started) "detect.focus.earlier.nextReview" else "detect.focus.earlier.nextStartReview"),
+                    tr("detect.focus.earlier.nextReviewText"),
+                    listOf(bigButton(if (started) WizardTexts.CONTINUE_REVIEW else WizardTexts.START_REVIEW, "detect-earlier-review-open",
+                        Material2MZ.PLAY_ARROW) { review() }), id = "detect-earlier-next")
+            }
         }
-        return WizardPages.earlier(run, WizardPages.doneSteps(run, rough = true, serve = hasServe()), review, checking = false)
     }
 
     /**
@@ -656,14 +770,29 @@ internal class RoughWizard(
 
     // ---- Step 2: the match range.
 
+    /**
+     * Option B: the range step uses the full width: the progress row, the video with the range controls at its side,
+     * and the action bar at the bottom.
+     */
     private fun rangePage(): JComponent {
         if (rangeView == null) {
             rangeVideo = host.openRangeVideo()?.also { video -> keptRange?.let { video.initial = it } }
             rangeView = rangeVideo?.let { BeforeDetection(it, MIN_RANGE_MS) }?.also { it.onChange = ::syncRangeNext }
         }
-        return rangeView?.component ?: Column(
-            WrapText(WizardTexts.NO_VIDEO, UiKit.font(14f), Palette.FG_2, 1.45f, WizardLayout.BODY_WIDTH).apply { name = "detect-range-none" },
-        )
+        val body = rangeView?.component ?: Stack(pad = Insets(24, FocusLayout.PAGE_PAD_X, 24, FocusLayout.PAGE_PAD_X)).apply {
+            add(WrapText(WizardTexts.NO_VIDEO, UiKit.font(14f), Palette.FG_2, 1.45f, WizardLayout.BODY_WIDTH).apply { name = "detect-range-none" })
+        }
+        return JPanel(BorderLayout()).apply {
+            isOpaque = false
+            name = "detect-range-page"
+            add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                border = BorderFactory.createEmptyBorder(14, FocusLayout.PAGE_PAD_X, 12, FocusLayout.PAGE_PAD_X)
+                add(focusSteps, BorderLayout.CENTER)
+            }, BorderLayout.NORTH)
+            add(body, BorderLayout.CENTER)
+            add(foot, BorderLayout.SOUTH)
+        }
     }
 
     /** A197 item 21: the players step comes after the match range, where the lab wizard has its players step. */
@@ -810,11 +939,14 @@ internal class RoughWizard(
                 .getOrElse { null }
                 ?: return importFailed(file, WizardTexts.IMPORT_FAILED, retry = true)
             PendingPlayers.clear(dir)
+            val runSeconds = workFolder()?.let { EarlierRun.read(dir, it) }?.runSeconds
             engine.reset()
             if (plan.points.isNotEmpty()) {
                 // A197 item 13: the Result step first; the review window (the last item of the row) opens with Next.
                 resultCount = plan.points.size
                 resultFormat = read.format
+                resultWarnings = read.warnings
+                resultRunSeconds = runSeconds
                 show(Step.RESULT)
             } else {
                 emptyPlan = plan
@@ -891,15 +1023,12 @@ internal class RoughWizard(
             showFailure(state)
             return
         }
-        if (step == Step.PROGRESS && !running && actions.componentCount > 0 && !disposed) setButtons()
+        if (step == Step.PROGRESS && !running && view.componentCount > 0 && !disposed) setButtons()
         if (running) ticker.start() else ticker.stop()
     }
 
     private fun say(text: String, color: Color = Palette.FG_2) {
-        detail.foreground = color
-        detail.text = if (color == Palette.RED || text.isBlank()) text else Html.wrappedTooltip(text, WizardLayout.BODY_WIDTH * 3 / 4)
-        detail.isVisible = text.isNotBlank()
-        actions.revalidate()
+        foot.say(text, color)
     }
 
     private companion object {

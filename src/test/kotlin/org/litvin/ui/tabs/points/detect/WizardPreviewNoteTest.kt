@@ -21,15 +21,15 @@ class WizardPreviewNoteTest {
 
     @Test
     fun `step 1 shows the preview note`() {
-        val page = WizardPages.notice(null)
+        val page = FocusPages.noticeTiles {}
         assertNotNull(find(page, "detect-notice-preview"))
-        assertTrue(WizardTexts.NOTICE_PREVIEW.isNotBlank())
+        assertTrue(tr("detect.focus.notice.previewText").isNotBlank())
     }
 
     @Test
     fun `Send feedback gives the start of the feedback text`() {
         val sent = mutableListOf<String>()
-        val page = WizardPages.notice(null) { sent += it }
+        val page = FocusPages.noticeTiles { sent += it }
         val button = assertNotNull(find(page, "detect-notice-feedback") as? JButton)
         assertEquals(tr("detect.preview.feedback"), button.text)
         button.doClick()

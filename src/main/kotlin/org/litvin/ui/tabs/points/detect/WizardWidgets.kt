@@ -195,41 +195,101 @@ internal class StepRow(labels: List<String>) : JComponent() {
     }
 }
 
-/** A box with a tinted background, an icon, a main line and a second line: a note that the user must see. */
-internal class Callout(icon: Ikon, text: String, second: String? = null) : JPanel(BorderLayout(ICON_GAP, 0)), HeightForWidth {
-    private val iconLabel = JLabel(UiKit.icon(icon, 26, Palette.YELLOW)).apply { verticalAlignment = SwingConstants.TOP }
+/**
+ * A box with a tinted background, an icon, a main line and a second line: a note that the user must see. Option B (the
+ * user, 2026-12-16): [tone] gives the color (yellow: a warning, red: an error, blue: information), [textId] and
+ * [secondId] the names of the two texts, and [action] a button. The button is at the right of the texts when the box
+ * is wide, so that the box is low; else it is under the texts.
+ */
+internal class Callout(
+    icon: Ikon,
+    text: String,
+    second: String? = null,
+    private val tone: Tone = Tone.YELLOW,
+    textId: String = "detect-load-text",
+    secondId: String = "detect-callout-second",
+    private val action: JComponent? = null,
+    small: Boolean = false,
+) : JPanel(null), HeightForWidth {
+    private val iconLabel = JLabel(UiKit.icon(icon, if (small) 20 else 26, tone.ink)).apply { verticalAlignment = SwingConstants.TOP }
     private val texts = Stack(gap = 4).apply {
-        add(WrapText(text, UiKit.font(14.5f, UiKit.Weight.SEMIBOLD), Palette.YELLOW_TEXT, 1.4f, TEXT_WIDTH).apply {
-            name = "detect-load-text"
+        add(WrapText(text, UiKit.font(if (small) 13.5f else 14.5f, UiKit.Weight.SEMIBOLD), tone.text, 1.4f, TEXT_WIDTH).apply {
+            name = textId
         })
-        if (second != null) add(WrapText(second, UiKit.font(13f), Palette.FG_2, 1.4f, TEXT_WIDTH).apply { name = "detect-callout-second" })
+        if (second != null) add(WrapText(second, UiKit.font(13f), Palette.FG_2, 1.4f, TEXT_WIDTH).apply { name = secondId })
     }
 
     init {
         isOpaque = false
         border = BorderFactory.createEmptyBorder(12, 14, 12, 14)
-        add(iconLabel, BorderLayout.WEST)
-        add(texts, BorderLayout.CENTER)
+        add(iconLabel)
+        add(texts)
+        action?.let { add(it) }
+    }
+
+    /** The left edge of the texts and the width of the row of the texts and the button. */
+    private fun row(width: Int): Pair<Int, Int> {
+        val x = insets.left + iconLabel.preferredSize.width + ICON_GAP
+        return x to (width - x - insets.right).coerceAtLeast(1)
+    }
+
+    /** True when the button goes at the right of the texts at [width]. */
+    private fun actionAtRight(width: Int): Boolean {
+        val a = action ?: return false
+        return row(width).second - a.preferredSize.width - ACTION_GAP >= MIN_TEXT_WIDTH
+    }
+
+    private fun textWidth(width: Int): Int {
+        val w = row(width).second
+        return if (actionAtRight(width)) w - action!!.preferredSize.width - ACTION_GAP else w
     }
 
     /** A153: the height of the texts at the real width of their column, so that a second line of a text is not cut. */
     override fun heightForWidth(width: Int): Int {
         val pad = insets
-        val textWidth = (width - pad.left - pad.right - iconLabel.preferredSize.width - ICON_GAP).coerceAtLeast(1)
-        return pad.top + pad.bottom + maxOf(iconLabel.preferredSize.height, heightAtWidth(texts, textWidth))
+        val textH = heightAtWidth(texts, textWidth(width))
+        val a = action?.preferredSize?.height ?: 0
+        val content = when {
+            action == null -> textH
+            actionAtRight(width) -> maxOf(textH, a)
+            else -> textH + ACTION_TOP + a
+        }
+        return pad.top + pad.bottom + maxOf(iconLabel.preferredSize.height, content)
     }
 
     override fun getPreferredSize(): Dimension {
-        val size = super.getPreferredSize()
-        return if (width > 0) Dimension(size.width, heightForWidth(width)) else size
+        val w = if (width > 0) width else TEXT_WIDTH + insets.left + insets.right + iconLabel.preferredSize.width + ICON_GAP
+        return Dimension(w, heightForWidth(w))
+    }
+
+    override fun doLayout() {
+        val pad = insets
+        val icon = iconLabel.preferredSize
+        iconLabel.setBounds(pad.left, pad.top, icon.width, icon.height)
+        val (x, rowWidth) = row(width)
+        val w = textWidth(width)
+        val textH = heightAtWidth(texts, w)
+        val a = action ?: run {
+            texts.setBounds(x, pad.top, w, textH)
+            return
+        }
+        val size = a.preferredSize
+        if (actionAtRight(width)) {
+            val inner = height - pad.top - pad.bottom
+            texts.setBounds(x, pad.top + ((inner - textH) / 2).coerceAtLeast(0), w, textH)
+            a.setBounds(x + rowWidth - size.width, pad.top + ((inner - size.height) / 2).coerceAtLeast(0), size.width, size.height)
+        } else {
+            texts.setBounds(x, pad.top, w, textH)
+            a.setBounds(x, pad.top + textH + ACTION_TOP, minOf(size.width, rowWidth), size.height)
+        }
     }
 
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
-            g2.color = Palette.YELLOW_TINT
+            g2.color = if (tone == Tone.YELLOW) Palette.YELLOW_TINT else tone.fill
             g2.fillRoundRect(0, 0, width - 1, height - 1, 12, 12)
-            g2.color = Palette.YELLOW_LINE
+            g2.color = if (tone == Tone.YELLOW) Palette.YELLOW_LINE else tone.line
             g2.drawRoundRect(0, 0, width - 1, height - 1, 12, 12)
         } finally {
             g2.dispose()
@@ -239,6 +299,9 @@ internal class Callout(icon: Ikon, text: String, second: String? = null) : JPane
     private companion object {
         const val TEXT_WIDTH = 540
         const val ICON_GAP = 12
+        const val ACTION_GAP = 16
+        const val ACTION_TOP = 10
+        const val MIN_TEXT_WIDTH = 380
     }
 }
 

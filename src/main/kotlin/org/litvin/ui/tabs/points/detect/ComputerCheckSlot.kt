@@ -10,6 +10,9 @@ internal interface ComputerCheckSlot {
     val component: JComponent
     val belowMinimum: Boolean
 
+    /** True while the check runs (option B: Next of step 1 waits for the check). */
+    val checking: Boolean get() = false
+
     /** A159: the estimated seconds of a full run (the level Medium) of the range on this computer, or null. */
     val runSeconds: Double? get() = null
 
@@ -31,6 +34,7 @@ internal interface ComputerCheckSlot {
 internal class ComputerCheckAdapter(private val panel: ComputerCheckPanel) : ComputerCheckSlot {
     override val component: JComponent get() = panel.component
     override val belowMinimum: Boolean get() = panel.belowMinimum
+    override val checking: Boolean get() = panel.check == null
     override val runSeconds: Double? get() = panel.check?.runSeconds
     override val roughSeconds: Double? get() = panel.check?.roughSeconds
     override val noGpu: Boolean

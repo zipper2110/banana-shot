@@ -69,7 +69,7 @@ internal object WizardPages {
     fun padChoice(id: String, ms: Int): JComboBox<Int> =
         JComboBox((0..WizardLayout.MAX_PAD_MS step WizardLayout.PAD_STEP_MS).toList().toTypedArray()).apply {
             name = id
-            DialogKit.styleCombo(this)
+            DialogKit.styleCombo(this, flat = true)
             renderer = object : DefaultListCellRenderer() {
                 override fun getListCellRendererComponent(list: JList<*>?, value: Any?, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component =
                     super.getListCellRendererComponent(list, (value as? Int)?.let { WizardTexts.seconds(it / 1000.0) } ?: value, index, isSelected, cellHasFocus)

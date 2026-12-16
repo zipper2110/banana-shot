@@ -99,6 +99,9 @@ object WizardScaleSnapshotMain {
         val languages = System.getProperty("wizard.languages")?.split(",")?.map(String::trim) ?: listOf("en")
         val problems = languages.sumOf { code ->
             I18n.install(Messages.of(AppLanguage.entries.first { it.code == code }))
+            // The look of the app (FlatLaf, the theme and the fonts of the language), so that the combo boxes and the
+            // scroll bars look as in the app
+            SwingUtilities.invokeAndWait { org.litvin.ui.commons.AppLook.start(org.litvin.ui.commons.AppTheme.DEFAULT) }
             println("language $code")
             areas.sumOf { (w, h) -> check(out, w, h, code) }
         }

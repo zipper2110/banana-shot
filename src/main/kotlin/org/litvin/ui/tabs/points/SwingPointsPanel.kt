@@ -1613,6 +1613,7 @@ class SwingPointsPanel internal constructor(
                 onClosed = closed,
                 projectDir = File(dir),
                 analytics = analytics,
+                hints = hints,
             ).also { review -> detectTab?.showReview(review) }
     }
 

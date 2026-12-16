@@ -233,6 +233,29 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `the hint of the bounds bar shows until Got it, and the choice stays for the next review`() {
+        val registry = object : org.litvin.ui.commons.HintRegistry {
+            val dismissed = HashSet<org.litvin.ui.commons.HintId>()
+            override fun isDismissed(hint: org.litvin.ui.commons.HintId) = hint in dismissed
+            override fun dismiss(hint: org.litvin.ui.commons.HintId) { dismissed += hint }
+            override fun resetAll() = dismissed.clear()
+        }
+        val hints = org.litvin.ui.commons.HintController(registry)
+        SwingUtilities.invokeAndWait {
+            fun open() = RoughReview(Player(), File("video.mp4"), AdjustmentsV1(), Host(listOf(rough("a", 10_000))), null, hints = hints) {}
+            val first = open()
+            assertTrue(first.find("review-bar-hint")!!.isVisible)
+            (first.find("review-bar-hint-close") as JButton).doClick()           // "Got it"
+            assertFalse(first.find("review-bar-hint")!!.isVisible)
+            assertTrue(registry.isDismissed(org.litvin.ui.commons.HintId.REVIEW_BAR))
+            first.close()
+            val second = open()
+            assertFalse(second.find("review-bar-hint")!!.isVisible)              // the preferences keep the choice
+            second.close()
+        }
+    }
+
+    @Test
     fun `the release review has the points and no lab parts, and Accept all marks them and closes`() =
         review(rough("a", 10_000), rough("b", 30_000), setup = { warningList = listOf("No tennis court found in the video.") }) {
             listOf("review-tab", "review-near", "review-server", "review-overlay-row",
@@ -245,14 +268,16 @@ class RoughReviewTest {
             assertTrue(text("review-warning").contains("No tennis court found in the video."))
             assertEquals("Point 1 · 00:00:10.0 · 10.0\u00A0s", text("review-point-title"))
             assertEquals(2, list.model.size)
-            val hint = window.find("review-bar-hint") as JLabel                 // A197 item 15: under the bar, with an icon
-            assertEquals(java.awt.BorderLayout.SOUTH, (hint.parent.layout as java.awt.BorderLayout).getConstraints(hint))
-            assertNotNull(hint.icon)
+            assertFalse(shown("review-bar-hint"))                       // the hints of the tests are closed (HintController.NONE)
+            assertEquals("Point 1 of 2", text("review-video-tag"))      // option B: the tag on the video
             snapshot(window, "rough-review")
             key("R")                                                              // accept a, and play b
             assertEquals(listOf("b"), host.open())
             assertEquals("Point 2 · 00:00:30.0 · 10.0\u00A0s", text("review-point-title"))
             assertTrue(player.playing)
+            key("shift R")                                                        // option B: Shift+R goes to the point before
+            assertEquals("Point 1 · 00:00:10.0 · 10.0\u00A0s", text("review-point-title"))
+            assertEquals(listOf("b"), host.open())
             click("review-accept-all")
             assertEquals(emptyList(), host.open())
             assertEquals(1, closedCalls)
@@ -845,7 +870,8 @@ class RoughReviewTest {
             review(points, dir, labelMode = false) {
                 assertEquals(listOf("g1"), window.removedIds)
                 assertTrue((0 until list.model.size).none { list.model.getElementAt(it).toString().startsWith("GapItem") })
-                assertEquals("To review: 3 of 3 points · 1 long gap to check", text("review-count"))
+                assertEquals("To review: 3 of 3 points", text("review-count"))
+                assertEquals("1 long gap to check", text("review-chip-gap"))            // option B: the line of the rows to check
                 val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
                 val close = assertNotNull(window.gapButtonBounds(index, ReviewGapAction.CLOSE))
                 val tip = java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, close.x + 2, close.y + 2, 0, false)
@@ -869,6 +895,7 @@ class RoughReviewTest {
                 assertEquals(true, record().kept)
                 assertEquals(tr("detect.review.gapClosed"), text("review-message"))
                 assertEquals("To review: 3 of 3 points", text("review-count"))
+                assertFalse(shown("review-chips"))
                 key("ctrl Z")                                                             // the item is open again
                 assertEquals(listOf("g1"), window.removedIds)
                 assertEquals(tr("detect.review.gapItem.reopened"), text("review-message"))
@@ -879,7 +906,8 @@ class RoughReviewTest {
             val checked = points.map { it.copy(auto = it.auto?.copy(checked = true)) }
             review(checked, dir, labelMode = false) {
                 assertEquals(listOf("g1"), window.removedIds)                             // still open in the next review
-                assertEquals("All 3 points are reviewed · 1 long gap to check", text("review-count"))
+                assertEquals("All 3 points are reviewed", text("review-count"))
+                assertEquals("1 long gap to check", text("review-chip-gap"))
             }
             review(points, dir, labelMode = true) {
                 assertEquals(emptyList(), window.removedIds)                              // label mode has its own gap rows
@@ -974,7 +1002,7 @@ class RoughReviewTest {
                     listOf("Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)        // a, b, c: Anna; d: Bea
                     assertEquals(listOf("b", "c"), window.gameWarningIds)
                     assertEquals(listOf("cand:c"), window.removedIds)                     // the gap of b has no stretch of 3 s
-                    assertTrue(text("review-count").endsWith(" · 1 possible point to check"), text("review-count"))
+                    assertEquals("1 possible point to check", text("review-chip-candidate"))
                     val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
                     val add = assertNotNull(window.gapButtonBounds(index, ReviewGapAction.ADD))
                     val tip = java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, add.x + 2, add.y + 2, 0, false)

@@ -6,6 +6,7 @@ import org.litvin.ui.commons.UiKit
 import java.awt.FontMetrics
 import java.awt.Graphics
 import java.awt.Rectangle
+import javax.swing.Icon
 
 /** The actions of a gap row (A92). */
 internal enum class ReviewGapAction {
@@ -47,19 +48,77 @@ internal object ReviewGapRows {
     /** The height of the row of [gap]: a line for each reason, and the line of the buttons. */
     fun height(gap: ReviewGaps.GapRow): Int = height(gap.reasons.size)
 
-    /** The height of a gap row with [lines] reason lines (A197 item 31: the rows of label mode too). */
-    fun height(lines: Int): Int = ROW_TOP + lines * ROW_LINE + CHIP_HEIGHT + 2 * CHIP_BOTTOM
+    /**
+     * The height of a gap row with [lines] reason lines (A197 item 31: the rows of label mode too) and [chipLines] lines
+     * of buttons.
+     */
+    fun height(lines: Int, chipLines: Int = 1): Int =
+        ROW_TOP + lines * ROW_LINE + chipLines * CHIP_HEIGHT + (chipLines - 1) * CHIP_GAP + 2 * CHIP_BOTTOM
+
+    /** S2 (option B of the review): the space for the icon before the reason text. */
+    const val ICON_SPACE = 22
+
+    /** The left edge of the reason text: after the icon when the row has one. */
+    fun textX(icon: Boolean): Int = if (icon) TEXT_X + ICON_SPACE else TEXT_X
+
+    /**
+     * S2 (option B of the review, a narrow list): the lines of [reasons] in a row of [width] px. A reason wraps at the
+     * spaces, or at any character in a text with no spaces (Japanese, Chinese).
+     */
+    fun wrap(reasons: List<String>, metrics: FontMetrics, width: Int, icon: Boolean): List<String> {
+        val room = (width - textX(icon) - TEXT_X).coerceAtLeast(40)
+        return reasons.flatMap { reason ->
+            val words = if (' ' in reason) reason.split(' ').map { "$it " } else reason.map(Char::toString)
+            val lines = ArrayList<String>()
+            var line = ""
+            words.forEach { word ->
+                if (line.isNotEmpty() && metrics.stringWidth((line + word).trimEnd()) > room) {
+                    lines += line.trimEnd()
+                    line = ""
+                }
+                line += word
+            }
+            if (line.isNotBlank()) lines += line.trimEnd()
+            lines
+        }
+    }
+
+    /** The number of button lines in a row of [width] px. */
+    fun chipLines(metrics: FontMetrics, width: Int, text: (ReviewGapAction) -> String = { it.text }): Int =
+        chipRows(metrics, width, text).size
+
+    private fun chipRows(metrics: FontMetrics, width: Int, text: (ReviewGapAction) -> String): List<List<Pair<ReviewGapAction, Int>>> {
+        val rows = ArrayList<MutableList<Pair<ReviewGapAction, Int>>>()
+        var x = TEXT_X
+        ReviewGapAction.entries.forEach { action ->
+            val chip = metrics.stringWidth(text(action)) + 2 * CHIP_PAD + (if (action == ReviewGapAction.PLAY) PLAY_ICON else 0)
+            if (rows.isEmpty() || (x > TEXT_X && x + chip > width - TEXT_X)) {
+                rows += mutableListOf<Pair<ReviewGapAction, Int>>()
+                x = TEXT_X
+            }
+            rows.last() += action to chip
+            x += chip + CHIP_GAP
+        }
+        return rows
+    }
 
     /**
      * The buttons of a gap row of the height [height], in row coordinates: a line at the bottom of the row. [text]: the
      * text of each button (a possible point of a warning gap has its own texts).
      */
-    fun chips(metrics: FontMetrics, height: Int, text: (ReviewGapAction) -> String = { it.text }): List<Pair<ReviewGapAction, Rectangle>> {
-        var x = TEXT_X
-        val y = height - CHIP_BOTTOM - CHIP_HEIGHT
-        return ReviewGapAction.entries.map { action ->
-            val width = metrics.stringWidth(text(action)) + 2 * CHIP_PAD + (if (action == ReviewGapAction.PLAY) PLAY_ICON else 0)
-            (action to Rectangle(x, y, width, CHIP_HEIGHT)).also { x += width + CHIP_GAP }
+    fun chips(
+        metrics: FontMetrics,
+        height: Int,
+        text: (ReviewGapAction) -> String = { it.text },
+        /** S2: the width of the row: the buttons that do not fit go on a new line. */
+        width: Int = Int.MAX_VALUE,
+    ): List<Pair<ReviewGapAction, Rectangle>> {
+        val rows = chipRows(metrics, width, text)
+        val top = height - CHIP_BOTTOM - rows.size * CHIP_HEIGHT - (rows.size - 1) * CHIP_GAP
+        return rows.flatMapIndexed { index, row ->
+            var x = TEXT_X
+            val y = top + index * (CHIP_HEIGHT + CHIP_GAP)
+            row.map { (action, chip) -> (action to Rectangle(x, y, chip, CHIP_HEIGHT)).also { x += chip + CHIP_GAP } }
         }
     }
 
@@ -79,6 +138,8 @@ internal object ReviewGapRows {
         selected: Boolean,
         metrics: FontMetrics,
         text: (ReviewGapAction) -> String = { it.text },
+        /** S2 (option B): the icon before the reasons, or null. With an icon, the buttons wrap in [width] too. */
+        icon: Icon? = null,
     ) {
         val g2 = UiKit.smooth(g)
         try {
@@ -93,16 +154,19 @@ internal object ReviewGapRows {
             if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
             g2.font = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
             g2.color = Palette.YELLOW_TEXT
+            icon?.paintIcon(null, g2, TEXT_X, ROW_TOP + (ROW_LINE - icon.iconHeight) / 2)
             reasons.forEachIndexed { index, text ->
-                g2.drawString(text, TEXT_X, ROW_TOP + index * ROW_LINE + g2.fontMetrics.ascent)
+                g2.drawString(text, textX(icon != null), ROW_TOP + index * ROW_LINE + g2.fontMetrics.ascent)
             }
             g2.font = CHIP_FONT
-            chips(metrics, height, text).forEach { (action, box) ->
+            chips(metrics, height, text, if (icon != null) width else Int.MAX_VALUE).forEach { (action, box) ->
+                // S2 (option B): "Add a point here" is the main action of the row: a lime outline
+                val main = icon != null && action == ReviewGapAction.ADD
                 g2.color = Palette.YELLOW_TINT
                 g2.fillRoundRect(box.x, box.y, box.width, box.height, 8, 8)
-                g2.color = Palette.YELLOW_LINE
+                g2.color = if (main) Palette.LIME else Palette.YELLOW_LINE
                 g2.drawRoundRect(box.x, box.y, box.width, box.height, 8, 8)
-                g2.color = Palette.FG
+                g2.color = if (main) Palette.LIME else Palette.FG
                 var textX = box.x + CHIP_PAD
                 val textY = box.y + (box.height + g2.fontMetrics.ascent - g2.fontMetrics.descent) / 2
                 if (action == ReviewGapAction.PLAY) {

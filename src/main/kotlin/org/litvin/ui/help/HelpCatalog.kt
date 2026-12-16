@@ -12,7 +12,7 @@ import org.litvin.scoring.ScoringMode
 enum class HelpPage(private val titleKey: String, private val paid: Boolean = false) {
     OVERVIEW("help.page.overview"),
     PROJECTS("tab.projects"),
-    DETECT("tab.detect"),
+    DETECT("nav.detect"),
     POINTS("tab.points"),
     ADVANCED_SCORING("help.page.advancedScoring", paid = true),
     STATISTICS("tab.statistics"),

@@ -56,7 +56,13 @@ object WizardScaleSnapshotMain {
      * [cutRange]: the project has 2 points, and the range of the step starts after the first one. The step then shows
      * the yellow banner (the range cuts off points), its highest form.
      */
-    private class Host(override val projectDir: File, override val video: File, private val cutRange: Boolean = false) : DetectHost {
+    private class Host(
+        override val projectDir: File,
+        override val video: File,
+        private val cutRange: Boolean = false,
+        /** The range of the user's failed run (2026-12-16): 8 s, shorter than the minimum of the runner. */
+        private val shortRange: Boolean = false,
+    ) : DetectHost {
         override val videoSeconds: Double? = 600.0
         override val trimRangeMs: LongRange? = null
         override val advancedScoring = false
@@ -66,7 +72,7 @@ object WizardScaleSnapshotMain {
         // A fake player: the Match range step shows its full page (the video area, the range bar, the play controls)
         override fun openRangeVideo(): RangeVideo? = RangeVideo(
             org.litvin.ui.flow.fakes.FakeMediaPlayer(org.litvin.media.MediaScreen.POINTS), video, 600_000L,
-            initial = if (cutRange) TrimRange(60_000L, 600_000L) else null,
+            initial = if (cutRange) TrimRange(60_000L, 600_000L) else if (shortRange) TrimRange(12_433L, 20_542L) else null,
             points = if (cutRange) listOf(10_000L to 20_000L, 300_000L to 310_000L) else emptyList(),
         )
         override fun applyMatchRange(range: TrimRange, durationMs: Long) {}
@@ -243,6 +249,26 @@ object WizardScaleSnapshotMain {
             tab.activated()
             tab.wizard!!.show(RoughWizard.Step.RANGE)
             page("2-range-cut")
+            tab.close()
+            frame.dispose()
+            // The range step with a range that is too short (the user, 2026-12-16): the reason above the video, no Next
+            tab = makeTab(Host(project, video, shortRange = true))
+            frame = mainWindow(tab, areaWidth, areaHeight).first
+            tab.activated()
+            wizard = tab.wizard!!
+            wizard.show(RoughWizard.Step.RANGE)
+            page("2-range-short")
+            // The failed run of that range: only "Change settings and start over"
+            val work = File(root, VideoIdentity.workName(project, video)).apply { mkdirs() }
+            File(work, "run.log").writeText("@stage media skip\n@error The match range 12.433 s to 20.542 s is shorter than 10 s (the video has 806 s).\n")
+            File(work, "settings.json").writeText("{ \"range\" : [ 12.433, 20.542 ] }")
+            engine.feed.begin(DetectState.Running(project, videoSeconds = 8.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
+            wizard.show(RoughWizard.Step.PROGRESS)
+            engine.feed.failed(project, "The match range 12.433 s to 20.542 s is shorter than 10 s (the video has 806 s).", File(work, "run.log"))
+        }
+        // The wizard shows the failure on the next event
+        SwingUtilities.invokeAndWait {
+            page("5-failed-short")
             tab.close()
             frame.dispose()
         }

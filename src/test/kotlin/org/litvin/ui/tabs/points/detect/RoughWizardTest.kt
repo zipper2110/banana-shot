@@ -12,6 +12,8 @@ import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.ImportPlan
 import org.litvin.autodetect.ImportRow
 import org.litvin.autodetect.VideoIdentity
+import org.litvin.autodetect.rough.OnnxRoughRunner
+import org.litvin.i18n.tr
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
@@ -127,7 +129,8 @@ class RoughWizardTest {
         override fun openReview() {
             reviews++
         }
-        override fun openRangeVideo(): RangeVideo? = null
+        var range: () -> RangeVideo? = { null }
+        override fun openRangeVideo(): RangeVideo? = range()
         override fun applyMatchRange(range: TrimRange, durationMs: Long) {}
         override fun importResult(resultFile: File, settings: DetectSettings, swapped: Boolean, rangeMs: LongRange?, lookSwaps: List<Boolean>?): ImportPlan? {
             imports += Triple(resultFile, settings, swapped)
@@ -517,7 +520,12 @@ class RoughWizardTest {
             edt {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
                 assertEquals(3, wizard.steps.crossed)
-                assertEquals(setOf("detect-try-again"), buttons(frame))
+                // The user (2026-12-16): a way back to change the settings, next to "Try again"
+                assertEquals(setOf("detect-start-over", "detect-try-again"), buttons(frame))
+                frame.button("detect-start-over").doClick()
+                assertEquals(RoughWizard.Step.NOTICE, wizard.step)
+                assertEquals(1, engine.resets)
+                assertTrue(engine.starts.isEmpty())
             }
         }
         engine.state = DetectState.Idle
@@ -532,6 +540,61 @@ class RoughWizardTest {
                 frame.button("detect-reset").doClick()                          // erase and start over
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
                 assertFalse(root.work.exists())
+            }
+        }
+    }
+
+    @Test
+    fun `a run on a range shorter than the minimum has no Try again or Continue, only start over (the user, 2026-12-16)`() = withRoot { root ->
+        val engine = FakeEngine()
+        val work = root.work.apply { mkdirs() }
+        File(work, "run.log").writeText("@stage media skip\n@error The match range 12.433 s to 20.542 s is shorter than 10 s (the video has 806 s).\n")
+        File(work, "settings.json").writeText("{\n  \"range\" : [ 12.433, 20.542 ]\n}")
+        engine.state = DetectState.Running(root.project, DetectStage.MEDIA, 0.0, System.currentTimeMillis(), videoSeconds = 8.0, ballPass = false)
+        wizard(root, engine) { wizard, frame ->
+            edt { engine.publish(DetectState.Failed(root.project, "The match range is shorter than 10 s", File(work, "run.log"))) }
+            edt {
+                assertEquals(RoughWizard.Step.FAILED, wizard.step)
+                assertEquals(setOf("detect-start-over"), buttons(frame))
+                assertEquals(tr("detect.wiz.failed.rangeNote", "seconds" to 10), text(frame, "detect-failed-note"))
+                frame.button("detect-start-over").doClick()
+                assertEquals(RoughWizard.Step.NOTICE, wizard.step)
+            }
+        }
+        engine.state = DetectState.Idle
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                assertEquals(RoughWizard.Step.EARLIER, wizard.step)
+                assertNull(frame.find("detect-continue"))
+                frame.button("detect-start-over").doClick()
+                assertEquals(RoughWizard.Step.NOTICE, wizard.step)
+                assertTrue(engine.starts.isEmpty())
+                assertTrue(work.exists())                                       // start over erases nothing
+            }
+        }
+    }
+
+    @Test
+    fun `the match range step has no Next while the range is shorter than the minimum of the runner`() = withRoot { root ->
+        val engine = FakeEngine()
+        val host = Host(root.project, root.video)
+        host.range = { RangeVideo(FakeMediaPlayer(806_000L), root.video, 806_000L, TrimRange(12_433, 20_542)) }
+        wizard(root, engine, host) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                val next = frame.button("detect-next")
+                assertFalse(next.isEnabled)
+                assertEquals(tr("detect.range.tooShort", "seconds" to OnnxRoughRunner.MIN_RANGE_SECONDS), next.toolTipText)
+                assertTrue(frame.find("detect-range-short")!!.isVisible)
+                next.doClick()
+                assertEquals(RoughWizard.Step.RANGE, wizard.step)
+                // A longer range: Next works again
+                wizard.rangeStep!!.setEnd(org.litvin.ui.commons.TrimEnd.END, 30_000)
+                assertTrue(next.isEnabled)
+                assertFalse(frame.find("detect-range-short")!!.isVisible)
+                next.doClick()
+                assertEquals(RoughWizard.Step.PLAYERS, wizard.step)
+                assertEquals(MatchRangeChoice.Range(TrimRange(12_433, 30_000)), wizard.choice)
             }
         }
     }

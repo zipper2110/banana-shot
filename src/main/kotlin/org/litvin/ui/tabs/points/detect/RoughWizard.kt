@@ -2,6 +2,7 @@ package org.litvin.ui.tabs.points.detect
 
 import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
+import org.litvin.autodetect.rough.OnnxRoughRunner
 import org.litvin.autodetect.DetectEngine
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectLevel
@@ -179,6 +180,12 @@ internal class RoughWizard(
     private var rangeVideo: RangeVideo? = null
     private var rangeView: BeforeDetection? = null
     private var rangeChoice: MatchRangeChoice? = null
+
+    /** The view of step 2 while the wizard has the video. For the tests. */
+    internal val rangeStep: BeforeDetection? get() = rangeView
+
+    /** The Next button of the range step, while the step shows. */
+    private var rangeNext: JComponent? = null
 
     /** The choice of step 2, or null before the user leaves step 2. */
     internal val choice: MatchRangeChoice? get() = rangeChoice
@@ -384,7 +391,8 @@ internal class RoughWizard(
                 Step.PLAYERS -> playersPage()
                 Step.PROGRESS -> progress.page(liveLoad, filmingTipsGroup(filmingTips))
                 Step.RESULT -> WizardPages.result(resultCount, resultFormat)
-                Step.FAILED -> WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true, serve = hasServe())
+                Step.FAILED -> WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true, serve = hasServe(),
+                    note = if (tooShort(failure?.rangeMs)) WizardTexts.rangeTooShortNote(MIN_RANGE_SECONDS) else WizardTexts.SAVED_NOTE)
                 Step.NO_POINTS -> Column(emptyPlan?.let(WizardPages::noPoints) ?: JPanel())
             },
         )
@@ -409,6 +417,11 @@ internal class RoughWizard(
                             addResult(run.result)
                         }
                     }
+                } else if (tooShort(run?.rangeMs)) {
+                    // The user (2026-12-16): the run cannot continue on a range that is too short
+                    right += WizardPages.button(WizardTexts.START_OVER, "detect-start-over", UiButton.Kind.LIME, WizardTexts.START_OVER_TIP) {
+                        startOver()
+                    }.apply { isEnabled = !engine.isRunning }
                 } else {
                     right += WizardPages.button(WizardTexts.CONTINUE, "detect-continue", UiButton.Kind.LIME, WizardTexts.CONTINUE_TIP) {
                         continueRun()
@@ -430,9 +443,13 @@ internal class RoughWizard(
                     afterRange()
                 }
                 right += WizardPages.button(WizardTexts.NEXT, "detect-next", UiButton.Kind.LIME, WizardTexts.RANGE_NEXT_TIP) {
-                    rangeView?.let { rangeChoice = MatchRangeChoice.Range(it.range) }
+                    // The user (2026-12-16): the runner does not take a range shorter than its minimum
+                    val view = rangeView ?: return@button
+                    if (view.tooShort) return@button
+                    rangeChoice = MatchRangeChoice.Range(view.range)
                     afterRange()
-                }.apply { isEnabled = rangeView != null }
+                }.apply { isEnabled = rangeView != null }.also { rangeNext = it }
+                syncRangeNext()
             }
             Step.PLAYERS -> {
                 right += back(Step.RANGE)
@@ -454,9 +471,19 @@ internal class RoughWizard(
                 // The Detect tab: no "Close and continue the detection". The load note above says that the other tabs work.
             }
             Step.FAILED -> {
-                right += WizardPages.button(WizardTexts.TRY_AGAIN, "detect-try-again", UiButton.Kind.LIME, WizardTexts.TRY_AGAIN_TIP) {
-                    startRun()
-                }.apply { isEnabled = !engine.isRunning }
+                // The user (2026-12-16): "Try again" continues the same run, so it helps only when the cause can go away
+                // (the disk, a stop). A range that is too short fails again each time: then only "start over" shows.
+                val retry = !tooShort(failure?.rangeMs)
+                val over = WizardPages.button(WizardTexts.START_OVER, "detect-start-over", if (retry) null else UiButton.Kind.LIME,
+                    WizardTexts.START_OVER_TIP) { startOver() }.apply { isEnabled = !engine.isRunning }
+                if (retry) {
+                    left += over
+                    right += WizardPages.button(WizardTexts.TRY_AGAIN, "detect-try-again", UiButton.Kind.LIME, WizardTexts.TRY_AGAIN_TIP) {
+                        startRun()
+                    }.apply { isEnabled = !engine.isRunning }
+                } else {
+                    right += over
+                }
             }
             Step.RESULT -> {
                 // A197 item 18: "Erase and start over" of step 0 (the same text, question and effect), not the main button
@@ -552,6 +579,37 @@ internal class RoughWizard(
         launch(settings(), run.rangeMs)
     }
 
+    /**
+     * "Change settings and start over" (the user, 2026-12-16): back to step 1, so that the user can change the match
+     * range, the players and the clip times, and then start a new run. The choices of the user stay: the range step
+     * shows the range of the project trim (the range of the last run), and the players step keeps its names, colors and
+     * format. The points and the saved steps of the detection stay ("Erase the run results and start over" erases them).
+     */
+    private fun startOver() {
+        if (engine.isRunning) {
+            say(WizardTexts.ALREADY_RUNNING, Palette.RED)
+            return
+        }
+        val state = engine.state
+        if (state is DetectState.Failed && mine(state)) engine.reset()
+        failure = null
+        rangeChoice = null
+        continueAfterPlayers = false
+        showsEarlier = false
+        show(Step.NOTICE)
+    }
+
+    /** True when [rangeMs] is shorter than the runner takes: a run on it fails at once. */
+    private fun tooShort(rangeMs: LongRange?): Boolean = rangeMs != null && rangeMs.last - rangeMs.first < MIN_RANGE_MS
+
+    /** Sets the Next button of the range step: off, with the reason as its tip, while the range is too short. */
+    private fun syncRangeNext() {
+        val view = rangeView ?: return
+        val next = rangeNext ?: return
+        next.isEnabled = !view.tooShort
+        next.toolTipText = if (view.tooShort) WizardTexts.rangeTooShort(MIN_RANGE_SECONDS) else WizardTexts.RANGE_NEXT_TIP
+    }
+
     private fun eraseAndStartOver() {
         val dir = host.projectDir ?: return
         if (engine.isRunning) {
@@ -584,7 +642,7 @@ internal class RoughWizard(
     private fun rangePage(): JComponent {
         if (rangeView == null) {
             rangeVideo = host.openRangeVideo()?.also { video -> keptRange?.let { video.initial = it } }
-            rangeView = rangeVideo?.let(::BeforeDetection)
+            rangeView = rangeVideo?.let { BeforeDetection(it, MIN_RANGE_MS) }?.also { it.onChange = ::syncRangeNext }
         }
         return rangeView?.component ?: Column(
             WrapText(WizardTexts.NO_VIDEO, UiKit.font(14f), Palette.FG_2, 1.45f, WizardLayout.BODY_WIDTH).apply { name = "detect-range-none" },
@@ -684,6 +742,11 @@ internal class RoughWizard(
         // A197 item 29: all files of the video must be on the disk
         video.missingFiles().firstOrNull()?.let { missing ->
             say(tr("detect.wiz.fileMissing", "name" to missing.name), Palette.RED)
+            return false
+        }
+        // The user (2026-12-16): a range shorter than the runner takes fails at once, also with "Continue the run"
+        if (tooShort(rangeMs)) {
+            say(WizardTexts.rangeTooShort(MIN_RANGE_SECONDS), Palette.RED)
             return false
         }
         saveSettings(settings)
@@ -790,5 +853,11 @@ internal class RoughWizard(
         detail.text = if (color == Palette.RED || text.isBlank()) text else Html.wrappedTooltip(text, WizardLayout.BODY_WIDTH * 3 / 4)
         detail.isVisible = text.isNotBlank()
         actions.revalidate()
+    }
+
+    private companion object {
+        /** The shortest match range of the runner: the range step and the start use the limit of the runner. */
+        const val MIN_RANGE_SECONDS = OnnxRoughRunner.MIN_RANGE_SECONDS
+        const val MIN_RANGE_MS = MIN_RANGE_SECONDS * 1000L
     }
 }

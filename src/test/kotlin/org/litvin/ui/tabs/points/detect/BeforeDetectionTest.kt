@@ -87,6 +87,28 @@ class BeforeDetectionTest {
     }
 
     @Test
+    fun `a range shorter than the minimum shows the reason until the range is long enough`() {
+        SwingUtilities.invokeAndWait {
+            // The user (2026-12-16): the trim of the project was 12.4 s to 20.5 s, and the runner needs 10 s
+            val before = BeforeDetection(RangeVideo(FakeMediaPlayer(DURATION), File("match.mov"), DURATION, TrimRange(12_433, 20_542)), 10_000L)
+            var changes = 0
+            before.onChange = { changes++ }
+            val view = before.component
+            assertTrue(before.tooShort)
+            val note = view.find("detect-range-short")
+            assertNotNull(note)
+            assertTrue(note.isVisible)
+            before.setEnd(TrimEnd.END, 22_433)
+            assertFalse(before.tooShort)
+            assertFalse(note.isVisible)
+            assertTrue(changes > 0)
+            before.setEnd(TrimEnd.START, 21_000)
+            assertTrue(before.tooShort)
+            assertTrue(note.isVisible)
+        }
+    }
+
+    @Test
     fun `the close of the video closes the player and gives the video back once`() {
         val player = FakeMediaPlayer(DURATION)
         var released = 0

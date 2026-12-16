@@ -1,7 +1,7 @@
 package org.litvin.ui.tabs.points.detect
 
-import org.kordamp.ikonli.material2.Material2AL
-import org.kordamp.ikonli.material2.Material2MZ
+import org.kordamp.ikonli.material2.Material2OutlinedAL
+import org.kordamp.ikonli.material2.Material2OutlinedMZ
 import org.litvin.autodetect.rough.OnnxRoughRunner
 import org.litvin.autodetect.DetectEngine
 import org.litvin.autodetect.DetectImport
@@ -125,7 +125,7 @@ internal class RoughWizard(
     /** The panel of the wizard: the page of the step (option B: a card with its buttons, or the range step). */
     val view = JPanel(BorderLayout()).apply {
         name = "detect-wizard"
-        background = Palette.BG
+        background = Palette.OVERLAY   // the tab of the mockups (.tab: --overlay)
     }
 
     /** The name of the step now ("Detect points — Players and settings"). */
@@ -492,19 +492,17 @@ internal class RoughWizard(
 
     /** A button of the action bar. */
     private fun footButton(text: String, id: String, ikon: org.kordamp.ikonli.Ikon? = null, kind: UiButton.Kind = UiButton.Kind.SECONDARY,
-                           tip: String? = null, action: () -> Unit) = UiButton(text, ikon, kind).apply {
-        name = id
-        toolTipText = tip
-        addActionListener { action() }
-    }
+                           tip: String? = null, action: () -> Unit) = focusButton(text, id, ikon, kind, tip, action)
 
     /** "Erase the run results and start over" of step 0 and of the Result step: a quiet button at the left. */
-    private fun eraseButton() = footButton(tr("detect.erase"), "detect-reset", Material2AL.DELETE_OUTLINE, UiButton.Kind.GHOST, tr("detect.erase.tip")) {
+    /** "Erase the run results and start over": red on step 0 (.btn-danger-ghost), quiet on the result page (.btn-ghost). */
+    private fun eraseButton(kind: UiButton.Kind = UiButton.Kind.GHOST) =
+        footButton(tr("detect.erase"), "detect-reset", Material2OutlinedAL.DELETE_FOREVER, kind, tr("detect.erase.tip")) {
         eraseAndStartOver()
     }
 
     /** "Change settings and start over" (the user, 2026-12-16): back to step 1 with the choices of the user. */
-    private fun startOverButton(kind: UiButton.Kind) = footButton(WizardTexts.START_OVER, "detect-start-over", Material2MZ.TUNE, kind,
+    private fun startOverButton(kind: UiButton.Kind) = footButton(WizardTexts.START_OVER, "detect-start-over", Material2OutlinedMZ.TUNE, kind,
         WizardTexts.START_OVER_TIP) { startOver() }.apply { isEnabled = !engine.isRunning }
 
     private fun setButtons() {
@@ -512,11 +510,11 @@ internal class RoughWizard(
         val right = ArrayList<JComponent>()
         var note: String? = null
         var noteColor = Palette.FG_2
-        fun back(to: Step) = footButton(WizardTexts.BACK, "detect-back", Material2AL.ARROW_BACK, UiButton.Kind.GHOST) { show(to) }
+        fun back(to: Step) = footButton(WizardTexts.BACK, "detect-back", Material2OutlinedAL.ARROW_BACK, UiButton.Kind.GHOST) { show(to) }
         when (step) {
             Step.EARLIER -> {
                 // Option B: the next action is in the card; the bar has only the erase button
-                left += eraseButton()
+                left += eraseButton(UiButton.Kind.DANGER_GHOST)
             }
             Step.NOTICE -> {
                 // The Detect tab: no Cancel. The user goes to another tab.
@@ -531,17 +529,17 @@ internal class RoughWizard(
                 }
                 if (below) noteColor = Palette.RED_TEXT
                 right += bigButton(if (below) ComputerCheckTexts.PROCEED_ANYWAY else WizardTexts.NEXT, "detect-next",
-                    if (below) null else Material2AL.ARROW_FORWARD, if (below) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) {
+                    if (below) null else Material2OutlinedAL.ARROW_FORWARD, if (below) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) {
                     show(Step.RANGE)
                 }.apply { isEnabled = !checking }
             }
             Step.RANGE -> {
                 left += back(Step.NOTICE)
-                left += footButton(WizardTexts.FULL_VIDEO, "detect-full", Material2MZ.VIDEO_LIBRARY, tip = WizardTexts.FULL_VIDEO_TIP) {
+                left += footButton(WizardTexts.FULL_VIDEO, "detect-full", Material2OutlinedMZ.VIDEO_LIBRARY, tip = WizardTexts.FULL_VIDEO_TIP) {
                     rangeChoice = MatchRangeChoice.FullVideo
                     afterRange()
                 }
-                right += bigButton(WizardTexts.NEXT, "detect-next", Material2AL.ARROW_FORWARD, tip = WizardTexts.RANGE_NEXT_TIP) {
+                right += bigButton(WizardTexts.NEXT, "detect-next", Material2OutlinedAL.ARROW_FORWARD, tip = WizardTexts.RANGE_NEXT_TIP) {
                     // The user (2026-12-16): the runner does not take a range shorter than its minimum
                     val view = rangeView ?: return@bigButton
                     if (view.tooShort) return@bigButton
@@ -568,7 +566,7 @@ internal class RoughWizard(
                 val running = engine.state is DetectState.Running && mine(engine.state)
                 if (running) {
                     note = FocusTexts.PROGRESS_NOTE
-                    right += bigButton(WizardTexts.STOP, "detect-stop", Material2MZ.STOP_CIRCLE, UiButton.Kind.DANGER, WizardTexts.STOP_TIP) { engine.stop() }
+                    right += bigButton(WizardTexts.STOP, "detect-stop", Material2OutlinedMZ.STOP_CIRCLE, UiButton.Kind.DANGER, WizardTexts.STOP_TIP) { engine.stop() }
                 } else {
                     left += back(Step.PLAYERS)
                 }
@@ -581,12 +579,12 @@ internal class RoughWizard(
                 val retry = if (importError != null) again != null else !tooShort(failure?.rangeMs)
                 if (retry) {
                     left += startOverButton(UiButton.Kind.SECONDARY)
-                    right += bigButton(WizardTexts.TRY_AGAIN, "detect-try-again", Material2MZ.REPLAY,
+                    right += bigButton(WizardTexts.TRY_AGAIN, "detect-try-again", Material2OutlinedMZ.REPLAY,
                         tip = if (again != null) null else WizardTexts.TRY_AGAIN_TIP) {
                         if (again != null) retryImport(again) else startRun()
                     }.apply { isEnabled = !engine.isRunning }
                 } else {
-                    right += bigButton(WizardTexts.START_OVER, "detect-start-over", Material2MZ.TUNE, tip = WizardTexts.START_OVER_TIP) {
+                    right += bigButton(WizardTexts.START_OVER, "detect-start-over", Material2OutlinedMZ.TUNE, tip = WizardTexts.START_OVER_TIP) {
                         startOver()
                     }.apply { isEnabled = !engine.isRunning }
                 }
@@ -596,18 +594,18 @@ internal class RoughWizard(
                 left += eraseButton()
                 note = tr("detect.result.next")
                 // The points are already in the project: the tab comes back to this page until the user reviews a point.
-                right += bigButton(WizardTexts.NEXT, "detect-result-next", Material2AL.ARROW_FORWARD) {
+                right += bigButton(WizardTexts.NEXT, "detect-result-next", Material2OutlinedAL.ARROW_FORWARD) {
                     EventQueue.invokeLater { onReview() }
                 }
             }
             Step.NO_POINTS -> {
                 val hasPoints = host.autoPoints().isNotEmpty()
                 onPointsTab?.let { open ->
-                    right += footButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2MZ.SPORTS_TENNIS,
+                    right += footButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2OutlinedMZ.SPORTS_TENNIS,
                         if (hasPoints) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) { EventQueue.invokeLater { open() } }
                 }
                 if (hasPoints) {
-                    right += bigButton(WizardTexts.OPEN_REVIEW, "detect-open-review", Material2AL.FACT_CHECK) {
+                    right += bigButton(WizardTexts.OPEN_REVIEW, "detect-open-review", Material2OutlinedAL.FACT_CHECK) {
                         EventQueue.invokeLater { onReview() }
                     }
                 }
@@ -616,7 +614,7 @@ internal class RoughWizard(
         foot.set(left, right, note, noteColor)
     }
 
-    private fun startButton() = bigButton(WizardTexts.START, "detect-start", Material2MZ.PLAY_ARROW) { startFromPlayers() }.apply {
+    private fun startButton() = bigButton(WizardTexts.START, "detect-start", Material2OutlinedMZ.PLAY_ARROW) { startFromPlayers() }.apply {
         isEnabled = !engine.isRunning
     }
 
@@ -641,10 +639,10 @@ internal class RoughWizard(
         val title = if (run.finished) WizardTexts.EARLIER_TITLE_FINISHED else WizardTexts.EARLIER_TITLE
         val hero = FocusHero(
             FocusPages.earlierArt(run, auto), WizardTexts.ROW_EARLIER, title, FocusPages.earlierLede(run, auto),
-            extras = listOfNotNull(FocusPages.earlierChips(run)), titleId = "detect-earlier-title", ledeId = "detect-earlier-state",
+            extras = listOfNotNull(FocusPages.earlierMeta(run)), titleId = "detect-earlier-title", ledeId = "detect-earlier-state",
             eyebrowColor = if (run.failed) Palette.RED else Palette.LIME,
         )
-        val main = FocusPages.earlierMain(run, WizardPages.doneSteps(run, rough = true, serve = hasServe()), hasServe(), earlierNext(run, auto))
+        val main = FocusPages.earlierMain(run, hasServe(), earlierNext(run, auto))
         return FocusPage(null, FocusCard(hero, main, foot, "detect-earlier-card"))
     }
 
@@ -655,35 +653,36 @@ internal class RoughWizard(
         return when {
             !run.finished && tooShort(run.rangeMs) ->
                 // The user (2026-12-16): the run cannot continue on a range that is too short
-                NextBox(Material2MZ.TUNE, tr("detect.focus.earlier.nextStartOver"), WizardTexts.rangeTooShortNote(MIN_RANGE_SECONDS),
-                    listOf(bigButton(WizardTexts.START_OVER, "detect-start-over", Material2MZ.TUNE, tip = WizardTexts.START_OVER_TIP) { startOver() }
+                NextBox(Material2OutlinedMZ.TUNE, tr("detect.focus.earlier.nextStartOver"), WizardTexts.rangeTooShortNote(MIN_RANGE_SECONDS),
+                    listOf(bigButton(WizardTexts.START_OVER, "detect-start-over", Material2OutlinedMZ.TUNE, tip = WizardTexts.START_OVER_TIP) { startOver() }
                         .apply { isEnabled = free }), Tone.YELLOW, id = "detect-earlier-next")
             !run.finished ->
-                NextBox(Material2MZ.PLAY_ARROW, tr("detect.focus.earlier.nextContinue"), tr("detect.focus.earlier.nextContinueText"),
-                    listOf(bigButton(WizardTexts.CONTINUE, "detect-continue", Material2MZ.PLAY_ARROW, tip = WizardTexts.CONTINUE_TIP) { continueRun() }
+                NextBox(Material2OutlinedMZ.PLAY_ARROW, tr("detect.focus.earlier.nextContinue"), tr("detect.focus.earlier.nextContinueText"),
+                    listOf(bigButton(WizardTexts.CONTINUE, "detect-continue", Material2OutlinedMZ.PLAY_ARROW, tip = WizardTexts.CONTINUE_TIP) { continueRun() }
                         .apply { isEnabled = free }), id = "detect-earlier-next")
             run.result != null && !run.imported ->
-                NextBox(Material2AL.DONE_ALL, tr("detect.focus.earlier.nextAdd"), tr("detect.focus.earlier.nextAddText"),
-                    listOf(bigButton(WizardTexts.USE_RESULT, "detect-use-result", Material2AL.DONE_ALL, tip = WizardTexts.USE_RESULT_TIP) {
+                // keep: the icon font has no download_done; a check is the nearest icon
+                NextBox(Material2OutlinedAL.DONE, tr("detect.focus.earlier.nextAdd"), tr("detect.focus.earlier.nextAddText"),
+                    listOf(bigButton(WizardTexts.USE_RESULT, "detect-use-result", Material2OutlinedAL.DONE, tip = WizardTexts.USE_RESULT_TIP) {
                         addResult(run.result)
                     }), id = "detect-earlier-next")
             auto.isEmpty() -> null
             auto.all { it.auto?.checked == true } -> {
                 // S2 (2026-12-16): the review closes itself after the last open item; then this page shows
                 val points = onPointsTab
-                val back = footButton(WizardTexts.BACK_TO_REVIEW, "detect-earlier-review-open", Material2MZ.UNDO,
+                val back = footButton(WizardTexts.BACK_TO_REVIEW, "detect-earlier-review-open", Material2OutlinedMZ.UNDO,
                     if (points != null) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) { review() }
                     .apply { if (points == null) preferredSize = java.awt.Dimension(preferredSize.width, FocusLayout.BIG_BUTTON_HEIGHT) }
-                val open = points?.let { bigButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2MZ.SPORTS_TENNIS) { EventQueue.invokeLater { it() } } }
-                NextBox(Material2AL.ARROW_FORWARD, tr("detect.focus.earlier.nextPoints"), tr("detect.focus.earlier.nextPointsText"),
+                val open = points?.let { bigButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2OutlinedMZ.SPORTS_TENNIS) { EventQueue.invokeLater { it() } } }
+                NextBox(Material2OutlinedAL.ARROW_FORWARD, tr("detect.focus.earlier.nextPoints"), tr("detect.focus.earlier.nextPointsText"),
                     listOfNotNull(open, back), id = "detect-earlier-next")
             }
             else -> {
                 val started = auto.any { it.auto?.checked == true }
-                NextBox(Material2AL.FACT_CHECK, tr(if (started) "detect.focus.earlier.nextReview" else "detect.focus.earlier.nextStartReview"),
+                NextBox(Material2OutlinedAL.FACT_CHECK, tr(if (started) "detect.focus.earlier.nextReview" else "detect.focus.earlier.nextStartReview"),
                     tr("detect.focus.earlier.nextReviewText"),
                     listOf(bigButton(if (started) WizardTexts.CONTINUE_REVIEW else WizardTexts.START_REVIEW, "detect-earlier-review-open",
-                        Material2MZ.PLAY_ARROW) { review() }), id = "detect-earlier-next")
+                        Material2OutlinedMZ.PLAY_ARROW) { review() }), id = "detect-earlier-next")
             }
         }
     }

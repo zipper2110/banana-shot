@@ -118,7 +118,8 @@ internal class ResultBarsArt : HeroArt() {
 /** Step 0, a run that is not finished: a pause sign in a yellow circle. */
 internal class PauseArt : HeroArt() {
     override fun paintArt(g: Graphics2D) = with(g) {
-        circle(110.0, 75.0, 50.0, Palette.YELLOW_TINT, Palette.YELLOW, 3f)
+        // .pause-art: --yellow-tint (9 %) and a 2 px --yellow line
+        circle(110.0, 75.0, 50.0, Palette.withAlpha(Palette.YELLOW, 23), Palette.YELLOW, 2f)
         round(94.0, 55.0, 11.0, 40.0, 3.0, Palette.YELLOW)
         round(115.0, 55.0, 11.0, 40.0, 3.0, Palette.YELLOW)
     }
@@ -130,15 +131,18 @@ internal class PauseArt : HeroArt() {
  */
 internal class RingArt(private val big: String, private val sub: String, private val part: Double) : HeroArt() {
     override fun paintArt(g: Graphics2D) = with(g) {
-        val r = 61.0
-        circle(110.0, 75.0, r, null, Palette.LINE_2, 10f)
+        // bRing of the mockup: a 140 px svg (the radius 61, a 10 px --track ring, the number 600 36px at the center + 4,
+        // the text 11.5 px at the center + 24) that `.b-hero svg` scales to the 150 px height of the picture
+        val k = 150.0 / 140.0
+        val r = 61.0 * k
+        circle(110.0, 75.0, r, null, Palette.TRACK, (10 * k).toFloat())
         if (part > 0) {
-            color = Palette.LIME_FILL
-            stroke = BasicStroke(10f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+            color = if (part >= 1.0) Palette.LIME else Palette.LIME_FILL
+            stroke = BasicStroke((10 * k).toFloat(), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
             draw(Arc2D.Double(110 - r, 75 - r, 2 * r, 2 * r, 90.0, -360.0 * part.coerceIn(0.0, 1.0), Arc2D.OPEN))
         }
-        centered(big, 110.0, 86.0, 34f, Palette.FG_STRONG, UiKit.Weight.SEMIBOLD)
-        centered(sub, 110.0, 106.0, 11.5f, Palette.FG_2, maxWidth = 100.0)
+        centered(big, 110.0, 75 + 4 * k, (36 * k).toFloat(), Palette.FG, UiKit.Weight.SEMIBOLD)
+        centered(sub, 110.0, 75 + 24 * k, (11.5 * k).toFloat(), Palette.FG_2, maxWidth = 110.0)
     }
 }
 

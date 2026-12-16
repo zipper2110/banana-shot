@@ -534,7 +534,6 @@ class RoughWizardTest {
         wizard(root, engine) { wizard, frame ->
             edt {
                 assertEquals(RoughWizard.Step.EARLIER, wizard.step)
-                assertEquals("2 of 4", text(frame, "detect-earlier-done"))      // the Rough stages only
                 assertEquals(0, wizard.steps.firstNumber)
                 frame.setSize(1200, 800)
                 snapshot(frame, "rough-0-earlier")

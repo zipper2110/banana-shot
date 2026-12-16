@@ -1,6 +1,7 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.kordamp.ikonli.Ikon
+import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.litvin.i18n.DisplayFormats
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
@@ -43,30 +44,46 @@ internal object FocusLayout {
     /** The detection step has two columns, so its card is wider. */
     const val WIDE_CARD_MAX = 1040
 
+    // The sizes of the option B mockups (design/detect-wizard-redesign/shared.css, .b-shell and .b-progress; S3 2026-12-17)
     const val PAGE_PAD_X = 32
-    const val PAGE_TOP = 22
-    const val PAGE_BOTTOM = 18
+    const val PAGE_TOP = 26
+    const val PAGE_BOTTOM = 32
     const val STEPS_HEIGHT = 20
-    const val STEPS_GAP = 14
+    const val STEPS_GAP = 18
     const val CARD_RADIUS = 14
     const val BOX_RADIUS = 10
 
     /** The gap between the parts of the card. */
-    const val PART_GAP = 14
+    const val PART_GAP = 18
 
-    /** The main button of a step: higher than a dialog button, with a larger text. */
-    const val BIG_BUTTON_HEIGHT = 38
-    const val BIG_BUTTON_FONT = 13.5f
+    /** The main button of a step (.btn-lg): higher than a dialog button, with a larger text. */
+    const val BIG_BUTTON_HEIGHT = 40
+    const val BIG_BUTTON_FONT = 14f
+
+    /** A normal button of a card (.btn). */
+    const val BUTTON_HEIGHT = 32
+    const val BUTTON_FONT = 13f
 }
 
 /**
  * How much room a card takes. [FULL] has the large picture; [SMALL] a smaller picture and less padding; [TIGHT] no
  * picture and the least padding, for a low window.
  */
-internal enum class Density(val pictureHeight: Int, val padY: Int, val padX: Int, val footPadY: Int) {
-    FULL(150, 24, 32, 14),
-    SMALL(104, 16, 28, 12),
-    TIGHT(0, 10, 24, 10),
+internal enum class Density(
+    val pictureHeight: Int,
+    /** The space over and under the texts of the hero. */
+    val heroPadY: Int,
+    /** The space over the main part. */
+    val padY: Int,
+    /** The space under the main part. */
+    val mainBottom: Int,
+    val padX: Int,
+    val footPadY: Int,
+) {
+    // FULL: .b-hero padding 28 32, .b-main padding 24 32 28, .b-foot padding 16 32
+    FULL(150, 28, 24, 28, 32, 16),
+    SMALL(104, 16, 16, 16, 28, 12),
+    TIGHT(0, 10, 10, 10, 24, 10),
 }
 
 /** The color of a part: lime (good, next), yellow (warning), red (error), blue (information) or neutral. */
@@ -83,21 +100,35 @@ internal enum class Tone {
             NEUTRAL -> Palette.FG_3
         }
 
-    /** The color of a title in a box of the tone. */
+    /** The color of a title in a box of the tone (.callout b, .chip of the mockups). */
     val text: Color
         get() = when (this) {
-            LIME -> Palette.FG_STRONG
-            YELLOW -> Palette.YELLOW_TEXT
-            RED -> Palette.RED_TEXT
+            LIME -> Palette.LIME
+            YELLOW -> Palette.YELLOW
+            RED -> Palette.RED
             BLUE -> Palette.BLUE
             NEUTRAL -> Palette.FG
         }
 
-    /** The background of a box. */
-    val fill: Color get() = if (this == NEUTRAL) Palette.PANEL_DIM else Palette.withAlpha(ink, 20)
+    /** The background of a box: --lime-tint 8 %, --yellow-tint 9 %, --red-tint 10 %, --blue-tint 12 %. */
+    val fill: Color
+        get() = when (this) {
+            LIME -> Palette.withAlpha(ink, 20)
+            YELLOW -> Palette.withAlpha(ink, 23)
+            RED -> Palette.withAlpha(ink, 26)
+            BLUE -> Palette.withAlpha(ink, 31)
+            NEUTRAL -> Palette.PANEL_DIM
+        }
 
-    /** The border of a box. */
-    val line: Color get() = if (this == NEUTRAL) Palette.LINE else Palette.withAlpha(ink, 110)
+    /** The border of a box: --lime-edge 22 %, --yellow-line 35 %, --red-line 40 %, blue 35 %. */
+    val line: Color
+        get() = when (this) {
+            LIME -> Palette.withAlpha(ink, 56)
+            YELLOW -> Palette.withAlpha(ink, 89)
+            RED -> Palette.withAlpha(ink, 102)
+            BLUE -> Palette.withAlpha(ink, 89)
+            NEUTRAL -> Palette.LINE
+        }
 
     /** The circle behind an icon. */
     val disc: Color get() = if (this == NEUTRAL) Palette.RAISED else Palette.withAlpha(ink, 56)
@@ -122,15 +153,27 @@ internal fun eyebrow(text: String, color: Color = Palette.LIME, id: String? = nu
     }
 }.apply {
     name = id
-    font = UiKit.trackedFont(11f, 0.08, UiKit.Weight.BOLD)
+    font = UiKit.trackedFont(10.5f, 0.12, UiKit.Weight.BOLD)
     foreground = color
 }
 
 /** The main button of a step: a large button. */
 internal fun bigButton(text: String, id: String, ikon: Ikon? = null, kind: UiButton.Kind = UiButton.Kind.LIME, tip: String? = null, action: () -> Unit) =
-    UiButton(text, ikon, kind, FocusLayout.BIG_BUTTON_HEIGHT, FocusLayout.BIG_BUTTON_FONT).apply {
+    UiButton(text, ikon, kind, FocusLayout.BIG_BUTTON_HEIGHT, FocusLayout.BIG_BUTTON_FONT, padX = 20, iconSize = 18, gap = 7,
+        disabledAlpha = 0.4f, weight = UiKit.Weight.SEMIBOLD).apply {
         name = id
         toolTipText = tip
+        // The mockups put the arrow of "Next" after the text
+        iconAfter = ikon == Material2OutlinedAL.ARROW_FORWARD
+        addActionListener { action() }
+    }
+
+/** A normal button of a card (.btn of the mockups): 32 high, a 13 px text. */
+internal fun focusButton(text: String, id: String, ikon: Ikon? = null, kind: UiButton.Kind = UiButton.Kind.SECONDARY, tip: String? = null, action: () -> Unit) =
+    UiButton(text, ikon, kind, FocusLayout.BUTTON_HEIGHT, FocusLayout.BUTTON_FONT, padX = 14, iconSize = 18, gap = 7, disabledAlpha = 0.4f).apply {
+        name = id
+        toolTipText = tip
+        iconAfter = ikon == Material2OutlinedAL.ARROW_FORWARD
         addActionListener { action() }
     }
 
@@ -209,7 +252,7 @@ internal class FocusSteps : JPanel(null) {
             segments.forEachIndexed { i, state ->
                 val x = bar.x + i * (w + SEG_GAP)
                 g2.color = segColor(state)
-                g2.fill(RoundRectangle2D.Double(x, bar.y.toDouble(), w, bar.height.toDouble(), 5.0, 5.0))
+                g2.fill(RoundRectangle2D.Double(x, bar.y.toDouble(), w, bar.height.toDouble(), 6.0, 6.0))
             }
         } finally {
             g2.dispose()
@@ -240,19 +283,19 @@ internal class FocusHero(
     titleId: String? = null,
     ledeId: String? = null,
 ) : JPanel(null), HeightForWidth {
-    private val texts = Stack(gap = 6)
+    private val texts = Stack(gap = TEXT_GAP)
 
     /** The density of the card. [FocusCard.fit] sets it while it lays out the card, so a change does not revalidate. */
     var density = Density.FULL
 
     init {
         isOpaque = false
-        texts.add(eyebrow(eyebrow, eyebrowColor, "detect-hero-eyebrow"), gapAfter = 6)
-        // a little more room over the extra parts (chips, a choice) than between the texts
-        val titleText = WrapText(title, UiKit.font(22f, UiKit.Weight.SEMIBOLD), Palette.FG_STRONG, 1.25f, 520).apply { name = titleId }
-        texts.add(titleText, gapAfter = if (lede == null && extras.isNotEmpty()) 12 else null)
-        lede?.let { texts.add(WrapText(it, UiKit.font(14f), Palette.FG_2, 1.45f, 520).apply { name = ledeId }, gapAfter = if (extras.isNotEmpty()) 12 else null) }
-        extras.forEach { texts.add(it, gapAfter = 8) }
+        // .eyebrow, .h1 (600 24px/1.25, -.01em, --fg) and .lede (14px/1.55, --fg-2), 8 px apart (.col.gap-8)
+        texts.add(eyebrow(eyebrow, eyebrowColor, "detect-hero-eyebrow"))
+        val titleText = WrapText(title, UiKit.trackedFont(24f, -0.01, UiKit.Weight.SEMIBOLD), Palette.FG, 1.25f, 520).apply { name = titleId }
+        texts.add(titleText)
+        lede?.let { texts.add(WrapText(it, UiKit.font(14f), Palette.FG_2, 1.55f, 520).apply { name = ledeId }) }
+        extras.forEach { texts.add(it) }
         picture?.let { add(it) }
         add(texts)
     }
@@ -266,7 +309,7 @@ internal class FocusHero(
     }
 
     override fun heightForWidth(width: Int): Int =
-        2 * density.padY + maxOf(pictureSize()?.height ?: 0, heightAtWidth(texts, textWidth(width)))
+        2 * density.heroPadY + maxOf(pictureSize()?.height ?: 0, heightAtWidth(texts, textWidth(width)))
 
     override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX, heightForWidth(FocusLayout.CARD_MAX))
 
@@ -274,16 +317,16 @@ internal class FocusHero(
         val pic = pictureSize()
         val textW = textWidth(width)
         val textH = heightAtWidth(texts, textW)
-        val inner = height - 2 * density.padY
+        val inner = height - 2 * density.heroPadY
         var x = density.padX
         if (picture != null) {
             picture.isVisible = pic != null
             if (pic != null) {
-                picture.setBounds(x, density.padY + (inner - pic.height) / 2, pic.width, pic.height)
+                picture.setBounds(x, density.heroPadY + (inner - pic.height) / 2, pic.width, pic.height)
                 x += pic.width + PICTURE_GAP
             }
         }
-        texts.setBounds(x, density.padY + (inner - textH) / 2, textW, textH)
+        texts.setBounds(x, density.heroPadY + (inner - textH) / 2, textW, textH)
     }
 
     override fun paintComponent(g: Graphics) {
@@ -300,6 +343,7 @@ internal class FocusHero(
 
     private companion object {
         const val PICTURE_GAP = 28
+        const val TEXT_GAP = 8
     }
 }
 
@@ -336,7 +380,7 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
         this.left = left
         this.right = right
         this.note = note?.takeIf { it.isNotBlank() }?.let {
-            WrapText(it, UiKit.font(12.5f), noteColor, 1.4f, 400).apply { name = "detect-foot-note" }
+            WrapText(it, UiKit.font(12f), noteColor, 1.4f, 400).apply { name = "detect-foot-note" }
         }
         (left + right).forEach { add(it) }
         this.note?.let { add(it) }
@@ -482,7 +526,7 @@ internal class FocusCard(
     }
 
     private fun mainHeight(width: Int): Int =
-        main?.let { 2 * density.padY + heightAtWidth(it, width - 2 * density.padX) } ?: 0
+        main?.let { density.padY + density.mainBottom + heightAtWidth(it, width - 2 * density.padX) } ?: 0
 
     private fun bodyHeight(width: Int): Int = (hero?.let { heightAtWidth(it, width) } ?: 0) + mainHeight(width)
 
@@ -519,6 +563,11 @@ internal class FocusCard(
         }
         val g3 = UiKit.smooth(g)
         try {
+            // box-shadow: 0 1px 0 var(--highlight) inset: a light line under the top border
+            g3.clip(shape())
+            g3.color = Palette.HIGHLIGHT
+            g3.fillRect(0, 1, width, 1)
+            g3.clip = null
             g3.color = Palette.LINE
             g3.stroke = BasicStroke(1f)
             g3.draw(shape())
@@ -581,6 +630,17 @@ internal class FocusPage(
 
     private fun columnWidth() = minOf(width - 2 * FocusLayout.PAGE_PAD_X, maxWidth).coerceAtLeast(320)
 
+    // The shadow of the card (.b-card box-shadow 0 18px 40px -18px var(--shade-2))
+    override fun paintComponent(g: Graphics) {
+        val r = card.bounds.takeIf { it.width > 0 && it.height > 0 } ?: return
+        val g2 = UiKit.smooth(g)
+        try {
+            paintShadow(g2, r)
+        } finally {
+            g2.dispose()
+        }
+    }
+
     override fun getPreferredSize(): Dimension {
         val top = FocusLayout.PAGE_TOP + (if (steps != null) FocusLayout.STEPS_HEIGHT + FocusLayout.STEPS_GAP else 0)
         return Dimension(maxWidth + 2 * FocusLayout.PAGE_PAD_X, top + card.heightForWidth(maxWidth) + FocusLayout.PAGE_BOTTOM)
@@ -615,7 +675,8 @@ internal class FocusPage(
 }
 
 /** A round icon with a tinted circle behind it, in [color]. */
-internal class Disc(private val ikon: Ikon?, private val color: Color, private val size: Int = 36, private val solid: Boolean = false) : JComponent() {
+internal class Disc(private val ikon: Ikon?, private val color: Color, private val size: Int = 36, private val solid: Boolean = false,
+                    private val iconSize: Int = (size * 0.55).toInt()) : JComponent() {
     var number: String? = null
 
     init {
@@ -644,7 +705,7 @@ internal class Disc(private val ikon: Ikon?, private val color: Color, private v
                 return
             }
             ikon?.let {
-                val icon = UiKit.icon(it, (size * 0.55).toInt(), ink)
+                val icon = UiKit.icon(it, iconSize, ink)
                 icon.paintIcon(this, g2, (size - icon.iconWidth) / 2, (size - icon.iconHeight) / 2)
             }
         } finally {
@@ -749,10 +810,11 @@ internal class NextBox(
     private val active: Boolean = true,
     id: String? = null,
 ) : JPanel(null), HeightForWidth {
-    private val disc = Disc(ikon, if (active) tone.ink else Palette.FG_3, DISC, solid = active)
+    // .next of the mockups: a 44 px lime disc with a 22 px icon, the title 600 16px/1.3, the text 13 px --fg-2
+    private val disc = Disc(ikon, if (active) tone.ink else Palette.FG_3, DISC, solid = active, iconSize = 22)
     private val texts = Stack(gap = 3).apply {
-        add(WrapText(title, UiKit.font(15f, UiKit.Weight.SEMIBOLD), Palette.FG_STRONG, 1.3f, 400).apply { name = id?.let { "$it-title" } })
-        text?.let { add(WrapText(it, UiKit.font(12.5f), Palette.FG_2, 1.45f, 400).apply { name = id?.let { "$it-text" } }) }
+        add(WrapText(title, UiKit.font(16f, UiKit.Weight.SEMIBOLD), Palette.FG, 1.3f, 400).apply { name = id?.let { "$it-title" } })
+        text?.let { add(WrapText(it, UiKit.font(13f), Palette.FG_2, 1.45f, 400).apply { name = id?.let { "$it-text" } }) }
     }
 
     init {
@@ -809,17 +871,19 @@ internal class NextBox(
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
+            // border: --lime-line (60 %) for the lime box
             UiKit.paintBox(g2, 0, 0, width - 1, height - 1, FocusLayout.BOX_RADIUS,
-                if (active) tone.fill else Palette.PANEL_DIM, if (active) tone.line else Palette.LINE)
+                if (active) tone.fill else Palette.PANEL_DIM, if (!active) Palette.LINE else if (tone == Tone.LIME) Palette.LIME_LINE else tone.line)
         } finally {
             g2.dispose()
         }
     }
 
     private companion object {
-        const val PAD_X = 20
-        const val PAD_Y = 16
-        const val DISC = 42
+        // the CSS padding (18 20) is inside the 1 px border
+        const val PAD_X = 21
+        const val PAD_Y = 19
+        const val DISC = 44
         const val DISC_GAP = 16
         const val GAP = 10
         const val MIN_TEXT = 220
@@ -832,15 +896,16 @@ internal class NextBox(
  */
 internal class StageStrip(private val items: List<Pair<String, SegState>>, id: String? = null) : JPanel(null), HeightForWidth {
     private val labels = items.map { (text, state) ->
+        // .pipe .seg-s span: 11.5 px, --fg-3; done --fg-2; stopped and again --yellow; failed --red 600
         val color = when (state) {
             SegState.DONE -> Palette.FG_2
-            SegState.FAILED -> Palette.RED_TEXT
-            SegState.STOPPED, SegState.AGAIN -> Palette.YELLOW_TEXT
+            SegState.FAILED -> Palette.RED
+            SegState.STOPPED, SegState.AGAIN -> Palette.YELLOW
             SegState.NOW -> Palette.FG
             SegState.TODO -> Palette.FG_3
         }
-        val bold = state == SegState.FAILED || state == SegState.STOPPED || state == SegState.NOW
-        WrapText(text, UiKit.font(11.5f, if (bold) UiKit.Weight.BOLD else UiKit.Weight.REGULAR), color, 1.3f, 140)
+        val bold = state == SegState.FAILED || state == SegState.NOW
+        WrapText(text, UiKit.font(11.5f, if (bold) UiKit.Weight.SEMIBOLD else UiKit.Weight.REGULAR), color, 1.3f, 140)
     }
 
     init {
@@ -866,19 +931,28 @@ internal class StageStrip(private val items: List<Pair<String, SegState>>, id: S
             val w = columnWidth(width)
             items.forEachIndexed { i, (_, state) ->
                 val x = i * (w + GAP)
-                g2.color = segColor(state)
-                g2.fill(RoundRectangle2D.Double(x.toDouble(), 0.0, w.toDouble(), BAR.toDouble(), 5.0, 5.0))
+                val bar = RoundRectangle2D.Double(x.toDouble(), 0.0, w.toDouble(), BAR.toDouble(), 6.0, 6.0)
                 if (state == SegState.AGAIN) {
-                    // A step that runs again: stripes over the bar
-                    g2.color = Palette.TRACK
+                    // A step that runs again: --yellow-line stripes (135°, 5 px of each 10 px) on no fill, with a 1 px
+                    // --yellow-line outline inside the bar
                     val clip = g2.clip
-                    g2.clipRect(x, 0, w, BAR)
-                    var sx = x - BAR
-                    while (sx < x + w) {
-                        g2.fillPolygon(intArrayOf(sx, sx + 4, sx + 4 + BAR, sx + BAR), intArrayOf(BAR, BAR, 0, 0), 4)
-                        sx += 9
+                    g2.clip(bar)
+                    g2.color = Palette.YELLOW_LINE
+                    // 135°: the stripes go from the bottom left to the top right; 10 px along the gradient line
+                    val step = 10 * Math.sqrt(2.0)
+                    var sx = x - BAR - step
+                    while (sx < x + w + BAR) {
+                        val p = java.awt.geom.Path2D.Double().apply {
+                            moveTo(sx, BAR.toDouble()); lineTo(sx + step / 2, BAR.toDouble()); lineTo(sx + step / 2 + BAR, 0.0); lineTo(sx + BAR, 0.0); closePath()
+                        }
+                        g2.fill(p)
+                        sx += step
                     }
                     g2.clip = clip
+                    g2.draw(RoundRectangle2D.Double(x + 0.5, 0.5, w - 1.0, BAR - 1.0, 5.0, 5.0))
+                } else {
+                    g2.color = segColor(state)
+                    g2.fill(bar)
                 }
             }
         } finally {
@@ -887,8 +961,8 @@ internal class StageStrip(private val items: List<Pair<String, SegState>>, id: S
     }
 
     private companion object {
-        const val BAR = 5
-        const val LABEL_GAP = 7
+        const val BAR = 6
+        const val LABEL_GAP = 6
         const val GAP = 6
     }
 }
@@ -968,4 +1042,39 @@ internal fun gapPart(height: Int): JComponent = JPanel().apply {
 internal fun leftOf(component: Component): JComponent = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0)).apply {
     isOpaque = false
     add(component)
+}
+
+/**
+ * Paints the CSS shadow `0 [offsetY]px [blur]px [spread]px [shade]` of a box at [r] with the radius of the
+ * card: the box moved down by [offsetY] and grown by [spread] (a negative spread makes it smaller), blurred with a
+ * Gaussian of a sigma of half the blur. Layers of round rectangles build the blur.
+ */
+internal fun paintShadow(g2: java.awt.Graphics2D, r: Rectangle, offsetY: Int = 18, blur: Int = 40, spread: Int = -18, shade: Color = Palette.SHADE_2) {
+    val sigma = blur / 2.0
+    val x0 = r.x - spread.toDouble()
+    val y0 = r.y + offsetY - spread.toDouble()
+    val w0 = r.width + 2.0 * spread
+    val h0 = r.height + 2.0 * spread
+    if (w0 <= 0 || h0 <= 0) return
+    var before = 0.0
+    // From the outside in: each layer adds the coverage between its distance and the distance of the layer before
+    for (i in blur downTo -blur step 2) {
+        val cover = 1.0 - phi(i / sigma)
+        val add = ((cover - before) / (1.0 - before)).coerceAtLeast(0.0)
+        before = cover
+        val a = (shade.alpha * add).toInt()
+        if (a <= 0) continue
+        g2.color = Palette.withAlpha(shade, a.coerceAtMost(255))
+        val e = i.toDouble()
+        val arc = 2.0 * (FocusLayout.CARD_RADIUS + e).coerceAtLeast(0.0)
+        g2.fill(RoundRectangle2D.Double(x0 - e, y0 - e, w0 + 2 * e, h0 + 2 * e, arc, arc))
+    }
+}
+
+/** The normal distribution function, for the blur of [paintShadow]. */
+private fun phi(x: Double): Double {
+    val t = 1.0 / (1.0 + 0.2316419 * kotlin.math.abs(x))
+    val d = 0.3989423 * kotlin.math.exp(-x * x / 2)
+    val p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))))
+    return if (x >= 0) 1 - p else p
 }

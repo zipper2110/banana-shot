@@ -1,6 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
-import org.kordamp.ikonli.material2.Material2AL
+import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.litvin.i18n.tr
 import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.HeightForWidth
@@ -220,12 +220,12 @@ internal class FilmingTips : JPanel(null), HeightForWidth {
         font = UiKit.font(12.5f)
         foreground = Palette.FG_2
     }
-    private val previous = UiButton("", Material2AL.CHEVRON_LEFT).apply {
+    private val previous = UiButton("", Material2OutlinedAL.CHEVRON_LEFT).apply {
         name = "detect-tips-previous"
         toolTipText = tr("detect.vcheck.previous")
         addActionListener { page(-1) }
     }
-    private val next = UiButton("", Material2AL.CHEVRON_RIGHT).apply {
+    private val next = UiButton("", Material2OutlinedAL.CHEVRON_RIGHT).apply {
         name = "detect-tips-next"
         toolTipText = tr("detect.vcheck.next")
         addActionListener { page(1) }
@@ -326,6 +326,6 @@ internal class FilmingTips : JPanel(null), HeightForWidth {
 }
 
 /** The block of the filming [tips] (the slideshow), as the video check step shows it. */
-internal fun filmingTipsGroup(tips: FilmingTips) = DialogGroup(tr("detect.vcheck.tips"), Material2AL.LIGHTBULB, "detect-vcheck-tips").apply {
+internal fun filmingTipsGroup(tips: FilmingTips) = DialogGroup(tr("detect.vcheck.tips"), Material2OutlinedAL.LIGHTBULB, "detect-vcheck-tips").apply {
     indented(tips, 14, 12)
 }

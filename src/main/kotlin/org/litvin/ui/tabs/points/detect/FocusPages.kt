@@ -1,8 +1,8 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.material2.Material2AL
-import org.kordamp.ikonli.material2.Material2MZ
+import org.kordamp.ikonli.material2.Material2OutlinedAL
+import org.kordamp.ikonli.material2.Material2OutlinedMZ
 import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
@@ -37,7 +37,7 @@ internal object FocusTexts {
     fun stepsDone(done: Int, count: Int) = tr("detect.focus.stepsDone", "done" to done, "count" to count)
     fun runTime(time: String) = tr("detect.focus.runTime", "time" to time)
     fun ringOf(count: Int) = tr("detect.focus.ring.of", "count" to count)
-    val RING_ALL get() = tr("detect.focus.ring.all")
+    fun ringAll(count: Int) = tr("detect.focus.ring.all", "count" to count)
     val RUN_STEPS get() = tr("detect.focus.runSteps")
     val OPEN_POINTS get() = tr("detect.focus.openPoints")
     val STAGE_DONE get() = tr("detect.focus.stage.done")
@@ -86,7 +86,7 @@ internal object FocusPages {
     fun earlierArt(run: EarlierRun, auto: List<PointV1>): HeroArt = when {
         run.finished && run.imported && auto.isNotEmpty() -> {
             val reviewed = auto.count { it.auto?.checked == true }
-            if (reviewed == auto.size) RingArt(auto.size.toString(), FocusTexts.RING_ALL, 1.0)
+            if (reviewed == auto.size) RingArt(auto.size.toString(), FocusTexts.ringAll(auto.size), 1.0)
             else RingArt(reviewed.toString(), FocusTexts.ringOf(auto.size), reviewed.toDouble() / auto.size)
         }
         run.finished -> ResultBarsArt()
@@ -98,42 +98,50 @@ internal object FocusPages {
         val stage = run.openStage?.let(DetectTexts::stage)
         val reviewed = auto.count { it.auto?.checked == true }
         return when {
-            run.finished && !run.imported -> tr("detect.focus.earlier.notAdded")
+            run.finished && !run.imported -> run.rallies?.let { tr("detect.focus.earlier.notAddedCount", "rallies" to WizardTexts.rallies(it)) }
+                ?: tr("detect.focus.earlier.notAdded")
             run.finished && auto.isNotEmpty() && reviewed == auto.size -> tr("detect.focus.earlier.allReviewed")
+            run.finished && auto.isNotEmpty() && reviewed == 0 -> tr("detect.focus.earlier.notReviewed")
             run.finished && auto.isNotEmpty() -> tr("detect.focus.earlier.openReview")
             run.finished && run.partial -> WizardTexts.STATE_PARTIAL
             run.finished -> WizardTexts.STATE_FINISHED
             run.failed -> WizardTexts.stateFailed(stage)
             stage == null && run.nextStage != null -> WizardTexts.stoppedBefore(DetectTexts.stage(run.nextStage))
-            else -> WizardTexts.stateStopped(stage)
+            stage != null -> tr("detect.focus.earlier.stopped", "stage" to stage)
+            else -> WizardTexts.stateStopped(null)
         }
     }
 
-    /** The chips of step 0: the detected rallies and the run time. */
-    fun earlierChips(run: EarlierRun): JComponent? {
-        val chips = listOfNotNull(
-            run.rallies?.let { Chip(WizardTexts.rallies(it), Material2MZ.SPORTS_TENNIS, Tone.NEUTRAL, "detect-earlier-rallies") },
-            run.runSeconds?.let { Chip(FocusTexts.runTime(DetectTexts.duration(it)), Material2MZ.TIMER, Tone.NEUTRAL, "detect-earlier-time") },
-        )
-        return chips.takeIf { it.isNotEmpty() }?.let { WrapRow(it) }
+    /**
+     * The meta line of step 0 (.b-meta of option B): a timer icon and the run time, 12.5 px in --fg-3, 4 px under the
+     * lede. The count of rallies is not here: the picture or the lede gives it (each fact shows one time only).
+     */
+    fun earlierMeta(run: EarlierRun): JComponent? = run.runSeconds?.let {
+        JLabel(FocusTexts.runTime(DetectTexts.duration(it)), UiKit.icon(Material2OutlinedMZ.TIMER, 15, Palette.FG_3), SwingConstants.LEFT).apply {
+            name = "detect-earlier-time"
+            font = UiKit.font(12.5f)
+            foreground = Palette.FG_3
+            iconTextGap = 6
+            border = javax.swing.BorderFactory.createEmptyBorder(4, 0, 0, 0)
+        }
     }
 
     /**
      * The main part of step 0: the steps of a run that is not finished, the steps that run again, the error, and the
      * box of the next action [next].
      */
-    fun earlierMain(run: EarlierRun, done: String, serve: Boolean, next: JComponent?): JComponent = Stack(gap = FocusLayout.PART_GAP).apply {
+    fun earlierMain(run: EarlierRun, serve: Boolean, next: JComponent?): JComponent = Stack(gap = FocusLayout.PART_GAP).apply {
         name = "detect-earlier"
         if (!run.finished) {
-            add(headRow(FocusTexts.RUN_STEPS, done, "detect-earlier-done"), gapAfter = 10)
+            add(headRow(FocusTexts.RUN_STEPS), gapAfter = 10)
             add(StageStrip(runStages(run, serve), "detect-earlier-stages"))
         }
         if (run.runAgain.isNotEmpty()) {
-            add(Callout(Material2MZ.REPLAY, WizardTexts.EARLIER_AGAIN, WizardTexts.runsAgain(run.runAgain), small = true,
+            add(Callout(Material2OutlinedMZ.REPLAY, WizardTexts.EARLIER_AGAIN, WizardTexts.runsAgain(run.runAgain), small = true,
                 textId = "detect-earlier-again-title", secondId = "detect-earlier-again"))
         }
         run.error?.let {
-            add(Callout(Material2AL.ERROR_OUTLINE, it, null, Tone.RED, textId = "detect-earlier-error", small = true))
+            add(Callout(Material2OutlinedAL.ERROR_OUTLINE, it, null, Tone.RED, textId = "detect-earlier-error", small = true))
         }
         next?.let { add(it) }
     }
@@ -142,14 +150,14 @@ internal object FocusPages {
 
     /** The tiles of step 1: the other apps, singles or doubles, and the preview note with "Send feedback". */
     fun noticeTiles(onFeedback: (message: String) -> Unit): JComponent {
-        val feedback = UiButton(WizardTexts.SEND_FEEDBACK, Material2AL.FEEDBACK, UiButton.Kind.QUIET).apply {
+        val feedback = UiButton(WizardTexts.SEND_FEEDBACK, Material2OutlinedAL.FEEDBACK, UiButton.Kind.QUIET).apply {
             name = "detect-notice-feedback"
             addActionListener { onFeedback(WizardTexts.FEEDBACK_START + " ") }
         }
         return TileRow(listOf(
-            FocusTile(FocusTile.iconHead(Material2AL.APPS, Palette.FG_2), tr("detect.focus.notice.apps"), WizardTexts.NOTICE_APPS, textId = "detect-notice-apps"),
-            FocusTile(FocusTile.iconHead(Material2MZ.PERSON, Palette.BLUE), tr("detect.focus.notice.singles"), WizardTexts.NOTICE_DOUBLES, textId = "detect-notice-doubles"),
-            FocusTile(FocusTile.iconHead(Material2MZ.SCIENCE, Palette.LIME), tr("detect.focus.notice.preview"), tr("detect.focus.notice.previewText"),
+            FocusTile(FocusTile.iconHead(Material2OutlinedAL.APPS, Palette.FG_2), tr("detect.focus.notice.apps"), WizardTexts.NOTICE_APPS, textId = "detect-notice-apps"),
+            FocusTile(FocusTile.iconHead(Material2OutlinedMZ.PERSON, Palette.BLUE), tr("detect.focus.notice.singles"), WizardTexts.NOTICE_DOUBLES, textId = "detect-notice-doubles"),
+            FocusTile(FocusTile.iconHead(Material2OutlinedMZ.SCIENCE, Palette.LIME), tr("detect.focus.notice.preview"), tr("detect.focus.notice.previewText"),
                 leftOf(feedback), id = "detect-notice-preview-block", textId = "detect-notice-preview"),
         )).apply { name = "detect-notice-tiles" }
     }
@@ -181,9 +189,9 @@ internal object FocusPages {
         val chips = listOfNotNull(
             stage?.let {
                 Chip(if (stopped) WizardTexts.stateStopped(it) else WizardTexts.stateFailed(it),
-                    if (stopped) Material2MZ.STOP_CIRCLE else Material2AL.ERROR_OUTLINE, tone, "detect-failed-stage")
+                    if (stopped) Material2OutlinedMZ.STOP_CIRCLE else Material2OutlinedAL.ERROR_OUTLINE, tone, "detect-failed-stage")
             },
-            run?.runSeconds?.let { Chip(FocusTexts.runTime(DetectTexts.duration(it)), Material2MZ.TIMER, Tone.NEUTRAL, "detect-failed-time") },
+            run?.runSeconds?.let { Chip(FocusTexts.runTime(DetectTexts.duration(it)), Material2OutlinedMZ.TIMER, Tone.NEUTRAL, "detect-failed-time") },
         )
         return FocusHero(
             StepDotsArt(states.map { it.second }, FocusTexts.stepsDone(done, states.size)),
@@ -201,7 +209,7 @@ internal object FocusPages {
         val error = errorText ?: state?.message?.let(DetectTexts::error) ?: run?.error
         val parts = Stack(gap = FocusLayout.PART_GAP).apply { name = "detect-failed" }
         if (!stopped && error != null) {
-            parts.add(Callout(Material2AL.ERROR_OUTLINE, error, state?.logFile?.absolutePath, Tone.RED, textId = "detect-failed-error",
+            parts.add(Callout(Material2OutlinedAL.ERROR_OUTLINE, error, state?.logFile?.absolutePath, Tone.RED, textId = "detect-failed-error",
                 secondId = "detect-failed-log", small = true))
         }
         if (run != null && errorText == null) {
@@ -219,9 +227,9 @@ internal object FocusPages {
         val mismatch = WizardPages.resultMismatchText(format) != null
         val chips = listOfNotNull(
             WizardPages.resultFormatLine(format)?.let {
-                Chip(it, if (mismatch) Material2MZ.WARNING else Material2AL.CHECK, if (mismatch) Tone.YELLOW else Tone.LIME, "detect-result-format")
+                Chip(it, if (mismatch) Material2OutlinedMZ.WARNING else Material2OutlinedAL.CHECK, if (mismatch) Tone.YELLOW else Tone.LIME, "detect-result-format")
             },
-            runSeconds?.let { Chip(FocusTexts.runTime(DetectTexts.duration(it)), Material2MZ.TIMER, Tone.NEUTRAL, "detect-result-time") },
+            runSeconds?.let { Chip(FocusTexts.runTime(DetectTexts.duration(it)), Material2OutlinedMZ.TIMER, Tone.NEUTRAL, "detect-result-time") },
         )
         val art = ClipsArt()
         return FocusHero(
@@ -240,7 +248,7 @@ internal object FocusPages {
     fun resultMain(format: ResultFormat?, warnings: List<String>, startOver: JComponent): JComponent = Stack(gap = FocusLayout.PART_GAP).apply {
         name = "detect-result"
         WizardPages.resultMismatchText(format)?.let { text ->
-            add(Callout(Material2MZ.WARNING, tr("detect.result.mismatch.title"), text, Tone.YELLOW, textId = "detect-result-mismatch-title",
+            add(Callout(Material2OutlinedMZ.WARNING, tr("detect.result.mismatch.title"), text, Tone.YELLOW, textId = "detect-result-mismatch-title",
                 secondId = "detect-result-mismatch-text", action = startOver, small = true).apply { name = "detect-result-mismatch" })
         }
         add(eyebrow(FocusTexts.IN_REVIEW, Palette.FG_3), gapAfter = 8)
@@ -249,11 +257,11 @@ internal object FocusPages {
                 badge = FocusTexts.OPTIONAL.takeIf { i == 1 })
         }))
         // A197 item 16 (the user, 2026-12-13): the detection can miss points and add false points; how to fix both
-        val limits = Callout(Material2MZ.SCIENCE, tr("detect.result.limits.title"), WizardPages.resultLimitsText(), Tone.BLUE,
+        val limits = Callout(Material2OutlinedMZ.SCIENCE, tr("detect.result.limits.title"), WizardPages.resultLimitsText(), Tone.BLUE,
             textId = "detect-result-limits-title", secondId = "detect-result-limits-text", small = true).apply { name = "detect-result-limits" }
         // The warnings of the run (no sound, no court, ...) are next to the limits, so that the page stays low
         val notes = DetectTexts.warnings(warnings)?.let { text ->
-            Callout(Material2MZ.WARNING, text, null, Tone.YELLOW, textId = "detect-result-warnings-text", small = true)
+            Callout(Material2OutlinedMZ.WARNING, text, null, Tone.YELLOW, textId = "detect-result-warnings-text", small = true)
                 .apply { name = "detect-result-warnings" }
         }
         add(if (notes != null) TileRow(listOf(notes, limits)) else limits)
@@ -305,7 +313,7 @@ internal class FocusProgress {
             add(runState)
             add(total)
             add(stages)
-            add(Callout(Material2MZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE, small = true).apply { name = "detect-load-note" })
+            add(Callout(Material2OutlinedMZ.SPEED, DetectTexts.RUN_LOAD, WizardTexts.NOTICE_CLOSE, small = true).apply { name = "detect-load-note" })
         }
         val right = Stack(gap = 12).apply {
             tips?.let { add(it) }
@@ -500,7 +508,7 @@ internal class StageList : JPanel(null), HeightForWidth {
                         g2.fillOval(x, cy - DISC / 2, DISC, DISC)
                         g2.color = Palette.LIME_LINE
                         g2.drawOval(x, cy - DISC / 2, DISC, DISC)
-                        val icon = UiKit.icon(Material2AL.CHECK, 15, Palette.LIME)
+                        val icon = UiKit.icon(Material2OutlinedAL.CHECK, 15, Palette.LIME)
                         icon.paintIcon(this, g2, x + (DISC - icon.iconWidth) / 2 + 1, cy - icon.iconHeight / 2)
                     }
                     else -> {

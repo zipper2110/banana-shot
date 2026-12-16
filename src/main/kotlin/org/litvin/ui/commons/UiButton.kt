@@ -26,8 +26,15 @@ internal class UiButton(
     kind: Kind = Kind.SECONDARY,
     private val buttonHeight: Int = HEIGHT,
     private val fontSize: Float = 12.5f,
+    /** The space at each side of the content. Null: 10 or 12, from the height. */
+    private val padX: Int? = null,
+    private val iconSize: Int = ICON_SIZE,
+    private val gap: Int = GAP,
+    private val disabledAlpha: Float = 0.35f,
+    /** The weight of the text of the kinds that are not lime. Null: the weight of the kind. */
+    private val weight: UiKit.Weight? = null,
 ) : JButton(text) {
-    enum class Kind { SECONDARY, LIME, DANGER, GHOST, QUIET, LIME_OUTLINE }
+    enum class Kind { SECONDARY, LIME, DANGER, GHOST, QUIET, LIME_OUTLINE, DANGER_GHOST }
 
     /** The look of the button. A change can show a new state, for example a done task (A155). */
     var kind: Kind = kind
@@ -42,8 +49,15 @@ internal class UiButton(
     private val textFont
         get() = when (kind) {
             Kind.LIME, Kind.LIME_OUTLINE -> UiKit.font(fontSize, UiKit.Weight.BOLD)
-            Kind.DANGER -> UiKit.font(fontSize, UiKit.Weight.SEMIBOLD)
-            else -> UiKit.font(fontSize)
+            Kind.DANGER -> UiKit.font(fontSize, weight ?: UiKit.Weight.SEMIBOLD)
+            else -> UiKit.font(fontSize, weight ?: UiKit.Weight.REGULAR)
+        }
+
+    /** True: the icon is after the text, for example the arrow of "Next" (the Detect mockups, S3 2026-12-17). */
+    var iconAfter = false
+        set(value) {
+            field = value
+            repaint()
         }
 
     private var cachedIcon: Pair<Color, Icon>? = null
@@ -141,12 +155,12 @@ internal class UiButton(
     private fun iconFor(color: Color): Icon? {
         val source = ikon ?: return null
         cachedIcon?.let { (c, icon) -> if (c == color) return icon }
-        return UiKit.icon(source, ICON_SIZE, color).also { cachedIcon = color to it }
+        return UiKit.icon(source, iconSize, color).also { cachedIcon = color to it }
     }
 
     private fun leadingWidth(text: String?) = when {
         swatch != null -> SWATCH + SWATCH_GAP
-        ikon != null -> ICON_SIZE + if (text.isNullOrEmpty()) 0 else GAP
+        ikon != null -> iconSize + if (text.isNullOrEmpty()) 0 else gap
         else -> 0
     }
 
@@ -160,7 +174,7 @@ internal class UiButton(
 
     /** The preferred width of this button with [text]. An empty text gives the width of the icon button. */
     fun preferredWidthFor(text: String?): Int {
-        val padding = if (buttonHeight < HEIGHT) 10 else 12
+        val padding = padX ?: if (buttonHeight < HEIGHT) 10 else 12
         return ceil(contentWidth(text)).toInt() + padding * 2 + 2
     }
 
@@ -216,6 +230,13 @@ internal class UiButton(
                     fg = if (hover) Palette.FG else Palette.FG_2
                     iconColor = fg
                 }
+                Kind.DANGER_GHOST -> {
+                    // .btn-danger-ghost of the Detect mockups: --red-text on no box; the box shows on hover
+                    fill = if (hover) Palette.RED_TINT else null
+                    border = if (hover) Palette.RED_LINE else null
+                    fg = Palette.RED_TEXT
+                    iconColor = fg
+                }
                 Kind.LIME_OUTLINE -> {
                     fill = if (hover) Palette.LIME_TINT else null
                     border = Palette.LIME
@@ -223,7 +244,7 @@ internal class UiButton(
                     iconColor = Palette.LIME
                 }
             }
-            val alpha = if (isEnabled) 1f else 0.35f
+            val alpha = if (isEnabled) 1f else disabledAlpha
             if (alpha < 1f) g2.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha)
             val part = progress
             if (part == null) {
@@ -243,9 +264,12 @@ internal class UiButton(
             if (color != null) {
                 UiKit.paintBox(g2, x.toInt(), (height - SWATCH) / 2, SWATCH, SWATCH, 3, color, Palette.HIGHLIGHT_3)
                 x += SWATCH + SWATCH_GAP
-            } else if (icon != null) {
+            } else if (icon != null && !iconAfter) {
                 icon.paintIcon(this, g2, x.toInt(), (height - icon.iconHeight) / 2)
-                x += ICON_SIZE + GAP
+                x += iconSize + gap
+            } else if (icon != null) {
+                // The icon goes after the text: the text starts at the left of the content
+                icon.paintIcon(this, g2, (x + UiKit.textWidth(text.orEmpty(), textFont) + gap).toInt(), (height - icon.iconHeight) / 2)
             }
             // 2 lines only when the 1-line text does not fit in the button; a text that fits looks as before.
             val lines = twoLines(text)?.takeIf { contentWidth() + WRAP_MARGIN * 2 > width }

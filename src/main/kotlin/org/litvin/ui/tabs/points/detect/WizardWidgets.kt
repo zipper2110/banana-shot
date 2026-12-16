@@ -1,8 +1,8 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.kordamp.ikonli.Ikon
-import org.kordamp.ikonli.material2.Material2AL
-import org.kordamp.ikonli.material2.Material2MZ
+import org.kordamp.ikonli.material2.Material2OutlinedAL
+import org.kordamp.ikonli.material2.Material2OutlinedMZ
 import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
@@ -138,10 +138,10 @@ internal class StepRow(labels: List<String>) : JComponent() {
                     }
                 }
                 val mark = when {
-                    cross -> UiKit.icon(Material2AL.CLOSE, 14, Palette.RED)
-                    failEnd -> UiKit.icon(Material2MZ.PRIORITY_HIGH, 14, if (now) Palette.ON_LIME else Palette.RED)
-                    done -> UiKit.icon(Material2AL.CHECK, 14, Palette.LIME)
-                    last -> UiKit.icon(Material2MZ.OPEN_IN_NEW, 13, if (now) Palette.ON_LIME else Palette.FG_3)
+                    cross -> UiKit.icon(Material2OutlinedAL.CLOSE, 14, Palette.RED)
+                    failEnd -> UiKit.icon(Material2OutlinedMZ.PRIORITY_HIGH, 14, if (now) Palette.ON_LIME else Palette.RED)
+                    done -> UiKit.icon(Material2OutlinedAL.CHECK, 14, Palette.LIME)
+                    last -> UiKit.icon(Material2OutlinedMZ.OPEN_IN_NEW, 13, if (now) Palette.ON_LIME else Palette.FG_3)
                     else -> null
                 }
                 if (mark != null) {
@@ -211,17 +211,20 @@ internal class Callout(
     private val action: JComponent? = null,
     small: Boolean = false,
 ) : JPanel(null), HeightForWidth {
-    private val iconLabel = JLabel(UiKit.icon(icon, if (small) 20 else 26, tone.ink)).apply { verticalAlignment = SwingConstants.TOP }
-    private val texts = Stack(gap = 4).apply {
-        add(WrapText(text, UiKit.font(if (small) 13.5f else 14.5f, UiKit.Weight.SEMIBOLD), tone.text, 1.4f, TEXT_WIDTH).apply {
+    // .callout of the mockups (padding 13 16, a 22 px icon, the title 600 13 px in the tone color, the text --fg; a
+    // warning has --yellow-text) and the smaller .again-box (padding 12 16, a 20 px icon)
+    private val iconLabel = JLabel(UiKit.icon(icon, if (small) 20 else 22, tone.ink)).apply { verticalAlignment = SwingConstants.TOP }
+    private val texts = Stack(gap = 0).apply {
+        add(WrapText(text, UiKit.font(13f, UiKit.Weight.SEMIBOLD), tone.text, 1.45f, TEXT_WIDTH).apply {
             name = textId
         })
-        if (second != null) add(WrapText(second, UiKit.font(13f), Palette.FG_2, 1.4f, TEXT_WIDTH).apply { name = secondId })
+        if (second != null) add(WrapText(second, UiKit.font(13f), if (tone == Tone.YELLOW) Palette.YELLOW_TEXT else Palette.FG, 1.45f, TEXT_WIDTH).apply { name = secondId })
     }
 
     init {
         isOpaque = false
-        border = if (small) BorderFactory.createEmptyBorder(10, 14, 10, 14) else BorderFactory.createEmptyBorder(12, 14, 12, 14)
+        // the CSS padding is inside the 1 px border
+        border = if (small) BorderFactory.createEmptyBorder(13, 17, 13, 17) else BorderFactory.createEmptyBorder(14, 17, 14, 17)
         add(iconLabel)
         add(texts)
         action?.let { add(it) }
@@ -287,10 +290,11 @@ internal class Callout(
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
-            g2.color = if (tone == Tone.YELLOW) Palette.YELLOW_TINT else tone.fill
-            g2.fillRoundRect(0, 0, width - 1, height - 1, 12, 12)
-            g2.color = if (tone == Tone.YELLOW) Palette.YELLOW_LINE else tone.line
-            g2.drawRoundRect(0, 0, width - 1, height - 1, 12, 12)
+            // an information callout has the card colors (.callout.info)
+            g2.color = if (tone == Tone.BLUE || tone == Tone.NEUTRAL) Palette.CARD else tone.fill
+            g2.fillRoundRect(0, 0, width - 1, height - 1, 20, 20)
+            g2.color = if (tone == Tone.BLUE || tone == Tone.NEUTRAL) Palette.LINE else tone.line
+            g2.drawRoundRect(0, 0, width - 1, height - 1, 20, 20)
         } finally {
             g2.dispose()
         }

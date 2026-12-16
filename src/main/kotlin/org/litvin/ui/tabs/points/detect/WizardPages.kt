@@ -9,7 +9,7 @@ import javax.swing.JComponent
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.SwingUtilities
-import org.kordamp.ikonli.material2.Material2AL
+import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.litvin.autodetect.DetectStage
 import org.litvin.i18n.tr
 import org.litvin.ui.commons.DialogGroup
@@ -53,7 +53,7 @@ internal object WizardPages {
 
     /** The block of the clip times before and after a rally. */
     fun clips(padBefore: JComboBox<Int>, padAfter: JComboBox<Int>) =
-        DialogGroup(WizardTexts.CLIPS, Material2AL.ADD, labelWidth = rowLabelWidth(WizardTexts.BEFORE, WizardTexts.AFTER)).apply {
+        DialogGroup(WizardTexts.CLIPS, Material2OutlinedAL.ADD, labelWidth = rowLabelWidth(WizardTexts.BEFORE, WizardTexts.AFTER)).apply {
             row(WizardTexts.BEFORE, leftAligned(padBefore))
             row(WizardTexts.AFTER, leftAligned(padAfter))
         }

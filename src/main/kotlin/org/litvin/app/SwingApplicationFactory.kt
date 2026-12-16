@@ -437,7 +437,7 @@ object SwingApplicationFactory {
             fun currentHelpPage(): HelpPage = when (currentCard) {
                 CARD_PROJECTS -> HelpPage.PROJECTS
                 CARD_POINTS -> HelpPage.POINTS
-                CARD_DETECT -> HelpPage.POINTS
+                CARD_DETECT -> HelpPage.DETECT
                 // The help has a page for each sub-tab of Colors & Transform.
                 CARD_ADJUST_VIDEO -> if (adjustVideoPanel.section == AdjustSection.TRANSFORM) HelpPage.CROP else HelpPage.COLORS
                 CARD_STATS -> HelpPage.STATISTICS

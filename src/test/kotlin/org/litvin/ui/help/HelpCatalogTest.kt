@@ -14,6 +14,7 @@ class HelpCatalogTest {
                 HelpPage.PROJECTS,
                 HelpPage.COLORS,
                 HelpPage.CROP,
+                HelpPage.DETECT,
                 HelpPage.POINTS,
                 HelpPage.ADVANCED_SCORING,
                 HelpPage.STATISTICS,

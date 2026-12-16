@@ -221,7 +221,7 @@ internal class Callout(
 
     init {
         isOpaque = false
-        border = BorderFactory.createEmptyBorder(12, 14, 12, 14)
+        border = if (small) BorderFactory.createEmptyBorder(10, 14, 10, 14) else BorderFactory.createEmptyBorder(12, 14, 12, 14)
         add(iconLabel)
         add(texts)
         action?.let { add(it) }

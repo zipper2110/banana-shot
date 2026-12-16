@@ -82,7 +82,11 @@ A desktop application that helps tennis, padel, beach tennis, and table tennis p
 
 ## Getting started (development)
 ### Prerequisites
-- JDK 25 (the build and the bundled runtime use JDK 25; the bytecode target is 17)
+- JDK 25 (the build and the bundled runtime use JDK 25; the bytecode target is 17).
+  With an older JDK, Maven stops at the start with the message "BananaShot needs
+  JDK 25". Set `JAVA_HOME` to a JDK 25 folder. Do not start the app on an older
+  JDK: JDK 22 has an old `msvcp140.dll`, and the detection cannot use ONNX
+  Runtime with it.
 - Maven 3.9+
 - FFmpeg (ffmpeg/ffprobe) and libmpv. The script below gets the pinned
   versions.

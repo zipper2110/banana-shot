@@ -248,6 +248,39 @@
 
     <profiles>
         <profile>
+            <!-- The build and the app need JDK 25 (README). With an older JDK the build stops here with a clear
+                 message. JDK 22 has an old msvcp140.dll (14.36): with it, ONNX Runtime stops the JVM in the detection
+                 (the access violation in msvcp140.dll). The antrun plugin and Ant are already in the build (the
+                 distribution profile), so this check needs no new download. -->
+            <id>require-jdk-25</id>
+            <activation>
+                <jdk>(,25)</jdk>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.1.0</version>
+                        <executions>
+                            <execution>
+                                <id>require-jdk-25</id>
+                                <phase>validate</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                                <configuration>
+                                    <target>
+                                        <fail message="BananaShot needs JDK 25. Maven runs on Java ${java.version} (${java.home}). Set JAVA_HOME to a JDK 25 folder, then run Maven again."/>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
             <id>ui-flow</id>
             <build>
                 <plugins>

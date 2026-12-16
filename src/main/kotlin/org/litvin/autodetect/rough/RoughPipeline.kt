@@ -1,5 +1,7 @@
 package org.litvin.autodetect.rough
 
+import org.litvin.autodetect.DetectErrors
+import org.litvin.autodetect.DetectProblem
 import org.litvin.autodetect.VideoIdentity
 import java.io.File
 import java.security.MessageDigest
@@ -159,12 +161,7 @@ class RoughPipeline(
         }
         val read = infos.filter { it.used }
         check(read.isNotEmpty()) { "The match range is outside the video files." }
-        if (read.none { it.hasAudio }) {
-            throw IllegalStateException(
-                if (parts.size == 1) "The video ${parts[0].video.name} has no sound. The detection needs the sound."
-                else "The video files of the match have no sound. The detection needs the sound.",
-            )
-        }
+        if (read.none { it.hasAudio }) throw DetectProblem(DetectErrors.noSound(parts[0].video.takeIf { parts.size == 1 }))
 
         val audioKeys by lazy { read.map { "audio|${ids[it.index]}|${it.seconds}|${it.hasAudio}" } }
         // no sound: NaN rows; the rally model skips NaN in the standardization and puts the match mean there

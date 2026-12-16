@@ -4,9 +4,11 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.ApplicationLayout
 import org.litvin.RuntimeLayout
 import org.litvin.autodetect.DetectEngine
+import org.litvin.autodetect.DetectErrors
 import org.litvin.autodetect.DetectFeed
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectJson
+import org.litvin.autodetect.DetectProblem
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
@@ -163,8 +165,10 @@ class OnnxRoughRunner(
         text.toDoubleOrNull()
     }.getOrNull()
 
+    /** Stops the run: the stages see the flag, and the ffprobe and ffmpeg processes end at once (a read that waits ends). */
     override fun stop() {
         stopped = true
+        if (isRunning) RoughMedia.stopAll()
     }
 
     @Synchronized
@@ -177,11 +181,15 @@ class OnnxRoughRunner(
             ?: video.parts.map { RoughPipeline.Part(it.file, it.offsetMs / 1000.0, it.durationMs.takeIf { d -> d > 0 }?.let { d -> d / 1000.0 }) }
         val log = RunLog(work)
         val t0 = System.nanoTime()
+        var stage = ""
+        var ended = false
         try {
             log.begin(rangeMs)
-            if (!isAvailable()) throw IllegalStateException("The Rough model files are not in $modelDir.")
+            if (!writable(work)) throw DetectProblem(DetectErrors.workFolder(work))
+            if (!isAvailable()) throw DetectProblem(DetectErrors.noModels(modelDir))
+            // before the media and the sound stages, so that an old C++ runtime stops the run at once
+            CppRuntime.check()
             nativePath()
-            var stage = ""
             var range: Pair<Int, Int>? = null
             val onProgress = { name: String, part: Double ->
                 if (name != stage) {
@@ -225,36 +233,58 @@ class OnnxRoughRunner(
             )
             val input = serveInputOf(settings)
             var serveSeconds: Double? = null
+            var serveFailed = false
             val serve = if (RoughServeStage.available(modelDir) && result.rows.isNotEmpty()) {
                 val t = System.nanoTime()
                 onProgress(RoughServeStage.SERVE, 0.0)
                 val files = result.parts.filter { it.used }.map { RoughServeStage.FileRef(it.video, it.startS, it.seconds, it.probe) }
-                RoughServeStage(ffmpeg, ffprobe, modelDir, poseThreads(threads))
-                    .run(result.rows, files, input.doubles, input.court, { onProgress(RoughServeStage.SERVE, minOf(0.99, it)) }, { stopped })
-                    .also {
-                        onProgress(RoughServeStage.SERVE, 1.0)
-                        serveSeconds = (System.nanoTime() - t) / 1e9
-                    }
+                try {
+                    RoughServeStage(ffmpeg, ffprobe, modelDir, poseThreads(threads))
+                        .run(result.rows, files, input.doubles, input.court, { onProgress(RoughServeStage.SERVE, minOf(0.99, it)) }, { stopped })
+                } catch (e: Exception) {
+                    // a fault of the serve step keeps the rows: they get no server and no side, and a warning
+                    if (stopped || e is InterruptedException) throw e
+                    logger.warn(e) { "Serve step failed" }
+                    log.text("serve step failed: ${e.stackTraceToString()}")
+                    serveFailed = true
+                    null
+                }.also {
+                    onProgress(RoughServeStage.SERVE, 1.0)
+                    serveSeconds = (System.nanoTime() - t) / 1e9
+                }
             } else null
             val file = File(work, "result.json")
             DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(file, resultJson(video.files[0], work, settings, result, range,
-                (System.nanoTime() - t0) / 1e9, video.identity(), serve, input, serveSeconds, RoughServeStage.available(modelDir)))
+                (System.nanoTime() - t0) / 1e9, video.identity(), serve, input, serveSeconds, RoughServeStage.available(modelDir), serveFailed))
             val folder = File(projectDir, DetectImport.FOLDER).apply { mkdirs() }
             val copy = file.copyTo(File(folder, "result-${LocalDateTime.now().format(DetectImport.STAMP)}.json"), overwrite = true)
             log.text("rough run: ${result.rows.size} rows, ${result.seconds} s of video, stages ${result.stageSeconds}")
             log.line("@result ${copy.absolutePath}")
             feed.finished(projectDir, copy)
+            ended = true
         } catch (e: Throwable) {
             val stop = stopped || e is InterruptedException
+            val message = if (stop) null else runCatching { DetectErrors.of(e, work, stage) }.getOrDefault(DetectErrors.MEMORY)
             if (stop) {
                 log.text("rough run stopped")
             } else {
-                logger.warn(e) { "Rough run failed" }
-                log.error(e)
+                runCatching { logger.warn(e) { "Rough run failed" } }
+                log.error(e, message!!)
             }
-            feed.failed(projectDir, if (stop) null else e.message ?: e.javaClass.simpleName, log.file.takeIf { it.isFile })
+            feed.failed(projectDir, message, log.file.takeIf { it.isFile })
+            ended = true
+        } finally {
+            // the wizard never waits for a run that has ended (a fault in the catch block above, for example no memory)
+            if (!ended) feed.failed(projectDir, DetectErrors.MEMORY.takeIf { !stopped }, null)
         }
     }
+
+    /** True when the run can write a file into [work] (the folder exists, there is write access, the disk is not full). */
+    private fun writable(work: File): Boolean = runCatching {
+        val probe = File(work, ".write-check")
+        probe.writeText("")
+        probe.delete()
+    }.isSuccess
 
     /** The files of the work folder that the wizard reads (see the class comment). Faults of these files are ignored. */
     private class RunLog(private val work: File) {
@@ -291,9 +321,10 @@ class OnnxRoughRunner(
             safe { DetectJson.mapper.writeValue(File(work, "stage_times.json"), times) }
         }
 
-        fun error(e: Throwable) {
+        /** The fault [e] of the run: its stack trace to error.log, and the "@error" line with [message] (an error code or a text). */
+        fun error(e: Throwable, message: String) {
             safe { File(work, "error.log").writeText(e.stackTraceToString()) }
-            line("@error ${(e.message ?: e.javaClass.simpleName).replace('\n', ' ')}")
+            line("@error ${message.replace('\n', ' ')}")
         }
 
         fun text(text: String) = line(text)
@@ -317,6 +348,7 @@ class OnnxRoughRunner(
         serveInput: RoughServeInput = RoughServeInput(),
         serveSeconds: Double? = null,
         serveModels: Boolean = true,
+        serveFailed: Boolean = false,
     ): Map<String, Any?> = linkedMapOf(
         "version" to 2,
         "video" to video.absolutePath,
@@ -344,7 +376,7 @@ class OnnxRoughRunner(
         "partial" to false,
         "format" to formatJson(serveInput.doubles, serve),
         "warnings" to r.silentParts.map { "$NO_SOUND_WARNING ${it.video.name}" } +
-            serveWarnings(r.rows.size, serve, serveInput.doubles, serveModels),
+            (if (serveFailed) listOf(DetectErrors.SERVE_FAILED) else serveWarnings(r.rows.size, serve, serveInput.doubles, serveModels)),
         "rallies" to ralliesJson(r.rows, serve),
         "removedRows" to removedJson(r.rows, serve),
         "curve" to curveJson(r),

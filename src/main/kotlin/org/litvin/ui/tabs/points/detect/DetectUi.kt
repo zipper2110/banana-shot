@@ -179,6 +179,7 @@ internal object DetectTexts {
      * a catalog text. Each other error stays as it is.
      */
     fun error(raw: String): String {
+        org.litvin.autodetect.DetectErrors.text(raw)?.let { return it }
         val words = raw.trim().split(' ')
         if (words.size != 4 || words[0] != "disk") return raw
         val free = words[1].toDoubleOrNull()
@@ -291,6 +292,7 @@ internal object DetectTexts {
     fun warning(text: String): String = when (text) {
         org.litvin.autodetect.rough.OnnxRoughRunner.NO_COURT_WARNING -> tr("detect.wiz.noCourt")
         org.litvin.autodetect.rough.OnnxRoughRunner.NO_SERVE_MODELS_WARNING -> tr("detect.wiz.noServeModels")
+        org.litvin.autodetect.DetectErrors.SERVE_FAILED -> tr("detect.wiz.serveFailed")
         else -> text.takeIf { it.startsWith(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING) }?.let { tr("detect.wiz.noSound", "name" to it.removePrefix(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING).trim()) } ?: text
     }
 

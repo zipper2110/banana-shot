@@ -1,6 +1,8 @@
 package org.litvin.autodetect.rough
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.litvin.autodetect.DetectErrors
+import org.litvin.autodetect.DetectProblem
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -8,6 +10,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -42,10 +45,15 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         fun pictureOfSecond(): IntArray = pictureOfSecond(pictureTimes, seconds)
     }
 
-    /** The packet times of the video stream (ffprobe); throws an IOException when ffprobe fails. */
+    /**
+     * The packet times of the video stream (ffprobe). Throws a [DetectProblem] when ffprobe fails
+     * ([DetectErrors.BAD_VIDEO]) and when the video has no pictures that a run can use ([DetectErrors.NO_PICTURES]: no
+     * video packets, or a video shorter than 1 s with one picture each second). A video with fewer than 2 keyframes gets
+     * one picture each second (before, the keyframes: one picture for all seconds, or none).
+     */
     fun probe(video: File, cancel: () -> Boolean = { false }): Probe {
-        val p = ProcessBuilder(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags",
-            "-of", "csv=p=0", video.absolutePath).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val p = launch(listOf(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags",
+            "-of", "csv=p=0", video.absolutePath))
         val key = ArrayList<Double>()
         val all = ArrayList<Double>()
         p.inputStream.bufferedReader().useLines { lines ->
@@ -58,30 +66,31 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
                 if (",K" in ln) key.add(t)
             }
         }
-        if (p.waitFor() != 0) throw IOException("ffprobe failed on $video")
-        if (all.isEmpty()) throw IOException("no video frames in $video")
+        if (p.waitFor() != 0) throw DetectProblem(DetectErrors.badVideo(video))
+        if (all.isEmpty()) throw DetectProblem(DetectErrors.noPictures(video))
         val frames = all.toDoubleArray().apply { sort() }
         val keys = key.toDoubleArray().apply { sort() }
         val gaps = DoubleArray(maxOf(0, keys.size - 1)) { keys[it + 1] - keys[it] }.apply { sort() }
-        val fps1 = gaps.isNotEmpty() && !(gaps[gaps.size / 2] > 0.9 && gaps[gaps.size / 2] < 1.1)
+        val fps1 = keys.size < 2 || !(gaps[gaps.size / 2] > 0.9 && gaps[gaps.size / 2] < 1.1)
         val times = if (fps1) DoubleArray(frames.last().toInt()) { fps1Time(frames, it) } else keys
+        if (times.isEmpty()) throw DetectProblem(DetectErrors.noPictures(video))
         val (w, h) = size(video)
         return Probe(times, fps1, frames.last().toInt() + 1, frames, w, h)
     }
 
     /** Item 29: true when [video] has a sound stream (ffprobe lists stream a:0). */
     fun hasAudio(video: File): Boolean {
-        val p = ProcessBuilder(ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index",
-            "-of", "csv=p=0", video.absolutePath).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val p = launch(listOf(ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index",
+            "-of", "csv=p=0", video.absolutePath))
         val text = p.inputStream.bufferedReader().readText().trim()
-        if (p.waitFor() != 0) throw IOException("ffprobe failed on $video")
+        if (p.waitFor() != 0) throw DetectProblem(DetectErrors.badVideo(video))
         return text.isNotEmpty()
     }
 
     /** Item 29: the length of [video] in seconds (ffprobe format duration), or null when ffprobe gives none. */
     fun duration(video: File): Double? {
-        val p = ProcessBuilder(ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
-            video.absolutePath).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val p = launch(listOf(ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+            video.absolutePath))
         val text = p.inputStream.bufferedReader().readText().trim()
         p.waitFor()
         return text.toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }
@@ -89,12 +98,12 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
     /** The displayed width and height of the video stream (ffmpeg turns the frames by the rotation of the stream). */
     private fun size(video: File): Pair<Int?, Int?> {
-        val p = ProcessBuilder(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
-            "stream=width,height:stream_side_data=rotation", "-of", "json", video.absolutePath)
-            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        val json = p.inputStream.use { ObjectMapper().readTree(it) }
+        val p = launch(listOf(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+            "stream=width,height:stream_side_data=rotation", "-of", "json", video.absolutePath))
+        // a fault of the size gives the lab frame of 16:9 ([frameSize]); the packet times found the video
+        val json = runCatching { p.inputStream.use { ObjectMapper().readTree(it) } }.getOrNull()
         p.waitFor()
-        val st = json.path("streams").path(0)
+        val st = json?.path("streams")?.path(0) ?: return null to null
         val w = st.path("width").asInt(0)
         val h = st.path("height").asInt(0)
         if (w <= 0 || h <= 0) return null to null
@@ -107,9 +116,8 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      * Returns the count of stereo frames.
      */
     fun audio(video: File, cancel: () -> Boolean = { false }, sink: (IntArray, Int) -> Unit): Long {
-        val p = ProcessBuilder(ffmpeg, "-v", "error", "-i", video.absolutePath, "-map", "0:a:0", "-ac", "2", "-ar",
-            RoughAudio.SAMPLE_RATE.toString(), "-c:a", "pcm_s32le", "-f", "s32le", "pipe:1")
-            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val p = launch(listOf(ffmpeg, "-v", "error", "-i", video.absolutePath, "-map", "0:a:0", "-ac", "2", "-ar",
+            RoughAudio.SAMPLE_RATE.toString(), "-c:a", "pcm_s32le", "-f", "s32le", "pipe:1"))
         val bytes = ByteArray(8 * RoughAudio.SAMPLE_RATE)
         val ints = IntArray(2 * RoughAudio.SAMPLE_RATE)
         var carry = 0
@@ -133,7 +141,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         } finally {
             if (p.isAlive) p.destroyForcibly()
         }
-        if (p.waitFor() != 0 && !cancel()) throw IOException("ffmpeg could not read the sound of $video")
+        if (p.waitFor() != 0 && !cancel()) throw DetectProblem(DetectErrors.badVideo(video))
         return total
     }
 
@@ -175,7 +183,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
                 "-fps_mode", "passthrough") + (count?.let { listOf("-frames:v", it.toString()) } ?: emptyList()) +
                 listOf("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
         }
-        val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val p = launch(cmd)
         var done = 0
         // E491: the PilResize step runs on [RESIZE_THREADS] threads; the sink gets the pictures in their order
         val pool = Executors.newFixedThreadPool(RESIZE_THREADS) { r -> Thread(r, "rough-resize").apply { isDaemon = true } }
@@ -200,7 +208,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             pool.shutdownNow()
             if (p.isAlive) p.destroyForcibly()
         }
-        if (p.waitFor() != 0 && !cancel()) throw IOException("ffmpeg could not read the pictures of $video")
+        if (p.waitFor() != 0 && !cancel()) throw DetectProblem(DetectErrors.badVideo(video))
         return done
     }
 
@@ -243,7 +251,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, times[0] - start + EPS)),
                 "-i", video.absolutePath, "-an", "-vf", "select=$sel,format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
                 "-frames:v", idx.size.toString(), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
-            val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            val p = launch(cmd)
             val out = ArrayList<ByteArray>()
             try {
                 p.inputStream.use { input ->
@@ -264,8 +272,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
     /** The start time of the file (ffprobe format start_time, the time of its first packet); 0 when ffprobe gives none. */
     fun startTime(video: File): Double {
-        val p = ProcessBuilder(ffprobe, "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", video.absolutePath)
-            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val p = launch(listOf(ffprobe, "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", video.absolutePath))
         val text = p.inputStream.bufferedReader().readText().trim()
         p.waitFor()
         return text.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
@@ -287,7 +294,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(java.util.Locale.ROOT, maxOf(0.0, times[0] - start + EPS)),
             "-i", video.absolutePath, "-an", "-vf", "select=$sel,format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
             "-frames:v", times.size.toString(), "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1")
-        val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val p = launch(cmd)
         val out = ArrayList<ByteArray?>()
         try {
             p.inputStream.use { input ->
@@ -306,6 +313,35 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
     }
 
     companion object {
+        /** The ffprobe and ffmpeg processes that run now ([stopAll]). */
+        private val live: MutableSet<Process> = ConcurrentHashMap.newKeySet()
+
+        /**
+         * Starts [cmd] (the program first) with no error output. A program that cannot start (not there, or blocked by
+         * Windows: App Control error 4551) gives a [DetectProblem] ([DetectErrors.TOOL_START]) with the name of the program.
+         */
+        internal fun launch(cmd: List<String>): Process {
+            val p = try {
+                ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            } catch (e: IOException) {
+                throw DetectProblem(DetectErrors.toolStart(File(cmd[0]).nameWithoutExtension, e), e)
+            }
+            live.add(p)
+            p.onExit().thenRun { live.remove(p) }
+            return p
+        }
+
+        /**
+         * Stops all ffprobe and ffmpeg processes of this class. A stop of the run calls it, so that a read that waits for
+         * a program ends at once (the run then sees its stop flag).
+         */
+        fun stopAll() {
+            live.toList().forEach { p ->
+                runCatching { p.descendants().forEach { it.destroyForcibly() } }
+                p.destroyForcibly()
+            }
+        }
+
         const val WIDTH = 448
         const val HEIGHT = 252
         /** The width of the lab keyframe files (prep.py). */

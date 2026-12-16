@@ -135,6 +135,12 @@ internal class RoughWizard(
     /** Runs when [caption] changes. */
     var onCaption: (String) -> Unit = {}
 
+    /**
+     * The tab opens the Points tab: "Open the Points tab" of step 0 after the review (option B, the user, 2026-12-16).
+     * "Go back to review" calls [onReview].
+     */
+    var onOpenPoints: () -> Unit = {}
+
     /** The tab shows the review (Next of the Result step, "Continue review"). The default: [DetectHost.openReview]. */
     var onReview: () -> Unit = { host.openReview() }
 

@@ -3,12 +3,10 @@ package org.litvin.ui.tabs.points.detect
 import org.litvin.autodetect.DetectEngine
 import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectState
-import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.Palette
 import java.awt.BorderLayout
 import java.awt.CardLayout
 import java.awt.EventQueue
-import javax.swing.BorderFactory
 import javax.swing.JPanel
 import javax.swing.Timer
 
@@ -23,6 +21,9 @@ import javax.swing.Timer
  * - The review uses a video player of its own. When the user leaves the tab, the review closes (the project keeps the
  *   checks), and it opens again at the same point when the user comes back. The new review continues the undo steps
  *   and the closed gap rows of the old one ([RoughReview.Session]) while the project stays open.
+ * - S2 (option B, the user, 2026-12-16): the review has no step row above it (its head says "Step 6 of 6 · Review").
+ *   When the review is done (the last open item, or Accept all), the tab shows step 0 of the wizard ("Reviewed"), not
+ *   the Points tab. "Go back to review" there opens the review again with the same undo steps.
  * - [onRun] gives the done part of a run (or null) to the sidebar button, so the button shows the progress.
  *
  * [wizards] makes a wizard for the open project. [openReview] asks the Points tab for the review of the project, at
@@ -42,9 +43,6 @@ internal class DetectTab(
     internal var review: RoughReview? = null
         private set
 
-    /** The step row above the review: the review is the last step of the row. */
-    private val reviewSteps = StepRow(emptyList()).apply { name = "detect-review-steps" }
-
     private val wizardCard = JPanel(BorderLayout()).apply {
         name = "detect-tab-wizard"
         background = Palette.OVERLAY
@@ -52,14 +50,6 @@ internal class DetectTab(
     private val reviewCard = JPanel(BorderLayout()).apply {
         name = "detect-tab-review"
         background = Palette.OVERLAY
-        add(JPanel(BorderLayout()).apply {
-            background = Palette.OVERLAY
-            border = BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, Palette.LINE),
-                BorderFactory.createEmptyBorder(12, DialogKit.PAD_X, 8, DialogKit.PAD_X),
-            )
-            add(reviewSteps, BorderLayout.CENTER)
-        }, BorderLayout.NORTH)
     }
 
     /** True while the tab shows. */
@@ -76,7 +66,7 @@ internal class DetectTab(
     /** True while the tab closes the review itself (the user left the tab): the tab then does not leave the review. */
     private var leaving = false
 
-    /** The user closed the review (Accept all, Later): the app shows the Points tab. */
+    /** The user closed the review with Later, or chose "Open the Points tab" on step 0: the app shows the Points tab. */
     var onReviewDone: () -> Unit = {}
 
     /** The done part of a run (0 to 1), or null with no run; and the text of the run, for the sidebar button. */
@@ -146,34 +136,38 @@ internal class DetectTab(
         if (active) activated()
     }
 
-    /** The Points tab made the review: the tab shows it, with the step row of the wizard above it. */
+    /** The Points tab made the review: the tab shows it. Its head names the step: the last step of the wizard row. */
     fun showReview(next: RoughReview) {
         review = next
         reviewSession?.let(next::continueSession)
         reviewSession = null
         val row = wizard?.steps
-        reviewSteps.labels = row?.labels?.takeIf { it.isNotEmpty() } ?: listOf(WizardTexts.ROW_REVIEW)
-        reviewSteps.firstNumber = row?.firstNumber ?: 1
-        reviewSteps.crossed = null
-        reviewSteps.failedEnd = false
-        reviewSteps.current = reviewSteps.labels.lastIndex
+        val labels = row?.labels?.takeIf { it.isNotEmpty() } ?: listOf(WizardTexts.ROW_REVIEW)
+        val number = (row?.firstNumber ?: 1) + labels.lastIndex
+        next.stepLabel = org.litvin.i18n.tr("detect.review.step", "n" to number, "of" to number, "step" to WizardTexts.ROW_REVIEW)
         reviewCard.add(next, BorderLayout.CENTER)
         showCard(REVIEW)
         onCaption(org.litvin.i18n.tr("detect.wiz.windowTitle", "title" to WizardTexts.TITLE, "step" to WizardTexts.ROW_REVIEW))
     }
 
     /**
-     * The review closed. After Accept all or Later, the app shows the Points tab, and the wizard starts again at the step
-     * of the state (the Result step, or step 0 with "Continue review").
+     * The review closed, and the wizard starts again at the step of the state (the Result step, or step 0). After Later,
+     * the app shows the Points tab. After a done review (the last open item, or Accept all), the tab shows step 0
+     * ("Reviewed"). The tab keeps the undo steps and the closed gap rows of the review ([RoughReview.Session]) while the
+     * project stays open, so the review continues them when it opens again ("Go back to review").
      */
     fun reviewClosed() {
         val closed = review ?: return
         review = null
         reviewCard.remove(closed)
+        if (!leaving) {
+            reviewSession = closed.session()
+            reviewAgainAt = closed.selectedPointId
+        }
         wizard?.restart()
         showCard(WIZARD)
         wizard?.let { onCaption(it.caption) }
-        if (!leaving) onReviewDone()
+        if (!leaving && !closed.closedDone) onReviewDone()
     }
 
     /** The app closes. */
@@ -192,7 +186,8 @@ internal class DetectTab(
 
     private fun makeWizard(): RoughWizard {
         val made = wizards()
-        made.onReview = { openReview(null) }
+        // "Go back to review" of step 0: the review opens again at the point where it closed
+        made.onReview = { openReview(reviewAgainAt.also { reviewAgainAt = null }) }
         made.onCaption = { text -> if (active && review == null) onCaption(text) }
         wizard = made
         wizardCard.removeAll()

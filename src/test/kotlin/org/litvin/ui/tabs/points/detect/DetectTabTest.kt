@@ -168,9 +168,9 @@ class DetectTabTest {
                 tab.showReview(first)
                 assertSame(first, tab.review)
                 assertTrue(first.isVisible && first.parent != null)
-                val row = tab.find("detect-review-steps") as StepRow
-                assertEquals(row.labels.lastIndex, row.current)                     // the review is the last step of the row
-                assertEquals(WizardTexts.ROW_REVIEW, row.labels.last())
+                assertNull(tab.find("detect-review-steps"))                         // option B: no step row above the review
+                val step = tab.find("review-step") as javax.swing.JLabel            // the head of the list names the step
+                assertTrue(step.isVisible && step.text.endsWith(" · " + WizardTexts.ROW_REVIEW.uppercase(java.util.Locale.ROOT)), step.text)
                 tab.deactivated()
                 assertEquals(1, closed)
                 assertNull(tab.review)
@@ -181,8 +181,12 @@ class DetectTabTest {
                 tab.showReview(second)
                 second.acceptAll()
                 assertEquals(2, closed)
-                assertEquals(1, done)                                               // Accept all: the app shows the Points tab
+                assertEquals(0, done)                                               // Accept all: step 0 of the tab, not the Points tab
                 assertFalse(tab.review != null)
+                val third = review(points)
+                tab.showReview(third)
+                (tab.find("review-later") as javax.swing.AbstractButton).doClick()
+                assertEquals(1, done)                                               // Later: the app shows the Points tab
             }
         }
 
@@ -215,6 +219,39 @@ class DetectTabTest {
                 val before = points.list.map { it.id }
                 third.undoLast()
                 assertEquals(before, points.list.map { it.id })
+            }
+        }
+
+    @Test
+    fun `the review closes by itself after the last open point, shows step 0, and opens again with its undo steps`() =
+        withTab { tab, _, _, reviews ->
+            var done = 0
+            var closed = 0
+            val points = Points(listOf(auto("a", 10_000), auto("b", 30_000)))
+            fun review() = RoughReview(FakeMediaPlayer(MediaScreen.REPLAY_EDITOR), File("video.mp4"), AdjustmentsV1(), points, "b") {
+                closed++
+                tab.reviewClosed()
+            }
+            edt {
+                tab.activated()
+                tab.onReviewDone = { done++ }
+                tab.showReview(review())
+                (tab.find("review-delete") as javax.swing.AbstractButton).doClick()   // b goes; a is the last open point
+                assertEquals(0, closed)
+                (tab.find("review-accept") as javax.swing.AbstractButton).doClick()   // a is accepted: no open item
+            }
+            edt {
+                assertEquals(1, closed)                                             // the review closed by itself
+                assertNull(tab.review)
+                assertEquals(0, done)                                               // the tab shows step 0, not the Points tab
+                assertNotNull(tab.wizard)
+                tab.wizard!!.onReview()                                             // "Go back to review"
+                assertEquals(listOf<String?>("a"), reviews)                         // at the point where it closed
+                val again = review()
+                tab.showReview(again)
+                assertSame(again, tab.review)                                       // a review with no open item stays open
+                again.undoLast()                                                    // the undo steps of the closed review
+                assertEquals(listOf("a", "b"), points.list.map { it.id })
             }
         }
 

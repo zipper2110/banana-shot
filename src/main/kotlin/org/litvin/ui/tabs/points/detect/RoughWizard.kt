@@ -213,6 +213,12 @@ internal class RoughWizard(
 
     // The end steps.
     private var failure: EarlierRun? = null
+
+    /** The text of a failed import (S5), or null when the failed page shows a failed run. */
+    private var importError: String? = null
+
+    /** The result file that "Try again" adds again after a failed import, or null. */
+    private var importAgain: File? = null
     private var failureStopped = false
     private var emptyPlan: ImportPlan? = null
 
@@ -392,7 +398,14 @@ internal class RoughWizard(
                 Step.PROGRESS -> progress.page(liveLoad, filmingTipsGroup(filmingTips))
                 Step.RESULT -> WizardPages.result(resultCount, resultFormat)
                 Step.FAILED -> WizardPages.failed(failure, failureStopped, engine.state as? DetectState.Failed, rough = true, serve = hasServe(),
-                    note = if (tooShort(failure?.rangeMs)) WizardTexts.rangeTooShortNote(MIN_RANGE_SECONDS) else WizardTexts.SAVED_NOTE)
+                    note = when {
+                        importError != null && importAgain != null -> WizardTexts.IMPORT_NOTE
+                        importError != null -> WizardTexts.IMPORT_NOTE_OVER
+                        tooShort(failure?.rangeMs) -> WizardTexts.rangeTooShortNote(MIN_RANGE_SECONDS)
+                        else -> WizardTexts.SAVED_NOTE
+                    },
+                    errorText = importError,
+                )
                 Step.NO_POINTS -> Column(emptyPlan?.let(WizardPages::noPoints) ?: JPanel())
             },
         )
@@ -473,13 +486,15 @@ internal class RoughWizard(
             Step.FAILED -> {
                 // The user (2026-12-16): "Try again" continues the same run, so it helps only when the cause can go away
                 // (the disk, a stop). A range that is too short fails again each time: then only "start over" shows.
-                val retry = !tooShort(failure?.rangeMs)
+                val again = importAgain
+                val retry = if (importError != null) again != null else !tooShort(failure?.rangeMs)
                 val over = WizardPages.button(WizardTexts.START_OVER, "detect-start-over", if (retry) null else UiButton.Kind.LIME,
                     WizardTexts.START_OVER_TIP) { startOver() }.apply { isEnabled = !engine.isRunning }
                 if (retry) {
                     left += over
-                    right += WizardPages.button(WizardTexts.TRY_AGAIN, "detect-try-again", UiButton.Kind.LIME, WizardTexts.TRY_AGAIN_TIP) {
-                        startRun()
+                    right += WizardPages.button(WizardTexts.TRY_AGAIN, "detect-try-again", UiButton.Kind.LIME,
+                        if (again != null) null else WizardTexts.TRY_AGAIN_TIP) {
+                        if (again != null) retryImport(again) else startRun()
                     }.apply { isEnabled = !engine.isRunning }
                 } else {
                     right += over
@@ -591,8 +606,10 @@ internal class RoughWizard(
             return
         }
         val state = engine.state
-        if (state is DetectState.Failed && mine(state)) engine.reset()
+        if ((state is DetectState.Failed || state is DetectState.Finished) && mine(state)) engine.reset()
         failure = null
+        importError = null
+        importAgain = null
         rangeChoice = null
         continueAfterPlayers = false
         showsEarlier = false
@@ -765,6 +782,8 @@ internal class RoughWizard(
             return false
         }
         failure = null
+        importError = null
+        importAgain = null
         show(Step.PROGRESS)
         return true
     }
@@ -774,21 +793,22 @@ internal class RoughWizard(
     /** Reads the result [file] and adds its points: Rough gives no winners, so there is no player question (A194). */
     private fun addResult(file: File) {
         if (adding) return
-        val dir = host.projectDir ?: return
+        val dir = host.projectDir ?: return importFailed(file, tr("detect.wiz.needsVideoAny"), retry = false)
         val read = runCatching { DetectResult.read(file) }.getOrElse {
-            say(WizardTexts.noResultFile(it.message), Palette.RED)
-            return
+            return importFailed(file, WizardTexts.noResultFile(it.message), retry = false)
         }
         DetectImport.checkVideo(read, runVideo())?.let { problem ->
-            say(DetectTexts.importProblem(problem), Palette.RED)
-            return
+            return importFailed(file, DetectTexts.importProblem(problem), retry = false)
         }
         adding = true
         try {
             // The user (2026-12-14): the format of the run is the choice of the user; the run keeps it in its result
             val settings = settings().let { s -> if (s.format == null) s.copy(format = read.format?.chosen) else s }
             saveSettings(settings)
-            val plan = host.importResult(file, settings, swapped = false, rangeMs = read.rangeMs()) ?: return
+            // S5 (2026-12-16): a failed import (the host showed the error) ends on the failed page, not on the progress
+            val plan = runCatching { host.importResult(file, settings, swapped = false, rangeMs = read.rangeMs()) }
+                .getOrElse { null }
+                ?: return importFailed(file, WizardTexts.IMPORT_FAILED, retry = true)
             PendingPlayers.clear(dir)
             engine.reset()
             if (plan.points.isNotEmpty()) {
@@ -805,7 +825,34 @@ internal class RoughWizard(
         }
     }
 
+    /**
+     * S5 (2026-12-16): the points of the finished run [file] could not go into the project. On the progress step (and
+     * on the failed step, after "Try again") the wizard shows the failed page with [message], so that it never stays on
+     * the progress with no next step. [retry]: "Try again" adds the points again (the import can work the next time).
+     * On the other steps the message shows above the buttons.
+     */
+    private fun importFailed(file: File, message: String, retry: Boolean) {
+        if (step != Step.PROGRESS && step != Step.FAILED) {
+            say(message, Palette.RED)
+            return
+        }
+        importError = message
+        importAgain = file.takeIf { retry }
+        failureStopped = false
+        failure = workFolder()?.let { work -> host.projectDir?.let { EarlierRun.read(it, work) } }
+        show(Step.FAILED)
+    }
+
+    /** "Try again" after a failed import: the points of the run once more. */
+    private fun retryImport(file: File) {
+        importError = null
+        importAgain = null
+        addResult(file)
+    }
+
     private fun showFailure(state: DetectState.Failed) {
+        importError = null
+        importAgain = null
         failureStopped = state.message == null
         failure = state.logFile?.parentFile?.let { work -> host.projectDir?.let { EarlierRun.read(it, work) } }
         show(Step.FAILED)

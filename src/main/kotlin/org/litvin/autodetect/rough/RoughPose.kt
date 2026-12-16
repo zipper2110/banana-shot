@@ -38,6 +38,11 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         val cx: Float get() = (x1 + x2) / 2
     }
 
+    // the guard before the first ONNX Runtime load: an old C++ runtime stops the JVM there ([CppRuntime])
+    init {
+        CppRuntime.check()
+    }
+
     private val env = OrtEnvironment.getEnvironment()
     private fun options() = OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)

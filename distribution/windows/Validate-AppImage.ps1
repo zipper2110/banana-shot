@@ -173,7 +173,9 @@ foreach ($file in $modelFiles + @("onnxruntime\onnxruntime.dll", "onnxruntime\on
 }
 $msvcp = Join-Path $AppHome "runtime\bin\msvcp140.dll"
 if (Test-Path -LiteralPath $msvcp) {
-    $msvcpVersion = [version](Get-Item -LiteralPath $msvcp).VersionInfo.FileVersion.Split(' ')[0]
+    # The numeric parts: the FileVersion text of a DLL can have more words after the number.
+    $msvcpInfo = (Get-Item -LiteralPath $msvcp).VersionInfo
+    $msvcpVersion = [version]::new($msvcpInfo.FileMajorPart, $msvcpInfo.FileMinorPart, $msvcpInfo.FileBuildPart, $msvcpInfo.FilePrivatePart)
     if ($msvcpVersion -lt [version]"14.40") {
         throw "The bundled runtime has msvcp140.dll $msvcpVersion. ONNX Runtime needs 14.40 or later: use a newer JDK build."
     }

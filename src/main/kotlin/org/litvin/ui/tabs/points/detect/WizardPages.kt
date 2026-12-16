@@ -322,9 +322,11 @@ internal object WizardPages {
         rough: Boolean,
         serve: Boolean = true,
         note: String = WizardTexts.SAVED_NOTE,
+        /** The error of a failed import (S5): it takes the place of the error of the run. */
+        errorText: String? = null,
     ): JComponent {
-        val stage = run?.openStage?.let(DetectTexts::stage)
-        val error = state?.message?.let(DetectTexts::error) ?: run?.error
+        val stage = run?.openStage?.takeIf { errorText == null }?.let(DetectTexts::stage)
+        val error = errorText ?: state?.message?.let(DetectTexts::error) ?: run?.error
         val facts = DialogGroup(
             WizardTexts.WHAT_HAPPENED,
             Material2AL.ERROR_OUTLINE,

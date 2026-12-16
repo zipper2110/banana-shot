@@ -18,6 +18,11 @@ import kotlin.math.sqrt
  */
 class RoughImage(model: File, threads: Int = ortThreads(), private val batch: Int = BATCH) :
     AutoCloseable {
+    // the guard before the first ONNX Runtime load: an old C++ runtime stops the JVM there ([CppRuntime])
+    init {
+        CppRuntime.check()
+    }
+
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession = env.createSession(model.absolutePath, OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)

@@ -271,7 +271,7 @@ internal class FilmingTips : JPanel(null), HeightForWidth, DensityAware {
 
     init {
         isOpaque = false
-        name = "detect-tips"
+        name = "detect-vcheck-tips"
         listOf(head, picture, title, text, nav).forEach { add(it) }
         showTip()
     }

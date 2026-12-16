@@ -1,10 +1,8 @@
 package org.litvin.ui.tabs.points.detect
 
-import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.autodetect.DetectSettings
 import org.litvin.i18n.tr
 import org.litvin.ui.commons.ColorPickerDialog
-import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SegmentedChoice
@@ -36,6 +34,10 @@ import javax.swing.text.AbstractDocument
  * The manager (2026-12-15, "Doubles: 2 teams"): with doubles picked, the rows are "Team 1" and "Team 2", the guide asks
  * for the names of the two teams, and the name fields show the hint "Name / Name". The score, the review and the serve
  * check work per side, so a doubles match has 2 teams, not 4 players. Singles, or no pick yet, keeps the player texts.
+ *
+ * Option B (the user, 2026-12-16): the step is a focus card. Its top ([hero]) has a court with the players of the
+ * format ([art]), the question, the guide and the format choice. Its main part ([main]) has a card for each side and
+ * the settings.
  *
  * Component IDs: detect-players, detect-players-guide, detect-format (detect-format-0 singles, detect-format-1
  * doubles), detect-player-1-name, detect-player-2-name, detect-player-1-color, detect-player-2-color.
@@ -70,25 +72,48 @@ internal class PlayersStep(
     private val p1Swatch = swatch("detect-player-1-color", initial.p1Color, 1)
     private val p2Swatch = swatch("detect-player-2-color", initial.p2Color, 2)
 
-    private val guide = WrapText(guideText(), UiKit.font(13.5f), Palette.FG, 1.4f, TEXT_WIDTH).apply { name = "detect-players-guide" }
-    private lateinit var p1Label: JLabel
-    private lateinit var p2Label: JLabel
+    private val guide = WrapText(guideText(), UiKit.font(13f), Palette.FG_2, 1.5f, TEXT_WIDTH).apply { name = "detect-players-guide" }
+    private val p1Label = sideLabel()
+    private val p2Label = sideLabel()
 
-    /** S6: the guide text in the guide column ([Split]), the choices in the work column. */
-    val component: JComponent = Split(
-        Stack(pad = java.awt.Insets(4, 0, 0, 0)).apply { add(guide) },
-        Stack(gap = 12).apply {
-            add(DialogGroup(tr("detect.players.title"), Material2MZ.PEOPLE).apply {
-                row(tr("detect.players.format"), formatRow())
-                p1Label = row(side(1), playerRow(p1Swatch, p1Name))
-                p2Label = row(side(2), playerRow(p2Swatch, p2Name))
-            })
-            settings?.let { add(it) }
-        },
-    ).apply { name = "detect-players" }
+    /** The court with the players of the format, their colors and their names. */
+    val art = CourtArt()
+
+    /** The top of the card: the court, the question, the guide and the format choice. */
+    val hero = FocusHero(
+        art, tr("detect.wiz.row.playersSettings"), tr("detect.focus.players.title"), null,
+        extras = listOf(guide, leftOf(formatChoice.apply {
+            preferredSize = java.awt.Dimension(FORMAT_WIDTH, FocusLayout.BIG_BUTTON_HEIGHT)
+        })),
+        pictureAspect = art.aspect,
+    )
+
+    /** The main part of the card: a card for each side, then [settings]. */
+    val main: JComponent = Stack(gap = FocusLayout.PART_GAP).apply {
+        name = "detect-players"
+        add(TileRow(listOf(sideCard(1, p1Label, p1Swatch, p1Name), sideCard(2, p2Label, p2Swatch, p2Name))))
+        settings?.let { add(it) }
+    }
 
     init {
         showFormat()
+        listOf(p1Name, p2Name).forEach { field ->
+            field.document.addDocumentListener(object : javax.swing.event.DocumentListener {
+                override fun insertUpdate(e: javax.swing.event.DocumentEvent?) = showArt()
+                override fun removeUpdate(e: javax.swing.event.DocumentEvent?) = showArt()
+                override fun changedUpdate(e: javax.swing.event.DocumentEvent?) = showArt()
+            })
+        }
+    }
+
+    /** The court shows the format, the names and the colors of now. */
+    private fun showArt() {
+        art.doubles = format?.let { it == DetectSettings.FORMAT_DOUBLES }
+        art.near = p1Name.text.trim().ifBlank { side(1) }
+        art.far = p2Name.text.trim().ifBlank { side(2) }
+        art.nearColor = p1Swatch.color
+        art.farColor = p2Swatch.color
+        art.repaint()
     }
 
     private val doubles: Boolean get() = format == DetectSettings.FORMAT_DOUBLES
@@ -102,8 +127,10 @@ internal class PlayersStep(
         p2Label.text = side(2)
         val hint = if (doubles) tr("detect.players.teamHint") else null
         listOf(p1Name, p2Name).forEach { it.putClientProperty("JTextField.placeholderText", hint); it.repaint() }
-        component.revalidate()
-        component.repaint()
+        showArt()
+        hero.revalidate()
+        main.revalidate()
+        main.repaint()
     }
 
     /** The names and the colors of the page. A blank name keeps the name of the project. */
@@ -131,24 +158,38 @@ internal class PlayersStep(
         addActionListener {
             val chosen = ColorPickerDialog.pick(this, side(player), this.color) ?: return@addActionListener
             this.color = chosen
+            showArt()
         }
     }
 
-    /** The format choice at its own width, at the left of its row. */
-    private fun formatRow() = JPanel(BorderLayout()).apply {
-        isOpaque = false
-        formatChoice.preferredSize = java.awt.Dimension(FORMAT_WIDTH, formatChoice.preferredSize.height)
-        add(formatChoice, BorderLayout.WEST)
+    private fun sideLabel() = JLabel().apply {
+        font = UiKit.font(12.5f, UiKit.Weight.SEMIBOLD)
+        foreground = Palette.FG_2
     }
 
-    private fun playerRow(swatch: SwatchButton, field: JTextField) = JPanel(BorderLayout(8, 0)).apply {
-        isOpaque = false
-        add(swatch, BorderLayout.WEST)
-        add(DialogKit.inputBox(field), BorderLayout.CENTER)
-    }
+    /** The card of a side: its name ("Player 1"), the color button and the name field. */
+    private fun sideCard(n: Int, label: JLabel, swatch: SwatchButton, field: JTextField): JComponent =
+        object : Stack(pad = java.awt.Insets(12, 14, 14, 14), gap = 8) {
+            override fun paintComponent(g: java.awt.Graphics) {
+                val g2 = UiKit.smooth(g)
+                try {
+                    UiKit.paintBox(g2, 0, 0, width - 1, height - 1, FocusLayout.BOX_RADIUS, Palette.PANEL_DIM, Palette.LINE)
+                } finally {
+                    g2.dispose()
+                }
+            }
+        }.apply {
+            name = "detect-player-$n"
+            add(label)
+            add(JPanel(BorderLayout(8, 0)).apply {
+                isOpaque = false
+                add(swatch, BorderLayout.WEST)
+                add(DialogKit.inputBox(field), BorderLayout.CENTER)
+            })
+        }
 
     private companion object {
-        const val TEXT_WIDTH = WizardLayout.BODY_WIDTH - 60
+        const val TEXT_WIDTH = 420
         const val NAME_COLUMNS = 18
         const val FORMAT_WIDTH = 240
     }

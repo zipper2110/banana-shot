@@ -174,6 +174,17 @@ object UiStyles {
                 repaint()
             }
 
+        /**
+         * The done part of a work of the tab (0 to 1), or null: a thin bar at the bottom of the button shows it (S6: a
+         * detection run on the Detect tab).
+         */
+        var progress: Double? = null
+            set(value) {
+                if (field == value) return
+                field = value
+                repaint()
+            }
+
         init {
             this.icon = icon
             // Center icon and place text under the icon
@@ -221,6 +232,19 @@ object UiStyles {
             foreground = if (active) Palette.FG_STRONG else Palette.FG
             super.paintComponent(g)
             if (badgeCount > 0) paintBadge(g2)
+            progress?.let { paintProgress(g2, it) }
+        }
+
+        /** A thin track at the bottom of the button, with the done part in lime. */
+        private fun paintProgress(g2: Graphics2D, part: Double) {
+            val x = PROGRESS_INSET
+            val y = height - PROGRESS_HEIGHT - 3
+            val full = width - 2 * PROGRESS_INSET
+            g2.color = Palette.LINE
+            g2.fillRoundRect(x, y, full, PROGRESS_HEIGHT, PROGRESS_HEIGHT, PROGRESS_HEIGHT)
+            g2.color = Palette.LIME
+            val done = (full * part.coerceIn(0.0, 1.0)).toInt().coerceAtLeast(PROGRESS_HEIGHT)
+            g2.fillRoundRect(x, y, done, PROGRESS_HEIGHT, PROGRESS_HEIGHT, PROGRESS_HEIGHT)
         }
 
         private fun paintBadge(g2: Graphics2D) {
@@ -271,6 +295,8 @@ object UiStyles {
             const val BADGE_HEIGHT = 16
             const val BADGE_PADDING = 5
             const val BADGE_RING = 2
+            const val PROGRESS_HEIGHT = 3
+            const val PROGRESS_INSET = 14
             val BADGE_FONT = Font(Font.SANS_SERIF, Font.BOLD, 10)
 
             /** The height of a button with a label of one line. */
@@ -299,6 +325,9 @@ object UiStyles {
     fun pointsIcon(size: Int = 20): Icon = ikon(Material2MZ.SPORTS_TENNIS, size, Palette.LIME)
 
     fun statsIcon(size: Int = 20): Icon = ikon(Material2AL.BAR_CHART, size, Palette.LIME)
+
+    /** The Detect tab (S6): the icon of the "Detect points" button of the Points tab. */
+    fun detectIcon(size: Int = 20): Icon = ikon(Material2AL.INSIGHTS, size, Palette.LIME)
 
     fun helpIcon(size: Int = 20): Icon = ikon(Material2AL.HELP_OUTLINE, size, Palette.LIME)
 

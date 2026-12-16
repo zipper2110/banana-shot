@@ -16,12 +16,12 @@ import org.litvin.autodetect.LabelMode
 import org.litvin.autodetect.LabelRecord
 import org.litvin.autodetect.ReviewStatsRecord
 import org.litvin.autodetect.WarningCandidates
-import org.litvin.i18n.tr
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.i18n.tr
 import org.litvin.media.PlayerStatus
-import org.litvin.media.VideoOverlay
 import org.litvin.media.SwingMediaPlayer
+import org.litvin.media.VideoOverlay
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
@@ -29,12 +29,15 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.shared.util.Timecode
 import org.litvin.ui.commons.AppShortcuts
+import org.litvin.ui.commons.HintController
+import org.litvin.ui.commons.HintId
 import org.litvin.ui.commons.Html
 import org.litvin.ui.commons.MessageDialog
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
+import org.litvin.ui.commons.WrapText
 import org.litvin.ui.tabs.points.analyticsSport
 import org.litvin.ui.tabs.points.ui.GameRowPaint
 import org.litvin.ui.tabs.points.ui.PlaybackBar
@@ -45,24 +48,19 @@ import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.Graphics
-import java.awt.GraphicsEnvironment
 import java.awt.GridLayout
 import java.awt.Insets
 import java.awt.Rectangle
 import java.awt.Toolkit
-import java.awt.Window
 import java.awt.event.ActionEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
 import java.io.File
 import java.util.Locale
 import javax.swing.AbstractAction
 import javax.swing.BorderFactory
 import javax.swing.DefaultListModel
 import javax.swing.JComponent
-import javax.swing.JFrame
 import javax.swing.JLabel
 import javax.swing.JList
 import javax.swing.JPanel
@@ -72,21 +70,21 @@ import javax.swing.ListCellRenderer
 import javax.swing.ListSelectionModel
 import javax.swing.ScrollPaneConstants
 import javax.swing.SwingUtilities
-import javax.swing.WindowConstants
 import kotlin.math.abs
 
 /**
- * A197 (way B): the review window of the first release (Basic Rough only). It is the User view of the lab review
+ * A197 (way B): the review of the first release (Basic Rough only). S6 (the user, 2026-12-15, the Detect tab): it is a
+ * panel of the Detect tab ([DetectTab]), not a window. It is the User view of the lab review
  * ([ReviewWindow] with [ReviewHost.roughOnly]) with no lab parts: the points have no winners ("we give no winners for
  * the rough"), so the window has no outcome markup, no near end and server lines, no scoreboard, no court image, no
  * overlay, no game check and no Expert tab.
  *
  * The user plays each point, corrects its bounds, deletes wrong points, and adds missing points. "Accept all points
- * and close" completes the review. The window owns [player] and closes it. [onClosed] runs after the window closes.
+ * and close" completes the review. The review owns [player] and closes it. [onClosed] runs after [close]. The keys
+ * work only while the review shows (the bindings are of this panel, [JComponent.WHEN_IN_FOCUSED_WINDOW]).
  * The component names and the keys are the same as in the lab review.
  */
 internal class RoughReview(
-    owner: Window?,
     private val player: SwingMediaPlayer,
     videoFile: File,
     adjustments: AdjustmentsV1,
@@ -99,10 +97,15 @@ internal class RoughReview(
     labelMode: Boolean = projectDir != null && LabelMode.isOn(),
     /** The review accuracy of a finished review goes here ([finishStats]). */
     private val analytics: Analytics = DisabledAnalytics,
+    /** S2 (option B): the one-time hint of the bounds bar ([HintId.REVIEW_BAR]). */
+    private val hints: HintController = HintController.NONE,
     private val onClosed: () -> Unit,
-) : JFrame(tr("detect.review.title")), ReviewView {
+) : JPanel(BorderLayout()), ReviewView {
     private var points: List<PointV1> = emptyList()
     private var selectedId: String? = null
+
+    /** The selected point, or null: the Detect tab opens the review there again when the user comes back. */
+    internal val selectedPointId: String? get() = selectedId
 
     /** The open gap rows of the list (A92): the long gaps. A Rough run gives no server, so no "same server" row. */
     private var gapRows: List<ReviewGaps.GapRow> = emptyList()
@@ -203,7 +206,7 @@ internal class RoughReview(
     /** Counts the review time of label mode: a key press or a mouse press in the window is a user action. */
     private val actionListener = java.awt.event.AWTEventListener { event ->
         val source = event.source as? Component ?: return@AWTEventListener
-        if (SwingUtilities.getWindowAncestor(source) != this && source != this) return@AWTEventListener
+        if (source != this && !SwingUtilities.isDescendingFrom(source, this)) return@AWTEventListener
         val now = System.currentTimeMillis()
         labelFile = labelFile.copy(activeMs = labelFile.activeMs + minOf(now - lastActionMs, LabelRecord.IDLE_CAP_MS).coerceAtLeast(0))
         lastActionMs = now
@@ -290,6 +293,17 @@ internal class RoughReview(
         override fun getToolTipText(event: MouseEvent): String? = gapActionAt(event.x, event.y)?.let { (item, action) ->
             if (item is RemovedItem) removedTip(item.row, action) else action.tip
         } ?: super.getToolTipText(event)
+
+        // The rows to check wrap their texts and buttons at the width of the list: a new width needs new row heights at
+        // once, before the next paint (a resize event comes too late, and the buttons then overlap the text)
+        override fun setBounds(x: Int, y: Int, width: Int, height: Int) {
+            val changed = width != this.width
+            super.setBounds(x, y, width, height)
+            if (changed) {
+                fixedCellHeight = ROW_HEIGHT
+                fixedCellHeight = -1
+            }
+        }
     }.apply {
         name = "review-list"
         selectionMode = ListSelectionModel.SINGLE_SELECTION
@@ -313,7 +327,7 @@ internal class RoughReview(
     /** A197 item 23: the serve side of the selected point that the score expects. Hidden with no side. */
     private val sideLabel = JLabel().apply {
         name = "review-serve-side"
-        font = UiKit.font(12.5f)
+        font = UiKit.font(12.5f, UiKit.Weight.SEMIBOLD)
         foreground = Palette.FG
         toolTipText = tr("detect.review.sideTip")
         isVisible = false
@@ -325,24 +339,48 @@ internal class RoughReview(
     /** A197 item 33: the first-server question, under the heading: the text, the two players and Skip. */
     private val endsAskText = JLabel().apply {
         name = "review-ends-ask-text"
-        font = UiKit.font(12f)
-        foreground = Palette.YELLOW
+        font = UiKit.font(13.5f, UiKit.Weight.SEMIBOLD)
+        foreground = Palette.FG
     }
+
+    /**
+     * S2 (option B, the user, 2026-12-16): the question as a card above the video: the question, why it helps, the two
+     * players and Skip.
+     */
     private val endsAsk: JPanel by lazy {
-        Stack(pad = Insets(8, 0, 0, 0), gap = 6).apply {
+        val answers = JPanel(BorderLayout(8, 0)).apply {
+            isOpaque = false
+            val players = listOf(1, 2).map { player ->
+                button(host.players.name(player), null, "review-ends-p$player", tr("review.ends.playerTip", "name" to host.players.name(player))) {
+                    answerFirstServer(player)
+                }.apply { swatch = host.players.color(player) }
+            }
+            add(ButtonPair(players[0], players[1]), BorderLayout.CENTER)
+            add(button(tr("review.ends.skip"), null, "review-ends-skip", tr("review.ends.skipTip"), UiButton.Kind.QUIET) { skipFirstServer() }, BorderLayout.EAST)
+        }
+        val question = JPanel(BorderLayout(10, 0)).apply {
+            isOpaque = false
+            add(JLabel(UiKit.icon(Material2MZ.SPORTS_TENNIS, 20, Palette.LIME)).apply { verticalAlignment = JLabel.TOP }, BorderLayout.WEST)
+            add(Stack(gap = 2).apply {
+                add(endsAskText)
+                add(WrapText(tr("review.ends.askWhy"), UiKit.font(12.5f), Palette.FG_2, 1.35f, 600).apply { name = "review-ends-ask-why" })
+            }, BorderLayout.CENTER)
+        }
+        object : Stack(pad = Insets(12, 14, 12, 14), gap = 10) {
+            override fun paintComponent(g: Graphics) {
+                val g2 = UiKit.smooth(g)
+                try {
+                    UiKit.paintBox(g2, 0, 0, width, height, 10, Palette.LIME_WASH, Palette.LIME_LINE)
+                } finally {
+                    g2.dispose()
+                }
+            }
+        }.apply {
             name = "review-ends-ask"
             isOpaque = false
             isVisible = false
-            add(endsAskText)
-            add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0)).apply {
-                isOpaque = false
-                listOf(1, 2).forEach { player ->
-                    add(button(host.players.name(player), Material2MZ.SPORTS_TENNIS, "review-ends-p$player", tr("review.ends.playerTip", "name" to host.players.name(player))) {
-                        answerFirstServer(player)
-                    }.apply { swatch = host.players.color(player) })
-                }
-                add(button(tr("review.ends.skip"), null, "review-ends-skip", tr("review.ends.skipTip"), UiButton.Kind.QUIET) { skipFirstServer() })
-            })
+            add(question)
+            add(answers)
         }
     }
 
@@ -369,7 +407,11 @@ internal class RoughReview(
         foreground = Palette.RED_TEXT
         isVisible = false
     }
-    private val acceptButton = button(tr("detect.review.accept"), Material2AL.CHECK, "review-accept", tr("detect.review.acceptTip"), UiButton.Kind.LIME_OUTLINE, listOf("R")) { acceptAndNext() }
+    private val acceptButton = button(tr("detect.review.accept"), Material2AL.CHECK, "review-accept", tr("detect.review.acceptTip"), UiButton.Kind.LIME, listOf("R")) { acceptAndNext() }
+
+    /** S2 (option B): the point before the selected row (Shift+R, as in the Points tab). */
+    private val previousButton =
+        button(tr("detect.review.previous"), Material2MZ.UNDO, "review-previous", tr("detect.review.previousTip"), keys = listOf("Shift+R")) { previousPoint() }
     private val deleteButton = button(
         tr("detect.review.delete"),
         Material2AL.DELETE_OUTLINE,
@@ -379,29 +421,98 @@ internal class RoughReview(
         listOf("Del"),
     ) { deleteSelected() }
     private val addButton = button(tr("detect.review.add"), Material2AL.ADD, "review-add", tr("detect.review.addTip"), keys = listOf("N")) { addAfterSelected() }
+
+    /** Delete and "Add point after": they hide on a row to check (S2, option B). */
+    private val editPair = ButtonPair(deleteButton, addButton)
     private val gapButton = button(tr("detect.review.nextGap"), Material2MZ.SKIP_NEXT, "review-next-gap", tr("detect.review.nextGapTip"), keys = listOf("G")) { nextLongGap() }
     private val message = JLabel(" ").apply {
         name = "review-message"
         font = UiKit.font(12f)
         foreground = Palette.YELLOW
+        isVisible = false
     }
     private val acceptAllButton =
-        button(tr("detect.review.acceptAll"), Material2AL.DONE_ALL, "review-accept-all", tr("detect.review.acceptAllTip"), UiButton.Kind.LIME) { acceptAll() }
+        button(tr("detect.review.acceptAll"), Material2AL.DONE_ALL, "review-accept-all", tr("detect.review.acceptAllTip"), UiButton.Kind.LIME_OUTLINE) { acceptAll() }
+
+    // ---- S2: option B "Focus card" (the user, 2026-12-16) ------------------------------------------
+
+    /** "Step 6 of 6 · Review" above the list. The Detect tab sets the step numbers ([stepLabel]). */
+    private val stepLine = JLabel().apply {
+        name = "review-step"
+        font = UiKit.font(11.5f, UiKit.Weight.BOLD)
+        foreground = Palette.LIME
+        isVisible = false
+    }
+
+    /** The step of the review in the step row of the wizard, as "Step 6 of 6 · Review"; null shows no step line. */
+    var stepLabel: String? = null
+        set(value) {
+            field = value
+            stepLine.text = value?.uppercase(Locale.ROOT).orEmpty()
+            stepLine.isVisible = value != null
+        }
+
+    private val doneBar = ThinBar().apply { name = "review-progress" }
+
+    /** The rows to check in one quiet line: the removed points, the long gaps and the possible points. */
+    private fun checkChip(name: String, icon: org.kordamp.ikonli.Ikon) = JLabel().apply {
+        this.name = name
+        font = UiKit.font(12f)
+        foreground = Palette.FG_2
+        this.icon = UiKit.icon(icon, 15, Palette.YELLOW)
+        iconTextGap = 5
+        isVisible = false
+    }
+    private val removedChip = checkChip("review-chip-removed", Material2MZ.REPORT)
+    private val gapChip = checkChip("review-chip-gap", Material2MZ.TIMER)
+    private val candidateChip = checkChip("review-chip-candidate", Material2AL.HELP_OUTLINE)
+    private val chips = ChipLine().apply {
+        name = "review-chips"
+        add(removedChip)
+        add(gapChip)
+        add(candidateChip)
+    }
+
+    /** The tag on the video: "Point 13 of 38", or the kind of the selected row to check. */
+    private val videoTag = TagPill().apply { name = "review-video-tag" }
+
+    /**
+     * The hint of the bounds bar, under the bar, until the user closes it with "Got it": then it never shows again
+     * ([HintId.REVIEW_BAR] in the preferences).
+     */
+    private val barHint: JPanel = JPanel(BorderLayout(8, 0)).apply {
+        name = "review-bar-hint"
+        isOpaque = false
+        isVisible = !hints.isDismissed(HintId.REVIEW_BAR)
+        add(JLabel(UiKit.icon(Material2AL.LIGHTBULB, 15, Palette.YELLOW)), BorderLayout.WEST)
+        add(WrapText(tr("detect.review.barHint"), UiKit.font(12f), Palette.FG_2, 1.35f, 900).apply { name = "review-bar-hint-text" }, BorderLayout.CENTER)
+        add(UiButton(tr("detect.review.gotIt"), null, UiButton.Kind.SECONDARY).apply {
+            name = "review-bar-hint-close"
+            isFocusable = false
+            addActionListener {
+                hints.dismiss(HintId.REVIEW_BAR)
+                this@apply.parent.isVisible = false
+                this@RoughReview.revalidate()
+                focusVideo()
+            }
+        }, BorderLayout.EAST)
+    }
+
+    /** True when the review closed because it is done (the last open item, or Accept all): the Detect tab then shows step 0. */
+    internal var closedDone = false
+        private set
+
+    /** The open items at the last [refresh], or null before the first: the review closes when the last one goes. */
+    private var lastOpenItems: Int? = null
     private val laterButton = button(tr("detect.review.later"), null, "review-later", tr("detect.review.laterTip"), keys = listOf("Esc")) { close() }
 
     init {
         name = "detect-review"
-        defaultCloseOperation = WindowConstants.DO_NOTHING_ON_CLOSE
-        addWindowListener(object : WindowAdapter() {
-            override fun windowClosing(e: WindowEvent?) = close()
-            override fun windowOpened(e: WindowEvent?) = focusVideo()
-        })
-        contentPane = JPanel(BorderLayout()).apply {
-            isFocusable = true
-            background = Palette.PANEL
-            add(buildVideoColumn(), BorderLayout.CENTER)
-            add(buildSide(), BorderLayout.EAST)
-        }
+        isFocusable = true
+        background = Palette.PANEL
+        // S2 (option B): the list and its actions at the left, the video at the right
+        add(buildVideoColumn(), BorderLayout.CENTER)
+        add(buildSide(), BorderLayout.WEST)
         installKeys()
         list.addListSelectionListener { event ->
             if (!listSync && !event.valueIsAdjusting) {
@@ -419,9 +530,6 @@ internal class RoughReview(
 
         player.onTimeChanged = { t -> EventQueue.invokeLater { onTime(t) } }
         player.onStatusChanged = { _ -> EventQueue.invokeLater { refreshPlayButton() } }
-
-        owner?.iconImages?.takeIf { it.isNotEmpty() }?.let { iconImages = it }
-        placeOnScreenOf(owner)
 
         player.load(videoFile)
         player.pause()
@@ -456,42 +564,39 @@ internal class RoughReview(
         addActionListener { action(); focusVideo() }
     }
 
-    private fun placeOnScreenOf(owner: Window?) {
-        val config = owner?.graphicsConfiguration
-            ?: GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
-        val screen = config.bounds
-        val insets = Toolkit.getDefaultToolkit().getScreenInsets(config)
-        val usableWidth = screen.width - insets.left - insets.right
-        val usableHeight = screen.height - insets.top - insets.bottom
-        minimumSize = Dimension(MIN_WIDTH.coerceAtMost(usableWidth), MIN_HEIGHT.coerceAtMost(usableHeight))
-        val width = (usableWidth * SCREEN_SHARE).toInt().coerceAtLeast(minimumSize.width)
-        val height = (usableHeight * SCREEN_SHARE).toInt().coerceAtLeast(minimumSize.height)
-        setBounds(screen.x + insets.left + (usableWidth - width) / 2, screen.y + insets.top + (usableHeight - height) / 2, width, height)
-    }
-
+    /**
+     * S2 (option B "Focus card", the user, 2026-12-16): the right part. The first-server question (a card), the video
+     * with the tag of the selected row and its serve side, the winner row, the bounds bar with its hint, and the
+     * playback bar.
+     */
     private fun buildVideoColumn(): JComponent {
+        val tags = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 12, 6)).apply {
+            name = "review-video-tags"
+            background = Palette.VIDEO_BG
+            add(videoTag)
+            add(sideLabel)
+        }
         val video = JPanel(BorderLayout()).apply {
             background = Palette.VIDEO_BG
+            add(tags, BorderLayout.NORTH)
             add(player.component, BorderLayout.CENTER)
         }
-        // A197 item 15 (the user, 2026-12-13): the hint is under the bar, with the tip icon of "Tips for filming", and
-        // the bar block has a smaller top margin, so the video gets more height.
-        val hint = JLabel(tr("detect.review.barHint"), UiKit.icon(Material2AL.LIGHTBULB, 14, Palette.FG_3), JLabel.LEFT).apply {
-            name = "review-bar-hint"
-            font = UiKit.font(11.5f)
-            foreground = Palette.FG_3
-            iconTextGap = 6
-        }
-        val controls = JPanel(BorderLayout(0, 6)).apply {
+        val controls = Stack(pad = Insets(4, 16, 8, 16), gap = 6).apply {
+            isOpaque = true
             background = Palette.OVERLAY
-            border = BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
-                BorderFactory.createEmptyBorder(4, 16, 8, 16),
-            )
-            add(bar, BorderLayout.CENTER)
-            add(hint, BorderLayout.SOUTH)
+            border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
+            add(bar)
+            add(barHint)
         }
         return JPanel(BorderLayout()).apply {
+            background = Palette.PANEL
+            add(JPanel(BorderLayout()).apply {
+                name = "review-ends-box"
+                isOpaque = false
+                border = BorderFactory.createEmptyBorder(10, 12, 10, 12)
+                add(endsAsk, BorderLayout.CENTER)
+                isVisible = false
+            }.also { box -> endsBox = box }, BorderLayout.NORTH)
             add(video, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
@@ -502,80 +607,120 @@ internal class RoughReview(
         }
     }
 
+    /** The box of the first-server question above the video: it shows only with the question. */
+    private var endsBox: JPanel? = null
+
+    /**
+     * S2 (option B): the left part. A calm head (the step, the count, a thin bar, and one line of the rows to check), the
+     * selected row, the column names, the list, and the actions of the selected point. "Accept all points and close" and
+     * "Continue later" stay at the bottom (the user, 2026-12-16: keep all functions).
+     */
     private fun buildSide(): JComponent {
-        val head = Stack(pad = Insets(14, 16, 10, 16), gap = 2).apply {
+        val head = Stack(pad = Insets(14, 16, 10, 16), gap = 6).apply {
             isOpaque = false
-            add(JLabel(tr("detect.review.heading")).apply {
-                font = UiKit.font(16f, UiKit.Weight.SEMIBOLD)
-                foreground = Palette.FG
-            })
-            add(sub)
+            add(SplitLine(stepLine, sub))
+            add(doneBar)
+            add(chips)
             if (labelDir != null) add(labelStatus)
-            add(endsAsk)
             // The warnings of the detection, one on each line.
             DetectTexts.warnings(host.warnings())?.let { text ->
-                add(JLabel(Html.wrappedTooltip(text, SIDE_WIDTH - 32)).apply {
+                add(JLabel(Html.wrappedTooltip(text, SIDE_MIN_WIDTH - 32)).apply {
                     name = "review-warning"
                     font = UiKit.font(12f)
                     foreground = Palette.YELLOW
-                    border = BorderFactory.createEmptyBorder(6, 0, 0, 0)
                 })
             }
         }
+        val current = Stack(pad = Insets(10, 16, 10, 16), gap = 6).apply {
+            isOpaque = false
+            border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
+            add(pointTitle.apply { horizontalAlignment = JLabel.CENTER })
+            add(gameWarning)
+            add(endsAnswers)
+        }
         val scroll = JScrollPane(list).apply {
-            border = BorderFactory.createMatteBorder(1, 0, 1, 0, Palette.LINE)
+            border = BorderFactory.createEmptyBorder()
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
             verticalScrollBar.unitIncrement = ROW_HEIGHT
             viewport.background = Palette.PANEL
-        }
-        fun pair(left: JComponent, right: JComponent) = JPanel(GridLayout(1, 2, 8, 0)).apply {
-            isOpaque = false
-            add(left)
-            add(right)
+            setColumnHeaderView(ColumnNames())
         }
         // A197 item 14 (the user, 2026-12-13): no Fast review switch in the release review for now
-        val listBox = JPanel(BorderLayout()).apply {
-            isOpaque = false
-            add(scroll, BorderLayout.CENTER)
-        }
-        val selected = Stack(pad = Insets(12, 16, 12, 16), gap = 8).apply {
-            isOpaque = false
-            add(pointTitle)
-            add(sideLabel)
-            add(gameWarning)
-            add(endsAnswers)
-            add(pair(acceptButton, deleteButton))
-            add(pair(addButton, gapButton))
+        val actions = Stack(pad = Insets(12, 14, 12, 14), gap = 8).apply {
+            isOpaque = true
+            background = Palette.PANEL
+            border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
+            add(acceptButton)
+            add(ButtonPair(previousButton, gapButton))
+            add(editPair)
             add(message)
         }
-        val footer = Stack(pad = Insets(12, 16, 14, 16), gap = 8).apply {
+        val footer = Stack(pad = Insets(10, 14, 12, 14), gap = 8).apply {
             isOpaque = true
             background = Palette.OVERLAY
             border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
-            add(acceptAllButton)
-            add(laterButton)
+            add(ButtonPair(acceptAllButton, laterButton))
         }
-        return JPanel(BorderLayout()).apply {
+        // S6 (the Detect tab): a narrow tab gives the list less width, so the controls under the video keep their room
+        return object : JPanel(BorderLayout()) {
+            override fun getPreferredSize() = Dimension(sideWidth(this@RoughReview.width), 100)
+        }.apply {
             name = "review-side"
-            background = Palette.PANEL
-            border = BorderFactory.createMatteBorder(0, 1, 0, 0, Palette.LINE)
-            preferredSize = Dimension(SIDE_WIDTH, 100)
-            add(head, BorderLayout.NORTH)
-            add(listBox, BorderLayout.CENTER)
+            background = Palette.PANEL_DIM
+            border = BorderFactory.createMatteBorder(0, 0, 0, 1, Palette.LINE)
+            add(Stack().apply {
+                isOpaque = false
+                add(head)
+                add(current)
+            }, BorderLayout.NORTH)
+            add(scroll, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
-                add(selected, BorderLayout.CENTER)
+                add(actions, BorderLayout.CENTER)
                 add(footer, BorderLayout.SOUTH)
             }, BorderLayout.SOUTH)
         }
     }
 
+    /** The names of the columns of the list, at the places of the row texts ([RowRenderer]). */
+    private inner class ColumnNames : JComponent() {
+        init {
+            name = "review-columns"
+            isOpaque = true
+            background = Palette.PANEL
+            font = UiKit.font(11f, UiKit.Weight.SEMIBOLD)
+        }
+
+        override fun getPreferredSize() = Dimension(100, COLUMN_NAMES_HEIGHT)
+
+        override fun paintComponent(g: Graphics) {
+            val g2 = UiKit.smooth(g)
+            try {
+                g2.color = background
+                g2.fillRect(0, 0, width, height)
+                g2.color = Palette.LINE
+                g2.drawLine(0, 0, width, 0)
+                g2.drawLine(0, height - 1, width, height - 1)
+                g2.font = font
+                g2.color = Palette.FG_3
+                val baseline = (height + g2.fontMetrics.ascent - g2.fontMetrics.descent) / 2
+                g2.drawString(tr("detect.review.col.start"), START_X, baseline)
+                g2.drawString(tr("detect.review.col.length"), LENGTH_X, baseline)
+                g2.drawString(tr("detect.review.col.serve"), SERVER_RING_X - (SERVER_DISC - 8) / 2, baseline)
+                val gap = tr("detect.review.col.gap")
+                g2.drawString(gap, width - GAP_RIGHT - g2.fontMetrics.stringWidth(gap), baseline)
+            } finally {
+                g2.dispose()
+            }
+        }
+    }
+
     private fun installKeys() {
-        val root = rootPane
         fun bind(key: String, action: () -> Unit) {
             val id = "review.$key"
-            root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key), id)
-            root.actionMap.put(id, object : AbstractAction() {
+            // Swing uses a binding of the focused window only while this panel shows: on another tab, the keys go
+            getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key), id)
+            actionMap.put(id, object : AbstractAction() {
                 override fun actionPerformed(e: ActionEvent?) {
                     // An open menu gets the keys. Escape closes the menu, and not the window.
                     val menus = javax.swing.MenuSelectionManager.defaultManager()
@@ -599,6 +744,7 @@ internal class RoughReview(
         bind("I") { setStartHere() }
         bind("O") { setEndHere() }
         bind("R") { acceptAndNext() }
+        bind("shift R") { previousPoint() }
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
         bind("DELETE") { deleteSelected() }
@@ -630,8 +776,16 @@ internal class RoughReview(
     }
 
     private fun focusVideo() {
-        contentPane.requestFocusInWindow()
+        requestFocusInWindow()
     }
+
+    override fun addNotify() {
+        super.addNotify()
+        EventQueue.invokeLater { if (!closed) focusVideo() }
+    }
+
+    /** The Detect tab shows the review already: the focus goes to it. */
+    override fun toFront() = focusVideo()
 
     // ---- State ---------------------------------------------------------------------------------------
 
@@ -752,22 +906,35 @@ internal class RoughReview(
             )
         }
         val open = points.count { it.auto?.checked == false }
-        val status = if (open > 0) {
+        sub.text = if (open > 0) {
             tr("detect.review.toReview", "open" to open, "count" to points.size)
         } else {
             tr("detect.review.allReviewed", "count" to points.size)
         }
-        // Gap items: the open items do not block the reviewed mark; the status line counts them.
-        // Idea 6: the same for the possible points of the warning gaps
+        sub.foreground = if (open > 0) Palette.FG_3 else Palette.LIME
+        doneBar.part = if (points.isEmpty()) 0.0 else (points.size - open).toDouble() / points.size
+        // S2 (option B): the rows to check in one quiet line. Gap items: the open items do not block the reviewed mark.
+        // Idea 6: the same for the possible points of the warning gaps.
         val candidates = removedRows.count { it.candidate }
-        sub.text = listOfNotNull(
-            gapItemRows.size.takeIf { it > 0 }?.let { tr("detect.review.gapItem.count", "count" to it) },
-            candidates.takeIf { it > 0 }?.let { tr("detect.review.candidate.count", "count" to it) },
-        ).fold(status) { text, items -> tr("detect.review.withGapItems", "status" to text, "items" to items) }
-        val gapItem = selectedRuleRow()
+        val removed = removedRows.count { !it.candidate && !it.gapItem }
+        val longGaps = gapItemRows.size + gapRows.size
+        removedChip.text = tr("detect.review.removed.count", "count" to removed)
+        removedChip.isVisible = removed > 0
+        gapChip.text = tr("detect.review.gapItem.count", "count" to longGaps)
+        gapChip.isVisible = longGaps > 0
+        candidateChip.text = tr("detect.review.candidate.count", "count" to candidates)
+        candidateChip.isVisible = candidates > 0
+        chips.isVisible = removed + longGaps + candidates > 0
+        // Any selected rule row, also a fault serve that a rule removed, names itself in the title and on the video
+        val gapItem = selectedGap?.let { key -> removedRows.firstOrNull { removedKey(it) == key } }
         pointTitle.text = if (gapItem != null && gapItem.candidate) {
             tr(
                 "detect.review.candidate.title",
+                "start" to Timecode.format(gapItem.pointStartMs.toLong()), "length" to seconds(gapItem.pointEndMs - gapItem.pointStartMs),
+            )
+        } else if (gapItem != null && !gapItem.gapItem) {
+            tr(
+                "detect.review.removed.title",
                 "start" to Timecode.format(gapItem.pointStartMs.toLong()), "length" to seconds(gapItem.pointEndMs - gapItem.pointStartMs),
             )
         } else if (gapItem != null) {
@@ -784,22 +951,49 @@ internal class RoughReview(
             } ?: tr("detect.review.noPoint")
         }
         pointTitle.foreground = if (gapItem != null) Palette.YELLOW_TEXT else Palette.FG
+        pointTitle.icon = if (gapItem != null) UiKit.icon(Material2MZ.REPORT, 16, Palette.YELLOW) else null
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null
+        // S2 (option B, as the design): a row to check has its own actions in the list; the point actions hide
+        val onRow = selectedRowToCheck()
+        acceptButton.isVisible = !onRow
+        previousButton.isVisible = !onRow
+        deleteButton.isVisible = !onRow
+        addButton.isVisible = !onRow
+        editPair.isVisible = !onRow
         if (markup != null && markup.pointId != point?.id) markup.pointId = point?.id
         val side = point?.let { p -> (0 until model.size).firstNotNullOfOrNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.point.id == p.id } }?.side }
         sideLabel.text = side?.let { tr("detect.serve.side", "side" to it.label) }
-        sideLabel.isVisible = side != null
+        sideLabel.isVisible = side != null && gapItem == null
+        // S2 (option B): the tag on the video: the point and its place in the list, or the kind of the row to check
+        val ruleTag = when {
+            gapItem?.candidate == true -> tr("detect.review.tag.candidate")
+            gapItem?.gapItem == true -> tr("detect.review.tag.gap")
+            gapItem != null -> tr("detect.review.tag.removed")
+            else -> null
+        }
+        videoTag.text = when {
+            ruleTag != null -> "$ruleTag · ${seconds(gapItem!!.pointEndMs - gapItem.pointStartMs)}"
+            point != null -> tr("detect.review.pointOf", "number" to points.indexOf(point) + 1, "count" to points.size)
+            else -> ""
+        }
+        videoTag.fill = if (ruleTag != null) Palette.YELLOW else Palette.LIME
+        videoTag.foreground = Palette.ON_LIME
+        videoTag.isVisible = videoTag.text.isNotEmpty()
         val warning = point?.let { gameWarnings[it.id] }
-        gameWarning.text = warning?.let { Html.wrappedTooltip(it, SIDE_WIDTH - 32) }
+        gameWarning.text = warning?.let { Html.wrappedTooltip(it, SIDE_MIN_WIDTH - 40) }
         gameWarning.isVisible = warning != null
         endsAnswers.isVisible = point != null && endsWarning?.first == point.id && point.id !in endsChecking
         addButton.isEnabled = point != null
         acceptAllButton.isEnabled = points.isNotEmpty()
         val gapCount = (if (labelDir != null) labelRows.count { it.state == LabelItem.STATE_OPEN } else gapRows.size) + removedRows.size
         gapButton.isEnabled = gapCount > 0
+        // S2 (option B): the rows to check have their actions in the list; "Next gap row" (G) shows only with such rows
+        gapButton.isVisible = gapCount > 0
         gapButton.toolTipText = tr("detect.review.nextGapTipCount", "count" to gapCount)
+        previousButton.isEnabled = point != null || gapItem != null
         refreshPlayButton()
+        finishWhenDone(open + gapCount)
         // A197 window check: a warning and its answers make the point panel taller, and the list shorter. The list
         // brings the selected row into view again after that layout, else the selected row can be under the panel.
         SwingUtilities.invokeLater { list.selectedIndex.takeIf { it >= 0 }?.let(list::ensureIndexIsVisible) }
@@ -811,9 +1005,43 @@ internal class RoughReview(
 
     private fun say(text: String) {
         message.text = text.ifEmpty { " " }
+        if (message.isVisible != text.isNotEmpty()) {
+            message.isVisible = text.isNotEmpty()
+            message.parent?.revalidate()
+        }
+    }
+
+    /**
+     * The user (2026-12-16, option B): when the last open item goes (no open point, no open removed row, no open gap row),
+     * the review closes by itself, and the Detect tab shows step 0 ("Reviewed"). A review that opens with no open item
+     * stays open ("Go back to review"). [openItems]: the open items now.
+     */
+    private fun finishWhenDone(openItems: Int) {
+        val before = lastOpenItems
+        lastOpenItems = openItems
+        if (before != null && before > 0 && openItems == 0 && !closed) {
+            EventQueue.invokeLater { if (!closed && lastOpenItems == 0) finish() }
+        }
+    }
+
+    /** Closes the review as done: the Detect tab shows step 0 ("Reviewed"). */
+    private fun finish() {
+        closedDone = true
+        close()
+    }
+
+    /** Selects the point [id] with no playback. For the snapshot programs and the tests. */
+    internal fun selectPoint(id: String) = select(id, play = false)
+
+    /** S2 (option B): Shift+R selects the point before the selected row, and plays it. */
+    internal fun previousPoint() {
+        val from = list.selectedIndex.takeIf { it >= 0 } ?: return
+        (from - 1 downTo 0).firstNotNullOfOrNull { (model[it] as? PointItem)?.row?.point }?.let { select(it.id, play = true) }
     }
 
     private fun seconds(ms: Int) = tr("detect.review.seconds", "seconds" to String.format(Locale.ROOT, "%.1f", ms / 1000.0))
+
+    private fun wholeSeconds(ms: Int) = tr("detect.review.seconds", "seconds" to String.format(Locale.ROOT, "%.0f", ms / 1000.0))
 
     private fun showTime(ms: Long) {
         bar.setPlayhead(ms)
@@ -1011,8 +1239,8 @@ internal class RoughReview(
 
     /** Accepts the selected clip, and plays the next clip to review after it. After the last, it goes to the first. */
     private fun acceptAndNext() {
-        // Gap items and possible points: R and Enter add a point there.
-        selectedRuleRow()?.let { runRemovedAction(it, ReviewGapAction.ADD); return }
+        // The rows to check (S2, option B: all kinds): R and Enter add a point there.
+        if (runSelectedRow(ReviewGapAction.ADD)) return
         val current = selectedPoint() ?: return
         host.markChecked(listOf(current.id))
         reload()
@@ -1026,8 +1254,8 @@ internal class RoughReview(
      * A point that the user added needs a confirmation.
      */
     private fun deleteSelected(reason: String? = labelDir?.let { DeclinedPoint.REASON_OTHER }) {
-        // Gap items and possible points: Delete closes the row ("Nothing missing", "Not a point"); no point goes.
-        selectedRuleRow()?.let { runRemovedAction(it, ReviewGapAction.CLOSE); return }
+        // The rows to check (S2, option B: all kinds): Delete closes the row ("Nothing missing", "Not a point"); no point goes.
+        if (runSelectedRow(ReviewGapAction.CLOSE)) return
         val point = selectedPoint() ?: return
         player.pause()
         if (point.auto == null) {
@@ -1056,6 +1284,27 @@ internal class RoughReview(
         next?.let { select(it.id, play = false) }
         val fault = reason == DeclinedPoint.REASON_FAULT && point.auto != null
         say(if (fault) tr("detect.label.faultDeleted", "number" to index + 1) else tr("detect.review.deleted", "number" to index + 1))
+    }
+
+    /**
+     * The state of this review that the project files do not keep: the undo steps (Ctrl+Z) and the gap rows that the
+     * user closed. The Detect tab gives it to the next review of the same project, when the user comes back to the tab.
+     */
+    internal class Session(internal val undo: List<UndoStep>, internal val gapClosed: Set<String>)
+
+    /** The state of this review for the next review of the same project ([Session]). */
+    internal fun session(): Session = Session(undoSteps.toList(), gapClosed.toSet())
+
+    /**
+     * Continues the [Session] of an earlier review of the same project. A step whose point is gone (for example deleted on
+     * the Points tab) says so at Ctrl+Z, as before.
+     */
+    internal fun continueSession(session: Session) {
+        undoSteps.clear()
+        undoSteps.addAll(session.undo)
+        gapClosed.clear()
+        gapClosed.addAll(session.gapClosed)
+        reload()
     }
 
     /** Ctrl+Z: undoes the last delete (puts the point back) or the last add (removes the new point). */
@@ -1101,7 +1350,26 @@ internal class RoughReview(
 
     /** N, "Add point after this one" (A93): adds a point after the selected point ([ReviewAdd.rangeAfter]). */
     internal fun addAfterSelected() {
+        if (selectedRowToCheck()) return                                 // S2 (option B): a row to check has its own Add
         selectedPoint()?.let { addAfter(it.id) }
+    }
+
+    /** S2 (option B): true when the selected row is a row to check (a gap row, a removed point, a label row). */
+    private fun selectedRowToCheck(): Boolean {
+        val key = selectedGap ?: return false
+        return removedRows.any { removedKey(it) == key } || gapRows.any { it.key == key } || labelRows.any { it.key == key }
+    }
+
+    /**
+     * S2 (option B): runs [action] of the selected row to check. R and Enter run "Add a point here", Delete runs
+     * "Nothing missing" (or "Not a point", "The removal is right"). Ctrl+Z undoes both. False when no such row is selected.
+     */
+    private fun runSelectedRow(action: ReviewGapAction): Boolean {
+        val key = selectedGap ?: return false
+        removedRows.firstOrNull { removedKey(it) == key }?.let { runRemovedAction(it, action); return true }
+        gapRows.firstOrNull { it.key == key }?.let { runGapAction(it, action); return true }
+        labelRows.firstOrNull { it.key == key }?.let { runLabelAction(it, action); return true }
+        return false
     }
 
     /** Adds a point after the point [beforeId]. "Add point after" and "Add a point here" of a gap row use this path. */
@@ -1122,7 +1390,7 @@ internal class RoughReview(
     }
 
     /** A step that Ctrl+Z undoes. */
-    private sealed interface UndoStep {
+    internal sealed interface UndoStep {
         data class Deleted(val point: PointV1, val winner: Outcome) : UndoStep
 
         /** [afterId]: the point that was selected when the user added [pointId]. [labelKey]: the row of label mode. */
@@ -1265,7 +1533,8 @@ internal class RoughReview(
             id to if (id in endsChecking) tr("review.ends.check", *args) else tr("review.ends.changed", *args)
         }
         endsAsk.isVisible = endsAskPoint != null
-        endsAskPoint?.let { id -> endsAskText.text = Html.wrappedTooltip(tr("review.ends.ask", "point" to ids.indexOf(id) + 1), SIDE_WIDTH - 32) }
+        endsBox?.isVisible = endsAskPoint != null
+        endsAskPoint?.let { id -> endsAskText.text = tr("review.ends.askTitle", "point" to ids.indexOf(id) + 1) }
     }
 
     private fun writeEnds(record: org.litvin.autodetect.EndsRecord) {
@@ -1707,7 +1976,37 @@ internal class RoughReview(
     }
 
     private fun gapChips(height: Int, item: Item): List<Pair<ReviewGapAction, Rectangle>> = ReviewGapRows.chips(
-        list.getFontMetrics(ReviewGapRows.CHIP_FONT), height, if (item is RemovedItem) removedChipText(item.row) else ReviewGapAction::text,
+        list.getFontMetrics(ReviewGapRows.CHIP_FONT), height, chipText(item), rowWidth(),
+    )
+
+    // S2 (option B): a row to check wraps its reason at the width of the list, and has an icon of its kind
+
+    private fun rowWidth(): Int = list.width.takeIf { it > 0 } ?: SIDE_WIDTH
+
+    private fun chipText(item: Item): (ReviewGapAction) -> String =
+        if (item is RemovedItem) removedChipText(item.row) else ReviewGapAction::text
+
+    private fun reasonsOf(item: Item): List<String> = when (item) {
+        is GapItem -> item.gap.reasons
+        is LabelRowItem -> labelReasons(item.row)
+        is RemovedItem -> removedReasons(item.row)
+        else -> emptyList()
+    }
+
+    private fun ruleLines(item: Item): List<String> =
+        ReviewGapRows.wrap(reasonsOf(item), list.getFontMetrics(REASON_FONT), rowWidth(), icon = true)
+
+    private fun ruleHeight(item: Item): Int =
+        ReviewGapRows.height(ruleLines(item).size, ReviewGapRows.chipLines(list.getFontMetrics(ReviewGapRows.CHIP_FONT), rowWidth(), chipText(item)))
+
+    private fun ruleIcon(item: Item): javax.swing.Icon = UiKit.icon(
+        when {
+            item is RemovedItem && item.row.candidate -> Material2AL.HELP_OUTLINE
+            item is RemovedItem && !item.row.gapItem -> Material2MZ.REPORT
+            else -> Material2MZ.TIMER
+        },
+        16,
+        Palette.YELLOW,
     )
 
     /** Selects the point before the point at [index], and plays the gap between them. For the first point, it plays the point. */
@@ -1731,7 +2030,8 @@ internal class RoughReview(
     /** "Accept all points and close": the release view has no servers, so there is no game check. */
     internal fun acceptAll() {
         host.markChecked(points.filter { it.auto != null }.map { it.id })
-        close()
+        // The user (2026-12-16): Accept all goes to step 0 ("Reviewed") too
+        finish()
     }
 
     // ---- Close ---------------------------------------------------------------------------------------
@@ -1754,7 +2054,6 @@ internal class RoughReview(
         markup?.let(host::markupClosed)
         player.pause()
         player.close()
-        dispose()
         onClosed()
     }
 
@@ -1923,9 +2222,7 @@ internal class RoughReview(
         }
 
         override fun getPreferredSize(): Dimension = when (val current = item) {
-            is GapItem -> Dimension(1, ReviewGapRows.height(current.gap))
-            is LabelRowItem -> Dimension(1, ReviewGapRows.height(labelReasons(current.row).size))
-            is RemovedItem -> Dimension(1, ReviewGapRows.height(removedReasons(current.row).size))
+            is GapItem, is LabelRowItem, is RemovedItem -> Dimension(1, ruleHeight(current))
             is GameItem -> Dimension(1, GameRowPaint.height(current.mark))
             else -> Dimension(1, ROW_HEIGHT)
         }
@@ -1933,11 +2230,9 @@ internal class RoughReview(
         override fun paintComponent(g: Graphics) {
             when (val current = item) {
                 is PointItem -> paintPoint(g, current.row)
-                is GapItem -> ReviewGapRows.paint(g, current.gap, width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT))
-                is LabelRowItem -> ReviewGapRows.paint(g, labelReasons(current.row), width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT))
-                is RemovedItem -> ReviewGapRows.paint(
-                    g, removedReasons(current.row), width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT),
-                    removedChipText(current.row),
+                is GapItem, is LabelRowItem, is RemovedItem -> ReviewGapRows.paint(
+                    g, ruleLines(current), width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT), chipText(current),
+                    ruleIcon(current),
                 )
                 is GameItem -> GameRowPaint.paint(
                     g, current.mark, width, height, host.players.name(current.mark.winner), host.players.color(current.mark.winner), GAME_TEXT_X,
@@ -1998,10 +2293,11 @@ internal class RoughReview(
                 g2.drawString(current.number.toString(), 14, baseline)
                 g2.font = UiKit.font(13f)
                 g2.color = Palette.FG
-                g2.drawString(Timecode.format(point.startMs.toLong()), 48, baseline)
+                // S2 (option B): whole seconds in the list; the tenths are in the bar and in the title of the point
+                g2.drawString(Timecode.format(point.startMs.toLong()).substringBeforeLast('.'), START_X, baseline)
                 g2.font = UiKit.font(12f)
                 g2.color = Palette.FG_2
-                g2.drawString(seconds(point.endMs - point.startMs), 132, baseline)
+                g2.drawString(wholeSeconds(point.endMs - point.startMs), LENGTH_X, baseline)
                 // A197 item 19: the server of the project score. Item 30: a racket (the icon of the serve button) on a
                 // disc in the server color, not a ring, because a ring looks like a winner mark.
                 current.server?.let { server -> paintServer(g2, host.players.color(server), height / 2) }
@@ -2042,19 +2338,30 @@ internal class RoughReview(
     }
 
     private companion object {
-        const val SCREEN_SHARE = 0.86
-        const val MIN_WIDTH = 1000
-        const val MIN_HEIGHT = 620
-        const val SIDE_WIDTH = 440
+        /** S2 (option B): the list at the left has this width, as in the design (372 px), or less in a narrow tab. */
+        const val SIDE_WIDTH = 372
+        const val SIDE_MIN_WIDTH = 340
+
+        /** Below this width of the review, the side panel gets [SIDE_SHARE] of the width (not less than [SIDE_MIN_WIDTH]). */
+        const val FULL_SIDE_FROM = 1400
+        const val SIDE_SHARE = 0.3
+
+        /** The width of the side panel in a review of [width] px (0: not laid out yet). */
+        fun sideWidth(width: Int): Int =
+            if (width <= 0 || width >= FULL_SIDE_FROM) SIDE_WIDTH else (width * SIDE_SHARE).toInt().coerceIn(SIDE_MIN_WIDTH, SIDE_WIDTH)
 
         const val ROW_HEIGHT = 32
-        const val WHO_X = 186
+        const val COLUMN_NAMES_HEIGHT = 26
+        const val START_X = 40
+        const val LENGTH_X = 108
+        const val WHO_X = 176
         const val WINNER_BAR = 8
-        const val SERVER_RING_X = 173
+        const val SERVER_RING_X = 158
         const val SERVER_DISC = 14
         const val SERVER_RACKET = 11
         const val SIGN_SIZE = 13
         const val GAME_TEXT_X = 48
+        val REASON_FONT: java.awt.Font get() = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
 
         /** The gap text of a row ends this far from the right edge, before the state mark. */
         const val GAP_RIGHT = 40

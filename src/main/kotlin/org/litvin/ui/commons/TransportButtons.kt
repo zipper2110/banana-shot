@@ -5,6 +5,7 @@ import org.kordamp.ikonli.material2.Material2RoundMZ
 import java.awt.Color
 import java.awt.Cursor
 import java.awt.Dimension
+import java.awt.Font
 import java.awt.Graphics
 import java.awt.font.TextAttribute
 import javax.swing.Icon
@@ -192,6 +193,7 @@ internal class PlayButton(private val style: PlayButtonStyle = PlayButtonStyle.L
             }
             UiKit.paintBox(g2, 1, 1, width - 2, height - 2, 8, fill, null)
             val icon = if (playing) pauseIcon else playIcon
+            val keyFont = keyFont(width)
             val keyMetrics = keyFont.getLineMetrics(KEY, UiKit.frc)
             val keyHeight = keyMetrics.ascent + keyMetrics.descent
             val contentHeight = icon.iconHeight - 1 + keyHeight
@@ -205,7 +207,18 @@ internal class PlayButton(private val style: PlayButtonStyle = PlayButtonStyle.L
         }
     }
 
-    private companion object {
+    /**
+     * The font of the key text for a button of [width] px. S2 (2026-12-16): a long name of the key (German "LEERTASTE")
+     * gets a smaller font, so that it fits in the button with [KEY_MARGIN] at each side.
+     */
+    internal fun keyFont(width: Int): Font {
+        val room = (width - 2 * KEY_MARGIN).toFloat()
+        val text = UiKit.textWidth(KEY, keyFont).toFloat()
+        return if (room <= 0f || text <= room) keyFont else keyFont.deriveFont(keyFont.size2D * room / text)
+    }
+
+    internal companion object {
         val KEY: String get() = DisplayFormats.upper(tr("key.space"))
+        const val KEY_MARGIN = 6
     }
 }

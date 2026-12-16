@@ -47,7 +47,8 @@ internal class RangeVideo(
     val player: SwingMediaPlayer,
     val video: File,
     val durationMs: Long,
-    val initial: TrimRange?,
+    /** The range at the open. The Detect tab sets the range of the user again when the user comes back (S6). */
+    var initial: TrimRange?,
     val adjustments: AdjustmentsV1 = AdjustmentsV1(),
     val points: List<Pair<Long, Long>> = emptyList(),
     private val onClose: () -> Unit = {},

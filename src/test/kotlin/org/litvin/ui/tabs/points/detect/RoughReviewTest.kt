@@ -204,11 +204,11 @@ class RoughReviewTest {
 
     private class Opened(val window: RoughReview, val host: Host, val player: Player) {
         var closedCalls = 0
-        fun click(name: String) = (window.contentPane.find(name) as JButton).doClick()
-        fun key(key: String) = window.rootPane.actionMap.get("review.$key").actionPerformed(null)
-        fun text(name: String) = (window.contentPane.find(name) as JLabel).text
-        fun shown(name: String) = window.contentPane.find(name)?.isVisible == true
-        val list get() = window.contentPane.find("review-list") as javax.swing.JList<*>
+        fun click(name: String) = (window.find(name) as JButton).doClick()
+        fun key(key: String) = window.actionMap.get("review.$key").actionPerformed(null)
+        fun text(name: String) = (window.find(name) as JLabel).text
+        fun shown(name: String) = window.find(name)?.isVisible == true
+        val list get() = window.find("review-list") as javax.swing.JList<*>
     }
 
     private fun review(vararg points: PointV1, setup: Host.() -> Unit = {}, block: Opened.() -> Unit) =
@@ -222,7 +222,7 @@ class RoughReviewTest {
             val host = Host(points).apply(setup)
             val player = Player()
             lateinit var opened: Opened
-            val window = RoughReview(null, player, File("video.mp4"), AdjustmentsV1(), host, null, projectDir, labelMode, analytics) { opened.closedCalls++ }
+            val window = RoughReview(player, File("video.mp4"), AdjustmentsV1(), host, null, projectDir, labelMode, analytics) { opened.closedCalls++ }
             opened = Opened(window, host, player)
             try {
                 opened.block()
@@ -233,26 +233,51 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `the hint of the bounds bar shows until Got it, and the choice stays for the next review`() {
+        val registry = object : org.litvin.ui.commons.HintRegistry {
+            val dismissed = HashSet<org.litvin.ui.commons.HintId>()
+            override fun isDismissed(hint: org.litvin.ui.commons.HintId) = hint in dismissed
+            override fun dismiss(hint: org.litvin.ui.commons.HintId) { dismissed += hint }
+            override fun resetAll() = dismissed.clear()
+        }
+        val hints = org.litvin.ui.commons.HintController(registry)
+        SwingUtilities.invokeAndWait {
+            fun open() = RoughReview(Player(), File("video.mp4"), AdjustmentsV1(), Host(listOf(rough("a", 10_000))), null, hints = hints) {}
+            val first = open()
+            assertTrue(first.find("review-bar-hint")!!.isVisible)
+            (first.find("review-bar-hint-close") as JButton).doClick()           // "Got it"
+            assertFalse(first.find("review-bar-hint")!!.isVisible)
+            assertTrue(registry.isDismissed(org.litvin.ui.commons.HintId.REVIEW_BAR))
+            first.close()
+            val second = open()
+            assertFalse(second.find("review-bar-hint")!!.isVisible)              // the preferences keep the choice
+            second.close()
+        }
+    }
+
+    @Test
     fun `the release review has the points and no lab parts, and Accept all marks them and closes`() =
         review(rough("a", 10_000), rough("b", 30_000), setup = { warningList = listOf("No tennis court found in the video.") }) {
             listOf("review-tab", "review-near", "review-server", "review-overlay-row",
                 "review-court-switch", "review-colors-help", "review-evidence", "review-note", "review-check").forEach {
-                assertNull(window.contentPane.find(it), it)
+                assertNull(window.find(it), it)
             }
             assertFalse(shown("review-serve-side"))                    // A197 item 23: from the score only; no score here
-            assertNull(window.rootPane.actionMap.get("review.V"))
+            assertNull(window.actionMap.get("review.V"))
             assertEquals("To review: 2 of 2 points", text("review-count"))
             assertTrue(text("review-warning").contains("No tennis court found in the video."))
             assertEquals("Point 1 · 00:00:10.0 · 10.0\u00A0s", text("review-point-title"))
             assertEquals(2, list.model.size)
-            val hint = window.contentPane.find("review-bar-hint") as JLabel                 // A197 item 15: under the bar, with an icon
-            assertEquals(java.awt.BorderLayout.SOUTH, (hint.parent.layout as java.awt.BorderLayout).getConstraints(hint))
-            assertNotNull(hint.icon)
+            assertFalse(shown("review-bar-hint"))                       // the hints of the tests are closed (HintController.NONE)
+            assertEquals("Point 1 of 2", text("review-video-tag"))      // option B: the tag on the video
             snapshot(window, "rough-review")
             key("R")                                                              // accept a, and play b
             assertEquals(listOf("b"), host.open())
             assertEquals("Point 2 · 00:00:30.0 · 10.0\u00A0s", text("review-point-title"))
             assertTrue(player.playing)
+            key("shift R")                                                        // option B: Shift+R goes to the point before
+            assertEquals("Point 1 · 00:00:10.0 · 10.0\u00A0s", text("review-point-title"))
+            assertEquals(listOf("b"), host.open())
             click("review-accept-all")
             assertEquals(emptyList(), host.open())
             assertEquals(1, closedCalls)
@@ -292,7 +317,7 @@ class RoughReviewTest {
         val starts = listOf(10_000, 40_000, 70_000, 100_000, 130_000, 160_000, 190_000, 270_000, 300_000, 330_000)
         review(*starts.mapIndexed { i, s -> rough("p$i", s) }.toTypedArray()) {
             assertEquals(emptyList(), window.gapKeys)
-            assertFalse(window.contentPane.find("review-next-gap")!!.isEnabled)
+            assertFalse(window.find("review-next-gap")!!.isEnabled)
         }
         val dir = Files.createTempDirectory("gap-items-off").toFile()
         try {
@@ -323,7 +348,7 @@ class RoughReviewTest {
         review(*starts.mapIndexed { i, s -> rough("p$i", s) }.toTypedArray()) {
             assertEquals(listOf("p6|p7"), window.gapKeys)
             assertEquals(11, list.model.size)
-            assertTrue(window.contentPane.find("review-next-gap")!!.isEnabled)
+            assertTrue(window.find("review-next-gap")!!.isEnabled)
             window.setSize(1300, 780)
             window.addNotify()
             window.validate()
@@ -338,14 +363,14 @@ class RoughReviewTest {
             key("ctrl Z")
             window.gapAction("p6|p7", ReviewGapAction.CLOSE)
             assertEquals(emptyList(), window.gapKeys)
-            assertFalse(window.contentPane.find("review-next-gap")!!.isEnabled)
+            assertFalse(window.find("review-next-gap")!!.isEnabled)
         }
     }
 
     @Test
     fun `the release review has no Fast review switch, and a point plays from its start (A197 item 14)`() =
         review(rough("a", 10_000), setup = { layers = setOf("FAST_REVIEW") }) {
-            assertNull(window.contentPane.find("review-fast"))
+            assertNull(window.find("review-fast"))
             key("SPACE")
             assertEquals(10_000L, player.timeMs)
             assertEquals(setOf("FAST_REVIEW"), host.layers)                       // the lab choice stays as it is
@@ -354,13 +379,13 @@ class RoughReviewTest {
     @Test
     fun `the controls of the Points tab are under the video, above the point bar, and set the winner by hand (A197 items 11, 17)`() =
         review(rough("a", 10_000), rough("b", 30_000), rough("c", 50_000), rough("d", 70_000)) {
-            val markup = assertNotNull(window.contentPane.find("review-markup"))
+            val markup = assertNotNull(window.find("review-markup"))
             assertEquals(java.awt.BorderLayout.NORTH, (markup.parent.layout as java.awt.BorderLayout).getConstraints(markup))
-            assertNotNull(window.contentPane.find("points-serve"))
-            assertNotNull(window.contentPane.find("points-override-score"))
-            val p1 = window.contentPane.find("points-player-1-point") as JButton
-            val none = window.contentPane.find("points-no-point") as JButton
-            val p2 = window.contentPane.find("points-player-2-point") as JButton
+            assertNotNull(window.find("points-serve"))
+            assertNotNull(window.find("points-override-score"))
+            val p1 = window.find("points-player-1-point") as JButton
+            val none = window.find("points-no-point") as JButton
+            val p2 = window.find("points-player-2-point") as JButton
             assertEquals(listOf("Anna", "Bea"), listOf(p1.text, p2.text))
             assertFalse(p1.isSelected || p2.isSelected)                             // a Rough run gives no winner
             click("points-player-1-point")                                          // a: Anna
@@ -481,7 +506,7 @@ class RoughReviewTest {
                 key("S")                                                            // d: Bea serves
                 assertEquals(listOf("d"), window.gameWarningIds)
                 assertTrue(shown("review-game-warning"))
-                val text = (window.contentPane.find("review-game-warning") as JLabel).text
+                val text = (window.find("review-game-warning") as JLabel).text
                 assertTrue(text.contains("Point 4, game 1") && text.contains("Anna → Bea"), text)
                 key("S")                                                            // the mark goes away: no warning
                 assertEquals(emptyList(), window.gameWarningIds)
@@ -511,7 +536,7 @@ class RoughReviewTest {
                 assertEquals(listOf(deuce, ad, deuce, ad, deuce, null), window.rowSides)  // f: e has no winner
                 list.selectedIndex = 1                                                // b
                 assertTrue(shown("review-serve-side"))
-                assertEquals("Serve side: ad", (window.contentPane.find("review-serve-side") as JLabel).text)
+                assertEquals("Serve side: ad", (window.find("review-serve-side") as JLabel).text)
                 key("W")                                                              // b: no point; the score stays
                 assertEquals(listOf(deuce, ad, ad, deuce, ad, null), window.rowSides)
             }
@@ -574,9 +599,9 @@ class RoughReviewTest {
     @Test
     fun `with no open project, the review shows no controls of the Points tab and binds no keys (A197)`() =
         review(rough("a", 10_000), setup = { keepsWinners = false }) {
-            assertNull(window.contentPane.find("review-markup"))
-            assertNull(window.rootPane.actionMap.get("review.Q"))
-            assertNull(window.rootPane.actionMap.get("review.S"))
+            assertNull(window.find("review-markup"))
+            assertNull(window.actionMap.get("review.Q"))
+            assertNull(window.actionMap.get("review.S"))
             click("review-accept-all")
             assertEquals(emptyList(), host.open())
         }
@@ -586,7 +611,7 @@ class RoughReviewTest {
         window.setSize(width, height)
         window.addNotify()
         window.validate()
-        val pane = window.contentPane
+        val pane = window
         // -Ddetect.snapshot.scale=1.25 paints the window as a display at 125 % shows it
         val scale = System.getProperty("detect.snapshot.scale")?.toDoubleOrNull() ?: 1.0
         val image = BufferedImage((pane.width * scale).toInt().coerceAtLeast(1), (pane.height * scale).toInt().coerceAtLeast(1), BufferedImage.TYPE_INT_RGB)
@@ -657,11 +682,11 @@ class RoughReviewTest {
         val dir = Files.createTempDirectory("label-off").toFile()
         try {
             review(listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 120_000)), dir, labelMode = false) {
-                assertNull(window.contentPane.find("review-label-status"))
-                assertNull(window.rootPane.actionMap.get("review.shift DELETE"))
+                assertNull(window.find("review-label-status"))
+                assertNull(window.actionMap.get("review.shift DELETE"))
                 assertNull(window.labelStatusText)
                 assertEquals(emptyList(), window.labelKeys)
-                assertEquals(tr("detect.review.deleteTip"), (window.contentPane.find("review-delete") as JButton).toolTipText)
+                assertEquals(tr("detect.review.deleteTip"), (window.find("review-delete") as JButton).toolTipText)
                 key("DELETE")
                 assertEquals(listOf("a"), host.declined)
                 assertEquals(emptyMap(), host.reasons)                            // the normal delete has no reason
@@ -693,7 +718,7 @@ class RoughReviewTest {
                 assertEquals(listOf("start:|a", "long:c|d", "weak:100", "end:d|"), window.labelKeys)
                 assertEquals("Label mode: 8 open", window.labelStatusText)
                 assertTrue(shown("review-label-status"))
-                assertTrue((window.contentPane.find("review-delete") as JButton).toolTipText.contains("Shift+Delete"))
+                assertTrue((window.find("review-delete") as JButton).toolTipText.contains("Shift+Delete"))
                 window.labelAction("long:c|d", ReviewGapAction.CLOSE)
                 assertEquals(listOf("start:|a", "weak:100", "end:d|"), window.labelKeys)
                 window.labelAction("weak:100", ReviewGapAction.ADD)                // a point at the weak place
@@ -798,7 +823,13 @@ class RoughReviewTest {
                 assertEquals(listOf("r1"), window.removedIds)
                 assertTrue(list.model.getElementAt(1).toString().startsWith("RemovedItem"))      // between a and b
                 assertEquals(listOf(null, null), window.rowSides)                            // the side text is of the score only
-                window.removedAction("r1", ReviewGapAction.ADD)
+                list.selectedIndex = 1                                                       // option B: the row names itself
+                assertEquals("Removed point · 00:00:22.0 · 5.0\u00A0s", text("review-point-title"))
+                assertEquals("Removed point · 5.0\u00A0s", text("review-video-tag"))
+                // Option B: the row has its own actions; the point actions hide, and R runs "Add a point here"
+                listOf("review-accept", "review-previous", "review-delete", "review-add").forEach { assertFalse(shown(it), it) }
+                assertTrue(shown("review-next-gap"))
+                key("R")
                 assertEquals(listOf("a", "r1", "b"), host.points().map { it.id })
                 assertEquals(true, host.points().first { it.id == "r1" }.auto?.checked)
                 assertNull(record())
@@ -809,9 +840,13 @@ class RoughReviewTest {
                 assertEquals(emptyList(), host.declined)                                  // not a delete of the user
                 assertEquals(true, record()?.openRemoved)
                 assertEquals(listOf("r1"), window.removedIds)
-                window.removedAction("r1", ReviewGapAction.CLOSE)
+                list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
+                key("N")                                                                  // N does nothing on a row to check
+                assertEquals(listOf("a", "b"), host.points().map { it.id })
+                key("DELETE")                                                             // the removal is right: the row closes
                 assertEquals(emptyList(), window.removedIds)
                 assertEquals(true, record()?.kept)
+                assertTrue(shown("review-accept"))                                        // a point is selected again
             }
             review(listOf(rough("a", 10_000), rough("b", 30_000)), dir, labelMode = false) {
                 assertEquals(emptyList(), window.removedIds)                              // the kept row stays closed
@@ -845,7 +880,8 @@ class RoughReviewTest {
             review(points, dir, labelMode = false) {
                 assertEquals(listOf("g1"), window.removedIds)
                 assertTrue((0 until list.model.size).none { list.model.getElementAt(it).toString().startsWith("GapItem") })
-                assertEquals("To review: 3 of 3 points · 1 long gap to check", text("review-count"))
+                assertEquals("To review: 3 of 3 points", text("review-count"))
+                assertEquals("1 long gap to check", text("review-chip-gap"))            // option B: the line of the rows to check
                 val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
                 val close = assertNotNull(window.gapButtonBounds(index, ReviewGapAction.CLOSE))
                 val tip = java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, close.x + 2, close.y + 2, 0, false)
@@ -869,6 +905,7 @@ class RoughReviewTest {
                 assertEquals(true, record().kept)
                 assertEquals(tr("detect.review.gapClosed"), text("review-message"))
                 assertEquals("To review: 3 of 3 points", text("review-count"))
+                assertFalse(shown("review-chips"))
                 key("ctrl Z")                                                             // the item is open again
                 assertEquals(listOf("g1"), window.removedIds)
                 assertEquals(tr("detect.review.gapItem.reopened"), text("review-message"))
@@ -879,7 +916,8 @@ class RoughReviewTest {
             val checked = points.map { it.copy(auto = it.auto?.copy(checked = true)) }
             review(checked, dir, labelMode = false) {
                 assertEquals(listOf("g1"), window.removedIds)                             // still open in the next review
-                assertEquals("All 3 points are reviewed · 1 long gap to check", text("review-count"))
+                assertEquals("All 3 points are reviewed", text("review-count"))
+                assertEquals("1 long gap to check", text("review-chip-gap"))
             }
             review(points, dir, labelMode = true) {
                 assertEquals(emptyList(), window.removedIds)                              // label mode has its own gap rows
@@ -922,9 +960,9 @@ class RoughReviewTest {
                     assertEquals(listOf("b", "c"), window.gameWarningIds)
                     list.selectedIndex = 1                                            // b
                     assertTrue(shown("review-game-warning"))
-                    assertTrue((window.contentPane.find("review-game-warning") as JLabel).text.contains("expects the ad side"))
+                    assertTrue((window.find("review-game-warning") as JLabel).text.contains("expects the ad side"))
                     list.selectedIndex = 2                                            // c
-                    assertTrue((window.contentPane.find("review-game-warning") as JLabel).text.contains("other end"))
+                    assertTrue((window.find("review-game-warning") as JLabel).text.contains("other end"))
                     list.selectedIndex = 0                                            // a
                     key("W")                                                          // a: no point, so the score expects deuce at b
                     assertEquals(listOf("c"), window.gameWarningIds)
@@ -974,7 +1012,7 @@ class RoughReviewTest {
                     listOf("Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)        // a, b, c: Anna; d: Bea
                     assertEquals(listOf("b", "c"), window.gameWarningIds)
                     assertEquals(listOf("cand:c"), window.removedIds)                     // the gap of b has no stretch of 3 s
-                    assertTrue(text("review-count").endsWith(" · 1 possible point to check"), text("review-count"))
+                    assertEquals("1 possible point to check", text("review-chip-candidate"))
                     val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
                     val add = assertNotNull(window.gapButtonBounds(index, ReviewGapAction.ADD))
                     val tip = java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, add.x + 2, add.y + 2, 0, false)
@@ -1113,9 +1151,9 @@ class RoughReviewTest {
                     list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().contains("id=i") }
                     assertTrue(shown("review-ends-answers"))
                     click("review-ends-check")                                        // the warning stays, with what can be wrong
-                    assertTrue((window.contentPane.find("review-game-warning") as JLabel).text.contains("may be missing"))
+                    assertTrue((window.find("review-game-warning") as JLabel).text.contains("may be missing"))
                     assertFalse(shown("review-ends-answers"))
-                    assertEquals("They stayed on their ends", (window.contentPane.find("review-ends-switch") as JButton).text)
+                    assertEquals("They stayed on their ends", (window.find("review-ends-switch") as JButton).text)
                     window.endsSwitch()                                               // item 34: the ends kept from game 3
                     assertNull(window.endsWarningId)
                     assertFalse("i" in window.gameWarningIds)

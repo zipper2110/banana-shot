@@ -276,6 +276,17 @@ class SwingPointsPanel internal constructor(
     // The review window of the automatic points. While it is open, it uses the video, as the replay editor does.
     private var detectReview: org.litvin.ui.tabs.points.detect.ReviewView? = null
 
+    /**
+     * S6 (the user, 2026-12-15): the Detect tab of the release, with the wizard and the review, or null (no detection,
+     * or the lab with its own windows). The app puts it into the sidebar above this tab.
+     */
+    internal val detectTab: org.litvin.ui.tabs.points.detect.DetectTab? by lazy {
+        detect?.tab(detectHost) { selectId -> openDetectReview(selectId) }
+    }
+
+    /** The app shows the Detect tab ("Detect points", "Create and detect points"). */
+    var onShowDetect: () -> Unit = {}
+
     /** What the review window changes in the project. */
     /** A195: the release view of the detection (Basic Rough only, no winners): [org.litvin.ui.tabs.points.detect.DetectSetup.roughOnly]. */
     private val detectRough: Boolean get() = detect?.roughOnly == true
@@ -937,7 +948,9 @@ class SwingPointsPanel internal constructor(
                 add(scoring.matchEndNotice, BorderLayout.NORTH)
                 add(scoring.settingsButtons, BorderLayout.CENTER)
                 detect?.let {
-                    add(org.litvin.ui.tabs.points.detect.DetectBar(it, detectHost).also { bar -> detectBar = bar }, BorderLayout.SOUTH)
+                    // S6: "Detect points" shows the Detect tab of the release (the lab opens its wizard window)
+                    val open: ((org.litvin.ui.tabs.points.detect.DetectBar) -> Unit)? = if (detectTab != null) { _ -> onShowDetect() } else null
+                    add(org.litvin.ui.tabs.points.detect.DetectBar(it, detectHost, open = open).also { bar -> detectBar = bar }, BorderLayout.SOUTH)
                 }
             }, BorderLayout.SOUTH)
         }
@@ -1000,7 +1013,7 @@ class SwingPointsPanel internal constructor(
 
     /**
      * A150: the New project window started the detection of the new project, which this tab shows now. The Scoring
-     * settings do not open by themselves (the wizard asks the names), and the detection wizard opens.
+     * settings do not open by themselves (the wizard asks the names), and the Detect tab (S6) or the lab wizard opens.
      */
     fun startDetection() {
         if (detect == null || projectDir == null) return
@@ -1014,6 +1027,8 @@ class SwingPointsPanel internal constructor(
         autosave.flush()
         // A pending Start belongs to the video of the previous project (B-38 T10).
         dispatcher.clearPending()
+        // S6: the Detect tab closes the review and the wizard of the old project before the project folder changes
+        if (manifestPath != null && manifestPath != path) detectTab?.projectChanged()
         manifestPath = path
         projectDir = File(path).parentFile.absolutePath
         // Load adjustments for this project into the central store
@@ -1572,7 +1587,7 @@ class SwingPointsPanel internal constructor(
      * Opens the review window of the automatic points (docs/auto-analysis/app-integration.md, decision 21). While
      * the window is open, it uses the video, and this player shows a note.
      */
-    private fun openDetectReview() {
+    private fun openDetectReview(selectFirst: String? = null) {
         detectReview?.let { it.toFront(); return }
         if (replayEditor != null) return
         val file = pendingMediaFile ?: return
@@ -1588,6 +1603,9 @@ class SwingPointsPanel internal constructor(
         videoCards.show(videoArea, BUSY_CARD)
         val closed: () -> Unit = {
             detectReview = null
+            // The Points tab reads the project file again at its activation: it must have all changes of the review
+            autosave.flush()
+            detectTab?.reviewClosed()
             videoCards.show(videoArea, VIDEO_CARD)
             if (active) {
                 player.activatePreview("detection review closed")
@@ -1595,13 +1613,13 @@ class SwingPointsPanel internal constructor(
                 EventQueue.invokeLater { player.component.requestFocusInWindow() }
             }
         }
-        val selectId = org.litvin.ui.tabs.points.detect.reviewSelectId(selected, dispatcher.getCompletedPoints(), fromPoint = false)
+        val selectId = selectFirst?.takeIf { id -> dispatcher.getCompletedPoints().any { it.id == id } }
+            ?: org.litvin.ui.tabs.points.detect.reviewSelectId(selected, dispatcher.getCompletedPoints(), fromPoint = false)
         // A197 (way B): the release view has its own review window, with no lab parts. The lab opens its own window
         // when the lab switch is on.
         val owner = SwingUtilities.getWindowAncestor(this)
         detectReview = detectLab?.openReview(owner, replayPlayers(), file, File(dir), adjustments.get(), selectId, closed)
             ?: org.litvin.ui.tabs.points.detect.RoughReview(
-                owner = owner,
                 player = replayPlayers(),
                 videoFile = file,
                 adjustments = adjustments.get(),
@@ -1610,7 +1628,8 @@ class SwingPointsPanel internal constructor(
                 onClosed = closed,
                 projectDir = File(dir),
                 analytics = analytics,
-            ).also { it.isVisible = true }
+                hints = hints,
+            ).also { review -> detectTab?.showReview(review) }
     }
 
     /**
@@ -1896,6 +1915,7 @@ class SwingPointsPanel internal constructor(
         if (!closed.compareAndSet(false, true)) return
         replayEditor?.cancel()
         idleUiTimer.stop()
+        detectTab?.close()
         detectReview?.close()
         keybindings?.uninstall()
         keybindings = null

@@ -5,6 +5,7 @@ import org.litvin.autodetect.ComputerProbe
 import org.litvin.autodetect.GpuKind
 import org.litvin.autodetect.MachineFacts
 import org.litvin.autodetect.SpeedClass
+import org.litvin.i18n.DisplayFormats
 import org.litvin.i18n.tr
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
@@ -154,20 +155,25 @@ internal class ComputerCheckPanel(
     /** Gets the check on the EDT when the probe ends, and after each [setRangeSeconds]. */
     var onResult: ((ComputerCheck) -> Unit)? = null
 
-    private val classCard = ClassCard().apply { name = "detect-check-class" }
-    private val ram = MeterRow(ComputerCheckTexts.RAM).apply { name = "detect-check-ram" }
-    private val disk = MeterRow(ComputerCheckTexts.DISK).apply { name = "detect-check-disk" }
+    // Option B (the user, 2026-12-16): the release view is one box with the verdict at the top and the facts in columns
+    private val classCard = ClassCard(focus = roughOnly).apply { name = "detect-check-class" }
+    private val ram = MeterRow(ComputerCheckTexts.RAM, focus = roughOnly).apply { name = "detect-check-ram" }
+    private val disk = MeterRow(ComputerCheckTexts.DISK, focus = roughOnly).apply { name = "detect-check-disk" }
     private val gpu = MeterRow(ComputerCheckTexts.GPU).apply { name = "detect-check-gpu" }
-    private val cpu = MeterRow(ComputerCheckTexts.CPU).apply { name = "detect-check-cpu" }
+    private val cpu = MeterRow(ComputerCheckTexts.CPU, focus = roughOnly).apply { name = "detect-check-cpu" }
 
-    val component: JComponent = JPanel().apply {
-        name = "detect-computer-check"
-        isOpaque = false
-        layout = BoxLayout(this, BoxLayout.Y_AXIS)
-        add(classCard)
-        add(ram)
-        add(disk)
-        add(if (roughOnly) cpu else gpu)
+    val component: JComponent = if (roughOnly) {
+        FocusCheckBox(classCard, listOf(ram, disk, cpu)) { check }.apply { name = "detect-computer-check" }
+    } else {
+        JPanel().apply {
+            name = "detect-computer-check"
+            isOpaque = false
+            layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            add(classCard)
+            add(ram)
+            add(disk)
+            add(gpu)
+        }
     }
 
     init {
@@ -253,8 +259,11 @@ internal class ComputerCheckPanel(
     /** A bar: [fill] and [inner] (a lighter part from the left, for example the free RAM) are 0 to 1; [ticks] mark limits. */
     internal data class Bar(val fill: Double, val inner: Double?, val ticks: List<Pair<Double, String>>)
 
-    /** The class of the computer: its name and a scale with a mark at the class of the computer (no time, no mode). */
-    internal class ClassCard : JPanel(null) {
+    /**
+     * The class of the computer: its name and a scale with a mark at the class of the computer (no time, no mode).
+     * [focus] (option B, the release view): the head of [FocusCheckBox]: an icon in a circle and the verdict.
+     */
+    internal class ClassCard(private val focus: Boolean = false) : JPanel(null) {
         var check: ComputerCheck? = null
             set(value) {
                 field = value
@@ -279,15 +288,40 @@ internal class ComputerCheckPanel(
         /** A194: the release view has no scale (A197: and no rating of the speed). */
         private val scaled get() = check?.roughOnly != true
 
-        override fun getPreferredSize() = Dimension(WIDTH_PX, TOP + lines().size * LINE + (if (scaled) SCALE_H else 0) + 20)
+        override fun getPreferredSize() = if (focus) {
+            val reasons = check?.let(ComputerCheckTexts::reasons).orEmpty()
+            Dimension(WIDTH_PX, maxOf(FOCUS_DISC, FOCUS_TITLE + reasons.size * FOCUS_LINE + 4))
+        } else {
+            Dimension(WIDTH_PX, TOP + lines().size * LINE + (if (scaled) SCALE_H else 0) + 20)
+        }
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
 
         override fun paintComponent(g: Graphics) {
             val g2 = UiKit.smooth(g)
             try {
-                paintCard(g2)
+                if (focus) paintFocus(g2) else paintCard(g2)
             } finally {
                 g2.dispose()
+            }
+        }
+
+        /** Option B: the icon of the verdict in a circle of its color, the verdict, and the reasons of "below the minimum". */
+        private fun paintFocus(g2: Graphics2D) {
+            val c = check
+            val tone = focusTone(c)
+            g2.color = Palette.withAlpha(tone, 56)
+            g2.fillOval(0, 0, FOCUS_DISC - 1, FOCUS_DISC - 1)
+            val icon = UiKit.icon(focusIcon(c), 22, tone)
+            icon.paintIcon(this, g2, (FOCUS_DISC - icon.iconWidth) / 2, (FOCUS_DISC - icon.iconHeight) / 2)
+            val x = (FOCUS_DISC + 14).toFloat()
+            val w = (width - x).coerceAtLeast(1f)
+            val reasons = c?.let(ComputerCheckTexts::reasons).orEmpty()
+            val titleFont = UiKit.font(17f, UiKit.Weight.SEMIBOLD)
+            val top = if (reasons.isEmpty()) (FOCUS_DISC - 26) / 2f else 0f
+            UiKit.drawText(g2, UiKit.ellipsize(focusVerdict(c), titleFont, w), titleFont, Palette.FG_STRONG, x, top, 26f)
+            val font = UiKit.font(12.5f)
+            reasons.forEachIndexed { i, text ->
+                UiKit.drawText(g2, UiKit.ellipsize(text, font, w), font, Palette.RED_TEXT, x, (FOCUS_TITLE + i * FOCUS_LINE).toFloat(), FOCUS_LINE.toFloat())
             }
         }
 
@@ -365,8 +399,11 @@ internal class ComputerCheckPanel(
         }
     }
 
-    /** One row: a status dot, the name, a value line, a note line, and an optional bar. */
-    internal class MeterRow(private val label: String) : JPanel(null) {
+    /**
+     * One row: a status dot, the name, a value line, a note line, and an optional bar. [focus] (option B, the release
+     * view): a column of [FocusCheckBox]: the dot and the name in capitals over the value and the note.
+     */
+    internal class MeterRow(private val label: String, private val focus: Boolean = false) : JPanel(null) {
         private var value = ""
         private var note = ""
         private var level = Level.UNKNOWN
@@ -385,18 +422,46 @@ internal class ComputerCheckPanel(
             repaint()
         }
 
-        override fun getPreferredSize() = Dimension(WIDTH_PX, 56)
-        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, 56)
+        override fun getPreferredSize() = Dimension(if (focus) WIDTH_PX / 3 else WIDTH_PX, if (focus) FOCUS_ROW else 56)
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+
+        private val dot
+            get() = when (level) {
+                Level.OK -> Palette.GREEN
+                Level.WARN -> Palette.YELLOW
+                Level.BAD -> Palette.RED
+                Level.UNKNOWN, Level.NONE -> Palette.FG_3
+            }
+
+        /** Option B: the dot and the name in capitals, then the value and the note. While the check runs: a gray bar. */
+        private fun paintFocus(g2: Graphics2D) {
+            val key = UiKit.trackedFont(11f, 0.08, UiKit.Weight.BOLD)
+            var x = 0f
+            if (level != Level.NONE && value.isNotEmpty()) {
+                g2.color = dot
+                g2.fillOval(0, 5, 8, 8)
+                x = 14f
+            }
+            UiKit.drawText(g2, DisplayFormats.upper(label), key, Palette.FG_3, x, 0f, 18f)
+            val w = width.toFloat()
+            if (value.isEmpty()) {
+                g2.color = Palette.LINE_2
+                g2.fillRoundRect(0, 28, (width * 0.7).toInt(), 4, 4, 4)
+                return
+            }
+            UiKit.drawText(g2, UiKit.ellipsize(value, UiKit.font(13.5f), w), UiKit.font(13.5f), Palette.FG, 0f, 20f, 21f)
+            val noteColor = when (level) {
+                Level.WARN -> Palette.YELLOW_TEXT
+                Level.BAD -> Palette.RED_TEXT
+                else -> Palette.FG_2
+            }
+            UiKit.drawText(g2, UiKit.ellipsize(note, UiKit.font(12f), w), UiKit.font(12f), noteColor, 0f, 41f, 18f)
+        }
 
         override fun paintComponent(g: Graphics) {
             val g2 = UiKit.smooth(g)
             try {
-                val dot = when (level) {
-                    Level.OK -> Palette.GREEN
-                    Level.WARN -> Palette.YELLOW
-                    Level.BAD -> Palette.RED
-                    Level.UNKNOWN, Level.NONE -> Palette.FG_3
-                }
+                if (focus) return paintFocus(g2)
                 g2.color = dot
                 if (level != Level.NONE) g2.fillOval(4, 14, 10, 10)
                 UiKit.drawText(g2, label, UiKit.font(14f, UiKit.Weight.SEMIBOLD), Palette.FG, 24f, 8f, 22f)
@@ -433,7 +498,79 @@ internal class ComputerCheckPanel(
         }
     }
 
+    /**
+     * Option B (the user, 2026-12-16): the computer check of the release view in one box. The verdict ([head]) is at the
+     * top, and the facts ([rows]: RAM, disk, CPU) are in columns under a line. The box has the color of the verdict.
+     */
+    internal class FocusCheckBox(private val head: ClassCard, private val rows: List<MeterRow>, private val check: () -> ComputerCheck?) :
+        JPanel(null), org.litvin.ui.commons.HeightForWidth {
+        init {
+            isOpaque = false
+            add(head)
+            rows.forEach { add(it) }
+        }
+
+        override fun heightForWidth(width: Int) = PAD_Y + head.preferredSize.height + GAP + 1 + GAP + FOCUS_ROW + PAD_Y
+
+        override fun getPreferredSize() = Dimension(WIDTH_PX, heightForWidth(WIDTH_PX))
+
+        override fun doLayout() {
+            val inner = width - 2 * PAD_X
+            val h = head.preferredSize.height
+            head.setBounds(PAD_X, PAD_Y, inner, h)
+            val y = PAD_Y + h + GAP + 1 + GAP
+            val w = (inner - COLUMN_GAP * (rows.size - 1)) / rows.size
+            rows.forEachIndexed { i, row -> row.setBounds(PAD_X + i * (w + COLUMN_GAP), y, w, FOCUS_ROW) }
+        }
+
+        override fun paintComponent(g: Graphics) {
+            val g2 = UiKit.smooth(g)
+            try {
+                val tone = focusTone(check())
+                UiKit.paintBox(g2, 0, 0, width - 1, height - 1, 10, Palette.withAlpha(tone, 20), Palette.withAlpha(tone, 115))
+                g2.color = Palette.withAlpha(tone, 60)
+                g2.fillRect(PAD_X, PAD_Y + head.preferredSize.height + GAP, width - 2 * PAD_X, 1)
+            } finally {
+                g2.dispose()
+            }
+        }
+
+        private companion object {
+            const val PAD_X = 20
+            const val PAD_Y = 16
+            const val GAP = 12
+            const val COLUMN_GAP = 24
+        }
+    }
+
     internal companion object {
+        /** Option B: the color of the verdict: gray while the check runs, red below the minimum, yellow with low memory. */
+        fun focusTone(c: ComputerCheck?): Color = when {
+            c == null -> Palette.FG_3
+            c.belowMinimum -> Palette.RED
+            c.ramLow -> Palette.YELLOW
+            else -> Palette.LIME
+        }
+
+        fun focusIcon(c: ComputerCheck?): org.kordamp.ikonli.Ikon = when {
+            c == null -> org.kordamp.ikonli.material2.Material2AL.HOURGLASS_EMPTY
+            c.belowMinimum -> org.kordamp.ikonli.material2.Material2AL.BLOCK
+            c.ramLow -> org.kordamp.ikonli.material2.Material2MZ.WARNING
+            else -> org.kordamp.ikonli.material2.Material2AL.CHECK_CIRCLE
+        }
+
+        fun focusVerdict(c: ComputerCheck?): String = when {
+            c == null -> ComputerCheckTexts.CHECKING
+            c.belowMinimum -> tr("detect.cc.focus.below")
+            c.ramLow -> tr("detect.cc.focus.low")
+            else -> tr("detect.cc.focus.ready")
+        }
+
+        const val FOCUS_DISC = 42
+        const val FOCUS_TITLE = 26
+        const val FOCUS_LINE = 19
+        const val FOCUS_ROW = 60
+
         fun classColor(c: SpeedClass): Color = when (c) {
             SpeedClass.FAST -> Palette.LIME
             SpeedClass.MEDIUM -> Palette.SAGE

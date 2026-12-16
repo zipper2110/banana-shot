@@ -29,6 +29,7 @@ import org.litvin.ui.tabs.points.detect.ReviewPoints
 import org.litvin.ui.tabs.points.detect.RoughReview
 import org.litvin.ui.tabs.points.detect.RoughSetup
 import org.litvin.ui.tabs.points.detect.RoughWizard
+import org.litvin.ui.tabs.points.detect.window
 import java.awt.Component
 import java.awt.Container
 import java.awt.image.BufferedImage
@@ -129,8 +130,8 @@ object RoughAppRunMain {
         lateinit var wizard: RoughWizard
         lateinit var frame: JFrame
         edt {
-            wizard = setup.wizard(bar, host)
-            frame = wizard.build().apply { setSize(1200, 800) }
+            wizard = setup.wizard(host)
+            frame = wizard.window().apply { setSize(1200, 800) }
             log("wizard at ${wizard.step}")
             wizard.show(RoughWizard.Step.RANGE)
             frame.button("detect-full").doClick()
@@ -172,13 +173,12 @@ object RoughAppRunMain {
 
         val points = panel.field<ReviewPoints>("reviewPoints")
         edt {
-            val review = RoughReview(handle.frame, Players.Fake(0.0), video, AdjustmentsV1(), points, null) {}
-            review.setSize(1300, 780)
-            review.addNotify()
-            review.validate()
+            val review = RoughReview(Players.Fake(0.0), video, AdjustmentsV1(), points, null) {}
+            val window = JFrame().apply { contentPane = review; setSize(1300, 780); addNotify(); validate() }
             check("the release review lists the points of the Points tab", points.points().count { it.auto != null } == autoPoints.size)
-            snapshot(review, snap, "app-4-release-review")
-            review.dispose()
+            snapshot(window, snap, "app-4-release-review")
+            review.close()
+            window.dispose()
         }
         log("snapshots in $snap: ${snap.list()?.sorted()}")
         edt { handle.close() }

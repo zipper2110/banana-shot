@@ -165,14 +165,14 @@ class RoughWizardTest {
         lateinit var frame: JFrame
         SwingUtilities.invokeAndWait {
             wizard = RoughWizard(
-                JPanel(), engine, host, root.workRoot,
+                engine, host, root.workRoot,
                 workDir = { dir, video -> File(root.workRoot, VideoIdentity.workName(dir, video)) },
                 loadSettings = { root.saved },
                 saveSettings = { root.saved = it },
                 computerCheckPart = null,
                 confirmErase = { true },
             )
-            frame = wizard.build()
+            frame = wizard.window()
         }
         try {
             block(wizard, frame)
@@ -423,7 +423,9 @@ class RoughWizardTest {
                 assertEquals("singles", settings.format)                            // only the choice of the user
                 assertFalse(org.litvin.autodetect.rough.OnnxRoughRunner.serveInputOf(settings).doubles)
                 assertNull(range)
-                assertEquals(setOf("detect-stop", "detect-close", "detect-tips-previous", "detect-tips-next"), buttons(frame))   // and the buttons of the filming tips
+                assertEquals(setOf("detect-stop", "detect-tips-previous", "detect-tips-next"), buttons(frame))   // and the buttons of the filming tips
+                // S6, the Detect tab: no "Close and continue". The load note says that the other tabs work, and the run goes on
+                assertTrue(text(frame, "detect-callout-second").startsWith("You can use the other tabs during the run."), text(frame, "detect-callout-second"))
             }
             // The same result asks the player question in the lab wizard (a rally with the near end). The run saw doubles.
             val file = root.result(
@@ -456,14 +458,16 @@ class RoughWizardTest {
                 assertNotNull(frame.find("detect-result-mismatch"))
                 assertEquals("singles", host.imports.single().second.format)        // the run does not change the choice
                 assertEquals("singles", org.litvin.autodetect.MatchFormatChoice.read(root.project))
-                assertEquals(setOf("detect-reset", "detect-close", "detect-result-next"), buttons(frame))
+                // Option B (the user, 2026-12-16): the format warning has "Change settings and start over"
+                assertEquals(setOf("detect-reset", "detect-start-over", "detect-result-next"), buttons(frame))
                 frame.setSize(1200, 800)
                 snapshot(frame, "a197-rough-5-result")
                 frame.button("detect-result-next").doClick()
             }
             edt { }
             assertEquals(1, host.reviews)
-            assertFalse(frame.isDisplayable)
+            // S6: the review shows in the Detect tab, so the wizard stays (the tab shows it again after the review)
+            assertEquals(RoughWizard.Step.RESULT, wizard.step)
         }
     }
 
@@ -480,7 +484,8 @@ class RoughWizardTest {
                 assertEquals("The detection is finished. It found 2 points.", text(frame, "detect-result-title"))
                 assertNull(frame.find("detect-result-format"))                      // a result of before: no format line
                 assertNull(frame.find("detect-result-mismatch"))
-                frame.button("detect-close").doClick()
+                // S6, the Detect tab: no Close. The user goes to another tab, and the tab comes back to this page.
+                assertNull(frame.find("detect-close"))
             }
             assertEquals(0, host.reviews)
             assertTrue(host.imports.isEmpty())                                      // the points are already there
@@ -517,7 +522,7 @@ class RoughWizardTest {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
                 assertEquals(3, wizard.steps.crossed)
                 // The user (2026-12-16): a way back to change the settings, next to "Try again"
-                assertEquals(setOf("detect-close", "detect-start-over", "detect-try-again"), buttons(frame))
+                assertEquals(setOf("detect-start-over", "detect-try-again"), buttons(frame))
                 frame.button("detect-start-over").doClick()
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
                 assertEquals(1, engine.resets)
@@ -604,7 +609,7 @@ class RoughWizardTest {
             edt { engine.publish(DetectState.Failed(root.project, "The match range is shorter than 10 s", File(work, "run.log"))) }
             edt {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
-                assertEquals(setOf("detect-close", "detect-start-over"), buttons(frame))
+                assertEquals(setOf("detect-start-over"), buttons(frame))
                 assertEquals(tr("detect.wiz.failed.rangeNote", "seconds" to 10), text(frame, "detect-failed-note"))
                 frame.button("detect-start-over").doClick()
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)

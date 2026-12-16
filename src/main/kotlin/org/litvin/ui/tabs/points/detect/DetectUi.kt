@@ -340,8 +340,8 @@ internal class ReasonField(current: ScoreReason?, private val onSave: (ScoreReas
  * - [Look.RUNNING]: a run of the project goes on: a progress fill and "Detecting points · 37 %" (A154).
  * - [Look.DONE]: the run of the project is finished, the players are not named yet, or the project has automatic
  *   points: a check icon and "Points detected".
- * A click opens the wizard. The wizard opens at the step of the state: the progress, the player question, or step 0
- * of the earlier run (with its review block, S2).
+ * A click opens the Detect tab ([open], S6), or the wizard window of the lab. The wizard is at the step of the state:
+ * the progress, the result, or step 0 of the earlier run (with its review block, S2).
  * The Points tab calls [refresh] when the clips or the project change.
  */
 internal class DetectBar(
@@ -349,6 +349,8 @@ internal class DetectBar(
     private val setup: DetectSetup,
     private val host: DetectHost,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    /** S6: shows the Detect tab. The default opens the wizard window of the lab ([DetectSetup.openWizard]). */
+    private val open: ((DetectBar) -> Unit)? = null,
 ) : Stack(gap = 6) {
     internal enum class Look { IDLE, RUNNING, DONE }
 
@@ -383,7 +385,7 @@ internal class DetectBar(
      * (A147, A150 (1)). One wizard for both starts.
      */
     fun openWizard() {
-        setup.openWizard(this, host)
+        open?.invoke(this) ?: setup.openWizard(this, host)
     }
 
     override fun addNotify() {

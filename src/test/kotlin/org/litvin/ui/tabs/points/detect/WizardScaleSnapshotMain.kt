@@ -28,8 +28,10 @@ import javax.swing.SwingUtilities
 import kotlin.math.ceil
 
 /**
- * A197 (S2, the manager 2026-12-13): the release wizard at the size that it has on the user's screen (80 % of the work
- * area 1536x912) at the display scale of this JVM. Start it once with -Dsun.java2d.uiScale=1.0 and once with 1.25.
+ * A197 (S2, the manager 2026-12-13): the release wizard at the size that it has on the user's screen at the display
+ * scale of this JVM. Start it once with -Dsun.java2d.uiScale=1.0 and once with 1.25. S6 (the user, 2026-12-15): the
+ * wizard and the review are in the Detect tab, so the tool shows the main window (maximized in the work area, with the
+ * sidebar) with the Detect tab at each step, and the review.
  * No window shows on the screen. It paints each page at the scale of the display (as the screen does), and it lists
  * the texts that do not fit: [WizardFit.fitProblems], and each label or button narrower than its text.
  *
@@ -65,7 +67,10 @@ object WizardScaleSnapshotMain {
         override val trimRangeMs: LongRange? = null
         override val advancedScoring = false
         override val players = ScorePlayers("Anna", "Bea")
-        override fun autoPoints() = emptyList<PointV1>()
+
+        /** The automatic points of the project: step 0 shows the review state of a run with added points. */
+        var auto: List<PointV1> = emptyList()
+        override fun autoPoints() = auto
         override fun openReview() {}
         // A fake player: the Match range step shows its full page (the video area, the range bar, the play controls)
         override fun openRangeVideo(): RangeVideo? = RangeVideo(
@@ -101,7 +106,63 @@ object WizardScaleSnapshotMain {
         System.exit(if (problems == 0) 0 else 1)
     }
 
-    /** Shows each page in the window of the work area [areaWidth] x [areaHeight]. Returns the count of problems. */
+    /** The height of the title bar of the main window: the tab gets the work area less this (a maximized window). */
+    private const val TITLE_BAR = 30
+
+    /** The points of the review page: a match of 40 points, 2 of them reviewed. */
+    private class ReviewHost : ReviewPoints {
+        private var list = (0 until 40).map { i ->
+            PointV1(id = "p$i", startMs = 20_000 + i * 45_000, endMs = 32_000 + i * 45_000,
+                auto = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, null, i < 2))
+        }
+        override val players = ScorePlayers("Anna", "Bea")
+        override fun points() = list
+        override val matchRangeMs: LongRange? = null
+        override fun winnerOf(pointId: String) = org.litvin.scoring.Outcome.NONE
+        override fun setBounds(pointId: String, startMs: Long, endMs: Long) = true
+        override fun deletePoint(pointId: String) {}
+        override fun addPoint(startMs: Long, endMs: Long): String? = null
+        override fun markChecked(pointIds: Collection<String>) {}
+    }
+
+    /**
+     * S6 (the user, 2026-12-15): the main window at the work area [areaWidth] x [areaHeight] (maximized), with the
+     * sidebar and the Detect tab. The sidebar shows the Detect button as the open tab; [detect] is that button.
+     */
+    private fun mainWindow(tab: DetectTab, areaWidth: Int, areaHeight: Int): Pair<JFrame, org.litvin.ui.UiStyles.SidebarButton> {
+        val keys = listOf("nav.projects", "nav.detect", "nav.points", "nav.stats", "nav.adjust", "nav.thumbnail", "nav.export")
+        val sidebar = JPanel().apply {
+            org.litvin.ui.UiStyles.styleSidebarContainer(this)
+            preferredSize = java.awt.Dimension(org.litvin.ui.UiStyles.sidebarWidth(keys.map { org.litvin.i18n.tr(it) }), 0)
+        }
+        val icons = listOf(
+            org.litvin.ui.UiStyles.folderIcon(), org.litvin.ui.UiStyles.detectIcon(), org.litvin.ui.UiStyles.pointsIcon(),
+            org.litvin.ui.UiStyles.statsIcon(), org.litvin.ui.UiStyles.cropRotateIcon(), org.litvin.ui.UiStyles.thumbnailIcon(),
+            org.litvin.ui.UiStyles.exportIcon(),
+        )
+        lateinit var detect: org.litvin.ui.UiStyles.SidebarButton
+        keys.zip(icons).forEach { (key, icon) ->
+            val button = org.litvin.ui.UiStyles.sidebarButton(org.litvin.i18n.tr(key), icon) {}.apply {
+                alignmentX = 0f
+                maximumSize = java.awt.Dimension(Int.MAX_VALUE, maxOf(64, preferredSize.height))
+                active = key == "nav.detect"
+            }
+            if (key == "nav.detect") detect = button
+            if (sidebar.componentCount > 0) sidebar.add(javax.swing.Box.createRigidArea(java.awt.Dimension(0, 6)))
+            sidebar.add(button)
+        }
+        val frame = JFrame()
+        frame.contentPane = JPanel(java.awt.BorderLayout()).apply {
+            add(sidebar, java.awt.BorderLayout.WEST)
+            add(tab, java.awt.BorderLayout.CENTER)
+        }
+        frame.addNotify()
+        frame.setBounds(0, 0, areaWidth, areaHeight - TITLE_BAR)
+        tab.onRun = { part, text -> detect.progress = part; detect.toolTipText = text }
+        return frame to detect
+    }
+
+    /** Shows each page in the main window of the work area [areaWidth] x [areaHeight]. Returns the count of problems. */
     private fun check(out: File, areaWidth: Int, areaHeight: Int, code: String = "en"): Int {
         val root = File(out, "work-${System.nanoTime()}").apply { mkdirs() }
         val project = File(root, "project").apply { mkdirs() }
@@ -109,92 +170,132 @@ object WizardScaleSnapshotMain {
         val engine = Engine()
         val host = Host(project, video)
         var problems = 0
+        lateinit var tab: DetectTab
         lateinit var wizard: RoughWizard
         lateinit var frame: JFrame
         var tag = ""
-        fun page(name: String) {
+        fun page(name: String, pageScroll: Boolean = true) {
             frame.validate()
             lay(frame.contentPane)
-            val found = WizardFit.fitProblems(frame.contentPane) + narrowTexts(frame.contentPane) + scrollProblems(frame.contentPane)
+            // The check takes the tab only: the sidebar of this tool is a picture of the sidebar of the app
+            val found = WizardFit.fitProblems(tab) + narrowTexts(tab) + scrollProblems(tab, pageScroll)
             problems += found.size
-            println("$name: ${scrollState(frame.contentPane)}; ${if (found.isEmpty()) "all fits" else found.joinToString("; ")}")
-            snapshot(frame, File(out, "wizard-$tag-$name.png"))
+            println("$name: ${if (pageScroll) scrollState(tab) else "the review (its list scrolls)"}; ${if (found.isEmpty()) "all fits" else found.joinToString("; ")}")
+            snapshot(frame, File(out, "detect-tab-$tag-$name.png"))
         }
+        fun makeTab(tabHost: DetectHost, check: ComputerCheckPanel? = null) = DetectTab(
+            engine,
+            {
+                // The real computer check of the release view (A197): it reads this computer on a thread of its own.
+                // [check]: a check with fixed facts (option B: the states of step 1).
+                RoughWizard(
+                    engine, tabHost, root,
+                    workDir = { dir, v -> File(root, VideoIdentity.workName(dir, v)) },
+                    loadSettings = { DetectSettings() },
+                    saveSettings = {},
+                    computerCheckPart = if (check != null) { _, _ -> ComputerCheckAdapter(check) } else { r, s ->
+                        ComputerCheckAdapter(ComputerCheckPanel(r, s, roughOnly = true))
+                    },
+                    confirmErase = { true },
+                )
+            },
+            openReview = {},
+        )
         SwingUtilities.invokeAndWait {
-            // The real computer check of the release view (A197): it reads this computer on a thread of its own.
-            wizard = RoughWizard(
-                JPanel(), engine, host, root,
-                workDir = { dir, v -> File(root, VideoIdentity.workName(dir, v)) },
-                loadSettings = { DetectSettings() },
-                saveSettings = {},
-                confirmErase = { true },
-            )
-            frame = wizard.build()
-            frame.addNotify()
-            // The size of RoughWizard.placeOnScreen in the work area
-            val bounds = WizardLayout.window(java.awt.Rectangle(0, 0, areaWidth, areaHeight))
-            frame.setBounds(0, 0, bounds.width, bounds.height)
+            tab = makeTab(host)
+            frame = mainWindow(tab, areaWidth, areaHeight).first
+            tab.activated()
+            wizard = tab.wizard!!
             val scale = frame.graphicsConfiguration.defaultTransform.scaleX
             tag = "${areaWidth}x$areaHeight-${(scale * 100).toInt()}" + if (code == "en") "" else "-$code"
-            println("display scale $scale, window ${frame.width}x${frame.height}")
+            println("display scale $scale, window content ${frame.contentPane.width}x${frame.contentPane.height}, tab ${tab.width}x${tab.height}")
         }
         // The probe starts short commands (nvidia-smi, reg, PowerShell) with time limits of 4 and 8 s.
         Thread.sleep(PROBE_WAIT_MS)
         SwingUtilities.invokeAndWait {
-            page("notice")
+            page("1-notice")
             wizard.show(RoughWizard.Step.RANGE)
-            page("range")
+            page("2-range")
             frame.contentPane.find("detect-full")?.let { (it as JButton).doClick() }
-            page("players")                                         // A197 item 21
             frame.contentPane.find("detect-format-1")?.let { (it as JButton).doClick() }   // doubles: the team texts
-            page("players-doubles")
+            page("3-players-doubles")
             frame.contentPane.find("detect-format-0")?.let { (it as JButton).doClick() }   // the user picks singles or doubles
-            page("players-and-settings")                            // the players and the settings are one step (2026-12-15)
+            page("3-players-and-settings")                            // the players and the settings are one step (2026-12-15)
             engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
             engine.feed.line("@stage image start")
             engine.feed.line("@progress image 0.310")
+        }
+        // The tab gives the progress to the sidebar button after the events of the runner
+        SwingUtilities.invokeAndWait {
             wizard.show(RoughWizard.Step.PROGRESS)
-            page("progress")
+            page("4-detection")
+            engine.feed.idle()                                        // the run is done: the buttons of the next pages are on
             wizard.resultCount = 23                                   // A197 item 13: the Result step
             wizard.show(RoughWizard.Step.RESULT)
-            page("result")
+            page("5-result")
             // The longest Result page: the found format and the mismatch warning in the guide column (singles chosen,
             // the video looks like doubles)
             wizard.resultFormat = org.litvin.autodetect.ResultFormat("singles", "doubles", 0.8, 40)
             wizard.show(RoughWizard.Step.RESULT)
-            page("result-mismatch")
+            page("5-result-mismatch")
+            // Option B (the user, 2026-12-16): the warnings of the run on the Result card, with the mismatch (the highest page)
+            wizard.resultWarnings = listOf(OnnxRoughRunner.NO_SOUND_WARNING + " part-2.mp4", OnnxRoughRunner.NO_SERVE_MODELS_WARNING)
+            wizard.show(RoughWizard.Step.RESULT)
+            page("5-result-warnings")
+            wizard.resultWarnings = emptyList()
             wizard.resultFormat = null
             wizard.show(RoughWizard.Step.FAILED)
-            page("failed")
-            frame.dispose()
-            // The range page with the yellow banner: a second wizard, because a wizard keeps its range page
-            wizard = RoughWizard(
-                JPanel(), engine, Host(project, video, cutRange = true), root,
-                workDir = { dir, v -> File(root, VideoIdentity.workName(dir, v)) },
-                loadSettings = { DetectSettings() },
-                saveSettings = {},
-                confirmErase = { true },
+            page("5-failed")
+            wizard.showNoPoints(ImportPlan(emptyList(), emptyMap(), emptyMap(), emptyList()))
+            page("5-no-points")
+            // Step 0 (option B): the earlier run in each state
+            fun run(finished: Boolean, imported: Boolean, again: Boolean = false) = EarlierRun(
+                work = null, result = if (finished) File(root, "result.json") else null, finished = finished, error = null,
+                openStage = if (finished) null else org.litvin.autodetect.DetectStage.IMAGE,
+                doneStages = if (finished) org.litvin.autodetect.DetectStage.ROUGH else listOf(org.litvin.autodetect.DetectStage.MEDIA, org.litvin.autodetect.DetectStage.AUDIO),
+                runSeconds = 420, rallies = if (finished) 38 else null, partial = false, imported = imported, rangeMs = null,
+                runAgain = if (again) listOf(org.litvin.autodetect.DetectStage.AUDIO to org.litvin.autodetect.PlanStage("audio", org.litvin.autodetect.DetectStage.AUDIO, org.litvin.autodetect.PlanState.RERUN, org.litvin.autodetect.PlanStage.Reason.RANGE)) else emptyList(),
             )
-            frame = wizard.build()
-            frame.addNotify()
-            val bounds = WizardLayout.window(java.awt.Rectangle(0, 0, areaWidth, areaHeight))
-            frame.setBounds(0, 0, bounds.width, bounds.height)
-            wizard.show(RoughWizard.Step.RANGE)
-            page("range-cut")
+            wizard.showEarlier(run(finished = false, imported = false, again = true))
+            page("0-stopped")
+            wizard.showEarlier(run(finished = true, imported = false))
+            page("0-unused")
+            host.auto = (0 until 38).map { i ->
+                PointV1(id = "p$i", startMs = 20_000 + i * 45_000, endMs = 32_000 + i * 45_000,
+                    auto = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, null, i < 12))
+            }
+            wizard.showEarlier(run(finished = true, imported = true))
+            page("0-open")
+            host.auto = host.auto.map { it.copy(auto = it.auto?.copy(checked = true)) }
+            wizard.onPointsTab = {}
+            wizard.showEarlier(run(finished = true, imported = true))
+            page("0-reviewed")
+            host.auto = emptyList()
+            // The review in the tab (S6): the step row, the video and the list side by side
+            val review = RoughReview(org.litvin.ui.flow.fakes.FakeMediaPlayer(org.litvin.media.MediaScreen.REPLAY_EDITOR), video, org.litvin.adjustments.AdjustmentsV1(), ReviewHost(), null) {
+                tab.reviewClosed()
+            }
+            wizard.show(RoughWizard.Step.RESULT)
+            tab.showReview(review)
+            page("6-review", pageScroll = false)
+            review.close()
+            tab.close()
+            frame.dispose()
+            // The range page with the yellow banner: a second tab, because a wizard keeps its range page
+            tab = makeTab(Host(project, video, cutRange = true))
+            frame = mainWindow(tab, areaWidth, areaHeight).first
+            tab.activated()
+            tab.wizard!!.show(RoughWizard.Step.RANGE)
+            page("2-range-cut")
+            tab.close()
             frame.dispose()
             // The range step with a range that is too short (the user, 2026-12-16): the reason above the video, no Next
-            wizard = RoughWizard(
-                JPanel(), engine, Host(project, video, shortRange = true), root,
-                workDir = { dir, v -> File(root, VideoIdentity.workName(dir, v)) },
-                loadSettings = { DetectSettings() },
-                saveSettings = {},
-                confirmErase = { true },
-            )
-            frame = wizard.build()
-            frame.addNotify()
-            frame.setBounds(0, 0, bounds.width, bounds.height)
+            tab = makeTab(Host(project, video, shortRange = true))
+            frame = mainWindow(tab, areaWidth, areaHeight).first
+            tab.activated()
+            wizard = tab.wizard!!
             wizard.show(RoughWizard.Step.RANGE)
-            page("range-short")
+            page("2-range-short")
             // The failed run of that range: only "Change settings and start over"
             val work = File(root, VideoIdentity.workName(project, video)).apply { mkdirs() }
             File(work, "run.log").writeText("@stage media skip\n@error The match range 12.433 s to 20.542 s is shorter than 10 s (the video has 806 s).\n")
@@ -205,7 +306,41 @@ object WizardScaleSnapshotMain {
         }
         // The wizard shows the failure on the next event
         SwingUtilities.invokeAndWait {
-            page("failed-short")
+            page("5-failed-short")
+            tab.close()
+            frame.dispose()
+            File(root, VideoIdentity.workName(project, video)).deleteRecursively()
+            // Option B: step 1 while the check runs, below the minimum, and with low free memory
+            val check = ComputerCheckPanel(root, 600.0, probeNow = false, roughOnly = true)
+            tab = makeTab(host, check)
+            frame = mainWindow(tab, areaWidth, areaHeight).first
+            tab.activated()
+            wizard = tab.wizard!!
+            wizard.show(RoughWizard.Step.NOTICE)
+            page("1-checking")
+            val pc = org.litvin.autodetect.MachineFacts("Windows 11", 16_384, 6_000, 40_000, "C:\\work", null,
+                org.litvin.autodetect.GpuKind.NONE, "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz", 16)
+            check.show(pc.copy(freeDiskMb = 40))
+            page("1-below")
+            check.show(pc.copy(freeRamMb = 1_100))
+            page("1-low")
+            // A stopped run: "Try again" and "Change settings and start over"
+            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
+            wizard.show(RoughWizard.Step.PROGRESS)
+            engine.feed.failed(project, null, null)
+        }
+        SwingUtilities.invokeAndWait {
+            page("5-stopped")
+            // A failed import (S5): the run is done, and the points could not go into the project (the host gives null)
+            val result = File(project, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }.resolve("result-20261216-010203.json")
+                .apply { writeText("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}]}""") }
+            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = OnnxRoughRunner.STAGE_SECONDS))
+            wizard.show(RoughWizard.Step.PROGRESS)
+            engine.feed.finished(project, result)
+        }
+        SwingUtilities.invokeAndWait {
+            page("5-import-failed")
+            tab.close()
             frame.dispose()
         }
         root.deleteRecursively()
@@ -225,10 +360,10 @@ object WizardScaleSnapshotMain {
      * text) is not fully in the view or in the window. The user (2026-12-15): all content of each page must fit, with no
      * scroll.
      */
-    private fun scrollProblems(root: Container): List<String> {
+    private fun scrollProblems(root: Container, pageScroll: Boolean = true): List<String> {
         val problems = mutableListOf<String>()
-        val scroll = root.descendants().filterIsInstance<javax.swing.JScrollPane>().firstOrNull()
-        if (scroll != null) {
+        val scroll = root.descendants().filterIsInstance<javax.swing.JScrollPane>().firstOrNull { it.isShowingInTree() }
+        if (scroll != null && pageScroll) {
             val view = scroll.viewport.view
             val need = view?.let { org.litvin.ui.commons.heightAtWidth(it, scroll.viewport.width) } ?: 0
             if (need > scroll.viewport.height) problems += "the page needs a scroll ($need px in a view of ${scroll.viewport.height} px)"
@@ -236,7 +371,9 @@ object WizardScaleSnapshotMain {
         // Each shown part with no shown parts in it (a button, a play control, a text, the video area): own controls such
         // as PlayButton are not Swing buttons, so the check takes all of them.
         val leaves = root.descendants().filter { c ->
-            c.isShowingInTree() && c !is javax.swing.JScrollBar && (c !is Container || c.components.none { it.isShowingInTree() })
+            // The view of a list (the rows of the review) scrolls by design: it is not a part that the window cuts
+            c.isShowingInTree() && c !is javax.swing.JScrollBar && c.parent !is javax.swing.JViewport &&
+                (c !is Container || c.components.none { it.isShowingInTree() })
         }
         for (c in leaves) {
             // The part must be fully in the view of the scroll pane (when it is in one) and in the window.
@@ -255,7 +392,7 @@ object WizardScaleSnapshotMain {
 
     /** "fits" or "SCROLLS": the height that the page needs, and the height that the window gives it. */
     private fun scrollState(root: Container): String {
-        val scroll = root.descendants().filterIsInstance<javax.swing.JScrollPane>().firstOrNull() ?: return "no scroll pane"
+        val scroll = root.descendants().filterIsInstance<javax.swing.JScrollPane>().firstOrNull { it.isShowingInTree() } ?: return "no scroll pane"
         val view = scroll.viewport.view ?: return "no page"
         val need = org.litvin.ui.commons.heightAtWidth(view, scroll.viewport.width)
         val has = scroll.viewport.height

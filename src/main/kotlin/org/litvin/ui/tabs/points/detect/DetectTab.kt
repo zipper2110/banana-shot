@@ -21,7 +21,8 @@ import javax.swing.Timer
  * - A run continues when the user goes to another tab. The wizard listens to the runner all the time, so the result
  *   goes into the project at the end of the run, also when the tab does not show.
  * - The review uses a video player of its own. When the user leaves the tab, the review closes (the project keeps the
- *   checks), and it opens again at the same point when the user comes back.
+ *   checks), and it opens again at the same point when the user comes back. The new review continues the undo steps
+ *   and the closed gap rows of the old one ([RoughReview.Session]) while the project stays open.
  * - [onRun] gives the done part of a run (or null) to the sidebar button, so the button shows the progress.
  *
  * [wizards] makes a wizard for the open project. [openReview] asks the Points tab for the review of the project, at
@@ -69,6 +70,9 @@ internal class DetectTab(
     private var reviewAgainAt: String? = null
     private var reviewAgain = false
 
+    /** The undo steps and closed gap rows of the review that closed when the user left the tab, or null. */
+    private var reviewSession: RoughReview.Session? = null
+
     /** True while the tab closes the review itself (the user left the tab): the tab then does not leave the review. */
     private var leaving = false
 
@@ -115,6 +119,7 @@ internal class DetectTab(
         review?.let { open ->
             reviewAgain = true
             reviewAgainAt = open.selectedPointId
+            reviewSession = open.session()
             leaving = true
             try {
                 open.close()
@@ -128,6 +133,7 @@ internal class DetectTab(
     fun projectChanged() {
         reviewAgain = false
         reviewAgainAt = null
+        reviewSession = null
         leaving = true
         try {
             review?.close()
@@ -143,6 +149,8 @@ internal class DetectTab(
     /** The Points tab made the review: the tab shows it, with the step row of the wizard above it. */
     fun showReview(next: RoughReview) {
         review = next
+        reviewSession?.let(next::continueSession)
+        reviewSession = null
         val row = wizard?.steps
         reviewSteps.labels = row?.labels?.takeIf { it.isNotEmpty() } ?: listOf(WizardTexts.ROW_REVIEW)
         reviewSteps.firstNumber = row?.firstNumber ?: 1

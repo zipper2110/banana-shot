@@ -99,8 +99,11 @@ class OnnxRoughRunnerTest {
         val models = File(dir, "models").apply { mkdirs() }
         File(models, RoughPose.DETECTOR_FILE).writeText("x")
         File(models, RoughPose.POSE_FILE).writeText("x")
-        val serve8 = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 8).stageWeights.getValue(DetectStage.SERVE)
-        assertEquals(2 * OnnxRoughRunner.SERVE_SECONDS, serve8, 1e-12)
+        // the serve step scales with the cores of this computer: 8 threads are 4 cores on x86 and 8 cores on Apple
+        // silicon ([RoughImage.cores]); half of the threads give 2 x the time on both
+        fun serve(threads: Int) = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = threads).stageWeights.getValue(DetectStage.SERVE)
+        assertEquals(OnnxRoughRunner.serveSecondsFor(8), serve(8), 1e-12)
+        assertEquals(2 * serve(8), serve(4), 1e-12)
         assertEquals(OnnxRoughRunner.STAGE_SECONDS.getValue(DetectStage.IMAGE),
             OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 8).stageWeights.getValue(DetectStage.IMAGE), 1e-12)
     }

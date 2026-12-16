@@ -267,7 +267,6 @@ object WizardScaleSnapshotMain {
             wizard.showEarlier(run(finished = true, imported = true))
             page("0-open")
             host.auto = host.auto.map { it.copy(auto = it.auto?.copy(checked = true)) }
-            wizard.onPointsTab = {}
             wizard.showEarlier(run(finished = true, imported = true))
             page("0-reviewed")
             host.auto = emptyList()

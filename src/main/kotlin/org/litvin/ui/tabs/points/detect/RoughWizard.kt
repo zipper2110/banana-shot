@@ -136,19 +136,13 @@ internal class RoughWizard(
     var onCaption: (String) -> Unit = {}
 
     /**
-     * The tab opens the Points tab: "Open the Points tab" of step 0 after the review (option B, the user, 2026-12-16).
-     * "Go back to review" calls [onReview].
+     * The tab opens the Points tab: "Open the Points tab" of step 0 after the review (option B, the user, 2026-12-16),
+     * and of the page of an import with no new point. "Go back to review" calls [onReview].
      */
     var onOpenPoints: () -> Unit = {}
 
     /** The tab shows the review (Next of the Result step, "Continue review"). The default: [DetectHost.openReview]. */
     var onReview: () -> Unit = { host.openReview() }
-
-    /**
-     * Option B (the user, 2026-12-16): opens the Points tab ("Open the Points tab" of step 0 after the review, and of
-     * the page of an import with no new point). Null: the pages show no such button.
-     */
-    var onPointsTab: (() -> Unit)? = null
 
     private var disposed = false
 
@@ -608,10 +602,8 @@ internal class RoughWizard(
             }
             Step.NO_POINTS -> {
                 val hasPoints = host.autoPoints().isNotEmpty()
-                onPointsTab?.let { open ->
-                    right += footButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2MZ.SPORTS_TENNIS,
-                        if (hasPoints) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) { EventQueue.invokeLater { open() } }
-                }
+                right += footButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2MZ.SPORTS_TENNIS,
+                    if (hasPoints) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) { EventQueue.invokeLater { onOpenPoints() } }
                 if (hasPoints) {
                     right += bigButton(WizardTexts.OPEN_REVIEW, "detect-open-review", Material2AL.FACT_CHECK) {
                         EventQueue.invokeLater { onReview() }
@@ -676,13 +668,10 @@ internal class RoughWizard(
             auto.isEmpty() -> null
             auto.all { it.auto?.checked == true } -> {
                 // S2 (2026-12-16): the review closes itself after the last open item; then this page shows
-                val points = onPointsTab
-                val back = footButton(WizardTexts.BACK_TO_REVIEW, "detect-earlier-review-open", Material2MZ.UNDO,
-                    if (points != null) UiButton.Kind.SECONDARY else UiButton.Kind.LIME) { review() }
-                    .apply { if (points == null) preferredSize = java.awt.Dimension(preferredSize.width, FocusLayout.BIG_BUTTON_HEIGHT) }
-                val open = points?.let { bigButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2MZ.SPORTS_TENNIS) { EventQueue.invokeLater { it() } } }
+                val back = footButton(WizardTexts.BACK_TO_REVIEW, "detect-earlier-review-open", Material2MZ.UNDO, UiButton.Kind.SECONDARY) { review() }
+                val open = bigButton(FocusTexts.OPEN_POINTS, "detect-open-points", Material2MZ.SPORTS_TENNIS) { EventQueue.invokeLater { onOpenPoints() } }
                 NextBox(Material2AL.ARROW_FORWARD, tr("detect.focus.earlier.nextPoints"), tr("detect.focus.earlier.nextPointsText"),
-                    listOfNotNull(open, back), id = "detect-earlier-next")
+                    listOf(open, back), id = "detect-earlier-next")
             }
             else -> {
                 val started = auto.any { it.auto?.checked == true }

@@ -15,9 +15,9 @@ with the same manifest must give the same numbers: the report says if an earlier
 Run the benchmark from a snapshot of one commit, not from the main checkout (other streams merge into it):
   python bench.py snapshot [--ref <commit or branch>]   exports the code to <lab>/ws/s1/code/<sha>/
   python <lab>/ws/s1/code/<sha>/tools/auto-analysis/bench.py run [--tag <text>] [--no-heldout] [--milestone]
-A heavy stage against its own labels, under the GPU lock (item 7a; report <lab>/bench/<time>-<commit>-heavy-ball/):
+A heavy stage against its own labels, under the heavy work lock (item 7a; report <lab>/bench/<time>-<commit>-heavy-ball/):
   python <lab>/ws/s1/code/<sha>/tools/auto-analysis/bench.py heavy --stage ball [--weights held-out] [--passes dim]
-The stream name on the GPU lock tickets: --who <stream> (before the command), else the env var BENCH_WHO, else "bench".
+The stream name on the heavy work lock tickets: --who <stream> (before the command), else the env var BENCH_WHO, else "bench".
 The net band of the lab matches (netBand, the default of detect.py after E137): the lab set reads
 <lab>/ws/s5/nb/<match>/net_band.npz; env BENCH_NETBAND_DIR=<folder> reads another folder, and BENCH_NETBAND_DIR=""
 gives netBand off (a paired test). The band file is an input of the lab flights key and of the manifest.
@@ -28,7 +28,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-WHO = os.environ.get("BENCH_WHO") or "bench"     # the stream name on the GPU lock tickets (--who overrides it)
+WHO = os.environ.get("BENCH_WHO") or "bench"     # the stream name on the heavy work lock tickets (--who overrides it)
 # The folder of the net band files of the lab matches (<folder>/<match>/net_band.npz, S5 item 6 (d)); "" = no band.
 # Not a switch name in the manifest: when set, the band files are inputs (key and manifest), so a run with no band
 # keeps the hash of the runs before the band.
@@ -444,15 +444,15 @@ def app_nets(mids, code_dir=None):
             (remake if flights else todo).append((m, kind, dst))
     if remake:
         # One CPU process for each match: ball_full.run takes about 15 to 25 min for each lab match. The processes
-        # use all cores and much memory, so they run under the GPU lock (manager, 2026-11-26): a GPU job next to
+        # use all cores and much memory, so they run under the heavy work lock (manager, 2026-11-26): a GPU job next to
         # them can fail.
-        import gpu_lock
+        import heavy_lock
         # A130: each flights1 process fits its chunks with FLIGHTS_WORKERS processes; 3 (not the default 6), because up to
         # 4 flights1 processes run at the same time (manager, 2026-12-08)
         env = dict(os.environ, CUDA_VISIBLE_DEVICES="-1", FLIGHTS_WORKERS="3")
         who, what = WHO, f"bench.py: lab flights by code key, {len(remake)} CPU processes (about 25 min)"
         t, procs, bad = time.time(), [], []
-        gpu_lock.acquire(who, what)
+        heavy_lock.acquire(who, what)
         try:
             # another job in the queue (a stream with the same code) can have made a key while this one waited
             remake = [x for x in remake if not os.path.exists(os.path.join(x[2], "net_events.json"))]
@@ -469,7 +469,7 @@ def app_nets(mids, code_dir=None):
             for m, dst, log, p in procs:              # a stop of this process also stops the children
                 if p.poll() is None:
                     p.kill()
-            gpu_lock.release(who, what, 1 if bad else 0, t)
+            heavy_lock.release(who, what, 1 if bad else 0, t)
         if bad:
             raise RuntimeError("the lab flights failed: " + ", ".join(bad))
         print(f"lab flights and net events made by the code key: {', '.join(m for m, _, _ in remake)} "
@@ -580,7 +580,7 @@ LAB_DEVICE = "cpu"
 
 
 def run_lab(nets=None, wasbf="auto"):
-    """The lab set does not take the GPU lock (it is short), so it must not use the GPU: a CUDA context next to a
+    """The lab set does not take the heavy work lock (it is short), so it must not use the GPU: a CUDA context next to a
     ball stage of another job gave that job an out-of-memory stop (6 GB card). The rally model runs on the CPU.
     nets: {mid: net events file} for the chain (app_nets); None = the old lab file.
     wasbf: {mid: folder of feat_wasbf.npy} for the rally GRU; "auto" = lab_wasbf(nets) when the flights are made
@@ -656,15 +656,15 @@ def detect_cmd(code_dir, video, d):
 
 
 def detect_light(code_dir, mid, d):
-    """detect.py of this code on the folder d, through the GPU lock (gpu_lock.py), with a guard: when a heavy stage
+    """detect.py of this code on the folder d, through the heavy work lock (heavy_lock.py), with a guard: when a heavy stage
     starts (its cache is missing, for example after a change of the cache file names), the process tree stops at once.
     The benchmark only reads a cache; a full run is a separate job. Returns (rc, heavy stage or None, log file)."""
-    import lab, gpu_lock
+    import lab, heavy_lock
     log = os.path.join(d, "bench-detect.log")
     cmd = detect_cmd(code_dir, lab.MATCHES[mid]["video"], d)
     who, what = WHO, f"bench.py: rally and winner stages of {mid} (heavy stages refused)"
     heavy, rc, t0 = None, -1, time.time()
-    gpu_lock.acquire(who, what)                      # in this process, so that a stop of detect.py still frees the lock
+    heavy_lock.acquire(who, what)                      # in this process, so that a stop of detect.py still frees the lock
     try:
         with open(log, "w") as f:
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
@@ -683,7 +683,7 @@ def detect_light(code_dir, mid, d):
                     break
             rc = p.wait()
     finally:
-        gpu_lock.release(who, what, rc, t0)
+        heavy_lock.release(who, what, rc, t0)
     return rc, heavy, log
 
 
@@ -1104,11 +1104,11 @@ def ball_groups(rows):
 
 def heavy_ball(a):
     """bench.py heavy --stage ball: ball_wasb.run (the code of detect.py) on each window of the ball hand labels, under the
-    GPU lock. Weights "held-out": each lab match with the E38 fold that did not train on it, m0913 with ball_e38.pth (no
+    heavy work lock. Weights "held-out": each lab match with the E38 fold that did not train on it, m0913 with ball_e38.pth (no
     training saw m0913); else one weights file for all windows. The lab windows run at stride 2 (60 fps), m0913 at
     30 fps and stride 1, as detect.py runs a 30 fps video."""
     import torch  # noqa: F401  (before ONNX Runtime: the rule of the lab)
-    import lab, platform_cfg, gpu_lock
+    import lab, platform_cfg, heavy_lock
     t0 = time.time()
     commit, dirty = code_commit()
     lab.MATCHES["m0913w"] = {"id": "m0913w", "video": M0913W["video"]}
@@ -1130,7 +1130,7 @@ def heavy_ball(a):
     man["hash"] = hashlib.sha256(json.dumps(man, sort_keys=True, default=str).encode()).hexdigest()[:16]
     who, what = WHO, f"bench.py heavy ball: {len(wins)} label windows, setup {a.passes}, weights {a.weights} (about 5 min)"
     rows, nets, rc = [], {}, 1
-    gpu_lock.acquire(who, what)
+    heavy_lock.acquire(who, what)
     tl = time.time()
     try:
         for w in wins:
@@ -1159,7 +1159,7 @@ def heavy_ball(a):
                   f"false {rows[-1]['fp']} in {rows[-1]['n']} frames ({rows[-1]['sec']} s)", flush=True)
         rc = 0
     finally:
-        gpu_lock.release(who, what, rc, tl)
+        heavy_lock.release(who, what, rc, tl)
     out = ball_groups(rows)
     root = os.path.join(os.path.dirname(lab.ROOT), "bench")
     d = os.path.join(root, time.strftime("%Y%m%d-%H%M%S") + "-" + commit[:8] + "-heavy-ball" + (f"-{a.tag}" if a.tag else ""))
@@ -1272,7 +1272,7 @@ def run(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--who", default=WHO, help="the stream name on the GPU lock tickets (default: env BENCH_WHO, else bench)")
+    ap.add_argument("--who", default=WHO, help="the stream name on the heavy work lock tickets (default: env BENCH_WHO, else bench)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("snapshot")
     s.add_argument("--ref", default="HEAD")
@@ -1284,7 +1284,7 @@ if __name__ == "__main__":
     r.add_argument("--no-lab", action="store_true")
     r.add_argument("--old-nets", action="store_true", help="the lab set reads the old lab net_events.json (before E85)")
     r.add_argument("--frozen-flights", action="store_true", help="the lab set reads the E38 flights; only the net events are made again")
-    h = sub.add_parser("heavy", help="a heavy stage against its labels, under the GPU lock (item 7a: ball)")
+    h = sub.add_parser("heavy", help="a heavy stage against its labels, under the heavy work lock (item 7a: ball)")
     h.add_argument("--stage", choices=["ball"], required=True)
     h.add_argument("--weights", default="held-out", help="held-out (E38 folds; m0913: ball_e38.pth) or a weights file for all windows")
     h.add_argument("--passes", choices=list(BALL_SETUPS), default="dim", help="dim: the setup of detect.py now")

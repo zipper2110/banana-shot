@@ -5638,7 +5638,7 @@
    "doc": "event-labels-howto.md"
   },
   {
-   "title": "GPU lock log",
+   "title": "Heavy work lock log",
    "path": "/log"
   },
   {

@@ -25,7 +25,7 @@ Usage:
                                               cut the clips that do not exist yet, update worklist.js
   python label_clips.py page                  copy label_hits.html into the label folder
 
-`cut` without --cpu uses the GPU decoder and encoder: start it through gpu_lock.py. `--cpu` decodes and
+`cut` without --cpu uses the GPU decoder and encoder: start it through heavy_lock.py. `--cpu` decodes and
 encodes on the CPU at a low priority (for a small batch while the GPU is busy).
 """
 import argparse, json, os, random, shutil, subprocess, sys, time

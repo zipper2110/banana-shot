@@ -17,7 +17,7 @@ Use (one call at each change; it takes well under a second):
 The status model (the dashboard groups the actions of a worker by it):
     running   In progress: the worker works on it now.
     waiting   On hold: the worker cannot go on. --on names who must act: user, manager, queue (the lab queue or
-              the GPU lock), or a stream (S1 to S5). --waiting-for says what that one must do.
+              the heavy work lock), or a stream (S1 to S5). --waiting-for says what that one must do.
               The dashboard also lists the action on the card of the user or the manager ("Waits for you").
     queued    Pending, next. planned: pending, later.
     done      Finished (--real and --outcome). dropped: stopped for good (--note says why).

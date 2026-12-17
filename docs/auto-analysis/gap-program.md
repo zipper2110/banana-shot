@@ -115,14 +115,19 @@ Event measures (priority 2), not a gap row of the inventory:
 
 ## 2. Hard limits of the lab PC
 
-- One GPU (RTX 3060 Laptop, 6 GB) and 16 GB RAM. **Only one heavy job at a time.** A heavy job uses the
-  GPU or decodes a full video. Start each heavy job through the lock:
-  `python tools/auto-analysis/gpu_lock.py run --who <stream> --what "<text>" -- <command>`.
-  `gpu_lock.py status` shows the holder. The log is `D:\bananashot-lab\locks\heavy.log`.
+- One GPU (RTX 3060 Laptop, 6 GB) and 16 GB RAM. **Only one heavy job at a time.** Start each heavy job through
+  the heavy work lock (the user, 2026-12-17; before, gpu_lock):
+  `python tools/auto-analysis/heavy_lock.py run --who <stream> --what "<text>" -- <command>`.
+  `heavy_lock.py status` shows the holder. The log is `D:\bananashot-lab\locks\heavy.log`.
+  `gpu_lock.py` is an alias with the same lock file, for old scripts and running jobs.
+- Take the lock for intense work: detection, bench, library and training runs, anything on the GPU, and Maven
+  compiles and test runs that need more resources. Light work does not take it: reading, small scripts, and the
+  snapshot or fit-check JVMs. Do not wait for free memory before a job (the user, 2026-12-17).
 - Run a heavy job in the background. Do not wait in a loop for it.
 - **Run each heavy job and each benchmark from a code snapshot of one commit**, not from a checkout that can
   change: `python tools/auto-analysis/bench.py snapshot <commit>` (writes `D:\bananashot-lab\ws\s1\code\<commit>`).
-  Use a commit of 30ef13a8 or newer: the older `gpu_lock.py` has no queue order.
+  Use a commit of 30ef13a8 or newer: the older `gpu_lock.py` has no queue order. A snapshot older than the rename
+  has `gpu_lock.py` only; it uses the same lock file and the mark GPU_LOCK_HELD, which heavy_lock also sets.
   A running `detect.py` loads the chain modules only when each stage starts, so a merge or an edit during the
   run mixes code versions. Record the commit in the result.
 - Light jobs (scoring, small model training on existing features, plots) do not need the lock.

@@ -64,7 +64,7 @@ stage outputs stay on D:\bananashot-lab. Fields:
    fullflights_s0.35.json, net_events.json, hits.npy, pose.npy, kf_times.csv, court.json, court_track_refined.json,
    color_cache_t2.json, rally_prob_ball.npy (in a lab folder: fullflights_s0.35_ev.json). It compares the stage key of
    each input with the key of the code under test (detect.stage_key, code_closure). A different key gives the verdict
-   `stale` for the case, not pass or fail. A stale case needs a heavy run on the run range, through gpu_lock (detect.py
+   `stale` for the case, not pass or fail. A stale case needs a heavy run on the run range, through the heavy work lock (detect.py
    with the "range" setting). The runner never mixes the outputs of two code versions.
 2. **Layer seen (A160).** score_events.load on the work folder, shot_chain.build on the run range, then the
    score_events matching against `expect.seen` in the eval range.
@@ -155,7 +155,7 @@ second untracked-serve case is needed.
   not known, or when a stored heavy stage of an app video is not of this code (detect.py --plan). The text keeps the
   verdict "with these rows". `cases.py refresh` makes new rows: the lab rows with bench.py run --no-heldout from a
   snapshot of HEAD; an app video with the light refresh (the rallies and winners stages on the stored files, about
-  20 s), and with `--yes` a range run of detect.py for each case, through gpu_lock, when a heavy stage is stale. The
+  20 s), and with `--yes` a range run of detect.py for each case, through the heavy work lock, when a heavy stage is stale. The
   iPhone video gets no range run (the user's rule: no new detection run of D:\IMG_0004.MOV): its cases stay stale
   while its stored heavy stages are older than the code.
 - **Q3: S5 proposes 2 L3 parts** (about 13 min, 3 to 4 games each, the most user event labels): m1015 2651 to 3431 s
@@ -196,10 +196,10 @@ second untracked-serve case is needed.
    result is cached under the key (<lab>/ws/s1/bench/flights), and the next refresh is again about 1 min.
 4. **Shared state.** All streams write the same state file (<lab>/ws/s5/cases/state.json; the lab entry is the last
    refresh). When another stream refreshed its head between your refresh and your run, `run` gives "stale": refresh
-   again. Two refreshes at the same time are safe (the file is merged at write time; the bench takes gpu_lock).
+   again. Two refreshes at the same time are safe (the file is merged at write time; the bench takes the heavy work lock).
 5. **The iPhone video** ("noRerun"): when its stored heavy stages are older than the code (ball, flights, pose), its
    cases stay stale; the light refresh does not fix that. Only `cases.py refresh --video iphone0317 --full` fixes it
-   (the stale heavy stages in a lab copy, through gpu_lock, GPU); that needs a manager decision each time (the user's
+   (the stale heavy stages in a lab copy, through the heavy work lock, GPU); that needs a manager decision each time (the user's
    rule: no new detection runs of D:\IMG_0004.MOV, except decided lab-copy runs).
 
 ## 11. The library growth from the labels (2026-12-10; manager order after A163)

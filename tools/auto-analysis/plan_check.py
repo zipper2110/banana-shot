@@ -1,8 +1,8 @@
 """A152: the check of detect.py --plan against real runs, stage by stage (a lab check with the GPU: run it through
-gpu_lock). It copies a work folder of the lab sample, then for each scenario: the plan, a real run of detect.py, and a
+heavy_lock). It copies a work folder of the lab sample, then for each scenario: the plan, a real run of detect.py, and a
 compare of the plan lines with the "@stage" lines of run.log.
 
-    python gpu_lock.py run --who s5 --what "A152 plan check" -- python plan_check.py --out D:/bananashot-lab/ws/s5/a152/check
+    python heavy_lock.py run --who s5 --what "A152 plan check" -- python plan_check.py --out D:/bananashot-lab/ws/s5/a152/check
 
 The scenarios, in this order on the same folder:
   old    the copy as it is (the keys of an old run): most stages run

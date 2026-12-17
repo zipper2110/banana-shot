@@ -42,12 +42,12 @@ The stale rule (manager, Q2 of E347): the rows must come from the code under tes
 or fail, when the judge code (JUDGE_ENTRIES and the modules that they import) changed since the rows were made, when
 that code is not known, or when a stored heavy stage of an app video is not of this code (detect.py --plan).
 "refresh" makes new rows with the code under test:
-  lab  bench.py run --no-heldout from a snapshot of HEAD (the code must be committed; bench.py takes gpu_lock for its
+  lab  bench.py run --no-heldout from a snapshot of HEAD (the code must be committed; bench.py takes heavy_lock for its
        heavy parts). The run is the lab LOMO set, about 20 min.
   app  the light refresh: the rallies and winners stages of detect.py on the stored files of the work folder of the
        video (cases/videos.json "work"), in a new process; nothing is written into that folder. Seconds, CPU.
        When detect.py --plan says that a heavy stage is stale, --yes gives each case a range run of detect.py on its
-       run range, through gpu_lock, in a work copy (WORK_ROOT/<video>/<case id>; the media outputs are hard links and
+       run range, through heavy_lock, in a work copy (WORK_ROOT/<video>/<case id>; the media outputs are hard links and
        the media stage is refused). A video with "noRerun" (the iPhone video: the user's rule) gets no range run.
 
 Check types: the four types of hard_cases.py (no_row, row, shot, fault; the same code); "event" (A160): the seen
@@ -83,7 +83,7 @@ CHECKS = hard_cases.CHECKS + ("event", "truth_judge")
 VERDICTS = ("pass", "fail", "skip", "stale")
 PAD = (15.0, 5.0)                                   # the run range: the eval range with this pad (s before, s after)
 JUDGE_ENTRIES = ("chain", "rally_model", "pipeline")
-NOT_JUDGE = {"bench", "gpu_lock"}                   # in the closure of pipeline, but no output of the chain
+NOT_JUDGE = {"bench", "heavy_lock", "gpu_lock"}                   # in the closure of pipeline, but no output of the chain
 LIGHT = {"rallies", "winners"}                      # the stages that a light refresh may run
 LAB = "D:/bananashot-lab"
 WORK_ROOT = os.path.join(LAB, "ws", "s5", "cases", "work")
@@ -1026,9 +1026,9 @@ def work_copy(src, dst):
 
 
 def range_run(video_file, folder, rng, who="s5", what="cases.py refresh: range run"):
-    """detect.py of this code (bench.detect_cmd: the guard at level 0) on the range in folder, under gpu_lock. The
+    """detect.py of this code (bench.detect_cmd: the guard at level 0) on the range in folder, under heavy_lock. The
     media stage is refused (a stop). Gives (ok, text)."""
-    import bench, gpu_lock
+    import bench, heavy_lock
     settings = os.path.join(folder, "settings.json")
     cfg = json.load(open(settings, encoding="utf-8")) if os.path.isfile(settings) else {}
     json.dump(dict(cfg, range=rng), open(settings, "w", encoding="utf-8"))
@@ -1037,7 +1037,7 @@ def range_run(video_file, folder, rng, who="s5", what="cases.py refresh: range r
     if rng is None:
         cfg.pop("range", None)
         json.dump(cfg, open(settings, "w", encoding="utf-8"))
-    gpu_lock.acquire(who, what)
+    heavy_lock.acquire(who, what)
     try:
         with open(os.path.join(folder, "run.log"), "w", encoding="utf-8") as log:
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
@@ -1051,7 +1051,7 @@ def range_run(video_file, folder, rng, who="s5", what="cases.py refresh: range r
                     break
             rc = p.wait()
     finally:
-        gpu_lock.release(who, what, rc, t0)
+        heavy_lock.release(who, what, rc, t0)
     if refused:
         return False, "the media stage is stale: refused"
     ok = rc == 0 and os.path.isfile(os.path.join(folder, "result.json"))
@@ -1076,7 +1076,7 @@ def app_work(video, spec, state):
 
 def refresh_full(video, spec, state):
     """A full refresh (manager decision, one run): a lab copy of the work folder (WORK_ROOT/<video>/full) and a run
-    of detect.py of this code in it, through gpu_lock: only the stale stages run; the media stage is refused. The copy
+    of detect.py of this code in it, through heavy_lock: only the stale stages run; the media stage is refused. The copy
     is then the work folder of the video. Gives True when the run is ok."""
     src = app_work(video, spec, state)
     video_file = json.load(open(os.path.join(src, "video.json"), encoding="utf-8"))["video"]
@@ -1118,7 +1118,7 @@ def refresh_app(video, spec, cases, state, yes=False):
         print(f"{video}: no range run: {spec['noRerun']}. The cases of the video stay stale.", flush=True)
         return
     if not yes:
-        print(f"{video}: {len(cases)} range runs are needed (GPU, through gpu_lock): give --yes", flush=True)
+        print(f"{video}: {len(cases)} range runs are needed (GPU, through heavy_lock): give --yes", flush=True)
         return
     for c in cases:
         d = os.path.join(WORK_ROOT, video, c["id"])
@@ -1154,7 +1154,7 @@ def snapshot(repo, commit, root=os.path.join(LAB, "ws", "s5", "cases", "code")):
 
 
 def refresh_lab(state, who="s5"):
-    """The lab rows of the code under test: bench.py run --no-heldout (the lab LOMO set; bench.py takes gpu_lock for
+    """The lab rows of the code under test: bench.py run --no-heldout (the lab LOMO set; bench.py takes heavy_lock for
     its heavy parts) from a snapshot of HEAD (snapshot: the bytes of this checkout)."""
     repo = os.path.dirname(os.path.dirname(HERE))
     if subprocess.run(["git", "-C", repo, "status", "--porcelain", "--", "tools/auto-analysis"], capture_output=True,

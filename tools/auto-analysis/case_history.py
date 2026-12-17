@@ -2,7 +2,7 @@
 fragments and compares the events of each fragment with the user's labels. Each run is one history entry.
 
 The chain: the lab path of bench.py (CPU), not a run on the clip. The flights and net events are made again by the
-code key from the frozen lab ball files (bench.app_nets; under the GPU lock when the key is new, about 18 min),
+code key from the frozen lab ball files (bench.app_nets; under the heavy work lock when the key is new, about 18 min),
 the rally rows come from pipeline.run with the models that did not see the match (LOMO). Then each fragment takes
 the rows and the events inside its window. A fragment run of detect.py on the clip needs the context input (whole
 match statistics; open), so the history measures the full-match chain on the fragment spans.

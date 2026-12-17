@@ -5,12 +5,12 @@
 Then open http://localhost:8793/ . The server listens on 127.0.0.1 only.
 
 Sources (read at each request, so the page is live):
-- the GPU lock: heavy.lock, the queue tickets, heavy.log, pause.json (gpu_lock.py);
+- the heavy work lock: heavy.lock, the queue tickets, heavy.log, pause.json (heavy_lock.py);
 - the plan: docs/auto-analysis/lab-plan.json (milestones, issues, actions; the manager keeps it current);
 - the labels: the fragment manifest of the label page and the label files.
 
 Actions (POST, with the header X-Lab-Dash: 1, so another web page cannot send them):
-/api/pause {"mode": "queue" | "all"} and /api/unpause, through gpu_lock.pause / gpu_lock.unpause;
+/api/pause {"mode": "queue" | "all"} and /api/unpause, through heavy_lock.pause / heavy_lock.unpause;
 /api/comment {"item", "t", "text"}: a comment of the user on a library item (A186, lab_library.py).
 /api/label-file {"name", "text"}: a save of the label page on the dashboard (A188; GET ?name= reads a label file).
 A186 pages (lab_library.py): /library (the catalog of the test library), /video?item=<id> (one item: the video from the
@@ -36,7 +36,7 @@ for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "1")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import gpu_lock  # noqa: E402
+import heavy_lock  # noqa: E402
 import lab_library  # noqa: E402
 import lab_status  # noqa: E402
 from urllib.parse import parse_qs, urlsplit  # noqa: E402
@@ -72,13 +72,13 @@ def js_object(path, name):
     return json.loads(s.rstrip().rstrip(";"))
 
 
-# ---------------------------------------------------------------- GPU lock
+# ---------------------------------------------------------------- heavy work lock
 
 def log_jobs(limit=4000):
     """Finished jobs of heavy.log: [{who, what, start, end, sec, rc, killed}], oldest first. The time is START to
     END of the same who and what (the 'Ns' of an END line includes the wait, so it is not used)."""
     try:
-        with open(gpu_lock.LOG, encoding="utf-8") as f:
+        with open(heavy_lock.LOG, encoding="utf-8") as f:
             lines = f.readlines()[-limit:]
     except OSError:
         return [], []
@@ -155,31 +155,31 @@ def lock_state(plan):
         return ids, acts
 
     t = now()
-    pz = gpu_lock.read_pause()
+    pz = heavy_lock.read_pause()
     live = []
-    for n in gpu_lock.pause_tickets():
-        if gpu_lock.alive(int(n[len(gpu_lock.PAUSE_PREFIX):].split(".")[0])):
+    for n in heavy_lock.pause_tickets():
+        if heavy_lock.alive(int(n[len(heavy_lock.PAUSE_PREFIX):].split(".")[0])):
             try:
-                with open(os.path.join(gpu_lock.QUEUE, n), encoding="utf-8") as f:
+                with open(os.path.join(heavy_lock.QUEUE, n), encoding="utf-8") as f:
                     live.append(json.load(f))
             except (OSError, ValueError):
                 live.append({})
     pause_live = bool(live)
     if pz is None and live:            # a pause ticket made without pause.json (by hand): a queue pause
-        since = datetime.fromtimestamp(os.path.getmtime(os.path.join(gpu_lock.QUEUE, gpu_lock.pause_tickets()[0])))
+        since = datetime.fromtimestamp(os.path.getmtime(os.path.join(heavy_lock.QUEUE, heavy_lock.pause_tickets()[0])))
         pz = {"mode": "queue", "since": iso(since), "by": live[0].get("who", "?"), "text": live[0].get("what"),
               "external": True}
     if pz and not pause_live and not pz.get("external"):          # the hold process died (a reboot): make the pause real again
         try:
-            gpu_lock.pause(pz.get("mode", "queue"), pz.get("by", "user"))
+            heavy_lock.pause(pz.get("mode", "queue"), pz.get("by", "user"))
             pause_live = True
         except Exception as e:   # noqa: BLE001 (show the problem on the page)
             pz["error"] = str(e)
 
     holder = None
-    cur = gpu_lock.read_lock()
+    cur = heavy_lock.read_lock()
     cursor = t
-    if cur and gpu_lock.alive(int(cur.get("pid", 0))):
+    if cur and heavy_lock.alive(int(cur.get("pid", 0))):
         start = datetime.strptime(cur["start"], FMT)
         est, src = estimate(cur["who"], cur["what"], done)
         el = (t - start).total_seconds() / 60
@@ -192,18 +192,18 @@ def lock_state(plan):
         cursor = max(end, t) if end else None
 
     queue = []
-    if os.path.isdir(gpu_lock.QUEUE):
-        for name in sorted(os.listdir(gpu_lock.QUEUE)):
-            if name.startswith(gpu_lock.PAUSE_PREFIX):
+    if os.path.isdir(heavy_lock.QUEUE):
+        for name in sorted(os.listdir(heavy_lock.QUEUE)):
+            if name.startswith(heavy_lock.PAUSE_PREFIX):
                 continue
             try:
                 pid = int(name.split("_")[1].split(".")[0])
             except (IndexError, ValueError):
                 continue
-            if not gpu_lock.alive(pid):
+            if not heavy_lock.alive(pid):
                 continue
             try:
-                with open(os.path.join(gpu_lock.QUEUE, name), encoding="utf-8") as f:
+                with open(os.path.join(heavy_lock.QUEUE, name), encoding="utf-8") as f:
                     tk = json.load(f)
             except (OSError, ValueError):
                 continue
@@ -495,9 +495,9 @@ DOC_OK = re.compile(r"^[A-Za-z0-9_.-]+\.(md|json)$")
 
 # ---------------------------------------------------------------- live code reload
 # The user (2026-11-27): the page must show all updates with no manual refresh. So the server loads changed code of
-# this file, lab_status.py and gpu_lock.py at the next request (no restart), and the page reloads itself when
+# this file, lab_status.py and heavy_lock.py at the next request (no restart), and the page reloads itself when
 # lab_dash.html changes (pageVersion). The HTTP handler itself stays as it was at the start.
-_CODE = [os.path.join(HERE, n) for n in ("gpu_lock.py", "lab_status.py", "lab_library.py", "lab_dash.py")]
+_CODE = [os.path.join(HERE, n) for n in ("heavy_lock.py", "gpu_lock.py", "lab_status.py", "lab_library.py", "lab_dash.py")]
 _core = {"mod": None, "stamp": None, "error": None}
 _core_lock = threading.Lock()
 
@@ -512,7 +512,7 @@ def core():
         stamp = code_stamp()
         if _core["mod"] is None or stamp != _core["stamp"]:
             try:
-                importlib.reload(gpu_lock)
+                importlib.reload(heavy_lock)
                 importlib.reload(lab_status)
                 importlib.reload(lab_library)
                 if _core["mod"] is None:
@@ -548,7 +548,7 @@ def route_get(h, path):
         with open(PLAN, "rb") as f:
             return h._send(200, f.read())
     if path == "/log":
-        with open(gpu_lock.LOG, encoding="utf-8") as f:
+        with open(heavy_lock.LOG, encoding="utf-8") as f:
             return h._send(200, "".join(f.readlines()[-300:]), "text/plain; charset=utf-8")
     if path in LIB_PAGES:
         with open(LIB_PAGES[path], "rb") as f:
@@ -594,9 +594,9 @@ def route_post(h, path, body):
         mode = body.get("mode")
         if mode not in ("queue", "all"):
             return h._send(400, json.dumps({"error": "mode must be queue or all"}))
-        return h._send(200, json.dumps({"result": gpu_lock.pause(mode, "user (dashboard)")}))
+        return h._send(200, json.dumps({"result": heavy_lock.pause(mode, "user (dashboard)")}))
     if path == "/api/unpause":
-        return h._send(200, json.dumps({"result": gpu_lock.unpause("user (dashboard)")}))
+        return h._send(200, json.dumps({"result": heavy_lock.unpause("user (dashboard)")}))
     if path == "/api/label-file":                      # A188: a save of the label page (lab_library.write_label)
         code, out = lab_library.write_label(body.get("name"), body.get("text"))
         return h._send(code, out)

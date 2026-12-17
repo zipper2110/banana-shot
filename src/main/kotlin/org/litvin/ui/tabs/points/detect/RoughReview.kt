@@ -1549,13 +1549,10 @@ internal class RoughReview(
             val near = seen.getValue(id).near
             problems.map { problem ->
                 when (problem) {
-                    // The user (2026-12-17): the end in the video against the end earlier in the game. With the warning
-                    // across games at the same point, one joined text (below).
-                    ReviewGameMarks.ServeProblem.END -> if (id == across?.first) {
-                        tr("review.serve.endBoth", *endArgs(near, servers[id], other = true, score = true))
-                    } else {
-                        tr("review.serve.endChanged", *endArgs(near, servers[id], other = true, score = false))
-                    }
+                    // The user (2026-12-17): the end in the video against the end of the other points of the game. The
+                    // warning across games is never at the same point: END is at the minority end of a game, and the
+                    // check across games warns at a point of the majority end ([ReviewGameMarks]).
+                    ReviewGameMarks.ServeProblem.END -> tr("review.serve.endChanged", *endArgs(near, servers[id], other = true, score = false))
                     ReviewGameMarks.ServeProblem.SIDE -> tr(
                         "review.serve.sideWrong", "seen" to seen.getValue(id).side.label, "expected" to (sides[index]?.label ?: "?"),
                     )
@@ -1563,8 +1560,6 @@ internal class RoughReview(
             }.joinToString(" ")
         }
         across ?: return checked
-        // The joined text has the facts of the warning across games
-        if (problems[across.first].orEmpty().contains(ReviewGameMarks.ServeProblem.END)) return checked
         return checked + (across.first to listOfNotNull(across.second, checked[across.first]).joinToString(" "))
     }
 

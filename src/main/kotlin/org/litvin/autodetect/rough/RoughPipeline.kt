@@ -326,7 +326,16 @@ class RoughPipeline(
                 }
             }
             val p = net.prob(joined, stats)
-            p to rowsOf(p, read, infos, range)
+            // the picture change of each second for the still-row rule (also when the model has no dinodelta part)
+            val change = read.indices.flatMap { j ->
+                val info = read[j]
+                val k = info.probe.pictureOfSecond()
+                val rows = pictures[j].window.second
+                List(info.read) { s ->
+                    if (rows.isEmpty()) Float.NaN else rows[(k[info.from + s] - pictures[j].first).coerceIn(0, rows.size - 1)][RoughRows.CHANGE_COLUMN]
+                }
+            }.toFloatArray()
+            p to rowsOf(p, read, infos, range, change)
         }
         return Result(
             rows, prob, read.sumOf { it.seconds }, read.first().probe,
@@ -459,29 +468,33 @@ class RoughPipeline(
          * its own seconds ([RoughRows.rows]), so no row joins or spans over a file boundary. A row starts at the start of
          * its file plus its second, and ends at the latest at the start of the next file in [all]; a row that is then
          * shorter than [RoughRows.MIN_LEN] goes. Then the rows outside [range] go (for one file: the same rows as
-         * [RoughRows.rows] with the range).
+         * [RoughRows.rows] with the range). With [change] (the picture change of each second of [prob]), the still rows
+         * go last ([RoughRows.withoutStill]).
          */
         internal fun rowsOf(
             prob: FloatArray,
             read: List<PartInfo>,
             all: List<PartInfo>,
             range: ClosedFloatingPointRange<Double>?,
+            change: FloatArray? = null,
         ): List<RoughRows.Row> {
-            val out = ArrayList<RoughRows.Row>()
+            val out = ArrayList<Pair<RoughRows.Row, Double>>()
             var offset = 0
             for (info in read) {
                 val slice = prob.copyOfRange(offset, offset + info.read)
-                offset += info.read
                 val next = all.getOrNull(info.index + 1)?.startS ?: Double.POSITIVE_INFINITY
                 for (r in RoughRows.rows(slice)) {
                     val a = info.startS + info.from + r.start
                     val b = minOf(info.startS + info.from + r.end, next)
-                    if (b - a >= RoughRows.MIN_LEN) out.add(RoughRows.Row(a, b, r.prob))
+                    val moved = change?.let { RoughRows.meanChange(it, offset + r.start.toInt(), offset + r.end.toInt()) } ?: 0.0
+                    if (b - a >= RoughRows.MIN_LEN) out.add(RoughRows.Row(a, b, r.prob) to moved)
                 }
+                offset += info.read
             }
             val t0 = range?.start ?: 0.0
             val t1 = range?.endInclusive ?: Double.POSITIVE_INFINITY
-            return out.filter { it.start >= t0 && it.end <= t1 }
+            val inRange = out.filter { (row, _) -> row.start >= t0 && row.end <= t1 }
+            return if (change == null) inRange.map { it.first } else RoughRows.withoutStill(inRange.map { it.first }, inRange.map { it.second })
         }
     }
 }

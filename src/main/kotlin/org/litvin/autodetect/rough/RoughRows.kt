@@ -18,8 +18,61 @@ object RoughRows {
     const val JOIN = 3.0
     const val MIN_LEN = 3.0
 
+    /**
+     * The still-row rule (S3, 2026-12-17, gap-program.md "BC01 case done"): a row goes when its mean picture change is
+     * under [STILL] x the median of the rows of the run, and its [Row.prob] is under [STILL_PROB]. Such a row has rally
+     * sounds but a still picture, for example a changeover or a set break of a broadcast, where the model hears sounds
+     * (applause, a ball bounce) and nobody plays. The picture change is the patch-mean column of the dinodelta part
+     * ([CHANGE_COLUMN]). The rule is relative to the run, so the camera and the video quality do not change it.
+     *
+     * Facts of the choice (r2 curves, cost 5 x missed + 1 x false rows, the fault rule after it):
+     * - The 7 labeled fit videos (leave one out): missed 35 the same, false rows 52 to 50, cost 227 to 225. The held-out
+     *   m1116: the same (2 missed, 7 false). On all 9 videos, 90 % of the true rows have a change of 0.5 x the median
+     *   or more.
+     * - The held-out broadcast benchmark BC01: false rows 45 to 38 (13 changeovers and set breaks have a median change
+     *   of 0.30), no point lost. It was not tuned on BC01 alone: a cut of 0.5 removes more on BC01, but it costs the
+     *   library 10.
+     * - A cut on the row probability alone (0.35 or 0.4) costs the library 39 to 70, so the picture change is needed.
+     */
+    const val STILL = 0.3
+    const val STILL_PROB = 0.5
+
+    /** The column of the dinodelta part with the change of the patch mean to the picture before ([RoughImage]). */
+    const val CHANGE_COLUMN = 6
+
     /** One row: [start] and [end] in seconds of the video, and the mean probability [prob]. */
     data class Row(val start: Double, val end: Double, val prob: Double)
+
+    /**
+     * The [rows] without the still rows ([STILL]). [change] is the mean picture change of each row (the same order). With
+     * fewer than 3 rows, or a median change of 0, all rows stay: there is no reference.
+     */
+    fun withoutStill(rows: List<Row>, change: List<Double>): List<Row> {
+        require(rows.size == change.size) { "a change for each row" }
+        if (rows.size < 3) return rows
+        val sorted = change.sorted()
+        val n = sorted.size
+        val median = if (n % 2 == 1) sorted[n / 2] else (sorted[n / 2 - 1] + sorted[n / 2]) / 2
+        if (!(median > 0.0)) return rows
+        return rows.filterIndexed { i, r -> !(change[i] < STILL * median && r.prob < STILL_PROB) }
+    }
+
+    /**
+     * The mean of the finite [values] from the second [from] to [to] (both included, as the row prob), or 0 when there is
+     * no finite value.
+     */
+    fun meanChange(values: FloatArray, from: Int, to: Int): Double {
+        var sum = 0.0
+        var count = 0
+        for (i in from.coerceAtLeast(0)..minOf(to, values.size - 1)) {
+            val v = values[i].toDouble()
+            if (v.isFinite()) {
+                sum += v
+                count++
+            }
+        }
+        return if (count == 0) 0.0 else sum / count
+    }
 
     /** The rows of [prob] (one value for each second) inside [t0] to [t1] s ([t1] null: to the end). */
     fun rows(prob: FloatArray, t0: Double = 0.0, t1: Double? = null): List<Row> {

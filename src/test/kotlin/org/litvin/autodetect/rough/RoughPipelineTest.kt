@@ -35,6 +35,39 @@ class RoughPipelineTest {
     }
 
     @Test
+    fun `a still row with a low probability goes, a still row with a high probability and a moving row stay (BC01)`() {
+        // 4 rallies with a normal picture change (0.01) and a changeover row (20-26 s) with sound but a still picture
+        // (0.001), at a low probability (0.45); a still row at a high probability (0.9) stays, as a far rally can be still
+        val p = FloatArray(120) { 0.01f }
+        val change = FloatArray(120) { 0.002f }
+        for (r in listOf(5..12, 35..44, 55..64, 75..84, 95..104)) for (s in r) { p[s] = 0.9f; change[s] = 0.01f }
+        for (s in 20..26) { p[s] = 0.45f; change[s] = 0.001f }
+        for (s in 95..104) change[s] = 0.001f
+        val one = listOf(info(0, 0.0, 120.0, 120))
+        val all = RoughPipeline.rowsOf(p, one, one, null)
+        assertEquals(6, all.size, "no change: all rows")
+        val rows = RoughPipeline.rowsOf(p, one, one, null, change)
+        assertEquals(listOf(5.0, 35.0, 55.0, 75.0, 95.0), rows.map { it.start }, "the still changeover row goes")
+        // the rule needs both: a moving row at a low probability stays
+        for (s in 20..26) change[s] = 0.01f
+        assertEquals(6, RoughPipeline.rowsOf(p, one, one, null, change).size)
+    }
+
+    @Test
+    fun `the still-row rule uses the median of the rows and keeps all rows with no reference`() {
+        val row = { prob: Double -> RoughRows.Row(0.0, 5.0, prob) }
+        assertEquals(0.3, RoughRows.STILL)
+        assertEquals(0.5, RoughRows.STILL_PROB)
+        // median 1.0: 0.29 goes (prob 0.4), 0.31 stays, 0.1 at prob 0.5 stays
+        val rows = listOf(row(0.4), row(0.4), row(0.5)) + List(4) { row(0.9) }
+        val kept = RoughRows.withoutStill(rows, listOf(0.29, 0.31, 0.1, 1.0, 1.0, 1.0, 1.0))
+        assertEquals(rows.drop(1), kept)
+        assertEquals(rows.take(2), RoughRows.withoutStill(rows.take(2), listOf(0.0, 1.0)), "fewer than 3 rows: no reference")
+        assertEquals(rows, RoughRows.withoutStill(rows, List(7) { 0.0 }), "a median of 0: no reference")
+        assertEquals(1.5, RoughRows.meanChange(floatArrayOf(1f, Float.NaN, 2f), 0, 2), "a missing value does not count")
+    }
+
+    @Test
     fun `a row never spans two files and the rows are on the timeline`() {
         // file 0: 20 rows, true length 19.6 s, a rally to its end; file 1 starts at 19.6 s with a rally at its start
         val a = info(0, 0.0, 19.6, 20)

@@ -88,6 +88,27 @@ a.c5a-opt:hover { border-color: var(--lime-edge); }
 .cx-4 .cx-chip > span:not(.badge)::after { content: ""; position: absolute; left: 50%; bottom: -9px; width: 28px; height: 2px; border-radius: 2px; background: var(--lime); transform: translateX(-50%); }
 .cx-4 .cx-or { padding-top: 6px; }
 @media (max-width: 560px) { .cx { max-width: 320px; margin-left: auto; margin-right: auto; } }
+/* Options 5c-5 to 5c-8: the same centered 5c, with glass and gradient chips. Both chips get the same style. */
+.cx-g .cx-chip { flex: 1 1 0; padding: 8px 4px; border-radius: 999px; }
+.cx-g .badge { position: absolute; top: -8px; right: 8px; margin: 0; background: linear-gradient(var(--yellow-tint), var(--yellow-tint)), var(--bg); }
+/* 5c-5: liquid glass. A soft shape behind the chips makes the blur visible. A light top edge, a faint edge, a soft shadow. */
+.cx-5 { position: relative; isolation: isolate; }
+.cx-5::before { content: ""; position: absolute; z-index: -1; inset: -14px 6%; border-radius: 50%;
+  background: radial-gradient(closest-side at 30% 55%, rgba(200, 236, 70, 0.28), transparent), radial-gradient(closest-side at 72% 45%, rgba(90, 160, 255, 0.24), transparent); filter: blur(6px); }
+.cx-5 .cx-chip { background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.03), 0 6px 18px rgba(0, 0, 0, 0.28);
+  -webkit-backdrop-filter: blur(12px) saturate(150%); backdrop-filter: blur(12px) saturate(150%); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .cx-5 .cx-chip { background: rgba(40, 48, 58, 0.85); } }
+/* 5c-6: a soft gradient fill, no border. Top a bit lighter, and a faint lime light at the top left of each chip. */
+.cx-6 .cx-chip { background: radial-gradient(120% 140% at 0% 0%, rgba(200, 236, 70, 0.10), transparent 55%), linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025)); }
+/* 5c-7: a gradient edge, lime at the top left that fades out, and a very faint fill. */
+.cx-7 .cx-chip { background: rgba(255, 255, 255, 0.025); }
+.cx-7 .cx-chip::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(135deg, rgba(200, 236, 70, 0.8), rgba(200, 236, 70, 0.1) 55%, rgba(255, 255, 255, 0.14));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+/* 5c-8: frosted, with an inner glow and no outer border. Rounded corners, not round ends. */
+.cx-8 .cx-chip { border-radius: 12px; background: rgba(255, 255, 255, 0.045); box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.07), inset 0 0 2px rgba(200, 236, 70, 0.35);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 
   </style>
 </head>
@@ -335,6 +356,94 @@ a.c5a-opt:hover { border-color: var(--lime-edge); }
         </li>
 <li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
 <div class="cx cx-4"><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>By hand</span></span><span class="cx-or" aria-hidden="true">or</span><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Automatic</span><span class="badge">Preview</span></span></div>
+<p class="c5c-line">One key for each point, or the app finds them and you check. <a href="#">How it works</a></p></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<div class="sub-head"><h2>New round: glass and gradient chips</h2><p class="muted">The author: 5c-1 and 5c-2 are close; 5c-3 and 5c-4 do not work. The chip needs a fill, an edge, or both, and stays lighter than the first fill. Both chips always get the same style.</p></div><section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">5c-5</span><span class="opt-title">Liquid glass</span><span class="opt-note">A clear fill with a blur, a light top edge, a faint edge, and a soft shadow. A soft lime and blue light behind the chips shows the glass. Without blur support: a plain dark fill.</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps b1c"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
+<div class="cx cx-g cx-5"><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>By hand</span></span><span class="cx-or" aria-hidden="true">or</span><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Automatic</span><span class="badge">Preview</span></span></div>
+<p class="c5c-line">One key for each point, or the app finds them and you check. <a href="#">How it works</a></p></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">5c-6</span><span class="opt-title">Soft gradient, no border</span><span class="opt-note">A fill that is a bit lighter at the top, with a faint lime light in the top left corner. No edge at all.</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps b1c"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
+<div class="cx cx-g cx-6"><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>By hand</span></span><span class="cx-or" aria-hidden="true">or</span><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Automatic</span><span class="badge">Preview</span></span></div>
+<p class="c5c-line">One key for each point, or the app finds them and you check. <a href="#">How it works</a></p></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<section class="opt rec ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">5c-7</span><span class="opt-title">Gradient edge</span><span class="opt-note">A 1 px edge that is lime at the top left and fades out, over a very faint fill. Close to 5c-2, but more precise.</span><span class="opt-rec">Recommended: it keeps the thin line that the author liked in 5c-1 and 5c-2, and the lime fade makes it modern without weight</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps b1c"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
+<div class="cx cx-g cx-7"><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>By hand</span></span><span class="cx-or" aria-hidden="true">or</span><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Automatic</span><span class="badge">Preview</span></span></div>
+<p class="c5c-line">One key for each point, or the app finds them and you check. <a href="#">How it works</a></p></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">5c-8</span><span class="opt-title">Frosted with inner glow</span><span class="opt-note">A faint frosted fill with a soft glow inside and no outer edge. Rounded corners, not round ends.</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps b1c"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
+<div class="cx cx-g cx-8"><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>By hand</span></span><span class="cx-or" aria-hidden="true">or</span><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Automatic</span><span class="badge">Preview</span></span></div>
 <p class="c5c-line">One key for each point, or the app finds them and you check. <a href="#">How it works</a></p></li>
 <li>
           <h3>Score the match</h3>

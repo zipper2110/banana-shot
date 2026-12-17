@@ -148,11 +148,20 @@ automatic detection: the site, the app, the guides and the posts.
 - Message to the visitor: you are in control. You can use the automatic
   detection to save time, check its result quickly, fix what it got wrong,
   or not use it at all.
-- Conflict to fix at the release of the detection: the pitch above ("no AI
-  to fix") and the home page section "No AI involved" (it says that the app
-  runs no AI model) become false, because the detection runs a model. Change
-  them to this message before the detection ships. Keep the strong part of
-  the old message: the user decides each cut, and the score is correct.
+- The detection makes our position stronger, not weaker (the author,
+  2026-12-17). The old message ("no AI to fix") was fully true without the
+  detection, and its base stays true: the same simple, controlled app is
+  still there, and it goes nowhere. Now the user can choose the way: the
+  old, fully controlled way, or the new automatic way, with the tools to
+  see, check and adjust each result. The user can opt out at any time.
+  This is the right way to have automatic help: it is easy to fix, and it
+  is not required. Present this choice as a strength, and keep the first
+  vision: the user is in control, each cut is where the user wants it, and
+  the score is correct.
+- Texts to change before the detection ships: the pitch above ("no AI to
+  fix") and the home page section "No AI involved" (it says that the app
+  runs no AI model). Rewrite them in the spirit of the item above; do not
+  drop the message, extend it.
 
 ## 4. User groups (portraits)
 

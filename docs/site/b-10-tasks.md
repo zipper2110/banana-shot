@@ -114,6 +114,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 68 | Guide "SwingVision alternatives for Windows", BananaShot entry, the sentence on the marking (board 8, Q7; the author, 2026-12-18): "You can mark each point yourself, or let the app find the points first and check them. For each point, you pick the winner." No "preview" mark. Say "you pick the winner", not "you click the player who won it". |
 | 69 | Same guide, BananaShot entry, the paragraph on which videos work (board 8, Q8; the author, 2026-12-18): "By hand, any video works: any phone, action camera, or video camera, in any resolution, as long as you can see the points in it. The automatic detection works in many conditions, but with a weird angle or bad light, the result can be weaker." |
 | 70 | Same guide, BananaShot entry, "Not for you if:" (board 8, Q9; the author, 2026-12-18): "you want a finished video with no check at all. The app can find the points, but you better review them." |
+| 71 | Same guide, comparison table, row "Finds the points", column BananaShot (board 8, Q10; the author, 2026-12-18): "Yes, automatically or by hand". |
 
 ## Open questions
 

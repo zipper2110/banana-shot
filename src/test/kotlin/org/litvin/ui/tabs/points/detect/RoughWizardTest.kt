@@ -422,8 +422,8 @@ class RoughWizardTest {
                 assertFalse(org.litvin.autodetect.rough.OnnxRoughRunner.serveInputOf(settings).doubles)
                 assertNull(range)
                 assertEquals(setOf("detect-stop", "detect-tips-previous", "detect-tips-next"), buttons(frame))   // and the buttons of the filming tips
-                // S6, the Detect tab: no "Close and continue". The load note says that the other tabs work, and the run goes on
-                assertTrue(text(frame, "detect-callout-second").startsWith("You can use the other tabs during the run."), text(frame, "detect-callout-second"))
+                // S6, the Detect tab: no "Close and continue". The load note says that the other tabs are locked until the run ends (the user, 2026-12-17)
+                assertEquals(tr("detect.tab.runNote"), text(frame, "detect-callout-second"))
             }
             // The same result asks the player question in the lab wizard (a rally with the near end). The run saw doubles.
             val file = root.result(
@@ -675,6 +675,70 @@ class RoughWizardTest {
                 frame.button("detect-continue").doClick()                       // the saved choice: no question
                 assertEquals("singles", engine.starts.last().second.format)
                 assertEquals(2, engine.starts.size)
+            }
+        }
+    }
+
+    @Test
+    fun `no run starts while an export runs or waits, and the start buttons come back on the same page (the user, 2026-12-17)`() = withRoot { root ->
+        val engine = FakeEngine()
+        val work = root.work.apply { mkdirs() }
+        File(work, "run.log").writeText("@stage media skip\n@stage audio skip\n@stage image start\n")
+        org.litvin.autodetect.MatchFormatChoice.write(root.project, "singles")
+        var exportOpens = 0
+        // Step 0: "Continue the run" of a stopped run
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                wizard.onOpenExport = { exportOpens++ }
+                assertEquals(RoughWizard.Step.EARLIER, wizard.step)
+                wizard.exportsBusy = true
+                assertFalse(frame.button("detect-continue").isEnabled)
+                assertEquals(tr("detect.exportsBusy.note"), text(frame, "detect-foot-note"))
+                frame.button("detect-continue").doClick()
+                assertTrue(engine.starts.isEmpty())
+                wizard.exportsBusy = false
+                assertTrue(frame.button("detect-continue").isEnabled)
+                assertNull(frame.find("detect-open-export"))
+            }
+        }
+        // Step 3: "Start detection", with the note and "Open Export"
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                wizard.onOpenExport = { exportOpens++ }
+                wizard.show(RoughWizard.Step.PLAYERS)
+                assertTrue(frame.button("detect-start").isEnabled)
+                wizard.exportsBusy = true
+                assertEquals(RoughWizard.Step.PLAYERS, wizard.step)
+                assertFalse(frame.button("detect-start").isEnabled)
+                assertEquals(tr("detect.exportsBusy.note"), text(frame, "detect-foot-note"))
+                frame.button("detect-open-export").doClick()
+            }
+            edt { assertEquals(1, exportOpens) }
+            edt {
+                wizard.exportsBusy = false                                       // the queue is empty: no page change
+                assertEquals(RoughWizard.Step.PLAYERS, wizard.step)
+                assertTrue(frame.button("detect-start").isEnabled)
+                assertNull(frame.find("detect-open-export"))
+                assertTrue(engine.starts.isEmpty())
+            }
+        }
+        // A failed run: "Try again"
+        engine.state = DetectState.Running(root.project, DetectStage.IMAGE, 0.2, System.currentTimeMillis(), videoSeconds = 600.0, ballPass = false)
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                engine.publish(DetectState.Failed(root.project, "The disk is full", File(work, "run.log")))
+            }
+            edt {
+                assertEquals(RoughWizard.Step.FAILED, wizard.step)
+                wizard.exportsBusy = true
+                assertFalse(frame.button("detect-try-again").isEnabled)
+                assertEquals(tr("detect.exportsBusy.note"), text(frame, "detect-foot-note"))
+                frame.button("detect-try-again").doClick()
+                assertTrue(engine.starts.isEmpty())
+                wizard.exportsBusy = false
+                assertTrue(frame.button("detect-try-again").isEnabled)
+                frame.button("detect-try-again").doClick()
+                assertEquals(1, engine.starts.size)
             }
         }
     }

@@ -185,6 +185,34 @@ object UiStyles {
                 repaint()
             }
 
+        /** The icon of the button when it is not locked. */
+        private val openIcon: Icon = icon
+
+        /** The tooltip of the button when it is not locked. */
+        private var openTip: String? = null
+
+        /**
+         * The run lock (the user, 2026-12-17: the tabs are locked while a detection runs): a locked button is grey, has a
+         * small lock at the icon, shows the tip of [lock] as its tooltip, and does nothing when clicked, also by [doClick].
+         */
+        var locked: Boolean = false
+            private set
+
+        /** Locks or opens the button. [tip] is the tooltip of the locked button. */
+        fun lock(on: Boolean, tip: String? = null) {
+            if (on == locked) return
+            if (on) openTip = toolTipText
+            locked = on
+            icon = if (on) greyIcon(openIcon) else openIcon
+            toolTipText = if (on) tip else openTip
+            cursor = Cursor.getPredefinedCursor(if (on) Cursor.DEFAULT_CURSOR else Cursor.HAND_CURSOR)
+            repaint()
+        }
+
+        override fun fireActionPerformed(event: java.awt.event.ActionEvent) {
+            if (!locked) super.fireActionPerformed(event)
+        }
+
         init {
             this.icon = icon
             // Center icon and place text under the icon
@@ -213,7 +241,7 @@ object UiStyles {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             val w = width
             val h = height
-            val hover = model.isRollover
+            val hover = model.isRollover && !locked
             val r = 10
             // background
             when {
@@ -230,9 +258,13 @@ object UiStyles {
                 }
             }
             // text color
-            foreground = if (active) Palette.FG_STRONG else Palette.FG
+            foreground = when {
+                locked -> Palette.FG_3
+                active -> Palette.FG_STRONG
+                else -> Palette.FG
+            }
             super.paintComponent(g)
-            if (badgeCount > 0) paintBadge(g2)
+            if (locked) paintLock(g2) else if (badgeCount > 0) paintBadge(g2)
             progress?.let { paintProgress(g2, it) }
         }
 
@@ -277,6 +309,12 @@ object UiStyles {
             g2.drawString(label, textX, textY)
         }
 
+        /** The small lock of a locked button, at the top right of the icon (design/detect-run-lock). */
+        private fun paintLock(g2: Graphics2D) {
+            val iconBounds = iconBounds() ?: return
+            LOCK_ICON.paintIcon(this, g2, iconBounds.x + iconBounds.width + LOCK_GAP, iconBounds.y - LOCK_RAISE)
+        }
+
         /** The place of the icon, from the same layout that the button look uses. */
         private fun iconBounds(): Rectangle? {
             val icon = icon ?: return null
@@ -298,6 +336,13 @@ object UiStyles {
             const val BADGE_RING = 2
             const val PROGRESS_HEIGHT = 3
             const val PROGRESS_INSET = 14
+            const val LOCK_GAP = 1
+            const val LOCK_RAISE = 4
+            val LOCK_ICON: Icon by lazy { ikon(Material2AL.LOCK, 10, Palette.FG_3) }
+
+            /** The icon of a locked button: the same glyph in grey. */
+            fun greyIcon(icon: Icon): Icon =
+                (icon as? FontIcon)?.let { ikon(it.ikon, it.iconSize, Palette.FG_3) } ?: icon
             val BADGE_FONT = Font(Font.SANS_SERIF, Font.BOLD, 10)
 
             /** The height of a button with a label of one line. */

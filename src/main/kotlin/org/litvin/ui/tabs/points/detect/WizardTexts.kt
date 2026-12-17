@@ -130,9 +130,12 @@ internal object WizardTexts {
     fun stepsSaved(done: Int, all: Int) = tr("detect.wiz.failed.stepsSaved", "done" to done, "all" to all)
     fun rallies(count: Int) = tr("detect.wiz.rallies", "count" to count)
 
-    /** The close note of the start and run steps (the button name is the text of [DetectBar]). */
-    // S6 (the Detect tab): the run goes on while the user is on another tab, and the sidebar button shows its progress
-    val NOTICE_CLOSE get() = tr("detect.tab.runNote", "tab" to tr("nav.detect"))
+    /** The note of the run step: the run lock (the user, 2026-12-17) keeps the other tabs locked while the run goes on. */
+    val NOTICE_CLOSE get() = tr("detect.tab.runNote")
+
+    /** The note of a start button while an export runs or waits (the user, 2026-12-17). */
+    val EXPORTS_BUSY get() = tr("detect.exportsBusy.note")
+    val OPEN_EXPORT get() = tr("detect.exportsBusy.openExport")
 
     fun seconds(value: Double) = if (value == value.toLong().toDouble()) tr("detect.wiz.seconds", "n" to value.toLong()) else tr("detect.wiz.seconds", "n" to value)
     fun failed(message: String) = tr("detect.wiz.failedMessage", "message" to message)

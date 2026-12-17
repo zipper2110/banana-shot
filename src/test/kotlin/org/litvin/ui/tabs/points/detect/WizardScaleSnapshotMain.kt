@@ -181,13 +181,14 @@ object WizardScaleSnapshotMain {
             org.litvin.ui.UiStyles.exportIcon(),
         )
         lateinit var detect: org.litvin.ui.UiStyles.SidebarButton
+        val others = ArrayList<org.litvin.ui.UiStyles.SidebarButton>()
         keys.zip(icons).forEach { (key, icon) ->
             val button = org.litvin.ui.UiStyles.sidebarButton(org.litvin.i18n.tr(key), icon) {}.apply {
                 alignmentX = 0f
                 maximumSize = java.awt.Dimension(Int.MAX_VALUE, maxOf(64, preferredSize.height))
                 active = key == "nav.detect"
             }
-            if (key == "nav.detect") detect = button
+            if (key == "nav.detect") detect = button else others += button
             if (sidebar.componentCount > 0) sidebar.add(javax.swing.Box.createRigidArea(java.awt.Dimension(0, 6)))
             sidebar.add(button)
         }
@@ -198,7 +199,13 @@ object WizardScaleSnapshotMain {
         }
         frame.addNotify()
         frame.setBounds(0, 0, areaWidth, areaHeight - TITLE_BAR)
-        tab.onRun = { part, text -> detect.progress = part; detect.toolTipText = text }
+        // The run lock of the app (the user, 2026-12-17): the other buttons are locked while a detection runs
+        val lock = org.litvin.app.RunLock("detect") { others }
+        tab.onRun = { part, text ->
+            detect.progress = part
+            detect.toolTipText = text
+            lock.set(part != null)
+        }
         return frame to detect
     }
 
@@ -347,6 +354,10 @@ object WizardScaleSnapshotMain {
             page("3-players-doubles")
             frame.contentPane.find("detect-format-0")?.let { (it as JButton).doClick() }   // the user picks singles or doubles
             page("3-players-and-settings")                            // the players and the settings are one step (2026-12-15)
+            // The user (2026-12-17): an export runs or waits, so Start waits, with the note and "Open Export"
+            tab.exportsBusy = true
+            page("3-players-export-busy")
+            tab.exportsBusy = false
             // The running state of the mockup: 5 steps (with the serve step), the 3rd one at 34 %
             engine.serve = true
             engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = engine.stageWeights,

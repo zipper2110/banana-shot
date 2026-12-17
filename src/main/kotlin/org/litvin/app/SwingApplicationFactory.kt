@@ -300,6 +300,12 @@ object SwingApplicationFactory {
             lateinit var btnExport: UiStyles.SidebarButton
             lateinit var btnShare: UiStyles.SidebarButton
             var btnTest: UiStyles.SidebarButton? = null
+            lateinit var btnMore: UiStyles.SidebarButton
+
+            // The run lock (the user, 2026-12-17): only Detect, Help and Feedback work while a detection runs
+            val runLock = RunLock(CARD_DETECT) {
+                listOfNotNull(btnProjects, btnPoints, btnStats, btnAdjustVideo, btnShare, btnExport, btnMore, btnTest)
+            }
 
             // True while the app clicks a sidebar button. The analytics count only the clicks of the user (B-9).
             var navigatingInCode = false
@@ -473,6 +479,7 @@ object SwingApplicationFactory {
 
             /** Shows [card]. [byUser] is true only for a click of the user on a sidebar button. */
             fun goTo(card: String, byUser: Boolean = false) {
+                if (!runLock.allows(card, currentCard)) return
                 if (card == currentCard) {
                     // A click on the open Projects tab reloads the list, for example to show a project
                     // that was added after the list loaded. Other tabs stay as they are, because a
@@ -549,6 +556,8 @@ object SwingApplicationFactory {
                 }
                 // A150: "Create and detect points" in the New project window: the wizard opens on the Points tab.
                 onStartDetection = { pointsPanel.startDetection() }
+                // The run lock: no New project window and no other project while a detection runs
+                openLocked = { runLock.on }
                 onCurrentProjectNameChanged = { name ->
                     projectName = name
                     updateTitle()
@@ -586,7 +595,10 @@ object SwingApplicationFactory {
                 tab.onRun = { part, text ->
                     button.progress = part
                     button.toolTipText = text
+                    runLock.set(part != null)
                 }
+                // "Open Export" next to a start button that waits for the exports
+                tab.onOpenExport = { clickInCode(btnExport) }
             }
             btnPoints = UiStyles.sidebarButton(tr("nav.points"), UiStyles.pointsIcon()) {
                 showTitle(tr("tab.points"))
@@ -621,6 +633,8 @@ object SwingApplicationFactory {
             // The badge shows the number of running and queued exports.
             fun showExportCount(count: Int) {
                 btnExport.badgeCount = count
+                // The user (2026-12-17): no detection starts while an export runs or waits in the queue
+                pointsPanel.detectTab?.exportsBusy = count > 0
                 btnExport.accessibleContext.accessibleDescription =
                     if (count > 0) tr("nav.export.count", "count" to count) else null
             }
@@ -722,14 +736,15 @@ object SwingApplicationFactory {
                     ),
                 )
             }
-            sidebar.add(UiStyles.sidebarButton(tr("nav.more"), UiStyles.moreIcon()) {
+            btnMore = UiStyles.sidebarButton(tr("nav.more"), UiStyles.moreIcon()) {
                 moreDialog.value.open()
             }.apply {
                 name = "nav-more"
                 toolTipText = tr("nav.more.tooltip")
                 alignmentX = 0f
                 maximumSize = Dimension(Int.MAX_VALUE, 64)
-            })
+            }
+            sidebar.add(btnMore)
 
             btnPoints.isVisible = false
             btnDetect?.isVisible = false
@@ -893,7 +908,7 @@ object SwingApplicationFactory {
             // Cmd+Q, the About item of the app menu, and the Dock icon on macOS (B-13).
             MacIntegration.install(
                 mainWindow = frame,
-                openAbout = { moreDialog.value.open(AboutPage.ID) },
+                openAbout = { if (!runLock.on) moreDialog.value.open(AboutPage.ID) },
                 dockIcon = { AppIcon.windowImages().maxByOrNull { it.getWidth(null) } },
                 openHelp = ::openContextHelp,
             )

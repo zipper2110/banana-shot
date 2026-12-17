@@ -144,6 +144,27 @@ internal class RoughWizard(
      */
     var onPointsTab: (() -> Unit)? = null
 
+    /**
+     * True while an export runs or waits in the queue (the user, 2026-12-17). Then no run can start: "Start detection",
+     * "Try again" and "Continue the run" are off, and the bar shows why, with "Open Export" ([onOpenExport]). The
+     * buttons come back when the queue is empty, on the same page.
+     */
+    var exportsBusy: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (disposed || view.componentCount == 0) return
+            when (step) {
+                // The "Continue the run" button of step 0 is in the card
+                Step.EARLIER -> show(Step.EARLIER)
+                Step.PLAYERS, Step.FAILED -> setButtons()
+                else -> Unit
+            }
+        }
+
+    /** "Open Export" of a start button that waits for the exports, or null for no such button. */
+    var onOpenExport: (() -> Unit)? = null
+
     private var disposed = false
 
     /** The range of step 2 when the user left the tab: the step shows it again when the user comes back. */
@@ -552,6 +573,11 @@ internal class RoughWizard(
             Step.EARLIER -> {
                 // Option B: the next action is in the card; the bar has only the erase button
                 left += eraseButton(UiButton.Kind.DANGER_GHOST)
+                if (exportsBusy && earlierContinues()) {
+                    note = waitForExports(right)
+                    noteColor = Palette.YELLOW
+                    noteIcon = Material2OutlinedAL.HOURGLASS_EMPTY
+                }
             }
             Step.NOTICE -> {
                 // The Detect tab: no Cancel. The user goes to another tab.
@@ -603,14 +629,18 @@ internal class RoughWizard(
                 left += back(Step.RANGE)
                 // The user (2026-12-14): Start needs the singles or doubles choice
                 val chosen = playersStep?.format != null
-                if (!chosen) {
+                if (exportsBusy) {
+                    note = waitForExports(right)
+                    noteColor = Palette.YELLOW
+                    noteIcon = Material2OutlinedAL.HOURGLASS_EMPTY
+                } else if (!chosen) {
                     // .tipnote: the info icon and the text in --yellow
                     note = FocusTexts.PICK_FORMAT
                     noteColor = Palette.YELLOW
                     noteIcon = Material2OutlinedAL.INFO
                 }
                 right += startButton().apply {
-                    isEnabled = chosen && !engine.isRunning
+                    isEnabled = chosen && !engine.isRunning && !exportsBusy
                     toolTipText = tr("detect.players.formatTip").takeUnless { chosen }
                 }
             }
@@ -635,10 +665,17 @@ internal class RoughWizard(
                 }
                 if (retry) {
                     left += startOverButton(UiButton.Kind.SECONDARY)
+                    // "Try again" of a run (not of an import) waits for the exports
+                    val waits = again == null && exportsBusy
+                    if (waits) {
+                        note = waitForExports(right)
+                        noteColor = Palette.YELLOW
+                        noteIcon = Material2OutlinedAL.HOURGLASS_EMPTY
+                    }
                     right += bigButton(WizardTexts.TRY_AGAIN, "detect-try-again", Material2OutlinedMZ.REPLAY,
                         tip = if (again != null) null else WizardTexts.TRY_AGAIN_TIP) {
                         if (again != null) retryImport(again) else startRun()
-                    }.apply { isEnabled = !engine.isRunning }
+                    }.apply { isEnabled = !engine.isRunning && !waits }
                 } else {
                     right += bigButton(WizardTexts.START_OVER, "detect-start-over", Material2OutlinedMZ.TUNE, tip = WizardTexts.START_OVER_TIP) {
                         startOver()
@@ -668,6 +705,25 @@ internal class RoughWizard(
             }
         }
         foot.set(left, right, note, noteColor, noteIcon)
+    }
+
+    /**
+     * The bar of a start button that waits for the exports: "Open Export" (a ghost button, when the app gives
+     * [onOpenExport]) goes into [right], and the note text comes back.
+     */
+    private fun waitForExports(right: MutableList<JComponent>): String {
+        onOpenExport?.let { open ->
+            right += footButton(WizardTexts.OPEN_EXPORT, "detect-open-export", org.kordamp.ikonli.feather.Feather.FILM, UiButton.Kind.GHOST) {
+                EventQueue.invokeLater { open() }
+            }
+        }
+        return WizardTexts.EXPORTS_BUSY
+    }
+
+    /** True when step 0 shows "Continue the run" (a stopped run that can continue). */
+    private fun earlierContinues(): Boolean {
+        val run = earlier ?: return false
+        return !run.finished && !tooShort(run.rangeMs)
     }
 
     /** The Start button of step 3, with the run time in it ([timeText]). */
@@ -721,7 +777,7 @@ internal class RoughWizard(
             !run.finished ->
                 NextBox(Material2OutlinedMZ.PLAY_ARROW, tr("detect.focus.earlier.nextContinue"), tr("detect.focus.earlier.nextContinueText"),
                     listOf(bigButton(WizardTexts.CONTINUE, "detect-continue", Material2OutlinedMZ.PLAY_ARROW, tip = WizardTexts.CONTINUE_TIP) { continueRun() }
-                        .apply { isEnabled = free }), id = "detect-earlier-next")
+                        .apply { isEnabled = free && !exportsBusy }), id = "detect-earlier-next")
             run.result != null && !run.imported ->
                 // keep: the icon font has no download_done; a check is the nearest icon
                 NextBox(Material2OutlinedAL.DONE, tr("detect.focus.earlier.nextAdd"), tr("detect.focus.earlier.nextAddText"),
@@ -963,6 +1019,11 @@ internal class RoughWizard(
      * before the start. False when the run did not start (the wizard then shows why).
      */
     private fun launch(settings: DetectSettings, rangeMs: LongRange?, beforeStart: () -> Unit = {}): Boolean {
+        // The user (2026-12-17): no run starts while an export runs or waits; each start point comes here
+        if (exportsBusy) {
+            say(WizardTexts.EXPORTS_BUSY, Palette.YELLOW)
+            return false
+        }
         val dir = host.projectDir
         val video = runVideo()
         if (dir == null || video == null) {

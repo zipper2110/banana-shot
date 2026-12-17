@@ -65,7 +65,7 @@ class SwingProjectsPanel(
     /** A150: true when this PC has the automatic detection: the New project window offers "Create and detect points". */
     private val offerDetection: () -> Boolean = { false },
 ) : JPanel(BorderLayout()), ProjectsView {
-    private val startPanel = StartPanel(onImportNewMatch = { presenter.onIntent(ProjectsIntent.ImportNewMatch) })
+    private val startPanel = StartPanel(onImportNewMatch = { if (!openLocked()) presenter.onIntent(ProjectsIntent.ImportNewMatch) })
     private val rows = RowsPanel()
     private val listCards = CardLayout()
     private val listArea = JPanel(listCards).apply { isOpaque = false }
@@ -83,6 +83,12 @@ class SwingProjectsPanel(
     private var shownCurrentProject: ProjectCardState? = null
 
     var onProjectOpened: ((String) -> Unit)? = null
+
+    /**
+     * True while the app opens no other project (the run lock: a detection runs). Then the New project window and the
+     * open of a project do nothing.
+     */
+    var openLocked: () -> Boolean = { false }
 
     /** A150: after [onProjectOpened] of a project that the user created with "Create and detect points". */
     var onStartDetection: (() -> Unit)? = null
@@ -304,7 +310,7 @@ class SwingProjectsPanel(
             isCurrent = isCurrent(project),
             onRename = { renameProject(project) },
             onDelete = { deleteProject(project) },
-            onOpen = { presenter.onIntent(ProjectsIntent.OpenProject(project.path)) },
+            onOpen = { if (!openLocked()) presenter.onIntent(ProjectsIntent.OpenProject(project.path)) },
             onShowVideos = { showVideos(project) },
         )
     }

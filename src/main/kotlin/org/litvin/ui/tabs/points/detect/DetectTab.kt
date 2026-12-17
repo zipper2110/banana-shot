@@ -72,6 +72,19 @@ internal class DetectTab(
     /** The done part of a run (0 to 1), or null with no run; and the text of the run, for the sidebar button. */
     var onRun: (part: Double?, text: String?) -> Unit = { _, _ -> }
 
+    /**
+     * True while an export runs or waits in the queue (the user, 2026-12-17): no detection can start then. The app sets
+     * it from the export queue, and the tab gives it to the wizard.
+     */
+    var exportsBusy: Boolean = false
+        set(value) {
+            field = value
+            wizard?.exportsBusy = value
+        }
+
+    /** "Open Export" next to a start button that waits for the exports: the app shows the Export tab. */
+    var onOpenExport: () -> Unit = {}
+
     /** The name of the step now, for the window title of the app. */
     var onCaption: (String) -> Unit = {}
 
@@ -191,6 +204,8 @@ internal class DetectTab(
         // Step 0 "Reviewed": "Open the Points tab" is the main button
         made.onPointsTab = { onReviewDone() }
         made.onCaption = { text -> if (active && review == null) onCaption(text) }
+        made.exportsBusy = exportsBusy
+        made.onOpenExport = { onOpenExport() }
         wizard = made
         wizardCard.removeAll()
         wizardCard.add(made.build(), BorderLayout.CENTER)

@@ -70,8 +70,10 @@ data class DetectSettings(
         const val FORMAT_DOUBLES = "doubles"
 
         /**
-         * A149: the rally probability that starts a rally, for each run. The lab default (pipeline.py, detect.py);
-         * there is no "fewer rallies" choice.
+         * A149: the value of "threshold" in the result.json "settings" of a run. The value is only a record: the app does
+         * not read it. Only the lab detect.py reads "threshold" (its RUN_DEFAULTS, also 0.5). The app Rough rows start at
+         * [org.litvin.autodetect.rough.RoughRows.HI] (0.35), and they have their own limits. There is no "fewer rallies"
+         * choice.
          */
         const val RUN_THRESHOLD = 0.5
 

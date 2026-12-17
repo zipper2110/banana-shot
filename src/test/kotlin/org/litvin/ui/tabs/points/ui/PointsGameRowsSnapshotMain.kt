@@ -1,5 +1,8 @@
 package org.litvin.ui.tabs.points.ui
 
+import org.litvin.i18n.AppLanguage
+import org.litvin.i18n.I18n
+import org.litvin.i18n.Messages
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreIO
@@ -34,7 +37,7 @@ import kotlin.math.ceil
  * when they exist. Thus the same program makes the "before" picture (with the GAME and SET badges) and the "after"
  * picture.
  *
- * Usage: PointsGameRowsSnapshotMain <out folder> <name> [tt].
+ * Usage: PointsGameRowsSnapshotMain <out folder> <name> [tt]; -Dsnapshot.language=ru (default: the language of the JVM).
  */
 object PointsGameRowsSnapshotMain {
     @JvmStatic
@@ -42,6 +45,7 @@ object PointsGameRowsSnapshotMain {
         val out = File(args[0]).apply { mkdirs() }
         val name = args.getOrElse(1) { "points" }
         val tableTennis = args.getOrNull(2) == "tt"
+        System.getProperty("snapshot.language")?.let { code -> I18n.install(Messages.of(AppLanguage.entries.first { it.code == code })) }
         val winners = if (tableTennis) "111" + "222" else "1111" + "2222" + "1111"
         val points = winners.indices.map { PointV1(id = "p${it + 1}", startMs = (it + 1) * 20_000, endMs = (it + 1) * 20_000 + 9_000) }
         val outcomes = points.zip(winners.toList()).associate { (p, c) -> p.id to if (c == '1') Outcome.P1 else Outcome.P2 }

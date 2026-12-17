@@ -490,7 +490,7 @@ internal class GameRow(
     }
 
     override fun paintComponent(g: Graphics) =
-        GameRowPaint.paint(g, mark, width, height, sideName(mark.winner), sideColor(mark.winner), TableColumns(width).start)
+        GameRowPaint.paint(g, mark, width, height, sideName(mark.winner), sideColor(mark.winner))
 }
 
 /** One comment: a color bar, the number, the time and duration, one line of text, and Edit and Delete on hover. */

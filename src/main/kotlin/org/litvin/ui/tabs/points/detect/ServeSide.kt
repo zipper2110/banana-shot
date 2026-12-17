@@ -15,6 +15,13 @@ internal enum class ServeSide(val text: String) {
             AD -> tr("detect.serve.ad")
         }
 
+    /** The short text of the side chip over the video of the review (the user, 2026-12-17, the mock: "Ad side"). */
+    val chipLabel: String
+        get() = when (this) {
+            DEUCE -> tr("detect.review.chip.deuce")
+            AD -> tr("detect.review.chip.ad")
+        }
+
     companion object {
         /** The side of the "serveSide" value of result.json ("deuce" or "ad"), or null. */
         fun of(name: String?): ServeSide? = entries.firstOrNull { it.text == name }

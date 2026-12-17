@@ -959,7 +959,7 @@ internal class RoughReview(
                     point != null -> VideoChip(tr("detect.review.pointOf", "number" to points.indexOf(point) + 1, "count" to points.size), VideoChip.Kind.POINT)
                     else -> null
                 },
-                side?.takeIf { gapItem == null }?.let { VideoChip(tr("detect.serve.side", "side" to it.label), VideoChip.Kind.SIDE) },
+                side?.takeIf { gapItem == null }?.let { VideoChip(it.chipLabel, VideoChip.Kind.SIDE) },
             ),
         )
         val warning = point?.let { gameWarnings[it.id] }

@@ -210,7 +210,8 @@ object ReviewOptionBSnapshotMain {
 
     /**
      * The chips over the video, as the mpv overlay draws them ([ReviewChipsAss]): the fake player has no overlay. The
-     * video is 16:9 in the player, as mpv fits it.
+     * video is 16:9 in the player, as mpv fits it. A bright sample picture is behind the chips (the manager, 2026-12-17:
+     * the contrast of the chips on a bright frame): a near-white wall at the top, where the chips are, and a court below.
      */
     private fun paintChips(g: java.awt.Graphics2D, review: RoughReview, video: Component, chips: List<VideoChip>) {
         if (!video.isShowing && video.width == 0) return
@@ -218,6 +219,12 @@ object ReviewOptionBSnapshotMain {
         val w = minOf(box.width.toDouble(), box.height * 16.0 / 9.0)
         val h = w * 9.0 / 16.0
         val area = java.awt.geom.Rectangle2D.Double(box.x + (box.width - w) / 2, box.y + (box.height - h) / 2, w, h)
+        g.color = java.awt.Color(0xF2F2EE)
+        g.fill(area)
+        g.color = java.awt.Color(0xC9CDD2)
+        g.fill(java.awt.geom.Rectangle2D.Double(area.x, area.y + h * 0.45, w, h * 0.55))
+        g.color = java.awt.Color(0x5F8FC4)
+        g.fill(java.awt.geom.Rectangle2D.Double(area.x + w * 0.15, area.y + h * 0.55, w * 0.7, h * 0.4))
         g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
         g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         g.font = org.litvin.ui.commons.UiKit.font(12f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD)

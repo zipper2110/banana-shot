@@ -544,7 +544,7 @@ class RoughReviewTest {
                 listOf("Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)            // a, b, c: Anna; d: Bea
                 assertEquals(listOf(deuce, ad, deuce, ad, deuce, null), window.rowSides)  // f: e has no winner
                 list.selectedIndex = 1                                                // b
-                assertEquals(listOf("Point 2 of 6", "Serve side: ad"), window.chipTextsForTest)
+                assertEquals(listOf("Point 2 of 6", "Ad side"), window.chipTextsForTest)
                 key("W")                                                              // b: no point; the score stays
                 assertEquals(listOf(deuce, ad, ad, deuce, ad, null), window.rowSides)
             }

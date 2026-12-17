@@ -290,3 +290,31 @@ second untracked-serve case is needed.
     (the chain fault candidate is the serve event 51:36.1, A172), but the seen layer has no serve that matches the
     label; its event check fails.
 - **Baselines.** Empty until the next library refresh (A177).
+
+## 16. Held-out benchmark cases (S4, 2026-12-17; gap-program.md row "New case: VARONES MUCELLI broadcast")
+
+- **What.** A benchmark case is a "case/1" file in `tools/auto-analysis/benchmarks/<kind>/<id>.json`. It has the
+  form of a library case, but it is not in `cases/`: `cases.py run` and the library averages do not read it, and its
+  video is not training data. The field "heldOut" says why. The user decides when a benchmark becomes a library case
+  or training data.
+- **Truth.** The user's own review of an app project, not labels by eye: a "row" check for each reviewed point (the
+  user's start and end) and a "no_row" check (the run row start +- 2 s) for each run row that the user declined.
+  The field "open" lists the review items that the user did not resolve; they have no check.
+- **Runner.** `python benchmark.py [--case <id>] [--rows <result.json>] [--json <file>]` gives recall, precision
+  (the rows in the eval range that match a point), the start and end errors (row -/+ 0.5 s, the import pad, against
+  the user's bounds), and BROKEN/FIXED against the baseline. Default rows: the stored run ("run"."rows"). For a new
+  run, give its result.json. Test: `test_benchmark.py`.
+- **BC01** (`benchmarks/broadcast/BC01.json`, video "varones720"): the VARONES MUCELLI project of the user. A 10 h
+  public court stream, 1280x720, 30 fps, video 253 kbit/s, a high camera behind one end, broadcast overlays. Tags:
+  broadcast, low bitrate, 720p, high camera. Mode rough (the app run: CPU, onnx-rough-1, basedelta, ballPass off).
+  - The truth covers only 1683-8107 s: 104 points (99 from the run, 5 added by hand) and 46 declined rows.
+  - Open: 2 rows that the fault rule removed are not resolved (3798-3804 s, 5713-5718 s); 2 possible points of the
+    review are not resolved (the app does not store their times).
+  - The score box of the range names other players (S. SOLANILLA, C. ALVARADO) than the file name: the stream has
+    more than one match. The players change shirts.
+  - Baseline (the app run of 2026-12-17): recall 95.2 % (99 of 104), precision 67.8 % (99 of 146 rows); start error
+    within 1 s 87 %, end error within 1 s 80 %; 6 starts and 16 ends more than 3 s off.
+  - The kind of each false row and miss: D:/bananashot-lab/ws/s4/varones/measure/kinds.json (from the data and frame
+    sheets). The largest kinds: between points 17, changeover or set break 13, fault serve 8, set break with court
+    sweeping and watering 6, long point split 2. Misses: 2 with no signal, 1 short point, 1 row removed by the fault
+    rule, 1 bound (overlap under 50 %).

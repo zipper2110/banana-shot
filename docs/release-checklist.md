@@ -105,6 +105,12 @@ See `distribution/windows/README.md`, "Code signing".
       version.
 - [ ] `mvn -B test` passes.
 - [ ] `mvn -B -Pui-flow verify` passes with JDK 25.
+- [ ] Fit check: the Detect tab pages fit in all 11 languages at 1280x700
+      and 1366x728 (100 %) and at 1536x824 (125 %), with
+      `WizardScaleSnapshotMain`, `ReviewOptionBSnapshotMain` and
+      `SmallScreenMain` (one JVM for each language). The Help pages fit, with
+      `HelpPageSnapshotMain`. Do this check here and after a large-scale UI
+      change, not after each UI change (the user, 2026-12-17).
 
 ## 6. Dry run
 

@@ -22,6 +22,9 @@ The public site of BananaShot: `https://banana-shot-editor.app/`. B-10 in
   when a page does not link to them. Without the files, each request got
   the 404 page (B-58). The source is `design/app-icon/`. When the app
   icon changes, make these files again.
+- `public/features/index.html` shows the features in groups (B-81). Each
+  feature has an anchor id. The feature tiles of the home page link to
+  these ids. When you rename an id, change the tile too.
 - The guides are in `public/guides/<name>/index.html`. When you add a guide,
   add it to the list on `public/guides/index.html` and to `sitemap.xml`.
   The rules for the text are in `docs/marketing/seo.md`, section 6.

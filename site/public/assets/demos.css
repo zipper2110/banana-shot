@@ -404,3 +404,67 @@
 .ex-row.wait .ic { background: rgba(111, 140, 255, 0.16); color: #8ea5ff; }
 .ex-row.wait .st { color: #8ea5ff; }
 
+
+/* ---- The automatic point detection: a copy of the review screen (demos/detect.js) ---- */
+/* The progress chip on the video while the detection runs. */
+.rv-run {
+  position: absolute; right: 12px; top: 12px; display: flex; align-items: center; gap: 8px;
+  padding: 7px 12px; border-radius: 8px; background: rgba(14, 14, 14, 0.88); border: 1px solid var(--line-2);
+  font-size: 12px; font-weight: 600; color: var(--fg-strong); transition: opacity 0.3s;
+}
+.rv-run i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--lime); border-right-color: transparent; animation: rv-spin 0.8s linear infinite; }
+.rv-run.gone { opacity: 0; }
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+/* The buttons of the review under the video. "Accept, next" is the main button. */
+.rv-bar { position: absolute; left: 48px; top: 310px; width: 632px; height: 48px; display: grid; grid-template-columns: 0.9fr 0.9fr 0.7fr 1.25fr 1.25fr; gap: 6px; align-items: center; padding: 0 10px; background: var(--overlay, #1c1c1c); border-top: 1px solid var(--line); }
+.rv-btn { height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line-2); font-size: 11px; font-weight: 600; color: var(--fg-2); white-space: nowrap; transition: transform 0.1s, background 0.15s, border-color 0.15s, color 0.15s, opacity 0.3s; }
+.rv-btn kbd { margin-left: auto; padding: 1px 4px; border-radius: 3px; border: 1px solid #4a4a4a; background: #2a2a2a; font: 600 9px/1.2 var(--font); color: var(--fg-2); }
+.rv-btn.rv-accept { background: var(--lime); border-color: var(--lime); color: var(--on-lime); }
+.rv-btn.rv-accept kbd { background: rgba(0, 0, 0, 0.12); border-color: rgba(0, 0, 0, 0.25); color: var(--on-lime); }
+/* While the detection runs, the review buttons are not active. */
+.ui-demo:not(.rv-found) .rv-btn { opacity: 0.4; }
+.rv-side .pt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.rv-left { font-size: 11px; color: var(--fg-2); }
+.rv-progress { flex: 1 0 100%; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.rv-progress i { display: block; height: 100%; width: 0; background: var(--lime); transition: width 0.35s; }
+.rv-rows { justify-content: flex-start; }
+/* A point to check has an open circle. A checked point has a lime check mark. */
+.rv-state { justify-self: center; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #6a6a6a; }
+.rv-row.done .rv-state { width: 11px; height: 6px; margin-top: -3px; border-radius: 0; border: solid var(--lime); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.rv-row.done .n { color: var(--fg); }
+.rv-row.new, .rv-gap.new { background: none; box-shadow: none; animation: rv-row-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.rv-row.new span { color: inherit; }
+.rv-row.new .n { color: var(--fg-2); }
+.rv-row.sel, .rv-gap.sel { background: #232323; box-shadow: inset 0 0 0 1px rgba(200, 236, 70, 0.55); }
+.rv-row.sel .n { color: var(--lime); }
+@keyframes rv-row-in { from { opacity: 0; transform: translateY(8px); } }
+/* The row of a long gap between two points: a point can be missing there. */
+.rv-gap { display: flex; justify-content: space-between; gap: 8px; background: var(--yellow-tint); }
+.rv-gap-text { color: var(--yellow); font-weight: 600; }
+.rv-gap-add { padding: 3px 8px; border-radius: 5px; border: 1px solid var(--yellow-line); color: var(--fg-strong); font-size: 10.5px; transition: transform 0.1s, background 0.15s; }
+/* A found point is a lime outline until the user checks it. Then it is solid. */
+.ui-mk.rv-mk { background: rgba(200, 236, 70, 0.14); box-shadow: inset 0 0 0 1.5px var(--lime); transition: width 0.1s, background 0.25s; }
+.ui-mk.rv-mk.done { background: var(--lime); }
+.ui-mk.rv-mk.on { box-shadow: inset 0 0 0 1.5px var(--lime), 0 0 0 2px rgba(255, 255, 255, 0.85); }
+.ui-mk.rv-mk.drag::after { content: ""; position: absolute; right: -3px; top: -5px; bottom: -5px; width: 6px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 3px rgba(200, 236, 70, 0.45); }
+
+/* ---- Instant replay: a still copy of the replay editor (demos/replay.js) ---- */
+/* The large shadow darkens the video outside the zoom frame. */
+.rp-zoom { position: absolute; left: 52%; top: 32%; width: 47%; height: 54%; border: 2px solid var(--lime); box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.45); }
+.rp-zoom i { position: absolute; width: 9px; height: 9px; background: var(--lime); border-radius: 2px; }
+.rp-zoom i:nth-child(1) { left: -5px; top: -5px; }
+.rp-zoom i:nth-child(2) { right: -5px; top: -5px; }
+.rp-zoom i:nth-child(3) { left: -5px; bottom: -5px; }
+.rp-zoom i:nth-child(4) { right: -5px; bottom: -5px; }
+.rp-badge { position: absolute; left: 14px; top: 14px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; background: rgba(14, 14, 14, 0.88); font: 700 12px/1 var(--font-display); color: var(--fg-strong); letter-spacing: 0.1em; }
+.rp-badge b { color: var(--lime); }
+.rp-bar { position: absolute; left: 48px; top: 310px; width: 632px; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--overlay, #1c1c1c); border-top: 1px solid var(--line); font-size: 11px; color: var(--fg-2); }
+.rp-label { white-space: nowrap; font-weight: 600; }
+.rp-track { position: relative; flex: 1; height: 18px; border-radius: 4px; background: var(--card); }
+.rp-point { position: absolute; left: 6%; width: 88%; top: 0; bottom: 0; border-radius: 3px; background: rgba(200, 236, 70, 0.22); }
+.rp-part { position: absolute; left: 48%; width: 30%; top: -3px; bottom: -3px; border-radius: 3px; background: var(--lime); }
+.rp-part i { position: absolute; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: var(--on-lime); }
+.rp-part i:first-child { left: 3px; }
+.rp-part i:last-child { right: 3px; }
+.rp-chip, .rp-save { height: 30px; display: grid; place-items: center; padding: 0 9px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line-2); white-space: nowrap; font-weight: 600; }
+.rp-save { background: var(--lime); border-color: var(--lime); color: var(--on-lime); }

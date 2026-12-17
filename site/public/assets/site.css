@@ -117,6 +117,9 @@ p { margin: 0 0 1em; }
   .nav { gap: 2px; margin-left: -7px; width: calc(100% + 7px); }
   .nav a { padding: 6px 7px; font-size: 0.88rem; }
 }
+/* Seven items do not fit in one line on a phone. The header then hides Changelog (the footer has it),
+   except on the changelog page itself. */
+@media (max-width: 480px) { .nav a[href="/changelog/"]:not([aria-current]) { display: none; } }
 @media (max-width: 420px) {
   /* Six items fit in one line down to 360 px. A narrower screen wraps them. */
   .nav { gap: 1px; margin-left: -5px; width: calc(100% + 5px); }
@@ -174,6 +177,9 @@ main > section:last-child { padding-bottom: 128px; }
 .steps h3 { font-size: 1.25rem; }
 .steps p { color: var(--fg-2); margin: 0; }
 .steps p.step-tags { color: var(--fg); font-weight: 500; font-size: 0.95rem; margin-bottom: 8px; }
+/* A short extra line of a step, with a small link to the details. */
+.steps p.step-more { margin-top: 10px; font-size: 0.92rem; }
+.steps p.step-more a { white-space: nowrap; }
 /* An optional extra under the steps. It is not a step. */
 .steps-note { margin: 48px auto 0; max-width: 760px; text-align: center; text-wrap: balance; color: var(--fg-2); }
 @media (max-width: 960px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -194,25 +200,50 @@ main > section:last-child { padding-bottom: 128px; }
   .feature-row:nth-child(even) .feature-text { order: 0; }
 }
 
+/* ---- Home: the grid of feature tiles (B-81). Each tile is a small link to its part of the features page. ---- */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; list-style: none; padding: 0; margin: 0; }
+.tile {
+  position: relative; display: block; height: 100%; padding: 22px 22px 24px; border-radius: var(--radius); text-decoration: none; color: var(--fg);
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.07); box-shadow: var(--glass-light);
+  transition: border-color 0.15s, background 0.15s;
+}
+.tile:hover { color: var(--fg); border-color: var(--lime-edge); background: rgba(255, 255, 255, 0.06); }
+.tile svg { width: 26px; height: 26px; color: var(--lime); margin-bottom: 14px; }
+.tile h3 { font-size: 1.06rem; margin-bottom: 6px; }
+.tile h3 .badge { position: absolute; top: 20px; right: 18px; margin: 0; font-size: 0.62rem; }
+.tile p { margin: 0; color: var(--fg-2); font-size: 0.95rem; line-height: 1.5; }
+.foot-link { margin: 36px 0 0; text-align: center; }
+@media (max-width: 1000px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .tile { padding: 18px 16px 20px; } }
+/* On a phone: one column, with the icon on the left, so that the list stays short. */
+@media (max-width: 440px) {
+  .tiles { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .tile { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 14px; padding: 14px 16px 16px; }
+  .tile svg { grid-row: 1 / span 2; width: 24px; height: 24px; margin: 1px 0 0; }
+  .tile h3, .tile p { grid-column: 2; }
+  .tile h3 { margin-bottom: 2px; }
+  .tile h3 .badge { position: static; margin-left: 6px; }
+}
+
 /* ---- Home: the tutorial. A line separates it from the feature rows. ---- */
 .section-tutorial .wrap { border-top: 1px solid var(--line-2); padding-top: 112px; }
 .section-tutorial .video-tutorial { margin-top: 0; }
 @media (max-width: 880px) { .section-tutorial { padding-top: 88px; } .section-tutorial .wrap { padding-top: 72px; } }
 
 /* ---- Home: the advantage sections. Each one is a soft band of its own color, each item is a tile. ---- */
-/* Local and safe: the court blue. No AI: the accent. */
+/* Local and safe: the court blue. Your choice (by hand or automatic): the accent. */
 main > .section-local { --tint: 61, 107, 140; --dot: var(--court-text); }
-main > .section-noai { --tint: 200, 236, 70; --dot: var(--lime); }
+main > .section-choice { --tint: 200, 236, 70; --dot: var(--lime); }
 main > .section-local,
-main > .section-noai {
+main > .section-choice {
   margin-top: 128px; padding: 112px 0;
   background: linear-gradient(180deg, rgba(var(--tint), 0.15), rgba(var(--tint), 0.05)), var(--glass);
   border-top: 1px solid rgba(var(--tint), 0.25); border-bottom: 1px solid rgba(var(--tint), 0.12);
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
 }
-main > .section-noai { margin-top: 0; border-top-color: rgba(var(--tint), 0.2); }
+main > .section-choice { margin-top: 0; border-top-color: rgba(var(--tint), 0.2); }
 main > .section-local .section-head,
-main > .section-noai .section-head { margin-bottom: 48px; }
+main > .section-choice .section-head { margin-bottom: 48px; }
 .features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .feature {
   padding: 28px 26px 30px; border-radius: var(--radius);
@@ -224,10 +255,24 @@ main > .section-noai .section-head { margin-bottom: 48px; }
 .feature p { color: var(--fg-2); margin: 0; font-size: 1.02rem; }
 @media (max-width: 880px) {
   main > .section-local { margin-top: 88px; }
-  main > .section-local, main > .section-noai { padding: 72px 0; }
+  main > .section-local, main > .section-choice { padding: 72px 0; }
   .features { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 }
 @media (max-width: 560px) { .features { grid-template-columns: minmax(0, 1fr); } }
+/* Four tiles in one row. */
+.features.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .features.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .features.four { grid-template-columns: minmax(0, 1fr); } }
+/* A small, quiet link under a section text to a page with more detail (B-81). */
+.more-link { display: inline-block; margin-top: 14px; font-size: 0.98rem; font-weight: 600; text-decoration: none; }
+.more-link::after { content: " \2192"; }
+.more-link:hover { text-decoration: underline; }
+/* A small label next to a title, for example "Preview" for the automatic detection. */
+.badge {
+  display: inline-block; vertical-align: middle; margin-left: 8px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--yellow-line); background: var(--yellow-tint); color: var(--yellow);
+  font: 600 0.72rem/1.4 var(--font); letter-spacing: 0.06em; text-transform: uppercase;
+}
 
 /* ---- Home: the note of the author. Centered, with large text. ---- */
 .author { display: flex; flex-direction: column; align-items: center; gap: 28px; max-width: 780px; margin: 0 auto; text-align: center; }
@@ -469,6 +514,41 @@ kbd {
 .release h3 { margin: 28px 0 8px; font-size: 1.08rem; }
 /* An image of a release (the same images as the "What's new" popup of the app). */
 .release-shot { width: 100%; max-width: 546px; height: auto; margin: 10px 0 14px; border-radius: 10px; }
+
+/* ---- The features page (/features/, B-81) ---- */
+.fp-hero { padding: 88px 0 0; text-align: center; }
+.fp-hero h1 { max-width: 15em; margin: 0 auto 0.4em; font-size: clamp(2.2rem, 5vw, 3.8rem); letter-spacing: -0.035em; line-height: 1.05; }
+.fp-hero .lead { max-width: 38em; margin: 0 auto; font-size: 1.15rem; color: var(--fg-2); }
+/* The groups of the page, as small links. */
+.fp-groups { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; list-style: none; padding: 0; margin: 36px 0 0; }
+.fp-groups a {
+  display: block; padding: 7px 14px; border-radius: 999px; text-decoration: none; font-size: 0.92rem; color: var(--fg);
+  border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.03);
+}
+.fp-groups a:hover { color: var(--fg-strong); border-color: var(--lime-edge); background: rgba(255, 255, 255, 0.07); }
+.fp-group { padding-top: 120px; }
+.fp-group > .wrap > .section-head { margin-bottom: 72px; }
+.fp-group .feature-rows { gap: 112px; }
+/* The rows of the features page are in their own wrappers (for the anchors), so "flip" sets the side of the text. */
+.feature-row.flip .feature-text { order: 2; }
+.feature-row .uses { margin: 20px 0 0; padding: 0; list-style: none; }
+.feature-row .uses li { position: relative; margin: 0 0 8px; padding-left: 22px; color: var(--fg-2); font-size: 1rem; line-height: 1.55; }
+.feature-row .uses li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
+.feature-row .uses-title { margin: 22px 0 0; color: var(--fg); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+.feature-row .uses-title + .uses { margin-top: 10px; }
+.feature-row .feature-text > p + p { margin-top: 12px; }
+/* A still image in place of an animation. */
+.fp-still { width: 100%; height: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.7); }
+/* The detection: four tiles under its row. */
+.fp-detail { margin-top: 48px; }
+.fp-detail .feature { border-top-color: rgba(200, 236, 70, 0.7); }
+.fp-detail .feature p + p { margin-top: 10px; }
+@media (max-width: 880px) {
+  .fp-hero { padding-top: 56px; }
+  .fp-group { padding-top: 88px; }
+  .fp-group .feature-rows { gap: 80px; }
+  .feature-row.flip .feature-text { order: 0; }
+}
 
 /* ---- Footer ---- */
 .site-footer {

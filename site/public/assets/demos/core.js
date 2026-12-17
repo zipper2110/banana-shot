@@ -24,6 +24,7 @@ window.Demos = (function () {
     sun: "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 1h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4zM16.3 6.3l2.1-2.1 1.4 1.4-2.1 2.1zM4.2 18.4l2.1-2.1 1.4 1.4-2.1 2.1z",
     crop: "M6 2h2v14h14v2h-4v4h-2v-4H6zM2 6h4v2H2zm8 0h6a2 2 0 0 1 2 2v6h-2V8h-6z",
     bolt: "M13 2 4 14h7l-1 8 9-12h-7z",
+    plus: "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z",
     queue: "M3 5h18v2H3zm0 6h12v2H3zm0 6h12v2H3zm14-2 5 3-5 3z",
     film: "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v2h2V6zm12 0v2h2V6zM5 11v2h2v-2zm12 0v2h2v-2zM5 16v2h2v-2zm12 0v2h2v-2z"
   };

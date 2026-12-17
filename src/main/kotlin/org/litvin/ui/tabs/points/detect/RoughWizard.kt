@@ -468,7 +468,7 @@ internal class RoughWizard(
     private fun noticePage(): JComponent {
         val hero = FocusHero(
             LaptopArt(), WizardTexts.ROW_NOTICE, WizardTexts.NOTICE_LOCAL_TITLE, WizardTexts.NOTICE_LOCAL_TEXT,
-            titleId = "detect-notice-local-title", ledeId = "detect-notice-local-text",
+            titleId = "detect-notice-local-title", ledeId = "detect-notice-local-text", tightPicture = true,
         ).apply { name = "detect-notice-local" }
         val main = Stack(gap = FocusLayout.PART_GAP).apply {
             name = "detect-notice"

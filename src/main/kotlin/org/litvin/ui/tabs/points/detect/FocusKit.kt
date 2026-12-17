@@ -301,6 +301,11 @@ internal class FocusHero(
     private val textColumn: Int? = null,
     /** The gap between the lede and the [extras]: step 5 (.b-hero .chips) adds a margin of 12 px to the 8 px gap. */
     extrasGap: Int = textGap,
+    /**
+     * True: a TIGHT card also shows the picture, as tall as the texts at its right, so the hero does not get higher
+     * (step 1, the user 2026-12-17: "Let it have a small one"). False: a TIGHT card has no picture.
+     */
+    private val tightPicture: Boolean = false,
 ) : JPanel(null), HeightForWidth {
     private val texts = Stack(gap = textGap)
 
@@ -334,14 +339,28 @@ internal class FocusHero(
 
     private val padX get() = if (textColumn != null && density == Density.FULL) COLUMN_PAD_X else density.padX
     private val padY get() = if (textColumn != null && density == Density.FULL) COLUMN_PAD_Y else density.heroPadY
-    private val gap get() = if (textColumn != null) COLUMN_GAP else PICTURE_GAP
+    private val smallTight get() = tightPicture && density == Density.TIGHT && textColumn == null
+    private val gap get() = if (textColumn != null) COLUMN_GAP else if (smallTight) TIGHT_PICTURE_GAP else PICTURE_GAP
 
     private fun pictureSize(width: Int = this.width.takeIf { it > 0 } ?: FocusLayout.CARD_MAX): Dimension? {
+        if (picture != null && smallTight) return tightPictureSize(width)
         if (picture == null || density.pictureHeight <= 0) return null
         val column = textColumn ?: return Dimension((density.pictureHeight * pictureAspect).toInt(), density.pictureHeight)
         val full = (width - 2 * padX - gap - column).coerceAtLeast(1)
         val w = if (density == Density.FULL) full else minOf(full, (SMALL_COLUMN_PICTURE * pictureAspect).toInt())
         return Dimension(w, (w / pictureAspect).toInt())
+    }
+
+    /**
+     * The picture of a TIGHT card: as tall as the texts at its right. The texts get narrower by the width of the
+     * picture, so their height is found again with that width, and the picture takes the smaller height.
+     */
+    private fun tightPictureSize(width: Int): Dimension? {
+        fun textsHeight(pictureHeight: Int) =
+            heightAtWidth(texts, (width - 2 * padX - (pictureHeight * pictureAspect).toInt() - gap).coerceAtLeast(160))
+        val first = minOf(textsHeight(TIGHT_PICTURE_MIN), Density.SMALL.pictureHeight)
+        val h = minOf(first, textsHeight(first))
+        return if (h < TIGHT_PICTURE_MIN) null else Dimension((h * pictureAspect).toInt(), h)
     }
 
     private fun textWidth(width: Int): Int {
@@ -386,6 +405,9 @@ internal class FocusHero(
     private companion object {
         const val LINE = 1
         const val PICTURE_GAP = 28
+        /** The gap at the right of the small picture of a TIGHT card, and its smallest height. */
+        const val TIGHT_PICTURE_GAP = 20
+        const val TIGHT_PICTURE_MIN = 48
         const val TEXT_GAP = 8
         const val COLUMN_PAD_X = 28
         const val COLUMN_PAD_Y = 22

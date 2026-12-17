@@ -122,6 +122,38 @@ real scoreboard. Free, on your PC, and no AI to fix."
 - Do not use "manual" alone. It sounds slow. Use "you decide each cut, with
   one key".
 
+### Automatic help, with the user in control (the author, 2026-12-17)
+
+The author's view of smart features. Use it for all texts about the
+automatic detection: the site, the app, the guides and the posts.
+
+- No smart feature is 100 % right, and none will be. A smart feature makes
+  judgments, and a judgment is sometimes wrong. A tricky video or a special
+  case can make it fail.
+- So a good app is "simple at its core": a base that the user can see,
+  understand, check and adjust, and that does what the user says. The
+  smart part sits on top of this base.
+- The smart part saves time and effort. That is its value. But the user can
+  always correct it, and the user can skip it completely and do the work
+  with the simple base.
+- Do not trust a smart result without a check. Our users want correct and
+  complete rallies and a correct score; most of them do not accept missing
+  rallies or a wrong score. A short check is a small price for the time
+  that the automatic part saves. The app makes this check as easy as
+  possible: the results are visible and easy to adjust.
+- Words: call it "automatic detection", "auto detection" or "rally
+  detection". Do not present it as "AI". The word "AI" can appear in a few
+  places (for example a FAQ answer or a search-facing sentence) to help
+  people who search with that word, but it is not the name of the feature.
+- Message to the visitor: you are in control. You can use the automatic
+  detection to save time, check its result quickly, fix what it got wrong,
+  or not use it at all.
+- Conflict to fix at the release of the detection: the pitch above ("no AI
+  to fix") and the home page section "No AI involved" (it says that the app
+  runs no AI model) become false, because the detection runs a model. Change
+  them to this message before the detection ships. Keep the strong part of
+  the old message: the user decides each cut, and the score is correct.
+
 ## 4. User groups (portraits)
 
 Your notes list reasons why a person edits the video by hand: not satisfied

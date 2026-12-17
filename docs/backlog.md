@@ -806,5 +806,13 @@ The work for the paid version is in `backlog-paid.md`.
   a feature page, a guide). Texts about the detection follow
   docs/marketing/strategy.md section 3, "Automatic help, with the user in
   control".
+- Decided on 2026-12-17 by the author: first iteration now, the site
+  stream uses its best judgment, then the author and the stream improve
+  it. Scope: feature tiles on the home page; the main flow and the other
+  home page texts updated for the automatic detection; a features page
+  with the features in groups and a headline. Headline ideas that the
+  author likes: "Do it your way: by hand, or with a head start." and
+  "Automatic when you want it, by hand when you need it." No deploy
+  without the author's word.
 - Done when: the comparison pages and the new articles are live, and the
   sitemap lists them.

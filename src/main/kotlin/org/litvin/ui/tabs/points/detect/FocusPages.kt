@@ -44,7 +44,6 @@ internal object FocusTexts {
     val OPEN_POINTS get() = tr("detect.focus.openPoints")
     val STAGE_DONE get() = tr("detect.focus.stage.done")
     val STAGE_WAITING get() = tr("detect.focus.stage.waiting")
-    val PROGRESS_NOTE get() = tr("detect.focus.progress.note")
     val PICK_FORMAT get() = tr("detect.players.formatTip")
     val IN_REVIEW get() = tr("detect.focus.result.inReview")
     val OPTIONAL get() = tr("detect.focus.result.optional")

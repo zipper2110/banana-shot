@@ -361,6 +361,11 @@ object WizardScaleSnapshotMain {
             wizard.filmingTips.index = 3
             loadSamples(tab, 0.53, 12.9)
             page("4-detection")
+            // Each tip: the card has the same size for all tips, so the page and the foot do not move (2026-12-17)
+            FilmingTip.entries.indices.filter { it != 3 }.forEach { i ->
+                wizard.filmingTips.index = i
+                page("4-detection-tip-${i + 1}")
+            }
             engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = engine.stageWeights,
                 startedAtMs = System.currentTimeMillis() - 4_000))
             engine.feed.line("@stage media start")

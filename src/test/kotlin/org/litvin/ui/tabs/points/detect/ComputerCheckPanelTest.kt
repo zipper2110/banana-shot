@@ -134,6 +134,29 @@ class ComputerCheckPanelTest {
         snapshotTips()
     }
 
+    @Test
+    fun `the tips card has the same size and the same places for all tips (the user, 2026-12-17)`() {
+        SwingUtilities.invokeAndWait {
+            val tips = FilmingTips()
+            val nav = generateSequence(listOf<java.awt.Component>(tips)) { level ->
+                level.flatMap { (it as? Container)?.components?.toList().orEmpty() }.takeIf { it.isNotEmpty() }
+            }.flatten().first { it.name == "detect-tips-count" }.parent.parent
+            for (density in Density.entries) {
+                tips.density = density
+                for (width in listOf(260, 330, 420)) {
+                    val sizes = FilmingTip.entries.indices.map { i ->
+                        tips.index = i
+                        val h = tips.heightForWidth(width)
+                        tips.setSize(width, h)
+                        tips.doLayout()
+                        h to nav.y
+                    }
+                    assertEquals(1, sizes.distinct().size, "$density at $width px: $sizes")
+                }
+            }
+        }
+    }
+
     /** A197: the picture of each tip, side by side, for the manager. */
     private fun snapshotTips() {
         val folder = System.getProperty("detect.snapshot") ?: System.getenv("DETECT_SNAPSHOT") ?: return

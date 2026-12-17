@@ -617,7 +617,6 @@ internal class RoughWizard(
             Step.PROGRESS -> {
                 val running = engine.state is DetectState.Running && mine(engine.state)
                 if (running) {
-                    note = FocusTexts.PROGRESS_NOTE
                     right += bigButton(WizardTexts.STOP, "detect-stop", Material2OutlinedMZ.STOP_CIRCLE, UiButton.Kind.DANGER, WizardTexts.STOP_TIP) { engine.stop() }
                 } else {
                     left += back(Step.PLAYERS)

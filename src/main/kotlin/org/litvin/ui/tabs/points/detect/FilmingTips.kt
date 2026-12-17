@@ -198,7 +198,9 @@ internal class FilmingTipPicture(var tip: FilmingTip) : JComponent() {
  * A169: the slideshow of the filming tips on the Detection step (option B, .card.tips): the head (a yellow light bulb
  * and "Tips for filming"), the picture (170 px high), the title and the text of the tip, and the navigation (the
  * arrows, a dot for each tip and "4 of 5"). It goes to the next tip every [AUTO_MS]; the user can page with the arrows.
- * The card grows with the text of the tip (the manager, Q-H).
+ * All tips have the same size (the user, 2026-12-17: "all slides should have the same dimensions"): the texts take the
+ * height of the tallest tip at the width of the card, so the page and the foot do not move when the tip changes. A
+ * short tip has empty space under its text.
  */
 internal class FilmingTips : JPanel(null), HeightForWidth, DensityAware {
     /** FULL: the picture is 170 px high; SMALL: 110 px; TIGHT: no picture. */
@@ -318,8 +320,26 @@ internal class FilmingTips : JPanel(null), HeightForWidth, DensityAware {
 
     private fun inner(width: Int) = (width - 2 * PAD).coerceAtLeast(120)
 
-    /** .tips .txt: the title and the text, 4 px apart, at least 64 px high. */
-    private fun textsHeight(w: Int) = maxOf(TEXT_MIN, heightAtWidth(title, w) + 4 + heightAtWidth(text, w))
+    /** Measures the texts of each tip. The texts come from the catalog each time, so a new language measures again. */
+    private val measureTitle = WrapText("", UiKit.font(14.5f, UiKit.Weight.BOLD), Palette.FG, 1.45f, 330)
+    private val measureText = WrapText("", UiKit.font(13f), Palette.FG_2, 1.5f, 330)
+    private var measured: Pair<Pair<Int, List<String>>, Int>? = null
+
+    /**
+     * .tips .txt: the title and the text, 4 px apart, at least 64 px high. The height is that of the tallest tip at
+     * the width [w], so that all tips have the same size.
+     */
+    private fun textsHeight(w: Int): Int {
+        val texts = FilmingTip.entries.flatMap { listOf(it.title, it.text) }
+        val key = w to texts
+        measured?.takeIf { it.first == key }?.let { return it.second }
+        val h = FilmingTip.entries.maxOf { tip ->
+            measureTitle.runs = listOf(TextRun(tip.title, UiKit.font(14.5f, UiKit.Weight.BOLD), Palette.FG))
+            measureText.runs = listOf(TextRun(tip.text, UiKit.font(13f), Palette.FG_2))
+            heightAtWidth(measureTitle, w) + 4 + heightAtWidth(measureText, w)
+        }
+        return maxOf(TEXT_MIN, h).also { measured = key to it }
+    }
 
     override fun heightForWidth(width: Int): Int {
         val w = inner(width)

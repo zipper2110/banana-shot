@@ -89,8 +89,12 @@ internal object MessageDialog {
         var held = false
         val root = dialog.rootPane
         val inputs = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
-        inputs.put(KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0, false), "message.delete.pressed")
-        inputs.put(KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0, true), "message.delete.released")
+        // On macOS also Backspace: the delete key of a Mac keyboard (AppShortcuts.deleteStrokes)
+        for (stroke in AppShortcuts.deleteStrokes()) {
+            val code = KeyStroke.getKeyStroke(stroke).keyCode
+            inputs.put(KeyStroke.getKeyStroke(code, 0, false), "message.delete.pressed")
+            inputs.put(KeyStroke.getKeyStroke(code, 0, true), "message.delete.released")
+        }
         root.actionMap.put("message.delete.released", object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent) {
                 released = true

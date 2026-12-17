@@ -53,7 +53,7 @@ object HelpCatalog {
      * binds these key strokes on all systems, also on macOS.
      */
     private val REVIEW_ACCEPT = AppShortcuts.NEXT_POINT
-    private val REVIEW_DELETE = AppShortcut("DELETE")
+    private val REVIEW_DELETE = AppShortcuts.DELETE
     private val REVIEW_ADD_AFTER = AppShortcut("N")
     private val REVIEW_NEXT_GAP = AppShortcut("G")
     private val REVIEW_START_HERE = AppShortcut("I")
@@ -232,7 +232,7 @@ object HelpCatalog {
                 tr("help.points.note.10"),
                 tr("help.points.note.11"),
                 tr("help.points.note.12"),
-                tr("help.points.note.13"),
+                tr("help.points.note.13", "key" to AppShortcuts.DELETE.display),
                 tr("help.points.note.14"),
                 tr("help.points.note.15"),
                 tr("help.points.note.16"),
@@ -412,7 +412,7 @@ object HelpCatalog {
         actions = listOf(
             tr("help.detect.action.1"),
             tr("help.detect.action.2"),
-            tr("help.detect.action.3"),
+            tr("help.detect.action.3", "key" to AppShortcuts.DELETE.display),
             tr("help.detect.action.4"),
             tr("help.detect.action.5"),
             tr("help.detect.action.6"),
@@ -475,7 +475,7 @@ object HelpCatalog {
                 tr("help.advanced.note.5"),
                 tr("help.advanced.note.6"),
                 tr("help.advanced.note.7"),
-                tr("help.advanced.note.8"),
+                tr("help.advanced.note.8", "key" to AppShortcuts.DELETE.display),
                 tr("help.advanced.note.9"),
                 tr("help.advanced.note.10"),
             ),

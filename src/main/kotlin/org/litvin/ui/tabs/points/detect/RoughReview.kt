@@ -54,6 +54,7 @@ import java.awt.Toolkit
 import java.awt.event.ActionEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.geom.Rectangle2D
 import java.io.File
 import java.util.Locale
 import javax.swing.AbstractAction
@@ -447,9 +448,9 @@ internal class RoughReview(
         tr("detect.review.delete"),
         Material2AL.DELETE_OUTLINE,
         "review-delete",
-        tr("detect.review.deleteTip"),
+        tr("detect.review.deleteTip", "key" to AppShortcuts.DELETE.display),
         UiButton.Kind.DANGER,
-        listOf("Del"),
+        listOf(AppShortcuts.deleteBadge()),
     ) { deleteSelected() }
     private val addButton = button(tr("detect.review.add"), Material2AL.ADD, "review-add", tr("detect.review.addTip"), keys = listOf("N")) { addAfterSelected() }
 
@@ -508,6 +509,20 @@ internal class RoughReview(
     /** The open items at the last [refresh], or null before the first: the review closes when the last one goes. */
     private var lastOpenItems: Int? = null
 
+    /** The scroll pane of the list ([buildSide]). */
+    private var listScroll: JScrollPane? = null
+
+    /**
+     * The width of the side panel. The user (2026-12-18): the list gets the smallest width where it fits, and the video
+     * gets the rest. That is the width of the widest row and the column names ([listNeed]) with the scroll bar and the
+     * border, and not less than [SIDE_MIN_WIDTH]. The same rule on Windows and macOS: the text widths come from the fonts
+     * of the system. It does not change with the width of the window.
+     */
+    private val sideWidth: Int by lazy {
+        val chrome = listScroll?.let { it.verticalScrollBar.preferredSize.width + it.insets.left + it.insets.right } ?: 0
+        maxOf(SIDE_MIN_WIDTH, listNeed() + chrome + list.insets.left + list.insets.right + 1)
+    }
+
     init {
         name = "detect-review"
         isFocusable = true
@@ -543,7 +558,7 @@ internal class RoughReview(
         openStats()
         if (labelDir != null) {
             Toolkit.getDefaultToolkit().addAWTEventListener(actionListener, java.awt.AWTEvent.KEY_EVENT_MASK or java.awt.AWTEvent.MOUSE_EVENT_MASK)
-            deleteButton.toolTipText = tr("detect.label.deleteTip")       // the second delete key of label mode
+            deleteButton.toolTipText = tr("detect.label.deleteTip", "key" to AppShortcuts.DELETE.display)       // the second delete key of label mode
         }
     }
 
@@ -633,7 +648,7 @@ internal class RoughReview(
             add(gameWarningCard)
             add(endsAnswers)
         }
-        val scroll = JScrollPane(list).apply {
+        val scroll = JScrollPane(list).also { listScroll = it }.apply {
             border = BorderFactory.createEmptyBorder()
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
             verticalScrollBar.unitIncrement = ROW_HEIGHT
@@ -652,9 +667,8 @@ internal class RoughReview(
             add(editPair)
             add(message)
         }
-        // S6 (the Detect tab): a narrow tab gives the list less width, so the controls under the video keep their room
         return object : JPanel(BorderLayout()) {
-            override fun getPreferredSize() = Dimension(sideWidth(this@RoughReview.width), 100)
+            override fun getPreferredSize() = Dimension(sideWidth, 100)
         }.apply {
             name = "review-side"
             background = Palette.PANEL_DIM
@@ -671,7 +685,7 @@ internal class RoughReview(
                 // height comes from the width of the side.
                 override fun getPreferredSize(): Dimension {
                     val side = parent?.let { it.width - it.insets.left - it.insets.right }?.takeIf { it > 0 }
-                    val w = side ?: (sideWidth(this@RoughReview.width) - 1)
+                    val w = side ?: (sideWidth - 1)
                     return Dimension(w, org.litvin.ui.commons.heightAtWidth(actions, w))
                 }
             }.apply {
@@ -727,6 +741,11 @@ internal class RoughReview(
                         if (key == "ESCAPE") menus.clearSelectedPath()
                         return
                     }
+                    // Backspace and Delete edit the text of a focused text field: they do not delete a point
+                    if (key.endsWith("BACK_SPACE") || key.endsWith("DELETE")) {
+                        val focus = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
+                        if (focus is javax.swing.text.JTextComponent && focus.isEditable) return
+                    }
                     action()
                 }
             })
@@ -746,9 +765,12 @@ internal class RoughReview(
         bind("shift R") { previousPoint() }
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
-        bind("DELETE") { deleteSelected() }
-        // A197 item 31: label mode has a second delete: the clip is a fault serve, not a rally.
-        if (labelDir != null) bind("shift DELETE") { deleteSelected(DeclinedPoint.REASON_FAULT) }
+        // On macOS also Backspace: the delete key of a Mac keyboard (the user, 2026-12-18)
+        AppShortcuts.deleteStrokes().forEach { stroke ->
+            bind(stroke) { deleteSelected() }
+            // A197 item 31: label mode has a second delete: the clip is a fault serve, not a rally.
+            if (labelDir != null) bind("shift $stroke") { deleteSelected(DeclinedPoint.REASON_FAULT) }
+        }
         bind("ctrl Z") { undoLast() }
         bind("ESCAPE") { close() }
         markup?.let { m ->
@@ -1077,13 +1099,20 @@ internal class RoughReview(
             player.setPreviewOverlay(null)
             return
         }
-        val scale = player.overlayScale()
         player.setPreviewOverlay(VideoOverlay { area ->
             val events = ArrayList<String>()
+            // The chips keep away from the box of the board (the user, 2026-12-18). The overlay draws again when the
+            // board, its style or its corner changes ([drawBoard]), or when the video area changes.
+            var boardBox: Rectangle2D? = null
             board?.let { (scene, style) ->
-                runCatching { ScoreboardAss.events(scene, ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height)) }.getOrNull()?.let(events::addAll)
+                runCatching {
+                    val at = ScoreboardAss.place(scene, style, area.x, area.y, area.width, area.height)
+                    boardBox = Rectangle2D.Double(at.x, at.y, scene.width * at.scale, scene.height * at.scale)
+                    ScoreboardAss.events(scene, at)
+                }.getOrNull()?.let(events::addAll)
             }
-            events += ReviewChipsAss.events(shown, area, scale)
+            // The scale is read at each draw: the OSD size of mpv can come after the overlay is set.
+            events += ReviewChipsAss.events(shown, area, player.overlayScale(), boardBox)
             events
         })
     }
@@ -1707,13 +1736,13 @@ internal class RoughReview(
         when (action) {
             ReviewGapAction.PLAY -> tr("detect.review.candidate.playTip")
             ReviewGapAction.ADD -> tr("detect.review.candidate.addTip")
-            ReviewGapAction.CLOSE -> tr("detect.review.candidate.closeTip")
+            ReviewGapAction.CLOSE -> tr("detect.review.candidate.closeTip", "key" to AppShortcuts.DELETE.display)
         }
     } else if (row.gapItem) {
         when (action) {
             ReviewGapAction.PLAY -> tr("detect.review.gapItem.playTip")
             ReviewGapAction.ADD -> tr("detect.review.gapItem.addTip")
-            ReviewGapAction.CLOSE -> tr("detect.review.gapItem.closeTip")
+            ReviewGapAction.CLOSE -> tr("detect.review.gapItem.closeTip", "key" to AppShortcuts.DELETE.display)
         }
     } else {
         when (action) {
@@ -2345,7 +2374,7 @@ internal class RoughReview(
         private val serverIcons = HashMap<Color, javax.swing.Icon>()
 
         /** The mark of a point over another point (the user, 2026-12-17). */
-        private val overlapIcon by lazy { UiKit.icon(Material2AL.LAYERS, 14, Palette.RED_TEXT) }
+        private val overlapIcon by lazy { UiKit.icon(Material2AL.LAYERS, OVERLAP_ICON, Palette.RED_TEXT) }
 
         private fun paintWarningSign(g2: java.awt.Graphics2D, x: Int, midY: Int) {
             val top = midY - SIGN_SIZE / 2
@@ -2403,7 +2432,7 @@ internal class RoughReview(
                 current.side?.let { side ->
                     g2.font = UiKit.font(11f)
                     g2.color = Palette.FG_3
-                    g2.drawString(side.label, markX, baseline)
+                    g2.drawString(side.listLabel, markX, baseline)
                 }
                 // The user (2026-12-17): a point over another point shows that point in red, in place of the gap: a layers
                 // icon and the number. A text was too long for the column and went over the serve side (ru).
@@ -2424,7 +2453,7 @@ internal class RoughReview(
                 }
                 // The state: a dot for a clip to review, a check mark for a reviewed automatic clip.
                 val mark = point.auto
-                val x = width - 26
+                val x = width - STATE_RIGHT
                 val y = height / 2
                 if (mark != null && !mark.checked) {
                     g2.color = Palette.BLUE
@@ -2440,23 +2469,40 @@ internal class RoughReview(
         }
     }
 
-    private companion object {
-        /** S2 (option B): the list at the left has this width, as in the design (372 px), or less in a narrow tab. */
-        const val SIDE_WIDTH = 372
+    internal companion object {
+        /**
+         * The side panel is not narrower than this. The buttons, the head and the warning card fit from 332 px in all
+         * 11 languages (ReviewOptionBSnapshotMain -Dreview.minSide=true, 2026-12-18); the HTML texts have widths for
+         * this width. Before the user's change of 2026-12-18 the side was 372 px (340 px in a narrow tab).
+         */
         const val SIDE_MIN_WIDTH = 340
 
-        /** Below this width of the review, the side panel gets [SIDE_SHARE] of the width (not less than [SIDE_MIN_WIDTH]). */
-        const val FULL_SIDE_FROM = 1400
-        const val SIDE_SHARE = 0.3
+        /** The width of the list before the first layout ([rowWidth]). */
+        const val SIDE_WIDTH = SIDE_MIN_WIDTH
 
-        /** The width of the side panel in a review of [width] px (0: not laid out yet). */
-        fun sideWidth(width: Int): Int =
-            if (width <= 0 || width >= FULL_SIDE_FROM) SIDE_WIDTH else (width * SIDE_SHARE).toInt().coerceIn(SIDE_MIN_WIDTH, SIDE_WIDTH)
+        /** The least space between the serve side and the gap of a row, and between the column names. */
+        const val SIDE_TO_GAP = 8
+        const val OVERLAP_ICON = 14
+
+        /**
+         * The width that the widest row of the list and the column names need, in the app language and the fonts of
+         * the system: the warning sign, the longest serve side, and the gap ("+999 s") or the overlap ("38, 39").
+         */
+        fun listNeed(): Int {
+            val side = ServeSide.entries.maxOf { UiKit.textWidth(it.listLabel, UiKit.font(11f)) }
+            val gap = UiKit.textWidth(ReviewGaps.text(999_000), UiKit.font(11.5f))
+            val overlap = UiKit.textWidth("38, 39", UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)) + OVERLAP_ICON + 3
+            val row = WHO_X + SIGN_SIZE + 8 + side + SIDE_TO_GAP + maxOf(gap, overlap) + GAP_RIGHT
+            val names = UiKit.font(11f, UiKit.Weight.SEMIBOLD)
+            val columns = SERVER_RING_X - (SERVER_DISC - 8) / 2 + UiKit.textWidth(tr("detect.review.col.serve"), names) +
+                SIDE_TO_GAP + UiKit.textWidth(tr("detect.review.col.gap"), names) + GAP_RIGHT
+            return kotlin.math.ceil(maxOf(row, columns)).toInt()
+        }
 
         const val ROW_HEIGHT = 32
         const val COLUMN_NAMES_HEIGHT = 26
         const val START_X = 40
-        const val LENGTH_X = 108
+        const val LENGTH_X = 104
         const val WHO_X = 176
         const val WINNER_BAR = 8
         const val SERVER_RING_X = 158
@@ -2466,8 +2512,12 @@ internal class RoughReview(
         const val WARNING_ARC = 10
         val REASON_FONT: java.awt.Font get() = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
 
-        /** The gap text of a row ends this far from the right edge, before the state mark. */
-        const val GAP_RIGHT = 40
+        /**
+         * The gap text of a row ends this far from the right edge, before the state mark. The state mark starts
+         * [STATE_RIGHT] px from the right edge. The user (2026-12-18): less empty space, so the list can be narrower.
+         */
+        const val GAP_RIGHT = 32
+        const val STATE_RIGHT = 22
         const val STEP_MS = 1_000L
         const val LONG_STEP_MS = 5_000L
 

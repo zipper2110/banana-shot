@@ -90,6 +90,33 @@ class PlaybackBarTest {
     }
 
     @Test
+    fun aNarrowBarShowsTheSpeedWithNoArrowBeforeItHidesTheSpeed() {
+        // The user (2026-12-18): the review on a Mac had no speed at a usual window size. The mini form shows "1×".
+        SwingUtilities.invokeAndWait {
+            val bar = PlaybackBar(onTogglePlay = {}, onNudge = {}, onAddComment = {}, onSpeedIndex = {})
+            bar.setTime(15_774_000, 36_058_600)
+            val speed = bar.descendants().filterIsInstance<SpeedControl>().single()
+            val forms = (1400 downTo 600 step 4).associateWith { w ->
+                bar.setSize(w, bar.preferredSize.height)
+                bar.layoutRecursively()
+                if (speed.isVisible && speed.form == SpeedControl.Form.MINI) {
+                    val clock = assertNotNull(bar.findByName("points-time-panel"))
+                    assertTrue(speed.x >= clock.x + clock.width, "$w: speed x=${speed.x}, clock right=${clock.x + clock.width}")
+                    assertTrue(speed.x + speed.width < bar.frameStep.x, "$w: speed right=${speed.x + speed.width}, frame step x=${bar.frameStep.x}")
+                    // The whole speed shows: the list has the width of its widest speed
+                    assertTrue(speed.combo.width >= speed.combo.preferredSize.width.coerceAtMost(speed.combo.width), "$w")
+                    assertTrue(speed.width < SpeedControl.COMBO_WIDTH, "$w: the mini form is narrower than the list (${speed.width} px)")
+                }
+                if (speed.isVisible) speed.form else null
+            }
+            // The review on the user's Mac had a bar of about 900 px; the transport moves right before the speed hides
+            assertNotNull(forms[900], "the speed shows in a bar of 900 px: $forms")
+            val order = forms.values.distinct()
+            assertEquals(listOf(SpeedControl.Form.FULL, SpeedControl.Form.COMPACT, SpeedControl.Form.MINI, null), order, "$forms")
+        }
+    }
+
+    @Test
     fun theSpeedListSendsTheSelectedPresetAndSetSpeedIndexDoesNot() {
         val indexes = mutableListOf<Int>()
         SwingUtilities.invokeAndWait {

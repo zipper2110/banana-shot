@@ -28,4 +28,21 @@ class AppShortcutsTest {
             .map { assertNotNull(KeyStroke.getKeyStroke(it.keyStroke), it.keyStroke) }
         assertTrue(strokes.toSet().size == 4, "Each key stroke must be different: $strokes")
     }
+
+    @Test
+    fun `the delete actions use Backspace and Delete on macOS, and Delete elsewhere (the user, 2026-12-18)`() {
+        assertEquals(listOf("BACK_SPACE", "DELETE"), AppShortcuts.deleteStrokes(mac = true))
+        assertEquals(listOf("DELETE"), AppShortcuts.deleteStrokes(mac = false))
+        (AppShortcuts.deleteStrokes(true) + AppShortcuts.deleteStrokes(false)).forEach { assertNotNull(KeyStroke.getKeyStroke(it), it) }
+        // The key hints: the macOS symbol of the delete key on macOS, the usual names elsewhere
+        assertEquals("\u232b", AppShortcuts.MAC_DELETE)
+        assertEquals(AppShortcuts.MAC_DELETE, AppShortcuts.deleteBadge(mac = true))
+        assertEquals("Del", AppShortcuts.deleteBadge(mac = false))
+        assertEquals(AppShortcuts.MAC_DELETE, AppShortcuts.displayName("BACK_SPACE", mac = true))
+        assertEquals(AppShortcuts.MAC_DELETE, AppShortcuts.displayName("DELETE", mac = true))
+        assertEquals("Shift+${AppShortcuts.MAC_DELETE}", AppShortcuts.displayName("shift BACK_SPACE", mac = true))
+        assertEquals(org.litvin.i18n.tr("key.delete"), AppShortcuts.displayName("DELETE", mac = false))
+        // The shortcut of this system and its other key stroke give the same list
+        assertEquals(AppShortcuts.deleteStrokes(), listOf(AppShortcuts.DELETE.keyStroke) + AppShortcuts.alsoBound(AppShortcuts.DELETE))
+    }
 }

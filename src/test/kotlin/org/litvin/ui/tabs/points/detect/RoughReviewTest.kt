@@ -8,6 +8,7 @@ import java.awt.geom.Rectangle2D
 import java.awt.Graphics2D
 import java.awt.Graphics
 import java.awt.Color
+import org.litvin.ui.commons.AppShortcuts
 import org.litvin.ui.commons.ScoreboardSceneImage
 import org.litvin.export.scoreboard.ScoreboardScene
 import org.litvin.export.scoreboard.ScoreboardAss
@@ -695,7 +696,7 @@ class RoughReviewTest {
                 assertNull(window.actionMap.get("review.shift DELETE"))
                 assertNull(window.labelStatusText)
                 assertEquals(emptyList(), window.labelKeys)
-                assertEquals(tr("detect.review.deleteTip"), (window.find("review-delete") as JButton).toolTipText)
+                assertEquals(tr("detect.review.deleteTip", "key" to AppShortcuts.DELETE.display), (window.find("review-delete") as JButton).toolTipText)
                 key("DELETE")
                 assertEquals(listOf("a"), host.declined)
                 assertEquals(emptyMap(), host.reasons)                            // the normal delete has no reason
@@ -893,7 +894,7 @@ class RoughReviewTest {
                 val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
                 val close = assertNotNull(window.gapButtonBounds(index, ReviewGapAction.CLOSE))
                 val tip = java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, close.x + 2, close.y + 2, 0, false)
-                assertEquals(tr("detect.review.gapItem.closeTip"), list.getToolTipText(tip))
+                assertEquals(tr("detect.review.gapItem.closeTip", "key" to AppShortcuts.DELETE.display), list.getToolTipText(tip))
                 key("G")                                                                  // G goes to the gap item
                 assertEquals("Long gap · 00:00:40.0 · 1:00", text("review-point-title"))
                 key("R")                                                                  // R adds a point in the gap

@@ -22,6 +22,12 @@ object AppShortcuts {
 
     /** The key of the Help texts: [MAC_HELP] on macOS, else F1. */
     val helpKey: String get() = if (isMac) MAC_HELP else "F1"
+
+    /**
+     * The name of the delete key of a Mac keyboard (it sends Backspace): the symbol of the macOS menus. On macOS, all key
+     * hints of the delete actions show it: the key names, the button badges and the Help (the user, 2026-12-18).
+     */
+    const val MAC_DELETE = "⌫"
     val PLAY_PAUSE = AppShortcut("SPACE")
     /**
      * Enter starts a point. It is the only point start key that the app shows. [alsoBound] keeps C, the old key, so
@@ -92,6 +98,15 @@ object AppShortcuts {
         ENDING_P2_WINNER to listOf("NUMPAD0", "shift 0"),
     )
 
+    /**
+     * The key strokes of the delete actions on macOS ([mac]) or on another system: on macOS Backspace (the delete key of
+     * a Mac keyboard) and the forward Delete key of an external keyboard; else Delete.
+     */
+    fun deleteStrokes(mac: Boolean = isMac): List<String> = if (mac) listOf("BACK_SPACE", "DELETE") else listOf("DELETE")
+
+    /** The short key name of the delete actions on a button badge: [MAC_DELETE] on macOS ([mac]), else "Del". */
+    fun deleteBadge(mac: Boolean = isMac): String = if (mac) MAC_DELETE else "Del"
+
     /** The other key strokes of [shortcut] that the app also binds. */
     fun alsoBound(shortcut: AppShortcut): List<String> = when {
         shortcut == DELETE && isMac -> listOf("DELETE")
@@ -104,15 +119,18 @@ object AppShortcuts {
      * that name in the language of Windows, not in the app language. The modifiers "shift", "ctrl", and "meta" (Cmd on
      * macOS) come first, in the order of [keyStroke]: "meta shift R" gives "Cmd+Shift+R".
      */
-    fun displayName(keyStroke: String): String {
-        if (keyStroke.startsWith("shift ")) return tr("key.withShift", "key" to displayName(keyStroke.removePrefix("shift ")))
-        if (keyStroke.startsWith("ctrl ")) return tr("key.withCtrl", "key" to displayName(keyStroke.removePrefix("ctrl ")))
-        if (keyStroke.startsWith("meta ")) return tr("key.withCmd", "key" to displayName(keyStroke.removePrefix("meta ")))
+    fun displayName(keyStroke: String): String = displayName(keyStroke, isMac)
+
+    /** [displayName] on macOS ([mac]) or on another system. */
+    internal fun displayName(keyStroke: String, mac: Boolean): String {
+        if (keyStroke.startsWith("shift ")) return tr("key.withShift", "key" to displayName(keyStroke.removePrefix("shift "), mac))
+        if (keyStroke.startsWith("ctrl ")) return tr("key.withCtrl", "key" to displayName(keyStroke.removePrefix("ctrl "), mac))
+        if (keyStroke.startsWith("meta ")) return tr("key.withCmd", "key" to displayName(keyStroke.removePrefix("meta "), mac))
         return when (keyStroke) {
             "SPACE" -> tr("key.space")
-            "DELETE", "BACK_SPACE" -> tr("key.delete")
+            "DELETE", "BACK_SPACE" -> if (mac) MAC_DELETE else tr("key.delete")
             // Most Mac keyboards need Fn for F1. On macOS, the Help menu has Cmd+? (B-13, MacIntegration).
-            "F1" -> if (isMac) MAC_HELP else "F1"
+            "F1" -> if (mac) MAC_HELP else "F1"
             "LEFT" -> tr("key.left")
             "RIGHT" -> tr("key.right")
             "UP" -> tr("key.up")

@@ -31,8 +31,11 @@ internal class ButtonPair(private val left: JComponent, private val right: JComp
     /** The one visible button, when the other is hidden. */
     private val single: JComponent? get() = if (!right.isVisible) left else if (!left.isVisible) right else null
 
+    /** Two halves, or (the user, 2026-12-18: a narrower list) each button its width and a half of the rest. */
     private fun inRow(width: Int): Boolean =
-        single != null || width <= 0 || (width - GAP) / 2 >= maxOf(left.preferredSize.width, right.preferredSize.width)
+        single != null || width <= 0 || left.preferredSize.width + GAP + right.preferredSize.width <= width
+
+    private fun halves(width: Int): Boolean = (width - GAP) / 2 >= maxOf(left.preferredSize.width, right.preferredSize.width)
 
     override fun heightForWidth(width: Int): Int = when {
         single != null -> single!!.preferredSize.height
@@ -47,9 +50,10 @@ internal class ButtonPair(private val left: JComponent, private val right: JComp
         when {
             single != null -> single!!.setBounds(0, 0, width, height)
             inRow(width) -> {
-                val half = (width - GAP) / 2
-                left.setBounds(0, 0, half, height)
-                right.setBounds(half + GAP, 0, width - half - GAP, height)
+                val spare = width - GAP - left.preferredSize.width - right.preferredSize.width
+                val leftWidth = if (halves(width)) (width - GAP) / 2 else left.preferredSize.width + spare / 2
+                left.setBounds(0, 0, leftWidth, height)
+                right.setBounds(leftWidth + GAP, 0, width - leftWidth - GAP, height)
             }
             else -> {
                 val top = left.preferredSize.height

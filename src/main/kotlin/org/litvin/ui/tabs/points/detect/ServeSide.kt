@@ -15,6 +15,16 @@ internal enum class ServeSide(val text: String) {
             AD -> tr("detect.serve.ad")
         }
 
+    /**
+     * The short name of the side in the review list: the list has little width (the user, 2026-12-18: the list gets
+     * the smallest width that fits, and the video gets the rest). In some languages [label] is two or three words.
+     */
+    val listLabel: String
+        get() = when (this) {
+            DEUCE -> tr("detect.serve.deuce.short")
+            AD -> tr("detect.serve.ad.short")
+        }
+
     /** The short text of the side chip over the video of the review (the user, 2026-12-17, the mock: "Ad side"). */
     val chipLabel: String
         get() = when (this) {

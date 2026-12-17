@@ -47,6 +47,10 @@ import javax.swing.SwingUtilities
  * problem.
  *
  * Usage: ReviewOptionBSnapshotMain <out> [<w>x<h> ...]; -Dwizard.languages=en,ru,... (default: en).
+ *
+ * With -Dreview.minSide=true it also finds, for each page, the smallest width of the side panel (the list and its
+ * buttons) where all its parts fit ([minSide]), and prints the largest of them (the user, 2026-12-18: the list gets the
+ * smallest width that fits in all languages, and the video gets the rest).
  */
 object ReviewOptionBSnapshotMain {
     /** The work areas of the check, as in [WizardScaleSnapshotMain]. */
@@ -56,6 +60,12 @@ object ReviewOptionBSnapshotMain {
     private const val SIDEBAR = 95
     private const val FRAME_Y = 67
     private const val MIN_ROWS = 3
+    private val MIN_SIDE = System.getProperty("review.minSide") == "true"
+    private val minSides = LinkedHashMap<String, Int>()
+    private val rowNotes = HashMap<String, String>()
+
+    /** The least space between the serve side and the gap of a row. */
+    private const val SIDE_TO_GAP = 8
 
     /** "overlap" (the user, 2026-12-17): point 11 goes over point 12, and point 11 is selected (it has no serve warning). */
     /**
@@ -74,6 +84,13 @@ object ReviewOptionBSnapshotMain {
             I18n.install(Messages.of(AppLanguage.entries.first { it.code == code }))
             println("language $code")
             for ((w, h) in areas) for (state in STATES) problems += page(out, w, h, code, state)
+        }
+        if (MIN_SIDE) {
+            minSides.entries.groupBy { it.key.substringBefore(' ') }.forEach { (code, pages) ->
+                val worst = pages.maxBy { it.value }
+                println("min side $code: ${worst.value} px (${worst.key}); ${rowNotes[code]}")
+            }
+            minSides.maxByOrNull { it.value }?.let { println("MIN SIDE ALL LANGUAGES: ${it.value} px (${it.key})") }
         }
         println(if (problems == 0) "ALL PAGES FIT" else "$problems FIT PROBLEMS")
         System.exit(if (problems == 0) 0 else 1)
@@ -211,6 +228,7 @@ object ReviewOptionBSnapshotMain {
                 paintChips(g, review, fake.component, review.chipsForTest)
                 g.dispose()
                 ImageIO.write(image, "png", File(out, "review-${areaWidth}x$areaHeight-$code-$state.png"))
+                if (MIN_SIDE) minSides["$code $state ${areaWidth}x$areaHeight"] = minSide(review, code)
                 review.close()
                 frame.dispose()
             }
@@ -297,6 +315,68 @@ object ReviewOptionBSnapshotMain {
         )
         EndsRecord.write(dir, if (across) EndsRecord(firstPoint = first, firstServer = servers.getValue(first)) else EndsRecord(skipped = true))
         return at
+    }
+
+    /**
+     * The smallest width of the side panel ("review-side") where nothing in it is cut or on another part, and the
+     * texts of the list rows and the column names do not touch ([rowProblems]). It makes the side narrower in steps of
+     * 2 px, from 440 px, until a problem shows, and prints that problem.
+     */
+    private fun minSide(review: RoughReview, code: String): Int {
+        val side = review.descendants().first { it.name == "review-side" } as Container
+        val list = review.descendants().first { it.name == "review-list" } as JList<*>
+        val height = side.height
+        var parts = -1
+        var rows = -1
+        for (w in 440 downTo 200 step 2) {
+            side.setSize(w, height)
+            side.invalidate()
+            side.validate()
+            if (rows < 0 && rowProblems(list).isNotEmpty()) rows = w + 2
+            val problems = WizardFit.fitProblems(side) + WizardFit.htmlCuts(side) + overlaps(side) + staleRows(list)
+            if (problems.isNotEmpty()) {
+                println("    parts below ${w + 2} px: ${problems.take(2).joinToString("; ")}")
+                parts = w + 2
+                break
+            }
+        }
+        val fixed = columnProblems()
+        rowNotes[code] = "rows need $rows px" + if (fixed.isEmpty()) "" else "; ${fixed.joinToString()}"
+        return maxOf(parts, rows)
+    }
+
+    /** The column names that are wider than their column: the column x positions are fixed, so no width helps. */
+    private fun columnProblems(): List<String> {
+        val head = { key: String -> org.litvin.ui.commons.UiKit.textWidth(org.litvin.i18n.tr(key), org.litvin.ui.commons.UiKit.font(11f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD)) }
+        val serveX = RoughReview.SERVER_RING_X - (RoughReview.SERVER_DISC - 8) / 2
+        val out = ArrayList<String>()
+        if (RoughReview.START_X + head("detect.review.col.start") + 4 > RoughReview.LENGTH_X) out += "the start name is ${head("detect.review.col.start").toInt()} px"
+        if (RoughReview.LENGTH_X + head("detect.review.col.length") + 4 > serveX) out += "the length name is ${head("detect.review.col.length").toInt()} px (room ${serveX - RoughReview.LENGTH_X - 6})"
+        return out
+    }
+
+    /**
+     * The texts of a list row and of the column names that would touch (8 px or less apart) at the width of [list]:
+     * the serve side (with the warning sign before it) and the gap ("+999 s") or the overlap ("38, 39" and its icon),
+     * and the column names. The row paints these texts ([RoughReview.RowRenderer]); the fit check does not see them.
+     */
+    private fun rowProblems(list: JList<*>): List<String> {
+        val out = ArrayList<String>()
+        val w = list.width
+        fun width(text: String, size: Float, weight: org.litvin.ui.commons.UiKit.Weight = org.litvin.ui.commons.UiKit.Weight.REGULAR) =
+            org.litvin.ui.commons.UiKit.textWidth(text, org.litvin.ui.commons.UiKit.font(size, weight))
+        val side = ServeSide.entries.maxOf { width(it.listLabel, 11f) }
+        val gap = width(ReviewGaps.text(999_000), 11.5f)
+        val overlap = width("38, 39", 11.5f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD) + 14 + 3
+        val sideEnd = RoughReview.WHO_X + RoughReview.SIGN_SIZE + 8 + side
+        val right = w - RoughReview.GAP_RIGHT - maxOf(gap, overlap)
+        if (sideEnd + SIDE_TO_GAP > right) out += "row: the serve side ends at ${sideEnd.toInt()}, the gap starts at ${right.toInt()} (list $w px)"
+        val head = { key: String -> width(org.litvin.i18n.tr(key), 11f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD) }
+        val serveX = RoughReview.SERVER_RING_X - (RoughReview.SERVER_DISC - 8) / 2
+        if (serveX + head("detect.review.col.serve") + 8 > w - RoughReview.GAP_RIGHT - head("detect.review.col.gap")) {
+            out += "column names: serve and gap (list $w px)"
+        }
+        return out
     }
 
     /** The shown parts that overlap a shown sibling: the fit check does not see them, because nothing is cut. */

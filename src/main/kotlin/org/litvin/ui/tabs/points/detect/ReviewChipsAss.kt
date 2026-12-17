@@ -33,8 +33,10 @@ internal data class VideoChip(val text: String, val kind: Kind) {
 
 /**
  * The chips of the review as ASS events of the video overlay. The video is a native mpv surface, so a Swing label
- * cannot show over it; the scoreboard and the REPLAY badge use the same overlay. The chips are at the top right of the
- * video, [MARGIN] px from the edges and [GAP] px apart, in the order of the list from left to right. The sizes are
+ * cannot show over it; the scoreboard and the REPLAY badge use the same overlay. The chips are in one row, [MARGIN] px
+ * from the edges of the video and [GAP] px apart, in the order of the list from left to right. The row is at the top
+ * right of the video. When the scoreboard is there, the row goes to the first free corner of top left, bottom right and
+ * bottom left (the user, 2026-12-18: "If the scoreboard is there, move them to the opposite side"). The sizes are
  * component pixels; [scale] converts them to overlay pixels ([org.litvin.media.SwingMediaPlayer.overlayScale]).
  */
 internal object ReviewChipsAss {
@@ -51,21 +53,57 @@ internal object ReviewChipsAss {
     /** A chip and its box in overlay pixels. */
     data class Placed(val chip: VideoChip, val x: Double, val y: Double, val width: Double, val height: Double, val fontSize: Double, val family: String)
 
-    /** The boxes of [chips] in the video [area] (overlay pixels). */
-    fun place(chips: List<VideoChip>, area: Rectangle2D.Double, scale: Double = 1.0): List<Placed> {
-        val height = HEIGHT * scale
-        val fontSize = FONT_SIZE * scale
-        val top = area.y + MARGIN * scale
-        var right = area.x + area.width - MARGIN * scale
-        return chips.filter { it.text.isNotBlank() }.asReversed().map { chip ->
-            val family = ScoreboardFonts.family(FONT, chip.text)
-            val width = ScoreboardFonts.textWidth(chip.text, family, true, fontSize) + 2 * PAD_X * scale
-            Placed(chip, right - width, top, width, height, fontSize, family).also { right -= width + GAP * scale }
-        }.asReversed()
+    /** The corners of the video for the row of chips, in the order of choice. */
+    enum class Corner(val top: Boolean, val right: Boolean) {
+        TOP_RIGHT(true, true),
+        TOP_LEFT(true, false),
+        BOTTOM_RIGHT(false, true),
+        BOTTOM_LEFT(false, false),
     }
 
-    /** For each chip: the pill box, then its text. */
-    fun events(chips: List<VideoChip>, area: Rectangle2D.Double, scale: Double = 1.0): List<String> = place(chips, area, scale).flatMap { box ->
+    /**
+     * The boxes of [chips] in the video [area] (overlay pixels). [board] is the box of the scoreboard in the same pixels,
+     * or null when the video shows no scoreboard.
+     */
+    fun place(chips: List<VideoChip>, area: Rectangle2D.Double, scale: Double = 1.0, board: Rectangle2D? = null): List<Placed> {
+        val shown = chips.filter { it.text.isNotBlank() }
+        if (shown.isEmpty()) return emptyList()
+        val height = HEIGHT * scale
+        val fontSize = FONT_SIZE * scale
+        val gap = GAP * scale
+        val sized = shown.map { chip ->
+            val family = ScoreboardFonts.family(FONT, chip.text)
+            Triple(chip, family, ScoreboardFonts.textWidth(chip.text, family, true, fontSize) + 2 * PAD_X * scale)
+        }
+        val rowWidth = sized.sumOf { it.third } + gap * (sized.size - 1)
+        val row = row(corner(area, rowWidth, height, scale, board), area, rowWidth, height, scale)
+        var x = row.x
+        return sized.map { (chip, family, width) ->
+            Placed(chip, x, row.y, width, height, fontSize, family).also { x += width + gap }
+        }
+    }
+
+    /**
+     * The corner of the row of chips: the first corner of [Corner] where the row does not touch [board] (with a [GAP]
+     * around it). With no board, or with no free corner, the top right.
+     */
+    internal fun corner(area: Rectangle2D.Double, rowWidth: Double, rowHeight: Double, scale: Double, board: Rectangle2D?): Corner {
+        if (board == null || board.isEmpty) return Corner.TOP_RIGHT
+        val gap = GAP * scale
+        val keepOut = Rectangle2D.Double(board.x - gap, board.y - gap, board.width + 2 * gap, board.height + 2 * gap)
+        return Corner.entries.firstOrNull { !row(it, area, rowWidth, rowHeight, scale).intersects(keepOut) } ?: Corner.TOP_RIGHT
+    }
+
+    private fun row(corner: Corner, area: Rectangle2D.Double, rowWidth: Double, rowHeight: Double, scale: Double): Rectangle2D.Double {
+        val margin = MARGIN * scale
+        val x = if (corner.right) area.x + area.width - margin - rowWidth else area.x + margin
+        val y = if (corner.top) area.y + margin else area.y + area.height - margin - rowHeight
+        return Rectangle2D.Double(x, y, rowWidth, rowHeight)
+    }
+
+    /** For each chip: the pill box, then its text. [board] as in [place]. */
+    fun events(chips: List<VideoChip>, area: Rectangle2D.Double, scale: Double = 1.0, board: Rectangle2D? = null): List<String> =
+        place(chips, area, scale, board).flatMap { box ->
         val chip = box.chip
         val pill = "{\\an7\\pos(${fmt(box.x)},${fmt(box.y)})\\bord0\\shad0\\blur0\\fscx100\\fscy100\\frz0" +
             "\\1c${ScoreboardAss.color(chip.fill.rgb and 0xFFFFFF)}\\1a${ScoreboardAss.alpha(chip.fillOpacity)}\\p1}" +

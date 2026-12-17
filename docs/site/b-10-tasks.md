@@ -103,6 +103,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 57 | Home, the feature tiles (board 2; the author, 2026-12-18): option 5a, one flat 4 x 3 grid in the light look of option 2, with no groups and no group names. Each tile has an icon, the title, and one line, and is a link to its part of the features page (`/features/#<anchor>`). Hover: a light fill, and the title turns lime. |
 | 58 | Step 2 chip style (board 1; the author, 2026-12-18): 5c-5, liquid glass. Each chip has a clear fill with a backdrop blur, a light top edge, a very faint edge, and a soft shadow. A soft blurred light sits behind the chips (lime behind "By hand", blue behind "Automatic"). Without blur support, the chips fall back to a plain dark fill. |
 | 59 | Features page headline (the author, 2026-12-18): "The video you imagined, with less effort". It replaces "Automatic when you want it, by hand when you need it" (decision 53). The author first chose "Your video, the way you wanted. Fast and easy." and then dropped it: the app is not about "fast and easy", and the site must not stress that. |
+| 60 | Home, the headline of the section "Your choice" (board 3; the author, 2026-12-18): "Mark the points yourself, or let the app find them". The small label above it changes from "Your choice" to "Marking the points". This completes decision 52. |
 
 ## Open questions
 

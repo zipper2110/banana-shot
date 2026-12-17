@@ -33,9 +33,6 @@ enum class HintId(val key: String) {
 
     /** A toast (TT-17): an end key (Q, W, E, or an ending key) with no pending point and no active clip does nothing. */
     END_WITHOUT_START("end-without-start"),
-
-    /** The bounds bar of the detection review: drag an edge to move the start or the end ("Got it" closes it). */
-    REVIEW_BAR("review-bar"),
 }
 
 /** Keeps which hints the user closed. A closed hint never shows again until [resetAll]. */

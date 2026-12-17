@@ -233,43 +233,21 @@ class RoughReviewTest {
     }
 
     @Test
-    fun `the hint of the bounds bar shows until Got it, and the choice stays for the next review`() {
-        val registry = object : org.litvin.ui.commons.HintRegistry {
-            val dismissed = HashSet<org.litvin.ui.commons.HintId>()
-            override fun isDismissed(hint: org.litvin.ui.commons.HintId) = hint in dismissed
-            override fun dismiss(hint: org.litvin.ui.commons.HintId) { dismissed += hint }
-            override fun resetAll() = dismissed.clear()
-        }
-        val hints = org.litvin.ui.commons.HintController(registry)
-        SwingUtilities.invokeAndWait {
-            fun open() = RoughReview(Player(), File("video.mp4"), AdjustmentsV1(), Host(listOf(rough("a", 10_000))), null, hints = hints) {}
-            val first = open()
-            assertTrue(first.find("review-bar-hint")!!.isVisible)
-            (first.find("review-bar-hint-close") as JButton).doClick()           // "Got it"
-            assertFalse(first.find("review-bar-hint")!!.isVisible)
-            assertTrue(registry.isDismissed(org.litvin.ui.commons.HintId.REVIEW_BAR))
-            first.close()
-            val second = open()
-            assertFalse(second.find("review-bar-hint")!!.isVisible)              // the preferences keep the choice
-            second.close()
-        }
-    }
-
-    @Test
     fun `the release review has the points and no lab parts, and Accept all marks them and closes`() =
         review(rough("a", 10_000), rough("b", 30_000), setup = { warningList = listOf("No tennis court found in the video.") }) {
             listOf("review-tab", "review-near", "review-server", "review-overlay-row",
                 "review-court-switch", "review-colors-help", "review-evidence", "review-note", "review-check").forEach {
                 assertNull(window.find(it), it)
             }
-            assertFalse(shown("review-serve-side"))                    // A197 item 23: from the score only; no score here
             assertNull(window.actionMap.get("review.V"))
             assertEquals("To review: 2 of 2 points", text("review-count"))
             assertTrue(text("review-warning").contains("No tennis court found in the video."))
             assertEquals("Point 1 · 00:00:10.0 · 10.0\u00A0s", text("review-point-title"))
             assertEquals(2, list.model.size)
-            assertFalse(shown("review-bar-hint"))                       // the hints of the tests are closed (HintController.NONE)
-            assertEquals("Point 1 of 2", text("review-video-tag"))      // option B: the tag on the video
+            // Option B (the user, 2026-12-17): the chip over the video; no serve side chip (from the score only; no score here)
+            assertEquals(listOf("Point 1 of 2"), window.chipTextsForTest)
+            assertEquals(listOf("review-accept", "review-previous", "review-delete", "review-add").map { true }, listOf("review-accept", "review-previous", "review-delete", "review-add").map(::shown))
+            listOf("review-accept-all", "review-later", "review-next-gap", "review-bar-hint").forEach { assertNull(window.find(it), it) }
             snapshot(window, "rough-review")
             key("R")                                                              // accept a, and play b
             assertEquals(listOf("b"), host.open())
@@ -278,7 +256,7 @@ class RoughReviewTest {
             key("shift R")                                                        // option B: Shift+R goes to the point before
             assertEquals("Point 1 · 00:00:10.0 · 10.0\u00A0s", text("review-point-title"))
             assertEquals(listOf("b"), host.open())
-            click("review-accept-all")
+            window.acceptAll()
             assertEquals(emptyList(), host.open())
             assertEquals(1, closedCalls)
             assertTrue(player.closed)
@@ -351,7 +329,6 @@ class RoughReviewTest {
         val starts = listOf(10_000, 40_000, 70_000, 100_000, 130_000, 160_000, 190_000, 270_000, 300_000, 330_000)
         review(*starts.mapIndexed { i, s -> rough("p$i", s) }.toTypedArray()) {
             assertEquals(emptyList(), window.gapKeys)
-            assertFalse(window.find("review-next-gap")!!.isEnabled)
         }
         val dir = Files.createTempDirectory("gap-items-off").toFile()
         try {
@@ -382,7 +359,6 @@ class RoughReviewTest {
         review(*starts.mapIndexed { i, s -> rough("p$i", s) }.toTypedArray()) {
             assertEquals(listOf("p6|p7"), window.gapKeys)
             assertEquals(11, list.model.size)
-            assertTrue(window.find("review-next-gap")!!.isEnabled)
             window.setSize(1300, 780)
             window.addNotify()
             window.validate()
@@ -397,7 +373,6 @@ class RoughReviewTest {
             key("ctrl Z")
             window.gapAction("p6|p7", ReviewGapAction.CLOSE)
             assertEquals(emptyList(), window.gapKeys)
-            assertFalse(window.find("review-next-gap")!!.isEnabled)
         }
     }
 
@@ -569,8 +544,7 @@ class RoughReviewTest {
                 listOf("Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)            // a, b, c: Anna; d: Bea
                 assertEquals(listOf(deuce, ad, deuce, ad, deuce, null), window.rowSides)  // f: e has no winner
                 list.selectedIndex = 1                                                // b
-                assertTrue(shown("review-serve-side"))
-                assertEquals("Serve side: ad", (window.find("review-serve-side") as JLabel).text)
+                assertEquals(listOf("Point 2 of 6", "Serve side: ad"), window.chipTextsForTest)
                 key("W")                                                              // b: no point; the score stays
                 assertEquals(listOf(deuce, ad, ad, deuce, ad, null), window.rowSides)
             }
@@ -581,7 +555,7 @@ class RoughReviewTest {
                 listOf("Q", "R", "R", "Q").forEach(::key)                             // a: Anna; b: no winner; c: Anna
                 assertEquals(listOf(deuce, ad, null, null, null, null), window.rowSides)
                 list.selectedIndex = 2                                                // c
-                assertFalse(shown("review-serve-side"))
+                assertEquals(listOf("Point 3 of 6"), window.chipTextsForTest)
             }
         }
     }
@@ -636,7 +610,7 @@ class RoughReviewTest {
             assertNull(window.find("review-markup"))
             assertNull(window.actionMap.get("review.Q"))
             assertNull(window.actionMap.get("review.S"))
-            click("review-accept-all")
+            window.acceptAll()
             assertEquals(emptyList(), host.open())
         }
 
@@ -672,7 +646,7 @@ class RoughReviewTest {
             val analytics = org.litvin.analytics.RecordingAnalytics()
             fun open(block: Opened.() -> Unit) = review(points, dir, false, analytics = analytics) { block(); points = host.points() }
             // "Accept all" at once: all points are checked, but the user looked at none of them
-            open { click("review-accept-all") }
+            open { window.acceptAll() }
             assertEquals(emptyList(), analytics.events)
             assertEquals(false, org.litvin.autodetect.ReviewStatsRecord.read(dir)?.sent)
             // A second open: the user looks at 2 of the 4 points (half) and closes: the review is finished
@@ -700,7 +674,7 @@ class RoughReviewTest {
             assertEquals("import-20261215-110000.json", org.litvin.autodetect.ReviewStatsRecord.read(dir)?.importFile)
             // The user deletes a point and moves the end of one by 2 s, then accepts all: the looks of before add up
             points = points.filter { it.id != "d" }.map { if (it.id == "c") it.copy(endMs = it.endMs + 2_000) else it }
-            open { click("review-accept-all") }
+            open { window.acceptAll() }
             assertEquals(
                 done.copy(keptPercent = 75.0, boundsPercent = 100.0 / 3),
                 analytics.events.last(),
@@ -774,7 +748,7 @@ class RoughReviewTest {
                 window.labelKeys.forEach { window.labelAction(it, ReviewGapAction.CLOSE) }
                 assertEquals(emptyList(), window.labelKeys)
                 assertEquals("Label mode: 2 open", window.labelStatusText)          // c and d are not checked yet
-                click("review-accept-all")
+                window.acceptAll()
                 left = host.points()
             }
             val file = org.litvin.autodetect.LabelRecord.read(dir)!!
@@ -859,10 +833,9 @@ class RoughReviewTest {
                 assertEquals(listOf(null, null), window.rowSides)                            // the side text is of the score only
                 list.selectedIndex = 1                                                       // option B: the row names itself
                 assertEquals("Removed point · 00:00:22.0 · 5.0\u00A0s", text("review-point-title"))
-                assertEquals("Removed point · 5.0\u00A0s", text("review-video-tag"))
+                assertEquals(listOf("Removed point · 5.0\u00A0s"), window.chipTextsForTest)
                 // Option B: the row has its own actions; the point actions hide, and R runs "Add a point here"
                 listOf("review-accept", "review-previous", "review-delete", "review-add").forEach { assertFalse(shown(it), it) }
-                assertTrue(shown("review-next-gap"))
                 key("R")
                 assertEquals(listOf("a", "r1", "b"), host.points().map { it.id })
                 assertEquals(true, host.points().first { it.id == "r1" }.auto?.checked)
@@ -943,7 +916,7 @@ class RoughReviewTest {
                 key("ctrl Z")                                                             // the item is open again
                 assertEquals(listOf("g1"), window.removedIds)
                 assertEquals(tr("detect.review.gapItem.reopened"), text("review-message"))
-                click("review-accept-all")                                                // the points only
+                window.acceptAll()                                                // the points only
                 assertEquals(emptyList(), host.open())
                 assertEquals(true, record().openRemoved)
             }

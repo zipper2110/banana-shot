@@ -185,7 +185,7 @@ class DetectTabTest {
                 assertFalse(tab.review != null)
                 val third = review(points)
                 tab.showReview(third)
-                (tab.find("review-later") as javax.swing.AbstractButton).doClick()
+                third.actionMap.get("review.ESCAPE").actionPerformed(null)          // Esc (the user, 2026-12-17: no Continue later button)
                 assertEquals(1, done)                                               // Later: the app shows the Points tab
             }
         }

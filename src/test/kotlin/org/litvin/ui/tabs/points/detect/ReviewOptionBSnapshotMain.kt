@@ -21,9 +21,6 @@ import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.ScoreV1
-import org.litvin.ui.commons.HintController
-import org.litvin.ui.commons.HintId
-import org.litvin.ui.commons.HintRegistry
 import org.litvin.ui.flow.fakes.FakeMediaPlayer
 import org.litvin.ui.tabs.points.PointsScoring
 import org.litvin.ui.tabs.points.ui.ScoreSettingsEditor
@@ -117,12 +114,6 @@ object ReviewOptionBSnapshotMain {
         }
     }
 
-    /** The hints of a new user: the hint of the bounds bar shows, as in the design. */
-    private val hints = HintController(object : HintRegistry {
-        override fun isDismissed(hint: HintId) = false
-        override fun dismiss(hint: HintId) = Unit
-        override fun resetAll() = Unit
-    })
 
     private fun page(out: File, areaWidth: Int, areaHeight: Int, code: String, state: String): Int {
         val dir = Files.createTempDirectory("review-option-b").toFile()
@@ -161,9 +152,9 @@ object ReviewOptionBSnapshotMain {
                     "all-reviewed" -> 38
                     else -> 12
                 }
+                val fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
                 val review = RoughReview(
-                    FakeMediaPlayer(MediaScreen.REPLAY_EDITOR), File("video.mp4"), AdjustmentsV1(), host, "p1", dir, labelMode = false,
-                    hints = hints,
+                    fake, File("video.mp4"), AdjustmentsV1(), host, "p1", dir, labelMode = false,
                 ) {}
                 review.stepLabel = org.litvin.i18n.tr("detect.review.step", "n" to 6, "of" to 6, "step" to WizardTexts.ROW_REVIEW)
                 // The winners and the checks of the reviewed points: Q or E, then R, as the user does
@@ -205,6 +196,7 @@ object ReviewOptionBSnapshotMain {
                 val g = image.createGraphics()
                 g.scale(scale, scale)
                 review.printAll(g)
+                paintChips(g, review, fake.component, review.chipsForTest)
                 g.dispose()
                 ImageIO.write(image, "png", File(out, "review-${areaWidth}x$areaHeight-$code-$state.png"))
                 review.close()
@@ -214,6 +206,30 @@ object ReviewOptionBSnapshotMain {
             dir.deleteRecursively()
         }
         return found
+    }
+
+    /**
+     * The chips over the video, as the mpv overlay draws them ([ReviewChipsAss]): the fake player has no overlay. The
+     * video is 16:9 in the player, as mpv fits it.
+     */
+    private fun paintChips(g: java.awt.Graphics2D, review: RoughReview, video: Component, chips: List<VideoChip>) {
+        if (!video.isShowing && video.width == 0) return
+        val box = SwingUtilities.convertRectangle(video.parent, video.bounds, review)
+        val w = minOf(box.width.toDouble(), box.height * 16.0 / 9.0)
+        val h = w * 9.0 / 16.0
+        val area = java.awt.geom.Rectangle2D.Double(box.x + (box.width - w) / 2, box.y + (box.height - h) / 2, w, h)
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+        g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        g.font = org.litvin.ui.commons.UiKit.font(12f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD)
+        val metrics = g.fontMetrics
+        ReviewChipsAss.place(chips, area).forEach { p ->
+            val fill = p.chip.fill
+            g.color = java.awt.Color(fill.red, fill.green, fill.blue, (p.chip.fillOpacity * 255).toInt())
+            g.fill(java.awt.geom.RoundRectangle2D.Double(p.x, p.y, p.width, p.height, p.height, p.height))
+            g.color = p.chip.ink
+            val text = p.chip.text
+            g.drawString(text, (p.x + (p.width - metrics.stringWidth(text)) / 2).toFloat(), (p.y + (p.height + metrics.ascent - metrics.descent) / 2).toFloat())
+        }
     }
 
     /** The shown parts that overlap a shown sibling: the fit check does not see them, because nothing is cut. */

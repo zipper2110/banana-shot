@@ -3,13 +3,10 @@ package org.litvin.ui.tabs.points.detect
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
-import java.awt.Color
 import java.awt.Component
 import java.awt.Dimension
 import java.awt.Graphics
-import javax.swing.BorderFactory
 import javax.swing.JComponent
-import javax.swing.JLabel
 import javax.swing.JPanel
 
 /*
@@ -174,31 +171,5 @@ internal class ThinBar : JComponent() {
 
     private companion object {
         const val HEIGHT_PX = 4
-    }
-}
-
-/** A text on a round color field, for example "Point 13 of 38" on the video. */
-internal class TagPill : JLabel() {
-    var fill: Color = Palette.LIME
-        set(value) {
-            field = value
-            repaint()
-        }
-
-    init {
-        isOpaque = false
-        font = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
-        border = BorderFactory.createEmptyBorder(3, 10, 3, 10)
-    }
-
-    override fun paintComponent(g: Graphics) {
-        val g2 = UiKit.smooth(g)
-        try {
-            g2.color = fill
-            g2.fillRoundRect(0, 0, width, height, height, height)
-        } finally {
-            g2.dispose()
-        }
-        super.paintComponent(g)
     }
 }

@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Board 9, option 4: Slim head, cards at once · BananaShot features: point detection, scoreboard, statistics, and export</title>
+  <meta name="description" content="What BananaShot can do: mark the points by hand or let the app find them, score tennis, padel, beach tennis, and table tennis, add a scoreboard and statistics, and export. Free for Windows and Mac.">
+  <link rel="icon" href="../../site/public/assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../../site/public/assets/icon-256.png">
+  <meta property="og:title" content="BananaShot features">
+  <meta property="og:description" content="Mark the points by hand or let the app find them. Then score the match, style the video, and export it.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://banana-shot-editor.app/features/">
+  <meta property="og:image" content="https://banana-shot-editor.app/assets/og-image.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="BananaShot: a tennis player on court, with the app scoreboard. Your tennis match, without the dead time.">
+  <meta property="og:site_name" content="BananaShot">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#151a21">
+  <link rel="stylesheet" href="../../site/public/assets/site.css">
+  <link rel="stylesheet" href="../../site/public/assets/demos.css">
+  <!-- Structured data for search engines and AI search. Keep it the same as the text of the page. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "BananaShot features",
+    "headline": "The video you imagined, with less effort",
+    "description": "What BananaShot can do: mark the points by hand or let the app find them, score tennis, padel, beach tennis, and table tennis, add a scoreboard and statistics, and export. Free for Windows and Mac.",
+    "url": "https://banana-shot-editor.app/features/",
+    "datePublished": "2026-12-17",
+    "dateModified": "2026-12-18",
+    "inLanguage": "en",
+    "image": "https://banana-shot-editor.app/assets/og-image.jpg",
+    "isPartOf": { "@id": "https://banana-shot-editor.app/#website" },
+    "about": { "@id": "https://banana-shot-editor.app/#app" },
+    "author": {
+      "@type": "Person",
+      "@id": "https://banana-shot-editor.app/#author",
+      "name": "Dmitrii Litvin",
+      "url": "https://banana-shot-editor.app/"
+    },
+    "publisher": { "@id": "https://banana-shot-editor.app/#author" }
+  }
+  </script>
+<script>
+// Board help: the demos use /assets/ paths; point them to the site folder of the repo.
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+  if (n.querySelectorAll) [n, ...n.querySelectorAll('img')].forEach(i => {
+    const s = i.getAttribute && i.getAttribute('src');
+    if (s && s.startsWith('/assets/')) i.setAttribute('src', '../../site/public/assets' + s.slice(7));
+  });
+}))).observe(document.documentElement, { childList: true, subtree: true });
+</script>
+<style>
+/* Board 9: one small label for each group, with a line to the right. */
+.g-label { display: flex; align-items: center; gap: 14px; margin: 0 0 20px; color: var(--fg-2); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+.g-label::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
+.g-label::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
+.fp-group { padding-top: 64px; }
+main > .section-local { margin-top: 88px; padding: 56px 0 72px; }
+main > .section-local .g-label { margin-bottom: 24px; }
+/* The split detection card: the text at the left, the animation at the right. */
+.fp-lead.b9-split { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr); gap: 28px 40px; align-items: center; padding: 32px; }
+.fp-lead.b9-split .fp-body { margin: 0; text-align: left; }
+.fp-lead.b9-split .fp-media { margin: 0; }
+.fp-lead.b9-split .fp-qa { grid-column: 1 / -1; }
+@media (max-width: 880px) { .fp-lead.b9-split { grid-template-columns: minmax(0, 1fr); padding: 20px 16px 24px; } .fp-group { padding-top: 48px; } }
+
+.b9-bar { padding: 28px 0 0; }
+.b9-bar .wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 24px; padding-bottom: 18px; border-bottom: 1px solid var(--line-2); }
+.b9-bar h1 { margin: 0; font-size: clamp(1.5rem, 2.6vw, 2rem); letter-spacing: -0.02em; }
+.b9-jump { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.b9-jump a { color: var(--fg-2); font-size: 0.92rem; text-decoration: none; }
+.b9-jump a:hover { color: var(--lime); }
+.b9-bar + .fp-group { padding-top: 28px; }
+/* The animation comes first in the detection card. */
+.fp-lead .b9-after { order: 2; }
+.fp-lead .fp-media { order: 1; }
+.fp-lead .fp-qa { order: 3; }
+.fp-card.fp-lead { padding-top: 28px; gap: 20px; }
+.fp-lead .fp-media { max-width: 800px; }
+
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="../../site/public/assets/logo.svg" alt="" width="28" height="28">BananaShot</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/features/" aria-current="page">Features</a>
+      <a href="/download/">Download</a>
+      <a href="/pricing/">Pricing</a>
+      <a href="/faq/">FAQ</a>
+      <a href="/changelog/">Changelog</a>
+      <a href="/contact/">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<!-- The features page (B-81). Each feature has an animation or an image, a short text, and its main uses.
+     The home page tiles link to the ids of the features. -->
+<main id="main">
+  <section class="b9-bar">
+    <div class="wrap">
+      <h1>The video you imagined, with less effort</h1>
+      <nav class="b9-jump" aria-label="Groups"><a href="#find">Find and mark the points</a><a href="#score">Score and scoreboard</a><a href="#look">Look and style</a><a href="#share">Share and export</a><a href="#local">Private and local</a></nav>
+    </div>
+  </section>
+
+  <section class="fp-group" id="find">
+    <div class="wrap">
+      <div class="g-label">Find and mark the points</div>
+      <div class="fp-cards">
+        <!-- The automatic detection: the large card (decision 53). Questions and answers under a large animation (decision 54). demos/detect.js builds the review screen. -->
+        <article class="fp-card fp-lead" id="detection">
+          <div class="fp-body b9-after">
+            <h3>Automatic point detection <span class="badge">Preview</span></h3>
+            <p>The app can find the rallies of your match and make a point for each one. Then you check the points on one review screen and fix what it got wrong. It runs on your computer, and a full match can take a while.</p>
+          </div>
+          <div class="fp-media"><div class="ui-demo hud-top" data-demo="detect" role="img" aria-label="The review screen of the automatic detection. The app finds the points of the match one by one. Then the user accepts each point with one key, moves the end of a point, and adds a point that the detection missed in a long gap."></div></div>
+          <div class="fp-qa">
+            <div>
+              <h4>What does it save?</h4>
+              <p>By hand, you go through the whole video and mark each point. The detection does this first pass for you, so you only check its work.</p>
+            </div>
+            <div>
+              <h4>How do I check it?</h4>
+              <p>One key accepts a point. You can drag an edge to move its start or end, delete an extra point, or add one it missed. The list shows long gaps between points, so a missing point is easy to find.</p>
+            </div>
+            <div>
+              <h4>When can it miss?</h4>
+              <p>No detection is right every time. A tricky or poor-quality video can make it miss points or add extra ones: a moving or zooming camera, a part of the court out of the picture, or no sound.</p>
+              <p>It's made for tennis and works best for singles, with the camera behind the baseline. In doubles, it can miss more short points.</p>
+            </div>
+            <div>
+              <h4>Can I skip it?</h4>
+              <p>The detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. Your video stays on your computer.</p>
+            </div>
+          </div>
+        </article>
+        <!-- A copy of the Points tab. demos/points.js builds it. -->
+        <article class="fp-card fp-wide" id="marking">
+          <div class="fp-media"><div class="ui-demo" data-demo="points" role="img" aria-label="The Points tab of BananaShot. The user marks the start of a point. At the end of the point, the user clicks the player who won it. The point shows in the list and on the timeline. Then the timeline removes the time between the points."></div></div>
+          <div class="fp-body">
+            <h3>Mark the points by hand</h3>
+            <p>Press one key at the start of a point. At the end, click the player who won it. The export keeps only the points, so a two-hour match often becomes a 30-minute video.</p>
+            <p class="uses-title">Good for</p>
+            <ul class="uses">
+              <li>Any video: any camera, any angle, and any light.</li>
+              <li>Full control of each cut. Frame step finds the exact moment.</li>
+              <li>Highlights: mark the best points as favorites.</li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="fp-group" id="score">
+    <div class="wrap">
+      <div class="g-label">Score and scoreboard</div>
+      <div class="fp-cards">
+        <!-- A copy of the app screen. demos/scoring.js builds it. -->
+        <article class="fp-card" id="scoring">
+          <div class="fp-media"><div class="ui-demo hud-top" data-demo="scoring" role="img" aria-label="The Points tab of BananaShot. At the end of a point, the user clicks the player who won it. The score changes in the scoreboard on the video. Then the scoreboard changes its style."></div></div>
+          <div class="fp-body">
+            <h3>Score by the rules of your sport</h3>
+            <p>Click the player who won each point, and the app counts points, games, and sets. It knows the rules of tennis, padel, beach tennis, and table tennis (experimental). <a href="/sports/">See the sports</a></p>
+            <p class="uses-title">Good for</p>
+            <ul class="uses">
+              <li>Club matches: best of 3 sets, a match tiebreak, or a pro set.</li>
+              <li>Padel with a golden point or a star point, and Americano.</li>
+              <li>A special case: Override score lets you type the score.</li>
+            </ul>
+          </div>
+        </article>
+        <article class="fp-card" id="scoreboard">
+          <div class="fp-media"><img class="fp-still" src="../../site/public/assets/features/scoreboard-stadium.webp" width="960" height="540" loading="lazy" alt="A tennis match video with the Stadium scoreboard in the top-left corner: the title Club Final, two players, the sets, the games, and the points."></div>
+          <div class="fp-body">
+            <h3>A scoreboard in the video</h3>
+            <p>The score shows in the video, point by point. You can pick a style and make it yours: the colors, the font, the title, the position, and the size.</p>
+            <p class="uses-title">Good for</p>
+            <ul class="uses">
+              <li>A match video that your friends can follow on their own.</li>
+              <li>Your club colors, or the name of a league as the title.</li>
+              <li>Showing who serves, with a small ball next to the name.</li>
+            </ul>
+          </div>
+        </article>
+        <!-- A copy of the app screen. demos/stats.js builds it. -->
+        <article class="fp-card" id="statistics">
+          <div class="fp-media"><div class="ui-demo" data-demo="stats" role="img" aria-label="The Statistics tab of BananaShot. The user adds a row and the momentum chart to the statistics card. Then the card shows its pages: the statistics, the momentum chart, and a set summary."></div></div>
+          <div class="fp-body">
+            <h3>Match statistics</h3>
+            <p>The app counts the statistics from your points: serve, break points, point length, and a momentum chart. You can add a statistics card at the end of the video and a summary after each set.</p>
+            <p class="uses-title">Good for</p>
+            <ul class="uses">
+              <li>Seeing where the match turned, on the momentum chart.</li>
+              <li>A talk about the match with your coach or your partner.</li>
+              <li>A video that ends with the numbers of the match.</li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="fp-group" id="look">
+    <div class="wrap">
+      <div class="g-label">Look and style</div>
+      <div class="fp-cards">
+        <!-- A copy of the app screen. demos/picture.js builds it. -->
+        <article class="fp-card" id="picture">
+          <div class="fp-media"><div class="ui-demo" data-demo="picture" role="img" aria-label="The Colors &amp; Transform tab of BananaShot. The sliders move, and a dark, tilted video becomes clear and level. Then the user adds a change point."></div></div>
+          <div class="fp-body">
+            <h3>Colors and framing</h3>
+            <p>Make a dark or flat video clear with the light and color controls. Zoom, move, and rotate the image to frame the court. If the light changes or the camera moves during the match, you can add a change point.</p>
+            <p class="uses-title">Good for</p>
+            <ul class="uses">
+              <li>An evening match under weak lights.</li>
+              <li>A phone that wasn't level on the fence.</li>
+              <li>Cutting off the next court from the picture.</li>
+            </ul>
+          </div>
+        </article>
+        <!-- A copy of the app screen. demos/comments.js builds it. -->
+        <article class="fp-card" id="comments">
+          <div class="fp-media"><div class="ui-demo" data-demo="comments" role="img" aria-label="The Points tab of BananaShot. The user pauses the video, clicks Comment, and types a comment. The comment shows on the timeline and on the video."></div></div>
+          <div class="fp-body">
+            <h3>Comments on the video</h3>
+            <p>Leave a note on any moment, and it shows on the video. You can drag it to its place, and change its size and style.</p>
+            <p class="uses-title">Good for</p>
+            <ul class="uses">
+              <li>Tips from a coach, right at the moment.</li>
+              <li>Fun moments and jokes for your friends.</li>
+              <li>A note on the key point of the match.</li>
+            </ul>
+          </div>
+        </article>
+        <!-- A still copy of the replay editor. demos/replay.js builds it. -->
+        <article class="fp-card" id="replay">
+          <div class="fp-media"><div class="ui-demo still" data-demo="replay" role="img" aria-label="The replay editor of BananaShot. A lime frame on the video selects the zoom on the player. The bar under the video shows the part of the point that plays again, at half speed."></div></div>
+          <div class="fp-body">
+            <h3>Instant replay</h3>
+            <p>Show a part of a point again, right after the point, with a zoom and slow motion. A replay can also stop on one frame, so you can see where the ball was.</p>
+            <p class="uses-title">Good for</p>
+            <ul class="uses">
+              <li>A close line call.</li>
+              <li>The best shot of the match, a second time and slower.</li>
+              <li>A detail of the technique, for training.</li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="fp-group" id="share">
+    <div class="wrap">
+      <div class="g-label">Share and export</div>
+      <div class="fp-cards">
+        <!-- A copy of the app screen. demos/export.js builds it. -->
+        <article class="fp-card span-2" id="export">
+          <div class="fp-media"><div class="ui-demo" data-demo="export" role="img" aria-label="The Export tab of BananaShot. The user selects only the favorite points, adds the scoreboard and the statistics card, and selects a fast export. One export runs, and two more exports wait in the queue."></div></div>
+          <div class="fp-body">
+            <h3>Export your way</h3>
+            <p>Export the full match, only the points, or only your favorites. Keep the original quality, up to 4K 60fps, or pick a smaller file. You can watch a preview before the export starts.</p>
+            <p class="uses-title">Good for</p>
+            <ul class="uses">
+              <li>The full match for the players, and the highlights for social media.</li>
+              <li>A small file to send in a chat.</li>
+              <li>A few exports in a row: they wait in a queue.</li>
+            </ul>
+          </div>
+        </article>
+        <article class="fp-card" id="thumbnail">
+          <div class="fp-media"><img class="fp-still" src="../../site/public/assets/features/thumbnail-splash.webp" width="640" height="360" loading="lazy" alt="A YouTube thumbnail made with BananaShot: a tennis court with the large words Best rally on a yellow star, the text Mixed doubles, and the club name."></div>
+          <div class="fp-body">
+            <h3>A YouTube thumbnail</h3>
+            <p>Make a thumbnail from a frame of your match, with large texts and the match data. There are more than 30 styles, and you can change the colors and zoom into the frame.</p>
+            <p class="uses-title">Good for</p>
+            <ul class="uses">
+              <li>A YouTube channel of your matches.</li>
+              <li>Your club name and your logo on each video.</li>
+              <li>The final score on the thumbnail, if you want it there.</li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-local" id="local">
+    <div class="wrap">
+      <div class="g-label">Private and local</div>
+      <div class="features">
+        <div class="feature">
+          <h3>No upload</h3>
+          <p>The app edits on your computer and doesn't send your videos to a server. Even a 50&nbsp;GB 4K&nbsp;60fps match opens in about a&nbsp;second.</p>
+        </div>
+        <div class="feature">
+          <h3>The original stays</h3>
+          <p>The app only reads your recording. The export writes a new file.</p>
+        </div>
+        <div class="feature">
+          <h3>Works offline</h3>
+          <p>You can edit and export with no internet connection. You don't need an account.</p>
+        </div>
+        <div class="feature" id="several-files">
+          <h3>Several video files</h3>
+          <p>If your camera splits a match into several files, one project can use them all. They play and export as one video.</p>
+        </div>
+        <div class="feature">
+          <h3>Projects</h3>
+          <p>You can stop at any time and continue later. If you move the video, you can find it again.</p>
+        </div>
+        <div class="feature">
+          <h3>Your language</h3>
+          <p>The app is in English, Spanish, Portuguese, French, German, Russian, Japanese, and Chinese.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-cta">
+    <div class="wrap">
+      <div class="cta">
+        <div>
+          <h2>Get BananaShot</h2>
+          <p>Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.</p>
+        </div>
+        <a class="btn btn-primary" href="/download/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+          Download for Windows and Mac
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>&copy; 2026 Dmitrii Litvin. BananaShot</p>
+    <nav aria-label="Footer">
+      <a href="/">Home</a>
+      <a href="/features/">Features</a>
+      <a href="/download/">Download</a>
+      <a href="/pricing/">Pricing</a>
+      <a href="/faq/">FAQ</a>
+      <a href="/guides/">Guides</a>
+      <a href="/sports/">Sports</a>
+      <a href="/changelog/">Changelog</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/contact/">Contact</a>
+      <a href="https://github.com/zipper2110/banana-shot">Source code</a>
+    </nav>
+  </div>
+</footer>
+<script src="../../site/public/assets/demos/core.js" defer></script>
+<script src="../../site/public/assets/demos/detect.js" defer></script>
+<script src="../../site/public/assets/demos/points.js" defer></script>
+<script src="../../site/public/assets/demos/scoring.js" defer></script>
+<script src="../../site/public/assets/demos/stats.js" defer></script>
+<script src="../../site/public/assets/demos/picture.js" defer></script>
+<script src="../../site/public/assets/demos/comments.js" defer></script>
+<script src="../../site/public/assets/demos/replay.js" defer></script>
+<script src="../../site/public/assets/demos/export.js" defer></script>
+</body>
+</html>

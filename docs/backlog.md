@@ -790,5 +790,13 @@ The work for the paid version is in `backlog-paid.md`.
   page speed.
 - Follow the site copy style (casual and simple; no overclaims). Deploys
   go through CI and need the author's word.
+- Changed on 2026-12-17 by the author: start now, not after the release.
+  The goal is more reach through web search and AI search. Feature
+  presentation in 3 layers: (1) the main flow on the home page, cards
+  with animations, as now; (2) a grid of feature tiles on the home page
+  (an idea from the TennisCut site); (3) a separate features page: each
+  feature with a screen animation, its power and its main uses in simple
+  words. The automatic point detection gets its own feature card. The
+  manager's proposal for the details waits for the author's choice.
 - Done when: the comparison pages and the new articles are live, and the
   sitemap lists them.

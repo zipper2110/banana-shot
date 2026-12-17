@@ -104,6 +104,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 58 | Step 2 chip style (board 1; the author, 2026-12-18): 5c-5, liquid glass. Each chip has a clear fill with a backdrop blur, a light top edge, a very faint edge, and a soft shadow. A soft blurred light sits behind the chips (lime behind "By hand", blue behind "Automatic"). Without blur support, the chips fall back to a plain dark fill. |
 | 59 | Features page headline (the author, 2026-12-18): "The video you imagined, with less effort". It replaces "Automatic when you want it, by hand when you need it" (decision 53). The author first chose "Your video, the way you wanted. Fast and easy." and then dropped it: the app is not about "fast and easy", and the site must not stress that. |
 | 60 | Home, the headline of the section "Your choice" (board 3; the author, 2026-12-18): "Mark the points yourself, or let the app find them". The small label above it changes from "Your choice" to "Marking the points". This completes decision 52. |
+| 61 | FAQ "Does the camera need a special position, light, or zoom?" (the author, 2026-12-18): the answer has two items, one for each way. Marking by hand: any video works, as long as you can mark the points in it. Automatic detection: it supports many conditions, but on some of them the result can be weaker. The author chooses the words from options. The site must also use fixed names for the two ways on all pages; the author decides the names later. |
 
 ## Open questions
 

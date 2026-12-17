@@ -112,6 +112,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 66 | Same guide, "Hard" (board 8, Q5; the author, 2026-12-18): "By hand, you go through the match once, and you can go faster between the points. Or the automatic detection finds the points for you, and you just review them." No camera tip here ("works best with a still camera behind the baseline"): it is not relevant in this place. |
 | 67 | Same guide, table "At a glance", row "What you do", column "Tennis video editor, like BananaShot" (board 8, Q6; the author, 2026-12-18): "Mark the start and the end of each point, or let the app detect them for you". |
 | 68 | Guide "SwingVision alternatives for Windows", BananaShot entry, the sentence on the marking (board 8, Q7; the author, 2026-12-18): "You can mark each point yourself, or let the app find the points first and check them. For each point, you pick the winner." No "preview" mark. Say "you pick the winner", not "you click the player who won it". |
+| 69 | Same guide, BananaShot entry, the paragraph on which videos work (board 8, Q8; the author, 2026-12-18): "By hand, any video works: any phone, action camera, or video camera, in any resolution, as long as you can see the points in it. The automatic detection works in many conditions, but with a weird angle or bad light, the result can be weaker." |
 
 ## Open questions
 

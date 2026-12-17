@@ -58,7 +58,11 @@ object ReviewOptionBSnapshotMain {
     private const val MIN_ROWS = 3
 
     /** "overlap" (the user, 2026-12-17): point 11 goes over point 12, and point 11 is selected (it has no serve warning). */
-    private val STATES = listOf("point", "gap-row", "ends-question", "all-reviewed", "overlap")
+    /**
+     * "warning-end" and "warning-ends" (the user, 2026-12-17): the warning card of the selected point, with the warning
+     * on the server end inside the game, or with the warning across games (and its Dismiss button).
+     */
+    private val STATES = listOf("point", "gap-row", "ends-question", "all-reviewed", "overlap", "warning-end", "warning-ends")
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -152,14 +156,22 @@ object ReviewOptionBSnapshotMain {
                     "all-reviewed" -> 38
                     else -> 12
                 }
-                val fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
-                val review = RoughReview(
-                    fake, File("video.mp4"), AdjustmentsV1(), host, "p1", dir, labelMode = false,
-                ) {}
-                review.stepLabel = org.litvin.i18n.tr("detect.review.step", "n" to 6, "of" to 6, "step" to WizardTexts.ROW_REVIEW)
+                var fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
+                fun build() = RoughReview(fake, File("video.mp4"), AdjustmentsV1(), host, "p1", dir, labelMode = false) {}.apply {
+                    stepLabel = org.litvin.i18n.tr("detect.review.step", "n" to 6, "of" to 6, "step" to WizardTexts.ROW_REVIEW)
+                }
+                var review = build()
                 // The winners and the checks of the reviewed points: Q or E, then R, as the user does
                 fun key(k: String) = review.actionMap.get("review.$k").actionPerformed(null)
                 repeat(reviewed.coerceAtMost(37)) { i -> key(if (i % 3 == 1) "E" else "Q"); key("R") }
+                // The serves of the run come from the score of these winners: a new review reads them
+                if (state.startsWith("warning")) {
+                    val at = warningServes(dir, points, scoring, across = state == "warning-ends")
+                    review.close()
+                    fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
+                    review = build()
+                    review.selectPoint(at)
+                }
                 if (state == "all-reviewed") { key("Q"); host.markChecked(listOf("p38")); review.pointsChanged() }
                 when (state) {
                     "gap-row" -> (review.descendants().first { it.name == "review-list" } as JList<*>).let { list ->
@@ -237,6 +249,54 @@ object ReviewOptionBSnapshotMain {
             val text = p.chip.text
             g.drawString(text, (p.x + (p.width - metrics.stringWidth(text)) / 2).toFloat(), (p.y + (p.height + metrics.ascent - metrics.descent) / 2).toFloat())
         }
+    }
+
+    /**
+     * Writes sure serves of the run for the first 12 points (with their winners) so that a point gets the end warning
+     * (the server end changed inside the game) or, with [across], the warning across games: point 1 is at the near
+     * end, and the first 3 points of a later game get the ends that give the warning. Returns the id of that point.
+     */
+    private fun warningServes(dir: File, points: List<PointV1>, scoring: PointsScoring, across: Boolean): String {
+        val ids = points.take(12).map { it.id }
+        // The answer of the first-server question: player 1 serves at point 1 (the score then knows the servers)
+        if (across) scoring.setServerOf(ids.first(), 1)
+        val places = scoring.gamePlaces()
+        val servers = ids.associateWith { scoring.serverOf(it) }
+        val sides = ids.associateWith { scoring.serveSideOf(it) }
+        val first = ids.first()
+        fun seenOf(near: Map<String, Boolean>) = near.mapValues { (id, n) -> ReviewGameMarks.Seen(n, sides[id] ?: ServeSide.DEUCE) }
+        val games = ids.filter { id -> places[id]?.let { it.tiebreakPoint == null && it.game > 0 } == true && (!across || servers[id] != null) }
+            .groupBy { places.getValue(it).game }.values.filter { it.size >= 3 }
+        var found: Pair<Map<String, Boolean>, String>? = null
+        for (game in games) {
+            for (bits in 0 until 8) {
+                val near = mapOf(first to true) + game.take(3).mapIndexed { k, id -> id to (bits shr k and 1 == 1) }
+                val seen = seenOf(near)
+                val end = ReviewGameMarks.serveCheck(ids, seen, sides, places).filterValues { ReviewGameMarks.ServeProblem.END in it }.keys
+                val at = if (across) {
+                    ReviewGameMarks.endsCheck(ids, seen, servers, places, first, servers.getValue(first)!!)?.point?.takeIf { it !in end }
+                } else {
+                    end.firstOrNull()
+                }
+                if (at != null) { found = near to at; break }
+            }
+            if (found != null) break
+        }
+        val (near, at) = found ?: error("no game for the warning page: games ${games.map { it.size }}, places $places, servers $servers")
+        val rows = near.entries.map { (id, n) ->
+            val point = points.first { it.id == id }
+            id to DetectedRally(
+                start = point.startMs / 1000.0, end = point.endMs / 1000.0, serverNear = n, serveSide = (sides[id] ?: ServeSide.DEUCE).text, serveSure = true,
+            )
+        }
+        val folder = File(dir, DetectImport.FOLDER)
+        DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(settings = mapOf("level" to "basic", "mode" to "rough"), rallies = rows.map { it.second }))
+        DetectJson.mapper.writeValue(
+            File(folder, "import-1.json"),
+            ImportRecord("2026-12-16T10:00:00", "result-1.json", DetectSettings(), rows.mapIndexed { k, (id, _) -> ImportRow(k, pointId = id) }),
+        )
+        EndsRecord.write(dir, if (across) EndsRecord(firstPoint = first, firstServer = servers.getValue(first)) else EndsRecord(skipped = true))
+        return at
     }
 
     /** The shown parts that overlap a shown sibling: the fit check does not see them, because nothing is cut. */

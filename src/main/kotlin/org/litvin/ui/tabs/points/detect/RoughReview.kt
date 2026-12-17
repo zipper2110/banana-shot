@@ -46,8 +46,8 @@ import java.awt.Component
 import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.EventQueue
+import java.awt.FlowLayout
 import java.awt.Graphics
-import java.awt.GridLayout
 import java.awt.Insets
 import java.awt.Rectangle
 import java.awt.Toolkit
@@ -190,8 +190,8 @@ internal class RoughReview(
     /** The games of the points at the last check (for the game of a switch). */
     private var lastPlaces: Map<String, ReviewGameMarks.Place> = emptyMap()
 
-    /** The warnings where the user chose "Check the points" (until the score changes). */
-    private val endsChecking = HashSet<String>()
+    /** The points with a warning on the server end inside their game that the user did not dismiss ([dismissWarning]). */
+    private var endWarned: Set<String> = emptySet()
     private var labelFile: LabelFile = labelDir?.let { dir ->
         val saved = LabelRecord.read(dir) ?: LabelFile()
         saved.copy(firstOpened = saved.firstOpened ?: LabelRecord.now())
@@ -382,28 +382,50 @@ internal class RoughReview(
         }
     }
 
-    /** A197 item 34: "They stayed on their ends" (standard rule) or "They changed ends here" (ends kept). */
-    private val endsSwitchButton by lazy {
-        button(tr("review.ends.stayed"), null, "review-ends-switch", tr("review.ends.stayedTip")) { endsSwitch() }
-    }
-
-    /** A197 item 33: the two answers to the warning across games, under the warning of the selected point. */
+    /**
+     * The user (2026-12-17): one "Dismiss" button under an end warning of the selected point ([dismissWarning]). It
+     * replaced "They stayed on their ends" / "They changed ends here" and "Check the points".
+     */
     private val endsAnswers: JPanel by lazy {
-        JPanel(GridLayout(1, 2, 8, 0)).apply {
+        JPanel(FlowLayout(FlowLayout.RIGHT, 0, 0)).apply {
             name = "review-ends-answers"
             isOpaque = false
             isVisible = false
-            add(endsSwitchButton)
-            add(button(tr("review.ends.checkPoints"), null, "review-ends-check", tr("review.ends.checkTip")) { endsCheckPoints() })
+            add(button(tr("review.ends.dismiss"), null, "review-ends-dismiss", tr("review.ends.dismissTip")) { dismissWarning() })
         }
     }
 
-    /** A197 item 20: the game check of the selected point (the lab text), under its title. Hidden with no warning. */
+    /**
+     * A197 item 20: the game check of the selected point, under its title. Hidden with no warning. The user (2026-12-17):
+     * a card, yellow with dark text on a dark theme (a light yellow tint with dark yellow text on a light theme), with no
+     * "Point N, game G" in front: the point is the selected one. All warnings of the point are in one card.
+     */
     private val gameWarning = JLabel().apply {
         name = "review-game-warning"
         font = UiKit.font(12f)
-        foreground = Palette.RED_TEXT
+        foreground = if (Palette.isLightBackground) Palette.YELLOW_TEXT else Palette.ON_LIGHT
+    }
+    private val gameWarningCard = object : JPanel(BorderLayout()) {
+        override fun paintComponent(g: Graphics) {
+            val g2 = g.create() as java.awt.Graphics2D
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+            if (Palette.isLightBackground) {
+                g2.color = Palette.YELLOW_TINT
+                g2.fillRoundRect(0, 0, width - 1, height - 1, WARNING_ARC, WARNING_ARC)
+                g2.color = Palette.YELLOW_LINE
+                g2.drawRoundRect(0, 0, width - 1, height - 1, WARNING_ARC, WARNING_ARC)
+            } else {
+                g2.color = Palette.YELLOW
+                g2.fillRoundRect(0, 0, width, height, WARNING_ARC, WARNING_ARC)
+            }
+            g2.dispose()
+        }
+    }.apply {
+        name = "review-game-warning-card"
+        isOpaque = false
+        border = BorderFactory.createEmptyBorder(8, 10, 8, 10)
         isVisible = false
+        add(gameWarning)
     }
     /**
      * The user (2026-12-17): the selected point goes over another point. The note says which point, in red, above the
@@ -608,7 +630,7 @@ internal class RoughReview(
             isOpaque = false
             border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
             add(pointTitle.apply { horizontalAlignment = JLabel.CENTER })
-            add(gameWarning)
+            add(gameWarningCard)
             add(endsAnswers)
         }
         val scroll = JScrollPane(list).apply {
@@ -746,7 +768,6 @@ internal class RoughReview(
     /** The score of the project changed (a winner, the server, Override score): the rows, the markup and the board. */
     private fun scoreChanged() {
         if (closed) return
-        endsChecking.clear()
         reload()
         markup?.render()
         drawBoard(player.currentTimeMs(), force = true)
@@ -799,7 +820,7 @@ internal class RoughReview(
                 val index = points.indexOfFirst { it.id == id }
                 val before = points.subList(0, index).lastOrNull { servers[it.id] != null }?.let { servers[it.id] }
                 tr(
-                    "review.server.midGame", "point" to index + 1, "game" to (places[id]?.game ?: 0) + 1,
+                    "review.server.midGame",
                     "from" to (before?.let(host.players::name) ?: "?"), "to" to (servers[id]?.let(host.players::name) ?: "?"),
                 )
             }
@@ -963,14 +984,14 @@ internal class RoughReview(
             ),
         )
         val warning = point?.let { gameWarnings[it.id] }
-        gameWarning.text = warning?.let { Html.wrappedTooltip(it, SIDE_MIN_WIDTH - 40) }
-        gameWarning.isVisible = warning != null
+        gameWarning.text = warning?.let { Html.wrappedTooltip(it, SIDE_MIN_WIDTH - 60) }
+        gameWarningCard.isVisible = warning != null
         val overlapped = point?.let { overlaps[points.indexOf(it)] }.orEmpty().takeIf { gapItem == null }.orEmpty()
         overlapNote.text = overlapped.takeIf { it.isNotEmpty() }?.let { others ->
             tr("detect.review.overlap.note", "numbers" to others.joinToString(", ") { (it + 1).toString() })
         }
         overlapNote.isVisible = overlapped.isNotEmpty()
-        endsAnswers.isVisible = point != null && endsWarning?.first == point.id && point.id !in endsChecking
+        endsAnswers.isVisible = point != null && gapItem == null && (endsWarning?.first == point.id || point.id in endWarned)
         addButton.isEnabled = point != null
         val gapCount = (if (labelDir != null) labelRows.count { it.state == LabelItem.STATE_OPEN } else gapRows.size) + removedRows.size
         previousButton.isEnabled = point != null || gapItem != null
@@ -1347,6 +1368,7 @@ internal class RoughReview(
             is UndoStep.Kept -> undoKeep(step)
             is UndoStep.GapAdded -> undoGapAdd(step)
             is UndoStep.CandidateDone -> undoCandidate(step)
+            is UndoStep.EndsDismissed -> undoDismiss(step)
         }
     }
 
@@ -1437,6 +1459,9 @@ internal class RoughReview(
 
         /** Idea 6: the user decided a possible point: [recordId] is its record; [pointId] the point it became, or null. */
         data class CandidateDone(val recordId: String, val pointId: String?) : UndoStep
+
+        /** "Dismiss" of an end warning: the answers of the ends before it (the user, 2026-12-17). */
+        data class EndsDismissed(val before: org.litvin.autodetect.EndsRecord) : UndoStep
     }
 
     /** G: goes to the next open gap row after the playhead (after the last row, the first row), and plays its gap (A92). */
@@ -1508,26 +1533,52 @@ internal class RoughReview(
         val seen = seenServes()
         refreshEnds(seen, known, places, servers)
         serveWarned = emptySet()
+        endWarned = emptySet()
         if (seen.isEmpty()) return endsWarning?.let { (id, text) -> mapOf(id to text) } ?: emptyMap()
         val ids = points.map { it.id }
         val scoreSides = ids.zip(sides).toMap()
-        val problems = ReviewGameMarks.serveCheck(known, seen, scoreSides, places)
+        // A dismissed point has no warning on its server end (the user, 2026-12-17)
+        val problems = ReviewGameMarks.serveCheck(known, seen, scoreSides, places).mapValues { (id, list) ->
+            if (id in ends.dismissed) list - ReviewGameMarks.ServeProblem.END else list
+        }.filterValues { it.isNotEmpty() }
         serveWarned = problems.keys
+        endWarned = problems.filterValues { ReviewGameMarks.ServeProblem.END in it }.keys
+        val across = endsWarning
         val checked = problems.mapValues { (id, problems) ->
             val index = ids.indexOf(id)
-            problems.joinToString(" ") { problem ->
+            val near = seen.getValue(id).near
+            problems.map { problem ->
                 when (problem) {
-                    ReviewGameMarks.ServeProblem.END -> tr("review.serve.endChanged", "point" to index + 1, "game" to (places[id]?.game ?: 0) + 1)
+                    // The user (2026-12-17): the end in the video against the end earlier in the game. With the warning
+                    // across games at the same point, one joined text (below).
+                    ReviewGameMarks.ServeProblem.END -> if (id == across?.first) {
+                        tr("review.serve.endBoth", *endArgs(near, servers[id], other = true, score = true))
+                    } else {
+                        tr("review.serve.endChanged", *endArgs(near, servers[id], other = true, score = false))
+                    }
                     ReviewGameMarks.ServeProblem.SIDE -> tr(
-                        "review.serve.sideWrong", "point" to index + 1,
-                        "seen" to seen.getValue(id).side.label, "expected" to (sides[index]?.label ?: "?"),
+                        "review.serve.sideWrong", "seen" to seen.getValue(id).side.label, "expected" to (sides[index]?.label ?: "?"),
                     )
                 }
-            }
+            }.joinToString(" ")
         }
-        val ends = endsWarning ?: return checked
-        return checked + (ends.first to listOfNotNull(checked[ends.first], ends.second).joinToString(" "))
+        across ?: return checked
+        // The joined text has the facts of the warning across games
+        if (problems[across.first].orEmpty().contains(ReviewGameMarks.ServeProblem.END)) return checked
+        return checked + (across.first to listOfNotNull(across.second, checked[across.first]).joinToString(" "))
     }
+
+    /**
+     * The words of a warning on the server end (the user, 2026-12-17): "at" the end of the video ([near]: the near end,
+     * closer to the camera); with [other], "other" the other end (of the other points of the game); with [score],
+     * "name" the server of the score and "from" the end of the score (the other end too).
+     */
+    private fun endArgs(near: Boolean, server: Int?, other: Boolean, score: Boolean): Array<Pair<String, Any?>> = listOfNotNull(
+        "at" to tr(if (near) "review.end.near" else "review.end.far"),
+        ("other" to tr(if (near) "review.end.far" else "review.end.near")).takeIf { other },
+        ("name" to (server?.let(host.players::name) ?: "?")).takeIf { score },
+        ("from" to tr(if (near) "review.end.fromFar" else "review.end.fromNear")).takeIf { score },
+    ).toTypedArray()
 
     /** The sure serves of the run ([detections], only rows with serveSure and both values), by point id. */
     private fun seenServes(): Map<String, ReviewGameMarks.Seen> = points.mapNotNull { point ->
@@ -1556,11 +1607,10 @@ internal class RoughReview(
         val switches = ends.switches.map { ReviewGameMarks.Switch(it.point, it.game, it.changes) }
         val warning = answered?.let { first -> ReviewGameMarks.endsCheck(known, seen, servers, places, first, ends.firstServer!!, switches) }
         endsStandard = warning?.standard ?: true
-        endsSwitchButton.text = tr(if (endsStandard) "review.ends.stayed" else "review.ends.changedHere")
-        endsSwitchButton.toolTipText = tr(if (endsStandard) "review.ends.stayedTip" else "review.ends.changedHereTip")
-        endsWarning = warning?.point?.let { id ->
-            val args = arrayOf("point" to ids.indexOf(id) + 1, "game" to (places[id]?.game ?: 0) + 1)
-            id to if (id in endsChecking) tr("review.ends.check", *args) else tr("review.ends.changed", *args)
+        // The warning point is one where the end of the video is not the end of the score: the score has the other end.
+        // A dismissed point has no warning (the user, 2026-12-17).
+        endsWarning = warning?.point?.takeIf { it !in ends.dismissed }?.let { id ->
+            id to tr("review.ends.changed", *endArgs(seen.getValue(id).near, servers[id], other = false, score = true))
         }
         endsAsk.isVisible = endsAskPoint != null
         endsBox?.isVisible = endsAskPoint != null
@@ -1587,20 +1637,29 @@ internal class RoughReview(
     }
 
     /**
-     * A197 item 34: "They stayed on their ends" (under the standard rule) or "They changed ends here" (when the players
-     * keep their ends): from the game of the warning on, the other rule. The check goes on with it.
+     * "Dismiss" (the user, 2026-12-17): closes the end warnings of the selected point, and the review keeps them closed
+     * ([org.litvin.autodetect.EndsRecord.dismissed]). For the warning across games, from the game of the point on the
+     * review takes the ends that the video shows in that game as right: a switch with the same rule, so the later games
+     * do not warn for the same cause. Ctrl+Z undoes it.
      */
-    internal fun endsSwitch() {
-        val id = endsWarning?.first ?: return
-        val game = lastPlaces[id]?.game ?: 0
-        writeEnds(ends.copy(switches = ends.switches + org.litvin.autodetect.EndsSwitch(id, game, changes = !endsStandard)))
+    internal fun dismissWarning() {
+        val id = selectedPoint()?.id ?: return
+        val across = endsWarning?.first == id
+        if (!across && id !in endWarned) return
+        val before = ends
+        val switches = if (across) {
+            ends.switches + org.litvin.autodetect.EndsSwitch(id, lastPlaces[id]?.game ?: 0, changes = endsStandard)
+        } else {
+            ends.switches
+        }
+        writeEnds(ends.copy(switches = switches, dismissed = (ends.dismissed + id).distinct()))
+        undoSteps.addLast(UndoStep.EndsDismissed(before))
+        say(tr("review.ends.dismissed"))
         reload()
     }
 
-    /** "Check the points": the warning stays, with the text of what can be wrong, until the score changes. */
-    internal fun endsCheckPoints() {
-        val id = endsWarning?.first ?: return
-        endsChecking += id
+    private fun undoDismiss(step: UndoStep.EndsDismissed) {
+        writeEnds(step.before)
         reload()
     }
 
@@ -2270,7 +2329,7 @@ internal class RoughReview(
                     ruleIcon(current),
                 )
                 is GameItem -> GameRowPaint.paint(
-                    g, current.mark, width, height, host.players.name(current.mark.winner), host.players.color(current.mark.winner), GAME_TEXT_X,
+                    g, current.mark, width, height, host.players.name(current.mark.winner), host.players.color(current.mark.winner),
                 )
                 null -> Unit
             }
@@ -2409,7 +2468,7 @@ internal class RoughReview(
         const val SERVER_DISC = 14
         const val SERVER_RACKET = 11
         const val SIGN_SIZE = 13
-        const val GAME_TEXT_X = 48
+        const val WARNING_ARC = 10
         val REASON_FONT: java.awt.Font get() = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
 
         /** The gap text of a row ends this far from the right edge, before the state mark. */

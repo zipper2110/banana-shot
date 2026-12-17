@@ -122,12 +122,4 @@ internal object GameRowPaint {
         g2.composite = composite
         g2.stroke = stroke
     }
-
-    /**
-     * The old form of [paint], for the review window. The text is now in the middle, so [textX] has no effect. Remove
-     * it when RoughReview calls [paint] without the text x (S2 edits RoughReview now).
-     */
-    @Suppress("UNUSED_PARAMETER")
-    fun paint(g: Graphics, mark: ReviewGameMarks.Mark, width: Int, height: Int, name: String, color: Color, textX: Int) =
-        paint(g, mark, width, height, name, color)
 }

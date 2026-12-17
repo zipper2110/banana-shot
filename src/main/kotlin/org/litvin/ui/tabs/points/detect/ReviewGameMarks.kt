@@ -73,7 +73,7 @@ internal object ReviewGameMarks {
 
     /** A197 item 32: why the serve check warns at a point. */
     enum class ServeProblem {
-        /** The server is at the other end than at an earlier point of the same game. */
+        /** The server is at the other end than at the most sure points of the same game. */
         END,
 
         /** The serve side is not the side that the score expects. */
@@ -84,9 +84,11 @@ internal object ReviewGameMarks {
      * A197 item 32 (the user, gap-program row "Serve check of the score"; the rules of S3's check.py, E471): the points
      * where the serve that the run saw ([seen]: only the sure rows) does not agree with the score. [ids] in list order;
      * [sides]: the side that the score expects at each point, or null when it is not known; [places]: the games.
-     * - [ServeProblem.END]: inside a game, the end differs from the majority of the earlier sure ends of the game (on a
-     *   tie, the first of them). The server of a game does not change ends, so a point is missing or extra in the game,
-     *   or a winner is wrong. Only the odd point gets the warning, so one wrong end gives one warning. No end check in a
+     * - [ServeProblem.END]: inside a game, the end differs from the majority of all sure ends of the game (the points
+     *   before and after it; the user, 2026-12-17: one wrong end at the first point of a game gave warnings to the right
+     *   points after it). On a tie, no point of the game gets the warning. The server of a game does not change ends, so
+     *   a point is missing or extra in the game, or a winner is wrong. Only the odd points get the warning, so one wrong
+     *   end gives one warning. No end check in a
      *   tie-break (the server changes each 2 points, the players change ends each 6 points), and none across games: the
      *   players do not always change ends by the rule (E470).
      * - [ServeProblem.SIDE]: the side differs from the side of the score.
@@ -94,7 +96,10 @@ internal object ReviewGameMarks {
      */
     fun serveCheck(ids: List<String>, seen: Map<String, Seen>, sides: Map<String, ServeSide?>, places: Map<String, Place>): Map<String, List<ServeProblem>> {
         val out = LinkedHashMap<String, List<ServeProblem>>()
-        val ends = HashMap<Int, MutableList<Boolean>>()
+        // The majority end of the sure points of each game that is not a tie-break; null on a tie
+        val majority = ids.filter { it in seen && places[it]?.tiebreakPoint == null && places[it] != null }
+            .groupBy { places.getValue(it).game }
+            .mapValues { (_, game) -> majorityNear(game.map { seen.getValue(it).near }) }
         for (id in ids) {
             val saw = seen[id] ?: continue
             val problems = ArrayList<ServeProblem>()
@@ -102,18 +107,22 @@ internal object ReviewGameMarks {
             if (expected != null && expected != saw.side) problems += ServeProblem.SIDE
             val place = places[id]
             if (place != null && place.tiebreakPoint == null) {
-                val earlier = ends.getOrPut(place.game) { ArrayList() }
-                if (earlier.isNotEmpty()) {
-                    val near = earlier.count { it }
-                    val far = earlier.size - near
-                    val majority = if (near == far) earlier.first() else near > far
-                    if (saw.near != majority) problems.add(0, ServeProblem.END)
-                }
-                earlier += saw.near
+                val most = majority[place.game]
+                if (most != null && saw.near != most) problems.add(0, ServeProblem.END)
             }
             if (problems.isNotEmpty()) out[id] = problems
         }
         return out
+    }
+
+    /** True when most of [ends] are near, false when most are far, null on a tie (or no ends). */
+    private fun majorityNear(ends: List<Boolean>): Boolean? {
+        val near = ends.count { it }
+        return when {
+            near * 2 > ends.size -> true
+            near * 2 < ends.size -> false
+            else -> null
+        }
     }
 
     /** A197 item 33: the first point of [ids] with a sure serve in [seen] that is not in a tie-break, or null. */
@@ -124,7 +133,8 @@ internal object ReviewGameMarks {
      * A197 item 33 (the user, gap-program row "Serve check across games"): the first point where the server end that
      * the run saw is not the end that the score and the end changes expect, or null.
      * - [firstPoint] and [firstServer]: the answer of the user. The player [firstServer] serves at [firstPoint], so this
-     *   player is at the end that the run saw there, in that game.
+     *   player is at the end that the run saw in that game: the majority end of the sure points of the game (the user,
+     *   2026-12-17: a wrong end at the first point gave wrong warnings); on a tie, the end at [firstPoint].
      * - The players change ends after the games 1, 3, 5… of each set (after a game whose count in its set is odd; at
      *   the end of a set by the same count), and in a tie-break after each 6 points.
      * - In each later game, the expected end of the server of the score ([servers]) is checked at the sure points of the
@@ -148,7 +158,10 @@ internal object ReviewGameMarks {
         switches: List<Switch> = emptyList(),
     ): EndsWarning? {
         val anchor = places[firstPoint]?.takeIf { firstPoint in ids } ?: return null
-        val anchorNear = seen[firstPoint]?.near ?: return null
+        val pointNear = seen[firstPoint]?.near ?: return null
+        val anchorNear = majorityNear(
+            ids.filter { id -> id in seen && places[id]?.let { it.game == anchor.game && it.tiebreakPoint == null } == true }.map { seen.getValue(it).near },
+        ) ?: pointNear
         // The switches by game; a later answer for the same game wins
         val switchAt = HashMap<Int, Switch>()
         switches.forEach { switch -> switchAt[places[switch.point]?.game ?: switch.game] = switch }

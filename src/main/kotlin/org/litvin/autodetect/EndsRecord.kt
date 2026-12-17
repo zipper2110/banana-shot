@@ -12,7 +12,11 @@ import java.io.File
  * - [skipped]: the user skipped the question. Then there is no check across games.
  * - [switches] (A197 item 34): the answers "They stayed on their ends" (changes = false: from that game on the players
  *   keep their ends) and "They changed ends here" (changes = true: from that game on the standard end changes again).
- *   Each switch has its point and the game of the point (counted from 0) when the user answered.
+ *   Each switch has its point and the game of the point (counted from 0) when the user answered. Since 2026-12-17 the
+ *   user's "Dismiss" of a warning across games adds a switch with the same rule: from that game on the review takes the
+ *   ends that the video shows in that game as right.
+ * - [dismissed] (the user, 2026-12-17): the points whose end warnings the user closed with "Dismiss" (the server end
+ *   inside a game, and the check across games at that point). They stay closed after the review opens again.
  */
 data class EndsRecord(
     val version: Int = 1,
@@ -20,6 +24,7 @@ data class EndsRecord(
     val firstServer: Int? = null,
     val skipped: Boolean = false,
     val switches: List<EndsSwitch> = emptyList(),
+    val dismissed: List<String> = emptyList(),
 ) {
     @get:JsonIgnore
     val answered: Boolean get() = firstPoint != null && firstServer != null

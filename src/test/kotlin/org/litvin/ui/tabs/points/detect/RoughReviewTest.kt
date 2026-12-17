@@ -511,12 +511,13 @@ class RoughReviewTest {
             review(*points.toTypedArray(), setup = { this.scoring = scoring }) {
                 listOf("S", "Q", "R", "Q", "R", "Q", "R").forEach(::key)            // a: Anna serves; a, b, c: Anna
                 assertEquals(emptyList(), window.gameWarningIds)
-                assertFalse(shown("review-game-warning"))
+                assertFalse(shown("review-game-warning-card"))
                 key("S")                                                            // d: Bea serves
                 assertEquals(listOf("d"), window.gameWarningIds)
-                assertTrue(shown("review-game-warning"))
+                assertTrue(shown("review-game-warning-card"))
                 val text = (window.find("review-game-warning") as JLabel).text
-                assertTrue(text.contains("Point 4, game 1") && text.contains("Anna → Bea"), text)
+                // The user (2026-12-17): no "Point 4, game 1" in front; the selected point is that point
+                assertTrue(!text.contains("Point 4") && text.contains("Anna → Bea"), text)
                 key("S")                                                            // the mark goes away: no warning
                 assertEquals(emptyList(), window.gameWarningIds)
             }
@@ -528,7 +529,7 @@ class RoughReviewTest {
                 assertEquals(listOf("Game · Anna 1–0"), window.gameRowTexts)
                 assertEquals(listOf(1, 1, 1, 1, 2, 2), window.rowServers)
                 assertEquals(emptyList(), window.gameWarningIds)
-                assertFalse(shown("review-game-warning"))
+                assertFalse(shown("review-game-warning-card"))
             }
         }
     }
@@ -966,13 +967,34 @@ class RoughReviewTest {
                     listOf("Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)        // a, b, c: Anna; d: Bea
                     assertEquals(listOf("b", "c"), window.gameWarningIds)
                     list.selectedIndex = 1                                            // b
-                    assertTrue(shown("review-game-warning"))
+                    assertTrue(shown("review-game-warning-card"))
                     assertTrue((window.find("review-game-warning") as JLabel).text.contains("expects the ad side"))
                     list.selectedIndex = 2                                            // c
-                    assertTrue((window.find("review-game-warning") as JLabel).text.contains("other end"))
+                    // The facts (the user, 2026-12-17): c is at the far end, a and b were at the near end
+                    (window.find("review-game-warning") as JLabel).text.let { assertTrue(it.contains("The server is detected at the far end, but at the other points of this game they were at the near end."), it) }
                     list.selectedIndex = 0                                            // a
                     key("W")                                                          // a: no point, so the score expects deuce at b
                     assertEquals(listOf("c"), window.gameWarningIds)
+                    // Dismiss (the user, 2026-12-17): the end warning of c closes and stays closed; Ctrl+Z opens it again.
+                    // The side warning of c stays: Dismiss is only for the end warnings.
+                    fun selectC() { list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().contains("id=c") } }
+                    fun endText() = (window.find("review-game-warning") as JLabel).text.contains("The server is detected")
+                    selectC()
+                    assertTrue(endText())
+                    assertTrue(shown("review-ends-answers"))
+                    click("review-ends-dismiss")
+                    assertFalse(endText())
+                    assertFalse(shown("review-ends-answers"))
+                    assertEquals(listOf("c"), org.litvin.autodetect.EndsRecord.read(dir).dismissed)
+                    window.undoLast()
+                    assertTrue(endText())
+                    assertEquals(emptyList(), org.litvin.autodetect.EndsRecord.read(dir).dismissed)
+                    click("review-ends-dismiss")
+                }
+                // A new review of the project keeps the end warning closed
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().contains("id=c") }
+                    assertFalse((window.find("review-game-warning") as JLabel).text.orEmpty().contains("The server is detected"))
                 }
             }
         } finally {
@@ -1157,19 +1179,24 @@ class RoughReviewTest {
                     assertTrue("i" in window.gameWarningIds)
                     list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().contains("id=i") }
                     assertTrue(shown("review-ends-answers"))
-                    click("review-ends-check")                                        // the warning stays, with what can be wrong
-                    assertTrue((window.find("review-game-warning") as JLabel).text.contains("may be missing"))
-                    assertFalse(shown("review-ends-answers"))
-                    assertEquals("They stayed on their ends", (window.find("review-ends-switch") as JButton).text)
-                    window.endsSwitch()                                               // item 34: the ends kept from game 3
+                    // The facts (the user, 2026-12-17): the server is at the near end at i; by the score Anna serves there at the far end
+                    (window.find("review-game-warning") as JLabel).text.let {
+                        assertTrue(it.contains("The server is detected at the near end, but according to the score, Anna should serve from the far end."), it)
+                    }
+                    // Dismiss (the user, 2026-12-17): the ends of game 3 in the video are right from here on; Ctrl+Z undoes it
+                    click("review-ends-dismiss")
                     assertNull(window.endsWarningId)
                     assertFalse("i" in window.gameWarningIds)
+                    window.undoLast()
+                    assertEquals("i", window.endsWarningId)
+                    click("review-ends-dismiss")
+                    assertNull(window.endsWarningId)
                 }
             }
             val record = org.litvin.autodetect.EndsRecord.read(dir)
             assertEquals(
-                Triple("a", 1, listOf(org.litvin.autodetect.EndsSwitch("i", 2, changes = false))),
-                Triple(record.firstPoint, record.firstServer, record.switches),
+                listOf("a", 1, listOf(org.litvin.autodetect.EndsSwitch("i", 2, changes = true)), listOf("i")),
+                listOf(record.firstPoint, record.firstServer, record.switches, record.dismissed),
             )
         } finally {
             dir.deleteRecursively()

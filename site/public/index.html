@@ -99,7 +99,6 @@
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="28" height="28">BananaShot</a>
     <nav class="nav" aria-label="Main">
-      <a href="/" aria-current="page">Home</a>
       <a href="/features/">Features</a>
       <a href="/download/">Download</a>
       <a href="/pricing/">Pricing</a>
@@ -147,20 +146,9 @@
         <li>
           <h3>Mark the points</h3>
           <p class="step-tags">Two ways, your choice</p>
-          <!-- A fork of two equal options (B-81, the author): by hand, or automatic. -->
-          <div class="fork">
-            <div class="fork-opt">
-              <h4>By hand</h4>
-              <p>Set the start and the end of each point with one key.</p>
-              <a href="/features/#marking">How it works</a>
-            </div>
-            <div class="fork-or" aria-hidden="true">or</div>
-            <div class="fork-opt">
-              <h4>Automatic <span class="badge">Preview</span></h4>
-              <p>The app finds the points, and you check them.</p>
-              <a href="/features/#detection">How it works</a>
-            </div>
-          </div>
+          <!-- Two equal ways (B-81, decisions 56 and 58): by hand, or automatic. One line and one link for both. -->
+          <div class="ways"><span class="way"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>By hand</span><span class="ways-or" aria-hidden="true">or</span><span class="way"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>Automatic<span class="badge">Preview</span></span></div>
+          <p class="ways-line">One key for each point, or the app finds them and you check. <a href="/features/#detection">How it works</a></p>
         </li>
         <li>
           <h3>Score the match</h3>
@@ -315,26 +303,30 @@
       <div class="section-head">
         <div class="eyebrow">Your choice</div>
         <h2>Do it your way: by hand, or with a head start</h2>
-        <p class="muted">You can mark each point yourself, quick and simple. Or the app can find the points for you first, and you check them on one screen. Either way, you're in control of what goes into the video.</p>
       </div>
-      <div class="features four">
+      <div class="two-ways">
         <div class="feature">
-          <h3>Use it, or skip it</h3>
-          <p>The automatic detection is optional help. Don't need it? Mark the points by hand, as always.</p>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>
+          <h3>By hand</h3>
+          <p>Quick and simple, with one key for each point.</p>
+          <ul class="checks">
+            <li>Any camera, any angle, any light</li>
+            <li>Each cut exactly where you want it</li>
+            <li>No wait: you start at once</li>
+          </ul>
         </div>
         <div class="feature">
-          <h3>You decide each cut</h3>
-          <p>Each point starts and ends where you want it. You can see every found point, check it, and move its start or end.</p>
-        </div>
-        <div class="feature">
-          <h3>The score is correct</h3>
-          <p>The score comes from your clicks and the rules of your sport. The detection finds the rallies, and you give each point its winner.</p>
-        </div>
-        <div class="feature">
-          <h3>Works on a normal computer</h3>
-          <p>You don't need a strong computer or a cloud service. The detection runs on your computer too. On a slower one, it just takes longer.</p>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>
+          <h3>Automatic <span class="badge">Preview</span></h3>
+          <p>The app finds the points first. You check them on one screen.</p>
+          <ul class="checks">
+            <li>Saves the first pass through the match</li>
+            <li>One key accepts a point, a drag fixes an edge</li>
+            <li>Works best with a still camera behind the baseline</li>
+          </ul>
         </div>
       </div>
+      <p class="either"><b>Either way:</b> the score follows your clicks and the rules of your sport, the app runs on a normal computer, and your video stays on it.</p>
       <p class="foot-link"><a class="more-link" href="/features/#detection">How the automatic detection works</a></p>
     </div>
   </section>

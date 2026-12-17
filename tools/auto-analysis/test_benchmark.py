@@ -19,7 +19,7 @@ class BenchmarkTest(unittest.TestCase):
         lib = {c["id"] for c in cases.load_all()}
         for c in bench:
             self.assertNotIn(c["id"], lib)
-            self.assertTrue(c.get("heldOut"), c["id"] + ": a benchmark case says why it is held out")
+            self.assertTrue(c.get("use"), c["id"] + ": a benchmark case says what it is for")
             self.assertTrue(all(lab["labeler"] == "user" for lab in c["labels"]))
 
     def test_measure(self):
@@ -27,12 +27,16 @@ class BenchmarkTest(unittest.TestCase):
                   {"type": "no_row", "from": 60.0, "to": 64.0}]
         rows = [{"start": 10.5, "end": 23.5}, {"start": 62.0, "end": 66.0}, {"start": 150.0, "end": 155.0}]
         m = benchmark.measure(case(checks, ["pass", "pass", "pass"]), rows)
+        self.assertEqual(m["pad"], 0.5)
         self.assertEqual((m["truth"], m["rows"], m["found"]), (2, 2, 1))       # the row at 150 s is out of the range
         self.assertEqual((m["recall"], m["precision"]), (0.5, 0.5))
         self.assertEqual(m["start"]["median"], 0.0)                            # 10.5 - 0.5 pad = the truth start
         self.assertEqual(m["end"]["median"], 4.0)                              # 23.5 + 0.5 - 20
         self.assertEqual((m["declinedRowsBack"], m["BROKEN"], m["FIXED"]), (1, 2, 0))
         self.assertEqual(m["miss"], [[40.0, 45.0]])
+        c = case(checks, ["pass", "pass", "pass"])
+        c["run"] = {"pad": 1.0}                                                # BC02: the import pad is 1 s
+        self.assertEqual(benchmark.measure(c, rows)["start"]["median"], -0.5)
 
     def test_main_with_rows_file(self):
         d = tempfile.mkdtemp()

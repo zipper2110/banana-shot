@@ -1,0 +1,1069 @@
+{
+ "format": "case/1",
+ "id": "BC02",
+ "level": "e2e",
+ "kind": "broadcast-match",
+ "mode": "rough",
+ "tags": [
+  "broadcast",
+  "low bitrate",
+  "720p",
+  "high camera",
+  "overlays",
+  "held-out benchmark",
+  "not training data",
+  "truth from the user review"
+ ],
+ "use": "held-out test (gap-program.md row 'New case BC02: second VARONES match', 2026-12-18): the test of the BC01 retrain model against r2; take the new model only with fewer false rows and no recall loss. Not training data, not in the library runs or averages, until the user decides.",
+ "video": "varones720",
+ "videoFile": "D:\\YTSave.to_YouTube_Media_Lr8htTDZMFU_50-VARONES-Adriano-MUCELLI-1-VS-Matias-GONZALEZ-RIUTORT-3-MT-1000-TENIS-STADE-20_001_720p.mp4",
+ "project": "VARONES-stream-720p 3 (the user's app project on the Mac; read-only copy)",
+ "note": "The second match of the same 10 h public court stream as BC01 (1280x720, 30 fps, video 253 kbit/s, a high camera behind one end, broadcast overlays). Singles. The match range is 15095.267-23310.653 s (4:11:35.3-6:28:30.7); the truth covers only this range. The user reviewed all run rows on the Mac.",
+ "range": {
+  "eval": [
+   15095.267,
+   23310.653
+  ],
+  "run": [
+   15095.267,
+   23310.653
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review in the app on the Mac (2026-12-18): edl.json points of the match (122: all from the run, none added by hand; the user's start and end) and autodetect/declined.json (37 run rows declined by the user)",
+   "labeler": "user"
+  }
+ ],
+ "run": {
+  "result": "autodetect/result-20261218-005900.json",
+  "machine": "Mac (S6)",
+  "engine": "onnx-rough-1",
+  "rallyModel": "basedelta",
+  "model": "63348c007fcb",
+  "modelName": "r2 (master of 2026-12-17)",
+  "settings": {
+   "ballPass": false,
+   "level": "basic",
+   "threshold": 0.5,
+   "shortPoints": false,
+   "format": "singles",
+   "range": [
+    15095.0,
+    23311.0
+   ]
+  },
+  "removedRows": 0,
+  "pad": 1.0,
+  "labCopy": "D:/bananashot-lab/ws/s4/varones2 (project/ = the project files, work/ = the work folder JSON files; the rough-resume bins stay in D:/bananashot-lab/ws/mgr/bc02-transfer)",
+  "rows": "D:/bananashot-lab/ws/s4/varones2/project/autodetect/result-20261218-005900.json",
+  "rowCount": 158
+ },
+ "open": [
+  "1 possible point(s) that the user did not add and did not decline: 5:39:54-5:40:00 (prob 0.06) (no check)",
+  "2 point(s) with no winner in score.json: 5:07:29, 5:40:33 (the row checks have no winner field, so no effect)"
+ ],
+ "expect": {
+  "seen": [],
+  "judge": []
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 15774.0,
+   "end": 15812.0
+  },
+  {
+   "type": "row",
+   "start": 15838.0,
+   "end": 15857.0
+  },
+  {
+   "type": "row",
+   "start": 15873.0,
+   "end": 15883.0
+  },
+  {
+   "type": "row",
+   "start": 15894.0,
+   "end": 15916.0
+  },
+  {
+   "type": "row",
+   "start": 15936.0,
+   "end": 15952.0
+  },
+  {
+   "type": "row",
+   "start": 15966.0,
+   "end": 15995.0
+  },
+  {
+   "type": "row",
+   "start": 16017.0,
+   "end": 16026.0
+  },
+  {
+   "type": "row",
+   "start": 16056.0,
+   "end": 16090.0
+  },
+  {
+   "type": "row",
+   "start": 16177.0,
+   "end": 16198.0
+  },
+  {
+   "type": "row",
+   "start": 16219.0,
+   "end": 16245.0
+  },
+  {
+   "type": "row",
+   "start": 16291.0,
+   "end": 16323.0
+  },
+  {
+   "type": "row",
+   "start": 16340.0,
+   "end": 16354.0
+  },
+  {
+   "type": "row",
+   "start": 16375.0,
+   "end": 16402.0
+  },
+  {
+   "type": "row",
+   "start": 16431.0,
+   "end": 16449.0
+  },
+  {
+   "type": "row",
+   "start": 16474.0,
+   "end": 16495.0
+  },
+  {
+   "type": "row",
+   "start": 16524.0,
+   "end": 16543.0
+  },
+  {
+   "type": "row",
+   "start": 16588.0,
+   "end": 16617.0
+  },
+  {
+   "type": "row",
+   "start": 16733.0,
+   "end": 16760.0
+  },
+  {
+   "type": "row",
+   "start": 16776.0,
+   "end": 16799.0
+  },
+  {
+   "type": "row",
+   "start": 16839.0,
+   "end": 16873.0
+  },
+  {
+   "type": "row",
+   "start": 16898.0,
+   "end": 16914.0
+  },
+  {
+   "type": "row",
+   "start": 16955.0,
+   "end": 16979.0
+  },
+  {
+   "type": "row",
+   "start": 17027.98,
+   "end": 17033.97,
+   "note": "from a possible point (a candidate row that a rule removed) that the user kept"
+  },
+  {
+   "type": "row",
+   "start": 17057.0,
+   "end": 17086.0
+  },
+  {
+   "type": "row",
+   "start": 17106.0,
+   "end": 17135.0
+  },
+  {
+   "type": "row",
+   "start": 17171.0,
+   "end": 17191.0
+  },
+  {
+   "type": "row",
+   "start": 17227.0,
+   "end": 17254.52
+  },
+  {
+   "type": "row",
+   "start": 17283.0,
+   "end": 17291.0
+  },
+  {
+   "type": "row",
+   "start": 17307.0,
+   "end": 17327.0
+  },
+  {
+   "type": "row",
+   "start": 17353.0,
+   "end": 17423.0
+  },
+  {
+   "type": "row",
+   "start": 17479.0,
+   "end": 17508.0
+  },
+  {
+   "type": "row",
+   "start": 17544.0,
+   "end": 17558.0
+  },
+  {
+   "type": "row",
+   "start": 17609.0,
+   "end": 17641.0
+  },
+  {
+   "type": "row",
+   "start": 17677.77,
+   "end": 17714.0
+  },
+  {
+   "type": "row",
+   "start": 17748.0,
+   "end": 17788.0
+  },
+  {
+   "type": "row",
+   "start": 17822.0,
+   "end": 17836.0
+  },
+  {
+   "type": "row",
+   "start": 17982.0,
+   "end": 17991.0
+  },
+  {
+   "type": "row",
+   "start": 17997.0,
+   "end": 18004.0
+  },
+  {
+   "type": "row",
+   "start": 18039.0,
+   "end": 18049.0
+  },
+  {
+   "type": "row",
+   "start": 18057.0,
+   "end": 18066.0
+  },
+  {
+   "type": "row",
+   "start": 18095.0,
+   "end": 18117.0
+  },
+  {
+   "type": "row",
+   "start": 18141.0,
+   "end": 18156.0
+  },
+  {
+   "type": "row",
+   "start": 18179.0,
+   "end": 18197.32
+  },
+  {
+   "type": "row",
+   "start": 18222.0,
+   "end": 18245.0
+  },
+  {
+   "type": "row",
+   "start": 18267.0,
+   "end": 18308.0
+  },
+  {
+   "type": "row",
+   "start": 18345.0,
+   "end": 18367.0
+  },
+  {
+   "type": "row",
+   "start": 18382.0,
+   "end": 18414.0
+  },
+  {
+   "type": "row",
+   "start": 18449.0,
+   "end": 18476.0
+  },
+  {
+   "type": "row",
+   "start": 18560.0,
+   "end": 18588.0
+  },
+  {
+   "type": "row",
+   "start": 18717.0,
+   "end": 18727.0
+  },
+  {
+   "type": "row",
+   "start": 18747.0,
+   "end": 18764.53
+  },
+  {
+   "type": "row",
+   "start": 18783.0,
+   "end": 18801.86
+  },
+  {
+   "type": "row",
+   "start": 18826.0,
+   "end": 18837.0
+  },
+  {
+   "type": "row",
+   "start": 18889.0,
+   "end": 18913.71
+  },
+  {
+   "type": "row",
+   "start": 18944.0,
+   "end": 18962.0
+  },
+  {
+   "type": "row",
+   "start": 18990.0,
+   "end": 19016.23
+  },
+  {
+   "type": "row",
+   "start": 19039.0,
+   "end": 19065.0
+  },
+  {
+   "type": "row",
+   "start": 19085.0,
+   "end": 19127.0
+  },
+  {
+   "type": "row",
+   "start": 19156.0,
+   "end": 19181.73
+  },
+  {
+   "type": "row",
+   "start": 19224.0,
+   "end": 19252.0
+  },
+  {
+   "type": "row",
+   "start": 19282.0,
+   "end": 19297.0
+  },
+  {
+   "type": "row",
+   "start": 19858.0,
+   "end": 19894.0
+  },
+  {
+   "type": "row",
+   "start": 19916.0,
+   "end": 19924.0
+  },
+  {
+   "type": "row",
+   "start": 19937.0,
+   "end": 19954.0
+  },
+  {
+   "type": "row",
+   "start": 19973.0,
+   "end": 19984.0
+  },
+  {
+   "type": "row",
+   "start": 20035.0,
+   "end": 20053.0
+  },
+  {
+   "type": "row",
+   "start": 20135.0,
+   "end": 20155.0
+  },
+  {
+   "type": "row",
+   "start": 20179.0,
+   "end": 20202.0
+  },
+  {
+   "type": "row",
+   "start": 20224.0,
+   "end": 20243.0
+  },
+  {
+   "type": "row",
+   "start": 20261.0,
+   "end": 20286.0
+  },
+  {
+   "type": "row",
+   "start": 20315.0,
+   "end": 20341.0
+  },
+  {
+   "type": "row",
+   "start": 20368.0,
+   "end": 20385.43
+  },
+  {
+   "type": "row",
+   "start": 20433.0,
+   "end": 20445.0
+  },
+  {
+   "type": "row",
+   "start": 20530.0,
+   "end": 20560.0
+  },
+  {
+   "type": "row",
+   "start": 20600.0,
+   "end": 20628.0
+  },
+  {
+   "type": "row",
+   "start": 20674.0,
+   "end": 20696.0
+  },
+  {
+   "type": "row",
+   "start": 20714.0,
+   "end": 20740.43
+  },
+  {
+   "type": "row",
+   "start": 20782.0,
+   "end": 20791.0
+  },
+  {
+   "type": "row",
+   "start": 20827.0,
+   "end": 20841.0
+  },
+  {
+   "type": "row",
+   "start": 20873.0,
+   "end": 20888.0
+  },
+  {
+   "type": "row",
+   "start": 20908.0,
+   "end": 20924.0
+  },
+  {
+   "type": "row",
+   "start": 20942.0,
+   "end": 20953.0
+  },
+  {
+   "type": "row",
+   "start": 20975.0,
+   "end": 21010.0
+  },
+  {
+   "type": "row",
+   "start": 21160.0,
+   "end": 21180.0
+  },
+  {
+   "type": "row",
+   "start": 21216.0,
+   "end": 21262.0
+  },
+  {
+   "type": "row",
+   "start": 21289.0,
+   "end": 21303.0
+  },
+  {
+   "type": "row",
+   "start": 21337.0,
+   "end": 21351.0
+  },
+  {
+   "type": "row",
+   "start": 21384.0,
+   "end": 21425.0
+  },
+  {
+   "type": "row",
+   "start": 21468.0,
+   "end": 21493.0
+  },
+  {
+   "type": "row",
+   "start": 21526.0,
+   "end": 21539.0
+  },
+  {
+   "type": "row",
+   "start": 21558.0,
+   "end": 21569.0
+  },
+  {
+   "type": "row",
+   "start": 21591.0,
+   "end": 21603.0
+  },
+  {
+   "type": "row",
+   "start": 21614.0,
+   "end": 21629.0
+  },
+  {
+   "type": "row",
+   "start": 21650.0,
+   "end": 21662.0
+  },
+  {
+   "type": "row",
+   "start": 21697.0,
+   "end": 21725.0
+  },
+  {
+   "type": "row",
+   "start": 21746.0,
+   "end": 21752.0
+  },
+  {
+   "type": "row",
+   "start": 21780.0,
+   "end": 21792.0
+  },
+  {
+   "type": "row",
+   "start": 21939.0,
+   "end": 21949.0
+  },
+  {
+   "type": "row",
+   "start": 21962.0,
+   "end": 21976.0
+  },
+  {
+   "type": "row",
+   "start": 22002.37,
+   "end": 22021.03
+  },
+  {
+   "type": "row",
+   "start": 22037.0,
+   "end": 22045.0
+  },
+  {
+   "type": "row",
+   "start": 22063.0,
+   "end": 22079.0
+  },
+  {
+   "type": "row",
+   "start": 22105.7,
+   "end": 22129.0
+  },
+  {
+   "type": "row",
+   "start": 22156.0,
+   "end": 22221.53
+  },
+  {
+   "type": "row",
+   "start": 22265.96,
+   "end": 22294.0
+  },
+  {
+   "type": "row",
+   "start": 22333.0,
+   "end": 22350.0
+  },
+  {
+   "type": "row",
+   "start": 22538.53,
+   "end": 22561.73
+  },
+  {
+   "type": "row",
+   "start": 22583.0,
+   "end": 22597.2
+  },
+  {
+   "type": "row",
+   "start": 22634.0,
+   "end": 22653.0
+  },
+  {
+   "type": "row",
+   "start": 22671.0,
+   "end": 22684.0
+  },
+  {
+   "type": "row",
+   "start": 22725.0,
+   "end": 22741.0
+  },
+  {
+   "type": "row",
+   "start": 22757.0,
+   "end": 22785.0
+  },
+  {
+   "type": "row",
+   "start": 22804.0,
+   "end": 22817.0
+  },
+  {
+   "type": "row",
+   "start": 22835.0,
+   "end": 22849.63
+  },
+  {
+   "type": "row",
+   "start": 22880.0,
+   "end": 22889.0
+  },
+  {
+   "type": "row",
+   "start": 22910.0,
+   "end": 22919.0
+  },
+  {
+   "type": "row",
+   "start": 22936.0,
+   "end": 22981.0
+  },
+  {
+   "type": "row",
+   "start": 23009.0,
+   "end": 23025.0
+  },
+  {
+   "type": "row",
+   "start": 23058.0,
+   "end": 23091.0
+  },
+  {
+   "type": "row",
+   "start": 23114.0,
+   "end": 23126.0
+  },
+  {
+   "type": "row",
+   "start": 23144.0,
+   "end": 23154.0
+  },
+  {
+   "type": "row",
+   "start": 23182.0,
+   "end": 23194.87
+  },
+  {
+   "type": "no_row",
+   "from": 15184.0,
+   "to": 15188.0,
+   "note": "declined by the user: run row 15186-15224"
+  },
+  {
+   "type": "no_row",
+   "from": 15236.0,
+   "to": 15240.0,
+   "note": "declined by the user: run row 15238-15288"
+  },
+  {
+   "type": "no_row",
+   "from": 15293.0,
+   "to": 15297.0,
+   "note": "declined by the user: run row 15295-15300"
+  },
+  {
+   "type": "no_row",
+   "from": 15307.0,
+   "to": 15311.0,
+   "note": "declined by the user: run row 15309-15337"
+  },
+  {
+   "type": "no_row",
+   "from": 15356.0,
+   "to": 15360.0,
+   "note": "declined by the user: run row 15358-15392"
+  },
+  {
+   "type": "no_row",
+   "from": 15397.0,
+   "to": 15401.0,
+   "note": "declined by the user: run row 15399-15414"
+  },
+  {
+   "type": "no_row",
+   "from": 15426.0,
+   "to": 15430.0,
+   "note": "declined by the user: run row 15428-15445"
+  },
+  {
+   "type": "no_row",
+   "from": 15523.0,
+   "to": 15527.0,
+   "note": "declined by the user: run row 15525-15534"
+  },
+  {
+   "type": "no_row",
+   "from": 15551.0,
+   "to": 15555.0,
+   "note": "declined by the user: run row 15553-15564"
+  },
+  {
+   "type": "no_row",
+   "from": 15595.0,
+   "to": 15599.0,
+   "note": "declined by the user: run row 15597-15613"
+  },
+  {
+   "type": "no_row",
+   "from": 15643.0,
+   "to": 15647.0,
+   "note": "declined by the user: run row 15645-15658"
+  },
+  {
+   "type": "no_row",
+   "from": 15748.0,
+   "to": 15752.0,
+   "note": "declined by the user: run row 15750-15759"
+  },
+  {
+   "type": "no_row",
+   "from": 15819.0,
+   "to": 15823.0,
+   "note": "declined by the user: run row 15821-15826"
+  },
+  {
+   "type": "no_row",
+   "from": 16568.0,
+   "to": 16572.0,
+   "note": "declined by the user: run row 16570-16577"
+  },
+  {
+   "type": "no_row",
+   "from": 16812.0,
+   "to": 16816.0,
+   "note": "declined by the user: run row 16814-16822"
+  },
+  {
+   "type": "no_row",
+   "from": 16942.0,
+   "to": 16946.0,
+   "note": "declined by the user: run row 16944-16950"
+  },
+  {
+   "type": "no_row",
+   "from": 17012.0,
+   "to": 17016.0,
+   "note": "declined by the user: run row 17014-17021"
+  },
+  {
+   "type": "no_row",
+   "from": 17035.0,
+   "to": 17039.0,
+   "note": "declined by the user: run row 17037-17044"
+  },
+  {
+   "type": "no_row",
+   "from": 17916.0,
+   "to": 17920.0,
+   "note": "declined by the user: run row 17918-17923"
+  },
+  {
+   "type": "no_row",
+   "from": 18504.0,
+   "to": 18508.0,
+   "note": "declined by the user: run row 18506-18511"
+  },
+  {
+   "type": "no_row",
+   "from": 18601.0,
+   "to": 18605.0,
+   "note": "declined by the user: run row 18603-18609"
+  },
+  {
+   "type": "no_row",
+   "from": 19452.0,
+   "to": 19456.0,
+   "note": "declined by the user: run row 19454-19463"
+  },
+  {
+   "type": "no_row",
+   "from": 19497.0,
+   "to": 19501.0,
+   "note": "declined by the user: run row 19499-19514"
+  },
+  {
+   "type": "no_row",
+   "from": 19614.0,
+   "to": 19618.0,
+   "note": "declined by the user: run row 19616-19628"
+  },
+  {
+   "type": "no_row",
+   "from": 19635.0,
+   "to": 19639.0,
+   "note": "declined by the user: run row 19637-19653"
+  },
+  {
+   "type": "no_row",
+   "from": 19660.0,
+   "to": 19664.0,
+   "note": "declined by the user: run row 19662-19674"
+  },
+  {
+   "type": "no_row",
+   "from": 19823.0,
+   "to": 19827.0,
+   "note": "declined by the user: run row 19825-19833"
+  },
+  {
+   "type": "no_row",
+   "from": 20494.0,
+   "to": 20498.0,
+   "note": "declined by the user: run row 20496-20504"
+  },
+  {
+   "type": "no_row",
+   "from": 20576.0,
+   "to": 20580.0,
+   "note": "declined by the user: run row 20578-20588"
+  },
+  {
+   "type": "no_row",
+   "from": 20849.0,
+   "to": 20853.0,
+   "note": "declined by the user: run row 20851-20860"
+  },
+  {
+   "type": "no_row",
+   "from": 21761.0,
+   "to": 21765.0,
+   "note": "declined by the user: run row 21763-21771"
+  },
+  {
+   "type": "no_row",
+   "from": 21904.0,
+   "to": 21908.0,
+   "note": "declined by the user: run row 21906-21914"
+  },
+  {
+   "type": "no_row",
+   "from": 22083.0,
+   "to": 22087.0,
+   "note": "declined by the user: run row 22085-22090"
+  },
+  {
+   "type": "no_row",
+   "from": 22175.0,
+   "to": 22179.0,
+   "note": "declined by the user: run row 22177-22230"
+  },
+  {
+   "type": "no_row",
+   "from": 22373.0,
+   "to": 22377.0,
+   "note": "declined by the user: run row 22375-22384"
+  },
+  {
+   "type": "no_row",
+   "from": 22524.0,
+   "to": 22528.0,
+   "note": "declined by the user: run row 22526-22531"
+  },
+  {
+   "type": "no_row",
+   "from": 23265.0,
+   "to": 23269.0,
+   "note": "declined by the user: run row 23267-23276"
+  }
+ ],
+ "baseline": [
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "fail",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail",
+  "fail"
+ ],
+ "status": "open",
+ "found": "S4, 2026-12-18: gap-program.md row 'New case BC02: second VARONES match'"
+}

@@ -10,11 +10,10 @@
   "720p",
   "high camera",
   "overlays",
-  "held-out benchmark",
-  "not training data",
-  "truth from the user review"
+  "truth from the user review",
+  "training data"
  ],
- "heldOut": "held-out benchmark (the user, 2026-12-17): not in the library runs or the main averages, and not training data, until the user decides",
+ "use": "training data (the user, 2026-12-17, gap-program.md row 'BC01 becomes training data; retrain tonight'; was a held-out benchmark): the S3 retrain uses 1683-8107 s. A stress case, not a target (the user: the video quality is really poor). Not in the library runs or averages.",
  "video": "varones720",
  "videoFile": "D:\\YTSave.to_YouTube_Media_Lr8htTDZMFU_50-VARONES-Adriano-MUCELLI-1-VS-Matias-GONZALEZ-RIUTORT-3-MT-1000-TENIS-STADE-20_001_720p.mp4",
  "project": "VARONES-Adriano-MUCELLI-1-VS-Matias-GONZALEZ-RIUTORT-3-MT-1000-TENIS-STADE (the user's app project; read only)",
@@ -54,7 +53,8 @@
   },
   "rows": "D:/bananashot-lab/ws/s4/varones/project/autodetect/result-20261217-144336.json",
   "removedRows": 3,
-  "labCopy": "D:/bananashot-lab/ws/s4/varones (project/ = the project files, work/ = the app work folder)"
+  "labCopy": "D:/bananashot-lab/ws/s4/varones (project/ = the project files, work/ = the app work folder)",
+  "pad": 0.5
  },
  "open": [
   "2 rows that the fault rule removed are still in the declined list, not resolved by the user: 3798-3804 s and 5713-5718 s (no check)",

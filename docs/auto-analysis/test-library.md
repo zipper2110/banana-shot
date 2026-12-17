@@ -294,19 +294,20 @@ second untracked-serve case is needed.
 ## 16. Held-out benchmark cases (S4, 2026-12-17; gap-program.md row "New case: VARONES MUCELLI broadcast")
 
 - **What.** A benchmark case is a "case/1" file in `tools/auto-analysis/benchmarks/<kind>/<id>.json`. It has the
-  form of a library case, but it is not in `cases/`: `cases.py run` and the library averages do not read it, and its
-  video is not training data. The field "heldOut" says why. The user decides when a benchmark becomes a library case
-  or training data.
+  form of a library case, but it is not in `cases/`: `cases.py run` and the library averages do not read it. The
+  field "use" says what the case is for (a held-out test, or training data). The user decides it.
 - **Truth.** The user's own review of an app project, not labels by eye: a "row" check for each reviewed point (the
   user's start and end) and a "no_row" check (the run row start +- 2 s) for each run row that the user declined.
   The field "open" lists the review items that the user did not resolve; they have no check.
 - **Runner.** `python benchmark.py [--case <id>] [--rows <result.json>] [--json <file>]` gives recall, precision
   (the rows in the eval range that match a point), the start and end errors (row -/+ 0.5 s, the import pad, against
-  the user's bounds), and BROKEN/FIXED against the baseline. Default rows: the stored run ("run"."rows"). For a new
+  the user's bounds; a case gives its import pad in "run"."pad"), and BROKEN/FIXED against the baseline. Default rows: the stored run ("run"."rows"). For a new
   run, give its result.json. Test: `test_benchmark.py`.
 - **BC01** (`benchmarks/broadcast/BC01.json`, video "varones720"): the VARONES MUCELLI project of the user. A 10 h
   public court stream, 1280x720, 30 fps, video 253 kbit/s, a high camera behind one end, broadcast overlays. Tags:
   broadcast, low bitrate, 720p, high camera. Mode rough (the app run: CPU, onnx-rough-1, basedelta, ballPass off).
+  - Use: training data since 2026-12-17 (the user; the S3 retrain), and a stress case, not a target. It was a held-out
+    benchmark before.
   - The truth covers only 1683-8107 s: 104 points (99 from the run, 5 added by hand) and 46 declined rows.
   - Open: 2 rows that the fault rule removed are not resolved (3798-3804 s, 5713-5718 s); 2 possible points of the
     review are not resolved (the app does not store their times).
@@ -318,3 +319,15 @@ second untracked-serve case is needed.
     sheets). The largest kinds: between points 17, changeover or set break 13, fault serve 8, set break with court
     sweeping and watering 6, long point split 2. Misses: 2 with no signal, 1 short point, 1 row removed by the fault
     rule, 1 bound (overlap under 50 %).
+- **BC02** (`benchmarks/broadcast/BC02.json`, video "varones720"; S4, 2026-12-18; gap-program.md row "New case BC02:
+  second VARONES match"): the second match of the same stream. The user ran the detection on the Mac (r2, master of
+  2026-12-17; Rough mode, ballPass off) and reviewed all 158 rows. Use: the held-out test of the BC01 retrain
+  model against r2; not training data.
+  - The truth covers only the match range 15095.267-23310.653 s (4:11:35-6:28:31): 122 points (all from the run; one
+    of them is a possible point that the user kept) and 37 declined rows. The import pad of this run is 1.0 s.
+  - Open: 1 possible point (5:39:54-5:40:00, prob 0.06) that the user did not add and did not decline (no check);
+    2 points with no winner in score.json (5:07:29, 5:40:33; no effect on the row checks).
+  - Baseline (the Mac run): recall 99.2 % (121 of 122), precision 76.6 % (121 of 158 rows); start error within 1 s
+    95 %, within 2 s 95 %; end error within 1 s 88 %, within 2 s 89 %; 4 starts and 10 ends more than 3 s off.
+  - The miss is the kept possible point at 4:43:48 (a rule removed its row). At 6:09:16 the user made one point of
+    two rows and declined the second row.

@@ -798,5 +798,13 @@ The work for the paid version is in `backlog-paid.md`.
   feature with a screen animation, its power and its main uses in simple
   words. The automatic point detection gets its own feature card. The
   manager's proposal for the details waits for the author's choice.
+- Decided on 2026-12-17 by the author: the main flow stays short and
+  high level; a visitor reads it in a short time. Step 2 says that the app
+  can find the points for you, with a small link to the detection feature.
+  Rule for the whole site: short at the high level, then small,
+  non-aggressive links to the places with more detail (the features page,
+  a feature page, a guide). Texts about the detection follow
+  docs/marketing/strategy.md section 3, "Automatic help, with the user in
+  control".
 - Done when: the comparison pages and the new articles are live, and the
   sitemap lists them.

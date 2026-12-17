@@ -1060,6 +1060,19 @@ class RoughReviewTest {
                         assertFalse(it.contains("The server is detected"), it)
                     }
                     assertTrue(shown("review-ends-answers"))
+                    // The manager (2026-12-18): a collapsed list shows the warning under the video; a click shows the list
+                    window.setSideCollapsed(true)
+                    assertTrue(shown("review-dock-warning"))
+                    assertTrue(shown("review-dock-dismiss"))
+                    assertTrue((window.find("review-dock-warning") as javax.swing.JComponent).toolTipText.contains("expects the ad side"))
+                    val warningBox = window.find("review-dock-warning")!!
+                    warningBox.mouseListeners.forEach { it.mouseClicked(java.awt.event.MouseEvent(warningBox, java.awt.event.MouseEvent.MOUSE_CLICKED, 0L, 0, 5, 5, 1, false)) }
+                    assertFalse(window.sideCollapsed)
+                    window.setSideCollapsed(true)
+                    click("review-dock-dismiss")
+                    assertEquals(emptyList(), window.gameWarningIds)
+                    assertFalse(shown("review-dock-warning"))
+                    assertFalse(shown("review-dock-dismiss"))
                 }
             }
         } finally {

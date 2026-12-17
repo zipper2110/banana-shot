@@ -78,11 +78,13 @@ object ReviewOptionBSnapshotMain {
      */
     private val STATES = listOf(
         "point", "gap-row", "ends-question", "all-reviewed", "overlap", "warning-end", "warning-ends",
-        "collapsed", "warning-side", "warning-side-dismissed",
+        "collapsed", "warning-side", "warning-side-dismissed", "collapsed-warning",
     ).filter { state -> System.getProperty("review.states")?.split(",")?.contains(state) ?: true }
 
     @JvmStatic
     fun main(args: Array<String>) {
+        // The look of the app (FlatLaf), as SwingMainApp sets it: with no look, a list is a default Swing list
+        SwingUtilities.invokeAndWait { org.litvin.ui.commons.AppLook.start(org.litvin.ui.commons.AppTheme.DEFAULT) }
         val out = File(args[0]).apply { mkdirs() }
         val areas = args.drop(1).map { a -> a.split('x').let { it[0].toInt() to it[1].toInt() } }.ifEmpty { AREAS }
         val languages = System.getProperty("wizard.languages")?.split(",")?.map(String::trim) ?: listOf("en")
@@ -189,8 +191,8 @@ object ReviewOptionBSnapshotMain {
                 fun key(k: String) = review.actionMap.get("review.$k").actionPerformed(null)
                 repeat(reviewed.coerceAtMost(37)) { i -> key(if (i % 3 == 1) "E" else "Q"); key("R") }
                 // The serves of the run come from the score of these winners: a new review reads them
-                if (state.startsWith("warning")) {
-                    val at = if (state.startsWith("warning-side")) sideServes(dir, points, scoring) else warningServes(dir, points, scoring, across = state == "warning-ends")
+                if (state.startsWith("warning") || state == "collapsed-warning") {
+                    val at = if (state.startsWith("warning-side") || state == "collapsed-warning") sideServes(dir, points, scoring) else warningServes(dir, points, scoring, across = state == "warning-ends")
                     review.close()
                     fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
                     review = build()
@@ -204,7 +206,7 @@ object ReviewOptionBSnapshotMain {
                     "all-reviewed" -> review.selectPoint("p38")
                     "ends-question" -> review.selectPoint("p1")
                     "overlap" -> review.selectPoint("p11")
-                    "collapsed" -> review.setSideCollapsed(true)
+                    "collapsed", "collapsed-warning" -> review.setSideCollapsed(true)
                     "warning-side-dismissed" -> review.dismissWarning()
                 }
                 val frame = JFrame().apply {

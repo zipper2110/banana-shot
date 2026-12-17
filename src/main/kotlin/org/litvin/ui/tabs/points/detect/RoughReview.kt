@@ -424,21 +424,24 @@ internal class RoughReview(
         font = UiKit.font(12f)
         foreground = if (Palette.isLightBackground) Palette.YELLOW_TEXT else Palette.ON_LIGHT
     }
-    private val gameWarningCard = object : JPanel(BorderLayout()) {
-        override fun paintComponent(g: Graphics) {
-            val g2 = g.create() as java.awt.Graphics2D
-            g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
-            if (Palette.isLightBackground) {
-                g2.color = Palette.YELLOW_TINT
-                g2.fillRoundRect(0, 0, width - 1, height - 1, WARNING_ARC, WARNING_ARC)
-                g2.color = Palette.YELLOW_LINE
-                g2.drawRoundRect(0, 0, width - 1, height - 1, WARNING_ARC, WARNING_ARC)
-            } else {
-                g2.color = Palette.YELLOW
-                g2.fillRoundRect(0, 0, width, height, WARNING_ARC, WARNING_ARC)
-            }
-            g2.dispose()
+    /** The yellow box of a warning card ([gameWarningCard], [dockWarning]). */
+    private fun paintWarningBox(g: Graphics, width: Int, height: Int) {
+        val g2 = g.create() as java.awt.Graphics2D
+        g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+        if (Palette.isLightBackground) {
+            g2.color = Palette.YELLOW_TINT
+            g2.fillRoundRect(0, 0, width - 1, height - 1, WARNING_ARC, WARNING_ARC)
+            g2.color = Palette.YELLOW_LINE
+            g2.drawRoundRect(0, 0, width - 1, height - 1, WARNING_ARC, WARNING_ARC)
+        } else {
+            g2.color = Palette.YELLOW
+            g2.fillRoundRect(0, 0, width, height, WARNING_ARC, WARNING_ARC)
         }
+        g2.dispose()
+    }
+
+    private val gameWarningCard = object : JPanel(BorderLayout()) {
+        override fun paintComponent(g: Graphics) = paintWarningBox(g, width, height)
     }.apply {
         name = "review-game-warning-card"
         isOpaque = false
@@ -549,6 +552,34 @@ internal class RoughReview(
         isFocusable = false
         addActionListener { setSideCollapsed(true) }
     }
+    /**
+     * The manager (2026-12-18): a collapsed list must not hide the warning of the selected point. The row under the
+     * video then shows a short yellow form of the card ("Warning at this point"; the full text in the tooltip, and a
+     * click shows the list with the card) and its Dismiss button.
+     */
+    private val dockWarningText = JLabel(tr("detect.review.dock.warning"), UiKit.icon(Material2MZ.REPORT_PROBLEM, 15, gameWarning.foreground), JLabel.LEFT).apply {
+        name = "review-dock-warning-text"
+        font = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
+        foreground = gameWarning.foreground
+        iconTextGap = 6
+    }
+    private val dockWarning = object : JPanel(BorderLayout()) {
+        override fun paintComponent(g: Graphics) = paintWarningBox(g, width, height)
+    }.apply {
+        name = "review-dock-warning"
+        isOpaque = false
+        isVisible = false
+        border = BorderFactory.createEmptyBorder(6, 10, 6, 12)
+        cursor = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
+        add(dockWarningText, BorderLayout.CENTER)
+        addMouseListener(object : java.awt.event.MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) = setSideCollapsed(false)
+        })
+    }
+    private val dockDismiss = button(tr("review.ends.dismiss"), null, "review-dock-dismiss", tr("review.check.dismissTip")) { dismissWarning() }.apply {
+        isVisible = false
+    }
+
     private val dock: JPanel by lazy {
         JPanel(DockLayout()).apply {
             name = "review-dock"
@@ -560,6 +591,8 @@ internal class RoughReview(
             )
             isVisible = false
             add(showSideButton)
+            add(dockWarning)
+            add(dockDismiss)
             add(dockCount)
         }
     }
@@ -712,16 +745,19 @@ internal class RoughReview(
     }
 
     /**
-     * The row of [dock]: "Show the list" at the left, then the count (or the message, while there is one), and the
-     * buttons at the right. A count or a message with no room does not show.
+     * The row of [dock]: "Show the list" at the left, then the warning and its Dismiss (while the selected point has a
+     * warning), then the count (or the message, while there is one), and the buttons at the right. A count or a message
+     * with no room does not show.
      */
     private inner class DockLayout : java.awt.LayoutManager {
         override fun addLayoutComponent(name: String?, comp: Component?) = Unit
         override fun removeLayoutComponent(comp: Component?) = Unit
         override fun minimumLayoutSize(parent: java.awt.Container) = preferredLayoutSize(parent)
 
+        private val leftParts: List<Component> get() = listOf(showSideButton, dockWarning, dockDismiss)
+
         private fun buttons(parent: java.awt.Container) =
-            parent.components.filter { it.isVisible && it !== showSideButton && it !== dockCount && it !== message }
+            parent.components.filter { it.isVisible && it !in leftParts && it !== dockCount && it !== message }
 
         override fun preferredLayoutSize(parent: java.awt.Container): Dimension {
             val insets = parent.insets
@@ -739,8 +775,10 @@ internal class RoughReview(
                 c.setBounds(x, insets.top + (height - h) / 2, w, h)
             }
             var left = insets.left
-            place(showSideButton, left, showSideButton.preferredSize.width)
-            left += showSideButton.preferredSize.width + DOCK_GAP
+            leftParts.filter { it.isVisible }.forEach { part ->
+                place(part, left, part.preferredSize.width)
+                left += part.preferredSize.width + DOCK_GAP
+            }
             var right = parent.width - insets.right
             buttons(parent).asReversed().forEach { button ->
                 val w = button.preferredSize.width
@@ -1156,8 +1194,15 @@ internal class RoughReview(
         overlapNote.isVisible = overlapped.isNotEmpty()
         // The user (2026-12-18): each warning of the card can be dismissed
         endsAnswers.isVisible = point != null && gapItem == null && point.id in gameWarnings
-        (endsAnswers.getComponent(0) as JComponent).toolTipText =
-            tr(if (point != null && endsWarning?.first == point.id) "review.ends.dismissTip" else "review.check.dismissTip")
+        val dismissTip = tr(if (point != null && endsWarning?.first == point.id) "review.ends.dismissTip" else "review.check.dismissTip")
+        (endsAnswers.getComponent(0) as JComponent).toolTipText = dismissTip
+        // The short form of the card under the video, for a collapsed list
+        dockWarning.isVisible = warning != null
+        dockWarning.toolTipText = warning?.let { Html.wrappedTooltip("$it ${tr("detect.review.dock.warningTip")}", SIDE_MIN_WIDTH) }
+        dockWarningText.toolTipText = dockWarning.toolTipText
+        dockDismiss.isVisible = endsAnswers.isVisible
+        dockDismiss.toolTipText = dismissTip
+        dock.revalidate()
         addButton.isEnabled = point != null
         val gapCount = (if (labelDir != null) labelRows.count { it.state == LabelItem.STATE_OPEN } else gapRows.size) + removedRows.size
         previousButton.isEnabled = point != null || gapItem != null

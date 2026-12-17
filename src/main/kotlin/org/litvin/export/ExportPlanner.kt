@@ -10,6 +10,7 @@ import org.litvin.CommentOverlaySpan
 import org.litvin.points.CommentV1
 import org.litvin.points.EdlIO
 import org.litvin.points.EdlV1
+import org.litvin.points.PointOverlaps
 import org.litvin.points.PointV1
 import org.litvin.projects.ProjectManifestV1
 import org.litvin.scoring.ScoreV1
@@ -39,9 +40,14 @@ data class ExportPointSummary(
     val favoriteCount: Int,
     val totalMs: Long,
     val favoriteTotalMs: Long,
-    /** Points that an "Only points" export keeps: no empty or overlapping points. */
+    /** Points that an "Only points" export keeps: no empty points. */
     val validPointCount: Int = pointCount,
     val validTotalMs: Long = totalMs,
+    /**
+     * The user (2026-12-17): the pairs of point numbers (1-based, in start order of the valid points) that overlap. The
+     * export keeps both points of a pair, so the video shows the shared part two times.
+     */
+    val overlaps: List<Pair<Int, Int>> = emptyList(),
 )
 
 data class ExportReadiness(
@@ -97,18 +103,14 @@ data class ExportRenderPlanRequest(
 )
 
 object ExportPlanner {
+    /**
+     * The points with video, in start order. The user (2026-12-17): two points that overlap both stay, and each clip is
+     * complete. Before, the export skipped the later point with no word. The Export tab tells about the overlaps
+     * ([ExportPointSummary.overlaps]).
+     */
     fun validateEdl(raw: EdlV1?): List<PointV1> {
         if (raw == null) return emptyList()
-        val points = raw.points.sortedBy { it.startMs }
-        val keeps = ArrayList<PointV1>()
-        var lastEnd = -1
-        for (point in points) {
-            if (point.startMs >= point.endMs) continue
-            if (lastEnd >= 0 && point.startMs < lastEnd) continue
-            keeps += point
-            lastEnd = point.endMs
-        }
-        return keeps
+        return raw.points.filter { it.startMs < it.endMs }.sortedWith(compareBy({ it.startMs }, { it.endMs }))
     }
 
     /**
@@ -136,6 +138,7 @@ object ExportPlanner {
             favoriteTotalMs = validFavorites.sumOf { (it.endMs - it.startMs).toLong() },
             validPointCount = validPoints.size,
             validTotalMs = validPoints.sumOf { (it.endMs - it.startMs).toLong() },
+            overlaps = PointOverlaps.pairs(validPoints).map { (a, b) -> a + 1 to b + 1 },
         )
     }
 

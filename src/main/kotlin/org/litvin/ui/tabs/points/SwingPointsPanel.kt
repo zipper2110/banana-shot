@@ -346,7 +346,8 @@ class SwingPointsPanel internal constructor(
 
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
             val label = dispatcher.getCompletedPoints().firstOrNull { it.id == pointId }?.label
-            val done = dispatcher.updatePoint(pointId, startMs, endMs, label)
+            // The user (2026-12-17): the review can save a point over another point
+            val done = dispatcher.updatePoint(pointId, startMs, endMs, label, allowOverlap = true)
             dispatcher.consumeUserMessage()
             return done
         }

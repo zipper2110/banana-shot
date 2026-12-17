@@ -285,6 +285,40 @@ class RoughReviewTest {
         }
 
     @Test
+    fun `an edge goes over the next point, the bar deletes the covered point, and the rows show the overlap (the user, 2026-12-17)`() =
+        review(rough("a", 10_000), rough("b", 21_000), rough("c", 40_000)) {
+            window.setSize(1300, 780)
+            window.addNotify()
+            window.validate()
+            val bar = window.find("review-bounds-bar") as ReviewBoundsBar
+            // The end of point 1 goes over point 2: before, it stopped at the start of point 2
+            bar.dragForTest(bar.xForTest(20_000), bar.xForTest(25_000))
+            assertEquals(10_000, host.points().first().startMs)
+            assertTrue(kotlin.math.abs(host.points().first().endMs - 25_000) < 100, host.points().first().endMs.toString())   // a pixel of the bar
+            assertEquals(mapOf("a" to listOf(2), "b" to listOf(1)), window.overlapsForTest())
+            assertTrue(shown("review-overlap-note"))
+            assertTrue(text("review-overlap-note").contains("Overlaps point 2."), text("review-overlap-note"))
+            val delete = bar.deleteButtonsForTest.single()
+            assertEquals("review-delete-overlapped-2", delete.name)
+            assertTrue(delete.isVisible)
+            // The pointer stays at the right end of the bar: the window grows, and the end follows it
+            val end = bar.windowForTest.last
+            bar.dragForTest(bar.xForTest(25_000), bar.width - 11, grows = 20)
+            // 20 steps of 250 ms; the pointer is a pixel inside the end of the bar
+            assertTrue(kotlin.math.abs(host.points().first().endMs - (end + 20 * 250)) < 100, host.points().first().endMs.toString())
+            // One click on Delete over point 2 deletes it; point 1 stays selected; Ctrl+Z puts it back
+            bar.deleteButtonsForTest.single().doClick()
+            assertEquals(listOf("b"), host.declined)
+            assertEquals(listOf("a", "c"), host.points().map { it.id })
+            assertTrue(text("review-point-title").startsWith("Point 1 "), text("review-point-title"))
+            assertFalse(shown("review-overlap-note"))
+            assertTrue(bar.deleteButtonsForTest.isEmpty())
+            key("ctrl Z")
+            assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
+            assertEquals(mapOf("a" to listOf(2), "b" to listOf(1)), window.overlapsForTest())
+        }
+
+    @Test
     fun `delete, add and undo work as in the lab review`() = review(rough("a", 10_000), rough("b", 30_000), rough("c", 50_000)) {
         key("DELETE")                                                             // an automatic point goes with no question
         assertEquals(listOf("a"), host.declined)

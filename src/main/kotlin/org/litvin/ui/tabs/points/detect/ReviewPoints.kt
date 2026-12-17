@@ -70,7 +70,10 @@ internal interface ReviewPoints {
      */
     fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
 
-    /** Moves the start and the end of the clip. Returns false when the project does not accept the new times. */
+    /**
+     * Moves the start and the end of the clip. Returns false when the project does not accept the new times. The clip
+     * can go over another clip (the user, 2026-12-17).
+     */
     fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean
 
     fun deletePoint(pointId: String)

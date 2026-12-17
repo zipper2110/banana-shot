@@ -60,7 +60,8 @@ object ReviewOptionBSnapshotMain {
     private const val FRAME_Y = 67
     private const val MIN_ROWS = 3
 
-    private val STATES = listOf("point", "gap-row", "ends-question", "all-reviewed")
+    /** "overlap" (the user, 2026-12-17): point 11 goes over point 12, and point 11 is selected (it has no serve warning). */
+    private val STATES = listOf("point", "gap-row", "ends-question", "all-reviewed", "overlap")
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -127,7 +128,9 @@ object ReviewOptionBSnapshotMain {
         val dir = Files.createTempDirectory("review-option-b").toFile()
         var found = 0
         try {
-            val points = points()
+            val points = points().let { all ->
+                if (state != "overlap") all else all.map { if (it.id == "p11") it.copy(endMs = all[11].startMs + 4_000) else it }
+            }
             ScoreIO.writeForProjectDir(dir.path, ScoreV1(scoreSettingsReviewed = true))
             // The run: sure serves at the first point of the first 3 games, for the first-server question
             val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
@@ -173,6 +176,7 @@ object ReviewOptionBSnapshotMain {
                     }
                     "all-reviewed" -> review.selectPoint("p38")
                     "ends-question" -> review.selectPoint("p1")
+                    "overlap" -> review.selectPoint("p11")
                 }
                 val frame = JFrame().apply {
                     contentPane = review

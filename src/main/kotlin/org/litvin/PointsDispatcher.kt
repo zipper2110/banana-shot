@@ -42,8 +42,14 @@ class PointsDispatcher {
         return m
     }
 
-    /** Update an existing point by id with validation (2.14/2.7). Returns true on success. */
-    fun updatePoint(id: String, newStartMsRaw: Long, newEndMsRaw: Long, newLabel: String?): Boolean {
+    /**
+     * Update an existing point by id with validation (2.14/2.7). Returns true on success.
+     *
+     * Overlaps (the user, 2026-12-17): the review saves a point over another point with [allowOverlap]. Other edits
+     * cannot make a new overlap. An overlap that the point has already does not block the edit, so the user can fix it
+     * in the Points tab, or change only the label or the outcome.
+     */
+    fun updatePoint(id: String, newStartMsRaw: Long, newEndMsRaw: Long, newLabel: String?, allowOverlap: Boolean = false): Boolean {
         val idx = points.indexOfFirst { it.id == id }
         if (idx < 0) {
             notifyUser(tr("dispatch.point.notFound", "id" to id))
@@ -57,16 +63,16 @@ class PointsDispatcher {
             notifyUser(tr("dispatch.point.invalidEdit"))
             return false
         }
-        // Overlap check against all other points (half-open [s,e))
-        val overlaps = points.withIndex().any { (i, p) ->
+        // Overlap check against all other points (half-open [s,e)): only a point that the old times do not overlap
+        val old = points[idx]
+        val overlaps = !allowOverlap && points.withIndex().any { (i, p) ->
             if (i == idx) return@any false
-            s < p.endMs && p.startMs < e
+            s < p.endMs && p.startMs < e && !(old.startMs < p.endMs && p.startMs < old.endMs)
         }
         if (overlaps) {
             notifyUser(tr("dispatch.point.editOverlap"))
             return false
         }
-        val old = points[idx]
         // The replays keep their source times and stay inside the new window of the point (B-50).
         val updated = Replays.fitted(old.copy(startMs = s, endMs = e, label = newLabel))
         points[idx] = updated
@@ -243,10 +249,11 @@ class PointsDispatcher {
 
     /**
      * Puts back a deleted point with its id and its mark (Undo in the review window). Returns false when a point has
-     * its id, or when it is over another point.
+     * its id. The point can go over another point: the review saves overlaps (the user, 2026-12-17), and the user can
+     * delete a point that the selected point covers, then undo it.
      */
     fun restorePoint(point: PointV1): Boolean {
-        if (points.any { it.id == point.id } || overlapsExisting(point.startMs, point.endMs)) return false
+        if (points.any { it.id == point.id }) return false
         points.add(point)
         sortPoints()
         onPointsChanged?.invoke()

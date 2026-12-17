@@ -38,10 +38,20 @@ internal class ExportContentCards : Stack(6) {
 
     /**
      * Shows the values. The lengths are for the valid points only, because the export skips
-     * empty and overlapping points. A null value shows a dash. The full video has no point count.
+     * empty points. A null value shows a dash. The full video has no point count.
+     *
+     * The user (2026-12-17): when points overlap, the "Only points" card names them in yellow, because the video shows
+     * the shared part two times.
      */
     fun show(summary: ExportPointSummary?, sourceDurationMs: Long?) {
         val (full, pointsEntry, favoritesEntry) = entries
+        val overlaps = summary?.overlaps.orEmpty()
+        val pointsSub = if (overlaps.isEmpty()) {
+            pointsEntry.summary
+        } else {
+            tr("export.content.points.overlap", "pairs" to overlaps.joinToString(", ") { (a, b) -> tr("export.content.points.overlapPair", "a" to a, "b" to b) })
+        }
+        points.subText.setText(pointsSub, points.subText.runs.first().font, if (overlaps.isEmpty()) Palette.FG_2 else Palette.YELLOW)
         showValues(full, sourceDurationMs?.let(RenderFormatting::formatDurationWords), null)
         showValues(pointsEntry, summary?.let { RenderFormatting.formatDurationWords(it.validTotalMs) }, summary?.validPointCount)
         showValues(favoritesEntry, summary?.let { RenderFormatting.formatDurationWords(it.favoriteTotalMs) }, summary?.favoriteCount)
@@ -57,7 +67,7 @@ internal class ExportContentCards : Stack(6) {
             else -> tr("export.points", "count" to count)
         }
         card.metaUnit.setText(unit, card.metaUnit.runs.first().font, if (count == 0) Palette.YELLOW else Palette.FG_2)
-        card.getAccessibleContext().accessibleName = listOf(entry.title, entry.summary, length ?: DASH, unit)
+        card.getAccessibleContext().accessibleName = listOf(entry.title, card.subText.runs.joinToString("") { it.text }, length ?: DASH, unit)
             .filter { it.isNotEmpty() }
             .joinToString(", ")
         card.revalidate()

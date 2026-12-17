@@ -24,6 +24,7 @@ import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.VideoOverlay
 import org.litvin.points.AutoKind
 import org.litvin.points.AutoMarkV1
+import org.litvin.points.PointOverlaps
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
@@ -102,6 +103,9 @@ internal class RoughReview(
     private val onClosed: () -> Unit,
 ) : JPanel(BorderLayout()), ReviewView {
     private var points: List<PointV1> = emptyList()
+
+    /** The user (2026-12-17): for each index of [points] with an overlap, the indexes of the other points ([PointOverlaps]). */
+    private var overlaps: Map<Int, List<Int>> = emptyMap()
     private var selectedId: String? = null
 
     /** The selected point, or null: the Detect tab opens the review there again when the user comes back. */
@@ -237,6 +241,7 @@ internal class RoughReview(
         onPreview = { ms -> stopAtMs = null; player.pause(); player.seek(ms); showTime(ms) },
         onCommit = { start, end -> commitBounds(start, end) },
         onSeek = { ms -> seekInRange(ms) },
+        onDeleteOther = { id -> deleteCovered(id) },
     )
     private val startHereButton = button(tr("detect.review.startHere"), Material2AL.FIRST_PAGE, "review-start-here", tr("detect.review.startHereTip"), keys = listOf("I")) { setStartHere() }
     private val endHereButton = button(tr("detect.review.endHere"), Material2AL.LAST_PAGE, "review-end-here", tr("detect.review.endHereTip"), keys = listOf("O")) { setEndHere() }
@@ -403,6 +408,17 @@ internal class RoughReview(
     /** A197 item 20: the game check of the selected point (the lab text), under its title. Hidden with no warning. */
     private val gameWarning = JLabel().apply {
         name = "review-game-warning"
+        font = UiKit.font(12f)
+        foreground = Palette.RED_TEXT
+        isVisible = false
+    }
+    /**
+     * The user (2026-12-17): the selected point goes over another point. The note says which point, in red, above the
+     * bounds bar, near the Delete button over that point. Not in the list column: on a small screen the list there
+     * must keep its rows.
+     */
+    private val overlapNote = JLabel().apply {
+        name = "review-overlap-note"
         font = UiKit.font(12f)
         foreground = Palette.RED_TEXT
         isVisible = false
@@ -585,6 +601,7 @@ internal class RoughReview(
             isOpaque = true
             background = Palette.OVERLAY
             border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
+            add(overlapNote)
             add(bar)
             add(barHint)
         }
@@ -809,6 +826,7 @@ internal class RoughReview(
     private fun reload() {
         val before = selectedPoint()
         points = host.points()
+        overlaps = PointOverlaps.byIndex(points)
         if (points.none { it.id == selectedId }) {
             selectedId = before?.let { old -> points.minByOrNull { abs(it.startMs - old.startMs) }?.id }
         }
@@ -857,7 +875,7 @@ internal class RoughReview(
             val rows = points.mapIndexed { index, point ->
                 Row(
                     index + 1, point, winners[index], gaps[index], servers[point.id], point.id in gameWarnings,
-                    sides[index],
+                    sides[index], overlaps[index].orEmpty().map { it + 1 },
                 )
             }
             // A gap row goes between the two points of its gap (A92).
@@ -896,8 +914,9 @@ internal class RoughReview(
             bar.setState(0, 1, null, null, 0, 1, emptyList())
         } else {
             val index = points.indexOf(point)
-            val minStart = points.getOrNull(index - 1)?.endMs?.toLong() ?: 0L
-            val maxEnd = points.getOrNull(index + 1)?.startMs?.toLong() ?: total
+            // The user (2026-12-17): an edge can go over the points around it (the detection can split one point into two)
+            val minStart = 0L
+            val maxEnd = total.coerceAtLeast(point.endMs.toLong())
             val gap = gapView?.takeIf { it.first == point.id }?.second
             val windowStart = (point.startMs - WINDOW_PAD_MS).coerceAtLeast(0)
             val windowEnd = (maxOf(point.endMs.toLong(), gap?.last ?: 0L) + WINDOW_PAD_MS).coerceAtMost(total.coerceAtLeast(point.endMs.toLong()))
@@ -912,6 +931,9 @@ internal class RoughReview(
                 points.filter { it.id != point.id }.map { it.startMs.toLong()..it.endMs.toLong() },
                 removedRows.filter { it.gapItem || it.candidate }.map { it.pointStartMs.toLong()..it.pointEndMs.toLong() },
                 selectedRuleRow()?.let { it.pointStartMs.toLong()..it.pointEndMs.toLong() },
+                overlaps[index].orEmpty().map { other ->
+                    ReviewBoundsBar.Covered(points[other].id, other + 1, points[other].startMs.toLong()..points[other].endMs.toLong())
+                },
             )
         }
         val open = points.count { it.auto?.checked == false }
@@ -992,6 +1014,11 @@ internal class RoughReview(
         val warning = point?.let { gameWarnings[it.id] }
         gameWarning.text = warning?.let { Html.wrappedTooltip(it, SIDE_MIN_WIDTH - 40) }
         gameWarning.isVisible = warning != null
+        val overlapped = point?.let { overlaps[points.indexOf(it)] }.orEmpty().takeIf { gapItem == null }.orEmpty()
+        overlapNote.text = overlapped.takeIf { it.isNotEmpty() }?.let { others ->
+            tr("detect.review.overlap.note", "numbers" to others.joinToString(", ") { (it + 1).toString() })
+        }
+        overlapNote.isVisible = overlapped.isNotEmpty()
         endsAnswers.isVisible = point != null && endsWarning?.first == point.id && point.id !in endsChecking
         addButton.isEnabled = point != null
         acceptAllButton.isEnabled = points.isNotEmpty()
@@ -1294,6 +1321,29 @@ internal class RoughReview(
         val fault = reason == DeclinedPoint.REASON_FAULT && point.auto != null
         say(if (fault) tr("detect.label.faultDeleted", "number" to index + 1) else tr("detect.review.deleted", "number" to index + 1))
     }
+
+    /**
+     * The user (2026-12-17): the Delete button over a point that the selected point covers. The point goes with no
+     * question, as Delete does for an automatic point; Ctrl+Z puts it back. The selected point stays selected.
+     */
+    private fun deleteCovered(id: String, reason: String? = labelDir?.let { DeclinedPoint.REASON_OTHER }) {
+        val point = points.firstOrNull { it.id == id } ?: return
+        player.pause()
+        val index = points.indexOf(point)
+        val winner = host.winnerOf(point.id)
+        when {
+            point.auto == null -> host.deletePoint(point.id)
+            reason == null -> host.declinePoint(point.id)
+            else -> host.declinePoint(point.id, reason)
+        }
+        undoSteps.addLast(UndoStep.Deleted(point, winner))
+        reload()
+        say(tr("detect.review.deleted", "number" to index + 1))
+    }
+
+    /** For tests: the numbers of the points that each point row overlaps, by point id (only rows with an overlap). */
+    internal fun overlapsForTest(): Map<String, List<Int>> =
+        overlaps.entries.associate { (index, others) -> points[index].id to others.map { it + 1 } }
 
     /**
      * The state of this review that the project files do not keep: the undo steps (Ctrl+Z) and the gap rows that the
@@ -2193,6 +2243,8 @@ internal class RoughReview(
         val midGame: Boolean = false,
         /** A197 item 23: the serve side that the score expects, or null when the score before the point is not known. */
         val side: ServeSide? = null,
+        /** The user (2026-12-17): the numbers of the points that this point overlaps. */
+        val overlaps: List<Int> = emptyList(),
     )
 
     /**
@@ -2322,11 +2374,19 @@ internal class RoughReview(
                     g2.color = Palette.FG_3
                     g2.drawString(side.label, markX, baseline)
                 }
-                current.gapMs?.let { gap ->
-                    val text = ReviewGaps.text(gap)
-                    g2.font = UiKit.font(11.5f)
-                    g2.color = Palette.FG_3
+                // The user (2026-12-17): a point over another point shows that point in red, in place of the gap
+                if (current.overlaps.isNotEmpty()) {
+                    val text = tr("detect.review.overlap.row", "numbers" to current.overlaps.joinToString(", "))
+                    g2.font = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
+                    g2.color = Palette.RED_TEXT
                     g2.drawString(text, width - GAP_RIGHT - g2.fontMetrics.stringWidth(text), baseline)
+                } else {
+                    current.gapMs?.let { gap ->
+                        val text = ReviewGaps.text(gap)
+                        g2.font = UiKit.font(11.5f)
+                        g2.color = Palette.FG_3
+                        g2.drawString(text, width - GAP_RIGHT - g2.fontMetrics.stringWidth(text), baseline)
+                    }
                 }
                 // The state: a dot for a clip to review, a check mark for a reviewed automatic clip.
                 val mark = point.auto

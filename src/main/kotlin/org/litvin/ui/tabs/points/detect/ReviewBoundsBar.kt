@@ -2,7 +2,9 @@ package org.litvin.ui.tabs.points.detect
 
 import org.litvin.i18n.tr
 import org.litvin.shared.util.Timecode
+import org.kordamp.ikonli.material2.Material2AL
 import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import java.awt.Cursor
 import java.awt.Dimension
@@ -22,12 +24,21 @@ import kotlin.math.roundToLong
  *
  * During a drag of an edge, [onPreview] gets the time of the edge, so the video can show it. [onCommit] gets the new
  * start and end when the user releases the edge.
+ *
+ * The user (2026-12-17): an edge can go over the next or the previous point (the detection can split one point into
+ * two). While the pointer stays at the left or the right end of the bar during a drag, the window grows on that side
+ * ([growWindow]), so the edge can go far. A point that the selected point now covers shows as a gray block with a red
+ * line, and a Delete button over it ([onDeleteOther]): one click deletes that point.
  */
 internal class ReviewBoundsBar(
     private val onPreview: (Long) -> Unit,
     private val onCommit: (Long, Long) -> Unit,
     private val onSeek: (Long) -> Unit,
+    private val onDeleteOther: (String) -> Unit = {},
 ) : JComponent() {
+    /** A point that the selected point overlaps: its id, its number in the list, and its times. */
+    data class Covered(val id: String, val number: Int, val range: LongRange)
+
     private var windowStart = 0L
     private var windowEnd = 1L
     private var start = 0L
@@ -40,10 +51,20 @@ internal class ReviewBoundsBar(
     private var playheadMs = 0L
     private var hasPoint = false
     private var shots: List<ShotView> = emptyList()
+    private var covered: List<Covered> = emptyList()
+
+    /** The Delete button over each covered point, in the order of [covered]. */
+    private var deleteButtons: List<UiButton> = emptyList()
 
     private enum class Drag { NONE, START, END, SEEK }
 
     private var drag = Drag.NONE
+
+    /** The x of the pointer in the last drag event: the grow timer moves the edge with it. */
+    private var dragX = 0
+
+    /** During a drag of an edge: grows the window while the pointer is at an end of the bar. */
+    private val growTimer = javax.swing.Timer(GROW_TICK_MS, { growWindow() })
 
     /** The start and the end that the bar shows now: during a drag, the times of the drag. */
     val shownStart: Long get() = start
@@ -52,6 +73,7 @@ internal class ReviewBoundsBar(
     init {
         name = "review-bounds-bar"
         isOpaque = false
+        layout = null
         val mouse = object : MouseAdapter() {
             override fun mousePressed(e: MouseEvent) {
                 if (!isEnabled || !hasPoint) return
@@ -64,7 +86,11 @@ internal class ReviewBoundsBar(
             override fun mouseReleased(e: MouseEvent) {
                 val was = drag
                 drag = Drag.NONE
-                if (was == Drag.START || was == Drag.END) onCommit(start, end)
+                growTimer.stop()
+                if (was == Drag.START || was == Drag.END) {
+                    onCommit(start, end)
+                    layoutButtons()
+                }
             }
 
             override fun mouseMoved(e: MouseEvent) {
@@ -113,6 +139,7 @@ internal class ReviewBoundsBar(
         others: List<LongRange>,
         gapItems: List<LongRange> = emptyList(),
         gapItemSelected: LongRange? = null,
+        covered: List<Covered> = emptyList(),
     ) {
         if (drag == Drag.START || drag == Drag.END) return
         this.windowStart = windowStart
@@ -125,8 +152,46 @@ internal class ReviewBoundsBar(
         this.others = others
         this.gapItems = gapItems
         this.gapItemSelected = gapItemSelected
+        showCovered(covered)
         repaint()
     }
+
+    /** Makes a Delete button for each covered point, when the covered points change. */
+    private fun showCovered(covered: List<Covered>) {
+        if (covered == this.covered) return layoutButtons()
+        this.covered = covered
+        deleteButtons.forEach(::remove)
+        deleteButtons = covered.map { other ->
+            UiButton(tr("detect.review.overlap.delete", "number" to other.number), Material2AL.DELETE_OUTLINE, UiButton.Kind.DANGER, buttonHeight = BUTTON_HEIGHT, fontSize = 11.5f, padX = 8, iconSize = 14).apply {
+                name = "review-delete-overlapped-${other.number}"
+                toolTipText = tr("detect.review.overlap.deleteTip", "number" to other.number)
+                // Space plays the video, so the button does not take the focus
+                isFocusable = false
+                addActionListener { onDeleteOther(other.id) }
+            }
+        }
+        deleteButtons.forEach { add(it) }
+        layoutButtons()
+    }
+
+    /** Puts each Delete button in the middle of the shown part of its point, on the bar. No shown part: no button. */
+    private fun layoutButtons() {
+        val dragging = drag == Drag.START || drag == Drag.END
+        covered.zip(deleteButtons).forEach { (other, button) ->
+            val from = maxOf(other.range.first, windowStart)
+            val to = minOf(other.range.last, windowEnd)
+            button.isVisible = !dragging && to > from
+            if (!button.isVisible) return@forEach
+            val size = button.preferredSize
+            val x = ((xOf(from) + xOf(to) - size.width) / 2).coerceIn(trackX, (trackX + trackWidth - size.width).coerceAtLeast(trackX))
+            button.setBounds(x, LABEL_HEIGHT + (TRACK_HEIGHT - BUTTON_HEIGHT) / 2, size.width, BUTTON_HEIGHT)
+        }
+    }
+
+    override fun doLayout() = layoutButtons()
+
+    /** For tests: the Delete buttons over the covered points. */
+    internal val deleteButtonsForTest: List<UiButton> get() = deleteButtons
 
     fun setPlayhead(ms: Long) {
         if (ms == playheadMs) return
@@ -154,6 +219,9 @@ internal class ReviewBoundsBar(
     }
 
     private fun moved(x: Int) {
+        dragX = x
+        if (drag == Drag.START || drag == Drag.END) layoutButtons()
+        if ((drag == Drag.START || drag == Drag.END) && atEnd(x) != 0) growTimer.start() else growTimer.stop()
         val ms = msAt(x)
         when (drag) {
             Drag.START -> {
@@ -169,6 +237,41 @@ internal class ReviewBoundsBar(
         }
         repaint()
     }
+
+    /** -1 when [x] is at the left end of the bar, 1 at the right end, else 0. */
+    private fun atEnd(x: Int): Int = when {
+        x <= trackX + GROW_ZONE -> -1
+        x >= trackX + trackWidth - GROW_ZONE -> 1
+        else -> 0
+    }
+
+    /** One step of the window growth: the side of the pointer grows (not past [minStart] or [maxEnd]), and the edge follows. */
+    internal fun growWindow() {
+        if (drag != Drag.START && drag != Drag.END) return growTimer.stop()
+        when (atEnd(dragX)) {
+            -1 -> windowStart = (windowStart - GROW_STEP_MS).coerceAtLeast(minOf(minStart, windowStart))
+            1 -> windowEnd = (windowEnd + GROW_STEP_MS).coerceAtMost(maxOf(maxEnd, windowEnd))
+            else -> return growTimer.stop()
+        }
+        moved(dragX)
+    }
+
+    /** For tests: a drag of an edge, as the mouse does it. */
+    internal fun dragForTest(fromX: Int, toX: Int, grows: Int = 0, release: Boolean = true) {
+        val frame = this
+        val y = LABEL_HEIGHT + TRACK_HEIGHT / 2
+        fun event(id: Int, x: Int) = MouseEvent(frame, id, 0L, 0, x, y, x, y, 1, false, MouseEvent.BUTTON1)
+        mouseListeners.forEach { it.mousePressed(event(MouseEvent.MOUSE_PRESSED, fromX)) }
+        mouseMotionListeners.forEach { it.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, toX)) }
+        repeat(grows) { growWindow() }
+        if (release) mouseListeners.forEach { it.mouseReleased(event(MouseEvent.MOUSE_RELEASED, toX)) }
+    }
+
+    /** For tests: the x of a time on the bar now. */
+    internal fun xForTest(ms: Long): Int = xOf(ms)
+
+    /** For tests: the window that the bar shows now. */
+    internal val windowForTest: LongRange get() = windowStart..windowEnd
 
     override fun getPreferredSize() = Dimension(400, BAR_HEIGHT)
 
@@ -218,6 +321,17 @@ internal class ReviewBoundsBar(
                 g2.color = Palette.LIME
                 g2.fillRoundRect(x1 - EDGE / 2, top - 2, EDGE, h + 4, 4, 4)
                 g2.fillRoundRect(x2 - EDGE / 2, top - 2, EDGE, h + 4, 4, 4)
+            }
+            // The points that the selected point covers: over the lime, so the user sees them, with a red line
+            covered.forEach { other ->
+                val x1 = xOf(other.range.first.coerceAtLeast(windowStart))
+                val x2 = xOf(other.range.last.coerceAtMost(windowEnd))
+                if (x2 > x1) {
+                    g2.color = Palette.LINE_3
+                    g2.fillRoundRect(x1, top + 6, x2 - x1, h - 12, 6, 6)
+                    g2.color = Palette.RED
+                    g2.drawRoundRect(x1, top + 6, x2 - x1, h - 12, 6, 6)
+                }
             }
             g2.clip = null
             if (hasPoint) {
@@ -285,5 +399,11 @@ internal class ReviewBoundsBar(
         const val EDGE = 6
         const val GRAB = 9
         const val MIN_LENGTH_MS = 300L
+        const val BUTTON_HEIGHT = 24
+
+        /** The drag grows the window when the pointer is this near to an end of the bar: a step of time each tick. */
+        const val GROW_ZONE = 12
+        const val GROW_TICK_MS = 40
+        const val GROW_STEP_MS = 250L
     }
 }

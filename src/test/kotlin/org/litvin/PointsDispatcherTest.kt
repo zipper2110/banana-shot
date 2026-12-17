@@ -192,6 +192,26 @@ class PointsDispatcherTest {
         assertEquals(mark, d.getCompletedPoints().first().auto)
         assertEquals(2, changes)
         assertEquals(false, d.restorePoint(a), "the id is used")
-        assertEquals(false, d.restorePoint(a.copy(id = "c", startMs = 8500, endMs = 9500)), "over another point")
+        // The user (2026-12-17): the review saves overlaps, so Undo can put back a point over another point
+        assertTrue(d.restorePoint(a.copy(id = "c", startMs = 8500, endMs = 9500)), "over another point")
+    }
+
+    @Test
+    fun theReviewSavesAnOverlapAndAnEditInThePointsTabCanFixIt() {
+        val d = newDispatcher()
+        d.setPoints(listOf(org.litvin.points.PointV1(id = "a", startMs = 1000, endMs = 5000), org.litvin.points.PointV1(id = "b", startMs = 6000, endMs = 9000)))
+        // The Points tab cannot make a new overlap
+        assertEquals(false, d.updatePoint("a", 1000, 7000, null))
+        assertTrue(d.consumeUserMessage()!!.contains("overlaps"))
+        // The review can (the detection split one point into two)
+        assertTrue(d.updatePoint("a", 1000, 7000, null, allowOverlap = true))
+        assertEquals(listOf(1000 to 7000, 6000 to 9000), d.getCompletedPoints().map { it.startMs to it.endMs })
+        // An edit of a point with an overlap that it has already: a label change and a fix go through
+        assertTrue(d.updatePoint("a", 1000, 7000, "long"))
+        assertTrue(d.updatePoint("b", 6500, 9000, null))
+        assertTrue(d.updatePoint("a", 1000, 6500, "long"))
+        // A grow into a third point is a new overlap
+        assertTrue(d.restorePoint(org.litvin.points.PointV1(id = "c", startMs = 9500, endMs = 10000)))
+        assertEquals(false, d.updatePoint("b", 6500, 9800, null))
     }
 }

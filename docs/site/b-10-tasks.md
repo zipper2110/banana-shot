@@ -111,6 +111,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 65 | Guide "How to cut the dead time from a tennis match video", "Good" of marking by hand (board 8, Q4; the author, 2026-12-18): "By hand, any camera and any angle work, because you decide where each point is." |
 | 66 | Same guide, "Hard" (board 8, Q5; the author, 2026-12-18): "By hand, you go through the match once, and you can go faster between the points. Or the automatic detection finds the points for you, and you just review them." No camera tip here ("works best with a still camera behind the baseline"): it is not relevant in this place. |
 | 67 | Same guide, table "At a glance", row "What you do", column "Tennis video editor, like BananaShot" (board 8, Q6; the author, 2026-12-18): "Mark the start and the end of each point, or let the app detect them for you". |
+| 68 | Guide "SwingVision alternatives for Windows", BananaShot entry, the sentence on the marking (board 8, Q7; the author, 2026-12-18): "You can mark each point yourself, or let the app find the points first and check them. For each point, you pick the winner." No "preview" mark. Say "you pick the winner", not "you click the player who won it". |
 
 ## Open questions
 

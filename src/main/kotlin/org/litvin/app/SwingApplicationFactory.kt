@@ -118,6 +118,14 @@ object SwingApplicationFactory {
     private const val CARD_TEST = "test"
     private const val SIDEBAR_BUTTON_GAP = 6
     private const val SIDEBAR_GROUP_GAP = 28
+
+    /**
+     * A199 (S2): a gap of the sidebar. It has [gap] px, but a low window (1280x700 or 1366x728: the Detect button
+     * made the sidebar about 744 px high) can make it as small as 2 px, so that Help and More stay in the window.
+     * BoxLayout makes the gaps and the buttons ([UiStyles.SidebarButton] minimum height) smaller together.
+     */
+    private fun sidebarGap(gap: Int): Box.Filler =
+        Box.Filler(Dimension(0, minOf(gap, 2)), Dimension(0, gap), Dimension(0, gap))
     private val HELP_BUTTON_HINT get() = tr("nav.help.hint", "key" to AppShortcuts.helpKey)
 
     /**
@@ -312,12 +320,12 @@ object SwingApplicationFactory {
             fun addItem(button: UiStyles.SidebarButton, container: JPanel = sidebar) {
                 button.alignmentX = 0f
                 button.maximumSize = Dimension(Int.MAX_VALUE, maxOf(64, button.preferredSize.height))
-                if (container.componentCount > 0) container.add(Box.createRigidArea(Dimension(0, SIDEBAR_BUTTON_GAP)))
+                if (container.componentCount > 0) container.add(sidebarGap(SIDEBAR_BUTTON_GAP))
                 container.add(button)
             }
 
             fun addGroup(group: JPanel) {
-                sidebar.add(Box.createRigidArea(Dimension(0, SIDEBAR_GROUP_GAP)))
+                sidebar.add(sidebarGap(SIDEBAR_GROUP_GAP))
                 sidebar.add(group)
             }
 
@@ -603,7 +611,7 @@ object SwingApplicationFactory {
             }.apply { name = "nav-share" }
             addItem(btnShare, groupVideo)
             // addItem adds the usual button gap before Export. Together they make the same gap as between the groups.
-            sidebar.add(Box.createRigidArea(Dimension(0, SIDEBAR_GROUP_GAP - SIDEBAR_BUTTON_GAP)))
+            sidebar.add(sidebarGap(SIDEBAR_GROUP_GAP - SIDEBAR_BUTTON_GAP))
             btnExport = UiStyles.sidebarButton(tr("nav.export"), UiStyles.exportIcon()) {
                 showTitle(tr("tab.export"))
                 goTo(CARD_EXPORT, byUser = !navigatingInCode)
@@ -649,9 +657,9 @@ object SwingApplicationFactory {
                 alignmentX = 0f
                 maximumSize = Dimension(Int.MAX_VALUE, 64)
             })
-            sidebar.add(Box.createRigidArea(Dimension(0, 6)))
+            sidebar.add(sidebarGap(SIDEBAR_BUTTON_GAP))
             sidebar.add(btnHelp)
-            sidebar.add(Box.createRigidArea(Dimension(0, 6)))
+            sidebar.add(sidebarGap(SIDEBAR_BUTTON_GAP))
             val moreDialog = lazy {
                 val privacyPage = if (analyticsController != null && analyticsConfig != null && services.analyticsPreferences != null) {
                     // Each time the user turns the statistics off, the app author asks to keep them on.

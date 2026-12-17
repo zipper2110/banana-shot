@@ -40,6 +40,8 @@ import kotlin.math.ceil
  * 1280x700. Each page line says if the page scrolls. A page that scrolls, or a control that is cut, is a problem too.
  * The exit code is 1 when a page has a problem.
  * -Dwizard.languages=en,de,ja (the codes of [AppLanguage]) makes the pages in each language; the default is English.
+ * A199 (S2): UiKit and UiFonts keep the fonts of the first language of the JVM. Japanese and Chinese have fonts of
+ * their own, so start one JVM for each of them (else their semibold texts show empty boxes).
  * -Dwizard.compare=<folder of the mock PNGs> (S3, 2026-12-17: the exact copy of option B): the window has the tab only,
  * and the tool puts each page next to the option B mockup of the same state (side-<page>.png). Use it with the work
  * area 1202x754 at -Dsun.java2d.uiScale=1.0: the tab is then 1202x724, as the tab of the mockup at 1280x800.
@@ -252,7 +254,7 @@ object WizardScaleSnapshotMain {
             frame.validate()
             lay(frame.contentPane)
             // The check takes the tab only: the sidebar of this tool is a picture of the sidebar of the app
-            val found = WizardFit.fitProblems(tab) + narrowTexts(tab) + scrollProblems(tab, pageScroll)
+            val found = WizardFit.fitProblems(tab) + WizardFit.htmlCuts(tab) + WizardFit.fractionalCuts(tab) + narrowTexts(tab) + scrollProblems(tab, pageScroll) + focusProblems(tab)
             problems += found.size
             val density = tab.descendants().filterIsInstance<FocusCard>().joinToString(",") { it.density.name }
             println("$name [$density]: ${if (pageScroll) scrollState(tab) else "the review (its list scrolls)"}; ${if (found.isEmpty()) "all fits" else found.joinToString("; ")}")
@@ -530,6 +532,21 @@ object WizardScaleSnapshotMain {
         }
         root.deleteRecursively()
         return problems
+    }
+
+    /**
+     * A199 (S2): the keyboard order of the page. Each shown, enabled button, combo box and text field of the wizard
+     * page must take the focus (the Tab key reaches it). The review is out of this check: its controls use keys of
+     * their own. The focus order itself follows the position on the page (LayoutFocusTraversalPolicy of Swing).
+     */
+    private fun focusProblems(root: Container): List<String> {
+        if (root.descendants().any { it.javaClass.name.contains("RoughReview") }) return emptyList()
+        // The arrow buttons of a scroll bar or a combo box are parts of that control, not controls of the page
+        fun inControl(c: Component) = generateSequence(c.parent) { it.parent }.any { it is javax.swing.JScrollBar || it is javax.swing.JComboBox<*> }
+        return root.descendants().filter { c ->
+            c.isShowingInTree() && c.isEnabled && !inControl(c) &&
+                (c is AbstractButton || c is javax.swing.JComboBox<*> || (c is javax.swing.text.JTextComponent && c.isEditable))
+        }.filter { !it.isFocusable }.map { "${WizardFit.describe(it)} takes no keyboard focus" }
     }
 
     /** The shown labels and buttons with a plain text that is wider than the label (Swing would cut it with "..."). */

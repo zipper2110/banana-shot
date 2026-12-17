@@ -566,7 +566,13 @@ internal class FocusCard(
     id: String,
 ) : JPanel(null), HeightForWidth {
     private val body = Body()
-    private val scroll = JScrollPane(body, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply {
+
+    // A199 (S2): not a validate root. A part that changes its height later (the result of the computer check on
+    // step 1) revalidates up to the page, and the layout of the page picks the density again ([fit]). As a validate
+    // root, the scroll pane kept the old density and showed a scroll bar.
+    private val scroll = object : JScrollPane(body, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER) {
+        override fun isValidateRoot() = false
+    }.apply {
         border = BorderFactory.createEmptyBorder()
         isOpaque = false
         viewport.isOpaque = false
@@ -1165,7 +1171,17 @@ internal interface DensityAware {
 
 /** A text link with an icon (.link of the mockups: lime, 600, no box), for example "Send feedback". */
 internal fun focusLink(text: String, ikon: Ikon?, id: String, size: Float = 12f, action: () -> Unit): JButton =
-    JButton(text, ikon?.let { UiKit.icon(it, 16, Palette.LIME) }).apply {
+    object : JButton(text, ikon?.let { UiKit.icon(it, 16, Palette.LIME) }) {
+        // A199 (S2): the card paints its parts with fractional metrics (UiKit.smooth). The semibold text is then wider
+        // than Swing measures it, and the last letter was cut ("Send feedbac"). The width comes from the painted text.
+        override fun getPreferredSize(): Dimension {
+            val base = super.getPreferredSize()
+            val text = this.text ?: return base
+            val need = kotlin.math.ceil(UiKit.textWidth(text, font)).toInt() + (icon?.let { it.iconWidth + iconTextGap } ?: 0) +
+                insets.left + insets.right + 1
+            return Dimension(maxOf(base.width, need), base.height)
+        }
+    }.apply {
         name = id
         font = UiKit.font(size, UiKit.Weight.SEMIBOLD)
         foreground = Palette.LIME

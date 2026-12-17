@@ -32,6 +32,7 @@ object HelpPageSnapshotMain {
         val height = args.getOrNull(3)?.toInt() ?: 560
         val scale = args.getOrNull(4)?.toDouble() ?: 1.25
         val languages = System.getProperty("help.languages")?.split(",")?.map(String::trim) ?: listOf("en")
+        var problems = 0
         languages.forEach { code ->
             I18n.install(Messages.of(AppLanguage.entries.first { it.code == code }))
             SwingUtilities.invokeAndWait {
@@ -45,10 +46,22 @@ object HelpPageSnapshotMain {
                 val full = height + heightAtWidth(scroll.viewport.view, scroll.viewport.width) - scroll.viewport.height
                 frame.dispose()
                 snapshot(page, width, full, scale, File(out, "$name-full.png"))
-                println("$code: ${File(out, "$name-${width}x$height.png")}")
+                // A199 (S2): the texts that do not fit at the window size, and a horizontal scroll
+                val check = HelpPanel(onTellUs = {}).apply { currentTab = page; selectPage(page) }
+                val checkFrame = frame(check, width, height)
+                val checkScroll = findScroll(check)
+                checkScroll.verticalScrollBar.value = 0
+                check.size = Dimension(checkFrame.contentPane.width, checkFrame.contentPane.height)
+                check.validate()
+                val found = org.litvin.ui.tabs.points.detect.WizardFit.fitProblems(check) + org.litvin.ui.tabs.points.detect.WizardFit.htmlCuts(check) +
+                    listOfNotNull("the page scrolls to the side".takeIf { checkScroll.horizontalScrollBar.isVisible })
+                checkFrame.dispose()
+                problems += found.size
+                println("$code: ${File(out, "$name-${width}x$height.png")}; ${if (found.isEmpty()) "all fits" else found.joinToString("; ")}")
             }
         }
-        System.exit(0)
+        println(if (problems == 0) "ALL PAGES FIT" else "$problems FIT PROBLEMS")
+        System.exit(if (problems == 0) 0 else 1)
     }
 
     private fun frame(panel: HelpPanel, width: Int, height: Int) = JFrame().apply {

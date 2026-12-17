@@ -674,7 +674,16 @@ internal class RoughReview(
                 add(current)
             }, BorderLayout.NORTH)
             add(scroll, BorderLayout.CENTER)
-            add(JPanel(BorderLayout()).apply {
+            add(object : JPanel(BorderLayout()) {
+                // A199 (S2): the height of the buttons follows the width (a ButtonPair in one row or in two). Before
+                // the first layout the stacks have no width, and the buttons went out of their stack (1202x754). The
+                // height comes from the width of the side.
+                override fun getPreferredSize(): Dimension {
+                    val side = parent?.let { it.width - it.insets.left - it.insets.right }?.takeIf { it > 0 }
+                    val w = side ?: (sideWidth(this@RoughReview.width) - 1)
+                    return Dimension(w, org.litvin.ui.commons.heightAtWidth(actions, w) + org.litvin.ui.commons.heightAtWidth(footer, w))
+                }
+            }.apply {
                 isOpaque = false
                 add(actions, BorderLayout.CENTER)
                 add(footer, BorderLayout.SOUTH)

@@ -218,7 +218,13 @@ internal class FilmingTips : JPanel(null), HeightForWidth, DensityAware {
     private val picture = FilmingTipPicture(FilmingTip.BEHIND).apply { name = "detect-tips-picture" }
     private val title = WrapText("", UiKit.font(14.5f, UiKit.Weight.BOLD), Palette.FG, 1.45f, 330).apply { name = "detect-tips-title" }
     private val text = WrapText("", UiKit.font(13f), Palette.FG_2, 1.5f, 330).apply { name = "detect-tips-text" }
-    private val count = JLabel().apply {
+    private val count = object : JLabel() {
+        // A199 (S2): the card paints with fractional metrics, so the text is wider than Swing measures it ("4 of 5"
+        // lost a pixel column of the "5"). The width comes from the painted text.
+        override fun getPreferredSize(): Dimension = super.getPreferredSize().let {
+            Dimension(maxOf(it.width, kotlin.math.ceil(UiKit.textWidth(text.orEmpty(), font)).toInt() + insets.left + insets.right + 1), it.height)
+        }
+    }.apply {
         name = "detect-tips-count"
         font = UiKit.font(12f)
         foreground = Palette.FG_3

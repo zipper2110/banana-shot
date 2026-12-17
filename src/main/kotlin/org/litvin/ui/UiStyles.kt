@@ -202,7 +202,8 @@ object UiStyles {
             val lines = text.lines().size
             val height = BUTTON_HEIGHT + (lines - 1) * getFontMetrics(font).height
             preferredSize = Dimension(180, height)
-            minimumSize = Dimension(0, height)
+            // A199 (S2): a low window takes up to COMPACT_CUT px of the empty space above and under the icon and the text
+            minimumSize = Dimension(0, height - COMPACT_CUT)
             maximumSize = Dimension(Int.MAX_VALUE, height)
             // A screen reader must not read the HTML of a label with more lines.
             if (lines > 1) getAccessibleContext().accessibleName = text.replace('\n', ' ')
@@ -301,6 +302,9 @@ object UiStyles {
 
             /** The height of a button with a label of one line. */
             const val BUTTON_HEIGHT = 56
+
+            /** The height that a low window can take from a button: the button keeps 3 px of its 8 px border at the top and the bottom. */
+            const val COMPACT_CUT = 10
 
             /** Centered HTML lines for a label with a "\n". A label of one line stays plain text. */
             fun labelOf(text: String): String =

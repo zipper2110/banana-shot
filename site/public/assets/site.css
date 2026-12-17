@@ -539,18 +539,18 @@ kbd {
 .release-shot { width: 100%; max-width: 546px; height: auto; margin: 10px 0 14px; border-radius: 10px; }
 
 /* ---- The features page (/features/, B-81) ---- */
-.fp-hero { padding: 88px 0 0; text-align: center; }
-.fp-hero h1 { max-width: 15em; margin: 0 auto 0.4em; font-size: clamp(2.2rem, 5vw, 3.8rem); letter-spacing: -0.035em; line-height: 1.05; }
-.fp-hero .lead { max-width: 38em; margin: 0 auto; font-size: 1.15rem; color: var(--fg-2); }
-/* The groups of the page, as small links. */
-.fp-groups { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; list-style: none; padding: 0; margin: 36px 0 0; }
-.fp-groups a {
-  display: block; padding: 7px 14px; border-radius: 999px; text-decoration: none; font-size: 0.92rem; color: var(--fg);
-  border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.03);
-}
-.fp-groups a:hover { color: var(--fg-strong); border-color: var(--lime-edge); background: rgba(255, 255, 255, 0.07); }
-.fp-group { padding-top: 120px; }
-.fp-group > .wrap > .section-head { margin-bottom: 72px; }
+/* A short hero (decision 63): the h1 and one short line, so the first feature shows in the first screen. */
+.fp-hero { padding: 48px 0 0; text-align: center; }
+.fp-hero h1 { margin: 0 auto 8px; font-size: clamp(1.9rem, 3.6vw, 2.8rem); letter-spacing: -0.03em; line-height: 1.1; }
+.fp-hero .lead { margin: 0 auto; font-size: 1.05rem; color: var(--fg-2); }
+.fp-group { padding-top: 64px; }
+.fp-hero + .fp-group { padding-top: 36px; }
+/* Each group head is one small label with a lime dot and a line to the right (no headline, no paragraph). */
+.fp-label { display: flex; align-items: center; gap: 14px; margin: 0 0 20px; font: 600 0.8rem/1.4 var(--font); color: var(--fg-2); letter-spacing: 0.14em; text-transform: uppercase; }
+.fp-label::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--lime); flex: none; }
+.fp-label::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
+main > .section-local.fp-local { margin-top: 88px; padding: 56px 0 72px; }
+main > .fp-local .fp-label { margin-bottom: 24px; }
 /* Each group is a grid of cards (decision 53). The automatic detection is the large card;
    marking by hand is a wide card; the other cards share a row. */
 .fp-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
@@ -581,6 +581,11 @@ kbd {
 .fp-qa { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 48px; max-width: 960px; margin: 8px auto 0; }
 .fp-qa h4 { margin: 0 0 6px; font: 600 1.08rem/1.35 var(--font-display); color: var(--fg-strong); }
 .fp-qa p + p { margin-top: 10px; }
+/* The detection card with the text at the left, the animation at the right, and the questions under them (decision 63). */
+.fp-card.fp-lead.fp-split { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr); gap: 28px 40px; align-items: center; padding: 32px; }
+.fp-split .fp-body { margin: 0; text-align: left; }
+.fp-split .fp-media { margin: 0; }
+.fp-split .fp-qa { grid-column: 1 / -1; }
 /* A still image in place of an animation. */
 .fp-still { display: block; width: 100%; height: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; }
 @media (max-width: 1000px) {
@@ -592,8 +597,8 @@ kbd {
   .fp-card.fp-wide .fp-body { padding: 0 6px; }
 }
 @media (max-width: 880px) {
-  .fp-hero { padding-top: 56px; }
-  .fp-group { padding-top: 88px; }
+  .fp-group { padding-top: 48px; }
+  .fp-card.fp-lead.fp-split { grid-template-columns: minmax(0, 1fr); padding: 20px 16px 24px; }
 }
 @media (max-width: 680px) {
   .fp-cards { grid-template-columns: minmax(0, 1fr); gap: 16px; }

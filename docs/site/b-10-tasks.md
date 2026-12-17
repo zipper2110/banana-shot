@@ -109,6 +109,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 63 | Features page top (board 9; the author, 2026-12-18): option 2, a short hero. A smaller h1 and one short line, no group pills. Each group head is one small label (a lime dot, the name, a thin line), with no h2 and no paragraph. The detection card puts the text at the left and the animation at the right, with the questions under them. The first feature picture shows in the first screen. |
 | 64 | Guide "How to cut the dead time from a tennis match video", section 2, first paragraph (board 8, Q3; the author, 2026-12-18): "BananaShot can also find the points for you, as some other apps can. A quick check of the result is still a good idea, because the detection is never perfect. The app supports you with a quick review flow." Say "review flow", not "review screen". No "preview" mark here: the site says it in general already, and the preview status can end soon. |
 | 65 | Guide "How to cut the dead time from a tennis match video", "Good" of marking by hand (board 8, Q4; the author, 2026-12-18): "By hand, any camera and any angle work, because you decide where each point is." |
+| 66 | Same guide, "Hard" (board 8, Q5; the author, 2026-12-18): "By hand, you go through the match once, and you can go faster between the points. Or the automatic detection finds the points for you, and you just review them." No camera tip here ("works best with a still camera behind the baseline"): it is not relevant in this place. |
 
 ## Open questions
 

@@ -117,6 +117,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 71 | Same guide, comparison table, row "Finds the points", column BananaShot (board 8, Q10; the author, 2026-12-18): "Yes, automatically or by hand". |
 | 72 | Guide "How to add a scoreboard to a tennis video", method 3 (board 8, Q11; the author, 2026-12-18): the same words as decision 64: "BananaShot can also find the points for you, as some other apps can. A quick check of the result is still a good idea, because the detection is never perfect. The app supports you with a quick review flow." With this, all passages of board 8 are decided. |
 | 73 | Fixed names for the two ways, on all pages (the author, 2026-12-18; completes decision 61). Short label: "By hand" / "Automatic". Full name (headings, tiles): "Marking by hand" / "Automatic detection". In sentences: "mark the points by hand" / "the auto-detection". So the home tile "Quick point marking" becomes "Marking by hand", and the features card "Automatic point detection" becomes "Automatic detection". The home headline "Mark the points yourself, or let the app find them" (decision 60) stays. |
+| 74 | Guide "How to add a scoreboard to a tennis video", method 3, "Hard" (the author, 2026-12-18): "Hard: you need some time after the match. With BananaShot, you mark the points by hand or review the ones that the auto-detection found, and you pick the winner of each point." |
 
 ## Open questions
 

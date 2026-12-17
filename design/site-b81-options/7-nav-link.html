@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Board 7 · The "Features" link in the nav and the footer</title>
+  <link rel="stylesheet" href="../../site/public/assets/site.css">
+  <link rel="stylesheet" href="board.css">
+  <style>
+
+.b7-header { position: relative; border: 1px solid var(--glass-edge); border-radius: 12px; }
+.b7-header .wrap { max-width: none; }
+.b7-cta .nav { margin-left: auto; }
+.b7-btn { padding: 8px 18px; font-size: 0.95rem; }
+.b7-foot { margin-top: 14px; color: var(--fg-2); font-size: 0.9rem; }
+.b7-foot span { color: var(--fg-3); }
+@media (max-width: 640px) { .b7-cta .wrap { flex-wrap: wrap; } .b7-btn { order: 2; margin-left: auto; padding: 6px 14px; } .b7-cta .nav { order: 3; } }
+
+  </style>
+</head>
+<body class="board">
+<!-- B-81 option board (decision 51 in docs/site/b-10-tasks.md). Option 1 is the current version. -->
+<header class="board-head">
+  <h1>Board 7 · The "Features" link in the nav and the footer</h1>
+  <p>The place and the label of the link. The 375 px shot shows each header on a phone. The frames make the row narrower than on a real phone, so the links wrap here. On the real site at 375 px, six links fit in one row (checked for options 1 and 2).</p>
+  <p class="rule">Option 1 is the current version. The lime frame is the recommendation of the site stream.</p>
+</header>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">1</span><span class="opt-title">Current: Home, then Features</span><span class="opt-note">Seven links. On a phone, the header hides Changelog (the footer has it).</span></div>
+<header class="site-header b7-header "><div class="wrap"><a class="brand" href="#"><img src="../../site/public/assets/logo.svg" alt="" width="28" height="28">BananaShot</a><nav class="nav" aria-label="Main"><a href="/" aria-current="page">Home</a><a href="/features/">Features</a><a href="/download/">Download</a><a href="/pricing/">Pricing</a><a href="/faq/">FAQ</a><a href="/changelog/">Changelog</a><a href="/contact/">Contact</a></nav></div></header><div class="b7-foot"><span>Footer:</span> Home · Features · Download · Pricing · FAQ · Guides · Sports · Changelog · Privacy · Contact · Source code</div>
+  </div>
+</section>
+<section class="opt rec ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">2</span><span class="opt-title">No Home link</span><span class="opt-note">The logo goes home, as on most sites. Six links fit on a phone, with nothing hidden.</span><span class="opt-rec">Recommended: the smallest change that fits on a phone; the logo already goes home</span></div>
+<header class="site-header b7-header "><div class="wrap"><a class="brand" href="#"><img src="../../site/public/assets/logo.svg" alt="" width="28" height="28">BananaShot</a><nav class="nav" aria-label="Main"><a href="/features/">Features</a><a href="/download/">Download</a><a href="/pricing/">Pricing</a><a href="/faq/">FAQ</a><a href="/changelog/#all">Changelog</a><a href="/contact/">Contact</a></nav></div></header><div class="b7-foot"><span>Footer:</span> Features · Download · Pricing · FAQ · Guides · Sports · Changelog · Privacy · Contact · Source code</div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">3</span><span class="opt-title">Download as a button</span><span class="opt-note">No Home link. Download becomes a lime button at the right, so it's always easy to find.</span></div>
+<header class="site-header b7-header b7-cta"><div class="wrap"><a class="brand" href="#"><img src="../../site/public/assets/logo.svg" alt="" width="28" height="28">BananaShot</a><nav class="nav" aria-label="Main"><a href="/features/">Features</a><a href="/pricing/">Pricing</a><a href="/faq/">FAQ</a><a href="/changelog/#all">Changelog</a><a href="/contact/">Contact</a></nav><a class="btn btn-primary b7-btn" href="#">Download</a></div></header><div class="b7-foot"><span>Footer:</span> Features · Download · Pricing · FAQ · Guides · Sports · Changelog · Privacy · Contact · Source code</div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">4</span><span class="opt-title">Label "How it works"</span><span class="opt-note">Another label for the page, and Changelog only in the footer. Six links.</span></div>
+<header class="site-header b7-header "><div class="wrap"><a class="brand" href="#"><img src="../../site/public/assets/logo.svg" alt="" width="28" height="28">BananaShot</a><nav class="nav" aria-label="Main"><a href="/" aria-current="page">Home</a><a href="/features/">How it works</a><a href="/download/">Download</a><a href="/pricing/">Pricing</a><a href="/faq/">FAQ</a><a href="/contact/">Contact</a></nav></div></header><div class="b7-foot"><span>Footer:</span> Home · How it works · Download · Pricing · FAQ · Guides · Sports · Changelog · Privacy · Contact · Source code</div>
+  </div>
+</section>
+
+</body>
+</html>

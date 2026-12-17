@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Board 4 · Features page: headline and layout</title>
+  <link rel="stylesheet" href="../../site/public/assets/site.css">
+  <link rel="stylesheet" href="board.css">
+  <style>
+
+.b4-hero { text-align: center; padding: 10px 0 4px; }
+.b4-hero h1 { font-size: 2.1rem; letter-spacing: -0.03em; line-height: 1.08; margin: 0 auto 12px; max-width: 14em; }
+.b4-hero .lead { color: var(--fg-2); margin: 0 auto; max-width: 30em; }
+/* Sketches of the layouts. */
+.wire { font-size: 0.82rem; color: var(--fg-2); }
+.wire b { color: var(--fg-strong); font-size: 0.9rem; display: block; margin-bottom: 6px; }
+.w-h1 { height: 22px; width: 60%; margin: 0 auto 10px; border-radius: 6px; background: rgba(255, 255, 255, 0.5); color: transparent; }
+.w-h1.sm { width: 80%; margin: 0 0 14px; height: 14px; }
+.w-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 18px; }
+.w-chips span { padding: 3px 10px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 0.72rem; }
+.w-gh { margin: 18px 0 10px; text-align: center; color: var(--fg-strong); font-weight: 650; font-size: 1rem; }
+.w-two .w-gh { text-align: left; }
+.w-row { display: grid; grid-template-columns: 1fr 1.3fr; gap: 14px; align-items: center; margin-bottom: 14px; }
+.w-row.flip > div { order: 2; }
+.ln { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); margin-top: 6px; }
+.ln.s { width: 80%; } .ln.s2 { width: 60%; }
+.w-two { display: grid; grid-template-columns: 170px 1fr; gap: 18px; }
+.w-two .w-row { grid-template-columns: 1fr; }
+.w-two .w-row .still { max-height: 150px; object-fit: cover; }
+.w-index { position: sticky; top: 0; align-self: start; padding: 12px; border: 1px solid var(--line-2); border-radius: 12px; background: rgba(255, 255, 255, 0.03); }
+.w-ig { margin: 10px 0 4px; color: var(--fg-strong); font-weight: 650; font-size: 0.78rem; }
+.w-ii { padding: 3px 8px; border-radius: 6px; font-size: 0.74rem; }
+.w-ii.on { background: var(--lime-tint); color: var(--lime); box-shadow: inset 2px 0 0 var(--lime); }
+.w-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.w-card { padding: 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); }
+.w-card.big { grid-column: span 2; }
+.w-card .still { margin-bottom: 8px; aspect-ratio: 16 / 9; object-fit: cover; }
+.w-show { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; align-items: center; padding: 12px; border-radius: 14px; border: 1px solid var(--lime-edge); background: var(--lime-tint); margin-bottom: 16px; }
+.w-four { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.w-four span { padding: 4px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); font-size: 0.72rem; }
+.w-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.w-li { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; }
+.w-li .still { aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
+@media (max-width: 760px) { .w-two { grid-template-columns: 1fr; } .w-index { position: static; } .w-row, .w-show, .w-list { grid-template-columns: 1fr; } .w-grid { grid-template-columns: 1fr 1fr; } }
+.w-more { margin-top: 12px; text-align: center; color: var(--fg-3); font-style: italic; }
+
+  </style>
+</head>
+<body class="board">
+<!-- B-81 option board (decision 51 in docs/site/b-10-tasks.md). Option 1 is the current version. -->
+<header class="board-head">
+  <h1>Board 4 · Features page: headline and layout</h1>
+  <p>Part A: the text of the headline. Part B: sketches of the page layout. The two parts are separate choices.</p>
+  <p class="rule">Option 1 is the current version. The lime frame is the recommendation of the site stream.</p>
+</header>
+<div class="sub-head"><h2>Part A · The headline</h2></div><div class="opt-row"><section class="opt rec ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">1</span><span class="opt-title">Current</span><span class="opt-note">The line that the author liked, as now.</span><span class="opt-rec">Recommended: the author liked it, and it says the main message of the page</span></div>
+<div class="b4-hero"><div class="eyebrow">Features</div><h1>Automatic when you want it, by hand when you need it</h1><p class="lead">Here's what BananaShot can do, from a raw recording to a video you can share.</p></div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">2</span><span class="opt-title">Scope</span><span class="opt-note">Says the scope of the app. Plain, good for search.</span></div>
+<div class="b4-hero"><div class="eyebrow">Features</div><h1>Everything you need to turn a match into a video</h1><p class="lead">Find the points, score the match, make it look good, and share it. All free, on Windows and Mac.</p></div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">3</span><span class="opt-title">Result</span><span class="opt-note">About the result: the story of a match.</span></div>
+<div class="b4-hero"><div class="eyebrow">Features</div><h1>From a raw recording to a match worth sharing</h1><p class="lead">Each feature, with a short look at how it works.</p></div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">4</span><span class="opt-title">Short</span><span class="opt-note">Short. Ties the features to the choice of the way.</span></div>
+<div class="b4-hero"><div class="eyebrow">Features</div><h1>Your match, your way</h1><p class="lead">Mark the points by hand or let the app find them. Everything after that is up to you too.</p></div>
+  </div>
+</section>
+</div><div class="sub-head"><h2>Part B · The layout (sketches)</h2></div><div class="opt-row"><section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">1</span><span class="opt-title">Current: long scroll by group</span><span class="opt-note">Group links at the top, one row for each feature, text and animation side by side.</span></div>
+<div class="wire"><div class="w-h1">Headline</div><div class="w-chips"><span>Find and mark the points</span><span>Score and scoreboard</span><span>Look and style</span><span>Share and export</span></div><div class="w-gh">Find and mark the points</div><div class="w-row"><div><b>Automatic point detection</b><i class="ln"></i><i class="ln s"></i><i class="ln s2"></i></div><img class="still" src="img/detect-check.webp" alt=""></div><div class="w-row flip"><div><b>Mark the points by hand</b><i class="ln"></i><i class="ln s"></i><i class="ln s2"></i></div><img class="still" src="../../site/public/assets/frames/points.webp" alt=""></div><div class="w-gh">Score and scoreboard</div><div class="w-row"><div><b>Score by the rules</b><i class="ln"></i><i class="ln s"></i><i class="ln s2"></i></div><img class="still" src="../../site/public/assets/frames/scoring.webp" alt=""></div><div class="w-row flip"><div><b>A scoreboard in the video</b><i class="ln"></i><i class="ln s"></i><i class="ln s2"></i></div><img class="still" src="../../site/public/assets/features/scoreboard-stadium.webp" alt=""></div><div class="w-row"><div><b>Match statistics</b><i class="ln"></i><i class="ln s"></i><i class="ln s2"></i></div><img class="still" src="../../site/public/assets/frames/stats.webp" alt=""></div><div class="w-more">… and two more groups</div></div>
+  </div>
+</section>
+<section class="opt rec ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">2</span><span class="opt-title">Sticky index</span><span class="opt-note">A list of groups and features stays on the left while you scroll. On a phone, it becomes a row of group links.</span><span class="opt-rec">Recommended: eleven features make a long page; the index shows where you are and lets you jump</span></div>
+<div class="wire w-two"><div class="w-index"><div class="w-h1 sm">Headline</div><div class="w-ig">Find and mark the points</div><div class="w-ii on">Automatic point detection</div><div class="w-ii">Mark the points by hand</div><div class="w-ig">Score and scoreboard</div><div class="w-ii">Score by the rules</div><div class="w-ii">A scoreboard in the video</div><div class="w-ii">Match statistics</div><div class="w-ig">Look and style</div><div class="w-ii">Colors and framing</div><div class="w-ii">Comments on the video</div><div class="w-ii">Instant replay</div><div class="w-ig">Share and export</div><div class="w-ii">Export your way</div><div class="w-ii">A YouTube thumbnail</div></div><div><div class="w-gh">Find and mark the points</div><div class="w-row"><div><b>Automatic point detection</b><i class="ln"></i><i class="ln s"></i><i class="ln s2"></i></div><img class="still" src="img/detect-check.webp" alt=""></div><div class="w-row"><div><b>Mark the points by hand</b><i class="ln"></i><i class="ln s"></i><i class="ln s2"></i></div><img class="still" src="../../site/public/assets/frames/points.webp" alt=""></div><div class="w-gh">Score and scoreboard</div><div class="w-row"><div><b>Score by the rules</b><i class="ln"></i><i class="ln s"></i><i class="ln s2"></i></div><img class="still" src="../../site/public/assets/frames/scoring.webp" alt=""></div><div class="w-row"><div><b>A scoreboard in the video</b><i class="ln"></i><i class="ln s"></i><i class="ln s2"></i></div><img class="still" src="../../site/public/assets/features/scoreboard-stadium.webp" alt=""></div><div class="w-row"><div><b>Match statistics</b><i class="ln"></i><i class="ln s"></i><i class="ln s2"></i></div><img class="still" src="../../site/public/assets/frames/stats.webp" alt=""></div><div class="w-more">… and two more groups</div></div></div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">3</span><span class="opt-title">Card grid</span><span class="opt-note">Each group is a grid of cards: picture on top, title, two lines. The detection card is wider.</span></div>
+<div class="wire"><div class="w-h1">Headline</div><div class="w-chips"><span>Find and mark the points</span><span>Score and scoreboard</span><span>Look and style</span><span>Share and export</span></div><div class="w-gh">Find and mark the points</div><div class="w-grid"><div class="w-card big"><img class="still" src="img/detect-check.webp" alt=""><b>Automatic point detection</b><i class="ln"></i><i class="ln s"></i></div><div class="w-card"><img class="still" src="../../site/public/assets/frames/points.webp" alt=""><b>Mark the points by hand</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-gh">Score and scoreboard</div><div class="w-grid"><div class="w-card"><img class="still" src="../../site/public/assets/frames/scoring.webp" alt=""><b>Score by the rules</b><i class="ln"></i><i class="ln s"></i></div><div class="w-card"><img class="still" src="../../site/public/assets/features/scoreboard-stadium.webp" alt=""><b>A scoreboard in the video</b><i class="ln"></i><i class="ln s"></i></div><div class="w-card"><img class="still" src="../../site/public/assets/frames/stats.webp" alt=""><b>Match statistics</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-gh">Look and style</div><div class="w-grid"><div class="w-card"><img class="still" src="../../site/public/assets/frames/picture.webp" alt=""><b>Colors and framing</b><i class="ln"></i><i class="ln s"></i></div><div class="w-card"><img class="still" src="../../site/public/assets/frames/comments.webp" alt=""><b>Comments on the video</b><i class="ln"></i><i class="ln s"></i></div><div class="w-card"><img class="still" src="../../site/public/assets/frames/points.webp" alt=""><b>Instant replay</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-more">… and one more group</div></div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">4</span><span class="opt-title">Detection first, then a list</span><span class="opt-note">The new feature gets a large showcase. The others follow as a compact list.</span></div>
+<div class="wire"><div class="w-h1">Headline</div><div class="w-show"><img class="still" src="img/detect-find.webp" alt=""><div><b>Automatic point detection</b><i class="ln"></i><i class="ln s"></i><div class="w-four"><span>Saves</span><span>Check</span><span>Can fail</span><span>Skip</span></div></div></div><div class="w-list"><div class="w-li"><img class="still" src="../../site/public/assets/frames/points.webp" alt=""><div><b>Mark the points by hand</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-li"><img class="still" src="../../site/public/assets/frames/scoring.webp" alt=""><div><b>Score by the rules</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-li"><img class="still" src="../../site/public/assets/features/scoreboard-stadium.webp" alt=""><div><b>A scoreboard in the video</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-li"><img class="still" src="../../site/public/assets/frames/stats.webp" alt=""><div><b>Match statistics</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-li"><img class="still" src="../../site/public/assets/frames/picture.webp" alt=""><div><b>Colors and framing</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-li"><img class="still" src="../../site/public/assets/frames/comments.webp" alt=""><div><b>Comments on the video</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-li"><img class="still" src="../../site/public/assets/frames/points.webp" alt=""><div><b>Instant replay</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-li"><img class="still" src="../../site/public/assets/frames/hero.webp" alt=""><div><b>Export your way</b><i class="ln"></i><i class="ln s"></i></div></div><div class="w-li"><img class="still" src="../../site/public/assets/features/thumbnail-splash.webp" alt=""><div><b>A YouTube thumbnail</b><i class="ln"></i><i class="ln s"></i></div></div></div></div>
+  </div>
+</section>
+</div>
+</body>
+</html>

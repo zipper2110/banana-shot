@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Board 1 · Home, How it works: step 2</title>
+  <link rel="stylesheet" href="../../site/public/assets/site.css">
+  <link rel="stylesheet" href="board.css">
+  <style>
+
+/* Option 2: step 2 is twice as wide, with the two ways side by side. */
+.b1-wide { grid-template-columns: 1fr 2fr 1fr 1fr; }
+.b1-split { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 10px; }
+.b1-or { align-self: center; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-2); color: var(--fg-2); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
+@media (max-width: 960px) { .b1-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .b1-wide { grid-template-columns: minmax(0, 1fr); } .b1-split { grid-template-columns: 1fr; } .b1-or { justify-self: center; } }
+/* Option 3: five columns; 2a and 2b share one number and a bracket. */
+.b1-five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 28px; counter-reset: step; }
+.b1-five .b1-b { counter-increment: none; }
+.b1-five .b1-a::before { content: "02a"; }
+.b1-five .b1-b::before { content: "02b"; }
+.b1-five .b1-a, .b1-five .b1-b { border-top: 2px solid var(--lime); background: rgba(200, 236, 70, 0.04); padding: 20px 14px 16px; border-radius: 0 0 12px 12px; }
+.b1-five .b1-b h3 .badge { margin-left: 4px; }
+@media (max-width: 960px) { .b1-five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .b1-five { grid-template-columns: minmax(0, 1fr); } }
+/* Option 4: a switch with two equal parts. The text under it changes (no script). */
+.b1-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 4px; }
+.b1-toggle input { position: absolute; opacity: 0; }
+.b1-toggle label { padding: 8px 6px; text-align: center; border: 1px solid var(--line-2); color: var(--fg-2); font-weight: 600; font-size: 0.92rem; cursor: pointer; }
+.b1-toggle label:first-of-type { border-radius: 10px 0 0 10px; }
+.b1-toggle label:last-of-type { border-radius: 0 10px 10px 0; }
+.b1-toggle input:checked + label { background: var(--lime-tint); border-color: var(--lime-edge); color: var(--fg-strong); }
+.b1-toggle p { grid-column: 1 / -1; margin-top: 12px !important; display: none; }
+.b1-toggle:has(#w1:checked) .b1-t1, .b1-toggle:has(#w2:checked) .b1-t2 { display: block; }
+
+  </style>
+</head>
+<body class="board">
+<!-- B-81 option board (decision 51 in docs/site/b-10-tasks.md). Option 1 is the current version. -->
+<header class="board-head">
+  <h1>Board 1 · Home, How it works: step 2</h1>
+  <p>The fork between marking by hand and the automatic detection (the author: more equal options).</p>
+  <p class="rule">Option 1 is the current version. The lime frame is the recommendation of the site stream.</p>
+</header>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">1</span><span class="opt-title">Current: two cards, one above the other</span><span class="opt-note">Equal cards with "or" between them, inside the narrow step column.</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
+<div class="fork"><div class="fork-opt"><h4>By hand</h4><p>Set the start and the end of each point with one key.</p><a href="#">How it works</a></div><div class="fork-or" aria-hidden="true">or</div><div class="fork-opt"><h4>Automatic <span class="badge">Preview</span></h4><p>The app finds the points, and you check them.</p><a href="#">How it works</a></div></div></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<section class="opt rec ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">2</span><span class="opt-title">Wide step 2, side by side</span><span class="opt-note">Step 2 gets double width. The two ways stand next to each other, like a real fork.</span><span class="opt-rec">Recommended: it reads as a fork at a glance, and the flow keeps four short steps</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps b1-wide"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
+<div class="b1-split"><div class="fork-opt"><h4>By hand</h4><p>Set the start and the end of each point with one key.</p><a href="#">How it works</a></div><div class="b1-or" aria-hidden="true">or</div><div class="fork-opt"><h4>Automatic <span class="badge">Preview</span></h4><p>The app finds the points, and you check them.</p><a href="#">How it works</a></div></div></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">3</span><span class="opt-title">Two steps: 2a and 2b</span><span class="opt-note">Five equal columns. By hand and automatic are full steps with one number and a lime bracket.</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps b1-five"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li class="b1-a"><h3>Mark by hand</h3><p class="step-tags">One key for each point</p><p>Set the start and the end of each point with one key. <a href="#">How it works</a></p></li>
+<li class="b1-b"><h3>Or let the app find them <span class="badge">Preview</span></h3><p class="step-tags">Automatic, then you check</p><p>The app finds the points, and you check them on one screen. <a href="#">How it works</a></p></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">4</span><span class="opt-title">Switch</span><span class="opt-note">A two-part switch in step 2. The line under it changes. Smallest, but shows one way at a time.</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Pick a way</p>
+<div class="b1-toggle">
+  <input type="radio" name="w" id="w1" checked><label for="w1">By hand</label>
+  <input type="radio" name="w" id="w2"><label for="w2">Automatic</label>
+  <p class="b1-t1">Set the start and the end of each point with one key. <a href="#">How it works</a></p>
+  <p class="b1-t2">The app finds the points, and you check them. It's a preview. <a href="#">How it works</a></p>
+</div></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+
+</body>
+</html>

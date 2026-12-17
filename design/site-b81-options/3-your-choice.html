@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Board 3 · Home, the section "Your choice"</title>
+  <link rel="stylesheet" href="../../site/public/assets/site.css">
+  <link rel="stylesheet" href="board.css">
+  <style>
+
+.b3-band { padding: 8px 0 0; }
+.b3-checks { list-style: none; padding: 0; margin: 14px 0 0; }
+.b3-checks li { position: relative; padding-left: 28px; margin-bottom: 8px; color: var(--fg); }
+.b3-checks li::before { content: ""; position: absolute; left: 3px; top: 0.4em; width: 12px; height: 7px; border: solid var(--lime); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+/* Option 2: two equal columns, then one common line. */
+.b3-two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 980px; margin: 0 auto; }
+.b3-way { padding: 28px; border-radius: var(--radius); background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.08); border-top: 3px solid rgba(200, 236, 70, 0.7); }
+.b3-way svg { width: 28px; height: 28px; color: var(--lime); margin-bottom: 12px; }
+.b3-way h3 { font-size: 1.4rem; }
+.b3-either { max-width: 760px; margin: 28px auto 0; text-align: center; color: var(--fg-2); }
+.b3-either b { color: var(--fg-strong); }
+@media (max-width: 760px) { .b3-two { grid-template-columns: 1fr; } }
+/* Option 3: a headline and one row of check marks. */
+.b3-inline { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 32px; }
+.b3-inline span { display: inline-flex; align-items: center; gap: 10px; color: var(--fg-strong); font-weight: 600; }
+.b3-inline svg { width: 20px; height: 20px; color: var(--lime); }
+/* Option 4: a scale with three stops. */
+.b3-scale { max-width: 980px; margin: 0 auto; }
+.b3-track { position: relative; height: 4px; margin: 0 16.6%; background: linear-gradient(90deg, var(--line-2), var(--lime)); border-radius: 2px; }
+.b3-track i { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--bg); border: 3px solid var(--lime); }
+.b3-track i:nth-child(1) { left: 0; border-color: var(--fg-2); } .b3-track i:nth-child(2) { left: 50%; } .b3-track i:nth-child(3) { left: 100%; }
+.b3-stops { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 22px; text-align: center; }
+.b3-stops b { color: var(--fg-strong); font-size: 1.15rem; }
+.b3-stops p { color: var(--fg-2); margin: 6px 0 0; }
+@media (max-width: 760px) { .b3-track { display: none; } .b3-stops { grid-template-columns: 1fr; text-align: left; } .b3-stops div { border-left: 3px solid var(--lime); padding-left: 14px; } }
+
+  </style>
+</head>
+<body class="board">
+<!-- B-81 option board (decision 51 in docs/site/b-10-tasks.md). Option 1 is the current version. -->
+<header class="board-head">
+  <h1>Board 3 · Home, the section "Your choice"</h1>
+  <p>Was "No AI involved". The headline and the cards (docs/marketing/strategy.md, section 3).</p>
+  <p class="rule">Option 1 is the current version. The lime frame is the recommendation of the site stream.</p>
+</header>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">1</span><span class="opt-title">Current: headline and four cards</span><span class="opt-note">"Do it your way" with four advantage cards.</span></div>
+<div class="b3-band"><div class="section-head"><div class="eyebrow">Your choice</div>
+<h2>Do it your way: by hand, or with a head start</h2>
+<p class="muted">You can mark each point yourself, quick and simple. Or the app can find the points for you first, and you check them on one screen. Either way, you're in control of what goes into the video.</p></div>
+<div class="features four">
+<div class="feature"><h3>Use it, or skip it</h3><p>The automatic detection is optional help. Don't need it? Mark the points by hand, as always.</p></div>
+<div class="feature"><h3>You decide each cut</h3><p>Each point starts and ends where you want it. You can see every found point, check it, and move its start or end.</p></div>
+<div class="feature"><h3>The score is correct</h3><p>The score comes from your clicks and the rules of your sport. The detection finds the rallies, and you give each point its winner.</p></div>
+<div class="feature"><h3>Works on a normal computer</h3><p>You don't need a strong computer or a cloud service. The detection runs on your computer too. On a slower one, it just takes longer.</p></div>
+</div><p class="foot-link"><a class="more-link" href="#">How the automatic detection works</a></p></div>
+  </div>
+</section>
+<section class="opt rec ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">2</span><span class="opt-title">Two ways, side by side</span><span class="opt-note">Same headline. A card for each way with three checks, then one line for both.</span><span class="opt-rec">Recommended: it shows the choice itself, and repeats the step 2 fork in more detail</span></div>
+<div class="b3-band"><div class="section-head"><div class="eyebrow">Your choice</div>
+<h2>Do it your way: by hand, or with a head start</h2></div>
+<div class="b3-two">
+<div class="b3-way"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><h3>By hand</h3><p class="muted">Quick and simple, with one key for each point.</p><ul class="b3-checks"><li>Any camera, any angle, any light</li><li>Each cut exactly where you want it</li><li>No wait: you start at once</li></ul></div>
+<div class="b3-way"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><h3>Automatic <span class="badge">Preview</span></h3><p class="muted">The app finds the points first. You check them on one screen.</p><ul class="b3-checks"><li>Saves the first pass through the match</li><li>One key accepts a point, a drag fixes an edge</li><li>Works best with a still camera behind the baseline</li></ul></div>
+</div>
+<p class="b3-either"><b>Either way:</b> the score follows your clicks and the rules of your sport, the app runs on a normal computer, and your video stays on it.</p><p class="foot-link"><a class="more-link" href="#">How the automatic detection works</a></p></div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">3</span><span class="opt-title">One statement</span><span class="opt-note">A new headline and one row of four check marks. Short and calm, no cards.</span></div>
+<div class="b3-band b3-center"><div class="section-head"><div class="eyebrow">Your choice</div>
+<h2>You're in control, with or without a head start</h2>
+<p class="muted">You can mark each point yourself, or let the app find the points first and check them. You can switch from match to match.</p></div>
+<div class="b3-inline">
+<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>You decide each cut</span>
+<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>The score follows your clicks</span>
+<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Runs on your computer</span>
+<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>The detection is optional</span>
+</div><p class="foot-link"><a class="more-link" href="#">How the automatic detection works</a></p></div>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">4</span><span class="opt-title">A scale of help</span><span class="opt-note">"Pick how much help you want": three stops from all by hand to a bit of both.</span></div>
+<div class="b3-band"><div class="section-head"><div class="eyebrow">Your choice</div>
+<h2>Pick how much help you want</h2>
+<p class="muted">The same simple app at the core. The automatic help sits on top, and you can see and fix all of it.</p></div>
+<div class="b3-scale">
+  <div class="b3-track"><i></i><i></i><i></i></div>
+  <div class="b3-stops">
+    <div><b>All by hand</b><p>Mark every point yourself, one key for each. Any video works.</p></div>
+    <div><b>A head start</b><p>The app finds the points. You check each one and fix what's off.</p></div>
+    <div><b>A bit of both</b><p>Let the app do a first pass, then add or move points on the Points tab.</p></div>
+  </div>
+</div>
+<p class="b3-either"><b>Always:</b> you decide each cut, the score follows your clicks, and your video stays on your computer.</p><p class="foot-link"><a class="more-link" href="#">How the automatic detection works</a></p></div>
+  </div>
+</section>
+
+</body>
+</html>

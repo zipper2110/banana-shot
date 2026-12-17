@@ -100,6 +100,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 54 | Features page, the automatic detection section (board 5; the author, 2026-12-18): option 3, questions and answers under a large animation. A feature card presents and describes the feature; it is not a comparison. A direct comparison of "by hand" and "automatic" (board 5, option 4) can be a separate article on the site later. |
 | 55 | Badge word and header links (boards 6 and 7; the author, 2026-12-18). The badge word stays "Preview". The header has no Home link (the logo goes to the home page): six links, and phones hide none of them. The FAQ and guide texts (board 8) wait for the author's review. |
 | 56 | "How it works", step 2 (board 1; the author, 2026-12-18): option 5c, two equal chips "By hand" and "Automatic" with "or", one shared line and one link. This replaces the stacked cards of decision 50. All text of the four steps is centered horizontally (number, title, subtitle, text). The chip style must be lighter and more precise than the current fill, but keep a thin outline; the author chooses the style from 4 options. |
+| 57 | Home, the feature tiles (board 2; the author, 2026-12-18): option 5a, one flat 4 x 3 grid in the light look of option 2, with no groups and no group names. Each tile has an icon, the title, and one line, and is a link to its part of the features page (`/features/#<anchor>`). Hover: a light fill, and the title turns lime. |
 
 ## Open questions
 

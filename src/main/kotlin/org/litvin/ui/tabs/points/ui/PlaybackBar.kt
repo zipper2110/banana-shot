@@ -16,6 +16,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.PlayButton
+import org.litvin.ui.commons.PlayButtonStyle
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.commons.SeekButton
@@ -29,6 +30,8 @@ import org.litvin.i18n.tr
  * above it.
  * [actions]: other buttons for the right side, in the place of Comment and the replay button (the review window of the
  * automatic points gives "Start here" and "End here", A82). Null: Comment and the replay button.
+ * [low]: the bar of the detection review (the user, 2026-12-18): a play button of about the height of the seek buttons,
+ * no line above the bar, and less space above and below it.
  */
 internal class PlaybackBar(
     onTogglePlay: () -> Unit,
@@ -40,6 +43,7 @@ internal class PlaybackBar(
     /** The replay button at the right end of the bar (B-50 T5). */
     onReplay: () -> Unit = {},
     private val actions: List<UiButton>? = null,
+    low: Boolean = false,
 ) : JPanel() {
 
     /** A seek tooltip, for example "Seek back 5 seconds [Shift+Left]". */
@@ -77,7 +81,7 @@ internal class PlaybackBar(
         SeekButton(seekLabel(1), 1_000, listOf("→"), Feather.CHEVRON_RIGHT, seekTip("points.seekForward.tooltip", 1, tr("key.right")), "points-seek-forward-1s"),
         SeekButton(seekLabel(5), 5_000, listOf("⇧", "→"), Feather.CHEVRONS_RIGHT, seekTip("points.seekForward.tooltip", 5, tr("key.withShift", "key" to tr("key.right"))), "points-seek-forward-5s"),
     )
-    private val playButton = PlayButton().apply { name = "points-play-pause" }
+    private val playButton = PlayButton(if (low) PlayButtonStyle.LOW else PlayButtonStyle.LARGE).apply { name = "points-play-pause" }
     private val transport = JPanel().apply {
         name = "points-video-controls"
         isOpaque = false
@@ -125,10 +129,14 @@ internal class PlaybackBar(
     init {
         isOpaque = true
         background = Palette.OVERLAY
-        border = BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
-            BorderFactory.createEmptyBorder(10, 16, 10, 16),
-        )
+        border = if (low) {
+            BorderFactory.createEmptyBorder(4, 16, 6, 16)
+        } else {
+            BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
+                BorderFactory.createEmptyBorder(10, 16, 10, 16),
+            )
+        }
         layout = BarLayout()
         add(clock)
         add(speed)

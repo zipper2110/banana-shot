@@ -110,9 +110,26 @@ internal class ReviewBoundsBar(
      */
     fun setShots(shots: List<ShotView>) {
         if (shots == this.shots) return
+        val grows = shots.isEmpty() != this.shots.isEmpty()
         this.shots = shots
+        if (grows) revalidate()
         repaint()
     }
+
+    /**
+     * The user (2026-12-18): on a small window the track is 30 % lower ([LOW_TRACK_HEIGHT]), and the video gets the
+     * height. A drag of an edge works in the full height of the bar, so the edges stay easy to grab.
+     */
+    var low: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            revalidate()
+            layoutButtons()
+            repaint()
+        }
+
+    private val trackHeight: Int get() = if (low) LOW_TRACK_HEIGHT else TRACK_HEIGHT
 
     /** The shot under the pointer on the shot tracks. */
     override fun getToolTipText(event: MouseEvent): String? {
@@ -121,7 +138,7 @@ internal class ReviewBoundsBar(
         return shots.lastOrNull { ms >= it.startMs && ms <= it.untilMs }?.tip
     }
 
-    private val shotsTop get() = LABEL_HEIGHT + TRACK_HEIGHT + SHOTS_GAP
+    private val shotsTop get() = LABEL_HEIGHT + trackHeight + SHOTS_GAP
 
     /**
      * Shows the clip from [pointStart] to [pointEnd] in the window from [windowStart] to [windowEnd]. The edges stay
@@ -184,7 +201,7 @@ internal class ReviewBoundsBar(
             if (!button.isVisible) return@forEach
             val size = button.preferredSize
             val x = ((xOf(from) + xOf(to) - size.width) / 2).coerceIn(trackX, (trackX + trackWidth - size.width).coerceAtLeast(trackX))
-            button.setBounds(x, LABEL_HEIGHT + (TRACK_HEIGHT - BUTTON_HEIGHT) / 2, size.width, BUTTON_HEIGHT)
+            button.setBounds(x, LABEL_HEIGHT + (trackHeight - BUTTON_HEIGHT) / 2, size.width, BUTTON_HEIGHT)
         }
     }
 
@@ -259,7 +276,7 @@ internal class ReviewBoundsBar(
     /** For tests: a drag of an edge, as the mouse does it. */
     internal fun dragForTest(fromX: Int, toX: Int, grows: Int = 0, release: Boolean = true) {
         val frame = this
-        val y = LABEL_HEIGHT + TRACK_HEIGHT / 2
+        val y = LABEL_HEIGHT + trackHeight / 2
         fun event(id: Int, x: Int) = MouseEvent(frame, id, 0L, 0, x, y, x, y, 1, false, MouseEvent.BUTTON1)
         mouseListeners.forEach { it.mousePressed(event(MouseEvent.MOUSE_PRESSED, fromX)) }
         mouseMotionListeners.forEach { it.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, toX)) }
@@ -273,13 +290,15 @@ internal class ReviewBoundsBar(
     /** For tests: the window that the bar shows now. */
     internal val windowForTest: LongRange get() = windowStart..windowEnd
 
-    override fun getPreferredSize() = Dimension(400, BAR_HEIGHT)
+    /** No shots (the release review): no shot tracks, only the room for the edges below the track. */
+    override fun getPreferredSize() =
+        Dimension(400, LABEL_HEIGHT + trackHeight + if (shots.isEmpty()) BOTTOM_ROOM else SHOTS_GAP + 2 * SHOT_TRACK + 6)
 
     override fun paintComponent(g: Graphics) {
         val g2 = UiKit.smooth(g)
         try {
             val top = LABEL_HEIGHT
-            val h = TRACK_HEIGHT
+            val h = trackHeight
             g2.color = Palette.BG
             g2.fillRoundRect(trackX, top, trackWidth, h, 8, 8)
             g2.color = Palette.LINE_2
@@ -391,11 +410,14 @@ internal class ReviewBoundsBar(
         const val PAD = 10
         const val LABEL_HEIGHT = 18
         const val TRACK_HEIGHT = 42
+        const val LOW_TRACK_HEIGHT = 29
+
+        /** Below the track with no shots: the edges go 2 px over the track. */
+        const val BOTTOM_ROOM = 4
 
         /** Below the bar: two shot tracks of this height. */
         const val SHOTS_GAP = 6
         const val SHOT_TRACK = 7
-        const val BAR_HEIGHT = LABEL_HEIGHT + TRACK_HEIGHT + SHOTS_GAP + 2 * SHOT_TRACK + 6
         const val EDGE = 6
         const val GRAB = 9
         const val MIN_LENGTH_MS = 300L

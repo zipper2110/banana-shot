@@ -72,7 +72,14 @@ object ReviewOptionBSnapshotMain {
      * "warning-end" and "warning-ends" (the user, 2026-12-17): the warning card of the selected point, with the warning
      * on the server end inside the game, or with the warning across games (and its Dismiss button).
      */
-    private val STATES = listOf("point", "gap-row", "ends-question", "all-reviewed", "overlap", "warning-end", "warning-ends")
+    /**
+     * "collapsed" (the user, 2026-12-18): the list is collapsed, and its buttons are under the video. "warning-side" and
+     * "warning-side-dismissed": the serve side warning of the selected point, before and after its Dismiss.
+     */
+    private val STATES = listOf(
+        "point", "gap-row", "ends-question", "all-reviewed", "overlap", "warning-end", "warning-ends",
+        "collapsed", "warning-side", "warning-side-dismissed",
+    ).filter { state -> System.getProperty("review.states")?.split(",")?.contains(state) ?: true }
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -183,7 +190,7 @@ object ReviewOptionBSnapshotMain {
                 repeat(reviewed.coerceAtMost(37)) { i -> key(if (i % 3 == 1) "E" else "Q"); key("R") }
                 // The serves of the run come from the score of these winners: a new review reads them
                 if (state.startsWith("warning")) {
-                    val at = warningServes(dir, points, scoring, across = state == "warning-ends")
+                    val at = if (state.startsWith("warning-side")) sideServes(dir, points, scoring) else warningServes(dir, points, scoring, across = state == "warning-ends")
                     review.close()
                     fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
                     review = build()
@@ -197,6 +204,8 @@ object ReviewOptionBSnapshotMain {
                     "all-reviewed" -> review.selectPoint("p38")
                     "ends-question" -> review.selectPoint("p1")
                     "overlap" -> review.selectPoint("p11")
+                    "collapsed" -> review.setSideCollapsed(true)
+                    "warning-side-dismissed" -> review.dismissWarning()
                 }
                 val frame = JFrame().apply {
                     contentPane = review
@@ -216,7 +225,7 @@ object ReviewOptionBSnapshotMain {
                 problems += staleRows(list)
                 problems += cutKeys(review)
                 val rows = list.parent.height / 32
-                if (rows < MIN_ROWS) problems += "the list shows $rows rows (${list.parent.height} px)"
+                if (rows < MIN_ROWS && !review.sideCollapsed) problems += "the list shows $rows rows (${list.parent.height} px)"
                 found = problems.size
                 println("$areaWidth x $areaHeight $code $state: review ${review.width}x${review.height}, list ${list.parent.height} px; " +
                     if (problems.isEmpty()) "all fits" else problems.joinToString("; "))
@@ -228,7 +237,7 @@ object ReviewOptionBSnapshotMain {
                 paintChips(g, review, fake.component, review.chipsForTest)
                 g.dispose()
                 ImageIO.write(image, "png", File(out, "review-${areaWidth}x$areaHeight-$code-$state.png"))
-                if (MIN_SIDE) minSides["$code $state ${areaWidth}x$areaHeight"] = minSide(review, code)
+                if (MIN_SIDE && !review.sideCollapsed) minSides["$code $state ${areaWidth}x$areaHeight"] = minSide(review, code)
                 review.close()
                 frame.dispose()
             }
@@ -314,6 +323,26 @@ object ReviewOptionBSnapshotMain {
             ImportRecord("2026-12-16T10:00:00", "result-1.json", DetectSettings(), rows.mapIndexed { k, (id, _) -> ImportRow(k, pointId = id) }),
         )
         EndsRecord.write(dir, if (across) EndsRecord(firstPoint = first, firstServer = servers.getValue(first)) else EndsRecord(skipped = true))
+        return at
+    }
+
+    /**
+     * Writes one sure serve of the run with the other serve side than the score expects, at a point of a game after the
+     * first one, so that it gets the serve side warning (the user, 2026-12-18). Returns the id of that point.
+     */
+    private fun sideServes(dir: File, points: List<PointV1>, scoring: PointsScoring): String {
+        val places = scoring.gamePlaces()
+        val at = points.take(12).map { it.id }.first { id -> places[id]?.let { it.game > 0 && it.tiebreakPoint == null } == true && scoring.serveSideOf(id) != null }
+        val point = points.first { it.id == at }
+        val other = if (scoring.serveSideOf(at) == ServeSide.DEUCE) ServeSide.AD else ServeSide.DEUCE
+        val rally = DetectedRally(start = point.startMs / 1000.0, end = point.endMs / 1000.0, serverNear = true, serveSide = other.text, serveSure = true)
+        val folder = File(dir, DetectImport.FOLDER)
+        DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(settings = mapOf("level" to "basic", "mode" to "rough"), rallies = listOf(rally)))
+        DetectJson.mapper.writeValue(
+            File(folder, "import-1.json"),
+            ImportRecord("2026-12-16T10:00:00", "result-1.json", DetectSettings(), listOf(ImportRow(0, pointId = at))),
+        )
+        EndsRecord.write(dir, EndsRecord(skipped = true))
         return at
     }
 

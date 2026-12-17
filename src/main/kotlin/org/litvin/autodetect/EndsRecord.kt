@@ -17,6 +17,10 @@ import java.io.File
  *   ends that the video shows in that game as right.
  * - [dismissed] (the user, 2026-12-17): the points whose end warnings the user closed with "Dismiss" (the server end
  *   inside a game, and the check across games at that point). They stay closed after the review opens again.
+ * - [dismissedChecks] (the user, 2026-12-18): the facts of the serve side warnings and the server changes inside a game
+ *   that the user closed with "Dismiss". A warning stays closed while its facts are the same: the kind, the point, the
+ *   serve side of the video and of the score (or the two servers), and the points before it in its game with their
+ *   winners.
  */
 data class EndsRecord(
     val version: Int = 1,
@@ -25,6 +29,7 @@ data class EndsRecord(
     val skipped: Boolean = false,
     val switches: List<EndsSwitch> = emptyList(),
     val dismissed: List<String> = emptyList(),
+    val dismissedChecks: List<String> = emptyList(),
 ) {
     @get:JsonIgnore
     val answered: Boolean get() = firstPoint != null && firstServer != null

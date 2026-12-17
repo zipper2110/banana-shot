@@ -136,7 +136,9 @@ internal class SeekButton(
 
 /**
  * The size and the texts of a [PlayButton]. [LARGE] is the button of the Points tab.
- * [COMPACT] is the button of the playback bar of the Colors & Transform tab.
+ * [COMPACT] is the button of the playback bar of the Colors & Transform tab. [LOW] is the button of the detection review
+ * (the user, 2026-12-18): about the height of the seek buttons, and wider than high, so that the key text fits.
+ * [size] is the height, and [width] the width (the same as the height when not given).
  */
 internal data class PlayButtonStyle(
     val size: Int,
@@ -145,10 +147,12 @@ internal data class PlayButtonStyle(
     val keyColor: Color,
     val playTooltip: String,
     val pauseTooltip: String,
+    val width: Int = size,
 ) {
     companion object {
         val LARGE get() = PlayButtonStyle(56, 28, 8.5f, Palette.ON_LIME_MUTED, tr("playback.play.tooltip"), tr("playback.pause.tooltip"))
         val COMPACT get() = PlayButtonStyle(48, 26, 8f, Palette.ON_LIME_MUTED, tr("playback.play.tooltip"), tr("playback.pause.tooltip"))
+        val LOW get() = PlayButtonStyle(40, 22, 7.5f, Palette.ON_LIME_MUTED, tr("playback.play.tooltip"), tr("playback.pause.tooltip"), width = 56)
     }
 }
 
@@ -177,7 +181,7 @@ internal class PlayButton(private val style: PlayButtonStyle = PlayButtonStyle.L
         toolTipText = style.playTooltip
     }
 
-    override fun getPreferredSize() = Dimension(style.size + 2, style.size + 2)
+    override fun getPreferredSize() = Dimension(style.width + 2, style.size + 2)
     override fun getMinimumSize() = preferredSize
     override fun getMaximumSize() = preferredSize
 

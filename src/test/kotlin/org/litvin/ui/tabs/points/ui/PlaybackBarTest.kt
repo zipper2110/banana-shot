@@ -140,6 +140,22 @@ class PlaybackBarTest {
     }
 
     @Test
+    fun theLowBarOfTheReviewHasAPlayButtonOfTheSeekButtonHeightAndNoLineAbove() {
+        // The user (2026-12-18): the play button about the height of the other buttons, and no line above the bar
+        SwingUtilities.invokeAndWait {
+            val low = PlaybackBar(onTogglePlay = {}, onNudge = {}, onAddComment = {}, onSpeedIndex = {}, low = true)
+            val normal = PlaybackBar(onTogglePlay = {}, onNudge = {}, onAddComment = {}, onSpeedIndex = {})
+            val play = low.findByName("points-play-pause") as PlayButton
+            val seek = low.descendants().filterIsInstance<SeekButton>().first()
+            assertTrue(play.preferredSize.height - seek.preferredSize.height in 0..2, "play ${play.preferredSize}, seek ${seek.preferredSize}")
+            assertTrue(play.preferredSize.width > play.preferredSize.height, "the key text needs the width: ${play.preferredSize}")
+            assertEquals(4, low.insets.top)
+            assertTrue(low.border is javax.swing.border.EmptyBorder, "no line above the low bar")
+            assertTrue(low.preferredSize.height <= normal.preferredSize.height - 20, "low ${low.preferredSize}, normal ${normal.preferredSize}")
+        }
+    }
+
+    @Test
     fun thePlayButtonTooltipFollowsThePlayerState() {
         SwingUtilities.invokeAndWait {
             val bar = PlaybackBar(onTogglePlay = {}, onNudge = {}, onAddComment = {}, onSpeedIndex = {})

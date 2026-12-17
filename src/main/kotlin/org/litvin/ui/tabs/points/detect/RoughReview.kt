@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.kordamp.ikonli.feather.Feather
 import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.SessionSettings
@@ -193,6 +194,27 @@ internal class RoughReview(
 
     /** The points with a warning on the server end inside their game that the user did not dismiss ([dismissWarning]). */
     private var endWarned: Set<String> = emptySet()
+
+    /**
+     * The facts of the open serve side warnings and server changes of each point (the user, 2026-12-18): "Dismiss" keeps
+     * them in [org.litvin.autodetect.EndsRecord.dismissedChecks], and the warning stays closed while they stay the same.
+     */
+    private val cardKeys = HashMap<String, MutableList<String>>()
+
+    /** For each point: the points before it in its game, with their winners ([priorKeys]). */
+    private var priorKeys: Map<String, String> = emptyMap()
+
+    /** The points before each point in its game, with their winners: "id:winner" joined with ",". */
+    private fun priorKeys(winners: List<org.litvin.scoring.Outcome?>, places: Map<String, ReviewGameMarks.Place>): Map<String, String> {
+        val byGame = HashMap<Int, MutableList<String>>()
+        return points.mapIndexedNotNull { index, point ->
+            val game = places[point.id]?.game ?: return@mapIndexedNotNull null
+            val before = byGame.getOrPut(game) { mutableListOf() }
+            val key = before.joinToString(",")
+            before += "${point.id}:${winners[index]}"
+            point.id to key
+        }.toMap()
+    }
     private var labelFile: LabelFile = labelDir?.let { dir ->
         val saved = LabelRecord.read(dir) ?: LabelFile()
         saved.copy(firstOpened = saved.firstOpened ?: LabelRecord.now())
@@ -251,6 +273,7 @@ internal class RoughReview(
         onSpeedIndex = { index -> setSpeedIndex(index); focusVideo() },
         onToggleFrameStep = { toggleFrameStep(); focusVideo() },
         actions = listOf(startHereButton, endHereButton),
+        low = true,
     ).apply {
         name = "review-playback-bar"
         frameStep.on = SessionSettings.frameStepWhenPaused
@@ -320,11 +343,6 @@ internal class RoughReview(
         isFocusable = false
     }
     private var listSync = false
-    private val pointTitle = JLabel(" ").apply {
-        name = "review-point-title"
-        font = UiKit.font(13f, UiKit.Weight.SEMIBOLD)
-        foreground = Palette.FG
-    }
 
     /**
      * The chips over the video (the user, 2026-12-17, option B): "Point N of M" or the title of a row to check, and the
@@ -509,8 +527,56 @@ internal class RoughReview(
     /** The open items at the last [refresh], or null before the first: the review closes when the last one goes. */
     private var lastOpenItems: Int? = null
 
+    /**
+     * The user (2026-12-18): the list can collapse. Then the side hides, the video gets its width, and this row under
+     * the playback bar shows "Show the list", the count of the points to review, and the buttons of the selected point
+     * (the same buttons: they move here from the side). The keys work the same in both states.
+     */
+    private val dockCount = JLabel().apply {
+        name = "review-dock-count"
+        font = UiKit.font(12f)
+        foreground = Palette.FG_3
+    }
+    private val showSideButton = UiButton(tr("detect.review.side.show"), Feather.SIDEBAR).apply {
+        name = "review-side-show"
+        toolTipText = tr("detect.review.side.showTip")
+        isFocusable = false
+        addActionListener { setSideCollapsed(false) }
+    }
+    private val hideSideButton = UiButton("", Feather.SIDEBAR, UiButton.Kind.GHOST, buttonHeight = 22, padX = 4, iconSize = 14).apply {
+        name = "review-side-hide"
+        toolTipText = tr("detect.review.side.hideTip")
+        isFocusable = false
+        addActionListener { setSideCollapsed(true) }
+    }
+    private val dock: JPanel by lazy {
+        JPanel(DockLayout()).apply {
+            name = "review-dock"
+            isOpaque = true
+            background = Palette.OVERLAY
+            border = BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
+                BorderFactory.createEmptyBorder(8, 16, 8, 16),
+            )
+            isVisible = false
+            add(showSideButton)
+            add(dockCount)
+        }
+    }
+
+    /** True while the list is collapsed ([setSideCollapsed]). Kept for the next review ([SIDE_COLLAPSED]). */
+    internal var sideCollapsed = false
+        private set
+
     /** The scroll pane of the list ([buildSide]). */
     private var listScroll: JScrollPane? = null
+
+    /** The box of the warning card of the selected point in the side ([buildSide]). */
+    private var currentBox: JComponent? = null
+
+    /** The side panel and the box of its buttons ([buildSide]); the buttons move to [dock] while the list is collapsed. */
+    private var sidePanel: JComponent? = null
+    private var sideActionsBox: JComponent? = null
 
     /**
      * The width of the side panel. The user (2026-12-18): the list gets the smallest width where it fits, and the video
@@ -531,6 +597,7 @@ internal class RoughReview(
         add(buildVideoColumn(), BorderLayout.CENTER)
         add(buildSide(), BorderLayout.WEST)
         installKeys()
+        if (SIDE_COLLAPSED in host.overlayLayers()) setSideCollapsed(true)
         list.addListSelectionListener { event ->
             if (!listSync && !event.valueIsAdjusting) {
                 when (val item = list.selectedValue) {
@@ -591,7 +658,8 @@ internal class RoughReview(
             background = Palette.VIDEO_BG
             add(player.component, BorderLayout.CENTER)
         }
-        val controls = Stack(pad = Insets(4, 16, 8, 16), gap = 6).apply {
+        // The user (2026-12-18): less space between the bounds bar and the playback bar, and no line there
+        val controls = Stack(pad = Insets(4, 16, 0, 16), gap = 6).apply {
             isOpaque = true
             background = Palette.OVERLAY
             border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
@@ -610,10 +678,81 @@ internal class RoughReview(
             add(video, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
-                markup?.let { add(it.panel, BorderLayout.NORTH) }       // A197 item 17: above the point bar
-                add(controls, BorderLayout.CENTER)
-                add(playbackBar, BorderLayout.SOUTH)
+                add(JPanel(BorderLayout()).apply {
+                    isOpaque = false
+                    markup?.let { add(it.panel, BorderLayout.NORTH) }       // A197 item 17: above the point bar
+                    add(controls, BorderLayout.CENTER)
+                    add(playbackBar, BorderLayout.SOUTH)
+                }, BorderLayout.CENTER)
+                add(dock, BorderLayout.SOUTH)
             }, BorderLayout.SOUTH)
+        }
+    }
+
+    /** The buttons of the side that move to [dock] while the list is collapsed, in the order of the side. */
+    private val sideActions: List<JComponent> get() = listOf(acceptButton, previousButton, editPair, message)
+
+    /** Collapses or shows the list ([dock]). The state is kept with the other kept choices of the review. */
+    internal fun setSideCollapsed(collapsed: Boolean) {
+        if (collapsed == sideCollapsed) return
+        sideCollapsed = collapsed
+        val from = if (collapsed) sideActionsBox else dock
+        val to = if (collapsed) dock else sideActionsBox
+        sideActions.forEach { part ->
+            from?.remove(part)
+            to?.add(part)
+        }
+        sidePanel?.isVisible = !collapsed
+        dock.isVisible = collapsed
+        val kept = host.overlayLayers()
+        val next = if (collapsed) kept + SIDE_COLLAPSED else kept - SIDE_COLLAPSED
+        if (next != kept) host.setOverlayLayers(next)
+        revalidate()
+        repaint()
+    }
+
+    /**
+     * The row of [dock]: "Show the list" at the left, then the count (or the message, while there is one), and the
+     * buttons at the right. A count or a message with no room does not show.
+     */
+    private inner class DockLayout : java.awt.LayoutManager {
+        override fun addLayoutComponent(name: String?, comp: Component?) = Unit
+        override fun removeLayoutComponent(comp: Component?) = Unit
+        override fun minimumLayoutSize(parent: java.awt.Container) = preferredLayoutSize(parent)
+
+        private fun buttons(parent: java.awt.Container) =
+            parent.components.filter { it.isVisible && it !== showSideButton && it !== dockCount && it !== message }
+
+        override fun preferredLayoutSize(parent: java.awt.Container): Dimension {
+            val insets = parent.insets
+            val parts = parent.components.filter { it.isVisible }
+            val width = parts.sumOf { it.preferredSize.width } + DOCK_GAP * (parts.size - 1).coerceAtLeast(0)
+            val height = parts.maxOfOrNull { it.preferredSize.height } ?: 0
+            return Dimension(insets.left + insets.right + width, insets.top + insets.bottom + height)
+        }
+
+        override fun layoutContainer(parent: java.awt.Container) {
+            val insets = parent.insets
+            val height = parent.height - insets.top - insets.bottom
+            fun place(c: Component, x: Int, w: Int) {
+                val h = c.preferredSize.height
+                c.setBounds(x, insets.top + (height - h) / 2, w, h)
+            }
+            var left = insets.left
+            place(showSideButton, left, showSideButton.preferredSize.width)
+            left += showSideButton.preferredSize.width + DOCK_GAP
+            var right = parent.width - insets.right
+            buttons(parent).asReversed().forEach { button ->
+                val w = button.preferredSize.width
+                right -= w
+                place(button, right, w)
+                right -= DOCK_GAP
+            }
+            val text: JLabel = if (message.isVisible && message.parent === parent) message else dockCount
+            val other = if (text === message) dockCount else message
+            if (other.parent === parent) other.setBounds(0, 0, 0, 0)
+            val room = right - left
+            if (text.preferredSize.width <= room) place(text, left, text.preferredSize.width) else text.setBounds(0, 0, 0, 0)
         }
     }
 
@@ -641,13 +780,15 @@ internal class RoughReview(
                 })
             }
         }
+        // The user (2026-12-18): no title row of the selected point ("Point 14 · 04:33:51.0 · 18.0 s"): the chip over
+        // the video names it, and the list starts higher. The box shows only with a warning card.
         val current = Stack(pad = Insets(10, 16, 10, 16), gap = 6).apply {
             isOpaque = false
+            isVisible = false
             border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
-            add(pointTitle.apply { horizontalAlignment = JLabel.CENTER })
             add(gameWarningCard)
             add(endsAnswers)
-        }
+        }.also { currentBox = it }
         val scroll = JScrollPane(list).also { listScroll = it }.apply {
             border = BorderFactory.createEmptyBorder()
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
@@ -656,7 +797,7 @@ internal class RoughReview(
             setColumnHeaderView(ColumnNames())
         }
         // A197 item 14 (the user, 2026-12-13): no Fast review switch in the release review for now
-        val actions = Stack(pad = Insets(12, 14, 12, 14), gap = 8).apply {
+        val actions = Stack(pad = Insets(12, 14, 12, 14), gap = 8).also { sideActionsBox = it }.apply {
             isOpaque = true
             background = Palette.PANEL
             border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
@@ -669,7 +810,7 @@ internal class RoughReview(
         }
         return object : JPanel(BorderLayout()) {
             override fun getPreferredSize() = Dimension(sideWidth, 100)
-        }.apply {
+        }.also { sidePanel = it }.apply {
             name = "review-side"
             background = Palette.PANEL_DIM
             border = BorderFactory.createMatteBorder(0, 0, 0, 1, Palette.LINE)
@@ -695,16 +836,26 @@ internal class RoughReview(
         }
     }
 
-    /** The names of the columns of the list, at the places of the row texts ([RowRenderer]). */
+    /**
+     * The names of the columns of the list, at the places of the row texts ([RowRenderer]). The button that collapses
+     * the list is in the free place above the row numbers (the user, 2026-12-18).
+     */
     private inner class ColumnNames : JComponent() {
         init {
             name = "review-columns"
             isOpaque = true
             background = Palette.PANEL
             font = UiKit.font(11f, UiKit.Weight.SEMIBOLD)
+            layout = null
+            add(hideSideButton)
         }
 
         override fun getPreferredSize() = Dimension(100, COLUMN_NAMES_HEIGHT)
+
+        override fun doLayout() {
+            val size = hideSideButton.preferredSize
+            hideSideButton.setBounds(HIDE_X, (height - size.height) / 2, size.width, size.height)
+        }
 
         override fun paintComponent(g: Graphics) {
             val g2 = UiKit.smooth(g)
@@ -799,6 +950,12 @@ internal class RoughReview(
         requestFocusInWindow()
     }
 
+    /** The user (2026-12-18): on a small window the bounds bar has a lower track, and the video gets the height. */
+    override fun doLayout() {
+        bar.low = height in 1 until LOW_TRACK_BELOW
+        super.doLayout()
+    }
+
     override fun addNotify() {
         super.addNotify()
         EventQueue.invokeLater { if (!closed) focusVideo() }
@@ -837,16 +994,22 @@ internal class RoughReview(
             // A197 item 20: the game check of the project score: the server changes inside a game of the score, so a point
             // is probably missing in that game or a winner is wrong. Only the user's winners, servers and overrides.
             val places = host.gamePlaces()
+            val winners = points.map { host.winnerSet(it.id) }
+            priorKeys = priorKeys(winners, places)
+            cardKeys.clear()
             val warned = ReviewGameMarks.midGame(points.map { it.id }, servers, places)
-            gameWarnings = warned.associateWith { id ->
+            gameWarnings = warned.mapNotNull { id ->
                 val index = points.indexOfFirst { it.id == id }
                 val before = points.subList(0, index).lastOrNull { servers[it.id] != null }?.let { servers[it.id] }
-                tr(
+                // The user (2026-12-18): a dismissed warning stays closed until its facts change ([dismissWarning])
+                val key = "server|$id|$before|${servers[id]}|${priorKeys[id].orEmpty()}"
+                if (key in ends.dismissedChecks) return@mapNotNull null
+                cardKeys.getOrPut(id) { mutableListOf() } += key
+                id to tr(
                     "review.server.midGame",
                     "from" to (before?.let(host.players::name) ?: "?"), "to" to (servers[id]?.let(host.players::name) ?: "?"),
                 )
-            }
-            val winners = points.map { host.winnerSet(it.id) }
+            }.toMap()
             val sides = points.indices.map { serveSide(points, winners, places, it) }
             // A197 item 32: the serve check of the score: the sure server end and serve side that the run saw. The game
             // of a point is known when each point before it has a winner (or "No point"), as the game rows.
@@ -937,6 +1100,8 @@ internal class RoughReview(
             tr("detect.review.allReviewed", "count" to points.size)
         }
         sub.foreground = if (open > 0) Palette.FG_3 else Palette.LIME
+        dockCount.text = sub.text
+        dockCount.foreground = sub.foreground
         doneBar.part = if (points.isEmpty()) 0.0 else (points.size - open).toDouble() / points.size
         // S2 (option B): the rows to check in one quiet line. Gap items: the open items do not block the reviewed mark.
         // Idea 6: the same for the possible points of the warning gaps.
@@ -950,33 +1115,8 @@ internal class RoughReview(
         candidateChip.text = tr("detect.review.candidate.count", "count" to candidates)
         candidateChip.isVisible = candidates > 0
         chips.isVisible = removed + longGaps + candidates > 0
-        // Any selected rule row, also a fault serve that a rule removed, names itself in the title and on the video
+        // Any selected rule row, also a fault serve that a rule removed, names itself on the video
         val gapItem = selectedGap?.let { key -> removedRows.firstOrNull { removedKey(it) == key } }
-        pointTitle.text = if (gapItem != null && gapItem.candidate) {
-            tr(
-                "detect.review.candidate.title",
-                "start" to Timecode.format(gapItem.pointStartMs.toLong()), "length" to seconds(gapItem.pointEndMs - gapItem.pointStartMs),
-            )
-        } else if (gapItem != null && !gapItem.gapItem) {
-            tr(
-                "detect.review.removed.title",
-                "start" to Timecode.format(gapItem.pointStartMs.toLong()), "length" to seconds(gapItem.pointEndMs - gapItem.pointStartMs),
-            )
-        } else if (gapItem != null) {
-            tr(
-                "detect.review.gapItem.title",
-                "start" to Timecode.format(gapItem.pointStartMs.toLong()), "length" to gapLength(gapItem),
-            )
-        } else {
-            point?.let {
-                tr(
-                    "detect.review.pointTitle",
-                    "number" to points.indexOf(it) + 1, "start" to Timecode.format(it.startMs.toLong()), "length" to seconds(it.endMs - it.startMs),
-                )
-            } ?: tr("detect.review.noPoint")
-        }
-        pointTitle.foreground = if (gapItem != null) Palette.YELLOW_TEXT else Palette.FG
-        pointTitle.icon = if (gapItem != null) UiKit.icon(Material2MZ.REPORT, 16, Palette.YELLOW) else null
         acceptButton.isEnabled = point != null
         deleteButton.isEnabled = point != null
         // S2 (option B, as the design): a row to check has its own actions in the list; the point actions hide
@@ -1008,12 +1148,16 @@ internal class RoughReview(
         val warning = point?.let { gameWarnings[it.id] }
         gameWarning.text = warning?.let { Html.wrappedTooltip(it, SIDE_MIN_WIDTH - 60) }
         gameWarningCard.isVisible = warning != null
+        currentBox?.isVisible = warning != null
         val overlapped = point?.let { overlaps[points.indexOf(it)] }.orEmpty().takeIf { gapItem == null }.orEmpty()
         overlapNote.text = overlapped.takeIf { it.isNotEmpty() }?.let { others ->
             tr("detect.review.overlap.note", "numbers" to others.joinToString(", ") { (it + 1).toString() })
         }
         overlapNote.isVisible = overlapped.isNotEmpty()
-        endsAnswers.isVisible = point != null && gapItem == null && (endsWarning?.first == point.id || point.id in endWarned)
+        // The user (2026-12-18): each warning of the card can be dismissed
+        endsAnswers.isVisible = point != null && gapItem == null && point.id in gameWarnings
+        (endsAnswers.getComponent(0) as JComponent).toolTipText =
+            tr(if (point != null && endsWarning?.first == point.id) "review.ends.dismissTip" else "review.check.dismissTip")
         addButton.isEnabled = point != null
         val gapCount = (if (labelDir != null) labelRows.count { it.state == LabelItem.STATE_OPEN } else gapRows.size) + removedRows.size
         previousButton.isEnabled = point != null || gapItem != null
@@ -1566,9 +1710,19 @@ internal class RoughReview(
         if (seen.isEmpty()) return endsWarning?.let { (id, text) -> mapOf(id to text) } ?: emptyMap()
         val ids = points.map { it.id }
         val scoreSides = ids.zip(sides).toMap()
-        // A dismissed point has no warning on its server end (the user, 2026-12-17)
+        // A dismissed point has no warning on its server end (the user, 2026-12-17). A dismissed serve side warning
+        // stays closed until its facts change (the user, 2026-12-18; [dismissWarning]).
         val problems = ReviewGameMarks.serveCheck(known, seen, scoreSides, places).mapValues { (id, list) ->
-            if (id in ends.dismissed) list - ReviewGameMarks.ServeProblem.END else list
+            var left = if (id in ends.dismissed) list - ReviewGameMarks.ServeProblem.END else list
+            if (ReviewGameMarks.ServeProblem.SIDE in left) {
+                val key = "side|$id|${seen.getValue(id).side.name}|${scoreSides[id]?.name}|${priorKeys[id].orEmpty()}"
+                if (key in ends.dismissedChecks) {
+                    left = left - ReviewGameMarks.ServeProblem.SIDE
+                } else {
+                    cardKeys.getOrPut(id) { mutableListOf() } += key
+                }
+            }
+            left
         }.filterValues { it.isNotEmpty() }
         serveWarned = problems.keys
         endWarned = problems.filterValues { ReviewGameMarks.ServeProblem.END in it }.keys
@@ -1665,18 +1819,25 @@ internal class RoughReview(
      * ([org.litvin.autodetect.EndsRecord.dismissed]). For the warning across games, from the game of the point on the
      * review takes the ends that the video shows in that game as right: a switch with the same rule, so the later games
      * do not warn for the same cause. Ctrl+Z undoes it.
+     * The user (2026-12-18): the serve side warning and the server change inside a game close with the same button. They
+     * stay closed until their facts change ([org.litvin.autodetect.EndsRecord.dismissedChecks]): the serve side that the
+     * video shows and the side of the score, or the two servers, and the points before the point in its game (a point
+     * added or removed there, or another winner).
      */
     internal fun dismissWarning() {
         val id = selectedPoint()?.id ?: return
         val across = endsWarning?.first == id
-        if (!across && id !in endWarned) return
+        val end = id in endWarned
+        val keys = cardKeys[id].orEmpty()
+        if (!across && !end && keys.isEmpty()) return
         val before = ends
         val switches = if (across) {
             ends.switches + org.litvin.autodetect.EndsSwitch(id, lastPlaces[id]?.game ?: 0, changes = endsStandard)
         } else {
             ends.switches
         }
-        writeEnds(ends.copy(switches = switches, dismissed = (ends.dismissed + id).distinct()))
+        val dismissed = if (across || end) (ends.dismissed + id).distinct() else ends.dismissed
+        writeEnds(ends.copy(switches = switches, dismissed = dismissed, dismissedChecks = (ends.dismissedChecks + keys).distinct()))
         undoSteps.addLast(UndoStep.EndsDismissed(before))
         say(tr("review.ends.dismissed"))
         reload()
@@ -2476,6 +2637,16 @@ internal class RoughReview(
          * this width. Before the user's change of 2026-12-18 the side was 372 px (340 px in a narrow tab).
          */
         const val SIDE_MIN_WIDTH = 340
+
+        /** The kept mark of a collapsed list, with the other kept choices of the review ([ReviewPoints.overlayLayers]). */
+        const val SIDE_COLLAPSED = "review-side-collapsed"
+
+        /** The x of the button that collapses the list, in the free place above the row numbers. */
+        const val HIDE_X = 8
+        const val DOCK_GAP = 8
+
+        /** The user (2026-12-18): a review lower than this has the lower track of the bounds bar. */
+        const val LOW_TRACK_BELOW = 1100
 
         /** The width of the list before the first layout ([rowWidth]). */
         const val SIDE_WIDTH = SIDE_MIN_WIDTH

@@ -12,7 +12,7 @@ body.board { padding-bottom: 80px; }
 .opt-frame { position: relative; border: 1px dashed rgba(255, 255, 255, 0.22); border-radius: 22px; padding: 16px 32px 40px; background: rgba(0, 0, 0, 0.12); }
 .opt.rec .opt-frame { border: 2px solid var(--lime); }
 .opt-label { margin: 0 -12px 28px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.opt-num { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: #111; font: 800 1.3rem/1 var(--font-display); }
+.opt-num { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 9px; box-sizing: border-box; border-radius: 999px; background: #fff; color: #111; font: 800 1.3rem/1 var(--font-display); }
 .opt.rec .opt-num { background: var(--lime); color: var(--on-lime); }
 .opt-title { color: var(--fg-strong); font-weight: 650; font-size: 1.05rem; }
 .opt-note { color: var(--fg-2); font-size: 0.95rem; }

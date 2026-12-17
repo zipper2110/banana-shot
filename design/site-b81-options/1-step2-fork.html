@@ -58,6 +58,36 @@ a.c5a-opt:hover { border-color: var(--lime-edge); }
 .c5c-chip .badge { position: absolute; top: -9px; right: 6px; font-size: 0.52rem; padding: 1px 6px; }
 .c5c-or { color: var(--fg-3); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
 .steps p.c5c-line { margin-top: 10px; font-size: 0.92rem; }
+/* Options 5c-1 to 5c-4: option 5c, all step text centered, four chip styles. The chips are not links; the line has the one link. */
+.b1c > li { text-align: center; }
+.b1c .c5c-line a { white-space: nowrap; }
+.cx { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0 2px; }
+.cx-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--fg-strong); font-weight: 600; font-size: 0.92rem; white-space: nowrap; }
+.cx-chip svg { width: 15px; height: 15px; color: var(--lime); flex: none; }
+.cx-or { color: var(--fg-3); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+.cx .badge { font-size: 0.52rem; padding: 1px 6px; }
+/* The corner badge: the site badge colors on a solid base, so a line under it does not show through. */
+.cx-1 .badge, .cx-2 .badge, .cx-3 .badge { position: absolute; top: -8px; right: 8px; margin: 0; background: linear-gradient(var(--yellow-tint), var(--yellow-tint)), var(--bg); }
+.cx-4 .badge { margin-left: 0; }
+/* 5c-1: a hairline, 1 px white at low opacity, no fill. */
+.cx-1 .cx-chip { flex: 1 1 0; padding: 7px 4px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px; }
+/* 5c-2: a lime-tinted hairline, no fill, a lime dot in place of the icon. */
+.cx-2 .cx-chip { flex: 1 1 0; padding: 7px 4px; border: 1px solid rgba(200, 236, 70, 0.32); border-radius: 10px; }
+.cx-2 .cx-chip svg { display: none; }
+.cx-2 .cx-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 8px rgba(200, 236, 70, 0.6); }
+/* 5c-3: one shared hairline around both ways, split by "or" on the middle line. Both halves are equal: no active half. */
+.cx-3 { gap: 0; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px; }
+.cx-3 .cx-chip { flex: 1 1 0; padding: 8px 4px; }
+.cx-3 .cx-or { position: relative; align-self: stretch; width: 1px; background: rgba(255, 255, 255, 0.16); font-size: 0; }
+.cx-3 .cx-or::after { content: "or"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 3px 0; background: var(--bg); color: var(--fg-3); font-size: 0.62rem; letter-spacing: 0.1em; line-height: 1; }
+/* 5c-4: no box. Each way has a short lime line under it. No icons; the badge is in the line. */
+.cx-4 { gap: 16px; align-items: flex-start; }
+.cx-4 .cx-chip svg { display: none; }
+.cx-4 .cx-chip { flex-wrap: wrap; padding: 4px 2px 10px; gap: 6px; }
+.cx-4 .cx-chip > span:not(.badge) { position: relative; }
+.cx-4 .cx-chip > span:not(.badge)::after { content: ""; position: absolute; left: 50%; bottom: -9px; width: 28px; height: 2px; border-radius: 2px; background: var(--lime); transform: translateX(-50%); }
+.cx-4 .cx-or { padding-top: 6px; }
+@media (max-width: 560px) { .cx { max-width: 320px; margin-left: auto; margin-right: auto; } }
 
   </style>
 </head>
@@ -217,6 +247,94 @@ a.c5a-opt:hover { border-color: var(--lime-edge); }
         </li>
 <li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
 <div class="c5c"><span class="c5c-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>By hand</span><span class="c5c-or" aria-hidden="true">or</span><span class="c5c-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>Automatic<span class="badge">Preview</span></span></div>
+<p class="c5c-line">One key for each point, or the app finds them and you check. <a href="#">How it works</a></p></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<div class="sub-head"><h2>New: 5c with centered steps, four chip styles</h2><p class="muted">The author chose 5c (decision 56). All text of the four steps is centered. The chips are lighter than the 5c fill, but keep a thin outline. The chips are not links: the line under them has the one link.</p></div><section class="opt rec ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">5c-1</span><span class="opt-title">Hairline</span><span class="opt-note">A 1 px white line at low opacity, no fill, round ends. The icon stays lime. The badge sits on the corner.</span><span class="opt-rec">Recommended: the lightest style that still shows two equal parts; precise, and it fits the thin lines of the steps</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps b1c"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
+<div class="cx cx-1"><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>By hand</span></span><span class="cx-or" aria-hidden="true">or</span><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Automatic</span><span class="badge">Preview</span></span></div>
+<p class="c5c-line">One key for each point, or the app finds them and you check. <a href="#">How it works</a></p></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">5c-2</span><span class="opt-title">Lime hairline and dot</span><span class="opt-note">A lime-tinted 1 px line, small radius, no fill. A small lime dot in place of the icon.</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps b1c"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
+<div class="cx cx-2"><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>By hand</span></span><span class="cx-or" aria-hidden="true">or</span><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Automatic</span><span class="badge">Preview</span></span></div>
+<p class="c5c-line">One key for each point, or the app finds them and you check. <a href="#">How it works</a></p></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">5c-3</span><span class="opt-title">One shared outline</span><span class="opt-note">One thin outline around both ways, split in the middle with "or". Both halves stay equal and visible: not a switch.</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps b1c"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
+<div class="cx cx-3"><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>By hand</span></span><span class="cx-or" aria-hidden="true">or</span><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Automatic</span><span class="badge">Preview</span></span></div>
+<p class="c5c-line">One key for each point, or the app finds them and you check. <a href="#">How it works</a></p></li>
+<li>
+          <h3>Score the match</h3>
+          <p class="step-tags">Get a scoreboard &amp; stats</p>
+          <p>Play each point and click the player who won it. The app can count sets, games, and points by tennis rules.</p>
+        </li><li>
+          <h3>Export the video</h3>
+          <p class="step-tags">Get the result</p>
+          <p>Export the full match, only the points, or a highlights video of your favorites. The video gets a scoreboard, your comments, and match stats.</p>
+        </li></ol>
+  </div>
+</section>
+<section class="opt ">
+  <div class="opt-frame">
+    <div class="opt-label"><span class="opt-num">5c-4</span><span class="opt-title">Lime line under each</span><span class="opt-note">No box. A short lime line under each way, and the badge in the line. The most open style.</span></div>
+<div class="section-head"><div class="eyebrow">How it works</div><h2>Four steps from the court to the video</h2></div><ol class="steps b1c"><li>
+          <h3>Record your match</h3>
+          <p class="step-tags">Any camera, any resolution, any length</p>
+          <p>Record a match or a training session with a phone, an action camera, or a video camera. Any angle and any light work.</p>
+        </li>
+<li><h3>Mark the points</h3><p class="step-tags">Two ways, your choice</p>
+<div class="cx cx-4"><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>By hand</span></span><span class="cx-or" aria-hidden="true">or</span><span class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Automatic</span><span class="badge">Preview</span></span></div>
 <p class="c5c-line">One key for each point, or the app finds them and you check. <a href="#">How it works</a></p></li>
 <li>
           <h3>Score the match</h3>

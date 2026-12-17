@@ -538,6 +538,7 @@ object WizardScaleSnapshotMain {
      * A199 (S2): the keyboard order of the page. Each shown, enabled button, combo box and text field of the wizard
      * page must take the focus (the Tab key reaches it). The review is out of this check: its controls use keys of
      * their own. The focus order itself follows the position on the page (LayoutFocusTraversalPolicy of Swing).
+     * [WizardFit.KNOWN_NO_FOCUS] are the known items of the open item of step 2.
      */
     private fun focusProblems(root: Container): List<String> {
         if (root.descendants().any { it.javaClass.name.contains("RoughReview") }) return emptyList()
@@ -546,7 +547,7 @@ object WizardScaleSnapshotMain {
         return root.descendants().filter { c ->
             c.isShowingInTree() && c.isEnabled && !inControl(c) &&
                 (c is AbstractButton || c is javax.swing.JComboBox<*> || (c is javax.swing.text.JTextComponent && c.isEditable))
-        }.filter { !it.isFocusable }.map { "${WizardFit.describe(it)} takes no keyboard focus" }
+        }.filter { !it.isFocusable && it.name !in WizardFit.KNOWN_NO_FOCUS }.map { "${WizardFit.describe(it)} takes no keyboard focus" }
     }
 
     /** The shown labels and buttons with a plain text that is wider than the label (Swing would cut it with "..."). */

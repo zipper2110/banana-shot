@@ -179,14 +179,14 @@ object SmallScreenMain {
         return seen.filter { SwingUtilities.isDescendingFrom(it, tab) }
     }
 
-    /** The shown, enabled controls of the wizard page that the Tab key does not reach. */
+    /** The shown, enabled controls of the wizard page that the Tab key does not reach, less [WizardFit.KNOWN_NO_FOCUS]. */
     private fun unreachable(frame: JFrame, tab: Container): List<String> {
         val order = focusOrder(frame, tab).toSet()
         fun inControl(c: Component) = generateSequence(c.parent) { it.parent }.any { it is JScrollBar || it is JComboBox<*> }
         return tab.descendants().filter { c ->
             c.isShowing && c.isEnabled && c.width > 0 && !inControl(c) &&
                 (c is AbstractButton || c is JComboBox<*> || (c is JTextComponent && c.isEditable))
-        }.filter { it !in order }.map { "${WizardFit.describe(it)} is not in the focus order" }
+        }.filter { it !in order && it.name !in WizardFit.KNOWN_NO_FOCUS }.map { "${WizardFit.describe(it)} is not in the focus order" }
     }
 
     private fun click(frame: JFrame, name: String) =

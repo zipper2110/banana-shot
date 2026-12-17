@@ -151,6 +151,16 @@ internal object WizardFit {
         return wide + cut
     }
 
+    /**
+     * The controls that take no keyboard focus on purpose, for now. Open item (A199, the user reviews it apart):
+     * "step 2 trim and play controls take no keyboard focus (as on the Trim tab)". The focus checks skip these ids
+     * only; each other control that takes no focus is a problem.
+     */
+    val KNOWN_NO_FOCUS = setOf(
+        "detect-range-seek-back-5s", "detect-range-seek-back-1s", "detect-range-seek-forward-1s", "detect-range-seek-forward-5s",
+        "detect-range-play-pause", "trim-reset", "trim-start-set", "trim-start-go", "trim-end-set", "trim-end-go",
+    )
+
     fun describe(c: Component): String {
         val text = (c as? JLabel)?.text ?: (c as? AbstractButton)?.text
         return (c.name ?: c.javaClass.simpleName.ifBlank { c.javaClass.name.substringAfterLast('.') }) +

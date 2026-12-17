@@ -28,6 +28,12 @@ class GameRowPaintTest {
         return d(color) < d(band)
     }
 
+    /** True when [rgb] is clearly not the band [band]: a line pixel. A faint edge of the gray bottom line does not count. */
+    private fun tinted(rgb: Int, band: Color): Boolean {
+        val c = Color(rgb)
+        return abs(c.red - band.red) + abs(c.green - band.green) + abs(c.blue - band.blue) > 60
+    }
+
     @Test
     fun aGameRowHasADashedLineOnEachSideAndTheFlagAndTextInTheMiddleInTheWinnerColor() {
         val color = Palette.PLAYER_1
@@ -48,14 +54,31 @@ class GameRowPaintTest {
     }
 
     @Test
-    fun aSetRowIsStrongerHigherWithTheDarkBandAndAThickerLine() {
+    fun aSetRowIsStrongerHigherWithTheDarkBandATrophyAndADoubleDashedLine() {
         val color = Palette.PLAYER_2
         val image = paint(ReviewGameMarks.Mark(2, 6, 4, set = 1), color)
-        assertTrue(GameRowPaint.SET_HEIGHT > GameRowPaint.GAME_HEIGHT)
+        assertEquals(40, GameRowPaint.SET_HEIGHT, "the user, 2026-12-17: a set row is 40 px high")
+        assertEquals(28, GameRowPaint.GAME_HEIGHT)
         assertEquals(Palette.BG.rgb, image.getRGB(2, 2), "a set row has the dark band")
-        val mid = (image.height - 1) / 2
-        val thick = (mid - 2..mid + 2).count { y -> (12 until 40).any { near(image.getRGB(it, y), color, Palette.BG) } }
-        assertTrue(thick >= 2, "the set line is at least 2 px thick: $thick rows")
+        // The last row is the line at the bottom of the row, so the scans stop above it.
+        // In a column of a dash of the left line: two runs of the winner color with the band color between them
+        val column = (14 until 40).first { x -> (0 until image.height - 1).count { tinted(image.getRGB(x, it), Palette.BG) } >= 3 }
+        val runs = (0 until image.height - 1).map { tinted(image.getRGB(column, it), Palette.BG) }
+            .zipWithNext().count { (a, b) -> !a && b }
+        assertEquals(2, runs, "a set row has a double line: two runs in column $column")
+        // The lines are centered in the row
+        val rows = (0 until image.height - 1).filter { tinted(image.getRGB(column, it), Palette.BG) }
+        assertTrue(abs((rows.first() + rows.last()) / 2.0 - (image.height - 1) / 2.0) <= 1.0, "the double line is centered: $rows")
+    }
+
+    @Test
+    fun aGameRowHasASingleLine() {
+        val color = Palette.PLAYER_1
+        val image = paint(ReviewGameMarks.Mark(1, 4, 2), color)
+        val column = (14 until 40).first { x -> (0 until image.height - 1).any { tinted(image.getRGB(x, it), Palette.PANEL_DIM) } }
+        val runs = (0 until image.height - 1).map { tinted(image.getRGB(column, it), Palette.PANEL_DIM) }
+            .zipWithNext().count { (a, b) -> !a && b }
+        assertEquals(1, runs, "a game row has one line")
     }
 
     @Test

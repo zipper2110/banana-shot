@@ -115,6 +115,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 69 | Same guide, BananaShot entry, the paragraph on which videos work (board 8, Q8; the author, 2026-12-18): "By hand, any video works: any phone, action camera, or video camera, in any resolution, as long as you can see the points in it. The automatic detection works in many conditions, but with a weird angle or bad light, the result can be weaker." |
 | 70 | Same guide, BananaShot entry, "Not for you if:" (board 8, Q9; the author, 2026-12-18): "you want a finished video with no check at all. The app can find the points, but you better review them." |
 | 71 | Same guide, comparison table, row "Finds the points", column BananaShot (board 8, Q10; the author, 2026-12-18): "Yes, automatically or by hand". |
+| 72 | Guide "How to add a scoreboard to a tennis video", method 3 (board 8, Q11; the author, 2026-12-18): the same words as decision 64: "BananaShot can also find the points for you, as some other apps can. A quick check of the result is still a good idea, because the detection is never perfect. The app supports you with a quick review flow." With this, all passages of board 8 are decided. |
 
 ## Open questions
 

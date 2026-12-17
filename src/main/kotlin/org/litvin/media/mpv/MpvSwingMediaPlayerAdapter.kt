@@ -25,6 +25,7 @@ import org.litvin.media.VideoOverlay
 import org.litvin.media.VideoProblem
 import org.litvin.shared.util.AppActivities
 import org.litvin.shared.util.AppActivity
+import java.awt.BorderLayout
 import java.awt.Canvas
 import java.awt.CardLayout
 import java.awt.Color
@@ -106,12 +107,29 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
     // The canvas is a native window, so a Swing view cannot show over it. The card layout hides the canvas
     // (and the mpv window in it) while the error view shows. The canvas stays displayable, so mpv keeps running.
     private val cards = CardLayout()
+
+    /** False while the error view shows in place of the video. */
+    private var videoCardOn = true
+
+    /**
+     * The card of the video. The canvas is not a card itself: a card layout with no visible card shows its first card
+     * again at the next layout, and only [syncCanvasVisible] must set the visibility of the canvas.
+     */
+    private val videoCard = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        add(canvas, BorderLayout.CENTER)
+    }
     private val host = JPanel(cards).apply {
         isOpaque = true
         background = Color.BLACK
         isFocusable = true
-        add(canvas, VIDEO_CARD)
+        add(videoCard, VIDEO_CARD)
         errorView?.let { add(it.component, ERROR_CARD) }
+        // The canvas follows the showing state of this panel (see syncCanvasVisible).
+        addHierarchyListener { e ->
+            val flags = HierarchyEvent.SHOWING_CHANGED.toLong() or HierarchyEvent.DISPLAYABILITY_CHANGED.toLong()
+            if (e.changeFlags and flags != 0L) syncCanvasVisible()
+        }
     }
     override val component: Component get() = host
 
@@ -979,11 +997,28 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         // A load can start before this runs, for example after Retry. Its result decides the card.
         if (fileLoaded) return
         view.showProblem(problem)
+        videoCardOn = false
         cards.show(host, ERROR_CARD)
+        syncCanvasVisible()
     }
 
     private fun showVideoCard() {
-        if (errorView != null) cards.show(host, VIDEO_CARD)
+        if (errorView == null) return
+        videoCardOn = true
+        cards.show(host, VIDEO_CARD)
+        syncCanvasVisible()
+    }
+
+    /**
+     * Shows the canvas only while the player panel shows. A Swing panel that hides (for example a tab card) does not
+     * always hide the native peer of a canvas in it: the AWT code that mixes native and Swing components can skip the
+     * hide (for example while the layout is not valid). On macOS, a peer that stayed visible painted the black canvas of
+     * the Points tab over the Detect tab after "Create and detect points". A hidden canvas also hides the mpv window of
+     * macOS ([MacVideoWindow]).
+     */
+    private fun syncCanvasVisible() {
+        val show = videoCardOn && host.isShowing
+        if (canvas.isVisible != show) canvas.isVisible = show
     }
 
     private fun onEdt(block: () -> Unit) {

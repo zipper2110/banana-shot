@@ -13,6 +13,13 @@ test descriptions, and messages to other agents.
 - Do not use idioms, vague words, or unnecessary jargon.
 - Keep required technical terms when a simpler term can reduce accuracy.
 
+## Checks
+
+- Use the check levels in `docs/check-levels.md`.
+- After a task, run only the task check (Level 1): the test classes of the
+  changed code. Do not run the full suite, the UI-flow suite, or the
+  language and fit checks after each change.
+
 ## Git branches
 
 - Work on `master`. Commit and push to `master`.

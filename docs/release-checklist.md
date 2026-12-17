@@ -109,8 +109,8 @@ See `distribution/windows/README.md`, "Code signing".
       and 1366x728 (100 %) and at 1536x824 (125 %), with
       `WizardScaleSnapshotMain`, `ReviewOptionBSnapshotMain` and
       `SmallScreenMain` (one JVM for each language). The Help pages fit, with
-      `HelpPageSnapshotMain`. Do this check here and after a large-scale UI
-      change, not after each UI change (the user, 2026-12-17).
+      `HelpPageSnapshotMain`. This is Level 3 of `check-levels.md`: do it
+      here and after a large-scale change, not after each UI change.
 
 ## 6. Dry run
 

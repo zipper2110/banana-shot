@@ -202,13 +202,15 @@ mvn -DskipTests package
 
 ## Testing UI flows
 
-UI changes should use the narrowest test lane that gives useful confidence. Run
-these commands from the repository root with JDK 25 selected.
+Which checks to run, and when, is in [docs/check-levels.md](docs/check-levels.md):
+a task check after each task, a periodic check, and a full check before a
+release or after a large-scale change. Run these commands from the repository
+root with JDK 25 selected.
 
 | Lane | Command | Use it for |
 | --- | --- | --- |
-| Fast checks | `mvn -B test` | General development and non-UI regressions. |
-| Deterministic Swing flows | `mvn -B -Pui-flow verify` | Every UI-affecting change: import/restart, editing across tabs, scoring, export configuration, and recovery flows. It uses fake media/export services so it is repeatable and fast. |
+| Fast checks | `mvn -B test` | CI runs it after each push. Locally, run only the test classes of the changed code (Level 1). |
+| Deterministic Swing flows | `mvn -B -Pui-flow verify` | Levels 2 and 3: import/restart, editing across tabs, scoring, export configuration, and recovery flows. It uses fake media/export services so it is repeatable and fast. |
 | Packaged Windows smoke | `pwsh -File qa/windows/Run-UiSmoke.ps1 -KeepArtifacts` | Before a release or after changing mpv, FFmpeg, packaging, or native UI integration. It drives the real packaged application against the checked-in sample clip. |
 
 The UI-flow suite creates isolated app data and retains diagnostics under

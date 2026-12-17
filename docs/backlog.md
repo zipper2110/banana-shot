@@ -545,6 +545,8 @@ The work for the paid version is in `backlog-paid.md`.
   - Show the break points.
   - Show the set points and the match points. If it is not the first one,
     show its count too, for example "Set point 2".
+  - In advanced mode (B-68), show the serve faults that the user marked
+    with X, for example "Fault" and "Double fault".
 - Related items: B-56 (the scoreboard after each point), P-1 and P-3 in
   `backlog-paid.md` (the comment styles and the animations).
 - Open questions: free or paid version (B-66); the list of announcements;

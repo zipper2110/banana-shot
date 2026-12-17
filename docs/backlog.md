@@ -772,3 +772,23 @@ The work for the paid version is in `backlog-paid.md`.
   encode time with the tracker.
 - Done when: an export with the setting on shows a smooth trail behind the
   ball in the kept points, and shows no trail at wrong positions.
+
+### B-81 Website after the release: comparisons, articles, search
+
+- Added on 2026-12-17 by the author. Do this after the release with the
+  automatic point detection.
+- Comparisons: add comparison pages with Rallytics and other similar
+  software. The site has one now (`guides/swingvision-alternatives-windows`).
+  The facts of Rallytics (2026-12-17): a desktop app for Windows and Mac,
+  tennis only, English only; it sends a low-resolution copy of the video
+  for analysis; a free tier and paid hour packs; an editor with
+  transitions, but no scoreboard, statistics or color tools. Check each
+  fact again before the page goes live.
+- Articles: add more guides in `site/public/guides` (now 6).
+- Search: improve the search engine optimization: titles and
+  descriptions, structured data, `sitemap.xml`, internal links, and the
+  page speed.
+- Follow the site copy style (casual and simple; no overclaims). Deploys
+  go through CI and need the author's word.
+- Done when: the comparison pages and the new articles are live, and the
+  sitemap lists them.

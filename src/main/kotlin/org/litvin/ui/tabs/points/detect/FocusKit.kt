@@ -349,8 +349,9 @@ internal class FocusHero(
         return (width - 2 * padX - (if (pic != null) pic.width + gap else 0)).coerceAtLeast(160)
     }
 
+    // + 1: the line under the hero (.b-hero border-bottom), as in the mockup
     override fun heightForWidth(width: Int): Int =
-        2 * padY + maxOf(pictureSize(width)?.height ?: 0, heightAtWidth(texts, textWidth(width)))
+        2 * padY + maxOf(pictureSize(width)?.height ?: 0, heightAtWidth(texts, textWidth(width))) + LINE
 
     override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX, heightForWidth(FocusLayout.CARD_MAX))
 
@@ -358,7 +359,7 @@ internal class FocusHero(
         val pic = pictureSize(width)
         val textW = textWidth(width)
         val textH = heightAtWidth(texts, textW)
-        val inner = height - 2 * padY
+        val inner = height - LINE - 2 * padY
         var x = padX
         if (picture != null) {
             picture.isVisible = pic != null
@@ -383,6 +384,7 @@ internal class FocusHero(
     }
 
     private companion object {
+        const val LINE = 1
         const val PICTURE_GAP = 28
         const val TEXT_GAP = 8
         const val COLUMN_PAD_X = 28
@@ -475,7 +477,8 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
 
     override fun heightForWidth(width: Int): Int {
         val inner = width - 2 * density.padX
-        var h = 2 * density.footPadY
+        // the line over the foot (.b-foot border-top), as in the mockup
+        var h = 1 + 2 * density.footPadY
         if (detail.isVisible) h += detail.preferredSize.height + LINE_GAP
         val n = note
         h += if (n != null && !noteInRow(width)) noteHeight(n, inner) + LINE_GAP + rowHeight() else maxOf(rowHeight(), n?.let { noteHeight(it, noteRoom(width)) } ?: 0)
@@ -486,7 +489,7 @@ internal class FocusFoot : JPanel(null), HeightForWidth {
 
     override fun doLayout() {
         val inner = width - 2 * density.padX
-        var y = density.footPadY
+        var y = 1 + density.footPadY
         if (detail.isVisible) {
             val h = detail.preferredSize.height
             detail.setBounds(density.padX, y, inner, h)

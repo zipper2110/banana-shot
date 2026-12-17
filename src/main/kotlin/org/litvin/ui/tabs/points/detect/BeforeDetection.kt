@@ -271,11 +271,12 @@ internal class BeforeDetection(private val source: RangeVideo, private val minRa
             add(editor.videoColumn(video).apply {
                 border = javax.swing.BorderFactory.createEmptyBorder(0, COLUMN_LEFT, 0, COLUMN_RIGHT)
             }, BorderLayout.CENTER)
-            add(editor.sidePanel(SideWithHow(editor.controls, howList())), BorderLayout.EAST)
+            val drag = WrapText(tr("detect.wiz.range.how.drag"), UiKit.font(12f), Palette.FG_3, 1.45f).apply { name = "detect-range-how-drag" }
+            add(editor.sidePanel(SideWithHow(editor.controls, howList(drag), drag)), BorderLayout.EAST)
         }
 
         /** .how of the mockup: a line over it, the title, the 3 numbered steps and a quiet line (12.5/1.45). */
-        private fun howList(): JComponent = Stack(pad = Insets(15, 20, 18, 20), gap = 9).apply {
+        private fun howList(drag: JComponent): JComponent = Stack(pad = Insets(15, 20, 18, 20), gap = 9).apply {
             name = "detect-range-how"
             isOpaque = false
             // The line over the list; the Stack places its parts by its pad, not by the border
@@ -289,7 +290,7 @@ internal class BeforeDetection(private val source: RangeVideo, private val minRa
                     tr("detect.wiz.range.how.3", "button" to tr("adjust.trim.endAtPosition")),
                 ).forEachIndexed { i, text -> add(howRow(i + 1, text)) }
             })
-            add(WrapText(tr("detect.wiz.range.how.drag"), UiKit.font(12f), Palette.FG_3, 1.45f))
+            add(drag)
         }
 
         private fun howRow(n: Int, text: String): JComponent = JPanel(BorderLayout(8, 0)).apply {
@@ -320,8 +321,11 @@ internal class BeforeDetection(private val source: RangeVideo, private val minRa
         }
     }
 
-    /** The trim controls at the top of the side panel, and [how] at its bottom when it fits under them. */
-    private class SideWithHow(private val controls: JComponent, private val how: JComponent) : JPanel(null) {
+    /**
+     * The trim controls at the top of the side panel, and [how] at its bottom when it fits under them. When the full
+     * list does not fit, the list shows without its last line [drag]: the line over the timeline tells the same.
+     */
+    private class SideWithHow(private val controls: JComponent, private val how: JComponent, private val drag: JComponent) : JPanel(null) {
         init {
             isOpaque = false
             add(controls)
@@ -333,6 +337,8 @@ internal class BeforeDetection(private val source: RangeVideo, private val minRa
 
         override fun doLayout() {
             val ch = controls.preferredSize.height
+            drag.isVisible = true
+            if (ch + heightAtWidth(how, width) > height) drag.isVisible = false
             val hh = heightAtWidth(how, width)
             how.isVisible = ch + hh <= height
             controls.setBounds(0, 0, width, if (how.isVisible) height - hh else height)

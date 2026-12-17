@@ -261,6 +261,23 @@ object WizardScaleSnapshotMain {
                 // picture shows the time of the mockup renders (3 s), and 4 more frames for the animation check.
                 tab.setBounds(0, 0, areaWidth, areaHeight - TITLE_BAR)
                 lay(tab)
+                // The heights of the card at FULL density, to compare them with the mockup (.b-hero, .b-main, .b-foot)
+                tab.descendants().filterIsInstance<FocusCard>().filter { it.isShowingInTree() }.forEach { card ->
+                    val shown = card.density
+                    card.fit(card.width, Int.MAX_VALUE)
+                    val w = card.width - 2
+                    val hero = card.hero?.let { org.litvin.ui.commons.heightAtWidth(it, w) } ?: 0
+                    val foot = card.foot?.let { org.litvin.ui.commons.heightAtWidth(it, w) } ?: 0
+                    val all = card.heightForWidth(card.width)
+                    println("  card at FULL: hero $hero, main ${all - 2 - hero - foot}, foot $foot, card $all; card top ${SwingUtilities.convertPoint(card, 0, 0, tab).y} in a tab of ${tab.height} px; shown $shown")
+                    lay(tab)
+                }
+                // Step 2: the room of the list "How to set the range" under the trim controls
+                tab.descendants().firstOrNull { it.name == "detect-range-how" }?.let { how ->
+                    val side = how.parent
+                    val controls = side.components.first { it !== how }
+                    println("  range side ${side.width}x${side.height}: controls need ${controls.preferredSize.height}, list needs ${org.litvin.ui.commons.heightAtWidth(how, side.width)}, list shown ${how.isVisible}, last line shown ${tab.descendants().firstOrNull { it.name == "detect-range-how-drag" }?.isVisible}")
+                }
                 fun paintTab(file: File) {
                     val image = BufferedImage(tab.width, tab.height, BufferedImage.TYPE_INT_RGB)
                     val g = image.createGraphics()

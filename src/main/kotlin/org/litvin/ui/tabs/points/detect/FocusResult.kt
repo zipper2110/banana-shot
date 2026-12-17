@@ -128,8 +128,8 @@ internal class FactsCard(title: String, private val facts: List<Fact>, id: Strin
     private val keys = facts.map { f -> WrapText(f.key, UiKit.font(12.5f), Palette.FG_2, 1.5f, KEY_WIDTH) }
     private val values = facts.map { f ->
         when (f.kind) {
-            Fact.Kind.PLAIN -> WrapText(f.value, UiKit.font(13f), Palette.FG, 1.5f, 500)
-            Fact.Kind.ERROR -> WrapText(f.value, UiKit.font(13f), Palette.RED_TEXT, 1.5f, 500)
+            Fact.Kind.PLAIN -> WrapText(f.value, UiKit.font(13f, UiKit.Weight.SEMIBOLD), Palette.FG, 1.5f, 500)
+            Fact.Kind.ERROR -> WrapText(f.value, UiKit.font(13f, UiKit.Weight.SEMIBOLD), Palette.RED_TEXT, 1.5f, 500)
             Fact.Kind.PATH -> WrapText(f.value, org.litvin.ui.commons.MonoFont.of(12f), Palette.FG_2, 1.5f, 500)
         }.apply { name = f.id }
     }

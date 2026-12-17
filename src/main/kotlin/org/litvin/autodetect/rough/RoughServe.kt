@@ -14,6 +14,21 @@ object RoughServe {
     const val UP = 0.5
     /** E468: the side needs the near and the far player at least this far apart in x (pixels of the 1920 frame). */
     const val SIDE_DX = 40.0
+
+    /**
+     * Server end (S5, 2026-12-17): the far player of a picture counts for the end only within this x distance (pixels of
+     * the 1920 frame) of the median far player of the row. The far player stands still before the serve; a pick far
+     * from the others is another person (a broadcast video: a ball kid at the back fence, the real far player under
+     * the box score limit). Labeled lab singles (847 rows): no change.
+     */
+    const val FAR_TRACK_PX = 150.0
+
+    /**
+     * Server end (S5, 2026-12-17): the wrist of the far player counts only for a box at least this tall (pixels of the
+     * 1920 frame). In the labeled lab singles the smallest far server with a raised wrist is 89 px (median about 110 px);
+     * a far player of 65 to 80 px (a broadcast video) gives wrist values that are noise. Labeled lab singles: no change.
+     */
+    const val FAR_MIN_PX = 80.0
     /** E470: the side needs the server at least this far from the center line (m). */
     const val SIDE_X = 0.3
     /** E468: the fault rule removes a row when the next row starts at most this time after its end (s). */
@@ -96,18 +111,21 @@ object RoughServe {
     /**
      * E468 singles, no court: the end of the higher raised wrist of the near and the far player (at least [UP]); the
      * side by the diagonal rule: deuce when the near player stands right of the far player (median over the pictures
-     * up to the row start, at least [SIDE_DX] apart).
+     * up to the row start, at least [SIDE_DX] apart). The far wrist counts only for a far player near the median far
+     * player of the row ([FAR_TRACK_PX]) and at least [FAR_MIN_PX] tall.
      */
     fun singles(frames: List<Frame>, w: Int, h: Int): Serve {
         val nu = ArrayList<Double>()
-        val fu = ArrayList<Double>()
+        val far = ArrayList<RoughPose.Person>()
         val dx = ArrayList<Double>()
         for (f in frames.sortedBy { it.ds }) {
             val (r, fr) = nearFar(f.people, w, h)
             if (r != null) nu.add(wristUp(r))
-            if (fr != null) fu.add(wristUp(fr))
+            if (fr != null) far.add(fr)
             if (r != null && fr != null && f.ds <= 0) dx.add((r.cx - fr.cx).toDouble())
         }
+        val farX = if (far.isEmpty()) 0.0 else median(far.map { it.cx.toDouble() })
+        val fu = far.filter { abs(it.cx - farX) <= FAR_TRACK_PX && it.height >= FAR_MIN_PX }.map { wristUp(it) }
         val nmax = nu.filter { it.isFinite() }.maxOrNull() ?: -9.0
         val fmax = fu.filter { it.isFinite() }.maxOrNull() ?: -9.0
         val near = if (maxOf(nmax, fmax) < UP) null else nmax > fmax

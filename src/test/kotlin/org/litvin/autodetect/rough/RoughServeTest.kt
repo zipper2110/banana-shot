@@ -58,6 +58,33 @@ class RoughServeTest {
         assertNull(RoughServe.singles(frames(1.0, -1.0, 850f), 1920, 1080).side)
     }
 
+    /**
+     * The broadcast video of the user's run (2026-12-17, rows 1800 s and 3523 s, pixels of the 1920 frame): both rows
+     * said "far server" and both were near serves. The far wrist does not count for another person far from the far
+     * player of the row ([RoughServe.FAR_TRACK_PX]) or for a far box under [RoughServe.FAR_MIN_PX].
+     */
+    @Test
+    fun `a far wrist of another person or of a small far player gives no far server`() {
+        fun near(up: Double) = person(1070f, 380f, 1210f, 740f, up)
+        // 1800 s: the near toss is after the window (+0.43); at a the far player is under the score limit and a ball kid
+        // at the back fence (x 406) is the far pick with a noise wrist of +0.70 (90 px here, so only the x check stops it)
+        val kid = listOf(
+            RoughServe.Frame(-1, listOf(near(-0.77), person(790f, 228f, 860f, 298f, -0.78))),
+            RoughServe.Frame(0, listOf(near(-0.72), person(390f, 194f, 422f, 284f, 0.70))),
+            RoughServe.Frame(1, listOf(near(0.43), person(800f, 219f, 876f, 296f, -0.80))),
+        )
+        assertEquals(RoughServe.Serve(null, null), RoughServe.singles(kid, 1920, 1080))
+        // 3523 s: the row starts after the serve; the far player (75 px) swings for the return
+        val small = listOf(
+            RoughServe.Frame(0, listOf(near(-0.37), person(1143f, 220f, 1183f, 295f, 0.65))),
+            RoughServe.Frame(1, listOf(near(-0.67), person(1148f, 218f, 1188f, 298f, -0.92))),
+        )
+        assertEquals(RoughServe.Serve(null, null), RoughServe.singles(small, 1920, 1080))
+        // the same far player at the size of the lab far servers (89 px and more) still gives a far server
+        val big = small.map { f -> RoughServe.Frame(f.ds, listOf(f.people[0], f.people[1].let { p -> person(p.x1, p.y2 - 95f, p.x2, p.y2, RoughServe.wristUp(p)) })) }
+        assertEquals(false, RoughServe.singles(big, 1920, 1080).near)
+    }
+
     @Test
     fun `doubles server x from the court`() {
         // a picture that is the court itself: the feet at (1000 + 100 x, 1500 + 100 y) px for the court point (x, y) m

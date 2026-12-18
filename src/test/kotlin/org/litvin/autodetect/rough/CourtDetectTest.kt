@@ -63,6 +63,47 @@ class CourtDetectTest {
         assertFalse(r.ok)
     }
 
+    /**
+     * S5, the user's Set 3: a half-width fit (its side line on the centre line) is a part of the full court and the
+     * detection drops it. A singles-sideline fit of the same court (0.75 of the width) is never a part (guard of the
+     * manager): the 2 fits explain the same lines in another way, and the line cost decides between them.
+     */
+    @Test
+    fun `a half-width fit is a part of the court and a singles-sideline fit is not`() {
+        val det = CourtDetect(w, h)
+        val full = CourtDetect.homography4(m1001, CourtDetect.COURT4)!!
+        // a fit whose court x is c + s x of the real court: model = T x full with T(x, y) = ((x - c) / s, y)
+        fun scaled(s: Double, c: Double): DoubleArray {
+            val t = doubleArrayOf(1 / s, 0.0, -c / s, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+            return DoubleArray(9) { i -> (0 until 3).sumOf { k -> t[i / 3 * 3 + k] * full[k * 3 + i % 3] } }
+        }
+        val half = scaled(0.5, -CourtDetect.DW / 2)          // the left half: the right doubles line on the centre line
+        val singles = scaled(CourtDetect.SW / CourtDetect.DW, 0.0)
+        // the 5 side lines of the real court, as the line finder gives them
+        val hi = CourtDetect.inv(full)!!
+        val lines = CourtDetect.COLS.map { x ->
+            val a = CourtDetect.project(hi, x, -CourtDetect.SL); val b = CourtDetect.project(hi, x, CourtDetect.SL)
+            val len = hypot(b[0] - a[0], b[1] - a[1])
+            CourtDetect.Line(doubleArrayOf((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), doubleArrayOf((b[0] - a[0]) / len, (b[1] - a[1]) / len), len, arrayOf(a, b))
+        }
+        val sFull = det.sideSupport(full, lines)
+        val sHalf = det.sideSupport(half, lines)
+        val sSingles = det.sideSupport(singles, lines)
+        assertEquals(lines.sumOf { it.len }, sFull, 1e-6)
+        assertTrue(sHalf < sFull / 2, "half $sHalf of $sFull")
+        assertTrue(det.sameRows(half, full) && det.sameRows(singles, full))
+        assertEquals(0.5 * 2 * CourtDetect.DW, det.widthIn(half, full), 0.01)
+        assertEquals(2 * CourtDetect.SW, det.widthIn(singles, full), 0.01)
+        assertTrue(det.partOf(half, full, sHalf, sFull))
+        assertFalse(det.partOf(full, half, sFull, sHalf))
+        // even with no side-line support for the singles fit, it is not a part
+        assertFalse(det.partOf(singles, full, 0.0, sFull))
+        // a court of another place (not the same rows) is not a part
+        val shifted = CourtDetect.homography4(DoubleArray(8) { m1001[it] + if (it % 2 == 1) 40.0 else 0.0 }, CourtDetect.COURT4)!!
+        assertFalse(det.sameRows(half, shifted))
+        assertFalse(det.partOf(half, shifted, sHalf, sFull))
+    }
+
     @Test
     fun `plan b follows a camera move and gives lost rows when there is no court`() {
         val moved = DoubleArray(8) { m1001[it] + if (it % 2 == 0) 14.0 else 6.0 }
@@ -80,6 +121,19 @@ class CourtDetectTest {
         val none = CourtTrack(CourtDetect(w, h), 200) { picture(null) }
         assertFalse(none.startAt(listOf(100)))
         assertEquals("lost", none.rowAt(100, 200, picture(null)).how)
+    }
+
+    /** S5, the user's Set 3: with no ok row, the clear fits of 3 rows that agree give the start; 2 rows do not. */
+    @Test
+    fun `the clear fits of 3 rows that agree give the start`() {
+        val track = CourtTrack(CourtDetect(w, h), 200) { null }
+        val near = DoubleArray(8) { m1001[it] + 2.0 }
+        val other = DoubleArray(8) { m1001[it] + if (it % 2 == 0) 60.0 else 0.0 }
+        val (row, c) = assertNotNull(track.agreed(listOf(Triple(0, m1001, 0.05), Triple(1, other, 0.01), Triple(2, near, 0.04), Triple(3, m1001, 0.06))))
+        assertEquals(2, row)
+        assertTrue(maxErr(c, near) < 1e-9)
+        // the same row twice (its 9-picture and 1-picture fits) counts once
+        assertEquals(null, track.agreed(listOf(Triple(0, m1001, 0.05), Triple(0, near, 0.04), Triple(2, other, 0.01), Triple(3, m1001, 0.06))))
     }
 
     @Test

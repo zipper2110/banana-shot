@@ -80,15 +80,27 @@ class CourtTrack(private val det: CourtDetect, private val n: Int, private val p
     fun startAt(times: List<Int>, given: DoubleArray? = null): Boolean {
         rowCorners = null
         rowRef = 2.0
+        // S5, the user's Set 3: the clear fits that are not ok (row, corners, cost), for the agreed start below
+        val clear = ArrayList<Triple<Int, DoubleArray, Double>>()
         loop@ for (frames in intArrayOf(9, 1)) for (i in times.indices.take(5)) {
             val img = frameAt(times[i], frames) ?: continue
             val r = det.detect(img)
-            if (r.model != null && r.ok) {
-                rowCorners = det.toImg(r.model, CourtDetect.COURT4)
+            val c = r.model?.let { det.toImg(it, CourtDetect.COURT4) } ?: continue
+            // the rows drop a court with no camera ("no camera"), so it is no start either (Set 3: an ok court of the
+            // low-threshold pass at 189 s, then 0 rows with a court)
+            if (!valid(c) || !hasCamera(c)) { log?.invoke("start row $i at ${times[i]}: no camera (ok ${r.ok})"); continue }
+            if (r.ok) {
+                rowCorners = c
                 log?.invoke("start row $i at ${times[i]}: cost ${r.cost} margin ${r.margin}")
                 if (i > 0) stepSeconds["start at row"] = i.toDouble()
                 break@loop
             }
+            if (r.cost < AGREE_COST && r.clutter < CourtDetect.OK_CLUTTER) clear.add(Triple(i, c, r.cost))
+        }
+        if (rowCorners == null) agreed(clear)?.let { (i, c) ->
+            rowCorners = c
+            log?.invoke("start row $i at ${times[i]}: agreed by ${clear.map { it.first }}")
+            stepSeconds["start agreed"] = i.toDouble()
         }
         if (rowCorners == null && given != null && valid(given)) rowCorners = given.copyOf()
         return rowCorners != null
@@ -108,6 +120,15 @@ class CourtTrack(private val det: CourtDetect, private val n: Int, private val p
         if (f.ok) { rowCorners = f.corners; rowRef = min(max(f.v, 1.0), 5.0) }
         return Window(t, t1, f.corners, toH(f.corners), f.chk, f.ok, f.how)
     }
+
+    /**
+     * S5, the user's Set 3 (a low camera on a textured court): the right court is the best fit at each row, with a line
+     * cost of 0.02 to 0.08, but other courts stay within the ok margin, so no row is ok. When the clear fits of at least
+     * [AGREE_ROWS] rows agree (corners within [AGREE_PX]), the one with the lowest cost is the start. Null: no agreement.
+     */
+    internal fun agreed(clear: List<Triple<Int, DoubleArray, Double>>): Pair<Int, DoubleArray>? =
+        clear.map { a -> a to clear.filter { b -> det.modelDist(toH(a.second), toH(b.second)) < AGREE_PX }.map { it.first }.distinct().size }
+            .filter { it.second >= AGREE_ROWS }.minByOrNull { it.first.third }?.first?.let { it.first to it.second }
 
     internal class Fit(val corners: DoubleArray, val v: Double, val chk: Double, val ok: Boolean, val how: String)
 
@@ -251,6 +272,12 @@ class CourtTrack(private val det: CourtDetect, private val n: Int, private val p
         const val CAP = 14.0
         const val TRUST = 1.0
         const val LOOSE = 3.0
+        /** [agreed]: the distinct rows whose clear fits must agree. */
+        const val AGREE_ROWS = 3
+        /** [agreed]: the most model distance (px) of 2 fits that agree. */
+        const val AGREE_PX = 10.0
+        /** [agreed]: the most line cost of a clear fit (the ok rule allows 1.0 with a margin). */
+        const val AGREE_COST = 0.5
 
         /** The camera moves of a track: (t0, model px move) where the model of 2 ok windows moves more than 8 px. */
         fun jumps(det: CourtDetect, track: List<Window>): List<Pair<Int, Double>> =

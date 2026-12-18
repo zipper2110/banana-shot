@@ -30,6 +30,9 @@ class CourtDetect(val w: Int = 1920, val h: Int = 1080) {
         var scoreOff: DoubleArray? = null
     }
 
+    /** A debug log of the half-width drops (the lab checks); null in the app. */
+    var log: ((String) -> Unit)? = null
+
     /** court_auto.detect: the threshold 16 and, for a textured picture, also tex_thr; the better result wins. */
     fun detect(bgr: ByteArray, nH: Int = 10, nS: Int = 14, nRefine: Int = 8, prior: DoubleArray? = null): Result {
         val r = detect1(bgr, nH, nS, nRefine, prior, 16.0)
@@ -140,10 +143,15 @@ class CourtDetect(val w: Int = 1920, val h: Int = 1080) {
             res.add(R(total, v, cl, hr))
         }
         res.sortBy { it.total }
-        val best = res[0]
-        val others = res.drop(1).filter { modelDist(best.m, it.m) > 15 }.map { it.total }
+        // S5 (the user's Set 3): drop the half-width fits before the best and the margin are chosen
+        val sup = res.map { sideSupport(it.m, prep.side) }
+        val drop = res.indices.filter { i -> res.indices.any { j -> j != i && partOf(res[i].m, res[j].m, sup[i], sup[j]) } }.toSet()
+        val keep = res.filterIndexed { i, _ -> i !in drop }.ifEmpty { res }
+        val best = keep[0]
+        val others = keep.drop(1).filter { modelDist(best.m, it.m) > 15 }.map { it.total }
         val margin = if (others.isNotEmpty()) others[0] - best.total else CAP
         val ok = validH(best.m) && best.cl < OK_CLUTTER && OK_RULES.any { (c, m) -> best.v < c && margin > m }
+        if (drop.isNotEmpty()) log?.invoke("half-width drop ${drop.size} of ${res.size}, best changed ${best !== res[0]}, cost ${best.v} margin $margin ok $ok")
         return Result(best.m, best.v, ok, margin, best.cl)
     }
 
@@ -494,6 +502,54 @@ class CourtDetect(val w: Int = 1920, val h: Int = 1080) {
     }
 
     /** court_auto.model_dist: the mean px distance of the model points (in the frame for [a]). */
+    /**
+     * S5, the user's Set 3 (2026-12-18): a half-width fit. The camera of Set 3 is low and close to the near baseline, so
+     * the near-right corner of the court is out of the picture. A court that puts its side line on the centre line is
+     * fully in the picture and so has no out-of-picture penalty ([OUT_W]); on the textured ground its line cost is low
+     * too. It won against the right court with a margin under 0.15, and no row of the track got a court.
+     * [a] is a part of [b] when the 2 models have the same horizontal lines (the baselines, the service lines and the
+     * net, [HALF_ROW_M]), [a] is at most [HALF_NARROW] of the doubles width in the metres of [b], and [b] explains
+     * [HALF_RATIO] times more support of the long side lines ([supA], [supB]: [sideSupport]). A singles-sideline fit
+     * of the same court (0.75 of the width) is never a part.
+     */
+    fun partOf(a: DoubleArray, b: DoubleArray, supA: Double, supB: Double): Boolean =
+        supB > HALF_RATIO * max(supA, 1.0) && widthIn(a, b) < HALF_NARROW * 2 * DW && sameRows(a, b) && modelDist(a, b) > 15
+
+    /** The support (px) of the side lines [side] whose 2 ends are within [HALF_LINE_PX] of a side line of [m]. */
+    fun sideSupport(m: DoubleArray, side: List<Line>): Double {
+        val hi = inv(m) ?: return 0.0
+        val segs = COLS.map { x -> project(hi, x, -BL) to project(hi, x, BL) }
+        var s = 0.0
+        for (l in side) {
+            val on = segs.any { (p, q) ->
+                val ux = q[0] - p[0]; val uy = q[1] - p[1]; val n = hypot(ux, uy)
+                n > 0 && l.ends.all { e -> abs((e[0] - p[0]) * -uy + (e[1] - p[1]) * ux) / n < HALF_LINE_PX }
+            }
+            if (on) s += l.len
+        }
+        return s
+    }
+
+    /** The doubles width (m) of the model [a] at the near service line, in the metres of [b]. */
+    fun widthIn(a: DoubleArray, b: DoubleArray): Double {
+        val ha = inv(a) ?: return 1e9
+        val pl = project(ha, -DW, -SL)
+        val l = project(b, pl[0], pl[1])
+        val pr = project(ha, DW, -SL)
+        val r = project(b, pr[0], pr[1])
+        return abs(r[0] - l[0])
+    }
+
+    /** True when the horizontal court lines of [a] (rows and net, at x -SW, 0, SW) lie on the same rows of [b]. */
+    fun sameRows(a: DoubleArray, b: DoubleArray): Boolean {
+        val ha = inv(a) ?: return false
+        for (y in doubleArrayOf(BL, SL, 0.0, -SL, -BL)) for (x in doubleArrayOf(-SW, 0.0, SW)) {
+            val p = project(ha, x, y)
+            if (!p[0].isFinite() || abs(project(b, p[0], p[1])[1] - y) > HALF_ROW_M) return false
+        }
+        return true
+    }
+
     fun modelDist(a: DoubleArray, b: DoubleArray): Double {
         val ia = inv(a) ?: return 1e9; val ib = inv(b) ?: return 1e9
         var s = 0.0; var k = 0
@@ -530,6 +586,14 @@ class CourtDetect(val w: Int = 1920, val h: Int = 1080) {
         const val TEX_K = 4.0
         const val TEX_MIN = 32.0
         const val OK_CLUTTER = 1.0
+        /** [partOf]: the most width of a part (share of the doubles width of the wider model). */
+        const val HALF_NARROW = 0.6
+        /** [partOf]: the wider model must explain this many times more side-line support. */
+        const val HALF_RATIO = 1.5
+        /** [partOf]: the most distance (m) between the rows of the 2 models. */
+        const val HALF_ROW_M = 0.3
+        /** [sideSupport]: the most distance (px) of a line end from a model side line. */
+        const val HALF_LINE_PX = 6.0
         const val TOP = 30000
         val OK_RULES = listOf(Pair(1.0, 0.5), Pair(2.0, 1.0))
         val ROWS = doubleArrayOf(BL, SL, -SL, -BL)

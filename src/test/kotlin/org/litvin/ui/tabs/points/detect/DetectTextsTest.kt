@@ -23,6 +23,16 @@ class DetectTextsTest {
         DisplayFormats.formatLocale = locale
     }
 
+    /** The progress text of a run: the tooltip of the Detect button in the sidebar (before: the Points tab bar). */
+    @Test
+    fun `the run text has the percent`() {
+        I18n.install(Messages.english())
+        assertEquals("Detecting points · 0 %", DetectTexts.runButton(0.0))
+        assertEquals("Detecting points · 37 %", DetectTexts.runButton(0.379))
+        assertEquals("Detecting points · 100 %", DetectTexts.runButton(1.2))
+        assertEquals("Detect points", DetectTexts.DETECT)
+    }
+
     @Test
     fun `the dialog shows all warnings, not only the first one`() {
         val warnings = listOf("No refined court model.", "The shot chain failed on 2 rallies.")

@@ -11,7 +11,7 @@ import org.litvin.i18n.tr
  * all texts are catalog texts ("detect.wiz.*").
  */
 internal object WizardTexts {
-    val TITLE get() = DetectBar.DETECT
+    val TITLE get() = DetectTexts.DETECT
     val SUB get() = tr("detect.wizard.sub")
 
     val ROW_EARLIER get() = tr("detect.wiz.row.earlier")

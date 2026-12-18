@@ -271,7 +271,6 @@ class SwingPointsPanel internal constructor(
         }
     }
 
-    private var detectBar: org.litvin.ui.tabs.points.detect.DetectBar? = null
 
     // The review window of the automatic points. While it is open, it uses the video, as the replay editor does.
     private var detectReview: org.litvin.ui.tabs.points.detect.ReviewView? = null
@@ -948,11 +947,6 @@ class SwingPointsPanel internal constructor(
                 isOpaque = false
                 add(scoring.matchEndNotice, BorderLayout.NORTH)
                 add(scoring.settingsButtons, BorderLayout.CENTER)
-                detect?.let {
-                    // S6: "Detect points" shows the Detect tab of the release (the lab opens its wizard window)
-                    val open: ((org.litvin.ui.tabs.points.detect.DetectBar) -> Unit)? = if (detectTab != null) { _ -> onShowDetect() } else null
-                    add(org.litvin.ui.tabs.points.detect.DetectBar(it, detectHost, open = open).also { bar -> detectBar = bar }, BorderLayout.SOUTH)
-                }
             }, BorderLayout.SOUTH)
         }
     }
@@ -1020,7 +1014,8 @@ class SwingPointsPanel internal constructor(
         if (detect == null || projectDir == null) return
         // A197 items 21-22: the lab and the release wizards both ask the names now, so the scoring settings do not open
         scoring.skipScoreSettingsPrompt()
-        EventQueue.invokeLater { detectBar?.openWizard() }
+        // The Detect tab of the release shows the wizard; the lab opens its own wizard window
+        EventQueue.invokeLater { if (detectTab != null) onShowDetect() else detect.openWizard(this, detectHost) }
     }
 
     fun setProjectManifest(path: String) {
@@ -1179,7 +1174,6 @@ class SwingPointsPanel internal constructor(
             showComments(commentPreview.setComments(commentDispatcher.state().comments))
             updateCountBadge(dispatcher.getCompletedPoints())
             pushCardsState()
-            detectBar?.refresh()
             detectReview?.pointsChanged()
             timeline.revalidate()
             timeline.repaint()

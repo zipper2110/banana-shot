@@ -1,7 +1,5 @@
 package org.litvin.ui.tabs.points.detect
 
-import org.kordamp.ikonli.material2.Material2AL
-import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.autodetect.DetectImport
 import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectResult
@@ -18,40 +16,25 @@ import org.litvin.points.AutoMarkV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.ScoreReason
 import org.litvin.shared.util.Timecode
-import org.litvin.ui.commons.DialogGroup
 import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.Html
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.SegmentedChoice
 import org.litvin.ui.commons.Stack
 import org.litvin.ui.commons.WrapText
-import org.litvin.ui.commons.SwitchBox
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
 import org.litvin.ui.tabs.points.PointExtraFields
 import org.litvin.ui.tabs.points.ui.ScorePlayers
-import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Dimension
-import java.awt.EventQueue
 import java.awt.Graphics
 import java.awt.Image
-import java.awt.Insets
-import java.awt.KeyboardFocusManager
-import java.awt.event.ActionEvent
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
 import java.io.File
 import javax.imageio.ImageIO
-import javax.swing.AbstractAction
-import javax.swing.BorderFactory
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
-import javax.swing.JTextField
-import javax.swing.KeyStroke
-import javax.swing.Timer
-import javax.swing.text.JTextComponent
 
 /*
  * The UI of the automatic point detection (docs/auto-analysis/app-integration.md).
@@ -206,6 +189,12 @@ internal object DetectTexts {
      */
     fun runButton(part: Double): String = tr("detect.bar.running", "percent" to (part * 100).toInt().coerceIn(0, 100))
 
+    /**
+     * "Detect points": the title of the wizard and the button name in its close note. The user (2026-12-11): in the
+     * catalogs, so that a translated close note names the translated button.
+     */
+    val DETECT get() = tr("detect.bar.detect")
+
     /** The state of a run in one line, for the bar under the points list. */
     fun running(state: DetectState.Running, nowMs: Long = System.currentTimeMillis()): String {
         val progress = DetectProgress.of(state, nowMs)
@@ -330,130 +319,6 @@ internal class ReasonField(current: ScoreReason?, private val onSave: (ScoreReas
 
     override fun save() {
         if (picked && choice.selected != before) onSave(choice.selected)
-    }
-}
-
-/**
- * The row under the points list: one "Detect points" button (A155, the user, 2026-12-10: no review button and no
- * status line). The button has 3 looks:
- * - [Look.IDLE]: no run, or a stopped or failed run of the project: "Detect points".
- * - [Look.RUNNING]: a run of the project goes on: a progress fill and "Detecting points · 37 %" (A154).
- * - [Look.DONE]: the run of the project is finished, the players are not named yet, or the project has automatic
- *   points: a check icon and "Points detected".
- * A click opens the Detect tab ([open], S6), or the wizard window of the lab. The wizard is at the step of the state:
- * the progress, the result, or step 0 of the earlier run (with its review block, S2).
- * The Points tab calls [refresh] when the clips or the project change.
- */
-internal class DetectBar(
-    /** The detection of the app (A197: the release setup or the lab setup). */
-    private val setup: DetectSetup,
-    private val host: DetectHost,
-    private val nowMs: () -> Long = System::currentTimeMillis,
-    /** S6: shows the Detect tab. The default opens the wizard window of the lab ([DetectSetup.openWizard]). */
-    private val open: ((DetectBar) -> Unit)? = null,
-) : Stack(gap = 6) {
-    internal enum class Look { IDLE, RUNNING, DONE }
-
-    private val button = UiButton(DETECT, Material2AL.INSIGHTS).apply { name = "points-detect" }
-    private val ticker = Timer(1000) { render() }
-    private var unlisten: (() -> Unit)? = null
-
-    /** True when the project has automatic points or a player question that waits (read in [refresh]). */
-    private var detected = false
-
-    /** The look of the button now. */
-    internal var look = Look.IDLE
-        private set
-
-    init {
-        name = "points-detect-bar"
-        isOpaque = true
-        background = Palette.BG
-        border = BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
-            BorderFactory.createEmptyBorder(8, 12, 8, 12),
-        )
-        add(JPanel(BorderLayout(8, 0)).apply {
-            isOpaque = false
-            add(button, BorderLayout.WEST)
-        })
-        button.addActionListener { openWizard() }
-    }
-
-    /**
-     * Opens the detection wizard: the "Detect points" button, and the New project window with the automatic detection
-     * (A147, A150 (1)). One wizard for both starts.
-     */
-    fun openWizard() {
-        open?.invoke(this) ?: setup.openWizard(this, host)
-    }
-
-    override fun addNotify() {
-        super.addNotify()
-        unlisten = setup.engine.listen { EventQueue.invokeLater(::refresh) }
-        refresh()
-    }
-
-    override fun removeNotify() {
-        unlisten?.invoke()
-        unlisten = null
-        ticker.stop()
-        super.removeNotify()
-    }
-
-    /** Reads the facts of the project (automatic points, a player question that waits) and shows the look. */
-    fun refresh() {
-        val dir = host.projectDir
-        detected = dir != null && (host.autoPoints().isNotEmpty() || PendingPlayers.read(dir) != null)
-        render()
-    }
-
-    private fun render() {
-        val state = setup.engine.state
-        if (state is DetectState.Running) ticker.start() else ticker.stop()
-        val next = lookOf(state, host.projectDir, detected)
-        show(next, if (next == Look.RUNNING) DetectProgress.of(state as DetectState.Running, nowMs()).totalPart else null)
-    }
-
-    /** Shows [next]; [part] is the done part of a run for [Look.RUNNING] (A154). */
-    internal fun show(next: Look, part: Double? = null) {
-        look = next
-        button.progress = if (next == Look.RUNNING) part ?: 0.0 else null
-        button.kind = if (next == Look.DONE) UiButton.Kind.LIME_OUTLINE else UiButton.Kind.SECONDARY
-        button.ikon = if (next == Look.DONE) Material2AL.CHECK_CIRCLE else Material2AL.INSIGHTS
-        button.text = when (next) {
-            Look.IDLE -> DETECT
-            Look.RUNNING -> DetectTexts.runButton(part ?: 0.0)
-            Look.DONE -> tr("detect.bar.done")
-        }
-        button.widthText = if (next == Look.RUNNING) DetectTexts.runButton(1.0) else null
-        button.toolTipText = when (next) {
-            Look.IDLE -> null
-            Look.RUNNING -> tr("detect.bar.running.tooltip")
-            Look.DONE -> tr("detect.bar.done.tooltip")
-        }
-    }
-
-    internal companion object {
-        /**
-         * The text of the button (also the title of the wizard and the button name in its close note, [DetectWizard]).
-         * The user (2026-12-11): in the catalogs, so that a translated close note names the translated button.
-         */
-        val DETECT get() = tr("detect.bar.detect")
-
-        /**
-         * The look for the run [state] and the project [dir]. [detected]: the project has automatic points or a player
-         * question that waits. A stopped or failed run of the project shows [Look.IDLE] (A155). A run of another
-         * project does not change the look of this project.
-         */
-        fun lookOf(state: DetectState, dir: File?, detected: Boolean): Look = when {
-            dir == null -> Look.IDLE
-            state is DetectState.Running && state.projectDir == dir -> Look.RUNNING
-            state is DetectState.Failed && state.projectDir == dir -> Look.IDLE
-            state is DetectState.Finished && state.projectDir == dir -> Look.DONE
-            detected -> Look.DONE
-            else -> Look.IDLE
-        }
     }
 }
 

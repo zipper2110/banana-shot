@@ -21,7 +21,6 @@ import org.litvin.projects.FileProjectsRepository
 import org.litvin.ui.commons.FilePicker
 import org.litvin.ui.commons.UserDialogService
 import org.litvin.ui.tabs.points.SwingPointsPanel
-import org.litvin.ui.tabs.points.detect.DetectBar
 import org.litvin.ui.tabs.points.detect.DetectHost
 import org.litvin.ui.tabs.points.detect.DetectSetup
 import org.litvin.ui.tabs.points.detect.DetectSetups
@@ -112,10 +111,7 @@ object RoughAppRunMain {
         log("setup ${setup?.javaClass?.simpleName}, engine ${setup?.engine?.javaClass?.simpleName}, roughOnly ${setup?.roughOnly}")
         check("the factory picks the release setup with the in-app runner", setup is RoughSetup && setup.engine is OnnxRoughRunner && setup.roughOnly)
         check("the release setup has no lab parts for the Points tab", panel.lazyField<Any?>("detectLab") == null)
-        val bar = onEdt { handle.frame.descendants().filterIsInstance<DetectBar>().singleOrNull() }
-        check("the Points tab has the Detect points button", bar != null && onEdt { bar.descendants().any { it.name == "points-detect" } })
         setup as RoughSetup
-        bar!!
 
         val tabHost = panel.field<DetectHost>("detectHost")
         log("host: project ${tabHost.projectDir?.name}, video ${tabHost.video?.name}, ${tabHost.videoSeconds} s")
@@ -149,8 +145,6 @@ object RoughAppRunMain {
         waitFor(3_600_000) { (setup.engine.state as? DetectState.Running)?.let { it.stage?.code == "image" && (it.progress ?: 0.0) >= 0.3 } == true }
         edt {
             snapshot(frame, snap, "app-2-progress")
-            bar.refresh()
-            snapshot(bar, snap, "app-2-bar-running", 520)
             log("progress: ${setup.engine.state}")
         }
         waitFor(3_600_000) { reviews > 0 || setup.engine.state is DetectState.Failed || onEdt { wizard.step == RoughWizard.Step.FAILED || wizard.step == RoughWizard.Step.NO_POINTS } }
@@ -163,9 +157,6 @@ object RoughAppRunMain {
         check("the release points have no winner and no near end", autoPoints.all { it.auto?.winnerPercent == null && it.auto?.nearPlayer == null })
         if (onEdt { frame.isDisplayable }) edt { frame.dispose() }
         edt {
-            bar.refresh()
-            check("the button shows the done look", bar.look == DetectBar.Look.DONE)
-            snapshot(bar, snap, "app-3-bar-done", 520)
             handle.frame.setSize(1400, 900)
             handle.frame.validate()
             snapshot(handle.frame, snap, "app-3-points-tab")

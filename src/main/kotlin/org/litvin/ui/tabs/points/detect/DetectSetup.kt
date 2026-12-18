@@ -25,7 +25,10 @@ internal interface DetectSetup {
     /** True: the view of the first release (Basic Rough only, no winners). */
     val roughOnly: Boolean
 
-    /** Opens the detection wizard of the lab for [host]. The release has the Detect tab instead ([tab]). */
+    /**
+     * Opens the detection wizard of the lab for [host]. Only "Create and detect points" of the New project window calls it
+     * ([org.litvin.ui.tabs.points.SwingPointsPanel.startDetection]). The release has the Detect tab instead ([tab]).
+     */
     fun openWizard(owner: Component, host: DetectHost) = Unit
 
     /**

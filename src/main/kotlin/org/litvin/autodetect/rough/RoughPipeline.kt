@@ -404,8 +404,8 @@ class RoughPipeline(
         const val IMAGE = "image"
         const val RALLIES = "rallies"
         const val DINO_FILE = "dinov2_s14_252x448.onnx"
-        /** The rally model basedelta-r2 (Rough recall step 2, S3); a new name, so that a build cache with the first model fails no check. */
-        const val RALLY_FILE = "rally_basedelta_r2.json"
+        /** The rally model basedelta-r3 (the r2 recipe with the de-padded BC01 review, S3); a new name for each model, so that a build cache with an older model fails no check. */
+        const val RALLY_FILE = "rally_basedelta_r3.json"
         private const val QUEUE = 16
 
         /** The seconds that a range-only read adds at each edge of the match range (the context of the GRU and the rows). */

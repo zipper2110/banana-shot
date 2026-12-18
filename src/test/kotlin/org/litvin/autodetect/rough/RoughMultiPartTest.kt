@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
  *   within [DINO_TOLERANCE] or two float16 steps, and dinodelta within 1e-6, because the kit run had 16 ONNX Runtime
  *   threads and the app now has 4 to 6 ([RoughImage.ortThreads]; E491: another float order, DINO max 1.95e-3 on this
  *   clip; the bar is 2 x that). With 4 to 6 threads the DINO values also depend a little on the pictures of the same
- *   batch, so a range read and separate files get the same bars. The rows stay exact. The kit run had the first rally model, so the probability must be the rally model of the app (basedelta-r2)
+ *   batch, so a range read and separate files get the same bars. The rows stay exact. The kit run had the first rally model, so the probability must be the rally model of the app ([RoughPipeline.RALLY_FILE])
  *   on the run features exactly, within 1e-4 of the model on the kit features, and the rows must be exactly the rows
  *   of the kit features.
  * - With two files, each file gets exactly the features of a run on that file alone; the rows are on the timeline and

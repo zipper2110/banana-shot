@@ -20,9 +20,9 @@ class RallyNetLabTest {
     @Test
     fun `the rally probability is the PyTorch probability`() {
         val model = File(a191, "models/${RoughPipeline.RALLY_FILE}")
-        assumeTrue(model.isFile && File(a191, "ref/rally_m1015_r2/prob_f64.npy").isFile, "no lab reference folder")
+        assumeTrue(model.isFile && File(a191, "ref/rally_m1015_r3/prob_f64.npy").isFile, "no lab reference folder")
         val net = RallyNet.load(model)
-        for (m in listOf("m1015", "m1001")) check(net, File(a191, "ref/rally_${m}_r2"), m)
+        for (m in listOf("m1015", "m1001")) check(net, File(a191, "ref/rally_${m}_r3"), m)
     }
 
     private fun check(net: RallyNet, ref: File, m: String) {

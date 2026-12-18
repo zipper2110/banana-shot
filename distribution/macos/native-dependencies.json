@@ -34,7 +34,7 @@
     "extractedDirectory": "ffmpeg"
   },
   "roughModels": {
-    "comment": "A191: the model files of the Rough level, the same files as on Windows (distribution/windows/native-dependencies.json). They are not in git. The release 'models-2026-12' keeps dinov2_s14_252x448.onnx; the release 'models-2026-12b' keeps rally_basedelta_r2.json, yolox_m_coco.onnx and hrnet_w32_coco_256x192.onnx (the url of each file names its release).",
+    "comment": "A191: the model files of the Rough level, the same files as on Windows (distribution/windows/native-dependencies.json). They are not in git. The release 'models-2026-12' keeps dinov2_s14_252x448.onnx; the release 'models-2026-12b' keeps yolox_m_coco.onnx and hrnet_w32_coco_256x192.onnx; the release 'models-2026-12c' keeps rally_basedelta_r3.json (the url of each file names its release).",
     "release": "models-2026-12",
     "files": [
       {
@@ -44,10 +44,10 @@
         "license": "Apache-2.0"
       },
       {
-        "name": "rally_basedelta_r2.json",
-        "url": "https://github.com/zipper2110/banana-shot/releases/download/models-2026-12b/rally_basedelta_r2.json",
-        "sha256": "f8bc3263e071d302cf08251d6df2040930a1a099116d43de6b75f224133c6a67",
-        "size": 10490226,
+        "name": "rally_basedelta_r3.json",
+        "url": "https://github.com/zipper2110/banana-shot/releases/download/models-2026-12c/rally_basedelta_r3.json",
+        "sha256": "e6779d218df29064c6f0ab0e771ad46cf2b38e7b7b7e0c559bf8c1665ba70c03",
+        "size": 10488823,
         "license": "BananaShot"
       },
       {

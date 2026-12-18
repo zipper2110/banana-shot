@@ -776,7 +776,8 @@ class RoughReviewTest {
                 assertEquals(listOf("start:|a", "long:c|d", "weak:100", "end:d|"), window.labelKeys)
                 assertEquals("Label mode: 8 open", window.labelStatusText)
                 assertTrue(shown("review-label-status"))
-                assertTrue((window.find("review-delete") as JButton).toolTipText.contains("Shift+Delete"))
+                // The delete key of the platform (macOS: Backspace)
+                assertTrue((window.find("review-delete") as JButton).toolTipText.contains("Shift+${AppShortcuts.DELETE.display}"))
                 window.labelAction("long:c|d", ReviewGapAction.CLOSE)
                 assertEquals(listOf("start:|a", "weak:100", "end:d|"), window.labelKeys)
                 window.labelAction("weak:100", ReviewGapAction.ADD)                // a point at the weak place

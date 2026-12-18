@@ -20,8 +20,10 @@ class ReviewSideWidthTest {
         for (language in AppLanguage.entries) {
             I18n.install(Messages.of(language))
             val need = RoughReview.listNeed()
-            // 30 px: the scroll bar and the border of the list, with a margin for the wider fonts of macOS
-            assertTrue(need + 30 < OLD_SIDE_WIDTH, "${language.code}: the rows need $need px")
+            // The side is the rows, the scroll bar of the list (the list and its scroll pane have no border) and 1 px,
+            // as RoughReview.sideWidth adds them. The fonts of macOS are wider: pt needs 344 px there (340 on Windows).
+            val side = need + javax.swing.JScrollBar(javax.swing.JScrollBar.VERTICAL).preferredSize.width + 1
+            assertTrue(side < OLD_SIDE_WIDTH, "${language.code}: the rows need $need px, the side $side px")
             assertTrue(need > RoughReview.WHO_X, "${language.code}: $need px")
         }
     }

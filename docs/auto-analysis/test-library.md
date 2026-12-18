@@ -331,3 +331,15 @@ second untracked-serve case is needed.
     95 %, within 2 s 95 %; end error within 1 s 88 %, within 2 s 89 %; 4 starts and 10 ends more than 3 s off.
   - The miss is the kept possible point at 4:43:48 (a rule removed its row). At 6:09:16 the user made one point of
     two rows and declined the second row.
+- **BC03** (`benchmarks/doubles/BC03.json`, video "set2"; S4, 2026-12-18; the manager's task "a new truth case from
+  the author"): the user's project "Set 2" on this PC. A doubles match at night under floodlights, 1920x1080,
+  59.94 fps, 24:37; the camera is behind one end. The run: r3 (model d228e62ed3f3), Rough mode, ballPass off, import
+  pad 0.5 s. Use: held-out benchmark; not training data.
+  - The truth covers only the review range (the trim) 59.122-1435.69 s: 39 points (all from the run; none added by
+    hand) and 2 declined rows. No rows removed by a rule, no possible points, no open items.
+  - Baseline: recall 100 % (39 of 39), precision 95.1 % (39 of 41 rows); start and end within 1 s 100 % (the user
+    moved no bound).
+  - The 2 declined rows (0:19:39 and 0:19:50) are a mistake of the players: at 3-0 in points of game 6 the near
+    server serves from the deuce side, and the score gives the ad side (frames 1179-1193 s). The row 0:19:39 has the
+    detected side deuce, so the app shows a side disagreement there, and it is right. The final 39 points have no
+    side disagreement and no same-side gap row.

@@ -343,3 +343,7 @@ second untracked-serve case is needed.
     server serves from the deuce side, and the score gives the ad side (frames 1179-1193 s). The row 0:19:39 has the
     detected side deuce, so the app shows a side disagreement there, and it is right. The final 39 points have no
     side disagreement and no same-side gap row.
+  - r2 against r3 (S3, E495; the app Rough run on the same cache, only the rally model changed): r2 (63348c007fcb)
+    found 39 of 39, 40 rows, 1 false (precision 97.5 %), start within 1 s 95 %, end within 1 s 100 %; it has no row
+    at 0:19:39 (the declined wrong-side serve). r3 (d228e62ed3f3): the baseline above; the S3 run gives exactly the
+    rows of the user run. The truth bounds are the r3 rows, so the bound numbers favor r3.

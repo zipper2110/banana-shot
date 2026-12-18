@@ -6,7 +6,8 @@ import java.io.File
 
 /**
  * The lab check of the serve step (E468, E470): the step of the app on the rows of a lab rally curve.
- * Arguments: video, prob.npy (the lab rally probability of each second), output JSON, "singles" or "doubles" (the
+ * Arguments: video, prob.npy (the lab rally probability of each second) or a result JSON of the app (its rows: the
+ * user's Set 2 and Set 3, 2026-12-18), output JSON, "singles" or "doubles" (the
  * format of the settings; the people vote is only reported, E493),
  * the court corners JSON ([[x, y] x 4] in the pixels of the 1920 px frame, or "-"), t0, t1 (the rows that end after
  * t0 and start before t1, as the lab eval span), the model folder.
@@ -17,7 +18,6 @@ import java.io.File
  */
 fun main(args: Array<String>) {
     val video = File(args[0])
-    val prob = Npy.read1(File(args[1]))
     val out = File(args[2])
     val doubles = args[3] == "doubles"
     val mapper = ObjectMapper()
@@ -31,7 +31,12 @@ fun main(args: Array<String>) {
     val t = System.nanoTime()
     val media = RoughMedia(layout.ffmpegExecutable, layout.ffprobeExecutable)
     val probe = media.probe(video)
-    val rows = RoughRows.rows(prob).filter { it.end > t0 && it.start < t1 }
+    val all = if (args[1].endsWith(".json")) {
+        mapper.readTree(File(args[1]))["rallies"].map { RoughRows.Row(it["start"].asDouble(), it["end"].asDouble(), it["prob"]?.asDouble() ?: 1.0) }
+    } else {
+        RoughRows.rows(Npy.read1(File(args[1])))
+    }
+    val rows = all.filter { it.end > t0 && it.start < t1 }
     val threads = OnnxRoughRunner.poseThreads(Runtime.getRuntime().availableProcessors())
     val pics = LinkedHashMap<Int, List<List<Float>>>()
     val tStep = System.nanoTime()

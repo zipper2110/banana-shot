@@ -110,6 +110,38 @@ class RoughServeTest {
         assertEquals(RoughServe.Serve(null, null), RoughServe.doubles(none, toCourt))
     }
 
+    /**
+     * The user's Set 2 (2026-12-18): the 3 pictures of a row often miss the top of the toss, so the server's wrist is low
+     * (0.27 to 0.43). Doubles take a wrist from [RoughServe.DOUBLES_UP] on when it is [RoughServe.DOUBLES_MARGIN] above
+     * the highest wrist at the other end (the receiver). Singles keep [RoughServe.UP].
+     */
+    @Test
+    fun `doubles take a low server wrist that is clearly above the other end`() {
+        val toCourt = { px: Double, py: Double -> doubleArrayOf((px - 1000) / 100, (py - 1500) / 100) }
+        fun at(x: Double, y: Double, up: Double = -1.0): RoughPose.Person {
+            val fx = (1000 + 100 * x).toFloat()
+            val fy = (1500 + 100 * y).toFloat()
+            return person(fx - 20, fy - 180, fx + 20, fy, up)
+        }
+        // the near server at x 1 m raises the wrist to 0.3 at a; the far receiver stays at -0.8
+        fun row(serverUp: Double, receiverUp: Double) = RoughServe.WINDOW.map { ds ->
+            RoughServe.Frame(ds, listOf(at(1.0, -12.0, if (ds == 0) serverUp else -1.0), at(-2.0, 11.8, if (ds == 0) receiverUp else -0.8), at(2.0, 5.0)))
+        }
+        assertEquals(RoughServe.Serve(true, "deuce", 1.0), RoughServe.doubles(row(0.3, -0.8), toCourt))
+        assertEquals(RoughServe.Serve(true, "deuce", 1.0), RoughServe.doubles(row(RoughServe.DOUBLES_UP + 0.01, -0.8), toCourt))
+        // under the doubles limit: nothing known
+        assertEquals(RoughServe.Serve(null, null), RoughServe.doubles(row(0.1, -0.8), toCourt))
+        // the receiver's wrist is near the server's (0.3 against 0.0, less than the margin): nothing known
+        assertEquals(RoughServe.Serve(null, null), RoughServe.doubles(row(0.3, 0.0), toCourt))
+        // a high wrist with the margin over the receiver still wins
+        assertEquals(RoughServe.Serve(true, "deuce", 1.0), RoughServe.doubles(row(1.0, 0.4), toCourt))
+        // singles keep the limit 0.5: the same low wrist gives nothing
+        val singles = RoughServe.WINDOW.map { ds ->
+            RoughServe.Frame(ds, listOf(person(1100f, 600f, 1250f, 1060f, if (ds == 0) 0.3 else -1.0), person(900f, 300f, 940f, 400f)))
+        }
+        assertEquals(RoughServe.Serve(null, null), RoughServe.singles(singles, 1920, 1080))
+    }
+
     @Test
     fun `fault rule removes the earlier row of a same-side pair`() {
         val a = RoughServe.Serve(true, "deuce", 1.0)

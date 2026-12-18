@@ -33,6 +33,16 @@ object RoughServe {
     const val SIDE_X = 0.3
     /** E468: the fault rule removes a row when the next row starts at most this time after its end (s). */
     const val FAULT_NEXT_S = 15.0
+    /**
+     * Doubles (S5, the user's Set 2, 2026-12-18): the server's wrist must be at least this high (torso lengths above the
+     * shoulders; singles keep [UP]). The 3 pictures of a row are 1 s apart and often miss the top of the toss: in Set 2
+     * all 17 rows with no read had the server in the zone with a wrist of 0.43 or lower. Replay of the app rule on the
+     * saved people (ServeReplayLabMain): Set 2 22 -> 35 reads of 39, all right; lab sides m1001 126 -> 150 (1 wrong),
+     * m1016 115 -> 128 (1 wrong); singles m1116 unchanged. Only with [DOUBLES_MARGIN].
+     */
+    const val DOUBLES_UP = 0.2
+    /** Doubles: the server's wrist must be at least this much higher than the highest wrist at the other end (the receiver). */
+    const val DOUBLES_MARGIN = 0.5
     /** E470: in doubles the two servers must stand within this x distance (m). */
     const val SAME_SPOT_M = 1.0
     val WINDOW = intArrayOf(-1, 0, 1)
@@ -136,8 +146,9 @@ object RoughServe {
 
     /**
      * E470 doubles v2 with a court ([toCourt]: picture pixels to court metres, y < 0 = the near half): the server = the
-     * highest raised wrist (at least [UP]) among the people with a box score of 0.4 or more whose feet are 9 to 20 m from
-     * the net and at most 6 m from the center line; the side from the server's own x: its x at that picture and the x of
+     * highest raised wrist (at least [DOUBLES_UP], and [DOUBLES_MARGIN] above the highest wrist at the other end) among
+     * the people with a box score of 0.4 or more whose feet are 9 to 20 m from the net and at most 6 m from the center
+     * line; the side from the server's own x: its x at that picture and the x of
      * the nearest person of the same end (within 1.2 m) in each picture before; at least [SIDE_X] from the center line.
      */
     fun doubles(frames: List<Frame>, toCourt: (Double, Double) -> DoubleArray): Serve {
@@ -150,9 +161,11 @@ object RoughServe {
             c.add(C(f.ds, m[0], m[1], wristUp(p)))
         }
         var best: C? = null
-        for (p in c) if (p.up.isFinite() && p.up >= UP && (best == null || p.up > best.up)) best = p
-        if (best == null) return Serve(null, null)
+        for (p in c) if (p.up.isFinite() && (best == null || p.up > best.up)) best = p
+        if (best == null || best.up < DOUBLES_UP) return Serve(null, null)
         val near = best.y < 0
+        val other = c.filter { it.up.isFinite() && (it.y < 0) != near }.maxOfOrNull { it.up }
+        if (other != null && best.up - other < DOUBLES_MARGIN) return Serve(null, null)
         val xs = arrayListOf(best.x)
         for (ds in frames.map { it.ds }.distinct().sorted()) {
             if (ds >= best.ds) continue

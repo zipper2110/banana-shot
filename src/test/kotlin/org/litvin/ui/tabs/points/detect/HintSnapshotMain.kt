@@ -37,6 +37,9 @@ import kotlin.math.ceil
  * The balloons are windows of their own: the images show them at their place. It prints the hint on the screen and the
  * hints in the queue.
  *
+ * With -Dsnapshot.mode=serverQuestion it writes `<out>/server-question-<lang>.png` instead: the review of a run with no
+ * sure serve read (the Set 3 case), with the question "Who serves at point 1?".
+ *
  * Usage: HintSnapshotMain <out>; -Dwizard.languages=en (one language).
  */
 object HintSnapshotMain {
@@ -58,6 +61,10 @@ object HintSnapshotMain {
         val out = File(args[0]).apply { mkdirs() }
         val code = System.getProperty("wizard.languages") ?: "en"
         I18n.install(Messages.of(AppLanguage.entries.first { it.code == code }))
+        if (System.getProperty("snapshot.mode") == "serverQuestion") {
+            serverQuestion(out, code)
+            System.exit(0)
+        }
         val hints = HintController(Memory())
         val dir = Files.createTempDirectory("hint-snapshot").toFile()
         var frame: JFrame? = null
@@ -124,6 +131,58 @@ object HintSnapshotMain {
             dir.deleteRecursively()
         }
         System.exit(0)
+    }
+
+    /** The review of a run with rows and no sure serve read: the server question at point 1. */
+    private fun serverQuestion(out: File, code: String) {
+        val dir = Files.createTempDirectory("server-question").toFile()
+        var frame: JFrame? = null
+        var review: RoughReview? = null
+        try {
+            SwingUtilities.invokeAndWait {
+                val points = ReviewOptionBSnapshotMain.points()
+                ScoreIO.writeForProjectDir(dir.path, ScoreV1(scoreSettingsReviewed = true))
+                val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
+                val rows = points.indices.filter { it % 2 == 0 }
+                DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(
+                    settings = mapOf("level" to "basic", "mode" to "rough"),
+                    rallies = rows.map { i ->
+                        org.litvin.autodetect.DetectedRally(start = points[i].startMs / 1000.0, end = points[i].endMs / 1000.0, serverNear = true, serveSide = "deuce", serveSure = false)
+                    },
+                ))
+                DetectJson.mapper.writeValue(File(folder, "import-1.json"), org.litvin.autodetect.ImportRecord(
+                    "2026-12-18T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    rows.mapIndexed { k, i -> org.litvin.autodetect.ImportRow(k, pointId = points[i].id) },
+                ))
+                val scoring = PointsScoring(
+                    onStep = {}, onToggleFavorite = {}, onScoreChanged = {}, onError = {}, onOverlayChanged = {},
+                    onScoreRequest = {}, loadFrame = {}, scoreSettingsEditor = ScoreSettingsEditor { _, current -> current },
+                )
+                scoring.load(dir.path)
+                scoring.setPoints(points)
+                review = RoughReview(
+                    FakeMediaPlayer(MediaScreen.REPLAY_EDITOR), File("video.mp4"), AdjustmentsV1(), ReviewOptionBSnapshotMain.Host(points, scoring), "p1", dir,
+                    labelMode = false,
+                ) {}.apply {
+                    stepLabel = org.litvin.i18n.tr("detect.review.step", "n" to 6, "of" to 6, "step" to WizardTexts.ROW_REVIEW)
+                }
+                println("server question at ${review!!.endsAskId}")
+                frame = JFrame().apply {
+                    contentPane = review
+                    setSize(1536 - 95, 912 - 67)
+                    setLocation(0, 0)
+                    isVisible = true
+                }
+            }
+            settle()
+            shot(frame!!, File(out, "server-question-$code.png"), HintController.NONE)
+        } finally {
+            SwingUtilities.invokeAndWait {
+                review?.close()
+                frame?.dispose()
+            }
+            dir.deleteRecursively()
+        }
     }
 
     private fun settle() {

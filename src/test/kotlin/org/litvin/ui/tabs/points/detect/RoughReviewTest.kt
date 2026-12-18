@@ -95,6 +95,7 @@ class RoughReviewTest {
         }
         override fun gameMarks() = scoring?.gameMarks().orEmpty()
         override fun serverOf(pointId: String) = scoring?.serverOf(pointId)
+        override fun hasServerMark() = scoring?.serverMarkIds()?.isNotEmpty() == true
         override fun gamePlaces() = scoring?.gamePlaces().orEmpty()
         override fun serveSideOf(pointId: String) = scoring?.serveSideOf(pointId)
         override fun setBounds(pointId: String, startMs: Long, endMs: Long): Boolean {
@@ -1216,14 +1217,99 @@ class RoughReviewTest {
         assertEquals(listOf<Int?>(2, 1, 2) to mapOf("a" to Outcome.P2), answerFirstServer(2))
     }
 
+    /**
+     * The run of [points] in [dir]: the rows [rows] (the index of the point and its serve read). [EndsRecord] [ends]
+     * when it is not null.
+     */
+    private fun writeRun(dir: File, points: List<PointV1>, rows: List<Pair<Int, org.litvin.autodetect.DetectedRally>>, ends: org.litvin.autodetect.EndsRecord? = null) {
+        val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+        val rallies = rows.map { (i, r) -> r.copy(start = points[i].startMs / 1000.0, end = points[i].endMs / 1000.0) }
+        org.litvin.autodetect.DetectJson.mapper.writeValue(
+            File(folder, "result-1.json"),
+            org.litvin.autodetect.DetectResult(settings = mapOf("level" to "basic", "mode" to "rough"), rallies = rallies),
+        )
+        org.litvin.autodetect.DetectJson.mapper.writeValue(
+            File(folder, "import-1.json"),
+            org.litvin.autodetect.ImportRecord(
+                "2026-12-18T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                rows.mapIndexed { k, (i, _) -> org.litvin.autodetect.ImportRow(k, pointId = points[i].id) },
+            ),
+        )
+        ends?.let { org.litvin.autodetect.EndsRecord.write(dir, it) }
+    }
+
+    private fun unsure(near: Boolean = true) = org.litvin.autodetect.DetectedRally(serverNear = near, serveSide = "deuce", serveSure = false)
+
+    private fun sure(near: Boolean) = org.litvin.autodetect.DetectedRally(serverNear = near, serveSide = "deuce", serveSure = true)
+
     @Test
-    fun `the answer to the first-server question also sets the player when the score has a server mark`() {
-        assertEquals(listOf<Int?>(2, 1, 2), answerFirstServer(2, mapOf("a" to Outcome.P1)).first)
-        assertEquals(listOf<Int?>(1, 2, 1), answerFirstServer(1, mapOf("a" to Outcome.P2)).first)
-        // The mark already gives the answer: nothing changes
-        assertEquals(listOf<Int?>(2, 1, 2) to mapOf("a" to Outcome.P2), answerFirstServer(2, mapOf("a" to Outcome.P2)))
-        // A later mark stays: the answer sets point 1, and game 3 keeps its own server
-        assertEquals(listOf<Int?>(2, 1, 1), answerFirstServer(2, mapOf("i" to Outcome.P1)).first)
+    fun `with no sure serve read the review asks who serves at the first point, and the answer stays after a reload (Set 3)`() {
+        val dir = Files.createTempDirectory("ends-no-sure").toFile()
+        try {
+            val points = ('a'..'l').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            writeRun(dir, points, points.indices.map { it to unsure() })
+            withScoringDir(points) { scoring, scoreDir ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertEquals("a", window.endsAskId)
+                    assertEquals(tr("review.ends.askWhyScore"), (window.find("review-ends-ask-why") as org.litvin.ui.commons.WrapText).text)
+                    click("review-ends-p2")
+                    assertNull(window.endsAskId)
+                    assertEquals(2, host.serverOf("a"))
+                }
+                assertEquals(mapOf("a" to Outcome.P2), ScoreIO.readForProjectDir(scoreDir.path).serverMarks)
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertNull(window.endsAskId)                                         // no question after a reload
+                    assertNull(window.endsWarningId)                                     // no sure read: no check across games
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `with sure serve reads later in the match the question is at the first point, and the ends check uses the answer`() {
+        val dir = Files.createTempDirectory("ends-later-sure").toFile()
+        try {
+            // 3 games of 4 points. The run is not sure at point 1; it sees Bea near in game 2 (e) and Anna near in game 3
+            // (i). Anna serves game 1, so by the rules she serves game 3 from the far end: a warning at i.
+            val points = ('a'..'l').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            writeRun(dir, points, listOf(0 to unsure(), 4 to sure(near = true), 8 to sure(near = true)))
+            withScoring(points) { scoring ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertEquals("a", window.endsAskId)
+                    assertEquals(tr("review.ends.askWhyBoth"), (window.find("review-ends-ask-why") as org.litvin.ui.commons.WrapText).text)
+                    click("review-ends-p1")
+                    assertNull(window.endsAskId)
+                    repeat(points.size) { listOf("Q", "R").forEach(::key) }           // Anna wins each point
+                    assertEquals("i", window.endsWarningId)
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `an answer of before at a later point stays, and a server mark in the score asks no question (Set 2)`() {
+        val dir = Files.createTempDirectory("ends-old-answer").toFile()
+        try {
+            val points = ('a'..'l').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            writeRun(dir, points, listOf(0 to unsure(), 4 to sure(near = true)), org.litvin.autodetect.EndsRecord(firstPoint = "e", firstServer = 1))
+            withScoring(points) { scoring ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertNull(window.endsAskId)
+                }
+            }
+            org.litvin.autodetect.EndsRecord.write(dir, org.litvin.autodetect.EndsRecord())
+            withScoringDir(points, ScoreV1(scoreSettingsReviewed = true, serverMarks = mapOf("i" to Outcome.P1))) { scoring, _ ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertNull(window.endsAskId)                                         // the score knows the server
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

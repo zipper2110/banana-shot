@@ -58,6 +58,9 @@ internal interface ReviewPoints {
     /** A197 item 19: the server (1 or 2) of the clip in the project score, or null when the score has no server. */
     fun serverOf(pointId: String): Int? = null
 
+    /** The manager (2026-12-18): true when the project score has a server mark (the user said who serves at a point). */
+    fun hasServerMark(): Boolean = false
+
     /** A197 item 20: the game of each clip in the project score, and its point in a tie-break ([ReviewGameMarks.places]). */
     fun gamePlaces(): Map<String, ReviewGameMarks.Place> = emptyMap()
 

@@ -125,6 +125,9 @@ internal object ReviewGameMarks {
         }
     }
 
+    /** The manager (2026-12-18): the first point of [ids] that is not in a tie-break: the point of the server question. */
+    fun firstPlayPoint(ids: List<String>, places: Map<String, Place>): String? = ids.firstOrNull { places[it]?.tiebreakPoint == null }
+
     /** A197 item 33: the first point of [ids] with a sure serve in [seen] that is not in a tie-break, or null. */
     fun firstSurePoint(ids: List<String>, seen: Map<String, Seen>, places: Map<String, Place>): String? =
         ids.firstOrNull { it in seen && places[it]?.tiebreakPoint == null }

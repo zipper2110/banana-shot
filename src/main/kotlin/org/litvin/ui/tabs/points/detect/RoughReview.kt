@@ -366,6 +366,14 @@ internal class RoughReview(
     }
 
     /**
+     * Why the question helps: the score and the serve statistics, and with sure serve reads of the run also the check of
+     * the ends across games ([refreshEnds]).
+     */
+    private val endsAskWhy = WrapText(tr("review.ends.askWhyScore"), UiKit.font(12.5f), Palette.FG_2, 1.35f, 600).apply {
+        name = "review-ends-ask-why"
+    }
+
+    /**
      * S2 (option B, the user, 2026-12-16): the question as a card above the video: the question, why it helps, the two
      * players and Skip.
      */
@@ -385,7 +393,7 @@ internal class RoughReview(
             add(JLabel(UiKit.icon(Material2MZ.SPORTS_TENNIS, 20, Palette.LIME)).apply { verticalAlignment = JLabel.TOP }, BorderLayout.WEST)
             add(Stack(gap = 2).apply {
                 add(endsAskText)
-                add(WrapText(tr("review.ends.askWhy"), UiKit.font(12.5f), Palette.FG_2, 1.35f, 600).apply { name = "review-ends-ask-why" })
+                add(endsAskWhy)
             }, BorderLayout.CENTER)
         }
         object : Stack(pad = Insets(12, 14, 12, 14), gap = 10) {
@@ -1954,6 +1962,12 @@ internal class RoughReview(
     /**
      * Computes the first-server question and the warning of the check across games ([ReviewGameMarks.endsCheck]) from
      * the sure serves [seen], the points with a known game [known], the games [places] and the servers of the score.
+     *
+     * The manager (2026-12-18, the author's decision): the review always asks "Who serves at point N?" at the first point
+     * that is not in a tie-break, with or without sure serve reads, while the score has no server mark and the user did
+     * not answer or skip it. An answer at a later point (the records of before) stays, and no new question comes. The
+     * check across games takes the server at the first sure point from the servers of the score (the answer decides
+     * them); it runs only when the run has a sure point.
      */
     private fun refreshEnds(
         seen: Map<String, ReviewGameMarks.Seen>,
@@ -1963,10 +1977,16 @@ internal class RoughReview(
     ) {
         lastPlaces = places
         val ids = points.map { it.id }
-        val answered = ends.firstPoint?.takeIf { it in ids && it in seen && ends.firstServer != null }
-        endsAskPoint = if (reviewDir == null || ends.skipped || answered != null) null else ReviewGameMarks.firstSurePoint(ids, seen, places)
+        val answered = ends.firstPoint?.takeIf { it in ids && ends.firstServer != null }
+        val marked = host.hasServerMark()
+        endsAskPoint = if (reviewDir == null || ends.skipped || answered != null || marked) null else ReviewGameMarks.firstPlayPoint(ids, places)
         val switches = ends.switches.map { ReviewGameMarks.Switch(it.point, it.game, it.changes) }
-        val warning = answered?.let { first -> ReviewGameMarks.endsCheck(known, seen, servers, places, first, ends.firstServer!!, switches) }
+        val firstSure = ReviewGameMarks.firstSurePoint(known, seen, places)
+        val firstServer = firstSure?.let { first -> servers[first] ?: ends.firstServer?.takeIf { first == ends.firstPoint } }
+        val warning = if (ends.skipped || (answered == null && !marked) || firstSure == null || firstServer == null) null
+            else ReviewGameMarks.endsCheck(known, seen, servers, places, firstSure, firstServer, switches)
+        val why = tr(if (ReviewGameMarks.firstSurePoint(ids, seen, places) != null) "review.ends.askWhyBoth" else "review.ends.askWhyScore")
+        if (endsAskWhy.text != why) endsAskWhy.runs = endsAskWhy.runs.map { it.copy(text = why) }
         endsStandard = warning?.standard ?: true
         // The warning point is one where the end of the video is not the end of the score: the score has the other end.
         // A dismissed point has no warning (the user, 2026-12-17).

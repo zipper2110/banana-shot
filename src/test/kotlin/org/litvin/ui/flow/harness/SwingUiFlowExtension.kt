@@ -76,13 +76,22 @@ class UiFlowExpiry(
     val setup: (RecordingRulesFetcher, InMemoryPreferencesProvider) -> Unit = { _, _ -> },
 )
 
+/** The property of the folder of the in-app detection models ([org.litvin.autodetect.rough.OnnxRoughRunner.defaultModelDir]). */
+private const val MODELS_PROPERTY = "bananashot.roughModels"
+
 class SwingUiFlowExtension(
     private val workspaceParent: Path = Path.of("target", "ui-test-workspaces"),
     private val artifactsRoot: Path = Path.of("target", "ui-test-artifacts"),
     private val driverFactory: () -> SwingUiDriver = ::RobotSwingDriver,
     private val media: UiFlowMedia = UiFlowMedia.FAKE,
     private val expiryOptions: UiFlowExpiry = UiFlowExpiry(),
+    /**
+     * True: the app has the Detect tab. The app finds empty model files of the in-app detection (the property
+     * `bananashot.roughModels`), so no run can start, but the tab shows the earlier runs of the projects.
+     */
+    private val detection: Boolean = false,
 ) : BeforeEachCallback, AfterTestExecutionCallback, AfterEachCallback, ParameterResolver {
+    private var previousModels: String? = null
     private var current: UiFlowContext? = null
     private var testFailure: Throwable? = null
     private var screenshots = UiFlowScreenshots(null)
@@ -124,6 +133,13 @@ class SwingUiFlowExtension(
         }
         previousRepaintManager = RepaintManager.currentManager(null as JComponent?)
         RepaintManager.setCurrentManager(CapturingRepaintManager(failures))
+        if (detection) {
+            val models = Files.createDirectories(workspace.resolve("rough-models"))
+            listOf(org.litvin.autodetect.rough.RoughPipeline.DINO_FILE, org.litvin.autodetect.rough.RoughPipeline.RALLY_FILE)
+                .forEach { Files.createFile(models.resolve(it)) }
+            previousModels = System.getProperty(MODELS_PROPERTY)
+            System.setProperty(MODELS_PROPERTY, models.toString())
+        }
 
         try {
             current = createApplicationContext(
@@ -345,7 +361,15 @@ class SwingUiFlowExtension(
         throw AssertionError("Application-owned threads still alive: ${alive.map(Thread::getName)}")
     }
 
+    /** Gives back the property of the model folder after a test with [detection]. */
+    private fun restoreModels() {
+        if (!detection) return
+        previousModels?.let { System.setProperty(MODELS_PROPERTY, it) } ?: System.clearProperty(MODELS_PROPERTY)
+        previousModels = null
+    }
+
     private fun restoreCaptureHooks() {
+        restoreModels()
         previousRepaintManager?.let(RepaintManager::setCurrentManager)
         Thread.setDefaultUncaughtExceptionHandler(previousUncaughtHandler)
         previousRepaintManager = null

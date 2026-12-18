@@ -103,6 +103,10 @@ class PointsReviewIncompleteTest {
     fun `the dialog shows once for each project open, and after Dismiss the line shows the count`() {
         val target = open()
         assertFalse(target.reviewIncompleteLineForTest.isVisible)
+        // With no Detect tab (no detection in this test), the project opens on this tab, as before
+        assertFalse(target.opensOnDetect)
+        // The dialog shows when the tab opens, not when the project opens
+        assertEquals(emptyList(), asked)
         activate(target)
         assertEquals(listOf(2 to 3), asked)
         val line = target.reviewIncompleteLineForTest

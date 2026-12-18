@@ -413,13 +413,15 @@ class SwingPointsPanel internal constructor(
 
     /**
      * The dialog for a detection review that is not complete (the author, 2026-12-18). It shows when the tab opens,
-     * once for each open of the project: [reviewIncompleteAsked] is true after it showed. Tests replace the dialog.
+     * once for each open of the project: [reviewIncompleteAsked] is true after it showed. Such a project opens on the
+     * Detect tab ([opensOnDetect]), so the dialog shows the first time the user goes to this tab. Tests replace the
+     * dialog.
      */
     internal var reviewIncompleteAsk: org.litvin.ui.commons.ReviewIncompleteAsk = org.litvin.ui.commons.ReviewIncompleteDialogs.points
     private var reviewIncompleteAsked = false
 
     /** "N points are not reviewed" and "Go to review" at the top of the points list, after the dialog showed. */
-    private val reviewIncompleteLine = org.litvin.ui.tabs.points.ui.ReviewIncompleteLine(org.litvin.ui.tabs.points.ui.TableColumns.SIDE_COLUMN_WIDTH) { openDetectReview() }
+    private val reviewIncompleteLine = org.litvin.ui.tabs.points.ui.ReviewIncompleteLine(org.litvin.ui.tabs.points.ui.TableColumns.SIDE_COLUMN_WIDTH) { goToReview() }
 
     // The playback speed of this tab: an index into SessionSettings.speedPresets.
     private var speedIndex = SessionSettings.speedPresets.indexOfFirst { it == 1.0f }
@@ -1615,7 +1617,7 @@ class SwingPointsPanel internal constructor(
         }
         reviewIncompleteAsked = true
         when (reviewIncompleteAsk.ask(this, open, points.size)) {
-            org.litvin.ui.commons.ReviewIncompleteChoice.REVIEW -> openDetectReview()
+            org.litvin.ui.commons.ReviewIncompleteChoice.REVIEW -> goToReview()
             org.litvin.ui.commons.ReviewIncompleteChoice.ACCEPT -> {
                 dispatcher.markChecked(points.filter { it.auto?.checked == false }.map { it.id })
                 saveNow()
@@ -1633,8 +1635,25 @@ class SwingPointsPanel internal constructor(
     /** Opens the detection review (the "Go to review" of the check before an export). */
     fun openReviewFromOutside() {
         reviewIncompleteAsked = true
+        goToReview()
+    }
+
+    /**
+     * "Go to review" of the dialog, of the line over the points list and of the check before an export. The review
+     * shows in the Detect tab, so the app first shows that tab ([onShowDetect]); else the review is in a tab that does
+     * not show (the author, 2026-12-18: the app stayed on the Points tab). With no Detect tab (the lab), the review
+     * opens its own window.
+     */
+    private fun goToReview() {
+        if (detectTab != null) onShowDetect()
         openDetectReview()
     }
+
+    /**
+     * True when the detection review of the project is not complete (the rule of the dialog) and the Detect tab can
+     * show it: the project then opens on the Detect tab (the author, 2026-12-18).
+     */
+    val opensOnDetect: Boolean get() = detectTab != null && notReviewed(dispatcher.getCompletedPoints()) > 0
 
     /** For tests: the line at the top of the points list. */
     internal val reviewIncompleteLineForTest get() = reviewIncompleteLine

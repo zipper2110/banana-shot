@@ -28,6 +28,12 @@ internal class PointsScreen(application: ApplicationScreen) : UserFlowScreen(app
         assertVisible("points-review-incomplete")
     }
 
+    /** "Go to review" in the dialog for a detection review that is not complete. */
+    fun goToReviewFromDialog(): PointsScreen = apply {
+        assertVisible("review-incomplete-review")
+        context.driver.click("review-incomplete-review")
+    }
+
     /** Marks a point and ends it with the key of its outcome (Q, W, or E). The key also gives the outcome. */
     fun markScoredPoint(startMs: Long, endMs: Long, outcome: Outcome): PointsScreen = mark(
         startMs,

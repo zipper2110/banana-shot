@@ -17,6 +17,7 @@ class ScreenObjectContractTest {
             ColorsScreen::class.java,
             CropScreen::class.java,
             ExportScreen::class.java,
+            DetectScreen::class.java,
         )
         val leakedReturnTypes = screenTypes
             .flatMap { type -> type.declaredMethods.map { method -> "${type.simpleName}.${method.name}" to method.returnType } }

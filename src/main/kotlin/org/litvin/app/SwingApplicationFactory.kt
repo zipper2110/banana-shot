@@ -551,8 +551,15 @@ object SwingApplicationFactory {
                     projectGroups.forEach { it.isVisible = true }
                     sidebar.revalidate()
                     sidebar.repaint()
-                    showTitle(tr("tab.points"))
-                    goTo(CARD_POINTS)
+                    // The author, 2026-12-18: a detection review that is not complete opens the Detect tab (step 0,
+                    // "Continue review"); the dialog of the Points tab shows when the user goes to that tab
+                    if (btnDetect != null && pointsPanel.opensOnDetect) {
+                        showTitle(tr("tab.detect"))
+                        goTo(CARD_DETECT)
+                    } else {
+                        showTitle(tr("tab.points"))
+                        goTo(CARD_POINTS)
+                    }
                 }
                 // A150: "Create and detect points" in the New project window: the wizard opens on the Points tab.
                 onStartDetection = { pointsPanel.startDetection() }
@@ -831,9 +838,10 @@ object SwingApplicationFactory {
             )
             closeActions += expiryUi::close
             exportPanel.onNewExportRefused = services.expiry::showExpiredDialog
-            // "Go to review" of the check before an export: the Points tab with the detection review
+            // "Go to review" of the check before an export: the Detect tab with the detection review (the Points tab
+            // shows the Detect tab). With no Detect tab, the Points tab opens the review window.
             exportPanel.onGoToReview = {
-                clickInCode(btnPoints)
+                if (btnDetect == null) clickInCode(btnPoints)
                 pointsPanel.openReviewFromOutside()
             }
             exportPanel.onReportProblem = ::reportProblem

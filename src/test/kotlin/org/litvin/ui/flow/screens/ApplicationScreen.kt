@@ -15,6 +15,7 @@ internal class ApplicationScreen(
     val colors = ColorsScreen(this)
     val crop = CropScreen(this)
     val export = ExportScreen(this)
+    val detect = DetectScreen(this)
 
     fun assertProjectsOnlyNavigation() {
         assertNavigation(projectNavigationVisible = false)

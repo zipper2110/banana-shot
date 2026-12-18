@@ -138,6 +138,11 @@ The work for the paid version is in `backlog-paid.md`.
   48170077764). The fork needed 172, 190, 195, 193, and 188 s. Thus 4 of
   these 5 runs fail with the old limit of 180 s. The `ui-flow-macos`
   part of B-64 is done. The `macos-test` crash stays open.
+- 2026-12-18: the crash came back in run 50305512446 (2 attempts, both in
+  `OverrideScoreDialogTest`): SIGBUS in `realizeClassWithoutSwift`
+  (`libobjc`), thread "Java2D Queue Flusher", JDK 25.0.5.1. The try: the
+  job `macos-test` sets `JAVA_TOOL_OPTIONS=-Dsun.java2d.metal=false`
+  (CI only). Result: open.
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 

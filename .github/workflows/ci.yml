@@ -64,6 +64,10 @@ jobs:
         run: distribution/macos/get-native-dependencies.sh
 
       - name: Build and run tests
+        # B-64: the Metal pipeline of Java2D crashes on the virtual GPU of the runner (MTLRenderQueue.flushBuffer).
+        # The tests of this job use the OpenGL pipeline. The app and the UI flow job do not change.
+        env:
+          JAVA_TOOL_OPTIONS: -Dsun.java2d.metal=false
         run: mvn -B test
 
       - name: Show the output of a crashed test process

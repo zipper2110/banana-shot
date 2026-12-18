@@ -64,7 +64,7 @@ See `analytics-worker/README.md` and `docs/analytics/b-9-tasks.md`.
       `attributes`).
 - [ ] The deployed Worker knows all counter keys and session attributes
       of this release (`analytics-contract/v1/counter-keys.json` and
-      `attributes.json`) and accepts schema 4. Deploy the Worker before the
+      `attributes.json`) and accepts schema 5. Deploy the Worker before the
       app release, because the Worker refuses a summary with an unknown key,
       attribute, or schema version.
 - [ ] `ANALYTICS_INGESTION_ENABLED` is `true`. The synthetic summary
@@ -73,10 +73,11 @@ See `analytics-worker/README.md` and `docs/analytics/b-9-tasks.md`.
       analytics Worker.
 - [ ] The GitHub variables `ANALYTICS_ENDPOINT` (`https://<host>/v1/session`),
       `ANALYTICS_PRIVACY_URL`, and `ANALYTICS_NOTICE_VERSION` are set.
-      `ANALYTICS_NOTICE_VERSION` is `3` (B-11 E2). It must be equal to the
+      `ANALYTICS_NOTICE_VERSION` is `4` (A196). It must be equal to the
       notice version on the site page, to `AnalyticsSchema.NOTICE_VERSION`,
       and to `$expectedNoticeVersion` in `Build-AppImage.ps1` and
-      `Validate-AppImage.ps1`.
+      `Validate-AppImage.ps1`, and to `EXPECTED_NOTICE_VERSION` in
+      `distribution/macos/build-app-image.sh` and `validate-app-image.sh`.
       `Validate-AppImage.ps1` refuses a build without them.
 
 ## 3b. Code signing

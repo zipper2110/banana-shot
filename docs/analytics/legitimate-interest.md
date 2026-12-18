@@ -268,8 +268,9 @@ essential level of schema 5 and notice version 4.
   for feedback on it. The ranges show the quality of the detection, not the
   play of the user.
 
-Result (draft): the interest of the author is not overridden by the interests
-or rights of the users, with the safeguards above.
+Result: the interest of the author is not overridden by the interests or
+rights of the users, with the safeguards above. Approved by the author,
+2026-12-18.
 
 ## Open risk
 

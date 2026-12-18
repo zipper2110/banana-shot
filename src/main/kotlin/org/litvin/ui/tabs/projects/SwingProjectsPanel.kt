@@ -64,6 +64,8 @@ class SwingProjectsPanel(
     private val videosViewer: ProjectVideosViewer = ProjectVideosDialog,
     /** A150: true when this PC has the automatic detection: the New project window offers "Create and detect points". */
     private val offerDetection: () -> Boolean = { false },
+    /** The one-time hints (the New project window has one). */
+    private val hints: org.litvin.ui.commons.HintController = org.litvin.ui.commons.HintController.NONE,
 ) : JPanel(BorderLayout()), ProjectsView {
     private val startPanel = StartPanel(onImportNewMatch = { if (!openLocked()) presenter.onIntent(ProjectsIntent.ImportNewMatch) })
     private val rows = RowsPanel()
@@ -167,6 +169,7 @@ class SwingProjectsPanel(
                             parent = dialog,
                         )
                     },
+                    hints = hints,
                 )?.let { request ->
                     presenter.onIntent(
                         ProjectsIntent.CreateProject(

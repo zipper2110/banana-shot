@@ -33,6 +33,9 @@ import org.litvin.i18n.tr
  * With [Placement.RIGHT], the balloon is to the right of the anchor and points left.
  * With [Placement.LEFT], the balloon is to the left of the anchor and points right.
  * With [Placement.ABOVE], the balloon is above the anchor and points down.
+ * With [Placement.BELOW], the balloon is under the anchor and points up.
+ * With [within], an ABOVE or BELOW balloon stays inside that component from left to right, for example inside the
+ * list column beside the video (the author, 2026-12-18: balloons never go onto the video).
  *
  * The balloon is in its own transparent window, owned by the window of the anchor. The video preview is a
  * native window, and a Swing component above it shows a black rectangle around its shape. A window does not.
@@ -43,9 +46,10 @@ import org.litvin.i18n.tr
 class HintBalloon(
     message: String,
     private val placement: Placement = Placement.RIGHT,
+    private val within: JComponent? = null,
     private val onClose: () -> Unit,
 ) : JPanel(BorderLayout(8, 0)) {
-    enum class Placement { RIGHT, LEFT, ABOVE }
+    enum class Placement { RIGHT, LEFT, ABOVE, BELOW }
 
     private var anchor: JComponent? = null
 
@@ -78,8 +82,11 @@ class HintBalloon(
             Placement.RIGHT -> EmptyBorder(PADDING, ARROW_WIDTH + PADDING + 2, PADDING, PADDING)
             Placement.LEFT -> EmptyBorder(PADDING, PADDING + 2, PADDING, ARROW_WIDTH + PADDING)
             Placement.ABOVE -> EmptyBorder(PADDING, PADDING + 2, ARROW_WIDTH + PADDING, PADDING)
+            Placement.BELOW -> EmptyBorder(ARROW_WIDTH + PADDING, PADDING + 2, PADDING, PADDING)
         }
-        val label = JLabel("<html><div style='width:${TEXT_WIDTH}px'>${Html.escapeHtml(message)}</div></html>")
+        // A narrow component (the list column of the review) gets a narrower text, so the balloon fits inside it
+        val textWidth = within?.width?.takeIf { it > 0 }?.let { (it - 2 * GAP - EXTRA_WIDTH).coerceIn(MIN_TEXT_WIDTH, TEXT_WIDTH) } ?: TEXT_WIDTH
+        val label = JLabel("<html><div style='width:${textWidth}px'>${Html.escapeHtml(message)}</div></html>")
         label.foreground = Palette.FG
         add(label, BorderLayout.CENTER)
         val close = JButton(UiStyles.closeIcon()).apply {
@@ -158,12 +165,17 @@ class HintBalloon(
         val location = target.locationOnScreen.apply { translate(box.x, box.y) }
         val x: Int
         val y: Int
-        if (placement == Placement.ABOVE) {
+        if (placement == Placement.ABOVE || placement == Placement.BELOW) {
             // The arrow is a little to the left of the balloon edge, as in the design, and points at the anchor center.
+            val inside = within?.takeIf { it.isShowing }?.let { Rectangle(it.locationOnScreen, it.size) } ?: area
             x = (location.x + box.width / 2 - ARROW_OFFSET)
-                .coerceAtMost(area.x + area.width - size.width - GAP)
-                .coerceAtLeast(area.x + GAP)
-            y = (location.y - GAP - size.height).coerceAtLeast(area.y)
+                .coerceAtMost(inside.x + inside.width - size.width - GAP)
+                .coerceAtLeast(inside.x + GAP)
+            y = if (placement == Placement.ABOVE) {
+                (location.y - GAP - size.height).coerceAtLeast(area.y)
+            } else {
+                (location.y + box.height + GAP).coerceAtMost(area.y + area.height - size.height)
+            }
             arrowCenter = location.x + box.width / 2 - x
         } else {
             x = if (placement == Placement.LEFT) (location.x - GAP - size.width).coerceAtLeast(area.x) else location.x + box.width + GAP
@@ -193,6 +205,14 @@ class HintBalloon(
                 val base = height - ARROW_WIDTH - 1.0
                 arrow.moveTo(tipX - ARROW_HALF_HEIGHT, base)
                 arrow.lineTo(tipX, height - 0.5)
+                arrow.lineTo(tipX + ARROW_HALF_HEIGHT, base)
+            }
+            Placement.BELOW -> {
+                body = RoundRectangle2D.Float(0.5f, ARROW_WIDTH.toFloat(), (width - 1).toFloat(), (height - ARROW_WIDTH - 1).toFloat(), ARC, ARC)
+                val tipX = arrowCenter.coerceIn(ARC.toInt(), width - ARC.toInt()).toDouble()
+                val base = ARROW_WIDTH + 1.0
+                arrow.moveTo(tipX - ARROW_HALF_HEIGHT, base)
+                arrow.lineTo(tipX, 0.5)
                 arrow.lineTo(tipX + ARROW_HALF_HEIGHT, base)
             }
             Placement.LEFT -> {
@@ -241,6 +261,10 @@ class HintBalloon(
         private const val GAP = 4
         private const val PADDING = 10
         private const val TEXT_WIDTH = 210
+        private const val MIN_TEXT_WIDTH = 150
+
+        /** The width of the balloon outside its text: the paddings, the arrow side, the gap and the close button. */
+        private const val EXTRA_WIDTH = 2 * PADDING + 2 + 8 + 24
         private const val ARROW_WIDTH = 10
         private const val ARROW_HALF_HEIGHT = 8.0
         private const val ARROW_OFFSET = 36

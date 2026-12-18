@@ -49,6 +49,10 @@ internal interface DetectHost {
     /** The folder of the open project, or null when no project is open. */
     val projectDir: File?
 
+    /** The one-time hints of the app (the author, 2026-12-18). The default shows no hint (tests). */
+    val hints: org.litvin.ui.commons.HintController
+        get() = org.litvin.ui.commons.HintController.NONE
+
     /** The video of the project when it is one file, or null. The detection does not read a match of several files. */
     val video: File?
 

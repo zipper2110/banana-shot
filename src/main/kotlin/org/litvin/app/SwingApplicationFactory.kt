@@ -9,6 +9,7 @@ import org.litvin.ui.commons.AppIcon
 import org.litvin.ui.commons.SharedPlayhead
 import org.litvin.ui.commons.AppTheme
 import org.litvin.ui.commons.AppShortcuts
+import org.litvin.ui.commons.HintBalloon
 import org.litvin.ui.commons.HintController
 import org.litvin.ui.commons.HintId
 import org.litvin.ui.commons.MessageDialog
@@ -113,6 +114,9 @@ object SwingApplicationFactory {
     private const val CARD_DETECT = "detect"
     private const val CARD_EXPORT = "export"
     private const val CARD_STATS = "stats"
+
+    /** The tabs with no video right of the sidebar: the hint at Detect in the sidebar can show there. */
+    private val DETECT_NEW_HINT_CARDS = setOf(CARD_DETECT, CARD_STATS, CARD_EXPORT)
     private const val CARD_SHARE = "share"
     private const val CARD_ADJUST_VIDEO = "adjust-video"
     private const val CARD_TEST = "test"
@@ -359,6 +363,7 @@ object SwingApplicationFactory {
             recordSettings()
             themeSettings.onChange(::recordSettings)
             val hints = HintController(PreferencesHintRegistry(applicationPreferences))
+            closeActions += hints::close
             val commentStyles = PreferencesCommentStyleDefaults(applicationPreferences)
             val scoreboardPreferences = services.preferences.node(PreferencesProvider.SCOREBOARD)
             // The default scoring mode of new projects (B-68). The Points tab and More > Settings share it.
@@ -477,6 +482,28 @@ object SwingApplicationFactory {
                 else -> null
             }
 
+            /**
+             * The author (2026-12-18): "New: Detect can find the points" at Detect in the sidebar, after the first
+             * project open. The balloon is right of the sidebar, so it shows only on a tab with no video there (Detect,
+             * Stats, Export); on the other tabs it waits. A click on Detect closes it: the user found the tab.
+             */
+            fun detectNewHint(card: String, byUser: Boolean) {
+                val button = btnDetect ?: return
+                if (byUser && card == CARD_DETECT) {
+                    hints.dismiss(HintId.DETECT_NEW)
+                    return
+                }
+                if (projectOpen && card in DETECT_NEW_HINT_CARDS) {
+                    EventQueue.invokeLater {
+                        if (currentCard == card && button.isShowing) {
+                            hints.show(HintId.DETECT_NEW, button, tr("detect.hint.new"), HintBalloon.Placement.RIGHT)
+                        }
+                    }
+                } else {
+                    hints.hide(HintId.DETECT_NEW)
+                }
+            }
+
             /** Shows [card]. [byUser] is true only for a click of the user on a sidebar button. */
             fun goTo(card: String, byUser: Boolean = false) {
                 if (!runLock.allows(card, currentCard)) return
@@ -516,6 +543,7 @@ object SwingApplicationFactory {
                 btnTest?.active = card == CARD_TEST
                 currentCard = card
                 analytics.record(AnalyticsEvent.TabShown(analyticsTab(card), byUser))
+                detectNewHint(card, byUser)
             }
 
             val projectsPresenter = DefaultProjectsPresenter(
@@ -530,6 +558,7 @@ object SwingApplicationFactory {
                 services.dialogs,
                 themeSettings = themeSettings,
                 offerDetection = { pointsPanel.hasDetection },
+                hints = hints,
             ).apply {
                 // B-49: the warning about different video formats opens the feedback form with the formats.
                 onRequestFormatSupport = { text -> feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = text)) }

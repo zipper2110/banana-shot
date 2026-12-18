@@ -141,6 +141,7 @@ internal class PointsScoring(
         onNext = { onStep(+1) },
         onToggleFavorite = { selectedId?.let(onToggleFavorite) },
         onOutcome = {
+            hints.dismiss(HintId.POINTS_NO_WINNER)
             onScoreRequest(ScoreRequest.Winner(it))
             showScoringKeysHint()
         },
@@ -335,6 +336,7 @@ internal class PointsScoring(
      */
     fun onActivated() {
         showServeMarkHint()
+        EventQueue.invokeLater(::showNoWinnerHint)
         // Open the dialog after the tab is on the screen.
         EventQueue.invokeLater { if (isActive()) promptScoreSettings() }
     }
@@ -344,6 +346,7 @@ internal class PointsScoring(
         hints.hide(HintId.SCORE_SETTINGS)
         hints.hide(HintId.SCORING_KEYS)
         hints.hide(HintId.SERVE_MARK)
+        hints.hide(HintId.POINTS_NO_WINNER)
         KeyHint.entries.forEach { hints.hide(it.id) }
     }
 
@@ -698,6 +701,17 @@ internal class PointsScoring(
     private fun showScoringKeysHint() {
         if (!isActive()) return
         hints.show(HintId.SCORING_KEYS, controls.navigator, SCORING_KEYS_HINT, HintBalloon.Placement.LEFT)
+    }
+
+    /**
+     * The author (2026-12-18): after a review of the detection, points have no winner yet. The balloon is under the
+     * winner buttons, so it does not cover the video.
+     */
+    private fun showNoWinnerHint() {
+        if (!isActive()) return
+        val reviewed = points.any { it.auto?.checked == true }
+        if (!reviewed || points.none { score.outcomes[it.id] == null }) return
+        hints.show(HintId.POINTS_NO_WINNER, controls.player1Button, tr("points.hint.noWinner"), HintBalloon.Placement.BELOW)
     }
 
     /** When 3 points have a winner and no point has a serve mark: one mark gives the serve statistics. */

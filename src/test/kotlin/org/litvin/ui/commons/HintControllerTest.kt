@@ -11,6 +11,7 @@ import java.awt.GraphicsEnvironment
 import java.util.prefs.AbstractPreferences
 import javax.swing.AbstractButton
 import javax.swing.JButton
+import javax.swing.JDialog
 import javax.swing.JFrame
 import javax.swing.JLabel
 import javax.swing.JWindow
@@ -66,6 +67,79 @@ class HintControllerTest {
         onEdt { hints.show(HintId.HELP_BUTTON, first, "first") { closed++ } }
         assertEquals(listOf("second"), balloonTexts(), "A closed hint does not show again")
         assertEquals(0, closed)
+    }
+
+    @Test
+    fun aHintThatWaitsForAnotherShowsOnlyAfterTheUserClosedIt() {
+        onEdt { hints.show(HintId.REVIEW_GAP, second, "gap", after = HintId.REVIEW_ACCEPT) }
+        assertEquals(emptyList(), balloonTexts(), "The first hint did not show yet")
+        assertEquals(listOf(HintId.REVIEW_GAP), hints.waitingHints)
+
+        onEdt { hints.show(HintId.REVIEW_ACCEPT, first, "accept") }
+        assertEquals(listOf("accept"), balloonTexts())
+        closeBalloon()
+        assertEquals(listOf("gap"), balloonTexts(), "The waiting hint shows after the user closed the first one")
+
+        // The action that the first hint teaches also lets the waiting hints show
+        registry.resetAll()
+        onEdt {
+            hints.hide(HintId.REVIEW_GAP)
+            hints.show(HintId.REVIEW_GAP, second, "gap", after = HintId.REVIEW_ACCEPT)
+        }
+        assertEquals(emptyList(), balloonTexts())
+        onEdt { hints.dismiss(HintId.REVIEW_ACCEPT) }
+        assertEquals(listOf("gap"), balloonTexts())
+    }
+
+    @Test
+    fun noBalloonWhileAModalDialogShows() {
+        onEdt { hints.show(HintId.HELP_BUTTON, first, "first") }
+        assertEquals(listOf("first"), balloonTexts())
+
+        val dialog = onEdtGet { JDialog(frame, "Incomplete review", true).apply { contentPane.add(JButton("Review")); pack() } }
+        SwingUtilities.invokeLater { dialog.isVisible = true }
+        waitFor { dialog.isShowing }
+        assertEquals(emptyList(), balloonTexts(), "A dialog that opens takes the balloon off the screen")
+        assertEquals(listOf(HintId.HELP_BUTTON), hints.waitingHints)
+
+        onEdt { hints.show(HintId.POINT_ROW, second, "second") }
+        assertEquals(emptyList(), balloonTexts(), "No hint shows while the dialog shows")
+
+        onEdt { dialog.dispose() }
+        waitFor { balloonTexts().isNotEmpty() }
+        assertEquals(listOf("first"), balloonTexts(), "After the dialog closes, the first hint shows again, alone")
+        closeBalloon()
+        assertEquals(listOf("second"), balloonTexts())
+    }
+
+    @Test
+    fun aHintCanPointAtAPartOfTheModalDialog() {
+        lateinit var create: JButton
+        val dialog = onEdtGet {
+            create = JButton("Create and detect points")
+            JDialog(frame, "New project", true).apply { contentPane.add(create); setSize(400, 200) }
+        }
+        SwingUtilities.invokeLater { dialog.isVisible = true }
+        waitFor { create.isShowing }
+        onEdt { hints.show(HintId.NEW_PROJECT_DETECT, create, "also finds the points", HintBalloon.Placement.ABOVE) }
+        assertEquals(HintId.NEW_PROJECT_DETECT, hints.shownHint)
+        assertEquals(1, balloons(dialog).size)
+
+        onEdt { hints.show(HintId.HELP_BUTTON, first, "first") }
+        assertEquals(listOf(HintId.HELP_BUTTON), hints.waitingHints, "A hint of the main window waits for the dialog")
+        onEdt { dialog.dispose() }
+        waitFor { balloonTexts().isNotEmpty() }
+        assertEquals(listOf("first"), balloonTexts())
+    }
+
+    @Test
+    fun aToastTakesTheBalloonOffTheScreenUntilItCloses() {
+        onEdt { hints.show(HintId.HELP_BUTTON, first, "first") }
+        onEdt { hints.toast(HintId.LET_WITHOUT_POINT, second, "let") }
+        assertEquals(emptyList(), balloonTexts(), "One hint at a time: the toast or the balloon")
+        assertEquals(1, toasts().size)
+        onEdt { hints.hide(HintId.LET_WITHOUT_POINT) }
+        assertEquals(listOf("first"), balloonTexts(), "The balloon shows again after the toast")
     }
 
     @Test
@@ -236,10 +310,33 @@ class HintControllerTest {
 
     private fun onEdt(block: () -> Unit) = SwingUtilities.invokeAndWait(block)
 
-    private fun balloons(): List<HintBalloon> {
+    private fun <T> onEdtGet(block: () -> T): T {
+        var value: T? = null
+        SwingUtilities.invokeAndWait { value = block() }
+        @Suppress("UNCHECKED_CAST")
+        return value as T
+    }
+
+    /** Clicks the close button of the one balloon on the screen. */
+    private fun closeBalloon() {
+        val balloon = balloons().single()
+        onEdt { (find(balloon, "hint-balloon-close") as AbstractButton).doClick() }
+    }
+
+    /** Waits up to 5 s for [condition]. The condition goes to the EDT itself when it must. */
+    private fun waitFor(condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < end) { "The condition did not come true in 5 s" }
+            Thread.sleep(20)
+        }
+        onEdt { }
+    }
+
+    private fun balloons(owner: java.awt.Window? = null): List<HintBalloon> {
         val found = mutableListOf<HintBalloon>()
         onEdt {
-            found += frame!!.ownedWindows
+            found += (owner ?: frame!!).ownedWindows
                 .filter { it.name == HintBalloon.HOST_NAME && it.isShowing }
                 .mapNotNull { (it as? JWindow)?.contentPane as? HintBalloon }
         }

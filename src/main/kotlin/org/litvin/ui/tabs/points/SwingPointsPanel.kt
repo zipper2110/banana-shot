@@ -199,6 +199,8 @@ class SwingPointsPanel internal constructor(
     private val detectHost = object : org.litvin.ui.tabs.points.detect.DetectHost {
         override val projectDir: File? get() = this@SwingPointsPanel.projectDir?.let(::File)
 
+        override val hints: HintController get() = this@SwingPointsPanel.hints
+
         // A match of several files has no single video file (B-49).
         override val video: File? get() = pendingMediaFile?.takeIf { timelineFiles.size <= 1 }
 
@@ -1700,6 +1702,7 @@ class SwingPointsPanel internal constructor(
                 onClosed = closed,
                 projectDir = File(dir),
                 analytics = analytics,
+                hints = hints,
             ).also { review -> detectTab?.showReview(review) }
     }
 

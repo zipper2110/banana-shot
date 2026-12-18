@@ -106,7 +106,7 @@ object ReviewOptionBSnapshotMain {
     }
 
     /** The 38 points of the design: a seeded match, about 5 to 14 s each, with gaps of 5 to 14 s. */
-    private fun points(): List<PointV1> {
+    internal fun points(): List<PointV1> {
         val random = java.util.Random(7)
         var t = 9_000
         return (1..38).map { n ->
@@ -116,7 +116,7 @@ object ReviewOptionBSnapshotMain {
         }
     }
 
-    private class Host(var list: List<PointV1>, val scoring: PointsScoring) : ReviewPoints {
+    internal class Host(var list: List<PointV1>, val scoring: PointsScoring) : ReviewPoints {
         override val players = ScorePlayers("M. Espinoza", "Seba H.")
         override fun points() = list.sortedBy { it.startMs }
         override val matchRangeMs: LongRange? = null
@@ -369,7 +369,7 @@ object ReviewOptionBSnapshotMain {
      * Writes one sure serve of the run with the other serve side than the score expects, at a point of a game after the
      * first one, so that it gets the serve side warning (the user, 2026-12-18). Returns the id of that point.
      */
-    private fun sideServes(dir: File, points: List<PointV1>, scoring: PointsScoring): String {
+    internal fun sideServes(dir: File, points: List<PointV1>, scoring: PointsScoring): String {
         val places = scoring.gamePlaces()
         val at = points.take(12).map { it.id }.first { id -> places[id]?.let { it.game > 0 && it.tiebreakPoint == null } == true && scoring.serveSideOf(id) != null }
         val point = points.first { it.id == at }
@@ -491,6 +491,6 @@ object ReviewOptionBSnapshotMain {
 
     private fun java.awt.Rectangle.short() = "${x},${y} ${width}x$height"
 
-    private fun Component.descendants(): List<Component> =
+    internal fun Component.descendants(): List<Component> =
         listOf(this) + if (this is Container) components.flatMap { it.descendants() } else emptyList()
 }

@@ -133,7 +133,7 @@ class SwingProjectsPanelTest {
         SwingUtilities.invokeAndWait {
             val panel = SwingProjectsPanel(
                 presenter,
-                newProjectEditor = { _, initial, _ ->
+                newProjectEditor = { _, initial, _, _ ->
                     offers += initial.offerDetection
                     initial.copy(startDetection = true)
                 },

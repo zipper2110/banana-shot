@@ -54,6 +54,9 @@ internal class ProjectsScreen(application: ApplicationScreen) : UserFlowScreen(a
         context.driver.click("new-project-cancel")
     }
 
+    /** Opens the New project window for the sample video. The test closes it. */
+    fun openNewProjectDialog(): ProjectsScreen = apply { startImport() }
+
     /** A new project opens the Points tab, and the Scoring settings open the first time. Cancel keeps the values. */
     private fun closeFirstScoreSettings() {
         assertVisible("score-settings-cancel")

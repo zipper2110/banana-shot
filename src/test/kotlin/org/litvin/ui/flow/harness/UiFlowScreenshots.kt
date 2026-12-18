@@ -83,6 +83,19 @@ class UiFlowScreenshots internal constructor(private val directory: Path?) {
         try {
             graphics.scale(scale, scale)
             target.printAll(graphics)
+            // The hint balloons are windows of their own above the window: the image shows them at their place
+            if (target.isShowing) {
+                val origin = target.locationOnScreen
+                window.ownedWindows.filter { it.isShowing && it.name == org.litvin.ui.commons.HintBalloon.HOST_NAME }.forEach { balloon ->
+                    val at = balloon.locationOnScreen
+                    val part = graphics.create(at.x - origin.x, at.y - origin.y, balloon.width, balloon.height)
+                    try {
+                        ((balloon as? RootPaneContainer)?.rootPane ?: balloon).printAll(part)
+                    } finally {
+                        part.dispose()
+                    }
+                }
+            }
         } finally {
             graphics.dispose()
         }

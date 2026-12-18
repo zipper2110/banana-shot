@@ -90,6 +90,8 @@ class SwingUiFlowExtension(
      * `bananashot.roughModels`), so no run can start, but the tab shows the earlier runs of the projects.
      */
     private val detection: Boolean = false,
+    /** The one-time hints that can show in the test. The other hints are closed, because they can cover the controls. */
+    private val hintsShown: Set<HintId> = emptySet(),
 ) : BeforeEachCallback, AfterTestExecutionCallback, AfterEachCallback, ParameterResolver {
     private var previousModels: String? = null
     private var current: UiFlowContext? = null
@@ -114,7 +116,7 @@ class SwingUiFlowExtension(
         val preferences = InMemoryPreferencesProvider().apply {
             node(PreferencesProvider.APPLICATION).putBoolean("help.overviewShown", true)
             // The hint balloons can cover the controls that the tests click.
-            HintId.entries.forEach { node(PreferencesProvider.APPLICATION).putBoolean(PreferencesHintRegistry.key(it), true) }
+            (HintId.entries - hintsShown).forEach { node(PreferencesProvider.APPLICATION).putBoolean(PreferencesHintRegistry.key(it), true) }
         }
         installLanguage(preferences)
         // The theme and the fonts of the real app, so the tests and the screenshots show the real look (B-11 E8-T3).

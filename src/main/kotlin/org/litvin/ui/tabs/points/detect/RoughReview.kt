@@ -31,6 +31,9 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.shared.util.Timecode
 import org.litvin.ui.commons.AppShortcuts
+import org.litvin.ui.commons.HintBalloon
+import org.litvin.ui.commons.HintController
+import org.litvin.ui.commons.HintId
 import org.litvin.ui.commons.Html
 import org.litvin.ui.commons.MessageDialog
 import org.litvin.ui.commons.Palette
@@ -98,6 +101,8 @@ internal class RoughReview(
     labelMode: Boolean = projectDir != null && LabelMode.isOn(),
     /** The review accuracy of a finished review goes here ([finishStats]). */
     private val analytics: Analytics = DisabledAnalytics,
+    /** The one-time hints of the review (the author, 2026-12-18): [updateHints]. */
+    private val hints: HintController = HintController.NONE,
     private val onClosed: () -> Unit,
 ) : JPanel(BorderLayout()), ReviewView {
     private var points: List<PointV1> = emptyList()
@@ -760,6 +765,7 @@ internal class RoughReview(
     internal fun setSideCollapsed(collapsed: Boolean) {
         if (collapsed == sideCollapsed) return
         sideCollapsed = collapsed
+        if (collapsed) hints.dismiss(HintId.REVIEW_HIDE_LIST)
         val from = if (collapsed) sideActionsBox else dock
         val to = if (collapsed) dock else sideActionsBox
         sideActions.forEach { part ->
@@ -860,6 +866,8 @@ internal class RoughReview(
             add(endsAnswers)
         }.also { currentBox = it }
         val scroll = JScrollPane(list).also { listScroll = it }.apply {
+            // The row hints follow the rows in view
+            viewport.addChangeListener { hintsLater() }
             border = BorderFactory.createEmptyBorder()
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
             verticalScrollBar.unitIncrement = ROW_HEIGHT
@@ -1036,6 +1044,84 @@ internal class RoughReview(
     override fun addNotify() {
         super.addNotify()
         EventQueue.invokeLater { if (!closed) focusVideo() }
+        hintsLater()
+    }
+
+    // ---- Hints (the author, 2026-12-18) -------------------------------------------------------------------
+
+    /** The open points and the open rows to check, of the last [refresh]. */
+    private var hintOpen = 0
+    private var hintRows = 0
+    private var hintsPending = false
+
+    /** Asks for [updateHints] after the layout, one time for many calls. */
+    private fun hintsLater() {
+        if (hints === HintController.NONE || hintsPending) return
+        hintsPending = true
+        EventQueue.invokeLater {
+            hintsPending = false
+            updateHints()
+        }
+    }
+
+    /** The hint of a row of the list: the first row of each kind has one. */
+    private fun hintOf(item: Item): HintId? = when (item) {
+        is RemovedItem -> when {
+            item.row.candidate -> HintId.REVIEW_CANDIDATE
+            item.row.gapItem -> HintId.REVIEW_GAP
+            else -> HintId.REVIEW_REMOVED
+        }
+        is GapItem, is LabelRowItem -> HintId.REVIEW_GAP
+        is PointItem -> HintId.REVIEW_WARNING.takeIf { item.row.point.id in gameWarnings }
+        is GameItem -> null
+    }
+
+    /**
+     * The one-time hints of the review. "Accept, next" first; the other hints show only after the user closed it
+     * (HintController `after`). The balloons stay in the list column, so they never cover the video. A row hint
+     * points at the first row of its kind while that row is in view.
+     */
+    private fun updateHints() {
+        if (hints === HintController.NONE || closed || !isShowing) return
+        val side = sidePanel ?: return
+        if (acceptButton.isShowing) {
+            hints.show(HintId.REVIEW_ACCEPT, acceptButton, tr("detect.hint.reviewAccept", "key" to "R"), HintBalloon.Placement.ABOVE, within = side)
+        }
+        val view = listScroll?.viewport?.viewRect
+        val firsts = LinkedHashMap<HintId, Int>()
+        for (i in 0 until model.size) hintOf(model[i])?.let { firsts.putIfAbsent(it, i) }
+        for (id in ROW_HINTS) {
+            val index = firsts[id]
+            val cell = index?.let { list.getCellBounds(it, it) }
+            if (cell == null || view == null || sideCollapsed || !view.contains(cell.x, cell.y + cell.height / 2)) {
+                hints.hide(id)
+                continue
+            }
+            val below = cell.y + cell.height / 2 - view.y < view.height / 2
+            val text = tr(
+                when (id) {
+                    HintId.REVIEW_CANDIDATE -> "detect.hint.reviewCandidate"
+                    HintId.REVIEW_REMOVED -> "detect.hint.reviewRemoved"
+                    HintId.REVIEW_GAP -> "detect.hint.reviewGap"
+                    else -> "detect.hint.reviewWarning"
+                },
+            )
+            hints.show(id, list, text, if (below) HintBalloon.Placement.BELOW else HintBalloon.Placement.ABOVE,
+                area = cell, within = side, after = HintId.REVIEW_ACCEPT)
+        }
+        if (hintOpen == 0 && hintRows > 0 && sub.isShowing) {
+            hints.show(HintId.REVIEW_ROWS_LEFT, sub, tr("detect.hint.reviewRowsLeft", "n" to hintRows), HintBalloon.Placement.BELOW,
+                within = side, after = HintId.REVIEW_ACCEPT)
+        } else {
+            hints.hide(HintId.REVIEW_ROWS_LEFT)
+        }
+        // A small window: the video is narrow next to the list
+        if (hideSideButton.isShowing && width - side.width < SMALL_VIDEO_WIDTH) {
+            hints.show(HintId.REVIEW_HIDE_LIST, hideSideButton, tr("detect.hint.hideList"), HintBalloon.Placement.ABOVE,
+                within = side, after = HintId.REVIEW_ACCEPT)
+        } else {
+            hints.hide(HintId.REVIEW_HIDE_LIST)
+        }
     }
 
     /** The Detect tab shows the review already: the focus goes to it. */
@@ -1249,6 +1335,9 @@ internal class RoughReview(
         // A197 window check: a warning and its answers make the point panel taller, and the list shorter. The list
         // brings the selected row into view again after that layout, else the selected row can be under the panel.
         SwingUtilities.invokeLater { list.selectedIndex.takeIf { it >= 0 }?.let(list::ensureIndexIsVisible) }
+        hintOpen = open
+        hintRows = gapCount
+        hintsLater()
     }
 
     private fun refreshPlayButton() {
@@ -1534,6 +1623,8 @@ internal class RoughReview(
         // The rows to check (S2, option B: all kinds): R and Enter add a point there.
         if (runSelectedRow(ReviewGapAction.ADD)) return
         val current = selectedPoint() ?: return
+        // The user did what the first hint teaches
+        hints.dismiss(HintId.REVIEW_ACCEPT)
         host.markChecked(listOf(current.id))
         reload()
         val open = points.filter { it.auto?.checked == false }
@@ -1761,6 +1852,7 @@ internal class RoughReview(
 
     /** Runs the action [action] of the gap row [gap]. */
     internal fun runGapAction(gap: ReviewGaps.GapRow, action: ReviewGapAction) {
+        if (action != ReviewGapAction.PLAY) hints.dismiss(HintId.REVIEW_GAP)
         when (action) {
             ReviewGapAction.PLAY -> playGap(gap)
             ReviewGapAction.ADD -> addAfter(gap.beforeId)?.let { id -> stats?.let { stats = it.copy(gapAdded = it.gapAdded + id) } }
@@ -1917,6 +2009,7 @@ internal class RoughReview(
      */
     internal fun dismissWarning() {
         val id = selectedPoint()?.id ?: return
+        hints.dismiss(HintId.REVIEW_WARNING)
         val across = endsWarning?.first == id
         val end = id in endWarned
         val keys = cardKeys[id].orEmpty()
@@ -2025,6 +2118,9 @@ internal class RoughReview(
      */
     internal fun runRemovedAction(row: DeclinedPoint, action: ReviewGapAction) {
         val dir = reviewDir ?: return
+        if (action != ReviewGapAction.PLAY) {
+            hints.dismiss(if (row.candidate) HintId.REVIEW_CANDIDATE else if (row.gapItem) HintId.REVIEW_GAP else HintId.REVIEW_REMOVED)
+        }
         when (action) {
             ReviewGapAction.PLAY -> playRemoved(row)
             ReviewGapAction.ADD -> if (row.candidate) addAtCandidate(row, dir) else if (row.gapItem) addAtGapItem(row, dir) else {
@@ -2273,6 +2369,7 @@ internal class RoughReview(
 
     /** Runs [action] on the row [row] of label mode. */
     internal fun runLabelAction(row: LabelItem, action: ReviewGapAction) {
+        if (action != ReviewGapAction.PLAY) hints.dismiss(HintId.REVIEW_GAP)
         val dir = labelDir ?: return
         when (action) {
             ReviewGapAction.PLAY -> playLabel(row)
@@ -2728,6 +2825,12 @@ internal class RoughReview(
          * this width. Before the user's change of 2026-12-18 the side was 372 px (340 px in a narrow tab).
          */
         const val SIDE_MIN_WIDTH = 340
+
+        /** The review hint "Hide the list" shows when the video column is narrower than this (a small window). */
+        const val SMALL_VIDEO_WIDTH = 720
+
+        /** The hints of the rows of the list, in the order of the queue. */
+        private val ROW_HINTS = listOf(HintId.REVIEW_CANDIDATE, HintId.REVIEW_REMOVED, HintId.REVIEW_GAP, HintId.REVIEW_WARNING)
 
         /** The kept mark of a collapsed list, with the other kept choices of the review ([ReviewPoints.overlayLayers]). */
         const val SIDE_COLLAPSED = "review-side-collapsed"

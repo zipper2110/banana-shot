@@ -376,6 +376,9 @@ internal class FocusProgress {
         }
     }.apply { name = "detect-total-percent" }
     private val totalBar = LiveBar("detect-total-bar", thick = true)
+
+    /** The bar of the full run: the hint of a long run points at it. */
+    val barForHint: JComponent get() = totalBar
     private val meta = JLabel(" ").apply {
         name = "detect-total"
         font = UiKit.font(13f)

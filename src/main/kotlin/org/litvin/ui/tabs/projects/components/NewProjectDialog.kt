@@ -65,6 +65,8 @@ fun interface NewProjectEditor {
         parent: Component,
         initial: NewProjectRequest,
         chooseVideo: (dialog: Component, currentPath: String) -> List<String>?,
+        /** The one-time hints: the hint of "Create and detect points" (the author, 2026-12-18). */
+        hints: org.litvin.ui.commons.HintController,
     ): NewProjectRequest?
 }
 
@@ -88,6 +90,7 @@ class NewProjectDialog private constructor(
     initial: NewProjectRequest,
     private val chooseVideo: (dialog: Component, currentPath: String) -> List<String>?,
     private val videoCheck: VideoReadCheck,
+    private val hints: org.litvin.ui.commons.HintController = org.litvin.ui.commons.HintController.NONE,
 ) : JDialog(owner, tr("projects.new.title"), Dialog.ModalityType.APPLICATION_MODAL) {
 
     companion object : NewProjectEditor {
@@ -97,8 +100,9 @@ class NewProjectDialog private constructor(
             parent: Component,
             initial: NewProjectRequest,
             chooseVideo: (dialog: Component, currentPath: String) -> List<String>?,
+            hints: org.litvin.ui.commons.HintController,
         ): NewProjectRequest? {
-            val dialog = NewProjectDialog(SwingUtilities.getWindowAncestor(parent), initial, chooseVideo, videoCheck)
+            val dialog = NewProjectDialog(SwingUtilities.getWindowAncestor(parent), initial, chooseVideo, videoCheck, hints)
             dialog.setLocationRelativeTo(parent)
             DialogKit.keepOnScreen(dialog)
             dialog.isVisible = true
@@ -160,7 +164,10 @@ class NewProjectDialog private constructor(
         name = "new-project-create-detect"
         toolTipText = tr("projects.new.createDetect.tooltip")
         isVisible = initial.offerDetection
-        addActionListener { create(startDetection = true) }
+        addActionListener {
+            hints.dismiss(org.litvin.ui.commons.HintId.NEW_PROJECT_DETECT)
+            create(startDetection = true)
+        }
     }
 
     /** True when the running video check started from "Create and detect points". */
@@ -206,6 +213,15 @@ class NewProjectDialog private constructor(
         )
         rootPane.defaultButton = createButton
         DialogKit.onEscape(this) { dispose() }
+        // The author (2026-12-18): a one-time hint at "Create and detect points" when the window opens
+        addWindowListener(object : java.awt.event.WindowAdapter() {
+            override fun windowOpened(e: java.awt.event.WindowEvent) {
+                if (detectButton.isShowing) {
+                    hints.show(org.litvin.ui.commons.HintId.NEW_PROJECT_DETECT, detectButton, tr("projects.hint.createDetect"),
+                        org.litvin.ui.commons.HintBalloon.Placement.ABOVE)
+                }
+            }
+        })
 
         val revalidate = object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent?) { validateFields() }

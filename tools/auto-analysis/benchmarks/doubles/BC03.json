@@ -59,7 +59,7 @@
   "removedRows": 0,
   "pad": 0.5,
   "rows": "D:/bananashot-lab/ws/s4/set2/project/autodetect/result-20261218-155038.json",
-  "labCopy": "D:/bananashot-lab/ws/s4/set2 (project/ = the project files, work/ = the work folder with the rough-resume bins; src-*.sha256 = the hashes of the source files, all checked)"
+  "labCopy": "D:/bananashot-lab/ws/s4/set2 (project/ = the project files, work/ = the work folder JSON files and run.log; src-*.sha256 = the hashes of all 17 source files, checked at copy time). The rough-resume cache is not copied (D: space, manager 2026-12-18): read it in place, read only, in the app data folder detect-work/Set 2-f83daa1d."
  },
  "open": [
   "none: no rows removed by a rule, no possible points, no points added by hand, all points have a winner"

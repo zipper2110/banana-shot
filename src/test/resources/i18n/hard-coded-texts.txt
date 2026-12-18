@@ -20,4 +20,5 @@ media/SourceVideo.kt | # mpv EDL v0 | The header of an mpv EDL file. mpv reads i
 autodetect/rough/OnnxRoughRunner.kt | no sound in | The start of a result warning: the app finds it by this exact prefix and shows a localized text.
 autodetect/rough/OnnxRoughRunner.kt | doubles: the court was not found: no server and serve side | A result warning of the serve step: the app finds it by this exact text and shows a localized text.
 autodetect/rough/OnnxRoughRunner.kt | no serve models: no server and serve side | A result warning of the serve step: the app finds it by this exact text and shows a localized text.
+autodetect/rough/OnnxRoughRunner.kt | doubles: the court was found at few rows: | The start of a result warning of the serve step (the counts follow): the app finds it by this exact prefix and shows a localized text.
 media/mpv/MpvMacDockIcon.kt | MPVBUNDLE | The name of the environment variable that libmpv reads on macOS (AppHub.isBundle). Not a text for the user.

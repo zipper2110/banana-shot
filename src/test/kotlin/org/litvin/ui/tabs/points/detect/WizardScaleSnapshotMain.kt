@@ -413,7 +413,9 @@ object WizardScaleSnapshotMain {
             clipFrames(tab)
             page("5-result-mismatch")
             // Option B (the user, 2026-12-16): the warnings of the run on the Result card, with the mismatch (the highest page)
-            wizard.resultWarnings = listOf(OnnxRoughRunner.NO_SOUND_WARNING + " part-2.mp4", OnnxRoughRunner.NO_SERVE_MODELS_WARNING)
+            // S5 (the manager, 2026-12-18): the few-courts warning, the longest serve warning. It does not come with the
+            // no-serve-models warning (with no serve models the serve step does not run).
+            wizard.resultWarnings = listOf(OnnxRoughRunner.NO_SOUND_WARNING + " part-2.mp4", "${OnnxRoughRunner.FEW_COURTS_WARNING} 5 of 49")
             wizard.show(RoughWizard.Step.RESULT)
             clipFrames(tab)
             page("5-result-warnings")

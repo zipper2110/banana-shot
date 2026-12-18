@@ -280,13 +280,21 @@ internal object DetectTexts {
     /**
      * One warning of a result in the app language when the app knows it, else the English text of the runner. A197 item
      * 29: "no sound in <file>" of the Rough runner (a file of a match of several files with no sound). The serve warnings
-     * of the Rough runner: no court found in a doubles match, no serve models.
+     * of the Rough runner: no court found in a doubles match, the court found at few rows (with the counts), no serve
+     * models.
      */
     fun warning(text: String): String = when (text) {
         org.litvin.autodetect.rough.OnnxRoughRunner.NO_COURT_WARNING -> tr("detect.wiz.noCourt")
         org.litvin.autodetect.rough.OnnxRoughRunner.NO_SERVE_MODELS_WARNING -> tr("detect.wiz.noServeModels")
         org.litvin.autodetect.DetectErrors.SERVE_FAILED -> tr("detect.wiz.serveFailed")
-        else -> text.takeIf { it.startsWith(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING) }?.let { tr("detect.wiz.noSound", "name" to it.removePrefix(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING).trim()) } ?: text
+        else -> fewCourts(text) ?: text.takeIf { it.startsWith(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING) }?.let { tr("detect.wiz.noSound", "name" to it.removePrefix(org.litvin.autodetect.rough.OnnxRoughRunner.NO_SOUND_WARNING).trim()) } ?: text
+    }
+
+    /** The few-courts warning of the Rough runner ("<start> 5 of 49") in the app language, or null for another text. */
+    private fun fewCourts(text: String): String? {
+        if (!text.startsWith(org.litvin.autodetect.rough.OnnxRoughRunner.FEW_COURTS_WARNING)) return null
+        val (found, rows) = Regex("""(\d+) of (\d+)""").find(text)?.destructured ?: return null
+        return tr("detect.wiz.fewCourts", "found" to found, "rows" to rows)
     }
 
 

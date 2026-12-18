@@ -492,11 +492,12 @@ class OnnxRoughRunner(
         const val NO_SERVE_MODELS_WARNING = "no serve models: no server and serve side"
 
         /**
-         * The serve warnings of a result with [rows] rows: [NO_SERVE_MODELS_WARNING] when the serve models are not there
-         * ([models] false); [NO_COURT_WARNING] for a doubles match ([doubles]) when the serve step found no ok court at any
-         * row. Before, the court warning came for each doubles match with no project court, also when the serve step
-         * found the court by itself (S2 window check, m1016: 39 of 60 rows with a server).
+         * The start of the warning for a doubles match whose serve step found an ok court at fewer than half of the rows
+         * (the user's Set 3, 2026-12-18: a low camera behind the near baseline, the court at 5 of 49 rows, no sure serve,
+         * so the review did not ask for the first server). The counts follow: "<found> of <rows>".
          */
+        const val FEW_COURTS_WARNING = "doubles: the court was found at few rows:"
+
         /**
          * E493 and the user decision "Singles or doubles": the format of the run ("chosen": the settings; the serve step
          * uses it) and the format that the people show ("seen", [RoughServe.seenFormat]; null with no serve step or too
@@ -509,11 +510,23 @@ class OnnxRoughRunner(
             "rows" to (serve?.voteRows ?: 0),
         )
 
-        internal fun serveWarnings(rows: Int, serve: RoughServeStage.Output?, doubles: Boolean, models: Boolean): List<String> = when {
-            rows == 0 -> emptyList()
-            !models -> listOf(NO_SERVE_MODELS_WARNING)
-            serve != null && doubles && serve.courts.none { it != null } -> listOf(NO_COURT_WARNING)
-            else -> emptyList()
+        /**
+         * The serve warnings of a result with [rows] rows: [NO_SERVE_MODELS_WARNING] when the serve models are not there
+         * ([models] false); [NO_COURT_WARNING] for a doubles match ([doubles]) when the serve step found no ok court at any
+         * row; [FEW_COURTS_WARNING] with the counts when it found an ok court at fewer than half of the rows. Before, the
+         * court warning came for each doubles match with no project court, also when the serve step found the court by
+         * itself (S2 window check, m1016: 39 of 60 rows with a server).
+         */
+        internal fun serveWarnings(rows: Int, serve: RoughServeStage.Output?, doubles: Boolean, models: Boolean): List<String> {
+            if (rows == 0) return emptyList()
+            if (!models) return listOf(NO_SERVE_MODELS_WARNING)
+            if (serve == null || !doubles) return emptyList()
+            val found = serve.courts.count { it != null }
+            return when {
+                found == 0 -> listOf(NO_COURT_WARNING)
+                found * 2 < serve.courts.size -> listOf("$FEW_COURTS_WARNING $found of ${serve.courts.size}")
+                else -> emptyList()
+            }
         }
 
         /**

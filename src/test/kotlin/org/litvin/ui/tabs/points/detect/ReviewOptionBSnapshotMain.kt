@@ -142,6 +142,11 @@ object ReviewOptionBSnapshotMain {
         override fun markChecked(pointIds: Collection<String>) {
             list = list.map { if (it.id in pointIds && it.auto != null) it.copy(auto = it.auto.copy(checked = true)) else it }
         }
+
+        // S5 (the manager, 2026-12-18): a warning of the run in the review header: the few-courts warning, the longest serve
+        // warning (the user's Set 3). -Dreview.runWarnings=false shows no warning.
+        override fun warnings() = if (System.getProperty("review.runWarnings") == "false") emptyList() else
+            listOf("${org.litvin.autodetect.rough.OnnxRoughRunner.FEW_COURTS_WARNING} 5 of 49")
     }
 
 

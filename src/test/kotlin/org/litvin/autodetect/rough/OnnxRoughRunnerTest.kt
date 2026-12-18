@@ -259,9 +259,9 @@ class OnnxRoughRunnerTest {
     fun `serve warnings - no court only when the serve step found no court at any row`() {
         val serves = List(3) { RoughServe.Serve(null, null) }
         val court = DoubleArray(8)
-        val found = RoughServeStage.Output(serves, emptySet(), 9, listOf(null, court, null))
+        val found = RoughServeStage.Output(serves, emptySet(), 9, listOf(court, court, null))
         val none = RoughServeStage.Output(serves, emptySet(), 9, listOf(null, null, null))
-        // doubles with no project court: the serve step found the court by itself at one row, so no warning
+        // doubles with no project court: the serve step found the court by itself at 2 of 3 rows, so no warning
         assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(3, found, doubles = true, models = true))
         assertEquals(listOf(OnnxRoughRunner.NO_COURT_WARNING), OnnxRoughRunner.serveWarnings(3, none, doubles = true, models = true))
         // singles have no court step; no rows: nothing to warn about
@@ -270,6 +270,24 @@ class OnnxRoughRunnerTest {
         // no serve models: the serve step does not run
         assertEquals(listOf(OnnxRoughRunner.NO_SERVE_MODELS_WARNING), OnnxRoughRunner.serveWarnings(3, null, doubles = true, models = false))
         assertEquals(listOf(OnnxRoughRunner.NO_SERVE_MODELS_WARNING), OnnxRoughRunner.serveWarnings(3, null, doubles = false, models = false))
+    }
+
+    @Test
+    fun `serve warnings - the court at fewer than half of the rows gives the few-courts warning with the counts`() {
+        fun output(found: Int, rows: Int) = RoughServeStage.Output(
+            List(rows) { RoughServe.Serve(null, null) }, emptySet(), rows, List(rows) { if (it < found) DoubleArray(8) else null },
+        )
+        // 0 rows with a court: the old warning
+        assertEquals(listOf(OnnxRoughRunner.NO_COURT_WARNING), OnnxRoughRunner.serveWarnings(49, output(0, 49), doubles = true, models = true))
+        // fewer than half (the user's Set 3: 5 of 49; 4 of 9): the new warning
+        assertEquals(listOf("${OnnxRoughRunner.FEW_COURTS_WARNING} 5 of 49"), OnnxRoughRunner.serveWarnings(49, output(5, 49), doubles = true, models = true))
+        assertEquals(listOf("${OnnxRoughRunner.FEW_COURTS_WARNING} 4 of 9"), OnnxRoughRunner.serveWarnings(9, output(4, 9), doubles = true, models = true))
+        // half or more: no warning
+        assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(10, output(5, 10), doubles = true, models = true))
+        assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(9, output(5, 9), doubles = true, models = true))
+        assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(41, output(41, 41), doubles = true, models = true))
+        // singles have no court step
+        assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(49, output(5, 49), doubles = false, models = true))
     }
 
     @Test

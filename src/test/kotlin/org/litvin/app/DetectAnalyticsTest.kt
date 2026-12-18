@@ -4,10 +4,8 @@ import org.litvin.analytics.AnalyticsEvent
 import org.litvin.analytics.AnalyticsEvent.DetectFailReason
 import org.litvin.analytics.AnalyticsEvent.DetectLength
 import org.litvin.analytics.AnalyticsEvent.DetectOutcome
-import org.litvin.analytics.AnalyticsEvent.Hardware
 import org.litvin.analytics.RecordingAnalytics
 import org.litvin.autodetect.DetectState
-import org.litvin.autodetect.GpuKind
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
@@ -18,7 +16,7 @@ import kotlin.test.assertTrue
 class DetectAnalyticsTest {
     private val analytics = RecordingAnalytics()
     private var clock = 0L
-    private val listener = DetectAnalytics(analytics, { Hardware.GPU }, { clock })
+    private val listener = DetectAnalytics(analytics) { clock }
     private val dir = createTempDirectory("detect-analytics").toFile()
     private val project = File(dir, "project")
 
@@ -36,24 +34,24 @@ class DetectAnalyticsTest {
         listener.onState(DetectState.Finished(project, result("""{"videoSeconds": 7200, "range": [100, 5500], "rallies": [$rallies]}""")))
         assertEquals(
             listOf<AnalyticsEvent>(
-                AnalyticsEvent.DetectStarted(Hardware.GPU, DetectLength.M90_150),
-                AnalyticsEvent.DetectFinished(Hardware.GPU, DetectOutcome.Completed(runMs = 600_000, videoS = 5_400, rallies = 3, cpuFallback = false)),
+                AnalyticsEvent.DetectStarted(DetectLength.M90_150),
+                AnalyticsEvent.DetectFinished(DetectOutcome.Completed(runMs = 600_000, videoS = 5_400, rallies = 3)),
             ),
             analytics.events.toList(),
         )
     }
 
     @Test
-    fun `a result with stages on the CPU counts the fallback, and an unreadable result has no rally count`() {
+    fun `a result with no rallies counts 0 rallies, and an unreadable result has no rally count`() {
         listener.onState(running())
-        listener.onState(DetectState.Finished(project, result("""{"rallies": [], "recovery": {"level": 2, "cpuStages": ["ball"]}}""")))
+        listener.onState(DetectState.Finished(project, result("""{"rallies": []}""")))
         listener.onState(running(videoSeconds = null))
         listener.onState(DetectState.Finished(project, File(dir, "missing.json")))
         assertEquals(
             listOf<DetectOutcome>(
                 // The clock is before the start: the run time is never under 0.
-                DetectOutcome.Completed(runMs = 0, videoS = 5_400, rallies = 0, cpuFallback = true),
-                DetectOutcome.Completed(runMs = 0, videoS = 0, rallies = null, cpuFallback = false),
+                DetectOutcome.Completed(runMs = 0, videoS = 5_400, rallies = 0),
+                DetectOutcome.Completed(runMs = 0, videoS = 0, rallies = null),
             ),
             analytics.events.filterIsInstance<AnalyticsEvent.DetectFinished>().map { it.outcome },
         )
@@ -85,18 +83,10 @@ class DetectAnalyticsTest {
         listener.onState(DetectState.Idle)
         assertEquals(
             listOf<AnalyticsEvent>(
-                AnalyticsEvent.DetectStarted(Hardware.GPU, DetectLength.M90_150),
-                AnalyticsEvent.DetectFinished(Hardware.GPU, DetectOutcome.Interrupted),
+                AnalyticsEvent.DetectStarted(DetectLength.M90_150),
+                AnalyticsEvent.DetectFinished(DetectOutcome.Interrupted),
             ),
             analytics.events.toList(),
-        )
-    }
-
-    @Test
-    fun `only NVIDIA and Apple are the GPU class`() {
-        assertEquals(
-            listOf(Hardware.GPU, Hardware.GPU, Hardware.CPU, Hardware.CPU),
-            listOf(GpuKind.NVIDIA, GpuKind.APPLE, GpuKind.OTHER, GpuKind.NONE).map(DetectAnalytics::hardwareOf),
         )
     }
 }

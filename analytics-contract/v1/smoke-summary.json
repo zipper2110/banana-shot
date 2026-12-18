@@ -10,7 +10,7 @@
   "duration_s": 0,
   "active_s": 0,
   "counters": {
-    "detect_started_gpu": 1
+    "detect_started": 1
   },
   "attributes": {
     "language": "en",

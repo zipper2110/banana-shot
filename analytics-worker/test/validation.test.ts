@@ -149,7 +149,7 @@ describe('fields', () => {
 
   it('accepts the detection run counts on the essential level only from schema version 5 (A196)', () => {
     expect([...DETECT_ESSENTIAL_KEYS].filter(key => !REVIEW_KEYS.includes(key)).sort()).toEqual(
-      ['detect_completed_cpu', 'detect_completed_gpu', 'detect_failed_cpu', 'detect_failed_gpu', 'detect_started_cpu', 'detect_started_gpu'],
+      ['detect_completed', 'detect_failed', 'detect_started'],
     );
     for (const key of DETECT_ESSENTIAL_KEYS) {
       for (const [schema, notice] of [[2, 1], [3, 2], [4, 3]]) {

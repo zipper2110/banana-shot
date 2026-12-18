@@ -47,13 +47,14 @@ sealed class AnalyticsEvent {
     data class ExportFinished(val encoder: Encoder, val outcome: ExportOutcome) : AnalyticsEvent()
 
     /**
-     * A196: a detection run started. [hardware] is the class of the computer. [length] is the length of video that the
-     * run detects (the match range, or the full video), or null when the app does not know it.
+     * A196: a detection run started. [length] is the length of video that the run detects (the match range, or the full
+     * video), or null when the app does not know it. The detection runs on the CPU on all computers, so the event has no
+     * hardware class (the author, 2026-12-18).
      */
-    data class DetectStarted(val hardware: Hardware, val length: DetectLength?) : AnalyticsEvent()
+    data class DetectStarted(val length: DetectLength?) : AnalyticsEvent()
 
     /** A196: a started detection run ended. */
-    data class DetectFinished(val hardware: Hardware, val outcome: DetectOutcome) : AnalyticsEvent()
+    data class DetectFinished(val outcome: DetectOutcome) : AnalyticsEvent()
 
     /**
      * The user finished the review of a detection run (the rule is in the review, `RoughReview`). Each percent is
@@ -106,23 +107,14 @@ sealed class AnalyticsEvent {
     sealed interface DetectOutcome {
         /**
          * [runMs] is the run time. [videoS] is the length of video that the run detected. [rallies] is the number of
-         * rallies that the run found, or null when the app could not read the result. [cpuFallback] is true when the
-         * run moved stages to the CPU after a fault of the GPU.
+         * rallies that the run found, or null when the app could not read the result.
          */
-        data class Completed(val runMs: Long, val videoS: Long, val rallies: Int?, val cpuFallback: Boolean) : DetectOutcome
+        data class Completed(val runMs: Long, val videoS: Long, val rallies: Int?) : DetectOutcome
         data class Failed(val reason: DetectFailReason) : DetectOutcome
         /** The user stopped the run. */
         data object Cancelled : DetectOutcome
         /** The run was active when the app closed. */
         data object Interrupted : DetectOutcome
-    }
-
-    /** A196: the class of the computer for the detection. Only the class, never the name of the GPU. */
-    enum class Hardware(internal val key: String) {
-        /** An NVIDIA GPU with CUDA, or an Apple chip. */
-        GPU("gpu"),
-        /** No GPU that the detection can use. */
-        CPU("cpu"),
     }
 
     enum class DetectFailReason(internal val key: String) {

@@ -29,7 +29,7 @@ cannot decide the direction of the app.
 
 | Level | When | Counters |
 |---|---|---|
-| `essential` | On by default, from the app start. The user can turn it off. | `unclean_exit`, `uncaught_error`, `session_n_<bucket>`, the crash keys (`crash_*`, B-67), the detection run counts `detect_started_<hw>`, `detect_completed_<hw>`, `detect_failed_<hw>` (A196, schema 5), the review accuracy keys `detect_rev_*` (A198, schema 5), and the attributes `language` and `os_language` (since schema 4, B-11 E2) |
+| `essential` | On by default, from the app start. The user can turn it off. | `unclean_exit`, `uncaught_error`, `session_n_<bucket>`, the crash keys (`crash_*`, B-67), the detection run counts `detect_started`, `detect_completed`, `detect_failed` (A196, schema 5), the review accuracy keys `detect_rev_*` (A198, schema 5), and the attributes `language` and `os_language` (since schema 4, B-11 E2) |
 | `extended` | Only when the user selects it. It needs the essential level. | All counter keys, and the attributes (see "Attributes") |
 | (off) | Only when the user turns off the essential level. | Nothing is sent. |
 
@@ -341,31 +341,31 @@ programmatic UI updates, or changes that have no effect.
 
 ### Detection
 
-A196 (M7, 2026-12-12): the rally detection runs (Basic Rough in the first release). `<hw>` is the hardware class:
-`gpu` (an NVIDIA GPU with CUDA, or an Apple chip) or `cpu` (no GPU that the detection can use; `GpuKind` of the
-computer check). Only the class goes out, never the name of the GPU.
+A196 (M7, 2026-12-12): the rally detection runs (Basic Rough in the first release). The keys have no hardware class:
+the detection runs on the CPU on all computers. The author, 2026-12-18 (legitimate interest review): the class
+`gpu`/`cpu` and `detect_cpu_fallback` are removed from schema 5 and notice version 4 before their first deploy, with
+no new schema version. No computer data goes out.
 
 | Key | Meaning |
 |---|---|
-| `detect_started_<hw>` | A detection run started. |
-| `detect_completed_<hw>` | The run completed. |
-| `detect_failed_<hw>` | The run failed. |
-| `detect_cancelled_<hw>` | The user stopped the run. |
-| `detect_interrupted_<hw>` | The run was active when the app closed. |
-| `detect_run_s_<hw>` | Sum of run times of the completed runs, in seconds. |
-| `detect_video_s_<hw>` | Sum of detected video lengths of the completed runs (the match range, or the full video), in seconds. |
+| `detect_started` | A detection run started. |
+| `detect_completed` | The run completed. |
+| `detect_failed` | The run failed. |
+| `detect_cancelled` | The user stopped the run. |
+| `detect_interrupted` | The run was active when the app closed. |
+| `detect_run_s` | Sum of run times of the completed runs, in seconds. |
+| `detect_video_s` | Sum of detected video lengths of the completed runs (the match range, or the full video), in seconds. |
 | `detect_rallies` | Sum of the rallies that the completed runs found. |
 | `detect_found_none` | Completed runs that found no rally. |
-| `detect_cpu_fallback` | Completed runs that moved stages to the CPU after a fault (result.json `recovery`, A134). |
 | `detect_fail_<reason>` | Failures by reason: `no_message` (the watchdog), `script` (an `@error` line of the script), `other`. |
 | `detect_len_<b>` | Started runs by the detected length: `lt15m`, `15_45m`, `45_90m`, `90_150m`, `150mp`. An upper limit belongs to the range below it. |
 
-- `detect_video_s / detect_run_s` gives the speed of each hardware class. Without the video length, the run time
+- `detect_video_s / detect_run_s` gives the speed of the detection. Without the video length, the run time
   does not count either.
 - `detect_rallies / detect_completed` gives the rallies per run; `detect_rallies / detect_video_s` the rallies for
   each hour.
 - The app never sends the error text: only the reason from the fixed list.
-- Level: `detect_started_<hw>`, `detect_completed_<hw>` and `detect_failed_<hw>` are essential since schema 5
+- Level: `detect_started`, `detect_completed` and `detect_failed` are essential since schema 5
   (notice version 4); the other detection keys are extended. The author: "we should have at least something for the
   essential analytics level to see how much people use it". `DETECT_ESSENTIAL_KEYS` (app, `AnalyticsSchema`) and
   `DETECT_ESSENTIAL_KEYS` (Worker, `counters.ts`) are the one place on each side for the level of a detection key.

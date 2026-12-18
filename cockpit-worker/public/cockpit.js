@@ -31,7 +31,6 @@
     export_res_720: '720p', export_res_1080: '1080p', export_res_1440: '1440p', export_res_2160: '2160p (4K)', export_res_other: 'Other',
   };
   // A196: the detection runs.
-  const HARDWARE = { gpu: 'GPU', cpu: 'CPU only' };
   const DETECT_FAILS = {
     detect_fail_no_message: 'No message (the watchdog stopped it)', detect_fail_script: 'Error of the detection script',
     detect_fail_other: 'Other',
@@ -657,9 +656,9 @@
     ranked($('export-res'), list(RESOLUTIONS, 'c1'), { emptyText: 'No exports in this period.' });
   }
 
-  /** A196: the detection runs: the hardware table, the results, the failure reasons, and the video lengths. */
+  /** A196: the detection runs: the run table, the results, the failure reasons, and the video lengths. */
   function renderDetection(data) {
-    const ids = ['detects-daily', 'detect-hardware', 'detect-results', 'detect-fails', 'detect-lengths'];
+    const ids = ['detects-daily', 'detect-runs', 'detect-results', 'detect-fails', 'detect-lengths'];
     if (!data.app.ok) return failAll(ids, data.app.error);
     const app = data.app.data;
     window.Charts.columns($('detects-daily'), {
@@ -673,20 +672,18 @@
     });
     const counters = counterMap(app);
     const total = key => (counters.get(key) || { total: 0 }).total;
-    const used = (app.detection || []).filter(row => row.started > 0);
-    table($('detect-hardware'), ['Hardware', 'Started', 'Failed', 'Stopped', 'Success', 'Speed'], used.map(row => [
-      HARDWARE[row.hardware] || row.hardware, format(row.started),
-      { text: format(row.failed), bad: row.failed > 0 }, format(row.cancelled + row.interrupted),
-      percent(row.completed, row.started), row.speed === null ? '–' : `${row.speed}×`,
-    ]));
-    if (!used.length) empty($('detect-hardware'), 'No detection runs in this period.');
-    const completed = (app.detection || []).reduce((sum, row) => sum + row.completed, 0);
+    const runs = app.detection || { started: 0, completed: 0, failed: 0, cancelled: 0, interrupted: 0, speed: null };
+    table($('detect-runs'), ['Started', 'Failed', 'Stopped', 'Success', 'Speed'], runs.started > 0 ? [[
+      format(runs.started), { text: format(runs.failed), bad: runs.failed > 0 }, format(runs.cancelled + runs.interrupted),
+      percent(runs.completed, runs.started), runs.speed === null ? '–' : `${runs.speed}×`,
+    ]] : []);
+    if (!(runs.started > 0)) empty($('detect-runs'), 'No detection runs in this period.');
+    const completed = runs.completed;
     const rallies = total('detect_rallies');
     ranked($('detect-results'), [
       { name: 'Completed runs', value: completed, cls: 'c3' },
       { name: 'Rallies found', value: rallies, label: `${format(rallies)} · ${completed ? Math.round(rallies / completed) : 0} per run`, cls: 'c1' },
       { name: 'Runs with no rally', value: total('detect_found_none'), cls: 'crit' },
-      { name: 'Runs that moved stages to the CPU', value: total('detect_cpu_fallback'), cls: 'c4' },
     ], { keepZero: true, emptyText: 'No detection runs in this period.' });
     const list = (labels, cls) => Object.entries(labels).map(([key, name]) => ({ name, value: total(key), cls }))
       .sort((a, b) => b.value - a.value);

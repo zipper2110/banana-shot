@@ -109,10 +109,10 @@ internal class EnabledAnalytics(
             }
             is AnalyticsEvent.ExportFinished -> recordExportResult(event.encoder.key, event.outcome)
             is AnalyticsEvent.DetectStarted -> {
-                count("detect_started_${event.hardware.key}")
+                count("detect_started")
                 event.length?.let { count("detect_len_${it.key}") }
             }
-            is AnalyticsEvent.DetectFinished -> recordDetectResult(event.hardware.key, event.outcome)
+            is AnalyticsEvent.DetectFinished -> recordDetectResult(event.outcome)
             is AnalyticsEvent.DetectReviewDone -> recordReviewDone(event)
             is AnalyticsEvent.Settings -> settings = event
             is AnalyticsEvent.SportUsed -> if (level == AnalyticsLevel.EXTENDED) sports += event.sport
@@ -135,23 +135,22 @@ internal class EnabledAnalytics(
     }
 
     /** A196: the "Detection" counters. Call only while holding [lock]. */
-    private fun recordDetectResult(hardware: String, outcome: AnalyticsEvent.DetectOutcome) {
+    private fun recordDetectResult(outcome: AnalyticsEvent.DetectOutcome) {
         when (outcome) {
             is AnalyticsEvent.DetectOutcome.Completed -> {
-                count("detect_completed_$hardware")
-                if (outcome.runMs > 0) countNanos("detect_run_s_$hardware", TimeUnit.MILLISECONDS.toNanos(outcome.runMs))
-                if (outcome.videoS > 0) count("detect_video_s_$hardware", outcome.videoS)
+                count("detect_completed")
+                if (outcome.runMs > 0) countNanos("detect_run_s", TimeUnit.MILLISECONDS.toNanos(outcome.runMs))
+                if (outcome.videoS > 0) count("detect_video_s", outcome.videoS)
                 outcome.rallies?.let { rallies ->
                     if (rallies > 0) count("detect_rallies", rallies.toLong()) else count("detect_found_none")
                 }
-                if (outcome.cpuFallback) count("detect_cpu_fallback")
             }
             is AnalyticsEvent.DetectOutcome.Failed -> {
-                count("detect_failed_$hardware")
+                count("detect_failed")
                 count("detect_fail_${outcome.reason.key}")
             }
-            AnalyticsEvent.DetectOutcome.Cancelled -> count("detect_cancelled_$hardware")
-            AnalyticsEvent.DetectOutcome.Interrupted -> count("detect_interrupted_$hardware")
+            AnalyticsEvent.DetectOutcome.Cancelled -> count("detect_cancelled")
+            AnalyticsEvent.DetectOutcome.Interrupted -> count("detect_interrupted")
         }
     }
 

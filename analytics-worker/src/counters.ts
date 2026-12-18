@@ -10,18 +10,18 @@ const FAIL_REASONS = ['source_missing', 'output_write', 'process_start', 'ffmpeg
 const EXPORT_OPTIONS = ['scoreboard', 'comments', 'stats_card', 'favorites_only', 'idle_trim'];
 const RESOLUTIONS = ['720', '1080', '1440', '2160', 'other'];
 // A196: the detection runs. DETECT_ESSENTIAL_KEYS is the one place in the Worker that gives the level of a detection key.
-const DETECT_HARDWARE = ['gpu', 'cpu'];
+// The keys have no hardware class: the detection runs on the CPU on all computers (the author, 2026-12-18).
 const DETECT_RESULTS = ['started', 'completed', 'failed', 'cancelled', 'interrupted', 'run_s', 'video_s'];
 const DETECT_FAIL_REASONS = ['no_message', 'script', 'other'];
 const DETECT_LENGTHS = ['lt15m', '15_45m', '45_90m', '90_150m', '150mp'];
 const DETECT_KEYS = [
-  ...DETECT_RESULTS.flatMap(result => DETECT_HARDWARE.map(hardware => `detect_${result}_${hardware}`)),
-  'detect_rallies', 'detect_found_none', 'detect_cpu_fallback',
+  ...DETECT_RESULTS.map(result => `detect_${result}`),
+  'detect_rallies', 'detect_found_none',
   ...DETECT_FAIL_REASONS.map(reason => `detect_fail_${reason}`),
   ...DETECT_LENGTHS.map(length => `detect_len_${length}`),
 ];
-// The user (2026-12-12): the essential level counts the runs started, completed and failed of each hardware class, so
-// that the author sees how much people use the detection. Only schema version 5 (notice version 4) sends them there.
+// The user (2026-12-12): the essential level counts the runs started, completed and failed, so that the author sees
+// how much people use the detection. Only schema version 5 (notice version 4) sends them there.
 const DETECT_ESSENTIAL_RESULTS = ['started', 'completed', 'failed'];
 // A198, the user (2026-12-15): the accuracy of each finished review of the detection, as ranges, on the essential
 // level (docs/analytics/design.md, "Detection review accuracy"). The app adds 1 to the "done" key of the sport and the
@@ -43,7 +43,7 @@ export const REVIEW_KEYS: readonly string[] = [
   ...REVIEW_LOW_MEASURES.flatMap(measure => REVIEW_LOW_RANGES.map(range => `detect_rev_${measure}_${range}`)),
 ];
 export const DETECT_ESSENTIAL_KEYS: ReadonlySet<string> = new Set([
-  ...DETECT_ESSENTIAL_RESULTS.flatMap(result => DETECT_HARDWARE.map(hardware => `detect_${result}_${hardware}`)),
+  ...DETECT_ESSENTIAL_RESULTS.map(result => `detect_${result}`),
   ...REVIEW_KEYS,
 ]);
 // The crash of the previous app session (B-67, docs/crashes/b-67-crash-evidence.md).

@@ -3,8 +3,6 @@ import type { Env } from './env';
 import { type Period, dataStart, dates, parseDate, weekOf, weeks } from './period';
 
 const ENCODERS = ['software', 'nvenc', 'amf', 'qsv', 'videotoolbox'] as const;
-/** A196: the hardware classes of the detection runs. */
-const DETECT_HARDWARE = ['gpu', 'cpu'] as const;
 
 /** Decision 10: never the smoke rows; the development versions only when the page asks for them. */
 export const FILTER = "app_version <> 'synthetic-smoke' AND (? = 1 OR app_version NOT LIKE '%-SNAPSHOT')";
@@ -18,11 +16,6 @@ function sumOfEncoders(prefix: string): string {
   return ENCODERS.map(encoder => counter(`${prefix}${encoder}`)).join(' + ');
 }
 
-/** A196: the sum of a detection key over the hardware classes. */
-function sumOfHardware(prefix: string): string {
-  return DETECT_HARDWARE.map(hardware => counter(`${prefix}${hardware}`)).join(' + ');
-}
-
 const DAILY = `SELECT date(first_received_at / 1000, 'unixepoch') AS day,
   COUNT(*) AS sessions,
   SUM(json_extract(counters, '$.session_n_1') IS NOT NULL) AS first_sessions,
@@ -34,9 +27,9 @@ const DAILY = `SELECT date(first_received_at / 1000, 'unixepoch') AS day,
   SUM(${sumOfEncoders('export_started_')}) AS exports_started,
   SUM(${sumOfEncoders('export_completed_')}) AS exports_completed,
   SUM(${sumOfEncoders('export_failed_')}) AS exports_failed,
-  SUM(${sumOfHardware('detect_started_')}) AS detects_started,
-  SUM(${sumOfHardware('detect_completed_')}) AS detects_completed,
-  SUM(${sumOfHardware('detect_failed_')}) AS detects_failed
+  SUM(${counter('detect_started')}) AS detects_started,
+  SUM(${counter('detect_completed')}) AS detects_completed,
+  SUM(${counter('detect_failed')}) AS detects_failed
 FROM analytics_session WHERE ${IN_PERIOD} GROUP BY day ORDER BY day`;
 
 const VERSIONS = `SELECT app_version AS version, COUNT(*) AS sessions,
@@ -142,8 +135,11 @@ export interface AppUsage {
   /** Attribute key and value -> extended sessions. An array value is its JSON text, for example '["padel","tennis"]'. */
   attributes: { key: string; value: string; sessions: number }[];
   encoders: { encoder: string; started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null }[];
-  /** A196: the detection runs of each hardware class. Speed: seconds of video for each second of run time. */
-  detection: { hardware: string; started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null }[];
+  /**
+   * A196: the detection runs. Speed: seconds of video for each second of run time. No hardware class: the detection
+   * runs on the CPU on all computers (the author, 2026-12-18).
+   */
+  detection: { started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null };
   /** A198: the accuracy of the finished detection reviews, in groups of at least 5 sessions. */
   accuracy: Accuracy;
   /** B-11 E2: the language groups of all sessions. Each group has at least 5 sessions. */
@@ -244,22 +240,19 @@ function encoderTable(counters: AppUsage['counters']): AppUsage['encoders'] {
   }).sort((a, b) => b.started - a.started);
 }
 
-/** A196: the detection runs of each hardware class, as the encoder table of the exports. */
+/** A196: the detection runs, as one row of the encoder table of the exports. */
 function detectionTable(counters: AppUsage['counters']): AppUsage['detection'] {
   const total = new Map(counters.map(row => [row.key, row.total]));
   const value = (key: string) => total.get(key) ?? 0;
-  return DETECT_HARDWARE.map(hardware => {
-    const runS = value(`detect_run_s_${hardware}`), videoS = value(`detect_video_s_${hardware}`);
-    return {
-      hardware,
-      started: value(`detect_started_${hardware}`),
-      completed: value(`detect_completed_${hardware}`),
-      failed: value(`detect_failed_${hardware}`),
-      cancelled: value(`detect_cancelled_${hardware}`),
-      interrupted: value(`detect_interrupted_${hardware}`),
-      speed: runS > 0 ? Math.round(100 * videoS / runS) / 100 : null,
-    };
-  }).sort((a, b) => b.started - a.started);
+  const runS = value('detect_run_s'), videoS = value('detect_video_s');
+  return {
+    started: value('detect_started'),
+    completed: value('detect_completed'),
+    failed: value('detect_failed'),
+    cancelled: value('detect_cancelled'),
+    interrupted: value('detect_interrupted'),
+    speed: runS > 0 ? Math.round(100 * videoS / runS) / 100 : null,
+  };
 }
 
 function languageTables(rows: LanguageDayRow[], period: Period): Languages {

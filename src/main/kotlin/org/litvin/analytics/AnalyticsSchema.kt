@@ -31,10 +31,8 @@ object AnalyticsSchema {
      * one place in the app that gives the level of a detection key.
      */
     val DETECT_KEYS: Set<String> = buildSet {
-        listOf("started", "completed", "failed", "cancelled", "interrupted", "run_s", "video_s").forEach { result ->
-            AnalyticsEvent.Hardware.entries.forEach { add("detect_${result}_${it.key}") }
-        }
-        addAll(listOf("detect_rallies", "detect_found_none", "detect_cpu_fallback"))
+        listOf("started", "completed", "failed", "cancelled", "interrupted", "run_s", "video_s").forEach { add("detect_$it") }
+        addAll(listOf("detect_rallies", "detect_found_none"))
         AnalyticsEvent.DetectFailReason.entries.forEach { add("detect_fail_${it.key}") }
         AnalyticsEvent.DetectLength.entries.forEach { add("detect_len_${it.key}") }
         addAll(DETECT_REVIEW_KEYS)
@@ -53,15 +51,13 @@ object AnalyticsSchema {
 
     /**
      * A196: the detection keys of the essential level (the user, 2026-12-12: "we should have at least something for
-     * the essential analytics level to see how much people use it"): the runs started, completed and failed of each
-     * hardware class, and the review accuracy ([DETECT_REVIEW_KEYS], 2026-12-15). The other detection keys stay extended. A change of this list needs the same change in
+     * the essential analytics level to see how much people use it"): the runs started, completed and failed, and the
+     * review accuracy ([DETECT_REVIEW_KEYS], 2026-12-15). The other detection keys stay extended. A change of this list needs the same change in
      * `essentialCounterKeys` of `analytics-contract/v1/counter-keys.json` and in the Worker list, a new
      * [NOTICE_VERSION], and the privacy texts (`docs/analytics/design.md`, "Levels").
      */
     val DETECT_ESSENTIAL_KEYS: Set<String> = buildSet {
-        listOf("started", "completed", "failed").forEach { result ->
-            AnalyticsEvent.Hardware.entries.forEach { add("detect_${result}_${it.key}") }
-        }
+        listOf("started", "completed", "failed").forEach { add("detect_$it") }
         addAll(DETECT_REVIEW_KEYS)
     }
 

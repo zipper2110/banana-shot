@@ -199,29 +199,27 @@ class EnabledAnalyticsTest {
     }
 
     @Test
-    fun `changes detection events into counters by hardware class (A196)`() {
+    fun `changes detection events into counters with no hardware class (A196, the author 2026-12-18)`() {
         val session = start()
         transport.next()
-        val gpu = AnalyticsEvent.Hardware.GPU
-        val cpu = AnalyticsEvent.Hardware.CPU
-        session.record(AnalyticsEvent.DetectStarted(gpu, AnalyticsEvent.DetectLength.M90_150))
-        session.record(AnalyticsEvent.DetectStarted(gpu, AnalyticsEvent.DetectLength.M90_150))
-        session.record(AnalyticsEvent.DetectStarted(cpu, null))
-        session.record(AnalyticsEvent.DetectFinished(gpu, AnalyticsEvent.DetectOutcome.Completed(runMs = 600_000, videoS = 6_000, rallies = 120, cpuFallback = false)))
-        session.record(AnalyticsEvent.DetectFinished(gpu, AnalyticsEvent.DetectOutcome.Completed(runMs = 1_500, videoS = 30, rallies = 0, cpuFallback = true)))
-        session.record(AnalyticsEvent.DetectFinished(cpu, AnalyticsEvent.DetectOutcome.Completed(runMs = 0, videoS = 0, rallies = null, cpuFallback = false)))
-        session.record(AnalyticsEvent.DetectFinished(cpu, AnalyticsEvent.DetectOutcome.Failed(AnalyticsEvent.DetectFailReason.NO_MESSAGE)))
-        session.record(AnalyticsEvent.DetectFinished(gpu, AnalyticsEvent.DetectOutcome.Cancelled))
-        session.record(AnalyticsEvent.DetectFinished(cpu, AnalyticsEvent.DetectOutcome.Interrupted))
+        session.record(AnalyticsEvent.DetectStarted(AnalyticsEvent.DetectLength.M90_150))
+        session.record(AnalyticsEvent.DetectStarted(AnalyticsEvent.DetectLength.M90_150))
+        session.record(AnalyticsEvent.DetectStarted(null))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(runMs = 600_000, videoS = 6_000, rallies = 120)))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(runMs = 1_500, videoS = 30, rallies = 0)))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(runMs = 0, videoS = 0, rallies = null)))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Failed(AnalyticsEvent.DetectFailReason.NO_MESSAGE)))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Cancelled))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Interrupted))
         session.sendIfChanged()
         assertEquals(
             mapOf(
                 "session_n_1" to 1,
-                "detect_started_gpu" to 2, "detect_started_cpu" to 1, "detect_len_90_150m" to 2,
-                "detect_completed_gpu" to 2, "detect_run_s_gpu" to 601, "detect_video_s_gpu" to 6_030,
-                "detect_rallies" to 120, "detect_found_none" to 1, "detect_cpu_fallback" to 1,
-                "detect_completed_cpu" to 1, "detect_failed_cpu" to 1, "detect_fail_no_message" to 1,
-                "detect_cancelled_gpu" to 1, "detect_interrupted_cpu" to 1,
+                "detect_started" to 3, "detect_len_90_150m" to 2,
+                "detect_completed" to 3, "detect_run_s" to 601, "detect_video_s" to 6_030,
+                "detect_rallies" to 120, "detect_found_none" to 1,
+                "detect_failed" to 1, "detect_fail_no_message" to 1,
+                "detect_cancelled" to 1, "detect_interrupted" to 1,
             ),
             counters(transport.next()),
         )
@@ -254,13 +252,12 @@ class EnabledAnalyticsTest {
         session.record(AnalyticsEvent.ExportFinished(AnalyticsEvent.Encoder.NVENC, AnalyticsEvent.ExportOutcome.Completed(1_000, 60)))
         session.record(AnalyticsEvent.UncaughtError)
         // A196: the essential level counts the detection runs started, completed and failed, and nothing more of them
-        val gpu = AnalyticsEvent.Hardware.GPU
-        session.record(AnalyticsEvent.DetectStarted(gpu, AnalyticsEvent.DetectLength.M90_150))
-        session.record(AnalyticsEvent.DetectFinished(gpu, AnalyticsEvent.DetectOutcome.Completed(600_000, 6_000, 120, cpuFallback = true)))
-        session.record(AnalyticsEvent.DetectStarted(AnalyticsEvent.Hardware.CPU, null))
-        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.Hardware.CPU, AnalyticsEvent.DetectOutcome.Failed(AnalyticsEvent.DetectFailReason.SCRIPT)))
-        session.record(AnalyticsEvent.DetectStarted(gpu, null))
-        session.record(AnalyticsEvent.DetectFinished(gpu, AnalyticsEvent.DetectOutcome.Cancelled))
+        session.record(AnalyticsEvent.DetectStarted(AnalyticsEvent.DetectLength.M90_150))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(600_000, 6_000, 120)))
+        session.record(AnalyticsEvent.DetectStarted(null))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Failed(AnalyticsEvent.DetectFailReason.SCRIPT)))
+        session.record(AnalyticsEvent.DetectStarted(null))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Cancelled))
         session.sendIfChanged()
 
         val summary = transport.next()
@@ -268,7 +265,7 @@ class EnabledAnalyticsTest {
         assertEquals(
             mapOf(
                 "session_n_2_5" to 1, "unclean_exit" to 1, "crash_unknown" to 1, "crash_at_idle" to 1, "uncaught_error" to 1,
-                "detect_started_gpu" to 2, "detect_completed_gpu" to 1, "detect_started_cpu" to 1, "detect_failed_cpu" to 1,
+                "detect_started" to 3, "detect_completed" to 1, "detect_failed" to 1,
             ),
             counters(summary),
         )

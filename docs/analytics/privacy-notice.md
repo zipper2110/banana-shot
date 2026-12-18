@@ -25,8 +25,10 @@ interest. Update `docs/analytics/legitimate-interest.md` first. Increase the not
 key collects a new type of data. The app then asks the user again.
 
 - Notice version: 4 (A196, 2026-12-12). Version 4 adds the number of runs of
-  the automatic point detection (started, completed, failed; GPU or CPU only)
-  to the essential level. The other detection counts are extended. Before
+  the automatic point detection (started, completed, failed) to the essential
+  level. The author removed the class GPU or CPU only before the first
+  deploy (2026-12-18), because the detection runs on the CPU on all
+  computers. The other detection counts are extended. Before
   its first deploy, version 4 also got the accuracy ranges of each finished
   review (A198, 2026-12-15) on the essential level: the share of detected
   points kept, the shares of points brought back, added by hand, or moved,

@@ -557,32 +557,45 @@ internal class RoughReview(
         addActionListener { setSideCollapsed(true) }
     }
     /**
-     * The manager (2026-12-18): a collapsed list must not hide the warning of the selected point. The row under the
-     * video then shows a short yellow form of the card ("Warning at this point"; the full text in the tooltip, and a
-     * click shows the list with the card) and its Dismiss button.
+     * The author (2026-12-18, way A): a collapsed list must not hide the warning of the selected point. A short yellow
+     * label is over the video ([videoWarning]; a click on it shows the list with the card). Dismiss stays a Swing button
+     * in the row under the video, with the warning sign, the full warning in its tooltip, and keyboard access.
      */
-    private val dockWarningText = JLabel(tr("detect.review.dock.warning"), UiKit.icon(Material2MZ.REPORT_PROBLEM, 15, gameWarning.foreground), JLabel.LEFT).apply {
-        name = "review-dock-warning-text"
-        font = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
-        foreground = gameWarning.foreground
-        iconTextGap = 6
-    }
-    private val dockWarning = object : JPanel(BorderLayout()) {
-        override fun paintComponent(g: Graphics) = paintWarningBox(g, width, height)
-    }.apply {
-        name = "review-dock-warning"
-        isOpaque = false
-        isVisible = false
-        border = BorderFactory.createEmptyBorder(6, 10, 6, 12)
-        cursor = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
-        add(dockWarningText, BorderLayout.CENTER)
-        addMouseListener(object : java.awt.event.MouseAdapter() {
-            override fun mouseClicked(e: MouseEvent) = setSideCollapsed(false)
-        })
-    }
-    private val dockDismiss = button(tr("review.ends.dismiss"), null, "review-dock-dismiss", trUndo("review.check.dismissTip")) { dismissWarning() }.apply {
+    private val dockDismiss = button(tr("review.ends.dismiss"), Material2MZ.REPORT_PROBLEM, "review-dock-dismiss", trUndo("review.check.dismissTip")) { dismissWarning() }.apply {
         isVisible = false
     }
+
+    /** The warning of the selected point (the text of the card), or null. */
+    private var selectedWarning: String? = null
+
+    /** The short label over the video while the list is collapsed and the selected point has a warning, or null. */
+    private var videoWarning: String? = null
+
+    /** The box of the label of [videoWarning] in overlay pixels, as the overlay drew it last; null with no label. */
+    @Volatile private var videoWarningBox: Rectangle2D.Double? = null
+
+    /** Shows or hides the label over the video ([videoWarning]) after a change of the list or the selection. */
+    private fun syncVideoWarning() {
+        val next = if (sideCollapsed && selectedWarning != null) tr("detect.review.dock.warning") else null
+        if (next == videoWarning) return
+        videoWarning = next
+        if (next == null) videoWarningBox = null
+        showOverlay()
+    }
+
+    /** True when the mouse point ([x], [y] in the pixels of the video component) is on the label over the video. */
+    private fun onVideoWarning(x: Int, y: Int): Boolean {
+        val scale = player.overlayScale()
+        return videoWarning != null && videoWarningBox?.contains(x * scale, y * scale) == true
+    }
+
+    /** A click on the label over the video: the list shows again, with the warning card. */
+    internal fun openVideoWarning() {
+        if (videoWarning != null) setSideCollapsed(false)
+    }
+
+    /** For tests: the label over the video, or null. */
+    internal val videoWarningForTest: String? get() = videoWarning
 
     private val dock: JPanel by lazy {
         JPanel(DockLayout()).apply {
@@ -595,7 +608,6 @@ internal class RoughReview(
             )
             isVisible = false
             add(showSideButton)
-            add(dockWarning)
             add(dockDismiss)
             add(dockCount)
         }
@@ -695,6 +707,21 @@ internal class RoughReview(
             background = Palette.VIDEO_BG
             add(player.component, BorderLayout.CENTER)
         }
+        // The warning label over the video: mpv draws it, and the video component gets the mouse of the video on Windows
+        // and macOS (as for the comment drag of the Points tab). A click on the label shows the list with the card.
+        val labelMouse = object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                if (onVideoWarning(e.x, e.y)) openVideoWarning()
+            }
+
+            override fun mouseMoved(e: MouseEvent) {
+                val hand = onVideoWarning(e.x, e.y)
+                val next = if (hand) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) else Cursor.getDefaultCursor()
+                if (player.component.cursor != next) player.component.cursor = next
+            }
+        }
+        player.component.addMouseListener(labelMouse)
+        player.component.addMouseMotionListener(labelMouse)
         // The user (2026-12-18): less space between the bounds bar and the playback bar, and no line there
         val controls = Stack(pad = Insets(4, 16, 0, 16), gap = 6).apply {
             isOpaque = true
@@ -741,6 +768,7 @@ internal class RoughReview(
         }
         sidePanel?.isVisible = !collapsed
         dock.isVisible = collapsed
+        syncVideoWarning()
         val kept = host.overlayLayers()
         val next = if (collapsed) kept + SIDE_COLLAPSED else kept - SIDE_COLLAPSED
         if (next != kept) host.setOverlayLayers(next)
@@ -758,7 +786,7 @@ internal class RoughReview(
         override fun removeLayoutComponent(comp: Component?) = Unit
         override fun minimumLayoutSize(parent: java.awt.Container) = preferredLayoutSize(parent)
 
-        private val leftParts: List<Component> get() = listOf(showSideButton, dockWarning, dockDismiss)
+        private val leftParts: List<Component> get() = listOf(showSideButton, dockDismiss)
 
         private fun buttons(parent: java.awt.Container) =
             parent.components.filter { it.isVisible && it !in leftParts && it !== dockCount && it !== message }
@@ -1207,12 +1235,11 @@ internal class RoughReview(
         endsAnswers.isVisible = point != null && gapItem == null && point.id in gameWarnings
         val dismissTip = trUndo(if (point != null && endsWarning?.first == point.id) "review.ends.dismissTip" else "review.check.dismissTip")
         (endsAnswers.getComponent(0) as JComponent).toolTipText = dismissTip
-        // The short form of the card under the video, for a collapsed list
-        dockWarning.isVisible = warning != null
-        dockWarning.toolTipText = warning?.let { Html.wrappedTooltip("$it ${tr("detect.review.dock.warningTip")}", SIDE_MIN_WIDTH) }
-        dockWarningText.toolTipText = dockWarning.toolTipText
+        // For a collapsed list: the label over the video, and Dismiss under it with the full warning in its tooltip
+        selectedWarning = warning
+        syncVideoWarning()
         dockDismiss.isVisible = endsAnswers.isVisible
-        dockDismiss.toolTipText = dismissTip
+        dockDismiss.toolTipText = warning?.let { Html.wrappedTooltip("$it\n\n$dismissTip", SIDE_MIN_WIDTH) } ?: dismissTip
         dock.revalidate()
         addButton.isEnabled = point != null
         val gapCount = (if (labelDir != null) labelRows.count { it.state == LabelItem.STATE_OPEN } else gapRows.size) + removedRows.size
@@ -1295,7 +1322,9 @@ internal class RoughReview(
         if (closed) return
         val board = shownBoard
         val shown = videoChips
-        if (board == null && shown.isEmpty()) {
+        val warning = videoWarning
+        if (board == null && shown.isEmpty() && warning == null) {
+            videoWarningBox = null
             player.setPreviewOverlay(null)
             return
         }
@@ -1312,7 +1341,13 @@ internal class RoughReview(
                 }.getOrNull()?.let(events::addAll)
             }
             // The scale is read at each draw: the OSD size of mpv can come after the overlay is set.
-            events += ReviewChipsAss.events(shown, area, player.overlayScale(), boardBox)
+            val scale = player.overlayScale()
+            val chips = ReviewChipsAss.place(shown, area, scale, boardBox)
+            events += ReviewChipsAss.eventsOf(chips)
+            // The warning label of a collapsed list keeps away from the board and the chips (the author, 2026-12-18)
+            val label = warning?.let { ReviewChipsAss.placeWarning(it, area, scale, boardBox, chips) }
+            videoWarningBox = label?.let { Rectangle2D.Double(it.x, it.y, it.width, it.height) }
+            label?.let { events += ReviewChipsAss.eventsOf(listOf(it)) }
             events
         })
     }

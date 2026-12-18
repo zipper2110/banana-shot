@@ -62,4 +62,43 @@ class ReviewChipsAssTest {
         assertEquals(listOf("Point 1 of 146", "Deuce side"), boxes(topRight).map { it.chip.text })
         assertTrue(boxes(topRight)[0].x < boxes(topRight)[1].x)
     }
+    @Test
+    fun `the warning label is at the bottom, or at the top when the scoreboard is at the bottom, and never on the board or the chips`() {
+        // The author (2026-12-18): the label of a collapsed list is over the video, away from the scoreboard and the chips
+        val area = Rectangle2D.Double(100.0, 50.0, 1000.0, 562.5)
+        val chips = ReviewChipsAss.place(listOf(VideoChip("Point 1 of 146", VideoChip.Kind.POINT), VideoChip("Deuce side", VideoChip.Kind.SIDE)), area)
+        fun label(board: Rectangle2D.Double?, scale: Double = 1.0, placed: List<ReviewChipsAss.Placed> = chips) =
+            ReviewChipsAss.placeWarning("Warning at this point", area, scale, board, placed)!!
+        fun clear(box: ReviewChipsAss.Placed, others: List<Rectangle2D>) = others.none { Rectangle2D.Double(box.x, box.y, box.width, box.height).intersects(it) }
+        fun chipBoxes(list: List<ReviewChipsAss.Placed>) = list.map { Rectangle2D.Double(it.x, it.y, it.width, it.height) }
+        // No board: the bottom left, 12 px from the edges, in the yellow of a check
+        val free = label(null)
+        assertEquals(112.0, free.x, 0.01)
+        assertEquals(50.0 + 562.5 - 12.0, free.y + free.height, 0.01)
+        assertEquals(VideoChip.Kind.CHECK, free.chip.kind)
+        // A board at the top left: the label stays at the bottom left
+        assertEquals(free, label(Rectangle2D.Double(125.0, 75.0, 300.0, 80.0)))
+        // A board at the bottom left: the top (the chips are at the top right, so the top left)
+        val bottomLeft = Rectangle2D.Double(125.0, 500.0, 300.0, 80.0)
+        val moved = label(bottomLeft)
+        assertTrue(moved.y < area.centerY && moved.x < area.centerX)
+        assertTrue(clear(moved, listOf(bottomLeft) + chipBoxes(chips)))
+        // A wide board at the bottom: the top; the chips are at the top right, so the top left
+        val wide = Rectangle2D.Double(125.0, 500.0, 950.0, 80.0)
+        val top = label(wide)
+        assertTrue(top.y < area.centerY && top.x < area.centerX)
+        assertTrue(clear(top, listOf(wide) + chipBoxes(chips)))
+        // A wide board at the bottom and chips at the top left: the top right
+        val leftChips = ReviewChipsAss.place(listOf(VideoChip("Point 1 of 146", VideoChip.Kind.POINT)), area, board = Rectangle2D.Double(775.0, 75.0, 300.0, 80.0))
+        val board2 = Rectangle2D.Double(125.0, 500.0, 950.0, 80.0)
+        val topRight = label(board2, placed = leftChips)
+        assertTrue(clear(topRight, listOf(board2) + chipBoxes(leftChips)), "$topRight")
+        // At 125 %, the sizes are in overlay pixels, as for the chips
+        assertEquals(ReviewChipsAss.HEIGHT * 1.25, label(null, 1.25).height, 0.01)
+        // A blank text has no label; the events are a box and a text
+        assertEquals(null, ReviewChipsAss.placeWarning(" ", area))
+        val events = ReviewChipsAss.eventsOf(listOf(free))
+        assertEquals(2, events.size)
+        assertTrue(events[1].endsWith("Warning at this point"), events[1])
+    }
 }

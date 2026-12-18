@@ -101,9 +101,37 @@ internal object ReviewChipsAss {
         return Rectangle2D.Double(x, y, rowWidth, rowHeight)
     }
 
+    /**
+     * The short warning label over the video while the list is hidden (the author, 2026-12-18: "at the bottom of the
+     * video; if the scoreboard is at the bottom, at the top"): a yellow pill in the first corner where it does not touch
+     * the scoreboard [board] or the [chips] (with a [GAP] around them). The bottom corners come first, or the top corners
+     * when the board is in the lower half of the video. With no free corner, the first corner. Null for a blank [text].
+     */
+    fun placeWarning(text: String, area: Rectangle2D.Double, scale: Double = 1.0, board: Rectangle2D? = null, chips: List<Placed> = emptyList()): Placed? {
+        if (text.isBlank()) return null
+        val height = HEIGHT * scale
+        val fontSize = FONT_SIZE * scale
+        val family = ScoreboardFonts.family(FONT, text)
+        val width = ScoreboardFonts.textWidth(text, family, true, fontSize) + 2 * PAD_X * scale
+        val gap = GAP * scale
+        val keepOut = (listOfNotNull(board?.takeUnless { it.isEmpty }) + chips.map { Rectangle2D.Double(it.x, it.y, it.width, it.height) })
+            .map { Rectangle2D.Double(it.x - gap, it.y - gap, it.width + 2 * gap, it.height + 2 * gap) }
+        val boardBelow = board != null && !board.isEmpty && board.centerY > area.centerY
+        val order = if (boardBelow) WARNING_CORNERS.sortedBy { !it.top } else WARNING_CORNERS
+        val corner = order.firstOrNull { c -> keepOut.none { row(c, area, width, height, scale).intersects(it) } } ?: order.first()
+        val box = row(corner, area, width, height, scale)
+        return Placed(VideoChip(text, VideoChip.Kind.CHECK), box.x, box.y, width, height, fontSize, family)
+    }
+
+    /** The corners of the warning label, in the order of choice: the bottom first (the author, 2026-12-18). */
+    private val WARNING_CORNERS = listOf(Corner.BOTTOM_LEFT, Corner.BOTTOM_RIGHT, Corner.TOP_LEFT, Corner.TOP_RIGHT)
+
     /** For each chip: the pill box, then its text. [board] as in [place]. */
     fun events(chips: List<VideoChip>, area: Rectangle2D.Double, scale: Double = 1.0, board: Rectangle2D? = null): List<String> =
-        place(chips, area, scale, board).flatMap { box ->
+        eventsOf(place(chips, area, scale, board))
+
+    /** The ASS events of chips that have their boxes: for each, the pill box, then its text. */
+    fun eventsOf(placed: List<Placed>): List<String> = placed.flatMap { box ->
         val chip = box.chip
         val pill = "{\\an7\\pos(${fmt(box.x)},${fmt(box.y)})\\bord0\\shad0\\blur0\\fscx100\\fscy100\\frz0" +
             "\\1c${ScoreboardAss.color(chip.fill.rgb and 0xFFFFFF)}\\1a${ScoreboardAss.alpha(chip.fillOpacity)}\\p1}" +

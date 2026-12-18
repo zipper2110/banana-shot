@@ -78,7 +78,7 @@ object ReviewOptionBSnapshotMain {
      */
     private val STATES = listOf(
         "point", "gap-row", "ends-question", "all-reviewed", "overlap", "warning-end", "warning-ends",
-        "collapsed", "warning-side", "warning-side-dismissed", "collapsed-warning",
+        "collapsed", "warning-side", "warning-side-dismissed", "collapsed-warning", "collapsed-warning-board-top", "collapsed-warning-board-bottom",
     ).filter { state -> System.getProperty("review.states")?.split(",")?.contains(state) ?: true }
 
     @JvmStatic
@@ -191,8 +191,8 @@ object ReviewOptionBSnapshotMain {
                 fun key(k: String) = review.actionMap.get("review.$k").actionPerformed(null)
                 repeat(reviewed.coerceAtMost(37)) { i -> key(if (i % 3 == 1) "E" else "Q"); key("R") }
                 // The serves of the run come from the score of these winners: a new review reads them
-                if (state.startsWith("warning") || state == "collapsed-warning") {
-                    val at = if (state.startsWith("warning-side") || state == "collapsed-warning") sideServes(dir, points, scoring) else warningServes(dir, points, scoring, across = state == "warning-ends")
+                if (state.startsWith("warning") || state.startsWith("collapsed-warning")) {
+                    val at = if (state.startsWith("warning-side") || state.startsWith("collapsed-warning")) sideServes(dir, points, scoring) else warningServes(dir, points, scoring, across = state == "warning-ends")
                     review.close()
                     fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
                     review = build()
@@ -206,7 +206,7 @@ object ReviewOptionBSnapshotMain {
                     "all-reviewed" -> review.selectPoint("p38")
                     "ends-question" -> review.selectPoint("p1")
                     "overlap" -> review.selectPoint("p11")
-                    "collapsed", "collapsed-warning" -> review.setSideCollapsed(true)
+                    "collapsed", "collapsed-warning", "collapsed-warning-board-top", "collapsed-warning-board-bottom" -> review.setSideCollapsed(true)
                     "warning-side-dismissed" -> review.dismissWarning()
                 }
                 val frame = JFrame().apply {
@@ -236,7 +236,14 @@ object ReviewOptionBSnapshotMain {
                 val g = image.createGraphics()
                 g.scale(scale, scale)
                 review.printAll(g)
-                paintChips(g, review, fake.component, review.chipsForTest)
+                val board = when (state) {
+                    "collapsed-warning-board-top" -> true
+                    "collapsed-warning-board-bottom" -> false
+                    else -> null
+                }
+                problems += paintChips(g, review, fake.component, review.chipsForTest, review.videoWarningForTest, board)
+                if (problems.size > found) println("  $state: ${problems.drop(found)}")
+                found = problems.size
                 g.dispose()
                 ImageIO.write(image, "png", File(out, "review-${areaWidth}x$areaHeight-$code-$state.png"))
                 if (MIN_SIDE && !review.sideCollapsed) minSides["$code $state ${areaWidth}x$areaHeight"] = minSide(review, code)
@@ -254,8 +261,12 @@ object ReviewOptionBSnapshotMain {
      * video is 16:9 in the player, as mpv fits it. A bright sample picture is behind the chips (the manager, 2026-12-17:
      * the contrast of the chips on a bright frame): a near-white wall at the top, where the chips are, and a court below.
      */
-    private fun paintChips(g: java.awt.Graphics2D, review: RoughReview, video: Component, chips: List<VideoChip>) {
-        if (!video.isShowing && video.width == 0) return
+    private fun paintChips(
+        g: java.awt.Graphics2D, review: RoughReview, video: Component, chips: List<VideoChip>, warning: String? = null,
+        /** A scoreboard at the left of the video: at the top (true), at the bottom (false), or none (null). */
+        boardTop: Boolean? = null,
+    ): List<String> {
+        if (!video.isShowing && video.width == 0) return emptyList()
         val box = SwingUtilities.convertRectangle(video.parent, video.bounds, review)
         val w = minOf(box.width.toDouble(), box.height * 16.0 / 9.0)
         val h = w * 9.0 / 16.0
@@ -270,7 +281,21 @@ object ReviewOptionBSnapshotMain {
         g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         g.font = org.litvin.ui.commons.UiKit.font(12f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD)
         val metrics = g.fontMetrics
-        ReviewChipsAss.place(chips, area).forEach { p ->
+        // A scoreboard box of the usual size (about 30 % of the width), 12 px from the left and the top or the bottom edge
+        val board = boardTop?.let { top ->
+            val bw = area.width * 0.3
+            val bh = area.height * 0.11
+            java.awt.geom.Rectangle2D.Double(area.x + 12, if (top) area.y + 12 else area.y + area.height - 12 - bh, bw, bh)
+        }
+        board?.let {
+            g.color = java.awt.Color(0x1B1B1B)
+            g.fill(it)
+            g.color = java.awt.Color.WHITE
+            g.drawString("SCOREBOARD", (it.x + 10).toFloat(), (it.y + it.height / 2 + 4).toFloat())
+        }
+        val placed = ReviewChipsAss.place(chips, area, board = board)
+        val label = warning?.let { ReviewChipsAss.placeWarning(it, area, board = board, chips = placed) }
+        (placed + listOfNotNull(label)).forEach { p ->
             val fill = p.chip.fill
             g.color = java.awt.Color(fill.red, fill.green, fill.blue, (p.chip.fillOpacity * 255).toInt())
             g.fill(java.awt.geom.RoundRectangle2D.Double(p.x, p.y, p.width, p.height, p.height, p.height))
@@ -278,6 +303,18 @@ object ReviewOptionBSnapshotMain {
             val text = p.chip.text
             g.drawString(text, (p.x + (p.width - metrics.stringWidth(text)) / 2).toFloat(), (p.y + (p.height + metrics.ascent - metrics.descent) / 2).toFloat())
         }
+        // The warning label of a collapsed list: it shows, and it is not on the scoreboard or a chip
+        val problems = ArrayList<String>()
+        if (review.sideCollapsed && warning == null && review.descendants().any { it.name == "review-dock-dismiss" && it.isVisible }) problems += "no warning label over the video"
+        label?.let { l ->
+            val box = java.awt.geom.Rectangle2D.Double(l.x, l.y, l.width, l.height)
+            if (board != null && box.intersects(board)) problems += "the warning label covers the scoreboard"
+            if (placed.any { box.intersects(it.x, it.y, it.width, it.height) }) problems += "the warning label covers a chip"
+            if (!area.contains(box)) problems += "the warning label is outside the video"
+            if (boardTop == false && l.y > area.centerY) problems += "the warning label is not at the top with the scoreboard at the bottom"
+            if (boardTop != false && l.y < area.centerY) problems += "the warning label is not at the bottom"
+        }
+        return problems
     }
 
     /**

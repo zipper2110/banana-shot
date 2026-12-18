@@ -1065,18 +1065,20 @@ class RoughReviewTest {
                         assertFalse(it.contains("The server is detected"), it)
                     }
                     assertTrue(shown("review-ends-answers"))
-                    // The manager (2026-12-18): a collapsed list shows the warning under the video; a click shows the list
+                    // The author (2026-12-18, way A): a collapsed list shows a label over the video, and Dismiss under the
+                    // video with the full warning in its tooltip; a click on the label shows the list
+                    assertNull(window.videoWarningForTest)
                     window.setSideCollapsed(true)
-                    assertTrue(shown("review-dock-warning"))
+                    assertEquals("Warning at this point", window.videoWarningForTest)
                     assertTrue(shown("review-dock-dismiss"))
-                    assertTrue((window.find("review-dock-warning") as javax.swing.JComponent).toolTipText.contains("expects the ad side"))
-                    val warningBox = window.find("review-dock-warning")!!
-                    warningBox.mouseListeners.forEach { it.mouseClicked(java.awt.event.MouseEvent(warningBox, java.awt.event.MouseEvent.MOUSE_CLICKED, 0L, 0, 5, 5, 1, false)) }
+                    assertTrue((window.find("review-dock-dismiss") as javax.swing.JComponent).toolTipText.contains("expects the ad side"))
+                    window.openVideoWarning()
                     assertFalse(window.sideCollapsed)
+                    assertNull(window.videoWarningForTest)
                     window.setSideCollapsed(true)
                     click("review-dock-dismiss")
                     assertEquals(emptyList(), window.gameWarningIds)
-                    assertFalse(shown("review-dock-warning"))
+                    assertNull(window.videoWarningForTest)
                     assertFalse(shown("review-dock-dismiss"))
                 }
             }

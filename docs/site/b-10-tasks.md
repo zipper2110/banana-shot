@@ -132,6 +132,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 86 | Home, "Marking the points", the "Either way" line (the author, 2026-12-18): "the score comes from the winners you pick and the rules of your sport, ..." in place of "the score follows your clicks and the rules of your sport". The rest of the line stays. Same words as decision 83. |
 | 87 | 1.7.0 "What's new" popup title (the author, 2026-12-18): option A, "The app can find the points for you (preview)" (docs/site/drafts/1.7.0-changelog.md). |
 | 88 | 2.0.0 changelog, run time (the author, 2026-12-18): give a range, "about 10 to 50 minutes for each hour of video, depending on the computer", in place of "A full match can take a while". (Measured: MacBook Air M1, about 20 minutes for each hour of video.) |
+| 89 | The detection is fully free and local (the author, 2026-12-18): a strong point of the detection. The 2.0.0 changelog keeps "free". The site materials and the announcement can say that the detection is fully free and runs locally. Do not hint at later paid levels; they are a different story. The wording and the places: options for the author (S7). |
 
 ## Open questions
 

@@ -410,7 +410,7 @@ internal class RoughReview(
             name = "review-ends-answers"
             isOpaque = false
             isVisible = false
-            add(button(tr("review.ends.dismiss"), null, "review-ends-dismiss", tr("review.ends.dismissTip")) { dismissWarning() })
+            add(button(tr("review.ends.dismiss"), null, "review-ends-dismiss", trUndo("review.ends.dismissTip")) { dismissWarning() })
         }
     }
 
@@ -469,11 +469,11 @@ internal class RoughReview(
         tr("detect.review.delete"),
         Material2AL.DELETE_OUTLINE,
         "review-delete",
-        tr("detect.review.deleteTip", "key" to AppShortcuts.DELETE.display),
+        trUndo("detect.review.deleteTip", "key" to AppShortcuts.DELETE.display),
         UiButton.Kind.DANGER,
         listOf(AppShortcuts.deleteBadge()),
     ) { deleteSelected() }
-    private val addButton = button(tr("detect.review.add"), Material2AL.ADD, "review-add", tr("detect.review.addTip"), keys = listOf("N")) { addAfterSelected() }
+    private val addButton = button(tr("detect.review.add"), Material2AL.ADD, "review-add", trUndo("detect.review.addTip"), keys = listOf("N")) { addAfterSelected() }
 
     /** Delete and "Add point after": they hide on a row to check (S2, option B). */
     private val editPair = ButtonPair(deleteButton, addButton)
@@ -576,7 +576,7 @@ internal class RoughReview(
             override fun mouseClicked(e: MouseEvent) = setSideCollapsed(false)
         })
     }
-    private val dockDismiss = button(tr("review.ends.dismiss"), null, "review-dock-dismiss", tr("review.check.dismissTip")) { dismissWarning() }.apply {
+    private val dockDismiss = button(tr("review.ends.dismiss"), null, "review-dock-dismiss", trUndo("review.check.dismissTip")) { dismissWarning() }.apply {
         isVisible = false
     }
 
@@ -658,7 +658,7 @@ internal class RoughReview(
         openStats()
         if (labelDir != null) {
             Toolkit.getDefaultToolkit().addAWTEventListener(actionListener, java.awt.AWTEvent.KEY_EVENT_MASK or java.awt.AWTEvent.MOUSE_EVENT_MASK)
-            deleteButton.toolTipText = tr("detect.label.deleteTip", "key" to AppShortcuts.DELETE.display)       // the second delete key of label mode
+            deleteButton.toolTipText = trUndo("detect.label.deleteTip", "key" to AppShortcuts.DELETE.display)       // the second delete key of label mode
         }
     }
 
@@ -960,7 +960,7 @@ internal class RoughReview(
             // A197 item 31: label mode has a second delete: the clip is a fault serve, not a rally.
             if (labelDir != null) bind("shift $stroke") { deleteSelected(DeclinedPoint.REASON_FAULT) }
         }
-        bind("ctrl Z") { undoLast() }
+        bind(AppShortcuts.UNDO.keyStroke) { undoLast() }
         bind("ESCAPE") { close() }
         markup?.let { m ->
             // The keys of the markup are the keys of the Points tab: Q, W, E (and the advanced keys), and S for the serve
@@ -1194,7 +1194,7 @@ internal class RoughReview(
         overlapNote.isVisible = overlapped.isNotEmpty()
         // The user (2026-12-18): each warning of the card can be dismissed
         endsAnswers.isVisible = point != null && gapItem == null && point.id in gameWarnings
-        val dismissTip = tr(if (point != null && endsWarning?.first == point.id) "review.ends.dismissTip" else "review.check.dismissTip")
+        val dismissTip = trUndo(if (point != null && endsWarning?.first == point.id) "review.ends.dismissTip" else "review.check.dismissTip")
         (endsAnswers.getComponent(0) as JComponent).toolTipText = dismissTip
         // The short form of the card under the video, for a collapsed list
         dockWarning.isVisible = warning != null
@@ -1529,7 +1529,7 @@ internal class RoughReview(
         reload()
         next?.let { select(it.id, play = false) }
         val fault = reason == DeclinedPoint.REASON_FAULT && point.auto != null
-        say(if (fault) tr("detect.label.faultDeleted", "number" to index + 1) else tr("detect.review.deleted", "number" to index + 1))
+        say(if (fault) trUndo("detect.label.faultDeleted", "number" to index + 1) else trUndo("detect.review.deleted", "number" to index + 1))
     }
 
     /**
@@ -1548,7 +1548,7 @@ internal class RoughReview(
         }
         undoSteps.addLast(UndoStep.Deleted(point, winner))
         reload()
-        say(tr("detect.review.deleted", "number" to index + 1))
+        say(trUndo("detect.review.deleted", "number" to index + 1))
     }
 
     /** For tests: the numbers of the points that each point row overlaps, by point id (only rows with an overlap). */
@@ -1655,7 +1655,7 @@ internal class RoughReview(
         undoSteps.addLast(UndoStep.Added(id, point.id))
         reload()
         select(id, play = true)
-        say(tr("detect.review.added"))
+        say(trUndo("detect.review.added"))
         return id
     }
 
@@ -1884,7 +1884,7 @@ internal class RoughReview(
         val dismissed = if (across || end) (ends.dismissed + id).distinct() else ends.dismissed
         writeEnds(ends.copy(switches = switches, dismissed = dismissed, dismissedChecks = (ends.dismissedChecks + keys).distinct()))
         undoSteps.addLast(UndoStep.EndsDismissed(before))
-        say(tr("review.ends.dismissed"))
+        say(trUndo("review.ends.dismissed"))
         reload()
     }
 
@@ -1941,19 +1941,19 @@ internal class RoughReview(
     private fun removedTip(row: DeclinedPoint, action: ReviewGapAction): String = if (row.candidate) {
         when (action) {
             ReviewGapAction.PLAY -> tr("detect.review.candidate.playTip")
-            ReviewGapAction.ADD -> tr("detect.review.candidate.addTip")
-            ReviewGapAction.CLOSE -> tr("detect.review.candidate.closeTip", "key" to AppShortcuts.DELETE.display)
+            ReviewGapAction.ADD -> trUndo("detect.review.candidate.addTip")
+            ReviewGapAction.CLOSE -> trUndo("detect.review.candidate.closeTip", "key" to AppShortcuts.DELETE.display)
         }
     } else if (row.gapItem) {
         when (action) {
             ReviewGapAction.PLAY -> tr("detect.review.gapItem.playTip")
-            ReviewGapAction.ADD -> tr("detect.review.gapItem.addTip")
-            ReviewGapAction.CLOSE -> tr("detect.review.gapItem.closeTip", "key" to AppShortcuts.DELETE.display)
+            ReviewGapAction.ADD -> trUndo("detect.review.gapItem.addTip")
+            ReviewGapAction.CLOSE -> trUndo("detect.review.gapItem.closeTip", "key" to AppShortcuts.DELETE.display)
         }
     } else {
         when (action) {
             ReviewGapAction.PLAY -> tr("detect.review.removed.playTip")
-            ReviewGapAction.ADD -> tr("detect.review.removed.addTip")
+            ReviewGapAction.ADD -> trUndo("detect.review.removed.addTip")
             ReviewGapAction.CLOSE -> tr("detect.review.removed.closeTip")
         }
     }
@@ -1997,7 +1997,7 @@ internal class RoughReview(
                 if (selectedGap == removedKey(row)) selectedGap = null
                 reload()
                 select(point.id, play = true)
-                say(tr("detect.review.removed.back"))
+                say(trUndo("detect.review.removed.back"))
             }
             ReviewGapAction.CLOSE -> if (row.candidate) closeCandidate(row, dir) else {
                 runCatching { DetectDeclined.put(dir, row.copy(kept = true)) }
@@ -2032,7 +2032,7 @@ internal class RoughReview(
         if (selectedGap == removedKey(row)) selectedGap = null
         reload()
         select(id, play = true)
-        say(tr("detect.review.added"))
+        say(trUndo("detect.review.added"))
     }
 
     // ---- The possible points of the warning gaps (idea 6) --------------------------------------------
@@ -2090,7 +2090,7 @@ internal class RoughReview(
         if (selectedGap == removedKey(row)) selectedGap = null
         reload()
         select(id, play = true)
-        say(tr("detect.review.candidate.back"))
+        say(trUndo("detect.review.candidate.back"))
     }
 
     /** "Not a point" of the possible point [row]: a decided record, so the row does not show again. Ctrl+Z opens it. */
@@ -2100,7 +2100,7 @@ internal class RoughReview(
         undoSteps.addLast(UndoStep.CandidateDone(recordId, null))
         if (selectedGap == removedKey(row)) selectedGap = null
         reload()
-        say(tr("detect.review.candidate.closed"))
+        say(trUndo("detect.review.candidate.closed"))
     }
 
     /** Ctrl+Z of a decided possible point: the point goes (if it became one), and the record goes. */
@@ -2247,7 +2247,7 @@ internal class RoughReview(
                 if (selectedGap == row.key) selectedGap = null
                 reload()
                 select(id, play = true)
-                say(tr("detect.review.added"))
+                say(trUndo("detect.review.added"))
             }
             ReviewGapAction.CLOSE -> {
                 labelFile = LabelRecord.setState(labelFile, row.key, LabelItem.STATE_CLOSED, row.pointIds)
@@ -2753,3 +2753,6 @@ internal fun serverInk(fill: Color): Color =
     } else {
         Palette.ON_LIGHT
     }
+
+/** [tr] with {undo}: the undo key of the platform (Ctrl+Z, or ⌘Z on macOS) in the texts that name it. */
+internal fun trUndo(key: String, vararg args: Pair<String, Any?>): String = tr(key, *args, "undo" to AppShortcuts.UNDO.display)

@@ -58,7 +58,7 @@ object HelpCatalog {
     private val REVIEW_NEXT_GAP = AppShortcut("G")
     private val REVIEW_START_HERE = AppShortcut("I")
     private val REVIEW_END_HERE = AppShortcut("O")
-    private val REVIEW_UNDO = AppShortcut("ctrl Z")
+    private val REVIEW_UNDO = AppShortcuts.UNDO
     private val REVIEW_LATER = AppShortcut("ESCAPE")
 
     /** The help pages in the app language. The texts are in the help catalog files. */
@@ -412,7 +412,7 @@ object HelpCatalog {
         actions = listOf(
             tr("help.detect.action.1"),
             tr("help.detect.action.2"),
-            tr("help.detect.action.3", "key" to AppShortcuts.DELETE.display),
+            tr("help.detect.action.3", "key" to AppShortcuts.DELETE.display, "undo" to AppShortcuts.UNDO.display),
             tr("help.detect.action.4"),
             tr("help.detect.action.5"),
             tr("help.detect.action.6"),

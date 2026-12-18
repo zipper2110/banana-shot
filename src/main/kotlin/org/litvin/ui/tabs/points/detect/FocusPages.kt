@@ -152,6 +152,20 @@ internal object FocusPages {
 
     // ---- Step 1: before you start.
 
+    /**
+     * The line under the computer check (the author, 2026-12-18, .what-does of the mockup): what the detection does, and
+     * what it leaves to the user. The label is in the text color at weight 600, the rest in the secondary color, 13.5 px.
+     */
+    fun noticeDoes(): JComponent {
+        val label = tr("detect.focus.notice.does.label")
+        // A label with the full-width colon of Japanese and Chinese needs no space after it
+        val gap = if (label.endsWith('\uFF1A')) "" else " "
+        return WrapText(listOf(
+            org.litvin.ui.commons.TextRun(label + gap, UiKit.font(13.5f, UiKit.Weight.SEMIBOLD), Palette.FG),
+            org.litvin.ui.commons.TextRun(tr("detect.focus.notice.does.text"), UiKit.font(13.5f), Palette.FG_2),
+        ), 1.5f, 360).apply { name = "detect-notice-does" }
+    }
+
     /** The tiles of step 1: the other apps, singles or doubles, and the preview note with "Send feedback". */
     fun noticeTiles(onFeedback: (message: String) -> Unit): JComponent {
         val feedback = focusLink(WizardTexts.SEND_FEEDBACK, Material2OutlinedAL.FEEDBACK, "detect-notice-feedback") {

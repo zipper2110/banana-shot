@@ -64,6 +64,9 @@ object AppShortcuts {
     val PREVIOUS_PACK = AppShortcut(if (isMac) "meta shift R" else "ctrl shift R")
     val TOGGLE_FRAME_STEP = AppShortcut("F")
 
+    /** Undo in the review: Ctrl+Z, and Cmd+Z on macOS, as in the other Mac apps (S6 Mac check, 2026-12-18). */
+    val UNDO = AppShortcut(if (isMac) "meta Z" else "ctrl Z")
+
     /** Advanced mode (B-68): X ends the pending point as a serve fault, and L as a let. */
     val SERVE_FAULT = AppShortcut("X")
     val LET = AppShortcut("L")
@@ -123,6 +126,8 @@ object AppShortcuts {
 
     /** [displayName] on macOS ([mac]) or on another system. */
     internal fun displayName(keyStroke: String, mac: Boolean): String {
+        // On macOS, a key with Cmd has the symbols of the macOS menus: "meta Z" gives "⌘Z", "meta shift R" gives "⇧⌘R"
+        if (mac && "meta" in keyStroke.split(' ')) return macSymbols(keyStroke)
         if (keyStroke.startsWith("shift ")) return tr("key.withShift", "key" to displayName(keyStroke.removePrefix("shift "), mac))
         if (keyStroke.startsWith("ctrl ")) return tr("key.withCtrl", "key" to displayName(keyStroke.removePrefix("ctrl "), mac))
         if (keyStroke.startsWith("meta ")) return tr("key.withCmd", "key" to displayName(keyStroke.removePrefix("meta "), mac))
@@ -139,5 +144,13 @@ object AppShortcuts {
             "ESCAPE" -> tr("key.escape")
             else -> keyStroke
         }
+    }
+
+    /** [keyStroke] with Cmd in the form of the macOS menus: the modifier symbols in the order ⌃⌥⇧⌘, then the key. */
+    private fun macSymbols(keyStroke: String): String {
+        val parts = keyStroke.split(' ')
+        val modifiers = parts.dropLast(1).toSet()
+        val symbols = listOf("ctrl" to "⌃", "alt" to "⌥", "shift" to "⇧", "meta" to "⌘").filter { it.first in modifiers }.joinToString("") { it.second }
+        return symbols + displayName(parts.last(), true)
     }
 }

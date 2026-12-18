@@ -340,7 +340,7 @@ class RoughReviewTest {
             assertEquals("a", window.selectedPointId)
             assertFalse(shown("review-overlap-note"))
             assertTrue(bar.deleteButtonsForTest.isEmpty())
-            key("ctrl Z")
+            key(AppShortcuts.UNDO.keyStroke)
             assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
             assertEquals(mapOf("a" to listOf(2), "b" to listOf(1)), window.overlapsForTest())
         }
@@ -350,14 +350,14 @@ class RoughReviewTest {
         key("DELETE")                                                             // an automatic point goes with no question
         assertEquals(listOf("a"), host.declined)
         assertEquals(listOf("b", "c"), host.points().map { it.id })
-        key("ctrl Z")
+        key(AppShortcuts.UNDO.keyStroke)
         assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
         assertEquals("a", window.selectedPointId)
         key("N")                                                                  // a point after a, up to b
         val added = host.points().map { it.id } - setOf("a", "b", "c")
         assertEquals(1, added.size)
         assertEquals(4, list.model.size)
-        key("ctrl Z")
+        key(AppShortcuts.UNDO.keyStroke)
         assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
     }
 
@@ -419,7 +419,7 @@ class RoughReviewTest {
             assertTrue(player.playing)
             window.gapAction("p6|p7", ReviewGapAction.ADD)
             assertEquals(11, host.points().size)
-            key("ctrl Z")
+            key(AppShortcuts.UNDO.keyStroke)
             window.gapAction("p6|p7", ReviewGapAction.CLOSE)
             assertEquals(emptyList(), window.gapKeys)
         }
@@ -744,7 +744,7 @@ class RoughReviewTest {
                 assertNull(window.actionMap.get("review.shift DELETE"))
                 assertNull(window.labelStatusText)
                 assertEquals(emptyList(), window.labelKeys)
-                assertEquals(tr("detect.review.deleteTip", "key" to AppShortcuts.DELETE.display), (window.find("review-delete") as JButton).toolTipText)
+                assertEquals(trUndo("detect.review.deleteTip", "key" to AppShortcuts.DELETE.display), (window.find("review-delete") as JButton).toolTipText)
                 key("DELETE")
                 assertEquals(listOf("a"), host.declined)
                 assertEquals(emptyMap(), host.reasons)                            // the normal delete has no reason
@@ -785,7 +785,7 @@ class RoughReviewTest {
                 fun state(key: String) = org.litvin.autodetect.LabelRecord.read(dir)!!.items.first { it.key == key }
                 assertEquals("added" to listOf("new0"), state("weak:100").let { it.state to it.pointIds })
                 assertEquals("closed", state("long:c|d").state)
-                key("ctrl Z")                                                     // the add goes, and the row is open again
+                key(AppShortcuts.UNDO.keyStroke)                                                     // the add goes, and the row is open again
                 assertEquals("open" to emptyList(), state("weak:100").let { it.state to it.pointIds })
                 assertTrue("weak:100" in window.labelKeys)
                 window.labelAction("weak:100", ReviewGapAction.ADD)
@@ -793,7 +793,7 @@ class RoughReviewTest {
                 list.selectedIndex = (0 until list.model.size).first { list.model.getElementAt(it).toString().contains("id=a") }
                 key("shift DELETE")                                               // a: a fault serve
                 assertEquals(mapOf("a" to "fault"), host.reasons)
-                assertEquals("Point 1 is deleted as a fault serve. Ctrl+Z puts it back.", text("review-message"))
+                assertEquals("Point 1 is deleted as a fault serve. ${AppShortcuts.UNDO.display} puts it back.", text("review-message"))
                 key("DELETE")                                                     // b (selected next): another reason
                 assertEquals(mapOf("a" to "fault", "b" to "other"), host.reasons)
                 window.labelKeys.forEach { window.labelAction(it, ReviewGapAction.CLOSE) }
@@ -891,8 +891,8 @@ class RoughReviewTest {
                 assertEquals(true, host.points().first { it.id == "r1" }.auto?.checked)
                 assertNull(record())
                 assertEquals(emptyList(), window.removedIds)
-                assertEquals(tr("detect.review.removed.back"), text("review-message"))
-                key("ctrl Z")                                                             // the point goes; the row is open again
+                assertEquals(trUndo("detect.review.removed.back"), text("review-message"))
+                key(AppShortcuts.UNDO.keyStroke)                                                             // the point goes; the row is open again
                 assertEquals(listOf("a", "b"), host.points().map { it.id })
                 assertEquals(emptyList(), host.declined)                                  // not a delete of the user
                 assertEquals(true, record()?.openRemoved)
@@ -942,7 +942,7 @@ class RoughReviewTest {
                 val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
                 val close = assertNotNull(window.gapButtonBounds(index, ReviewGapAction.CLOSE))
                 val tip = java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, close.x + 2, close.y + 2, 0, false)
-                assertEquals(tr("detect.review.gapItem.closeTip", "key" to AppShortcuts.DELETE.display), list.getToolTipText(tip))
+                assertEquals(trUndo("detect.review.gapItem.closeTip", "key" to AppShortcuts.DELETE.display), list.getToolTipText(tip))
                 key("G")                                                                  // G goes to the gap item
                 assertTrue(window.chipTextsForTest.single().startsWith(tr("detect.review.tag.gap")), window.chipTextsForTest.toString())
                 key("R")                                                                  // R adds a point in the gap
@@ -950,8 +950,8 @@ class RoughReviewTest {
                 assertEquals(45_000 to 95_000, host.points().first { it.id == "new0" }.let { it.startMs to it.endMs })
                 assertEquals(true to "new0", record().kept to record().addedId)
                 assertEquals(emptyList(), window.removedIds)
-                assertEquals(tr("detect.review.added"), text("review-message"))
-                key("ctrl Z")                                                             // the point goes; the item is open again
+                assertEquals(trUndo("detect.review.added"), text("review-message"))
+                key(AppShortcuts.UNDO.keyStroke)                                                             // the point goes; the item is open again
                 assertEquals(listOf("a", "b", "c"), ids(host))
                 assertEquals(true, record().openRemoved)
                 assertNull(record().addedId)
@@ -963,7 +963,7 @@ class RoughReviewTest {
                 assertEquals(tr("detect.review.gapClosed"), text("review-message"))
                 assertEquals("To review: 3 of 3 points", text("review-count"))
                 assertFalse(shown("review-chips"))
-                key("ctrl Z")                                                             // the item is open again
+                key(AppShortcuts.UNDO.keyStroke)                                                             // the item is open again
                 assertEquals(listOf("g1"), window.removedIds)
                 assertEquals(tr("detect.review.gapItem.reopened"), text("review-message"))
                 window.acceptAll()                                                // the points only
@@ -1124,7 +1124,7 @@ class RoughReviewTest {
                     val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
                     val add = assertNotNull(window.gapButtonBounds(index, ReviewGapAction.ADD))
                     val tip = java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, add.x + 2, add.y + 2, 0, false)
-                    assertEquals(tr("detect.review.candidate.addTip"), list.getToolTipText(tip))
+                    assertEquals(trUndo("detect.review.candidate.addTip"), list.getToolTipText(tip))
                     list.selectedIndex = 0
                     key("G")                                                              // G goes to the possible point
                     assertTrue(window.chipTextsForTest.single().startsWith(tr("detect.review.tag.candidate")), window.chipTextsForTest.toString())
@@ -1135,9 +1135,9 @@ class RoughReviewTest {
                     assertEquals(true, added.auto?.checked)
                     assertEquals(Outcome.NONE, host.winnerOf(added.id))
                     assertEquals(added.id, records().single().addedId)
-                    assertEquals(tr("detect.review.candidate.back"), text("review-message"))
+                    assertEquals(trUndo("detect.review.candidate.back"), text("review-message"))
                     assertEquals(emptyList(), window.removedIds)
-                    key("ctrl Z")                                                         // the point and the record go
+                    key(AppShortcuts.UNDO.keyStroke)                                                         // the point and the record go
                     assertEquals(points.map(PointV1::id), host.points().map(PointV1::id))
                     assertEquals(emptyList(), records())
                     assertEquals(listOf("cand:c"), window.removedIds)
@@ -1148,7 +1148,7 @@ class RoughReviewTest {
                     assertEquals(points.map(PointV1::id), host.points().map(PointV1::id))
                     assertEquals(emptyList(), host.declined)
                     assertEquals(true to (42_000 to 47_000), records().single().let { it.kept to (it.pointStartMs to it.pointEndMs) })
-                    assertEquals(tr("detect.review.candidate.closed"), text("review-message"))
+                    assertEquals(trUndo("detect.review.candidate.closed"), text("review-message"))
                     assertEquals(emptyList(), window.removedIds)
                 }
                 review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {

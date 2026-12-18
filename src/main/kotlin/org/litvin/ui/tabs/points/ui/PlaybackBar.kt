@@ -250,9 +250,15 @@ internal class PlaybackBar(
          * A narrow right side shows the last button without its text first (the replay button), then the one before it
          * (Comment), and so on. The tooltips keep the names. A long translation must not push the buttons out of the
          * bar (B-11 E4-T8).
+         * The [actions] of the review ("Start here" and "End here") are a pair: both show their texts, or both show
+         * only the icon and the key (S6 Mac check, 2026-12-18: "End here" was an icon next to "Start here" with text).
          */
         private fun fitRightSide(space: Int) {
-            val withText = (rightButtons.size downTo 0).firstOrNull { rightWidth(it) <= space } ?: 0
+            val withText = if (actions != null) {
+                if (rightWidth() <= space) rightButtons.size else 0
+            } else {
+                (rightButtons.size downTo 0).firstOrNull { rightWidth(it) <= space } ?: 0
+            }
             rightButtons.forEachIndexed { index, button -> setText(button, if (index < withText) rightText(index) else "") }
         }
 

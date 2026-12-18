@@ -117,6 +117,24 @@ class PlaybackBarTest {
     }
 
     @Test
+    fun theTwoActionsOfTheReviewShowTheirTextsTogetherOrNeither() {
+        // S6 Mac check (2026-12-18): "End here" was only an icon and its key next to "Start here" with its text
+        SwingUtilities.invokeAndWait {
+            val start = org.litvin.ui.commons.UiButton("Start here", org.kordamp.ikonli.material2.Material2AL.FIRST_PAGE).apply { keys = listOf("I") }
+            val end = org.litvin.ui.commons.UiButton("End here", org.kordamp.ikonli.material2.Material2AL.LAST_PAGE).apply { keys = listOf("O") }
+            val bar = PlaybackBar(onTogglePlay = {}, onNudge = {}, onAddComment = {}, onSpeedIndex = {}, actions = listOf(start, end), low = true)
+            bar.setTime(15_774_000, 36_058_600)
+            val forms = (1600 downTo 600 step 4).map { w ->
+                bar.setSize(w, bar.preferredSize.height)
+                bar.layoutRecursively()
+                assertEquals(start.text.isNullOrEmpty(), end.text.isNullOrEmpty(), "$w: start '${start.text}', end '${end.text}'")
+                start.text.orEmpty()
+            }.distinct()
+            assertEquals(listOf("Start here", ""), forms, "a wide bar shows both texts, a narrow bar neither")
+        }
+    }
+
+    @Test
     fun theSpeedListSendsTheSelectedPresetAndSetSpeedIndexDoesNot() {
         val indexes = mutableListOf<Int>()
         SwingUtilities.invokeAndWait {

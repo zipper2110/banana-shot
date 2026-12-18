@@ -24,7 +24,7 @@ internal enum class ReviewGapAction {
     val tip: String
         get() = when (this) {
             PLAY -> tr("detect.review.gap.playTip")
-            ADD -> tr("detect.review.gap.addTip")
+            ADD -> trUndo("detect.review.gap.addTip")
             CLOSE -> tr("detect.review.gap.closeTip")
         }
 }

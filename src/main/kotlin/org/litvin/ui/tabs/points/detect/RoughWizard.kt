@@ -494,6 +494,7 @@ internal class RoughWizard(
         val main = Stack(gap = FocusLayout.PART_GAP).apply {
             name = "detect-notice"
             computerCheck?.component?.let { add(it) }
+            add(FocusPages.noticeDoes())
             add(FocusPages.noticeTiles(host::openFeedback))
         }
         return FocusPage(focusSteps, FocusCard(hero, main, foot, "detect-notice-card"))

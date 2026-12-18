@@ -181,7 +181,7 @@ internal class ReviewBoundsBar(
         deleteButtons = covered.map { other ->
             UiButton(tr("detect.review.overlap.delete", "number" to other.number), Material2AL.DELETE_OUTLINE, UiButton.Kind.DANGER, buttonHeight = BUTTON_HEIGHT, fontSize = 11.5f, padX = 8, iconSize = 14).apply {
                 name = "review-delete-overlapped-${other.number}"
-                toolTipText = tr("detect.review.overlap.deleteTip", "number" to other.number)
+                toolTipText = trUndo("detect.review.overlap.deleteTip", "number" to other.number)
                 // Space plays the video, so the button does not take the focus
                 isFocusable = false
                 addActionListener { onDeleteOther(other.id) }

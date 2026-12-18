@@ -21,6 +21,8 @@
         <revision>1.6.1-SNAPSHOT</revision>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <kotlin.code.style>official</kotlin.code.style>
+        <!-- More options for the JVM of the unit tests. The macOS CI job sets -Dsun.java2d.metal=false (B-64). -->
+        <surefire.extraArgLine></surefire.extraArgLine>
         <kotlin.compiler.jvmTarget>17</kotlin.compiler.jvmTarget>
         <maven.compiler.release>17</maven.compiler.release>
         <app.mainClass>org.litvin.SwingMainApp</app.mainClass>
@@ -86,7 +88,7 @@
                 <version>2.22.2</version>
                 <configuration>
                     <!-- The tests use fixed English formats, also on a PC with other regional formats (B-11). -->
-                    <argLine>-Duser.language=en -Duser.country=US -Duser.language.format=en -Duser.country.format=US</argLine>
+                    <argLine>-Duser.language=en -Duser.country=US -Duser.language.format=en -Duser.country.format=US ${surefire.extraArgLine}</argLine>
                     <systemPropertyVariables>
                         <!-- BuildInfoTest compares BuildInfo.VERSION with this value. -->
                         <bananashot.test.projectVersion>${project.version}</bananashot.test.projectVersion>

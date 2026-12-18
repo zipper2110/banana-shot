@@ -142,7 +142,11 @@ The work for the paid version is in `backlog-paid.md`.
   `OverrideScoreDialogTest`): SIGBUS in `realizeClassWithoutSwift`
   (`libobjc`), thread "Java2D Queue Flusher", JDK 25.0.5.1. The try: the
   job `macos-test` sets `JAVA_TOOL_OPTIONS=-Dsun.java2d.metal=false`
-  (CI only). Result: open.
+  (CI only). Result: run 50307467051 (2 attempts): no crash, 2754 tests
+  ran, but `InstanceLockTest` failed 2 times, because the "Picked up
+  JAVA_TOOL_OPTIONS" line went into the output of its probe process. The
+  option now goes only to the test JVM (`-Dsurefire.extraArgLine` of
+  `pom.xml`). Result: open.
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 

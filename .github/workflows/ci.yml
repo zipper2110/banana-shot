@@ -65,10 +65,14 @@ jobs:
 
       - name: Build and run tests
         # B-64: the Metal pipeline of Java2D crashes on the virtual GPU of the runner (MTLRenderQueue.flushBuffer).
-        # The tests of this job use the OpenGL pipeline. The app and the UI flow job do not change.
-        env:
-          JAVA_TOOL_OPTIONS: -Dsun.java2d.metal=false
-        run: mvn -B test
+        # The JVM of the unit tests uses the OpenGL pipeline. Not JAVA_TOOL_OPTIONS: its "Picked up" line goes into the
+        # output of the child processes of the tests (InstanceLockTest). The app and the UI flow job do not change.
+        run: mvn -B test -Dsurefire.extraArgLine=-Dsun.java2d.metal=false
+
+      - name: Show the Java2D pipeline of the test JVM
+        # The surefire reports keep the system properties of the test JVM (B-64).
+        if: always()
+        run: grep -h -o 'name="sun.java2d.metal" value="[^"]*"' target/surefire-reports/TEST-*.xml | sort | uniq -c || true
 
       - name: Show the output of a crashed test process
         # surefire keeps the output of a test JVM that crashed in .dumpstream files, and the JVM writes hs_err files.

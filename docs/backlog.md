@@ -146,7 +146,10 @@ The work for the paid version is in `backlog-paid.md`.
   ran, but `InstanceLockTest` failed 2 times, because the "Picked up
   JAVA_TOOL_OPTIONS" line went into the output of its probe process. The
   option now goes only to the test JVM (`-Dsurefire.extraArgLine` of
-  `pom.xml`). Result: open.
+  `pom.xml`). Result: run 50311206513 passed 1 attempt: 2754 tests, no
+  failure, no crash, and all 387 test classes ran with
+  `sun.java2d.metal=false`. The other 2 attempts were cancelled before
+  the tests (a newer push). Open until 10 runs in a row pass.
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 

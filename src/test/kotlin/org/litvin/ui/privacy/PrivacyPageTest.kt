@@ -68,7 +68,7 @@ class PrivacyPageTest {
         listOf(
             "Essential statistics are on by default: app version, OS family, session length, the number of errors",
             "Turn them off to send no statistics at all",
-            "Extended statistics also send counts of the tabs and features you use, the export results, the detection steps you use and their results",
+            "Extended statistics also send how often you use tabs and features, how many exports you make and whether they succeed, which detection steps you go through and how they end",
             "and the number of automatic point detection runs (started, completed, failed)",
             "the app language, the system language (only the language, not the country)",
             "the theme settings, and the sports of your projects",

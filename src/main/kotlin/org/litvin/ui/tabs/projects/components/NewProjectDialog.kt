@@ -155,7 +155,7 @@ class NewProjectDialog private constructor(
         addActionListener { create() }
     }
 
-    /** A150: creates the project, opens the Points tab, and starts the detection wizard. */
+    /** A150: creates the project and opens the Detect tab, where the user sets up the detection and starts it. */
     private val detectButton = UiButton(tr("projects.new.createDetect"), Material2AL.INSIGHTS, UiButton.Kind.LIME_OUTLINE).apply {
         name = "new-project-create-detect"
         toolTipText = tr("projects.new.createDetect.tooltip")
@@ -275,8 +275,8 @@ class NewProjectDialog private constructor(
         showVideoExplanation(null)
         val valid = nameMessage == null && videoMessage == null
         createButton.isEnabled = valid && !checking
-        // The detection reads one video file: a match of several files (B-49) has no detection.
-        detectButton.isEnabled = valid && !checking && files.size <= 1
+        // A match of several files (B-49) can use the detection too: the runner reads all its files (A197 item 29).
+        detectButton.isEnabled = valid && !checking
         // The input boxes paint a red border for an error.
         contentPane?.repaint()
         return valid

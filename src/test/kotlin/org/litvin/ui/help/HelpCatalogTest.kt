@@ -50,4 +50,15 @@ class HelpCatalogTest {
         assertTrue(AppShortcuts.TOGGLE_FRAME_STEP in points)
         assertTrue(AppShortcuts.SHIFT_UP in crop)
     }
+
+    @Test
+    fun `the Points help lists the zoom keys of the timeline`() {
+        // The zoom keys are not AppShortcuts: the rows give the key chips. "Ctrl" and "+", or "⌘+" on macOS.
+        val zoom = HelpCatalog.content(HelpPage.POINTS).shortcuts.filter { it.shortcut == null }
+        assertEquals(listOf("+", "-", "0"), zoom.map { it.keys.last().takeLast(1) })
+        zoom.forEach { row ->
+            assertTrue(row.action.isNotBlank())
+            assertTrue(row.keys.none { it.isBlank() }, "${row.keys}")
+        }
+    }
 }

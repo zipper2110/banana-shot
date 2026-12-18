@@ -33,9 +33,14 @@ enum class HelpPage(private val titleKey: String, private val paid: Boolean = fa
     }
 }
 
+/**
+ * A row of the shortcut table. [keys] are the texts of the key chips. [shortcut] is null for a key that is not an
+ * [AppShortcut], for example a zoom key of the Points timeline ([timelineZoomKeys]).
+ */
 data class HelpShortcut(
-    val shortcut: AppShortcut,
+    val shortcut: AppShortcut?,
     val action: String,
+    val keys: List<String> = shortcut?.display?.split('+').orEmpty(),
 )
 
 data class HelpContent(
@@ -60,6 +65,16 @@ object HelpCatalog {
     private val REVIEW_END_HERE = AppShortcut("O")
     private val REVIEW_UNDO = AppShortcuts.UNDO
     private val REVIEW_LATER = AppShortcut("ESCAPE")
+
+    private val isMac: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
+
+    /**
+     * The key chips of a zoom key of the Points timeline (TimelineZoomKeys): Ctrl with [key], or ⌘[key] on macOS, as
+     * the other Mac keys of the Help. The zoom keys are not [AppShortcut]s, because "+" and "-" are punctuation keys
+     * (KeyboardShortcutScanTest). "ctrl 0" gives the name of Ctrl in the app language ("Strg" in German).
+     */
+    internal fun timelineZoomKeys(key: String): List<String> =
+        if (isMac) listOf("\u2318$key") else listOf(AppShortcuts.displayName("ctrl 0").substringBefore('+'), key)
 
     /** The help pages in the app language. The texts are in the help catalog files. */
     val pages: List<HelpContent>
@@ -218,6 +233,7 @@ object HelpCatalog {
                 tr("help.points.action.11"),
                 tr("help.points.action.12"),
                 tr("help.points.action.13"),
+                tr(if (isMac) "help.points.action.14.mac" else "help.points.action.14"),
             ),
             goodToKnow = listOf(
                 tr("help.points.note.1"),
@@ -241,6 +257,7 @@ object HelpCatalog {
                 tr("help.points.note.19"),
                 tr("help.points.note.20"),
                 tr("help.points.note.22"),
+                tr("help.points.note.23"),
             ),
             shortcuts = listOf(
                 HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.points.shortcut.playPause")),
@@ -267,6 +284,9 @@ object HelpCatalog {
                 HelpShortcut(AppShortcuts.SHIFT_RIGHT, tr("help.points.shortcut.shiftRight")),
                 HelpShortcut(AppShortcuts.UP, tr("help.points.shortcut.up")),
                 HelpShortcut(AppShortcuts.DOWN, tr("help.points.shortcut.down")),
+                HelpShortcut(null, tr("help.points.shortcut.zoomIn"), timelineZoomKeys("+")),
+                HelpShortcut(null, tr("help.points.shortcut.zoomOut"), timelineZoomKeys("-")),
+                HelpShortcut(null, tr("help.points.shortcut.zoomFit"), timelineZoomKeys("0")),
                 HelpShortcut(AppShortcuts.HELP, tr("help.points.shortcut.help")),
             ),
         ),
@@ -426,6 +446,7 @@ object HelpCatalog {
             tr("help.detect.note.5"),
             tr("help.detect.note.6"),
             tr("help.detect.note.7"),
+            tr("help.detect.note.8"),
         ),
         shortcuts = listOf(
             HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.detect.shortcut.playPause")),

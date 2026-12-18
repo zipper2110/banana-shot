@@ -180,7 +180,7 @@ class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayou
         shortcuts.forEachIndexed { index, shortcut ->
             val keys = JPanel(FlowLayout(FlowLayout.LEFT, 3, 0)).apply {
                 isOpaque = false
-                shortcut.shortcut.display.split('+').forEach { add(KeyChip(it, KEY_STYLE)) }
+                shortcut.keys.forEach { add(KeyChip(it, KEY_STYLE)) }
                 preferredSize = Dimension(150, KEY_STYLE.height)
             }
             val row = LeadRow(keys, bodyText(shortcut.action), 150, 12, Insets(8, 12, 8, 12))

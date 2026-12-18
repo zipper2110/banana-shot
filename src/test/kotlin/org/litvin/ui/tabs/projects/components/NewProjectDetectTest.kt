@@ -49,14 +49,15 @@ class NewProjectDetectTest {
     }
 
     @Test
-    fun `a match of several files has no detection`() = withVideos { a, b ->
+    fun `a match of several files can use the detection too`() = withVideos { a, b ->
         SwingUtilities.invokeAndWait {
             val dialog = NewProjectDialog.build(
                 NewProjectRequest("Final", a.path, sourceVideoPaths = listOf(a.path, b.path), offerDetection = true),
             )
             try {
                 assertTrue((dialog.find("new-project-create") as AbstractButton).isEnabled)
-                assertFalse((dialog.find("new-project-create-detect") as AbstractButton).isEnabled)
+                // The release runner reads a match of several files (A197 item 29), so the button is on.
+                assertTrue((dialog.find("new-project-create-detect") as AbstractButton).isEnabled)
             } finally {
                 dialog.dispose()
             }

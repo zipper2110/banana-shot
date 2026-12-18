@@ -33,6 +33,8 @@ class HintController(private val registry: HintRegistry) {
         val within: JComponent?,
         val after: HintId?,
         val onClose: () -> Unit,
+        /** The hint goes before the other hints ([show] with first = true). */
+        val first: Boolean = false,
     )
 
     private class Shown(val request: Request, val balloon: HintBalloon)
@@ -88,7 +90,8 @@ class HintController(private val registry: HintRegistry) {
      * screen, or while the hint [after] is not closed. Does nothing for a closed hint. A hint that is already on the
      * screen at a different anchor or area moves there. With an [area], the balloon points at that area of [anchor]
      * (see [HintBalloon.showAt]). With [within], the balloon stays inside that component (for example, the list column
-     * beside the video). [onClose] runs after the user clicks the close button.
+     * beside the video). [onClose] runs after the user clicks the close button. With [first], the hint goes before
+     * the other hints: a balloon on the screen goes back to the front of the queue, and shows after this one.
      */
     fun show(
         hint: HintId,
@@ -98,31 +101,43 @@ class HintController(private val registry: HintRegistry) {
         area: Rectangle? = null,
         within: JComponent? = null,
         after: HintId? = null,
+        first: Boolean = false,
         onClose: () -> Unit = {},
     ) {
         if (registry.isDismissed(hint)) return
-        val request = Request(hint, anchor, message, placement, area, within, after, onClose)
+        val request = Request(hint, anchor, message, placement, area, within, after, onClose, first)
         val current = shown
-        if (current != null) {
-            if (current.request.hint != hint) {
-                enqueue(request)
+        if (current != null && current.request.hint != hint && first && ready(request) && !blocked(request)) {
+            // The balloon on the screen waits: this hint goes first
+            suspendShown()
+        }
+        val now = shown
+        if (now != null) {
+            if (now.request.hint != hint) {
+                enqueue(request, first)
                 return
             }
-            if (current.request.anchor === anchor && current.request.area == area) return
+            if (now.request.anchor === anchor && now.request.area == area) return
             // The anchor changed, for example because the rows were built again. Move the balloon before the queue.
             shown = null
-            current.balloon.hideBalloon()
+            now.balloon.hideBalloon()
         }
         if (blocked(request) || !ready(request)) {
+            enqueue(request, first)
+            return
+        }
+        // A hint with first = true waits in the queue (for example after a dialog): it shows before this one
+        if (!first && waiting.any { it.first && it.hint != hint && ready(it) && !blocked(it) }) {
             enqueue(request)
+            showNext()
             return
         }
         if (!display(request)) showNext()
     }
 
-    private fun enqueue(request: Request) {
+    private fun enqueue(request: Request, first: Boolean = false) {
         waiting.removeAll { it.hint == request.hint }
-        waiting.addLast(request)
+        if (first) waiting.addFirst(request) else waiting.addLast(request)
     }
 
     /** True while a toast, or a modal dialog that does not hold the anchor of [request], is on the screen. */
@@ -231,7 +246,8 @@ class HintController(private val registry: HintRegistry) {
     private fun showNext() {
         while (shown == null) {
             waiting.removeAll { registry.isDismissed(it.hint) }
-            val next = waiting.firstOrNull { ready(it) && !blocked(it) } ?: return
+            val next = waiting.firstOrNull { it.first && ready(it) && !blocked(it) }
+                ?: waiting.firstOrNull { ready(it) && !blocked(it) } ?: return
             waiting.remove(next)
             display(next)
         }

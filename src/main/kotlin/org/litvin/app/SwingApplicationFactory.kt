@@ -114,9 +114,6 @@ object SwingApplicationFactory {
     private const val CARD_DETECT = "detect"
     private const val CARD_EXPORT = "export"
     private const val CARD_STATS = "stats"
-
-    /** The tabs with no video right of the sidebar: the hint at Detect in the sidebar can show there. */
-    private val DETECT_NEW_HINT_CARDS = setOf(CARD_DETECT, CARD_STATS, CARD_EXPORT)
     private const val CARD_SHARE = "share"
     private const val CARD_ADJUST_VIDEO = "adjust-video"
     private const val CARD_TEST = "test"
@@ -483,9 +480,10 @@ object SwingApplicationFactory {
             }
 
             /**
-             * The author (2026-12-18): "New: Detect can find the points" at Detect in the sidebar, after the first
-             * project open. The balloon is right of the sidebar, so it shows only on a tab with no video there (Detect,
-             * Stats, Export); on the other tabs it waits. A click on Detect closes it: the user found the tab.
+             * The manager (2026-12-18): "New: Detect can find the points" at Detect in the sidebar, at the first project
+             * open after the update, on the tab that opens (most often Points). It can cover the left edge of the video
+             * until the user closes it. It goes before the other hints. A click on Detect closes it: the user found
+             * the tab.
              */
             fun detectNewHint(card: String, byUser: Boolean) {
                 val button = btnDetect ?: return
@@ -493,14 +491,11 @@ object SwingApplicationFactory {
                     hints.dismiss(HintId.DETECT_NEW)
                     return
                 }
-                if (projectOpen && card in DETECT_NEW_HINT_CARDS) {
-                    EventQueue.invokeLater {
-                        if (currentCard == card && button.isShowing) {
-                            hints.show(HintId.DETECT_NEW, button, tr("detect.hint.new"), HintBalloon.Placement.RIGHT)
-                        }
+                if (!projectOpen || card == CARD_PROJECTS) return
+                EventQueue.invokeLater {
+                    if (currentCard == card && button.isShowing) {
+                        hints.show(HintId.DETECT_NEW, button, tr("detect.hint.new"), HintBalloon.Placement.RIGHT, first = true)
                     }
-                } else {
-                    hints.hide(HintId.DETECT_NEW)
                 }
             }
 

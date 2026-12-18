@@ -92,6 +92,34 @@ class HintControllerTest {
     }
 
     @Test
+    fun aFirstHintGoesBeforeTheOtherHints() {
+        onEdt { hints.show(HintId.POINT_ROW, second, "row") }
+        onEdt { hints.show(HintId.DETECT_NEW, first, "new", first = true) }
+        assertEquals(listOf("new"), balloonTexts(), "The first hint takes the place of the balloon on the screen")
+        assertEquals(listOf(HintId.POINT_ROW), hints.waitingHints)
+
+        // A hint that comes later waits too
+        onEdt { hints.show(HintId.SERVE_MARK, second, "serve") }
+        closeBalloon()
+        assertEquals(listOf("row"), balloonTexts(), "The hint that was on the screen comes back first")
+    }
+
+    @Test
+    fun aFirstHintInTheQueueShowsBeforeALaterHint() {
+        val dialog = onEdtGet { JDialog(frame, "Score settings", true).apply { contentPane.add(JButton("OK")); pack() } }
+        SwingUtilities.invokeLater { dialog.isVisible = true }
+        waitFor { dialog.isShowing }
+        onEdt { hints.show(HintId.DETECT_NEW, first, "new", first = true) }
+        onEdt { dialog.dispose() }
+        // The dialog closes, and the app asks for its own hint at once: the first hint still goes first
+        onEdt { hints.show(HintId.SCORE_SETTINGS, second, "settings") }
+        waitFor { balloonTexts().isNotEmpty() }
+        assertEquals(listOf("new"), balloonTexts())
+        closeBalloon()
+        assertEquals(listOf("settings"), balloonTexts())
+    }
+
+    @Test
     fun noBalloonWhileAModalDialogShows() {
         onEdt { hints.show(HintId.HELP_BUTTON, first, "first") }
         assertEquals(listOf("first"), balloonTexts())

@@ -41,6 +41,21 @@ class HintsUiFlowIT {
     }
 
     @Test
+    fun `the hint at Detect shows on the Points tab that opens, and a click on Detect closes it`(context: UiFlowContext) {
+        val project = context.fixtures.exportReadyProject()
+        val application = ApplicationScreen(context)
+        application.projects.open().openRecent(project.manifest.id)
+        // The first open of the Points tab asks for the scoring settings: the hint waits for the dialog
+        runCatching { application.eventually("the scoring settings") { context.driver.requireShowing("score-settings-cancel") } }
+            .onSuccess { context.driver.click("score-settings-cancel") }
+        application.points.assertReady()
+        application.eventually("the hint at Detect in the sidebar") { assertBalloons(listOf(tr("detect.hint.new"))) }
+        context.screenshots.capture("points-point-start", "hint-detect-new-points")
+        context.driver.click("nav-detect")
+        application.eventually("no hint after the click on Detect") { assertBalloons(emptyList()) }
+    }
+
+    @Test
     fun `the New project window shows the hint at Create and detect points`(context: UiFlowContext) {
         val application = ApplicationScreen(context)
         application.projects.open().openNewProjectDialog()

@@ -306,6 +306,11 @@ internal class FocusHero(
      * (step 1, the user 2026-12-17: "Let it have a small one"). False: a TIGHT card has no picture.
      */
     private val tightPicture: Boolean = false,
+    /**
+     * The height of the picture for the height of the density: step 0 shows a count under the clips, so its picture
+     * is higher than the 150 px of the others (the author, 2026-12-18: design/detect-earlier-run).
+     */
+    private val pictureHeightFactor: Double = 1.0,
 ) : JPanel(null), HeightForWidth {
     private val texts = Stack(gap = textGap)
 
@@ -345,7 +350,7 @@ internal class FocusHero(
     private fun pictureSize(width: Int = this.width.takeIf { it > 0 } ?: FocusLayout.CARD_MAX): Dimension? {
         if (picture != null && smallTight) return tightPictureSize(width)
         if (picture == null || density.pictureHeight <= 0) return null
-        val column = textColumn ?: return Dimension((density.pictureHeight * pictureAspect).toInt(), density.pictureHeight)
+        val column = textColumn ?: (density.pictureHeight * pictureHeightFactor).toInt().let { h -> return Dimension((h * pictureAspect).toInt(), h) }
         val full = (width - 2 * padX - gap - column).coerceAtLeast(1)
         val w = if (density == Density.FULL) full else minOf(full, (SMALL_COLUMN_PICTURE * pictureAspect).toInt())
         return Dimension(w, (w / pictureAspect).toInt())

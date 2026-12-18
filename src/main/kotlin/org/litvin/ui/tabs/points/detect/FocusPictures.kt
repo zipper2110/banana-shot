@@ -7,7 +7,6 @@ import java.awt.Color
 import java.awt.Dimension
 import java.awt.Graphics
 import java.awt.Graphics2D
-import java.awt.geom.Arc2D
 import java.awt.geom.Ellipse2D
 import java.awt.geom.Path2D
 import java.awt.geom.RoundRectangle2D
@@ -17,7 +16,7 @@ import javax.swing.JComponent
 // design pixels (most are 220 x 150, as in the mockups) and scales to the size that the card gives it.
 
 /** A drawn picture of a card. [paintArt] draws in a box of [designWidth] x [designHeight]. */
-internal abstract class HeroArt(private val designWidth: Double = 220.0, private val designHeight: Double = 150.0) : JComponent() {
+internal abstract class HeroArt(private val designWidth: Double = 220.0, val designHeight: Double = 150.0) : JComponent() {
     init {
         preferredSize = Dimension(designWidth.toInt(), designHeight.toInt())
     }
@@ -248,25 +247,13 @@ internal class PauseArt : HeroArt() {
 }
 
 /**
- * Step 0, a run with added points: a ring of the reviewed part. [big] is the number in the middle, [sub] the text under
- * it ("points", or "of 38 reviewed"), and [part] the reviewed part (0 to 1).
+ * The count under the clips of step 0 (the author, 2026-12-18: design/detect-earlier-run): [big] ("38", or "12 of
+ * 38"), [sub] under it ("points, all reviewed"), and with [part] (0 to 1) a small lime bar of the reviewed part.
  */
-internal class RingArt(private val big: String, private val sub: String, private val part: Double) : HeroArt() {
-    override fun paintArt(g: Graphics2D) = with(g) {
-        // bRing of the mockup: a 140 px svg (the radius 61, a 10 px --track ring, the number 600 36px at the center + 4,
-        // the text 11.5 px at the center + 24) that `.b-hero svg` scales to the 150 px height of the picture
-        val k = 150.0 / 140.0
-        val r = 61.0 * k
-        circle(110.0, 75.0, r, null, Palette.TRACK, (10 * k).toFloat())
-        if (part > 0) {
-            color = if (part >= 1.0) Palette.LIME else Palette.LIME_FILL
-            stroke = BasicStroke((10 * k).toFloat(), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-            draw(Arc2D.Double(110 - r, 75 - r, 2 * r, 2 * r, 90.0, -360.0 * part.coerceIn(0.0, 1.0), Arc2D.OPEN))
-        }
-        centered(big, 110.0, 75 + 4 * k, (36 * k).toFloat(), Palette.FG, UiKit.Weight.SEMIBOLD)
-        centered(sub, 110.0, 75 + 24 * k, (11.5 * k).toFloat(), Palette.FG_2, maxWidth = 110.0)
-    }
-}
+internal data class ClipsCount(val big: String, val sub: String, val part: Double? = null)
+
+/** The height of the clips picture with a count under the clips. */
+private const val COUNT_ART_HEIGHT = 214.0
 
 /**
  * Step 5 (.clips-art of step-5-result.html, option B): a fan of three rally clips with a check on the front clip. The
@@ -274,8 +261,15 @@ internal class RingArt(private val big: String, private val sub: String, private
  * ring; each one has a play disc and its [tags] (the length of the rally) at the bottom left. Q-C (the manager,
  * 2026-12-16): the clips show real frames of the video ([setFrame], read off the event thread); a clip with no frame
  * shows a drawn court. The order of the clips: left, right, front.
+ *
+ * Step 0 uses the same picture for a run with added points (the author, 2026-12-18): [count] shows under the clips,
+ * and the check shows only with [check] (all points are reviewed).
  */
-internal class ClipsArt(tags: List<String?> = emptyList()) : HeroArt(220.0, 150.0) {
+internal class ClipsArt(
+    tags: List<String?> = emptyList(),
+    private val check: Boolean = true,
+    private val count: ClipsCount? = null,
+) : HeroArt(220.0, if (count == null) 150.0 else COUNT_ART_HEIGHT) {
     var tags: List<String?> = tags
         set(v) {
             field = v
@@ -290,15 +284,27 @@ internal class ClipsArt(tags: List<String?> = emptyList()) : HeroArt(220.0, 150.
         repaint()
     }
 
-    override fun paintArt(g: Graphics2D) = with(g) {
+    override fun paintArt(g: Graphics2D): Unit = with(g) {
         // --x, --y and --r of each clip
         listOf(Triple(-46.0, 4.0, -12.0), Triple(46.0, 4.0, 12.0), Triple(0.0, -6.0, 0.0)).forEachIndexed { i, (dx, dy, r) ->
             drawClip(i, dx, dy, r, front = i == 2)
         }
         // .check: 30 px, --lime-fill, a 4 px --card ring, at the top right corner of the front clip
-        circle(177.0, 32.0, 19.0, Palette.CARD)
-        circle(177.0, 32.0, 15.0, Palette.LIME_FILL)
-        check(177.0, 32.5, 13.0, Palette.ON_LIME, 2.6f)
+        if (check) {
+            circle(177.0, 32.0, 19.0, Palette.CARD)
+            circle(177.0, 32.0, 15.0, Palette.LIME_FILL)
+            check(177.0, 32.5, 13.0, Palette.ON_LIME, 2.6f)
+        }
+        // The count of step 0 under the clips: the number (600 26 px, --fg), the text (12.5 px, --fg-2), and the bar
+        // of the reviewed part (120 x 4, --track, the lime part)
+        count?.let { c ->
+            centered(c.big, 110.0, 176.0, 26f, Palette.FG, UiKit.Weight.SEMIBOLD, maxWidth = 216.0)
+            centered(c.sub, 110.0, 195.0, 12.5f, Palette.FG_2, maxWidth = 216.0)
+            c.part?.let { part ->
+                round(50.0, 205.0, 120.0, 4.0, 2.0, Palette.TRACK)
+                if (part > 0) round(50.0, 205.0, 120.0 * part.coerceIn(0.0, 1.0), 4.0, 2.0, Palette.LIME)
+            }
+        }
     }
 
     private fun Graphics2D.drawClip(index: Int, dx: Double, dy: Double, angle: Double, front: Boolean) {

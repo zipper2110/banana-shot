@@ -506,10 +506,13 @@ internal class RoughWizard(
      * frame of the middle of each point, read off the event thread. With no video or no point, the picture shows
      * drawn courts. The frames have no adjustments of the project (the host does not give them).
      */
-    private fun resultArt(): ClipsArt {
+    private fun resultArt(): ClipsArt = clipsArt()
+
+    /** The clips picture of [resultArt], also for step 0: [check] and [count] as in [ClipsArt]. */
+    private fun clipsArt(check: Boolean = true, count: ClipsCount? = null): ClipsArt {
         val points = host.autoPoints().sortedBy { it.startMs }
         val picks = if (points.isEmpty()) emptyList() else listOf(0.2, 0.8, 0.5).map { points[kotlin.math.round((points.size - 1) * it).toInt()] }
-        val art = ClipsArt(picks.map { clipLength(it.endMs - it.startMs) })
+        val art = ClipsArt(picks.map { clipLength(it.endMs - it.startMs) }, check, count)
         val video = host.video?.takeIf { it.isFile }
         if (video == null || picks.isEmpty()) return art
         thread(isDaemon = true, name = "detect-result-frames") {
@@ -756,10 +759,18 @@ internal class RoughWizard(
         val run = earlier ?: return FocusPage(null, FocusCard(null, null, foot, "detect-earlier-card"))
         val auto = host.autoPoints()
         val title = if (run.finished) WizardTexts.EARLIER_TITLE_FINISHED else WizardTexts.EARLIER_TITLE
+        // The author (2026-12-18): a run with added points shows the clips of the Result step with the count under them
+        val art: HeroArt = if (FocusPages.earlierHasClips(run, auto)) {
+            val count = FocusPages.earlierCount(auto)
+            clipsArt(check = count.part == null && auto.all { it.auto?.checked == true }, count = count)
+        } else {
+            FocusPages.earlierArt(run)
+        }
         val hero = FocusHero(
-            FocusPages.earlierArt(run, auto), WizardTexts.ROW_EARLIER, title, FocusPages.earlierLede(run, auto),
+            art, WizardTexts.ROW_EARLIER, title, FocusPages.earlierLede(run, auto),
             extras = listOfNotNull(FocusPages.earlierMeta(run)), titleId = "detect-earlier-title", ledeId = "detect-earlier-state",
             eyebrowColor = if (run.failed) Palette.RED else Palette.LIME,
+            pictureAspect = art.aspect, pictureHeightFactor = art.designHeight / 150.0,
         )
         val main = FocusPages.earlierMain(run, hasServe(), earlierNext(run, auto))
         return FocusPage(null, FocusCard(hero, main, foot, "detect-earlier-card"))

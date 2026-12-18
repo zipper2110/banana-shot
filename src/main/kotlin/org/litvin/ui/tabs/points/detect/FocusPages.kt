@@ -38,8 +38,10 @@ internal object FocusTexts {
     fun next(step: String) = tr("detect.focus.next", "step" to step)
     fun stepsDone(done: Int, count: Int) = tr("detect.focus.stepsDone", "done" to done, "count" to count)
     fun runTime(time: String) = tr("detect.focus.runTime", "time" to time)
-    fun ringOf(count: Int) = tr("detect.focus.ring.of", "count" to count)
-    fun ringAll(count: Int) = tr("detect.focus.ring.all", "count" to count)
+    fun clipsOf(reviewed: Int, count: Int) = tr("detect.focus.clips.of", "reviewed" to reviewed, "count" to count)
+    fun clipsAll(count: Int) = tr("detect.focus.clips.all", "count" to count)
+    fun clipsSome(count: Int) = tr("detect.focus.clips.some", "count" to count)
+    fun clipsNone(count: Int) = tr("detect.focus.clips.none", "count" to count)
     val RUN_STEPS get() = tr("detect.focus.runSteps")
     val OPEN_POINTS get() = tr("detect.focus.openPoints")
     val STAGE_DONE get() = tr("detect.focus.stage.done")
@@ -86,15 +88,23 @@ internal object FocusPages {
         }
     }
 
-    /** The picture of step 0: the review ring of a run with added points, bars for a result to add, or a pause sign. */
-    fun earlierArt(run: EarlierRun, auto: List<PointV1>): HeroArt = when {
-        run.finished && run.imported && auto.isNotEmpty() -> {
-            val reviewed = auto.count { it.auto?.checked == true }
-            if (reviewed == auto.size) RingArt(auto.size.toString(), FocusTexts.ringAll(auto.size), 1.0)
-            else RingArt(reviewed.toString(), FocusTexts.ringOf(auto.size), reviewed.toDouble() / auto.size)
+    /** True when step 0 shows the clips of the points of the run: the run is finished and its points are added. */
+    fun earlierHasClips(run: EarlierRun, auto: List<PointV1>) = run.finished && run.imported && auto.isNotEmpty()
+
+    /** The picture of step 0 with no added points: bars for a result to add, or a pause sign. */
+    fun earlierArt(run: EarlierRun): HeroArt = if (run.finished) ResultBarsArt() else PauseArt()
+
+    /**
+     * The count under the clips of step 0 (the author, 2026-12-18): all reviewed ("38", "points, all reviewed"), the
+     * review in progress ("12 of 38", "points reviewed", and the bar), or not reviewed ("38", "points, not reviewed yet").
+     */
+    fun earlierCount(auto: List<PointV1>): ClipsCount {
+        val reviewed = auto.count { it.auto?.checked == true }
+        return when (reviewed) {
+            auto.size -> ClipsCount(auto.size.toString(), FocusTexts.clipsAll(auto.size))
+            0 -> ClipsCount(auto.size.toString(), FocusTexts.clipsNone(auto.size))
+            else -> ClipsCount(FocusTexts.clipsOf(reviewed, auto.size), FocusTexts.clipsSome(auto.size), reviewed.toDouble() / auto.size)
         }
-        run.finished -> ResultBarsArt()
-        else -> PauseArt()
     }
 
     /** The line under the title of step 0: what the run did, or how far the review is. */

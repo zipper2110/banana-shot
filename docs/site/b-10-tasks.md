@@ -129,6 +129,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 83 | Same guide, "At a glance" table, BananaShot column, row "Score on the video" (the author, 2026-12-18): "Yes, from the winners you pick" (was "Yes, from your clicks"; the score comes from the winner pick in both ways). All B-81 contradictions are decided. |
 | 84 | Scoreboard guide, method 3: "BananaShot works like this. It can also find the points for you ..." (manager, 2026-12-18). Decision 72 says that this passage uses the same words as the cut-dead-time guide, so decision 81 applies here too. |
 | 85 | Home, step 1, last sentence (the author, 2026-12-18): "By hand, any angle and any light work. The auto-detection works with many camera angles too." The JSON-LD featureList item follows: "Works with video from any phone or camera. By hand, any angle and any light work." Reason: "any angle and any light" is true only by hand (decision 78). |
+| 86 | Home, "Marking the points", the "Either way" line (the author, 2026-12-18): "the score comes from the winners you pick and the rules of your sport, ..." in place of "the score follows your clicks and the rules of your sport". The rest of the line stays. Same words as decision 83. |
 
 ## Open questions
 

@@ -5,6 +5,7 @@ import org.kordamp.ikonli.feather.Feather
 import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.AppInfo
+import org.litvin.ui.commons.DetectIcon
 import org.litvin.ui.commons.DialogKit
 import org.litvin.ui.commons.KeyChip
 import org.litvin.ui.commons.KeyChipStyle
@@ -86,7 +87,10 @@ class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayou
     private val navigation = ToolNav(
         "help-navigation",
         // The free version does not list the pages about paid features (docs/paid-features.md).
-        HelpPage.shown.map { page -> ToolNavItem(page, page.title, iconOf(page), captionOf(page)) },
+        HelpPage.shown.map { page ->
+            // The Detect page has the drawn icon of the Detect tab in the sidebar
+            ToolNavItem(page, page.title, iconOf(page), captionOf(page), painted = if (page == HelpPage.DETECT) ::DetectIcon else null)
+        },
         markerText = tr("help.thisTab"),
     ) { renderPage(it) }
     private val page = ToolPage().apply { name = "help-content" }

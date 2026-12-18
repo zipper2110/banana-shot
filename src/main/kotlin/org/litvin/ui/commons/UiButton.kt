@@ -152,10 +152,21 @@ internal class UiButton(
         cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
     }
 
+    /**
+     * A drawn icon at the size and in the color, in place of the glyph of [ikon] (the Detect tab: [DetectIcon]). [ikon]
+     * must still be set: the layout reserves its place.
+     */
+    var painted: ((size: Int, color: Color) -> Icon)? = null
+        set(value) {
+            field = value
+            cachedIcon = null
+            repaint()
+        }
+
     private fun iconFor(color: Color): Icon? {
         val source = ikon ?: return null
         cachedIcon?.let { (c, icon) -> if (c == color) return icon }
-        return UiKit.icon(source, iconSize, color).also { cachedIcon = color to it }
+        return (painted?.invoke(iconSize, color) ?: UiKit.icon(source, iconSize, color)).also { cachedIcon = color to it }
     }
 
     private fun leadingWidth(text: String?) = when {

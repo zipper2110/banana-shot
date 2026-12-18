@@ -341,8 +341,11 @@ object UiStyles {
             val LOCK_ICON: Icon by lazy { ikon(Material2AL.LOCK, 10, Palette.FG_3) }
 
             /** The icon of a locked button: the same glyph in grey. */
-            fun greyIcon(icon: Icon): Icon =
-                (icon as? FontIcon)?.let { ikon(it.ikon, it.iconSize, Palette.FG_3) } ?: icon
+            fun greyIcon(icon: Icon): Icon = when (icon) {
+                is FontIcon -> ikon(icon.ikon, icon.iconSize, Palette.FG_3)
+                is org.litvin.ui.commons.DetectIcon -> icon.withColor(Palette.FG_3)
+                else -> icon
+            }
             val BADGE_FONT = Font(Font.SANS_SERIF, Font.BOLD, 10)
 
             /** The height of a button with a label of one line. */
@@ -375,8 +378,8 @@ object UiStyles {
 
     fun statsIcon(size: Int = 20): Icon = ikon(Material2AL.BAR_CHART, size, Palette.LIME)
 
-    /** The Detect tab (S6): the icon of the "Detect points" button of the Points tab. */
-    fun detectIcon(size: Int = 20): Icon = ikon(Material2AL.INSIGHTS, size, Palette.LIME)
+    /** The Detect tab (the author, 2026-12-19): the laptop of step 1 with point marks ([DetectIcon]). */
+    fun detectIcon(size: Int = 20): Icon = org.litvin.ui.commons.DetectIcon(size, Palette.LIME)
 
     fun helpIcon(size: Int = 20): Icon = ikon(Material2AL.HELP_OUTLINE, size, Palette.LIME)
 

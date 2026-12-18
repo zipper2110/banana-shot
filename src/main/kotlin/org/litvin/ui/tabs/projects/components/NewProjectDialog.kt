@@ -162,6 +162,8 @@ class NewProjectDialog private constructor(
     /** A150: creates the project and opens the Detect tab, where the user sets up the detection and starts it. */
     private val detectButton = UiButton(tr("projects.new.createDetect"), Material2AL.INSIGHTS, UiButton.Kind.LIME_OUTLINE).apply {
         name = "new-project-create-detect"
+        // The icon of the Detect tab (the author, 2026-12-19)
+        painted = { size, color -> org.litvin.ui.commons.DetectIcon(size, color) }
         toolTipText = tr("projects.new.createDetect.tooltip")
         isVisible = initial.offerDetection
         addActionListener {

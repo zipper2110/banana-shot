@@ -135,16 +135,19 @@ object SwingApplicationFactory {
      */
     private const val CONTACT_EMAIL = "contact@banana-shot-editor.app"
 
+    /** The facts of the system that a report has (the feedback form and the rating request). */
+    private fun feedbackSystem() = FeedbackSystemInfo.current(
+        AppInfo.version,
+        appLanguage = appLanguage().key,
+        osLanguage = osLanguage().key,
+    )
+
     /** The feedback form. The send and the read of the log run on their own executor. */
     private fun feedbackPresenter(services: AppServices) = DefaultFeedbackPresenter(
         sender = services.feedbackSender,
         readLog = FeedbackLog(services.paths.logs)::read,
         preferences = FeedbackPreferences(services.preferences.node(PreferencesProvider.APPLICATION)),
-        system = FeedbackSystemInfo.current(
-            AppInfo.version,
-            appLanguage = appLanguage().key,
-            osLanguage = osLanguage().key,
-        ),
+        system = feedbackSystem(),
         contactEmail = CONTACT_EMAIL,
         copyToClipboard = { text -> Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) },
         openMail = { uri -> runCatching { Desktop.getDesktop().mail(uri) }.isSuccess },
@@ -361,6 +364,18 @@ object SwingApplicationFactory {
             themeSettings.onChange(::recordSettings)
             val hints = HintController(PreferencesHintRegistry(applicationPreferences))
             closeActions += hints::close
+            // Release 2.0.0 (the author, 2026-12-19): the rating request after the first detection review, once. It
+            // does not open during a detection run, and it sends through the feedback form.
+            val feedbackPreferences = FeedbackPreferences(applicationPreferences)
+            val ratingPrompt = org.litvin.ui.feedback.RatingPrompt(
+                org.litvin.ui.feedback.PreferencesRatingMemory(applicationPreferences),
+                hints,
+                canShow = { frame.isShowing && detectSetup?.engine?.state !is org.litvin.autodetect.DetectState.Running },
+            ) {
+                org.litvin.ui.feedback.RatingDialog(frame, CONTACT_EMAIL, feedbackSystem().summary, feedbackPreferences.email) { message, email ->
+                    feedback.sendNow(FeedbackRequest(FeedbackTopic.OTHER, message = message), email)
+                }.isVisible = true
+            }
             val commentStyles = PreferencesCommentStyleDefaults(applicationPreferences)
             val scoreboardPreferences = services.preferences.node(PreferencesProvider.SCOREBOARD)
             // The default scoring mode of new projects (B-68). The Points tab and More > Settings share it.
@@ -385,6 +400,7 @@ object SwingApplicationFactory {
                 modeDefaults = scoringModeDefaults,
                 detect = detectSetup,
                 openFeedback = { message -> feedback.open(FeedbackRequest(FeedbackTopic.IDEA, message = message)) },
+                onDetectReviewEnded = { looked -> ratingPrompt.reviewEnded(looked, frame.rootPane) },
                 sharedPlayhead = sharedPlayhead,
             )
             closeActions += pointsPanel::close

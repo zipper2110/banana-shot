@@ -55,6 +55,16 @@ class FeedbackLauncher(private val owner: Window?, private val presenter: Feedba
 
     val isOpen: Boolean get() = dialog?.isVisible == true
 
+    /**
+     * Opens the form with [request] and [email], and sends it at once (the rating request). The form shows the send,
+     * and after a failure the same choices as a normal report: try again, copy the report, or write an email.
+     */
+    fun sendNow(request: FeedbackRequest, email: String) {
+        open(request)
+        presenter.onIntent(FeedbackIntent.EditEmail(email))
+        presenter.onIntent(FeedbackIntent.Send)
+    }
+
     fun close() {
         dialog?.dispose()
         dialog = null

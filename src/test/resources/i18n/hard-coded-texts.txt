@@ -22,3 +22,6 @@ autodetect/rough/OnnxRoughRunner.kt | doubles: the court was not found: no serve
 autodetect/rough/OnnxRoughRunner.kt | no serve models: no server and serve side | A result warning of the serve step: the app finds it by this exact text and shows a localized text.
 autodetect/rough/OnnxRoughRunner.kt | doubles: the court was found at few rows: | The start of a result warning of the serve step (the counts follow): the app finds it by this exact prefix and shows a localized text.
 media/mpv/MpvMacDockIcon.kt | MPVBUNDLE | The name of the environment variable that libmpv reads on macOS (AppHub.isBundle). Not a text for the user.
+ui/feedback/RatingDialog.kt | BananaShot $systemSummary | The app name and the system facts of the report, as in the feedback form.
+ui/feedback/RatingDialog.kt | NUMPAD$n | A key name of Swing (the keys 1 to 5 of the number pad).
+ui/feedback/RatingDialog.kt | Detection rating: $rating/${StarRating.COUNT} | The first line of the message to the author, in English for the author.

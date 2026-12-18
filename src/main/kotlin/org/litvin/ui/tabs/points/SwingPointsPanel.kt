@@ -105,6 +105,8 @@ class SwingPointsPanel internal constructor(
     private val detect: org.litvin.ui.tabs.points.detect.DetectSetup? = null,
     /** Opens the feedback window with a start text: the "Send feedback" link of the detection wizard (the preview note). */
     private val openFeedback: (message: String) -> Unit = {},
+    /** A detection review closed, with the count of points that the user accepted in it (the rating request). */
+    private val onDetectReviewEnded: (looked: Int) -> Unit = {},
     /** The last video position of the project, which this tab shares with the Colors & Transform tab. */
     private val sharedPlayhead: SharedPlayhead = SharedPlayhead(),
 ) : JPanel(BorderLayout()), AutoCloseable {
@@ -392,6 +394,7 @@ class SwingPointsPanel internal constructor(
 
         override fun markChecked(pointIds: Collection<String>) {
             dispatcher.markChecked(pointIds)
+            reviewLooked += pointIds.size
         }
 
         override fun warnings() = detectWarnings
@@ -1662,9 +1665,13 @@ class SwingPointsPanel internal constructor(
     /** For tests: the line at the top of the points list. */
     internal val reviewIncompleteLineForTest get() = reviewIncompleteLine
 
+    /** The count of points that the user accepted in the open detection review. */
+    private var reviewLooked = 0
+
     private fun openDetectReview(selectFirst: String? = null) {
         detectReview?.let { it.toFront(); return }
         if (replayEditor != null) return
+        reviewLooked = 0
         val file = pendingMediaFile ?: return
         val dir = projectDir ?: return
         val playhead = player.currentTimeMs()
@@ -1682,6 +1689,7 @@ class SwingPointsPanel internal constructor(
             // The Points tab reads the project file again at its activation: it must have all changes of the review
             autosave.flush()
             detectTab?.reviewClosed()
+            onDetectReviewEnded(reviewLooked)
             videoCards.show(videoArea, VIDEO_CARD)
             if (active) {
                 player.activatePreview("detection review closed")

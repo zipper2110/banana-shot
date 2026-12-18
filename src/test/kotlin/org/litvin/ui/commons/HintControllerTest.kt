@@ -50,6 +50,30 @@ class HintControllerTest {
     }
 
     @Test
+    fun anActionWhenFreeWaitsForTheHintAndTheModalDialog() {
+        var ran = 0
+        var dialog = false
+        hints.dialogShowing = { dialog }
+        onEdt {
+            hints.show(HintId.HELP_BUTTON, first, "first")
+            hints.whenFree(second) { ran++ }
+        }
+        assertEquals(0, ran, "A hint is on the screen")
+        assertTrue(hints.freeActionWaits)
+        dialog = true
+        onEdt { hints.dismiss(HintId.HELP_BUTTON) }
+        assertEquals(0, ran, "A modal dialog is on the screen")
+        dialog = false
+        onEdt { hints.show(HintId.POINT_ROW, first, "second") }
+        assertEquals(0, ran, "The next hint shows first")
+        onEdt { hints.dismiss(HintId.POINT_ROW) }
+        assertEquals(1, ran)
+        assertFalse(hints.freeActionWaits)
+        onEdt { hints.show(HintId.HELP_BUTTON, first, "first") }
+        assertEquals(1, ran, "The action runs once")
+    }
+
+    @Test
     fun aSecondHintWaitsUntilTheFirstCloses() {
         onEdt {
             hints.show(HintId.HELP_BUTTON, first, "first")

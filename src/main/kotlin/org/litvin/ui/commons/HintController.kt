@@ -157,6 +157,30 @@ class HintController(private val registry: HintRegistry) {
         waiting.addFirst(current.request)
     }
 
+    /** The action of [whenFree] that waits, with its window part. */
+    private var freeAction: Pair<JComponent, () -> Unit>? = null
+
+    /**
+     * Runs [action] once when the screen is free: no hint balloon, no toast and no modal dialog, and [owner] is on the
+     * screen. Until then it waits, and it runs after the balloon, the toast or the dialog goes. The rating request
+     * (the manager, 2026-12-19) uses it: it never opens over a hint or another dialog. A new call replaces the action
+     * that waits.
+     */
+    fun whenFree(owner: JComponent, action: () -> Unit) {
+        freeAction = owner to action
+        runFree()
+    }
+
+    /** For tests: true while an action of [whenFree] waits. */
+    internal val freeActionWaits: Boolean get() = freeAction != null
+
+    private fun runFree() {
+        val (owner, action) = freeAction ?: return
+        if (shown != null || toast != null || !owner.isShowing || dialogShowing(null)) return
+        freeAction = null
+        action()
+    }
+
     /** For tests: the hints in the queue, in order. */
     internal val waitingHints: List<HintId> get() = waiting.map { it.hint }
 
@@ -218,6 +242,7 @@ class HintController(private val registry: HintRegistry) {
 
     /** The app closes: the controller stops to follow the dialogs. */
     fun close() {
+        freeAction = null
         runCatching { Toolkit.getDefaultToolkit().removeAWTEventListener(windowListener) }
     }
 
@@ -247,10 +272,12 @@ class HintController(private val registry: HintRegistry) {
         while (shown == null) {
             waiting.removeAll { registry.isDismissed(it.hint) }
             val next = waiting.firstOrNull { it.first && ready(it) && !blocked(it) }
-                ?: waiting.firstOrNull { ready(it) && !blocked(it) } ?: return
+                ?: waiting.firstOrNull { ready(it) && !blocked(it) } ?: break
             waiting.remove(next)
             display(next)
         }
+        // No hint can show now: an action of whenFree can run
+        runFree()
     }
 
     companion object {

@@ -68,6 +68,11 @@ object HintSnapshotMain {
             serverQuestion(out, code)
             System.exit(0)
         }
+        // DRAFT (the manager, 2026-12-19): the rating dialog over the review; -Drating.state=stars or typed
+        if (System.getProperty("snapshot.mode") == "rating") {
+            serverQuestion(out, code, System.getProperty("rating.state") ?: "stars")
+            System.exit(0)
+        }
         val area = System.getProperty("snapshot.area")
         val (areaW, areaH) = (area ?: "1536x912").split("x").map(String::toInt)
         val suffix = area?.let { "-$it" } ?: ""
@@ -152,7 +157,7 @@ object HintSnapshotMain {
     }
 
     /** The review of a run with rows and no sure serve read: the server question at point 1. */
-    private fun serverQuestion(out: File, code: String) {
+    private fun serverQuestion(out: File, code: String, rating: String? = null) {
         val dir = Files.createTempDirectory("server-question").toFile()
         var frame: JFrame? = null
         var review: RoughReview? = null
@@ -161,6 +166,7 @@ object HintSnapshotMain {
                 val points = ReviewOptionBSnapshotMain.points()
                 ScoreIO.writeForProjectDir(dir.path, ScoreV1(scoreSettingsReviewed = true))
                 val folder = File(dir, DetectImport.FOLDER).apply { mkdirs() }
+                if (rating != null) EndsRecord.write(dir, EndsRecord(skipped = true))
                 val rows = points.indices.filter { it % 2 == 0 }
                 DetectJson.mapper.writeValue(File(folder, "result-1.json"), DetectResult(
                     settings = mapOf("level" to "basic", "mode" to "rough"),
@@ -185,15 +191,41 @@ object HintSnapshotMain {
                     stepLabel = org.litvin.i18n.tr("detect.review.step", "n" to 6, "of" to 6, "step" to WizardTexts.ROW_REVIEW)
                 }
                 println("server question at ${review!!.endsAskId}")
+                val area = System.getProperty("snapshot.area")
+                val (areaW, areaH) = (area ?: "1536x912").split("x").map(String::toInt)
                 frame = JFrame().apply {
                     contentPane = review
-                    setSize(1536 - 95, 912 - 67)
+                    setSize(areaW - 95, areaH - 67)
                     setLocation(0, 0)
                     isVisible = true
                 }
             }
             settle()
-            shot(frame!!, File(out, "server-question-$code.png"), HintController.NONE)
+            if (rating == null) {
+                shot(frame!!, File(out, "server-question-$code.png"), HintController.NONE)
+                return
+            }
+            var dialog: org.litvin.ui.feedback.RatingDialog? = null
+            SwingUtilities.invokeAndWait {
+                dialog = org.litvin.ui.feedback.RatingDialog(
+                    frame, "contact@banana-shot-editor.app", "2.0.0 · Windows 11 10.0 · Java 25.0.2", "",
+                ) { _, _ -> }.also { d -> SwingUtilities.invokeLater { d.isVisible = true } }
+            }
+            settle()
+            if (rating == "typed") {
+                SwingUtilities.invokeAndWait {
+                    dialog!!.panel.rate(4)
+                }
+                settle()
+                SwingUtilities.invokeAndWait {
+                    dialog!!.panel.text.text = if (code == "ru") "Нашёл почти все розыгрыши. Несколько коротких розыгрышей у сетки пропущено, а два перерыва отмечены как розыгрыши." else "It found almost all points. Some short points at the net were missing, and two breaks were marked as points."
+                    dialog!!.panel.email.text = "anna.player@example.com"
+                }
+                settle()
+            }
+            val scale = frame!!.graphicsConfiguration.defaultTransform.scaleX
+            shot(frame!!, File(out, "rating-$rating-${System.getProperty("snapshot.area") ?: "1536x912"}-${(scale * 100).toInt()}-$code.png"), HintController.NONE)
+            SwingUtilities.invokeAndWait { dialog?.dispose() }
         } finally {
             SwingUtilities.invokeAndWait {
                 review?.close()
@@ -220,7 +252,7 @@ object HintSnapshotMain {
             g.scale(scale, scale)
             target.printAll(g)
             val origin = target.locationOnScreen
-            val balloons = window.ownedWindows.filter { it.isShowing && it.name == HintBalloon.HOST_NAME }
+            val balloons = window.ownedWindows.filter { it.isShowing && (it.name == HintBalloon.HOST_NAME || it.name == "rating-dialog") }
             balloons.forEach { balloon ->
                 val at = balloon.locationOnScreen
                 val part = g.create(at.x - origin.x, at.y - origin.y, balloon.width, balloon.height)

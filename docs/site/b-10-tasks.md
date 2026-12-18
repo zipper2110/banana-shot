@@ -120,6 +120,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 74 | Guide "How to add a scoreboard to a tennis video", method 3, "Hard" (the author, 2026-12-18): "Hard: you need some time after the match. With BananaShot, you mark the points by hand or review the ones that the auto-detection found, and you pick the winner of each point." |
 | 75 | Guide "How to add a scoreboard to a tennis video", comparison table, column "Phone app while you record", row "Work after the match" (the author, 2026-12-18): "Check the found points, unless you kept score live, for example on a watch". Was "None"; the author: without live scoring you must review the detection, or the result is messy. The row "Work during the match" of this column gets a matching change next. |
 | 76 | Same table, column "Phone app while you record", row "Work during the match" (the author, 2026-12-18): "Record; keep score after each point, or let the app count". Was "Keep score after each point"; live scoring is optional (decision 75). |
+| 77 | Same table, column "Tennis video editor, like BananaShot", row "Work after the match" (the author, 2026-12-18): "Mark the points by hand or review the found ones, and pick each winner". Was "Click the winner of each point"; now it matches method 3 "Hard" (decision 74). Contradiction 2 is complete. |
 
 ## Open questions
 

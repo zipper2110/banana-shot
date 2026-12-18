@@ -270,6 +270,14 @@ main > .section-choice .section-head { margin-bottom: 48px; }
 .two-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 980px; margin: 0 auto; }
 .two-ways .feature h3 .badge { font-size: 0.6rem; vertical-align: 3px; }
 .two-ways .feature > p { margin-bottom: 4px; }
+/* Two columns: the rows of the two cards (icon, title, text, checks) share one height, so the checks start on one line
+   when one text is longer (decision 90). */
+@media (min-width: 761px) {
+  .two-ways { grid-template-rows: repeat(4, auto); }
+  .two-ways .feature { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
+  /* In a grid, the margin of the text does not collapse into the margin of the checks: this keeps the old space. */
+  .two-ways .feature > p { margin-bottom: 0; }
+}
 .checks { list-style: none; padding: 0; margin: 14px 0 0; }
 .checks li { position: relative; padding-left: 28px; margin-bottom: 8px; color: var(--fg); }
 .checks li::before { content: ""; position: absolute; left: 3px; top: 0.4em; width: 12px; height: 7px; border: solid var(--lime); border-width: 0 0 2px 2px; transform: rotate(-45deg); }

@@ -1,4 +1,5 @@
 import { type Accuracy, type ReviewRow, accuracyOf } from './accuracy';
+import { type DetectSteps, STEP_RANGE_PATTERNS, detectSteps } from './detect-steps';
 import type { Env } from './env';
 import { type Period, dataStart, dates, parseDate, weekOf, weeks } from './period';
 
@@ -101,6 +102,14 @@ const REVIEWS = `SELECT session_id AS session, c.key AS key, c.value AS value
 FROM analytics_session, json_each(analytics_session.counters) AS c
 WHERE ${IN_PERIOD} AND c.key LIKE 'detect\\_rev\\_%' ESCAPE '\\'`;
 
+/**
+ * Detection steps: the range keys of the extended sessions, one row for each key of each session. Only `detectSteps`
+ * reads these rows: it gives the page bars of at least 5 sessions, and never a session ID.
+ */
+const STEP_RANGE_ROWS = `SELECT session_id AS session, c.key AS key, c.value AS value
+FROM analytics_session, json_each(analytics_session.counters) AS c
+WHERE ${IN_PERIOD} AND level = 'extended' AND (${STEP_RANGE_PATTERNS.map(pattern => `c.key LIKE '${pattern}' ESCAPE '\\'`).join(' OR ')})`;
+
 /** The smallest group of sessions that the cockpit shows for a language (docs/analytics/legitimate-interest.md). */
 export const MIN_LANGUAGE_SESSIONS = 5;
 export const UNKNOWN_LANGUAGE = 'unknown';
@@ -142,6 +151,8 @@ export interface AppUsage {
   detection: { started: number; completed: number; failed: number; cancelled: number; interrupted: number; speed: number | null };
   /** A198: the accuracy of the finished detection reviews, in groups of at least 5 sessions. */
   accuracy: Accuracy;
+  /** Detection steps (the author, 2026-12-18): the wizard, the run, the result, and the review, extended sessions. */
+  detectSteps: DetectSteps;
   /** B-11 E2: the language groups of all sessions. Each group has at least 5 sessions. */
   languages: Languages;
   retention: { ranAt: number; deletedCount: number; oldestReceivedAt: number | null } | null;
@@ -179,7 +190,7 @@ export async function loadAppUsage(env: Env, period: Period, includeDev: boolean
   const after = (time: number) => Math.max(time, floor);
   const from = after(Math.min(period.prevStart, period.weeksStart));
   const start = after(period.start);
-  const [dailyRows, versions, osFamilies, shape, counters, crashes, attributes, languageRows, retention, reviews] = await Promise.all([
+  const [dailyRows, versions, osFamilies, shape, counters, crashes, attributes, languageRows, retention, reviews, stepRanges] = await Promise.all([
     db.prepare(DAILY).bind(dev, from, period.end).all<DailyRow>(),
     db.prepare(VERSIONS).bind(dev, start, period.end).all<AppUsage['versions'][number]>(),
     db.prepare(OS_FAMILIES).bind(dev, start, period.end).all<AppUsage['osFamilies'][number]>(),
@@ -190,6 +201,7 @@ export async function loadAppUsage(env: Env, period: Period, includeDev: boolean
     db.prepare(LANGUAGES).bind(dev, after(Math.min(period.start, period.weeksStart)), period.end).all<LanguageDayRow>(),
     db.prepare(RETENTION).first<{ ran_at: number; deleted_count: number; oldest_received_at: number | null }>(),
     db.prepare(REVIEWS).bind(dev, start, period.end).all<ReviewRow>(),
+    db.prepare(STEP_RANGE_ROWS).bind(dev, start, period.end).all<ReviewRow>(),
   ]);
 
   const byDay = new Map(dailyRows.results.map(row => [row.day, row]));
@@ -218,6 +230,7 @@ export async function loadAppUsage(env: Env, period: Period, includeDev: boolean
     encoders: encoderTable(counters.results),
     detection: detectionTable(counters.results),
     accuracy: accuracyOf(reviews.results),
+    detectSteps: detectSteps(counters.results, stepRanges.results),
     languages: languageTables(languageRows.results, period),
     retention: retention ? { ranAt: retention.ran_at, deletedCount: retention.deleted_count, oldestReceivedAt: retention.oldest_received_at } : null,
   };

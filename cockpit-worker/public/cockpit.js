@@ -233,6 +233,7 @@
     renderExports(data);
     renderDetection(data);
     renderAccuracy(data);
+    renderDetectSteps(data);
     renderErrors(data);
     renderFeedback(data);
     renderSources(data);
@@ -721,6 +722,83 @@
         name: bar.label, value: bar.reviews, label: `${format(bar.reviews)} · ${percent(bar.reviews, reviews)}`, cls: 'c1',
       })), { emptyText: none });
     }
+  }
+
+  /**
+   * Detection steps (the author, 2026-12-18): the wizard funnel, the pass times, the run and review counts, and the
+   * range bars (at least 5 sessions each), from the extended sessions.
+   */
+  function renderDetectSteps(data) {
+    const ids = ['steps-wizard', 'steps-passes', 'steps-check', 'steps-warnings', 'steps-result', 'steps-court', 'steps-sure',
+      'steps-rows', 'steps-review', 'steps-review-warnings', 'steps-review-time', 'steps-left'];
+    if (!data.app.ok) return failAll(ids, data.app.error);
+    const steps = data.app.data.detectSteps;
+    if (!steps) {
+      for (const id of ids) empty($(id));
+      return;
+    }
+    const names = {
+      earlier: 'Earlier run', notice: 'Notice', range: 'Match range', setup: 'Players and settings', progress: 'Progress',
+      result: 'Result', failed: 'Failed', no_points: 'No points',
+    };
+    const rows = steps.wizard.filter(row => row.opened > 0 || row.left > 0);
+    table($('steps-wizard'), ['Step', 'Opened', 'Left', 'Back', 'Time'], rows.map(row => [
+      names[row.step] || row.step, format(row.opened), { text: format(row.left), bad: row.left > 0 },
+      format(row.back), row.meanS === null ? '–' : `${row.meanS} s`,
+    ]));
+    if (!rows.length) empty($('steps-wizard'), 'No wizard steps in this period.');
+    const passes = { media: 'Media', audio: 'Sound', image: 'Pictures', rallies: 'Rallies', serve: 'Serve' };
+    ranked($('steps-passes'), Object.entries(passes).map(([key, name]) => {
+      const value = steps.passSecondsPerHour[key];
+      return { name, value: value || 0, label: value === null ? '–' : `${format(value)} s`, cls: 'c1' };
+    }), { emptyText: 'No completed runs in this period.' });
+    const levels = { ok: 'OK', bad: 'Below the minimum', unknown: 'Not known (the check did not end)' };
+    ranked($('steps-check'), Object.entries(levels).map(([key, name]) => ({
+      name, value: steps.checkLevels[key] || 0, cls: key === 'bad' ? 'crit' : 'c1',
+    })), { emptyText: 'No run starts in this period.' });
+    const per100 = value => steps.completed ? Math.round(100 * value / steps.completed) : 0;
+    const warnings = {
+      no_sound: 'A file with no sound', no_court: 'No court found', few_courts: 'Court at few rows', serve_failed: 'Serve step failed',
+    };
+    ranked($('steps-warnings'), [
+      ...Object.entries(warnings).map(([key, name]) => ({ name, value: per100(steps.run.warnings[key] || 0), cls: 'crit' })),
+      { name: 'Other format seen', value: per100(steps.run.formatMismatch), cls: 'crit' },
+      { name: 'Continued after a stop', value: per100(steps.run.resumed), cls: 'c1' },
+      { name: 'Several video files', value: per100(steps.run.partsMulti), cls: 'c1' },
+    ], { emptyText: 'No completed runs in this period.' });
+    ranked($('steps-result'), [
+      { name: 'Opened the review', value: steps.result.review, cls: 'c3' },
+      { name: 'Started again', value: steps.result.again, cls: 'c1' },
+      { name: 'Left the Result page', value: steps.result.left, cls: 'crit' },
+    ], { emptyText: 'No Result pages in this period.' });
+    const bars = (id, list, emptyText) => {
+      const all = list.reduce((sum, bar) => sum + bar.reviews, 0);
+      ranked($(id), list.map(bar => ({ name: bar.label, value: bar.reviews, label: `${format(bar.reviews)} · ${percent(bar.reviews, all)}`, cls: 'c1' })),
+        { emptyText });
+    };
+    const few = 'Fewer than 5 sessions in this period.';
+    bars('steps-court', steps.ranges.court || [], few);
+    bars('steps-sure', steps.ranges.sure || [], few);
+    bars('steps-rows', steps.ranges.rowsPerHour || [], few);
+    bars('steps-review-time', steps.ranges.reviewMinutes || [], few);
+    bars('steps-left', steps.ranges.left || [], few);
+    const opened = steps.review.opened;
+    const perReview = value => opened ? (value / opened).toFixed(1) : '–';
+    const actions = {
+      accept: 'Accepted', moved: 'Start or end moved', deleted: 'Deleted', added: 'Added by hand',
+      restored_declined: 'Possible point added', restored_rule: 'Removed point brought back', restored_gap: 'Added at a gap row',
+      gap_closed: 'Row to check closed', dismissed: 'Warning dismissed',
+    };
+    ranked($('steps-review'), Object.entries(actions).map(([key, name]) => {
+      const value = steps.review.actions[key] || 0;
+      return { name, value, label: `${format(value)} · ${perReview(value)} per review`, cls: 'c1' };
+    }), { emptyText: 'No reviews in this period.' });
+    const reviewWarnings = { side: 'Serve side', end: 'Server end', ends_changed: 'Ends changed' };
+    ranked($('steps-review-warnings'), [
+      ...Object.entries(reviewWarnings).map(([key, name]) => ({ name, value: steps.review.warnings[key] || 0, cls: 'crit' })),
+      { name: 'First server answered', value: steps.review.serverAnswered, cls: 'c3' },
+      { name: 'First server skipped', value: steps.review.serverSkipped, cls: 'c1' },
+    ], { emptyText: 'No reviews in this period.' });
   }
 
   /** B-67: the crash keys (`crash_<kind>`, `crash_lib_<library>`, `crash_at_<activity>`) as three ranked lists. */

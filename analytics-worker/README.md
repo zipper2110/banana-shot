@@ -11,7 +11,7 @@ session in D1. The design is in `docs/analytics/design.md`. The tasks are in
 - The RPC entrypoint `SiteCounter` counts the HTML requests of bots on the website
   (`site_bot_daily`, `site/README.md`, "Bot counter"). Only the site Worker can call it, over its
   service binding. `src/index.ts` can export only handlers, so the constants are in other modules.
-- `POST /v1/session` with `Content-Type: application/json` and a body of 8 KiB or less. Other
+- `POST /v1/session` with `Content-Type: application/json` and a body of 16 KiB or less. Other
   paths return `404`. Other methods return `405`.
 - The responses have no body: `204` (stored), `400` (invalid summary), `410` (the kill switch is
   off, or the schema version is too old), `413`, `415`, `429` (rate limit), `503` (D1 failure).

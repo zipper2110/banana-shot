@@ -282,7 +282,7 @@ class SwingPointsPanel internal constructor(
      * or the lab with its own windows). The app puts it into the sidebar above this tab.
      */
     internal val detectTab: org.litvin.ui.tabs.points.detect.DetectTab? by lazy {
-        detect?.tab(detectHost) { selectId -> openDetectReview(selectId) }
+        detect?.tab(detectHost) { selectId -> openDetectReview(selectId) }?.also { it.analytics = analytics }
     }
 
     /** The app shows the Detect tab ("Detect points", "Create and detect points"). */

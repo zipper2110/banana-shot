@@ -1,8 +1,11 @@
 import { ESSENTIAL_ATTRIBUTES, SCHEMA_4_ATTRIBUTES, validAttributes, type Attributes } from './attributes';
 import { COUNTER_KEYS, ESSENTIAL_COUNTER_KEYS, ESSENTIAL_COUNTER_KEYS_BEFORE_5, MAX_COUNTER_VALUE } from './counters';
 
-/** The largest request body: 8 KiB. A summary with all 200 counter keys at the largest value is about 6.3 KiB. */
-export const MAX_BODY_BYTES = 8 * 1024;
+/**
+ * The largest request body: 16 KiB (8 KiB before the detection steps, 2026-12-18). A summary with all 291 counter keys
+ * at the largest value is about 9 KiB.
+ */
+export const MAX_BODY_BYTES = 16 * 1024;
 
 /**
  * The schema version of this Worker. A higher version is invalid (400). Version 2 added `level`, version 3 `attributes`,

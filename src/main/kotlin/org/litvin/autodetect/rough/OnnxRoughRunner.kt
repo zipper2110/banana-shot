@@ -381,7 +381,8 @@ class OnnxRoughRunner(
         "removedRows" to removedJson(r.rows, serve),
         "curve" to curveJson(r),
         "model" to modelId,
-    ) + (if (r.parts.size > 1) mapOf("parts" to r.parts.map { partJson(it) }) else emptyMap())
+    ) + (if (r.parts.size > 1) mapOf("parts" to r.parts.map { partJson(it) }) else emptyMap()) +
+        (courtJson(serve)?.let { mapOf("court" to it) } ?: emptyMap())
 
     /**
      * The rows of "rallies": each row with no serve step as before; with the serve step the rows that the fault rule
@@ -517,6 +518,14 @@ class OnnxRoughRunner(
          * court warning came for each doubles match with no project court, also when the serve step found the court by
          * itself (S2 window check, m1016: 39 of 60 rows with a server).
          */
+        /**
+         * Detection steps (S4, the author 2026-12-18): the rows with an ok court ("found") and the rows that the serve
+         * step checked ("rows"), the same counts as [serveWarnings], for the analytics. Null when the serve step has no
+         * court rows (singles): then the result has no "court" field.
+         */
+        internal fun courtJson(serve: RoughServeStage.Output?): Map<String, Int>? =
+            serve?.courts?.takeIf { it.isNotEmpty() }?.let { courts -> mapOf("found" to courts.count { it != null }, "rows" to courts.size) }
+
         internal fun serveWarnings(rows: Int, serve: RoughServeStage.Output?, doubles: Boolean, models: Boolean): List<String> {
             if (rows == 0) return emptyList()
             if (!models) return listOf(NO_SERVE_MODELS_WARNING)

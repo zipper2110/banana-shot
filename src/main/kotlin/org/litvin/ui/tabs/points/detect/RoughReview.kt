@@ -170,6 +170,11 @@ internal class RoughReview(
     /** The review accuracy: the record of the run ([ReviewStatsRecord]), or null with no project or no import. */
     private var stats: ReviewStatsRecord? = null
 
+    /** Detection steps (the author, 2026-12-18): the open counted, its active time, and the warnings told in this open. */
+    private var openTold = false
+    private val activeTime = ReviewActiveTime()
+    private val warningsTold = HashSet<String>()
+
     /** True when the import of the run made its gap items ([org.litvin.autodetect.GapItems]). */
     private val runGapItems: Boolean = reviewDir?.let { org.litvin.autodetect.DetectImport.hasGapItems(it) } == true
 
@@ -1077,6 +1082,11 @@ internal class RoughReview(
 
     override fun addNotify() {
         super.addNotify()
+        if (!openTold && !closed) {
+            openTold = true
+            analytics.record(AnalyticsEvent.DetectReviewShown(true))
+            activeTime.start(javax.swing.SwingUtilities.getWindowAncestor(this))
+        }
         EventQueue.invokeLater { if (!closed) focusVideo() }
         hintsLater()
     }
@@ -1646,6 +1656,7 @@ internal class RoughReview(
         if (host.setBounds(point.id, startMs, endMs)) {
             say("")
             host.markChecked(listOf(point.id))
+            analytics.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.MOVED))
         } else {
             say(tr("detect.review.badBounds"))
         }
@@ -1660,6 +1671,7 @@ internal class RoughReview(
         // The user did what the first hint teaches
         hints.dismiss(HintId.REVIEW_ACCEPT)
         host.markChecked(listOf(current.id))
+        analytics.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.ACCEPT))
         reload()
         val open = points.filter { it.auto?.checked == false }
         val next = open.firstOrNull { it.startMs > current.startMs } ?: open.firstOrNull()
@@ -1695,7 +1707,7 @@ internal class RoughReview(
             reason == null -> host.declinePoint(point.id)
             else -> host.declinePoint(point.id, reason)
         }
-        undoSteps.addLast(UndoStep.Deleted(point, winner))
+        pushUndo(UndoStep.Deleted(point, winner))
         selectedId = next?.id
         reload()
         next?.let { select(it.id, play = false) }
@@ -1717,7 +1729,7 @@ internal class RoughReview(
             reason == null -> host.declinePoint(point.id)
             else -> host.declinePoint(point.id, reason)
         }
-        undoSteps.addLast(UndoStep.Deleted(point, winner))
+        pushUndo(UndoStep.Deleted(point, winner))
         reload()
         say(trUndo("detect.review.deleted", "number" to index + 1))
     }
@@ -1823,7 +1835,7 @@ internal class RoughReview(
             say(tr("detect.review.noRoom"))
             return null
         }
-        undoSteps.addLast(UndoStep.Added(id, point.id))
+        pushUndo(UndoStep.Added(id, point.id))
         reload()
         select(id, play = true)
         say(trUndo("detect.review.added"))
@@ -1831,6 +1843,12 @@ internal class RoughReview(
     }
 
     /** A step that Ctrl+Z undoes. */
+    /** Adds an undo step of a user action, and tells the analytics the action (detection steps). */
+    private fun pushUndo(step: UndoStep) {
+        undoSteps.addLast(step)
+        analytics.record(AnalyticsEvent.DetectReviewAction(DetectStepAnalytics.reviewAction(step)))
+    }
+
     internal sealed interface UndoStep {
         data class Deleted(val point: PointV1, val winner: Outcome) : UndoStep
 
@@ -1922,6 +1940,10 @@ internal class RoughReview(
     ): Map<String, String> {
         val seen = seenServes()
         refreshEnds(seen, known, places, servers)
+        // Detection steps: each warning once for each point and kind in an open of the review
+        endsWarning?.let { (id, _) ->
+            if (warningsTold.add("$id|ends")) analytics.record(AnalyticsEvent.DetectReviewWarning(AnalyticsEvent.DetectReviewWarn.ENDS_CHANGED))
+        }
         serveWarned = emptySet()
         endWarned = emptySet()
         if (seen.isEmpty()) return endsWarning?.let { (id, text) -> mapOf(id to text) } ?: emptyMap()
@@ -1943,6 +1965,11 @@ internal class RoughReview(
         }.filterValues { it.isNotEmpty() }
         serveWarned = problems.keys
         endWarned = problems.filterValues { ReviewGameMarks.ServeProblem.END in it }.keys
+        problems.forEach { (id, list) ->
+            list.forEach { problem ->
+                if (warningsTold.add("$id|$problem")) analytics.record(AnalyticsEvent.DetectReviewWarning(DetectStepAnalytics.warning(problem)))
+            }
+        }
         val across = endsWarning
         val checked = problems.mapValues { (id, problems) ->
             val index = ids.indexOf(id)
@@ -2033,6 +2060,7 @@ internal class RoughReview(
     internal fun answerFirstServer(player: Int) {
         val id = endsAskPoint ?: return
         writeEnds(ends.copy(firstPoint = id, firstServer = player, skipped = false))
+        analytics.record(AnalyticsEvent.DetectReviewServer(answered = true))
         host.setServer(id, player)
         scoreChanged()
     }
@@ -2040,6 +2068,7 @@ internal class RoughReview(
     /** "Skip" of the first-server question: no check across games. */
     internal fun skipFirstServer() {
         writeEnds(ends.copy(skipped = true))
+        analytics.record(AnalyticsEvent.DetectReviewServer(answered = false))
         reload()
     }
 
@@ -2068,7 +2097,7 @@ internal class RoughReview(
         }
         val dismissed = if (across || end) (ends.dismissed + id).distinct() else ends.dismissed
         writeEnds(ends.copy(switches = switches, dismissed = dismissed, dismissedChecks = (ends.dismissedChecks + keys).distinct()))
-        undoSteps.addLast(UndoStep.EndsDismissed(before))
+        pushUndo(UndoStep.EndsDismissed(before))
         say(trUndo("review.ends.dismissed"))
         reload()
     }
@@ -2181,7 +2210,7 @@ internal class RoughReview(
                 }
                 // The host removes the record of a restored point; the window needs it for Ctrl+Z
                 runCatching { DetectDeclined.remove(dir, row.pointId) }
-                undoSteps.addLast(UndoStep.BroughtBack(row))
+                pushUndo(UndoStep.BroughtBack(row))
                 if (selectedGap == removedKey(row)) selectedGap = null
                 reload()
                 select(point.id, play = true)
@@ -2189,7 +2218,7 @@ internal class RoughReview(
             }
             ReviewGapAction.CLOSE -> if (row.candidate) closeCandidate(row, dir) else {
                 runCatching { DetectDeclined.put(dir, row.copy(kept = true)) }
-                if (row.gapItem) undoSteps.addLast(UndoStep.Kept(row))
+                if (row.gapItem) pushUndo(UndoStep.Kept(row))
                 if (selectedGap == removedKey(row)) selectedGap = null
                 reload()
                 say(tr(if (row.gapItem) "detect.review.gapClosed" else "detect.review.removed.kept"))
@@ -2216,7 +2245,7 @@ internal class RoughReview(
             return
         }
         runCatching { DetectDeclined.put(dir, row.copy(kept = true, addedId = id)) }
-        undoSteps.addLast(UndoStep.GapAdded(row, id))
+        pushUndo(UndoStep.GapAdded(row, id))
         if (selectedGap == removedKey(row)) selectedGap = null
         reload()
         select(id, play = true)
@@ -2274,7 +2303,7 @@ internal class RoughReview(
         }
         val recordId = "cand-$id"
         runCatching { DetectDeclined.put(dir, row.copy(pointId = recordId, kept = true, addedId = id)) }
-        undoSteps.addLast(UndoStep.CandidateDone(recordId, id))
+        pushUndo(UndoStep.CandidateDone(recordId, id))
         if (selectedGap == removedKey(row)) selectedGap = null
         reload()
         select(id, play = true)
@@ -2285,7 +2314,7 @@ internal class RoughReview(
     private fun closeCandidate(row: DeclinedPoint, dir: File) {
         val recordId = "cand-${org.litvin.points.EdlIO.generateId()}"
         runCatching { DetectDeclined.put(dir, row.copy(pointId = recordId, kept = true)) }
-        undoSteps.addLast(UndoStep.CandidateDone(recordId, null))
+        pushUndo(UndoStep.CandidateDone(recordId, null))
         if (selectedGap == removedKey(row)) selectedGap = null
         reload()
         say(trUndo("detect.review.candidate.closed"))
@@ -2432,7 +2461,7 @@ internal class RoughReview(
                     return
                 }
                 labelFile = LabelRecord.setState(labelFile, row.key, LabelItem.STATE_ADDED, row.pointIds + id)
-                undoSteps.addLast(UndoStep.Added(id, points.lastOrNull { it.endMs <= row.startMs }?.id ?: "", row.key))
+                pushUndo(UndoStep.Added(id, points.lastOrNull { it.endMs <= row.startMs }?.id ?: "", row.key))
                 if (selectedGap == row.key) selectedGap = null
                 reload()
                 select(id, play = true)
@@ -2558,6 +2587,7 @@ internal class RoughReview(
             writeLabel(dir)
         }
         runCatching { finishStats() }
+        if (openTold) analytics.record(AnalyticsEvent.DetectReviewShown(false))
         closed = true
         player.onTimeChanged = null
         player.onStatusChanged = null
@@ -2592,11 +2622,13 @@ internal class RoughReview(
      * ([ReviewTally]) once. Writes the record of the run in all cases, so the next open adds up the looked points.
      */
     private fun finishStats() {
+        // Detection steps: the active seconds of this open add to the record, so the review time counts across sessions
+        val openSeconds = activeTime.stop()
         val dir = reviewDir ?: return
         val record = stats ?: return
         val now = host.points()
         val detected = detectedIds()
-        var next = record
+        var next = record.copy(activeSeconds = record.activeSeconds + openSeconds)
         if (!record.sent && finished(now, detected, record)) {
             val run = statsRun?.second
             val declined = runCatching { DetectDeclined.read(dir) }.getOrDefault(emptyList())
@@ -2623,9 +2655,12 @@ internal class RoughReview(
                     back = tally.back,
                     added = tally.added,
                     moved = tally.moved,
+                    activeSeconds = next.activeSeconds,
                 ),
             )
             next = next.copy(sent = true)
+        } else if (!record.sent) {
+            analytics.record(AnalyticsEvent.DetectReviewLeft(DetectStepAnalytics.lookedPercent(detected.count { it in record.looked }, detected.size)))
         }
         ReviewStatsRecord.write(dir, next)
         stats = next

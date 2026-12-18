@@ -249,6 +249,8 @@ class OnnxRoughRunnerTest {
         val j2 = runner.resultJson(video, dir, doubles, r, null, 1.0, serve = same, serveInput = OnnxRoughRunner.serveInputOf(doubles))
         assertEquals(mapOf("chosen" to "doubles", "seen" to "doubles", "share" to 0.87, "rows" to 40), j2["format"])
         assertEquals(listOf(OnnxRoughRunner.NO_COURT_WARNING), j2["warnings"])
+        // Detection steps (S4): the court counts for the analytics, only with court rows (doubles)
+        assertEquals(null, runner.resultJson(video, dir, settings, r, null, 1.0)["court"])
         val few = RoughServeStage.Output(serves, emptySet(), 3, doubles = false, doublesShare = 1.0, voteRows = RoughServe.MIN_VOTE_ROWS - 1)
         assertEquals(null, runner.resultJson(video, dir, settings, r, null, 1.0, serve = few)["format"].let { (it as Map<*, *>)["seen"] })
         assertEquals(mapOf("chosen" to "singles", "seen" to null, "share" to null, "rows" to 0),
@@ -270,6 +272,16 @@ class OnnxRoughRunnerTest {
         // no serve models: the serve step does not run
         assertEquals(listOf(OnnxRoughRunner.NO_SERVE_MODELS_WARNING), OnnxRoughRunner.serveWarnings(3, null, doubles = true, models = false))
         assertEquals(listOf(OnnxRoughRunner.NO_SERVE_MODELS_WARNING), OnnxRoughRunner.serveWarnings(3, null, doubles = false, models = false))
+    }
+
+    @Test
+    fun `the court counts of the result are the counts of the serve warnings, and singles have none`() {
+        val serves = List(3) { RoughServe.Serve(null, null) }
+        val court = DoubleArray(8)
+        assertEquals(mapOf("found" to 2, "rows" to 3), OnnxRoughRunner.courtJson(RoughServeStage.Output(serves, emptySet(), 9, listOf(court, court, null))))
+        assertEquals(mapOf("found" to 0, "rows" to 3), OnnxRoughRunner.courtJson(RoughServeStage.Output(serves, emptySet(), 9, listOf(null, null, null))))
+        assertEquals(null, OnnxRoughRunner.courtJson(RoughServeStage.Output(serves, emptySet(), 9)))
+        assertEquals(null, OnnxRoughRunner.courtJson(null))
     }
 
     @Test

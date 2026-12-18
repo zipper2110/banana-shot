@@ -35,13 +35,23 @@ key collects a new type of data. The app then asks the user again.
   and how often the serve read matched the score. The serve share tells if
   the read agrees with the score, not if it is the true server: never write
   "the serve reads were right".
+  Before its first deploy, version 4 also got the detection steps (the
+  author, 2026-12-18) on the extended level only: the wizard steps opened,
+  gone back, and left, with the active time on each step; the computer check
+  level; the pass times, the run options, and the run warnings; the shares of
+  rows with a court and with a sure serve, and the rows per hour, as ranges;
+  the Result page action; the review opens and actions, the review warnings,
+  the first server answer, and the review time and the share looked at, as
+  ranges.
+  `privacy.extended` and `consent.extended.text` name "the detection steps
+  you use and their results".
 - Version 3 (B-11 E2, 2026-10-19) moved the app language to the essential
   level and added the Windows display language there. Both are codes of a
   fixed language list, never a region.
 - Version 2 (B-44, 2026-10-09) added the session attributes: the theme, the
   accent (default or custom), the app language, and the sports of the
   projects. Version 1 was effective from 6 October 2026 (B-10 decision 29).
-- Effective date: 15 December 2026 (version 4, with the accuracy ranges). It is on the site page
+- Effective date: 18 December 2026 (version 4, with the accuracy ranges and the detection steps). It is on the site page
   ("Effective from"). When the notice version changes, write the new date.
   The site deploy of version 4 goes with the Worker deploy, on the word of
   the author; if it is later, change the date to the deploy date.

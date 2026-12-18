@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.analytics.AnalyticsEvent.DetectReviewAct as act
 import org.litvin.i18n.tr
 import org.litvin.ui.tabs.points.ScoreRequest
 import org.litvin.ui.tabs.points.PointControlsState
@@ -399,6 +400,32 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `detection steps - the review tells its open, each user action once, and its close`() {
+        val analytics = org.litvin.analytics.RecordingAnalytics()
+        review(listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 50_000)), null, false, analytics = analytics) {
+            window.addNotify()
+            window.addNotify()                                                    // a second add is not a new open
+            key("DELETE")
+            key(AppShortcuts.UNDO.keyStroke)                                      // an undo does not count
+            key("R")
+            player.timeMs = 31_000
+            key("I")
+            key("N")
+        }
+        assertEquals(
+            listOf(
+                org.litvin.analytics.AnalyticsEvent.DetectReviewShown(true),
+                org.litvin.analytics.AnalyticsEvent.DetectReviewAction(act.DELETED),
+                org.litvin.analytics.AnalyticsEvent.DetectReviewAction(act.ACCEPT),
+                org.litvin.analytics.AnalyticsEvent.DetectReviewAction(act.MOVED),
+                org.litvin.analytics.AnalyticsEvent.DetectReviewAction(act.ADDED),
+                org.litvin.analytics.AnalyticsEvent.DetectReviewShown(false),
+            ),
+            analytics.events.toList(),
+        )
+    }
+
+    @Test
     fun `I and O move the bounds, and the point is then reviewed`() = review(rough("a", 10_000), rough("b", 30_000)) {
         player.timeMs = 12_000
         key("I")
@@ -732,9 +759,13 @@ class RoughReviewTest {
             writeImport("20261215-100000")
             val analytics = org.litvin.analytics.RecordingAnalytics()
             fun open(block: Opened.() -> Unit) = review(points, dir, false, analytics = analytics) { block(); points = host.points() }
+            fun dones() = analytics.events.filterIsInstance<org.litvin.analytics.AnalyticsEvent.DetectReviewDone>()
+            fun lefts() = analytics.events.filterIsInstance<org.litvin.analytics.AnalyticsEvent.DetectReviewLeft>().map { it.lookedPercent }
             // "Accept all" at once: all points are checked, but the user looked at none of them
             open { window.acceptAll() }
-            assertEquals(emptyList(), analytics.events)
+            assertEquals(emptyList(), dones())
+            // Detection steps: a close that does not finish the review tells the share looked at (0 of 4)
+            assertEquals(listOf<Double?>(0.0), lefts())
             assertEquals(false, org.litvin.autodetect.ReviewStatsRecord.read(dir)?.sent)
             // A second open: the user looks at 2 of the 4 points (half) and closes: the review is finished
             open {
@@ -744,11 +775,13 @@ class RoughReviewTest {
             val done = org.litvin.analytics.AnalyticsEvent.DetectReviewDone(
                 org.litvin.analytics.AnalyticsEvent.Sport.TENNIS, doubles = false,
                 keptPercent = 100.0, servePercent = null, backPercent = 0.0, addedPercent = 0.0, boundsPercent = 0.0,
+                activeSeconds = 0,
             )
-            assertEquals(listOf<org.litvin.analytics.AnalyticsEvent>(done), analytics.events)
-            // An open after the send sends nothing more for the run
+            assertEquals(listOf(done), dones())
+            // An open after the send sends nothing more for the run, also no leave
             open { list.selectedIndex = 3 }
-            assertEquals(1, analytics.events.size)
+            assertEquals(1, dones().size)
+            assertEquals(listOf<Double?>(0.0), lefts())
             // A new run: points open again; "Continue later" with an open point does not finish it
             points = points.map { it.copy(auto = it.auto?.copy(checked = false)) }
             writeImport("20261215-110000")
@@ -757,16 +790,17 @@ class RoughReviewTest {
                 list.selectedIndex = 2
                 list.selectedIndex = 3
             }
-            assertEquals(1, analytics.events.size)
+            assertEquals(1, dones().size)
+            assertEquals(listOf<Double?>(0.0, 75.0), lefts())
             assertEquals("import-20261215-110000.json", org.litvin.autodetect.ReviewStatsRecord.read(dir)?.importFile)
             // The user deletes a point and moves the end of one by 2 s, then accepts all: the looks of before add up
             points = points.filter { it.id != "d" }.map { if (it.id == "c") it.copy(endMs = it.endMs + 2_000) else it }
             open { window.acceptAll() }
             assertEquals(
                 done.copy(keptPercent = 75.0, boundsPercent = 100.0 / 3),
-                analytics.events.last(),
+                dones().last(),
             )
-            assertEquals(2, analytics.events.size)
+            assertEquals(2, dones().size)
         } finally {
             dir.deleteRecursively()
         }

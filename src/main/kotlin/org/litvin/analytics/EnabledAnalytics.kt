@@ -44,6 +44,9 @@ internal class EnabledAnalytics(
     private var activeSince: Long? = null
     private var activeNanos = 0L
     private var currentTab: AnalyticsEvent.Tab? = null
+    /** Detection steps: the wizard step that shows, and the review shows. */
+    private var wizardStep: AnalyticsEvent.DetectStep? = null
+    private var reviewShown = false
     private var settings: AnalyticsEvent.Settings? = null
     private val sports = sortedSetOf<AnalyticsEvent.Sport>()
     private var snapshot = 0
@@ -113,7 +116,22 @@ internal class EnabledAnalytics(
                 event.length?.let { count("detect_len_${it.key}") }
             }
             is AnalyticsEvent.DetectFinished -> recordDetectResult(event.outcome)
-            is AnalyticsEvent.DetectReviewDone -> recordReviewDone(event)
+            is AnalyticsEvent.DetectReviewDone -> {
+                recordReviewDone(event)
+                event.activeSeconds?.let { count("detect_rev_min_${AnalyticsSchema.reviewMinutes(it / 60.0)}") }
+            }
+            is AnalyticsEvent.DetectWizardStep -> {
+                addActiveTime()
+                if (event.left) leaveWizard() else if (event.step != wizardStep) event.step?.let { count("detect_wiz_in_${it.key}") }
+                wizardStep = event.step
+            }
+            is AnalyticsEvent.DetectReviewShown -> {
+                if (event.shown && !reviewShown) count("detect_rev_opened")
+                reviewShown = event.shown
+            }
+            is AnalyticsEvent.DetectReviewLeft -> {
+                event.lookedPercent?.let { count("detect_rev_left_${AnalyticsSchema.stepShare(it)}") }
+            }
             is AnalyticsEvent.Settings -> settings = event
             is AnalyticsEvent.SportUsed -> if (level == AnalyticsLevel.EXTENDED) sports += event.sport
             else -> Unit
@@ -144,6 +162,7 @@ internal class EnabledAnalytics(
                 outcome.rallies?.let { rallies ->
                     if (rallies > 0) count("detect_rallies", rallies.toLong()) else count("detect_found_none")
                 }
+                outcome.facts?.let { recordRunFacts(it, outcome.videoS) }
             }
             is AnalyticsEvent.DetectOutcome.Failed -> {
                 count("detect_failed")
@@ -152,6 +171,32 @@ internal class EnabledAnalytics(
             AnalyticsEvent.DetectOutcome.Cancelled -> count("detect_cancelled")
             AnalyticsEvent.DetectOutcome.Interrupted -> count("detect_interrupted")
         }
+    }
+
+    /** Detection steps: the facts of a completed run. Call only while holding [lock]. */
+    private fun recordRunFacts(facts: AnalyticsEvent.DetectRunFacts, videoS: Long) {
+        facts.passSeconds.forEach { (pass, seconds) ->
+            if (seconds > 0) countNanos("detect_stage_s_${pass.key}", (seconds * SessionCounters.NANOS_PER_SECOND).toLong())
+        }
+        if (facts.resumed) count("detect_resumed")
+        if (facts.files > 1) count("detect_parts_multi")
+        if (facts.formatMismatch) count("detect_format_mismatch")
+        facts.warnings.forEach { count("detect_warn_${it.key}") }
+        val courtRows = facts.courtRows
+        val courtFound = facts.courtFound
+        if (courtRows != null && courtFound != null && courtRows > 0) {
+            count("detect_court_${AnalyticsSchema.stepShare(100.0 * courtFound / courtRows)}")
+        }
+        if (facts.rows > 0) count("detect_sure_${AnalyticsSchema.stepShare(100.0 * facts.sureRows / facts.rows)}")
+        AnalyticsSchema.rowsPerHour(facts.rows, videoS)?.let { count("detect_rows_h_$it") }
+    }
+
+    /** Detection steps: the user left the wizard on the step that shows. Call only while holding [lock]. */
+    private fun leaveWizard() {
+        val step = wizardStep ?: return
+        count("detect_wiz_out_${step.key}")
+        if (step == AnalyticsEvent.DetectStep.RESULT) count("detect_res_left")
+        wizardStep = null
     }
 
     /** The review accuracy: one count in each bucket of the finished review. Call only while holding [lock]. */
@@ -167,6 +212,9 @@ internal class EnabledAnalytics(
     override fun beginFinalSend() {
         synchronized(lock) {
             if (closed || finalSend != null) return
+            // The app closes: the wizard that shows counts as left (the author, 2026-12-18).
+            addActiveTime()
+            leaveWizard()
             finalSendStartedAt = System.nanoTime()
             finalSend = sendSummary(final = true)
         }
@@ -263,6 +311,7 @@ internal class EnabledAnalytics(
         val delta = (now - since).coerceAtLeast(0)
         activeNanos += delta
         currentTab?.let { countNanos(AnalyticsSchema.tabSeconds(it), delta) }
+        wizardStep?.let { countNanos("detect_wiz_s_${it.key}", delta) }
         activeSince = now
     }
 

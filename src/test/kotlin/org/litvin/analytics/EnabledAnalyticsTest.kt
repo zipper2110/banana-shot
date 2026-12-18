@@ -226,6 +226,143 @@ class EnabledAnalyticsTest {
     }
 
     @Test
+    fun `detection steps count the wizard steps that show, their time, Back, and the leaves`() {
+        val session = start()
+        transport.next()
+        fun step(step: AnalyticsEvent.DetectStep?, left: Boolean = false) = session.record(AnalyticsEvent.DetectWizardStep(step, left))
+        session.record(AnalyticsEvent.WindowActive(true))
+        step(AnalyticsEvent.DetectStep.RANGE)
+        clock.advance(Duration.ofSeconds(20))
+        session.record(AnalyticsEvent.DetectWizardBack(AnalyticsEvent.DetectStep.RANGE))
+        step(AnalyticsEvent.DetectStep.PLAYERS)
+        clock.advance(Duration.ofSeconds(10))
+        // Another tab leaves the step; its time is not step time
+        step(null, left = true)
+        session.record(AnalyticsEvent.TabShown(AnalyticsEvent.Tab.STATS, byUser = true))
+        clock.advance(Duration.ofSeconds(5))
+        // A return opens the step again
+        session.record(AnalyticsEvent.TabShown(null, byUser = true))
+        step(AnalyticsEvent.DetectStep.PLAYERS)
+        clock.advance(Duration.ofSeconds(5))
+        step(AnalyticsEvent.DetectStep.RESULT)
+        session.record(AnalyticsEvent.DetectResultAction(AnalyticsEvent.DetectResultChoice.AGAIN))
+        step(AnalyticsEvent.DetectStep.RANGE)
+        // The same step again is not a new open
+        step(AnalyticsEvent.DetectStep.RANGE)
+        step(AnalyticsEvent.DetectStep.RESULT)
+        // The author (2026-12-18): an app close counts as "left the wizard"
+        session.beginFinalSend()
+        session.close()
+        assertEquals(
+            mapOf(
+                "session_n_1" to 1, "tab_stats" to 1, "tab_s_stats" to 5,
+                "detect_wiz_in_range" to 2, "detect_wiz_s_range" to 20, "detect_wiz_back_range" to 1,
+                "detect_wiz_in_setup" to 2, "detect_wiz_s_setup" to 15, "detect_wiz_out_setup" to 1,
+                "detect_wiz_in_result" to 2, "detect_res_again" to 1, "detect_wiz_out_result" to 1, "detect_res_left" to 1,
+            ),
+            counters(transport.next()),
+        )
+    }
+
+    @Test
+    fun `detection steps count the review opens, actions, leaves, and the active minutes of a finished review`() {
+        val session = start()
+        transport.next()
+        session.record(AnalyticsEvent.WindowActive(true))
+        session.record(AnalyticsEvent.DetectWizardStep(AnalyticsEvent.DetectStep.RESULT))
+        session.record(AnalyticsEvent.DetectResultAction(AnalyticsEvent.DetectResultChoice.REVIEW))
+        // The review shows: no wizard step shows, and the Result page is not left
+        session.record(AnalyticsEvent.DetectWizardStep(null))
+        session.record(AnalyticsEvent.DetectReviewShown(true))
+        repeat(3) { session.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.ACCEPT)) }
+        session.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.RESTORED_RULE))
+        session.record(AnalyticsEvent.DetectReviewWarning(AnalyticsEvent.DetectReviewWarn.SIDE))
+        session.record(AnalyticsEvent.DetectReviewServer(answered = false))
+        // Another tab closes the review after 30 % of the points
+        session.record(AnalyticsEvent.DetectReviewLeft(30.0))
+        session.record(AnalyticsEvent.DetectReviewShown(false))
+        session.record(AnalyticsEvent.DetectWizardStep(null, left = true))
+        session.record(AnalyticsEvent.TabShown(AnalyticsEvent.Tab.POINTS, byUser = true))
+        // The return opens the review again; it finishes with 6 active minutes in all opens (the review counts them)
+        session.record(AnalyticsEvent.TabShown(null, byUser = true))
+        session.record(AnalyticsEvent.DetectReviewShown(true))
+        session.record(AnalyticsEvent.DetectReviewDone(AnalyticsEvent.Sport.TENNIS, doubles = false, 100.0, null, 0.0, 0.0, 0.0, activeSeconds = 360))
+        // A finished review with no time (an older review record) has no minutes key
+        session.record(AnalyticsEvent.DetectReviewDone(AnalyticsEvent.Sport.TENNIS, doubles = false, 100.0, null, 0.0, 0.0, 0.0))
+        session.record(AnalyticsEvent.DetectReviewShown(false))
+        // No detected point: no share
+        session.record(AnalyticsEvent.DetectReviewLeft(null))
+        session.sendIfChanged()
+        val steps = counters(transport.next()).filterKeys {
+            it.startsWith("detect_res_") || it.startsWith("detect_wiz_") || it.startsWith("detect_rev_") && !it.startsWith("detect_rev_done") &&
+                !it.startsWith("detect_rev_kept") && !it.startsWith("detect_rev_back") && !it.startsWith("detect_rev_added") &&
+                !it.startsWith("detect_rev_bounds")
+        }
+        assertEquals(
+            mapOf(
+                "detect_wiz_in_result" to 1, "detect_res_review" to 1, "detect_rev_opened" to 2,
+                "detect_rev_act_accept" to 3, "detect_rev_act_restored_rule" to 1, "detect_rev_warn_side" to 1,
+                "detect_rev_server_skipped" to 1, "detect_rev_min_5_15" to 1, "detect_rev_left_25_50" to 1,
+            ),
+            steps,
+        )
+    }
+
+    @Test
+    fun `detection steps count the facts of a completed run as sums and ranges`() {
+        val session = start()
+        transport.next()
+        val facts = AnalyticsEvent.DetectRunFacts(
+            passSeconds = mapOf(AnalyticsEvent.DetectPass.IMAGE to 1200.0, AnalyticsEvent.DetectPass.SERVE to 300.0, AnalyticsEvent.DetectPass.AUDIO to 0.0),
+            rows = 100, courtRows = 80, courtFound = 20, sureRows = 100,
+            warnings = setOf(AnalyticsEvent.DetectRunWarning.NO_SOUND, AnalyticsEvent.DetectRunWarning.FEW_COURTS),
+            formatMismatch = true, resumed = true, files = 2,
+        )
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(600_000, 7_200, 100, facts)))
+        // No court counts, no row, and no video length: no range key
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(1_000, 0, 0, AnalyticsEvent.DetectRunFacts())))
+        session.sendIfChanged()
+        assertEquals(
+            mapOf(
+                "session_n_1" to 1, "detect_completed" to 2, "detect_run_s" to 601, "detect_video_s" to 7_200,
+                "detect_rallies" to 100, "detect_found_none" to 1,
+                "detect_stage_s_image" to 1200, "detect_stage_s_serve" to 300,
+                "detect_resumed" to 1, "detect_parts_multi" to 1, "detect_format_mismatch" to 1,
+                "detect_warn_no_sound" to 1, "detect_warn_few_courts" to 1,
+                "detect_court_25_50" to 1, "detect_sure_100" to 1, "detect_rows_h_40_60" to 1,
+            ),
+            counters(transport.next()),
+        )
+    }
+
+    @Test
+    fun `the essential level sends no detection step key`() {
+        val session = start(level = AnalyticsLevel.ESSENTIAL)
+        transport.next()
+        session.record(AnalyticsEvent.WindowActive(true))
+        session.record(AnalyticsEvent.DetectWizardStep(AnalyticsEvent.DetectStep.RANGE))
+        clock.advance(Duration.ofSeconds(20))
+        session.record(AnalyticsEvent.DetectRunCheck(AnalyticsEvent.DetectCheckLevel.BAD))
+        session.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.ACCEPT))
+        session.record(
+            AnalyticsEvent.DetectFinished(
+                AnalyticsEvent.DetectOutcome.Completed(600_000, 7_200, 100, AnalyticsEvent.DetectRunFacts(rows = 10, resumed = true)),
+            ),
+        )
+        session.sendIfChanged()
+        assertEquals(mapOf("session_n_1" to 1, "detect_completed" to 1), counters(transport.next()))
+    }
+
+    @Test
+    fun `the detection step ranges put a lower limit into its range, and 0 and 100 are exact`() {
+        assertEquals(listOf("0", "0_10", "0_10", "10_25", "25_50", "50_75", "75_100", "75_100", "100"),
+            listOf(0.0, 0.1, 9.99, 10.0, 25.0, 50.0, 75.0, 99.9, 100.0).map(AnalyticsSchema::stepShare))
+        assertEquals(null, AnalyticsSchema.rowsPerHour(10, 0))
+        assertEquals(listOf("lt20", "20_40", "80p"), listOf(19, 20, 80).map { AnalyticsSchema.rowsPerHour(it, 3600) })
+        assertEquals(listOf("lt5", "5_15", "15_30", "30_60", "60p"), listOf(4.9, 5.0, 15.0, 30.0, 60.0).map(AnalyticsSchema::reviewMinutes))
+    }
+
+    @Test
     fun `the detection length ranges put an upper limit into the range below it`() {
         assertEquals(null, AnalyticsEvent.DetectLength.ofSeconds(null))
         assertEquals(null, AnalyticsEvent.DetectLength.ofSeconds(-1.0))

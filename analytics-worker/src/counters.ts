@@ -14,11 +14,42 @@ const RESOLUTIONS = ['720', '1080', '1440', '2160', 'other'];
 const DETECT_RESULTS = ['started', 'completed', 'failed', 'cancelled', 'interrupted', 'run_s', 'video_s'];
 const DETECT_FAIL_REASONS = ['no_message', 'script', 'other'];
 const DETECT_LENGTHS = ['lt15m', '15_45m', '45_90m', '90_150m', '150mp'];
+// Detection steps (the author, 2026-12-18; docs/analytics/design.md, "Detection steps"): how each step of the detection
+// works. Extended level only. A range "lo_hi" is [lo, hi); "0" and "100" are exact values.
+export const DETECT_STEPS = ['earlier', 'notice', 'range', 'setup', 'progress', 'result', 'failed', 'no_points'];
+export const DETECT_STEP_MEASURES = ['in', 'out', 'back', 's'];
+export const DETECT_CHECK_LEVELS = ['ok', 'bad', 'unknown'];
+export const DETECT_PASSES = ['media', 'audio', 'image', 'rallies', 'serve'];
+export const DETECT_SHARE_RANGES = ['0', '0_10', '10_25', '25_50', '50_75', '75_100', '100'];
+export const DETECT_RUN_WARNINGS = ['no_sound', 'no_court', 'few_courts', 'serve_failed'];
+export const DETECT_ROWS_PER_HOUR = ['lt20', '20_40', '40_60', '60_80', '80p'];
+export const DETECT_REVIEW_ACTIONS = [
+  'accept', 'moved', 'deleted', 'added', 'restored_declined', 'restored_rule', 'restored_gap', 'gap_closed', 'dismissed',
+];
+export const DETECT_REVIEW_WARNINGS = ['side', 'end', 'ends_changed'];
+export const DETECT_REVIEW_MINUTES = ['lt5', '5_15', '15_30', '30_60', '60p'];
+export const DETECT_STEP_KEYS: readonly string[] = [
+  ...DETECT_STEPS.flatMap(step => DETECT_STEP_MEASURES.map(measure => `detect_wiz_${measure}_${step}`)),
+  ...DETECT_CHECK_LEVELS.map(level => `detect_wiz_mem_${level}`),
+  ...DETECT_PASSES.map(pass => `detect_stage_s_${pass}`),
+  'detect_resumed', 'detect_parts_multi', 'detect_format_mismatch',
+  ...DETECT_SHARE_RANGES.flatMap(range => [`detect_court_${range}`, `detect_sure_${range}`]),
+  ...DETECT_RUN_WARNINGS.map(warning => `detect_warn_${warning}`),
+  'detect_res_review', 'detect_res_again', 'detect_res_left',
+  ...DETECT_ROWS_PER_HOUR.map(range => `detect_rows_h_${range}`),
+  'detect_rev_opened',
+  ...DETECT_REVIEW_ACTIONS.map(action => `detect_rev_act_${action}`),
+  ...DETECT_REVIEW_WARNINGS.map(warning => `detect_rev_warn_${warning}`),
+  'detect_rev_server_answered', 'detect_rev_server_skipped',
+  ...DETECT_REVIEW_MINUTES.map(range => `detect_rev_min_${range}`),
+  ...DETECT_SHARE_RANGES.map(range => `detect_rev_left_${range}`),
+];
 const DETECT_KEYS = [
   ...DETECT_RESULTS.map(result => `detect_${result}`),
   'detect_rallies', 'detect_found_none',
   ...DETECT_FAIL_REASONS.map(reason => `detect_fail_${reason}`),
   ...DETECT_LENGTHS.map(length => `detect_len_${length}`),
+  ...DETECT_STEP_KEYS,
 ];
 // The user (2026-12-12): the essential level counts the runs started, completed and failed, so that the author sees
 // how much people use the detection. Only schema version 5 (notice version 4) sends them there.

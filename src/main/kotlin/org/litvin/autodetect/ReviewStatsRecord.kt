@@ -12,6 +12,8 @@ import java.io.File
  * - [looked]: the points that the user selected in the list, in all opens of the review for the run.
  * - [gapAdded]: the points that the user added at a gap row of the review (not by "Add point after").
  * - [sent]: the finished review went to the analytics. A run sends once.
+ * - [activeSeconds]: the active seconds of all opens of the review for the run (detection steps, the author
+ *   2026-12-18). An older file has no value: 0.
  */
 data class ReviewStatsRecord(
     val version: Int = 1,
@@ -20,6 +22,7 @@ data class ReviewStatsRecord(
     val looked: Set<String> = emptySet(),
     val gapAdded: Set<String> = emptySet(),
     val sent: Boolean = false,
+    val activeSeconds: Long = 0,
 ) {
     companion object {
         fun file(projectDir: File) = File(File(projectDir, DetectImport.FOLDER), "review-stats.json")

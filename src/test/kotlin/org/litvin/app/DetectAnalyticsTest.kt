@@ -37,7 +37,7 @@ class DetectAnalyticsTest {
                 AnalyticsEvent.DetectStarted(DetectLength.M90_150),
                 AnalyticsEvent.DetectFinished(DetectOutcome.Completed(runMs = 600_000, videoS = 5_400, rallies = 3)),
             ),
-            analytics.events.toList(),
+            analytics.events.map { it.withoutFacts() },
         )
     }
 
@@ -53,7 +53,7 @@ class DetectAnalyticsTest {
                 DetectOutcome.Completed(runMs = 0, videoS = 5_400, rallies = 0),
                 DetectOutcome.Completed(runMs = 0, videoS = 0, rallies = null),
             ),
-            analytics.events.filterIsInstance<AnalyticsEvent.DetectFinished>().map { it.outcome },
+            analytics.events.map { it.withoutFacts() }.filterIsInstance<AnalyticsEvent.DetectFinished>().map { it.outcome },
         )
     }
 
@@ -88,5 +88,50 @@ class DetectAnalyticsTest {
             ),
             analytics.events.toList(),
         )
+    }
+
+    @Test
+    fun `a completed run sends the facts of the detection steps, with only counts and no text`() {
+        listener.onState(running())
+        listener.onState(running().copy(skipped = setOf("audio")))
+        val rallies = listOf("true", "false", "null", "true").joinToString(",") { """{"start": 1, "end": 2, "serveSure": $it}""" }
+        listener.onState(DetectState.Finished(project, result("""{"rallies": [$rallies],
+            "stageSeconds": {"image": 1200.5, "serve": 30, "other": 9},
+            "warnings": ["no sound in b.mp4", "no sound in c.mp4", "doubles: the court was found at few rows: 2 of 10", "a new warning"],
+            "format": {"chosen": "doubles", "seen": "singles"},
+            "parts": [{"path": "a.mp4"}, {"path": "b.mp4"}],
+            "court": {"found": 2, "rows": 10}}""")))
+        assertEquals(
+            AnalyticsEvent.DetectRunFacts(
+                passSeconds = mapOf(AnalyticsEvent.DetectPass.IMAGE to 1200.5, AnalyticsEvent.DetectPass.SERVE to 30.0),
+                rows = 4, courtRows = 10, courtFound = 2, sureRows = 2,
+                warnings = setOf(AnalyticsEvent.DetectRunWarning.NO_SOUND, AnalyticsEvent.DetectRunWarning.FEW_COURTS),
+                formatMismatch = true, resumed = true, files = 2,
+            ),
+            lastFacts(),
+        )
+    }
+
+    @Test
+    fun `a result without valid court counts has no court facts, and a new run is not resumed`() {
+        listener.onState(running())
+        listener.onState(DetectState.Finished(project, result("""{"rallies": [], "court": {"found": "x", "rows": 3}}""")))
+        assertEquals(AnalyticsEvent.DetectRunFacts(), lastFacts())
+    }
+
+    @Test
+    fun `the warning kinds come only from the fixed texts of the runner`() {
+        assertEquals(AnalyticsEvent.DetectRunWarning.NO_COURT, DetectAnalytics.runWarning("doubles: the court was not found: no server and serve side"))
+        assertEquals(AnalyticsEvent.DetectRunWarning.SERVE_FAILED, DetectAnalytics.runWarning("serve-failed"))
+        assertEquals(null, DetectAnalytics.runWarning("serve-failed: other"))
+        assertEquals(null, DetectAnalytics.runWarning("the court model is not plausible"))
+    }
+
+    private fun lastFacts(): AnalyticsEvent.DetectRunFacts? =
+        ((analytics.events.last() as AnalyticsEvent.DetectFinished).outcome as DetectOutcome.Completed).facts
+
+    private fun AnalyticsEvent.withoutFacts(): AnalyticsEvent {
+        val outcome = (this as? AnalyticsEvent.DetectFinished)?.outcome as? DetectOutcome.Completed ?: return this
+        return AnalyticsEvent.DetectFinished(outcome.copy(facts = null))
     }
 }

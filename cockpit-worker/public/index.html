@@ -181,6 +181,30 @@
     <section class="card"><div class="card-head"><h3>Start or end moved</h3><p class="hint">Kept points with the start or end moved by more than 1 s ÷ kept points.</p></div><div id="acc-bounds"></div></section>
   </div>
 
+  <h2 class="group" id="detection-steps">Detection steps</h2>
+  <div class="grid two">
+    <section class="card"><div class="card-head"><h3>Wizard</h3><p class="hint">Extended sessions only. Opened: the step showed. Left: the user went to another tab, or closed the project or the app, on this step. Time: the mean active seconds on the step.</p></div><div id="steps-wizard"></div></section>
+    <section class="card"><div class="card-head"><h3>Pass time</h3><p class="hint">Seconds of each pass of the completed runs for one hour of video.</p></div><div id="steps-passes"></div></section>
+  </div>
+  <div class="grid three">
+    <section class="card"><div class="card-head"><h3>Computer check at the run start</h3><p class="hint">The memory and disk check of the wizard: OK, or below the minimum ("Proceed anyway").</p></div><div id="steps-check"></div></section>
+    <section class="card"><div class="card-head"><h3>Run warnings</h3><p class="hint">For each 100 completed runs.</p></div><div id="steps-warnings"></div></section>
+    <section class="card"><div class="card-head"><h3>Result page</h3><p class="hint">What the user did on the Result page.</p></div><div id="steps-result"></div></section>
+  </div>
+  <div class="grid three">
+    <section class="card"><div class="card-head"><h3>Rows with a court</h3><p class="hint">Rows where the serve step found the court ÷ rows, for each run. Each bar has at least 5 sessions.</p></div><div id="steps-court"></div></section>
+    <section class="card"><div class="card-head"><h3>Rows with a sure serve</h3><p class="hint">Rows with a sure server end and serve side ÷ rows, for each run.</p></div><div id="steps-sure"></div></section>
+    <section class="card"><div class="card-head"><h3>Rows per hour</h3><p class="hint">The rows of each run for one hour of video.</p></div><div id="steps-rows"></div></section>
+  </div>
+  <div class="grid two">
+    <section class="card"><div class="card-head"><h3>Review actions</h3><p class="hint">For each open of the review. The review closes when the user goes to another tab, and opens again on the return.</p></div><div id="steps-review"></div></section>
+    <section class="card"><div class="card-head"><h3>Review warnings and server question</h3><p class="hint">Warnings shown (once for each point and kind in an open), Dismiss clicks, and the answer to the first-server question.</p></div><div id="steps-review-warnings"></div></section>
+  </div>
+  <div class="grid two">
+    <section class="card"><div class="card-head"><h3>Review time</h3><p class="hint">Active minutes of each finished review, in the app session where it finished.</p></div><div id="steps-review-time"></div></section>
+    <section class="card"><div class="card-head"><h3>Reviews left before the end</h3><p class="hint">Points looked at ÷ detected points, at each close of a review that is not finished (another tab, or the project or the app closed).</p></div><div id="steps-left"></div></section>
+  </div>
+
   <h2 class="group" id="errors">Errors</h2>
   <section class="card">
     <div class="card-head"><h3>Errors per day</h3><p class="hint">A crash shows on the day of the next start of the app. Failed video opens and failed exports come only from extended sessions.</p></div>

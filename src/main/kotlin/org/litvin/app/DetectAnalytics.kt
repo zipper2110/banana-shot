@@ -4,9 +4,12 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.analytics.Analytics
 import org.litvin.analytics.AnalyticsEvent
 import org.litvin.analytics.AnalyticsEvent.DetectOutcome
+import org.litvin.analytics.AnalyticsEvent.DetectRunWarning
+import org.litvin.autodetect.DetectErrors
 import org.litvin.autodetect.DetectResult
 import org.litvin.autodetect.DetectEngine
 import org.litvin.autodetect.DetectState
+import org.litvin.autodetect.rough.OnnxRoughRunner
 import java.io.File
 
 /**
@@ -20,7 +23,10 @@ internal class DetectAnalytics(
 ) {
     private val logger = KotlinLogging.logger {}
 
-    private class Run(val startedAtMs: Long, val videoSeconds: Double?)
+    private class Run(val startedAtMs: Long, val videoSeconds: Double?) {
+        /** Detection steps: a state of the run had cached stages or a part done before (a continued run). */
+        var resumed = false
+    }
 
     /** The active run, or null. A run counts once: the first Running state starts it; Finished or Failed ends it. */
     private var run: Run? = null
@@ -28,9 +34,12 @@ internal class DetectAnalytics(
     @Synchronized
     fun onState(state: DetectState) {
         when (state) {
-            is DetectState.Running -> if (run == null) {
-                run = Run(state.startedAtMs, state.videoSeconds)
-                analytics.record(AnalyticsEvent.DetectStarted(AnalyticsEvent.DetectLength.ofSeconds(state.videoSeconds)))
+            is DetectState.Running -> {
+                if (run == null) {
+                    run = Run(state.startedAtMs, state.videoSeconds)
+                    analytics.record(AnalyticsEvent.DetectStarted(AnalyticsEvent.DetectLength.ofSeconds(state.videoSeconds)))
+                }
+                if (state.skipped.isNotEmpty() || (state.progressAtStart ?: 0.0) > 0) run?.resumed = true
             }
             is DetectState.Finished -> end { completed(it, state.resultFile) }
             is DetectState.Failed -> end {
@@ -59,10 +68,46 @@ internal class DetectAnalytics(
             runMs = if (videoS > 0) (now() - run.startedAtMs).coerceAtLeast(0) else 0,
             videoS = videoS,
             rallies = result?.rallies?.size,
+            facts = result?.let { runFacts(it, run.resumed, courtCounts(resultFile)) },
         )
     }
 
+    /** Detection steps: the optional "court" counts of result.json ({"found": n, "rows": m}), or null. */
+    private fun courtCounts(resultFile: File): Pair<Int, Int>? = runCatching {
+        val court = org.litvin.autodetect.DetectJson.mapper.readTree(resultFile).get("court") ?: return null
+        val found = court.get("found")?.takeIf { it.isInt }?.asInt() ?: return null
+        val rows = court.get("rows")?.takeIf { it.isInt }?.asInt() ?: return null
+        found to rows
+    }.getOrNull()
+
     companion object {
+        /**
+         * Detection steps (the author, 2026-12-18): the facts of a completed run, only counts. [court]: the found and
+         * the checked rows of the serve step, or null when the result does not tell it.
+         */
+        internal fun runFacts(result: DetectResult, resumed: Boolean, court: Pair<Int, Int>?) = AnalyticsEvent.DetectRunFacts(
+            passSeconds = result.stageSeconds.mapNotNull { (key, seconds) ->
+                AnalyticsEvent.DetectPass.ofKey(key)?.let { it to seconds }
+            }.toMap(),
+            rows = result.rallies.size,
+            courtFound = court?.first,
+            courtRows = court?.second,
+            sureRows = result.rallies.count { it.serveSure == true },
+            warnings = result.warnings.mapNotNull(::runWarning).toSet(),
+            formatMismatch = result.format?.mismatch == true,
+            resumed = resumed,
+            files = result.parts.size.coerceAtLeast(1),
+        )
+
+        /** The kind of a warning text of the runner, or null for another warning (never the text itself). */
+        internal fun runWarning(text: String): DetectRunWarning? = when {
+            text.startsWith(OnnxRoughRunner.NO_SOUND_WARNING) -> DetectRunWarning.NO_SOUND
+            text.startsWith(OnnxRoughRunner.NO_COURT_WARNING) -> DetectRunWarning.NO_COURT
+            text.startsWith(OnnxRoughRunner.FEW_COURTS_WARNING) -> DetectRunWarning.FEW_COURTS
+            text == DetectErrors.SERVE_FAILED -> DetectRunWarning.SERVE_FAILED
+            else -> null
+        }
+
         /** The start of the error text of the runner for a run with no message for the time limit (A134). */
         internal const val NO_MESSAGE_TEXT = "The detection stopped: no message"
 

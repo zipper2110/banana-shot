@@ -2,6 +2,9 @@ package org.litvin.ui.tabs.points.detect
 
 import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.kordamp.ikonli.material2.Material2OutlinedMZ
+import org.litvin.analytics.Analytics
+import org.litvin.analytics.AnalyticsEvent
+import org.litvin.analytics.DisabledAnalytics
 import org.litvin.autodetect.rough.OnnxRoughRunner
 import org.litvin.autodetect.DetectEngine
 import org.litvin.autodetect.DetectImport
@@ -137,6 +140,12 @@ internal class RoughWizard(
 
     /** The tab shows the review (Next of the Result step, "Continue review"). The default: [DetectHost.openReview]. */
     var onReview: () -> Unit = { host.openReview() }
+
+    /** Detection steps (the author, 2026-12-18): the analytics of the wizard ([DetectTab] gives them). */
+    var analytics: Analytics = DisabledAnalytics
+
+    /** Detection steps: the step changed ([show]). [DetectTab] tells the analytics the step that shows on the screen. */
+    var onStep: () -> Unit = {}
 
     /**
      * Option B (the user, 2026-12-16): opens the Points tab ("Open the Points tab" of step 0 after the review, and of
@@ -459,6 +468,7 @@ internal class RoughWizard(
     internal fun show(next: Step) {
         if (step == Step.RANGE && next != Step.RANGE) rangeView?.pause()
         step = next
+        onStep()
         syncRow()
         say(" ")
         val content = when (next) {
@@ -584,7 +594,10 @@ internal class RoughWizard(
         var note: String? = null
         var noteColor = Palette.FG_2
         var noteIcon: org.kordamp.ikonli.Ikon? = null
-        fun back(to: Step, kind: UiButton.Kind = UiButton.Kind.GHOST) = footButton(WizardTexts.BACK, "detect-back", Material2OutlinedAL.ARROW_BACK, kind) { show(to) }
+        fun back(to: Step, kind: UiButton.Kind = UiButton.Kind.GHOST) = footButton(WizardTexts.BACK, "detect-back", Material2OutlinedAL.ARROW_BACK, kind) {
+            analytics.record(AnalyticsEvent.DetectWizardBack(DetectStepAnalytics.step(step)))
+            show(to)
+        }
         when (step) {
             Step.EARLIER -> {
                 // Option B: the next action is in the card; the bar has only the erase button
@@ -704,6 +717,7 @@ internal class RoughWizard(
                 note = tr("detect.result.next")
                 // The points are already in the project: the tab comes back to this page until the user reviews a point.
                 right += bigButton(WizardTexts.NEXT, "detect-result-next", Material2OutlinedAL.ARROW_FORWARD) {
+                    analytics.record(AnalyticsEvent.DetectResultAction(AnalyticsEvent.DetectResultChoice.REVIEW))
                     EventQueue.invokeLater { onReview() }
                 }
             }
@@ -893,6 +907,7 @@ internal class RoughWizard(
             return
         }
         if (!confirmErase(view)) return
+        if (step == Step.RESULT) analytics.record(AnalyticsEvent.DetectResultAction(AnalyticsEvent.DetectResultChoice.AGAIN))
         val work = earlier?.work ?: workFolder()
         val files = File(dir, DetectImport.FOLDER)
         val root = workRoot
@@ -1035,7 +1050,10 @@ internal class RoughWizard(
         val choice = rangeChoice ?: MatchRangeChoice.FullVideo
         val duration = rangeVideo?.durationMs
         val rangeMs = rangeMs() ?: if (step == Step.FAILED) failure?.rangeMs else null
-        launch(settings(), rangeMs) { if (choice is MatchRangeChoice.Range && duration != null) host.applyMatchRange(choice.range, duration) }
+        // Detection steps: the computer check of a new run from the Players step (the page reads the check already)
+        val fromPlayers = step == Step.PLAYERS
+        val started = launch(settings(), rangeMs) { if (choice is MatchRangeChoice.Range && duration != null) host.applyMatchRange(choice.range, duration) }
+        if (started && fromPlayers) analytics.record(AnalyticsEvent.DetectRunCheck(DetectStepAnalytics.checkLevel(computerCheck)))
     }
 
     /**

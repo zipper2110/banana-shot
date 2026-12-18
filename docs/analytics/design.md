@@ -415,6 +415,54 @@ The app sends one result for each detection run. A finished review adds 1 to its
   show together as "Other sports". The mean of each measure per sport uses the middle of each range (`lt50` = 25,
   `30p` = 40) and only the sessions with reviews of that one sport. The session IDs stay in the Worker.
 
+### Detection steps
+
+The author, 2026-12-18 (approved list of S4, for 2.0.0): how each step of the detection works, so that the author can
+see where users stop, which pass is slow, and how the review is used. All keys are on the extended level only
+(consent). They are in schema 5 and notice version 4, which changed in place before the first deploy. The app sends no
+time in the video, no name, no error text, and no ID of a run, a review, or a project. A range key gets one count for
+each run or each review; the other keys are sums.
+
+| Key | Meaning |
+|---|---|
+| `detect_wiz_in_<step>` | A wizard step showed, also again after a return to the Detect tab or after the review. `<step>`: `earlier`, `notice`, `range`, `setup` (the Players step), `progress`, `result`, `failed`, `no_points` (`RoughWizard.Step`). |
+| `detect_wiz_out_<step>` | The user left the wizard on this step: another tab, or the app closed (the author: an app close counts as left). |
+| `detect_wiz_back_<step>` | The user clicked Back on this step. |
+| `detect_wiz_s_<step>` | The active seconds on the step: the window is in front and the Detect tab shows (the same rule as `tab_s_<tab>`). |
+| `detect_wiz_mem_<level>` | New runs started on the Players step, by the computer check: `ok`, `bad` (below the minimum, "Proceed anyway"), `unknown` (the check did not end). |
+| `detect_stage_s_<pass>` | Completed runs: the sum of the run time of each pass, in seconds (`stageSeconds` of result.json): `media`, `audio`, `image`, `rallies`, `serve`. |
+| `detect_resumed` | Completed runs that continued after a stop (cached passes, or a part done before). |
+| `detect_parts_multi` | Completed runs with more than one video file. |
+| `detect_format_mismatch` | Completed runs where the people in the video do not agree with the chosen format (`format.mismatch`). |
+| `detect_warn_<warning>` | Completed runs with a warning of the runner: `no_sound`, `no_court`, `few_courts`, `serve_failed`. Each kind counts once in a run. |
+| `detect_court_<q>` | Completed runs by the share of serve rows with a court found (result.json `court.found ÷ court.rows`). |
+| `detect_sure_<q>` | Completed runs by the share of rows with a sure serve (`serveSure`). |
+| `detect_rows_h_<b>` | Completed runs by the rows for one hour of detected video: `lt20`, `20_40`, `40_60`, `60_80`, `80p`. |
+| `detect_res_review`, `detect_res_again` | The action on the Result page: open the review, or start again. |
+| `detect_res_left` | The user left the wizard on the Result page (also in `detect_wiz_out_result`). |
+| `detect_rev_opened` | The review opened. The review closes when the user goes to another tab, and opens again on the return: each open counts. |
+| `detect_rev_act_<act>` | Review actions: `accept`, `moved` (the start or the end), `deleted`, `added` (by hand), `restored_declined` (a possible point added), `restored_rule` (a point that a rule removed, brought back), `restored_gap` (a point added at a gap row), `gap_closed` (a row to check closed with no point), `dismissed` (a warning). Each action that Ctrl+Z can undo counts once; an undo does not count. The review of option B has no "Accept all" and no "Continue later" button, so they have no key. |
+| `detect_rev_warn_<kind>` | Review warnings shown, once for each point and kind in an open: `side`, `end`, `ends_changed`. |
+| `detect_rev_server_answered`, `detect_rev_server_skipped` | The answer to the first-server question. |
+| `detect_rev_min_<b>` | Finished reviews by the active minutes of all opens (also in earlier app sessions): `lt5`, `5_15`, `15_30`, `30_60`, `60p`. |
+| `detect_rev_left_<q>` | Each close of a review that is not finished (another tab, or the project or the app closed), by the share of detected points looked at in all opens. |
+
+- `<q>`: `0`, `0_10`, `10_25`, `25_50`, `50_75`, `75_100`, `100`. The range rule of "Detection review accuracy"
+  applies: `lo_hi` is [lo, hi), and `0` and `100` are only the exact values.
+- The review time (the manager, 2026-12-18: across all app sessions): each open of the review adds its active
+  seconds (the window is the active window, `ReviewActiveTime`) to `activeSeconds` of `review-stats.json`. A file
+  from before has no value and loads as 0. The finished review sends the sum as one range. A share with no base (no row, no detected point) adds no key.
+- `detect_court_<q>` needs the `court` counts of result.json. A result without them adds no court key.
+- The code: the wizard, the review, and `DetectAnalytics` record the events (`AnalyticsEvent.DetectWizardStep` and the
+  other `Detect*` step events). The Detect tab tells the wizard step that shows on the screen, or none (the review
+  shows, or another tab), and a leave to another tab. `EnabledAnalytics` keeps the step, the time, and the leaves; the
+  app close also leaves the step. `DetectAnalytics.runFacts` reads the
+  run facts from result.json, and `runWarning` changes a warning text into its kind.
+- The cockpit ("Detection steps") shows the wizard funnel, the pass time for one hour of video, the run warnings for
+  each 100 completed runs, the Result page actions, and the review actions for each open of the review. The range bars use
+  the 5-session groups of "Detection accuracy".
+- All counter keys at the largest value are now about 9 KiB, so the Worker body limit is 16 KiB (was 8 KiB).
+
 ## Attributes
 
 Decided on 2026-10-09 (B-44). The attributes are values of the session, as
@@ -531,7 +579,7 @@ counter keys. `EnabledAnalytics` converts each event to counter changes.
 
 - `POST /v1/session` only. Other routes return 404. The checks are in this
   order: kill switch (410), method, content type (415), size (413, limit
-  8 KiB), JSON and schema (400). The full order is B-9 decision 6.
+  16 KiB since the detection steps, 2026-12-18), JSON and schema (400). The full order is B-9 decision 6.
 - A summary with an old `schema_version` gets 410. Thus an old app stops
   sending after we remove support for its schema.
 - Success returns 204 with no body.

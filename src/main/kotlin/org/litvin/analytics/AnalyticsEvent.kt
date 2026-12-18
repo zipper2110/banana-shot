@@ -66,6 +66,7 @@ sealed class AnalyticsEvent {
      * - [backPercent]: the points brought back from the removed rows or the gap rows, of the final points.
      * - [addedPercent]: the points that the user added by hand, of the final points.
      * - [boundsPercent]: the kept points with a start or end moved by more than 1 s, of the kept points.
+     * - [activeSeconds]: detection steps (extended): the active seconds of all opens of the review, or null.
      */
     data class DetectReviewDone(
         val sport: Sport,
@@ -75,6 +76,7 @@ sealed class AnalyticsEvent {
         val backPercent: Double?,
         val addedPercent: Double?,
         val boundsPercent: Double?,
+        val activeSeconds: Long? = null,
     ) : AnalyticsEvent() {
         companion object {
             /**
@@ -92,6 +94,7 @@ sealed class AnalyticsEvent {
                 back: Int,
                 added: Int,
                 moved: Int,
+                activeSeconds: Long? = null,
             ) = DetectReviewDone(
                 sport = sport,
                 doubles = doubles,
@@ -100,16 +103,111 @@ sealed class AnalyticsEvent {
                 backPercent = ReviewAccuracy.percent(back, final),
                 addedPercent = ReviewAccuracy.percent(added, final),
                 boundsPercent = ReviewAccuracy.percent(moved, kept),
+                activeSeconds = activeSeconds,
             )
         }
     }
 
+    /**
+     * Detection steps (the author, 2026-12-18; `docs/analytics/design.md`, "Detection steps"): the wizard step that
+     * shows on the screen now, or null when no wizard step shows (the review shows, or the Detect tab does not show).
+     * [left] is true when the user goes to another tab: the step that showed counts as left. The app close also leaves
+     * the step; [EnabledAnalytics] handles it.
+     */
+    data class DetectWizardStep(val step: DetectStep?, val left: Boolean = false) : AnalyticsEvent()
+
+    /** Detection steps: the user clicked Back on [step]. */
+    data class DetectWizardBack(val step: DetectStep) : AnalyticsEvent()
+
+    /** Detection steps: a run starts; [level] is the worst level of the computer check of the wizard. */
+    data class DetectRunCheck(val level: DetectCheckLevel) : AnalyticsEvent()
+
+    /** Detection steps: the action on the Result page. */
+    data class DetectResultAction(val action: DetectResultChoice) : AnalyticsEvent()
+
+    /**
+     * Detection steps: the review opened ([shown] true), or it closed. The review closes when the user goes to another
+     * tab, and opens again on the return.
+     */
+    data class DetectReviewShown(val shown: Boolean) : AnalyticsEvent()
+
+    /** Detection steps: an action of the user in the review. */
+    data class DetectReviewAction(val action: DetectReviewAct) : AnalyticsEvent()
+
+    /** Detection steps: the review shows a warning of [kind] at a point (once for each point and kind in an open). */
+    data class DetectReviewWarning(val kind: DetectReviewWarn) : AnalyticsEvent()
+
+    /** Detection steps: the first-server question of the review: answered, or skipped. */
+    data class DetectReviewServer(val answered: Boolean) : AnalyticsEvent()
+
+    /**
+     * Detection steps: a review that is not finished closed (another tab, or the project or the app closed).
+     * [lookedPercent] is 100 × looked-at points ÷ detected points, or null with no detected points.
+     */
+    data class DetectReviewLeft(val lookedPercent: Double?) : AnalyticsEvent()
+
+    /** Detection steps: the steps of the wizard (`RoughWizard.Step`). */
+    enum class DetectStep(internal val key: String) {
+        EARLIER("earlier"), NOTICE("notice"), RANGE("range"), PLAYERS("setup"), PROGRESS("progress"),
+        RESULT("result"), FAILED("failed"), NO_POINTS("no_points"),
+    }
+
+    /** Detection steps: the computer check at the run start: OK, below the minimum, or not known (no check yet). */
+    enum class DetectCheckLevel(internal val key: String) { OK("ok"), BAD("bad"), UNKNOWN("unknown") }
+
+    /** Detection steps: the actions of the Result page. */
+    enum class DetectResultChoice(internal val key: String) { REVIEW("review"), AGAIN("again") }
+
+    /** Detection steps: the review actions. */
+    enum class DetectReviewAct(internal val key: String) {
+        ACCEPT("accept"), MOVED("moved"), DELETED("deleted"), ADDED("added"),
+        RESTORED_DECLINED("restored_declined"), RESTORED_RULE("restored_rule"), RESTORED_GAP("restored_gap"),
+        GAP_CLOSED("gap_closed"), DISMISSED("dismissed"),
+    }
+
+    /** Detection steps: the warnings of the review (`ReviewGameMarks.ServeProblem`, and the ends changed). */
+    enum class DetectReviewWarn(internal val key: String) { SIDE("side"), END("end"), ENDS_CHANGED("ends_changed") }
+
+    /** Detection steps: the passes of a run (the keys of `stageSeconds` in result.json). */
+    enum class DetectPass(internal val key: String) {
+        MEDIA("media"), AUDIO("audio"), IMAGE("image"), RALLIES("rallies"), SERVE("serve");
+
+        companion object {
+            fun ofKey(key: String): DetectPass? = entries.firstOrNull { it.key == key }
+        }
+    }
+
+    /** Detection steps: the warnings of a run (result.json "warnings"). */
+    enum class DetectRunWarning(internal val key: String) {
+        NO_SOUND("no_sound"), NO_COURT("no_court"), FEW_COURTS("few_courts"), SERVE_FAILED("serve_failed"),
+    }
+
+    /**
+     * Detection steps: the facts of a completed run from its result.json. Only counts go out, never a name or a time in
+     * the video. [passSeconds]: the run time of each pass. [rows]: the rows. [courtRows] and [courtFound]: the rows that
+     * the serve step checked and those with a court found, or null when the result does not tell it. [sureRows]: the
+     * rows with a sure serve. [formatMismatch]: the format that the people show is not the chosen one. [resumed]: the run
+     * continued after a stop. [files]: the number of video files.
+     */
+    data class DetectRunFacts(
+        val passSeconds: Map<DetectPass, Double> = emptyMap(),
+        val rows: Int = 0,
+        val courtRows: Int? = null,
+        val courtFound: Int? = null,
+        val sureRows: Int = 0,
+        val warnings: Set<DetectRunWarning> = emptySet(),
+        val formatMismatch: Boolean = false,
+        val resumed: Boolean = false,
+        val files: Int = 1,
+    )
+
     sealed interface DetectOutcome {
         /**
          * [runMs] is the run time. [videoS] is the length of video that the run detected. [rallies] is the number of
-         * rallies that the run found, or null when the app could not read the result.
+         * rallies that the run found, or null when the app could not read the result. [facts]: the facts of the
+         * detection steps, or null when the app could not read the result.
          */
-        data class Completed(val runMs: Long, val videoS: Long, val rallies: Int?) : DetectOutcome
+        data class Completed(val runMs: Long, val videoS: Long, val rallies: Int?, val facts: DetectRunFacts? = null) : DetectOutcome
         data class Failed(val reason: DetectFailReason) : DetectOutcome
         /** The user stopped the run. */
         data object Cancelled : DetectOutcome

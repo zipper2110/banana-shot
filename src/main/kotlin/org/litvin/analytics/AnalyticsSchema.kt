@@ -26,6 +26,15 @@ object AnalyticsSchema {
     const val UNCLEAN_EXIT = "unclean_exit"
     const val UNCAUGHT_ERROR = "uncaught_error"
 
+    /** Detection steps: the ranges of a share in percent. `0` and `100` are exact; `lo_hi` is [lo, hi). */
+    val STEP_SHARE_KEYS: List<String> = listOf("0", "0_10", "10_25", "25_50", "50_75", "75_100", "100")
+
+    /** Detection steps: the ranges of the rows per hour of video, [lo, hi). */
+    val ROWS_PER_HOUR_KEYS: List<String> = listOf("lt20", "20_40", "40_60", "60_80", "80p")
+
+    /** Detection steps: the ranges of the active minutes of a finished review, [lo, hi). */
+    val REVIEW_MINUTES_KEYS: List<String> = listOf("lt5", "5_15", "15_30", "30_60", "60p")
+
     /**
      * A196: the keys of the detection runs (`docs/analytics/design.md`, "Detection"). [DETECT_ESSENTIAL_KEYS] is the
      * one place in the app that gives the level of a detection key.
@@ -36,6 +45,65 @@ object AnalyticsSchema {
         AnalyticsEvent.DetectFailReason.entries.forEach { add("detect_fail_${it.key}") }
         AnalyticsEvent.DetectLength.entries.forEach { add("detect_len_${it.key}") }
         addAll(DETECT_REVIEW_KEYS)
+        addAll(DETECT_STEP_KEYS)
+    }
+
+    /**
+     * Detection steps (the author, 2026-12-18; `docs/analytics/design.md`, "Detection steps"): how each step of the
+     * detection works, on the extended level only. Schema version 5, notice version 4 (changed before the first deploy).
+     */
+    val DETECT_STEP_KEYS: Set<String>
+        get() = buildSet {
+            AnalyticsEvent.DetectStep.entries.forEach { step ->
+                listOf("in", "out", "back", "s").forEach { add("detect_wiz_${it}_${step.key}") }
+            }
+            AnalyticsEvent.DetectCheckLevel.entries.forEach { add("detect_wiz_mem_${it.key}") }
+            AnalyticsEvent.DetectPass.entries.forEach { add("detect_stage_s_${it.key}") }
+            addAll(listOf("detect_resumed", "detect_parts_multi", "detect_format_mismatch"))
+            STEP_SHARE_KEYS.forEach { add("detect_court_$it"); add("detect_sure_$it") }
+            AnalyticsEvent.DetectRunWarning.entries.forEach { add("detect_warn_${it.key}") }
+            AnalyticsEvent.DetectResultChoice.entries.forEach { add("detect_res_${it.key}") }
+            add("detect_res_left")
+            ROWS_PER_HOUR_KEYS.forEach { add("detect_rows_h_$it") }
+            add("detect_rev_opened")
+            AnalyticsEvent.DetectReviewAct.entries.forEach { add("detect_rev_act_${it.key}") }
+            AnalyticsEvent.DetectReviewWarn.entries.forEach { add("detect_rev_warn_${it.key}") }
+            addAll(listOf("detect_rev_server_answered", "detect_rev_server_skipped"))
+            REVIEW_MINUTES_KEYS.forEach { add("detect_rev_min_$it") }
+            STEP_SHARE_KEYS.forEach { add("detect_rev_left_$it") }
+        }
+
+    /** The range key of a share in percent ([STEP_SHARE_KEYS]). */
+    fun stepShare(percent: Double): String = when {
+        percent <= 0.0 -> "0"
+        percent >= 100.0 -> "100"
+        percent < 10 -> "0_10"
+        percent < 25 -> "10_25"
+        percent < 50 -> "25_50"
+        percent < 75 -> "50_75"
+        else -> "75_100"
+    }
+
+    /** The range key of [rows] for [videoSeconds] of video ([ROWS_PER_HOUR_KEYS]), or null with no video length. */
+    fun rowsPerHour(rows: Int, videoSeconds: Long): String? {
+        if (videoSeconds <= 0) return null
+        val perHour = rows * 3600.0 / videoSeconds
+        return when {
+            perHour < 20 -> "lt20"
+            perHour < 40 -> "20_40"
+            perHour < 60 -> "40_60"
+            perHour < 80 -> "60_80"
+            else -> "80p"
+        }
+    }
+
+    /** The range key of [minutes] of review ([REVIEW_MINUTES_KEYS]). */
+    fun reviewMinutes(minutes: Double): String = when {
+        minutes < 5 -> "lt5"
+        minutes < 15 -> "5_15"
+        minutes < 30 -> "15_30"
+        minutes < 60 -> "30_60"
+        else -> "60p"
     }
 
     /**
@@ -158,6 +226,13 @@ object AnalyticsSchema {
         AnalyticsEvent.CropRotateChanged -> "crop_rotate_changed"
         is AnalyticsEvent.TabShown, is AnalyticsEvent.WindowActive, is AnalyticsEvent.ExportStarted,
         is AnalyticsEvent.ExportFinished, is AnalyticsEvent.Settings, is AnalyticsEvent.SportUsed,
-        is AnalyticsEvent.DetectStarted, is AnalyticsEvent.DetectFinished, is AnalyticsEvent.DetectReviewDone -> null
+        is AnalyticsEvent.DetectStarted, is AnalyticsEvent.DetectFinished, is AnalyticsEvent.DetectReviewDone,
+        is AnalyticsEvent.DetectWizardStep, is AnalyticsEvent.DetectReviewShown, is AnalyticsEvent.DetectReviewLeft -> null
+        is AnalyticsEvent.DetectWizardBack -> "detect_wiz_back_${event.step.key}"
+        is AnalyticsEvent.DetectRunCheck -> "detect_wiz_mem_${event.level.key}"
+        is AnalyticsEvent.DetectResultAction -> "detect_res_${event.action.key}"
+        is AnalyticsEvent.DetectReviewAction -> "detect_rev_act_${event.action.key}"
+        is AnalyticsEvent.DetectReviewWarning -> "detect_rev_warn_${event.kind.key}"
+        is AnalyticsEvent.DetectReviewServer -> if (event.answered) "detect_rev_server_answered" else "detect_rev_server_skipped"
     }
 }

@@ -1,5 +1,8 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.analytics.Analytics
+import org.litvin.analytics.AnalyticsEvent
+import org.litvin.analytics.DisabledAnalytics
 import org.litvin.autodetect.DetectEngine
 import org.litvin.autodetect.DetectProgress
 import org.litvin.autodetect.DetectState
@@ -72,6 +75,9 @@ internal class DetectTab(
     /** The done part of a run (0 to 1), or null with no run; and the text of the run, for the sidebar button. */
     var onRun: (part: Double?, text: String?) -> Unit = { _, _ -> }
 
+    /** Detection steps (the author, 2026-12-18): the analytics of the tab and its wizard. */
+    var analytics: Analytics = DisabledAnalytics
+
     /**
      * True while an export runs or waits in the queue (the user, 2026-12-17): no detection can start then. The app sets
      * it from the export queue, and the tab gives it to the wizard.
@@ -113,10 +119,12 @@ internal class DetectTab(
         now.shown()
         showCard(WIZARD)
         onCaption(now.caption)
+        reportStep()
     }
 
     /** The user left the tab: the wizard gives the video back, and the review closes (it opens again on return). */
     fun deactivated() {
+        if (active) analytics.record(AnalyticsEvent.DetectWizardStep(null, left = true))
         active = false
         wizard?.hidden()
         review?.let { open ->
@@ -134,6 +142,7 @@ internal class DetectTab(
 
     /** The open project changed: the wizard and the review of the old project go. */
     fun projectChanged() {
+        if (active) analytics.record(AnalyticsEvent.DetectWizardStep(null, left = true))
         reviewAgain = false
         reviewAgainAt = null
         reviewSession = null
@@ -161,6 +170,7 @@ internal class DetectTab(
         reviewCard.add(next, BorderLayout.CENTER)
         showCard(REVIEW)
         onCaption(org.litvin.i18n.tr("detect.wiz.windowTitle", "title" to WizardTexts.TITLE, "step" to WizardTexts.ROW_REVIEW))
+        reportStep()
     }
 
     /**
@@ -180,6 +190,7 @@ internal class DetectTab(
         wizard?.restart()
         showCard(WIZARD)
         wizard?.let { onCaption(it.caption) }
+        reportStep()
         if (!leaving && !closed.closedDone) onReviewDone()
     }
 
@@ -197,6 +208,15 @@ internal class DetectTab(
         wizard = null
     }
 
+    /**
+     * Detection steps: tells the analytics the wizard step that shows on the screen, or none (the review shows, or the
+     * tab does not show). Not while the tab closes the review itself: the leave is already told.
+     */
+    private fun reportStep() {
+        if (leaving) return
+        analytics.record(AnalyticsEvent.DetectWizardStep(if (active && review == null) wizard?.step?.let(DetectStepAnalytics::step) else null))
+    }
+
     private fun makeWizard(): RoughWizard {
         val made = wizards()
         // "Go back to review" of step 0: the review opens again at the point where it closed
@@ -206,6 +226,8 @@ internal class DetectTab(
         made.onCaption = { text -> if (active && review == null) onCaption(text) }
         made.exportsBusy = exportsBusy
         made.onOpenExport = { onOpenExport() }
+        made.analytics = analytics
+        made.onStep = ::reportStep
         wizard = made
         wizardCard.removeAll()
         wizardCard.add(made.build(), BorderLayout.CENTER)

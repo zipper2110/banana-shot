@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.points.detect
 
+import org.litvin.analytics.AnalyticsEvent.DetectStep
 import org.junit.jupiter.api.Test
 import org.litvin.adjustments.AdjustmentsV1
 import org.litvin.adjustments.TrimRange
@@ -149,6 +150,35 @@ class DetectTabTest {
                 assertEquals(2, host.videos.size)
                 assertEquals(TrimRange(0L, 600_000L), host.videos[1].initial)       // the range of the user again
             }
+        }
+
+    @Test
+    fun `detection steps - the tab tells the wizard step that shows, Back, and a leave to another tab`() =
+        withTab { tab, _, _, _ ->
+            val analytics = org.litvin.analytics.RecordingAnalytics()
+            edt {
+                tab.analytics = analytics
+                tab.activated()
+                val wizard = assertNotNull(tab.wizard)
+                wizard.show(RoughWizard.Step.RANGE)
+                assertNotNull(tab.find("detect-back") as? javax.swing.AbstractButton).doClick()
+                tab.deactivated()
+                wizard.show(RoughWizard.Step.RANGE)                                // a change on a hidden tab shows nothing
+                tab.activated()
+            }
+            fun shown(s: org.litvin.analytics.AnalyticsEvent.DetectStep?, left: Boolean = false) =
+                org.litvin.analytics.AnalyticsEvent.DetectWizardStep(s, left)
+            assertEquals(
+                listOf(
+                    shown(DetectStep.NOTICE), shown(DetectStep.RANGE), org.litvin.analytics.AnalyticsEvent.DetectWizardBack(DetectStep.RANGE),
+                    shown(DetectStep.NOTICE), shown(null, left = true), shown(null), shown(DetectStep.RANGE),
+                ),
+                analytics.events.fold(mutableListOf<org.litvin.analytics.AnalyticsEvent>()) { list, e ->
+                    // The tab may tell the same step twice in a row; the analytics count a step change only once
+                    if (list.lastOrNull() != e) list += e
+                    list
+                },
+            )
         }
 
     @Test

@@ -144,6 +144,57 @@ class SwingExportPanelTest {
         }
     }
 
+    /**
+     * The author (2026-12-18): when the detection review is not complete, a check shows before the export starts.
+     * "Go to review" and Esc start no export; "Go to review" opens the review.
+     */
+    @Test
+    fun aReviewThatIsNotCompleteAsksBeforeTheExport(@TempDir root: File) {
+        val scheduler = ScheduledThreadPoolExecutor(1)
+        val adjustments = AdjustmentsSession(scheduler, saveDelayMs = 60_000L)
+        val render = RecordingRenderService()
+        val manifest = createProject(root, "a", AdjustmentsV1())
+        val auto = { checked: Boolean -> org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, checked = checked) }
+        EdlIO.writeForProjectDir(
+            File(manifest).parent,
+            EdlV1(
+                points = listOf(
+                    PointV1(id = "p1", startMs = 0, endMs = 1_000, auto = auto(true)),
+                    PointV1(id = "p2", startMs = 2_000, endMs = 3_000, auto = auto(false)),
+                ),
+            ),
+        )
+        val picker = ScriptedFilePicker(emptyList())
+        val asked = mutableListOf<Pair<Int, Int>>()
+        var answer = org.litvin.ui.commons.ExportReviewChoice.REVIEW
+        var reviews = 0
+        var panel: SwingExportPanel? = null
+        try {
+            SwingUtilities.invokeAndWait {
+                adjustments.load(File(manifest).parent)
+                panel = exportPanel(adjustments, render, picker, RecordingDialogs())
+                panel!!.exportReviewAsk = org.litvin.ui.commons.ExportReviewAsk { _, open, total ->
+                    asked += open to total
+                    answer
+                }
+                panel!!.onGoToReview = { reviews++ }
+                panel!!.setProjectManifest(manifest)
+                findButton(panel!!, "export-initialize").doClick()
+                answer = org.litvin.ui.commons.ExportReviewChoice.CANCEL
+                findButton(panel!!, "export-initialize").doClick()
+            }
+
+            assertEquals(listOf(1 to 2, 1 to 2), asked)
+            assertEquals(1, reviews)
+            assertTrue(picker.suggestions.isEmpty())
+            assertTrue(render.jobs.isEmpty())
+        } finally {
+            SwingUtilities.invokeAndWait { panel?.close() }
+            adjustments.close()
+            scheduler.shutdownNow()
+        }
+    }
+
     /** The option "Serve faults and lets" is only for "Only points" and "Only favorites". A full video does not show it. */
     @Test
     fun aFullVideoExportDoesNotShowTheServeFaultsOption(@TempDir root: File) {

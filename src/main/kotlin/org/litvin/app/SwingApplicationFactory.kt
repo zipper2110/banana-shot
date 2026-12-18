@@ -831,6 +831,11 @@ object SwingApplicationFactory {
             )
             closeActions += expiryUi::close
             exportPanel.onNewExportRefused = services.expiry::showExpiredDialog
+            // "Go to review" of the check before an export: the Points tab with the detection review
+            exportPanel.onGoToReview = {
+                clickInCode(btnPoints)
+                pointsPanel.openReviewFromOutside()
+            }
             exportPanel.onReportProblem = ::reportProblem
             handle.reportProblem = ::reportProblem
 

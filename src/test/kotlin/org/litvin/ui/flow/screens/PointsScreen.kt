@@ -17,6 +17,17 @@ internal class PointsScreen(application: ApplicationScreen) : UserFlowScreen(app
 
     fun assertReady() = assertVisible("points-point-start")
 
+    /**
+     * The dialog for a detection review that is not complete shows when the tab opens. "Dismiss" closes it, and the
+     * line at the top of the points list shows the points that are not reviewed.
+     */
+    fun dismissReviewIncomplete(): PointsScreen = apply {
+        assertVisible("review-incomplete-review")
+        context.driver.click("review-incomplete-dismiss")
+        // The line shows only after the dialog closed
+        assertVisible("points-review-incomplete")
+    }
+
     /** Marks a point and ends it with the key of its outcome (Q, W, or E). The key also gives the outcome. */
     fun markScoredPoint(startMs: Long, endMs: Long, outcome: Outcome): PointsScreen = mark(
         startMs,

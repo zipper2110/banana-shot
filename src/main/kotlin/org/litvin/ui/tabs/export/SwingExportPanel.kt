@@ -98,6 +98,12 @@ class SwingExportPanel(
     /** Called on the EDT when the user clicks the start button in expired mode. */
     var onNewExportRefused: (() -> Unit)? = null
 
+    /** "Go to review" of the check before an export: the Points tab opens the detection review. */
+    var onGoToReview: (() -> Unit)? = null
+
+    /** The check before an export when the detection review is not complete (the author, 2026-12-18). Tests replace it. */
+    internal var exportReviewAsk: org.litvin.ui.commons.ExportReviewAsk = org.litvin.ui.commons.ReviewIncompleteDialogs.export
+
     /** Opens the feedback form for an export error (T3 of B-8) with the title and the text of the error dialog. */
     var onReportProblem: ((title: String, message: String) -> Unit)? = null
 
@@ -446,6 +452,18 @@ class SwingExportPanel(
 
         val projectDir = if (manifestPath != null) EdlIO.projectDirFromManifest(manifestPath) else null
         val edl = try { if (projectDir != null) EdlIO.readForProjectDir(projectDir) else null } catch (_: Throwable) { null }
+        // The points of a detection that are not reviewed: the user chooses before the export starts
+        val notReviewed = edl?.points.orEmpty().count { it.auto?.checked == false }
+        if (notReviewed > 0) {
+            when (exportReviewAsk.ask(this, notReviewed, edl?.points.orEmpty().size)) {
+                org.litvin.ui.commons.ExportReviewChoice.EXPORT -> Unit
+                org.litvin.ui.commons.ExportReviewChoice.REVIEW -> {
+                    onGoToReview?.invoke()
+                    return
+                }
+                org.litvin.ui.commons.ExportReviewChoice.CANCEL -> return
+            }
+        }
         val allValidPoints = ExportPlanner.validateEdl(edl)
         val idleTrim = idleTrimSelected()
         val favoriteOnly = favoriteOnlySelected()

@@ -179,6 +179,8 @@ internal object MessageDialog {
     /**
      * The content of a message box: the icon on the left, the title and the [parts] on the right, and the [footer].
      * Other message-like dialogs, for example the analytics consent, use it with their own parts.
+     * With [square], the icon is in a rounded square with a thin line in the color of the kind, in place of a circle
+     * (the author, 2026-12-18: the dialogs of a review that is not complete).
      */
     fun content(
         kind: MessageKind,
@@ -188,13 +190,14 @@ internal object MessageDialog {
         dialogWidth: Int = DialogKit.SMALL,
         glyph: Ikon? = null,
         portrait: Image? = null,
+        square: Boolean = false,
     ): JPanel {
         val textWidth = textWidth(dialogWidth, portrait != null)
         val text = Stack(pad = Insets(4, 0, 0, 0)).apply {
             add(WrapText(title, UiKit.font(15f, UiKit.Weight.SEMIBOLD), Palette.FG, 1.35f, textWidth), gapAfter = if (parts.isEmpty()) 0 else 8)
             parts.forEachIndexed { index, part -> add(part, gapAfter = if (index == parts.lastIndex) 0 else 8) }
         }
-        val body = MessageBody(text, kind, glyph, portrait, dialogWidth)
+        val body = MessageBody(text, kind, glyph, portrait, dialogWidth, square)
         return DialogKit.content(dialogWidth, null, body, footer)
     }
 
@@ -205,6 +208,7 @@ internal object MessageDialog {
         private val glyph: Ikon?,
         private val portrait: Image?,
         private val dialogWidth: Int,
+        private val square: Boolean = false,
     ) : JPanel(null), HeightForWidth {
         private val iconSize = if (portrait != null) PORTRAIT else ICON
         private val textX = textX(portrait != null)
@@ -232,8 +236,12 @@ internal object MessageDialog {
                     return
                 }
                 val (fg, tint) = colors(kind)
-                g2.color = tint
-                g2.fill(Ellipse2D.Double(DialogKit.PAD_X.toDouble(), PAD_TOP.toDouble(), ICON.toDouble(), ICON.toDouble()))
+                if (square) {
+                    UiKit.paintBox(g2, DialogKit.PAD_X, PAD_TOP, ICON, ICON, SQUARE_RADIUS, tint, Palette.withAlpha(fg, SQUARE_LINE_ALPHA))
+                } else {
+                    g2.color = tint
+                    g2.fill(Ellipse2D.Double(DialogKit.PAD_X.toDouble(), PAD_TOP.toDouble(), ICON.toDouble(), ICON.toDouble()))
+                }
                 val icon = UiKit.icon(glyph ?: iconOf(kind), 19, fg)
                 icon.paintIcon(this, g2, DialogKit.PAD_X + (ICON - icon.iconWidth) / 2, PAD_TOP + (ICON - icon.iconHeight) / 2)
             } finally {
@@ -281,6 +289,9 @@ internal object MessageDialog {
 
     private fun textWidth(width: Int, portrait: Boolean = false) = width - textX(portrait) - DialogKit.PAD_X
 
+    /** The width of the text column of a message box of [dialogWidth] with an icon. */
+    fun textWidthOf(dialogWidth: Int) = textWidth(dialogWidth)
+
     private fun textX(portrait: Boolean) = DialogKit.PAD_X + (if (portrait) PORTRAIT else ICON) + 14
 
     private fun iconOf(kind: MessageKind): Ikon = when (kind) {
@@ -303,6 +314,8 @@ internal object MessageDialog {
     /** Longer than the longest key repeat delay of Windows (1 s). */
     internal const val KEY_GUARD_MS = 1_100L
     private const val ICON = 30
+    private const val SQUARE_RADIUS = 8
+    private const val SQUARE_LINE_ALPHA = 96
     private const val PORTRAIT = 56
     private const val PAD_TOP = 20
     private const val PAD_BOTTOM = 16

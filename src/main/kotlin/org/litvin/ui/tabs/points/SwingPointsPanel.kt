@@ -411,6 +411,16 @@ class SwingPointsPanel internal constructor(
     private var markPanel: PointStartButton
     private val eventsHeader = EventsHeader()
 
+    /**
+     * The dialog for a detection review that is not complete (the author, 2026-12-18). It shows when the tab opens,
+     * once for each open of the project: [reviewIncompleteAsked] is true after it showed. Tests replace the dialog.
+     */
+    internal var reviewIncompleteAsk: org.litvin.ui.commons.ReviewIncompleteAsk = org.litvin.ui.commons.ReviewIncompleteDialogs.points
+    private var reviewIncompleteAsked = false
+
+    /** "N points are not reviewed" and "Go to review" at the top of the points list, after the dialog showed. */
+    private val reviewIncompleteLine = org.litvin.ui.tabs.points.ui.ReviewIncompleteLine(org.litvin.ui.tabs.points.ui.TableColumns.SIDE_COLUMN_WIDTH) { openDetectReview() }
+
     // The playback speed of this tab: an index into SessionSettings.speedPresets.
     private var speedIndex = SessionSettings.speedPresets.indexOfFirst { it == 1.0f }
 
@@ -488,6 +498,8 @@ class SwingPointsPanel internal constructor(
         moveIntoTrim()
 
         EventQueue.invokeLater(::showTimelineZoomHint)
+        // After the tab shows: the dialog for a detection review that is not complete
+        EventQueue.invokeLater(::askReviewIncomplete)
         // Do not auto-play; optionally restore focus to player area
         EventQueue.invokeLater {
             player.component.requestFocusInWindow()
@@ -932,6 +944,7 @@ class SwingPointsPanel internal constructor(
             isOpaque = false
             layout = BoxLayout(this, BoxLayout.Y_AXIS)
             add(scoring.controls.navigator)
+            add(reviewIncompleteLine)
             add(eventsHeader)
         }
         return JPanel(BorderLayout()).apply {
@@ -1021,6 +1034,8 @@ class SwingPointsPanel internal constructor(
     fun setProjectManifest(path: String) {
         // Write the pending changes to the current project before the project folder changes.
         autosave.flush()
+        // Each open of a project can show the dialog for a review that is not complete again
+        reviewIncompleteAsked = false
         // A pending Start belongs to the video of the previous project (B-38 T10).
         dispatcher.clearPending()
         // S6: the Detect tab closes the review and the wizard of the old project before the project folder changes
@@ -1074,6 +1089,7 @@ class SwingPointsPanel internal constructor(
             favorites = points.count { it.favorite },
             comments = commentDispatcher.state().comments.size,
         )
+        updateReviewIncompleteLine(points)
         showPendingStart()
         if (active) {
             // The rows are built again after this call, so the hint waits for the new rows.
@@ -1582,6 +1598,47 @@ class SwingPointsPanel internal constructor(
      * Opens the review window of the automatic points (docs/auto-analysis/app-integration.md, decision 21). While
      * the window is open, it uses the video, and this player shows a note.
      */
+    /** The count of the points of a detection that are not reviewed yet ([org.litvin.points.AutoMarkV1.checked]). */
+    private fun notReviewed(points: List<PointV1>) = points.count { it.auto?.checked == false }
+
+    /**
+     * The dialog for a detection review that is not complete (the author, 2026-12-18): "Go to review" opens the review,
+     * "Accept N points" marks the points that are not reviewed as reviewed, and "Dismiss" shows the line at the top of
+     * the points list. The dialog shows once for each open of the project.
+     */
+    private fun askReviewIncomplete() {
+        val points = dispatcher.getCompletedPoints()
+        val open = notReviewed(points)
+        if (!active || detectReview != null || replayEditor != null || reviewIncompleteAsked || open == 0) {
+            updateReviewIncompleteLine(points)
+            return
+        }
+        reviewIncompleteAsked = true
+        when (reviewIncompleteAsk.ask(this, open, points.size)) {
+            org.litvin.ui.commons.ReviewIncompleteChoice.REVIEW -> openDetectReview()
+            org.litvin.ui.commons.ReviewIncompleteChoice.ACCEPT -> {
+                dispatcher.markChecked(points.filter { it.auto?.checked == false }.map { it.id })
+                saveNow()
+            }
+            org.litvin.ui.commons.ReviewIncompleteChoice.DISMISS -> Unit
+        }
+        updateReviewIncompleteLine()
+    }
+
+    /** Shows the line at the top of the points list after the dialog showed, while points are not reviewed. */
+    private fun updateReviewIncompleteLine(points: List<PointV1> = dispatcher.getCompletedPoints()) {
+        reviewIncompleteLine.show(if (reviewIncompleteAsked && detectReview == null) notReviewed(points) else 0)
+    }
+
+    /** Opens the detection review (the "Go to review" of the check before an export). */
+    fun openReviewFromOutside() {
+        reviewIncompleteAsked = true
+        openDetectReview()
+    }
+
+    /** For tests: the line at the top of the points list. */
+    internal val reviewIncompleteLineForTest get() = reviewIncompleteLine
+
     private fun openDetectReview(selectFirst: String? = null) {
         detectReview?.let { it.toFront(); return }
         if (replayEditor != null) return
@@ -1598,6 +1655,7 @@ class SwingPointsPanel internal constructor(
         videoCards.show(videoArea, BUSY_CARD)
         val closed: () -> Unit = {
             detectReview = null
+            updateReviewIncompleteLine()
             // The Points tab reads the project file again at its activation: it must have all changes of the review
             autosave.flush()
             detectTab?.reviewClosed()

@@ -63,6 +63,24 @@ class UiFlowFixtureBuilder(
         )
     }
 
+    /** A project with 3 points of a detection: the review of 2 points is not complete. */
+    fun detectedProject(name: String = "Detected Match"): UiFlowProject {
+        fun auto(checked: Boolean) = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, checked = checked)
+        return create(
+            name = name,
+            source = sourceVideo,
+            edl = EdlV1(
+                listOf(
+                    PointV1(id = "point-1", startMs = 500, endMs = 1_500, auto = auto(true)),
+                    PointV1(id = "point-2", startMs = 2_500, endMs = 3_500, auto = auto(false)),
+                    PointV1(id = "point-3", startMs = 4_500, endMs = 5_500, auto = auto(false)),
+                ),
+            ),
+            adjustments = AdjustmentsV1(),
+            score = ScoreV1(),
+        )
+    }
+
     fun missingSourceProject(name: String = "Missing Source Match"): UiFlowProject = create(
         name = name,
         source = projectsRoot.resolve("missing-source-${sequence.incrementAndGet()}.mp4").absolute(),

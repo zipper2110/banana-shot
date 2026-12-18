@@ -242,6 +242,10 @@ class RoughReviewTest {
         review(rough("a", 10_000), rough("b", 30_000), setup = { layers = kept }) {
             assertTrue(shown("review-side"))
             assertFalse(shown("review-dock"))
+            // Option 2 (the author): "Hide the list" is at the bottom of the side, not in the column names
+            assertTrue(inside(window.find("review-side-hide"), "review-side-hide-row"))
+            assertEquals(0, (window.find("review-columns") as java.awt.Container).componentCount)
+            assertEquals("Hide the list", (window.find("review-side-hide") as JButton).text)
             click("review-side-hide")
             assertTrue(window.sideCollapsed)
             assertFalse(shown("review-side"))

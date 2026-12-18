@@ -546,7 +546,11 @@ internal class RoughReview(
         isFocusable = false
         addActionListener { setSideCollapsed(false) }
     }
-    private val hideSideButton = UiButton("", Feather.SIDEBAR, UiButton.Kind.GHOST, buttonHeight = 22, padX = 4, iconSize = 14).apply {
+    /**
+     * The author (2026-12-18, option 2 of design/review-list-toggle): "Hide the list" is a full-width button at the bottom
+     * of the list panel, in the same corner as "Show the list" while the list is hidden, so the toggle stays in one place.
+     */
+    private val hideSideButton = UiButton(tr("detect.review.side.hide"), Feather.SIDEBAR).apply {
         name = "review-side-hide"
         toolTipText = tr("detect.review.side.hideTip")
         isFocusable = false
@@ -870,14 +874,27 @@ internal class RoughReview(
             }.apply {
                 isOpaque = false
                 add(actions, BorderLayout.CENTER)
+            }.let { buttons ->
+                JPanel(BorderLayout()).apply {
+                    isOpaque = false
+                    add(buttons, BorderLayout.CENTER)
+                    // "Hide the list" under the buttons, with a line above it (the padding of the row of "Show the list")
+                    add(JPanel(BorderLayout()).apply {
+                        name = "review-side-hide-row"
+                        isOpaque = true
+                        background = Palette.PANEL
+                        border = BorderFactory.createCompoundBorder(
+                            BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE),
+                            BorderFactory.createEmptyBorder(8, 14, 8, 14),
+                        )
+                        add(hideSideButton, BorderLayout.CENTER)
+                    }, BorderLayout.SOUTH)
+                }
             }, BorderLayout.SOUTH)
         }
     }
 
-    /**
-     * The names of the columns of the list, at the places of the row texts ([RowRenderer]). The button that collapses
-     * the list is in the free place above the row numbers (the user, 2026-12-18).
-     */
+    /** The names of the columns of the list, at the places of the row texts ([RowRenderer]). */
     private inner class ColumnNames : JComponent() {
         init {
             name = "review-columns"
@@ -885,15 +902,9 @@ internal class RoughReview(
             background = Palette.PANEL
             font = UiKit.font(11f, UiKit.Weight.SEMIBOLD)
             layout = null
-            add(hideSideButton)
         }
 
         override fun getPreferredSize() = Dimension(100, COLUMN_NAMES_HEIGHT)
-
-        override fun doLayout() {
-            val size = hideSideButton.preferredSize
-            hideSideButton.setBounds(HIDE_X, (height - size.height) / 2, size.width, size.height)
-        }
 
         override fun paintComponent(g: Graphics) {
             val g2 = UiKit.smooth(g)
@@ -2686,8 +2697,6 @@ internal class RoughReview(
         /** The kept mark of a collapsed list, with the other kept choices of the review ([ReviewPoints.overlayLayers]). */
         const val SIDE_COLLAPSED = "review-side-collapsed"
 
-        /** The x of the button that collapses the list, in the free place above the row numbers. */
-        const val HIDE_X = 8
         const val DOCK_GAP = 8
 
         /** The user (2026-12-18): a review lower than this has the lower track of the bounds bar. */

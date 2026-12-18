@@ -127,6 +127,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 81 | Guide "How to cut the dead time from a tennis video", section 2 (the author, 2026-12-18): "BananaShot works like this. It can also find the points for you, as some other apps can." (was "... BananaShot can also find ..."). Contradiction 5 is complete. |
 | 82 | Same guide, section 2, "Good:" first sentence (the author, 2026-12-18): "By hand, one key marks the start, and one click on the winner ends the point." The "At a glance" cell "What you do" stays. Contradiction 6 is complete. |
 | 83 | Same guide, "At a glance" table, BananaShot column, row "Score on the video" (the author, 2026-12-18): "Yes, from the winners you pick" (was "Yes, from your clicks"; the score comes from the winner pick in both ways). All B-81 contradictions are decided. |
+| 84 | Scoreboard guide, method 3: "BananaShot works like this. It can also find the points for you ..." (manager, 2026-12-18). Decision 72 says that this passage uses the same words as the cut-dead-time guide, so decision 81 applies here too. |
 
 ## Open questions
 

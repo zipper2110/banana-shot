@@ -325,16 +325,6 @@ The work for the paid version is in `backlog-paid.md`.
 - Done when: the Points tab timeline and the "Full video" export use the
   trim.
 
-### B-61 Zoom the points timeline with the mouse wheel and the touchpad
-
-- Let the user zoom the Points tab timeline in and out with the mouse wheel
-  and with touchpad gestures (pinch, and two-finger scroll).
-- The zoom keeps the time under the mouse pointer at the same position.
-- Open question: which input zooms and which input scrolls the timeline
-  (for example, the wheel with Ctrl zooms, and the wheel alone scrolls).
-- Done when: the user can zoom the timeline with the mouse wheel and with
-  the touchpad.
-
 ### B-15 Intro and outro videos
 
 - Let the user add an intro video and an outro video to the exported video.

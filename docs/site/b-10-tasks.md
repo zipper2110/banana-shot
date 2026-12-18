@@ -131,6 +131,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 85 | Home, step 1, last sentence (the author, 2026-12-18): "By hand, any angle and any light work. The auto-detection works with many camera angles too." The JSON-LD featureList item follows: "Works with video from any phone or camera. By hand, any angle and any light work." Reason: "any angle and any light" is true only by hand (decision 78). |
 | 86 | Home, "Marking the points", the "Either way" line (the author, 2026-12-18): "the score comes from the winners you pick and the rules of your sport, ..." in place of "the score follows your clicks and the rules of your sport". The rest of the line stays. Same words as decision 83. |
 | 87 | 1.7.0 "What's new" popup title (the author, 2026-12-18): option A, "The app can find the points for you (preview)" (docs/site/drafts/1.7.0-changelog.md). |
+| 88 | 2.0.0 changelog, run time (the author, 2026-12-18): give a range, "about 10 to 50 minutes for each hour of video, depending on the computer", in place of "A full match can take a while". (Measured: MacBook Air M1, about 20 minutes for each hour of video.) |
 
 ## Open questions
 

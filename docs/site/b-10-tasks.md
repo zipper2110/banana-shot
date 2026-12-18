@@ -128,6 +128,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 82 | Same guide, section 2, "Good:" first sentence (the author, 2026-12-18): "By hand, one key marks the start, and one click on the winner ends the point." The "At a glance" cell "What you do" stays. Contradiction 6 is complete. |
 | 83 | Same guide, "At a glance" table, BananaShot column, row "Score on the video" (the author, 2026-12-18): "Yes, from the winners you pick" (was "Yes, from your clicks"; the score comes from the winner pick in both ways). All B-81 contradictions are decided. |
 | 84 | Scoreboard guide, method 3: "BananaShot works like this. It can also find the points for you ..." (manager, 2026-12-18). Decision 72 says that this passage uses the same words as the cut-dead-time guide, so decision 81 applies here too. |
+| 85 | Home, step 1, last sentence (the author, 2026-12-18): "By hand, any angle and any light work. The auto-detection works with many camera angles too." The JSON-LD featureList item follows: "Works with video from any phone or camera. By hand, any angle and any light work." Reason: "any angle and any light" is true only by hand (decision 78). |
 
 ## Open questions
 

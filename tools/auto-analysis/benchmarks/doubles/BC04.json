@@ -1,0 +1,387 @@
+{
+ "format": "case/1",
+ "id": "BC04",
+ "level": "e2e",
+ "kind": "doubles-match",
+ "mode": "rough",
+ "tags": [
+  "doubles",
+  "1080p",
+  "60 fps",
+  "day",
+  "low camera",
+  "camera behind the near baseline",
+  "court seen on few rows",
+  "no sure serve",
+  "held-out benchmark",
+  "not training data",
+  "truth from the user review"
+ ],
+ "use": "held-out benchmark (manager, 2026-12-18: 'a new truth case', the same way as BC03). Not training data, not in the library runs or averages, until the user decides.",
+ "video": "set3",
+ "videoFile": "D:\\Set 3.mov",
+ "project": "Set 3 (the user's app project on this PC; read-only copy)",
+ "note": "A doubles match, 1920x1080, 59.97 fps, 31:18, 5.65 GB (.mov); a low camera behind the near baseline. The truth covers only the review range (the trim) 47.891-1732.913 s. The serve step found the court on 5 of 49 rows and gave no sure serve: no row has a server end or a serve side. The score has one server mark (the first point: P2 serves first) and no ends answer (no autodetect/ends.json).",
+ "range": {
+  "eval": [
+   47.891,
+   1732.913
+  ],
+  "run": [
+   47.0,
+   1733.0
+  ]
+ },
+ "fragment": null,
+ "labels": [
+  {
+   "source": "the user's review in the app (2026-12-18): edl.json points in the trim range (47: 47 from the run, 0 added by hand; the user's start and end) and autodetect/declined.json (2 run rows declined by the user)",
+   "labeler": "user"
+  }
+ ],
+ "run": {
+  "result": "autodetect/result-20261218-175226.json",
+  "machine": "this PC (app)",
+  "engine": "onnx-rough-1",
+  "rallyModel": "basedelta",
+  "model": "d228e62ed3f3",
+  "modelName": "r3",
+  "settings": {
+   "ballPass": false,
+   "level": "basic",
+   "threshold": 0.5,
+   "shortPoints": false,
+   "format": "doubles",
+   "range": [
+    47.0,
+    1733.0
+   ]
+  },
+  "rowCount": 49,
+  "removedRows": 0,
+  "pad": 0.5,
+  "format": {
+   "chosen": "doubles",
+   "share": 1.0,
+   "rows": 5
+  },
+  "serveSure": 0,
+  "rows": "D:/bananashot-lab/ws/s4/set3/project/autodetect/result-20261218-175226.json",
+  "labCopy": "D:/bananashot-lab/ws/s4/set3 (project/ = the project files, work/ = the work folder JSON files and run.log; src-*.sha256 = the hashes of all 16 source files, checked at copy time). The rough-resume cache is not copied (D: space): read it in place, read only, in the app data folder detect-work/Set 3-d8bde55e."
+ },
+ "serverTruth": {
+  "serverMarks": {
+   "8254258e-2674-4fc3-b036-8e980d30f5b8": "P2"
+  },
+  "firstPoint": "8254258e-2674-4fc3-b036-8e980d30f5b8",
+  "ends": null,
+  "note": "one server mark: the first point, P2 serves; no ends answer"
+ },
+ "open": [],
+ "expect": {
+  "seen": [],
+  "judge": []
+ },
+ "checks": [
+  {
+   "type": "row",
+   "start": 61.5,
+   "end": 89.5
+  },
+  {
+   "type": "row",
+   "start": 98.5,
+   "end": 106.5
+  },
+  {
+   "type": "row",
+   "start": 119.5,
+   "end": 142.5
+  },
+  {
+   "type": "row",
+   "start": 155.5,
+   "end": 170.5
+  },
+  {
+   "type": "row",
+   "start": 188.5,
+   "end": 203.5
+  },
+  {
+   "type": "row",
+   "start": 220.5,
+   "end": 229.5
+  },
+  {
+   "type": "row",
+   "start": 238.5,
+   "end": 255.5
+  },
+  {
+   "type": "row",
+   "start": 273.5,
+   "end": 283.5
+  },
+  {
+   "type": "row",
+   "start": 292.5,
+   "end": 300.5
+  },
+  {
+   "type": "row",
+   "start": 313.5,
+   "end": 324.5
+  },
+  {
+   "type": "row",
+   "start": 376.5,
+   "end": 385.5
+  },
+  {
+   "type": "row",
+   "start": 399.5,
+   "end": 408.5
+  },
+  {
+   "type": "row",
+   "start": 421.5,
+   "end": 436.5
+  },
+  {
+   "type": "row",
+   "start": 453.5,
+   "end": 464.5
+  },
+  {
+   "type": "row",
+   "start": 488.5,
+   "end": 498.5
+  },
+  {
+   "type": "row",
+   "start": 515.5,
+   "end": 526.5
+  },
+  {
+   "type": "row",
+   "start": 541.5,
+   "end": 553.5
+  },
+  {
+   "type": "row",
+   "start": 575.5,
+   "end": 585.5
+  },
+  {
+   "type": "row",
+   "start": 634.5,
+   "end": 659.5
+  },
+  {
+   "type": "row",
+   "start": 682.5,
+   "end": 695.5
+  },
+  {
+   "type": "row",
+   "start": 711.5,
+   "end": 722.5
+  },
+  {
+   "type": "row",
+   "start": 753.5,
+   "end": 760.5
+  },
+  {
+   "type": "row",
+   "start": 782.58,
+   "end": 794.5
+  },
+  {
+   "type": "row",
+   "start": 809.5,
+   "end": 816.5
+  },
+  {
+   "type": "row",
+   "start": 869.5,
+   "end": 879.5
+  },
+  {
+   "type": "row",
+   "start": 893.5,
+   "end": 911.5
+  },
+  {
+   "type": "row",
+   "start": 942.5,
+   "end": 953.79
+  },
+  {
+   "type": "row",
+   "start": 961.5,
+   "end": 973.5
+  },
+  {
+   "type": "row",
+   "start": 981.5,
+   "end": 995.5
+  },
+  {
+   "type": "row",
+   "start": 1009.5,
+   "end": 1027.5
+  },
+  {
+   "type": "row",
+   "start": 1049.5,
+   "end": 1057.5
+  },
+  {
+   "type": "row",
+   "start": 1067.5,
+   "end": 1081.5
+  },
+  {
+   "type": "row",
+   "start": 1097.5,
+   "end": 1109.5
+  },
+  {
+   "type": "row",
+   "start": 1266.5,
+   "end": 1276.5
+  },
+  {
+   "type": "row",
+   "start": 1286.5,
+   "end": 1295.5
+  },
+  {
+   "type": "row",
+   "start": 1309.5,
+   "end": 1320.5
+  },
+  {
+   "type": "row",
+   "start": 1339.5,
+   "end": 1356.5
+  },
+  {
+   "type": "row",
+   "start": 1377.5,
+   "end": 1390.5
+  },
+  {
+   "type": "row",
+   "start": 1403.5,
+   "end": 1424.5
+  },
+  {
+   "type": "row",
+   "start": 1439.5,
+   "end": 1450.5
+  },
+  {
+   "type": "row",
+   "start": 1469.5,
+   "end": 1481.5
+  },
+  {
+   "type": "row",
+   "start": 1505.5,
+   "end": 1518.5
+  },
+  {
+   "type": "row",
+   "start": 1546.5,
+   "end": 1557.5
+  },
+  {
+   "type": "row",
+   "start": 1598.5,
+   "end": 1619.5
+  },
+  {
+   "type": "row",
+   "start": 1630.5,
+   "end": 1641.5
+  },
+  {
+   "type": "row",
+   "start": 1655.19,
+   "end": 1673.5
+  },
+  {
+   "type": "row",
+   "start": 1687.5,
+   "end": 1698.38
+  },
+  {
+   "type": "no_row",
+   "from": 357.0,
+   "to": 361.0,
+   "note": "declined by the user: run row 359-364"
+  },
+  {
+   "type": "no_row",
+   "from": 922.0,
+   "to": 926.0,
+   "note": "declined by the user: run row 924-932"
+  }
+ ],
+ "baseline": [
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "pass",
+  "fail",
+  "fail"
+ ],
+ "status": "open",
+ "found": "S4, 2026-12-18: the manager's task 'a new truth case' (project Set 3)"
+}

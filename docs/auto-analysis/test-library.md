@@ -347,3 +347,17 @@ second untracked-serve case is needed.
     found 39 of 39, 40 rows, 1 false (precision 97.5 %), start within 1 s 95 %, end within 1 s 100 %; it has no row
     at 0:19:39 (the declined wrong-side serve). r3 (d228e62ed3f3): the baseline above; the S3 run gives exactly the
     rows of the user run. The truth bounds are the r3 rows, so the bound numbers favor r3.
+- **BC04** (`benchmarks/doubles/BC04.json`, video "set3"; S4, 2026-12-18; the manager's task "a new truth case"):
+  the user's project "Set 3" on this PC. A doubles match, 1920x1080, 59.97 fps, 31:18 (.mov); a low camera behind
+  the near baseline. The run: r3 (model d228e62ed3f3), Rough mode, ballPass off, import pad 0.5 s. Use: held-out
+  benchmark; not training data.
+  - The truth covers only the review range (the trim) 47.891-1732.913 s: 47 points (all from the run; none added by
+    hand) and 2 declined rows (0:05:59-0:06:04, prob 0.30; 0:15:24-0:15:32, prob 0.82). No rows removed by a rule,
+    no possible points, all points have a winner.
+  - Baseline: recall 100 % (47 of 47), precision 95.9 % (47 of 49 rows); start and end within 1 s 96 %, within
+    2 s 96 %. The user moved 4 bounds: 2 starts later (0:13:02 by 6.1 s, 0:27:35 by 5.7 s) and 2 ends sooner
+    (0:15:42 by 4.7 s, 0:28:07 by 13.1 s).
+  - Serve: the serve step found the court on 5 of 49 rows and gave no sure serve; no row has a server end or a
+    serve side. The server truth is only one server mark in score.json (the first point, 0:01:01: P2 serves
+    first); no ends answer. With the score rules (doubles, serve turns), the server of each point follows from the
+    mark and the score.

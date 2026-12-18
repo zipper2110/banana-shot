@@ -59,7 +59,8 @@ object ReviewOptionBSnapshotMain {
     /** The Detect tab of a maximized main window is this much smaller than the work area (the sidebar, the title bar). */
     private const val SIDEBAR = 95
     private const val FRAME_Y = 67
-    private const val MIN_ROWS = 3
+    /** The manager (2026-12-18): at least about 5 list rows at 1280x700, also with a run warning and a warning card. */
+    private const val MIN_ROWS = 5
     private val MIN_SIDE = System.getProperty("review.minSide") == "true"
     private val minSides = LinkedHashMap<String, Int>()
     private val rowNotes = HashMap<String, String>()

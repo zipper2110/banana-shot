@@ -286,6 +286,38 @@ class RoughReviewTest {
         }
 
     @Test
+    fun `in a low window Previous, Delete and Add point after are compact in one row, with the full texts in the tooltips`() =
+        review(rough("a", 10_000), rough("b", 30_000), setup = { warningList = listOf("No tennis court found in the video.") }) {
+            // The manager (2026-12-18): the list keeps about 5 rows at 1280x700, also with a warning
+            fun lay(c: java.awt.Component) {
+                c.doLayout()
+                if (c is java.awt.Container) c.components.forEach(::lay)
+            }
+            val previous = window.find("review-previous") as JButton
+            val delete = window.find("review-delete") as JButton
+            val add = window.find("review-add") as JButton
+            window.setSize(1600, 1300)
+            repeat(2) { lay(window) }
+            assertEquals(tr("detect.review.previous"), previous.text)
+            assertEquals(tr("detect.review.previousTip"), previous.toolTipText)
+            window.setSize(1229, 420)
+            repeat(2) { lay(window) }
+            listOf(previous to "detect.review.previous", delete to "detect.review.delete", add to "detect.review.add").forEach { (b, key) ->
+                assertEquals("", b.text, key)
+                assertEquals(tr(key), b.accessibleContext.accessibleName, key)
+                assertTrue(b.toolTipText.contains(tr(key)), key)
+            }
+            assertEquals(previous.y, javax.swing.SwingUtilities.convertPoint(delete.parent, delete.location, previous.parent).y)
+            assertTrue(previous.width < delete.parent.width)
+            // Accept keeps its text
+            assertEquals(tr("detect.review.accept"), (window.find("review-accept") as JButton).text)
+            window.setSize(1600, 1300)
+            repeat(2) { lay(window) }
+            assertEquals(tr("detect.review.delete"), delete.text)
+            assertEquals(trUndo("detect.review.deleteTip", "key" to AppShortcuts.DELETE.display), delete.toolTipText)
+        }
+
+    @Test
     fun `the release review has the points and no lab parts, and Accept all marks them and closes`() =
         review(rough("a", 10_000), rough("b", 30_000), setup = { warningList = listOf("No tennis court found in the video.") }) {
             listOf("review-tab", "review-near", "review-server", "review-overlay-row",

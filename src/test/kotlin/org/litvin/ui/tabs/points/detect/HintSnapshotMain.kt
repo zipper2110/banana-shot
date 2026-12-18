@@ -40,6 +40,9 @@ import kotlin.math.ceil
  * With -Dsnapshot.mode=serverQuestion it writes `<out>/server-question-<lang>.png` instead: the review of a run with no
  * sure serve read (the Set 3 case), with the question "Who serves at point 1?".
  *
+ * -Dsnapshot.area=1280x700 sets the work area (default 1536x912); the file names then have the area. A third image
+ * shows the next hint after the hint of the possible point (for example "Hide the list" in a narrow area).
+ *
  * Usage: HintSnapshotMain <out>; -Dwizard.languages=en (one language).
  */
 object HintSnapshotMain {
@@ -65,6 +68,9 @@ object HintSnapshotMain {
             serverQuestion(out, code)
             System.exit(0)
         }
+        val area = System.getProperty("snapshot.area")
+        val (areaW, areaH) = (area ?: "1536x912").split("x").map(String::toInt)
+        val suffix = area?.let { "-$it" } ?: ""
         val hints = HintController(Memory())
         val dir = Files.createTempDirectory("hint-snapshot").toFile()
         var frame: JFrame? = null
@@ -104,7 +110,7 @@ object HintSnapshotMain {
                 }
                 frame = JFrame().apply {
                     contentPane = review
-                    setSize(1536 - 95, 912 - 67)
+                    setSize(areaW - 95, areaH - 67)
                     setLocation(0, 0)
                     isVisible = true
                 }
@@ -118,11 +124,23 @@ object HintSnapshotMain {
                 }
             }
             settle()
-            shot(frame!!, File(out, "hint-review-accept-$code.png"), hints)
+            shot(frame!!, File(out, "hint-review-accept$suffix-$code.png"), hints)
             // The user closes the first hint: the next hint in the queue shows
             SwingUtilities.invokeAndWait { hints.dismiss(HintId.REVIEW_ACCEPT) }
             settle()
-            shot(frame!!, File(out, "hint-review-candidate-$code.png"), hints)
+            shot(frame!!, File(out, "hint-review-candidate$suffix-$code.png"), hints)
+            SwingUtilities.invokeAndWait { hints.shownHint?.let(hints::dismiss) }
+            settle()
+            shot(frame!!, File(out, "hint-review-next$suffix-$code.png"), hints)
+            SwingUtilities.invokeAndWait { hints.shownHint?.let(hints::dismiss) }
+            settle()
+            shot(frame!!, File(out, "hint-review-last$suffix-$code.png"), hints)
+            SwingUtilities.invokeAndWait {
+                val names = listOf("review-previous", "review-delete", "review-add", "review-accept", "review-side-hide")
+                with(ReviewOptionBSnapshotMain) { review!!.descendants() }.filter { it.name in names }.forEach {
+                    println("${it.name}: '${(it as javax.swing.JButton).text}' ${it.bounds}")
+                }
+            }
         } finally {
             SwingUtilities.invokeAndWait {
                 review?.close()

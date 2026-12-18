@@ -503,12 +503,12 @@ internal class RoughWizard(
             LaptopArt(), WizardTexts.ROW_NOTICE, WizardTexts.NOTICE_LOCAL_TITLE, WizardTexts.NOTICE_LOCAL_TEXT,
             titleId = "detect-notice-local-title", ledeId = "detect-notice-local-text", tightPicture = true,
         ).apply { name = "detect-notice-local" }
-        val main = Stack(gap = FocusLayout.PART_GAP).apply {
-            name = "detect-notice"
-            computerCheck?.component?.let { add(it) }
-            add(FocusPages.noticeDoes())
-            add(FocusPages.noticeTiles(host::openFeedback))
-        }
+        // The manager (2026-12-18): less space between the parts in a TIGHT card, so that step 1 fits at 1280x700
+        val main = TightColumn(listOfNotNull(
+            computerCheck?.component,
+            FocusPages.noticeDoes(),
+            FocusPages.noticeTiles(host::openFeedback),
+        )).apply { name = "detect-notice" }
         return FocusPage(focusSteps, FocusCard(hero, main, foot, "detect-notice-card"))
     }
 

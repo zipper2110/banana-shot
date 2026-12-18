@@ -1,11 +1,15 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.litvin.ui.commons.HeightForWidth
+import org.litvin.ui.commons.Html
 import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
+import org.litvin.ui.commons.heightAtWidth
 import java.awt.Component
 import java.awt.Dimension
 import java.awt.Graphics
+import java.awt.Insets
 import javax.swing.JComponent
 import javax.swing.JPanel
 
@@ -65,6 +69,119 @@ internal class ButtonPair(private val left: JComponent, private val right: JComp
 
     companion object {
         const val GAP = 8
+    }
+}
+
+/**
+ * The buttons of the side of the review: [accept] with the full width, then [previous] over the [pair] of [delete] and
+ * [add], then the [message]. The manager (2026-12-18): in a low window the list must keep about 5 rows. Then the review
+ * sets [compact]: [previous] and the pair go into one row, and these 3 buttons show only their icon and key. Their
+ * full text is in the tooltip and in the accessible name. A part that is not in this panel (the list is collapsed and
+ * the part is in the row under the video) takes no space.
+ */
+internal class SideActions(
+    private val accept: JComponent,
+    private val previous: UiButton,
+    private val pair: ButtonPair,
+    private val delete: UiButton,
+    private val add: UiButton,
+    private val message: JComponent,
+    private val pad: Insets,
+    private val gap: Int,
+) : JPanel(null), HeightForWidth {
+    private val small = listOf(previous, delete, add)
+
+    /** The texts and the tooltips of the 3 buttons as they are with the full texts. */
+    private val texts = small.associateWith { it.text }
+    private val tips = small.associateWith { it.toolTipText }
+
+    init {
+        small.forEach { it.accessibleContext.accessibleName = it.text }
+    }
+
+    /** True: [previous] and the pair in one row, with the icons and the keys only. */
+    var compact = false
+        set(value) {
+            if (field == value) return
+            field = value
+            small.forEach { b ->
+                b.text = if (value) "" else texts[b]
+                b.toolTipText = if (value) Html.wrappedTooltip(texts[b] + "\n" + tips[b], TIP_WIDTH) else tips[b]
+            }
+        }
+
+    private fun here(c: Component) = c.isVisible && c.parent === this
+
+    /** The padding in the [compactMode] layout: less space over and under the buttons. */
+    private fun padFor(compactMode: Boolean) =
+        if (compactMode) Insets(pad.top - COMPACT_LESS, pad.left, pad.bottom - COMPACT_LESS, pad.right) else pad
+
+    private val pairShown get() = here(pair) && (delete.isVisible || add.isVisible)
+
+    /** The height of the row of [previous] and the pair, or of the two rows, from the full texts when not [compactMode]. */
+    private fun middleHeight(inner: Int, compactMode: Boolean): Int {
+        val h = previous.preferredSize.height
+        val prev = here(previous)
+        if (compactMode) return if (prev || pairShown) h else 0
+        val pairHeight = when {
+            !pairShown -> 0
+            !(delete.isVisible && add.isVisible) -> h
+            delete.preferredWidthFor(texts[delete]) + ButtonPair.GAP + add.preferredWidthFor(texts[add]) <= inner -> h
+            else -> 2 * h + ButtonPair.GAP
+        }
+        return listOf(if (prev) h else 0, pairHeight).filter { it > 0 }.let { it.sum() + gap * (it.size - 1).coerceAtLeast(0) }
+    }
+
+    /** The height at [width] in the [compactMode] layout. The full layout comes from the full texts. */
+    fun heightWith(width: Int, compactMode: Boolean): Int {
+        val pad = padFor(compactMode)
+        val inner = width - pad.left - pad.right
+        val parts = listOfNotNull(
+            accept.takeIf(::here)?.let { heightAtWidth(it, inner) },
+            middleHeight(inner, compactMode).takeIf { it > 0 },
+            message.takeIf(::here)?.let { heightAtWidth(it, inner) },
+        )
+        return pad.top + pad.bottom + parts.sum() + gap * (parts.size - 1).coerceAtLeast(0)
+    }
+
+    override fun heightForWidth(width: Int) = heightWith(width, compact)
+
+    override fun getPreferredSize() = Dimension(200, heightForWidth(if (width > 0) width else 200))
+
+    override fun doLayout() {
+        val pad = padFor(compact)
+        val inner = width - pad.left - pad.right
+        var y = pad.top
+        fun row(c: Component, h: Int, x: Int = pad.left, w: Int = inner) {
+            c.setBounds(x, y, w, h)
+            y += h + gap
+        }
+        if (here(accept)) row(accept, heightAtWidth(accept, inner))
+        val h = previous.preferredSize.height
+        if (compact) {
+            val buttons = (if (here(previous)) 1 else 0) + (if (pairShown) listOf(delete, add).count { it.isVisible } else 0)
+            if (buttons > 0) {
+                val cell = (inner - ButtonPair.GAP * (buttons - 1)) / buttons
+                var x = pad.left
+                if (here(previous)) {
+                    previous.setBounds(x, y, if (pairShown) cell else inner, h)
+                    x += cell + ButtonPair.GAP
+                }
+                if (pairShown) pair.setBounds(x, y, pad.left + inner - x, h)
+                y += h + gap
+            }
+        } else {
+            if (here(previous)) row(previous, h)
+            if (pairShown) row(pair, heightAtWidth(pair, inner))
+        }
+        if (here(message)) row(message, heightAtWidth(message, inner))
+    }
+
+    companion object {
+        const val TIP_WIDTH = 300
+
+        /** The compact layout has this much less padding over and under the buttons. */
+        const val COMPACT_LESS = 4
     }
 }
 

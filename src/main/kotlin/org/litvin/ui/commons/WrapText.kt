@@ -21,9 +21,20 @@ internal data class TextRun(val text: String, val font: Font, val color: Color)
  */
 internal open class WrapText(
     runs: List<TextRun>,
-    private val lineFactor: Float = 1.5f,
+    lineFactor: Float = 1.5f,
     var wrapWidth: Int = 360,
 ) : JComponent(), HeightForWidth {
+    /**
+     * The line height as a factor of the largest font size. A change does not revalidate: a parent that sets it while
+     * it lays out (the density of a card) lays out again itself.
+     */
+    var lineFactor: Float = lineFactor
+        set(value) {
+            if (field == value) return
+            field = value
+            repaint()
+        }
+
     constructor(text: String, font: Font, color: Color, lineFactor: Float = 1.5f, wrapWidth: Int = 360) :
         this(listOf(TextRun(text, font, color)), lineFactor, wrapWidth)
 

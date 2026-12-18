@@ -774,6 +774,8 @@ internal class RoughReview(
         if (collapsed == sideCollapsed) return
         sideCollapsed = collapsed
         if (collapsed) hints.dismiss(HintId.REVIEW_HIDE_LIST)
+        // The row under the video has room for the texts
+        if (collapsed) (sideActionsBox as? SideActions)?.compact = false
         val from = if (collapsed) sideActionsBox else dock
         val to = if (collapsed) dock else sideActionsBox
         sideActions.forEach { part ->
@@ -855,12 +857,21 @@ internal class RoughReview(
             add(doneBar)
             add(chips)
             if (labelDir != null) add(labelStatus)
-            // The warnings of the detection, one on each line.
+            // The warnings of the detection. The manager (2026-12-18): one line with an ellipsis, so that the list keeps
+            // its rows in a small window; the full text is in the tooltip and the accessible description.
             DetectTexts.warnings(host.warnings())?.let { text ->
-                add(JLabel(Html.wrappedTooltip(text, SIDE_MIN_WIDTH - 32)).apply {
+                add(object : JLabel(host.warnings().joinToString(" · ", transform = DetectTexts::warning)) {
+                    // The text must not make the side wider: the label shows what fits, with an ellipsis
+                    override fun getPreferredSize(): Dimension = super.getPreferredSize().apply { width = minOf(width, SIDE_MIN_WIDTH - 32) }
+                    override fun getMinimumSize(): Dimension = Dimension(0, super.getMinimumSize().height)
+                }.apply {
                     name = "review-warning"
                     font = UiKit.font(12f)
                     foreground = Palette.YELLOW
+                    icon = UiKit.icon(Material2MZ.REPORT_PROBLEM, 14, Palette.YELLOW)
+                    iconTextGap = 6
+                    toolTipText = Html.wrappedTooltip(text, 320)
+                    accessibleContext.accessibleDescription = text
                 })
             }
         }
@@ -883,28 +894,43 @@ internal class RoughReview(
             setColumnHeaderView(ColumnNames())
         }
         // A197 item 14 (the user, 2026-12-13): no Fast review switch in the release review for now
-        val actions = Stack(pad = Insets(12, 14, 12, 14), gap = 8).also { sideActionsBox = it }.apply {
-            isOpaque = true
-            background = Palette.PANEL
-            border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
-            // The user (2026-12-17, option B): no "Next gap row", "Accept all" or "Continue later" buttons. The review
-            // ends when the last open item goes; the user leaves it with the sidebar. G and Esc stay, as Help says.
-            add(acceptButton)
-            add(previousButton)
-            add(editPair)
-            add(message)
+        // The user (2026-12-17, option B): no "Next gap row", "Accept all" or "Continue later" buttons. The review ends
+        // when the last open item goes; the user leaves it with the sidebar. G and Esc stay, as Help says.
+        val actions = SideActions(acceptButton, previousButton, editPair, deleteButton, addButton, message, Insets(12, 14, 12, 14), 8)
+            .also { sideActionsBox = it }.apply {
+                isOpaque = true
+                background = Palette.PANEL
+                border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
+                listOf(acceptButton, previousButton, editPair, message).forEach { add(it) }
+            }
+        val north = Stack().apply {
+            isOpaque = false
+            add(head)
+            add(current)
         }
+        lateinit var south: JComponent
         return object : JPanel(BorderLayout()) {
             override fun getPreferredSize() = Dimension(sideWidth, 100)
+
+            // The manager (2026-12-18): when the list would show fewer than MIN_LIST_ROWS rows with the full buttons,
+            // the buttons are compact. The full height comes from the full texts, so the choice does not change
+            // back and forth.
+            override fun doLayout() {
+                val w = width - insets.left - insets.right
+                if (w > 0) {
+                    val full = actions.heightWith(w, false)
+                    val now = org.litvin.ui.commons.heightAtWidth(actions, w)
+                    val list = height - insets.top - insets.bottom - org.litvin.ui.commons.heightAtWidth(north, w) -
+                        (south.preferredSize.height - now + full) - COLUMN_NAMES_HEIGHT
+                    actions.compact = !sideCollapsed && list < MIN_LIST_ROWS * ROW_HEIGHT
+                }
+                super.doLayout()
+            }
         }.also { sidePanel = it }.apply {
             name = "review-side"
             background = Palette.PANEL_DIM
             border = BorderFactory.createMatteBorder(0, 0, 0, 1, Palette.LINE)
-            add(Stack().apply {
-                isOpaque = false
-                add(head)
-                add(current)
-            }, BorderLayout.NORTH)
+            add(north, BorderLayout.NORTH)
             add(scroll, BorderLayout.CENTER)
             add(object : JPanel(BorderLayout()) {
                 // A199 (S2): the height of the buttons follows the width (a ButtonPair in one row or in two). Before
@@ -919,7 +945,7 @@ internal class RoughReview(
                 isOpaque = false
                 add(actions, BorderLayout.CENTER)
             }.let { buttons ->
-                JPanel(BorderLayout()).apply {
+                JPanel(BorderLayout()).also { south = it }.apply {
                     isOpaque = false
                     add(buttons, BorderLayout.CENTER)
                     // "Hide the list" under the buttons, with a line above it (the padding of the row of "Show the list")
@@ -2883,6 +2909,9 @@ internal class RoughReview(
         }
 
         const val ROW_HEIGHT = 32
+
+        /** The manager (2026-12-18): the list keeps at least this many rows in a low window ([SideActions.compact]). */
+        const val MIN_LIST_ROWS = 5
         const val COLUMN_NAMES_HEIGHT = 26
         const val START_X = 40
         const val LENGTH_X = 104

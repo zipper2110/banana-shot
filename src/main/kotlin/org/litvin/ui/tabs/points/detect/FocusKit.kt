@@ -848,8 +848,19 @@ internal class FocusTile(
     private val stackable: Boolean = false,
 ) : JPanel(null), HeightForWidth, DensityAware {
     override var density = Density.FULL
+        set(value) {
+            field = value
+            if (::textPart.isInitialized) textPart.lineFactor = when {
+                value == Density.TIGHT -> TIGHT_LINE
+                stackable -> 1.5f
+                else -> 1.4f
+            }
+        }
 
     private val stacked get() = stackable && density == Density.FULL
+
+    /** The manager (2026-12-18, step 1 at 1280x700): a TIGHT card has less padding in its tiles. */
+    private val padY get() = if (density == Density.TIGHT) TIGHT_PAD_Y else PAD_Y
 
     private val texts = Stack(gap = if (stackable) STACK_GAP else 6).apply {
         badge?.let { add(JLabel(it).apply { font = UiKit.font(12f); foreground = Palette.FG_3 }, gapAfter = 2) }
@@ -857,9 +868,12 @@ internal class FocusTile(
             add(if (stackable) WrapText(it, UiKit.font(13f, UiKit.Weight.BOLD), Palette.FG, 1.45f, 220)
                 else WrapText(it, UiKit.font(13.5f, UiKit.Weight.BOLD), Palette.FG_STRONG, 1.3f, 220))
         }
-        add(WrapText(text, UiKit.font(12.5f), Palette.FG_2, if (stackable) 1.5f else 1.4f, 220).apply { name = textId })
+        add(WrapText(text, UiKit.font(12.5f), Palette.FG_2, if (stackable) 1.5f else 1.4f, 220).apply { name = textId }.also { textPart = it })
         extra?.let { add(it) }
     }
+
+    /** The text of the tile: a TIGHT card has lower lines. */
+    private lateinit var textPart: WrapText
 
     init {
         name = id
@@ -873,7 +887,7 @@ internal class FocusTile(
     override fun heightForWidth(width: Int) = if (stacked) {
         2 * STACK_PAD + head.preferredSize.height + STACK_GAP + heightAtWidth(texts, width - 2 * STACK_PAD)
     } else {
-        2 * PAD_Y + maxOf(head.preferredSize.height, heightAtWidth(texts, textWidth(width)))
+        2 * padY + maxOf(head.preferredSize.height, heightAtWidth(texts, textWidth(width)))
     }
 
     override fun getPreferredSize() = Dimension(280, heightForWidth(280))
@@ -886,9 +900,9 @@ internal class FocusTile(
             texts.setBounds(STACK_PAD, STACK_PAD + d.height + STACK_GAP, w, heightAtWidth(texts, w))
             return
         }
-        head.setBounds(PAD_X, PAD_Y, d.width, d.height)
+        head.setBounds(PAD_X, padY, d.width, d.height)
         val w = textWidth(width)
-        texts.setBounds(PAD_X + d.width + GAP, PAD_Y, w, heightAtWidth(texts, w))
+        texts.setBounds(PAD_X + d.width + GAP, padY, w, heightAtWidth(texts, w))
     }
 
     override fun paintComponent(g: Graphics) {
@@ -903,6 +917,10 @@ internal class FocusTile(
     companion object {
         private const val PAD_X = 14
         private const val PAD_Y = 11
+        private const val TIGHT_PAD_Y = 8
+
+        /** The line height of the texts in a TIGHT card ([TightColumn] too). */
+        const val TIGHT_LINE = 1.32f
         private const val GAP = 12
 
         /** The padding of a stacked tile (16 px in the 1 px border) and the gap of its parts. */
@@ -1191,6 +1209,41 @@ internal fun gapPart(height: Int): JComponent = JPanel().apply {
 }
 
 /** [component] at its own width, at the left of a full-width row. */
+/**
+ * The manager (2026-12-18): step 1 must fit at 1280x700 in all languages. A column of [parts] with [gap] between them,
+ * and [TIGHT_GAP] in a TIGHT card.
+ */
+internal class TightColumn(private val parts: List<JComponent>, private val gap: Int = FocusLayout.PART_GAP) : JPanel(null), HeightForWidth, DensityAware {
+    override var density = Density.FULL
+
+    private val space get() = if (density == Density.TIGHT) TIGHT_GAP else gap
+
+    init {
+        isOpaque = false
+        parts.forEach { add(it) }
+    }
+
+    private val shown get() = parts.filter { it.isVisible }
+
+    override fun heightForWidth(width: Int): Int =
+        shown.sumOf { heightAtWidth(it, width) } + space * (shown.size - 1).coerceAtLeast(0)
+
+    override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX - 64, heightForWidth(FocusLayout.CARD_MAX - 64))
+
+    override fun doLayout() {
+        var y = 0
+        shown.forEach {
+            val h = heightAtWidth(it, width)
+            it.setBounds(0, y, width, h)
+            y += h + space
+        }
+    }
+
+    companion object {
+        const val TIGHT_GAP = 10
+    }
+}
+
 /** A part of a card that changes its layout with the density of the card ([FocusCard.fit]). */
 internal interface DensityAware {
     var density: Density

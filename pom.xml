@@ -18,7 +18,7 @@
     </licenses>
 
     <properties>
-        <revision>2.0.0-SNAPSHOT</revision>
+        <revision>2.0.1-SNAPSHOT</revision>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <kotlin.code.style>official</kotlin.code.style>
         <!-- More options for the JVM of the unit tests. The macOS CI job sets -Dsun.java2d.metal=false (B-64). -->

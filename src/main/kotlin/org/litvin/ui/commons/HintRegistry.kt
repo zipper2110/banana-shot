@@ -34,10 +34,13 @@ enum class HintId(val key: String) {
     /** A toast (TT-17): an end key (Q, W, E, or an ending key) with no pending point and no active clip does nothing. */
     END_WITHOUT_START("end-without-start"),
 
-    // The hints of the detection (the author, 2026-12-18). The review hints after REVIEW_ACCEPT show only after the
-    // user closed REVIEW_ACCEPT.
+    // The hints of the detection (the author, 2026-12-18). The author, 2026-12-19: the first review hint is two hints.
+    // REVIEW_ACCEPT shows only after the user closed REVIEW_PLAY, and the other review hints only after REVIEW_ACCEPT.
 
-    /** The review, at its first open: "Accept, next" (play, fix the start or end, R, the winner). */
+    /** The review, at its first open: the panel under the video (play, fix the start or end, the winner). */
+    REVIEW_PLAY("review-play"),
+
+    /** The review, after REVIEW_PLAY: "Accept, next" (R accepts the point and goes to the next one). */
     REVIEW_ACCEPT("review-accept"),
 
     /** The review: the first "Possible point" row. */

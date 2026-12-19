@@ -1121,15 +1121,22 @@ internal class RoughReview(
     }
 
     /**
-     * The one-time hints of the review. "Accept, next" first; the other hints show only after the user closed it
-     * (HintController `after`). The balloons stay in the list column, so they never cover the video. A row hint
-     * points at the first row of its kind while that row is in view.
+     * The one-time hints of the review. First the panel under the video (the author, 2026-12-19): play, the start or
+     * end, the winner. Then "Accept, next" after the user closed it, and the other hints after that (HintController
+     * `after`). The first balloon is above the panel under the video: it covers only the lower part of the video, never
+     * the playback bar. The other balloons stay in the list column. A row hint points at the first row of its kind
+     * while that row is in view.
      */
     private fun updateHints() {
         if (hints === HintController.NONE || closed || !isShowing) return
         val side = sidePanel ?: return
+        val under = markup?.panel?.takeIf { it.isShowing } ?: bar.takeIf { it.isShowing }
+        if (under != null) {
+            hints.show(HintId.REVIEW_PLAY, under, tr("detect.hint.reviewPlay"), HintBalloon.Placement.ABOVE, first = true)
+        }
         if (acceptButton.isShowing) {
-            hints.show(HintId.REVIEW_ACCEPT, acceptButton, tr("detect.hint.reviewAccept", "key" to "R"), HintBalloon.Placement.ABOVE, within = side)
+            hints.show(HintId.REVIEW_ACCEPT, acceptButton, tr("detect.hint.reviewAccept", "key" to "R"), HintBalloon.Placement.ABOVE,
+                within = side, after = HintId.REVIEW_PLAY)
         }
         val view = listScroll?.viewport?.viewRect
         val firsts = LinkedHashMap<HintId, Int>()

@@ -129,6 +129,21 @@ object HintSnapshotMain {
                 }
             }
             settle()
+            shot(frame!!, File(out, "hint-review-play$suffix-$code.png"), hints)
+            // The fit of the hint under the video: its balloon must not cover the playback bar
+            SwingUtilities.invokeAndWait {
+                val root = (frame as javax.swing.JFrame).rootPane
+                val bar = with(ReviewOptionBSnapshotMain) { review!!.descendants() }.first { it is org.litvin.ui.tabs.points.ui.PlaybackBar }
+                val barRect = SwingUtilities.convertRectangle(bar.parent, bar.bounds, root)
+                val origin = root.locationOnScreen
+                frame!!.ownedWindows.filter { it.isShowing && it.name == HintBalloon.HOST_NAME }.forEach { b ->
+                    val rect = java.awt.Rectangle(b.locationOnScreen.x - origin.x, b.locationOnScreen.y - origin.y, b.width, b.height)
+                    println("FIT review-play: balloon $rect, playback bar $barRect, " +
+                        if (rect.intersects(barRect)) "COVERS THE PLAYBACK BAR" else "the playback bar is free")
+                }
+            }
+            SwingUtilities.invokeAndWait { hints.dismiss(HintId.REVIEW_PLAY) }
+            settle()
             shot(frame!!, File(out, "hint-review-accept$suffix-$code.png"), hints)
             // The user closes the first hint: the next hint in the queue shows
             SwingUtilities.invokeAndWait { hints.dismiss(HintId.REVIEW_ACCEPT) }

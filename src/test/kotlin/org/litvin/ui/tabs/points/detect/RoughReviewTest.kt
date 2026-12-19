@@ -236,6 +236,58 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `the review hints show in order - the panel under the video, then Accept next, then the others`() {
+        // The author, 2026-12-19: the first review hint is two hints (1a under the video, 1b at "Accept, next")
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless())
+        val closed = HashSet<org.litvin.ui.commons.HintId>()
+        val registry = object : org.litvin.ui.commons.HintRegistry {
+            override fun isDismissed(hint: org.litvin.ui.commons.HintId) = hint in closed
+            override fun dismiss(hint: org.litvin.ui.commons.HintId) {
+                closed += hint
+            }
+            override fun resetAll() = closed.clear()
+        }
+        val hints = org.litvin.ui.commons.HintController(registry).apply { dialogShowing = { false } }
+        var frame: javax.swing.JFrame? = null
+        var window: RoughReview? = null
+        fun waitFor(what: String, check: () -> Boolean) {
+            val end = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < end) {
+                var ok = false
+                SwingUtilities.invokeAndWait { ok = check() }
+                if (ok) return
+                Thread.sleep(50)
+            }
+            kotlin.test.fail("No $what: shown ${hints.shownHint}, waiting ${hints.waitingHints}")
+        }
+        try {
+            SwingUtilities.invokeAndWait {
+                // A narrow window: the hint "Hide the list" (11) waits too
+                window = RoughReview(Player(), File("video.mp4"), AdjustmentsV1(), Host(listOf(rough("a", 10_000), rough("b", 30_000))), null, null,
+                    labelMode = false, hints = hints) {}
+                frame = javax.swing.JFrame().apply {
+                    contentPane = window
+                    setSize(1000, 700)
+                    isVisible = true
+                }
+            }
+            waitFor("hint under the video") { hints.shownHint == org.litvin.ui.commons.HintId.REVIEW_PLAY }
+            assertTrue(org.litvin.ui.commons.HintId.REVIEW_ACCEPT in hints.waitingHints, "Accept, next waits for the hint under the video")
+            SwingUtilities.invokeAndWait { hints.dismiss(org.litvin.ui.commons.HintId.REVIEW_PLAY) }
+            waitFor("Accept, next") { hints.shownHint == org.litvin.ui.commons.HintId.REVIEW_ACCEPT }
+            assertEquals(null, hints.waitingHints.firstOrNull { it == org.litvin.ui.commons.HintId.REVIEW_PLAY })
+            SwingUtilities.invokeAndWait { hints.dismiss(org.litvin.ui.commons.HintId.REVIEW_ACCEPT) }
+            waitFor("Hide the list") { hints.shownHint == org.litvin.ui.commons.HintId.REVIEW_HIDE_LIST }
+        } finally {
+            SwingUtilities.invokeAndWait {
+                window?.close()
+                hints.close()
+                frame?.dispose()
+            }
+        }
+    }
+
+    @Test
     fun `the list collapses, its buttons go under the video, the keys work, and the next review opens collapsed`() {
         // The user (2026-12-18): a button collapses the list; "Show the list" under the video shows it again
         var kept = emptySet<String>()

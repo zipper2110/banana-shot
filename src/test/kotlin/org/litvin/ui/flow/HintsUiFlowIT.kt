@@ -35,6 +35,12 @@ class HintsUiFlowIT {
         // The balloon window never takes the focus, so the robot driver cannot click in it: the test clicks the button
         closeBalloon()
         application.eventually("the review hint shows after the first one closed") {
+            assertBalloons(listOf(tr("detect.hint.reviewPlay")))
+        }
+        context.screenshots.capture("review-list", "hint-review-play")
+        // The author, 2026-12-19: "Accept, next" waits for the hint under the video
+        closeBalloon()
+        application.eventually("the accept hint shows after the hint under the video closed") {
             assertBalloons(listOf(tr("detect.hint.reviewAccept", "key" to "R")))
         }
         context.screenshots.capture("review-list", "hint-review-accept")
@@ -92,7 +98,7 @@ class HintsUiFlowIT {
         @RegisterExtension
         val uiFlow = SwingUiFlowExtension(
             detection = true,
-            hintsShown = setOf(HintId.DETECT_NEW, HintId.REVIEW_ACCEPT, HintId.NEW_PROJECT_DETECT),
+            hintsShown = setOf(HintId.DETECT_NEW, HintId.REVIEW_PLAY, HintId.REVIEW_ACCEPT, HintId.NEW_PROJECT_DETECT),
         )
     }
 }

@@ -44,6 +44,34 @@
     <p class="lead">The changes in each version. The newest version is at the top.</p>
 
     <!-- Add a new version above the previous one. Write the release date in the format YYYY-MM-DD. -->
+    <!-- The 2.0.0 part has the texts of the "What's new" popup of the app
+         (changelog/2.0.0/whats-new.md). latest.pageUrl in release/version-policy.json links to #v2.0.0. -->
+    <section class="release" id="v2.0.0">
+      <h2>2.0.0</h2>
+      <p class="meta">Release date: 2026-12-20</p>
+
+      <h3 id="v2.0.0-detection">Automatic detection (preview)</h3>
+      <p>The app can now find the points for you. Open the new <strong>Detect</strong> tab, set where the match starts and ends, pick singles or doubles, and start. The app finds the rallies and makes a point for each one. Then you check them in a quick review flow: accept a point, move its start or end, or delete it.</p>
+      <ul>
+        <li>The auto-detection doesn't know who won a point. You pick each winner in the review or in the Points tab, as before.</li>
+        <li>It can miss points or add extra ones. Where a long gap or the score suggests a missing point, the review shows a row to check.</li>
+        <li>For each point, it also reads who serves and from which side. When that doesn't fit the score, the review tells you, because a point before it may be missing or a winner may be wrong.</li>
+        <li>It works best for singles. In doubles, it can miss more points, mostly short ones.</li>
+        <li>It works best with a still camera, the whole court in the picture, and the sound on. A match from several video files works too.</li>
+        <li>It's free, and it runs on your computer. Your video stays there. A run takes about 10 to 50 minutes for each hour of video, depending on the computer. During the run, the other tabs are locked.</li>
+      </ul>
+      <p>Marking by hand works as before. The auto-detection is a preview: tell us what works and what doesn't. Click <strong>Feedback</strong> in the app.</p>
+
+      <h3 id="v2.0.0-other">Minor updates and fixes</h3>
+      <ul>
+        <li>Points tab: you can zoom the timeline with Ctrl + mouse wheel (Cmd on a Mac), Ctrl + plus or minus, or the zoom buttons. On a Mac, you can also pinch on the trackpad.</li>
+        <li>Points tab: the point list shows a row at the end of each game, with the winner and the games.</li>
+        <li>The Points tab and the Colors &amp; Transform tab keep the same video position.</li>
+        <li>The essential statistics now also count the detection runs and, for each finished review, how many found points you kept (as ranges). They never contain your video. The <a href="/privacy/">privacy notice</a> is now version 4, so the app asks you again.</li>
+        <li>Mac: the Dock always shows the BananaShot icon.</li>
+        <li>The installer is larger, about 480 MB on Windows and 408 MB on a Mac, because it contains the detection models.</li>
+      </ul>
+    </section>
     <!-- The 1.6.0 part has the image and the texts of the "What's new" popup of the app
          (changelog/1.6.0/whats-new.md). latest.pageUrl in release/version-policy.json links to #v1.6.0. -->
     <section class="release" id="v1.6.0">

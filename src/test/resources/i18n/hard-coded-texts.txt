@@ -25,3 +25,4 @@ media/mpv/MpvMacDockIcon.kt | MPVBUNDLE | The name of the environment variable t
 ui/feedback/RatingDialog.kt | BananaShot $systemSummary | The app name and the system facts of the report, as in the feedback form.
 ui/feedback/RatingDialog.kt | NUMPAD$n | A key name of Swing (the keys 1 to 5 of the number pad).
 ui/feedback/RatingDialog.kt | Detection rating: $rating/${StarRating.COUNT} | The first line of the message to the author, in English for the author.
+ui/intro/DetectIntro.kt | Style: Caption,${org.litvin.shared.util.BundledFonts.INTER},84,&H00$white,&H00$white,&H90000000,&H70000000,-1,0,0,0,100,100,-1,0,1,3,3,2,80,80,70,1\n\n | The ASS style line of the intro captions: a file format, not a text in the UI.

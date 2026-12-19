@@ -363,7 +363,8 @@ class SwingApplicationFactoryTest {
         val mediaPlayers = RecordingMediaPlayerFactory()
         val renderService = RecordingRenderService()
         private val adjustmentsExecutor = executors.createScheduledExecutor("adjustments")
-        private val preferences = MemoryPreferences()
+        // The intro video of the first start is a modal window: the tests start the app without it.
+        private val preferences = MemoryPreferences().apply { putBoolean(org.litvin.ui.intro.PreferencesIntroMemory.KEY, true) }
 
         val services = AppServices(
             paths = AppDataPaths(root),

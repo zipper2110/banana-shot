@@ -41,8 +41,13 @@ import org.litvin.i18n.tr
  * the page list with the icons and the groups of the sidebar on the left, and the page on the right.
  * [onTellUs] opens the feedback form with the topic "Question" (T3 of B-8). Without it, the pages have no such line.
  */
-class HelpDialog(owner: Window?, onTellUs: (() -> Unit)? = null) : JDialog(owner, tr("help.window.title", "app" to AppInfo.NAME), ModalityType.MODELESS) {
-    private val helpPanel = HelpPanel(onTellUs)
+class HelpDialog(
+    owner: Window?,
+    onTellUs: (() -> Unit)? = null,
+    /** Opens the intro video of the Detect tab. The Detect page shows a button for it. */
+    onDetectIntro: (() -> Unit)? = null,
+) : JDialog(owner, tr("help.window.title", "app" to AppInfo.NAME), ModalityType.MODELESS) {
+    private val helpPanel = HelpPanel(onTellUs, onDetectIntro)
 
     init {
         defaultCloseOperation = WindowConstants.HIDE_ON_CLOSE
@@ -83,7 +88,11 @@ class HelpDialog(owner: Window?, onTellUs: (() -> Unit)? = null) : JDialog(owner
     }
 }
 
-class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayout()) {
+class HelpPanel(
+    private val onTellUs: (() -> Unit)? = null,
+    /** Opens the intro video (the author, 2026-12-19). The Detect page shows a button for it. */
+    private val onDetectIntro: (() -> Unit)? = null,
+) : JPanel(BorderLayout()) {
     private val navigation = ToolNav(
         "help-navigation",
         // The free version does not list the pages about paid features (docs/paid-features.md).
@@ -129,6 +138,16 @@ class HelpPanel(private val onTellUs: (() -> Unit)? = null) : JPanel(BorderLayou
         column.removeAll()
         column.add(ToolPage.title(help.title), gapAfter = 6)
         column.add(WrapText(content.summary, UiKit.font(15f), Palette.FG_2, 1.55f, ToolPage.MAX_WIDTH), gapAfter = 20)
+        // The author, 2026-12-19: Help > Detect opens the intro video again
+        if (help == HelpPage.DETECT) onDetectIntro?.let { open ->
+            column.add(JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+                isOpaque = false
+                add(UiButton(tr("help.detect.intro"), Material2MZ.PLAY_CIRCLE_OUTLINE, UiButton.Kind.LIME_OUTLINE).apply {
+                    name = "help-detect-intro"
+                    addActionListener { open() }
+                })
+            }, gapAfter = 20)
+        }
 
         section(column, tr("help.section.workflow"), Material2MZ.TIMELINE, content.workflow.mapIndexed { index, step ->
             LeadRow(StepNumber(index + 1), bodyText(step), 26, 10, Insets(6, 0, 6, 0))

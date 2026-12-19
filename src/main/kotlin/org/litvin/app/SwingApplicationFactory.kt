@@ -272,7 +272,26 @@ object SwingApplicationFactory {
             val reportVideoProblem: (String, String) -> Unit = ::reportProblem
             VideoErrorPanel.onReportProblem = reportVideoProblem
             closeActions += { if (VideoErrorPanel.onReportProblem === reportVideoProblem) VideoErrorPanel.onReportProblem = null }
-            val helpDialog = lazy { HelpDialog(frame, onTellUs = { feedback.open(FeedbackRequest(FeedbackTopic.QUESTION)) }) }
+            // The intro video of the Detect tab (the author, 2026-12-19): the first open of the tab and Help > Detect.
+            // The video and its subtitles go to the temporary folder, because mpv plays files.
+            fun openDetectIntro(onClosed: () -> Unit = {}) {
+                val dir = services.paths.temporary.resolve("detect-intro")
+                val video = org.litvin.ui.intro.DetectIntroMedia.video(dir)
+                org.litvin.ui.intro.DetectIntroDialog(
+                    frame,
+                    video?.let { services.mediaPlayers.create(MediaScreen.INTRO) },
+                    video,
+                    org.litvin.ui.intro.DetectIntroMedia.subtitles(dir, appLanguage().key),
+                    org.litvin.ui.intro.DetectIntroMedia.still(),
+                ).apply {
+                    addWindowListener(object : java.awt.event.WindowAdapter() {
+                        override fun windowClosed(e: java.awt.event.WindowEvent?) = onClosed()
+                    })
+                }.isVisible = true
+            }
+            val helpDialog = lazy {
+                HelpDialog(frame, onTellUs = { feedback.open(FeedbackRequest(FeedbackTopic.QUESTION)) }, onDetectIntro = { openDetectIntro() })
+            }
             fun showHelp(page: HelpPage, tab: HelpPage? = page) = helpDialog.value.open(page, tab)
 
             // Only a PC with the lab has the detection: the file autodetect.json in the app data folder.
@@ -364,6 +383,11 @@ object SwingApplicationFactory {
             themeSettings.onChange(::recordSettings)
             val hints = HintController(PreferencesHintRegistry(applicationPreferences))
             closeActions += hints::close
+            // The intro video at the first start of 2.0 (the author, 2026-12-19): after the statistics question, before
+            // the "What's new" popup. Its own preference: "Show all hints again" does not reset it.
+            val startupIntro = org.litvin.ui.intro.StartupIntro(org.litvin.ui.intro.PreferencesIntroMemory(applicationPreferences), hints) { onClosed ->
+                openDetectIntro(onClosed)
+            }
             // Release 2.0.0 (the author, 2026-12-19): the rating request after the first detection review, once. It
             // does not open during a detection run, and it sends through the feedback form.
             val feedbackPreferences = FeedbackPreferences(applicationPreferences)
@@ -875,6 +899,8 @@ object SwingApplicationFactory {
                     background = Executor { task -> Thread(task, "bananashot-whats-new").apply { isDaemon = true }.start() },
                 ),
                 outsideApplications = MacIntegration.isMac() && oldAppCopy.isOutsideApplications,
+                // Without a shown window the intro never starts, so the popup must not wait for it
+                beforeWhatsNew = if (show) startupIntro::afterIntro else { action -> action() },
             )
             closeActions += expiryUi::close
             exportPanel.onNewExportRefused = services.expiry::showExpiredDialog
@@ -1000,11 +1026,12 @@ object SwingApplicationFactory {
             if (show && analyticsController != null && analyticsConfig != null && services.analyticsPreferences?.resolve()?.needsChoice == true) {
                 askConsent = true
                 EventQueue.invokeLater {
-                    AnalyticsConsentDialog.show(frame, analyticsController, analyticsConfig.privacyUrl, onClosed = { showFirstLaunchOverview() })
+                    AnalyticsConsentDialog.show(frame, analyticsController, analyticsConfig.privacyUrl, onClosed = {
+                        startupIntro.start(frame.rootPane) { showFirstLaunchOverview() }
+                    })
                 }
             }
 
-            if (show && !askConsent) showFirstLaunchOverview()
             if (show && MacIntegration.isMac()) {
                 EventQueue.invokeLater { OldAppCopyNotice.offer(frame, oldAppCopy, OldAppCopy.bundleOf(System.getProperty("jpackage.app-path"))?.parentFile) }
             }
@@ -1012,6 +1039,9 @@ object SwingApplicationFactory {
                 SystemLanguageNotice(languageSettings, languageSetting, languageNoticeDialogs(frame))
                     .start(SwingMainApp.languageResolution, firstStart) { task -> EventQueue.invokeLater(task) }
             }
+            // The intro at the first start of 2.0, then the Overview help of a first start. It goes after the other
+            // dialogs of the start that the event queue already has, and whenFree waits until they close.
+            if (show && !askConsent) EventQueue.invokeLater { startupIntro.start(frame.rootPane) { showFirstLaunchOverview() } }
 
             return handle
         } catch (failure: Throwable) {

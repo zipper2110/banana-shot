@@ -245,6 +245,28 @@ class ExpiryUiTest {
     }
 
     @Test
+    fun `the What's new popup waits until the intro video of the first start closes (the author, 2026-12-19)`() {
+        val seen = MemorySeen()
+        var intro: (() -> Unit)? = null
+        val popupUi = popupUi(seen, beforeWhatsNew = { show -> intro = show }) { "<h1>New</h1>" }
+        val release = LatestRelease("1.4.0", "https://example.invalid/releases", whatsNewUrl = "https://example.invalid/whats-new.md")
+        try {
+            onEdt { popupUi.apply(state(updateNotice = release)) }
+            onEdt { }
+            onEdt { }
+            assertFalse(onEdt { popupUi.whatsNewDialog.dialog.isVisible }, "The intro shows first")
+            assertNull(seen.lastShown(), "Not marked as shown before it shows")
+            // The intro closes: the popup shows
+            javax.swing.SwingUtilities.invokeLater { intro!!() }
+            waitFor { popupUi.whatsNewDialog.dialog.isVisible }
+            assertEquals("1.4.0", seen.lastShown())
+            onEdt { popupUi.whatsNewDialog.later.doClick() }
+        } finally {
+            onEdt { popupUi.close() }
+        }
+    }
+
+    @Test
     fun `the What's new popup shows one time for each new version, with the page, the site link, and Later (B-54)`() {
         val seen = MemorySeen()
         val loads = mutableListOf<String>()
@@ -421,7 +443,11 @@ class ExpiryUiTest {
     }
 
     /** An interface with the "What's new" popup, a window that shows, and a load on the EDT. */
-    private fun popupUi(seen: WhatsNewSeen, load: (String) -> String?): ExpiryUi = onEdt {
+    private fun popupUi(
+        seen: WhatsNewSeen,
+        beforeWhatsNew: (() -> Unit) -> Unit = { it() },
+        load: (String) -> String?,
+    ): ExpiryUi = onEdt {
         val runner = UpdateRunner(
             update = UpdateAndRestart(downloader = { _, _, _ -> }, launcher = { }),
             background = { tasks += it },
@@ -441,6 +467,7 @@ class ExpiryUiTest {
             appVersion = "1.2.0",
             zone = { ZoneOffset.UTC },
             whatsNew = WhatsNewSupport(seen, load = { url, _ -> load(url) }, background = { it.run() }),
+            beforeWhatsNew = beforeWhatsNew,
         )
     }
 

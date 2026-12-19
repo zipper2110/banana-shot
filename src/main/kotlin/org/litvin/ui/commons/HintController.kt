@@ -157,28 +157,31 @@ class HintController(private val registry: HintRegistry) {
         waiting.addFirst(current.request)
     }
 
-    /** The action of [whenFree] that waits, with its window part. */
-    private var freeAction: Pair<JComponent, () -> Unit>? = null
+    /** The actions of [whenFree] that wait, with their window parts, in order. */
+    private val freeActions = ArrayDeque<Pair<JComponent, () -> Unit>>()
 
     /**
      * Runs [action] once when the screen is free: no hint balloon, no toast and no modal dialog, and [owner] is on the
      * screen. Until then it waits, and it runs after the balloon, the toast or the dialog goes. The rating request
-     * (the manager, 2026-12-19) uses it: it never opens over a hint or another dialog. A new call replaces the action
-     * that waits.
+     * (the manager, 2026-12-19) and the intro video at the first start use it: they never open over a hint or another
+     * dialog. The actions run one at a time, in the order of the calls; an action that opens a modal dialog stops the
+     * next one until the dialog closes.
      */
     fun whenFree(owner: JComponent, action: () -> Unit) {
-        freeAction = owner to action
+        freeActions.addLast(owner to action)
         runFree()
     }
 
     /** For tests: true while an action of [whenFree] waits. */
-    internal val freeActionWaits: Boolean get() = freeAction != null
+    internal val freeActionWaits: Boolean get() = freeActions.isNotEmpty()
 
     private fun runFree() {
-        val (owner, action) = freeAction ?: return
-        if (shown != null || toast != null || !owner.isShowing || dialogShowing(null)) return
-        freeAction = null
-        action()
+        while (true) {
+            val (owner, action) = freeActions.firstOrNull() ?: return
+            if (shown != null || toast != null || !owner.isShowing || dialogShowing(null)) return
+            freeActions.removeFirst()
+            action()
+        }
     }
 
     /** For tests: the hints in the queue, in order. */
@@ -242,7 +245,7 @@ class HintController(private val registry: HintRegistry) {
 
     /** The app closes: the controller stops to follow the dialogs. */
     fun close() {
-        freeAction = null
+        freeActions.clear()
         runCatching { Toolkit.getDefaultToolkit().removeAWTEventListener(windowListener) }
     }
 

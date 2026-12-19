@@ -293,6 +293,9 @@ internal object Palette {
     /** The warm stop of the app mark gradient. */
     val BRAND_GOLD = Color(0xEDE450)
 
+    /** The white of the intro video captions, as in promo A (the key words are [DEFAULT_ACCENT]). */
+    val INTRO_CAPTION = Color(0xE6E4E0)
+
     /** The soft light on the table tennis ball of the app mark: white with 25 % opacity. */
     val BRAND_BALL_LIGHT = Color(255, 255, 255, 64)
 

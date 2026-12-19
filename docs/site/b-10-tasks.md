@@ -137,6 +137,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 91 | 2.0.0 YouTube promo video (the author, 2026-12-19): a short video under 1 minute that advertises the detection, with audio. Show the value and the strong sides; keep it positive; do not show exact UI buttons or small details. Two options for the author to choose from (S7). The 2.0.0 release is on hold until the author says go. |
 | 92 | 2.0.0 promo video choice (the author, 2026-12-19): option A (fast cuts, big text, music). Remove the word "preview" from the video (the [PREVIEW] tag and the end card). Make the run time line clear: "10–50 min for each hour of video", with "depending on the computer" under it. Option B is not used. |
 | 93 | 2.0.0 What's new images (the author, 2026-12-19): the author does not like the run picture (the 5 steps with the progress). Use the detection results page in its place: the page with the thumbnails of the found clips. The word "preview" stays in the What's new text; it goes out of the promo video only. |
+| 94 | 2.0.0 What's new images, part 2 (the author, 2026-12-19): only one image for the detection (the results page from decision 93); remove the review image. Add one small image for the timeline zoom item: for example zoomed in next to zoomed out, to show the density of the points. S7 makes 2-3 options; the author chooses. |
 
 ## Open questions
 

@@ -58,8 +58,9 @@ object WizardScaleSnapshotMain {
 
         /** True: the runner has the pose models, so the runs have the 5th step "Server and serve side". */
         var serve = false
+        // The serve step for one second of video: 0.105 s, OnnxRoughRunner.serveSecondsFor with 4 logical processors.
         override val stageWeights: Map<org.litvin.autodetect.DetectStage, Double>?
-            get() = if (serve) OnnxRoughRunner.STAGE_SECONDS + (org.litvin.autodetect.DetectStage.SERVE to 10.0) else null
+            get() = if (serve) OnnxRoughRunner.STAGE_SECONDS + (org.litvin.autodetect.DetectStage.SERVE to 0.105) else null
     }
 
     /**
@@ -358,12 +359,27 @@ object WizardScaleSnapshotMain {
             tab.exportsBusy = true
             page("3-players-export-busy")
             tab.exportsBusy = false
-            // The running state of the mockup: 5 steps (with the serve step), the 3rd one at 34 %
+            // The running state of the mockup: 5 steps (with the serve step), the 3rd one at 34 %. The 2.0.0 What's new
+            // image: a 50 min video at the speed of the weights. The feed clock replays the lines: the run started 270 s
+            // ago (31 s to start, then 43 s for the video and the sound), so the page shows 25 %, about 4 min of run time
+            // and about 12 min left (DetectProgress measures the speed from the start of the current step).
             engine.serve = true
-            engine.feed.begin(DetectState.Running(project, videoSeconds = 600.0, ballPass = false, weights = engine.stageWeights,
-                startedAtMs = System.currentTimeMillis() - 32_000))
+            val now = System.currentTimeMillis()
+            var clock = now - 270_000
+            engine.feed.nowMs = { clock }
+            engine.feed.begin(DetectState.Running(project, videoSeconds = 3000.0, ballPass = false, weights = engine.stageWeights,
+                startedAtMs = clock))
+            clock += 31_000
+            engine.feed.line("@stage media start")
+            clock += 20_000
+            engine.feed.line("@stage media done")
+            engine.feed.line("@stage audio start")
+            clock += 23_000
+            engine.feed.line("@stage audio done")
             engine.feed.line("@stage image start")
+            clock = now
             engine.feed.line("@progress image 0.340")
+            engine.feed.nowMs = System::currentTimeMillis
         }
         // The tab gives the progress to the sidebar button after the events of the runner
         SwingUtilities.invokeAndWait {

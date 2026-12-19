@@ -1,36 +1,36 @@
 {
   "schema": 1,
   "latest": {
-    "version": "1.6.0",
+    "version": "2.0.0",
     "downloadUrl": "https://github.com/zipper2110/banana-shot/releases/latest",
-    "installerUrl": "https://github.com/zipper2110/banana-shot/releases/download/v1.6.0/BananaShot-win-Setup.exe",
-    "macInstallerUrl": "https://github.com/zipper2110/banana-shot/releases/download/v1.6.0/BananaShot-osx-Setup.pkg",
-    "notes": "New: table tennis (experimental)",
+    "installerUrl": "https://github.com/zipper2110/banana-shot/releases/download/v2.0.0/BananaShot-win-Setup.exe",
+    "macInstallerUrl": "https://github.com/zipper2110/banana-shot/releases/download/v2.0.0/BananaShot-osx-Setup.pkg",
+    "notes": "New: automatic detection (preview)",
     "notesByLanguage": {
-      "es": "Nuevo: tenis de mesa (experimental)",
-      "pt": "Novo: tênis de mesa (experimental)",
-      "pt-PT": "Novo: ténis de mesa (experimental)",
-      "fr": "Nouveau : tennis de table (expérimental)",
-      "de": "Neu: Tischtennis (experimentell)",
-      "ru": "Новое: настольный теннис (экспериментально)",
-      "ja": "新機能: 卓球（試験的）",
-      "zh-Hans": "新功能：乒乓球（试验阶段）",
-      "zh-Hant": "新功能：乒乓球（試驗階段）"
+      "es": "Nuevo: detección automática (vista previa)",
+      "pt": "Novo: detecção automática (prévia)",
+      "pt-PT": "Novo: deteção automática (pré-visualização)",
+      "fr": "Nouveau : détection automatique (aperçu)",
+      "de": "Neu: automatische Erkennung (Vorschau)",
+      "ru": "Новое: автоматический поиск розыгрышей (предварительная версия)",
+      "ja": "新機能: ポイントの自動検出（プレビュー版）",
+      "zh-Hans": "新功能：自动检测回合（预览版）",
+      "zh-Hant": "新功能：自動偵測回合（預覽版）"
     },
-    "whatsNewUrl": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.md",
+    "whatsNewUrl": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.md",
     "whatsNewUrlByLanguage": {
-      "es": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.es.md",
-      "es-419": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.es-419.md",
-      "pt": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.pt.md",
-      "pt-PT": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.pt-PT.md",
-      "fr": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.fr.md",
-      "de": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.de.md",
-      "ru": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.ru.md",
-      "ja": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.ja.md",
-      "zh-Hans": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.zh-Hans.md",
-      "zh-Hant": "https://banana-shot-editor.app/changelog/1.6.0/whats-new.zh-Hant.md"
+      "es": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.es.md",
+      "es-419": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.es-419.md",
+      "pt": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.pt.md",
+      "pt-PT": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.pt-PT.md",
+      "fr": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.fr.md",
+      "de": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.de.md",
+      "ru": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.ru.md",
+      "ja": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.ja.md",
+      "zh-Hans": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.zh-Hans.md",
+      "zh-Hant": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.zh-Hant.md"
     },
-    "pageUrl": "https://banana-shot-editor.app/changelog/#v1.6.0"
+    "pageUrl": "https://banana-shot-editor.app/changelog/#v2.0.0"
   },
   "rules": []
 }

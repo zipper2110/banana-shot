@@ -199,8 +199,8 @@ class StartupIntro(
  * The intro window. It opens on [still] (the poster frame) with a large play button. A click plays [video] with sound
  * and [subtitles]; then "Mute" and "Play again" show under the video (the video of mpv is a native window and covers
  * the parts on it). When the video cannot play (no file, an error of the player, or no picture after
- * [START_LIMIT_MS]), the window keeps the poster frame and has no play button. The sound has the normal volume of the
- * app's players: the window does not change it.
+ * [START_LIMIT_MS]), the window keeps the poster frame and has no play button. The sound plays at [VOLUME] (the author,
+ * 2026-12-19): half of the full output of mpv. The system volume and the other players do not change.
  */
 internal class DetectIntroDialog(
     owner: Window?,
@@ -314,7 +314,7 @@ internal class DetectIntroDialog(
         ready = true
         if (failed || !isDisplayable || !playRequested) return
         subtitles?.let(player::setSubtitleFile)
-        player.setReplaySound(ReplaySound(1.0, muted))
+        player.setReplaySound(ReplaySound(1.0, muted, VOLUME))
         player.play()
     }
 
@@ -331,7 +331,7 @@ internal class DetectIntroDialog(
         muted = value
         muteButton.text = tr(if (muted) "intro.unmute" else "intro.mute")
         muteButton.ikon = if (muted) Material2MZ.VOLUME_OFF else Material2MZ.VOLUME_UP
-        if (!failed && loaded) player?.setReplaySound(ReplaySound(1.0, muted))
+        if (!failed && loaded) player?.setReplaySound(ReplaySound(1.0, muted, VOLUME))
     }
 
     /** "Play again": from the start. At the end mpv stays at the last frame. */
@@ -462,5 +462,8 @@ internal class DetectIntroDialog(
 
         /** No picture after this time from the click on play: the window keeps the poster frame. */
         const val START_LIMIT_MS = 8_000
+
+        /** The mpv volume of the intro: 50 percent of the full output (the author, 2026-12-19). */
+        const val VOLUME = 50
     }
 }

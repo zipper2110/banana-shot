@@ -156,10 +156,10 @@ class DetectIntroTest {
         onEdt {
             val dialog = made!!
             assertEquals(subtitles, player.subtitles)
-            assertEquals(ReplaySound(1.0, false), player.sound, "With sound")
+            assertEquals(ReplaySound(1.0, false, 50), player.sound, "With sound, at half of the full volume")
             assertEquals("play", player.calls.last())
             dialog.muteButton.doClick()
-            assertEquals(ReplaySound(1.0, true), player.sound)
+            assertEquals(ReplaySound(1.0, true, 50), player.sound)
             assertEquals(tr("intro.unmute"), dialog.muteButton.text)
             player.calls.clear()
             dialog.replayButton.doClick()

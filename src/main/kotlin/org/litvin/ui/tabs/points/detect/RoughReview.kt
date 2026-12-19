@@ -1132,7 +1132,9 @@ internal class RoughReview(
         val side = sidePanel ?: return
         val under = markup?.panel?.takeIf { it.isShowing } ?: bar.takeIf { it.isShowing }
         if (under != null) {
-            hints.show(HintId.REVIEW_PLAY, under, tr("detect.hint.reviewPlay"), HintBalloon.Placement.ABOVE, first = true)
+            // Not first: "New: Detect" at the sidebar goes before it (the author, 2026-12-18). The other review hints
+            // wait for it through `after`.
+            hints.show(HintId.REVIEW_PLAY, under, tr("detect.hint.reviewPlay"), HintBalloon.Placement.ABOVE)
         }
         if (acceptButton.isShowing) {
             hints.show(HintId.REVIEW_ACCEPT, acceptButton, tr("detect.hint.reviewAccept", "key" to "R"), HintBalloon.Placement.ABOVE,

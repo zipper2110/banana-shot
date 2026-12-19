@@ -134,6 +134,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 88 | 2.0.0 changelog, run time (the author, 2026-12-18): give a range, "about 10 to 50 minutes for each hour of video, depending on the computer", in place of "A full match can take a while". (Measured: MacBook Air M1, about 20 minutes for each hour of video.) |
 | 89 | The detection is fully free and local (the author, 2026-12-18): a strong point of the detection. The 2.0.0 changelog keeps "free". The site materials and the announcement can say that the detection is fully free and runs locally. Do not hint at later paid levels; they are a different story. The wording and the places: options for the author (S7). |
 | 90 | The "free and local" phrase (the author, 2026-12-18): option A, "It's free, and it runs on your computer." S7 puts it in the 8 planned places (home #your-way card and tile, JSON-LD, the features card intro, the end of FAQ #what, the SwingVision guide "Better at" and table row, the 2 other guides). Options B ("Fully free, with no upload: ...") and C ("... your video never leaves your computer") were not chosen. |
+| 91 | 2.0.0 YouTube promo video (the author, 2026-12-19): a short video under 1 minute that advertises the detection, with audio. Show the value and the strong sides; keep it positive; do not show exact UI buttons or small details. Two options for the author to choose from (S7). The 2.0.0 release is on hold until the author says go. |
 
 ## Open questions
 

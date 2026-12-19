@@ -135,6 +135,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 89 | The detection is fully free and local (the author, 2026-12-18): a strong point of the detection. The 2.0.0 changelog keeps "free". The site materials and the announcement can say that the detection is fully free and runs locally. Do not hint at later paid levels; they are a different story. The wording and the places: options for the author (S7). |
 | 90 | The "free and local" phrase (the author, 2026-12-18): option A, "It's free, and it runs on your computer." S7 puts it in the 8 planned places (home #your-way card and tile, JSON-LD, the features card intro, the end of FAQ #what, the SwingVision guide "Better at" and table row, the 2 other guides). Options B ("Fully free, with no upload: ...") and C ("... your video never leaves your computer") were not chosen. |
 | 91 | 2.0.0 YouTube promo video (the author, 2026-12-19): a short video under 1 minute that advertises the detection, with audio. Show the value and the strong sides; keep it positive; do not show exact UI buttons or small details. Two options for the author to choose from (S7). The 2.0.0 release is on hold until the author says go. |
+| 92 | 2.0.0 promo video choice (the author, 2026-12-19): option A (fast cuts, big text, music). Remove the word "preview" from the video (the [PREVIEW] tag and the end card). Make the run time line clear: "10–50 min for each hour of video", with "depending on the computer" under it. Option B is not used. |
 
 ## Open questions
 

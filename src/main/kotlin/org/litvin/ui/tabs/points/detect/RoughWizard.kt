@@ -493,18 +493,6 @@ internal class RoughWizard(
         setButtons()
         view.revalidate()
         view.repaint()
-        if (next == Step.PROGRESS) EventQueue.invokeLater(::runHint)
-    }
-
-    /**
-     * The author (2026-12-18): the first run can take a long time. The hint points at the bar of the run. The page and
-     * each change of the run ask for it; it shows when the bar is on the screen.
-     */
-    private fun runHint() {
-        if (disposed || step != Step.PROGRESS || engine.state.let { !(it is DetectState.Running && mine(it)) }) return
-        if (!progress.barForHint.isShowing) return
-        host.hints.show(org.litvin.ui.commons.HintId.DETECT_RUN_TIME, progress.barForHint,
-            org.litvin.i18n.tr("detect.hint.runTime"), org.litvin.ui.commons.HintBalloon.Placement.BELOW)
     }
 
     /** Step 1: the computer check, the notes of the detection, and Next. */
@@ -1199,7 +1187,6 @@ internal class RoughWizard(
         }
         if (state is DetectState.Running && mine(state)) {
             progress.showRun(state)
-            runHint()
         } else if (step == Step.PROGRESS) {
             progress.showState(status.text)
         }

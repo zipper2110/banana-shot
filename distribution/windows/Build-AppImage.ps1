@@ -157,13 +157,17 @@ New-Item -ItemType Directory -Path $appImageRoot -Force | Out-Null
 # - jdk.localedata: the date and number formats of other locales than English.
 # - jdk.charsets: the code pages of Windows that java.base does not have.
 # - jdk.accessibility: the Java Access Bridge for screen readers.
+# - java.management and jdk.management: the RAM and the CPU load of the Detect computer check (SystemFacts) and the
+#   thread dump of FreezeWatchdog. The 2.0.0 dry run (2026-12-19) had no RAM value without them.
 # Validate-AppImage.ps1 checks the modules of the expiry spec in the result.
-# jdeps result of 2026-10-03 (JDK 25): java.base, java.desktop, java.naming, java.net.http, java.prefs,
-# java.sql. java.logging and java.xml come with them; the list names them because the libraries use them.
+# jdeps result of 2026-12-19 (JDK 25, 2.0.0 with the detection): java.base, java.desktop, java.naming, java.net.http,
+# java.prefs, java.sql, jdk.management (it brings java.management). java.logging and java.xml come with them; the list
+# names them because the libraries use them. A scan of the class files found no sun.misc use: no jdk.unsupported.
 $runtimeModules = @(
     "java.base",
     "java.desktop",
     "java.logging",
+    "java.management",
     "java.naming",
     "java.net.http",
     "java.prefs",
@@ -172,7 +176,8 @@ $runtimeModules = @(
     "jdk.accessibility",
     "jdk.charsets",
     "jdk.crypto.mscapi",
-    "jdk.localedata"
+    "jdk.localedata",
+    "jdk.management"
 )
 
 $arguments = @(

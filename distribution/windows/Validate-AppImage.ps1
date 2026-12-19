@@ -104,7 +104,8 @@ if ($moduleResult.ExitCode -ne 0) {
 }
 $modules = $moduleOutput | ForEach-Object { ($_ -split '@')[0].Trim() } | Where-Object { $_ }
 
-$requiredModules = @("jdk.crypto.mscapi", "java.net.http")
+# java.management and jdk.management: the RAM of the Detect computer check (SystemFacts).
+$requiredModules = @("jdk.crypto.mscapi", "java.net.http", "java.management", "jdk.management")
 # From JDK 22, the elliptic-curve algorithms are in java.base, and jdk.crypto.ec is deprecated for removal.
 if ($javaFeature -lt 22) {
     $requiredModules += "jdk.crypto.ec"

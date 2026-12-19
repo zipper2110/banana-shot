@@ -113,8 +113,9 @@ MAIN_JAR="$(cd "$INPUT" && ls -t bananashot-*.jar 2>/dev/null | grep -v sources 
 # --- jpackage ----------------------------------------------------------------------------------
 # The modules of the bundled runtime: the list of Build-AppImage.ps1 without jdk.crypto.mscapi (Windows only).
 # On macOS, the KeychainStore of "Trust for the HTTPS connection" is in java.base.
-RUNTIME_MODULES="java.base,java.desktop,java.logging,java.naming,java.net.http,java.prefs,java.sql,java.xml,\
-jdk.accessibility,jdk.charsets,jdk.localedata"
+# java.management and jdk.management: the RAM and the CPU load of the Detect computer check (2.0.0 dry run, 2026-12-19).
+RUNTIME_MODULES="java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.prefs,java.sql,java.xml,\
+jdk.accessibility,jdk.charsets,jdk.localedata,jdk.management"
 
 rm -rf "$APP_IMAGE_ROOT"
 mkdir -p "$APP_IMAGE_ROOT"

@@ -246,7 +246,20 @@ object SystemFacts {
         }
     }
 
-    private val bean = ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean
+    /**
+     * The bean of the RAM and the CPU load. It needs the modules java.management and jdk.management. The 2.0.0 dry
+     * run (2026-12-19) had a bundled runtime without them: then the bean is null, and only the RAM and the CPU load
+     * are unknown. The disk and the other facts stay.
+     */
+    private val bean: com.sun.management.OperatingSystemMXBean? by lazy {
+        try {
+            ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean
+        } catch (_: LinkageError) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun read(workRoot: File?): MachineFacts {
         val disk = workRoot?.let(::existingParent)

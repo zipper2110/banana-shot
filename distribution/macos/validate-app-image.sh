@@ -72,7 +72,8 @@ JAVA_FEATURE="$(sed -n 's/^JAVA_VERSION="\([0-9]*\).*/\1/p' "$HOME_DIR/release")
 [[ -n "$JAVA_FEATURE" ]] || fail "The runtime release file has no valid JAVA_VERSION."
 MODULES="$("$JAVA" --list-modules | sed 's/@.*//')"
 # java.net.http: the request of the rules file. On macOS, the KeychainStore is in java.base.
-for module in java.base java.net.http java.desktop; do
+# java.management and jdk.management: the RAM of the Detect computer check (SystemFacts).
+for module in java.base java.net.http java.desktop java.management jdk.management; do
   grep -qx "$module" <<<"$MODULES" || fail "The bundled runtime (JDK $JAVA_FEATURE) has no module $module."
 done
 if grep -qx "jdk.crypto.mscapi" <<<"$MODULES"; then

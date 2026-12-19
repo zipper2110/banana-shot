@@ -61,9 +61,6 @@ enum class HintId(val key: String) {
     /** The Points tab after a review, when points have no winner: the winner buttons. */
     POINTS_NO_WINNER("points-no-winner"),
 
-    /** The Detect tab, the first run: the run can take a long time. */
-    DETECT_RUN_TIME("detect-run-time"),
-
     /** The first open of a project after the update: Detect in the sidebar is new. */
     DETECT_NEW("detect-new"),
 

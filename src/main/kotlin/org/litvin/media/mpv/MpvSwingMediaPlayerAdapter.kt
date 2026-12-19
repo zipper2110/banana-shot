@@ -617,6 +617,7 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         // Without the pitch correction, the slow sound has a lower pitch (B-50 decision 4).
         mpv.setProperty("audio-pitch-correction", if (sound != null && sound.speed < 1.0) "no" else "yes")
         mpv.setProperty("mute", if (sound?.muted == true) "yes" else "no")
+        mpv.setProperty("volume", (sound?.volume ?: 100).coerceIn(0, 100).toString())
     }
 
     override fun stepFrameForward(maximumTimeMs: Long): Long {

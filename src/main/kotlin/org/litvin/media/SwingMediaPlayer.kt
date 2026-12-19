@@ -114,7 +114,12 @@ data class ReplayView(
 }
 
 /** The sound of a replay: the speed of the part (below 1 is slower), and if the sound is off. */
-data class ReplaySound(val speed: Double, val muted: Boolean)
+data class ReplaySound(
+    val speed: Double,
+    val muted: Boolean,
+    /** The mpv volume in percent of the full output. 100 is the normal volume; the intro video uses 50. */
+    val volume: Int = 100,
+)
 
 /**
  * ASS events that a player draws over the video with libass. The export burns the same events

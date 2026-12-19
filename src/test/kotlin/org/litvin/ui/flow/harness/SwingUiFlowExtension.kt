@@ -115,6 +115,8 @@ class SwingUiFlowExtension(
         val failures = CopyOnWriteArrayList<Throwable>()
         val preferences = InMemoryPreferencesProvider().apply {
             node(PreferencesProvider.APPLICATION).putBoolean("help.overviewShown", true)
+            // The intro video of the first start is a modal window: it would stop the clicks of the tests.
+            node(PreferencesProvider.APPLICATION).putBoolean(org.litvin.ui.intro.PreferencesIntroMemory.KEY, true)
             // The hint balloons can cover the controls that the tests click.
             (HintId.entries - hintsShown).forEach { node(PreferencesProvider.APPLICATION).putBoolean(PreferencesHintRegistry.key(it), true) }
         }

@@ -112,6 +112,16 @@ Two more advantages of editing a match on a computer:
     The guide shows this with BananaShot as the example. Before the guide
     is public, check the hotkey list in the app, so that the text claims
     only the edits that have a key.
+  - **Use the phone** to share one point with friends right after the
+    match (agreed by the author, 2026-12-20).
+  - **For the full match, the phone is not faster.** The author's own
+    test on one phone app (2026-12-20): the conversion of the 4K match to
+    1080p took about 1 hour. The rally detection took about 1 more hour.
+    Then the review and the checks were manual work in a small phone UI.
+    This is slower than on the computer, because of the small screen.
+    Do not name the app. In the guide, say only that a full match can
+    take hours on a phone before the review starts, as one test on one
+    phone.
 
 ### What blocks adoption
 

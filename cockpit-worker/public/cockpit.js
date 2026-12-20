@@ -331,6 +331,7 @@
       delta.textContent = options.hint || '';
     }
     tile.appendChild(delta);
+    if (options.note) tile.appendChild(h('div', 'note', options.note));
     // One day has one point: no line to show.
     if (spark && spark.length > 1) {
       const box = h('div', 'spark');
@@ -356,6 +357,11 @@
       app ? app.daily.map(day => day.first_sessions) : null, { color: 3 }));
     tiles.push(kpiTile('Sessions', app ? app.totals.sessions : null, app ? app.prevTotals.sessions : null,
       app ? app.daily.map(day => day.sessions) : null));
+
+    // The detection runs of all sessions: the started runs, with the finished and the failed runs below.
+    tiles.push(kpiTile('Detection runs', app ? app.totals.detects_started : null, app ? app.prevTotals.detects_started : null,
+      app ? app.daily.map(day => day.detects_started) : null,
+      { color: 5, note: app ? `${format(app.totals.detects_completed)} finished, ${format(app.totals.detects_failed)} failed` : '' }));
 
     const crashFree = totals => totals.sessions ? 1 - totals.unclean_exits / totals.sessions : null;
     tiles.push(kpiTile('Crash-free sessions', app ? crashFree(app.totals) : null, app ? crashFree(app.prevTotals) : null, null,

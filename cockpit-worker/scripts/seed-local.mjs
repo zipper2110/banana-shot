@@ -105,6 +105,10 @@ for (let day = today - 89 * DAY; day <= today; day += DAY) {
     // A198: the finished detection reviews of the newest version (essential and extended), one range key of each measure.
     if (version === '1.2.0' && chance(0.3)) {
       const reviews = int(1, 2);
+      // The detection runs for the "Detection runs" tile: each review had a finished run, and some runs failed.
+      counters.detect_started = reviews + (chance(0.2) ? 1 : 0);
+      counters.detect_completed = reviews;
+      if (counters.detect_started > reviews && chance(0.5)) counters.detect_failed = 1;
       counters[`detect_rev_done_${pick(['tennis', 'tennis', 'tennis', 'padel', 'padel', 'beach_tennis'])}_${pick(['singles', 'singles', 'doubles'])}`] = reviews;
       counters[`detect_rev_kept_${pick(['lt50', '80_82', '86_88', '88_90', '90_92', '90_92', '92_94', '92_94', '94_96', '96_98'])}`] = reviews;
       if (chance(0.8)) counters[`detect_rev_serve_${pick(['75_80', '90_92', '94_96', '96_98', '98_100', '100', '100'])}`] = reviews;

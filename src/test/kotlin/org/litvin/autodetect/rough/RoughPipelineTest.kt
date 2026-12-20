@@ -12,6 +12,9 @@ class RoughPipelineTest {
         RoughPipeline.PartInfo(index, File("part$index.mp4"), start, length, seconds, hasAudio = true, used = used,
             probe = RoughMedia.Probe(DoubleArray(0), false, seconds, DoubleArray(0)))
 
+    /** The bounds of [rows] in ms steps, so the end rule (-0,3 s) gives exact values. */
+    private fun bounds(rows: List<RoughRows.Row>) = rows.map { Math.round(it.start * 1000) / 1000.0 to Math.round(it.end * 1000) / 1000.0 }
+
     private fun prob(seconds: Int, high: IntRange) = FloatArray(seconds) { if (it in high) 0.9f else 0.01f }
 
     @Test
@@ -30,7 +33,9 @@ class RoughPipelineTest {
         for ((pr, t0, t1) in cases) {
             val one = listOf(info(0, 0.0, pr.size.toDouble(), pr.size))
             val range = if (t0 == 0.0 && t1 == null) null else t0..(t1 ?: pr.size.toDouble())
-            assertEquals(RoughRows.rows(pr, t0, t1), RoughPipeline.rowsOf(pr, one, one, range), "range $t0 to $t1")
+            assertEquals(RoughRows.rows(pr, t0, t1), RoughPipeline.rowsOf(pr, one, one, range, endShift = 0.0), "range $t0 to $t1")
+            // the end rule moves only the ends
+            assertEquals(RoughRows.rows(pr, t0, t1).map { it.copy(end = it.end + RoughRows.END_SHIFT_S) }, RoughPipeline.rowsOf(pr, one, one, range))
         }
     }
 
@@ -74,7 +79,7 @@ class RoughPipelineTest {
         val b = info(1, 19.6, 20.0, 20)
         val p = prob(20, 15..19) + prob(20, 0..5)
         val rows = RoughPipeline.rowsOf(p, listOf(a, b), listOf(a, b), null)
-        assertEquals(listOf(15.0 to 19.6, 19.6 to 25.6), rows.map { it.start to it.end })
+        assertEquals(listOf(15.0 to 19.3, 19.6 to 25.3), bounds(rows))
         // in one joined row list the two rallies (gap 0 s) would join into one row
         assertEquals(1, RoughRows.rows(p).size)
     }
@@ -85,11 +90,34 @@ class RoughPipelineTest {
         val b = info(1, 30.0, 30.0, 30)
         val p = prob(30, 3..8) + prob(30, 10..14) + prob(30, 20..24)
         val both = RoughPipeline.rowsOf(p.copyOfRange(0, 60), listOf(a, b), listOf(a, b), 0.0..45.0)
-        assertEquals(listOf(3.0 to 9.0, 40.0 to 45.0), both.map { it.start to it.end })
+        // the range check uses the whole-second end (45 s), then the end rule moves the end to 44.7 s
+        assertEquals(listOf(3.0 to 8.7, 40.0 to 44.7), bounds(both))
         // only file 1 was read (the range starts after file 0)
         val bOnly = info(1, 30.0, 30.0, 30)
         val rows = RoughPipeline.rowsOf(prob(30, 10..14), listOf(bOnly), listOf(info(0, 0.0, 30.0, 30, used = false), bOnly), 35.0..60.0)
-        assertEquals(listOf(40.0 to 45.0), rows.map { it.start to it.end })
+        assertEquals(listOf(40.0 to 44.7), bounds(rows))
+    }
+
+    @Test
+    fun `the end rule moves each end 0,3 s earlier after the row rules, and the fault rule keeps the whole-second end`() {
+        assertEquals(-0.3, RoughRows.END_SHIFT_S)
+        // two rallies 10-20 s and 35-45 s: the gap is 15 s, the limit of the fault rule
+        val p = prob(60, 10..19)
+        for (s in 35..44) p[s] = 0.9f
+        val one = listOf(info(0, 0.0, 60.0, 60))
+        val rows = RoughPipeline.rowsOf(p, one, one, null)
+        assertEquals(listOf(10.0 to 19.7, 35.0 to 44.7), bounds(rows))
+        assertEquals(listOf(20.0, 45.0), rows.map { Math.round(RoughRows.wholeEnd(it) * 1000) / 1000.0 })
+        // the same rows with no shift: only the ends differ
+        assertEquals(RoughPipeline.rowsOf(p, one, one, null, endShift = 0.0).map { it.start to it.prob }, rows.map { it.start to it.prob })
+        // a same-side pair 15 s apart stays a fault pair with the whole-second end, and not with the moved end
+        val serves = List(2) { RoughServe.Serve(near = true, side = "deuce") }
+        val starts = rows.map { it.start }.toDoubleArray()
+        assertEquals(setOf(0), RoughServe.faultRows(starts, rows.map { RoughRows.wholeEnd(it) }.toDoubleArray(), serves, false))
+        assertEquals(emptySet(), RoughServe.faultRows(starts, rows.map { it.end }.toDoubleArray(), serves, false))
+        // a row that MIN_LEN keeps on the whole seconds (3 s) stays, also when its moved length is 2.7 s
+        val short = prob(30, 10..12)
+        assertEquals(listOf(10.0 to 12.7), RoughPipeline.rowsOf(short, listOf(info(0, 0.0, 30.0, 30)), listOf(info(0, 0.0, 30.0, 30)), null).let(::bounds))
     }
 
     @Test

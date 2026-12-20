@@ -19,6 +19,20 @@ object RoughRows {
     const val MIN_LEN = 3.0
 
     /**
+     * The end rule (gap program, 2026-12-21, "Dense pictures and exact bounds after E497"; S3's bound rules proposal,
+     * the end part only): [RoughPipeline.rowsOf] moves the end of each row by this value, after all row rules (JOIN,
+     * MIN_LEN, the range, the still rule stay on the whole seconds). The import pads are added after it, as before. The
+     * fault rule uses the whole-second end ([wholeEnd]), so the found and removed rows do not change.
+     * Facts (E497, ends against the true points): m1116 (held out) end abs. median 0.81 to 0.60 s, ends within 1 s 0.63
+     * to 0.69; FIT6 0.80 to 0.71 s; m1220 ends within 1 s 0.67 to 0.74. The median of the fit is -0.61 s; -0.3 s cuts
+     * fewer ends (FIT6 with the pads: end cuts 12 to 20, with -0.61 s 32).
+     */
+    const val END_SHIFT_S = -0.3
+
+    /** The whole-second end of a row of [RoughPipeline.rowsOf] (before [END_SHIFT_S]), for the fault rule. */
+    fun wholeEnd(row: Row): Double = row.end - END_SHIFT_S
+
+    /**
      * The still-row rule (S3, 2026-12-17, gap-program.md "BC01 case done"): a row goes when its mean picture change is
      * under [STILL] x the median of the rows of the run, and its [Row.prob] is under [STILL_PROB]. Such a row has rally
      * sounds but a still picture, for example a changeover or a set break of a broadcast, where the model hears sounds

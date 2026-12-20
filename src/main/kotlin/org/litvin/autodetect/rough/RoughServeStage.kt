@@ -138,7 +138,8 @@ class RoughServeStage(
         } } finally {
             reader.shutdownNow()
         }
-        val removed = RoughServe.faultRows(rows.map { it.start }.toDoubleArray(), rows.map { it.end }.toDoubleArray(), serves, doubles)
+        // The fault rule stays on the whole-second ends: the end rule (RoughRows.END_SHIFT_S) does not change the removed rows
+        val removed = RoughServe.faultRows(rows.map { it.start }.toDoubleArray(), rows.map { RoughRows.wholeEnd(it) }.toDoubleArray(), serves, doubles)
         progress(1.0)
         val used = rowStart.filterNotNull()
         return Output(serves, removed, pictures, courts, courtNanos / 1e9, doubles, RoughServe.doublesShare(used), used.size)

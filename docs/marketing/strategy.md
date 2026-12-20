@@ -93,6 +93,19 @@ Two more advantages of editing a match on a computer:
 - The author's own test (2026-12-20): one phone rally-cut app played the
   author's 4K 60fps match with some lag. This is one test on one phone.
   Do not name the app or say this in public as a fact about it.
+- Decision (the author, 2026-12-20): first make a guide on the site that
+  compares when to edit on the phone and when on the computer. The
+  illustration waits. The guide is fair to the phone. The author's points:
+  - **Use the phone** when you are on the go and do not have your
+    computer with you. Then it is the phone or nothing.
+  - **Use the computer** when the phone is not powerful. The conversion
+    and the detection can take a long time on some phones.
+  - **Use the computer** when you record with an action camera or another
+    device that is not a phone. That device cannot run the app, or cannot
+    run it smoothly.
+  - **Use the computer** when the phone has little free space. You move
+    the files to the computer to free the phone. Then the video is
+    already on the computer, so you edit it there.
 
 ### What blocks adoption
 

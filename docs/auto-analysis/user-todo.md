@@ -19,24 +19,9 @@ You judge how easy the flow is, not how accurate it is. Write down each problem 
 8. "Identify players": answer the questions.
 9. The review: check the points, the bounds, the winners and the servers. Try "Fast review". The shot panel with the speeds shows only for an Advanced result.
 
-## 2. Russian check of the new texts
+## 2. Translations
 
-You check only Russian. The other languages keep their machine translations.
-Open the app in Russian and look at these texts where you see them:
-
-| Group | Keys | Where you see them |
-| --- | --- | --- |
-| New project | `projects.new.createDetect`, `.tooltip` | New project window |
-| Wizard | `detect.wizard.closeContinue`, `detect.wizard.runTime` | Detection wizard |
-| Detect button | `detect.bar.running`, `.running.tooltip`, `detect.bar.done`, `.done.tooltip` | Points tab during and after a run |
-| Steps | `detect.step.*` (10 steps) | Progress page |
-| Disk errors | `detect.error.disk`, `diskStart`, `diskFull` | Progress page, run errors |
-| Levels | `detect.level.*` (names, `.what`, `.note`, the estimate) | Settings page |
-| Rough and Precise | `detect.mode.*` | Settings page |
-| Import | `detect.import.filled` | Message after an import |
-| Preview and Rough (release) | `detect.vcheck.rough.*` (5), `detect.wizard.subPreview`, `detect.preview.title`, `.text`, `.feedback`, `.report`, `detect.event.noShot` | Check and start page, the wizard header, the first-use popup |
-
-Send the bad texts to the manager in chat. A stream fixes them in `messages_ru.properties`.
+No task. The translations of new texts are best effort in all languages, Russian included; the user does not review them (the user, 2026-12-20).
 
 ## 3. Labeling
 

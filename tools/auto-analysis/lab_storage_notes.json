@@ -1,0 +1,562 @@
+{
+ "about": "Notes for the lab storage page (lab_storage.py, /storage). Keys are node paths of storage-scan.json; '*' matches one path part. The page adds the action state (lab plan with the live status), the last write time, the junctions and the shared hard links from the scan, so these notes do not repeat them. 'unknown' = not found in the code, the lab plan or the journal. Written by S3, 2026-12-20.",
+ "notes": {
+  "(root files)": {
+   "what": "Files directly in D:\\bananashot-lab.",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "app": {
+   "what": "Work folders of the app (detection output of the app or detect.py for app videos): iPhone, PXL_20260913, m0913, Sample m1020 and small ones.",
+   "why": "Tests and tools read them: ReviewIphoneSnapshotTest, iphone-a87-result.json, hard_cases.json, round1_skip.py (iPhone); net_lab.py (PXL_20260913_070045619); court_ref.py, make_samples.py (m0913); plan_check.py (Sample m1020).",
+   "rebuild": "partly: by the app or detect.py from the video (heavy).",
+   "source": "videos on D: (IMG_0004.MOV, PXL_20260913_1_Vlad.mp4, the samples).",
+   "risk": "private footage.",
+   "advice": "keep: tests read them."
+  },
+  "app-demo": {
+   "what": "The user's app projects (for example projects/iPhone 2026-03-17 (auto): edl.json, score.json, the imported results).",
+   "why": "iphone_bench.py truth makes iphone_truth.json from it; DetectImportLabTest names it; the journal uses the user's checked outcomes.",
+   "rebuild": "no: the user's review work.",
+   "source": "the user, in the app.",
+   "risk": "the only copy of the user's checked outcomes.",
+   "advice": "keep"
+  },
+  "app-demo/*": {
+   "what": "A user app project folder.",
+   "why": "See app-demo.",
+   "rebuild": "no",
+   "advice": "keep"
+  },
+  "app/PXL_20260913_070045619": {
+   "what": "The app work folder of match m0913 (D:\\PXL_20260913_1_Vlad.mp4).",
+   "why": "net_lab.py (APP).",
+   "rebuild": "partly: the app detection (heavy).",
+   "source": "D:\\PXL_20260913_1_Vlad.mp4.",
+   "risk": "private footage.",
+   "advice": "keep"
+  },
+  "app/iPhone 2026-03-17 (auto)-00bf91bf": {
+   "what": "The app work folder of the iPhone video (D:\\IMG_0004.MOV).",
+   "why": "ReviewIphoneSnapshotTest, src/test/resources/autodetect/iphone-a87-result.json, hard_cases.json, round1_skip.py; a junction from ws points to its kf.",
+   "rebuild": "partly: the app detection (heavy, time unknown).",
+   "source": "D:\\IMG_0004.MOV.",
+   "risk": "private footage; a junction from ws into its kf.",
+   "advice": "keep: tests read it."
+  },
+  "app/m0913": {
+   "what": "A detect.py work folder of match m0913: the same video and the same keyframes as app/PXL_20260913_070045619 (equal kf_times.csv), but separate files, not hard links.",
+   "why": "court_ref.py and make_samples.py read app/m0913.",
+   "rebuild": "partly: detect.py (heavy).",
+   "source": "D:\\PXL_20260913_1_Vlad.mp4.",
+   "risk": "private footage.",
+   "advice": "ask: its 1.6 GB kf frames duplicate those of app/PXL_20260913_070045619; a hard link would save the space."
+  },
+  "bench": {
+   "what": "Frozen bench runs (bench/<time>-<sha>-<tag>) and the net events cache (bench/nets/<key>).",
+   "why": "bench.py writes and compares the runs; the journal names many runs as results; bench.app_nets uses the nets cache.",
+   "rebuild": "partly: the nets cache yes (bench.app_nets, CPU, about 1 min for each match); the runs are results (a new run gives new numbers).",
+   "source": "the data folders and the code.",
+   "advice": "keep: the journal results point here."
+  },
+  "data": {
+   "what": "The lab match work folders: detect.py output of the lab matches (m1001 to m1116) and the ball training crops (train).",
+   "why": "platform_cfg.data_dir; lab.py and bench.py read data/<match> (the full runs); most lab tools read it; junctions from ws point to the kf folders.",
+   "rebuild": "partly: the stage outputs by detect.py from the match video (heavy stages need the lock and the GPU; about 2 h for a 96 min video); gt.json and the other label files no (hand marks).",
+   "source": "match videos on D: (PXL_*.mp4) and the user's marks.",
+   "risk": "Junctions from ws into the kf folders; hard links shared with ws. Private footage. Out of cleanup iteration 1 by decision.",
+   "advice": "keep: the main lab input."
+  },
+  "data/*/audio": {
+   "what": "audio.flac, the match sound that the media stage extracts.",
+   "why": "feat_audio (the audio hits) reads it.",
+   "rebuild": "yes: detect.py media stage (ffmpeg, CPU, a few minutes).",
+   "source": "the match video on D:.",
+   "advice": "keep"
+  },
+  "data/*/features (feat_*)": {
+   "what": "Feature arrays of the detection stages (feat_ball, feat_dino, feat_wasb, feat_wasbf, feat_audio, feat_mel and others).",
+   "why": "The chain and bench.py read them (bench.HELD_INPUTS, HEAVY).",
+   "rebuild": "yes: the detect.py stages (feat_dino, feat_wasb and feat_ball need the lock and the GPU).",
+   "source": "the kf frames, the audio and the video.",
+   "advice": "keep: a new run is heavy."
+  },
+  "data/*/kf frames": {
+   "what": "The keyframes (jpg) that the media stage of detect.py decodes from the match video.",
+   "why": "The image, court and pose stages, feat_dino.py, pose_extract.py, court_fit.py and ball_labels.py read them; junctions from ws point here.",
+   "rebuild": "yes: detect.py media stage from the match video (ffmpeg decode, CPU, time unknown). Remove or rename kf.done first, else the stage is skipped.",
+   "source": "the match video on D:.",
+   "risk": "private footage; junctions from ws folders.",
+   "advice": "keep: the heavy stages need them for a new run."
+  },
+  "data/*/net band": {
+   "what": "net_band*.npz: the net band crops of the netband stage.",
+   "why": "The net events stage reads them.",
+   "rebuild": "yes: the netband stage of detect.py (time and lock unknown).",
+   "source": "the match video.",
+   "advice": "keep"
+  },
+  "data/m1001": {
+   "what": "Lab match m1001 (PXL_20261001_130801998, doubles, an indoor hall; test-library.md).",
+   "why": "A lab match of the test library and the bench.",
+   "rebuild": "partly: see data.",
+   "source": "D:\\PXL_20261001_2_Yana_Ilya_Masha.mp4 (by the date; the exact name is unknown).",
+   "advice": "keep"
+  },
+  "data/m1015": {
+   "what": "Lab match m1015.",
+   "why": "A lab match of the bench.",
+   "rebuild": "partly: see data.",
+   "source": "a match video on D: (PXL_20261015_1_Vika.mp4 by the date).",
+   "risk": "kf frames lost in cleanup 1 (kf.done.lost); a complete copy is in ws/s3/a_new/t1015.",
+   "advice": "keep"
+  },
+  "data/m1016": {
+   "what": "Lab match m1016 (PXL_20261016_140220340, doubles; test-library.md).",
+   "why": "A lab match of the test library.",
+   "rebuild": "partly: see data.",
+   "source": "a match video on D: (PXL_20261016_*).",
+   "advice": "keep"
+  },
+  "data/m1017": {
+   "what": "Lab match m1017 (PXL_20261017_090443739, beach tennis, doubles; test-library.md).",
+   "why": "A lab match of the test library (another sport: a transfer test).",
+   "rebuild": "partly: see data.",
+   "source": "D:\\PXL_20261017_2_beach.mp4.",
+   "advice": "keep"
+  },
+  "data/m1020": {
+   "what": "Lab match m1020.",
+   "why": "A lab match of the bench.",
+   "rebuild": "partly: see data.",
+   "source": "D:\\PXL_20261020_1_Iliya.mp4 (by the date).",
+   "risk": "kf frames lost in cleanup 1; no copy; a new decode is needed (kf.done.lost).",
+   "advice": "keep"
+  },
+  "data/m1021": {
+   "what": "Lab match m1021.",
+   "why": "A lab match of the bench.",
+   "rebuild": "partly: see data.",
+   "source": "D:\\PXL_20261021_1_Stas.mp4 (by the date).",
+   "risk": "kf frames lost in cleanup 1; no copy; a new decode is needed (kf.done.lost).",
+   "advice": "keep"
+  },
+  "data/m1030": {
+   "what": "Lab match m1030.",
+   "why": "A lab match of the bench.",
+   "rebuild": "partly: see data.",
+   "source": "D:\\PXL_20261030_1_Edvard.mp4 (by the date).",
+   "risk": "kf frames lost in cleanup 1; no copy; a new decode is needed (kf.done.lost).",
+   "advice": "keep"
+  },
+  "data/m1113": {
+   "what": "Held-out match m1113 (Misha).",
+   "why": "The held-out rows of bench.py and the Mac tests.",
+   "rebuild": "partly: see data.",
+   "source": "D:\\PXL_20261113_1_Misha.mp4.",
+   "risk": "kf frames lost in cleanup 1 (kf.done.lost); a complete hard-link copy is in ws/s4/ho. The restore waits for the user.",
+   "advice": "keep"
+  },
+  "data/m1116": {
+   "what": "Held-out match m1116 (Igor).",
+   "why": "The held-out rows of bench.py; many S3 igor copies.",
+   "rebuild": "partly: see data.",
+   "source": "D:\\PXL_20261116_1_Igor.mp4.",
+   "risk": "kf frames lost in cleanup 1 (kf.done.lost); complete hard-link copies are in ws/s4/ho and ws/s4/ho2. The restore waits for the user.",
+   "advice": "keep"
+  },
+  "data/train": {
+   "what": "Ball training crops: data/train/<match>/<point>_<frame>.jpg and their labels.",
+   "why": "ball_labels.py writes them (OUT); ball_train.py and ball_train2.py read them.",
+   "rebuild": "yes: ball_labels.py from the kf frames and the ball labels (CPU). The kf frames of m1015, m1020, m1021 and m1030 are lost since cleanup 1, so they must be decoded first.",
+   "source": "data/<match>/kf.",
+   "risk": "private footage.",
+   "advice": "ask: needed only for a new ball training."
+  },
+  "demo": {
+   "what": "The demo page of the prototypes (demo/index.html).",
+   "why": "demo_report.py writes it (journal).",
+   "rebuild": "yes: demo_report.py.",
+   "source": "lab results.",
+   "advice": "ask"
+  },
+  "e16f": {
+   "what": "An early experiment folder (journal E16).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "e17d": {
+   "what": "An early experiment folder (journal E17).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "e26": {
+   "what": "An early experiment folder (journal E26).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "e27": {
+   "what": "E27: the ball label scripts, the m0913 work copy (e27/work) and heat maps (e27/hm).",
+   "why": "The journal (E27, ball_labels_e27.json); bench.py names e27/work as the E27 work copy of m0913 (M0913W).",
+   "rebuild": "unknown",
+   "source": "D:\\PXL_20260913_1_Vlad.mp4.",
+   "advice": "ask"
+  },
+  "e27/hm": {
+   "what": "Ball heat maps of m0913 for E27 variants (npz, 2 GB).",
+   "why": "unknown: no code or journal row names e27/hm.",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "e28": {
+   "what": "An early experiment folder (journal E28).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "e32": {
+   "what": "An early experiment folder (journal E32).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "e33": {
+   "what": "An early experiment folder (journal E33).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "ext": {
+   "what": "External weights (ext/weights: the WASB tennis weights and the trained ball weights).",
+   "why": "ball_wasb.py and platform_cfg.weights_dir; ball_train.py writes ext/weights/<name>.pth.",
+   "rebuild": "partly: WASB by a download; the trained weights by a training run (GPU).",
+   "source": "a download and the lab training.",
+   "advice": "keep: the detection needs them."
+  },
+  "hf": {
+   "what": "HF_HOME: the Hugging Face cache (the DINO model).",
+   "why": "feat_dino.py (platform_cfg.hf_home).",
+   "rebuild": "yes: a download.",
+   "source": "a download.",
+   "advice": "keep"
+  },
+  "locks": {
+   "what": "The heavy lock files.",
+   "why": "heavy_lock.py.",
+   "rebuild": "yes: heavy_lock.py makes them.",
+   "source": "heavy_lock.py.",
+   "advice": "keep"
+  },
+  "mac-port": {
+   "what": "Small logs of the old Mac pack tries (the packs were deleted in cleanup 1).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "E320, A144.",
+   "advice": "ask"
+  },
+  "mac-test": {
+   "what": "The Mac test kit (kit/BananaShotKit: natives, models, the clip m1020_1800_120.mp4), kit-results and small measure files.",
+   "why": "RoughMultiPartTest and RoughResumeTest read kit/BananaShotKit/clip/m1020_1800_120.mp4 and kit-results/NEWNOMAD-20261213-130228; the S3 L3 and BC scripts use the kit natives.",
+   "rebuild": "partly: the kit by the export scripts (time unknown).",
+   "source": "the app build and a cut of the m1020 video.",
+   "risk": "measure/IMG_0004.MOV was a hard link of the iPhone video (removed in cleanup 1 at no space cost).",
+   "advice": "keep: tests read it."
+  },
+  "models": {
+   "what": "Downloaded model files: models/coco (COCO pose nets, SOURCE.md) and others.",
+   "why": "The journal (the COCO models, user decision; ws/s5/a_coco scripts).",
+   "rebuild": "yes: a download again (SOURCE.md), with the user's OK.",
+   "source": "a download (the user's OK in chat).",
+   "risk": "hard links shared with ws.",
+   "advice": "keep: small, and a download needs the user's OK."
+  },
+  "newcond": {
+   "what": "E55 clips of the new lower and wider camera (20251019_121417, 20251019_121702).",
+   "why": "The journal row E55.",
+   "rebuild": "yes: cuts of D:\\20251019_121417.mp4 and D:\\20251019_121702.mp4.",
+   "source": "videos on D:.",
+   "advice": "ask"
+  },
+  "probe": {
+   "what": "Probe frames (jpg).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "probe2": {
+   "what": "Probe frames (b_*.jpg).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "samples": {
+   "what": "The 3-minute sample clips (<id>_sample.mp4, samples.json) and their work folders.",
+   "why": "make_samples.py writes them; plan_check.py and the G14 fixture (src/test/resources/autodetect/m1020_sample) use them; the journal (E56) names them.",
+   "rebuild": "yes: make_samples.py from the match videos (a stream copy, CPU, minutes); the work folders by detect.py (heavy).",
+   "source": "match videos on D:.",
+   "risk": "private footage.",
+   "advice": "keep: small inputs for many checks."
+  },
+  "snap": {
+   "what": "Screenshots and frames of the app and the detection (detect-dialog.png, flow-*.jpg) and a rerun log.",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "status": {
+   "what": "status.jsonl of lab_status.py: the action and stream status lines.",
+   "why": "lab_status.py and the dashboard read it.",
+   "rebuild": "no",
+   "source": "the streams.",
+   "advice": "keep"
+  },
+  "venv": {
+   "what": "The lab Python environment (torch, onnxruntime-gpu and the lab packages).",
+   "why": "All lab scripts and the dashboard run with venv\\Scripts\\python.exe.",
+   "rebuild": "yes: a new venv and pip install (the package list is unknown here; time unknown).",
+   "source": "pip install.",
+   "advice": "keep: all lab work needs it."
+  },
+  "venv-dml": {
+   "what": "A second Python environment with onnxruntime-directml (DirectML, for AMD and Intel GPUs).",
+   "why": "A131 (dml_bench.py); onnxruntime-directml and onnxruntime-gpu cannot be in one venv (journal).",
+   "action": "A131",
+   "rebuild": "yes: pip install onnxruntime-directml and the dml_bench.py needs (time unknown).",
+   "source": "pip install.",
+   "advice": "ask: needed only for a new DirectML measure."
+  },
+  "ws": {
+   "what": "The work folders of the gap program streams: s1 to s5 (the streams), m (manager runs), mgr (manager files).",
+   "why": "Experiment inputs and results. The journal (docs/auto-analysis/README.md) names many of these files as the result of an E row.",
+   "rebuild": "partly: see each stream and action folder.",
+   "source": "match videos on D:, the lab code, and copies of data and app folders.",
+   "risk": "Many junctions into data (kf frames) and hard links shared with data, app and models. A delete through a junction removes the target files (cleanup 1 lost 10.96 GB of data frames this way).",
+   "advice": "ask: decide for each action folder."
+  },
+  "ws/m": {
+   "what": "Manager runs: the 3-minute stage profile sample (sample).",
+   "why": "lab-plan.json (the stage profile).",
+   "rebuild": "yes: see ws/m/sample.",
+   "source": "the m1116 match video.",
+   "advice": "ask"
+  },
+  "ws/m/sample": {
+   "what": "The 3-minute sample (igor_30m_3min.mp4) and its work folder for the stage profile.",
+   "why": "lab-plan.json: the stage profile action names D:/bananashot-lab/ws/m/sample.",
+   "rebuild": "yes: a cut of the m1116 video and detect.py on it (heavy, time unknown).",
+   "source": "the m1116 match video on D:.",
+   "risk": "private footage.",
+   "advice": "ask"
+  },
+  "ws/mgr": {
+   "what": "Manager files: cleanup lists, the storage scan (storage-scan.json), hand-over notes.",
+   "why": "The manager and this page read them.",
+   "rebuild": "partly: the scan yes (lab_storage.py scan, about 1 min, no lock); the lists no.",
+   "source": "the streams and the manager.",
+   "advice": "keep: small and in use."
+  },
+  "ws/s1": {
+   "what": "Stream S1: the test library (cases), the bench caches (bench), the held-out run copies (heldout), code snapshots.",
+   "why": "case_lib.py, lab_library.py (the /library page), bench.py and the label page read it.",
+   "rebuild": "partly: see the subfolders.",
+   "source": "match videos on D: and the lab data folders.",
+   "advice": "keep: the test library and the pinned bench caches are in use."
+  },
+  "ws/s1/bench": {
+   "what": "bench.py caches: flights (the ball flights for each code key and match) and wasbf (feat_wasbf.npy for each key).",
+   "why": "bench.py reads them on a run (<lab>/ws/s1/bench/flights/<key>, bench.wasbf_key). The journal names pinned keys as read-only inputs (for example 8d550233cddff1a2, a6058faf2bd19449, 9f88cb47f6b3e0d3, 7436915beebca6a3).",
+   "rebuild": "yes: bench.py makes a missing key again (flights about 25 min for each match, heavy lock and GPU; wasbf shorter, time unknown).",
+   "source": "the lab data folders and the code of the key.",
+   "advice": "ask: old keys can go, but the keys that the journal names as pinned inputs must stay."
+  },
+  "ws/s1/cases": {
+   "what": "The test library: fragment clips (frags), the fault clips of the label page (faults), the user's event labels (labels), the run history.",
+   "why": "case_lib.py (ROOT, FRAGS), lab_library.py (the /library and /video pages), the label page (lab_library.LABEL_WS) and cases.py read it.",
+   "rebuild": "partly: the clips yes (case_lib.cut from the match video, a stream copy, CPU); the labels no (the user's hand work); the run results by cases.py runs (heavy, lock and GPU).",
+   "source": "match videos on D: (PXL_*.mp4) and the user's labels.",
+   "risk": "private footage (the players). The labels are the only copy.",
+   "advice": "keep: the test library; it was out of cleanup iteration 1 by decision."
+  },
+  "ws/s1/cases/faults": {
+   "what": "The fault clips of the label page (the Faults step, S4 E158).",
+   "why": "case_lib.py (the fault clips, not in FRAGS); the label page.",
+   "rebuild": "yes: case_lib.cut with the fault clip list (clips.json), CPU.",
+   "source": "match videos on D:.",
+   "risk": "private footage.",
+   "advice": "keep: the label page uses them."
+  },
+  "ws/s1/cases/frags": {
+   "what": "One folder for each library fragment: clip.mp4 (a cut of a match video) and its run results.",
+   "why": "case_lib.FRAGS; lab_library.py serves the clips to the /video page and the label page (manifest.js points to ../../s1/cases/frags/<id>/clip.mp4).",
+   "rebuild": "partly: clip.mp4 yes (case_lib.cut, CPU, a stream copy); the run results by cases.py (heavy, lock and GPU, time unknown).",
+   "source": "match videos on D:.",
+   "risk": "private footage.",
+   "advice": "keep: the library pages and the labels use these clips."
+  },
+  "ws/s1/heldout": {
+   "what": "Copies of held-out run folders (m1113, m1116) with kf junctions to data, and the scoring scripts (score_copies.py, netband_proof.py).",
+   "why": "The journal (held-out runs, bench run 897fd28d) names them. No code reads them.",
+   "rebuild": "unknown",
+   "source": "data/m1113 and data/m1116.",
+   "risk": "3 junctions to data/m1113/kf and data/m1116/kf. Those frames were lost in cleanup 1, so the copies see empty kf folders now.",
+   "advice": "ask"
+  },
+  "ws/s2": {
+   "what": "Stream S2 (plumbing): action folders a### and e### and work copies.",
+   "why": "Experiment inputs and results; see each action folder and its journal row.",
+   "rebuild": "partly: see each action folder.",
+   "source": "match videos, data and app folders.",
+   "advice": "ask: decide for each action folder."
+  },
+  "ws/s2/a197": {
+   "what": "A197 (the split of the mixed detection files): the file list (files.md), snapshots and a video cut (cut, 9.1 GB).",
+   "why": "gap-program.md names ws/s2/a197/files.md. No code reads cut.",
+   "rebuild": "partly: cut yes (a cut of a match video); the rest no.",
+   "source": "a match video on D:.",
+   "risk": "private footage.",
+   "advice": "ask: see the action state (A197 was waiting at cleanup 1)."
+  },
+  "ws/s2/mac2": {
+   "what": "Before and after captures of an app data folder on the Mac (before, after, appdata, add.py).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "unknown",
+   "advice": "ask"
+  },
+  "ws/s3": {
+   "what": "Stream S3: action folders a### and e###, igor and m1113 copies, code snapshots, the BC01 retrain, the cleanup scripts.",
+   "why": "Experiment inputs and results; see each action folder and its journal row.",
+   "rebuild": "partly: see each action folder.",
+   "source": "match videos, data and app folders.",
+   "advice": "ask: decide for each action folder."
+  },
+  "ws/s3/a_new": {
+   "what": "t1015: a work copy of match m1015 (its kf_times.csv is the same as data/m1015).",
+   "why": "unknown: tests name 'a_new' only as a word in test names, not as this folder.",
+   "rebuild": "unknown",
+   "source": "data/m1015.",
+   "risk": "Since cleanup 1 this holds the only copy of the m1015 kf frames (3 922 files). Private footage.",
+   "advice": "keep: the restore of data/m1015/kf needs these frames."
+  },
+  "ws/s3/bc01train": {
+   "what": "The BC01 retrain of the rally model (the r3 model, models-2026-12c): training sets, runs and references.",
+   "why": "gap-program.md (BC01). The shipped model is on GitHub (release models-2026-12c); RallyNetLabTest uses refs in ws/s5/a191/ref, not this folder.",
+   "rebuild": "partly: the training sets from the data folders; a training run needs the GPU and the lock (time unknown).",
+   "source": "data folders and the lab labels.",
+   "advice": "ask: the model is shipped; the files are the record of how it was made."
+  },
+  "ws/s3/code": {
+   "what": "Code snapshots for paired bench runs (for example 7638c26a, a46-c17b09bd, 2f0efcf6, d9a7c654-a86).",
+   "why": "The journal names them as the code of bench entries.",
+   "rebuild": "yes: a git checkout of the commit (the sha is the folder name); a few seconds each.",
+   "source": "the git repository.",
+   "advice": "ask: rebuildable from git, but the a86 snapshot has a chain.py that is not a plain commit."
+  },
+  "ws/s3/e235": {
+   "what": "E235: copies of the A29 run folders (m1113, m1116) for the light stages, with kf junctions to data.",
+   "why": "The journal row E235 (A74).",
+   "rebuild": "partly: copies of A29 folders; the light stages are CPU only.",
+   "source": "ws/s3/a29 and data.",
+   "risk": "2 junctions to data/m1113/kf and data/m1116/kf (empty since cleanup 1).",
+   "advice": "keep: A74 is open."
+  },
+  "ws/s4": {
+   "what": "Stream S4: the label pages (label, events), the held-out lab copies (ho, ho2), the 1.7.0 dry run and action folders.",
+   "why": "The user's label pages (hit-labels-howto.md, event-labels-howto.md) and experiment results.",
+   "rebuild": "partly: see the subfolders.",
+   "source": "match videos, data folders and the user's labels.",
+   "advice": "keep: the label pages and the only copies of the m1113 and m1116 frames are here; ask for the rest."
+  },
+  "ws/s4/dryrun-1.7.0": {
+   "what": "A dry run of release 1.7.0: the Mac and Windows packages, the unpacked Windows image and smoke data.",
+   "why": "unknown: no code or journal row names it.",
+   "rebuild": "unknown: the dry-run packages are maybe not on GitHub.",
+   "source": "a release dry run (2026-12-16).",
+   "advice": "ask: release 2.0.0 is out, so this looks old, but no record says so."
+  },
+  "ws/s4/ho": {
+   "what": "Held-out lab copies of m1113 and m1116 (base and head runs, ho_run.py).",
+   "why": "The journal: 'Held out (lab copies in ws/s4/ho)'. No code reads them.",
+   "rebuild": "partly: the run folders by ho_run.py on the data folders (heavy, time unknown).",
+   "source": "data/m1113 and data/m1116 (hard links).",
+   "risk": "Since cleanup 1 these hold the only complete copies (hard links) of the m1113 and m1116 kf frames. Private footage.",
+   "advice": "keep: the restore of data/m1113/kf and data/m1116/kf needs these frames."
+  },
+  "ws/s4/ho2": {
+   "what": "A second held-out lab copy (base, run_all, others.ps1).",
+   "why": "unknown",
+   "rebuild": "unknown",
+   "source": "data/m1116 (hard links).",
+   "risk": "Holds a complete hard-link copy of the m1116 kf frames (since cleanup 1, one of the few copies). Private footage.",
+   "advice": "keep: until the m1116 restore is done; then ask."
+  },
+  "ws/s4/label": {
+   "what": "The hit label page (label_hits.html), its worklist and the hit label clips.",
+   "why": "label_clips.py and case_manifest.py (HIT_LABEL_DIR); docs/auto-analysis/hit-labels-howto.md tells the user to open label_hits.html.",
+   "rebuild": "partly: the clips yes (label_clips.py from the match videos, CPU); the user's hit labels no.",
+   "source": "match videos on D: and the user's labels.",
+   "risk": "private footage; the labels are the user's hand work.",
+   "advice": "keep: the user's label page."
+  },
+  "ws/s4/label/clips": {
+   "what": "The short clips of the hit label page (hit_worklist.json; video time = clip t0 + clip time).",
+   "why": "label_hits.html plays them (hit-labels-howto.md).",
+   "rebuild": "yes: label_clips.py from the match videos (CPU, time unknown).",
+   "source": "match videos on D:.",
+   "risk": "private footage.",
+   "advice": "ask: rebuildable, but the label page needs them while hit labeling goes on."
+  },
+  "ws/s5": {
+   "what": "Stream S5: cases.py state, the A191 files, run folders (g15, p1) and action folders.",
+   "why": "cases.py state and experiment results; see each folder.",
+   "rebuild": "partly: see the subfolders.",
+   "source": "match videos, data and app folders.",
+   "risk": "ws/s5/p1 holds 12 junctions to the data kf folders of m1015, m1020, m1021 and m1030 (empty since cleanup 1).",
+   "advice": "ask: decide for each folder."
+  },
+  "ws/s5/a191": {
+   "what": "A191 Rough with no Python: export scripts, references, models and the integration run (integ: a 600 s m1015 clip and its outputs).",
+   "why": "The journal E453, E454 (A191). No code reads integ.",
+   "rebuild": "partly: the clip yes (a cut of the m1015 video); the outputs by the A191 run scripts (time unknown).",
+   "source": "the m1015 match video on D:.",
+   "risk": "private footage.",
+   "advice": "ask: see the action state."
+  },
+  "ws/s5/cases": {
+   "what": "cases.py shared state (state.json), the Rough row cache (rough/<video>.json) and lab work copies (work/iphone0317/full).",
+   "why": "cases.py reads and writes state.json and the rough rows; the test library pages use the results.",
+   "rebuild": "partly: the work copies by cases.py runs (about 13 min for the iPhone copy, heavy); the state no.",
+   "source": "app and data folders.",
+   "advice": "keep: shared state of all streams."
+  },
+  "ws/s5/e85": {
+   "what": "E85 blind test: base copies of the 4 lab matches and the blind scripts and results.",
+   "why": "The journal row E85. No code reads it.",
+   "rebuild": "unknown",
+   "source": "data folders.",
+   "advice": "ask"
+  },
+  "ws/s5/g15": {
+   "what": "G14/G15 run folders of S5 (m0913, m1001) with the app settings.",
+   "why": "The journal (E110 and the G15 rows) names them as runs; the stage-key fix rows list ws/s5/g15/m0913 as a folder of another stream.",
+   "rebuild": "yes: detect.py on the match video (heavy, lock and GPU, time unknown).",
+   "source": "match videos on D:.",
+   "advice": "ask"
+  }
+ }
+}

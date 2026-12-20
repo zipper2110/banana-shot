@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lab storage</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try { const t = localStorage.getItem("labDashTheme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<style>
+/* The lab storage page (lab_storage.py, cleanup iteration 2). The colors are those of lab_dash.html. No delete buttons. */
+:root { --bg: #f6f7f9; --card: #fff; --ink: #1d2330; --mute: #687083; --line: #e2e5ea; --accent: #2f6fde; --on-accent: #fff;
+  --ok: #1f8a4c; --warn: #b7791f; --bad: #c53030; --soft: #eef2f8;
+  --t-frames: #2f6fde; --t-video: #8a4fd8; --t-audio: #1f9aa8; --t-arrays: #d07a1f; --t-json: #1f8a4c; --t-logs: #9a9a9a; --t-other: #c9cdd6; }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #2e2e2e; --card: #3a3a3a; --ink: #e8e8e8; --mute: #b8b5b5; --line: #464646; --soft: #404040; --accent: #c8ec46; --on-accent: #142000; --ok: #4caf50; --warn: #f2d64b; --bad: #ff7351; --t-other: #5c5c5c; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { color-scheme: dark; --bg: #2e2e2e; --card: #3a3a3a; --ink: #e8e8e8; --mute: #b8b5b5; --line: #464646; --soft: #404040; --accent: #c8ec46; --on-accent: #142000; --ok: #4caf50; --warn: #f2d64b; --bad: #ff7351; --t-other: #5c5c5c; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 20px; display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0; }
+header .meta { color: var(--mute); font-size: 12px; }
+header b { color: var(--ink); }
+a { color: var(--accent); }
+.wrap { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; padding: 14px 20px 40px; align-items: start; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
+section > h2 { font-size: 15px; margin: 0 0 8px; }
+section > h2 small { color: var(--mute); font-weight: normal; font-size: 12px; }
+aside { position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; }
+table { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+th, td { text-align: left; padding: 3px 7px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+th { color: var(--mute); font-weight: 600; background: var(--card); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr.row { cursor: pointer; }
+tbody tr.row:hover { background: var(--soft); }
+tbody tr.sel { background: var(--soft); outline: 1px solid var(--accent); }
+.tog { display: inline-block; width: 16px; color: var(--mute); }
+.mute { color: var(--mute); } .small { font-size: 11.5px; }
+.pill { display: inline-block; padding: 0 7px; border-radius: 9px; border: 1px solid var(--line); font-size: 11.5px; }
+.pill.keep { color: var(--ok); border-color: var(--ok); } .pill.del { color: var(--bad); border-color: var(--bad); }
+.pill.ask { color: var(--warn); border-color: var(--warn); } .pill.open { color: var(--warn); border-color: var(--warn); }
+.pill.closed { color: var(--mute); } .pill.unknown { color: var(--mute); border-style: dashed; }
+.bar { display: inline-flex; width: 120px; height: 9px; border-radius: 3px; overflow: hidden; background: var(--soft); vertical-align: middle; }
+.bar span { height: 100%; }
+.legend span { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 10px; vertical-align: middle; }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+select, input, button { font: inherit; background: var(--soft); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+button { cursor: pointer; }
+dl { margin: 0; display: grid; grid-template-columns: 84px 1fr; gap: 5px 10px; }
+dt { color: var(--mute); } dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
+code { font-size: 11.5px; word-break: break-all; }
+.warn { color: var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lab storage</h1>
+  <span class="meta" id="disk"></span>
+  <span class="meta" id="lab"></span>
+  <span class="meta" id="when"></span>
+  <span class="meta"><button id="rescan" title="Reads the disk again (a detached process, no lock)">Scan again</button> <span id="scanState"></span></span>
+  <span class="meta"><a href="/">dashboard</a></span>
+</header>
+<div class="wrap">
+  <div style="display:grid; gap:14px">
+    <section>
+      <h2>Categories <small>listed = all files (a file with more hard links counts once for each link); freed = the space a delete of the folder frees (only files whose links are all inside it)</small></h2>
+      <div class="filters">
+        <label>Advice <select id="fAdvice"><option value="">all (tree)</option><option value="keep">keep</option><option value="can delete">can delete</option><option value="ask">ask</option><option value="none">no note yet</option></select></label>
+        <label>Find <input id="fText" placeholder="path part" size="18"></label>
+        <label>Min size <select id="fMin"><option value="0">any</option><option value="0.05">50 MB</option><option value="1" selected>1 GB</option><option value="10">10 GB</option></select></label>
+        <span class="legend small mute" id="legend"></span>
+      </div>
+      <table><thead><tr><th>Folder</th><th class="num">Listed</th><th class="num">Freed</th><th class="num">Files</th><th>Types</th><th>Advice</th><th>Action</th><th>Last write</th></tr></thead>
+        <tbody id="rows"></tbody></table>
+    </section>
+    <section>
+      <h2>Junctions and symlinks <small>the scan does not go into them; a delete through one removes the files of its target</small></h2>
+      <div class="filters"><label>Find <input id="jText" placeholder="path or target part" size="22"></label> <span class="small mute" id="jCount"></span></div>
+      <table><thead><tr><th>Link</th><th>Target</th><th>In the lab</th></tr></thead><tbody id="jrows"></tbody></table>
+    </section>
+  </div>
+  <aside><section id="panel"><h2>Notes</h2><div class="mute">Click a row to see what the folder holds, why it is kept, and if it can be made again.</div></section></aside>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const GB = 2 ** 30;
+const fmt = b => b == null ? "" : b >= GB ? (b / GB).toFixed(1) + " GB" : b >= 2 ** 20 ? (b / 2 ** 20).toFixed(0) + " MB" : (b / 1024).toFixed(0) + " kB";
+const TYPES = ["frames", "video", "audio", "arrays", "json", "logs", "other"];
+const TNAME = {frames: "jpg/png frames", video: "video", audio: "audio", arrays: "npy/npz", json: "json", logs: "logs", other: "other"};
+let D = null, open = new Set([""]), sel = null, byPath = {};
+
+function globRe(k) { return new RegExp("^" + k.split("*").map(p => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*") + "$"); }
+let globs = [];
+function note(path) {
+  const n = D.notes || {};
+  if (n[path]) return n[path];
+  for (const [re, v] of globs) if (re.test(path)) return v;
+  return null;
+}
+function parentNote(path) {          // the nearest folder above with a note (shown as such, never as the advice of this row)
+  for (let p = path; p.includes("/");) { p = p.slice(0, p.lastIndexOf("/")); const n = note(p); if (n) return [p, n]; }
+  return null;
+}
+function adviceOf(path) { const n = note(path); return n && n.advice ? String(n.advice).split(/[:;,.]/)[0].trim().toLowerCase() : null; }
+function pill(adv) { return adv ? `<span class="pill ${adv === "keep" ? "keep" : adv === "can delete" ? "del" : "ask"}">${esc(adv)}</span>` : ""; }
+function actPill(a) { return a ? `<span class="pill ${a.state}" title="${esc(a.note || a.status || "")}">${esc(a.id)} ${esc(a.state)}</span>` : ""; }
+function bar(t, total) {
+  if (!total) return "";
+  return `<span class="bar" title="${esc(TYPES.filter(k => t[k]).map(k => TNAME[k] + " " + fmt(t[k])).join(", "))}">` +
+    TYPES.filter(k => t[k]).map(k => `<span style="width:${(100 * t[k] / total).toFixed(1)}%;background:var(--t-${k})"></span>`).join("") + `</span>`;
+}
+
+function index(nd, parent) { nd.parent = parent; byPath[nd.path] = nd; (nd.children || []).forEach(c => index(c, nd)); }
+
+function row(nd, depth) {
+  const kids = (nd.children || []).length > 0, isOpen = open.has(nd.path);
+  const a = (D.actions || {})[nd.path];
+  return `<tr class="row${sel === nd.path ? " sel" : ""}" data-p="${esc(nd.path)}">
+    <td style="padding-left:${7 + depth * 16}px"><span class="tog" data-t="${esc(nd.path)}">${kids ? (isOpen ? "▾" : "▸") : ""}</span>${esc(nd.name)}${nd.junctionsOut ? ` <span class="small warn" title="junctions inside">⤳${nd.junctionsOut}</span>` : ""}${nd.junctionsIn ? ` <span class="small warn" title="junctions from other folders point into it">⤶${nd.junctionsIn}</span>` : ""}</td>
+    <td class="num">${fmt(nd.bytes)}</td><td class="num">${fmt(nd.freed)}</td><td class="num">${(nd.files || 0).toLocaleString("en")}</td>
+    <td>${bar(nd.types || {}, nd.bytes)}</td><td>${pill(adviceOf(nd.path))}</td><td>${actPill(a)}</td><td class="small mute">${esc(nd.mtime || "")}</td></tr>`;
+}
+
+function render() {
+  if (!D || D.error) return;
+  const min = parseFloat($("#fMin").value) * GB, text = $("#fText").value.trim().toLowerCase(), adv = $("#fAdvice").value;
+  const out = [];
+  if (adv || text) {            // a flat list of the matching folders, by size
+    const all = Object.values(byPath).filter(n => n.path && n.bytes >= min && (!text || n.path.toLowerCase().includes(text)) &&
+      (!adv || (adv === "none" ? !note(n.path) : adviceOf(n.path) === adv)));
+    all.sort((a, b) => b.bytes - a.bytes).slice(0, 400).forEach(n => out.push(row(Object.assign(Object.create(n), {name: n.path}), 0)));
+  } else {
+    const walk = (nd, depth) => {
+      for (const c of nd.children || []) {
+        if (c.bytes < min && !open.has(nd.path + "!all")) continue;
+        out.push(row(c, depth));
+        if (open.has(c.path)) walk(c, depth + 1);
+      }
+    };
+    walk(D.tree, 0);
+  }
+  $("#rows").innerHTML = out.join("") || `<tr><td colspan="8" class="mute">No folder matches.</td></tr>`;
+}
+
+function renderJunctions() {
+  const t = $("#jText").value.trim().toLowerCase();
+  const js = (D.junctions || []).filter(j => !t || (j.path + " " + j.target).toLowerCase().includes(t));
+  $("#jCount").textContent = `${js.length} of ${(D.junctions || []).length}`;
+  $("#jrows").innerHTML = js.map(j => `<tr><td><code>${esc(j.path)}</code></td><td><code>${esc(j.target)}</code></td><td>${j.targetInLab ? "yes" : "<span class='warn'>no</span>"}</td></tr>`).join("");
+}
+
+const FIELDS = [["what", "What"], ["why", "Why"], ["action", "Action"], ["rebuild", "Rebuild"], ["source", "Source"], ["lastUsed", "Last used"], ["risk", "Risk"], ["advice", "Advice"]];
+function panel(path) {
+  const nd = byPath[path]; if (!nd) return;
+  sel = path;
+  const n = note(path) || {}, a = (D.actions || {})[path];
+  const jHere = (D.junctions || []).filter(j => j.path.startsWith(path + "/") || j.node === path);
+  const jInto = (D.junctions || []).filter(j => j.targetNode && (j.targetNode === path || j.targetNode.startsWith(path + "/")));
+  const auto = {
+    action: a ? `${a.id}: ${a.state}${a.status ? " (" + a.status + ")" : ""}${a.note ? " · " + a.note : ""}` : "",
+    lastUsed: `last write ${nd.mtime || "unknown"}; last read ${D.lastAccessRecorded ? (nd.atime || "unknown") : "not recorded (NTFS last access times are off on this disk)"}`,
+    risk: [nd.junctionsOut ? `${nd.junctionsOut} junction(s) inside: a delete through them removes their target files` : "",
+           nd.junctionsIn ? `${nd.junctionsIn} junction(s) from other folders point into it` : "",
+           (nd.shares || []).length ? "hard links shared with: " + nd.shares.map(s => `${s[0]} ${fmt(s[1])}`).join(", ") : ""].filter(Boolean).join("\n")};
+  const val = k => [n[k], auto[k] && (!n[k] || k !== "advice") ? (n[k] ? "scan: " : "") + auto[k] : ""].filter(Boolean).join("\n") || "unknown";
+  $("#panel").innerHTML = `<h2>${esc(nd.name)}</h2><div class="small"><code>${esc(D.root + "/" + path)}</code></div>
+    <p class="small">Listed <b>${fmt(nd.bytes)}</b> · freed if deleted <b>${fmt(nd.freed)}</b> · ${(nd.files || 0).toLocaleString("en")} files${note(path) ? "" : " · <span class='warn'>no note yet</span>"}</p>
+    <dl>${FIELDS.map(([k, l]) => `<dt>${l}</dt><dd>${k === "advice" ? pill(adviceOf(path)) + " " : ""}${esc(val(k))}</dd>`).join("")}</dl>
+    ${!note(path) && parentNote(path) ? `<div class="small mute" style="margin-top:8px">No note for this folder. The note of <b>${esc(parentNote(path)[0])}</b>: ${esc(parentNote(path)[1].what || "")} <i>Why:</i> ${esc(parentNote(path)[1].why || "unknown")} <i>Advice:</i> ${esc(parentNote(path)[1].advice || "unknown")}</div>` : ""}
+    <h2 style="margin-top:12px; font-size:13px">Types</h2>
+    <table>${TYPES.filter(k => (nd.types || {})[k]).map(k => `<tr><td><span class="bar" style="width:10px"><span style="width:100%;background:var(--t-${k})"></span></span> ${TNAME[k]}</td><td class="num">${fmt(nd.types[k])}</td></tr>`).join("")}</table>
+    ${jHere.length ? `<h2 style="margin-top:12px; font-size:13px">Junctions inside</h2><div class="small">${jHere.slice(0, 30).map(j => `<div><code>${esc(j.path)}</code> → <code>${esc(j.target)}</code></div>`).join("")}</div>` : ""}
+    ${jInto.length ? `<h2 style="margin-top:12px; font-size:13px">Junctions into it</h2><div class="small">${jInto.slice(0, 30).map(j => `<div><code>${esc(j.path)}</code></div>`).join("")}</div>` : ""}`;
+  render();
+}
+
+$("#rows").addEventListener("click", e => {
+  const t = e.target.closest("[data-t]"), r = e.target.closest("tr[data-p]");
+  if (t && t.textContent) { const p = t.dataset.t; open.has(p) ? open.delete(p) : open.add(p); render(); return; }
+  if (r) panel(r.dataset.p);
+});
+["#fAdvice", "#fText", "#fMin"].forEach(s => $(s).addEventListener("input", render));
+$("#jText").addEventListener("input", renderJunctions);
+$("#rescan").addEventListener("click", async () => {
+  const r = await fetch("/api/storage/scan", {method: "POST", headers: {"X-Lab-Dash": "1", "Content-Type": "application/json"}, body: "{}"});
+  $("#scanState").textContent = (await r.json()).result || "";
+  setTimeout(load, 3000);
+});
+
+async function load() {
+  const r = await fetch("/api/storage");
+  D = await r.json();
+  const run = D.running;
+  $("#scanState").textContent = run ? `scan running: ${(run.files || 0).toLocaleString("en")} files read` : "";
+  if (run) setTimeout(load, 5000);
+  if (D.error) { $("#rows").innerHTML = `<tr><td colspan="8">${esc(D.error)}</td></tr>`; return; }
+  byPath = {}; index(D.tree, null);
+  globs = Object.entries(D.notes || {}).filter(([k]) => k.includes("*")).map(([k, v]) => [globRe(k), v]);
+  const d = D.disk, st = D.stats;
+  $("#disk").innerHTML = `D: <b>${fmt(d.total)}</b> total · <b>${fmt(d.used)}</b> used · <b>${fmt(d.free)}</b> free`;
+  $("#lab").innerHTML = `lab: <b>${fmt(st.uniqueBytes)}</b> on disk (${fmt(D.tree.bytes)} listed, ${st.files.toLocaleString("en")} files, ${(D.junctions || []).length} junctions${st.errorCount ? ", " + st.errorCount + " read errors" : ""})`;
+  $("#when").textContent = `scan ${D.scanTime} (${D.seconds} s)`;
+  $("#legend").innerHTML = TYPES.map(k => `<span style="background:var(--t-${k})"></span>${TNAME[k]}`).join("");
+  render(); renderJunctions();
+  if (sel && byPath[sel]) panel(sel);
+}
+load();
+</script>
+</body>
+</html>

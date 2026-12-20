@@ -13,6 +13,8 @@ Actions (POST, with the header X-Lab-Dash: 1, so another web page cannot send th
 /api/pause {"mode": "queue" | "all"} and /api/unpause, through heavy_lock.pause / heavy_lock.unpause;
 /api/comment {"item", "t", "text"}: a comment of the user on a library item (A186, lab_library.py).
 /api/label-file {"name", "text"}: a save of the label page on the dashboard (A188; GET ?name= reads a label file).
+/storage, /api/storage: the lab storage page (lab_storage.py): the size of each category on D:\\bananashot-lab, the
+space a delete frees (hard links counted), the junctions and the notes. POST /api/storage/scan starts a new scan.
 A186 pages (lab_library.py): /library (the catalog of the test library), /video?item=<id> (one item: the video from the
 local disk, the timeline, overlays, errors, comments). Standard library only, except lab_library (the lab modules).
 """
@@ -38,6 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import heavy_lock  # noqa: E402
 import lab_library  # noqa: E402
+import lab_storage  # noqa: E402
 import lab_status  # noqa: E402
 from urllib.parse import parse_qs, urlsplit  # noqa: E402
 
@@ -45,7 +48,8 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 DOCS = os.path.join(REPO, "docs", "auto-analysis")
 PLAN = os.path.join(DOCS, "lab-plan.json")
 PAGE = os.path.join(HERE, "lab_dash.html")
-LIB_PAGES = {"/library": os.path.join(HERE, "lab_library.html"), "/video": os.path.join(HERE, "lab_video.html")}
+LIB_PAGES = {"/library": os.path.join(HERE, "lab_library.html"), "/video": os.path.join(HERE, "lab_video.html"),
+             "/storage": os.path.join(HERE, "lab_storage.html")}
 LABEL_PAGE = r"D:\bananashot-lab\ws\s4\events\label_events.html"
 MANIFEST = r"D:\bananashot-lab\ws\s4\events\manifest.js"
 FAULTS = r"D:\bananashot-lab\ws\s4\events\faults.js"
@@ -497,7 +501,8 @@ DOC_OK = re.compile(r"^[A-Za-z0-9_.-]+\.(md|json)$")
 # The user (2026-11-27): the page must show all updates with no manual refresh. So the server loads changed code of
 # this file, lab_status.py and heavy_lock.py at the next request (no restart), and the page reloads itself when
 # lab_dash.html changes (pageVersion). The HTTP handler itself stays as it was at the start.
-_CODE = [os.path.join(HERE, n) for n in ("heavy_lock.py", "gpu_lock.py", "lab_status.py", "lab_library.py", "lab_dash.py")]
+_CODE = [os.path.join(HERE, n) for n in ("heavy_lock.py", "gpu_lock.py", "lab_status.py", "lab_library.py", "lab_storage.py",
+                                        "lab_dash.py")]
 _core = {"mod": None, "stamp": None, "error": None}
 _core_lock = threading.Lock()
 
@@ -515,6 +520,7 @@ def core():
                 importlib.reload(heavy_lock)
                 importlib.reload(lab_status)
                 importlib.reload(lab_library)
+                importlib.reload(lab_storage)
                 if _core["mod"] is None:
                     import lab_dash as mod   # this file as a module (not __main__), so a reload is possible
                 else:
@@ -568,6 +574,8 @@ def route_get(h, path):
         return lab_library.send_media(h, q.get("item", ""))
     if path == "/api/frame":
         return lab_library.send_frame(h, q.get("item", ""), float(q.get("t", "0")))
+    if path == "/api/storage":
+        return h._send(200, json.dumps(storage_state(), default=str))
     if path == "/api/comments":
         return h._send(200, json.dumps(lab_library.comments()))
     if path == "/api/label-file":                      # A188: a label file for the label page (lab_library.read_label)
@@ -589,7 +597,22 @@ def route_get(h, path):
     return h._send(404, "not found", "text/plain")
 
 
+def storage_state():
+    """The storage page data: the scan, the notes, and the state of each action folder (the plan with the live status)."""
+    plan = load_plan()
+    apply_live(plan, lab_status.latest())
+    states = {a["id"]: a.get("status") for a in plan.get("actions", [])}
+    try:
+        with open(os.path.join(DOCS, "README.md"), encoding="utf-8") as f:
+            journal = f.read()
+    except OSError:
+        journal = ""
+    return lab_storage.api(states, journal)
+
+
 def route_post(h, path, body):
+    if path == "/api/storage/scan":
+        return h._send(200, json.dumps({"result": lab_storage.start_scan()}))
     if path == "/api/pause":
         mode = body.get("mode")
         if mode not in ("queue", "all"):

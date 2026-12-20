@@ -122,6 +122,10 @@ Two more advantages of editing a match on a computer:
     Do not name the app. In the guide, say only that a full match can
     take hours on a phone before the review starts, as one test on one
     phone.
+  - **Use the computer, and your phone stays free** (agreed by the
+    author, 2026-12-20). While the computer does the long job, you use
+    the phone for work and for other things. The edit puts no limit on
+    your normal life.
 
 ### What blocks adoption
 

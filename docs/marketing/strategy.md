@@ -106,6 +106,12 @@ Two more advantages of editing a match on a computer:
   - **Use the computer** when the phone has little free space. You move
     the files to the computer to free the phone. Then the video is
     already on the computer, so you edit it there.
+  - **Use the computer** for fast edits with the keyboard and the mouse.
+    BananaShot has full hotkey support. You can make most edits with the
+    keys, so you do not move to the mouse or look for a button in the UI.
+    The guide shows this with BananaShot as the example. Before the guide
+    is public, check the hotkey list in the app, so that the text claims
+    only the edits that have a key.
 
 ### What blocks adoption
 

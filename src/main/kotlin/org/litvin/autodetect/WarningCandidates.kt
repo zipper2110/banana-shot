@@ -24,12 +24,62 @@ object WarningCandidates {
     /** The name of the rule in the records of the review. */
     const val RULE = "warnGap:p0.03,len3s,join3.5s,peak0.03"
 
+    /**
+     * R1 (the user, 2026-12-20, "R1: possible-point rows in all gaps"; S3's proposal): the peak of a curve candidate.
+     * Recall is the main metric, so each gap gives all its stretches with this peak or more ([curveCandidates]).
+     */
+    const val PEAK_ALL = 0.12
+
+    /** The name of the R1 rule in the records of the review. */
+    const val RULE_ALL = "curveGap:p0.03,len3s,join3.5s,peak0.12"
+
+    /** The start of the point id of a curve candidate: `cand:curve:<startMs>`. */
+    const val CURVE_ID = "cand:curve:"
+
     /** A stretch of the curve: [startMs] to [endMs] on the timeline, and the highest probability in it ([peak]). */
     data class Stretch(val startMs: Long, val endMs: Long, val peak: Double)
 
     /** The candidate of the gap [gapStartMs] to [gapEndMs] ([stretches]): the stretch with the highest peak, or null. */
     fun candidate(curve: ResultCurve?, gapStartMs: Long, gapEndMs: Long, taken: List<LongRange>): Stretch? =
         stretches(curve, gapStartMs, gapEndMs, taken).filter { it.peak >= PEAK_MIN }.maxByOrNull { it.peak }
+
+    /**
+     * R1: the curve candidates of all [gaps] (start to end in ms, in time order): each stretch of a gap ([stretches])
+     * with a peak of [PEAK_ALL] or more. One gap can give more than one candidate (two missed points in one gap). No
+     * serve warning is necessary. In time order.
+     */
+    fun curveCandidates(curve: ResultCurve?, gaps: List<Pair<Long, Long>>, taken: List<LongRange>): List<Stretch> =
+        gaps.filter { (start, end) -> end > start }
+            .flatMap { (start, end) -> stretches(curve, start, end, taken).filter { it.peak >= PEAK_ALL } }
+            .sortedBy { it.startMs }
+
+    /**
+     * R1: the curve candidates that overlap none of [blocked] (start to end in ms, the end not included): a warning
+     * candidate goes first, and a decided record (a point, "Not a point") stays decided.
+     */
+    fun notBlocked(candidates: List<Stretch>, blocked: List<LongRange>): List<Stretch> =
+        candidates.filter { c -> blocked.none { c.startMs < it.last && it.first < c.endMs } }
+
+    /**
+     * R1: the gaps of the review (start to end in ms, in time order): before the first point (from [firstGapStartMs],
+     * at most the start of the first point), between the neighbor points ([points]: start to end in ms), and after the
+     * last point to the end of [curve]. With no point: [firstGapStartMs] to the end of the curve.
+     */
+    fun gaps(points: List<Pair<Long, Long>>, firstGapStartMs: Long, curve: ResultCurve?): List<Pair<Long, Long>> {
+        val end = curveEndMs(curve)
+        val ordered = points.sortedBy { it.first }
+        if (ordered.isEmpty()) return listOf(firstGapStartMs to end)
+        return listOf(minOf(firstGapStartMs, ordered.first().first) to ordered.first().first) +
+            ordered.zipWithNext { before, after -> before.second to after.first } +
+            listOf(ordered.last().second to end)
+    }
+
+    /** The end of [curve] in ms (the end of its last part), or 0. */
+    fun curveEndMs(curve: ResultCurve?): Long {
+        curve ?: return 0L
+        val stepMs = (curve.stepS * 1000).toLong().coerceAtLeast(1)
+        return curve.parts.maxOfOrNull { it.offsetMs + it.prob.size * stepMs } ?: 0L
+    }
 
     /**
      * The stretches of [curve] inside the gap [gapStartMs] to [gapEndMs]. A second of the curve counts only when it is

@@ -2191,7 +2191,9 @@ internal class RoughReview(
     /** The reason line of the removed row [row]. */
     private fun removedReasons(row: DeclinedPoint): List<String> =
         if (row.candidate) {
-            listOf(tr("detect.review.candidate.reason", "n" to ((row.pointEndMs - row.pointStartMs + 500) / 1000).toString()))
+            // R1: a curve candidate of a gap with no serve warning: the score does not expect a point there
+            val key = if (row.pointId.startsWith(WarningCandidates.CURVE_ID)) "detect.review.candidate.curve.reason" else "detect.review.candidate.reason"
+            listOf(tr(key, "n" to ((row.pointEndMs - row.pointStartMs + 500) / 1000).toString()))
         } else if (row.gapItem) {
             listOf(tr("detect.review.gapItem.reason", "length" to gapLength(row)))
         } else {
@@ -2306,26 +2308,38 @@ internal class RoughReview(
      * times of its row; the gap of the first point starts [WarningCandidates.FIRST_GAP_MS] before the first row. The
      * rows of the run and the points that are not rows of the run are taken. A candidate at a decided record (a point,
      * or "Not a point") does not show. None in label mode, and none without a curve.
+     * R1 (the user, 2026-12-20): then the curve candidates of all gaps ([WarningCandidates.curveCandidates], id
+     * [WarningCandidates.CURVE_ID] + start), also with no warning, except where they overlap a warning candidate.
      */
     private fun candidateRows(): List<DeclinedPoint> {
         val dir = reviewDir ?: return emptyList()
-        if (labelDir != null || serveWarned.isEmpty()) return emptyList()
+        if (labelDir != null) return emptyList()
         val curve = newestRun?.second?.curve ?: return emptyList()
         val decided = runCatching { DetectDeclined.read(dir) }.getOrDefault(emptyList()).filter { it.candidate }
         val taken = runRowsMs + points.filter { detections[it.id] == null }.map { it.startMs.toLong()..it.endMs.toLong() }
         fun startOf(point: PointV1) = detections[point.id]?.rally?.let { Math.round(it.start * 1000) } ?: point.startMs.toLong()
         fun endOf(point: PointV1) = detections[point.id]?.rally?.let { Math.round(it.end * 1000) } ?: point.endMs.toLong()
         val firstGapStart = ((runRowsMs.minOfOrNull { it.first } ?: 0L) - WarningCandidates.FIRST_GAP_MS).coerceAtLeast(0L)
-        return points.withIndex().filter { it.value.id in serveWarned }.mapNotNull { (index, warned) ->
+        fun row(id: String, stretch: WarningCandidates.Stretch) = DeclinedPoint(
+            pointId = id, pointStartMs = stretch.startMs.toInt(), pointEndMs = stretch.endMs.toInt(),
+            rallyStart = stretch.startMs / 1000.0, rallyEnd = stretch.endMs / 1000.0, rallyProb = stretch.peak,
+            reason = DeclinedPoint.REASON_CANDIDATE, removedBy = DeclinedPoint.REMOVED_BY_RULE,
+        )
+        fun overlaps(startMs: Long, endMs: Long, rows: List<DeclinedPoint>) = rows.any { startMs < it.pointEndMs && it.pointStartMs < endMs }
+        val warning = points.withIndex().filter { it.value.id in serveWarned }.mapNotNull { (index, warned) ->
             val gapStart = points.getOrNull(index - 1)?.let(::endOf) ?: firstGapStart
             val stretch = WarningCandidates.candidate(curve, gapStart, startOf(warned), taken) ?: return@mapNotNull null
-            if (decided.any { stretch.startMs < it.pointEndMs && it.pointStartMs < stretch.endMs }) return@mapNotNull null
-            DeclinedPoint(
-                pointId = "cand:${warned.id}", pointStartMs = stretch.startMs.toInt(), pointEndMs = stretch.endMs.toInt(),
-                rallyStart = stretch.startMs / 1000.0, rallyEnd = stretch.endMs / 1000.0, rallyProb = stretch.peak,
-                reason = DeclinedPoint.REASON_CANDIDATE, removedBy = DeclinedPoint.REMOVED_BY_RULE,
-            )
+            if (overlaps(stretch.startMs, stretch.endMs, decided)) return@mapNotNull null
+            row("cand:${warned.id}", stretch)
         }
+        // R1 (the user, 2026-12-20): the curve candidates of all gaps, also with no serve warning: the gap before the
+        // first point, the gaps between the points, and the gap after the last point. A warning candidate goes first;
+        // a curve candidate that overlaps it or a decided record does not show.
+        val gaps = WarningCandidates.gaps(points.map { startOf(it) to endOf(it) }, firstGapStart, curve)
+        val blocked = (warning + decided).map { it.pointStartMs.toLong()..it.pointEndMs.toLong() }
+        val curveRows = WarningCandidates.notBlocked(WarningCandidates.curveCandidates(curve, gaps, taken), blocked)
+            .map { row(WarningCandidates.CURVE_ID + it.startMs, it) }
+        return warning + curveRows
     }
 
     /**
@@ -2568,6 +2582,9 @@ internal class RoughReview(
 
     private fun chipText(item: Item): (ReviewGapAction) -> String =
         if (item is RemovedItem) removedChipText(item.row) else ReviewGapAction::text
+
+    /** For tests: the reason lines of the list row [index]. */
+    internal fun reasonsForTest(index: Int): List<String> = reasonsOf(list.model.getElementAt(index))
 
     private fun reasonsOf(item: Item): List<String> = when (item) {
         is GapItem -> item.gap.reasons

@@ -83,6 +83,16 @@ Two more advantages of editing a match on a computer:
 - Use these points as general facts about phones and computers. Do not
   say that a specific app is slow or drains the battery before you test
   it.
+- Illustration idea (the author, 2026-12-20): a generic phone editor
+  screen, made from a real rally-cut app screen but with no app name, no
+  logo, and no real match footage. It shows how small the video is on a
+  phone. Measured on that real screen (2026-12-20): the video takes about
+  21 % of the screen (825 x 463 of 899 x 2000 px). The far player is about
+  70 px tall on a 2000 px screen, which is about 5 mm on a 6-inch phone.
+  The lists, tabs and buttons take the rest of the screen.
+- The author's own test (2026-12-20): one phone rally-cut app played the
+  author's 4K 60fps match with some lag. This is one test on one phone.
+  Do not name the app or say this in public as a fact about it.
 
 ### What blocks adoption
 

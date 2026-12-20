@@ -126,6 +126,13 @@ Two more advantages of editing a match on a computer:
     author, 2026-12-20). While the computer does the long job, you use
     the phone for work and for other things. The edit puts no limit on
     your normal life.
+  - **A tablet is a hybrid** (agreed by the author, 2026-12-20). It sits
+    between the phone and the computer, and it is not always the best of
+    both. It has a bigger screen, and some tablets have a keyboard and a
+    mouse. But you must copy the files to the tablet first, and that
+    takes time. Its storage is often not large, so a full archive of your
+    matches is hard to keep there. Write this as a fair view, not as a
+    fixed rule: tablets are different.
 
 ### What blocks adoption
 

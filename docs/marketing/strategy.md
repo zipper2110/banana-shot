@@ -147,6 +147,25 @@ Two more advantages of editing a match on a computer:
     seen a phone UI that lets you move freely through the video and jump
     between rallies. On a computer you can do this with the timeline and
     the keys. Do not say that no phone app can do this.
+  - **The goal of the guide** (the author, 2026-12-20). The reader looks
+    at the alternatives and has not decided. At the end, the reader is
+    informed and sees the strong sides of editing on the computer
+    clearly, so the reader can make an informed choice. Each part of the
+    guide must help this goal.
+  - **Use the phone** also when you do not want to move the video to the
+    computer (the author, 2026-12-20).
+  - **Hotkeys, not a key list** (the author, 2026-12-20). Say that the
+    hotkeys make the edits fast. Do not list each hotkey: a reader who
+    does not use the app yet gets no use from the list.
+  - **Screen space** (the author, 2026-12-20). A laptop screen or a
+    monitor gives you a lot of screen space, so you do not strain to see
+    each detail. Show this with an illustration: simple layouts of a
+    14-inch laptop, a 24-inch monitor, a normal phone, a large phone (and
+    a tablet), each with the video diagonal in cm and inches, the
+    percentage of the screen that the video covers, and the size of the
+    ball in mm and in pixels.
+  - **Not in the guide** (the author, 2026-12-20): many matches, all your
+    matches in one place (an archive), and the upload of the full match.
 
 ### What blocks adoption
 

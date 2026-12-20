@@ -66,6 +66,24 @@ real numbers from the cockpit when you have them.
 - Measured on 2026-10-08: a 50 GB 4K 60fps file opens in about 1 second.
   The home page and the FAQ say this now.
 
+### Edit on the computer, not on the phone (the author, 2026-12-20)
+
+Two more advantages of editing a match on a computer:
+
+1. **Long jobs do not slow down, and they do not drain a battery.** On a
+   phone, the processing of a full match takes a long time. When you lock
+   the screen, the job continues more slowly in the background, so it
+   takes even longer. It also drains the phone battery. On a computer, the
+   job runs at full speed while you do other work.
+2. **A large screen shows each point clearly.** A phone screen is small,
+   so it is hard to see what happens on the court. A fault or a let is
+   easy to miss on a phone. On a computer screen, you can see each point
+   and check each call.
+
+- Use these points as general facts about phones and computers. Do not
+  say that a specific app is slow or drains the battery before you test
+  it.
+
 ### What blocks adoption
 
 - Windows only. Many video people use a Mac. Many players use only a phone.

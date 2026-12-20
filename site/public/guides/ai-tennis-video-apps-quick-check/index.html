@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI tennis video apps: why a quick check still matters (options)</title>
+  <meta name="description" content="No automatic feature is right every time. Why a quick check of the result matters, why a simple base under the smart part helps, and how to choose between the automatic way and marking the points yourself.">
+  <!-- A draft option of site task 106. Not in the guides index or the sitemap. -->
+  <meta name="robots" content="noindex">
+  <link rel="canonical" href="https://banana-shot-editor.app/guides/ai-tennis-video-apps-quick-check/">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+  <meta property="og:title" content="AI tennis video apps: why a quick check still matters">
+  <meta property="og:description" content="No automatic feature is right every time. Why a quick check of the result matters, why a simple base under the smart part helps, and how to choose between the automatic way and marking the points yourself.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://banana-shot-editor.app/guides/ai-tennis-video-apps-quick-check/">
+  <meta property="og:image" content="https://banana-shot-editor.app/assets/og-image.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="BananaShot: a tennis player on court, with the app scoreboard. Your tennis match, without the dead time.">
+  <meta property="og:site_name" content="BananaShot">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#151a21">
+  <link rel="stylesheet" href="/assets/site.css">
+  <style>
+    /* Temporary styles of the draft options (site task 106). Move what stays to site.css after the choice. */
+    .opt-note { margin: 0 0 24px; padding: 10px 14px; border: 1px dashed var(--yellow-line); border-radius: var(--radius-sm);
+      background: var(--yellow-tint); color: var(--fg-2); font-size: 0.88rem; }
+    .tl { margin: 20px 0 12px; padding: 16px 18px; border: 1px solid var(--glass-edge); border-radius: var(--radius-sm); background: var(--glass); }
+    .tl-row { margin: 0 0 14px; }
+    .tl-row:last-of-type { margin-bottom: 6px; }
+    .tl-name { display: flex; justify-content: space-between; gap: 10px; font-size: 0.88rem; color: var(--fg-2); margin-bottom: 5px; }
+    .tl-name b { color: var(--fg); font-weight: 600; }
+    .tl-bar { position: relative; height: 22px; border-radius: 4px; background: rgba(255,255,255,0.05); }
+    .tl-bar i { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; background: var(--lime); }
+    .tl-bar i.miss { background: transparent; border: 1.5px dashed var(--yellow); }
+    .tl-bar i.extra { background: var(--yellow); }
+    .tl-bar i.long { background: linear-gradient(90deg, var(--lime) 62%, var(--yellow) 62%); }
+    .tl-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; font-size: 0.85rem; color: var(--fg-2); }
+    .tl-key span { display: inline-flex; align-items: center; gap: 6px; }
+    .tl-key i { display: inline-block; width: 18px; height: 10px; border-radius: 2px; background: var(--lime); }
+    .tl-key i.miss { background: transparent; border: 1.5px dashed var(--yellow); }
+    .tl-key i.extra { background: var(--yellow); }
+    .layers { display: grid; gap: 8px; margin: 20px 0 12px; }
+    .layer { display: grid; grid-template-columns: 2.2em 1fr; gap: 4px 12px; align-items: start; padding: 14px 16px; border-radius: var(--radius-sm);
+      border: 1px solid var(--glass-edge); background: var(--glass); }
+    .layer .n { grid-row: span 2; font-weight: 700; font-size: 1.3rem; color: var(--fg-3); line-height: 1.2; }
+    .layer h3 { margin: 0; font-size: 1.02rem; }
+    .layer p { margin: 0; color: var(--fg-2); font-size: 0.95rem; }
+    .layer.smart { border-color: var(--lime-edge); background: var(--lime-tint); }
+    .layer.smart .n { color: var(--lime); }
+    .layer.base { border-width: 2px; }
+    .q-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 16px 0 8px; }
+    .q-cards .card { margin: 0; padding: 18px 20px; }
+    .q-cards h3 { margin: 0 0 6px; font-size: 1.02rem; }
+    .q-cards p { margin: 0 0 8px; color: var(--fg-2); font-size: 0.95rem; }
+    .q-cards p.bs { margin: 0; color: var(--fg); }
+    .q-cards p.bs b { color: var(--lime); }
+    .myth { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; margin: 0 0 12px; padding: 0; overflow: hidden; }
+    .myth > div { padding: 16px 18px; }
+    .myth > div:last-child { background: var(--lime-tint); border-left: 1px solid var(--lime-edge); }
+    .myth .lbl { display: block; margin-bottom: 4px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-3); }
+    .myth > div:last-child .lbl { color: var(--lime); }
+    .myth p { margin: 0; color: var(--fg-2); font-size: 0.95rem; }
+    .myth p strong { color: var(--fg); }
+    @media (max-width: 640px) {
+      .q-cards { grid-template-columns: minmax(0, 1fr); }
+      .myth { grid-template-columns: minmax(0, 1fr); }
+      .myth > div:last-child { border-left: 0; border-top: 1px solid var(--lime-edge); }
+    }
+    .step-num { color: var(--lime); }
+  </style>
+  <!-- Structured data for search engines and AI search. Keep it the same as the text of the page. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "AI tennis video apps: why a quick check still matters",
+    "description": "No automatic feature is right every time. Why a quick check of the result matters, why a simple base under the smart part helps, and how to choose between the automatic way and marking the points yourself.",
+    "url": "https://banana-shot-editor.app/guides/ai-tennis-video-apps-quick-check/",
+    "mainEntityOfPage": "https://banana-shot-editor.app/guides/ai-tennis-video-apps-quick-check/",
+    "datePublished": "2026-12-20",
+    "dateModified": "2026-12-20",
+    "inLanguage": "en",
+    "image": "https://banana-shot-editor.app/assets/og-image.jpg",
+    "author": {
+      "@type": "Person",
+      "@id": "https://banana-shot-editor.app/#author",
+      "name": "Dmitrii Litvin",
+      "url": "https://banana-shot-editor.app/"
+    },
+    "publisher": {
+      "@id": "https://banana-shot-editor.app/#author"
+    },
+    "about": {
+      "@id": "https://banana-shot-editor.app/#app"
+    }
+  }
+  </script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="28" height="28">BananaShot</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/features/">Features</a>
+      <a href="/download/">Download</a>
+      <a href="/pricing/">Pricing</a>
+      <a href="/faq/">FAQ</a>
+      <a href="/changelog/">Changelog</a>
+      <a href="/contact/">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="page guide">
+  <div class="wrap narrow">
+    <p class="meta"><a href="/guides/">Guides</a></p>
+    <h1>AI tennis video apps: why a quick check still matters: draft options</h1>
+    <p class="lead">Site task 106. Four shapes of the same guide about smart features. All of them use the same agreed points (strategy.md, &ldquo;Automatic help, with the user in control&rdquo;).</p>
+    <ul class="guide-list">
+      <li><a href="a/?nocount">Option A: A quick answer and the main point</a><p>Four questions and answers, a drawing of three timelines (the match, the automatic result, after a check), the simple base, the two ways in BananaShot, and use-when cards.</p></li>
+      <li><a href="b/?nocount">Option B: What you may expect, and what you get</a><p>Three cards with an expectation and the reality, the simple base, the animated review flow of BananaShot, and the two ways.</p></li>
+      <li><a href="c/?nocount">Option C: A simple base and four questions</a><p>The main point with a drawing of three layers (the base, your check, the smart part), four questions for any app with the BananaShot answer, and use-when cards.</p></li>
+      <li><a href="d/?nocount">Option D: One match, step by step</a><p>A short quick answer, then one match in three steps (the app finds the rallies, you check them, you pick the winners) with the animated review flow, and use-when cards.</p></li>
+    </ul>
+    <p class="meta">After the choice, the chosen option becomes this page, and the other options go away. Then the page goes into the guides index and the sitemap.</p>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>&copy; 2026 Dmitrii Litvin. BananaShot</p>
+    <nav aria-label="Footer">
+      <a href="/">Home</a>
+      <a href="/features/">Features</a>
+      <a href="/download/">Download</a>
+      <a href="/pricing/">Pricing</a>
+      <a href="/faq/">FAQ</a>
+      <a href="/guides/">Guides</a>
+      <a href="/sports/">Sports</a>
+      <a href="/changelog/">Changelog</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/contact/">Contact</a>
+      <a href="https://github.com/zipper2110/banana-shot">Source code</a>
+    </nav>
+  </div>
+</footer>
+<script src="/assets/count.js" defer></script>
+</body>
+</html>

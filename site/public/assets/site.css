@@ -399,6 +399,20 @@ main > .section-choice .section-head { margin-bottom: 48px; }
 .guide-list li { margin-bottom: 16px; }
 .guide-list a { font-weight: 600; font-size: 1.1rem; }
 .guide-list p { margin: 4px 0 0; color: var(--fg-2); }
+/* "Use the phone when" and "use the computer when" cards: two columns, one column on a phone. The computer cards are lime. */
+.pc-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; align-items: start; }
+.pc-split h2 { margin-top: 28px; font-size: 1.25rem; }
+.pc-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 8px 0 8px; }
+.pc-cards .card { margin: 0; padding: 18px 20px; }
+.pc-cards h3 { margin: 0 0 6px; font-size: 1.02rem; }
+.pc-cards p { margin: 0; color: var(--fg-2); font-size: 0.95rem; }
+.pc-cards .card.ours { border-color: var(--lime-edge); background: var(--lime-tint); }
+@media (max-width: 640px) { .pc-split { grid-template-columns: minmax(0, 1fr); } }
+/* Screens drawn to the same scale, side by side. They wrap into rows on a phone. */
+.devices { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 22px 26px; margin: 20px 0 10px; }
+.devices figure { margin: 0; display: flex; flex-direction: column; align-items: center; min-width: 118px; }
+.devices figcaption { margin-top: 8px; color: var(--fg-2); font-size: 0.8rem; line-height: 1.45; text-align: center; }
+.devices figcaption strong { color: var(--fg); }
 /* A comparison table. On a phone, the cells get smaller so that all columns fit. The box scrolls sideways only below 320 px. */
 .table-scroll { overflow-x: auto; margin: 16px 0 24px; border: 1px solid var(--glass-edge); border-radius: var(--radius-sm); background: var(--glass); }
 .compare { width: 100%; min-width: 300px; border-collapse: collapse; font-size: 0.92rem; }

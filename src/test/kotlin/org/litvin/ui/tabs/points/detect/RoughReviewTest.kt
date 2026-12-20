@@ -1241,9 +1241,13 @@ class RoughReviewTest {
             fun records() = org.litvin.autodetect.DetectDeclined.read(dir)
             withScoring(points) { scoring ->
                 review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
-                    assertEquals(emptyList(), window.removedIds)                          // no warning yet: no candidate
+                    // R1 (the user, 2026-12-20): no warning yet, but the curve rises to 0.2 for 5 s in the gap of c
+                    assertEquals(listOf("cand:curve:42000"), window.removedIds)
+                    val reasonRow = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
+                    assertEquals(listOf(tr("detect.review.candidate.curve.reason", "n" to "5")), window.reasonsForTest(reasonRow))
                     listOf("Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)        // a, b, c: Anna; d: Bea
                     assertEquals(listOf("b", "c"), window.gameWarningIds)
+                    // The warning candidate goes first: the curve candidate of the same place does not show again
                     assertEquals(listOf("cand:c"), window.removedIds)                     // the gap of b has no stretch of 3 s
                     assertEquals("1 possible point to check", text("review-chip-candidate"))
                     val index = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }

@@ -1231,10 +1231,18 @@ internal class RoughReview(
             // of a point is known when each point before it has a winner (or "No point"), as the game rows.
             val undecided = winners.indexOfFirst { it == null }
             val known = points.take(if (undecided < 0) points.size else undecided + 1).map { it.id }
-            val serveWarnings = serveCheck(known, sides, places, servers)
+            // E496 (the user, 2026-12-20, option A): the side check goes past up to 2 points with no winner in a row
+            // (they keep the score) and warns once for each break (rules R1-R3 of ReviewGameMarks)
+            val checkedCount = ReviewGameMarks.checkedCount(winners.map { it != null })
+            val checked = points.take(checkedCount).map { it.id }
+            val checkSides = points.indices.map { if (it < checkedCount) host.serveSideOf(points[it].id) else null }
+            val decided = points.indices.filter { winners[it] != null }.map { points[it].id }.toSet()
+            val serveWarnings = serveCheck(known, sides, places, servers, checked, checkSides, decided)
             val seen = seenServes()
-            val reads = points.indices.filter { points[it].id in seen && points[it].id in known && sides[it] != null }.map { points[it].id }
-            serveTally = reads.size to reads.count { it !in serveWarned }
+            val reads = points.indices.filter { points[it].id in seen && points[it].id in checked && checkSides[it] != null }.map { points[it].id }
+            // The reads that agree with the score (the side and, where it is checked, the end): one warning stands for a
+            // break of several reads, so the warnings do not count them
+            serveTally = reads.size to reads.count { it !in endWarned && seen.getValue(it).side == checkSides[points.indexOfFirst { p -> p.id == it }] }
             gameWarnings = (gameWarnings.keys + serveWarnings.keys).associateWith { id ->
                 listOfNotNull(gameWarnings[id], serveWarnings[id]).joinToString(" ")
             }
@@ -1946,6 +1954,9 @@ internal class RoughReview(
         sides: List<ServeSide?>,
         places: Map<String, ReviewGameMarks.Place>,
         servers: Map<String, Int?>,
+        checked: List<String>,
+        checkSides: List<ServeSide?>,
+        decided: Set<String>,
     ): Map<String, String> {
         val seen = seenServes()
         refreshEnds(seen, known, places, servers)
@@ -1958,12 +1969,18 @@ internal class RoughReview(
         if (seen.isEmpty()) return endsWarning?.let { (id, text) -> mapOf(id to text) } ?: emptyMap()
         val ids = points.map { it.id }
         val scoreSides = ids.zip(sides).toMap()
+        // E496: the side warnings are at the breaks of the checked points only (R1, R2), with their stretch (R3)
+        val breaks = ReviewGameMarks.sideBreaks(checked, seen, ids.zip(checkSides).toMap(), places, decided)
+        val endProblems = ReviewGameMarks.serveCheck(known, seen, scoreSides, places)
+            .mapValues { (_, list) -> list - ReviewGameMarks.ServeProblem.SIDE }
+        val sideProblems = breaks.keys.associateWith { listOf(ReviewGameMarks.ServeProblem.SIDE) }
+        val raw = (endProblems.keys + sideProblems.keys).associateWith { endProblems[it].orEmpty() + sideProblems[it].orEmpty() }
         // A dismissed point has no warning on its server end (the user, 2026-12-17). A dismissed serve side warning
         // stays closed until its facts change (the user, 2026-12-18; [dismissWarning]).
-        val problems = ReviewGameMarks.serveCheck(known, seen, scoreSides, places).mapValues { (id, list) ->
+        val problems = raw.mapValues { (id, list) ->
             var left = if (id in ends.dismissed) list - ReviewGameMarks.ServeProblem.END else list
             if (ReviewGameMarks.ServeProblem.SIDE in left) {
-                val key = "side|$id|${seen.getValue(id).side.name}|${scoreSides[id]?.name}|${priorKeys[id].orEmpty()}"
+                val key = "side|$id|${seen.getValue(id).side.name}|${checkSides[ids.indexOf(id)]?.name}|${priorKeys[id].orEmpty()}"
                 if (key in ends.dismissedChecks) {
                     left = left - ReviewGameMarks.ServeProblem.SIDE
                 } else {
@@ -1989,14 +2006,34 @@ internal class RoughReview(
                     // warning across games is never at the same point: END is at the minority end of a game, and the
                     // check across games warns at a point of the majority end ([ReviewGameMarks]).
                     ReviewGameMarks.ServeProblem.END -> tr("review.serve.endChanged", *endArgs(near, servers[id], other = true, score = false))
-                    ReviewGameMarks.ServeProblem.SIDE -> tr(
-                        "review.serve.sideWrong", "seen" to seen.getValue(id).side.label, "expected" to (sides[index]?.label ?: "?"),
+                    ReviewGameMarks.ServeProblem.SIDE -> sideText(
+                        index, seen.getValue(id).side, checkSides[index], breaks.getValue(id), ids,
                     )
                 }
             }.joinToString(" ")
         }
         across ?: return checked
         return checked + (across.first to listOfNotNull(across.second, checked[across.first]).joinToString(" "))
+    }
+
+    /**
+     * E496 option A (the user, 2026-12-20): the text of a serve side warning at the point [index]: the sides, the
+     * stretch of points to check ([ReviewGameMarks.SideBreak.from] to this point), and the points with no winner.
+     */
+    private fun sideText(index: Int, seen: ServeSide, expected: ServeSide?, place: ReviewGameMarks.SideBreak, ids: List<String>): String {
+        val to = index + 1
+        val from = ids.indexOf(place.from) + 1
+        val sides = tr("review.serve.sideOff", "seen" to seen.label, "expected" to (expected?.label ?: "?"))
+        val stretch = if (from in 1 until to) {
+            tr("review.serve.sideStretch", "from" to from.toString(), "to" to to.toString())
+        } else {
+            tr("review.serve.sideAt", "to" to to.toString())
+        }
+        val open = place.noWinner.map { ids.indexOf(it) + 1 }.filter { it > 0 }
+        val noWinner = open.takeIf { it.isNotEmpty() }?.let { numbers ->
+            tr("review.serve.noWinner", "points" to numbers.joinToString(", ") { tr("review.serve.pointNumber", "number" to it.toString()) })
+        }
+        return listOfNotNull(sides, stretch, noWinner).joinToString(" ")
     }
 
     /**
@@ -2154,7 +2191,9 @@ internal class RoughReview(
     /** The reason line of the removed row [row]. */
     private fun removedReasons(row: DeclinedPoint): List<String> =
         if (row.candidate) {
-            listOf(tr("detect.review.candidate.reason", "n" to ((row.pointEndMs - row.pointStartMs + 500) / 1000).toString()))
+            // R1: a curve candidate of a gap with no serve warning: the score does not expect a point there
+            val key = if (row.pointId.startsWith(WarningCandidates.CURVE_ID)) "detect.review.candidate.curve.reason" else "detect.review.candidate.reason"
+            listOf(tr(key, "n" to ((row.pointEndMs - row.pointStartMs + 500) / 1000).toString()))
         } else if (row.gapItem) {
             listOf(tr("detect.review.gapItem.reason", "length" to gapLength(row)))
         } else {
@@ -2269,26 +2308,38 @@ internal class RoughReview(
      * times of its row; the gap of the first point starts [WarningCandidates.FIRST_GAP_MS] before the first row. The
      * rows of the run and the points that are not rows of the run are taken. A candidate at a decided record (a point,
      * or "Not a point") does not show. None in label mode, and none without a curve.
+     * R1 (the user, 2026-12-20): then the curve candidates of all gaps ([WarningCandidates.curveCandidates], id
+     * [WarningCandidates.CURVE_ID] + start), also with no warning, except where they overlap a warning candidate.
      */
     private fun candidateRows(): List<DeclinedPoint> {
         val dir = reviewDir ?: return emptyList()
-        if (labelDir != null || serveWarned.isEmpty()) return emptyList()
+        if (labelDir != null) return emptyList()
         val curve = newestRun?.second?.curve ?: return emptyList()
         val decided = runCatching { DetectDeclined.read(dir) }.getOrDefault(emptyList()).filter { it.candidate }
         val taken = runRowsMs + points.filter { detections[it.id] == null }.map { it.startMs.toLong()..it.endMs.toLong() }
         fun startOf(point: PointV1) = detections[point.id]?.rally?.let { Math.round(it.start * 1000) } ?: point.startMs.toLong()
         fun endOf(point: PointV1) = detections[point.id]?.rally?.let { Math.round(it.end * 1000) } ?: point.endMs.toLong()
         val firstGapStart = ((runRowsMs.minOfOrNull { it.first } ?: 0L) - WarningCandidates.FIRST_GAP_MS).coerceAtLeast(0L)
-        return points.withIndex().filter { it.value.id in serveWarned }.mapNotNull { (index, warned) ->
+        fun row(id: String, stretch: WarningCandidates.Stretch) = DeclinedPoint(
+            pointId = id, pointStartMs = stretch.startMs.toInt(), pointEndMs = stretch.endMs.toInt(),
+            rallyStart = stretch.startMs / 1000.0, rallyEnd = stretch.endMs / 1000.0, rallyProb = stretch.peak,
+            reason = DeclinedPoint.REASON_CANDIDATE, removedBy = DeclinedPoint.REMOVED_BY_RULE,
+        )
+        fun overlaps(startMs: Long, endMs: Long, rows: List<DeclinedPoint>) = rows.any { startMs < it.pointEndMs && it.pointStartMs < endMs }
+        val warning = points.withIndex().filter { it.value.id in serveWarned }.mapNotNull { (index, warned) ->
             val gapStart = points.getOrNull(index - 1)?.let(::endOf) ?: firstGapStart
             val stretch = WarningCandidates.candidate(curve, gapStart, startOf(warned), taken) ?: return@mapNotNull null
-            if (decided.any { stretch.startMs < it.pointEndMs && it.pointStartMs < stretch.endMs }) return@mapNotNull null
-            DeclinedPoint(
-                pointId = "cand:${warned.id}", pointStartMs = stretch.startMs.toInt(), pointEndMs = stretch.endMs.toInt(),
-                rallyStart = stretch.startMs / 1000.0, rallyEnd = stretch.endMs / 1000.0, rallyProb = stretch.peak,
-                reason = DeclinedPoint.REASON_CANDIDATE, removedBy = DeclinedPoint.REMOVED_BY_RULE,
-            )
+            if (overlaps(stretch.startMs, stretch.endMs, decided)) return@mapNotNull null
+            row("cand:${warned.id}", stretch)
         }
+        // R1 (the user, 2026-12-20): the curve candidates of all gaps, also with no serve warning: the gap before the
+        // first point, the gaps between the points, and the gap after the last point. A warning candidate goes first;
+        // a curve candidate that overlaps it or a decided record does not show.
+        val gaps = WarningCandidates.gaps(points.map { startOf(it) to endOf(it) }, firstGapStart, curve)
+        val blocked = (warning + decided).map { it.pointStartMs.toLong()..it.pointEndMs.toLong() }
+        val curveRows = WarningCandidates.notBlocked(WarningCandidates.curveCandidates(curve, gaps, taken), blocked)
+            .map { row(WarningCandidates.CURVE_ID + it.startMs, it) }
+        return warning + curveRows
     }
 
     /**
@@ -2531,6 +2582,9 @@ internal class RoughReview(
 
     private fun chipText(item: Item): (ReviewGapAction) -> String =
         if (item is RemovedItem) removedChipText(item.row) else ReviewGapAction::text
+
+    /** For tests: the reason lines of the list row [index]. */
+    internal fun reasonsForTest(index: Int): List<String> = reasonsOf(list.model.getElementAt(index))
 
     private fun reasonsOf(item: Item): List<String> = when (item) {
         is GapItem -> item.gap.reasons

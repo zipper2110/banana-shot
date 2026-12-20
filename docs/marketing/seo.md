@@ -201,6 +201,12 @@ Phase 2.
    Change the date on the page and in the JSON-LD (`dateModified`).
 6. How to make a padel match video with a scoreboard. Done on 2026-10-18:
    `/guides/padel-match-video-scoreboard/`.
+7. Phone or computer: where to edit a tennis match video. Done on
+   2026-12-20: `/guides/edit-tennis-match-video-phone-or-computer/`.
+   The decisions are in `docs/site/b-10-tasks.md`, rows 96 to 105, and in
+   `docs/marketing/strategy.md`, section "Edit on the computer, not on the
+   phone". The page names no other app. The screens drawing compares the
+   ball by area, with the 24-inch monitor as the reference.
 
 All guides have a "More guides" list at the end. Each guide has the same
 head, header, and footer as the first guide. When you change one of them,

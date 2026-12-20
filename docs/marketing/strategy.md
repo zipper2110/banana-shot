@@ -133,6 +133,20 @@ Two more advantages of editing a match on a computer:
     takes time. Its storage is often not large, so a full archive of your
     matches is hard to keep there. Write this as a fair view, not as a
     fixed rule: tablets are different.
+  - **Use the phone** when you do not have a computer at all (the author,
+    2026-12-20). In many countries and families, there is no computer.
+    So the phone cases are: no computer, on the go, and one point to
+    share now.
+  - **The big screen point is about the ball and the lines** (the author,
+    2026-12-20), not the far player: we mostly watch the ball. On a phone,
+    the ball and the lines are hard to see, so it is hard to tell if a
+    ball is in or out, or where the ball is. Say "see clearly", not "see
+    each call".
+  - **Moving through a long video is hard on a phone** (the author's
+    experience, 2026-12-20). A match video is long, and the author has not
+    seen a phone UI that lets you move freely through the video and jump
+    between rallies. On a computer you can do this with the timeline and
+    the keys. Do not say that no phone app can do this.
 
 ### What blocks adoption
 

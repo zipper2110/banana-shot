@@ -150,6 +150,7 @@ Decided on 2026-10-07 (home page texts and the export animation):
 | 104 | Guide 96, wording review 2 (the author, 2026-12-20): the heading is "a bigger video" plus a clear judgment of the call, not "a bigger ball". That point also says that editing on a large screen is much more enjoyable. The long jobs point says that the computer finds your rallies and also does the export, so the phone stays free. "Upload at home" gets a new reason, short and nice: an upload on the phone drains the battery, uses your mobile data, and the mobile network can be slow. It no longer says "editing on the phone is often not faster". |
 | 105 | Guide 96 is approved (the author, 2026-12-20) as in S7 commit b907384f. Make it public: remove the draft note and noindex, add it to the guides index and the sitemap, and remove the option pages and the screens page. The deploy needs the author's word. |
 | 106 | A new guide article about smart features (the author, 2026-12-20): draft it after guide 96 is live. The source is strategy.md, section "Automatic help, with the user in control": no smart feature is 100 % right, a good app is simple at its core, the user checks, fixes or skips the automatic result. |
+| 107 | Task 106 is parked (the author, 2026-12-20). The 4 draft options stay on the S7 branch (commit fc9ee0e3) for later. For all article reviews: no screenshots; give the options as HTML pages with the text, and work with the text. |
 
 ## Open questions
 

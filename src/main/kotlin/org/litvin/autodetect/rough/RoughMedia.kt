@@ -1,6 +1,7 @@
 package org.litvin.autodetect.rough
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.autodetect.DetectErrors
 import org.litvin.autodetect.DetectProblem
 import java.io.File
@@ -28,6 +29,8 @@ import kotlin.math.abs
  *   (ffmpeg "format=nv12,scale=1920:-2"), PIL reads them at half size (draft) and makes 448 x 252 (BILINEAR). Here
  *   ffmpeg gives the same 1920 px frames as raw RGB, and [PilResize] does reduce(2) and the PIL BILINEAR resize. Only
  *   the JPEG step is not copied (A191 risk 1, E454: DINO cosine to the lab rows, median 0.9995).
+ * - The slow path of [pictures] (one frame each second) decodes on the GPU when the PC and the ffmpeg have a method
+ *   ([HwDecode]), with the CPU command as the fallback (the user, 2026-12-21, "GPU decoding of the slow picture path").
  */
 class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
@@ -166,12 +169,18 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         val (fw, fh) = frameSize(probe)
         val half = fw / (2 * WIDTH) >= 1 && fh / (2 * HEIGHT) >= 1
         val scale = "format=nv12,scale=$fw:$fh"
-        val cmd = if (probe.fps1) {
-            val seek = if (first > 0) listOf("-ss", first.toString()) else emptyList()
-            listOf(ffmpeg, "-v", "error") + seek + listOf("-i", video.absolutePath, "-an", "-vf", "fps=1:round=down,$scale",
-                "-frames:v", (count ?: (probe.pictureTimes.size - first)).toString(), "-f", "rawvideo", "-pix_fmt", "rgb24",
-                "pipe:1")
-        } else if (first > 0) {
+        if (probe.fps1) {
+            val expected = count ?: (probe.pictureTimes.size - first)
+            val method = HwDecode.method(ffmpeg)
+            return HwDecode.withFallback(method, expected, gpu = { hw ->
+                val run = stream(fps1Command(ffmpeg, video, first, expected, scale, hw), fw, fh, half, cancel, first, sink, strict = false, video)
+                if (!run.ok && !cancel()) HwDecode.failed(ffmpeg, hw)
+                run.done to run.ok
+            }, cpu = { offset ->
+                stream(fps1Command(ffmpeg, video, first + offset, expected - offset, scale, null), fw, fh, half, cancel, first + offset, sink, strict = true, video).done
+            }, log = { logger.info { "Rough pictures of ${video.name}: $it" } })
+        }
+        val cmd = if (first > 0) {
             val t0 = probe.pictureTimes[first]
             listOf(ffmpeg, "-v", "error", "-skip_frame", "nokey", "-copyts", "-noaccurate_seek", "-ss",
                 "%.6f".format(Locale.ROOT, maxOf(0.0, t0 - start + EPS)), "-i", video.absolutePath, "-an",
@@ -183,8 +192,30 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
                 "-fps_mode", "passthrough") + (count?.let { listOf("-frames:v", it.toString()) } ?: emptyList()) +
                 listOf("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
         }
-        val p = launch(cmd)
+        return stream(cmd, fw, fh, half, cancel, first, sink, strict = true, video).done
+    }
+
+    /** The result of one ffmpeg process of [stream]: the pictures given to the sink, and true when ffmpeg ended well. */
+    private class Run(val done: Int, val ok: Boolean)
+
+    /**
+     * Runs [cmd] and gives its frames ([fw] x [fh] RGB) as lab pictures to [sink], from the index [first]. [strict] (the
+     * CPU command): a bad end of ffmpeg throws [DetectErrors.BAD_VIDEO], as before. Not strict (the GPU try): a bad end, a
+     * program that does not start, or a picture that ends early gives ok = false, and the pictures before it stay given.
+     * An error of the sink is never caught.
+     */
+    private fun stream(
+        cmd: List<String>, fw: Int, fh: Int, half: Boolean, cancel: () -> Boolean, first: Int,
+        sink: (Int, ByteArray) -> Unit, strict: Boolean, video: File,
+    ): Run {
+        val p = try {
+            launch(cmd)
+        } catch (e: DetectProblem) {
+            if (strict) throw e
+            return Run(0, false)
+        }
         var done = 0
+        var broken = false
         // E491: the PilResize step runs on [RESIZE_THREADS] threads; the sink gets the pictures in their order
         val pool = Executors.newFixedThreadPool(RESIZE_THREADS) { r -> Thread(r, "rough-resize").apply { isDaemon = true } }
         val window = ArrayDeque<Future<ByteArray>>()
@@ -198,7 +229,14 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
                 while (true) {
                     if (cancel()) throw InterruptedException("stopped")
                     val buf = ByteArray(fw * fh * 3)
-                    if (!readFully(input, buf)) break
+                    val got = try {
+                        readFully(input, buf)
+                    } catch (e: IOException) {
+                        if (strict) throw e
+                        broken = true
+                        false
+                    }
+                    if (!got) break
                     window.addLast(pool.submit(Callable { small(buf, fw, fh, half) }))
                     if (window.size >= 2 * RESIZE_THREADS) sink(first + done++, next())
                 }
@@ -208,8 +246,9 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             pool.shutdownNow()
             if (p.isAlive) p.destroyForcibly()
         }
-        if (p.waitFor() != 0 && !cancel()) throw DetectProblem(DetectErrors.badVideo(video))
-        return done
+        val ended = p.waitFor() == 0
+        if (strict && !ended && !cancel()) throw DetectProblem(DetectErrors.badVideo(video))
+        return Run(done, ended && !broken)
     }
 
     /** The lab picture of a 1920 px frame: the PIL draft at half size ([half]), then the PIL BILINEAR resize. */
@@ -312,7 +351,90 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         return out
     }
 
+    /**
+     * The GPU decode of the slow path of [pictures] (the user, 2026-12-21; gap-program.md section 5, d081ce1c). The CPU
+     * path decodes every frame at about 45 to 48 frames/s on 4K60 HEVC (about 1.3 h for each hour of video); a GPU
+     * decode of all frames ran at about 6 x real time in the lab (E0b). The method comes from `ffmpeg -hwaccels` and the
+     * system: Windows d3d11va (all GPU makers), then dxva2; macOS videotoolbox; else none (the CPU command). The
+     * property [PROPERTY] sets a method, or "none" for the CPU command (lab speed runs).
+     */
+    object HwDecode {
+        const val PROPERTY = "bananashot.hwaccel"
+        private val listed = ConcurrentHashMap<String, List<String>>()
+        private val broken: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        /** The method of [ffmpeg] for this PC, or null. A method that failed once in this app session is not used again. */
+        fun method(ffmpeg: String): String? {
+            val chosen = choose(System.getProperty("os.name") ?: "", listed.computeIfAbsent(ffmpeg, ::hwaccels), System.getProperty(PROPERTY))
+            return chosen?.takeUnless { "$ffmpeg|$it" in broken }
+        }
+
+        /** Marks [method] of [ffmpeg] as failed: the next reads of this app session use the CPU command. */
+        fun failed(ffmpeg: String, method: String) {
+            broken.add("$ffmpeg|$method")
+        }
+
+        /** The method for the system [os] from the [methods] of the ffmpeg; [forced]: the value of [PROPERTY]. */
+        internal fun choose(os: String, methods: List<String>, forced: String?): String? {
+            if (!forced.isNullOrBlank()) return forced.trim().takeIf { it != "none" && it in methods }
+            val order = when {
+                os.startsWith("Windows", ignoreCase = true) -> listOf("d3d11va", "dxva2")
+                os.startsWith("Mac", ignoreCase = true) -> listOf("videotoolbox")
+                else -> emptyList()
+            }
+            return order.firstOrNull { it in methods }
+        }
+
+        /** The methods of `ffmpeg -hwaccels` (the lines after the title). None when ffmpeg fails or takes too long. */
+        internal fun hwaccels(ffmpeg: String): List<String> = runCatching {
+            val p = launch(listOf(ffmpeg, "-hide_banner", "-hwaccels"))
+            val text = p.inputStream.bufferedReader().readText()
+            if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); return emptyList() }
+            parseHwaccels(text)
+        }.getOrDefault(emptyList())
+
+        internal fun parseHwaccels(text: String): List<String> =
+            text.lineSequence().map { it.trim() }.dropWhile { !it.startsWith("Hardware acceleration methods") }.drop(1)
+                .filter { it.isNotEmpty() }.toList()
+
+        /**
+         * One GPU try, then the CPU command for the rest: [gpu] gives (pictures given, ended well) for the [method];
+         * [cpu] reads from the offset (the pictures before it are given) and gives its count. The GPU read counts when
+         * it gave all [expected] pictures. Else (no start, an error, zero pictures or too few) the CPU reads from the first picture that the GPU did not give,
+         * so no picture is lost and the times stay (the grid of "fps=1" of a range read is that of the full read).
+         * No method: the CPU reads all. [log] gets the method that was used.
+         */
+        internal fun withFallback(method: String?, expected: Int, gpu: (String) -> Pair<Int, Boolean>, cpu: (Int) -> Int, log: (String) -> Unit): Int {
+            if (method == null) {
+                log("CPU decode, $expected pictures")
+                return cpu(0)
+            }
+            val (done, ok) = gpu(method)
+            // all pictures given: they count also when ffmpeg ended badly after the last one
+            if (done >= expected) {
+                log("GPU decode ($method), $done pictures" + if (ok) "" else " (ffmpeg ended with an error after the last picture)")
+                return done
+            }
+            log("GPU decode ($method) failed after $done of $expected pictures (ended well: $ok); CPU decode for the rest")
+            return done + cpu(done)
+        }
+    }
+
     companion object {
+        private val logger = KotlinLogging.logger {}
+
+        /**
+         * The ffmpeg command of the slow path: one frame each second ("fps=1:round=down", picture k is the last frame
+         * before k + 1 s), from the second [first] (a seek; the grid stays that of the full read), [count] pictures.
+         * [hwaccel]: the GPU decode method, or null for the CPU. The GPU frames come back to the CPU memory before the
+         * filters, so the filters and the pictures are those of the CPU command.
+         */
+        internal fun fps1Command(ffmpeg: String, video: File, first: Int, count: Int, scale: String, hwaccel: String?): List<String> =
+            listOf(ffmpeg, "-v", "error") + (hwaccel?.let { listOf("-hwaccel", it) } ?: emptyList()) +
+                (if (first > 0) listOf("-ss", first.toString()) else emptyList()) +
+                listOf("-i", video.absolutePath, "-an", "-vf", "fps=1:round=down,$scale", "-frames:v", count.toString(),
+                    "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
+
         /** The ffprobe and ffmpeg processes that run now ([stopAll]). */
         private val live: MutableSet<Process> = ConcurrentHashMap.newKeySet()
 

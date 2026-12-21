@@ -822,3 +822,27 @@ The work for the paid version is in `backlog-paid.md`.
   manual step.
 - Done when: the comparison pages and the new articles are live, and the
   sitemap lists them.
+
+### B-82 Computer speed test and speed settings
+
+- Added on 2026-12-21 by the author. The GPU video decode is 4 to 6 times
+  faster on a Windows PC with a GPU (E501), but slower on the MacBook Air
+  M1 (51.2 against 31.9 min for each hour of 4K video). One Mac does not
+  tell us about other Macs (other chips, more cores, a fan, ffmpeg limits).
+  So the app must measure each computer.
+- In the computer check of the detection wizard (step 1, the notice and the
+  computer check; the manager's recommendation, not a separate step): a
+  "Speed settings" block with the values that the user can change, for
+  example the video decode (Auto, GPU, CPU) and, later, the image model
+  (Auto, GPU, CPU).
+- A button "Test my computer and find the fastest settings" runs a short
+  test: it decodes a few seconds on each method and keeps the fastest.
+  After a test, the block shows the values found and the date of the test,
+  and the button says "Run the test again".
+- The settings belong to the computer, not to the project.
+- Until this is done: macOS uses the CPU decode by default; Windows uses
+  the GPU (d3d11va) with a CPU fallback. The pictures are byte-equal on
+  both, so only the speed changes.
+- Open: the layout (HTML mockups with 2 to 3 options first); the test
+  time; whether the newer wizard design (`design/detect-wizard-redesign`)
+  changes step 1.

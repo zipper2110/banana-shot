@@ -74,7 +74,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         val frames = all.toDoubleArray().apply { sort() }
         val keys = key.toDoubleArray().apply { sort() }
         val gaps = DoubleArray(maxOf(0, keys.size - 1)) { keys[it + 1] - keys[it] }.apply { sort() }
-        val fps1 = keys.size < 2 || !(gaps[gaps.size / 2] > 0.9 && gaps[gaps.size / 2] < 1.1)
+        val fps1 = fps1ForTest || keys.size < 2 || !(gaps[gaps.size / 2] > 0.9 && gaps[gaps.size / 2] < 1.1)
         val times = if (fps1) DoubleArray(frames.last().toInt()) { fps1Time(frames, it) } else keys
         if (times.isEmpty()) throw DetectProblem(DetectErrors.noPictures(video))
         val (w, h) = size(video)
@@ -526,6 +526,10 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
     companion object {
         private val logger = KotlinLogging.logger {}
+
+        /** The lab check of a full run on the slow path (GpuDecodeLabMain pipeline): [probe] gives one picture each second. */
+        @Volatile
+        internal var fps1ForTest = false
 
         /**
          * The ffmpeg command of the slow path: one frame each second ("fps=1:round=down", picture k is the last frame

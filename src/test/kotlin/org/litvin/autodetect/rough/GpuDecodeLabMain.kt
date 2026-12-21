@@ -49,7 +49,9 @@ object GpuDecodeLabMain {
             base.copy(fps1 = true, pictureTimes = DoubleArray(base.frameTimes.last().toInt()) { RoughMedia.fps1Time(base.frameTimes, it) })
         } else base
         val limit = System.getProperty("lab.count")?.toInt()?.takeIf { mode == "pictures" || mode == "fallback" }
-        val hours = (limit?.toDouble() ?: base.frameTimes.last()) / 3600.0
+        // pipeline: -Dlab.range=S runs the rows of 0 to S s (a range-only read); -Dlab.slow=true forces the slow path
+        val range = System.getProperty("lab.range")?.toDouble()?.takeIf { mode == "pipeline" }
+        val hours = (limit?.toDouble() ?: range ?: base.frameTimes.last()) / 3600.0
         println("Video ${video.name}: ${"%.1f".format(Locale.ROOT, hours * 60)} min, slow path ${probe.fps1}, ${probe.pictureTimes.size} pictures, methods ${RoughMedia.HwDecode.hwaccels(ffmpeg)}")
         fun perHour(seconds: Double) = "%.1f s (%.1f min for each hour of video)".format(Locale.ROOT, seconds, seconds / hours / 60)
         when (mode) {
@@ -120,7 +122,8 @@ object GpuDecodeLabMain {
                     System.setProperty(RoughMedia.HwDecode.PROPERTY, m)
                     RoughMedia.HwDecode.resetForTest()
                     val t = System.nanoTime()
-                    val r = RoughPipeline(ffmpeg, ffprobe, models).run(video)
+                    RoughMedia.fps1ForTest = System.getProperty("lab.slow") == "true"
+                    val r = RoughPipeline(ffmpeg, ffprobe, models).run(video, rangeOf = { range?.let { 0.0..it } })
                     return r to (System.nanoTime() - t) / 1e9
                 }
                 val (c, tc) = run("none")

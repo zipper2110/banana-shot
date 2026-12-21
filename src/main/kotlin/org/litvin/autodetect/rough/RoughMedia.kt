@@ -173,7 +173,8 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             val expected = count ?: (probe.pictureTimes.size - first)
             val method = HwDecode.method(ffmpeg)
             return HwDecode.withFallback(method, expected, gpu = { hw ->
-                val run = stream(fps1Command(ffmpeg, video, first, expected, scale, hw), fw, fh, half, cancel, first, sink, strict = false, video)
+                val run = stream(fps1Command(ffmpeg, video, first, expected, scale, hw), fw, fh, half, cancel, first, sink, strict = false, video,
+                    stopAfter = HwDecode.failAfterForTest)
                 if (!run.ok && !cancel()) HwDecode.failed(ffmpeg, hw)
                 run.done to run.ok
             }, cpu = { offset ->
@@ -206,7 +207,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      */
     private fun stream(
         cmd: List<String>, fw: Int, fh: Int, half: Boolean, cancel: () -> Boolean, first: Int,
-        sink: (Int, ByteArray) -> Unit, strict: Boolean, video: File,
+        sink: (Int, ByteArray) -> Unit, strict: Boolean, video: File, stopAfter: Int? = null,
     ): Run {
         val p = try {
             launch(cmd)
@@ -238,6 +239,8 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
                     }
                     if (!got) break
                     window.addLast(pool.submit(Callable { small(buf, fw, fh, half) }))
+                    // the lab check of the fallback: the GPU process stops after [stopAfter] pictures
+                    if (stopAfter != null && done + window.size >= stopAfter) { p.destroyForcibly(); broken = true; break }
                     if (window.size >= 2 * RESIZE_THREADS) sink(first + done++, next())
                 }
                 while (window.isNotEmpty()) sink(first + done++, next())
@@ -362,6 +365,13 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         const val PROPERTY = "bananashot.hwaccel"
         private val listed = ConcurrentHashMap<String, List<String>>()
         private val broken: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        /** The lab check of the fallback (GpuDecodeLabMain): the GPU process stops after this count of pictures. */
+        @Volatile
+        internal var failAfterForTest: Int? = null
+
+        /** For the lab: forget the failed methods. */
+        internal fun resetForTest() = broken.clear()
 
         /** The method of [ffmpeg] for this PC, or null. A method that failed once in this app session is not used again. */
         fun method(ffmpeg: String): String? {

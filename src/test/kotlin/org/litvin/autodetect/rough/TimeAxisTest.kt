@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -102,14 +103,14 @@ class TimeAxisTest {
     }
 
     @Test
-    fun `clearly fewer pictures than times stop the run, a short end does not`() {
-        assertTrue(RoughPipeline.tooFewPictures(29, 20), "2.0.0 with a start time: 20 pictures for 29 times")
-        assertTrue(RoughPipeline.tooFewPictures(30, 27))
-        assertTrue(!RoughPipeline.tooFewPictures(30, 28), "2 missing pictures at the end")
-        assertTrue(!RoughPipeline.tooFewPictures(30, 30))
-        assertTrue(!RoughPipeline.tooFewPictures(30, 31), "more pictures than times")
-        assertTrue(!RoughPipeline.tooFewPictures(3600, 3562), "a 1 h file: 2 + 36 missing pictures")
-        assertTrue(RoughPipeline.tooFewPictures(3600, 3561))
+    fun `fewer pictures than times give a warning and the run goes on, no picture stops it`() {
+        val video = java.io.File("match.mp4")
+        assertEquals(180, RoughPipeline.checkPictures(video, 3600, 3420), "a 1 h file with a damaged last 5 percent goes on")
+        assertEquals(0, RoughPipeline.checkPictures(video, 30, 30))
+        assertEquals(0, RoughPipeline.checkPictures(video, 30, 31), "more pictures than times")
+        assertEquals(29, RoughPipeline.checkPictures(video, 30, 1))
+        val e = assertFailsWith<org.litvin.autodetect.DetectProblem> { RoughPipeline.checkPictures(video, 30, 0) }
+        assertEquals(org.litvin.autodetect.DetectErrors.badVideo(video), e.message)
     }
 
     @Test

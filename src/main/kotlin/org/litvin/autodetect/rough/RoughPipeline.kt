@@ -1,5 +1,6 @@
 package org.litvin.autodetect.rough
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.autodetect.DetectErrors
 import org.litvin.autodetect.DetectProblem
 import org.litvin.autodetect.VideoIdentity
@@ -285,10 +286,7 @@ class RoughPipeline(
                         val got = feed(chunkDone) { stop, sink ->
                             media.pictures(info.video, info.probe, stop, first + from, if (all) null else count - from, start, sink)
                         }.size
-                        if (!cancel() && tooFewPictures(count - from, got)) {
-                            // the picture rows follow the picture times only when ffmpeg gives (nearly) all pictures
-                            throw DetectProblem(DetectErrors.badVideo(info.video))
-                        }
+                        if (!cancel()) checkPictures(info.video, count - from, got)
                     }
                     val window = img.endPart()
                     // option B: the picture pairs outside the read seconds, for the standardization numbers only
@@ -408,16 +406,20 @@ class RoughPipeline(
 
     companion object {
         /**
-         * The picture count check (S4, gap program 2026-12-22): true when ffmpeg gave clearly fewer pictures than the
-         * picture times. ffmpeg gives the pictures in their order, so a short read has no pictures at the end; the
-         * seconds after the last picture use the last picture. A file may miss [TAIL_PICTURES] pictures and 1 percent
-         * at its end (a broken last frame, a short end): the detection goes on as before. More missing pictures show
-         * that the times and the pictures do not agree (in 2.0.0: 20 pictures for 29 times), so the run stops.
+         * The picture count check (S4, gap program 2026-12-22) of a read of [expected] pictures that gave [got]. No
+         * picture: the run stops with the bad-video error. Fewer pictures: a warning in the log, and the run goes on as
+         * in 2.0.0. ffmpeg gives the pictures in their order, so a short read misses pictures at the end (a damaged
+         * end of the file), and the seconds after the last picture use the last picture: the points before stay good.
+         * Returns the count of missing pictures.
          */
-        internal fun tooFewPictures(expected: Int, got: Int): Boolean = expected - got > TAIL_PICTURES + expected / 100
+        internal fun checkPictures(video: File, expected: Int, got: Int): Int {
+            if (expected > 0 && got == 0) throw DetectProblem(DetectErrors.badVideo(video))
+            val missing = maxOf(0, expected - got)
+            if (missing > 0) logger.warn { "Rough pictures of ${video.name}: ffmpeg gave $got of $expected pictures; the last $missing seconds use the last picture" }
+            return missing
+        }
 
-        /** The missing pictures at the end of a file that [tooFewPictures] accepts in all cases. */
-        const val TAIL_PICTURES = 2
+        private val logger = KotlinLogging.logger {}
 
         const val MEDIA = "media"
         const val AUDIO = "audio"

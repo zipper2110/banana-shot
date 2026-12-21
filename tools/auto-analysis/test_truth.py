@@ -45,6 +45,23 @@ class Match(unittest.TestCase):
         self.assertIsNone(truth.point_at(300, p))
 
 
+class Serve(unittest.TestCase):
+    def setUp(self):
+        self.p = [Point(n=1, id="a", start=100.0, end=120.0, winner="P1", server="P1", side="ad", near="P1",
+                        serverNear=True, origin="hand")]
+
+    def test_span_takes_the_hit_time_in_the_span(self):
+        self.assertTrue(truth.serve_points(98.5, True, "ad", self.p, "span"))       # 98.5 + 0.8 >= 100 - 1
+        self.assertFalse(truth.serve_points(97.5, True, "ad", self.p, "span"))
+
+    def test_spanfs_adds_the_first_serve_with_the_same_side_and_end(self):
+        self.assertFalse(truth.serve_points(95.0, True, "ad", self.p, "span"))
+        self.assertTrue(truth.serve_points(95.0, True, "ad", self.p, "spanfs"))
+        self.assertFalse(truth.serve_points(95.0, True, "deuce", self.p, "spanfs"))
+        self.assertFalse(truth.serve_points(95.0, False, "ad", self.p, "spanfs"))
+        self.assertFalse(truth.serve_points(87.0, True, "ad", self.p, "spanfs"))    # 13 s before the start
+
+
 @unittest.skipUnless(have(*truth.EXPECTED), "no lab data")
 class Counts(unittest.TestCase):
     def test_load_stops_when_the_truth_has_another_count(self):

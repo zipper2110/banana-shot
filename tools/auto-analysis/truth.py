@@ -34,6 +34,7 @@ Use:
   pts = truth.load("m1220")                       # stops if the count is not 160
   pairs, missed, extra = truth.match(finds, pts)  # finds: (start, end) spans or times in seconds
   print(truth.describe("m1220"))
+  truth.serve_points(toss, near, side, pts, mode="spanfs")   # serve finds: modes span and spanfs (S5 span.py)
 Build (light CPU, seconds):  python truth.py build [mid ...]      Check all:  python truth.py check
 """
 import glob, json, os, sys
@@ -230,6 +231,29 @@ def point_at(t, points, tol=TOL_S):
             if best is None or d < best[0]:
                 best = (d, p)
     return best[1] if best else None
+
+
+# Serve finds (a toss time with the server end and the serve side), S5 span.py (manager, 2026-12-21).
+SERVE_LAG_S = 0.8          # toss peak to the serve hit (S5 dense.LAG; the lab median is 0.63 s)
+FIRST_SERVE_S = (1.8, 12.0)  # "spanfs": the point starts this many seconds after the toss (a fault before it)
+
+
+def serve_points(toss, near, side, points, mode="spanfs", lag=SERVE_LAG_S, pad=TOL_S):
+    """The truth points of a serve find. toss: the toss time (s); near: the server at the near end (True/False/None);
+    side: "deuce"/"ad"/None. Modes:
+      span    the serve hit is in the point span: start - pad <= toss + lag <= end (S3 r4_trig.py, S5 span.py)
+      spanfs  span; else the toss is the first serve (a fault) of a point that the author starts at the second
+              serve: the point starts FIRST_SERVE_S after the toss, with the same side and the same server end
+              (when both are known). This part is a distance to the start, allowed only for this case.
+    """
+    hit = [p for p in points if p.start - pad <= toss + lag <= p.end]
+    if hit or mode == "span":
+        return hit
+    if mode != "spanfs":
+        raise ValueError(f"mode {mode}: use span or spanfs")
+    lo, hi = FIRST_SERVE_S
+    return [p for p in points if lo < p.start - toss <= hi and p.side == side
+            and (p.serverNear is None or near is None or p.serverNear == near)]
 
 
 def _main(argv):

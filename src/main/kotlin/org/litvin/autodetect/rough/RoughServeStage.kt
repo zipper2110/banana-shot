@@ -19,6 +19,8 @@ import java.util.concurrent.Future
  *   file has its own camera position), then a [CourtTrack] fit on the picture of the row start. A row with no trusted
  *   court gets no serve (so the fault rule does not use it). A court of the project ([RoughCourt]) is only a start
  *   court for a file where the detection finds none.
+ * - E496 part 2: a row with no sure serve gets a second pass ([RoughServeDense]: 10 pictures each second in -2..+5 s
+ *   around its start, the pose on the 2 player boxes), before the fault rule. Doubles: only rows with a trusted court.
  * The rows do not change here: [Output.removed] names the rows that the fault rule takes out.
  */
 class RoughServeStage(
@@ -42,6 +44,9 @@ class RoughServeStage(
         val doubles: Boolean = false,
         val doublesShare: Double = 0.0,
         val voteRows: Int = 0,
+        /** E496 part 2: the rows of the second pass ([RoughServeDense]) and those of them that it gave a sure serve. */
+        val secondPass: Int = 0,
+        val secondRead: Int = 0,
     ) {
         val seen: String? get() = RoughServe.seenFormat(doublesShare, voteRows)
     }
@@ -91,12 +96,26 @@ class RoughServeStage(
         }
         val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "serve-pictures").apply { isDaemon = true } }
         fun read(p: Plan): Future<List<ByteArray?>> = reader.submit<List<ByteArray?>> { media.framesAt(p.f.video, p.f.probe, p.times, !p.f.probe.fps1, p.start) }
+        // E496 part 2: the window of the second pass of row [i] (the file, the row start in it, the picture times)
+        class DensePlan(val i: Int, val f: FileRef, val a: Double, val times: DoubleArray, val start: Double)
+        fun densePlan(i: Int): DensePlan {
+            val row = rows[i]
+            val f = files.lastOrNull { it.startS <= row.start + 1e-6 } ?: files.first()
+            val a = row.start - f.startS
+            return DensePlan(i, f, a, RoughServeDense.times(f.probe.frameTimes, a), starts.getOrPut(f.video) { media.startTime(f.video) })
+        }
+        // ffmpeg gives no frames for a select filter with many times (lab: 101 times fail, 41 work): parts of [DENSE_CHUNK]
+        fun readDense(p: DensePlan): Future<List<ByteArray?>> = reader.submit<List<ByteArray?>> {
+            p.times.toList().chunked(DENSE_CHUNK).flatMap { media.framesAt(p.f.video, p.f.probe, it.toDoubleArray(), false, p.start) }
+        }
+        var again = 0
+        var againRead = 0
         val serves = try { RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads).use { pose ->
             var next: Pair<Plan, Future<List<ByteArray?>>> = plan(rows[0]).let { it to read(it) }
-            rows.mapIndexed { i, _ ->
+            val first = rows.mapIndexed { i, _ ->
                 rowStart.add(null)
                 if (cancel()) throw InterruptedException("stopped")
-                progress(i.toDouble() / rows.size)
+                progress(FIRST_SHARE * i / rows.size)
                 val (pl, pending) = next
                 val decoded = try { pending.get() } catch (e: ExecutionException) { throw e.cause ?: e }
                 if (i + 1 < rows.size) next = plan(rows[i + 1]).let { it to read(it) }
@@ -122,10 +141,7 @@ class RoughServeStage(
                     courtNanos += System.nanoTime() - t0
                     courts.add(if (win.ok) win.corners else null)
                     if (!win.ok) return@mapIndexed RoughServe.Serve(null, null)
-                    val c = win.corners
-                    toCourt = RoughServe.courtMap(
-                        listOf(doubleArrayOf(c[0], c[1]), doubleArrayOf(c[2], c[3]), doubleArrayOf(c[6], c[7]), doubleArrayOf(c[4], c[5])),
-                        RoughServe.SERVICE_CORNERS)
+                    toCourt = courtMap(win.corners)
                 }
                 val found = HashMap<Int, List<RoughPose.Person>>()
                 idx.distinct().sorted().forEachIndexed { j, pic ->
@@ -134,7 +150,26 @@ class RoughServeStage(
                 val frames = seconds.mapIndexedNotNull { j, s -> found[idx[j]]?.let { RoughServe.Frame(s - a, it) } }
                 rowStart[i] = frames.firstOrNull { it.ds == 0 }?.let { it.people to (w to h) }
                 if (doubles) RoughServe.doubles(frames, toCourt!!) else RoughServe.singles(frames, w, h)
+            }.toMutableList()
+            // E496 part 2: the second pass on the rows with no sure serve (doubles: only rows with a trusted court)
+            val todo = first.indices.filter { !first[it].sure && (!doubles || courts[it] != null) }
+            again = todo.size
+            if (todo.isNotEmpty()) {
+                var nextD: Pair<DensePlan, Future<List<ByteArray?>>> = densePlan(todo[0]).let { it to readDense(it) }
+                todo.forEachIndexed { j, _ ->
+                    if (cancel()) throw InterruptedException("stopped")
+                    progress(FIRST_SHARE + (1 - FIRST_SHARE) * j / todo.size)
+                    val (dp, pending) = nextD
+                    val decoded = try { pending.get() } catch (e: ExecutionException) { throw e.cause ?: e }
+                    if (j + 1 < todo.size) nextD = densePlan(todo[j + 1]).let { it to readDense(it) }
+                    val (w, h) = RoughMedia.frameSize(dp.f.probe)
+                    val pics = densePictures(pose, dp.times, decoded, dp.a, w, h, cancel)
+                    pictures += pics.count { it.near != null || it.far != null }
+                    val s = if (doubles) RoughServeDense.doubles(pics, courtMap(courts[dp.i]!!)) else RoughServeDense.singles(pics)
+                    if (s.sure) { first[dp.i] = s; againRead++ }
+                }
             }
+            first
         } } finally {
             reader.shutdownNow()
         }
@@ -142,7 +177,7 @@ class RoughServeStage(
         val removed = RoughServe.faultRows(rows.map { it.start }.toDoubleArray(), rows.map { RoughRows.wholeEnd(it) }.toDoubleArray(), serves, doubles)
         progress(1.0)
         val used = rowStart.filterNotNull()
-        return Output(serves, removed, pictures, courts, courtNanos / 1e9, doubles, RoughServe.doublesShare(used), used.size)
+        return Output(serves, removed, pictures, courts, courtNanos / 1e9, doubles, RoughServe.doublesShare(used), used.size, again, againRead)
     }
 
     /** The picture of second [s] of the file [f] (BGR, the lab frame size), or null. */
@@ -151,8 +186,52 @@ class RoughServeStage(
         return media.framesAt(f.video, f.probe, doubleArrayOf(f.probe.pictureTimes[k[s]]), !f.probe.fps1, start).firstOrNull()
     }
 
+    /**
+     * The people of the second pass: the detector and [RoughServe.nearFar] on the anchor pictures
+     * ([RoughServeDense.anchors]), the pose on the player boxes ([RoughServeDense.boxAt]) of each picture. [times] are
+     * the picture times in the file, [decoded] their pictures (null: not read), [a] the row start in the file.
+     */
+    private fun densePictures(
+        pose: RoughPose,
+        times: DoubleArray,
+        decoded: List<ByteArray?>,
+        a: Double,
+        w: Int,
+        h: Int,
+        cancel: () -> Boolean,
+    ): List<RoughServeDense.Pic> {
+        val near = HashMap<Int, RoughPose.Person>()
+        val far = HashMap<Int, RoughPose.Person>()
+        for (k in RoughServeDense.anchors(times)) {
+            val img = decoded.getOrNull(k) ?: continue
+            val (n, f) = RoughServe.nearFar(pose.persons(img, w, h), w, h)
+            if (n != null) near[k] = n
+            if (f != null) far[k] = f
+        }
+        return times.indices.map { k ->
+            if (cancel()) throw InterruptedException("stopped")
+            val img = decoded.getOrNull(k)
+            // a picture that is not read stays in the series with no people (the lab: it ends an episode)
+            if (img == null) RoughServeDense.Pic(times[k] - a, null, null)
+            else RoughServeDense.Pic(times[k] - a,
+                RoughServeDense.boxAt(k, times, near, w, h)?.let { pose.poseBox(img, w, h, it) },
+                RoughServeDense.boxAt(k, times, far, w, h)?.let { pose.poseBox(img, w, h, it) })
+        }
+    }
+
     companion object {
         const val SERVE = "serve"
+
+        /** The progress share of the first pass (the time estimate: 0.105 of [OnnxRoughRunner.SERVE_SECONDS] 0.25). */
+        private const val FIRST_SHARE = 0.4
+
+        /** The second pass reads its pictures in parts of this many times (ffmpeg select). */
+        internal const val DENSE_CHUNK = 30
+
+        /** The map pixels to court m of the 4 service-line corners [c] ([CourtDetect.COURT4] order) of a row. */
+        internal fun courtMap(c: DoubleArray): (Double, Double) -> DoubleArray = RoughServe.courtMap(
+            listOf(doubleArrayOf(c[0], c[1]), doubleArrayOf(c[2], c[3]), doubleArrayOf(c[6], c[7]), doubleArrayOf(c[4], c[5])),
+            RoughServe.SERVICE_CORNERS)
 
         /** The 4 service-line corners ([CourtDetect.COURT4] order, pixels) of a court of the project. */
         internal fun startCorners(court: RoughCourt): DoubleArray? = runCatching {

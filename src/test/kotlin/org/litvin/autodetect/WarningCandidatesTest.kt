@@ -44,4 +44,40 @@ class WarningCandidatesTest {
         // A second must be fully in the gap: 10-16 s is cut to 11-16 s by a gap start at 10,5 s
         assertEquals(WarningCandidates.Stretch(11_000, 16_000, 0.2), WarningCandidates.stretches(curve(), 10_500, 19_000, emptyList()).single())
     }
+
+    /** R1: a gap with two stretches over 0,12, one at 0,11, and one that a row cuts. */
+    private fun r1Curve(): ResultCurve {
+        val prob = MutableList<Double?>(80) { 0.0 }
+        (10..13).forEach { prob[it] = 0.2 }      // 10-14 s, peak 0.2
+        (20..24).forEach { prob[it] = 0.15 }     // 20-25 s, peak 0.15 (more than 3,5 s after the first: not joined)
+        (30..34).forEach { prob[it] = 0.11 }     // 30-35 s, peak 0.11: below PEAK_ALL
+        (40..47).forEach { prob[it] = 0.3 }      // 40-48 s; a row takes 45-50 s, so 40-45 s stays
+        return ResultCurve(1.0, listOf(CurvePart(0L, prob)))
+    }
+
+    @Test
+    fun `R1 - each gap gives all its stretches with a peak of 0,12 or more, and a row cuts a stretch`() {
+        val gaps = WarningCandidates.gaps(listOf(5_000L to 8_000L, 50_000L to 60_000L), 0L, r1Curve())
+        assertEquals(listOf(0L to 5_000L, 8_000L to 50_000L, 60_000L to 80_000L), gaps)
+        val taken = listOf(45_500L..50_000L)
+        assertEquals(
+            listOf(
+                WarningCandidates.Stretch(10_000, 14_000, 0.2),
+                WarningCandidates.Stretch(20_000, 25_000, 0.15),
+                WarningCandidates.Stretch(40_000, 45_000, 0.3),
+            ),
+            WarningCandidates.curveCandidates(r1Curve(), gaps, taken),
+        )
+        // No point: one gap from the start of the first gap to the end of the curve
+        assertEquals(listOf(0L to 80_000L), WarningCandidates.gaps(emptyList(), 0L, r1Curve()))
+    }
+
+    @Test
+    fun `R1 - a curve candidate under a warning candidate or a decided record does not show`() {
+        val all = WarningCandidates.curveCandidates(r1Curve(), listOf(8_000L to 50_000L), listOf(45_500L..50_000L))
+        // A warning candidate at 19-24 s and a decided record ("Not a point") at 41-43 s
+        val shown = WarningCandidates.notBlocked(all, listOf(19_000L..24_000L, 41_000L..43_000L))
+        assertEquals(listOf(WarningCandidates.Stretch(10_000, 14_000, 0.2)), shown)
+        assertEquals(all, WarningCandidates.notBlocked(all, listOf(14_000L..20_000L)), "Touching is not an overlap")
+    }
 }

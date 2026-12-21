@@ -115,6 +115,67 @@ internal object ReviewGameMarks {
         return out
     }
 
+    /**
+     * E496 rule R1 (the user, 2026-12-20, "Score check with the serve side: option A"): the count of the first points
+     * of the list that the serve check uses. [decided]: the point has a winner or "No point". A point with no winner
+     * keeps the score. The check goes past up to [MAX_NO_WINNER] such points in a row when a later point has a winner:
+     * the user left them open on purpose. It stops at a longer run, and after the last point with a winner (the user did
+     * not review there yet): only the first point with no winner after it is checked, because its side is known.
+     */
+    fun checkedCount(decided: List<Boolean>): Int {
+        val lastDecided = decided.lastIndexOf(true)
+        var run = 0
+        for (index in decided.indices) {
+            if (run > MAX_NO_WINNER || (run > 0 && index > lastDecided)) return index
+            run = if (decided[index]) 0 else run + 1
+        }
+        return decided.size
+    }
+
+    /** E496: the most points with no winner in a row that the serve check goes past. */
+    const val MAX_NO_WINNER = 2
+
+    /**
+     * E496 rule R3: the place of a serve side warning. [from]: the first point after the last sure point whose side
+     * agreed with the score (or the first checked point); the warning point is the last point of the stretch.
+     * [noWinner]: the points with no winner in the stretch or earlier in the game of the warning point.
+     */
+    data class SideBreak(val from: String, val noWinner: List<String>)
+
+    /**
+     * E496 rule R2: the side warnings, one for each break. A sure point ([seen]) whose side differs from the side of the
+     * score ([sides]; null: not known) gets a warning only when the sure point before it with a known side agreed, or
+     * when it is the first such point. One error shifts the count of the points after it, so the next points that
+     * disagree get no warning. A point that agrees ends the run. [ids]: the checked points in list order ([checkedCount]);
+     * [decided]: the points with a winner or "No point". The tie-break count and the deciding point come with [sides].
+     */
+    fun sideBreaks(
+        ids: List<String>,
+        seen: Map<String, Seen>,
+        sides: Map<String, ServeSide?>,
+        places: Map<String, Place>,
+        decided: Set<String>,
+    ): Map<String, SideBreak> {
+        val out = LinkedHashMap<String, SideBreak>()
+        var agreed = true
+        var fromIndex = 0
+        ids.forEachIndexed { index, id ->
+            val saw = seen[id] ?: return@forEachIndexed
+            val expected = sides[id] ?: return@forEachIndexed
+            val ok = saw.side == expected
+            if (!ok && agreed) {
+                val game = places[id]?.game
+                val noWinner = ids.subList(0, index + 1).filterIndexed { i, other ->
+                    other !in decided && (i >= fromIndex || (game != null && places[other]?.game == game))
+                }
+                out[id] = SideBreak(ids[fromIndex], noWinner)
+            }
+            agreed = ok
+            if (ok) fromIndex = index + 1
+        }
+        return out
+    }
+
     /** True when most of [ends] are near, false when most are far, null on a tie (or no ends). */
     private fun majorityNear(ends: List<Boolean>): Boolean? {
         val near = ends.count { it }

@@ -469,7 +469,7 @@ class RoughPipeline(
          * its file plus its second, and ends at the latest at the start of the next file in [all]; a row that is then
          * shorter than [RoughRows.MIN_LEN] goes. Then the rows outside [range] go (for one file: the same rows as
          * [RoughRows.rows] with the range). With [change] (the picture change of each second of [prob]), the still rows
-         * go last ([RoughRows.withoutStill]).
+         * go last ([RoughRows.withoutStill]). After all these rules, each end moves by [endShift] ([RoughRows.END_SHIFT_S]).
          */
         internal fun rowsOf(
             prob: FloatArray,
@@ -477,6 +477,7 @@ class RoughPipeline(
             all: List<PartInfo>,
             range: ClosedFloatingPointRange<Double>?,
             change: FloatArray? = null,
+            endShift: Double = RoughRows.END_SHIFT_S,
         ): List<RoughRows.Row> {
             val out = ArrayList<Pair<RoughRows.Row, Double>>()
             var offset = 0
@@ -494,7 +495,8 @@ class RoughPipeline(
             val t0 = range?.start ?: 0.0
             val t1 = range?.endInclusive ?: Double.POSITIVE_INFINITY
             val inRange = out.filter { (row, _) -> row.start >= t0 && row.end <= t1 }
-            return if (change == null) inRange.map { it.first } else RoughRows.withoutStill(inRange.map { it.first }, inRange.map { it.second })
+            val kept = if (change == null) inRange.map { it.first } else RoughRows.withoutStill(inRange.map { it.first }, inRange.map { it.second })
+            return kept.map { it.copy(end = it.end + endShift) }
         }
     }
 }

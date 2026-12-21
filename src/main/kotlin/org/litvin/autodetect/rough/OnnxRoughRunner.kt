@@ -251,6 +251,7 @@ class OnnxRoughRunner(
                 }.also {
                     onProgress(RoughServeStage.SERVE, 1.0)
                     serveSeconds = (System.nanoTime() - t) / 1e9
+                    it?.let { o -> log.text("serve second pass (E496): ${o.secondPass} rows, ${o.secondRead} with a sure serve") }
                 }
             } else null
             val file = File(work, "result.json")
@@ -586,9 +587,11 @@ class OnnxRoughRunner(
          */
         /**
          * The serve step for one second of video with [REFERENCE_CORES] cores (E468: 3 pictures for each row, about
-         * 107 rows in an hour, 1.2 s for each picture with 8 pose threads: 6.3 min for each hour of video).
+         * 107 rows in an hour, 1.2 s for each picture with 8 pose threads: 6.3 min for each hour of video), plus the
+         * second pass ([RoughServeDense], E496: about 37 rows in an hour of m1220, about 14 s for each row when the
+         * reader thread reads the next row during the pose; 25 s with no overlap in the lab): 0.105 + 0.145.
          */
-        const val SERVE_SECONDS = 0.105
+        const val SERVE_SECONDS = 0.25
 
         /**
          * The input of the serve step from the run settings: doubles when [DetectSettings.format] is doubles; the court

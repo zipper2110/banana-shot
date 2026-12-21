@@ -96,6 +96,9 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         }
     }
 
+    /** The pose of one box (x1, y1, x2, y2) with no detector (the second serve pass, [RoughServeDense]). */
+    internal fun poseBox(bgr: ByteArray, w: Int, h: Int, box: FloatArray): Person = pose(bgr, w, h, box)
+
     /** The top-down pose of one box: the rtmlib crop (padding 1.25), the MMPose normalization, the heatmap decode. */
     private fun pose(bgr: ByteArray, w: Int, h: Int, b: FloatArray): Person {
         val cx = (b[0] + b[2]) * 0.5

@@ -61,6 +61,11 @@ class Serve(unittest.TestCase):
         self.assertFalse(truth.serve_points(95.0, False, "ad", self.p, "spanfs"))
         self.assertFalse(truth.serve_points(87.0, True, "ad", self.p, "spanfs"))    # 13 s before the start
 
+    def test_serve_class_keeps_the_first_serve_apart(self):
+        self.assertEqual(truth.serve_class(105.0, True, "ad", self.p)[0], "point")
+        self.assertEqual(truth.serve_class(95.0, True, "ad", self.p)[0], "first_serve")
+        self.assertEqual(truth.serve_class(95.0, True, "deuce", self.p), ("none", []))
+
 
 @unittest.skipUnless(have(*truth.EXPECTED), "no lab data")
 class Counts(unittest.TestCase):

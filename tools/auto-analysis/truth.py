@@ -34,7 +34,7 @@ Use:
   pts = truth.load("m1220")                       # stops if the count is not 160
   pairs, missed, extra = truth.match(finds, pts)  # finds: (start, end) spans or times in seconds
   print(truth.describe("m1220"))
-  truth.serve_points(toss, near, side, pts, mode="spanfs")   # serve finds: modes span and spanfs (S5 span.py)
+  truth.serve_class(toss, near, side, pts)   # serve finds: "point", "first_serve" or "none" (manager, 2026-12-21)
 Build (light CPU, seconds):  python truth.py build [mid ...]      Check all:  python truth.py check
 """
 import glob, json, os, sys
@@ -165,10 +165,20 @@ def load(mid, winners_only=False):
     return [p for p in pts if p.winner != "NONE"] if winners_only else pts
 
 
-def describe(mid):
+def describe(mid, serve_finds=None):
+    """The truth line of a report (rule 4). serve_finds: [(toss, near, side)] adds the count of each serve class
+    (serve_class, on the points with a winner): on a point, first serve of a point, not a point."""
     pts = load(mid)
     w = sum(1 for p in pts if p.winner != "NONE")
-    return f"truth {os.path.basename(_path(mid))}: {len(pts)} points, {w} with a winner"
+    text = f"truth {os.path.basename(_path(mid))}: {len(pts)} points, {w} with a winner"
+    if serve_finds is not None:
+        won = [p for p in pts if p.winner != "NONE"]
+        c = {k: 0 for k in SERVE_CLASSES}
+        for toss, near, side in serve_finds:
+            c[serve_class(toss, near, side, won)[0]] += 1
+        text += (f"; serve finds {len(serve_finds)}: on a point {c['point']}, first serve of a point "
+                 f"{c['first_serve']}, not a point {c['none']}")
+    return text
 
 
 def _span(f):
@@ -244,7 +254,8 @@ def serve_points(toss, near, side, points, mode="spanfs", lag=SERVE_LAG_S, pad=T
       span    the serve hit is in the point span: start - pad <= toss + lag <= end (S3 r4_trig.py, S5 span.py)
       spanfs  span; else the toss is the first serve (a fault) of a point that the author starts at the second
               serve: the point starts FIRST_SERVE_S after the toss, with the same side and the same server end
-              (when both are known). This part is a distance to the start, allowed only for this case.
+              (when both are known).
+    A first-serve find is not a find on a point (rule 2 has no exception): count it apart with serve_class.
     """
     hit = [p for p in points if p.start - pad <= toss + lag <= p.end]
     if hit or mode == "span":
@@ -254,6 +265,21 @@ def serve_points(toss, near, side, points, mode="spanfs", lag=SERVE_LAG_S, pad=T
     lo, hi = FIRST_SERVE_S
     return [p for p in points if lo < p.start - toss <= hi and p.side == side
             and (p.serverNear is None or near is None or p.serverNear == near)]
+
+
+SERVE_CLASSES = ("point", "first_serve", "none")
+
+
+def serve_class(toss, near, side, points, lag=SERVE_LAG_S, pad=TOL_S):
+    """The class of a serve find (manager, 2026-12-21): ("point", [points]) when the serve hit is in a point span
+    (the span mode); else ("first_serve", [points]) when the toss is the first serve (a fault) of a point that starts
+    FIRST_SERVE_S after it, with the same side and server end; else ("none", []), a false find. Report the three
+    counts apart: a first serve is neither a found point nor a false find of "not a point"."""
+    hit = serve_points(toss, near, side, points, "span", lag, pad)
+    if hit:
+        return "point", hit
+    fs = serve_points(toss, near, side, points, "spanfs", lag, pad)
+    return ("first_serve", fs) if fs else ("none", [])
 
 
 def _main(argv):

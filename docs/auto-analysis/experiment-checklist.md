@@ -30,6 +30,26 @@ Each experiment record has these 8 links:
 8. **Action points.** What we change, apply or stop, with an owner. If
    nothing changes, say so and say why.
 
+## Stages
+
+The user's rule (2026-12-21): break an experiment into stages. At least 2
+stages prevent a long run where a much simpler one is sufficient.
+
+1. **Stage 1: core proof.** Show the facts in the easy, cheap and reliable
+   way: a few cases, existing files, a small sample. If a straightforward
+   check of the facts costs no additional time or resources, use it.
+   Stage 1 decides if stage 2 is worth its cost.
+2. **Stage 2: extension.** Loop additions on the proof: more variations,
+   the borders of applicability, parameter adjustment.
+3. **Stage 3: confirmation (manager proposal, waits for the user).** Run
+   the chosen variant in the real chain: full matches that the earlier
+   stages did not use, the app code path, the cost for each hour of video.
+   Only for a result that will change the app.
+
+Each stage has its own 8 links and its own gates. Explorative experiments
+are allowed when a single short experiment cannot be set up; say so in the
+plan.
+
 ## The 3 gates
 
 Do a check against the chain at each gate. Write the result of the check in

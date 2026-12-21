@@ -171,9 +171,10 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         val scale = "format=nv12,scale=$fw:$fh"
         if (probe.fps1) {
             val expected = count ?: (probe.pictureTimes.size - first)
-            val method = HwDecode.method(ffmpeg)
+            val method = gpuMethod(video)
             return HwDecode.withFallback(method, expected, gpu = { hw ->
-                val run = stream(fps1Command(ffmpeg, video, first, expected, scale, hw), fw, fh, half, cancel, first, sink, strict = false, video,
+                val chain = HwDecode.chain(hw, source(video))
+                val run = stream(fps1Command(ffmpeg, video, first, expected, scale, chain), fw, fh, half, cancel, first, sink, strict = false, video,
                     stopAfter = HwDecode.failAfterForTest)
                 if (!run.ok && !cancel()) HwDecode.failed(ffmpeg, hw)
                 run.done to run.ok
@@ -332,9 +333,10 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
     fun framesAt(video: File, probe: Probe, times: DoubleArray, keyOnly: Boolean, start: Double): List<ByteArray?> {
         if (times.isEmpty()) return emptyList()
         val (fw, fh) = frameSize(probe)
-        val method = if (keyOnly && !HwDecode.keyframesOnGpu) null else HwDecode.method(ffmpeg)
+        val method = if (keyOnly && !HwDecode.keyframesOnGpu) null else gpuMethod(video)
         if (method != null) {
-            val (got, ok) = frames(framesAtCommand(ffmpeg, video, times, keyOnly, start, fw, fh, method), times.size, fw * fh * 3,
+            val chain = HwDecode.chain(method, source(video))
+            val (got, ok) = frames(framesAtCommand(ffmpeg, video, times, keyOnly, start, fw, fh, chain), times.size, fw * fh * 3,
                 strict = false, stopAfter = HwDecode.failAfterForTest)
             if (got.size == times.size) return got
             if (!ok) HwDecode.failed(ffmpeg, method)
@@ -342,6 +344,22 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         }
         val (got, _) = frames(framesAtCommand(ffmpeg, video, times, keyOnly, start, fw, fh, null), times.size, fw * fh * 3, strict = true)
         return got + List(times.size - got.size) { null }
+    }
+
+    /** The GPU method for [video]: the method of this PC, when [HwDecode.chain] has a chain for the video; else null. */
+    private fun gpuMethod(video: File): String? = HwDecode.method(ffmpeg)?.takeIf { HwDecode.chain(it, source(video)) != null }
+
+    /** The frame format and the rotation of [video] (one ffprobe for each file); unknown values give "" and 0. */
+    private fun source(video: File): HwDecode.Source = sources.computeIfAbsent("${video.absolutePath}|${video.length()}|${video.lastModified()}") {
+        runCatching {
+            val p = launch(listOf(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+                "stream=pix_fmt:stream_side_data=rotation", "-of", "json", video.absolutePath))
+            val json = p.inputStream.use { ObjectMapper().readTree(it) }
+            p.waitFor()
+            val st = json.path("streams").path(0)
+            val rot = st.path("side_data_list").firstOrNull { it.has("rotation") }?.path("rotation")?.asInt(0) ?: 0
+            HwDecode.Source(st.path("pix_fmt").asText(""), rot)
+        }.getOrDefault(HwDecode.Source("", 0))
     }
 
     /**
@@ -407,6 +425,48 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         /** For the lab: forget the failed methods. */
         internal fun resetForTest() = broken.clear()
 
+        /** The frame format of the decoder ([pixFmt], ffprobe pix_fmt) and the [rotation] tag of a video (ffprobe, degrees). */
+        data class Source(val pixFmt: String, val rotation: Int)
+
+        /** The GPU part of an ffmpeg command: the options before the input, and the filters before the CPU scale. */
+        data class Chain(val input: List<String>, val filters: String)
+
+        /** The ffmpeg format of the frames that stay in the GPU memory for [method], or null for an unknown method. */
+        internal fun outputFormat(method: String): String? = when (method) {
+            "d3d11va" -> "d3d11"
+            "dxva2" -> "dxva2_vld"
+            "videotoolbox" -> "videotoolbox_vld"
+            "cuda", "qsv", "vaapi" -> method
+            else -> null
+        }
+
+        /**
+         * The GPU chain of [method] for a video of [source], or null (the CPU reads the video). The frames stay in the GPU
+         * memory until the filter before it ("fps" or "select") drops the frames that are not used; then "hwdownload"
+         * copies only the used frames to the CPU memory (the lab, 2026-12-21: the copy of all 60 frames
+         * each second was the limit).
+         * The pictures stay byte-equal to those of the CPU command (lab check, 2026-12-21):
+         * - 8 bits (yuv420p): the GPU gives nv12, which is also the first CPU filter.
+         * - 10 bits (yuv420p10le): the GPU gives p010le. "format=yuv420p10le" moves it to the CPU decoder format with no
+         *   loss, so the CPU filters that follow convert the same values (p010le to nv12 directly is not equal).
+         * - ffmpeg does not turn GPU frames by the rotation tag, so a 180 degree tag gets "hflip,vflip" here. Other
+         *   rotations and other formats (yuvj420p: other range; 4:2:2; 12 bits) are not checked: they stay on the CPU.
+         */
+        internal fun chain(method: String, source: Source): Chain? {
+            val out = outputFormat(method) ?: return null
+            val download = when (source.pixFmt) {
+                "yuv420p" -> "hwdownload,format=nv12,"
+                "yuv420p10le" -> "hwdownload,format=p010le,format=yuv420p10le,"
+                else -> return null
+            }
+            val turn = when (Math.floorMod(source.rotation, 360)) {
+                0 -> ""
+                180 -> "hflip,vflip,"
+                else -> return null
+            }
+            return Chain(listOf("-hwaccel", method, "-hwaccel_output_format", out), download + turn)
+        }
+
         /** The method of [ffmpeg] for this PC, or null. A method that failed once in this app session is not used again. */
         fun method(ffmpeg: String): String? {
             val chosen = choose(System.getProperty("os.name") ?: "", listed.computeIfAbsent(ffmpeg, ::hwaccels), System.getProperty(PROPERTY))
@@ -470,30 +530,34 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         /**
          * The ffmpeg command of the slow path: one frame each second ("fps=1:round=down", picture k is the last frame
          * before k + 1 s), from the second [first] (a seek; the grid stays that of the full read), [count] pictures.
-         * [hwaccel]: the GPU decode method, or null for the CPU. The GPU frames come back to the CPU memory before the
-         * filters, so the filters and the pictures are those of the CPU command.
+         * [hw]: the GPU chain ([HwDecode.chain]), or null for the CPU. The "fps" filter drops the frames in the GPU memory;
+         * the CPU filters [scale] and the pictures are those of the CPU command.
          */
-        internal fun fps1Command(ffmpeg: String, video: File, first: Int, count: Int, scale: String, hwaccel: String?): List<String> =
-            listOf(ffmpeg, "-v", "error") + (hwaccel?.let { listOf("-hwaccel", it) } ?: emptyList()) +
+        internal fun fps1Command(ffmpeg: String, video: File, first: Int, count: Int, scale: String, hw: HwDecode.Chain?): List<String> =
+            listOf(ffmpeg, "-v", "error") + (hw?.input ?: emptyList()) +
                 (if (first > 0) listOf("-ss", first.toString()) else emptyList()) +
-                listOf("-i", video.absolutePath, "-an", "-vf", "fps=1:round=down,$scale", "-frames:v", count.toString(),
+                listOf("-i", video.absolutePath, "-an", "-vf", "fps=1:round=down,${hw?.filters ?: ""}$scale", "-frames:v", count.toString(),
                     "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
 
         /**
          * The ffmpeg command of [framesAt]: the frames at [times] found by their own time stamps (-copyts, one seek to the
-         * first time, a select filter of the times), as BGR [fw] x [fh]. [hwaccel]: the GPU method, or null for the CPU.
+         * first time, a select filter of the times), as BGR [fw] x [fh]. [hw]: the GPU chain ([HwDecode.chain]), or null
+         * for the CPU; the select filter drops the frames in the GPU memory.
          */
         internal fun framesAtCommand(ffmpeg: String, video: File, times: DoubleArray, keyOnly: Boolean, start: Double, fw: Int, fh: Int,
-            hwaccel: String?): List<String> {
+            hw: HwDecode.Chain?): List<String> {
             val sel = times.joinToString("+") { t -> "between(t\\,%.6f\\,%.6f)".format(Locale.ROOT, t - EPS, t + EPS) }
             val cmd = arrayListOf(ffmpeg, "-v", "error")
-            if (hwaccel != null) cmd += listOf("-hwaccel", hwaccel)
+            if (hw != null) cmd += hw.input
             if (keyOnly) cmd += listOf("-skip_frame", "nokey")
             cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, times[0] - start + EPS)),
-                "-i", video.absolutePath, "-an", "-vf", "select=$sel,format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
+                "-i", video.absolutePath, "-an", "-vf", "select=$sel,${hw?.filters ?: ""}format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
                 "-frames:v", times.size.toString(), "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1")
             return cmd
         }
+
+        /** The [HwDecode.Source] of each video file (path, length and time of the file). */
+        private val sources = ConcurrentHashMap<String, HwDecode.Source>()
 
         /** The ffprobe and ffmpeg processes that run now ([stopAll]). */
         private val live: MutableSet<Process> = ConcurrentHashMap.newKeySet()

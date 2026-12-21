@@ -41,10 +41,11 @@ stages prevent a long run where a much simpler one is sufficient.
    Stage 1 decides if stage 2 is worth its cost.
 2. **Stage 2: extension.** Loop additions on the proof: more variations,
    the borders of applicability, parameter adjustment.
-3. **Stage 3: confirmation (manager proposal, waits for the user).** Run
-   the chosen variant in the real chain: full matches that the earlier
-   stages did not use, the app code path, the cost for each hour of video.
-   Only for a result that will change the app.
+3. **Stage 3: confirmation.** Run the chosen variant in the real chain:
+   full matches that the earlier stages did not use, the app code path,
+   the cost for each hour of video. Only at the end, for a result that
+   will change the app. Keep the balance: enough to show that it works
+   well, and no larger run when a larger run gives no more value.
 
 Each stage has its own 8 links and its own gates. Explorative experiments
 are allowed when a single short experiment cannot be set up; say so in the

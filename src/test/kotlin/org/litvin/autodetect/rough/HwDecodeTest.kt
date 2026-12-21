@@ -41,6 +41,21 @@ class HwDecodeTest {
         assertEquals(listOf("ffmpeg", "-v", "error", "-i"), RoughMedia.fps1Command("ffmpeg", video, 0, 5, "s", null).take(4), "no seek at 0")
     }
 
+    @Test
+    fun `the serve window command keeps the seek and the select by time, with -hwaccel before the input`() {
+        val video = File("a.mp4")
+        val times = doubleArrayOf(593.005767, 593.105756)
+        val cpu = RoughMedia.framesAtCommand("ffmpeg", video, times, false, 0.0, 1920, 1080, null)
+        val gpu = RoughMedia.framesAtCommand("ffmpeg", video, times, false, 0.0, 1920, 1080, "d3d11va")
+        assertEquals(listOf("ffmpeg", "-v", "error", "-copyts", "-noaccurate_seek", "-ss", "593.006267", "-i", video.absolutePath,
+            "-an", "-vf", "select=between(t\\,593.005267\\,593.006267)+between(t\\,593.105256\\,593.106256),format=nv12,scale=1920:1080",
+            "-fps_mode", "passthrough", "-frames:v", "2", "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1"), cpu)
+        assertEquals(cpu.take(3) + listOf("-hwaccel", "d3d11va") + cpu.drop(3), gpu)
+        val key = RoughMedia.framesAtCommand("ffmpeg", video, times, true, 500.0, 1920, 1080, "d3d11va")
+        assertEquals(listOf("-hwaccel", "d3d11va", "-skip_frame", "nokey", "-copyts"), key.subList(3, 8))
+        assertEquals("93.006267", key[key.indexOf("-ss") + 1], "the seek is in the time of the file")
+    }
+
     /** The pictures of one read: (GPU result, the offsets of the CPU reads, the total, the log). */
     private fun read(method: String?, expected: Int, gpuDone: Int, gpuOk: Boolean): Triple<Int, List<Int>, String> {
         val cpuFrom = ArrayList<Int>()

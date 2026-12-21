@@ -22,6 +22,11 @@ import kotlin.math.sqrt
  * - pipeline: the Rough run with -Dbananashot.hwaccel=none and with [method]: the rows, the rally curve and the DINO
  *   rows (cosine).
  * -Dlab.count=N (pictures, fallback): only the first N pictures (a long 4K video); the time for each hour counts N s.
+ * - serve: [RoughMedia.framesAt] on serve windows: the trace times of the first N rows of a serve file (S5's
+ *   serve-m1220-c2.json: 10 times each second from -2 to +5 s of the row start), in parts of 30 times as the second
+ *   serve read. CPU against [method]: the time for each row and the frame differences; a forced fallback in the middle of
+ *   each window (it must give the CPU frames); and the keyframe read at the row start (keyOnly) on the CPU and the GPU.
+ *   Usage: serve <video> <out> <natives> <method> <N> <serve file>
  * The natives folder has ffmpeg\bin, models and onnxruntime.
  */
 object GpuDecodeLabMain {
@@ -129,6 +134,54 @@ object GpuDecodeLabMain {
                 if (cos.isNotEmpty()) println("DINO cosine: ${cos.size} rows, min ${"%.5f".format(Locale.ROOT, cos.first())}, " +
                     "p01 ${"%.5f".format(Locale.ROOT, cos[cos.size / 100])}, median ${"%.5f".format(Locale.ROOT, cos[cos.size / 2])}")
             }
+            "serve" -> {
+                val n = args.getOrNull(5)?.toInt() ?: 20
+                val rows = com.fasterxml.jackson.databind.ObjectMapper().readTree(File(args[6]))["rows"].take(n)
+                val windows = rows.map { r -> r["trace"]["times"].map { it.asDouble() }.toDoubleArray() }
+                val start = media.startTime(video)
+                fun read(m: String, keyOnly: Boolean, times: DoubleArray): Pair<List<ByteArray?>, Double> {
+                    System.setProperty(RoughMedia.HwDecode.PROPERTY, m)
+                    val t = System.nanoTime()
+                    val f = times.toList().chunked(30).flatMap { media.framesAt(video, base, it.toDoubleArray(), keyOnly, start) }
+                    return f to (System.nanoTime() - t) / 1e9
+                }
+                val diff = Diff(); val forced = Diff(); val key = Diff()
+                var tc = 0.0; var tg = 0.0; var tkc = 0.0; var tkg = 0.0; var nulls = 0; var frames = 0
+                RoughMedia.HwDecode.resetForTest()
+                for ((i, w) in windows.withIndex()) {
+                    val (c, a) = read("none", false, w)
+                    val (g, b) = read(method, false, w)
+                    tc += a; tg += b; frames += w.size
+                    nulls += c.count { it == null } + g.count { it == null }
+                    c.indices.forEach { j -> if (c[j] != null && g[j] != null) diff.addRaw(c[j]!!, g[j]!!) }
+                    // the forced fallback: the GPU stops after 12 frames, then the CPU reads the part again (and the next
+                    // parts of the window: a failed method is not used again)
+                    RoughMedia.HwDecode.failAfterForTest = 12
+                    val (fb, _) = read(method, false, w)
+                    RoughMedia.HwDecode.failAfterForTest = null
+                    RoughMedia.HwDecode.resetForTest()
+                    c.indices.forEach { j -> if (c[j] != null && fb[j] != null) forced.addRaw(c[j]!!, fb[j]!!) }
+                    if (!base.fps1) {
+                        // the first serve read: the keyframes of the row (row start to +5 s)
+                        val a0 = rows[i]["rowStart"].asDouble()
+                        val kt = base.pictureTimes.filter { it >= a0 - 1e-6 && it <= a0 + 5 }.toDoubleArray()
+                        if (kt.isNotEmpty()) {
+                            val (kc, x) = read("none", true, kt)
+                            RoughMedia.HwDecode.keyframesOnGpu = true
+                            val (kg, y) = read(method, true, kt)
+                            RoughMedia.HwDecode.keyframesOnGpu = false
+                            tkc += x; tkg += y
+                            kc.indices.forEach { j -> if (kc[j] != null && kg[j] != null) key.addRaw(kc[j]!!, kg[j]!!) }
+                        }
+                    }
+                }
+                val k = windows.size.toDouble()
+                println("Serve windows: ${windows.size} rows, $frames frames, null frames $nulls")
+                println("CPU: %.2f s for each row; GPU %s: %.2f s for each row".format(Locale.ROOT, tc / k, method, tg / k))
+                println("Frames GPU against CPU: $diff")
+                println("Forced fallback (stop after 12 frames) against CPU (must be equal): $forced")
+                if (!base.fps1) println("Keyframe read: CPU %.2f s, GPU %.2f s for each row; frames: %s".format(Locale.ROOT, tkc / k, tkg / k, key))
+            }
             else -> error("unknown mode $mode")
         }
     }
@@ -142,6 +195,9 @@ object GpuDecodeLabMain {
     /** The pixel differences of pictures: the equal pictures, the largest and the mean absolute difference. */
     private class Diff {
         var count = 0; var equal = 0; var max = 0; var sum = 0.0
+        /** A frame of any size (the 1920 px BGR frames of the serve windows). */
+        fun addRaw(a: ByteArray, b: ByteArray) = if (a.size == b.size) add(a, b) else { count++; max = 255 }
+
         fun add(a: ByteArray, b: ByteArray) {
             count++
             var m = 0; var s = 0L

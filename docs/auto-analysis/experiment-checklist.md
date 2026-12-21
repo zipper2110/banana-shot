@@ -1,0 +1,78 @@
+# Experiment checklist
+
+The user's rule (2026-12-21): be meticulous about experiments. An experiment
+is a chain. If one link fails, the whole chain is compromised. Use this
+checklist for every experiment of the auto-analysis lab and the gap program.
+
+## The chain
+
+Each experiment record has these 8 links:
+
+1. **Hypothesis.** One statement that the experiment can prove or disprove.
+   Say if it is about the fectz or the rulz.
+2. **Expected result.** The numbers or the outcome that you expect, with
+   the limit that separates "yes" from "no". Give the noise level (for
+   example, the seed spread) and say that a change inside the noise is no
+   change.
+3. **Impact.** The value of the outcome: what it can change for the user
+   (recall, false rows, run time for each hour of video, review time), and
+   how much. An experiment with a small possible impact needs a reason.
+4. **What was run.** The method, the inputs (file paths), the truth
+   (`truth.describe(mid)`: file and point count), the match rule, the
+   scripts, the code version and the cost (time for each hour of video).
+5. **Actual result.** The measured numbers, in the same form as the
+   expected result. No interpretation here.
+6. **Interpretation.** What the numbers mean. Compare with the expected
+   result and the noise. Name the other causes that can explain the
+   numbers, and say why you reject them or that they stay open.
+7. **New knowledge.** What we know now that we did not know before. Also a
+   negative result.
+8. **Action points.** What we change, apply or stop, with an owner. If
+   nothing changes, say so and say why.
+
+## The 3 gates
+
+Do a check against the chain at each gate. Write the result of the check in
+the record. If a link fails, fix it before you go on.
+
+### Gate 1: plan
+
+- Links 1 to 3 are written before the run.
+- The expected result has a decision limit and a noise level.
+- The impact is large enough for the cost.
+
+### Gate 2: before the run
+
+- The method is the right and optimal fit to test the hypothesis: it
+  changes only the item under test, and it does not answer a different
+  question.
+- The inputs are the correct files: the file that the chain or the bench
+  opens, not a file with a similar name.
+- The truth is complete: one shared truth for each match, loaded with
+  `tools/auto-analysis/truth.py`. The point count agrees with the final
+  project.
+- The match rule is stated: span overlap, and the serve classes (on a
+  point, first serve of a point, not a point).
+- The control is in place: a baseline run, the same seeds, or a hold-out
+  set.
+- A small smoke run gives sane numbers before the full run.
+
+### Gate 3: after the run
+
+- Each number comes from the stated inputs and the stated truth. Recount
+  one sample by hand.
+- Recall and false rates use the points with a winner. Safety checks
+  (real points lost, truth pairs) use all points, the NONE marks included.
+- A false row is checked on the frames before it is called false, when
+  the count changes a decision.
+- The interpretation does not claim more than the numbers show. A gain
+  inside the noise is no gain.
+- The new knowledge and the action points are written, and the decision
+  row is in `gap-program.md`.
+
+## Report format
+
+Reports to the manager and the user use the 8 links in this order:
+hypothesis / expected result / impact / what was run / actual result /
+interpretation / new knowledge / action points. Give costs for each hour of
+video.

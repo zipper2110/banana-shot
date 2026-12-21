@@ -481,6 +481,9 @@ to the first 10.
 
 ### Tactic 4: one honest Reddit post on r/10s
 
+- Stopped (the author, 2026-12-22): the author asked the r/10s moderators,
+  and they do not allow posts about the app. Do not make the post below on
+  r/10s, and do not hide the app in another type of post.
 - Before the post: take part in r/10s for 1 to 2 weeks. Answer questions
   about recording and gear.
 - The post: your story, one 30-second clip or a link to your match video,

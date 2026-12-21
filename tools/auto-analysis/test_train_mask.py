@@ -41,6 +41,16 @@ class TrainMask(unittest.TestCase):
         import rally_model
         self.assertIn("lab.train_mask(m)", inspect.getsource(rally_model.train))
 
+    def test_no_training_or_check_in_the_tools_uses_the_plain_span_mask(self):
+        # seq_eval.py and train_eval.py train and compute the AUC on this mask; the rule covers both
+        import glob, os
+        here = os.path.dirname(os.path.abspath(__file__))
+        for f in glob.glob(os.path.join(here, "*.py")):
+            if os.path.basename(f) in ("lab.py", "test_train_mask.py"):
+                continue
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                self.assertNotIn("lab.span_mask(", fh.read(), os.path.basename(f))
+
 
 if __name__ == "__main__":
     unittest.main()

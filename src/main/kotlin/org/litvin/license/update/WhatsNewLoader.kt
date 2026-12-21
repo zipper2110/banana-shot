@@ -22,7 +22,10 @@ import java.util.IdentityHashMap
 import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 
-/** An image of the page in a local file, with its size in pixels. */
+/**
+ * An image of the page in a local file, with its size in logical px. For a 2x file (`<name>@2x.png`) the size is half
+ * of its pixels; the popup draws the pixels sharp on a scaled screen (site task 109).
+ */
 data class LocalImage(val uri: URI, val width: Int, val height: Int)
 
 /**
@@ -60,21 +63,48 @@ class WhatsNewLoader(
         null
     }
 
-    private fun loadImage(uri: URI, index: Int): LocalImage? = try {
+    /**
+     * The image of [uri] in a local file. First it tries the 2x file next to it (`zoom.png` → `zoom@2x.png`, site task
+     * 109) and shows it at half size. When there is no valid 2x file, it loads [uri]. Older apps know only [uri], so the
+     * page names the 1x file.
+     */
+    private fun loadImage(uri: URI, index: Int): LocalImage? = loadTwoX(uri, index) ?: loadOneX(uri, index)
+
+    /** The 2x file at half size, or null. A missing or bad 2x file is normal (many pages have none): no warning. */
+    private fun loadTwoX(uri: URI, index: Int): LocalImage? = try {
+        val twoX = twoX(uri)
+        val bytes = twoX?.let { fetch(it, MAX_IMAGE_BYTES) }?.takeIf { it.size <= MAX_IMAGE_BYTES }
+        val image = bytes?.let { ImageIO.read(ByteArrayInputStream(it)) }
+        if (bytes == null || image == null) {
+            null
+        } else {
+            val file = save(bytes, index)
+            LocalImage(file.toUri(), half(image.width), half(image.height))
+        }
+    } catch (failure: Exception) {
+        logger.debug(failure) { "What's new: no 2x image for $uri" }
+        null
+    }
+
+    private fun loadOneX(uri: URI, index: Int): LocalImage? = try {
         val bytes = fetch(uri, MAX_IMAGE_BYTES)
         val image = bytes?.takeIf { it.size <= MAX_IMAGE_BYTES }?.let { ImageIO.read(ByteArrayInputStream(it)) }
         if (bytes == null || image == null) {
             logger.warn { "What's new: the image did not load or is not PNG, JPEG, GIF, or BMP: $uri" }
             null
         } else {
-            val file = imageFolder().resolve("image-$index")
-            Files.write(file, bytes)
-            file.toFile().deleteOnExit()
-            LocalImage(file.toUri(), image.width, image.height)
+            LocalImage(save(bytes, index).toUri(), image.width, image.height)
         }
     } catch (failure: Exception) {
         logger.warn(failure) { "What's new: the image did not load: $uri" }
         null
+    }
+
+    private fun save(bytes: ByteArray, index: Int): Path {
+        val file = imageFolder().resolve("image-$index")
+        Files.write(file, bytes)
+        file.toFile().deleteOnExit()
+        return file
     }
 
     companion object {
@@ -84,6 +114,21 @@ class WhatsNewLoader(
         val TIMEOUT: Duration = Duration.ofSeconds(10)
 
         private val logger = KotlinLogging.logger {}
+
+        /**
+         * The address of the 2x file of [uri]: `@2x` before the extension of the file name (`zoom.png` → `zoom@2x.png`).
+         * Null when the name has no extension, already is a 2x name, or the address has a query.
+         */
+        fun twoX(uri: URI): URI? {
+            val path = uri.rawPath ?: return null
+            val name = path.substringAfterLast('/')
+            val dot = name.lastIndexOf('.')
+            if (dot <= 0 || name.substring(0, dot).endsWith("@2x") || uri.rawQuery != null || uri.rawFragment != null) return null
+            // "./" keeps a name with ":" from reading as a scheme.
+            return uri.resolve("./" + name.substring(0, dot) + "@2x" + name.substring(dot))
+        }
+
+        private fun half(pixels: Int) = ((pixels + 1) / 2).coerceAtLeast(1)
 
         /** The production loader: the HTTPS trust of the update server, and redirects to HTTPS only. */
         fun production(): WhatsNewLoader {

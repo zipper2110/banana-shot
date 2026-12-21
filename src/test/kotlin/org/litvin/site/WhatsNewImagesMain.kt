@@ -70,8 +70,10 @@ import kotlin.random.Random
  *   site/public/assets/frames/hero.webp, scoring.webp and picture.webp (`ffmpeg -i <webp> -q:v 2 <jpg>`).
  *   Also the timeline zoom (option C of site decision 94): the Points timeline of TimelinePreviewSample (2.5 h,
  *   200 points), with a magnifier that shows the same place zoomed in. It needs no shots.
- * The images are 546 logical px wide, as the images of 1.4.0, on the background of the popup. Since site task 108 they
- * have 2x pixels (1092 px): the app shows them at 546 px, sharp on a scaled screen. `--scale=1` makes the old 1x size.
+ * The images are 546 logical px wide, as the images of 1.4.0, on the background of the popup. Each image has two files
+ * (site tasks 108 and 109): `zoom.png` (546 px) for the Markdown page and older apps, and `zoom@2x.png` (1092 px).
+ * The app (since site task 109) loads the @2x file when it exists and shows it at 546 px, sharp on a scaled screen.
+ * A language file `zoom.ru.png` gets `zoom.ru@2x.png`.
  *
  * Run it from the repository root (not headless, because the dialog needs a window peer):
  * ```
@@ -84,17 +86,15 @@ import kotlin.random.Random
  * - `--frame=<file.png>`: the video frame of the preview image. The default is `target/wn150/hero.png`
  *   (`ffmpeg -i site/public/assets/frames/hero.webp target/wn150/hero.png`).
  * - `--shots=<folder>`: 2.0.0 only, the folder with `wiz`. The default is `target/wn200`.
- * - `--scale=<1|2>`: the pixels for each logical px. The default is 2.
  */
 fun main(args: Array<String>) {
     Locale.setDefault(Locale.US)
     val options = args.associate { arg ->
-        require(arg.startsWith("--") && "=" in arg) { "Unknown argument: $arg. Use --release=, --out=, --language=, --frame=, --shots=, or --scale=." }
+        require(arg.startsWith("--") && "=" in arg) { "Unknown argument: $arg. Use --release=, --out=, --language=, --frame=, or --shots=." }
         arg.removePrefix("--").substringBefore('=') to arg.substringAfter('=')
     }
-    val unknown = options.keys - setOf("release", "out", "language", "frame", "shots", "scale")
-    require(unknown.isEmpty()) { "Unknown options: $unknown. Use --release=, --out=, --language=, --frame=, --shots=, or --scale=." }
-    WhatsNewImages.scale = (options["scale"] ?: "2").toInt().also { require(it in 1..2) { "Use --scale=1 or --scale=2." } }
+    val unknown = options.keys - setOf("release", "out", "language", "frame", "shots")
+    require(unknown.isEmpty()) { "Unknown options: $unknown. Use --release=, --out=, --language=, --frame=, or --shots=." }
     val release = options["release"] ?: "1.6.0"
     require(release in setOf("1.5.0", "1.6.0", "2.0.0")) { "Unknown release: $release. Use 1.5.0, 1.6.0, or 2.0.0." }
     val language = options["language"]?.let { code ->
@@ -108,33 +108,39 @@ fun main(args: Array<String>) {
         Theme.start(AppTheme.DARK)
         if (release == "1.5.0") {
             val frame = ImageIO.read(File(options["frame"] ?: "target/wn150/hero.png"))
-            write(WhatsNewImages.files(), File(out, "several-files$suffix.png"))
-            write(WhatsNewImages.preview(frame), File(out, "export-preview$suffix.png"))
+            write({ WhatsNewImages.files() }, File(out, "several-files$suffix.png"))
+            write({ WhatsNewImages.preview(frame) }, File(out, "export-preview$suffix.png"))
         } else if (release == "2.0.0") {
             val shots = File(options["shots"] ?: "target/wn200")
             val code = language?.code ?: AppLanguage.ENGLISH.code
             val tag = if (code == AppLanguage.ENGLISH.code) "" else "-$code"
             val result = ImageIO.read(File(shots, "wiz/detect-tab-1280x900-100$tag-5-result.png"))
-            write(WhatsNewImages.detectionResult(result), File(out, "detection$suffix.png"))
-            write(WhatsNewImages.zoomLens(), File(out, "zoom$suffix.png"))
+            write({ WhatsNewImages.detectionResult(result) }, File(out, "detection$suffix.png"))
+            write({ WhatsNewImages.zoomLens() }, File(out, "zoom$suffix.png"))
         } else {
-            write(WhatsNewImages.tableTennis(), File(out, "table-tennis$suffix.png"))
+            write({ WhatsNewImages.tableTennis() }, File(out, "table-tennis$suffix.png"))
         }
     }
     System.exit(0)
 }
 
-private fun write(image: BufferedImage, file: File) {
-    ImageIO.write(image, "png", file)
-    println("${file.path}: ${image.width} x ${image.height}")
+/** Writes [file] (1x) and its @2x file (`zoom.png` and `zoom@2x.png`) with the image of [make]. */
+private fun write(make: () -> BufferedImage, file: File) {
+    for (scale in listOf(1, 2)) {
+        WhatsNewImages.scale = scale
+        val image = make()
+        val out = if (scale == 1) file else File(file.parentFile, file.name.removeSuffix(".png") + "@2x.png")
+        ImageIO.write(image, "png", out)
+        println("${out.path}: ${image.width} x ${image.height}")
+    }
 }
 
 internal object WhatsNewImages {
     const val WIDTH = 546
     private const val PAD = 20
 
-    /** The pixels for each logical px: 2 makes images with 2x pixels (site task 108). */
-    var scale = 2
+    /** The pixels for each logical px: 1 for the 1x file, 2 for the @2x file (site tasks 108 and 109). */
+    var scale = 1
     private val BACKGROUND = Color(0x1D2126)
     private val FRAME_LINE = Color(0x2C3138)
 

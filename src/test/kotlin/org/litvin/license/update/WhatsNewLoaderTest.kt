@@ -72,6 +72,46 @@ class WhatsNewLoaderTest {
     }
 
     @Test
+    fun `a 2x file next to the image shows at half size, and the 1x file does not load`() {
+        files[URI("https://example.invalid/changelog/1.4.0/zoom.png")] = png(546, 196)
+        files[URI("https://example.invalid/changelog/1.4.0/zoom@2x.png")] = png(1092, 391)
+        page("![Zoom](zoom.png)")
+
+        val html = assertNotNull(loader.load(pageUrl, 546))
+
+        assertTrue(html.contains("width=\"546\" height=\"196\""), html)
+        assertEquals(1092, ImageIO.read(folder.resolve("image-0").toFile()).width)
+        assertFalse(URI("https://example.invalid/changelog/1.4.0/zoom.png") in requests)
+    }
+
+    @Test
+    fun `with no 2x file or a bad 2x file, the 1x file shows`() {
+        files[URI("https://example.invalid/a.png")] = png(40, 20)
+        files[URI("https://example.invalid/b.png")] = png(30, 10)
+        files[URI("https://example.invalid/b@2x.png")] = "not an image".toByteArray()
+        page("![A](https://example.invalid/a.png)\n\n![B](https://example.invalid/b.png)")
+
+        val html = assertNotNull(loader.load(pageUrl, 500))
+
+        assertTrue(html.contains("width=\"40\" height=\"20\""), html)
+        assertTrue(html.contains("width=\"30\" height=\"10\""), html)
+        assertEquals(
+            listOf("a@2x.png", "a.png", "b@2x.png", "b.png").map { URI("https://example.invalid/$it") },
+            requests.drop(1),
+        )
+    }
+
+    @Test
+    fun `the 2x address puts @2x before the extension`() {
+        assertEquals(URI("https://example.invalid/c/zoom@2x.png"), WhatsNewLoader.twoX(URI("https://example.invalid/c/zoom.png")))
+        assertEquals(URI("https://example.invalid/c/my%20shot@2x.png"), WhatsNewLoader.twoX(URI("https://example.invalid/c/my%20shot.png")))
+        assertEquals(URI("https://example.invalid/a.b@2x.png"), WhatsNewLoader.twoX(URI("https://example.invalid/a.b.png")))
+        assertNull(WhatsNewLoader.twoX(URI("https://example.invalid/c/zoom")))
+        assertNull(WhatsNewLoader.twoX(URI("https://example.invalid/c/zoom@2x.png")))
+        assertNull(WhatsNewLoader.twoX(URI("https://example.invalid/c/zoom.png?v=2")))
+    }
+
+    @Test
     fun `an image that does not load, is not HTTPS, or is not an image does not show, and the page stays`() {
         files[URI("https://example.invalid/text.png")] = "not an image".toByteArray()
         files[URI("http://example.invalid/plain.png")] = png(10, 10)

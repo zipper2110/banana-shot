@@ -102,6 +102,17 @@ class TimeAxisTest {
     }
 
     @Test
+    fun `clearly fewer pictures than times stop the run, a short end does not`() {
+        assertTrue(RoughPipeline.tooFewPictures(29, 20), "2.0.0 with a start time: 20 pictures for 29 times")
+        assertTrue(RoughPipeline.tooFewPictures(30, 27))
+        assertTrue(!RoughPipeline.tooFewPictures(30, 28), "2 missing pictures at the end")
+        assertTrue(!RoughPipeline.tooFewPictures(30, 30))
+        assertTrue(!RoughPipeline.tooFewPictures(30, 31), "more pictures than times")
+        assertTrue(!RoughPipeline.tooFewPictures(3600, 3562), "a 1 h file: 2 + 36 missing pictures")
+        assertTrue(RoughPipeline.tooFewPictures(3600, 3561))
+    }
+
+    @Test
     fun `no picture gives null`() {
         assertNull(RoughMedia.timeline(DoubleArray(0), DoubleArray(0), 0.0))
         assertNull(RoughMedia.timeline(frames(0.0, 0.5), DoubleArray(0), 0.0), "a slow path video shorter than 1 s")

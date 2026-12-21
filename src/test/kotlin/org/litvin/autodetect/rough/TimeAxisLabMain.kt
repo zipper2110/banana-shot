@@ -10,10 +10,11 @@ import java.util.Locale
  * the second run reads only the sound again. Usage: TimeAxisLabMain <video> <out folder> <natives folder> <cache folder>.
  * Writes rows.json (both row lists and the compare) and prints the compare.
  *
- * Mode "cuts": TimeAxisLabMain cuts <cuts folder> <out folder> <natives folder>. For each synthetic cut of S4 (syn_*,
- * ws/s4/a_off/cuts: each picture has its frame number as 12 black or white blocks) it writes <name>.json (the path, the
- * picture times and the frame number of each picture) and <name>.f32 (the sound of [RoughMedia.audio], mono float),
- * for the compare with S4's reference decode (rmgap_ref.py).
+ * Mode "cuts": TimeAxisLabMain cuts <folder> <out folder> <natives folder>. For each test file of S4 (syn_*, s*, real_*;
+ * ws/s4/a_off/cuts and cases2: in a synthetic file each picture has its frame number as 12 black or white blocks) it
+ * writes <name>.json (the path, the picture times, the frame number of each picture, the sound lead) and <name>.f32
+ * (the sound of [RoughMedia.audio], mono float), for the compare with S4's reference (compare_cuts.py,
+ * compare_table.py in ws/s2/axis). -Dbananashot.hwaccel=none keeps the pictures on the CPU.
  */
 object TimeAxisLabMain {
     @JvmStatic
@@ -90,7 +91,8 @@ object TimeAxisLabMain {
         val exe = if (System.getProperty("os.name").lowercase(Locale.ROOT).startsWith("windows")) ".exe" else ""
         val media = RoughMedia(File(natives, "ffmpeg/bin/ffmpeg$exe").absolutePath, File(natives, "ffmpeg/bin/ffprobe$exe").absolutePath)
         val w = RoughMedia.WIDTH
-        for (f in folder.listFiles { x -> x.name.startsWith("syn_") && !x.name.endsWith(".wav") }!!.sortedBy { it.name }) {
+        val names = Regex("^(syn_|s\\d|real_).*\\.(mp4|mov|mkv|m4v)$", RegexOption.IGNORE_CASE)
+        for (f in folder.listFiles { x -> names.matches(x.name) }!!.sortedBy { it.name }) {
             val probe = runCatching { media.probe(f) }.getOrElse { println("${f.name}: no probe (${it.message})"); continue }
             val marks = ArrayList<Int>()
             runCatching {

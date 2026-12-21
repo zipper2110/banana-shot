@@ -35,6 +35,7 @@ Sources (the final projects):
 Use:
   import truth
   pts = truth.load("m1220")                       # the 157 points with a winner; stops if the project is not 160
+  truth.by_n("m1220")[12]                         # app point #12 (never pts[11]: a position is not an app number)
   pairs, missed, extra = truth.match(finds, pts)  # finds: (start, end) spans or times in seconds
   truth.match(finds, pts).on_none                 # the finds on a NONE mark (not found, not false)
   print(truth.describe("m1220"))
@@ -166,8 +167,30 @@ def load(mid, winners_only=True):
         raise TruthError(f"{mid}: the truth file differs from the project (a mark changed): "
                          f"run 'python truth.py build {mid}'")
     pts = [Point(**p) for p in doc["points"]]
+    if any(p.n != i + 1 for i, p in enumerate(pts)):
+        raise TruthError(f"{mid}: the point numbers are not 1..{len(pts)} in time order: run 'python truth.py build {mid}'")
     _MATCH_OF.update({p.id: mid for p in pts})
-    return [p for p in pts if p.winner != "NONE"] if winners_only else pts
+    return PointList(p for p in pts if p.winner != "NONE") if winners_only else pts
+
+
+class PointList(list):
+    """The points with a winner (load(mid)). A list position here is NOT the app number, because the NONE marks are
+    left out: so pts[i] with an int stops with a clear error (S3 rate_score.case, 2026-12-21, counted the wrong
+    points by pts[n - 1]). Use by_n(mid)[n] for an app number, or a loop (for, enumerate, zip, len, slices work).
+    For a real list position use pts.at(i)."""
+    def __getitem__(self, i):
+        if isinstance(i, int):
+            raise TruthError("a position in load(mid) is not the app number (the NONE marks are left out): use "
+                             "truth.by_n(mid)[n] for app number n, or .at(i) for list position i")
+        return list.__getitem__(self, i)
+
+    def at(self, i):
+        return list.__getitem__(self, i)
+
+
+def by_n(mid):
+    """{app number: point} of all points of match mid, NONE marks included (the app numbers count them)."""
+    return {p.n: p for p in load(mid, winners_only=False)}
 
 
 def nones(mid):
@@ -185,8 +208,8 @@ def _split(points, none_marks):
     nm = [p for p in points if p.winner == "NONE"]
     if none_marks is not None:
         nm += [p for p in none_marks if p.n not in {q.n for q in nm}]
-    elif not nm and points and points[0].id in _MATCH_OF:
-        nm = nones(_MATCH_OF[points[0].id])
+    elif not nm and points and next(iter(points)).id in _MATCH_OF:
+        nm = nones(_MATCH_OF[next(iter(points)).id])
     return won, nm
 
 

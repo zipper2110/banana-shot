@@ -109,6 +109,21 @@ class Counts(unittest.TestCase):
         self.assertTrue(all(p.winner != "NONE" for m in truth.EXPECTED for p in truth.load(m)))
         self.assertEqual([p.n for p in truth.nones("m1220")], [119, 120, 160])
 
+    def test_a_position_in_the_winner_list_is_no_app_number(self):
+        pts = truth.load("m1220")
+        with self.assertRaises(truth.TruthError):
+            pts[118]                                   # app #119 is a NONE mark: pts[118] would be #121
+        self.assertEqual(pts.at(118).n, 121)
+        self.assertEqual(truth.by_n("m1220")[121], pts.at(118))
+        self.assertEqual(truth.by_n("m1220")[119].winner, "NONE")
+        self.assertEqual([p.n for p in pts[:2]], [1, 2])          # slices and loops still work
+        self.assertEqual(len([p for p in pts]), 157)
+
+    def test_the_list_of_all_points_keeps_position_equal_to_app_number_minus_1(self):
+        for mid in truth.EXPECTED:
+            allp = truth.load(mid, winners_only=False)
+            self.assertTrue(all(allp[i].n == i + 1 for i in range(len(allp))), mid)
+
     def test_describe_names_the_excluded_none_marks(self):
         self.assertEqual(truth.describe("m1220"),
                          "truth m1220.json: 157 points with a winner; NONE marks excluded 3 (#119, #120, #160)")

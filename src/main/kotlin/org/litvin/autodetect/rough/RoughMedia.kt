@@ -403,8 +403,9 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      * The GPU decode of the slow path of [pictures] (the user, 2026-12-21; gap-program.md section 5, d081ce1c). The CPU
      * path decodes every frame at about 45 to 48 frames/s on 4K60 HEVC (about 1.3 h for each hour of video); a GPU
      * decode of all frames ran at about 6 x real time in the lab (E0b). The method comes from `ffmpeg -hwaccels` and the
-     * system: Windows d3d11va (all GPU makers), then dxva2; macOS videotoolbox; else none (the CPU command). The
-     * property [PROPERTY] sets a method, or "none" for the CPU command (lab speed runs).
+     * system: Windows d3d11va (all GPU makers), then dxva2; else none (the CPU command; also macOS, where VideoToolbox
+     * was slower than the CPU). The property [PROPERTY] sets a method (for example videotoolbox), or "none" for the CPU
+     * command (lab speed runs).
      */
     object HwDecode {
         const val PROPERTY = "bananashot.hwaccel"
@@ -487,7 +488,9 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             if (!forced.isNullOrBlank()) return forced.trim().takeIf { it != "none" && it in methods }
             val order = when {
                 os.startsWith("Windows", ignoreCase = true) -> listOf("d3d11va", "dxva2")
-                os.startsWith("Mac", ignoreCase = true) -> listOf("videotoolbox")
+                // macOS: the CPU by default. On the M1, VideoToolbox was slower than the CPU (S6, 2026-12-21: 4K60 HEVC
+                // 31.9 min CPU against 51.2 min GPU for each hour of video), with equal pixels. The property still sets it.
+                os.startsWith("Mac", ignoreCase = true) -> emptyList()
                 else -> emptyList()
             }
             return order.firstOrNull { it in methods }

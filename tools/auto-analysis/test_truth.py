@@ -7,9 +7,9 @@ import truth
 from truth import Point
 
 
-def pts(*spans):
-    return [Point(n=i + 1, id=str(i), start=a, end=b, winner="P1", server=None, side="deuce", near=None,
-                  serverNear=None, origin="hand") for i, (a, b) in enumerate(spans)]
+def pts(*spans, winner="P1", first=1):
+    return [Point(n=first + i, id=f"{winner}{i}", start=a, end=b, winner=winner, server=None, side="deuce",
+                  near=None, serverNear=None, origin="hand") for i, (a, b) in enumerate(spans)]
 
 
 def have(*mids):
@@ -39,6 +39,20 @@ class Match(unittest.TestCase):
         pairs, _, _ = truth.match([(108.0, 124.0)], pts((100.0, 110.0), (111.0, 125.0)))
         self.assertEqual(pairs[0][1].n, 2)
 
+    def test_a_find_on_a_none_mark_is_not_found_and_not_false(self):
+        p = pts((100.0, 110.0)) + pts((130.0, 140.0), winner="NONE", first=2)
+        r = truth.match([105.0, 135.0, 200.0], p)
+        self.assertEqual([(i, q.n) for i, q in r.pairs], [(0, 1)])
+        self.assertEqual(r.missed, [])                                  # the NONE mark is no miss
+        self.assertEqual([(i, q.n if q else None) for i, q in r.extra], [(2, None)])
+        self.assertEqual([(i, q.n) for i, q in r.on_none], [(1, 2)])
+        pairs, missed, extra = r                                        # the old 3-value form still works
+        self.assertEqual(len(pairs), 1)
+
+    def test_none_marks_can_come_apart_from_the_points(self):
+        r = truth.match([135.0], pts((100.0, 110.0)), none_marks=pts((130.0, 140.0), winner="NONE", first=2))
+        self.assertEqual(([q.n for _, q in r.on_none], r.extra), ([2], []))
+
     def test_point_at_takes_the_span_that_holds_the_time(self):
         p = pts((100.0, 110.0), (110.5, 120.0))
         self.assertEqual((truth.point_at(110.1, p).n, truth.point_at(110.4, p).n), (1, 2))
@@ -61,6 +75,13 @@ class Serve(unittest.TestCase):
         self.assertFalse(truth.serve_points(95.0, False, "ad", self.p, "spanfs"))
         self.assertFalse(truth.serve_points(87.0, True, "ad", self.p, "spanfs"))    # 13 s before the start
 
+    def test_serve_class_puts_a_toss_in_a_none_span_apart(self):
+        nm = pts((60.0, 70.0), winner="NONE", first=9)
+        self.assertEqual(truth.serve_class(64.0, True, "ad", self.p + nm)[0], "none_mark")
+        self.assertEqual(truth.serve_class(64.0, True, "ad", self.p, nm)[0], "none_mark")
+        self.assertEqual(truth.serve_class(64.0, True, "ad", self.p, [])[0], "none")
+        self.assertEqual(truth.serve_points(64.0, True, "ad", nm, "span"), [])   # NONE marks are no points
+
     def test_serve_class_keeps_the_first_serve_apart(self):
         self.assertEqual(truth.serve_class(105.0, True, "ad", self.p)[0], "point")
         self.assertEqual(truth.serve_class(95.0, True, "ad", self.p)[0], "first_serve")
@@ -80,12 +101,26 @@ class Counts(unittest.TestCase):
 
     def test_each_truth_has_the_count_of_its_project(self):
         for mid, n in truth.EXPECTED.items():
-            self.assertEqual(len(truth.load(mid)), n, mid)
+            self.assertEqual(len(truth.load(mid, winners_only=False)), n, mid)
+
+    def test_load_gives_only_the_points_with_a_winner(self):
+        self.assertEqual(sum(len(truth.load(m)) for m in truth.FIT6), 984)
+        self.assertEqual(sum(len(truth.nones(m)) for m in truth.FIT6), 20)
+        self.assertTrue(all(p.winner != "NONE" for m in truth.EXPECTED for p in truth.load(m)))
+        self.assertEqual([p.n for p in truth.nones("m1220")], [119, 120, 160])
+
+    def test_describe_names_the_excluded_none_marks(self):
+        self.assertEqual(truth.describe("m1220"),
+                         "truth m1220.json: 157 points with a winner; NONE marks excluded 3 (#119, #120, #160)")
+
+    def test_match_finds_the_none_marks_of_the_match_by_itself(self):
+        nm = truth.nones("m1220")[0]
+        r = truth.match([(nm.start, nm.end)], truth.load("m1220"))
+        self.assertEqual(([q.n for _, q in r.on_none], r.extra), ([nm.n], []))
 
     def test_fit6_and_m1220_counts_of_the_decisions(self):
-        self.assertEqual(sum(len(truth.load(m)) for m in truth.FIT6), 1004)
-        self.assertEqual(sum(len(truth.load(m, winners_only=True)) for m in truth.FIT6), 984)
-        self.assertEqual([p.n for p in truth.load("m1220") if p.origin != "row"],
+        self.assertEqual(sum(len(truth.load(m, winners_only=False)) for m in truth.FIT6), 1004)
+        self.assertEqual([p.n for p in truth.load("m1220", winners_only=False) if p.origin != "row"],
                          [12, 28, 33, 71, 73, 74, 100, 149, 153, 160])
 
 

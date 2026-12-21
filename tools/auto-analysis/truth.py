@@ -2,11 +2,14 @@
 
 Rules (docs/auto-analysis/gap-program.md, "Scoring method: one full truth for every count"):
   1. Every recall and false-row count uses this truth: all final points of the match (kept rows, kept
-     possible-point rows, points added by hand), with the winner (P1, P2 or NONE).
+     possible-point rows, points added by hand) with a winner. NONE marks (no winner) are used for no training and
+     no check (the user, 2026-12-21): load() leaves them out, and a find on a NONE span is its own class, "on a
+     NONE mark", not found and not false.
   2. A find matches a point by overlap with the point span [start, end], with a stated tolerance
      (TOL_S, or the tol argument). Never by a distance to the point start.
   3. load() counts the points of the final project again and stops when the truth file differs.
-  4. Each report names the truth: use describe(mid), for example "truth m1220.json: 160 points, 157 with a winner".
+  4. Each report names the truth: use describe(mid), for example
+     "truth m1220.json: 157 points with a winner; NONE marks excluded 3 (#119, #120, #160)".
 
 Truth files: <lab>/ws/s4/truth/<mid>.json (BANANASHOT_TRUTH overrides the folder). Each point:
   n        the point number in the app (1 = the first point in time)
@@ -31,10 +34,11 @@ Sources (the final projects):
 
 Use:
   import truth
-  pts = truth.load("m1220")                       # stops if the count is not 160
+  pts = truth.load("m1220")                       # the 157 points with a winner; stops if the project is not 160
   pairs, missed, extra = truth.match(finds, pts)  # finds: (start, end) spans or times in seconds
+  truth.match(finds, pts).on_none                 # the finds on a NONE mark (not found, not false)
   print(truth.describe("m1220"))
-  truth.serve_class(toss, near, side, pts)   # serve finds: "point", "first_serve" or "none" (manager, 2026-12-21)
+  truth.serve_class(toss, near, side, pts)   # serve finds: "point", "none_mark", "first_serve" or "none"
 Build (light CPU, seconds):  python truth.py build [mid ...]      Check all:  python truth.py check
 """
 import glob, json, os, sys
@@ -144,10 +148,10 @@ def build(mid):
     return doc
 
 
-def load(mid, winners_only=False):
-    """All final points of match mid, in time order. Stops (TruthError) when the truth file, the final project and
-    EXPECTED do not have the same points. winners_only=True drops the NONE points (the primary recall counts only
-    the points with a winner, gap program 2026-12-21)."""
+def load(mid, winners_only=True):
+    """The final points of match mid, in time order: by default only the points with a winner (the user, 2026-12-21:
+    NONE marks are used for no training and no check). winners_only=False gives all points, NONE marks included.
+    Stops (TruthError) when the truth file, the final project and EXPECTED do not have the same points."""
     if mid not in EXPECTED:
         raise TruthError(f"{mid}: no truth (known: {', '.join(EXPECTED)})")
     doc = _j(_path(mid))
@@ -162,22 +166,43 @@ def load(mid, winners_only=False):
         raise TruthError(f"{mid}: the truth file differs from the project (a mark changed): "
                          f"run 'python truth.py build {mid}'")
     pts = [Point(**p) for p in doc["points"]]
+    _MATCH_OF.update({p.id: mid for p in pts})
     return [p for p in pts if p.winner != "NONE"] if winners_only else pts
 
 
+def nones(mid):
+    """The NONE marks of match mid (no winner: handshakes, breaks, no rally). A find on one is "on a NONE mark"."""
+    return [p for p in load(mid, winners_only=False) if p.winner == "NONE"]
+
+
+_MATCH_OF = {}      # point id -> match id, filled by load()
+
+
+def _split(points, none_marks):
+    """(points with a winner, NONE marks). The NONE marks come from the list, from none_marks, or (when both have
+    none) from the match of the points: so a caller that passes load(mid) gets the NONE class too."""
+    won = [p for p in points if p.winner != "NONE"]
+    nm = [p for p in points if p.winner == "NONE"]
+    if none_marks is not None:
+        nm += [p for p in none_marks if p.n not in {q.n for q in nm}]
+    elif not nm and points and points[0].id in _MATCH_OF:
+        nm = nones(_MATCH_OF[points[0].id])
+    return won, nm
+
+
 def describe(mid, serve_finds=None):
-    """The truth line of a report (rule 4). serve_finds: [(toss, near, side)] adds the count of each serve class
-    (serve_class, on the points with a winner): on a point, first serve of a point, not a point."""
-    pts = load(mid)
-    w = sum(1 for p in pts if p.winner != "NONE")
-    text = f"truth {os.path.basename(_path(mid))}: {len(pts)} points, {w} with a winner"
+    """The truth line of a report (rule 4), with the NONE marks that the counts exclude. serve_finds: [(toss, near,
+    side)] adds the count of each serve class (serve_class): on a point, first serve of a point, on a NONE mark,
+    not a point."""
+    won, nm = load(mid), nones(mid)
+    text = (f"truth {os.path.basename(_path(mid))}: {len(won)} points with a winner; NONE marks excluded "
+            f"{len(nm)}" + (f" (#{', #'.join(str(p.n) for p in nm)})" if nm else ""))
     if serve_finds is not None:
-        won = [p for p in pts if p.winner != "NONE"]
         c = {k: 0 for k in SERVE_CLASSES}
         for toss, near, side in serve_finds:
-            c[serve_class(toss, near, side, won)[0]] += 1
+            c[serve_class(toss, near, side, won, nm)[0]] += 1
         text += (f"; serve finds {len(serve_finds)}: on a point {c['point']}, first serve of a point "
-                 f"{c['first_serve']}, not a point {c['none']}")
+                 f"{c['first_serve']}, on a NONE mark {c['none_mark']}, not a point {c['none']}")
     return text
 
 
@@ -197,17 +222,29 @@ def overlap(find, point, tol=TOL_S):
     return min(b, hi) - max(a, lo)
 
 
-def match(finds, points, tol=TOL_S):
-    """One-to-one match of finds to points by overlap with the point span (rule 2).
+class MatchResult(tuple):
+    """(pairs, missed, extra), with .on_none: the finds on a NONE mark."""
+    def __new__(cls, pairs, missed, extra, on_none):
+        r = super().__new__(cls, (pairs, missed, extra))
+        r.pairs, r.missed, r.extra, r.on_none = pairs, missed, extra, on_none
+        return r
+
+
+def match(finds, points, tol=TOL_S, none_marks=None):
+    """One-to-one match of finds to the points with a winner, by overlap with the point span (rule 2).
 
     finds: (start, end) spans or times, in seconds. A find can match a point when it touches [start - tol,
     end + tol]; the pair with the largest overlap goes first (a time find inside a span counts 0, a span pair
-    its overlap). Returns (pairs, missed, extra):
-      pairs   [(find index, point)]
-      missed  the points with no find
-      extra   [(find index, point or None)]: finds with no free point. The point is the touched point that an
-              other find already has (a duplicate), None when the find touches no point (a false find).
+    its overlap). NONE marks are never matched: their NONE spans come from points, none_marks or the match of
+    the points (see _split). Returns (pairs, missed, extra), and .on_none:
+      pairs    [(find index, point)]
+      missed   the points with a winner and no find
+      extra    [(find index, point or None)]: finds with no free point. The point is the touched point that an
+               other find already has (a duplicate), None when the find touches no point (a false find).
+      on_none  [(find index, NONE mark)]: a find with no free point that touches a NONE span. It is its own
+               class: not found and not false (the user, 2026-12-21).
     """
+    points, nm = _split(points, none_marks)
     cand = []
     for i, f in enumerate(finds):
         for p in points:
@@ -222,13 +259,20 @@ def match(finds, points, tol=TOL_S):
         used_f.add(i); used_p.add(n); pairs.append((i, p))
     pairs.sort(key=lambda x: x[0])
     missed = [p for p in points if p.n not in used_p]
-    extra = []
+    extra, on_none = [], []
     for i, f in enumerate(finds):
         if i in used_f:
             continue
         touched = [p for p in points if overlap(f, p, tol) is not None]
-        extra.append((i, touched[0] if touched else None))
-    return pairs, missed, extra
+        if touched:
+            extra.append((i, touched[0]))
+            continue
+        on = [p for p in nm if overlap(f, p, tol) is not None]
+        if on:
+            on_none.append((i, on[0]))
+        else:
+            extra.append((i, None))
+    return MatchResult(pairs, missed, extra, on_none)
 
 
 def point_at(t, points, tol=TOL_S):
@@ -249,14 +293,15 @@ FIRST_SERVE_S = (1.8, 12.0)  # "spanfs": the point starts this many seconds afte
 
 
 def serve_points(toss, near, side, points, mode="spanfs", lag=SERVE_LAG_S, pad=TOL_S):
-    """The truth points of a serve find. toss: the toss time (s); near: the server at the near end (True/False/None);
-    side: "deuce"/"ad"/None. Modes:
+    """The truth points with a winner of a serve find (NONE marks in points are skipped). toss: the toss time (s);
+    near: the server at the near end (True/False/None); side: "deuce"/"ad"/None. Modes:
       span    the serve hit is in the point span: start - pad <= toss + lag <= end (S3 r4_trig.py, S5 span.py)
       spanfs  span; else the toss is the first serve (a fault) of a point that the author starts at the second
               serve: the point starts FIRST_SERVE_S after the toss, with the same side and the same server end
               (when both are known).
     A first-serve find is not a find on a point (rule 2 has no exception): count it apart with serve_class.
     """
+    points = [p for p in points if p.winner != "NONE"]
     hit = [p for p in points if p.start - pad <= toss + lag <= p.end]
     if hit or mode == "span":
         return hit
@@ -267,18 +312,25 @@ def serve_points(toss, near, side, points, mode="spanfs", lag=SERVE_LAG_S, pad=T
             and (p.serverNear is None or near is None or p.serverNear == near)]
 
 
-SERVE_CLASSES = ("point", "first_serve", "none")
+SERVE_CLASSES = ("point", "first_serve", "none_mark", "none")
 
 
-def serve_class(toss, near, side, points, lag=SERVE_LAG_S, pad=TOL_S):
-    """The class of a serve find (manager, 2026-12-21): ("point", [points]) when the serve hit is in a point span
-    (the span mode); else ("first_serve", [points]) when the toss is the first serve (a fault) of a point that starts
-    FIRST_SERVE_S after it, with the same side and server end; else ("none", []), a false find. Report the three
-    counts apart: a first serve is neither a found point nor a false find of "not a point"."""
-    hit = serve_points(toss, near, side, points, "span", lag, pad)
+def serve_class(toss, near, side, points, none_marks=None, lag=SERVE_LAG_S, pad=TOL_S):
+    """The class of a serve find (manager and user, 2026-12-21), in this order:
+      ("point", [points])          the serve hit is in the span of a point with a winner (the span mode)
+      ("none_mark", [NONE marks])  the serve hit is in a NONE span: not found and not false
+      ("first_serve", [points])    the first serve (a fault) of a point with a winner that starts FIRST_SERVE_S
+                                   after the toss, with the same side and server end
+      ("none", [])                 not a point: a false find
+    The NONE spans come from points, none_marks or the match of the points (see _split). Report the counts apart."""
+    won, nm = _split(points, none_marks)
+    hit = serve_points(toss, near, side, won, "span", lag, pad)
     if hit:
         return "point", hit
-    fs = serve_points(toss, near, side, points, "spanfs", lag, pad)
+    on = [p for p in nm if p.start - pad <= toss + lag <= p.end]
+    if on:
+        return "none_mark", on
+    fs = serve_points(toss, near, side, won, "spanfs", lag, pad)
     return ("first_serve", fs) if fs else ("none", [])
 
 

@@ -115,7 +115,7 @@ internal class WhatsNewDialog(
     fun show(html: String, pageUrl: String?) {
         this.pageUrl = pageUrl
         readMoreRow.isVisible = pageUrl != null
-        page.editorKit = editorKit()
+        page.editorKit = pageKit()
         page.text = "<html><body>$html</body></html>"
         page.caretPosition = 0
         val inner = WIDTH - DialogKit.PAD_X * 2
@@ -142,30 +142,6 @@ internal class WhatsNewDialog(
             font = UiKit.font(15f, UiKit.Weight.SEMIBOLD)
             foreground = Palette.FG
         }, BorderLayout.CENTER)
-    }
-
-    /** A new style sheet for each page. A change to the shared sheet of [HTMLEditorKit] would change all HTML texts. */
-    private fun editorKit(): HTMLEditorKit {
-        val sheet = StyleSheet().apply {
-            addStyleSheet(HTMLEditorKit().styleSheet)
-            val fg = Palette.hex(Palette.FG)
-            val muted = Palette.hex(Palette.FG_3)
-            addRule("body { margin: 0; color: ${Palette.hex(Palette.FG_2)}; }")
-            addRule("p { margin-top: 0; margin-bottom: 8px; }")
-            addRule("h1 { font-size: 18pt; color: $fg; margin-top: 4px; margin-bottom: 6px; }")
-            addRule("h2 { font-size: 15pt; color: $fg; margin-top: 10px; margin-bottom: 6px; }")
-            addRule("h3, h4, h5, h6 { font-size: 13pt; color: $fg; margin-top: 8px; margin-bottom: 4px; }")
-            addRule("a { color: ${Palette.hex(Palette.BLUE)}; }")
-            addRule("ul, ol { margin-top: 0; margin-bottom: 8px; margin-left: 18px; }")
-            addRule("li { margin-bottom: 3px; }")
-            addRule("blockquote { color: $muted; margin-left: 12px; margin-top: 0; margin-bottom: 8px; }")
-            addRule("code, pre { font-family: monospaced; color: $fg; }")
-            addRule("th { color: $fg; text-align: left; }")
-            addRule("td, th { padding: 3px 10px 3px 0; }")
-        }
-        return object : HTMLEditorKit() {
-            override fun getStyleSheet() = sheet
-        }
     }
 
     /** The light bulb on a lime square, as the update notice. */
@@ -199,6 +175,36 @@ internal class WhatsNewDialog(
         const val IMAGE_WIDTH = WIDTH - DialogKit.PAD_X * 2 - SCROLLBAR
 
         private val LINK_PREFIXES = listOf("https:", "http:", "mailto:")
+
+        /**
+         * The editor kit of the page: a new style sheet for each page, and sharp images ([SharpImageFactory]). A change
+         * to the shared sheet of [HTMLEditorKit] would change all HTML texts.
+         */
+        fun pageKit(): HTMLEditorKit {
+            val sheet = StyleSheet().apply {
+                addStyleSheet(HTMLEditorKit().styleSheet)
+                val fg = Palette.hex(Palette.FG)
+                val muted = Palette.hex(Palette.FG_3)
+                addRule("body { margin: 0; color: ${Palette.hex(Palette.FG_2)}; }")
+                addRule("p { margin-top: 0; margin-bottom: 8px; }")
+                addRule("h1 { font-size: 18pt; color: $fg; margin-top: 4px; margin-bottom: 6px; }")
+                addRule("h2 { font-size: 15pt; color: $fg; margin-top: 10px; margin-bottom: 6px; }")
+                addRule("h3, h4, h5, h6 { font-size: 13pt; color: $fg; margin-top: 8px; margin-bottom: 4px; }")
+                addRule("a { color: ${Palette.hex(Palette.BLUE)}; }")
+                addRule("ul, ol { margin-top: 0; margin-bottom: 8px; margin-left: 18px; }")
+                addRule("li { margin-bottom: 3px; }")
+                addRule("blockquote { color: $muted; margin-left: 12px; margin-top: 0; margin-bottom: 8px; }")
+                addRule("code, pre { font-family: monospaced; color: $fg; }")
+                addRule("th { color: $fg; text-align: left; }")
+                addRule("td, th { padding: 3px 10px 3px 0; }")
+            }
+            return object : HTMLEditorKit() {
+                override fun getStyleSheet() = sheet
+
+                // The images show sharp on a scaled screen (site task 108).
+                override fun getViewFactory() = SharpImageFactory
+            }
+        }
     }
 }
 

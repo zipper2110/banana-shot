@@ -21,6 +21,7 @@ import kotlin.math.sqrt
  *   1920 px frames).
  * - pipeline: the Rough run with -Dbananashot.hwaccel=none and with [method]: the rows, the rally curve and the DINO
  *   rows (cosine).
+ * -Dlab.count=N (pictures, fallback): only the first N pictures (a long 4K video); the time for each hour counts N s.
  * The natives folder has ffmpeg\bin, models and onnxruntime.
  */
 object GpuDecodeLabMain {
@@ -42,7 +43,8 @@ object GpuDecodeLabMain {
         val probe = if (mode != "keyframes" && System.getProperty("lab.slow") == "true" && !base.fps1) {
             base.copy(fps1 = true, pictureTimes = DoubleArray(base.frameTimes.last().toInt()) { RoughMedia.fps1Time(base.frameTimes, it) })
         } else base
-        val hours = base.frameTimes.last() / 3600.0
+        val limit = System.getProperty("lab.count")?.toInt()?.takeIf { mode == "pictures" || mode == "fallback" }
+        val hours = (limit?.toDouble() ?: base.frameTimes.last()) / 3600.0
         println("Video ${video.name}: ${"%.1f".format(Locale.ROOT, hours * 60)} min, slow path ${probe.fps1}, ${probe.pictureTimes.size} pictures, methods ${RoughMedia.HwDecode.hwaccels(ffmpeg)}")
         fun perHour(seconds: Double) = "%.1f s (%.1f min for each hour of video)".format(Locale.ROOT, seconds, seconds / hours / 60)
         when (mode) {
@@ -51,13 +53,13 @@ object GpuDecodeLabMain {
                 val raw = File(out, "cpu.raw")
                 System.setProperty(RoughMedia.HwDecode.PROPERTY, "none")
                 var t = System.nanoTime()
-                val cpu = BufferedOutputStream(raw.outputStream(), 1 shl 22).use { o -> media.pictures(video, probe) { _, b -> o.write(b) } }
+                val cpu = BufferedOutputStream(raw.outputStream(), 1 shl 22).use { o -> media.pictures(video, probe, count = limit) { _, b -> o.write(b) } }
                 println("CPU: $cpu pictures in ${perHour((System.nanoTime() - t) / 1e9)}")
                 System.setProperty(RoughMedia.HwDecode.PROPERTY, method)
                 val diff = Diff()
                 t = System.nanoTime()
                 val gpu = BufferedInputStream(raw.inputStream(), 1 shl 22).use { input ->
-                    media.pictures(video, probe) { _, b -> diff.add(input.readNBytes(SIZE), b) }
+                    media.pictures(video, probe, count = limit) { _, b -> diff.add(input.readNBytes(SIZE), b) }
                 }
                 println("GPU $method: $gpu pictures in ${perHour((System.nanoTime() - t) / 1e9)}")
                 println("Pixels: $diff")
@@ -72,10 +74,10 @@ object GpuDecodeLabMain {
                 val after = Diff()
                 val indices = ArrayList<Int>()
                 val total = BufferedInputStream(raw.inputStream(), 1 shl 22).use { input ->
-                    media.pictures(video, probe) { i, b -> indices += i; (if (i < n) before else after).add(input.readNBytes(SIZE), b) }
+                    media.pictures(video, probe, count = limit) { i, b -> indices += i; (if (i < n) before else after).add(input.readNBytes(SIZE), b) }
                 }
                 RoughMedia.HwDecode.failAfterForTest = null
-                println("Fallback after $n: $total pictures (expected ${probe.pictureTimes.size}), indices in order without gaps ${indices == indices.indices.toList()}")
+                println("Fallback after $n: $total pictures (expected ${limit ?: probe.pictureTimes.size}), indices in order without gaps ${indices == indices.indices.toList()}")
                 println("GPU part: $before")
                 println("CPU part after the seek (must be equal): $after")
             }

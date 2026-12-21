@@ -449,8 +449,12 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
          * - 8 bits (yuv420p): the GPU gives nv12, which is also the first CPU filter.
          * - 10 bits (yuv420p10le): the GPU gives p010le. "format=yuv420p10le" moves it to the CPU decoder format with no
          *   loss, so the CPU filters that follow convert the same values (p010le to nv12 directly is not equal).
-         * - ffmpeg does not turn GPU frames by the rotation tag, so a 180 degree tag gets "hflip,vflip" here. Other
-         *   rotations and other formats (yuvj420p: other range; 4:2:2; 12 bits) are not checked: they stay on the CPU.
+         * - ffmpeg does not turn GPU frames by the rotation tag, so a 180 degree tag on 8-bit video gets "hflip,vflip"
+         *   here (yuv420p to nv12 has no rounding, so the place of the flips does not change the pixels).
+         * - A rotation tag on 10-bit video stays on the CPU: the CPU command itself puts the 10 to 8 bit conversion (a
+         *   dither) between hflip and vflip with no seek, and after them with a seek (ffmpeg format negotiation; IMG_0004,
+         *   2026-12-21: max 1 in nv12), so no GPU chain is equal in both cases.
+         * - Other rotations and formats (yuvj420p: other range; 4:2:2; 12 bits) are not checked: they stay on the CPU.
          */
         internal fun chain(method: String, source: Source): Chain? {
             val out = outputFormat(method) ?: return null
@@ -461,7 +465,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             }
             val turn = when (Math.floorMod(source.rotation, 360)) {
                 0 -> ""
-                180 -> "hflip,vflip,"
+                180 -> if (source.pixFmt == "yuv420p") "hflip,vflip," else return null
                 else -> return null
             }
             return Chain(listOf("-hwaccel", method, "-hwaccel_output_format", out), download + turn)

@@ -64,7 +64,7 @@ def main():
     lab.check_train(mids)
     raw = {m: load(m, feats, a.pca) for m in mids}
     y = {m: lab.labels(m) for m in mids}
-    mask = {m: lab.span_mask(m) for m in mids}
+    mask = {m: lab.train_mask(m) for m in mids}     # without the NONE points (the user, 2026-12-21)
     rows, probs = [], {}
     for test in mids:
         train = [m for m in mids if m != test] or [test]

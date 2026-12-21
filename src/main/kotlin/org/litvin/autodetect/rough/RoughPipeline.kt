@@ -136,7 +136,8 @@ class RoughPipeline(
             return r
         }
 
-        val mediaKey by lazy { "media|" + parts.indices.joinToString(";") { i -> "${ids[i]},${parts[i].startS},${parts[i].lengthS}" } }
+        // "axis": the times of the probe are on the time axis of the player (RoughMedia.Probe), not in the file time
+        val mediaKey by lazy { "media|axis|" + parts.indices.joinToString(";") { i -> "${ids[i]},${parts[i].startS},${parts[i].lengthS}" } }
         val probed = resume?.media(mediaKey)?.takeIf { it.size == parts.size }?.also { skipped(MEDIA) } ?: stage(MEDIA) {
             var next = 0.0
             parts.mapIndexed { i, p ->
@@ -163,7 +164,8 @@ class RoughPipeline(
         check(read.isNotEmpty()) { "The match range is outside the video files." }
         if (read.none { it.hasAudio }) throw DetectProblem(DetectErrors.noSound(parts[0].video.takeIf { parts.size == 1 }))
 
-        val audioKeys by lazy { read.map { "audio|${ids[it.index]}|${it.seconds}|${it.hasAudio}" } }
+        // the silent lead of the sound start (RoughMedia.soundLead) changes the sound rows a little
+        val audioKeys by lazy { read.map { "audio|${ids[it.index]}|${it.seconds}|${it.hasAudio}|lead${if (it.hasAudio) media.soundLead(it.video) else 0}" } }
         // no sound: NaN rows; the rally model skips NaN in the standardization and puts the match mean there
         fun silent(info: PartInfo) = Array(info.seconds) { FloatArray(RoughAudio.COLUMNS) { Float.NaN } } to
             Array(info.seconds) { FloatArray(3 * RoughMel.NMEL) { Float.NaN } }

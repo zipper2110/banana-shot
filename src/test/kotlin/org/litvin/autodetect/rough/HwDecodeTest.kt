@@ -4,6 +4,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The GPU decode of the slow picture path ([RoughMedia.HwDecode]); no ffmpeg and no video are needed. */
 class HwDecodeTest {
@@ -88,7 +89,9 @@ class HwDecodeTest {
         assertEquals(cpu.take(3) + d3d + cpu.drop(3).map { if (it == sel) sel.replace(",format=nv12,", ",hwdownload,format=nv12,format=nv12,") else it }, gpu)
         val key = RoughMedia.framesAtCommand("ffmpeg", video, times, true, 500.0, 1920, 1080, chain)
         assertEquals(d3d + listOf("-skip_frame", "nokey", "-copyts"), key.subList(3, 10))
-        assertEquals("93.006267", key[key.indexOf("-ss") + 1], "the seek is in the time of the file")
+        // the times are on the axis of the player; -copyts keeps the file time (axis + the file start 500 s) in the select
+        assertEquals("593.006267", key[key.indexOf("-ss") + 1], "the seek counts from the file start, as the axis")
+        assertTrue(key[key.indexOf("-vf") + 1].startsWith("select=between(t\\,1093.005267\\,1093.006267)+"), key[key.indexOf("-vf") + 1])
     }
 
     /** The pictures of one read: (GPU result, the offsets of the CPU reads, the total, the log). */

@@ -70,7 +70,8 @@ import kotlin.random.Random
  *   site/public/assets/frames/hero.webp, scoring.webp and picture.webp (`ffmpeg -i <webp> -q:v 2 <jpg>`).
  *   Also the timeline zoom (option C of site decision 94): the Points timeline of TimelinePreviewSample (2.5 h,
  *   200 points), with a magnifier that shows the same place zoomed in. It needs no shots.
- * The images are 546 px wide, as the images of 1.4.0, on the background of the popup.
+ * The images are 546 logical px wide, as the images of 1.4.0, on the background of the popup. Since site task 108 they
+ * have 2x pixels (1092 px): the app shows them at 546 px, sharp on a scaled screen. `--scale=1` makes the old 1x size.
  *
  * Run it from the repository root (not headless, because the dialog needs a window peer):
  * ```
@@ -83,15 +84,17 @@ import kotlin.random.Random
  * - `--frame=<file.png>`: the video frame of the preview image. The default is `target/wn150/hero.png`
  *   (`ffmpeg -i site/public/assets/frames/hero.webp target/wn150/hero.png`).
  * - `--shots=<folder>`: 2.0.0 only, the folder with `wiz`. The default is `target/wn200`.
+ * - `--scale=<1|2>`: the pixels for each logical px. The default is 2.
  */
 fun main(args: Array<String>) {
     Locale.setDefault(Locale.US)
     val options = args.associate { arg ->
-        require(arg.startsWith("--") && "=" in arg) { "Unknown argument: $arg. Use --release=, --out=, --language=, --frame=, or --shots=." }
+        require(arg.startsWith("--") && "=" in arg) { "Unknown argument: $arg. Use --release=, --out=, --language=, --frame=, --shots=, or --scale=." }
         arg.removePrefix("--").substringBefore('=') to arg.substringAfter('=')
     }
-    val unknown = options.keys - setOf("release", "out", "language", "frame", "shots")
-    require(unknown.isEmpty()) { "Unknown options: $unknown. Use --release=, --out=, --language=, --frame=, or --shots=." }
+    val unknown = options.keys - setOf("release", "out", "language", "frame", "shots", "scale")
+    require(unknown.isEmpty()) { "Unknown options: $unknown. Use --release=, --out=, --language=, --frame=, --shots=, or --scale=." }
+    WhatsNewImages.scale = (options["scale"] ?: "2").toInt().also { require(it in 1..2) { "Use --scale=1 or --scale=2." } }
     val release = options["release"] ?: "1.6.0"
     require(release in setOf("1.5.0", "1.6.0", "2.0.0")) { "Unknown release: $release. Use 1.5.0, 1.6.0, or 2.0.0." }
     val language = options["language"]?.let { code ->
@@ -129,6 +132,9 @@ private fun write(image: BufferedImage, file: File) {
 internal object WhatsNewImages {
     const val WIDTH = 546
     private const val PAD = 20
+
+    /** The pixels for each logical px: 2 makes images with 2x pixels (site task 108). */
+    var scale = 2
     private val BACKGROUND = Color(0x1D2126)
     private val FRAME_LINE = Color(0x2C3138)
 
@@ -160,7 +166,7 @@ internal object WhatsNewImages {
 
     /** The export preview: a video frame with the scoreboard, and the item strip under it. */
     fun preview(frame: BufferedImage): BufferedImage {
-        val inner = WIDTH - 2 * PAD
+        val inner = (WIDTH - 2 * PAD) * scale
         val videoH = inner * 9 / 16
         val video = BufferedImage(inner, videoH, BufferedImage.TYPE_INT_ARGB)
         video.createGraphics().apply {
@@ -209,7 +215,7 @@ internal object WhatsNewImages {
             add(strip, BorderLayout.CENTER)
             add(UiButton(tr("export.preview.next"), Feather.SKIP_FORWARD), BorderLayout.EAST)
         }
-        controls.size = Dimension(inner, controls.preferredSize.height)
+        controls.size = Dimension(inner / scale, controls.preferredSize.height)
         layoutAll(controls)
         val controlsImage = paint(controls, Rectangle(0, 0, controls.width, controls.height))
 
@@ -229,7 +235,7 @@ internal object WhatsNewImages {
      * with the finished games 11–7, 9–11, 11–6, and 10–8 with GAME POINT in the fourth game.
      */
     fun tableTennis(): BufferedImage {
-        val inner = WIDTH - 2 * PAD
+        val inner = (WIDTH - 2 * PAD) * scale
         val videoH = inner * 9 / 16
         val video = BufferedImage(inner, videoH, BufferedImage.TYPE_INT_ARGB)
         video.createGraphics().apply {
@@ -292,17 +298,18 @@ internal object WhatsNewImages {
         val inner = WIDTH - 2 * PAD
         val sample = TimelinePreviewSample()
         val timeline = sample.timeline().apply { setSize(inner, preferredSize.height) }
-        val fit = TimelinePreviewSample.render(timeline, 1.0)
+        val fit = TimelinePreviewSample.render(timeline, scale.toDouble())
         timeline.showSourceRangeForTest(sample.timeMs - 300_000, sample.timeMs + 300_000)
-        val zoom = TimelinePreviewSample.render(timeline, 1.0)
+        val zoom = TimelinePreviewSample.render(timeline, scale.toDouble())
         val strip = framed(fit, Palette.PANEL)
-        val image = BufferedImage(WIDTH, 196, BufferedImage.TYPE_INT_ARGB)
+        val image = BufferedImage(WIDTH * scale, 196 * scale, BufferedImage.TYPE_INT_ARGB)
         val g = image.createGraphics()
+        g.scale(scale.toDouble(), scale.toDouble())
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
         g.color = BACKGROUND
-        g.fillRect(0, 0, image.width, image.height)
-        g.drawImage(strip, 0, 0, null)
+        g.fillRect(0, 0, WIDTH, 196)
+        drawPixels(g, strip, 0.0, 0.0)
         // The lens: center (338, 92), radius 62, a ring of 4 px, a soft shadow under it and a handle at the lower right
         val cx = 338.0
         val cy = 92.0
@@ -320,7 +327,7 @@ internal object WhatsNewImages {
         val saved = g.clip
         g.clip(lens)
         // The zoomed-in view, placed so that the playhead and the points #30 to #32 are in the lens
-        g.drawImage(zoom, 5, 18, null)
+        drawPixels(g, zoom, 5.0, 18.0)
         g.clip = saved
         g.color = Palette.DEFAULT_ACCENT
         g.stroke = BasicStroke(4f)
@@ -331,7 +338,7 @@ internal object WhatsNewImages {
 
     /** [image] scaled down to the inner width of the popup images, with area averaging for small text. */
     private fun scaled(image: BufferedImage): BufferedImage {
-        val inner = WIDTH - 2 * PAD
+        val inner = (WIDTH - 2 * PAD) * scale
         val height = image.height * inner / image.width
         val out = BufferedImage(inner, height, BufferedImage.TYPE_INT_ARGB)
         out.createGraphics().apply {
@@ -365,20 +372,23 @@ internal object WhatsNewImages {
 
     /** [content] in a rounded frame with a line, on the background of the popup. */
     private fun framed(content: BufferedImage, fill: Color, padding: Int = 0): BufferedImage {
-        val boxW = content.width + 2 * padding
-        val boxH = content.height + 2 * padding
-        val image = BufferedImage(WIDTH, boxH + 2 * PAD, BufferedImage.TYPE_INT_ARGB)
+        // [content] has [scale] pixels for each logical px; the frame is in logical px.
+        val boxW = content.width.toDouble() / scale + 2 * padding
+        val boxH = content.height.toDouble() / scale + 2 * padding
+        val height = kotlin.math.ceil(boxH).toInt() + 2 * PAD
+        val image = BufferedImage(WIDTH * scale, height * scale, BufferedImage.TYPE_INT_ARGB)
         val g = image.createGraphics()
+        g.scale(scale.toDouble(), scale.toDouble())
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         g.color = BACKGROUND
-        g.fillRect(0, 0, image.width, image.height)
+        g.fillRect(0, 0, WIDTH, height)
         val x = (WIDTH - boxW) / 2.0
-        val shape = RoundRectangle2D.Double(x, PAD.toDouble(), boxW.toDouble(), boxH.toDouble(), 12.0, 12.0)
+        val shape = RoundRectangle2D.Double(x, PAD.toDouble(), boxW, boxH, 12.0, 12.0)
         g.color = fill
         g.fill(shape)
         val saved = g.clip
         g.clip(shape)
-        g.drawImage(content, (x + padding).toInt(), PAD + padding, null)
+        drawPixels(g, content, kotlin.math.floor((x + padding) * scale) / scale, (PAD + padding).toDouble())
         g.clip = saved
         g.color = FRAME_LINE
         g.draw(shape)
@@ -386,10 +396,18 @@ internal object WhatsNewImages {
         return image
     }
 
+    /** [image] at the logical place ([x], [y]) of [g], which has the transform scale [scale]: 1:1 in pixels. */
+    private fun drawPixels(g: Graphics2D, image: BufferedImage, x: Double, y: Double) {
+        val s = 1.0 / scale
+        g.drawImage(image, java.awt.geom.AffineTransform(s, 0.0, 0.0, s, x, y), null)
+    }
+
+    /** [area] of [component] (logical px) as an image with [scale] pixels for each logical px. */
     private fun paint(component: JComponent, area: Rectangle): BufferedImage {
-        val image = BufferedImage(area.width, area.height, BufferedImage.TYPE_INT_ARGB)
+        val image = BufferedImage(area.width * scale, area.height * scale, BufferedImage.TYPE_INT_ARGB)
         val g = image.createGraphics() as Graphics2D
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB)
+        g.scale(scale.toDouble(), scale.toDouble())
         g.translate(-area.x, -area.y)
         component.printAll(g)
         g.dispose()

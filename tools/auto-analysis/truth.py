@@ -1,0 +1,247 @@
+"""One full truth for each match, and one way to match a find to it (gap program, the user, 2026-12-21).
+
+Rules (docs/auto-analysis/gap-program.md, "Scoring method: one full truth for every count"):
+  1. Every recall and false-row count uses this truth: all final points of the match (kept rows, kept
+     possible-point rows, points added by hand), with the winner (P1, P2 or NONE).
+  2. A find matches a point by overlap with the point span [start, end], with a stated tolerance
+     (TOL_S, or the tol argument). Never by a distance to the point start.
+  3. load() counts the points of the final project again and stops when the truth file differs.
+  4. Each report names the truth: use describe(mid), for example "truth m1220.json: 160 points, 157 with a winner".
+
+Truth files: <lab>/ws/s4/truth/<mid>.json (BANANASHOT_TRUTH overrides the folder). Each point:
+  n        the point number in the app (1 = the first point in time)
+  id       the point id of the project
+  start    the start in seconds of video time (the final mark)
+  end      the end in seconds (the final mark)
+  winner   "P1", "P2" or "NONE"
+  server   "P1", "P2" or None (no server mark in the project): the app score rules (sides.py port of ScoringEngine)
+  side     "deuce" or "ad" (the serve side of the score)
+  near     the player at the near end at this point ("P1", "P2" or None when not known)
+  serverNear  True when the server is at the near end, None when not known
+  origin   "row" (a kept detector row), "possible" (a kept possible-point row) or "hand" (added by hand);
+           "hand" for all points of the hand-marked lab matches
+
+Sources (the final projects):
+  lab matches   <lab>/data/<mid>/gt.json (prep.write_gt from the project edl.json and score.json, with the lab
+                fixes after it; fault and let clips are not points). near from <lab>/data/<mid>/ends.json
+                (serverNearRules: the score and the ends rule; singles only).
+  m1220         <lab>/ws/s3/m1220/edl.json and score.json (the author's final project, E496), and its
+                autodetect/import-*.json for the origin. Yana (P2) is near at the start (S3, E496: 95 of 98
+                sure reads agree with this and the normal change of ends).
+
+Use:
+  import truth
+  pts = truth.load("m1220")                       # stops if the count is not 160
+  pairs, missed, extra = truth.match(finds, pts)  # finds: (start, end) spans or times in seconds
+  print(truth.describe("m1220"))
+Build (light CPU, seconds):  python truth.py build [mid ...]      Check all:  python truth.py check
+"""
+import glob, json, os, sys
+from collections import namedtuple
+
+import platform_cfg
+
+LAB = platform_cfg.lab_root()
+TRUTH_DIR = os.environ.get("BANANASHOT_TRUTH") or os.path.join(LAB, "ws", "s4", "truth")
+
+# The point count of each final project. load() stops when the truth or the source differs from it.
+EXPECTED = {"m1001": 219, "m1015": 98, "m1016": 219, "m1017": 97, "m1020": 153, "m1021": 162, "m1030": 153,
+            "m1113": 174, "m1116": 197, "m1220": 160}
+FIT6 = ["m1001", "m1015", "m1016", "m1020", "m1021", "m1030"]
+LAB_IDS = [m for m in EXPECTED if m != "m1220"]
+M1220 = os.path.join(LAB, "ws", "s3", "m1220")
+NEAR_AT_START = {"m1220": "P2"}
+
+# The default tolerance of a match, in seconds: a find may start up to TOL_S after the point end or end up to
+# TOL_S before the point start. 1 s is one rally-model step. A report that uses another value says so.
+TOL_S = 1.0
+
+Point = namedtuple("Point", "n id start end winner server side near serverNear origin")
+
+
+class TruthError(RuntimeError):
+    pass
+
+
+def _j(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _path(mid):
+    return os.path.join(TRUTH_DIR, mid + ".json")
+
+
+def source_files(mid):
+    if mid == "m1220":
+        return [os.path.join(M1220, "edl.json"), os.path.join(M1220, "score.json")]
+    return [os.path.join(LAB, "data", mid, "gt.json")]
+
+
+def _source_gt(mid):
+    """The final points of the project as gt.json rows (id, startMs, endMs, outcome) and its score, in time order."""
+    if mid != "m1220":
+        return _j(source_files(mid)[0])
+    edl, score = (_j(p) for p in source_files(mid))
+    details = score.get("details") or {}
+    pts = []
+    for p in sorted(edl["points"], key=lambda p: p["startMs"]):
+        ending = (details.get(p["id"]) or {}).get("ending")
+        o = score.get("outcomes", {}).get(p["id"], "NONE")
+        if (ending == "SERVE_FAULT" and o not in ("P1", "P2")) or ending == "LET":
+            continue                                   # not a point (prep.write_gt does the same)
+        pts.append({"id": p["id"], "startMs": p["startMs"], "endMs": p["endMs"], "outcome": o})
+    sc = {k: v for k, v in score.items() if k not in ("outcomes", "details")}
+    return {"points": pts, "score": sc}
+
+
+def _origins(mid, gt):
+    if mid != "m1220":
+        return {p["id"]: "hand" for p in gt["points"]}
+    imp = _j(sorted(glob.glob(os.path.join(M1220, "autodetect", "import-*.json")))[-1])
+    rows = {x["pointId"] for x in imp["rows"]}
+    edl = {p["id"]: p for p in _j(source_files(mid)[0])["points"]}
+    return {p["id"]: "row" if p["id"] in rows else "possible" if edl[p["id"]].get("auto") else "hand"
+            for p in gt["points"]}
+
+
+def _nears(mid, entries):
+    """The near player of each point: ends.json of the lab (singles), or the player near at the start and the
+    end changes of the score."""
+    if mid in NEAR_AT_START:
+        a = NEAR_AT_START[mid]
+        b = "P1" if a == "P2" else "P2"
+        return {e["id"]: (b if e["endsSwapped"] else a) for e in entries}
+    f = os.path.join(LAB, "data", mid, "ends.json")
+    if not os.path.exists(f):
+        return {}
+    return {e["id"]: e.get("nearPlayer") for e in _j(f)}
+
+
+def build(mid):
+    from sides import replay                           # the port of the app score rules
+    gt = _source_gt(mid)
+    entries, notes, _ = replay(gt)
+    origin, near = _origins(mid, gt), _nears(mid, entries)
+    out = []
+    for n, (p, e) in enumerate(zip(gt["points"], entries), 1):
+        assert p["id"] == e["id"]
+        nr = near.get(p["id"])
+        out.append(dict(n=n, id=p["id"], start=p["startMs"] / 1000.0, end=p["endMs"] / 1000.0,
+                        winner=p.get("outcome") or "NONE", server=e["server"], side=e["serveSide"], near=nr,
+                        serverNear=None if nr is None or e["server"] is None else nr == e["server"],
+                        origin=origin[p["id"]]))
+    doc = {"match": mid, "sources": [os.path.abspath(f).replace("\\", "/") for f in source_files(mid)],
+           "count": len(out), "winners": sum(1 for p in out if p["winner"] != "NONE"),
+           "origins": {k: sum(1 for p in out if p["origin"] == k) for k in ("row", "possible", "hand")},
+           "notes": notes, "points": out}
+    if len(out) != EXPECTED[mid]:
+        raise TruthError(f"{mid}: the project has {len(out)} points, EXPECTED says {EXPECTED[mid]}")
+    os.makedirs(TRUTH_DIR, exist_ok=True)
+    with open(_path(mid), "w", encoding="utf-8") as f:
+        json.dump(doc, f, indent=0)
+    return doc
+
+
+def load(mid, winners_only=False):
+    """All final points of match mid, in time order. Stops (TruthError) when the truth file, the final project and
+    EXPECTED do not have the same points. winners_only=True drops the NONE points (the primary recall counts only
+    the points with a winner, gap program 2026-12-21)."""
+    if mid not in EXPECTED:
+        raise TruthError(f"{mid}: no truth (known: {', '.join(EXPECTED)})")
+    doc = _j(_path(mid))
+    src = _source_gt(mid)["points"]
+    ids = [p["id"] for p in doc["points"]]
+    if len(ids) != EXPECTED[mid] or len(src) != EXPECTED[mid] or doc["count"] != EXPECTED[mid]:
+        raise TruthError(f"{mid}: truth {len(ids)} points, project {len(src)}, expected {EXPECTED[mid]}: "
+                         f"run 'python truth.py build {mid}' and check the project")
+    if ids != [p["id"] for p in src] or any(
+            abs(t["start"] - s["startMs"] / 1000.0) > 1e-6 or abs(t["end"] - s["endMs"] / 1000.0) > 1e-6
+            or t["winner"] != (s.get("outcome") or "NONE") for t, s in zip(doc["points"], src)):
+        raise TruthError(f"{mid}: the truth file differs from the project (a mark changed): "
+                         f"run 'python truth.py build {mid}'")
+    pts = [Point(**p) for p in doc["points"]]
+    return [p for p in pts if p.winner != "NONE"] if winners_only else pts
+
+
+def describe(mid):
+    pts = load(mid)
+    w = sum(1 for p in pts if p.winner != "NONE")
+    return f"truth {os.path.basename(_path(mid))}: {len(pts)} points, {w} with a winner"
+
+
+def _span(f):
+    if isinstance(f, (int, float)):
+        return float(f), float(f)
+    return float(f[0]), float(f[1])
+
+
+def overlap(find, point, tol=TOL_S):
+    """The overlap in seconds of a find with the point span widened by tol on each side (a time find: 0 when it is
+    inside, else negative). None when they do not touch."""
+    a, b = _span(find)
+    lo, hi = point.start - tol, point.end + tol
+    if b < lo or a > hi:
+        return None
+    return min(b, hi) - max(a, lo)
+
+
+def match(finds, points, tol=TOL_S):
+    """One-to-one match of finds to points by overlap with the point span (rule 2).
+
+    finds: (start, end) spans or times, in seconds. A find can match a point when it touches [start - tol,
+    end + tol]; the pair with the largest overlap goes first (a time find inside a span counts 0, a span pair
+    its overlap). Returns (pairs, missed, extra):
+      pairs   [(find index, point)]
+      missed  the points with no find
+      extra   [(find index, point or None)]: finds with no free point. The point is the touched point that an
+              other find already has (a duplicate), None when the find touches no point (a false find).
+    """
+    cand = []
+    for i, f in enumerate(finds):
+        for p in points:
+            ov = overlap(f, p, tol)
+            if ov is not None:
+                cand.append((-ov, i, p.n, p))
+    cand.sort(key=lambda c: (c[0], c[1], c[2]))
+    used_f, used_p, pairs = set(), set(), []
+    for _, i, n, p in cand:
+        if i in used_f or n in used_p:
+            continue
+        used_f.add(i); used_p.add(n); pairs.append((i, p))
+    pairs.sort(key=lambda x: x[0])
+    missed = [p for p in points if p.n not in used_p]
+    extra = []
+    for i, f in enumerate(finds):
+        if i in used_f:
+            continue
+        touched = [p for p in points if overlap(f, p, tol) is not None]
+        extra.append((i, touched[0] if touched else None))
+    return pairs, missed, extra
+
+
+def point_at(t, points, tol=TOL_S):
+    """The point whose span (widened by tol) holds time t, or None. The nearest span wins when two touch."""
+    best = None
+    for p in points:
+        ov = overlap(t, p, tol)
+        if ov is not None:
+            d = 0.0 if p.start <= t <= p.end else min(abs(t - p.start), abs(t - p.end))
+            if best is None or d < best[0]:
+                best = (d, p)
+    return best[1] if best else None
+
+
+def _main(argv):
+    cmd, ids = (argv[0] if argv else "check"), (argv[1:] or list(EXPECTED))
+    for mid in ids:
+        if cmd == "build":
+            d = build(mid)
+            print(f"{mid}: {d['count']} points, {d['winners']} with a winner, origins {d['origins']}, "
+                  f"notes {len(d['notes'])} -> {_path(mid)}")
+        else:
+            print(describe(mid))
+
+
+if __name__ == "__main__":
+    _main(sys.argv[1:])

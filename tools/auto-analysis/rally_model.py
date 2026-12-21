@@ -175,7 +175,7 @@ def train(name, fold=None, wasbf=None, seed=0):
         wasbf = head_wasbf(globals()["TRAIN"])        # with the held-out match, for its test below
     raw = {m: load_parts(m, feats, PCA_DIMS, (wasbf or {}).get(m)) for m in TRAIN}
     y = {m: lab.labels(m) for m in TRAIN}
-    mask = {m: lab.span_mask(m) for m in TRAIN}
+    mask = {m: lab.train_mask(m) for m in TRAIN}     # without the NONE points (the user, 2026-12-21)
     prep = []
     for k, fname in enumerate(feats):
         fs = {m: raw[m][k][1] for m in TRAIN}

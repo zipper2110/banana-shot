@@ -142,6 +142,24 @@ def span_mask(mid):
     return (s >= a) & (s < b)
 
 
+def none_steps(points, n, step=1.0, t0=0.0):
+    """True for each step [t0 + i * step, t0 + (i + 1) * step) that touches a point with no winner (outcome "NONE").
+    The user's rule (gap-program.md, 2026-12-21): the NONE points are not used for training or for checks."""
+    out = np.zeros(n, dtype=bool)
+    for a, b, o in points:
+        if o == "NONE":
+            i0 = max(0, int(np.floor((a - t0) / step))); i1 = min(n, int(np.ceil((b - t0) / step)))
+            if i1 > i0:
+                out[i0:i1] = True
+    return out
+
+
+def train_mask(mid):
+    """The training mask: the marked span (span_mask) without the seconds that touch a NONE point."""
+    m = span_mask(mid)
+    return m & ~none_steps(gt_points(mid), len(m))
+
+
 def segment(prob, hi=0.6, lo=0.4, min_len=3.0, join_gap=1.5, smooth=3, step=1.0):
     """Probability curve -> list of (start_s, end_s). Hysteresis thresholds."""
     p = np.asarray(prob, dtype=np.float32)

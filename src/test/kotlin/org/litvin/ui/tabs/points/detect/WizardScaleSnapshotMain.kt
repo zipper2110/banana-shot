@@ -362,6 +362,9 @@ object WizardScaleSnapshotMain {
             page("3-players-none")
             frame.contentPane.find("detect-format-1")?.let { (it as JButton).doClick() }   // doubles: the team texts
             page("3-players-doubles")
+            frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }   // "More options" open, doubles
+            page("3-players-doubles-options-open")
+            frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }
             frame.contentPane.find("detect-format-0")?.let { (it as JButton).doClick() }   // the user picks singles or doubles
             page("3-players-and-settings")                            // the players and the settings are one step (2026-12-15)
             // The user (2026-12-22): the clip times are in "More options", closed by default; the open block

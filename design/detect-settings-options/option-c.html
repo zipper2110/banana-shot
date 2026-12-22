@@ -78,14 +78,13 @@
   .btn-start small .ms { font-size: 13px; }
   .ph { border: 1px dashed currentColor; border-radius: 4px; padding: 0 4px; font-style: italic; }
 
-  /* "More options": the closed part has 2 lines; line 2 wraps only between the parameters */
+  /* "More options": closed, the title and then one row for each setting */
   .more { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel-dim); }
   .mhead { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 8px; padding: 10px 14px; cursor: pointer; align-items: start; }
   .mhead > .ms { color: var(--fg-2); font-size: 20px; margin-top: -1px; }
   .mhead .sum { grid-column: 2; font-size: 12px; color: var(--fg-3); line-height: 1.6; }
-  .mhead .sum .p { white-space: nowrap; }
+  .mhead .sum .p { display: block; }
   .mhead .sum .p b { color: var(--fg-2); font-weight: 600; }
-  .mhead .sum .dot { margin-left: 6px; margin-right: 2px; }
   .mhead:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; border-radius: var(--radius-lg); }
   .mbody { padding: 2px 14px 12px 42px; display: flex; flex-direction: column; gap: 10px; }
   .fields { display: grid; grid-template-columns: minmax(150px, max-content) 110px; gap: 7px 12px; align-items: center; font-size: 12.5px; color: var(--fg-2); }
@@ -111,7 +110,7 @@
   <div style="display:flex;flex-direction:column;gap:6px">
     <span class="eyebrow lime">Detect tab · step 3 · the user's choice: option C with 2 changes</span>
     <h1 class="h1">"More options" with the clip times, closed by default</h1>
-    <p class="lede">The Players block, then one "More options" part. Closed, line 2 lists each setting as "name: value", with the names that are inside. The line wraps only between two settings. The two cards below show the closed and the open part at the same time.</p>
+    <p class="lede">The Players block, then one "More options" part. Closed, each setting is on its own row as "name: value". The Players block here is only a simple drawing: the app keeps its players panel as it is. The two cards below show the closed and the open part at the same time.</p>
   </div>
 
   <div class="bar">
@@ -128,8 +127,8 @@
   <div class="notes">
     <div class="n"><span class="h3">Rules in the mockup</span>
       <ul>
-        <li><b>Closed by default.</b> Line 1 is the title, line 2 the settings as "name: value", with one entry for both clip times. A row has no dot at its end. A click or Enter / Space opens and closes it.</li>
-        <li><b>No usable GPU:</b> no switch and no "Use the GPU" in line 2. The open part says "Runs on: the processor" and the reason.</li>
+        <li><b>Closed by default.</b> Line 1 is the title, then each setting on its own row as "name: value", with one entry for both clip times. A click or Enter / Space opens and closes it.</li>
+        <li><b>No usable GPU:</b> no switch and no "Use the GPU" row. The open part says "Runs on: the processor" and the reason.</li>
         <li><b>The Start button</b> changes its time at once when "Look for missed points" changes.</li>
         <li>The German and Russian texts of the new settings are drafts (best effort); the clip time names are drafts too.</li>
       </ul></div>
@@ -171,9 +170,8 @@
   function params() {
     const L = t(), p = [[L.both, `0.5 ${L.s} / 0 ${L.s}`], [L.deep, val('deep')]];
     if (S.pc === 'gpu') p.push([L.gpu, val('gpuset')]);
-    // Each "name: value" is one unit that does not break; the line wraps only between the units.
-    // The dot after a unit shows only when the next unit is on the same row (fixDots).
-    return p.map(([n, v], i) => `<span class="p">${n}: <b>${v}</b>${i < p.length - 1 ? '<span class="dot">·</span>' : ''}</span>`).join(' ');
+    // The user (2026-12-22): each setting on its own row, with no dots
+    return p.map(([n, v]) => `<span class="p">${n}: <b>${v}</b></span>`).join('');
   }
   const runsOn = () => {
     const L = t();
@@ -211,22 +209,9 @@
     document.documentElement.dataset.theme = S.theme;
     document.documentElement.lang = S.lang;
     document.getElementById('stage').innerHTML = card(false) + card(true);
-    fixDots();
     for (const k of ['pc', 'os', 'lang', 'theme'])
       document.querySelectorAll(`#${k} button`).forEach((b) => b.classList.toggle('on', S[k] === b.dataset.id));
   }
-  /** A row of line 2 has no dot at its end: hide the dot of a unit when the next unit starts a new row. */
-  function fixDots() {
-    document.querySelectorAll('.sum').forEach((sum) => {
-      const units = [...sum.querySelectorAll('.p')];
-      units.forEach((u) => { const d = u.querySelector('.dot'); if (d) d.style.visibility = 'visible'; });
-      units.forEach((u, i) => {
-        const d = u.querySelector('.dot');
-        if (d && units[i + 1] && units[i + 1].offsetTop > u.offsetTop) d.style.visibility = 'hidden';
-      });
-    });
-  }
-  window.addEventListener('resize', fixDots);
   document.addEventListener('click', (e) => {
     const f = e.target.closest('[data-flip]');
     if (f) { S[f.dataset.flip] = S[f.dataset.flip] === 'on' ? 'off' : 'on'; render(); return; }

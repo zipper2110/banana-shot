@@ -846,3 +846,61 @@ The work for the paid version is in `backlog-paid.md`.
 - Open: the layout (HTML mockups with 2 to 3 options first); the test
   time; whether the newer wizard design (`design/detect-wizard-redesign`)
   changes step 1.
+
+### B-83 Deep search in the app
+
+- Added on 2026-12-22 by the author; the work starts now. Decided on
+  2026-12-21: a setting for each match, off by default.
+- The deep search reads the gaps between the found points and looks for a
+  serve. It adds possible points for the review. It adds no point without
+  a review.
+- Gain on top of the app of today (points with a winner): m1220 155 to 157
+  of 157; the 6 lab matches 972 to 982 of 984; m1116 195 to 195 of 195.
+- Method: the fast CPU path, decode ahead plus player tracking with a full
+  detection each 6 s. About 18 min more for each hour of video on the
+  author's PC (27 min before). All known finds stay.
+- Known limit: in doubles, the tracking can follow the wrong far player.
+- Open for the author: the place and the text of the setting (options
+  first); the start time of a found point.
+- Done when: the setting is in the app, and one complete run in the app on
+  one singles match and one doubles match gives the points of the lab.
+
+### B-84 GPU for the detection on a Mac
+
+- Added on 2026-12-22 by the author; the work starts now.
+- The ONNX Runtime library of the app has CoreML already, so the installer
+  gets no new file. Lab result on one MacBook Air M1: player detection and
+  pose 9 times faster, the image model 4.7 times faster, the same points
+  on one clip of 10 minutes.
+- One part of the app chooses the device for all models (B-85 uses the
+  same part). It checks the output of the GPU on a known picture against
+  the stored right output, and it checks the time. If the output is wrong,
+  if there is an error, or if the GPU is slower, the app uses the CPU.
+- CoreML uses the CPU and the GPU, and a folder for the compiled models
+  (about 0.8 GB). The app must show or limit this disk use.
+- The CPU stays complete: each step must run with no GPU.
+- Done when: a complete run of the app on the Mac gives the points of the
+  CPU run, and the self-test selects the CPU when a test makes the GPU
+  output wrong.
+
+### B-85 GPU for the detection on Windows, with its distribution
+
+- Added on 2026-12-22 by the author; the work starts now. The author: the
+  solution must include a way to distribute it with our software.
+- Lab result with DirectML: an RTX 3060 gives the output of the CPU and is
+  14 times faster in the player detection and 3 times faster in the pose.
+  An Intel UHD gives a wrong output with no error, so it stays on the CPU
+  (the self-test of B-84).
+- Distribution, the facts of 2026-12-22: Microsoft has no ready Java
+  package with DirectML, and the Java library of the app is built without
+  it. The build takes native files and models from GitHub releases with a
+  checksum (`distribution/windows/native-dependencies.json`), and the
+  release build signs each DLL. The GPU files can use the same way.
+- First step: compare the ways to get the library: our own build in CI, or
+  the official DirectML DLL with the generic Java interface. For each way:
+  license, installer size, signing (Smart App Control blocks unsigned
+  files), updates, and the behavior on a computer with no GPU. No package
+  of an unknown publisher without the author's word.
+- Also open: the speed of the image model with DirectML (not measured).
+- Done when: a signed installer contains the GPU files, and an installed
+  app uses the GPU on an NVIDIA computer and the CPU on others.

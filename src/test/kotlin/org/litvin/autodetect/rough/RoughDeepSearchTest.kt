@@ -175,6 +175,42 @@ class RoughDeepSearchTest {
         assertNotNull(org.litvin.autodetect.DeepFinds.joined(listOf(finds[1]), 40_000L, 52_000L))
     }
 
+    /** The finds and the drops of one toss at 100 s with one row [before] s later and its read. */
+    private fun nearRow(near: Boolean, side: String?, before: Double, rowNear: Boolean? = null, rowSide: String? = null) =
+        RoughDeepSearch.decide(listOf(toss(100.0, near, side)), listOf(read(100.0 + before, 100.0 + before + 8, rowNear, rowSide)), emptyList())
+
+    @Test
+    fun `a toss 5 to 12 s before a row with no side or a read of the other end is the first serve of the row`() {
+        val cases = listOf(
+            nearRow(false, null, 9.4, false, null),       // m1016 2378.6: no side
+            nearRow(false, "ad", 6.9, true, "deuce"),     // m1016 1233.1: far, the row read near
+            nearRow(true, "deuce", 10.8, false, "deuce"), // m1016 5115.2: near, the row read far
+            nearRow(false, "deuce", 9.7, true, "deuce"),  // m1220 5775.3: far, the row read near
+            nearRow(false, null, 5.0),                    // the window start
+            nearRow(false, null, 12.0))                   // the window end
+        for ((f, d) in cases) {
+            assertTrue(f.isEmpty())
+            assertEquals(RoughDeepSearch.Drop.NEAR_ROW, d.single().why)
+        }
+    }
+
+    @Test
+    fun `a toss before a row with no read or the same end and the other side stays a find`() {
+        val cases = listOf(
+            nearRow(false, "deuce", 8.1),                 // m1001 #25: the row has no read
+            nearRow(false, "ad", 9.1),                    // m1015 #3: the row has no read
+            nearRow(false, "ad", 10.0, false, "deuce"),   // m1016 #46: same end, other side
+            nearRow(true, "ad", 11.4, true, "deuce"),     // m1220 #12: same end, other side
+            nearRow(false, "deuce", 9.13, false, "ad"),   // m1220 #100: same end, other side
+            nearRow(true, "deuce", 9.0, true, null),      // the row read is not sure
+            nearRow(false, null, 12.5, true, "deuce"))    // after the window: no side, not sure
+        for ((f, d) in cases) {
+            assertEquals(listOf(100.0), f.map { it.toss })
+            assertTrue(d.isEmpty())
+        }
+        assertEquals(RoughDeepSearch.Drop.EDGE, nearRow(false, null, 4.0).second.single().why)
+    }
+
     @Test
     fun `doubles take the most common trusted row court of the file`() {
         val a = doubleArrayOf(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)

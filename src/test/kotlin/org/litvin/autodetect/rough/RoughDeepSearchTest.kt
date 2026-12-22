@@ -41,10 +41,10 @@ class RoughDeepSearchTest {
         RoughDeepSearch.Input(files, rows, serves?.let { RoughServeStage.Output(it, emptySet(), 0, courts) }, r1, doubles, range)
 
     @Test
-    fun `the gaps are the stretches of 4 s or more with no row and no R1 row, in the range`() {
+    fun `the gaps are the stretches of 4 s or more with no row in the range, with the R1 rows in them`() {
         val g = RoughDeepSearch.gaps(input(listOf(row(20.0, 30.0), row(33.0, 50.0), row(60.0, 70.0)), listOf(80.0..90.0), range = 10.0..100.0))
-        // 10-20, (30-33 is short), 50-60, 70-80, 90-100
-        assertEquals(listOf(10.0 to 20.0, 50.0 to 60.0, 70.0 to 80.0, 90.0 to 100.0), g.map { it.t0 to it.t1 })
+        // 10-20, (30-33 is short), 50-60, 70-100 (the R1 row 80-90 is read)
+        assertEquals(listOf(10.0 to 20.0, 50.0 to 60.0, 70.0 to 100.0), g.map { it.t0 to it.t1 })
         assertTrue(g.all { it.file == 0 })
     }
 
@@ -143,6 +143,36 @@ class RoughDeepSearchTest {
         val (f, _) = RoughDeepSearch.decide(listOf(toss(50.0, side = null), toss(80.0)), emptyList(), listOf(20.0..30.0, 83.0..95.0))
         assertEquals(listOf(false, true), f.map { it.sure })
         assertEquals(listOf(null, 1), f.map { it.r1 })
+    }
+
+    @Test
+    fun `a toss in an R1 row names that R1 row, also a toss after its start`() {
+        val r1 = listOf(40.0..48.0, 80.0..86.0)
+        val (f, _) = RoughDeepSearch.decide(listOf(toss(39.5), toss(60.0, side = "ad"), toss(82.0, near = false)), emptyList(), r1)
+        assertEquals(listOf(0, null, 1), f.map { it.r1 })
+    }
+
+    @Test
+    fun `a fault toss in an R1 row is no find and the R1 row is not dropped`() {
+        // the next row read: same end and side 10 s later
+        val (f, d) = RoughDeepSearch.decide(listOf(toss(41.0)), listOf(read(51.0, 60.0, true, "deuce")), listOf(40.0..48.0))
+        assertTrue(f.isEmpty())
+        assertEquals(RoughDeepSearch.Drop.FAULT, d.single().why)
+    }
+
+    @Test
+    fun `two tosses in one R1 row give one serve and no second row`() {
+        // a second serve of the same end and side 8 s later goes; another side stays and names the same R1 row
+        val (f, d) = RoughDeepSearch.decide(listOf(toss(41.0), toss(49.0)), emptyList(), listOf(40.0..52.0))
+        assertEquals(listOf(41.0), f.map { it.toss })
+        assertEquals(RoughDeepSearch.Drop.SECOND_SERVE, d.single().why)
+        val (f2, _) = RoughDeepSearch.decide(listOf(toss(41.0), toss(49.0, side = "ad")), emptyList(), listOf(40.0..52.0))
+        assertEquals(listOf(0, 0), f2.map { it.r1 })
+        val finds = RoughDeepStage.finds(RoughDeepSearch.Output(f2, emptyList(), 1, 10.0, 2, 0, 0, 0.0, 0.0, 0.0),
+            emptyList(), listOf(40.0..52.0), 100.0)
+        // the review: the first find gives its serve to the R1 row; the second is joined too, so it makes no row
+        assertEquals(41.0, org.litvin.autodetect.DeepFinds.joined(finds, 40_000L, 52_000L)?.toss)
+        assertNotNull(org.litvin.autodetect.DeepFinds.joined(listOf(finds[1]), 40_000L, 52_000L))
     }
 
     @Test

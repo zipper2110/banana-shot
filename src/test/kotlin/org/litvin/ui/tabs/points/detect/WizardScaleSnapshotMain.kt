@@ -137,8 +137,27 @@ object WizardScaleSnapshotMain {
      */
     val AREAS = listOf(1280 to 700, 1366 to 728, 1536 to 824)
 
+    /** The time limit of one run of the tool: after it, the JVM stops (the Swing threads keep it alive). */
+    private const val LIMIT_MS = 10 * 60_000L
+
     @JvmStatic
     fun main(args: Array<String>) {
+        // A fault or a page that does not end must not keep Maven waiting: the tool always stops the JVM
+        Thread({
+            Thread.sleep(LIMIT_MS)
+            System.err.println("TIME LIMIT: the tool stops after ${LIMIT_MS / 60_000} min")
+            Runtime.getRuntime().halt(3)
+        }, "snapshot-time-limit").apply { isDaemon = true }.start()
+        try {
+            run(args)
+        } catch (e: Throwable) {
+            System.err.println("THE TOOL FAILED")
+            e.printStackTrace()
+            Runtime.getRuntime().halt(2)
+        }
+    }
+
+    private fun run(args: Array<String>) {
         val out = File(args[0]).apply { mkdirs() }
         // The old form "<out> 1440 780" still works.
         val areas = when {

@@ -96,8 +96,8 @@ internal class OptionsGroup(
         isOpaque = false
         add(head)
         body.forEach { add(it); it.isVisible = false }
-        before.accessibleContext.accessibleName = WizardTexts.BEFORE
-        after.accessibleContext.accessibleName = WizardTexts.AFTER
+        before.getAccessibleContext().accessibleName = WizardTexts.BEFORE
+        after.getAccessibleContext().accessibleName = WizardTexts.AFTER
         listOf(before, after).forEach {
             it.addActionListener {
                 diagram.repaint()
@@ -142,7 +142,7 @@ internal class OptionsGroup(
             Triple(after, afterRecommended, DetectSettings.NEW_USER_PAD_AFTER_MS),
         )) {
             label.showValue(WizardTexts.seconds(ms / 1000.0), changed = (box.selectedItem as? Int ?: 0) != ms)
-            box.accessibleContext.accessibleDescription = label.text
+            box.getAccessibleContext().accessibleDescription = label.text
         }
     }
 
@@ -267,7 +267,7 @@ internal class SwitchRow(
         name = "$id-row"
         isOpaque = false
         box.name = id
-        box.accessibleContext.accessibleName = title
+        box.getAccessibleContext().accessibleName = title
         listOf(titleText, box, helpText, recommendedLabel).forEach { add(it) }
         box.addActionListener { showRecommended() }
         showRecommended()
@@ -275,7 +275,7 @@ internal class SwitchRow(
 
     private fun showRecommended() {
         recommendedLabel.showValue(WizardTexts.onOff(recommended), changed = box.isSelected != recommended)
-        box.accessibleContext.accessibleDescription = "$help ${recommendedLabel.text}"
+        box.getAccessibleContext().accessibleDescription = "$help ${recommendedLabel.text}"
     }
 
     private val switchWidth get() = box.preferredSize.width
@@ -366,7 +366,8 @@ internal class RunsOnLine : JPanel(null), HeightForWidth {
             TextRun(device, UiKit.font(12.5f, UiKit.Weight.SEMIBOLD), Palette.FG),
             TextRun(template.substringAfter(MARK, ""), plain, Palette.FG_2),
         ).filter { it.text.isNotEmpty() }
-        accessibleContext.accessibleName = text.text
+        // getAccessibleContext(): the field "accessibleContext" of Component is null until the first call
+        getAccessibleContext().accessibleName = text.text
     }
 
     /** The plain text, for tests. */

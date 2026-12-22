@@ -17,8 +17,8 @@ import kotlin.math.ceil
  *
  * The method is the lab method of the deep search speed night (ws/s5/a_cov, "ps6" = trk6 with prefetch; the lab
  * scripts labtrig.py, trk.py, labeval.py and bwd.py are the reference):
- * 1. Gaps: the stretches of the match range with no row (found rows, removed rows and R1 rows), [MIN_GAP_S] or longer
- *    (cut at the file ends).
+ * 1. Gaps: the stretches of the match range with no row (found rows and removed rows), [MIN_GAP_S] or longer (cut at
+ *    the file ends). The R1 rows are read (B-83 R1, 2026-12-22): a toss there gives its serve to the R1 row.
  * 2. Trigger pass: the keyframes of each gap (one each second). The full detector ([RoughServe.nearFar]) at the gap
  *    start, then each [TRACK_S], or [RETRY_S] after a player is missing or lost (crop pose score under [LOST]); between,
  *    the box of each player is the box of the last detector picture, moved by the change of the keypoint center of its
@@ -55,7 +55,8 @@ class RoughDeepSearch(
      * - [rows]: all rows of the serve step input (found rows and the rows that the fault rule removed), timeline s.
      * - [serve]: the output of [RoughServeStage.run] on [rows] (the serve reads, and for doubles
      *   [RoughServeStage.Output.courts]); null when the serve step did not run (then no row read).
-     * - [r1]: the R1 rows (curve candidates, [org.litvin.autodetect.WarningCandidates.curveCandidates]), timeline s.
+     * - [r1]: the R1 rows (curve candidates, [org.litvin.autodetect.WarningCandidates.curveCandidates]), timeline s. The
+     *   gaps include them; they only name the R1 row of a find ([Find.r1]).
      * - [doubles]: the match format (false: singles or not known).
      * - [range]: the match range on the timeline (s); null: all files.
      */
@@ -72,7 +73,8 @@ class RoughDeepSearch(
      * A serve in a gap: [toss] = the time of the toss (timeline s, the highest wrist of the toss); [near] = the server
      * end (true: near); [side] = "deuce", "ad" or null (not known); [sure] = end and side known. [r1] = the index in
      * [Input.r1] of the R1 row that starts less than [EDGE_BEFORE_START_S] after the toss, or holds it (the toss is its
-     * start evidence), or null. [groupStart] and [groupEnd] = the first and the last trigger of its group (timeline s).
+     * start evidence), or null. Two finds can name the same R1 row: the review gives the serve of the first to the R1
+     * row and shows no row for the second ([org.litvin.autodetect.DeepFinds.joined]). [groupStart] and [groupEnd] = the first and the last trigger of its group (timeline s).
      * The start time of a possible point is not decided here (open for the user): use [toss].
      */
     data class Find(
@@ -445,7 +447,7 @@ class RoughDeepSearch(
         private const val TRIGGER_SHARE = 0.8
 
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v1:key-track6-retry3-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12"
+        const val METHOD = "deep-v2:key-track6-retry3-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12_r1read"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }
@@ -474,14 +476,15 @@ class RoughDeepSearch(
 
         /**
          * 1. The gaps of [input]: the stretches of the match range with no row (found and removed rows to their whole-second
-         * end, R1 rows), [MIN_GAP_S] or longer (labtrig.py), cut at the file ends.
+         * end), [MIN_GAP_S] or longer (labtrig.py), cut at the file ends. The R1 rows ([Input.r1]) are not cut out: they
+         * are possible points with no serve, and a toss there joins its R1 row ([decide]).
          */
         internal fun gaps(input: Input): List<Gap> {
             val files = input.files
             if (files.isEmpty()) return emptyList()
             val a0 = input.range?.start ?: files.first().startS
             val b0 = input.range?.endInclusive ?: (files.last().startS + files.last().seconds)
-            val spans = (input.rows.map { it.start to RoughRows.wholeEnd(it) } + input.r1.map { it.start to it.endInclusive }).sortedBy { it.first }
+            val spans = input.rows.map { it.start to RoughRows.wholeEnd(it) }.sortedBy { it.first }
             val out = ArrayList<Pair<Double, Double>>()
             var cur = a0
             for ((s, e) in spans) {

@@ -67,7 +67,7 @@ class OrtSelector(
             }
             "${gpu.id}: ${choice.reason}"
         }
-        logger.info { "ONNX model ${model.name}: ${cpu.id} (${reasons.joinToString("; ").ifEmpty { "no GPU for this computer" }})" }
+        logger.info { "ONNX model ${model.name}: ${cpu.id} (${reasons.joinToString("; ").ifEmpty { "the app has no GPU device for this operating system" }})" }
         return cpu.open(model, null)
     }
 

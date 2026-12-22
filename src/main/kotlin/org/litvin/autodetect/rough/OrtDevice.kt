@@ -64,7 +64,7 @@ class OrtModel(
 
 /** A device that can run the models: the CPU, or one GPU with one ONNX Runtime provider. [OrtSelector] chooses. */
 interface OrtDevice {
-    /** A short name for the log, the property [OrtSelector.PROPERTY] and the folders, for example "cpu", "coreml" or "gpu-0". */
+    /** A short name for the log, the property [OrtSelector.PROPERTY] and the folders, for example "cpu", "coreml" or "webgpu". */
     val id: String
 
     /**
@@ -94,6 +94,8 @@ object OrtDevices {
         arch: String = System.getProperty("os.arch").orEmpty(),
     ): List<OrtDevice> = when {
         RoughImage.appleSilicon(os, arch) -> listOf(CoreMlDevice(), CpuDevice)
+        // one WebGPU device only: the plugin opens one adapter in each process (B-85)
+        WebGpuDevice.supported(os, arch) -> listOf(WebGpuDevice(), CpuDevice)
         else -> listOf(CpuDevice)
     }
 }

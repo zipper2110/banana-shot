@@ -91,6 +91,27 @@ the record. If a link fails, fix it before you go on.
 - The new knowledge and the action points are written, and the decision
   row is in `gap-program.md`.
 
+## The start and the end of a point: what the marks can prove
+
+The user's rule (2026-12-22). The point marks of the author's matches are
+cuts for a good video. They are not exact rally bounds.
+
+- The start often has a margin, to show the preparation of the serve. The
+  end often has some time after the rally, so that the viewer understands
+  the end.
+- In a match that the author made from a detection (m1220), only the
+  bounds that were clearly wrong were corrected. A bound that is 0.5 to
+  1 s off stayed.
+- So a start inside 1 s of the mark is neither right nor wrong. For an
+  end, a difference of 1 s, and also of 2 s, can be acceptable.
+- The marks are good for one question: did the detection find the point?
+  They are not good for a decision about the bounds under these limits.
+- For a decision about the bounds, use facts: the serve contact and the
+  last event of the exact event labels, or a seen serve. A detected serve
+  has its own error; give that error in the report.
+- A model that learns from the marks learns their margins too. Say so in
+  each training record.
+
 ## Report format
 
 Reports to the manager and the user use the 8 links in this order:

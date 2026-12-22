@@ -15,8 +15,14 @@ import java.io.File
  *
  * [verify] loads ONNX Runtime one time. When the load fails, it throws a [DetectProblem] with [DetectErrors.ORT_LOAD]
  * and the name of the file that Windows does not find ([missing]), and it throws the same problem at each later call.
+ * Only on Windows ([windows]): on another system, [verify] does nothing, and a load fault comes up at the first model
+ * load as before (the text of the code names a Windows file).
  */
-class OrtLoad internal constructor(private val load: () -> Unit, private val missing: () -> String?) {
+class OrtLoad internal constructor(
+    private val load: () -> Unit,
+    private val windows: Boolean = true,
+    private val missing: () -> String?,
+) {
     @Volatile
     private var loaded = false
 
@@ -25,7 +31,7 @@ class OrtLoad internal constructor(private val load: () -> Unit, private val mis
 
     @Synchronized
     fun verify() {
-        if (loaded) return
+        if (!windows || loaded) return
         fault?.let { throw DetectProblem(it) }
         try {
             load()
@@ -48,9 +54,8 @@ class OrtLoad internal constructor(private val load: () -> Unit, private val mis
         /** LoadLibraryEx: map the file only, with no code of it (Windows still searches the file in the usual folders). */
         private const val LOAD_LIBRARY_AS_DATAFILE = 0x2
 
-        private val app = OrtLoad({ OrtEnvironment.getEnvironment() }) {
-            val dir = System.getProperty("onnxruntime.native.path")?.let(::File)
-            if (dir != null && System.getProperty("os.name").orEmpty().startsWith("Windows")) missing(dir, ::windowsFinds) else null
+        private val app = OrtLoad({ OrtEnvironment.getEnvironment() }, System.getProperty("os.name").orEmpty().startsWith("Windows")) {
+            System.getProperty("onnxruntime.native.path")?.let(::File)?.let { missing(it, ::windowsFinds) }
         }
 
         /** The check of the app (see the class comment). Call it after [OnnxRoughRunner.nativePath]. */

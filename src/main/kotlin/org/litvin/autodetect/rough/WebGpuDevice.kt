@@ -51,6 +51,8 @@ class WebGpuDevice(
 
     override fun unusable(): String? = (state as? State.Unusable)?.reason
 
+    override fun name(): String? = (state as? State.Ready)?.name
+
     override fun open(model: OrtModel, cache: File?): OrtNet {
         val ready = state as? State.Ready ?: error(unusable().orEmpty())
         return SessionNet(model, fixed = true) { options ->

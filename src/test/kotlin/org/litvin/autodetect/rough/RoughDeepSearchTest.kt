@@ -186,4 +186,16 @@ class RoughDeepSearchTest {
         assertNotEquals(k, RoughDeepSearch.storeKey("run", i2, RoughDeepSearch.gaps(i2)))
         assertNotEquals(k, RoughDeepSearch.storeKey("other", i1, RoughDeepSearch.gaps(i1)))
     }
+
+    @Test
+    fun `the summary line gives the times and the counts of the run`() {
+        val o = RoughDeepSearch.Output(
+            finds = listOf(RoughDeepSearch.Find(100.0, true, "deuce", true, null, 99.0, 100.0),
+                RoughDeepSearch.Find(200.0, false, null, false, 0, 199.0, 201.0)),
+            dropped = listOf(RoughDeepSearch.Dropped(150.0, null, null, RoughDeepSearch.Drop.EDGE)),
+            gaps = 3, gapSeconds = 61.4, groups = 4, pictures = 120, detectorCalls = 30, seconds = 42.25,
+            triggerSeconds = 20.04, denseSeconds = 22.21)
+        assertEquals("Deep search: 3 gaps (61 s), keyframe pass 20.0 s, dense read 22.2 s, all 42.3 s, 4 groups, 120 pictures, " +
+            "30 detector calls, 2 finds (1 sure), 1 dropped", RoughDeepSearch.summary(o))
+    }
 }

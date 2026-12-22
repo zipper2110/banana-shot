@@ -18,6 +18,7 @@ import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
 import kotlin.concurrent.thread
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -781,6 +782,30 @@ class OnnxRoughRunner(
             return listOf(File(layout.nativeRoot, "models"), File("target/native/$platform/models"))
                 .firstOrNull { File(it, RoughPipeline.DINO_FILE).isFile } ?: File(layout.nativeRoot, "models")
         }
+
+        /**
+         * The GPU that the next run will try, for the UI ([OrtSelector.preview]): the result comes later and the caller
+         * never waits. The same start checks as a run come first, so that ONNX Runtime loads from the app folder; a
+         * fault of them gives no GPU ([OrtSelector.Off.UNUSABLE]), and the run then shows its own error text.
+         */
+        fun gpuPreview(modelDir: File = defaultModelDir()): CompletableFuture<OrtSelector.Preview> =
+            CompletableFuture.supplyAsync({
+                try {
+                    CppRuntime.check()
+                    nativePath()
+                    OrtLoad.check()
+                    OrtSelector.app().preview(detectionModels(modelDir))
+                } catch (e: DetectProblem) {
+                    OrtSelector.Preview(null, false, OrtSelector.Off.UNUSABLE, "error: ${e.message}")
+                }
+            }, { thread(name = "ort-preview", isDaemon = true, block = it::run) })
+
+        /** The ONNX models of the detection, as the stages open them (the count of threads is not in the saved key). */
+        internal fun detectionModels(modelDir: File): List<OrtModel> = listOf(
+            RoughImage.ortModel(File(modelDir, RoughPipeline.DINO_FILE), 1),
+            RoughPose.detectorModel(File(modelDir, RoughPose.DETECTOR_FILE), 1),
+            RoughPose.poseModel(File(modelDir, RoughPose.POSE_FILE), 1),
+        )
 
         /**
          * ONNX Runtime loads its DLLs from `natives/<platform>/onnxruntime` of the app folder when that folder exists

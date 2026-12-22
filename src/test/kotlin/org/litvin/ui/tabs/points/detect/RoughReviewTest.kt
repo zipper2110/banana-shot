@@ -1336,13 +1336,13 @@ class RoughReviewTest {
                     assertEquals(listOf(42.0..47.0), org.litvin.autodetect.rough.RoughDeepStage.r1Rows(runRows, runRows,
                         org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, prob)))))
                     val row = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
-                    // the start: the toss - 0.56 s - 1.0 s (23.44 s), the end of the find (29 s)
-                    assertEquals(listOf(tr("detect.review.candidate.deep.reason", "n" to "6")), window.reasonsForTest(row))
+                    // the start: the toss - 0.56 s (24.44 s), the end of the find (29 s)
+                    assertEquals(listOf(tr("detect.review.candidate.deep.reason", "n" to "5")), window.reasonsForTest(row))
                     list.selectedIndex = 0
                     key("G")                                                              // G goes to the possible point
                     key("R")                                                              // R makes it a point
                     val added = host.points().single { it.id !in points.map(PointV1::id) }.also { made = it }
-                    assertEquals(23_440 to 29_000, added.startMs to added.endMs)
+                    assertEquals(24_440 to 29_000, added.startMs to added.endMs)
                     assertEquals(true, added.auto?.checked)
                     assertEquals(listOf("cand:curve:42000"), window.removedIds)
                     // the point has the sure server end and serve side of the find
@@ -1351,10 +1351,13 @@ class RoughReviewTest {
                     key("G")                                                              // the R1 row
                     key("R")
                     val r1 = host.points().single { it.id !in points.map(PointV1::id) && it.id != added.id }
-                    // the R1 row starts at the start of its find (43 s - 1.56 s)
-                    assertEquals(41_440 to 47_000, r1.startMs to r1.endMs)
+                    // the R1 row starts before its find (43 s - 0.56 s), so it keeps its start
+                    assertEquals(42_000 to 47_000, r1.startMs to r1.endMs)
                     val joined = org.litvin.autodetect.DetectImport.detectionsOfRecords(dir).getValue(r1.id).rally
                     assertEquals(false to "ad", joined.serverNear to joined.serveSide)
+                    // the local record keeps the source of each possible point (not sent)
+                    assertEquals(mapOf(added.id to org.litvin.autodetect.DeclinedPoint.SOURCE_DEEP, r1.id to org.litvin.autodetect.DeclinedPoint.SOURCE_CURVE_DEEP),
+                        org.litvin.autodetect.DetectDeclined.read(dir).filter { it.addedId != null }.associate { it.addedId!! to it.source })
                     made2 = r1
                 }
             }

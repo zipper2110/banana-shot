@@ -20,8 +20,22 @@ import org.litvin.autodetect.DetectVideo
 import org.litvin.autodetect.ResultCurve
 import java.io.File
 
-/** B-83: the deep search stage of the Rough runner with a fake engine, and the same run as before with the setting off. */
+/**
+ * B-83: the deep search stage of the Rough runner with a fake engine (on for everyone), and the same run as before with
+ * the property off.
+ */
 class RoughDeepStageTest {
+    /** Runs [block] with the property [OnnxRoughRunner.DEEP_PROPERTY] = [value], and then sets the old value again. */
+    private fun <T> withProperty(value: String?, block: () -> T): T {
+        val old = System.getProperty(OnnxRoughRunner.DEEP_PROPERTY)
+        if (value == null) System.clearProperty(OnnxRoughRunner.DEEP_PROPERTY) else System.setProperty(OnnxRoughRunner.DEEP_PROPERTY, value)
+        try {
+            return block()
+        } finally {
+            if (old == null) System.clearProperty(OnnxRoughRunner.DEEP_PROPERTY) else System.setProperty(OnnxRoughRunner.DEEP_PROPERTY, old)
+        }
+    }
+
     /** A fake engine: the finds [finds], the input and the resume folder of each call; [fault] is thrown. */
     private class Fake(val finds: List<RoughDeepSearch.Find> = emptyList(), val fault: Throwable? = null) : DeepSearchEngine {
         val inputs = ArrayList<RoughDeepSearch.Input>()
@@ -32,7 +46,8 @@ class RoughDeepStageTest {
             resumes += resume
             progress(0.5)
             return RoughDeepSearch.Output(finds, listOf(RoughDeepSearch.Dropped(70.0, true, null, RoughDeepSearch.Drop.FAULT)),
-                gaps = 2, gapSeconds = 75.04, groups = 3, pictures = 100, detectorCalls = 20, seconds = 9.0)
+                gaps = 2, gapSeconds = 75.04, groups = 3, pictures = 100, detectorCalls = 20, seconds = 9.0,
+                triggerSeconds = 2.5, denseSeconds = 6.04)
         }
     }
 
@@ -49,17 +64,18 @@ class RoughDeepStageTest {
         RoughDeepSearch.Find(toss, near = true, side = "deuce", sure = sure, r1 = r1, groupStart = toss - 1, groupEnd = toss + 1)
 
     @Test
-    fun `setting off - no deep stage, no weight, the same estimate and the same result file`(@TempDir dir: File) {
+    fun `property off - no deep stage, no weight, the same estimate and the same result file as before`(@TempDir dir: File): Unit = withProperty("off") {
         val fake = Fake()
         val off = DetectSettings(ballPass = false)
         val with = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = fake)
         val without = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = null)
-        assertFalse(with.deepRuns(off))
+        assertFalse(with.deepRuns())
         assertNull(with.deepStep(off, result(dir), null, null, dir, RoughServeInput(), { _, _ -> }))
         assertEquals(emptyList<RoughDeepSearch.Input>(), fake.inputs)
-        assertEquals(without.stageWeights, with.stageWeights(off))
+        assertEquals(without.stageWeights, with.stageWeights)
+        assertEquals(OnnxRoughRunner.STAGE_SECONDS.keys, with.stageWeights.keys)            // no models here: no serve step
         val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 600_000L, File(dir, "b.mp4") to 300_000L))
-        assertEquals(without.estimateSeconds(video, null), with.estimateSeconds(video, null, off))
+        assertEquals(without.estimateSeconds(video, null), with.estimateSeconds(video, null))
         // the result file of the run with the setting off is the result file of before (the time of the file aside)
         fun json(runner: OnnxRoughRunner, file: File, settings: DetectSettings) = file.also {
             DetectJson.mapper.writeValue(it, runner.resultJson(File(dir, "v.mp4"), dir, settings, result(dir), null, 3.0, videoId = "id"))
@@ -70,21 +86,24 @@ class RoughDeepStageTest {
     }
 
     @Test
-    fun `setting on - the deep stage runs after the serve step, and the result has the finds and the record`(@TempDir dir: File) {
+    fun `on for everyone - the deep stage runs after the serve step, and the result has the finds and the record`(@TempDir dir: File): Unit = withProperty(null) {
         val fake = Fake(listOf(find(52.0), find(66.0, sure = false), find(59.5, r1 = 0)))
-        val on = DetectSettings(ballPass = false, deepSearch = true)
+        val on = DetectSettings(ballPass = false)
         val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = fake)
-        assertTrue(runner.deepRuns(on))
-        assertFalse(OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe").deepRuns(on))      // no model files: no engine
-        assertEquals(OnnxRoughRunner.deepSecondsFor(16), runner.stageWeights(on).getValue(DetectStage.DEEP), 1e-12)
+        val before = withProperty("off") { OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = fake) }
+        assertTrue(runner.deepRuns())
+        assertFalse(OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe").deepRuns())          // no model files: no engine
+        assertEquals(OnnxRoughRunner.deepSecondsFor(16), runner.stageWeights.getValue(DetectStage.DEEP), 1e-12)
         // about 18 min for each hour of video on the dev PC (8 cores)
         assertEquals(18.0 * 60, 3600 * OnnxRoughRunner.deepSecondsFor(16, "Windows 11", "amd64"), 1e-9)
         val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 600_000L, File(dir, "b.mp4") to 300_000L))
-        assertEquals(runner.estimateSeconds(video, null)!! + 900 * OnnxRoughRunner.deepSecondsFor(16), runner.estimateSeconds(video, null, on)!!, 1e-9)
+        val withDeep = runner.estimateSeconds(video, null)!!
+        val noDeep = withProperty("off") { before.estimateSeconds(video, null)!! }
+        assertEquals(noDeep + 900 * OnnxRoughRunner.deepSecondsFor(16), withDeep, 1e-9)
         // the progress bars: the deep search is the last stage
-        val state = DetectState.Running(dir, ballPass = false, weights = runner.stageWeights(on) + (DetectStage.SERVE to 0.1))
+        val state = DetectState.Running(dir, ballPass = false, weights = runner.stageWeights + (DetectStage.SERVE to 0.1))
         assertEquals(DetectStage.DEEP, DetectProgress.stages(state).last())
-        assertFalse(DetectStage.DEEP in DetectProgress.stages(state.copy(weights = runner.stageWeights)))
+        assertFalse(DetectStage.DEEP in DetectProgress.stages(state.copy(weights = OnnxRoughRunner.STAGE_SECONDS)))
         assertEquals(DetectStage.DEEP, DetectStage.of(RoughDeepStage.DEEP))
         // the serve step removed row 1 (a fault row)
         val serve = RoughServeStage.Output(List(3) { RoughServe.Serve(null, null) }, setOf(1), 9)
@@ -100,7 +119,8 @@ class RoughDeepStageTest {
         assertTrue(input.doubles)
         assertEquals(resume, fake.resumes.single())
         assertEquals(listOf("deepSearch" to 0.0, "deepSearch" to 0.5, "deepSearch" to 1.0), stages)
-        assertTrue(lines.single().contains("2 gaps (75 s), 3 groups") && lines.single().contains("fault 1"), lines.toString())
+        assertEquals("deep search: 2 gaps (75.0 s), trigger 2.5 s, dense 6.0 s, all 9.0 s, 3 groups, 100 pictures, 20 detector calls, " +
+            "3 finds (2 sure), 1 dropped (fault 1 second_serve 0 edge 0)", lines.single())
         assertTrue(record.ran)
         assertEquals(listOf(52.0, 59.5, 66.0), record.finds.map { it.toss })
         // the end: at most 9 s after the toss, before the end of the range; the serve only of a sure find
@@ -113,7 +133,7 @@ class RoughDeepStageTest {
         assertEquals(true, read.deepSearch?.ran)
         assertEquals(record.finds, read.deepSearch?.finds)
         assertEquals(75.0, read.deepSearch!!.gapSeconds, 1e-9)
-        assertEquals(true, read.settings["deepSearch"])
+        assertNull(read.settings["deepSearch"])                                          // no setting
         assertEquals(4.0, read.stageSeconds.getValue("deepSearch"), 1e-9)
         // the rows stay: the finds are only possible points for the review
         assertEquals(rows.size, read.rallies.size)
@@ -138,9 +158,11 @@ class RoughDeepStageTest {
 
     @Test
     fun `a fault of the deep search keeps the rows, and the record says that it failed`(@TempDir dir: File) {
-        for (fault in listOf(IllegalStateException("engine fault"), NotImplementedError("not yet"))) {
+        for (fault in listOf(IllegalStateException("engine fault"), NotImplementedError("not yet"), OutOfMemoryError("no memory"))) {
             val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", deepEngine = Fake(fault = fault))
-            val record = runner.deepStep(DetectSettings(deepSearch = true), result(dir), null, null, null, RoughServeInput(), { _, _ -> })!!
+            val lines = ArrayList<String>()
+            val record = withProperty(null) { runner.deepStep(DetectSettings(), result(dir), null, null, null, RoughServeInput(), { _, _ -> }, { lines += it }) }!!
+            assertTrue(lines.single().startsWith("deep search failed"), lines.toString())
             assertFalse(record.ran)
             assertTrue(record.failed)
             assertEquals(emptyList<DeepFind>(), record.finds)
@@ -151,7 +173,7 @@ class RoughDeepStageTest {
     fun `a stop ends the run, it is no fault`(@TempDir dir: File) {
         val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", deepEngine = Fake(fault = InterruptedException("stopped")))
         assertThrows<InterruptedException> {
-            runner.deepStep(DetectSettings(deepSearch = true), result(dir), null, null, null, RoughServeInput(), { _, _ -> })
+            withProperty(null) { runner.deepStep(DetectSettings(), result(dir), null, null, null, RoughServeInput(), { _, _ -> }) }
         }
     }
 }

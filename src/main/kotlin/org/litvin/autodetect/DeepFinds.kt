@@ -38,17 +38,18 @@ data class DeepSearchRecord(
  * candidate ([WarningCandidates]). Nothing goes into the points without the review.
  */
 object DeepFinds {
-    /** The serve motion before the toss time of a find (the lab value). */
+    /**
+     * The serve motion before the toss time of a find. S3 lab (start-facts.html): toss - 0.56 s cuts no toss in 89
+     * points (the manager, 2026-12-22).
+     */
     const val TOSS_LEAD_S = 0.56
 
-    /** The margin before the serve motion. */
-    const val START_MARGIN_S = 1.0
-
     /**
-     * The start of the possible point of a find with the toss at [toss] s. A temporary value: the author decides the
-     * start of a found point (B-83, open). A change here changes all finds, also of results of before.
+     * The start of the possible point of a find with the toss at [toss] s. The user's "Time before the rally" comes on
+     * top of it when the user makes it a point, as for the rows. The only place of this rule: a change here changes all
+     * finds, also of results of before.
      */
-    fun pointStart(toss: Double): Double = toss - TOSS_LEAD_S - START_MARGIN_S
+    fun pointStart(toss: Double): Double = toss - TOSS_LEAD_S
 
     /**
      * The longest possible point of a find, from the toss (a temporary value, as [pointStart]). S3 lab (the m1220 tosses

@@ -2368,7 +2368,7 @@ internal class RoughReview(
         val joinedRows = curveRows.map { r ->
             val find = DeepFinds.joined(finds, r.pointStartMs.toLong(), r.pointEndMs.toLong()) ?: return@map r
             val start = minOf(r.pointStartMs, Math.round(DeepFinds.pointStart(find.toss) * 1000).toInt().coerceAtLeast(0))
-            r.copy(pointStartMs = start, rallyStart = start / 1000.0,
+            r.copy(pointStartMs = start, rallyStart = start / 1000.0, source = DeclinedPoint.SOURCE_CURVE_DEEP,
                 serverNear = find.serverNear.takeIf { find.serveSure == true }, serveSide = find.serveSide.takeIf { find.serveSure == true })
         }
         val deepBlocked = runRowsMs + points.flatMap { listOf(it.startMs.toLong()..it.endMs.toLong(), startOf(it)..endOf(it)) } +
@@ -2377,6 +2377,7 @@ internal class RoughReview(
         val deepRows = DeepFinds.candidates(own, deepBlocked).map { c ->
             row(c.id, WarningCandidates.Stretch(c.startMs, c.endMs, 0.0)).copy(
                 rallyProb = null,
+                source = DeclinedPoint.SOURCE_DEEP,
                 serverNear = c.find.serverNear.takeIf { c.find.serveSure == true },
                 serveSide = c.find.serveSide.takeIf { c.find.serveSure == true },
             )

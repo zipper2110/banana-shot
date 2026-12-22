@@ -30,9 +30,6 @@ import java.io.File
  *   side lines; always in the picture, also with a low doubles camera), [x, y] in pixels of the picture scaled to
  *   1920 px wide: near left, near right, far right, far left. Optional: the Rough runner finds the court in the
  *   video by itself (E472); a given court is only its start court. The app gives none.
- * - [deepSearch] (B-83): the Rough runner looks for missed points in the gaps between the rows (the deep search stage).
- *   A setting of one match: the release wizard sets it only from the project ([DeepSearchChoice]). Off by default, also
- *   in a settings file of before.
  */
 data class DetectSettings(
     val ballPass: Boolean = true,
@@ -44,7 +41,6 @@ data class DetectSettings(
     val mode: DetectMode? = null,
     val format: String? = null,
     val court: List<List<Double>>? = null,
-    val deepSearch: Boolean = false,
 ) {
     /** The level of the run: [level], or for a settings file of before the level of [ballPass]. */
     @get:com.fasterxml.jackson.annotation.JsonIgnore
@@ -108,10 +104,8 @@ data class DetectSettings(
         }
 
         fun save(appDataRoot: File, settings: DetectSettings) {
-            // A197 item 32: the format and the court are of one project, so the file of the app does not keep them;
-            // B-83: nor the deep search
-            JsonFileIO.writeAtomically(DetectJson.mapper, File(appDataRoot, FILE_NAME).absolutePath,
-                settings.normalized().copy(format = null, court = null, deepSearch = false))
+            // A197 item 32: the format and the court are of one project, so the file of the app does not keep them
+            JsonFileIO.writeAtomically(DetectJson.mapper, File(appDataRoot, FILE_NAME).absolutePath, settings.normalized().copy(format = null, court = null))
         }
     }
 }

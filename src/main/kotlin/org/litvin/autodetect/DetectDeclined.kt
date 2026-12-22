@@ -43,6 +43,12 @@ data class DeclinedPoint(
      */
     val serverNear: Boolean? = null,
     val serveSide: String? = null,
+    /**
+     * B-83: the source of a possible point, so that the finds of the deep search can be counted apart later:
+     * [SOURCE_DEEP] (a find of the deep search) or [SOURCE_CURVE_DEEP] (an R1 row with the start and serve of a find).
+     * Null for all other records. Only in the local record: it is not sent.
+     */
+    val source: String? = null,
 ) {
     /**
      * B-83: the detected row of the point that the user made from a find of the deep search ([addedId]), with the sure
@@ -80,6 +86,10 @@ data class DeclinedPoint(
         const val REASON_GAP = "gap"
         const val REASON_CANDIDATE = "candidate"
         const val REMOVED_BY_RULE = "rule"
+
+        /** B-83: [source] of a possible point of a deep search find, and of an R1 row with a find. */
+        const val SOURCE_DEEP = "deepSearch"
+        const val SOURCE_CURVE_DEEP = "curve+deepSearch"
     }
 }
 

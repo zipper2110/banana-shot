@@ -25,7 +25,7 @@ enum class DetectStage(val code: String) {
 
     /**
      * B-83: the deep search for missed points in the gaps between the rows, after [SERVE]. Only the release runner has
-     * it, and only with the setting on ([DetectSettings.deepSearch]).
+     * it (on for everyone; a run of an older version has no such stage).
      */
     DEEP("deepSearch"),
     ;

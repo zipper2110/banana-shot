@@ -78,8 +78,8 @@ internal object FocusPages {
     /** The states of the Rough steps of [run] for a [StageStrip]. [serve]: the runner has the serve step. */
     fun runStages(run: EarlierRun, serve: Boolean): List<Pair<String, SegState>> {
         val again = run.runAgain.map { it.first }.toSet()
-        // B-83: the deep search step only for a run that had it
-        return DetectStage.rough(serve, run.hadDeep).map { stage ->
+        // B-83: the deep search step only for a run that had it or that continues
+        return DetectStage.rough(serve, run.showsDeep(serve)).map { stage ->
             DetectTexts.stage(stage) to when {
                 stage in again -> SegState.AGAIN
                 run.finished || stage in run.doneStages -> SegState.DONE
@@ -206,7 +206,7 @@ internal object FocusPages {
 
     /** The states of the steps of a failed or stopped run for the picture and the strip. */
     fun failedStages(run: EarlierRun?, stopped: Boolean, serve: Boolean, importFailed: Boolean): List<Pair<String, SegState>> {
-        val stages = DetectStage.rough(serve, run?.hadDeep == true)
+        val stages = DetectStage.rough(serve, run?.showsDeep(serve) ?: serve)
         if (run == null) return stages.map { DetectTexts.stage(it) to SegState.TODO }
         return stages.map { stage ->
             DetectTexts.stage(stage) to when {

@@ -40,7 +40,7 @@ internal object WizardPages {
     fun doneSteps(run: EarlierRun, rough: Boolean, serve: Boolean = true): String =
         if (rough) {
             // A197 item 32: the serve step only when the runner has it ([serve]); a finished run did all its steps
-            val stages = DetectStage.rough(serve, run.hadDeep)
+            val stages = DetectStage.rough(serve, run.showsDeep(serve))
             WizardTexts.doneSteps(if (run.finished) stages.size else run.doneStages.count { it in stages }, stages.size)
         } else {
             WizardTexts.doneSteps(run.doneStages.size, DetectStage.LAB.size)

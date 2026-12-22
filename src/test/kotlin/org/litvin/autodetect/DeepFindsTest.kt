@@ -1,47 +1,24 @@
 package org.litvin.autodetect
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-/** B-83: the deep search setting of a project and the rules of its finds in the review. */
+/** B-83: the rules of the deep search finds in the review. */
 class DeepFindsTest {
     @Test
-    fun `the setting is off for a project of before, and it is saved in the project, not in the app file`(@TempDir dir: File) {
-        val project = File(dir, "project")
-        assertFalse(DeepSearchChoice.read(project))
-        DeepSearchChoice.write(project, true)
-        assertTrue(DeepSearchChoice.read(project))
-        assertTrue(File(project, "${DetectImport.FOLDER}/${DeepSearchChoice.FILE_NAME}").isFile)
-        DeepSearchChoice.write(project, false)
-        assertFalse(DeepSearchChoice.read(project))
-        File(project, "${DetectImport.FOLDER}/${DeepSearchChoice.FILE_NAME}").writeText("not json")
-        assertFalse(DeepSearchChoice.read(project))
-        // the app file keeps no project setting
-        val app = File(dir, "app").apply { mkdirs() }
-        DetectSettings.save(app, DetectSettings(deepSearch = true))
-        assertFalse(DetectSettings.load(app).deepSearch)
-        // a settings file of before has no key: off
-        File(app, DetectSettings.FILE_NAME).writeText("""{"ballPass":false,"padBeforeMs":500}""")
-        assertFalse(DetectSettings.load(app).deepSearch)
-        assertFalse(DetectSettings().deepSearch)
-    }
-
-    @Test
-    fun `the start of a found point is the toss - 0,56 s - 1,0 s`() {
-        assertEquals(100.0 - 0.56 - 1.0, DeepFinds.pointStart(100.0), 1e-12)
+    fun `the start of a found point is the toss - 0,56 s`() {
+        assertEquals(100.0 - 0.56, DeepFinds.pointStart(100.0), 1e-12)
     }
 
     @Test
     fun `a find shows only where no row, point or other candidate is`() {
-        val finds = listOf(DeepFind(25.0, 29.0), DeepFind(44.0, 48.0), DeepFind(70.0, 68.0), DeepFind(1.0, 5.0))
+        val finds = listOf(DeepFind(25.0, 29.0), DeepFind(44.0, 48.0), DeepFind(70.0, 68.0), DeepFind(0.3, 5.0))
         val shown = DeepFinds.candidates(finds, listOf(40_000L..50_000L))
-        // 44 s overlaps the blocked time; 70 s ends before its start; 1 s starts at 0 (not below)
-        assertEquals(listOf(0L to 5_000L, 23_440L to 29_000L), shown.map { it.startMs to it.endMs })
+        // 44 s overlaps the blocked time; 70 s ends before its start; 0.3 s starts at 0 (not below)
+        assertEquals(listOf(0L to 5_000L, 24_440L to 29_000L), shown.map { it.startMs to it.endMs })
         assertEquals("cand:deep:25000", shown[1].id)
         assertEquals(emptyList<DeepFinds.Candidate>(), DeepFinds.candidates(emptyList(), emptyList()))
     }

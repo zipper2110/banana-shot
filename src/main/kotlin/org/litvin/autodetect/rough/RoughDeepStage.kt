@@ -84,9 +84,16 @@ object RoughDeepStage {
     fun record(output: RoughDeepSearch.Output, finds: List<DeepFind>) =
         DeepSearchRecord(ran = true, engine = ENGINE, gaps = output.gaps, gapSeconds = Math.round(output.gapSeconds * 10) / 10.0, finds = finds)
 
-    /** The line of run.log with the counts of [output]. */
-    fun logLine(output: RoughDeepSearch.Output): String =
-        "deep search: ${output.gaps} gaps (${Math.round(output.gapSeconds)} s), ${output.groups} groups, ${output.pictures} pictures, " +
-            "${output.detectorCalls} detector calls, ${output.finds.size} finds, dropped " +
-            RoughDeepSearch.Drop.entries.joinToString(" ") { d -> "${d.name.lowercase()} ${output.dropped.count { it.why == d }}" }
+    /**
+     * The line of run.log with the times and the counts of [output]: the gaps, the keyframe pass (trigger), the dense
+     * read, all, the groups, the pictures, the detector calls, the finds (sure), the dropped tosses for each reason.
+     */
+    fun logLine(output: RoughDeepSearch.Output): String {
+        fun s(v: Double) = "${Math.round(v * 10) / 10.0} s"
+        return "deep search: ${output.gaps} gaps (${s(output.gapSeconds)}), trigger ${s(output.triggerSeconds)}, " +
+            "dense ${s(output.denseSeconds)}, all ${s(output.seconds)}, ${output.groups} groups, ${output.pictures} pictures, " +
+            "${output.detectorCalls} detector calls, ${output.finds.size} finds (${output.finds.count { it.sure }} sure), " +
+            "${output.dropped.size} dropped (" +
+            RoughDeepSearch.Drop.entries.joinToString(" ") { d -> "${d.name.lowercase()} ${output.dropped.count { it.why == d }}" } + ")"
+    }
 }

@@ -145,7 +145,8 @@ class OnnxRoughRunnerTest {
         val models = File(dir, "models").apply { mkdirs() }
         File(models, RoughPose.DETECTOR_FILE).writeText("x")
         File(models, RoughPose.POSE_FILE).writeText("x")
-        val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16)
+        // B-83: with no deep search (RoughDeepStageTest has its estimate)
+        val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = null)
         // m1015 in 2 files (A197 window check): 300.972 s and 299.259 s; the run took 270 s (serve step 79 s)
         val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 300_972L, File(dir, "b.mp4") to 299_259L))
         val perSecond = OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND + OnnxRoughRunner.SERVE_SECONDS

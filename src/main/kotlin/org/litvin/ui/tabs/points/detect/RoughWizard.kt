@@ -988,9 +988,7 @@ internal class RoughWizard(
         estimating = true
         showTime()
         thread(name = "autodetect-rough-estimate", isDaemon = true) {
-            // B-83: with the settings, so that the deep search setting of the project adds its time
-            val settings = settings()
-            val seconds = runCatching { engine.estimateSeconds(video, range, settings) }.getOrNull()
+            val seconds = runCatching { engine.estimateSeconds(video, range) }.getOrNull()
             EventQueue.invokeLater {
                 estimating = false
                 estimatedFor = range
@@ -1028,8 +1026,6 @@ internal class RoughWizard(
         padAfterMs = padAfter.selectedItem as? Int ?: 0,
         // The user (2026-12-14): only the singles or doubles choice of the players step (also the saved one) sets the format
         format = playersStep?.format ?: host.projectDir?.let(MatchFormatChoice::read),
-        // B-83: the deep search setting of the project (off with no saved setting)
-        deepSearch = host.projectDir?.let(org.litvin.autodetect.DeepSearchChoice::read) == true,
     ).normalized()
 
     /** The settings of the controls now. For the tests. */

@@ -95,12 +95,22 @@ data class DetectSettings(
         /** The longest clip time before and after a rally: the drop-downs of the wizard go to 6 s (A147, A149). */
         const val MAX_PAD_MS = 6_000
 
+        /**
+         * The clip times of a user with no saved settings (the user, 2026-12-22): 0.5 s before and 0 s after the rally.
+         * Only the wizard uses them ([DetectPrefs.loadSettings]). The defaults of the class stay 0, so a file without
+         * the keys (an old run, result or import record) still reads 0.
+         */
+        const val NEW_USER_PAD_BEFORE_MS = 500
+        const val NEW_USER_PAD_AFTER_MS = 0
+
         /** The settings that the user used last, or the defaults. */
-        fun load(appDataRoot: File): DetectSettings {
+        fun load(appDataRoot: File): DetectSettings = loadSaved(appDataRoot) ?: DetectSettings()
+
+        /** The settings that the user used last, or null when there is no settings file or it cannot be read. */
+        fun loadSaved(appDataRoot: File): DetectSettings? {
             val file = File(appDataRoot, FILE_NAME)
-            if (!file.isFile) return DetectSettings()
-            return runCatching { DetectJson.mapper.readValue(file, DetectSettings::class.java).normalized() }
-                .getOrDefault(DetectSettings())
+            if (!file.isFile) return null
+            return runCatching { DetectJson.mapper.readValue(file, DetectSettings::class.java).normalized() }.getOrNull()
         }
 
         fun save(appDataRoot: File, settings: DetectSettings) {

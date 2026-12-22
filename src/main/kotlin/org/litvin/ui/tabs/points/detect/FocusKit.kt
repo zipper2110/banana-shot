@@ -700,8 +700,16 @@ internal class FocusCard(
 
         override fun heightForWidth(width: Int) = bodyHeight(width)
 
+        // The scroll pane shows its scroll bar when this height is more than the view. Measure at the width with no
+        // scroll bar first: the width of the view with the bar makes a text wrap to one more line, and then the bar
+        // stayed after the page got shorter (S3: German step 3, after "More options" was opened and closed).
         override fun getPreferredSize(): Dimension {
-            val w = (parent?.width?.takeIf { it > 0 }) ?: FocusLayout.CARD_MAX
+            // The parent of the parent, and not the field: the scroll pane asks for this size while it is made
+            val pane = parent?.parent as? JScrollPane
+            val full = pane?.width?.takeIf { it > 0 } ?: return Dimension(FocusLayout.CARD_MAX, bodyHeight(FocusLayout.CARD_MAX))
+            val h = bodyHeight(full)
+            if (h <= pane.height) return Dimension(full, h)
+            val w = (full - pane.verticalScrollBar.preferredSize.width).coerceAtLeast(1)
             return Dimension(w, bodyHeight(w))
         }
 

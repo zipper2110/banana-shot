@@ -421,6 +421,11 @@ internal class RecommendedLabel(id: String) : javax.swing.JLabel() {
         this.changed = changed
         foreground = if (changed) Palette.FG else Palette.FG_3
     }
+
+    // The app paints with fractional widths: the width of a JLabel (whole pixels) can be too small for its text
+    override fun getPreferredSize(): java.awt.Dimension = super.getPreferredSize().let {
+        java.awt.Dimension(if (text.isNullOrEmpty()) 0 else kotlin.math.ceil(UiKit.textWidth(text, font)).toInt() + 2, it.height)
+    }
 }
 
 /**

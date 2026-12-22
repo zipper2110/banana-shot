@@ -92,6 +92,13 @@ release. It gives the release steps in sequence. The open work is in
 [docs/backlog.md](../../docs/backlog.md).
 
 - Build on Windows x64 with Eclipse Temurin JDK 25 and the .NET SDK (for `vpk`).
+- The build computer needs the C++ tools of Visual Studio 2022 (version 14.40 or
+  later). `Build-AppImage.ps1` copies the C++ runtime files of the newest
+  `VC\Redist\MSVC\<version>\x64\Microsoft.VC14x.CRT` folder to `runtime\bin`
+  (or of the folder of `-VcRedistDirectory`). ONNX Runtime and the WebGPU plugin
+  need `msvcp140_1.dll` and `msvcp140_atomic_wait.dll`, which the JDK does not
+  have. `Validate-AppImage.ps1` stops when a DLL of the detection needs a file
+  that is not in the image and not a part of Windows.
 - Code signing: see "Code signing" below. A release must be signed. A dry run
   without the signing secrets builds unsigned files and shows a warning.
 - The repository variable `FEEDBACK_ENDPOINT` must be the URL of the feedback

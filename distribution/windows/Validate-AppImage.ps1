@@ -201,6 +201,84 @@ if ($ortVersion -lt [version]$webGpu.minimumOnnxRuntime) {
     throw "ONNX Runtime $ortVersion is older than $($webGpu.minimumOnnxRuntime), the version that the WebGPU plugin needs."
 }
 
+# The DLLs that the detection loads must find each DLL that they import, in the image or in Windows itself. A DLL of
+# the Microsoft C++ runtime in System32 does not count: only a program that installed that runtime put it there (the
+# 2.0.0 image had no msvcp140_1.dll, and ONNX Runtime did not load on a PC without that runtime). The check reads the
+# import table and the delay-load import table of each DLL. A needed DLL counts as found:
+# - in the folder of the DLL, or in runtime\bin (the launcher searches it before System32);
+# - as an API set (api-ms-*, ext-ms-*), or as a file of System32 with the signature of Windows (the signer
+#   "CN=Microsoft Windows"). The product name is not used: Windows translates it. The C++ runtime files in System32
+#   have another signer ("Microsoft Windows Software Compatibility Publisher"), and their names never count.
+function Get-PeImports([string]$Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+    if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550) { throw "$Path is not a PE file." }
+    $sections = [BitConverter]::ToUInt16($bytes, $pe + 6)
+    $optional = $pe + 24
+    if ([BitConverter]::ToUInt16($bytes, $optional) -ne 0x20B) { throw "$Path is not a 64-bit PE file." }
+    $directories = $optional + 112
+    $table = $optional + [BitConverter]::ToUInt16($bytes, $pe + 20)
+    function Get-Offset([uint32]$Rva) {
+        for ($i = 0; $i -lt $sections; $i++) {
+            $s = $table + 40 * $i
+            $va = [BitConverter]::ToUInt32($bytes, $s + 12)
+            $size = [Math]::Max([BitConverter]::ToUInt32($bytes, $s + 8), [BitConverter]::ToUInt32($bytes, $s + 16))
+            if ($Rva -ge $va -and $Rva -lt $va + $size) { return $Rva - $va + [BitConverter]::ToUInt32($bytes, $s + 20) }
+        }
+        throw "$Path has an import address outside its sections."
+    }
+    function Get-Text([uint32]$Rva) {
+        $start = Get-Offset $Rva
+        $end = $start
+        while ($bytes[$end] -ne 0) { $end++ }
+        return [Text.Encoding]::ASCII.GetString($bytes, $start, $end - $start)
+    }
+    $names = [Collections.Generic.List[string]]::new()
+    # directory 1: the import table (20 bytes for each DLL, the name at +12); directory 13: the delay-load table
+    # (32 bytes for each DLL, the name at +4)
+    foreach ($entry in @(@(1, 20, 12), @(13, 32, 4))) {
+        $rva = [BitConverter]::ToUInt32($bytes, $directories + 8 * $entry[0])
+        if ($rva -eq 0) { continue }
+        $at = Get-Offset $rva
+        while ($true) {
+            $nameRva = [BitConverter]::ToUInt32($bytes, $at + $entry[2])
+            if ($nameRva -eq 0) { break }
+            $names.Add((Get-Text $nameRva))
+            $at += $entry[1]
+        }
+    }
+    return $names
+}
+$system32 = [Environment]::GetFolderPath("System")
+$windowsParts = @{}
+function Test-WindowsPart([string]$Name) {
+    if ($Name -match '^(api|ext)-ms-') { return $true }
+    if ($Name -match '^(msvcp|vcruntime|concrt|vccorlib|vcomp|mfc)\d') { return $false }
+    if (-not $windowsParts.ContainsKey($Name)) {
+        $file = Join-Path $system32 $Name
+        $signature = if (Test-Path -LiteralPath $file) { Get-AuthenticodeSignature -LiteralPath $file } else { $null }
+        $windowsParts[$Name] = $null -ne $signature -and $signature.Status -eq "Valid" -and
+            $signature.SignerCertificate.Subject -match '^CN=Microsoft Windows,'
+    }
+    return $windowsParts[$Name]
+}
+$runtimeBin = Join-Path $AppHome "runtime\bin"
+$detectionDlls = @(Get-ChildItem -LiteralPath $nativesHome -Directory | Where-Object { $_.Name -like "onnxruntime*" } |
+    ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Filter "*.dll" -File })
+$detectionDlls += @(Get-ChildItem -LiteralPath $runtimeBin -File | Where-Object { $_.Name -match '^(msvcp140|vcruntime140).*\.dll$' })
+$missing = [Collections.Generic.List[string]]::new()
+foreach ($dll in $detectionDlls) {
+    foreach ($name in Get-PeImports $dll.FullName) {
+        $found = (Test-Path -LiteralPath (Join-Path $dll.DirectoryName $name)) -or
+            (Test-Path -LiteralPath (Join-Path $runtimeBin $name)) -or (Test-WindowsPart $name)
+        if (-not $found) { $missing.Add("$($dll.Name) needs $name") }
+    }
+}
+if ($missing.Count -gt 0) {
+    throw "DLLs of the detection need files that are not in the image and not a part of Windows:`n  $($missing -join "`n  ")"
+}
+Write-Host "Imports: $($detectionDlls.Count) DLLs of the detection find each DLL that they need."
+
 $msvcp = Join-Path $AppHome "runtime\bin\msvcp140.dll"
 if (Test-Path -LiteralPath $msvcp) {
     # The numeric parts: the FileVersion text of a DLL can have more words after the number.

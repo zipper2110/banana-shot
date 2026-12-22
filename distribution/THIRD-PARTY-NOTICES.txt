@@ -106,6 +106,17 @@ Copyright Eclipse Foundation and OpenJDK contributors.
 License: GNU General Public License v2 with the Classpath Exception.
 https://adoptium.net/
 
+Microsoft Visual C++ runtime (Windows release only)
+Copyright (c) Microsoft Corporation.
+The files msvcp140.dll, msvcp140_1.dll, msvcp140_atomic_wait.dll,
+vcruntime140.dll and vcruntime140_1.dll in runtime/bin are unmodified copies
+of the Visual C++ redistributable files of Visual Studio 2022
+(VC\Redist\MSVC\<version>\x64\Microsoft.VC143.CRT). They are Distributable
+Code under the Microsoft Software License Terms of Visual Studio 2022
+(https://aka.ms/vs/17/redistribution). They are not a part of BananaShot, and
+the terms of BananaShot do not give more rights to them than those terms.
+You may not modify these files.
+
 Java libraries
 The application includes the Java libraries in this list. The full texts of
 the Apache License 2.0, the Eclipse Public License 1.0, and the MIT License

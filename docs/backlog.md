@@ -850,7 +850,8 @@ The work for the paid version is in `backlog-paid.md`.
 ### B-83 Deep search in the app
 
 - Added on 2026-12-22 by the author; the work starts now. Decided on
-  2026-12-21: a setting for each match, off by default.
+  2026-12-22: the deep search is on for everyone, with no setting. This
+  replaces the decision of 2026-12-21 (a setting, off by default).
 - The deep search reads the gaps between the found points and looks for a
   serve. It adds possible points for the review. It adds no point without
   a review.
@@ -860,10 +861,10 @@ The work for the paid version is in `backlog-paid.md`.
   detection each 6 s. About 18 min more for each hour of video on the
   author's PC (27 min before). All known finds stay.
 - Known limit: in doubles, the tracking can follow the wrong far player.
-- Open for the author: the place and the text of the setting (options
-  first); the start time of a found point.
-- Done when: the setting is in the app, and one complete run in the app on
-  one singles match and one doubles match gives the points of the lab.
+- A found point starts 0.56 s before the ball toss. The time of the user
+  from "Time before the rally" comes on top.
+- Done when: one complete run in the app on one singles match and one
+  doubles match gives the points of the lab.
 
 ### B-84 GPU for the detection on a Mac
 
@@ -887,21 +888,24 @@ The work for the paid version is in `backlog-paid.md`.
 
 - Added on 2026-12-22 by the author; the work starts now. The author: the
   solution must include a way to distribute it with our software.
-- Lab result with DirectML: an RTX 3060 gives the output of the CPU and is
-  14 times faster in the player detection and 3 times faster in the pose.
-  An Intel UHD gives a wrong output with no error, so it stays on the CPU
-  (the self-test of B-84).
+- Decided on 2026-12-22 by the author: the WebGPU plugin of Microsoft
+  (onnxruntime-ep-webgpu 0.6.0, MIT, beta label, pinned version), in the
+  installer for everyone, with the self-test of B-84 and the CPU as
+  fallback. The comparison of all ways is in
+  `docs/auto-analysis/windows-gpu-distribution.md` (branch auto-detect).
+- Lab result with WebGPU and the Java library of the app: an RTX 3060 gives
+  the output of the CPU and is 5.7 times faster in the player detection,
+  1.9 times in the pose and 7 times in the image model. An Intel UHD gives
+  the right output but is slower than the CPU, so it stays on the CPU.
+- Files: 2 DLLs signed by Microsoft, 32 MB (about 14 MB in the installer).
+- DirectML is faster on the RTX 3060 (14, 3.3 and 7.9 times), but it needs
+  our own build of the library. It stays possible for later.
 - Distribution, the facts of 2026-12-22: Microsoft has no ready Java
   package with DirectML, and the Java library of the app is built without
   it. The build takes native files and models from GitHub releases with a
   checksum (`distribution/windows/native-dependencies.json`), and the
   release build signs each DLL. The GPU files can use the same way.
-- First step: compare the ways to get the library: our own build in CI, or
-  the official DirectML DLL with the generic Java interface. For each way:
-  license, installer size, signing (Smart App Control blocks unsigned
-  files), updates, and the behavior on a computer with no GPU. No package
-  of an unknown publisher without the author's word.
-- Also open: the speed of the image model with DirectML (not measured).
+- Not tested: an AMD GPU, a computer with no GPU, a complete run in the app.
 - Done when: a signed installer contains the GPU files, and an installed
   app uses the GPU on an NVIDIA computer and the CPU on others.
 

@@ -128,10 +128,10 @@
   <div class="notes">
     <div class="n"><span class="h3">Rules in the mockup</span>
       <ul>
-        <li><b>Closed by default.</b> Line 1 is the title, line 2 the settings as "name: value". A click or Enter / Space opens and closes it.</li>
+        <li><b>Closed by default.</b> Line 1 is the title, line 2 the settings as "name: value", with one entry for both clip times. A row has no dot at its end. A click or Enter / Space opens and closes it.</li>
         <li><b>No usable GPU:</b> no switch and no "Use the GPU" in line 2. The open part says "Runs on: the processor" and the reason.</li>
         <li><b>The Start button</b> changes its time at once when "Look for missed points" changes.</li>
-        <li>The German and Russian texts of the new settings are drafts (best effort); the clip times are the texts of the app.</li>
+        <li>The German and Russian texts of the new settings are drafts (best effort); the clip time names are drafts too.</li>
       </ul></div>
     <div class="n"><span class="h3">The word for the GPU (a Mac check)</span>
       <ul>
@@ -144,19 +144,19 @@
 
 <script>
   const T = {
-    en: { title: 'Players and settings', players: 'Players', more: 'More options', before: 'Time before the rally', after: 'Time after the rally',
+    en: { title: 'Players and settings', players: 'Players', more: 'More options', before: 'Add time before the rally', after: 'Add time after the rally', both: 'Add time before and after the rally',
           deep: 'Look for missed points', deepD: 'Looks again at the time between the points. It can find about 1 more point in 100, but the run takes longer.',
           gpu: 'Use the GPU', gpuD: 'The detection is faster on the GPU (the graphics processor). Turn it off only if the detection has problems.',
           runs: 'Runs on:', cpu: 'the processor', noGpu: 'This computer has no GPU that the detection can use.', off: 'the processor (the GPU is turned off)',
           on: 'on', offv: 'off', s: 's', start: 'Start detection', about: (t) => `about ${t} min`, back: 'Back', singles: 'Singles', closed: 'Closed', open: 'Open' },
-    de: { title: 'Spieler und Einstellungen', players: 'Spieler', more: 'Weitere Optionen', before: 'Zeit vor dem Ballwechsel', after: 'Zeit nach dem Ballwechsel',
+    de: { title: 'Spieler und Einstellungen', players: 'Spieler', more: 'Weitere Optionen', before: 'Zeit vor dem Ballwechsel hinzufügen', after: 'Zeit nach dem Ballwechsel hinzufügen', both: 'Zeit vor und nach dem Ballwechsel hinzufügen',
           deep: 'Nach verpassten Punkten suchen', deepD: 'Sieht sich die Zeit zwischen den Punkten noch einmal an. Findet etwa 1 Punkt mehr pro 100, aber der Lauf dauert länger.',
           gpu: 'GPU verwenden', gpuD: 'Die Erkennung ist auf der GPU (dem Grafikprozessor) schneller. Schalte sie nur aus, wenn die Erkennung Probleme hat.',
           runs: 'Läuft auf:', cpu: 'dem Prozessor', noGpu: 'Dieser Computer hat keine GPU, die die Erkennung nutzen kann.', off: 'dem Prozessor (die GPU ist ausgeschaltet)',
           on: 'an', offv: 'aus', s: 's', start: 'Erkennung starten', about: (t) => `etwa ${t} Min.`, back: 'Zurück', singles: 'Einzel', closed: 'Geschlossen', open: 'Offen' },
-    ru: { title: 'Игроки и настройки', players: 'Игроки', more: 'Дополнительные параметры', before: 'Время до розыгрыша', after: 'Время после розыгрыша',
+    ru: { title: 'Игроки и настройки', players: 'Игроки', more: 'Дополнительные параметры', before: 'Добавить время до розыгрыша', after: 'Добавить время после розыгрыша', both: 'Добавить время до и после розыгрыша',
           deep: 'Искать пропущенные очки', deepD: 'Ещё раз просматривает время между очками. Может найти примерно на 1 очко больше на 100, но поиск идёт дольше.',
-          gpu: 'Использовать видеопроцессор (GPU)', gpuD: 'На видеопроцессоре поиск идёт быстрее. Выключайте, только если с поиском есть проблемы.',
+          gpu: 'Использовать GPU', gpuD: 'На видеопроцессоре поиск идёт быстрее. Выключайте, только если с поиском есть проблемы.',
           runs: 'Работает на:', cpu: 'процессоре', noGpu: 'На этом компьютере нет видеопроцессора, который может использовать поиск.', off: 'процессоре (видеопроцессор выключен)',
           on: 'вкл.', offv: 'выкл.', s: 'с', start: 'Начать поиск', about: (t) => `около ${t} мин`, back: 'Назад', singles: 'Одиночная', closed: 'Закрыто', open: 'Открыто' },
   };
@@ -169,9 +169,10 @@
   const val = (k) => S[k] === 'on' ? t().on : t().offv;
 
   function params() {
-    const L = t(), p = [[L.before, `0.5 ${L.s}`], [L.after, `0 ${L.s}`], [L.deep, val('deep')]];
+    const L = t(), p = [[L.both, `0.5 ${L.s} / 0 ${L.s}`], [L.deep, val('deep')]];
     if (S.pc === 'gpu') p.push([L.gpu, val('gpuset')]);
     // Each "name: value" is one unit that does not break; the line wraps only between the units.
+    // The dot after a unit shows only when the next unit is on the same row (fixDots).
     return p.map(([n, v], i) => `<span class="p">${n}: <b>${v}</b>${i < p.length - 1 ? '<span class="dot">·</span>' : ''}</span>`).join(' ');
   }
   const runsOn = () => {
@@ -210,9 +211,22 @@
     document.documentElement.dataset.theme = S.theme;
     document.documentElement.lang = S.lang;
     document.getElementById('stage').innerHTML = card(false) + card(true);
+    fixDots();
     for (const k of ['pc', 'os', 'lang', 'theme'])
       document.querySelectorAll(`#${k} button`).forEach((b) => b.classList.toggle('on', S[k] === b.dataset.id));
   }
+  /** A row of line 2 has no dot at its end: hide the dot of a unit when the next unit starts a new row. */
+  function fixDots() {
+    document.querySelectorAll('.sum').forEach((sum) => {
+      const units = [...sum.querySelectorAll('.p')];
+      units.forEach((u) => { const d = u.querySelector('.dot'); if (d) d.style.visibility = 'visible'; });
+      units.forEach((u, i) => {
+        const d = u.querySelector('.dot');
+        if (d && units[i + 1] && units[i + 1].offsetTop > u.offsetTop) d.style.visibility = 'hidden';
+      });
+    });
+  }
+  window.addEventListener('resize', fixDots);
   document.addEventListener('click', (e) => {
     const f = e.target.closest('[data-flip]');
     if (f) { S[f.dataset.flip] = S[f.dataset.flip] === 'on' ? 'off' : 'on'; render(); return; }

@@ -294,6 +294,8 @@ internal class RoughWizard(
     private var runSecondsNoDeep: Double? = null
     private var estimatedFor: LongRange? = null
     private var estimating = false
+    /** B-85: the number of the last estimate ([estimate]); the answer of an older one is not used. */
+    private var estimateRound = 0
 
     // Step 4: the progress.
     private val progress = FocusProgress()
@@ -1019,18 +1021,25 @@ internal class RoughWizard(
 
     /**
      * The run time of the range on this computer, outside the event thread: the estimate of the runner, else the Rough
-     * estimate of the computer check (A166). Once for each range.
+     * estimate of the computer check (A166). Once for each range, and [again] after the device of the run changed (B-85:
+     * the answer of [askGpu]). The time on the Start button stays until the new estimate comes: it never waits.
      */
-    private fun estimate() {
+    private fun estimate(again: Boolean = false) {
         val video = runVideo()
         val range = rangeMs()
-        if (video == null || estimating || (estimatedFor == range && runSeconds != null)) return showTime()
-        estimating = true
-        showTime()
+        if (video == null) return showTime()
+        if (!again && (estimating || (estimatedFor == range && runSeconds != null))) return showTime()
+        // Only the last estimate counts: an older one can have the time of the other device
+        val round = ++estimateRound
+        if (runSeconds == null || estimatedFor != range) {
+            estimating = true
+            showTime()
+        }
         thread(name = "autodetect-rough-estimate", isDaemon = true) {
             val seconds = runCatching { engine.estimateSeconds(video, range, deepSearch = true) }.getOrNull()
             val noDeep = if (hasDeep()) runCatching { engine.estimateSeconds(video, range, deepSearch = false) }.getOrNull() else seconds
             EventQueue.invokeLater {
+                if (round != estimateRound) return@invokeLater
                 estimating = false
                 estimatedFor = range
                 runSeconds = seconds
@@ -1062,17 +1071,22 @@ internal class RoughWizard(
     private fun askGpu() {
         val answer = runCatching { engine.gpuPreview() }.getOrNull() ?: return
         answer.whenComplete { preview, fault ->
-            EventQueue.invokeLater { if (!disposed) gpuView = GpuView.of(preview, fault) }
+            EventQueue.invokeLater {
+                if (disposed) return@invokeLater
+                gpuView = GpuView.of(preview, fault)
+                // B-85: the estimate uses the GPU of this answer. Before the answer it is the CPU time.
+                if (estimating || runSeconds != null) estimate(again = true)
+            }
         }
     }
 
     /**
-     * B-85: the user turned "Use the GPU" on or off. The value is saved at once, so that the selector reads it. Turned on
-     * after the setting had turned the GPU off: the runner is asked again for the name of the GPU.
+     * B-85: the user turned "Use the GPU" on or off. The value is saved at once, so that the selector reads it. Then the
+     * runner is asked again: for the name of the GPU, and for the time on the Start button ([askGpu]).
      */
     private fun gpuChanged() {
         saveSettings(settings())
-        if (useGpu.isSelected && gpuView == GpuView.Setting) askGpu()
+        askGpu()
     }
 
     /** A197 item 32: the runner has the serve step (its pose models are there). */

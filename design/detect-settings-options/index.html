@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="mid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detection settings: graphics card and missed points · 4 options</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
+<style>
+  /* The Palette tokens of the three app themes (Palette.kt), with the default accent. */
+  :root, [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e0e0e; --inset: #121212; --panel-dim: #141414; --panel: #161616; --card: #1a1a1a; --overlay: #1c1c1c;
+    --selected: #242424; --control: #303030; --line: #262626; --track: #2c2c2c; --line-2: #363636; --line-5: #5a5a5a;
+    --fg: #e4e4e4; --fg-2: #adaaaa; --fg-3: #6a6a6a;
+    --lime: #c8ec46; --lime-fill: #c8ec46; --on-lime: #191e09; --on-lime-muted: #4a5a1a; --sage: #a7b78e;
+    --yellow: #f2d64b; --blue: #6fb5ff; --p1: #4da3ff; --p2: #ff6b81;
+  }
+  [data-theme="mid"] {
+    color-scheme: dark;
+    --bg: #2e2e2e; --inset: #323232; --panel-dim: #343434; --panel: #363636; --card: #3a3a3a; --overlay: #3c3c3c;
+    --selected: #444444; --control: #505050; --line: #464646; --track: #4c4c4c; --line-2: #565656; --line-5: #7a7a7a;
+    --fg: #e8e8e8; --fg-2: #b8b5b5; --fg-3: #8e8e8e;
+    --lime: #c8ec46; --lime-fill: #c8ec46; --on-lime: #191e09; --on-lime-muted: #4a5a1a; --sage: #b4c29d;
+    --yellow: #f2d64b; --blue: #6fb5ff; --p1: #5aaaff; --p2: #ff7a8c;
+  }
+  [data-theme="light"] {
+    color-scheme: light;
+    --bg: #f2f2f2; --inset: #eeeeee; --panel-dim: #ececec; --panel: #eaeaea; --card: #e6e6e6; --overlay: #e4e4e4;
+    --selected: #dcdcdc; --control: #d0d0d0; --line: #d4d4d4; --track: #d0d0d0; --line-2: #c4c4c4; --line-5: #a6a6a6;
+    --fg: #1b1b1b; --fg-2: #4e5151; --fg-3: #7a7a7a;
+    --lime: #6b8524; --lime-fill: #b4df3c; --on-lime: #161c08; --on-lime-muted: #3e5114; --sage: #6e8257;
+    --yellow: #a88700; --blue: #2a7ad4; --p1: #2a7ad4; --p2: #d93a55;
+  }
+  [data-theme] {
+    --lime-wash: color-mix(in srgb, var(--lime) 4%, transparent);
+    --lime-tint-2: color-mix(in srgb, var(--lime) 13%, transparent);
+    --lime-line: color-mix(in srgb, var(--lime) 60%, transparent);
+    --yellow-line: color-mix(in srgb, var(--yellow) 45%, transparent);
+    --radius: 6px; --radius-lg: 10px;
+    --font: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--overlay); color: var(--fg); font: 13.5px/1.45 var(--font); }
+  .ms { font-family: "Material Symbols Outlined"; font-weight: normal; font-style: normal; font-size: 18px; line-height: 1;
+        display: inline-block; vertical-align: middle; }
+  p { margin: 0; }
+  .page { max-width: 1180px; margin: 0 auto; padding: 24px 20px 56px; display: flex; flex-direction: column; gap: 18px; }
+  .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-3); }
+  .eyebrow.lime { color: var(--lime); }
+  .h1 { font: 700 22px/1.2 var(--font-display); margin: 0; }
+  .h3 { font-size: 14px; font-weight: 600; }
+  .lede { color: var(--fg-2); max-width: 900px; }
+  .quiet { color: var(--fg-3); } .small { font-size: 12.5px; }
+  .row { display: flex; align-items: center; gap: 10px; } .spacer { flex: 1; }
+  .col { display: flex; flex-direction: column; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+
+  /* The controls of the page (not of the app) */
+  .bar { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: flex-end; }
+  .ctl { display: flex; flex-direction: column; gap: 5px; }
+  .seg { display: inline-flex; background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px; }
+  .seg button { font: inherit; font-size: 12.5px; color: var(--fg-2); background: none; border: 0; border-radius: 4px; padding: 5px 11px; cursor: pointer; }
+  .seg button.on { background: var(--selected); color: var(--fg); font-weight: 600; }
+  .opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .optc { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+  .optc.on { border-color: var(--lime-line); background: var(--lime-wash); }
+  .optc .tag { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; font-weight: 800; background: var(--track); color: var(--fg-2); flex: none; }
+  .optc.on .tag { background: var(--lime-fill); color: var(--on-lime); }
+  .optc ul { margin: 0; padding-left: 16px; color: var(--fg-2); font-size: 12px; }
+  .rec { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; color: var(--on-lime); background: var(--lime-fill); border-radius: 8px; padding: 1px 7px; }
+
+  /* The screens of the app */
+  .stage { background: var(--bg); border-radius: var(--radius-lg); padding: 18px; display: flex; gap: 18px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+  .screen { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+  .screen > .eyebrow { padding-left: 2px; }
+  .steps { display: flex; gap: 4px; }
+  .steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--track); }
+  .steps i.done { background: var(--lime-line); } .steps i.now { background: var(--lime-fill); }
+  .acard { width: 600px; max-width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); position: relative; }
+  .amain { padding: 16px 24px 4px; display: flex; flex-direction: column; gap: 12px; }
+  .group { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel-dim); padding: 11px 14px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .ghead { display: flex; align-items: center; gap: 8px; }
+  .ghead > .ms { color: var(--fg-3); font-size: 17px; }
+  .fields { display: grid; grid-template-columns: 150px 110px; gap: 7px 12px; align-items: center; font-size: 12.5px; color: var(--fg-2); }
+  .input { height: 30px; border-radius: var(--radius); background: var(--control); border: 1px solid var(--line-2); display: flex; align-items: center; padding: 0 10px; color: var(--fg); font-size: 13px; justify-content: space-between; }
+  .players { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pl { display: flex; align-items: center; gap: 8px; }
+  .pl i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .afoot { display: flex; align-items: center; gap: 10px; padding: 12px 24px 14px; border-top: 1px solid var(--line); margin-top: 12px; flex-wrap: wrap; }
+  .btn { font: inherit; font-size: 13px; height: 32px; padding: 0 13px; border-radius: var(--radius); border: 1px solid var(--line-2); background: var(--control); color: var(--fg); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .btn-ghost { background: none; border-color: transparent; color: var(--fg-2); }
+  .btn-start { background: var(--lime-fill); border-color: transparent; color: var(--on-lime); font-weight: 600; min-height: 48px; height: auto; padding: 6px 20px 6px 14px; }
+  .btn-start > .ms { font-size: 24px; }
+  .btn-start .lines { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; }
+  .btn-start small { font-size: 11.5px; font-weight: 500; color: var(--on-lime-muted); display: inline-flex; align-items: center; gap: 3px; }
+  .btn-start small .ms { font-size: 13px; }
+  .ph { border: 1px dashed currentColor; border-radius: 4px; padding: 0 4px; font-style: italic; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--track); color: var(--fg-2); white-space: nowrap; }
+  .chip .ms { font-size: 14px; }
+  .chip.lime { background: var(--lime-tint-2); color: var(--lime); }
+  .chip.btnchip { cursor: pointer; border: 1px solid var(--line-2); background: var(--control); color: var(--fg); padding: 4px 10px; font-weight: 500; }
+  .sw { width: 36px; height: 20px; border-radius: 10px; background: var(--track); border: 1px solid var(--line-5); position: relative; flex: none; cursor: pointer; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--fg-2); transition: left .15s; }
+  .sw.on { background: var(--lime-fill); border-color: transparent; }
+  .sw.on::after { left: 18px; background: var(--on-lime); }
+  .sw.dis { opacity: .4; cursor: default; }
+  .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; }
+  .srow .t { font-weight: 600; font-size: 13px; }
+  .srow .d { color: var(--fg-2); font-size: 12.5px; line-height: 1.45; grid-column: 1; }
+  .srow + .srow { border-top: 1px solid var(--line); padding-top: 9px; }
+  .runson { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--fg-2); }
+  .runson .ms { font-size: 16px; color: var(--sage); }
+  .runson b { color: var(--fg); font-weight: 600; }
+  .runson.cpu .ms { color: var(--fg-3); }
+  .disc { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: var(--radius); cursor: pointer; border: 1px solid var(--line); background: var(--panel-dim); }
+  .disc .sum { color: var(--fg-3); font-size: 12px; }
+  .pop { position: absolute; right: 24px; bottom: 74px; width: 330px; background: var(--overlay); border: 1px solid var(--line-2); border-radius: var(--radius-lg); box-shadow: 0 10px 28px rgba(0, 0, 0, .35); padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; z-index: 2; }
+
+  /* The More window (MoreDialog: 820 x 560, the section list at the left) */
+  .more { width: 460px; max-width: 100%; height: 470px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); display: grid; grid-template-columns: 112px minmax(0, 1fr); overflow: hidden; }
+  .more nav { background: var(--panel); border-right: 1px solid var(--line); padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; }
+  .more nav span { padding: 6px 10px; border-radius: var(--radius); color: var(--fg-2); font-size: 13px; }
+  .more nav span.on { background: var(--selected); color: var(--fg); font-weight: 600; }
+  .more .sp { padding: 14px 18px; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+  .more .sp .h { font-size: 13.5px; font-weight: 600; }
+  .more .sp .faded { opacity: .4; }
+  .more .sp .new { border-left: 2px solid var(--lime); padding-left: 10px; margin-left: -12px; display: flex; flex-direction: column; gap: 8px; }
+  .wtitle { font-size: 12px; color: var(--fg-3); padding: 0 2px; }
+
+  .notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .notes .card { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .notes ul { margin: 0; padding-left: 18px; color: var(--fg-2); font-size: 12.5px; line-height: 1.55; }
+  .notes b { color: var(--fg); }
+  table.cmp { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.cmp th, table.cmp td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--fg-2); }
+  table.cmp th { color: var(--fg-3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  table.cmp td:first-child { color: var(--fg); font-weight: 600; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="col" style="gap:6px">
+    <span class="eyebrow lime">Design options · Detect tab · Settings</span>
+    <h1 class="h1">Two detection settings: the graphics card and the missed points</h1>
+    <p class="lede">The app uses the graphics card (GPU) by itself when the computer has a good one. One setting turns this off. The other setting looks again between the points: it finds about 1 more point in 100, but with no graphics card the run takes almost twice as long. Pick an option, then switch the computer and the setting to see each case.</p>
+  </div>
+
+  <div class="opts" id="opts"></div>
+
+  <div class="bar">
+    <div class="ctl"><span class="eyebrow">Computer</span><div class="seg" id="pc"><button data-id="gpu">With a graphics card</button><button data-id="cpu">No usable graphics card</button></div></div>
+    <div class="ctl"><span class="eyebrow">Look for missed points</span><div class="seg" id="deep"><button data-id="on">On</button><button data-id="off">Off</button></div></div>
+    <div class="ctl"><span class="eyebrow">Use the graphics card</span><div class="seg" id="gpuset"><button data-id="on">On</button><button data-id="off">Off</button></div></div>
+    <div class="ctl" id="openctl"><span class="eyebrow">More options</span><div class="seg" id="open"><button data-id="closed">Closed</button><button data-id="open">Open</button></div></div>
+    <div class="ctl"><span class="eyebrow">Theme</span><div class="seg" id="theme"><button data-id="dark">Dark</button><button data-id="mid">Mid</button><button data-id="light">Light</button></div></div>
+    <span class="spacer"></span>
+    <span class="quiet small" style="max-width:290px">Times for a 1 h match. With no graphics card: about 28 min, and about 53 min with the missed points. <span class="ph">X</span> and <span class="ph">Y</span>: the same with a graphics card (not measured yet).</span>
+  </div>
+
+  <div class="stage" id="stage"></div>
+
+  <div class="notes">
+    <div class="card">
+      <span class="h3">Compare</span>
+      <table class="cmp"><thead><tr><th></th><th>The user sees the cost</th><th>Wizard</th><th>Graphics card</th></tr></thead>
+        <tbody>
+          <tr><td>A</td><td>Yes, both, before each run</td><td>One more block</td><td>Each match (it is a computer choice)</td></tr>
+          <tr><td>B</td><td>Yes: the time and "Runs on" before each run</td><td>One more block</td><td>Once, in Settings</td></tr>
+          <tr><td>C</td><td>Only in the Start button when closed</td><td>One line</td><td>Each match, hidden</td></tr>
+          <tr><td>D</td><td>Yes, next to the Start button</td><td>No new block</td><td>Each match, in a small menu</td></tr>
+        </tbody></table>
+    </div>
+    <div class="card">
+      <span class="h3">The same in each option</span>
+      <ul>
+        <li><b>Missed points:</b> on by default for now. The Start button shows the run time with the choice.</li>
+        <li><b>Graphics card:</b> on by default. A computer with no usable graphics card does not show the switch in the wizard; Settings shows it off, with the reason.</li>
+        <li><b>"Runs on"</b> names the graphics card, or says "the processor". It shows where the user decides about the time.</li>
+        <li><b>No promise:</b> "can find" missed points, never "finds all".</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+  const OPTS = {
+    a: { name: 'Both in the wizard', sub: 'Step 3, next to the clip times',
+         pts: ['A "Detection" block under "Clips" with the two switches.', 'The user sees all choices and the time in one place.', 'The graphics card is a computer choice, but the user sees it for each match.'] },
+    b: { name: 'Match and computer apart', sub: 'Missed points in the wizard, the card in Settings', rec: true,
+         pts: ['The wizard has the missed points and a "Runs on" line.', 'More › Settings gets a "Detection" part with the graphics card switch.', 'Each choice is where it belongs: the match, or the computer.'] },
+    c: { name: '"More options", closed', sub: 'One line in step 3, opens on a click',
+         pts: ['Closed: one line with a short summary.', 'Open: the two switches and "Runs on".', 'A clean step, but the user can miss the choice.'] },
+    d: { name: 'At the Start button', sub: 'Two small buttons next to the time',
+         pts: ['"Runs on" and "Missed points" are small buttons next to Start.', 'A click opens a short menu with the switch.', 'No new block; the choices are next to the time that they change.'] },
+  };
+  const S = { opt: 'b', pc: 'gpu', deep: 'on', gpuset: 'on', open: 'closed', theme: 'mid', pop: null };
+  const I = (n, st = '') => `<span class="ms" style="${st}">${n}</span>`;
+  const GPU_NAME = 'NVIDIA GeForce RTX 3060';
+  const gpuOn = () => S.pc === 'gpu' && S.gpuset === 'on';
+  const deep = () => S.deep === 'on';
+  const time = (d = deep()) => gpuOn() ? `about <span class="ph">${d ? 'Y' : 'X'}</span> min` : `about ${d ? 53 : 28} min`;
+  const extra = () => gpuOn() ? `+ <span class="ph">Y − X</span> min` : '+ about 25 min';
+  const sw = (on, key, dis = false) => `<span class="sw ${on ? 'on' : ''} ${dis ? 'dis' : ''}" ${dis ? '' : `data-flip="${key}"`}></span>`;
+
+  const runsOn = () => S.pc === 'cpu'
+    ? `<div class="runson cpu">${I('memory')}<span>Runs on: <b>the processor</b>. This computer has no graphics card that the detection can use.</span></div>`
+    : S.gpuset === 'on' ? `<div class="runson">${I('memory')}<span>Runs on: <b>${GPU_NAME}</b></span></div>`
+      : `<div class="runson cpu">${I('memory')}<span>Runs on: <b>the processor</b> (the graphics card is turned off)</span></div>`;
+  const deepRow = () => `<div class="srow"><span class="t">Look for missed points</span>${sw(deep(), 'deep')}
+      <span class="d">Looks again at the time between the points. It can find about 1 more point in 100. ${deep() ? `This run: ${extra()}.` : ''}</span></div>`;
+  const gpuRow = (where) => S.pc === 'cpu' && where === 'wizard' ? '' : `<div class="srow"><span class="t">Use the graphics card</span>${sw(gpuOn(), 'gpuset', S.pc === 'cpu')}
+      <span class="d">${S.pc === 'cpu' ? 'Not available: this computer has no graphics card that the detection can use.' : 'The detection is much faster on the graphics card. Turn it off only if the detection has problems.'}</span></div>`;
+
+  const steps = (n) => `<div class="steps">${[1, 2, 3, 4, 5, 6].map((i) => `<i class="${i < n ? 'done' : i === n ? 'now' : ''}"></i>`).join('')}</div>`;
+  const players = `<div class="group"><div class="ghead">${I('group')}<span class="h3">Players</span><span class="spacer"></span><span class="chip">${I('sports_tennis')}Singles</span></div>
+      <div class="players"><div class="pl"><i style="background:var(--p1)"></i><div class="input" style="flex:1">M. Espinoza</div></div>
+      <div class="pl"><i style="background:var(--p2)"></i><div class="input" style="flex:1">Seba H.</div></div></div></div>`;
+  const clips = `<div class="group"><div class="ghead">${I('add')}<span class="h3">Clips</span></div>
+      <div class="fields"><span>Time before the rally</span><div class="input">0.5 s ${I('expand_more', 'font-size:16px')}</div>
+      <span>Time after the rally</span><div class="input">0 s ${I('expand_more', 'font-size:16px')}</div></div></div>`;
+  const start = () => `<button class="btn btn-start" type="button">${I('play_arrow')}<span class="lines"><span>Start detection</span><small>${I('schedule')}${time()}</small></span></button>`;
+  const wizard = (block, footLeft = '', pop = '') => `<div class="screen"><span class="eyebrow">Detect tab · step 3 of 6 · Players and settings</span>${steps(3)}
+    <div class="acard"><div class="amain">${players}${clips}${block}</div>
+      <div class="afoot"><button class="btn btn-ghost">${I('arrow_back')}Back</button>${footLeft}<span class="spacer"></span>${start()}</div>${pop}</div></div>`;
+
+  const settings = (newPart) => `<div class="screen"><span class="eyebrow">More › Settings (the window of the app)</span>
+    <div class="more"><nav><span class="on">Settings</span><span>About</span><span>Contact</span></nav>
+      <div class="sp"><div class="faded col" style="gap:8px"><span class="h">Scoring</span><p class="small quiet">Select the scoring mode of new tennis projects…</p>
+        <span class="h">Export</span><div class="row small" style="color:var(--fg-2)">${sw(true, '', true)} Keep the computer awake during exports</div></div>
+        <div class="new">${newPart}</div>
+        <div class="faded col" style="gap:8px"><span class="h">Theme</span><p class="small quiet">Select the colors of the app.</p></div></div></div></div>`;
+  const settingsDetection = () => `<span class="h">Detection</span>
+      <p class="small" style="color:var(--fg-2)">These choices are for this computer.</p>${gpuRow('settings')}${runsOn()}`;
+
+  const optA = () => wizard(`<div class="group"><div class="ghead">${I('tune')}<span class="h3">Detection</span></div>${deepRow()}${gpuRow('wizard')}${runsOn()}</div>`);
+  const optB = () => wizard(`<div class="group"><div class="ghead">${I('manage_search')}<span class="h3">Detection</span></div>${deepRow()}
+      <div class="row" style="gap:8px">${runsOn()}<span class="spacer"></span>${S.pc === 'gpu' ? `<a class="small" style="color:var(--lime);white-space:nowrap">Change in Settings</a>` : ''}</div></div>`)
+      + settings(settingsDetection());
+  const optC = () => wizard(S.open === 'closed'
+      ? `<div class="disc" data-set="open:open">${I('chevron_right')}<span class="h3">More options</span><span class="spacer"></span>
+          <span class="sum">Missed points: ${deep() ? 'on' : 'off'} · ${gpuOn() ? 'graphics card' : 'processor'}</span></div>`
+      : `<div class="group"><div class="ghead" data-set="open:closed" style="cursor:pointer">${I('expand_more')}<span class="h3">More options</span></div>${deepRow()}${gpuRow('wizard')}${runsOn()}</div>`);
+  const optD = () => {
+    const chips = `<span class="chip btnchip" data-pop="gpu">${I('memory')}${gpuOn() ? 'RTX 3060' : 'Processor'}${I('expand_more')}</span>
+      <span class="chip btnchip" data-pop="deep">${I('manage_search')}Missed points: ${deep() ? 'on' : 'off'}${I('expand_more')}</span>`;
+    const pop = S.pop === 'deep' ? `<div class="pop">${deepRow()}</div>`
+      : S.pop === 'gpu' ? `<div class="pop">${S.pc === 'cpu' ? '' : gpuRow('wizard')}${runsOn()}</div>` : '';
+    return wizard('', chips, pop);
+  };
+
+  function render() {
+    document.documentElement.dataset.theme = S.theme;
+    document.getElementById('opts').innerHTML = Object.entries(OPTS).map(([id, o]) => `<button class="card optc ${S.opt === id ? 'on' : ''}" data-opt="${id}">
+        <div class="row" style="gap:8px"><span class="tag">${id.toUpperCase()}</span><div class="col"><div class="h3">${o.name}</div><div class="quiet small">${o.sub}</div></div></div>
+        ${o.rec ? '<span><span class="rec">RECOMMENDED</span></span>' : ''}<ul>${o.pts.map((p) => `<li>${p}</li>`).join('')}</ul></button>`).join('');
+    document.getElementById('stage').innerHTML = { a: optA, b: optB, c: optC, d: optD }[S.opt]();
+    document.getElementById('openctl').style.display = S.opt === 'c' ? '' : 'none';
+    for (const k of ['pc', 'deep', 'gpuset', 'open', 'theme'])
+      document.querySelectorAll(`#${k} button`).forEach((b) => b.classList.toggle('on', S[k] === b.dataset.id));
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-opt],[data-flip],[data-set],[data-pop],.seg button');
+    if (!t) { if (S.pop && !e.target.closest('.pop')) { S.pop = null; render(); } return; }
+    if (t.dataset.opt) { S.opt = t.dataset.opt; S.pop = null; }
+    else if (t.dataset.flip) S[t.dataset.flip] = S[t.dataset.flip] === 'on' ? 'off' : 'on';
+    else if (t.dataset.set) { const [k, v] = t.dataset.set.split(':'); S[k] = v; }
+    else if (t.dataset.pop) S.pop = S.pop === t.dataset.pop ? null : t.dataset.pop;
+    else S[t.parentElement.id] = t.dataset.id;
+    render();
+  });
+  render();
+</script>
+</body>
+</html>

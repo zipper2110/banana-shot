@@ -110,6 +110,51 @@ class OptionsGroupTest {
     }
 
     @Test
+    fun `the missed points switch - a closed row, the recommended value at the bottom right, and no overlap in German and Russian`() = edt {
+        for (language in listOf(AppLanguage.SOURCE, AppLanguage.GERMAN, AppLanguage.RUSSIAN)) {
+            I18n.install(Messages.of(language))
+            val box = org.litvin.ui.commons.SwitchBox("").apply { isSelected = true }
+            val group = OptionsGroup(WizardPages.padChoice("detect-pad-before", 500), WizardPages.padChoice("detect-pad-after", 0), box)
+            val on = WizardTexts.onOff(true)
+            assertEquals(2, group.head.summaryLines(836).size, "$language")
+            assertEquals("${WizardTexts.DEEP_SEARCH}: $on", group.head.summaryLines(836)[1])
+            group.open = true
+            val row = group.find("detect-deep-search-row") as SwitchRow
+            assertTrue(row.isVisible)
+            assertEquals(WizardTexts.recommended(on), row.recommendedLabel.text)
+            assertFalse(row.recommendedLabel.changed)
+            assertEquals(WizardTexts.DEEP_SEARCH, box.accessibleContext.accessibleName)
+            assertTrue(box.accessibleContext.accessibleDescription.endsWith(row.recommendedLabel.text))
+            box.doClick()
+            assertTrue(row.recommendedLabel.changed)
+            assertEquals(org.litvin.ui.commons.Palette.FG, row.recommendedLabel.foreground)
+            group.open = false
+            assertEquals("${WizardTexts.DEEP_SEARCH}: ${WizardTexts.onOff(false)}", group.head.summaryLines(836)[1])
+            // The layout at a narrow width: the switch at the top right, the label at the bottom right, no overlap
+            for (width in listOf(300, 560)) {
+                row.setSize(width, row.heightForWidth(width))
+                row.doLayout()
+                val help = row.components.first { it is org.litvin.ui.commons.WrapText && it.y > box.y + box.height - 1 }
+                val label = row.recommendedLabel
+                assertEquals(width, box.x + box.width, "$language $width: the switch is at the right")
+                assertEquals(width, label.x + label.width, "$language $width: the label is at the right")
+                assertEquals(help.y + help.height, label.y + label.height, "$language $width: the label ends with the help text")
+                assertTrue(help.x + help.width <= label.x, "$language $width: the help text runs into the label")
+                assertTrue(row.height >= label.y + label.height)
+            }
+        }
+    }
+
+    @Test
+    fun `B-83 - an unfinished run with the switch off shows no deep step; a run of before continues with it`() {
+        val run = EarlierRun(null, null, finished = false, error = null, openStage = null, doneStages = emptyList(), runSeconds = null,
+            rallies = null, partial = false, imported = false, rangeMs = null, deepSearch = false)
+        assertFalse(run.showsDeep(serve = true))
+        assertTrue(run.copy(deepSearch = true).showsDeep(serve = true))
+        assertTrue(run.copy(deepSearch = null).showsDeep(serve = true))
+    }
+
+    @Test
     fun `a screen reader gets the title, the rows and the state`() = edt {
         val group = group()
         val context = group.head.accessibleContext

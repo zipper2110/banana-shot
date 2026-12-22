@@ -854,6 +854,12 @@ The work for the paid version is in `backlog-paid.md`.
   run time on the CPU. It is on by default until the author decides about
   the default with the GPU times. The place in the UI: design options
   first. The code with no setting can go into master before that.
+- Decided on 2026-12-22 by the author (design option C): the setting is the
+  switch "Look for missed points" in "More options" of Players and
+  settings, closed by default, with the clip times. Its help text: "Spend
+  more time, but find more points." Each setting shows its recommended
+  value (the value of a new user). The GPU switch "Use the GPU" of B-85
+  goes into the same part.
 - The deep search reads the gaps between the found points and looks for a
   serve. It adds possible points for the review. It adds no point without
   a review.

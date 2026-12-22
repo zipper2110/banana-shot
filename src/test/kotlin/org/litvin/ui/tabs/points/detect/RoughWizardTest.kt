@@ -44,7 +44,18 @@ import kotlin.test.assertTrue
  */
 class RoughWizardTest {
     /** A runner of the test: it keeps the start, and the test sets its state. */
-    private class FakeEngine(private val estimate: Double? = null, override val supportsSeveralFiles: Boolean = false) : DetectEngine {
+    private class FakeEngine(
+        private val estimate: Double? = null,
+        override val supportsSeveralFiles: Boolean = false,
+        /** B-83: the runner has the deep search stage; a run without it takes half the time. */
+        private val deep: Boolean = false,
+    ) : DetectEngine {
+        override val stageWeights: Map<org.litvin.autodetect.DetectStage, Double>?
+            get() = if (deep) mapOf(org.litvin.autodetect.DetectStage.DEEP to 0.4) else null
+
+        override fun estimateSeconds(video: org.litvin.autodetect.DetectVideo, rangeMs: LongRange?, deepSearch: Boolean): Double? =
+            estimate?.let { if (deepSearch || !deep) it else it / 2 }
+
         override var state: DetectState = DetectState.Idle
         /** A197 item 29: the videos of the starts of several files. */
         val videos = mutableListOf<org.litvin.autodetect.DetectVideo>()
@@ -274,6 +285,47 @@ class RoughWizardTest {
                 assertEquals("Detect points — Detection", frame.title)
                 assertNotNull(frame.find("detect-vcheck-tips"))                 // the user reads the tips while the run works
                 snapshot(frame, "rough-3-detection")
+            }
+        }
+    }
+
+    @Test
+    fun `B-83 - Look for missed points is saved, changes the run time at once, and a continued run keeps its own choice`() = withRoot { root ->
+        root.saved = DetectSettings(padBeforeMs = 500, deepSearch = true)
+        val engine = FakeEngine(600.0, deep = true)
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-format-0").doClick()
+            }
+            val until = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < until) {
+                var done = false
+                edt { done = wizard.runSeconds != null }
+                if (done) break
+                Thread.sleep(20)
+            }
+            edt {
+                val box = frame.find("detect-deep-search") as javax.swing.AbstractButton
+                assertTrue(box.isSelected)
+                assertTrue(wizard.currentSettings().deepSearch)
+                assertEquals("about ${DetectTexts.duration(600)}", (frame.find("detect-start") as StartButton).estimate)
+                box.doClick()                                                       // off: the time of a run without it
+                assertFalse(wizard.currentSettings().deepSearch)
+                assertEquals("about ${DetectTexts.duration(300)}", (frame.find("detect-start") as StartButton).estimate)
+                frame.button("detect-start").doClick()
+                assertFalse(engine.starts.last().second.deepSearch)
+                assertFalse(root.saved.deepSearch)                                  // saved like the clip times
+            }
+        }
+        // A runner with no deep search: no switch, and the saved choice stays
+        wizard(root, FakeEngine(600.0)) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                assertNull(frame.find("detect-deep-search-row"))
+                assertFalse(wizard.currentSettings().deepSearch)
             }
         }
     }

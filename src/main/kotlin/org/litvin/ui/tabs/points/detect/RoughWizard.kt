@@ -109,7 +109,7 @@ internal class RoughWizard(
         val players = playersStep ?: PlayersStep(
             host.playersScore, host::savePlayersScore, initialFormat(),
             onFormat = ::formatPicked,
-            settings = OptionsGroup(padBefore, padAfter),
+            settings = OptionsGroup(padBefore, padAfter, deepSearch.takeIf { hasDeep() }),
         ).also { playersStep = it }
         estimate()
         return FocusPage(focusSteps, FocusCard(players.hero, players.main, foot, "detect-players-card"))
@@ -251,9 +251,21 @@ internal class RoughWizard(
     private val padBefore = WizardPages.padChoice("detect-pad-before", saved.padBeforeMs)
     private val padAfter = WizardPages.padChoice("detect-pad-after", saved.padAfterMs)
 
+    /**
+     * B-83 (the user, 2026-12-22): "Look for missed points" in "More options", saved like the clip times. The Start
+     * button shows the run time of the choice at once ([showTime]).
+     */
+    private val deepSearch = org.litvin.ui.commons.SwitchBox("").apply {
+        isSelected = saved.deepSearch
+        addActionListener { showTime() }
+    }
+
     /** The estimated run time in seconds for [estimatedFor] (the match range in ms, or null for all), or null. */
     internal var runSeconds: Double? = null
         private set
+
+    /** B-83: the estimated run time without the deep search, for the same range, or null. */
+    private var runSecondsNoDeep: Double? = null
     private var estimatedFor: LongRange? = null
     private var estimating = false
 
@@ -849,7 +861,8 @@ internal class RoughWizard(
         }
         continueAfterPlayers = false
         rangeChoice = null
-        launch(settings(), run.rangeMs)
+        // B-83: the run continues with its own choice of "Look for missed points" (a run of before: with it)
+        launch(settings().copy(deepSearch = run.deepSearch ?: true), run.rangeMs)
     }
 
     /**
@@ -989,11 +1002,13 @@ internal class RoughWizard(
         estimating = true
         showTime()
         thread(name = "autodetect-rough-estimate", isDaemon = true) {
-            val seconds = runCatching { engine.estimateSeconds(video, range) }.getOrNull()
+            val seconds = runCatching { engine.estimateSeconds(video, range, deepSearch = true) }.getOrNull()
+            val noDeep = if (hasDeep()) runCatching { engine.estimateSeconds(video, range, deepSearch = false) }.getOrNull() else seconds
             EventQueue.invokeLater {
                 estimating = false
                 estimatedFor = range
                 runSeconds = seconds
+                runSecondsNoDeep = noDeep
                 showTime()
             }
         }
@@ -1004,7 +1019,8 @@ internal class RoughWizard(
      * computer (no rating of the speed in the release view).
      */
     private fun showTime() {
-        val seconds = runSeconds ?: computerCheck?.roughSeconds
+        val estimate = if (!hasDeep() || deepSearch.isSelected) runSeconds else runSecondsNoDeep ?: runSeconds
+        val seconds = estimate ?: computerCheck?.roughSeconds
         timeText.text = when {
             estimating -> tr("detect.level.estimating")
             seconds != null -> tr("detect.time.about", "time" to DetectTexts.duration(seconds.toLong()))
@@ -1015,6 +1031,9 @@ internal class RoughWizard(
 
     /** A197 item 32: the runner has the serve step (its pose models are there). */
     private fun hasServe(): Boolean = engine.stageWeights?.containsKey(org.litvin.autodetect.DetectStage.SERVE) == true
+
+    /** B-83: the runner has the deep search stage, so "More options" has the switch "Look for missed points". */
+    private fun hasDeep(): Boolean = engine.stageWeights?.containsKey(org.litvin.autodetect.DetectStage.DEEP) == true
 
     /**
      * The settings of a run: Basic Rough (no ball stages), with the clip times of step 3. A197 item 32: the match format
@@ -1027,6 +1046,8 @@ internal class RoughWizard(
         padAfterMs = padAfter.selectedItem as? Int ?: 0,
         // The user (2026-12-14): only the singles or doubles choice of the players step (also the saved one) sets the format
         format = playersStep?.format ?: host.projectDir?.let(MatchFormatChoice::read),
+        // B-83: a runner with no deep search keeps the saved choice
+        deepSearch = if (hasDeep()) deepSearch.isSelected else saved.deepSearch,
     ).normalized()
 
     /** The settings of the controls now. For the tests. */
@@ -1071,7 +1092,8 @@ internal class RoughWizard(
             say(WizardTexts.rangeTooShort(MIN_RANGE_SECONDS), Palette.RED)
             return false
         }
-        saveSettings(settings)
+        // B-83: a continued run can have another deep search choice than the switch; the saved choice is the switch
+        saveSettings(settings.copy(deepSearch = settings().deepSearch))
         val workName = runCatching { VideoIdentity.workName(dir, video) }.getOrElse {
             say(WizardTexts.noVideoFile(it.message), Palette.RED)
             return false

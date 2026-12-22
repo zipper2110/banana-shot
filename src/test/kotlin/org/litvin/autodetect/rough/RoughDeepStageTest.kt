@@ -149,6 +149,33 @@ class RoughDeepStageTest {
     }
 
     @Test
+    fun `the setting off - no deep stage, no deep step in the run, the estimate without it, and the run keeps the choice`(@TempDir dir: File): Unit = withProperty(null) {
+        val fake = Fake(listOf(find(52.0)))
+        val off = DetectSettings(ballPass = false, deepSearch = false)
+        val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = fake)
+        assertNull(runner.deepStep(off, result(dir), null, null, dir, RoughServeInput(), { _, _ -> }))
+        assertEquals(emptyList<RoughDeepSearch.Input>(), fake.inputs)
+        assertNull(runner.deepGapSeconds(result(dir), null, RoughServeInput(), deep = false))
+        val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 600_000L, File(dir, "b.mp4") to 300_000L))
+        val withDeep = runner.estimateSeconds(video, null)!!
+        assertEquals(withDeep, runner.estimateSeconds(video, null, deepSearch = true)!!, 1e-9)
+        assertEquals(withDeep - 900 * OnnxRoughRunner.deepSecondsFor(16), runner.estimateSeconds(video, null, deepSearch = false)!!, 1e-9)
+        // A run with the setting off: no deep weight, so no deep step; settings.json keeps the choice
+        val states = java.util.concurrent.CopyOnWriteArrayList<DetectState>()
+        runner.listen { states += it }
+        val project = File(dir, "project").apply { mkdirs() }
+        assertTrue(runner.start(project, "work-off", File(dir, "missing.mp4"), off, 120.0, null))
+        val running = states.filterIsInstance<DetectState.Running>().first()
+        assertFalse(DetectStage.DEEP in running.weights!!.keys)
+        assertFalse(DetectStage.DEEP in DetectProgress.stages(running))
+        val until = System.currentTimeMillis() + 10_000
+        while (runner.isRunning && System.currentTimeMillis() < until) Thread.sleep(20)
+        val settings = DetectJson.mapper.readTree(File(dir, "work-off/settings.json"))
+        assertFalse(settings["deepSearch"].asBoolean(true))
+        assertNull(settings["range"])
+    }
+
+    @Test
     fun `the end of a find is the start of the next row`() {
         val out = RoughDeepSearch.Output(listOf(find(5.0), find(95.0)), emptyList(), 1, 1.0, 1, 1, 1, 1.0)
         assertEquals(listOf(10.0, 100.0), RoughDeepStage.finds(out, rows, emptyList(), 100.0).map { it.end })

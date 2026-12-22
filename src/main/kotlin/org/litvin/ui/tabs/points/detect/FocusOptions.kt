@@ -31,12 +31,19 @@ import kotlin.math.ceil
  * The user (2026-12-22): the open block shows the recommended value of each setting ([RecommendedLabel]): the value of a
  * new user ([DetectSettings.NEW_USER_PAD_BEFORE_MS], [DetectSettings.NEW_USER_PAD_AFTER_MS]), at the right of each field.
  *
- * Later the block also gets "Look for missed points", "Use the GPU" and the "Runs on" line (S2 and S4 work).
+ * B-83 (the user, 2026-12-22): [deep] is the switch "Look for missed points" ([SwitchRow]), under the clip times; null:
+ * the runner has no deep search, so the block has no such switch. Later the block also gets "Use the GPU" and the
+ * "Runs on" line (S4 work).
  *
  * Component IDs: detect-options, detect-options-head, detect-pad-before, detect-pad-after, detect-pad-before-recommended,
- * detect-pad-after-recommended, detect-clip-diagram.
+ * detect-pad-after-recommended, detect-clip-diagram, detect-deep-search (the switch), detect-deep-search-row,
+ * detect-deep-search-recommended.
  */
-internal class OptionsGroup(private val before: JComboBox<Int>, private val after: JComboBox<Int>) : JPanel(null), HeightForWidth {
+internal class OptionsGroup(
+    private val before: JComboBox<Int>,
+    private val after: JComboBox<Int>,
+    private val deep: javax.swing.AbstractButton? = null,
+) : JPanel(null), HeightForWidth {
     /** True when the block shows its settings. A new wizard shows it closed. */
     var open = false
         set(value) {
@@ -54,7 +61,11 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
     private val beforeRecommended = RecommendedLabel("detect-pad-before-recommended")
     private val afterRecommended = RecommendedLabel("detect-pad-after-recommended")
     private val diagram = ClipDiagram { (before.selectedItem as? Int ?: 0) to (after.selectedItem as? Int ?: 0) }
-    private val body: List<JComponent> = listOf(beforeLabel, afterLabel, before, after, beforeRecommended, afterRecommended, diagram)
+    private val deepRow = deep?.let {
+        SwitchRow(WizardTexts.DEEP_SEARCH, WizardTexts.DEEP_SEARCH_HELP, it, DetectSettings.NEW_USER_DEEP_SEARCH, "detect-deep-search")
+    }
+    private val switchRows: List<SwitchRow> = listOfNotNull(deepRow)
+    private val body: List<JComponent> = listOf(beforeLabel, afterLabel, before, after, beforeRecommended, afterRecommended, diagram) + switchRows
 
     init {
         name = "detect-options"
@@ -70,6 +81,7 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
                 showRecommended()
             }
         }
+        deep?.addActionListener { showItems() }
         showItems()
         showRecommended()
     }
@@ -90,8 +102,9 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
      * rally: 0.5 s / 0 s"; the open block has "Add time before the rally" and "Add time after the rally".
      */
     private fun showItems() {
-        head.items = listOf(
+        head.items = listOfNotNull(
             WizardTexts.BEFORE_AND_AFTER to WizardTexts.beforeAndAfter(before.selectedItem as? Int ?: 0, after.selectedItem as? Int ?: 0),
+            deep?.let { WizardTexts.DEEP_SEARCH to WizardTexts.onOff(it.isSelected) },
         )
     }
 
@@ -107,8 +120,12 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
     /** True when the diagram goes at the right of the fields. */
     private fun diagramAtRight(width: Int) = width - BODY_X - PAD_X - fieldsWidth - GRID_GAP >= MIN_DIAGRAM
 
-    private fun bodyHeight(width: Int) =
+    private fun clipsHeight(width: Int) =
         if (diagramAtRight(width)) maxOf(fieldsHeight, ClipDiagram.HEIGHT) else fieldsHeight + GRID_GAP / 2 + ClipDiagram.HEIGHT
+
+    private val rowWidth: (Int) -> Int = { width -> width - BODY_X - PAD_X }
+
+    private fun bodyHeight(width: Int) = clipsHeight(width) + switchRows.sumOf { SWITCH_GAP + it.heightForWidth(rowWidth(width)) }
 
     override fun heightForWidth(width: Int): Int {
         val headHeight = BORDER + head.heightForWidth(width - 2 * BORDER)
@@ -141,6 +158,13 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
         } else {
             diagram.setBounds(BODY_X, top + fieldsHeight + GRID_GAP / 2, width - BODY_X - PAD_X, ClipDiagram.HEIGHT)
         }
+        var rowY = top + clipsHeight(width)
+        for (row in switchRows) {
+            rowY += SWITCH_GAP
+            val h = row.heightForWidth(rowWidth(width))
+            row.setBounds(BODY_X, rowY, rowWidth(width), h)
+            rowY += h
+        }
     }
 
     override fun paintComponent(g: Graphics) {
@@ -166,6 +190,75 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
         const val COLUMN_GAP = 12
         const val ROW_GAP = 10
         const val MIN_DIAGRAM = 220
+        const val SWITCH_GAP = 12
+    }
+}
+
+/**
+ * A switch setting of the "More options" block (the user, 2026-12-22): a line on top, the title (13 px, 600) with the
+ * switch at the top right, the help text (12.5 px, --fg-2) under it, and [RecommendedLabel] at the bottom right, on the
+ * last line of the help text. The label has a column of its own, so the help text wraps before it in each language.
+ * The help text and the recommended value are the description of the switch for a screen reader.
+ */
+internal class SwitchRow(
+    title: String,
+    private val help: String,
+    val box: javax.swing.AbstractButton,
+    private val recommended: Boolean,
+    id: String,
+) : JPanel(null), HeightForWidth {
+    private val titleText = WrapText(title, UiKit.font(13f, UiKit.Weight.SEMIBOLD), Palette.FG, 1.4f)
+    private val helpText = WrapText(help, UiKit.font(12.5f), Palette.FG_2, 1.45f)
+    val recommendedLabel = RecommendedLabel("$id-recommended")
+
+    init {
+        name = "$id-row"
+        isOpaque = false
+        box.name = id
+        box.accessibleContext.accessibleName = title
+        listOf(titleText, box, helpText, recommendedLabel).forEach { add(it) }
+        box.addActionListener { showRecommended() }
+        showRecommended()
+    }
+
+    private fun showRecommended() {
+        recommendedLabel.showValue(WizardTexts.onOff(recommended), changed = box.isSelected != recommended)
+        box.accessibleContext.accessibleDescription = "$help ${recommendedLabel.text}"
+    }
+
+    private val switchWidth get() = box.preferredSize.width
+    private val recommendedWidth get() = recommendedLabel.preferredSize.width
+    private fun titleWidth(width: Int) = (width - switchWidth - GAP).coerceAtLeast(1)
+    private fun helpWidth(width: Int) = (width - recommendedWidth - GAP).coerceAtLeast(1)
+    private fun headHeight(width: Int) = maxOf(titleText.heightForWidth(titleWidth(width)), box.preferredSize.height)
+
+    override fun heightForWidth(width: Int): Int = TOP + headHeight(width) + HELP_GAP + helpText.heightForWidth(helpWidth(width))
+
+    override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX - 120, heightForWidth(FocusLayout.CARD_MAX - 120))
+
+    override fun doLayout() {
+        val head = headHeight(width)
+        val th = titleText.heightForWidth(titleWidth(width))
+        titleText.setBounds(0, TOP + (head - th) / 2, titleWidth(width), th)
+        val bh = box.preferredSize.height
+        box.setBounds(width - switchWidth, TOP + (head - bh) / 2, switchWidth, bh)
+        val helpTop = TOP + head + HELP_GAP
+        val hh = helpText.heightForWidth(helpWidth(width))
+        helpText.setBounds(0, helpTop, helpWidth(width), hh)
+        // The bottom right corner: the label ends with the last line of the help text
+        val rh = recommendedLabel.preferredSize.height
+        recommendedLabel.setBounds(width - recommendedWidth, helpTop + hh - rh, recommendedWidth, rh)
+    }
+
+    override fun paintComponent(g: Graphics) {
+        g.color = Palette.LINE
+        g.fillRect(0, 0, width, 1)
+    }
+
+    private companion object {
+        const val TOP = 10
+        const val HELP_GAP = 3
+        const val GAP = 14
     }
 }
 

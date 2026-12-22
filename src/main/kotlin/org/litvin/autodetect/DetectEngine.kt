@@ -74,6 +74,12 @@ interface DetectEngine {
     fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?): Double? = video.single?.let { estimateSeconds(it, rangeMs) }
 
     /**
+     * B-83: the estimate for [video] with or without the deep search ([DetectSettings.deepSearch]). The default: the same
+     * as [estimateSeconds] (a runner with no deep search).
+     */
+    fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?, deepSearch: Boolean): Double? = estimateSeconds(video, rangeMs)
+
+    /**
      * A197: the run time of each stage for one second of video on this computer, for the progress bars
      * ([DetectProgress]): the runner puts them into its [DetectState.Running.weights]. Null: the times of the lab script
      * ([DetectProgress.weight]).

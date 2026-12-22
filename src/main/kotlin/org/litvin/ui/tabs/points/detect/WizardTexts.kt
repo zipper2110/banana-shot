@@ -78,6 +78,9 @@ internal object WizardTexts {
     val AFTER get() = tr("detect.wiz.clips.after")
     /** One entry for both clip times in the closed "More options" block. */
     val BEFORE_AND_AFTER get() = tr("detect.wiz.clips.both")
+    /** B-83: the switch of the deep search in "More options" and its help text. */
+    val DEEP_SEARCH get() = tr("detect.wiz.deep")
+    val DEEP_SEARCH_HELP get() = tr("detect.wiz.deep.help")
     val START get() = tr("detect.wiz.start")
     val NO_RESULT get() = tr("detect.wiz.noResult")
     val NEEDS_VIDEO get() = tr("detect.wiz.needsVideo")
@@ -143,6 +146,8 @@ internal object WizardTexts {
         tr("detect.wiz.clips.both.value", "before" to seconds(beforeMs / 1000.0), "after" to seconds(afterMs / 1000.0))
     /** The recommended value of a setting (the value of a new user): "Recommended: 0.5 s". */
     fun recommended(value: String) = tr("detect.wiz.recommended", "value" to value)
+    /** The value of a switch in "More options": "on" or "off". */
+    fun onOff(on: Boolean) = tr(if (on) "detect.wiz.on" else "detect.wiz.off")
     fun seconds(value: Double) = if (value == value.toLong().toDouble()) tr("detect.wiz.seconds", "n" to value.toLong()) else tr("detect.wiz.seconds", "n" to value)
     fun failed(message: String) = tr("detect.wiz.failedMessage", "message" to message)
     fun otherProject(name: String) = tr("detect.wiz.otherProject", "name" to name)

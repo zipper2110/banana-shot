@@ -47,7 +47,7 @@ internal class OptionsGroup(
     private val after: JComboBox<Int>,
     private val deep: javax.swing.AbstractButton? = null,
     private val gpu: javax.swing.AbstractButton? = null,
-) : JPanel(null), HeightForWidth {
+) : JPanel(null), HeightForWidth, FitTallest {
     /** True when the block shows its settings. A new wizard shows it closed. */
     var open = false
         set(value) {
@@ -178,9 +178,27 @@ internal class OptionsGroup(
     private fun bodyHeight(width: Int) = clipsHeight(width) + switchRows.sumOf { SWITCH_GAP + it.heightForWidth(rowWidth(width)) } +
         (if (runsOnShown) SWITCH_GAP + runsOn.heightForWidth(rowWidth(width)) else 0)
 
+    /**
+     * True while the card picks its density: the block then gives its open height with each row that it can show. The
+     * GPU row and the "Runs on" line count as soon as the block has the switch "Use the GPU", also before the answer of
+     * the runner, so that the answer does not change the density.
+     */
+    override var fitting = false
+
+    /** The open height with all rows that the block can show. */
+    private fun tallestHeight(width: Int): Int {
+        // "Runs on" under the GPU row: the GPU name, or the processor and the reason (the text before the answer)
+        val runsOnHeight = maxOf(runsOn.heightUnderRow(WizardTexts.runsOnNoGpu(WizardTexts.RUNS_ON_CPU), rowWidth(width)),
+            runsOn.heightUnderRow(runsOn.shownLine, rowWidth(width)))
+        val rows = listOfNotNull(deepRow, gpuRow).sumOf { SWITCH_GAP + it.heightForWidth(rowWidth(width)) } +
+            (if (gpu != null) SWITCH_GAP + runsOnHeight else 0)
+        return BORDER + head.openHeight() + clipsHeight(width) + rows + BODY_BOTTOM
+    }
+
     override fun heightForWidth(width: Int): Int {
         val headHeight = BORDER + head.heightForWidth(width - 2 * BORDER)
-        return if (open) headHeight + bodyHeight(width) + BODY_BOTTOM else headHeight + BORDER
+        val now = if (open) headHeight + bodyHeight(width) + BODY_BOTTOM else headHeight + BORDER
+        return if (fitting) maxOf(now, tallestHeight(width)) else now
     }
 
     override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX - 64, heightForWidth(FocusLayout.CARD_MAX - 64))
@@ -359,19 +377,32 @@ internal class RunsOnLine : JPanel(null), HeightForWidth {
 
     /** Shows [line]: the text with [MARK] parts around the device ([WizardTexts.runsOn]). */
     fun show(line: Pair<String, String>) {
-        val (template, device) = line
-        val plain = UiKit.font(12.5f)
-        text.runs = listOf(
-            TextRun(template.substringBefore(MARK), plain, Palette.FG_2),
-            TextRun(device, UiKit.font(12.5f, UiKit.Weight.SEMIBOLD), Palette.FG),
-            TextRun(template.substringAfter(MARK, ""), plain, Palette.FG_2),
-        ).filter { it.text.isNotEmpty() }
+        shownLine = line
+        text.runs = runsOf(line)
         // getAccessibleContext(): the field "accessibleContext" of Component is null until the first call
         getAccessibleContext().accessibleName = text.text
     }
 
     /** The plain text, for tests. */
     val lineText: String get() = text.text
+
+    /** The line of the last [show]. */
+    var shownLine: Pair<String, String> = "" to ""
+        private set
+
+    private fun runsOf(line: Pair<String, String>): List<TextRun> {
+        val (template, device) = line
+        val plain = UiKit.font(12.5f)
+        return listOf(
+            TextRun(template.substringBefore(MARK), plain, Palette.FG_2),
+            TextRun(device, UiKit.font(12.5f, UiKit.Weight.SEMIBOLD), Palette.FG),
+            TextRun(template.substringAfter(MARK, ""), plain, Palette.FG_2),
+        ).filter { it.text.isNotEmpty() }
+    }
+
+    /** The height of [line] at [width] under a GPU row (no top line), with no change of the shown text. */
+    fun heightUnderRow(line: Pair<String, String>, width: Int): Int =
+        maxOf(ICON, WrapText(runsOf(line), 1.45f).heightForWidth(textWidth(width)))
 
     private val top get() = if (topLine) LINE_GAP else 0
     private fun textWidth(width: Int) = (width - ICON - GAP).coerceAtLeast(1)
@@ -500,6 +531,9 @@ internal class OptionsHead(private val toggle: () -> Unit) : JButton(WizardTexts
     internal fun summaryLines(width: Int): List<String> = rows.flatMap { it.lineTexts(textWidth(width)) }
 
     private fun textWidth(width: Int) = (width - TEXT_X - PAD_RIGHT).coerceAtLeast(1)
+
+    /** The height of the open head: the title only. */
+    fun openHeight(): Int = TOP + titleHeight + OPEN_BOTTOM
 
     override fun heightForWidth(width: Int): Int {
         if (open || rows.isEmpty()) return TOP + titleHeight + if (open) OPEN_BOTTOM else BOTTOM

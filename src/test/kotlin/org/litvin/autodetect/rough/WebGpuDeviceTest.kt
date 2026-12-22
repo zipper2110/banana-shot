@@ -66,7 +66,7 @@ class WebGpuDeviceTest {
     @Test
     fun `no plugin files select the CPU with the reason, and nothing is saved`() {
         for (folder in listOf(File(dir, "missing"), pluginFolder(compiler = false))) {
-            val gpu = WebGpuDevice(folder, marks) { drivers }
+            val gpu = WebGpuDevice(folder, marks, { drivers })
             assertTrue(gpu.unusable()!!.startsWith("the WebGPU plugin files are not in"), gpu.unusable())
             assertTrue(gpu.version().startsWith("webgpu: "))
             assertSame(Cpu.net, selector(gpu).open(model()))
@@ -77,7 +77,7 @@ class WebGpuDeviceTest {
     @Test
     fun `a damaged plugin file selects the CPU and removes the start mark`() {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"))
-        val gpu = WebGpuDevice(pluginFolder(), marks) { drivers }
+        val gpu = WebGpuDevice(pluginFolder(), marks, { drivers })
         assertSame(Cpu.net, selector(gpu).open(model()))
         assertTrue(gpu.unusable()!!.startsWith("the WebGPU plugin does not start"), gpu.unusable())
         assertFalse(File(marks, "running/webgpu-start").exists())
@@ -89,19 +89,31 @@ class WebGpuDeviceTest {
         val dll = File(folder, WebGpuDevice.PLUGIN_FILE)
         val mark = File(marks, "running/webgpu-start").apply { parentFile.mkdirs() }
         mark.writeText("${dll.length()} ${dll.lastModified()} " + drivers.joinToString(";") { "${it.id}=${it.version}" })
-        val gpu = WebGpuDevice(folder, marks) { drivers }
+        val gpu = WebGpuDevice(folder, marks, { drivers })
         assertSame(Cpu.net, selector(gpu).open(model()))
         assertTrue(gpu.unusable()!!.startsWith("the app stopped while the WebGPU plugin started"), gpu.unusable())
         assertTrue(mark.isFile)
         // a new display driver: the plugin starts again (here: the damaged file gives another reason)
         assumeTrue(System.getProperty("os.name").startsWith("Windows"))
-        val updated = WebGpuDevice(folder, marks) { drivers.map { it.copy(version = it.version + "1") } }
+        val updated = WebGpuDevice(folder, marks, { drivers.map { it.copy(version = it.version + "1") } })
         assertTrue(updated.unusable()!!.startsWith("the WebGPU plugin does not start"), updated.unusable())
     }
 
     @Test
+    fun `a load Error of the plugin selects the CPU and removes the start mark`() {
+        for (fault in listOf(UnsatisfiedLinkError("Can't find dependent libraries"), IllegalStateException("no devices"))) {
+            val gpu = WebGpuDevice(pluginFolder(), marks, { drivers }) { throw fault }
+            assertSame(Cpu.net, selector(gpu).open(model()))
+            assertTrue(gpu.unusable()!!.startsWith("the WebGPU plugin does not start: ${fault.message}"), gpu.unusable())
+            assertFalse(File(marks, "running/webgpu-start").exists())
+            // the next start (a new process) tries the plugin again
+            assertNull(WebGpuDevice(pluginFolder(), marks, { drivers }) { emptyList() }.unusable()?.takeIf { it.startsWith("the app stopped") })
+        }
+    }
+
+    @Test
     fun `the property cpu does not start the plugin`() {
-        val gpu = WebGpuDevice(pluginFolder(), marks) { error("no driver read") }
+        val gpu = WebGpuDevice(pluginFolder(), marks, { error("no driver read") })
         assertSame(Cpu.net, selector(gpu, forced = "cpu").open(model()))
         assertFalse(File(marks, "running").exists())
     }

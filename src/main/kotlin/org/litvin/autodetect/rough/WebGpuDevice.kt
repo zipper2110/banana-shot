@@ -33,6 +33,7 @@ class WebGpuDevice(
     private val folder: File? = pluginFolder(),
     private val markFolder: File = File(ApplicationLayout.current().appDataDirectory, "ort"),
     private val drivers: () -> List<DisplayDriver> = ::windowsDisplayDrivers,
+    private val register: (File) -> List<OrtEpDevice> = ::registerOnce,
 ) : OrtDevice {
     override val id = ID
 
@@ -86,10 +87,20 @@ class WebGpuDevice(
             val driver = runCatching { driverVersion(drivers(), hw.vendorId, hw.deviceId) }.getOrNull() ?: "unknown"
             State.Ready(ready, ready.epMetadata["version"] ?: "unknown", hw.metadata["Description"] ?: hw.vendor, hw.vendorId, hw.deviceId, driver)
         } catch (e: Exception) {
+            failed(mark, e)
+        } catch (e: LinkageError) {
+            // a load fault of a DLL is an Error (UnsatisfiedLinkError): it must not leave the mark, or the GPU stays off
+            failed(mark, e)
+        } catch (e: Throwable) {
             mark.delete()
-            logger.warn(e) { "The WebGPU plugin does not start" }
-            State.Unusable("the WebGPU plugin does not start: ${e.message}")
+            throw e
         }
+    }
+
+    private fun failed(mark: File, e: Throwable): State {
+        mark.delete()
+        logger.warn(e) { "The WebGPU plugin does not start" }
+        return State.Unusable("the WebGPU plugin does not start: ${e.message}")
     }
 
     /** A device of the plugin, with the facts that [choose] reads. */
@@ -127,7 +138,7 @@ class WebGpuDevice(
         private val registered = HashMap<String, Result<List<OrtEpDevice>>>()
 
         @Synchronized
-        private fun register(dll: File): List<OrtEpDevice> = registered.getOrPut(dll.absolutePath) {
+        private fun registerOnce(dll: File): List<OrtEpDevice> = registered.getOrPut(dll.absolutePath) {
             runCatching {
                 val env = OrtEnvironment.getEnvironment()
                 env.registerExecutionProviderLibrary(ID, dll.absolutePath)

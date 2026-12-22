@@ -36,6 +36,7 @@ class DetectErrorsTest {
             DetectErrors.noSound(null) to "",
             DetectErrors.noModels(File("C:/app/models")) to File("C:/app/models").absolutePath,
             DetectErrors.workFolder(File("C:/my work/detect-work/run1")) to File("C:/my work/detect-work/run1").absolutePath,
+            DetectErrors.ortLoad("MSVCP140_1.dll") to "MSVCP140_1.dll",
             DetectErrors.MEMORY to "",
             DetectErrors.SERVE_FAILED to "",
         )

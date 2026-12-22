@@ -112,6 +112,24 @@ cuts for a good video. They are not exact rally bounds.
 - A model that learns from the marks learns their margins too. Say so in
   each training record.
 
+## Time measurements
+
+The user's rule (2026-12-22). While a run measures time, nothing else may
+use the CPU or the GPU: no compile, no test, no snapshot, no script of
+more than a few seconds. Else the times are random.
+
+- Start the run under `heavy_lock.py` and put "TIME" at the start of the
+  `--what` text.
+- Before you start any work, look at `heavy_lock.py status`. If the job
+  that runs now has "TIME", wait, also with light work. Reading, editing
+  and git are permitted.
+- Write the load of the PC at the start of the run in the record. If the
+  user worked on the PC or another job ran, say so.
+- Do not compare the first run (cold file cache) with a later run of the
+  same video.
+- Do not take the time of a short match range as the time of a full match:
+  the app also reads sample pictures of the whole file.
+
 ## Report format
 
 Reports to the manager and the user use the 8 links in this order:

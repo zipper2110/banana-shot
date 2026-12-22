@@ -1,5 +1,6 @@
 package org.litvin.autodetect.rough
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.autodetect.DetectErrors
 import org.litvin.autodetect.DetectProblem
 import org.litvin.autodetect.VideoIdentity
@@ -136,7 +137,8 @@ class RoughPipeline(
             return r
         }
 
-        val mediaKey by lazy { "media|" + parts.indices.joinToString(";") { i -> "${ids[i]},${parts[i].startS},${parts[i].lengthS}" } }
+        // "axis": the times of the probe are on the time axis of the player (RoughMedia.Probe), not in the file time
+        val mediaKey by lazy { "media|axis|" + parts.indices.joinToString(";") { i -> "${ids[i]},${parts[i].startS},${parts[i].lengthS}" } }
         val probed = resume?.media(mediaKey)?.takeIf { it.size == parts.size }?.also { skipped(MEDIA) } ?: stage(MEDIA) {
             var next = 0.0
             parts.mapIndexed { i, p ->
@@ -163,7 +165,8 @@ class RoughPipeline(
         check(read.isNotEmpty()) { "The match range is outside the video files." }
         if (read.none { it.hasAudio }) throw DetectProblem(DetectErrors.noSound(parts[0].video.takeIf { parts.size == 1 }))
 
-        val audioKeys by lazy { read.map { "audio|${ids[it.index]}|${it.seconds}|${it.hasAudio}" } }
+        // the silent lead of the sound start (RoughMedia.soundLead) changes the sound rows a little
+        val audioKeys by lazy { read.map { "audio|${ids[it.index]}|${it.seconds}|${it.hasAudio}|lead${if (it.hasAudio) media.soundLead(it.video) else 0}" } }
         // no sound: NaN rows; the rally model skips NaN in the standardization and puts the match mean there
         fun silent(info: PartInfo) = Array(info.seconds) { FloatArray(RoughAudio.COLUMNS) { Float.NaN } } to
             Array(info.seconds) { FloatArray(3 * RoughMel.NMEL) { Float.NaN } }
@@ -279,8 +282,11 @@ class RoughPipeline(
                             edge += resume.chunk
                         }
                     }
-                    if (count - from > 0) feed(chunkDone) { stop, sink ->
-                        media.pictures(info.video, info.probe, stop, first + from, if (all) null else count - from, start, sink)
+                    if (count - from > 0) {
+                        val got = feed(chunkDone) { stop, sink ->
+                            media.pictures(info.video, info.probe, stop, first + from, if (all) null else count - from, start, sink)
+                        }.size
+                        if (!cancel()) checkPictures(info.video, count - from, got)
                     }
                     val window = img.endPart()
                     // option B: the picture pairs outside the read seconds, for the standardization numbers only
@@ -399,6 +405,22 @@ class RoughPipeline(
     }
 
     companion object {
+        /**
+         * The picture count check (S4, gap program 2026-12-22) of a read of [expected] pictures that gave [got]. No
+         * picture: the run stops with the bad-video error. Fewer pictures: a warning in the log, and the run goes on as
+         * in 2.0.0. ffmpeg gives the pictures in their order, so a short read misses pictures at the end (a damaged
+         * end of the file), and the seconds after the last picture use the last picture: the points before stay good.
+         * Returns the count of missing pictures.
+         */
+        internal fun checkPictures(video: File, expected: Int, got: Int): Int {
+            if (expected > 0 && got == 0) throw DetectProblem(DetectErrors.badVideo(video))
+            val missing = maxOf(0, expected - got)
+            if (missing > 0) logger.warn { "Rough pictures of ${video.name}: ffmpeg gave $got of $expected pictures; the last $missing seconds use the last picture" }
+            return missing
+        }
+
+        private val logger = KotlinLogging.logger {}
+
         const val MEDIA = "media"
         const val AUDIO = "audio"
         const val IMAGE = "image"

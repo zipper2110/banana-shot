@@ -16,6 +16,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import kotlin.math.abs
+import kotlin.math.floor
 
 /**
  * The media stage of the Rough level (A191): a port of `prep.media` and of the frame times of `lab.py`. The lab
@@ -34,7 +35,11 @@ import kotlin.math.abs
  */
 class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
-    /** The frame times of a video: [pictureTimes] (the true time of each picture), [fps1], and [seconds]. */
+    /**
+     * The frame times of a video: [pictureTimes] (the true time of each picture), [fps1], and [seconds]. All times are
+     * on the time axis of the player and the points: 0 is the start time of the file ([startTime], ffprobe format
+     * start_time; mpv and an ffmpeg input seek count from it). The sound of [audio] has the same zero.
+     */
     data class Probe(
         val pictureTimes: DoubleArray,
         val fps1: Boolean,
@@ -62,23 +67,15 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         p.inputStream.bufferedReader().useLines { lines ->
             for (ln in lines) {
                 if (cancel()) { p.destroyForcibly(); throw InterruptedException("stopped") }
-                if (ln.isEmpty() || !ln[0].isDigit()) continue
-                val comma = ln.indexOf(',')
-                val t = (if (comma < 0) ln else ln.substring(0, comma)).toDoubleOrNull() ?: continue
+                val (t, k) = packet(ln) ?: continue
                 all.add(t)
-                if (",K" in ln) key.add(t)
+                if (k) key.add(t)
             }
         }
         if (p.waitFor() != 0) throw DetectProblem(DetectErrors.badVideo(video))
-        if (all.isEmpty()) throw DetectProblem(DetectErrors.noPictures(video))
-        val frames = all.toDoubleArray().apply { sort() }
-        val keys = key.toDoubleArray().apply { sort() }
-        val gaps = DoubleArray(maxOf(0, keys.size - 1)) { keys[it + 1] - keys[it] }.apply { sort() }
-        val fps1 = fps1ForTest || keys.size < 2 || !(gaps[gaps.size / 2] > 0.9 && gaps[gaps.size / 2] < 1.1)
-        val times = if (fps1) DoubleArray(frames.last().toInt()) { fps1Time(frames, it) } else keys
-        if (times.isEmpty()) throw DetectProblem(DetectErrors.noPictures(video))
         val (w, h) = size(video)
-        return Probe(times, fps1, frames.last().toInt() + 1, frames, w, h)
+        return timeline(all.toDoubleArray(), key.toDoubleArray(), startTime(video), fps1ForTest, w, h)
+            ?: throw DetectProblem(DetectErrors.noPictures(video))
     }
 
     /** Item 29: true when [video] has a sound stream (ffprobe lists stream a:0). */
@@ -119,12 +116,22 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      * Returns the count of stereo frames.
      */
     fun audio(video: File, cancel: () -> Boolean = { false }, sink: (IntArray, Int) -> Unit): Long {
+        // the sound before its first sample (an empty edit: 3 to 20 ms on Pixel files) is silence, so that sample s
+        // is at the time s / SAMPLE_RATE of the time axis of [Probe]
+        var lead = soundLead(video).toLong()
+        var total = 0L
+        val zeros = IntArray(2 * RoughAudio.SAMPLE_RATE)
+        while (lead > 0) {
+            val n = minOf(lead, RoughAudio.SAMPLE_RATE.toLong()).toInt()
+            sink(zeros, n)
+            total += n
+            lead -= n
+        }
         val p = launch(listOf(ffmpeg, "-v", "error", "-i", video.absolutePath, "-map", "0:a:0", "-ac", "2", "-ar",
             RoughAudio.SAMPLE_RATE.toString(), "-c:a", "pcm_s32le", "-f", "s32le", "pipe:1"))
         val bytes = ByteArray(8 * RoughAudio.SAMPLE_RATE)
         val ints = IntArray(2 * RoughAudio.SAMPLE_RATE)
         var carry = 0
-        var total = 0L
         try {
             p.inputStream.use { input ->
                 while (true) {
@@ -171,22 +178,24 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         val scale = "format=nv12,scale=$fw:$fh"
         if (probe.fps1) {
             val expected = count ?: (probe.pictureTimes.size - first)
+            // picture k of the full read is the output second grid + k of "fps=1" (its seconds count from 0 of the axis)
+            val grid = fps1First(probe.frameTimes)
             val method = gpuMethod(video)
             return HwDecode.withFallback(method, expected, gpu = { hw ->
                 val chain = HwDecode.chain(hw, source(video))
-                val run = stream(fps1Command(ffmpeg, video, first, expected, scale, chain), fw, fh, half, cancel, first, sink, strict = false, video,
+                val run = stream(fps1Command(ffmpeg, video, grid + first, expected, scale, chain), fw, fh, half, cancel, first, sink, strict = false, video,
                     stopAfter = HwDecode.failAfterForTest)
                 if (!run.ok && !cancel()) HwDecode.failed(ffmpeg, hw)
                 run.done to run.ok
             }, cpu = { offset ->
-                stream(fps1Command(ffmpeg, video, first + offset, expected - offset, scale, null), fw, fh, half, cancel, first + offset, sink, strict = true, video).done
+                stream(fps1Command(ffmpeg, video, grid + first + offset, expected - offset, scale, null), fw, fh, half, cancel, first + offset, sink, strict = true, video).done
             }, log = { logger.info { "Rough pictures of ${video.name}: $it" } })
         }
         val cmd = if (first > 0) {
             val t0 = probe.pictureTimes[first]
             listOf(ffmpeg, "-v", "error", "-skip_frame", "nokey", "-copyts", "-noaccurate_seek", "-ss",
-                "%.6f".format(Locale.ROOT, maxOf(0.0, t0 - start + EPS)), "-i", video.absolutePath, "-an",
-                "-vf", "select=gte(t\\,%.6f),$scale".format(Locale.ROOT, t0 - EPS), "-fps_mode", "passthrough") +
+                "%.6f".format(Locale.ROOT, maxOf(0.0, t0 + EPS)), "-i", video.absolutePath, "-an",
+                "-vf", "select=gte(t\\,%.6f),$scale".format(Locale.ROOT, t0 + start - EPS), "-fps_mode", "passthrough") +
                 (count?.let { listOf("-frames:v", it.toString()) } ?: emptyList()) +
                 listOf("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
         } else {
@@ -288,10 +297,10 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         for (idx in blocks) {
             if (cancel()) throw InterruptedException("stopped")
             val times = DoubleArray(idx.size) { probe.pictureTimes[idx[it]] }
-            val sel = times.joinToString("+") { t -> "between(t\\,%.6f\\,%.6f)".format(Locale.ROOT, t - EPS, t + EPS) }
+            val sel = select(times, start)
             val cmd = arrayListOf(ffmpeg, "-v", "error")
             if (!probe.fps1) cmd += listOf("-skip_frame", "nokey")
-            cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, times[0] - start + EPS)),
+            cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, times[0] + EPS)),
                 "-i", video.absolutePath, "-an", "-vf", "select=$sel,format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
                 "-frames:v", idx.size.toString(), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
             val p = launch(cmd)
@@ -322,10 +331,24 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
     }
 
     /**
-     * The serve step: the pictures at the packet times [times] (sorted, the times of [Probe.pictureTimes]) as BGR bytes
-     * of the lab frame size [frameSize]. One ffmpeg seek to the first time (the time stamps stay those of the file, so a
-     * picture is found by its own time); [keyOnly]: decode only the keyframes (the pictures of a video with a keyframe
-     * each second are keyframes). [start] is [startTime] of the file. A picture that ffmpeg does not give is null.
+     * The count of silent samples (at [RoughAudio.SAMPLE_RATE]) before the first sound sample of [video]: the start of
+     * the sound stream after the start of the file ([leadSamples]). The decoded sound has no time stamps, so [audio]
+     * adds them. One ffprobe for each file.
+     */
+    fun soundLead(video: File): Int = if (!padSoundForTest) 0 else leads.computeIfAbsent("${video.absolutePath}|${video.length()}|${video.lastModified()}") {
+        val p = launch(listOf(ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=start_time",
+            "-of", "csv=p=0", video.absolutePath))
+        val text = p.inputStream.bufferedReader().readText().trim()
+        p.waitFor()
+        leadSamples(text.lineSequence().firstOrNull()?.trim()?.toDoubleOrNull(), startTime(video), RoughAudio.SAMPLE_RATE)
+    }
+
+    /**
+     * The serve step: the pictures at the packet times [times] (sorted, the axis times of [Probe.pictureTimes] or
+     * [Probe.frameTimes]) as BGR bytes of the lab frame size [frameSize]. One ffmpeg seek to the first time (the time
+     * stamps stay those of the file, axis + [start], so a picture is found by its own time); [keyOnly]: decode only the
+     * keyframes (the pictures of a video with a keyframe each second are keyframes). [start] is [startTime] of the file.
+     * A picture that ffmpeg does not give is null.
      * The GPU decode ([HwDecode]): one try with the method; when it gives fewer frames than [times] or ends badly, the
      * CPU command reads all [times] again, so the pictures are those of the CPU read. [keyOnly] stays on the CPU unless
      * [HwDecode.keyframesOnGpu].
@@ -538,6 +561,10 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         @Volatile
         internal var fps1ForTest = false
 
+        /** The lab check of the sound start (TimeAxisLabMain): false gives no silent lead ([soundLead] 0, as before). */
+        @Volatile
+        internal var padSoundForTest = true
+
         /**
          * The ffmpeg command of the slow path: one frame each second ("fps=1:round=down", picture k is the last frame
          * before k + 1 s), from the second [first] (a seek; the grid stays that of the full read), [count] pictures.
@@ -557,11 +584,11 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
          */
         internal fun framesAtCommand(ffmpeg: String, video: File, times: DoubleArray, keyOnly: Boolean, start: Double, fw: Int, fh: Int,
             hw: HwDecode.Chain?): List<String> {
-            val sel = times.joinToString("+") { t -> "between(t\\,%.6f\\,%.6f)".format(Locale.ROOT, t - EPS, t + EPS) }
+            val sel = select(times, start)
             val cmd = arrayListOf(ffmpeg, "-v", "error")
             if (hw != null) cmd += hw.input
             if (keyOnly) cmd += listOf("-skip_frame", "nokey")
-            cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, times[0] - start + EPS)),
+            cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, times[0] + EPS)),
                 "-i", video.absolutePath, "-an", "-vf", "select=$sel,${hw?.filters ?: ""}format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
                 "-frames:v", times.size.toString(), "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1")
             return cmd
@@ -569,6 +596,9 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
         /** The [HwDecode.Source] of each video file (path, length and time of the file). */
         private val sources = ConcurrentHashMap<String, HwDecode.Source>()
+
+        /** The [soundLead] of each video file (path, length and time of the file). */
+        private val leads = ConcurrentHashMap<String, Int>()
 
         /** The ffprobe and ffmpeg processes that run now ([stopAll]). */
         private val live: MutableSet<Process> = ConcurrentHashMap.newKeySet()
@@ -625,7 +655,65 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             return LAB_WIDTH to fh
         }
 
-        /** prep.fps1_time: the time of picture k of "fps=1:round=down" (the last frame before k + 1 s). */
+        /**
+         * The [Probe] of the packet times [all] and the keyframe times [keys] of the file (the discarded packets left
+         * out) and the file start [start]: the times minus [start], so that 0 is the zero of the player and of the
+         * sound (fault of the released 2.0.0: the keyframe times stayed in the file time, so a start time that is not
+         * 0 moved the pictures against the sound). Null when the video gives no picture.
+         */
+        internal fun timeline(all: DoubleArray, keys: DoubleArray, start: Double, forceFps1: Boolean = false,
+            width: Int? = null, height: Int? = null): Probe? {
+            if (all.isEmpty()) return null
+            val frames = DoubleArray(all.size) { all[it] - start }.apply { sort() }
+            val key = DoubleArray(keys.size) { keys[it] - start }.apply { sort() }
+            val gaps = DoubleArray(maxOf(0, key.size - 1)) { key[it + 1] - key[it] }.apply { sort() }
+            val fps1 = forceFps1 || key.size < 2 || !(gaps[gaps.size / 2] > 0.9 && gaps[gaps.size / 2] < 1.1)
+            val times = if (fps1) fps1Times(frames) else key
+            if (times.isEmpty()) return null
+            return Probe(times, fps1, frames.last().toInt() + 1, frames, width, height)
+        }
+
+        /**
+         * The first output second of "fps=1:round=down" for the frame times [frames] of the axis: the filter counts its
+         * seconds from 0 of the axis (ffmpeg moves the file start to 0) and starts at the second of the first frame. A
+         * video that starts after the start of the file (an empty edit) starts at a later second (fault of 2.0.0: the
+         * pictures were up to 2 s off).
+         */
+        internal fun fps1First(frames: DoubleArray): Int = if (frames.isEmpty()) 0 else maxOf(0, floor(frames[0] + 1e-9).toInt())
+
+        /** The times of the pictures of "fps=1:round=down" for the frame times [frames] of the axis ([fps1Time]). */
+        internal fun fps1Times(frames: DoubleArray): DoubleArray {
+            val grid = fps1First(frames)
+            return DoubleArray(maxOf(0, frames.last().toInt() - grid)) { fps1Time(frames, grid + it) }
+        }
+
+        /**
+         * The silent samples before the sound: from the start of the file [start] to the start of the sound stream
+         * [soundStart] (ffprobe stream start_time), at [rate]. 0 when the start is not known or not later.
+         */
+        internal fun leadSamples(soundStart: Double?, start: Double, rate: Int): Int {
+            if (soundStart == null || !soundStart.isFinite()) return 0
+            return Math.round((soundStart - start) * rate).coerceIn(0L, 3600L * rate).toInt()
+        }
+
+        /**
+         * One line "pts_time,flags" of ffprobe: (the time, true for a keyframe), or null. A packet with the discard flag D
+         * (before the start of an edit list) gives no picture. A line that does not start with a digit is no packet (as before:
+         * also a negative time).
+         */
+        internal fun packet(ln: String): Pair<Double, Boolean>? {
+            if (ln.isEmpty() || !ln[0].isDigit()) return null
+            val comma = ln.indexOf(',')
+            val t = (if (comma < 0) ln else ln.substring(0, comma)).toDoubleOrNull() ?: return null
+            val flags = if (comma < 0) "" else ln.substring(comma + 1)
+            return if ('D' in flags) null else t to ('K' in flags)
+        }
+
+        /** The select filter of the pictures at the axis [times] in a command with -copyts (file time = axis + [start]). */
+        private fun select(times: DoubleArray, start: Double): String =
+            times.joinToString("+") { t -> "between(t\\,%.6f\\,%.6f)".format(Locale.ROOT, t + start - EPS, t + start + EPS) }
+
+        /** prep.fps1_time: the time of the picture of output second k of "fps=1:round=down" (the last frame before k + 1 s). */
         internal fun fps1Time(frames: DoubleArray, k: Int): Double {
             var lo = 0
             var hi = frames.size

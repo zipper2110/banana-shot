@@ -46,7 +46,7 @@ object GpuDecodeLabMain {
         val media = RoughMedia(ffmpeg, ffprobe)
         val base = media.probe(video)
         val probe = if (mode != "keyframes" && System.getProperty("lab.slow") == "true" && !base.fps1) {
-            base.copy(fps1 = true, pictureTimes = DoubleArray(base.frameTimes.last().toInt()) { RoughMedia.fps1Time(base.frameTimes, it) })
+            base.copy(fps1 = true, pictureTimes = RoughMedia.fps1Times(base.frameTimes))
         } else base
         val limit = System.getProperty("lab.count")?.toInt()?.takeIf { mode == "pictures" || mode == "fallback" }
         // pipeline: -Dlab.range=S runs the rows of 0 to S s (a range-only read); -Dlab.slow=true forces the slow path

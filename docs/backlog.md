@@ -904,3 +904,21 @@ The work for the paid version is in `backlog-paid.md`.
 - Also open: the speed of the image model with DirectML (not measured).
 - Done when: a signed installer contains the GPU files, and an installed
   app uses the GPU on an NVIDIA computer and the CPU on others.
+
+### B-86 Strict rally marks for the training of the detection
+
+- Added on 2026-12-22 by the author, as an idea for later. The author can
+  mark rallies very strictly, for the training of the rally model.
+- Reason: the marks of today are cuts for a good video. They have a margin
+  before the serve and after the rally, so they do not show the exact
+  bounds. The model learns these margins, and a measurement of the starts
+  and the ends is not exact.
+- Before the marking starts: write one rule for the start (for example the
+  contact of the serve) and one for the end (for example the second bounce
+  or the ball in the net). Use the label page, which has frame-exact times.
+- The amount: first use the exact labels that exist (about 66 points of the
+  lab matches) to learn how large the margins are and if a training without
+  the seconds next to a mark helps. This shows if strict marks are worth
+  the time, and how many points and which matches (singles and doubles) are
+  necessary.
+- Keep strict marks apart from the marks for the video.

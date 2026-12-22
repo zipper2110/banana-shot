@@ -1,8 +1,5 @@
 package org.litvin.autodetect.rough
 
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -15,7 +12,7 @@ import kotlin.math.sign
 /**
  * The people of one picture: the port of the lab pose step (tools/auto-analysis/pose_extract.py tiles and merge) with
  * the COCO pose pair of E473 (the user's choice: models trained on COCO, the HRNet backbone on ImageNet-1k) and ONNX
- * Runtime on the CPU. The lab reference is ws/s5/a_coco/coco_pose.py (rtmlib 0.0.16 YOLOX decode and crop).
+ * Runtime on the device that [OrtSelector] chooses. The lab reference is ws/s5/a_coco/coco_pose.py (rtmlib 0.0.16 YOLOX decode and crop).
  * - Person boxes: YOLOX-m of the YOLOX authors (COCO, 640 x 640, raw output with no NMS in the file: [decodeYolox]) on
  *   the full frame and on 2 overlapping tiles of the upper part of the frame (the far players are small); the person
  *   class only, a box with a score of 0.3 or less goes, a box cut by an inner tile edge goes, and duplicate boxes of the
@@ -29,8 +26,13 @@ import kotlin.math.sign
  * again (ONNX Runtime reads them with no copy), the YOLOX output is read as one float buffer (not 8400 Java arrays),
  * and the full-frame tile is the picture itself (no copy). The people are byte-equal to the code before. The ONNX
  * Runtime memory arena stays on: with it off the step took 6 to 11 % longer for 160 to 170 MB less memory (S5 P3).
+ *
+ * [cancel] = true ends the wait for the first load on a GPU ([OrtSelector.open], InterruptedException).
  */
-class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.getRuntime().availableProcessors()) : AutoCloseable {
+class RoughPose(
+    detector: File, pose: File, threads: Int = Runtime.getRuntime().availableProcessors(), devices: OrtSelector = OrtSelector.app(),
+    cancel: () -> Boolean = { false },
+) : AutoCloseable {
 
     /** One person: the box in pixels, [score] = the mean keypoint score, [kp] = 17 x (x, y, score). */
     class Person(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val score: Float, val kp: FloatArray) {
@@ -43,14 +45,13 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         CppRuntime.check()
     }
 
-    private val env = OrtEnvironment.getEnvironment()
-    private fun options() = OrtSession.SessionOptions().apply {
-        setIntraOpNumThreads(threads)
-        setInterOpNumThreads(1)
-        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+    private val det: OrtNet = devices.open(detectorModel(detector, threads), cancel)
+    private val pos: OrtNet = try {
+        devices.open(poseModel(pose, threads), cancel)
+    } catch (e: Throwable) {
+        det.close()
+        throw e
     }
-    private val det: OrtSession = env.createSession(detector.absolutePath, options())
-    private val pos: OrtSession = env.createSession(pose.absolutePath, options())
     private val detInput: FloatBuffer = direct(3 * DET_SIZE * DET_SIZE)
     private val poseInput: FloatBuffer = direct(3 * POSE_W * POSE_H)
 
@@ -88,12 +89,8 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
             for (c in 0 until 3) input.put(c * plane + d, (small[s + c].toInt() and 0xFF).toFloat())
         }
         input.rewind()
-        OnnxTensor.createTensor(env, input, longArrayOf(1, 3, DET_SIZE.toLong(), DET_SIZE.toLong())).use { t ->
-            det.run(mapOf(det.inputNames.first() to t)).use { out ->
-                val o = out.get(0) as OnnxTensor
-                return decodeYolox(o.floatBuffer, o.info.shape[2].toInt(), ratio)
-            }
-        }
+        val out = det.run(input, 1)[0]
+        return decodeYolox(out, out.remaining() / DET_ROWS, ratio)
     }
 
     /** The pose of one box (x1, y1, x2, y2) with no detector (the second serve pass, [RoughServeDense]). */
@@ -108,15 +105,11 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         val aspect = POSE_W.toDouble() / POSE_H
         if (sw > sh * aspect) sh = sw / aspect else sw = sh * aspect
         val input = warp(bgr, w, h, cx, cy, sw)
-        OnnxTensor.createTensor(env, input, longArrayOf(1, 3, POSE_H.toLong(), POSE_W.toLong())).use { t ->
-            pos.run(mapOf(pos.inputNames.first() to t)).use { out ->
-                @Suppress("UNCHECKED_CAST")
-                val kp = heatmapKeypoints((out.get(0).value as Array<Array<Array<FloatArray>>>)[0], cx, cy, sw, sh)
-                var sum = 0.0
-                for (k in 0 until KEYPOINTS) sum += kp[3 * k + 2]
-                return Person(b[0], b[1], b[2], b[3], (sum / KEYPOINTS).toFloat(), kp)
-            }
-        }
+        val out = pos.run(input, 1)[0]
+        val kp = heatmapKeypoints(Array(KEYPOINTS) { Array(MAP_H) { FloatArray(MAP_W).also { row -> out.get(row) } } }, cx, cy, sw, sh)
+        var sum = 0.0
+        for (k in 0 until KEYPOINTS) sum += kp[3 * k + 2]
+        return Person(b[0], b[1], b[2], b[3], (sum / KEYPOINTS).toFloat(), kp)
     }
 
     /**
@@ -125,27 +118,8 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
      * order and (value / 255 - mean) / std with the ImageNet mean and std (the MMPose 0.x training config).
      */
     private fun warp(bgr: ByteArray, w: Int, h: Int, cx: Double, cy: Double, sw: Double): FloatBuffer {
-        val s = POSE_W / sw
-        val plane = POSE_W * POSE_H
-        val out = poseInput
-        for (y in 0 until POSE_H) {
-            val fy = (y - POSE_H * 0.5) / s + cy
-            for (x in 0 until POSE_W) {
-                val fx = (x - POSE_W * 0.5) / s + cx
-                val x0 = floor(fx).toInt()
-                val y0 = floor(fy).toInt()
-                val ax = fx - x0
-                val ay = fy - y0
-                for (c in 0 until 3) {
-                    fun px(xx: Int, yy: Int): Double =
-                        if (xx < 0 || yy < 0 || xx >= w || yy >= h) 0.0 else (bgr[(yy * w + xx) * 3 + c].toInt() and 0xFF).toDouble()
-                    val v = (1 - ay) * ((1 - ax) * px(x0, y0) + ax * px(x0 + 1, y0)) + ay * ((1 - ax) * px(x0, y0 + 1) + ax * px(x0 + 1, y0 + 1))
-                    val rgb = 2 - c
-                    out.put(rgb * plane + y * POSE_W + x, ((v.roundToInt().coerceIn(0, 255) / 255.0 - MEAN[rgb]) / STD[rgb]).toFloat())
-                }
-            }
-        }
-        return out
+        warpInto(poseInput, bgr, w, h, cx, cy, sw)
+        return poseInput
     }
 
     override fun close() {
@@ -154,6 +128,29 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
     }
 
     companion object {
+        /** [warp] into [out] (3 x [POSE_H] x [POSE_W] values, written by their index). */
+        private fun warpInto(out: FloatBuffer, bgr: ByteArray, w: Int, h: Int, cx: Double, cy: Double, sw: Double) {
+            val s = POSE_W / sw
+            val plane = POSE_W * POSE_H
+            for (y in 0 until POSE_H) {
+                val fy = (y - POSE_H * 0.5) / s + cy
+                for (x in 0 until POSE_W) {
+                    val fx = (x - POSE_W * 0.5) / s + cx
+                    val x0 = floor(fx).toInt()
+                    val y0 = floor(fy).toInt()
+                    val ax = fx - x0
+                    val ay = fy - y0
+                    for (c in 0 until 3) {
+                        fun px(xx: Int, yy: Int): Double =
+                            if (xx < 0 || yy < 0 || xx >= w || yy >= h) 0.0 else (bgr[(yy * w + xx) * 3 + c].toInt() and 0xFF).toDouble()
+                        val v = (1 - ay) * ((1 - ax) * px(x0, y0) + ax * px(x0 + 1, y0)) + ay * ((1 - ax) * px(x0, y0 + 1) + ax * px(x0 + 1, y0 + 1))
+                        val rgb = 2 - c
+                        out.put(rgb * plane + y * POSE_W + x, ((v.roundToInt().coerceIn(0, 255) / 255.0 - MEAN[rgb]) / STD[rgb]).toFloat())
+                    }
+                }
+            }
+        }
+
         /** yolox_m.onnx of the YOLOX release 0.1.1rc0 (Megvii, Apache-2.0, COCO), renamed. */
         const val DETECTOR_FILE = "yolox_m_coco.onnx"
 
@@ -165,6 +162,40 @@ class RoughPose(detector: File, pose: File, private val threads: Int = Runtime.g
         private const val NMS_IOU = 0.45
         private const val POSE_W = 192
         private const val POSE_H = 256
+        private const val MAP_W = 48
+        private const val MAP_H = 64
+
+        /** The rows of the YOLOX output: the cells of the strides 8, 16 and 32. */
+        private const val DET_ROWS = 8400
+
+        /** The largest difference of an output value on a GPU. CoreML on the M1: 0.0001 (values up to 4) and 0.000002 (0 to 1). */
+        private const val DET_LIMIT = 0.01f
+        private const val POSE_LIMIT = 0.005f
+
+        /** The detector for [OrtSelector]. */
+        internal fun detectorModel(file: File, threads: Int) = OrtModel(
+            name = "yolox", file = file, input = "images", rowShape = longArrayOf(3, DET_SIZE.toLong(), DET_SIZE.toLong()),
+            batch = 1, freeDimension = null, outputs = listOf("output"), limit = DET_LIMIT, threads = threads, interOp = 1,
+            testInput = {
+                val picture = OrtTestInput.picture(DET_SIZE, DET_SIZE, 300, 500, 330)
+                val plane = DET_SIZE * DET_SIZE
+                val out = direct(3 * plane)
+                for (i in 0 until plane) for (c in 0 until 3) out.put((2 - c) * plane + i, (picture[3 * i + c].toInt() and 0xFF).toFloat())
+                out
+            },
+        )
+
+        /** The pose model for [OrtSelector]. */
+        internal fun poseModel(file: File, threads: Int) = OrtModel(
+            name = "hrnet", file = file, input = "input", rowShape = longArrayOf(3, POSE_H.toLong(), POSE_W.toLong()),
+            batch = 1, freeDimension = "n", outputs = listOf("heatmaps"), limit = POSE_LIMIT, threads = threads, interOp = 1,
+            testInput = {
+                val picture = OrtTestInput.picture(POSE_W, POSE_H, 90, 235, 185)
+                // R G B to the B G R of the video pictures
+                for (i in picture.indices step 3) { val r = picture[i]; picture[i] = picture[i + 2]; picture[i + 2] = r }
+                direct(3 * POSE_W * POSE_H).also { warpInto(it, picture, POSE_W, POSE_H, POSE_W * 0.5, POSE_H * 0.5, POSE_W.toDouble()) }
+            },
+        )
         private const val PADDING = 1.25f
         private val MEAN = doubleArrayOf(0.485, 0.456, 0.406)
         private val STD = doubleArrayOf(0.229, 0.224, 0.225)

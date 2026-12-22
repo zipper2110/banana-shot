@@ -850,8 +850,10 @@ The work for the paid version is in `backlog-paid.md`.
 ### B-83 Deep search in the app
 
 - Added on 2026-12-22 by the author; the work starts now. Decided on
-  2026-12-22: the deep search is on for everyone, with no setting. This
-  replaces the decision of 2026-12-21 (a setting, off by default).
+  2026-12-22: the deep search gets a setting, because it almost doubles the
+  run time on the CPU. It is on by default until the author decides about
+  the default with the GPU times. The place in the UI: design options
+  first. The code with no setting can go into master before that.
 - The deep search reads the gaps between the found points and looks for a
   serve. It adds possible points for the review. It adds no point without
   a review.
@@ -897,6 +899,10 @@ The work for the paid version is in `backlog-paid.md`.
   the output of the CPU and is 5.7 times faster in the player detection,
   1.9 times in the pose and 7 times in the image model. An Intel UHD gives
   the right output but is slower than the CPU, so it stays on the CPU.
+- Decided on 2026-12-22 by the author: the app picks the GPU by itself, and
+  a setting turns the GPU off for the detection (on by default). A list to
+  pick one of two or more GPUs comes later, if users ask for it. The
+  place in the UI: design options first, together with the deep search.
 - Files: 2 DLLs signed by Microsoft, 32 MB (about 14 MB in the installer).
 - DirectML is faster on the RTX 3060 (14, 3.3 and 7.9 times), but it needs
   our own build of the library. It stays possible for later.

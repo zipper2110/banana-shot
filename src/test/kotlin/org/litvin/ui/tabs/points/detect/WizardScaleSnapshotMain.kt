@@ -60,7 +60,15 @@ object WizardScaleSnapshotMain {
         var serve = false
         // The serve step for one second of video: 0.105 s, OnnxRoughRunner.serveSecondsFor with 4 logical processors.
         override val stageWeights: Map<org.litvin.autodetect.DetectStage, Double>?
-            get() = if (serve) OnnxRoughRunner.STAGE_SECONDS + (org.litvin.autodetect.DetectStage.SERVE to 0.105) else null
+            get() = if (serve) OnnxRoughRunner.STAGE_SECONDS + (org.litvin.autodetect.DetectStage.SERVE to 0.105)
+            else if (deep) mapOf(org.litvin.autodetect.DetectStage.DEEP to 0.42) else null
+
+        /** B-83: the runner has the deep search, so "More options" has "Look for missed points" (the player pages only). */
+        var deep = false
+
+        // B-83: without the deep search the run takes about half the time
+        override fun estimateSeconds(video: org.litvin.autodetect.DetectVideo, rangeMs: LongRange?, deepSearch: Boolean) =
+            if (deepSearch) 180.0 else 95.0
     }
 
     /**
@@ -349,6 +357,7 @@ object WizardScaleSnapshotMain {
             wizard.show(RoughWizard.Step.NOTICE)
             wizard.show(RoughWizard.Step.RANGE)
             page("2-range")
+            engine.deep = true
             frame.contentPane.find("detect-next")?.let { (it as JButton).doClick() }
             page("3-players-none")
             frame.contentPane.find("detect-format-1")?.let { (it as JButton).doClick() }   // doubles: the team texts
@@ -363,6 +372,7 @@ object WizardScaleSnapshotMain {
             tab.exportsBusy = true
             page("3-players-export-busy")
             tab.exportsBusy = false
+            engine.deep = false
             // The running state of the mockup: 5 steps (with the serve step), the 3rd one at 34 %. The 2.0.0 What's new
             // image: a 50 min video at the speed of the weights. The feed clock replays the lines: the run started 270 s
             // ago (31 s to start, then 43 s for the video and the sound), so the page shows 25 %, about 4 min of run time

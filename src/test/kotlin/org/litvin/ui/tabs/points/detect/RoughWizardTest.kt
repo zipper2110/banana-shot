@@ -393,6 +393,67 @@ class RoughWizardTest {
     }
 
     @Test
+    fun `More options - the card has the same density closed and open, also before and after the GPU answer`() = withRoot { root ->
+        root.saved = DetectSettings(padBeforeMs = 500)
+        val rtx = org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "ok")
+        val answer = java.util.concurrent.CompletableFuture<org.litvin.autodetect.rough.OrtSelector.Preview>()
+        val engine = FakeEngine(600.0, deep = true).apply { pending = answer }
+        val sizes = listOf(1280 to 700, 1280 to 820, 1536 to 912)
+        wizard(root, engine) { wizard, frame ->
+            fun densityAt(w: Int, h: Int): Density {
+                frame.setSize(w, h)
+                // The frame has no screen peer here, so validate() does not lay it out: each part lays out from the top
+                fun lay(c: Container) {
+                    c.doLayout()
+                    c.components.forEach { if (it is Container) lay(it) }
+                }
+                lay(frame)
+                return shownCard(frame).density
+            }
+            edt {
+                // A page with no "More options" block (the first step): the highest height is the height
+                assertEquals(RoughWizard.Step.NOTICE, wizard.step)
+                for ((w, h) in sizes) {
+                    densityAt(w, h)
+                    val card = shownCard(frame)
+                    assertEquals(card.heightForWidth(card.width), card.fitHeightForWidth(card.width), "${w}x$h")
+                }
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-format-0").doClick()
+            }
+            edt {
+                val options = frame.find("detect-options") as OptionsGroup
+                for ((w, h) in sizes) {
+                    // No GPU answer yet: no GPU row
+                    assertFalse(frame.find("detect-gpu-row")?.isVisible ?: false)
+                    val closed = densityAt(w, h)
+                    options.open = true
+                    assertEquals(closed, densityAt(w, h), "open at ${w}x$h")
+                    options.open = false
+                    assertEquals(closed, densityAt(w, h), "closed again at ${w}x$h")
+                }
+            }
+            val before = mutableMapOf<Pair<Int, Int>, Density>()
+            edt { sizes.forEach { (w, h) -> before[w to h] = densityAt(w, h) } }
+            answer.complete(rtx)
+            edt {
+                val options = frame.find("detect-options") as OptionsGroup
+                for ((w, h) in sizes) {
+                    // The GPU row comes: the density does not change, closed or open
+                    assertEquals(before[w to h], densityAt(w, h), "closed with the GPU row at ${w}x$h")
+                    options.open = true
+                    assertTrue(assertNotNull(frame.find("detect-gpu-row")).isVisible)
+                    assertEquals(before[w to h], densityAt(w, h), "open with the GPU row at ${w}x$h")
+                    options.open = false
+                }
+                // The sizes give more than one density, so the test checks a change of the picture
+                assertTrue(before.values.toSet().size > 1, "$before")
+            }
+        }
+    }
+
+    @Test
     fun `B-83 - Look for missed points is saved, changes the run time at once, and a continued run keeps its own choice`() = withRoot { root ->
         root.saved = DetectSettings(padBeforeMs = 500, deepSearch = true)
         val engine = FakeEngine(600.0, deep = true)
@@ -941,6 +1002,19 @@ class RoughWizardTest {
     }
 
     private fun JFrame.button(name: String) = find(name) as JButton
+
+    /** The card of the step that the wizard shows. */
+    private fun shownCard(frame: JFrame): FocusCard {
+        fun shown(c: Component): Boolean = generateSequence(c) { it.parent }.takeWhile { it !is javax.swing.JRootPane }.all { it.isVisible }
+        fun walk(c: Container): FocusCard? {
+            for (child in c.components) {
+                if (child is FocusCard && shown(child) && child.width > 0) return child
+                if (child is Container) walk(child)?.let { return it }
+            }
+            return null
+        }
+        return assertNotNull(walk(frame.contentPane))
+    }
 
     private fun buttons(frame: JFrame): Set<String> {
         val out = HashSet<String>()

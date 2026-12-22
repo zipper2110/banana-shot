@@ -57,6 +57,28 @@
       "LICENSE.txt"
     ]
   },
+  "onnxruntimeWebGpu": {
+    "comment": "B-85: the WebGPU plugin of ONNX Runtime (the GPU of the detection on Windows). The app gets only the 2 DLLs and the 2 license files of the wheel in natives/windows-x64/onnxruntime-webgpu, not the preview D3D12 Agility SDK folder (it is used only with Windows Developer Mode). The ONNX Runtime of the app must be 1.24.4 or later. fileSha256 pins the extracted files.",
+    "version": "0.6.0",
+    "license": "MIT",
+    "archiveName": "onnxruntime_ep_webgpu-0.6.0-py3-none-win_amd64.whl",
+    "url": "https://github.com/zipper2110/banana-shot/releases/download/natives-2026-09/onnxruntime_ep_webgpu-0.6.0-py3-none-win_amd64.whl",
+    "upstreamUrl": "https://files.pythonhosted.org/packages/0e/12/25312b2220bdf969a6cdc937e0faad9d6456cadbd602e88bced36f1011af/onnxruntime_ep_webgpu-0.6.0-py3-none-win_amd64.whl",
+    "sha256": "00853e242f74f4b9072e1620bce9222547c2f988265eb674b5749680c8d62fb9",
+    "source": "https://pypi.org/project/onnxruntime-ep-webgpu/0.6.0/ (Microsoft, https://github.com/microsoft/onnxruntime)",
+    "minimumOnnxRuntime": "1.24.4",
+    "extractedDirectory": ".",
+    "files": [
+      "onnxruntime_ep_webgpu/onnxruntime_providers_webgpu.dll",
+      "onnxruntime_ep_webgpu/dxcompiler.dll",
+      "onnxruntime_ep_webgpu-0.6.0.dist-info/licenses/LICENSE",
+      "onnxruntime_ep_webgpu-0.6.0.dist-info/licenses/ThirdPartyNotices.txt"
+    ],
+    "fileSha256": {
+      "onnxruntime_providers_webgpu.dll": "6bf102c322d6bad5b1b5a04b0b0c3d43191f70f428ad1d6b4c43719674fc57d9",
+      "dxcompiler.dll": "d833eb71611ae86bcfe73092f8daf5d89c1c084f3b31719b53f9884da64842ba"
+    }
+  },
   "roughModels": {
     "comment": "A191: the model files of the Rough level (no Python). They are not in git. The release 'models-2026-12' keeps dinov2_s14_252x448.onnx; the release 'models-2026-12b' keeps yolox_m_coco.onnx and hrnet_w32_coco_256x192.onnx; the release 'models-2026-12c' keeps rally_basedelta_r3.json (the url of each file names its release). A new model version gets a new tag.",
     "release": "models-2026-12",

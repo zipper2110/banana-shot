@@ -214,3 +214,25 @@ Make a new natives release only when you change a pin in
 
 If the FFmpeg source collection fails, fix the cause and run the script again
 with `-Resume`. It keeps the stage archives of the failed run.
+
+### WebGPU plugin (B-85)
+
+The GPU of the detection on Windows uses the WebGPU plugin of ONNX Runtime
+(`onnxruntimeWebGpu` in `native-dependencies.json`, MIT). It has no
+corresponding source to publish. The wheel from PyPI is a file of the natives
+release `natives-2026-09`, next to the FFmpeg and libmpv files, so a build
+does not depend on PyPI. To add it to that release, with no new release:
+
+1. Download the wheel from `upstreamUrl` and check its SHA-256 against
+   `sha256`.
+2. Upload it as a new file of the release:
+
+   ```powershell
+   gh release upload natives-2026-09 onnxruntime_ep_webgpu-0.6.0-py3-none-win_amd64.whl --repo zipper2110/banana-shot
+   ```
+
+`Get-NativeDependencies.ps1` copies only the 2 DLLs and the 2 license files
+of the wheel to `natives\windows-x64\onnxruntime-webgpu`, and checks the
+SHA-256 of each DLL (`fileSha256`). `Validate-AppImage.ps1` checks the same
+files in the app image, and that the preview `D3D12` folder of the wheel is
+not there. Without the plugin files, the app uses the CPU.

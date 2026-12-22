@@ -55,6 +55,10 @@ function Expand-Dependency {
     } elseif ($Dependency.archiveName.EndsWith(".tar.gz", [StringComparison]::OrdinalIgnoreCase)) {
         & tar.exe -xzf $archive -C $extractRoot
         if ($LASTEXITCODE -ne 0) { throw "tar failed to extract $archive (exit code $LASTEXITCODE)." }
+    } elseif ($Dependency.archiveName.EndsWith(".whl", [StringComparison]::OrdinalIgnoreCase)) {
+        # A Python wheel is a ZIP file. Expand-Archive accepts only the .zip extension.
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $extractRoot)
     } else {
         Expand-Archive -LiteralPath $archive -DestinationPath $extractRoot
     }
@@ -115,6 +119,21 @@ New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 Expand-Dependency -Dependency $manifest.ffmpeg -Name "ffmpeg" -Destination (Join-Path $OutputDirectory "ffmpeg")
 Expand-Dependency -Dependency $manifest.mpv -Name "mpv" -Destination (Join-Path $OutputDirectory "mpv")
 
+# B-85: the WebGPU plugin of ONNX Runtime. Only the files of the manifest go to natives/windows-x64/onnxruntime-webgpu
+# (not the preview D3D12 folder of the wheel). The SHA-256 of each extracted DLL must agree with fileSha256.
+# WebGpuDevice reads the plugin there; without it, the detection uses the CPU.
+$webGpu = $manifest.onnxruntimeWebGpu
+$webGpuDirectory = Join-Path $OutputDirectory "onnxruntime-webgpu"
+Expand-Dependency -Dependency $webGpu -Name "onnxruntime-webgpu" -Destination $webGpuDirectory
+foreach ($file in $webGpu.fileSha256.PSObject.Properties) {
+    $path = Join-Path $webGpuDirectory $file.Name
+    if (-not (Test-Path -LiteralPath $path)) { throw "The WebGPU plugin file $($file.Name) is missing in $webGpuDirectory." }
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+    if ($actual -ne $file.Value.ToLowerInvariant()) {
+        throw "SHA-256 mismatch for $path. Expected $($file.Value), got $actual."
+    }
+}
+
 # A191: the model files of the Rough level. They are plain files in the models release (no archive): the same
 # download and SHA-256 check, then a copy to natives/windows-x64/models. The app reads them there
 # (OnnxRoughRunner.defaultModelDir).
@@ -129,7 +148,11 @@ foreach ($model in $manifest.roughModels.files) {
 $required = @(
     (Join-Path $OutputDirectory "mpv\libmpv-2.dll"),
     (Join-Path $OutputDirectory "ffmpeg\bin\ffmpeg.exe"),
-    (Join-Path $OutputDirectory "ffmpeg\bin\ffprobe.exe")
+    (Join-Path $OutputDirectory "ffmpeg\bin\ffprobe.exe"),
+    (Join-Path $OutputDirectory "onnxruntime-webgpu\onnxruntime_providers_webgpu.dll"),
+    (Join-Path $OutputDirectory "onnxruntime-webgpu\dxcompiler.dll"),
+    (Join-Path $OutputDirectory "onnxruntime-webgpu\LICENSE"),
+    (Join-Path $OutputDirectory "onnxruntime-webgpu\ThirdPartyNotices.txt")
 )
 foreach ($model in $manifest.roughModels.files) {
     $required += (Join-Path $OutputDirectory "models\$($model.name)")

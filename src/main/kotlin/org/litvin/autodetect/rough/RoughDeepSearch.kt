@@ -39,6 +39,8 @@ import kotlin.math.ceil
  *    side [FAULT_FROM_S]..[FAULT_TO_S] s later, or a later toss of the same end and side more than [SECOND_TO_S] and up
  *    to [FAULT_TO_S] s later before the next row; backward, the read of the row before (its start) or an earlier toss
  *    of the same end and side [FAULT_FROM_S]..[SECOND_TO_S] s before.
+ * 7. Near-row rule (B-83, 2026-12-22): a toss [EDGE_BEFORE_START_S]..[NEAR_ROW_S] s before a row start is the first serve
+ *    of that row when the toss has no side, or when the row read is sure and shows the other end ([Drop.NEAR_ROW]).
  * Time: while the models work on a part, a reader thread decodes the pictures of the next part (the same pictures).
  * Lab (m1220 and the 5 lab matches, 2026-12-22): 18 of 18 known finds, -43 % of the trigger pass against no tracking.
  * Known limit: in doubles the tracked box can stay on the wrong far player up to [TRACK_S].
@@ -87,8 +89,11 @@ class RoughDeepSearch(
         val groupEnd: Double,
     )
 
-    /** Why a toss is not a find: the fault rule forward, the second-serve rule backward, or an edge filter. */
-    enum class Drop { FAULT, SECOND_SERVE, EDGE }
+    /**
+     * Why a toss is not a find: the fault rule forward, the second-serve rule backward, an edge filter, or the near-row
+     * rule (the first serve of the next row).
+     */
+    enum class Drop { FAULT, SECOND_SERVE, EDGE, NEAR_ROW }
 
     /**
      * A toss that is not a find, with the reason (for the log). A group that is not read ([Drop.EDGE] before the dense
@@ -426,6 +431,17 @@ class RoughDeepSearch(
         const val FAULT_TO_S = 30.0
         const val SECOND_TO_S = 12.0
 
+        /**
+         * The near-row rule ([decide]): the end of its window before a row start (s). The first serve (a fault) of a point
+         * comes 5-12 s before the row of the second serve. A next point less than 15 s after a point start always had the
+         * same server end and the other side (the truth points of 10 matches), so "other end" is never the next point.
+         * Chosen and checked on the same matches (S5 q2_rules.py, 2026-12-22: the app runs m1016 and m1220, the lab
+         * tosses of m1001, m1015, m1016, m1021 and m1030): the finds 48 to 34, not a point 23 to 12, 18 of 18 known
+         * finds kept. A rule with no exception lost m1001 #25, m1015 #3, m1016 #46, m1220 #12 and #100. Mostly doubles:
+         * the singles matches did not change. A 15 s window was not taken (2 more finds on m1016, more risk).
+         */
+        const val NEAR_ROW_S = 12.0
+
         /** The lab grid of the dense read: 10 pictures each second from the first trigger - 3 s to the last + 4 s. */
         internal const val TEN_RATE = 10.0
         internal const val TEN_FROM_S = -3.0
@@ -447,7 +463,7 @@ class RoughDeepSearch(
         private const val TRIGGER_SHARE = 0.8
 
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v2:key-track6-retry3-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12_r1read"
+        const val METHOD = "deep-v3:key-track6-retry3-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12_r1read_nearrow5-12"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }
@@ -537,8 +553,9 @@ class RoughDeepSearch(
 
         /**
          * 5. and 6.: the finds of [tosses] (in time order of the groups) with the rows [rows] (time order) and the R1 rows
-         * [r1]: the edge filters, then the fault rules (bwd.py). A toss with no side stays (not sure); it takes no part in
-         * the fault rules of the other tosses.
+         * [r1]: the edge filters, then the fault rules (bwd.py), then the near-row rule. A toss with no side stays (not
+         * sure) unless the near-row rule takes it; it takes no part in the fault rules of the other tosses. A toss that
+         * a rule drops still counts in the fault rules of the other tosses.
          */
         internal fun decide(tosses: List<Toss>, rows: List<RowRead>, r1: List<ClosedFloatingPointRange<Double>>): Pair<List<Find>, List<Dropped>> {
             val dropped = ArrayList<Dropped>()
@@ -564,12 +581,23 @@ class RoughDeepSearch(
                         sure.any { g -> g !== x && same(g.near, g.side, x) && x.t - g.t in FAULT_FROM_S..SECOND_TO_S } -> Drop.SECOND_SERVE
                         else -> null
                     }
-                }
+                } ?: nearRow(x, rows)
                 if (why != null) { dropped.add(Dropped(x.t, x.near, x.side, why)); continue }
                 val r = r1.indices.firstOrNull { i -> x.t <= r1[i].endInclusive && r1[i].start - x.t < EDGE_BEFORE_START_S }
                 finds.add(Find(x.t, x.near, x.side, x.side != null, r, x.groupStart, x.groupEnd))
             }
             return finds.sortedBy { it.toss } to dropped.sortedBy { it.toss }
+        }
+
+        /**
+         * 7. The near-row rule: [Drop.NEAR_ROW] when the toss [x] is [EDGE_BEFORE_START_S]..[NEAR_ROW_S] s before the next
+         * row start of [rows], and it has no side, or the read of that row is sure and shows the other server end.
+         */
+        private fun nearRow(x: Toss, rows: List<RowRead>): Drop? {
+            val next = rows.firstOrNull { it.start >= x.t } ?: return null
+            if (next.start - x.t !in EDGE_BEFORE_START_S..NEAR_ROW_S) return null
+            val otherEnd = next.read != null && next.read.sure && next.read.near != x.near
+            return if (x.side == null || otherEnd) Drop.NEAR_ROW else null
         }
 
         /** Doubles: for each file, the most common trusted row court of its rows ([RoughServeStage.Output.courts]), or null. */

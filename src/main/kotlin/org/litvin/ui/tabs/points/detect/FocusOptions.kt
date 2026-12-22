@@ -1,6 +1,7 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.kordamp.ikonli.material2.Material2OutlinedAL
+import org.litvin.autodetect.DetectSettings
 import org.litvin.i18n.tr
 import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
@@ -27,9 +28,13 @@ import kotlin.math.ceil
  * are in a block that is closed by default. Closed, the head has the title, and each setting on its own row as
  * "name: value" ([OptionsHead]). Open, the head has only the title, and the clip time fields and the clip diagram are under it.
  *
+ * The user (2026-12-22): the open block shows the recommended value of each setting ([RecommendedLabel]): the value of a
+ * new user ([DetectSettings.NEW_USER_PAD_BEFORE_MS], [DetectSettings.NEW_USER_PAD_AFTER_MS]), at the right of each field.
+ *
  * Later the block also gets "Look for missed points", "Use the GPU" and the "Runs on" line (S2 and S4 work).
  *
- * Component IDs: detect-options, detect-options-head, detect-pad-before, detect-pad-after, detect-clip-diagram.
+ * Component IDs: detect-options, detect-options-head, detect-pad-before, detect-pad-after, detect-pad-before-recommended,
+ * detect-pad-after-recommended, detect-clip-diagram.
  */
 internal class OptionsGroup(private val before: JComboBox<Int>, private val after: JComboBox<Int>) : JPanel(null), HeightForWidth {
     /** True when the block shows its settings. A new wizard shows it closed. */
@@ -46,8 +51,10 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
     val head = OptionsHead { open = !open }
     private val beforeLabel = label(WizardTexts.BEFORE)
     private val afterLabel = label(WizardTexts.AFTER)
+    private val beforeRecommended = RecommendedLabel("detect-pad-before-recommended")
+    private val afterRecommended = RecommendedLabel("detect-pad-after-recommended")
     private val diagram = ClipDiagram { (before.selectedItem as? Int ?: 0) to (after.selectedItem as? Int ?: 0) }
-    private val body: List<JComponent> = listOf(beforeLabel, afterLabel, before, after, diagram)
+    private val body: List<JComponent> = listOf(beforeLabel, afterLabel, before, after, beforeRecommended, afterRecommended, diagram)
 
     init {
         name = "detect-options"
@@ -60,9 +67,22 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
             it.addActionListener {
                 diagram.repaint()
                 showItems()
+                showRecommended()
             }
         }
         showItems()
+        showRecommended()
+    }
+
+    /** The recommended clip times, and their texts as the descriptions of the fields for a screen reader. */
+    private fun showRecommended() {
+        for ((box, label, ms) in listOf(
+            Triple(before, beforeRecommended, DetectSettings.NEW_USER_PAD_BEFORE_MS),
+            Triple(after, afterRecommended, DetectSettings.NEW_USER_PAD_AFTER_MS),
+        )) {
+            label.showValue(WizardTexts.seconds(ms / 1000.0), changed = (box.selectedItem as? Int ?: 0) != ms)
+            box.accessibleContext.accessibleDescription = label.text
+        }
     }
 
     /**
@@ -80,7 +100,8 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
     /** The height of a row of the fields: the field, or the wrapped label when it is higher. */
     private fun rowHeight(label: WrapText) = maxOf(FIELD_HEIGHT, label.heightForWidth(LABEL_WIDTH))
 
-    private val fieldsWidth get() = LABEL_WIDTH + COLUMN_GAP + FIELD_WIDTH
+    private val recommendedWidth get() = maxOf(beforeRecommended.preferredSize.width, afterRecommended.preferredSize.width)
+    private val fieldsWidth get() = LABEL_WIDTH + COLUMN_GAP + FIELD_WIDTH + COLUMN_GAP + recommendedWidth
     private val fieldsHeight get() = rowHeight(beforeLabel) + ROW_GAP + rowHeight(afterLabel)
 
     /** True when the diagram goes at the right of the fields. */
@@ -104,11 +125,14 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
         val right = diagramAtRight(width)
         val bodyH = if (right) maxOf(fieldsHeight, ClipDiagram.HEIGHT) else fieldsHeight
         var y = top + (bodyH - fieldsHeight) / 2
-        for ((label, box) in listOf(beforeLabel to before, afterLabel to after)) {
+        for ((label, box, recommended) in listOf(Triple(beforeLabel, before, beforeRecommended), Triple(afterLabel, after, afterRecommended))) {
             val h = rowHeight(label)
             val lh = label.heightForWidth(LABEL_WIDTH)
             label.setBounds(BODY_X, y + (h - lh) / 2, LABEL_WIDTH, lh)
-            box.setBounds(BODY_X + LABEL_WIDTH + COLUMN_GAP, y + (h - FIELD_HEIGHT) / 2, FIELD_WIDTH, FIELD_HEIGHT)
+            val fieldX = BODY_X + LABEL_WIDTH + COLUMN_GAP
+            box.setBounds(fieldX, y + (h - FIELD_HEIGHT) / 2, FIELD_WIDTH, FIELD_HEIGHT)
+            val rh = recommended.preferredSize.height
+            recommended.setBounds(fieldX + FIELD_WIDTH + COLUMN_GAP, y + (h - rh) / 2, recommendedWidth, rh)
             y += h + ROW_GAP
         }
         if (right) {
@@ -142,6 +166,29 @@ internal class OptionsGroup(private val before: JComboBox<Int>, private val afte
         const val COLUMN_GAP = 12
         const val ROW_GAP = 10
         const val MIN_DIAGRAM = 220
+    }
+}
+
+/**
+ * The recommended value of a setting (the user, 2026-12-22): "Recommended: 0.5 s" in small, quiet text (11.5 px,
+ * --fg-3), always shown in the open block. When the value of the setting is different, the text is a little stronger
+ * (--fg, no warning color), so that the user finds it.
+ */
+internal class RecommendedLabel(id: String) : javax.swing.JLabel() {
+    /** True when the value of the setting is different from the recommended one. */
+    var changed = false
+        private set
+
+    init {
+        name = id
+        font = UiKit.font(11.5f)
+        foreground = Palette.FG_3
+    }
+
+    fun showValue(value: String, changed: Boolean) {
+        text = WizardTexts.recommended(value)
+        this.changed = changed
+        foreground = if (changed) Palette.FG else Palette.FG_3
     }
 }
 

@@ -141,6 +141,8 @@ internal object WizardTexts {
 
     fun beforeAndAfter(beforeMs: Int, afterMs: Int) =
         tr("detect.wiz.clips.both.value", "before" to seconds(beforeMs / 1000.0), "after" to seconds(afterMs / 1000.0))
+    /** The recommended value of a setting (the value of a new user): "Recommended: 0.5 s". */
+    fun recommended(value: String) = tr("detect.wiz.recommended", "value" to value)
     fun seconds(value: Double) = if (value == value.toLong().toDouble()) tr("detect.wiz.seconds", "n" to value.toLong()) else tr("detect.wiz.seconds", "n" to value)
     fun failed(message: String) = tr("detect.wiz.failedMessage", "message" to message)
     fun otherProject(name: String) = tr("detect.wiz.otherProject", "name" to name)

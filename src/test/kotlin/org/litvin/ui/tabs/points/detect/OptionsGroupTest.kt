@@ -85,6 +85,31 @@ class OptionsGroupTest {
     }
 
     @Test
+    fun `the open block shows the recommended clip times, stronger when a value is different`() = edt {
+        val group = group(beforeMs = 500, afterMs = 1000)
+        group.open = true
+        val before = group.find("detect-pad-before-recommended") as RecommendedLabel
+        val after = group.find("detect-pad-after-recommended") as RecommendedLabel
+        assertTrue(before.isVisible && after.isVisible)
+        // The values of a new user: one place in the code
+        assertEquals("Recommended: ${WizardTexts.seconds(org.litvin.autodetect.DetectSettings.NEW_USER_PAD_BEFORE_MS / 1000.0)}", before.text)
+        assertEquals("Recommended: 0.5 s", before.text)
+        assertEquals("Recommended: 0 s", after.text)
+        assertFalse(before.changed)
+        assertTrue(after.changed)
+        assertEquals(org.litvin.ui.commons.Palette.FG_3, before.foreground)
+        assertEquals(org.litvin.ui.commons.Palette.FG, after.foreground)
+        assertEquals("Recommended: 0 s", group.find("detect-pad-after").accessibleContext.accessibleDescription)
+        @Suppress("UNCHECKED_CAST")
+        (group.find("detect-pad-after") as javax.swing.JComboBox<Int>).selectedItem = 0
+        assertFalse(after.changed)
+        assertEquals(org.litvin.ui.commons.Palette.FG_3, after.foreground)
+        // The closed block has no recommended values
+        group.open = false
+        assertFalse(before.isVisible || after.isVisible)
+    }
+
+    @Test
     fun `a screen reader gets the title, the rows and the state`() = edt {
         val group = group()
         val context = group.head.accessibleContext

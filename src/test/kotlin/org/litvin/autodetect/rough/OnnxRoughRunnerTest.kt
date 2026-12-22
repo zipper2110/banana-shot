@@ -276,6 +276,11 @@ class OnnxRoughRunnerTest {
         assertEquals(10.0, removed["start"])
         assertEquals("fault", removed["reason"])
         assertEquals(0, removed["next"])
+        // the fault check of the review: the server spot only in doubles (2026-12-22)
+        assertTrue(kept.none { "serveSpotX" in it })
+        val spots = listOf(RoughServe.Serve(true, "deuce", 1.234), RoughServe.Serve(true, "deuce", null), RoughServe.Serve(false, "ad", -2.0))
+        val doubles = runner.ralliesJson(rows, RoughServeStage.Output(spots, emptySet(), 9, listOf(null, null, null), doubles = true))
+        assertEquals(listOf(1.23, null, -2.0), doubles.map { it["serveSpotX"] })
     }
 
     @Test

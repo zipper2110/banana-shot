@@ -156,6 +156,11 @@ class RoughServeTest {
         assertEquals(setOf(0), RoughServe.faultRows(starts, ends, listOf(a, a.copy(spotX = 1.6), b, b), sameSpot = true))
         // a row that is not sure does not count
         assertEquals(emptySet(), RoughServe.faultRows(starts, ends, listOf(a, a.copy(side = null), b, b.copy(near = null)), false))
+        // the user (2026-12-22): only a row of at most 10 s goes (the limits: 10 s goes, 10.5 s stays; 15 s gap goes)
+        assertEquals(10.0, RoughServe.FAULT_MAX_LEN_S)
+        assertEquals(setOf(0), RoughServe.faultRows(doubleArrayOf(0.0, 25.0), doubleArrayOf(10.0, 30.0), listOf(a, a), false))
+        assertEquals(emptySet(), RoughServe.faultRows(doubleArrayOf(0.0, 25.5), doubleArrayOf(10.5, 30.0), listOf(a, a), false))
+        assertEquals(emptySet(), RoughServe.faultRows(doubleArrayOf(0.0, 25.1), doubleArrayOf(10.0, 30.0), listOf(a, a), false))
     }
 
     @Test

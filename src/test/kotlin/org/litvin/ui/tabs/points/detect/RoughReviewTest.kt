@@ -1119,7 +1119,8 @@ class RoughReviewTest {
                 org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
                 org.litvin.autodetect.DetectedRally(serverNear = false, serveSide = "deuce", serveSure = true),
                 org.litvin.autodetect.DetectedRally(serverNear = false, serveSide = "deuce", serveSure = false),
-            ).mapIndexed { i, r -> r.copy(start = 10.0 + i * 20, end = 20.0 + i * 20) }
+            // the ends of a run: the whole-second end - 0.3 s (a and b are 10 s long: no mark of the fault check)
+            ).mapIndexed { i, r -> r.copy(start = 10.0 + i * 20, end = 19.7 + i * 20) }
             val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
             org.litvin.autodetect.DetectJson.mapper.writeValue(
                 File(folder, "result-1.json"),
@@ -1218,7 +1219,8 @@ class RoughReviewTest {
                 org.litvin.autodetect.DetectedRally(serverNear = true, serveSide = "deuce", serveSure = true),
                 org.litvin.autodetect.DetectedRally(serverNear = false, serveSide = "deuce", serveSure = true),
                 org.litvin.autodetect.DetectedRally(serverNear = false, serveSide = "deuce", serveSure = false),
-            ).mapIndexed { i, r -> r.copy(start = 10.0 + i * 20, end = 20.0 + i * 20) }
+            // the ends of a run: the whole-second end - 0.3 s (a and b are 10 s long: no mark of the fault check)
+            ).mapIndexed { i, r -> r.copy(start = 10.0 + i * 20, end = 19.7 + i * 20) }
             // The curve: 2 s at 22 s (the gap of b: too short) and 5 s at 42 s (the gap of c, 40-50 s)
             val prob = MutableList<Double?>(120) { 0.0 }
             (22..23).forEach { prob[it] = 0.5 }
@@ -1369,6 +1371,86 @@ class RoughReviewTest {
             }
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    /** The fault check: a run with points a, b (21.7 s after a), c (20 s long) and d (9.7 s after c); [finds] in the gaps. */
+    private fun faultRun(dir: File, finds: List<org.litvin.autodetect.DeepFind>): List<PointV1> {
+        fun point(id: String, start: Int, end: Int) = PointV1(id = id, startMs = start, endMs = end, auto = AutoMarkV1(AutoKind.RALLY, null, false))
+        val points = listOf(point("a", 10_000, 20_000), point("b", 42_000, 52_000), point("c", 70_000, 90_000), point("d", 100_000, 108_000))
+        fun rally(start: Double, end: Double, near: Boolean, side: String) =
+            org.litvin.autodetect.DetectedRally(start = start, end = end - 0.3, serverNear = near, serveSide = side, serveSure = true)
+        val rows = listOf(rally(10.0, 20.0, true, "deuce"), rally(42.0, 52.0, true, "deuce"), rally(70.0, 90.0, false, "ad"),
+            rally(100.0, 108.0, false, "ad"))
+        val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+        org.litvin.autodetect.DetectJson.mapper.writeValue(
+            File(folder, "result-1.json"),
+            org.litvin.autodetect.DetectResult(
+                settings = mapOf("level" to "basic", "mode" to "rough"), rallies = rows,
+                curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, MutableList<Double?>(120) { 0.0 }))),
+                deepSearch = org.litvin.autodetect.DeepSearchRecord(ran = true, engine = "fake", gaps = 3, finds = finds),
+            ),
+        )
+        org.litvin.autodetect.DetectJson.mapper.writeValue(
+            File(folder, "import-1.json"),
+            org.litvin.autodetect.ImportRecord("2026-12-22T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                rows.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) }),
+        )
+        return points
+    }
+
+    @Test
+    fun `the fault check marks a same-side pair 15 to 30 s apart and a long row, and Dismiss closes a mark`() {
+        org.litvin.autodetect.GapItems.enabled = false
+        val dir = Files.createTempDirectory("fault-check").toFile()
+        try {
+            val points = faultRun(dir, emptyList())
+            val text = tr("detect.review.faultCheck")
+            review(points, dir, labelMode = false) {
+                assertEquals(mapOf("a" to text, "c" to text), window.warningsForTest)
+                window.selectPointForTest("a")
+                window.dismissWarning()
+                assertEquals(setOf("c"), window.warningsForTest.keys)
+            }
+            review(points, dir, labelMode = false) {
+                assertEquals(setOf("c"), window.warningsForTest.keys)                      // the Dismiss stays
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the fault check - a possible point in the gap explains the pair, also when the user makes it a point`() {
+        org.litvin.autodetect.GapItems.enabled = false
+        val dir = Files.createTempDirectory("fault-check-gap").toFile()
+        try {
+            // a find with no sure read between a and b
+            val points = faultRun(dir, listOf(org.litvin.autodetect.DeepFind(toss = 30.0, end = 38.0)))
+            review(points, dir, labelMode = false) {
+                assertEquals(listOf("cand:deep:30000"), window.removedIds)
+                assertEquals(setOf("c"), window.warningsForTest.keys)                      // no mark on a
+                list.selectedIndex = 0
+                key("G")                                                              // the possible point
+                key("R")                                                              // made a point, no sure read
+                assertEquals(5, host.points().size)
+                assertEquals(setOf("c"), window.warningsForTest.keys)                      // still no mark on a
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `an old result with no server spot loads, and the doubles check uses the end and the side`() {
+        val file = Files.createTempFile("old-result", ".json").toFile()
+        try {
+            file.writeText("""{"version":1,"settings":{"format":"doubles"},"rallies":[{"start":10.0,"end":19.7,"serverNear":true,"serveSide":"deuce","serveSure":true}]}""")
+            val rally = org.litvin.autodetect.DetectResult.read(file).rallies.single()
+            assertEquals(null, rally.serveSpotX)
+            assertEquals(true, rally.serveSure)
+        } finally {
+            file.delete()
         }
     }
 

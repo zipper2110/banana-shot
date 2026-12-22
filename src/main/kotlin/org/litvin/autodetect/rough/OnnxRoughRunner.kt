@@ -536,7 +536,7 @@ class OnnxRoughRunner(
     /**
      * The rows of "rallies": each row with no serve step as before; with the serve step the rows that the fault rule
      * removed go, and each row gets "serverNear" (true, false or null), "serveSide" ("deuce", "ad" or null) and
-     * "serveSure" (both known).
+     * "serveSure" (both known); in doubles also "serveSpotX" (the court x of the server, m) when it is known.
      */
     internal fun ralliesJson(rows: List<RoughRows.Row>, serve: RoughServeStage.Output?): List<Map<String, Any?>> =
         rows.indices.filter { serve == null || it !in serve.removed }.map { i ->
@@ -546,6 +546,8 @@ class OnnxRoughRunner(
                 base["serverNear"] = s.near
                 base["serveSide"] = s.side
                 base["serveSure"] = s.sure
+                // the fault check of the review (2026-12-22): the same server in doubles
+                if (serve.doubles) s.spotX?.let { base["serveSpotX"] = Math.round(it * 100) / 100.0 }
             }
             base
         }

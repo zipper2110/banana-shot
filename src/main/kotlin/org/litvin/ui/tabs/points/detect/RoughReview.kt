@@ -1261,6 +1261,8 @@ internal class RoughReview(
             }
             // Idea 6: the possible point of each warning gap, live: it goes when its warning goes
             removedRows = (removedRows + candidateRows()).sortedBy { it.pointStartMs }
+            // The fault check (the user, 2026-12-22), live: after the possible points, which can explain a pair
+            gameWarnings = gameWarnings + faultWarnings()
             if (gapRows.none { it.key == selectedGap } && labelOpen.none { it.key == selectedGap } &&
                 removedRows.none { removedKey(it) == selectedGap }
             ) {
@@ -2069,6 +2071,36 @@ internal class RoughReview(
         point.id to ReviewGameMarks.Seen(near, side)
     }.toMap()
 
+    // ---- The fault check (the user, 2026-12-22) ----------------------------------------------------------
+
+    /**
+     * The "please check" marks of [ReviewFaultCheck] for the points with no other warning, by point id. A point with a
+     * warning of the score keeps only that warning, but the key of its mark goes into [cardKeys] too, so that one
+     * Dismiss closes both. A dismissed mark stays closed until its facts change (the two points and their reads).
+     */
+    private fun faultWarnings(): Map<String, String> {
+        val result = newestRun?.second
+        val doubles = newestRun?.first?.settings?.format == org.litvin.autodetect.DetectSettings.FORMAT_DOUBLES ||
+            result?.format?.chosen == org.litvin.autodetect.DetectSettings.FORMAT_DOUBLES
+        val list = points.map { point ->
+            val rally = detections[point.id]?.rally ?: return@map null
+            val sure = rally.serveSure == true
+            ReviewFaultCheck.Point(point.id, rally.start, rally.end - org.litvin.autodetect.rough.RoughRows.END_SHIFT_S,
+                rally.serverNear.takeIf { sure }, rally.serveSide.takeIf { sure }, rally.serveSpotX)
+        }
+        val shown = removedRows.map { it.pointStartMs / 1000.0..it.pointEndMs / 1000.0 } +
+            result?.removedRows.orEmpty().map { it.start..it.end }
+        val byId = list.filterNotNull().associateBy { it.id }
+        return ReviewFaultCheck.marks(list, shown, doubles).mapNotNull { (id, next) ->
+            val a = byId.getValue(id)
+            val b = byId.getValue(next)
+            val key = "fault|$id|$next|${a.near}|${a.side}|${b.near}|${b.side}"
+            if (key in ends.dismissedChecks) return@mapNotNull null
+            cardKeys.getOrPut(id) { mutableListOf() } += key
+            if (id in gameWarnings) null else id to tr("detect.review.faultCheck")
+        }.toMap()
+    }
+
     // ---- The ends of the players across games (A197 item 33) ------------------------------------------
 
     /**
@@ -2482,6 +2514,14 @@ internal class RoughReview(
         reviewDir?.let { dir -> runCatching { DetectDeclined.put(dir, step.row) } }
         reload()
         say(tr("detect.review.gapItem.reopened"))
+    }
+
+    /** The warning texts of the points by point id (the warning icon of a row, the card of the selected point). For tests. */
+    internal val warningsForTest: Map<String, String> get() = gameWarnings
+
+    /** Selects the row of the point [id]. For tests. */
+    internal fun selectPointForTest(id: String) {
+        list.selectedIndex = (0 until model.size).first { (model[it] as? PointItem)?.row?.point?.id == id }
     }
 
     /** The point ids of the open removed rows, in list order. For tests. */

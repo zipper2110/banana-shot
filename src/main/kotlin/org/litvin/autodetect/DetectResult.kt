@@ -71,6 +71,11 @@ data class DetectedRally(
     /** A197 item 32 (the Rough runner): true when [serverNear] and [serveSide] are both known and agree. */
     val serveSure: Boolean? = null,
     /**
+     * The court x of the server in m (the Rough runner, doubles only), for the same-spot check of the review
+     * ([org.litvin.ui.tabs.points.detect.ReviewFaultCheck]). Null in singles and in a result of before (2026-12-22).
+     */
+    val serveSpotX: Double? = null,
+    /**
      * A115: the index of the look of the players in [DetectResult.looks] (a new look after a clothes change). Null in a
      * result with no looks: then all rallies have one look.
      */

@@ -157,7 +157,7 @@ class RoughDeepSearch(
         var calls = 0
         val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "deep-search-pictures").apply { isDaemon = true } }
         try {
-            return RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads).use { pose ->
+            return RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads, cancel = cancel).use { pose ->
                 // 2. the trigger pass, gap by gap, in parts of [CHUNK] keyframes; the reader decodes the next part
                 val triggers = arrayOfNulls<DoubleArray>(gaps.size)
                 for ((k, g) in gaps.withIndex()) store?.triggers(k)?.let { triggers[k] = it.times; pictures += it.pictures; calls += it.detectorCalls }

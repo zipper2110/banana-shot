@@ -94,7 +94,8 @@ class RoughDeepSearch(
 
     /**
      * The result: [finds] in time order; [dropped]; the counts of the run: [gaps] and [gapSeconds] (the read gaps),
-     * [groups] (trigger groups), [pictures] (with a person), [detectorCalls]; [seconds] = wall time of the run.
+     * [groups] (trigger groups), [pictures] (with a person), [detectorCalls]; [seconds] = wall time of the run, of it
+     * [triggerSeconds] in the trigger pass and [denseSeconds] in the dense read (of this run, not of saved parts).
      */
     class Output(
         val finds: List<Find>,
@@ -105,6 +106,8 @@ class RoughDeepSearch(
         val pictures: Int,
         val detectorCalls: Int,
         val seconds: Double,
+        val triggerSeconds: Double = 0.0,
+        val denseSeconds: Double = 0.0,
     )
 
     /** A gap of the file [file] (index in [Input.files]) from [t0] to [t1] (seconds of the file). */
@@ -207,6 +210,7 @@ class RoughDeepSearch(
                         done += g.t1 - g.t0
                     }
                 }
+                val triggerS = (System.nanoTime() - wall) / 1e9
                 // the groups: the triggers of all gaps in time order, less than [MERGE_S] apart, in one file
                 val all = gaps.indices.flatMap { k -> triggers[k]!!.map { it to gaps[k].file } }.sortedBy { it.first }
                 val groups = ArrayList<Group>()
@@ -223,6 +227,7 @@ class RoughDeepSearch(
                     if (edge) dropped.add(Dropped(gr.start, null, null, Drop.EDGE))
                     !edge
                 }
+                val denseStart = System.nanoTime()
                 // 4. the dense read of each group; the reader decodes the pictures of the next group
                 val courts = courtsOf(input)
                 val tosses = arrayOfNulls<RoughDeepStore.Toss>(groups.size)
@@ -271,6 +276,7 @@ class RoughDeepSearch(
                     pictures += pics
                     calls += r.calls
                 }
+                val denseS = (System.nanoTime() - denseStart) / 1e9
                 // 5. and 6. the filters and the fault rules
                 val reads = input.rows.indices.map { input.serve?.serves?.getOrNull(it) }
                 val (finds, gone) = decide(
@@ -278,7 +284,7 @@ class RoughDeepSearch(
                     input.rows.mapIndexed { i, r -> RowRead(r.start, RoughRows.wholeEnd(r), reads[i]) }.sortedBy { it.start },
                     input.r1)
                 progress(1.0)
-                Output(finds, dropped + gone, gaps.size, gapSeconds, groups.size, pictures, calls, (System.nanoTime() - wall) / 1e9)
+                Output(finds, dropped + gone, gaps.size, gapSeconds, groups.size, pictures, calls, (System.nanoTime() - wall) / 1e9, triggerS, denseS)
             }
         } finally {
             reader.shutdownNow()

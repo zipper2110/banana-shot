@@ -82,11 +82,12 @@ class DetectFeed {
      * B-84: the models of the stage [code] are open, and its work starts now. The first load on a GPU (the compile and the
      * self-test) took 31 s on a MacBook Air M1; with this time in the measured speed, the time left went from 8 to 59
      * min. So the clock of the stage speed starts again. The bar keeps its place, and it never goes back. No change when
-     * the stage does not run.
+     * the stage does not run, or when this run did a part of it already (the done part needs the time before too).
      */
     fun loaded(code: String) {
         val running = state as? DetectState.Running ?: return
         if (running.stage == null || DetectStage.of(code) != running.stage || running.subStage != null) return
+        if ((running.progress ?: 0.0) > (running.progressAtStart ?: 0.0)) return
         val now = nowMs()
         val shown = DetectProgress.of(running, now).stepPart ?: 0.0
         segmentStartMs = now

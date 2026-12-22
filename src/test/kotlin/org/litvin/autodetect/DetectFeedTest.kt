@@ -159,6 +159,35 @@ class DetectFeedTest {
     }
 
     @Test
+    fun `B-84 a second load event or one of another stage changes nothing during the work`() {
+        var now = 0L
+        val feed = DetectFeed().apply { nowMs = { now } }
+        feed.begin(DetectState.Running(dir, startedAtMs = 0, stageStartedAtMs = 0, videoSeconds = 600.0, ballPass = false))
+        feed.stageStart("image")
+        feed.progress("image", 0.0)
+        now = 31_000
+        feed.loaded("image")
+        val part = DetectProgress.of(feed.state as DetectState.Running, now).stepPart!!
+        // two calls before the work: the clock starts at the last one, and the bar keeps its place
+        now = 32_000
+        feed.loaded("image")
+        assertEquals(32_000, (feed.state as DetectState.Running).stageStartedAtMs)
+        assertTrue(DetectProgress.of(feed.state as DetectState.Running, now).stepPart!! >= part)
+        // during the work: the done part stays, so a new clock would give a time left that is much too short
+        now = 52_000
+        feed.progress("image", 0.4)
+        now = 53_000
+        val before = feed.state
+        for (code in listOf("image", "serve", "audio", "no-stage")) feed.loaded(code)
+        assertEquals(before, feed.state)
+        // a continued stage: the part of an earlier run is not work of this run
+        feed.progress("image", 0.5, start = true)
+        now = 60_000
+        feed.loaded("image")
+        assertEquals(60_000, (feed.state as DetectState.Running).stageStartedAtMs)
+    }
+
+    @Test
     fun `B-84 the measured weights change the later stages, and the speed factor uses the one of the present stage`() {
         var now = 0L
         val feed = DetectFeed().apply { nowMs = { now } }

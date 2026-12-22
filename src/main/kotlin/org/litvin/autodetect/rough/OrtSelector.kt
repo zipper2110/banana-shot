@@ -110,14 +110,41 @@ class OrtSelector(
      * [off]. [tested]: a saved self-test chose this GPU for at least one model; false: no saved self-test yet, so the
      * first run tests the GPU and can still use the CPU. [reason]: a text for the log.
      */
-    class Preview(val name: String?, val tested: Boolean, val off: Off?, val reason: String)
+    class Preview(val name: String?, val tested: Boolean, val off: Off?, val reason: String, val speeds: Map<String, Speed> = emptyMap())
+
+    /**
+     * The self-test times of one model: [gpuMs] on the GPU and [cpuMs] on the CPU of this computer (the shortest of the
+     * test runs). [ratio] is gpuMs / cpuMs, limited to more than 0 and at most 1; a bad number gives 1 (the CPU time).
+     */
+    class Speed(val gpuMs: Double, val cpuMs: Double) {
+        val valid: Boolean get() = gpuMs.isFinite() && cpuMs.isFinite() && gpuMs > 0 && cpuMs > 0
+        val ratio: Double get() = if (valid) minOf(1.0, gpuMs / cpuMs) else 1.0
+    }
+
+    @Volatile
+    private var last: Preview? = null
+
+    /**
+     * The self-test times of the models that the next run puts on the GPU ([Preview.speeds] of the last [preview]), for
+     * the time estimate. It never waits: no preview yet, the setting or the property of the CPU, or a fault gives an
+     * empty map (the CPU estimate). Call [preview] again after a change of the setting.
+     */
+    fun speeds(): Map<String, Speed> = try {
+        val off = off()
+        val gpus = devices.dropLast(1)
+        if (gpus.none { off(it, off) == null }) emptyMap() else last?.takeIf { it.name != null }?.speeds ?: emptyMap()
+    } catch (e: Exception) {
+        emptyMap()
+    }
 
     /**
      * The GPU that the next run of [models] will try (see [Preview]). It reads the saved self-tests and does not run one.
      * Not on the UI thread: the first call can start the GPU device (the WebGPU plugin: about 1 s) and reads the model
      * files for their SHA-256 (about 0.5 s). Use [previewLater] from the UI.
      */
-    fun preview(models: List<OrtModel>): Preview {
+    fun preview(models: List<OrtModel>): Preview = previewNow(models).also { last = it }
+
+    private fun previewNow(models: List<OrtModel>): Preview {
         val gpus = devices.dropLast(1)
         if (gpus.isEmpty()) return Preview(null, false, Off.NO_GPU_DEVICE, "the app has no GPU device for this operating system")
         val off = off()
@@ -155,6 +182,7 @@ class OrtSelector(
         gpu.unusable()?.let { return Preview(null, false, Off.UNUSABLE, it) }
         val name = gpu.name() ?: gpu.id
         // for each model: true = the saved self-test chose the GPU, false = the CPU, null = not tested yet
+        val speeds = LinkedHashMap<String, Speed>()
         val states = models.map { model ->
             val pair = "${gpu.version()}|${model.name}"
             when {
@@ -162,12 +190,13 @@ class OrtSelector(
                 !model.file.isFile -> null
                 else -> {
                     val key = key(gpu, model)
-                    if (mark(gpu, model, key).left()) false else saved(pair, key)?.first
+                    if (mark(gpu, model, key).left()) false
+                    else saved(pair, key)?.first?.also { ok -> if (ok) savedSpeed(pair, key)?.let { speeds[model.name] = it } }
                 }
             }
         }
         return when {
-            states.any { it == true } -> Preview(name, true, null, "saved self-test: ${gpu.id} for at least one model")
+            states.any { it == true } -> Preview(name, true, null, "saved self-test: ${gpu.id} for at least one model", speeds)
             states.isNotEmpty() && states.all { it == false } ->
                 Preview(null, false, Off.SELF_TEST, "saved self-test: the CPU for each model")
             else -> Preview(name, false, null, "not tested yet")
@@ -219,7 +248,7 @@ class OrtSelector(
         var late = false
         thread(name = "ort-${gpu.id}-${model.name}", isDaemon = true) { locks.computeIfAbsent(pair) { ReentrantLock() }.withLock {
             val choice = try {
-                if (tested == null) test(gpu, model, cpu, mark) { ok, why -> synchronized(done) { if (!late) save(pair, key, ok, why) } }
+                if (tested == null) test(gpu, model, cpu, mark) { ok, why, ms -> synchronized(done) { if (!late) save(pair, key, ok, why, ms) } }
                 else Choice(safe(gpu, model, cpu, openGpu(gpu, model, mark), mark, pair), "saved self-test: $tested")
             } catch (e: Throwable) {
                 mark.clear()
@@ -260,7 +289,7 @@ class OrtSelector(
         }
     }
 
-    private fun test(gpu: OrtDevice, model: OrtModel, cpu: OrtDevice, mark: Mark, save: (Boolean, String) -> Unit): Choice {
+    private fun test(gpu: OrtDevice, model: OrtModel, cpu: OrtDevice, mark: Mark, save: (Boolean, String, Speed?) -> Unit): Choice {
         val reference = model.reference() ?: return Choice(null, "no stored output for the self-test")
         if (reference.modelSha != model.sha) return Choice(null, "the stored output of the self-test is for another model file")
         val input = model.testInput()
@@ -276,7 +305,7 @@ class OrtSelector(
                 gpuMs > SPEED * cpuMs -> "too slow"
                 else -> null
             }
-            save(fault == null, listOfNotNull(fault, numbers).joinToString(": "))
+            save(fault == null, listOfNotNull(fault, numbers).joinToString(": "), Speed(gpuMs, cpuMs))
             if (fault != null) return Choice(null, "$fault: $numbers")
             keep = true
             return Choice(safe(gpu, model, cpu, net, mark, "${gpu.version()}|${model.name}"), "self-test: $numbers")
@@ -390,13 +419,24 @@ class OrtSelector(
         (t["ok"] as? Boolean ?: return null) to t["reason"].toString()
     }
 
-    private fun save(pair: String, key: String, ok: Boolean, reason: String) = synchronized(FILES) {
+    /** The saved times of the self-test of [pair], or null (an older entry, a failed load, or a bad number). */
+    private fun savedSpeed(pair: String, key: String): Speed? = synchronized(FILES) {
+        val t = tests()[pair] as? Map<*, *> ?: return null
+        if (t["key"] != key) return null
+        val gpu = (t["gpuMs"] as? Number)?.toDouble() ?: return null
+        val cpu = (t["cpuMs"] as? Number)?.toDouble() ?: return null
+        Speed(gpu, cpu).takeIf { it.valid }
+    }
+
+    private fun save(pair: String, key: String, ok: Boolean, reason: String, speed: Speed? = null) = synchronized(FILES) {
         runCatching {
             folder.mkdirs()
             val all = tests()
             // the tests of other app versions are not valid any more
             all.values.removeIf { (it as? Map<*, *>)?.get("app") != appVersion }
-            all[pair] = linkedMapOf("key" to key, "app" to appVersion, "ok" to ok, "reason" to reason)
+            all[pair] = linkedMapOf<String, Any>("key" to key, "app" to appVersion, "ok" to ok, "reason" to reason).apply {
+                speed?.takeIf { it.valid }?.let { put("gpuMs", it.gpuMs); put("cpuMs", it.cpuMs) }
+            }
             DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(testsFile, all)
         }.onFailure { logger.warn(it) { "The self-test is not saved" } }
         Unit

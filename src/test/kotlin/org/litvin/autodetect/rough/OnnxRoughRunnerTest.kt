@@ -3,6 +3,7 @@ package org.litvin.autodetect.rough
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -137,6 +138,53 @@ class OnnxRoughRunnerTest {
         } finally {
             System.clearProperty("bananashot.roughOrtThreads")
         }
+    }
+
+    @Test
+    fun `B-85 the estimate uses the self-test times of the GPU`(@TempDir dir: File) {
+        val models = File(dir, "models").apply { mkdirs() }
+        File(models, RoughPose.DETECTOR_FILE).writeText("x")
+        File(models, RoughPose.POSE_FILE).writeText("x")
+        val names = OnnxRoughRunner.detectionModels(models).map { it.name }
+        // the RTX 3060 of the dev PC (WebGPU): DINOv2 141 / 1426 ms, the detector 43 / 226, the pose 27 / 53
+        val rtx = mapOf(names[0] to OrtSelector.Speed(141.0, 1426.0), names[1] to OrtSelector.Speed(43.0, 226.0), names[2] to OrtSelector.Speed(27.0, 53.0))
+        var speeds: Map<String, OrtSelector.Speed> = emptyMap()
+        val deep = DeepSearchEngine { _, _, _, _, _ -> error("not run") }
+        val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = deep, speeds = { speeds })
+        // m1220: 6205 s, the match range 529 to 6075 s
+        val video = DetectVideo.ofFiles(listOf(File(dir, "m1220.mp4") to 6_205_000L))
+        val range = 529_000L..6_075_000L
+        val hour = (6075 - 529) / 3600.0
+        val cpu = runner.estimateSeconds(video, range)!!
+        assertEquals(53.9, cpu / 60 / hour, 0.3, "no self-test: the CPU estimate")
+        speeds = rtx
+        val gpu = runner.estimateSeconds(video, range)!!
+        // the WebGPU run took 2998 s (32.4 min for each hour); the factors give 0.578 of the CPU estimate
+        assertEquals(0.578, gpu / cpu, 0.01)
+        assertEquals(31.2, gpu / 60 / hour, 0.6)
+        assertEquals(runner.stageWeights.getValue(DetectStage.IMAGE), OnnxRoughRunner.STAGE_SECONDS.getValue(DetectStage.IMAGE) * runner.speed().image, 1e-12)
+        assertTrue(runner.stageWeights.getValue(DetectStage.DEEP) < OnnxRoughRunner.deepSecondsFor(16) * 0.5)
+        // a fault of the source of the times gives the CPU estimate
+        assertEquals(cpu, OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = deep, speeds = { error("x") })
+            .estimateSeconds(video, range)!!, 1e-9)
+    }
+
+    @Test
+    fun `B-85 the ratio of a stage is more than 0 and at most 1, and a bad number gives 1`() {
+        val names = listOf("dinov2", "yolox", "hrnet")
+        val f = DeviceSpeed.of(mapOf("dinov2" to OrtSelector.Speed(141.0, 1426.0), "yolox" to OrtSelector.Speed(43.0, 226.0),
+            "hrnet" to OrtSelector.Speed(27.0, 53.0)), names)
+        assertEquals(1 - 0.35 * (1 - 141.0 / 1426), f.image, 1e-12)
+        assertEquals(1 - 0.40 * (1 - 70.0 / 279), f.serve, 1e-12)
+        assertEquals(1 - 0.75 * (1 - 70.0 / 279), f.deep, 1e-12)
+        for (bad in listOf(OrtSelector.Speed(0.0, 100.0), OrtSelector.Speed(-1.0, 100.0), OrtSelector.Speed(Double.NaN, 100.0),
+            OrtSelector.Speed(10.0, 0.0), OrtSelector.Speed(300.0, 100.0))) {
+            val one = DeviceSpeed.of(names.associateWith { bad }, names)
+            assertEquals(listOf(1.0, 1.0, 1.0), listOf(one.image, one.serve, one.deep), "${bad.gpuMs} / ${bad.cpuMs}")
+        }
+        // the pose on the CPU: the mean of 1 and the ratio of the detector
+        assertEquals(1 - 0.40 * (1 - (43.0 / 226 + 1) / 2), DeviceSpeed.of(mapOf("yolox" to OrtSelector.Speed(43.0, 226.0)), names).serve, 1e-12)
+        assertEquals(1.0, DeviceSpeed.of(emptyMap(), names).rough)
     }
 
     @Test

@@ -384,6 +384,29 @@ class OrtSelectorTest {
     }
 
     @Test
+    fun `B-85 the self-test times are saved, and the estimate gets them only from a preview, at once`() {
+        val cpu = Fake("cpu", ms = 100)
+        var allowed = true
+        val selector = selector(Fake("gpu"), cpu, gpuAllowed = { allowed })
+        assertTrue(selector.speeds().isEmpty(), "no preview yet: the CPU estimate")
+        selector.open(model()).close()
+        assertTrue("\"gpuMs\"" in saved && "\"cpuMs\"" in saved, saved)
+        assertTrue(selector.speeds().isEmpty(), "the open does not change the estimate before a preview")
+        selector.preview(listOf(model()))
+        val speed = assertNotNull(selector.speeds()["toy"])
+        assertEquals(0.1, speed.ratio, 1e-9)
+        allowed = false
+        assertTrue(selector.speeds().isEmpty(), "the setting off gives the CPU estimate at once")
+        allowed = true
+        assertEquals(0.1, selector.speeds().getValue("toy").ratio, 1e-9)
+        // an entry of an older version has no times: the CPU estimate for this model
+        File(folder, "self-tests.json").writeText(saved.replace(Regex(",\\s*\"gpuMs\"[^,]*,\\s*\"cpuMs\"\\s*:\\s*[0-9.E]+"), ""))
+        val older = selector(Fake("gpu"), cpu)
+        assertTrue(older.preview(listOf(model())).tested)
+        assertTrue(older.speeds().isEmpty(), older.speeds().toString())
+    }
+
+    @Test
     fun `the preview gives no GPU with a reason`() {
         val cpu = Fake("cpu", ms = 100)
         val wrong = Fake("gpu", output = { _, n -> FloatArray(2 * n) { 0.5f } })

@@ -158,6 +158,8 @@ internal object DetectTexts {
         DetectStage.RALLIES -> tr("detect.step.rallies")
         DetectStage.WINNERS -> tr("detect.step.winners")
         DetectStage.SERVE -> tr("detect.step.serve")
+        // B-83: a temporary name; it must be the name of the setting that the author chooses
+        DetectStage.DEEP -> tr("detect.step.deep")
     }
 
     /**

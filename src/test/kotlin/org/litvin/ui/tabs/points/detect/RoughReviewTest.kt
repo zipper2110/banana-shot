@@ -1293,6 +1293,85 @@ class RoughReviewTest {
         }
     }
 
+    @Test
+    fun `B-83 - a deep search find is a possible point with no duplicate, and its point gets the sure serve`() {
+        org.litvin.autodetect.GapItems.enabled = false                                       // as in the release
+        val dir = Files.createTempDirectory("deep-candidates").toFile()
+        try {
+            val points = ('a'..'d').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            val rows = points.indices.map { org.litvin.autodetect.DetectedRally(start = 10.0 + it * 20, end = 20.0 + it * 20) }
+            // The curve rises for 5 s at 42 s: the R1 candidate of the gap 40-50 s
+            val prob = MutableList<Double?>(100) { 0.0 }
+            (42..46).forEach { prob[it] = 0.2 }
+            val finds = listOf(
+                org.litvin.autodetect.DeepFind(toss = 25.0, end = 29.0, serverNear = true, serveSide = "deuce", serveSure = true),
+                org.litvin.autodetect.DeepFind(toss = 33.0, end = 38.0),                  // in the row of b: no row
+                // the toss of the R1 row 42-47 s (S5 joins them): the R1 row gets its serve
+                org.litvin.autodetect.DeepFind(toss = 43.0, end = 48.0, serverNear = false, serveSide = "ad", serveSure = true, r1Start = 42.0, r1End = 47.0),
+            )
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(
+                    settings = mapOf("level" to "basic", "mode" to "rough"), rallies = rows,
+                    curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, prob))),
+                    deepSearch = org.litvin.autodetect.DeepSearchRecord(ran = true, engine = "fake", gaps = 4, finds = finds),
+                ),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-22T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    rows.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            var made: PointV1? = null
+            var made2: PointV1? = null
+            withScoring(points) { scoring ->
+                review(points, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    // the find at 43 s is of the R1 candidate, the find at 33 s in the row of b: only the find at 25 s
+                    assertEquals(listOf("cand:deep:25000", "cand:curve:42000"), window.removedIds)
+                    // the deep search input has the R1 rows of this first open (one rule, S5)
+                    val runRows = rows.map { org.litvin.autodetect.rough.RoughRows.Row(it.start, it.end, 0.5) }
+                    assertEquals(listOf(42.0..47.0), org.litvin.autodetect.rough.RoughDeepStage.r1Rows(runRows, runRows,
+                        org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, prob)))))
+                    val row = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
+                    // the start: the toss - 0.56 s (24.44 s), the end of the find (29 s)
+                    assertEquals(listOf(tr("detect.review.candidate.deep.reason", "n" to "5")), window.reasonsForTest(row))
+                    list.selectedIndex = 0
+                    key("G")                                                              // G goes to the possible point
+                    key("R")                                                              // R makes it a point
+                    val added = host.points().single { it.id !in points.map(PointV1::id) }.also { made = it }
+                    assertEquals(24_440 to 29_000, added.startMs to added.endMs)
+                    assertEquals(true, added.auto?.checked)
+                    assertEquals(listOf("cand:curve:42000"), window.removedIds)
+                    // the point has the sure server end and serve side of the find
+                    val rally = org.litvin.autodetect.DetectImport.detectionsOfRecords(dir).getValue(added.id).rally
+                    assertEquals(Triple(true, "deuce", true), Triple(rally.serverNear, rally.serveSide, rally.serveSure))
+                    key("G")                                                              // the R1 row
+                    key("R")
+                    val r1 = host.points().single { it.id !in points.map(PointV1::id) && it.id != added.id }
+                    // the R1 row starts before its find (43 s - 0.56 s), so it keeps its start
+                    assertEquals(42_000 to 47_000, r1.startMs to r1.endMs)
+                    val joined = org.litvin.autodetect.DetectImport.detectionsOfRecords(dir).getValue(r1.id).rally
+                    assertEquals(false to "ad", joined.serverNear to joined.serveSide)
+                    // the local record keeps the source of each possible point (not sent)
+                    assertEquals(mapOf(added.id to org.litvin.autodetect.DeclinedPoint.SOURCE_DEEP, r1.id to org.litvin.autodetect.DeclinedPoint.SOURCE_CURVE_DEEP),
+                        org.litvin.autodetect.DetectDeclined.read(dir).filter { it.addedId != null }.associate { it.addedId!! to it.source })
+                    made2 = r1
+                }
+            }
+            val all = (points + made!! + made2!!).sortedBy { it.startMs }
+            withScoring(all) { scoring ->
+                review(all, dir, labelMode = false, setup = { this.scoring = scoring }) {
+                    assertEquals(emptyList<String>(), window.removedIds)                 // the decisions stay
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     /**
      * The first-server question at point 1 of 3 games of 4 points, the answer [answer], with the server marks [marks] in
      * the score before it: the servers of the first point of each game, and the server marks after the answer.

@@ -61,6 +61,16 @@ internal data class EarlierRun(
     /** True when the last run did not end with a result: it can continue from its cache. */
     val unfinished: Boolean get() = !finished
 
+    /** B-83: the run had the deep search step (the step started in the log). */
+    val hadDeep: Boolean get() = DetectStage.DEEP in doneStages || openStage == DetectStage.DEEP
+
+    /**
+     * B-83: the steps of this run show the deep search step: the run had it, or the run is not finished and "Continue the
+     * run" runs it. The deep search has the model files of the serve step, so [serve] (the runner has the serve step) is
+     * also the deep search of the runner.
+     */
+    fun showsDeep(serve: Boolean): Boolean = hadDeep || (serve && !finished)
+
     /** True when the last run failed with an error (not a stop). */
     val failed: Boolean get() = !finished && error != null
 

@@ -37,7 +37,29 @@ data class DeclinedPoint(
     val kept: Boolean? = null,
     /** A gap item ([gapItem]): the point that the user added there in the review, or null. */
     val addedId: String? = null,
+    /**
+     * B-83: a possible point of the deep search ([DeepFinds]): the sure server end and serve side of its find (both
+     * null when the find is not sure). A point made from it gets them ([deepDetection]). Null for all other records.
+     */
+    val serverNear: Boolean? = null,
+    val serveSide: String? = null,
+    /**
+     * B-83: the source of a possible point, so that the finds of the deep search can be counted apart later:
+     * [SOURCE_DEEP] (a find of the deep search) or [SOURCE_CURVE_DEEP] (an R1 row with the start and serve of a find).
+     * Null for all other records. Only in the local record: it is not sent.
+     */
+    val source: String? = null,
 ) {
+    /**
+     * B-83: the detected row of the point that the user made from a find of the deep search ([addedId]), with the sure
+     * server end and serve side of the find. Null for other records and for a find that is not sure.
+     */
+    fun deepDetection(): DetectedRally? {
+        if (!candidate || addedId == null || serverNear == null || serveSide == null) return null
+        return DetectedRally(start = rallyStart ?: pointStartMs / 1000.0, end = rallyEnd ?: pointEndMs / 1000.0, prob = rallyProb,
+            serverNear = serverNear, serveSide = serveSide, serveSure = true)
+    }
+
     /** A197 item 32: a clip that a rule removed and that the user did not check yet. */
     @get:com.fasterxml.jackson.annotation.JsonIgnore
     val openRemoved: Boolean get() = removedBy == REMOVED_BY_RULE && kept != true
@@ -64,6 +86,10 @@ data class DeclinedPoint(
         const val REASON_GAP = "gap"
         const val REASON_CANDIDATE = "candidate"
         const val REMOVED_BY_RULE = "rule"
+
+        /** B-83: [source] of a possible point of a deep search find, and of an R1 row with a find. */
+        const val SOURCE_DEEP = "deepSearch"
+        const val SOURCE_CURVE_DEEP = "curve+deepSearch"
     }
 }
 

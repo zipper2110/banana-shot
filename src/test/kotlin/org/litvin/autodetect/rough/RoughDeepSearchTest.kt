@@ -1,0 +1,189 @@
+package org.litvin.autodetect.rough
+
+import java.io.File
+import java.nio.file.Files
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class RoughDeepSearchTest {
+
+    /** A standing person as in RoughServeDenseTest: the wrist [wristUp] torso lengths above the shoulders. */
+    private fun person(x1: Float, y1: Float, x2: Float, y2: Float, wristUp: Double = -1.0, conf: Float = 0.9f): RoughPose.Person {
+        val kp = FloatArray(51) { 0f }
+        val cx = (x1 + x2) / 2
+        val h = y2 - y1
+        fun set(i: Int, x: Float, y: Float) { kp[3 * i] = x; kp[3 * i + 1] = y; kp[3 * i + 2] = conf }
+        val sh = y1 + 0.3f * h
+        val hip = y1 + 0.55f * h
+        set(5, cx - 5, sh); set(6, cx + 5, sh); set(11, cx - 4, hip); set(12, cx + 4, hip)
+        set(9, cx - 8, (sh - wristUp * (hip - sh)).toFloat()); set(10, cx + 8, sh + 0.1f * h)
+        return RoughPose.Person(x1, y1, x2, y2, 0.8f, kp)
+    }
+
+    private fun file(startS: Double, seconds: Int, fps: Double = 30.0): RoughServeStage.FileRef {
+        val frames = DoubleArray((seconds * fps).toInt()) { it / fps }
+        val pictures = DoubleArray(seconds) { it + 0.5 }
+        return RoughServeStage.FileRef(File("v$startS.mp4"), startS, seconds, RoughMedia.Probe(pictures, false, seconds, frames, 3840, 2160))
+    }
+
+    private fun row(start: Double, end: Double) = RoughRows.Row(start, end + RoughRows.END_SHIFT_S, 0.5)
+
+    private fun input(rows: List<RoughRows.Row> = emptyList(), r1: List<ClosedFloatingPointRange<Double>> = emptyList(),
+                      files: List<RoughServeStage.FileRef> = listOf(file(0.0, 200)), range: ClosedFloatingPointRange<Double>? = null,
+                      serves: List<RoughServe.Serve>? = null, courts: List<DoubleArray?> = emptyList(), doubles: Boolean = false) =
+        RoughDeepSearch.Input(files, rows, serves?.let { RoughServeStage.Output(it, emptySet(), 0, courts) }, r1, doubles, range)
+
+    @Test
+    fun `the gaps are the stretches of 4 s or more with no row and no R1 row, in the range`() {
+        val g = RoughDeepSearch.gaps(input(listOf(row(20.0, 30.0), row(33.0, 50.0), row(60.0, 70.0)), listOf(80.0..90.0), range = 10.0..100.0))
+        // 10-20, (30-33 is short), 50-60, 70-80, 90-100
+        assertEquals(listOf(10.0 to 20.0, 50.0 to 60.0, 70.0 to 80.0, 90.0 to 100.0), g.map { it.t0 to it.t1 })
+        assertTrue(g.all { it.file == 0 })
+    }
+
+    @Test
+    fun `a gap over two files is cut at the file end and has the seconds of each file`() {
+        val g = RoughDeepSearch.gaps(input(listOf(row(5.0, 90.0), row(130.0, 150.0)), files = listOf(file(0.0, 100), file(100.0, 100))))
+        assertEquals(listOf(RoughDeepSearch.Gap(0, 0.0, 5.0), RoughDeepSearch.Gap(0, 90.0, 100.0), RoughDeepSearch.Gap(1, 0.0, 30.0),
+            RoughDeepSearch.Gap(1, 50.0, 100.0)), g)
+    }
+
+    @Test
+    fun `the gap edges use the whole-second row end`() {
+        val g = RoughDeepSearch.gaps(input(listOf(row(20.0, 30.0)), range = 0.0..40.0))
+        assertEquals(30.0, g[1].t0, 1e-9)
+    }
+
+    @Test
+    fun `the dense plan reads 4 pictures each second from the first trigger - 1 s to the last + 2 s`() {
+        val frames = DoubleArray(30 * 200) { it / 30.0 }
+        val p = RoughDeepSearch.densePlan(frames, 100.0, 101.0)
+        val times = p.sub.map { p.ten[it] }
+        assertEquals(17, times.size)
+        times.forEachIndexed { k, t -> assertTrue(abs(t - (99.0 + k * 0.25)) <= 0.05 + 1e-9, "picture $k at $t") }
+        // the 10/s grid: the first trigger - 3 s to the last + 4 s
+        assertEquals(97.0, p.ten.first(), 1e-9)
+        assertEquals(105.0, p.ten.last(), 1e-9)
+        // one anchor each whole second, and the anchors around the read pictures are read first
+        assertEquals((97..105).map { it.toDouble() }, p.anchors.map { p.ten[it] })
+        assertTrue(p.read.containsAll(p.sub))
+        assertEquals((99..103).map { it.toDouble() }, p.read.map { p.ten[it] }.filter { abs(it - Math.round(it)) < 1e-9 })
+    }
+
+    @Test
+    fun `a dense plan with no frames is empty`() {
+        val p = RoughDeepSearch.densePlan(DoubleArray(0), 10.0, 12.0)
+        assertTrue(p.sub.isEmpty() && p.read.isEmpty() && p.ten.isEmpty())
+    }
+
+    @Test
+    fun `a trigger is a near wrist of 0_3 or more, or a far wrist of a far player of 60 px or more`() {
+        assertTrue(RoughDeepSearch.isTrigger(person(1000f, 600f, 1150f, 1060f, 0.4), null))
+        assertFalse(RoughDeepSearch.isTrigger(person(1000f, 600f, 1150f, 1060f, 0.2), null))
+        assertFalse(RoughDeepSearch.isTrigger(null, person(900f, 300f, 940f, 350f, 1.0)))
+        assertTrue(RoughDeepSearch.isTrigger(null, person(900f, 300f, 940f, 370f, 1.0)))
+        assertFalse(RoughDeepSearch.isTrigger(null, null))
+    }
+
+    @Test
+    fun `the keypoint center needs 4 keypoints with a score of 0_3 or more`() {
+        val c = assertNotNull(RoughDeepSearch.kpCenter(person(100f, 100f, 200f, 300f)))
+        assertEquals(150f, c[0], 1f)
+        assertNull(RoughDeepSearch.kpCenter(person(100f, 100f, 200f, 300f, conf = 0.2f)))
+    }
+
+    private fun toss(t: Double, near: Boolean = true, side: String? = "deuce") = RoughDeepSearch.Toss(t, near, side, t - 0.5, t)
+    private fun read(start: Double, end: Double, near: Boolean? = null, side: String? = null) =
+        RoughDeepSearch.RowRead(start, end, if (near == null) null else RoughServe.Serve(near, side))
+
+    @Test
+    fun `a toss inside a row or less than 5 s before a row start is not a find`() {
+        val (f, d) = RoughDeepSearch.decide(listOf(toss(12.0), toss(26.0), toss(40.0)), listOf(read(10.0, 15.0), read(30.0, 35.0)), emptyList())
+        assertEquals(listOf(40.0), f.map { it.toss })
+        assertEquals(listOf(12.0, 26.0), d.map { it.toss })
+        assertTrue(d.all { it.why == RoughDeepSearch.Drop.EDGE })
+    }
+
+    @Test
+    fun `a toss is a fault when the next row read has the same end and side 5 to 30 s later`() {
+        val rows = listOf(read(60.0, 70.0, true, "deuce"))
+        assertEquals(RoughDeepSearch.Drop.FAULT, RoughDeepSearch.decide(listOf(toss(50.0)), rows, emptyList()).second.single().why)
+        // another side: a point
+        assertEquals(1, RoughDeepSearch.decide(listOf(toss(50.0, side = "ad")), rows, emptyList()).first.size)
+        // 31 s before: a point
+        assertEquals(1, RoughDeepSearch.decide(listOf(toss(29.0)), rows, emptyList()).first.size)
+    }
+
+    @Test
+    fun `a toss pair 12 to 30 s apart before the next row keeps the second toss`() {
+        val (f, d) = RoughDeepSearch.decide(listOf(toss(100.0), toss(115.0)), listOf(read(200.0, 210.0)), emptyList())
+        assertEquals(listOf(115.0), f.map { it.toss })
+        assertEquals(RoughDeepSearch.Drop.FAULT, d.single().why)
+    }
+
+    @Test
+    fun `a toss 5 to 12 s after a row start or a toss of the same end and side is a second serve`() {
+        val (f, d) = RoughDeepSearch.decide(listOf(toss(108.0)), listOf(read(100.0, 104.0, true, "deuce")), emptyList())
+        assertTrue(f.isEmpty())
+        assertEquals(RoughDeepSearch.Drop.SECOND_SERVE, d.single().why)
+        val (f2, d2) = RoughDeepSearch.decide(listOf(toss(100.0), toss(108.0)), emptyList(), emptyList())
+        assertEquals(listOf(100.0), f2.map { it.toss })
+        assertEquals(listOf(108.0), d2.map { it.toss })
+    }
+
+    @Test
+    fun `a toss with no side stays as not sure and the R1 row after it is named`() {
+        val (f, _) = RoughDeepSearch.decide(listOf(toss(50.0, side = null), toss(80.0)), emptyList(), listOf(20.0..30.0, 83.0..95.0))
+        assertEquals(listOf(false, true), f.map { it.sure })
+        assertEquals(listOf(null, 1), f.map { it.r1 })
+    }
+
+    @Test
+    fun `doubles take the most common trusted row court of the file`() {
+        val a = doubleArrayOf(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
+        val b = doubleArrayOf(9.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
+        val rows = listOf(row(10.0, 20.0), row(30.0, 40.0), row(50.0, 60.0), row(120.0, 130.0))
+        val c = RoughDeepSearch.courtsOf(input(rows, files = listOf(file(0.0, 100), file(100.0, 100)), serves = List(4) { RoughServe.Serve(null, null) },
+            courts = listOf(a, b, b, null), doubles = true))
+        assertContentEquals(b, c[0])
+        assertNull(c[1])
+    }
+
+    @Test
+    fun `the saved parts come back with the same key and go with another key`() {
+        val dir = Files.createTempDirectory("deep").toFile()
+        try {
+            val s = RoughDeepStore(dir, "k1")
+            s.saveTriggers(3, RoughDeepStore.Triggers(doubleArrayOf(10.5, 20.5), 7, 2))
+            s.saveDense(1, RoughDeepStore.Dense(RoughDeepStore.Toss(10.25, false, null), 12, 3))
+            s.saveDense(2, RoughDeepStore.Dense(null, 0, 1))
+            val t = assertNotNull(RoughDeepStore(dir, "k1").triggers(3))
+            assertContentEquals(doubleArrayOf(10.5, 20.5), t.times)
+            assertEquals(7 to 2, t.pictures to t.detectorCalls)
+            assertEquals(RoughDeepStore.Toss(10.25, false, null), RoughDeepStore(dir, "k1").dense(1)?.toss)
+            assertNull(RoughDeepStore(dir, "k1").dense(2)?.toss)
+            assertNull(RoughDeepStore(dir, "k1").dense(5))
+            assertNull(RoughDeepStore(dir, "k2").triggers(3))
+            assertFalse(File(dir, "trig-3.bin").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the key of the saved parts changes with the rows and the run key`() {
+        val i1 = input(listOf(row(20.0, 30.0)))
+        val i2 = input(listOf(row(20.0, 31.0)))
+        val k = RoughDeepSearch.storeKey("run", i1, RoughDeepSearch.gaps(i1))
+        assertEquals(k, RoughDeepSearch.storeKey("run", i1, RoughDeepSearch.gaps(i1)))
+        assertNotEquals(k, RoughDeepSearch.storeKey("run", i2, RoughDeepSearch.gaps(i2)))
+        assertNotEquals(k, RoughDeepSearch.storeKey("other", i1, RoughDeepSearch.gaps(i1)))
+    }
+}

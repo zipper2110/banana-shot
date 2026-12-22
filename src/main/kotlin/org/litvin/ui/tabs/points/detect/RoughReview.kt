@@ -9,6 +9,7 @@ import org.litvin.analytics.Analytics
 import org.litvin.analytics.AnalyticsEvent
 import org.litvin.analytics.DisabledAnalytics
 import org.litvin.autodetect.DeclinedPoint
+import org.litvin.autodetect.DeepFinds
 import org.litvin.autodetect.DetectDeclined
 import org.litvin.autodetect.GapItems
 import org.litvin.autodetect.LabelFile
@@ -182,8 +183,19 @@ internal class RoughReview(
      * A197 item 32: the detected row of each automatic point (the import records of the project), read once. The Rough
      * runner gives the server end and the serve side of each row: the serve check of the score uses them.
      */
-    private val detections: Map<String, org.litvin.autodetect.PointDetection> by lazy {
+    private val runDetections: Map<String, org.litvin.autodetect.PointDetection> by lazy {
         reviewDir?.let { dir -> runCatching { org.litvin.autodetect.DetectImport.detectionsOfRecords(dir) }.getOrNull() } ?: emptyMap()
+    }
+
+    /** B-83: [runDetections] and the points that the user made from sure deep search finds in this window (null: none). */
+    private var withDeepDetections: Map<String, org.litvin.autodetect.PointDetection>? = null
+
+    private val detections: Map<String, org.litvin.autodetect.PointDetection> get() = withDeepDetections ?: runDetections
+
+    /** B-83: reads the points made from deep search finds again (a point made in this window has a new record). */
+    private fun refreshDeepDetections(records: List<DeclinedPoint>) {
+        val deep = org.litvin.autodetect.DetectImport.deepDetections(records)
+        withDeepDetections = if (deep.isEmpty()) null else runDetections + deep
     }
 
     // A197 item 33: the ends of the players across games
@@ -1203,6 +1215,7 @@ internal class RoughReview(
             // With the gap items of the run, the review does not compute gap rows from the points of now.
             // With the gap items off (GapItems.enabled), no long-gap rows show outside label mode.
             gapRows = if (labelDir == null && GapItems.enabled && !runGapItems) ReviewGaps.gapRows(points, emptySet(), { null }, { null }, gapClosed) else emptyList()
+            reviewDir?.let { dir -> refreshDeepDetections(runCatching { DetectDeclined.read(dir) }.getOrDefault(emptyList())) }
             removedRows = readRemoved()
             if (labelDir != null) refreshLabel()
             val labelOpen = labelRows.filter { it.state == LabelItem.STATE_OPEN }
@@ -2192,7 +2205,12 @@ internal class RoughReview(
     private fun removedReasons(row: DeclinedPoint): List<String> =
         if (row.candidate) {
             // R1: a curve candidate of a gap with no serve warning: the score does not expect a point there
-            val key = if (row.pointId.startsWith(WarningCandidates.CURVE_ID)) "detect.review.candidate.curve.reason" else "detect.review.candidate.reason"
+            val key = when {
+                row.pointId.startsWith(WarningCandidates.CURVE_ID) -> "detect.review.candidate.curve.reason"
+                // B-83: a find of the deep search: a serve was seen in the gap
+                row.pointId.startsWith(DeepFinds.DEEP_ID) -> "detect.review.candidate.deep.reason"
+                else -> "detect.review.candidate.reason"
+            }
             listOf(tr(key, "n" to ((row.pointEndMs - row.pointStartMs + 500) / 1000).toString()))
         } else if (row.gapItem) {
             listOf(tr("detect.review.gapItem.reason", "length" to gapLength(row)))
@@ -2310,11 +2328,16 @@ internal class RoughReview(
      * or "Not a point") does not show. None in label mode, and none without a curve.
      * R1 (the user, 2026-12-20): then the curve candidates of all gaps ([WarningCandidates.curveCandidates], id
      * [WarningCandidates.CURVE_ID] + start), also with no warning, except where they overlap a warning candidate.
+     * B-83: then the finds of the deep search of the run ([DeepFinds.candidates], id [DeepFinds.DEEP_ID] + toss), except
+     * where they overlap a row of the run, a point, a warning or R1 candidate, or a decided record. A find keeps its sure
+     * server end and serve side.
      */
     private fun candidateRows(): List<DeclinedPoint> {
         val dir = reviewDir ?: return emptyList()
         if (labelDir != null) return emptyList()
-        val curve = newestRun?.second?.curve ?: return emptyList()
+        val finds = newestRun?.second?.deepSearch?.finds.orEmpty()
+        val curve = newestRun?.second?.curve
+        if (curve == null && finds.isEmpty()) return emptyList()
         val decided = runCatching { DetectDeclined.read(dir) }.getOrDefault(emptyList()).filter { it.candidate }
         val taken = runRowsMs + points.filter { detections[it.id] == null }.map { it.startMs.toLong()..it.endMs.toLong() }
         fun startOf(point: PointV1) = detections[point.id]?.rally?.let { Math.round(it.start * 1000) } ?: point.startMs.toLong()
@@ -2339,7 +2362,27 @@ internal class RoughReview(
         val blocked = (warning + decided).map { it.pointStartMs.toLong()..it.pointEndMs.toLong() }
         val curveRows = WarningCandidates.notBlocked(WarningCandidates.curveCandidates(curve, gaps, taken), blocked)
             .map { row(WarningCandidates.CURVE_ID + it.startMs, it) }
-        return warning + curveRows
+        if (finds.isEmpty()) return warning + curveRows
+        // B-83: a find whose toss starts an R1 row (S5) is the start of that row: the row starts at the start of the find
+        // when that is earlier, and it gets the sure serve of the find. The find makes no row of its own.
+        val joinedRows = curveRows.map { r ->
+            val find = DeepFinds.joined(finds, r.pointStartMs.toLong(), r.pointEndMs.toLong()) ?: return@map r
+            val start = minOf(r.pointStartMs, Math.round(DeepFinds.pointStart(find.toss) * 1000).toInt().coerceAtLeast(0))
+            r.copy(pointStartMs = start, rallyStart = start / 1000.0, source = DeclinedPoint.SOURCE_CURVE_DEEP,
+                serverNear = find.serverNear.takeIf { find.serveSure == true }, serveSide = find.serveSide.takeIf { find.serveSure == true })
+        }
+        val deepBlocked = runRowsMs + points.flatMap { listOf(it.startMs.toLong()..it.endMs.toLong(), startOf(it)..endOf(it)) } +
+            (warning + curveRows + decided).map { it.pointStartMs.toLong()..it.pointEndMs.toLong() }
+        val own = finds.filter { f -> curveRows.none { DeepFinds.joined(listOf(f), it.pointStartMs.toLong(), it.pointEndMs.toLong()) != null } }
+        val deepRows = DeepFinds.candidates(own, deepBlocked).map { c ->
+            row(c.id, WarningCandidates.Stretch(c.startMs, c.endMs, 0.0)).copy(
+                rallyProb = null,
+                source = DeclinedPoint.SOURCE_DEEP,
+                serverNear = c.find.serverNear.takeIf { c.find.serveSure == true },
+                serveSide = c.find.serveSide.takeIf { c.find.serveSure == true },
+            )
+        }
+        return warning + joinedRows + deepRows
     }
 
     /**

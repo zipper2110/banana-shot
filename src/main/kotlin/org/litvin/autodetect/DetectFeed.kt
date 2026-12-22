@@ -58,6 +58,18 @@ class DetectFeed {
         publish(running)
     }
 
+    /**
+     * B-83: the expected [seconds] of [stage] when the runner knows them better during the run (the deep search from
+     * the real gaps): the weight of the stage becomes [seconds] / the video seconds of the run. No change with no
+     * video seconds.
+     */
+    fun stageSeconds(stage: DetectStage, seconds: Double) {
+        val running = state as? DetectState.Running ?: return
+        val video = running.videoSeconds?.takeIf { it > 0 } ?: return
+        val weights = running.weights ?: return
+        publish(running.copy(weights = weights + (stage to seconds / video)))
+    }
+
     /** A new plan for the run (A152), while no stage has started yet. */
     fun plan(plan: DetectPlan) {
         (state as? DetectState.Running)?.takeIf { it.stage == null }?.let { publish(it.copy(plan = plan)) }

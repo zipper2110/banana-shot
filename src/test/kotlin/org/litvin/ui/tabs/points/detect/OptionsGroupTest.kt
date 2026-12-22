@@ -146,7 +146,7 @@ class OptionsGroupTest {
     }
 
     @Test
-    fun `B-83 - an unfinished run with the switch off shows no deep step; a run of before continues with it`() {
+    fun `B-83 - an unfinished run with the switch off shows no deep step, a run of before continues with it`() {
         val run = EarlierRun(null, null, finished = false, error = null, openStage = null, doneStages = emptyList(), runSeconds = null,
             rallies = null, partial = false, imported = false, rangeMs = null, deepSearch = false)
         assertFalse(run.showsDeep(serve = true))

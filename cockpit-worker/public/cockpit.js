@@ -555,13 +555,17 @@
   }
 
   function renderUsage(data) {
-    const ids = ['usage-daily', 'usage-weekly', 'usage-length', 'usage-number', 'usage-os', 'versions', ...ATTRIBUTE_IDS, ...LANGUAGE_IDS];
+    const ids = ['usage-daily', 'usage-weekly', 'usage-hours-weekly', 'usage-length', 'usage-number', 'usage-os', 'versions', ...ATTRIBUTE_IDS, ...LANGUAGE_IDS];
     if (!data.app.ok) return failAll(ids, data.app.error);
     const app = data.app.data;
     const withReturning = rows => rows.map(row => ({ ...row, returning: row.sessions - row.first_sessions }));
     const series = [{ key: 'first_sessions', label: 'First sessions', color: 3 }, { key: 'returning', label: 'Returning sessions', color: 1 }];
     window.Charts.columns($('usage-daily'), { data: withReturning(app.daily), series, label: 'Sessions per day' });
     window.Charts.columns($('usage-weekly'), { data: withReturning(app.weekly), series, formatTitle: weekTitle, label: 'Sessions per week' });
+    window.Charts.columns($('usage-hours-weekly'), {
+      data: app.weekly.map(week => ({ date: week.date, hours: week.active_s / 3600 })),
+      series: [{ key: 'hours', label: 'Active hours', color: 1 }], formatTitle: weekTitle, label: 'Active hours per week',
+    });
 
     const shape = app.sessionShape;
     const total = shape.sessions || 0;

@@ -110,7 +110,7 @@ class RoughServeStage(
         }
         var again = 0
         var againRead = 0
-        val serves = try { RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads).use { pose ->
+        val serves = try { RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads, cancel = cancel).use { pose ->
             var next: Pair<Plan, Future<List<ByteArray?>>> = plan(rows[0]).let { it to read(it) }
             val first = rows.mapIndexed { i, _ ->
                 rowStart.add(null)

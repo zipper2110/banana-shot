@@ -218,7 +218,7 @@ class RoughPipeline(
             skipped(IMAGE)
             savedImage.mapIndexed { j, d -> Pictures(spans[j].first, d!!.window, d.sampled, d.samples) }
         } else stage(IMAGE) {
-            RoughImage(File(modelDir, DINO_FILE), RoughImage.ortThreads(threads)).use { img ->
+            RoughImage(File(modelDir, DINO_FILE), RoughImage.ortThreads(threads), cancel = cancel).use { img ->
                 val total = (spans.sumOf { it.second } + samples.sumOf { g -> g.sumOf { it.size } }).coerceAtLeast(1)
                 // the saved chunks of the files that are not done (read before the stage, for the part done)
                 val savedChunks = read.mapIndexed { j, info ->

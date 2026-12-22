@@ -1,35 +1,30 @@
 package org.litvin.autodetect.rough
 
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import java.io.File
 import java.nio.FloatBuffer
 import kotlin.math.sqrt
 
 /**
  * The image stage of the Rough level (A191): a port of `feat_dino.py` (the lab stays the reference). DINOv2 ViT-S/14
- * at 252 x 448 runs in ONNX Runtime on the CPU (the ONNX file of ws/s5/a191/export_dino.py: input "rgb" float
+ * at 252 x 448 runs in ONNX Runtime on the device that [OrtSelector] chooses (the ONNX file of ws/s5/a191/export_dino.py: input "rgb" float
  * [B, 252, 448, 3] of 0 to 255, outputs "clsmean" [B, 768] and "grid" [B, 2304]).
  *
  * Output for each picture: the feat_dino row (the CLS token and the mean of the patch tokens, rounded to float16 as
  * the lab file) and the feat_dinodelta row (the cosine distance to the picture before, for each of the 6 grid cells
  * and for the patch mean; computed from the float32 values, as the lab).
+ *
+ * [cancel] = true ends the wait for the first load on a GPU ([OrtSelector.open], InterruptedException).
  */
-class RoughImage(model: File, threads: Int = ortThreads(), private val batch: Int = BATCH) :
-    AutoCloseable {
+class RoughImage(
+    model: File, threads: Int = ortThreads(), private val batch: Int = BATCH, devices: OrtSelector = OrtSelector.app(),
+    cancel: () -> Boolean = { false },
+) : AutoCloseable {
     // the guard before the first ONNX Runtime load: an old C++ runtime stops the JVM there ([CppRuntime])
     init {
         CppRuntime.check()
     }
 
-    private val env = OrtEnvironment.getEnvironment()
-    private val session: OrtSession = env.createSession(model.absolutePath, OrtSession.SessionOptions().apply {
-        setIntraOpNumThreads(threads)
-        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        // E491: the threads do not spin while they wait, so the picture reader keeps its cores
-        addConfigEntry("session.intra_op.allow_spinning", "0")
-    })
+    private val net: OrtNet = devices.open(ortModel(model, threads, batch), cancel)
     private val pending = ArrayList<ByteArray>()
     private val dino = ArrayList<FloatArray>()
     private val delta = ArrayList<FloatArray>()
@@ -92,15 +87,8 @@ class RoughImage(model: File, threads: Int = ortThreads(), private val batch: In
         val input = FloatBuffer.allocate(b * px)
         for (rgb in pending) for (i in 0 until px) input.put((rgb[i].toInt() and 0xFF).toFloat())
         input.rewind()
-        OnnxTensor.createTensor(env, input, longArrayOf(b.toLong(), RoughMedia.HEIGHT.toLong(), RoughMedia.WIDTH.toLong(), 3)).use { t ->
-            session.run(mapOf("rgb" to t)).use { out ->
-                @Suppress("UNCHECKED_CAST")
-                val cm = out.get("clsmean").get().value as Array<FloatArray>
-                @Suppress("UNCHECKED_CAST")
-                val gr = out.get("grid").get().value as Array<FloatArray>
-                for (k in 0 until b) add(cm[k], gr[k])
-            }
-        }
+        val (clsmean, grid) = net.run(input, b)
+        for (k in 0 until b) add(FloatArray(2 * DIM).also { clsmean.get(it) }, FloatArray(6 * DIM).also { grid.get(it) })
         pending.clear()
     }
 
@@ -121,12 +109,35 @@ class RoughImage(model: File, threads: Int = ortThreads(), private val batch: In
     }
 
     override fun close() {
-        session.close()
+        net.close()
     }
 
     companion object {
         const val DIM = 384
         const val BATCH = 8
+
+        /** The largest difference of an output value (up to about 11) on a GPU. CoreML on the M1: 0.00003. */
+        private const val LIMIT = 0.01f
+
+        /** DINOv2 for [OrtSelector]. */
+        internal fun ortModel(file: File, threads: Int, batch: Int = BATCH) = OrtModel(
+            name = "dinov2", file = file, input = "rgb",
+            rowShape = longArrayOf(RoughMedia.HEIGHT.toLong(), RoughMedia.WIDTH.toLong(), 3),
+            batch = batch, freeDimension = "batch", outputs = listOf("clsmean", "grid"), limit = LIMIT, threads = threads,
+            // E491: the threads do not spin while they wait, so the picture reader keeps its cores
+            spin = false,
+            testInput = { testInput(batch) },
+        )
+
+        /** The known input of the self-test: the drawn player at another place in each picture. */
+        private fun testInput(batch: Int): FloatBuffer {
+            val out = FloatBuffer.allocate(batch * RoughMedia.WIDTH * RoughMedia.HEIGHT * 3)
+            for (k in 0 until batch) {
+                val picture = OrtTestInput.picture(RoughMedia.WIDTH, RoughMedia.HEIGHT, 60 + 45 * k, 200 + 5 * k, 90 + 10 * k)
+                for (v in picture) out.put((v.toInt() and 0xFF).toFloat())
+            }
+            return out.rewind()
+        }
 
         /**
          * E491: the ONNX Runtime threads of DINOv2 for [logical] processors: half of them minus 2, from 4 to 6. On the

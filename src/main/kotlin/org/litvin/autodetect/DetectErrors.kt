@@ -19,6 +19,9 @@ object DetectErrors {
     /** "cpp-runtime <version> <path of msvcp140.dll>": the C++ runtime is too old for ONNX Runtime. */
     const val CPP_RUNTIME = "cpp-runtime"
 
+    /** "ort-load <file name>": ONNX Runtime does not load, because Windows does not find this file (B-85, [OrtLoad]). */
+    const val ORT_LOAD = "ort-load"
+
     /** "tool-start <ffmpeg or ffprobe> <Windows error number or ->": the program did not start. */
     const val TOOL_START = "tool-start"
 
@@ -50,6 +53,8 @@ object DetectErrors {
     const val FULL_DISK_BYTES = 64L * 1024 * 1024
 
     fun cppRuntime(version: String, dll: File) = "$CPP_RUNTIME $version ${dll.absolutePath}"
+
+    fun ortLoad(file: String) = "$ORT_LOAD $file"
 
     /** Windows and Linux write "error=2"; macOS writes "Exec failed, error: 2". */
     fun toolStart(tool: String, e: IOException): String =
@@ -84,6 +89,7 @@ object DetectErrors {
         val rest = { from: Int -> words.drop(from).joinToString(" ") }
         return when (words[0]) {
             CPP_RUNTIME -> if (words.size >= 2) tr("detect.error.cppRuntime", "version" to words[1]) else null
+            ORT_LOAD -> if (words.size >= 2) tr("detect.error.ortLoad", "file" to rest(1)) else null
             TOOL_START -> if (words.size < 3) null
                 else if (words[2] == APP_CONTROL_BLOCK.toString()) tr("detect.error.toolBlocked", "tool" to words[1])
                 else tr("detect.error.toolStart", "tool" to words[1], "code" to if (words[2] == "-") "?" else words[2])

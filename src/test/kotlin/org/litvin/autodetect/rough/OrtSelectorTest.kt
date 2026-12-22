@@ -1,0 +1,342 @@
+package org.litvin.autodetect.rough
+
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.nio.FloatBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The choice of the device (B-84) with false devices: no model file and no GPU is necessary. */
+class OrtSelectorTest {
+    @TempDir
+    lateinit var dir: File
+
+    private val clock = AtomicLong()
+    private val folder get() = File(dir, "ort")
+    private val marks get() = File(folder, "running").listFiles().orEmpty()
+    private val mark get() = marks.singleOrNull() ?: File(folder, "running/none")
+
+    /** The right output of the toy model: two values for each row. */
+    private fun right(input: FloatBuffer, rows: Int) = FloatArray(2 * rows) { input.get(input.position() + it) * 2 + 1 }
+
+    /** A false device. [ms]: the time of one run. [output]: the values that it gives. */
+    private inner class Fake(
+        override val id: String,
+        val ms: Long = 10,
+        var driver: String = "1",
+        override val usesCache: Boolean = false,
+        val onOpen: (File?) -> Unit = {},
+        val output: (FloatBuffer, Int) -> FloatArray = ::right,
+    ) : OrtDevice {
+        @Volatile var opened = 0
+        @Volatile var closed = 0
+        var runs = 0
+        override fun version() = driver
+        override fun open(model: OrtModel, cache: File?): OrtNet {
+            opened++
+            onOpen(cache)
+            return object : OrtNet {
+                override fun run(input: FloatBuffer, rows: Int): List<FloatBuffer> {
+                    runs++
+                    clock.addAndGet(ms * 1_000_000)
+                    return listOf(FloatBuffer.wrap(output(input, rows)))
+                }
+                override fun close() { closed++ }
+            }
+        }
+    }
+
+    private val file by lazy { File(dir, "toy.onnx").apply { writeText("toy") } }
+    private val testInput = floatArrayOf(1f, 2f, 3f, 4f)
+
+    private fun model(reference: FloatArray? = floatArrayOf(3f, 5f, 7f, 9f), batch: Int = 2): OrtModel {
+        var m: OrtModel? = null
+        m = OrtModel("toy", file, "in", longArrayOf(2), batch, null, listOf("out"), limit = 0.01f, threads = 1,
+            testInput = { FloatBuffer.wrap(testInput) },
+            reference = { reference?.let { OrtReference.of(m!!.sha, listOf(FloatBuffer.wrap(it))) } })
+        return m
+    }
+
+    private fun selector(gpu: OrtDevice, cpu: OrtDevice, forced: String? = null, app: String = "2.1", free: Long = 100_000_000_000L, limitMs: Long = 20_000) =
+        OrtSelector(listOf(gpu, cpu), folder, forced, app, { "1.32" }, { free }, limitMs, clock::get)
+
+    private fun OrtNet.values(vararg v: Float) = run(FloatBuffer.wrap(v), v.size / 2)[0].let { b -> FloatArray(b.remaining()) { b.get(b.position() + it) } }
+
+    private val saved get() = File(folder, "self-tests.json").readText()
+
+    @Test
+    fun `a right and fast GPU runs the model, and the next start does not test again`() {
+        val gpu = Fake("gpu"); val cpu = Fake("cpu", ms = 100)
+        selector(gpu, cpu).open(model()).use { net ->
+            val before = gpu.runs
+            assertContentEquals(floatArrayOf(21f, 41f), net.values(10f, 20f))
+            assertEquals(before + 1, gpu.runs)
+            assertEquals(cpu.opened, cpu.closed, "the CPU session of the self-test is closed")
+        }
+        val gpu2 = Fake("gpu"); val cpu2 = Fake("cpu", ms = 100)
+        selector(gpu2, cpu2).open(model()).use { it.values(1f, 2f) }
+        assertEquals(0, cpu2.opened)
+        assertEquals(1, gpu2.runs)
+    }
+
+    @Test
+    fun `a wrong GPU output with no error selects the CPU, also at the next start`() {
+        // the Intel UHD case: the constant 0.5
+        for (wrong in listOf<(FloatBuffer, Int) -> FloatArray>(
+            { _, n -> FloatArray(2 * n) { 0.5f } },
+            { x, n -> right(x, n).also { it[3 % it.size] += 0.02f } },
+            { x, n -> right(x, n).also { it[0] = Float.NaN } },
+            { x, n -> right(x, n).copyOf(1) },
+        )) {
+            folder.deleteRecursively()
+            val gpu = Fake("gpu", output = wrong); val cpu = Fake("cpu", ms = 100)
+            selector(gpu, cpu).open(model()).use { assertContentEquals(floatArrayOf(21f, 41f), it.values(10f, 20f)) }
+            assertEquals(1, gpu.closed)
+            assertFalse(mark.exists())
+            val gpu2 = Fake("gpu", output = wrong)
+            selector(gpu2, cpu).open(model()).use { assertContentEquals(floatArrayOf(3f, 3f), it.values(1f, 1f)) }
+            assertEquals(0, gpu2.opened, "the saved self-test is used")
+        }
+    }
+
+    @Test
+    fun `a GPU that agrees with this CPU but not with the stored output is not used`() {
+        val gpu = Fake("gpu"); val cpu = Fake("cpu", ms = 100)
+        selector(gpu, cpu).open(model(floatArrayOf(3f, 5f, 7f, 8f))).close()
+        assertTrue("wrong output" in saved)
+    }
+
+    @Test
+    fun `a GPU that is not clearly faster is not used`() {
+        for ((ms, used) in listOf(79L to true, 81L to false, 300L to false)) {
+            folder.deleteRecursively()
+            val gpu = Fake("gpu", ms = ms); val cpu = Fake("cpu", ms = 100)
+            selector(gpu, cpu).open(model()).use { net ->
+                val before = gpu.runs
+                net.values(1f, 2f)
+                assertEquals(used, gpu.runs > before, "$ms ms")
+            }
+        }
+    }
+
+    @Test
+    fun `a GPU that does not open selects the CPU`() {
+        val gpu = Fake("gpu", onOpen = { error("no driver") }); val cpu = Fake("cpu", ms = 100)
+        val s = selector(gpu, cpu)
+        s.open(model()).use { assertContentEquals(floatArrayOf(3f, 5f), it.values(1f, 2f)) }
+        assertTrue("no driver" in saved)
+        assertFalse(mark.exists())
+        s.open(model()).close()
+        assertEquals(1, gpu.opened)
+    }
+
+    @Test
+    fun `no stored output for this model file selects the CPU and saves nothing`() {
+        val gpu = Fake("gpu")
+        selector(gpu, Fake("cpu", ms = 100)).open(model(reference = null)).close()
+        val other = OrtModel("toy", file, "in", longArrayOf(2), 2, null, listOf("out"), 0.01f, 1,
+            testInput = { FloatBuffer.wrap(testInput) }, reference = { OrtReference("another file", emptyList()) })
+        selector(gpu, Fake("cpu", ms = 100)).open(other).close()
+        assertEquals(0, gpu.opened)
+        assertFalse(File(folder, "self-tests.json").exists())
+    }
+
+    @Test
+    fun `an error or a bad output in the run changes to the CPU with the same input`() {
+        for (fault in listOf<() -> FloatArray>({ error("device lost") }, { floatArrayOf(Float.NaN, 1f) }, { floatArrayOf(0.5f, 0.5f) })) {
+            folder.deleteRecursively()
+            var broken = false
+            val gpu = Fake("gpu", output = { x, n -> if (broken) fault() else right(x, n) }); val cpu = Fake("cpu", ms = 100)
+            val s = selector(gpu, cpu)
+            s.open(model()).use { net ->
+                assertContentEquals(floatArrayOf(3f, 5f), net.values(1f, 2f))
+                assertTrue(mark.exists())
+                broken = true
+                assertContentEquals(floatArrayOf(7f, 9f), net.values(3f, 4f))
+                assertFalse(mark.exists())
+                assertEquals(1, gpu.closed)
+                broken = false
+                val before = gpu.runs
+                assertContentEquals(floatArrayOf(11f, 13f), net.values(5f, 6f))
+                assertEquals(before, gpu.runs, "the run stays on the CPU")
+            }
+            s.open(model()).close()
+            assertEquals(1, gpu.opened, "this app start does not use the GPU again")
+            assertEquals(cpu.opened, cpu.closed)
+        }
+    }
+
+    @Test
+    fun `a mark that an ended process left keeps the model on the CPU until the key changes`() {
+        val gpu = Fake("gpu"); val cpu = Fake("cpu", ms = 100)
+        val net = selector(gpu, cpu).open(model())
+        val left = mark
+        val text = left.readText()
+        net.close()
+        assertFalse(left.exists(), "a normal end removes the mark")
+
+        // the process ended in the driver: nothing removed the mark
+        left.writeText(text)
+        // also when the GPU has another number now
+        for (id in listOf("gpu", "gpu-1")) {
+            val gpu2 = Fake(id)
+            selector(gpu2, cpu).open(model()).use { assertContentEquals(floatArrayOf(3f, 5f), it.values(1f, 2f)) }
+            assertEquals(0, gpu2.opened)
+            assertFalse(mark.exists())
+        }
+        // a new driver: the test runs again
+        val gpu3 = Fake("gpu", driver = "2")
+        selector(gpu3, cpu).open(model()).close()
+        assertEquals(1, gpu3.opened)
+    }
+
+    @Test
+    fun `a new app version, driver or model file tests again`() {
+        val cpu = Fake("cpu", ms = 100)
+        fun cpuOpens(gpu: Fake, app: String = "2.1"): Int { val n = cpu.opened; selector(gpu, cpu, app = app).open(model()).close(); return cpu.opened - n }
+        assertEquals(1, cpuOpens(Fake("gpu")))
+        assertEquals(0, cpuOpens(Fake("gpu")))
+        assertEquals(1, cpuOpens(Fake("gpu"), app = "2.2"))
+        assertEquals(1, cpuOpens(Fake("gpu", driver = "2"), app = "2.2"))
+        file.writeText("toy 2")
+        assertEquals(1, cpuOpens(Fake("gpu", driver = "2"), app = "2.2"))
+    }
+
+    @Test
+    fun `a stop does not wait for the driver, and it does not count as a crash`() {
+        val driver = CountDownLatch(1); val loading = CountDownLatch(1)
+        val gpu = Fake("gpu", onOpen = { loading.countDown(); driver.await() }); val cpu = Fake("cpu", ms = 100)
+        assertFailsWith<InterruptedException> { selector(gpu, cpu).open(model()) { loading.count == 0L } }
+        assertTrue(mark.exists(), "the driver still loads")
+        driver.countDown()
+        waitFor { gpu.closed == 1 && !mark.exists() }
+        val gpu2 = Fake("gpu")
+        selector(gpu2, cpu).open(model()).use { it.values(1f, 2f); assertTrue(gpu2.runs > 0) }
+    }
+
+    @Test
+    fun `a new start during the load of a stopped run uses the GPU and keeps the cache`() {
+        val driver = CountDownLatch(1); val loading = CountDownLatch(1)
+        // a load fails when another load deletes its folder
+        val gpu = Fake("gpu", usesCache = true, onOpen = { c -> loading.countDown(); driver.await(); check(c!!.isDirectory) { "no folder" } })
+        val cpu = Fake("cpu", ms = 100)
+        val s = selector(gpu, cpu)
+        assertFailsWith<InterruptedException> { s.open(model()) { loading.count == 0L } }
+        thread { Thread.sleep(200); driver.countDown() }
+        s.open(model()).use { net ->
+            assertTrue(mark.exists(), "the end of the stopped load keeps the mark of the new one")
+            val n = gpu.runs
+            net.values(1f, 2f)
+            assertEquals(n + 1, gpu.runs)
+        }
+        assertFalse(mark.exists())
+        assertEquals(2, gpu.closed)
+    }
+
+    @Test
+    fun `a driver that does not answer selects the CPU`() {
+        val driver = CountDownLatch(1)
+        val gpu = Fake("gpu", onOpen = { driver.await() }); val cpu = Fake("cpu", ms = 100)
+        val s = selector(gpu, cpu, limitMs = 300)
+        s.open(model()).use { assertContentEquals(floatArrayOf(3f, 5f), it.values(1f, 2f)) }
+        assertTrue("no answer" in saved)
+        s.open(model()).close()
+        assertEquals(1, gpu.opened)
+        driver.countDown()
+        waitFor { gpu.closed == 1 }
+        assertTrue("no answer" in saved, "a late answer does not change the result")
+    }
+
+    @Test
+    fun `the property selects the CPU or one GPU`() {
+        val gpu = Fake("gpu"); val cpu = Fake("cpu", ms = 100)
+        selector(gpu, cpu, forced = "cpu").open(model()).close()
+        selector(gpu, cpu, forced = "another-gpu").open(model()).close()
+        assertEquals(0, gpu.opened)
+        assertFalse(folder.exists())
+        selector(gpu, cpu, forced = "gpu").open(model()).close()
+        assertEquals(1, gpu.opened)
+    }
+
+    @Test
+    fun `a computer with no GPU device runs the CPU and writes no files`() {
+        for ((os, arch) in listOf("Windows 11" to "aarch64", "Mac OS X" to "x86_64", "Linux" to "amd64")) {
+            assertEquals(listOf("cpu"), OrtDevices.candidates(os, arch).map { it.id })
+        }
+        // B-85: Windows x64 has the WebGPU device; without the plugin files it is unusable, and the CPU runs
+        assertEquals(listOf("webgpu", "cpu"), OrtDevices.candidates("Windows 11", "amd64").map { it.id })
+        assertEquals(listOf("coreml", "cpu"), OrtDevices.candidates("Mac OS X", "aarch64").map { it.id })
+        val cpu = Fake("cpu")
+        OrtSelector(listOf(cpu), folder, null, "2.1", { error("not necessary") }).open(model()).close()
+        assertEquals(1, cpu.opened)
+        assertEquals(0, cpu.runs)
+        assertFalse(folder.exists())
+    }
+
+    @Test
+    fun `the folder of the compiled model is used again, and old versions go`() {
+        val folders = ArrayList<File?>()
+        val cpu = Fake("cpu", ms = 100)
+        fun gpu(driver: String = "1") = Fake("gpu", driver = driver, usesCache = true, onOpen = { c -> folders += c; c?.let { File(it, "compiled").writeText("x") } })
+        selector(gpu(), cpu).open(model()).close()
+        selector(gpu(), cpu).open(model()).close()
+        val first = assertNotNull(folders[0])
+        assertEquals(first, folders[1])
+        assertTrue(File(first, "compiled").isFile)
+        // a folder of a load that did not end
+        File(first.parentFile, "ready").delete()
+        File(first, "part").writeText("x")
+        selector(gpu(), cpu).open(model()).close()
+        assertFalse(File(first, "part").exists())
+        // a new driver
+        selector(gpu("2"), cpu).open(model()).close()
+        assertFalse(first.exists())
+        assertTrue(assertNotNull(folders.last()).isDirectory)
+    }
+
+    @Test
+    fun `low disk space gives no new folder but keeps a complete one`() {
+        val folders = ArrayList<File?>()
+        val cpu = Fake("cpu", ms = 100)
+        fun gpu() = Fake("gpu", usesCache = true, onOpen = { folders += it })
+        selector(gpu(), cpu, free = 4_000_000_000L).open(model()).close()
+        assertNull(folders.last())
+        selector(gpu(), cpu, free = 6_000_000_000L).open(model()).close()
+        assertNotNull(folders.last())
+        selector(gpu(), cpu, free = 4_000_000_000L).open(model()).close()
+        assertNotNull(folders.last())
+    }
+
+    @Test
+    fun `a compiled model that does not load is made again`() {
+        val cpu = Fake("cpu", ms = 100)
+        val gpu = Fake("gpu", usesCache = true, onOpen = { c -> val f = File(c, "compiled"); if (f.isFile) error("damaged"); f.writeText("x") })
+        selector(gpu, cpu).open(model()).close()
+        selector(gpu, cpu).open(model()).use { net -> val n = gpu.runs; net.values(1f, 2f); assertEquals(n + 1, gpu.runs) }
+        assertEquals(3, gpu.opened)
+    }
+
+    @Test
+    fun `the stored outputs are for the model files of the app`() {
+        val pinned = listOf("windows", "macos").map { File("distribution/$it/native-dependencies.json").readText().lowercase() }
+        for (name in listOf("dinov2", "yolox", "hrnet")) {
+            val r = assertNotNull(OrtReference.stored(name), name)
+            for (text in pinned) assertTrue(r.modelSha in text, "$name: run OrtReferenceMain for the new model file")
+            assertTrue(r.parts.all { p -> p.values.distinct().size > 1000 && p.values.max() - p.values.min() > 0.5f }, "$name: the stored output must not be constant")
+        }
+    }
+
+    private fun waitFor(done: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000L
+        while (!done()) { assertTrue(System.nanoTime() < end, "too long"); Thread.sleep(10) }
+    }
+}

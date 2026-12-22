@@ -190,6 +190,8 @@ class OnnxRoughRunner(
             // before the media and the sound stages, so that an old C++ runtime stops the run at once
             CppRuntime.check()
             nativePath()
+            // a missing Windows file (the C++ runtime, for example) stops the run here, with the same text each time
+            OrtLoad.check()
             var range: Pair<Int, Int>? = null
             val onProgress = { name: String, part: Double ->
                 if (name != stage) {

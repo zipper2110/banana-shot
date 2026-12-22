@@ -34,7 +34,10 @@ import kotlin.concurrent.withLock
  *   input runs again there, and the run continues. The GPU gets this model again only after a new start of the app.
  * - The compiled models are in [folder] too ([cacheFolder]), about 0.8 GB for the 3 models of the detection.
  *
- * [forced] (the property [PROPERTY]): "cpu" = no GPU; the id of a GPU = only this GPU or the CPU.
+ * [forced] (the property [PROPERTY]): "cpu" = no GPU; the id of a GPU = only this GPU or the CPU. Without the property,
+ * [gpuAllowed] (the setting of the app, [allowGpu]) = false gives the CPU. Both are read at each [open], so a changed
+ * setting works at the next run; the models of a run that is open stay on their device.
+ * [preview] tells the UI the GPU that a run will try, from the saved self-tests (it does not run a self-test).
  */
 class OrtSelector(
     private val devices: List<OrtDevice>,
@@ -45,6 +48,7 @@ class OrtSelector(
     private val freeBytes: (File) -> Long = { it.usableSpace },
     private val loadLimitMs: Long = LOAD_LIMIT_MS,
     private val nanos: () -> Long = System::nanoTime,
+    private val gpuAllowed: () -> Boolean = { allowGpu() },
 ) {
     /** The device and model pairs, and the devices, with a fault in this process: they stay on the CPU. */
     private val broken = ConcurrentHashMap<String, String>()
@@ -59,8 +63,9 @@ class OrtSelector(
      */
     fun open(model: OrtModel, cancel: () -> Boolean = { false }): OrtNet {
         val cpu = devices.last()
+        val off = off()
         val reasons = devices.dropLast(1).map { gpu ->
-            val choice = if (forced != null && forced != gpu.id) Choice(null, "the property $PROPERTY is \"$forced\"") else tryGpu(gpu, model, cpu, cancel)
+            val choice = off(gpu, off)?.let { Choice(null, it.second) } ?: tryGpu(gpu, model, cpu, cancel)
             if (choice.net != null) {
                 logger.info { "ONNX model ${model.name}: ${gpu.id} (${choice.reason})" }
                 return choice.net
@@ -71,6 +76,107 @@ class OrtSelector(
         return cpu.open(model, null)
     }
 
+    /** The property, else the setting: the forced id ("cpu" or the id of a GPU) and the reason, or null. */
+    private fun off(): Pair<String, Off>? = when {
+        forced != null -> forced to Off.PROPERTY
+        // a fault of the setting must never stop a run: then the GPU is allowed, as by default
+        !runCatching { gpuAllowed() }.getOrDefault(true) -> CpuDevice.id to Off.SETTING
+        else -> null
+    }
+
+    /** The reason why [off] does not let [gpu] run, or null. */
+    private fun off(gpu: OrtDevice, off: Pair<String, Off>?): Pair<Off, String>? = when {
+        off == null || off.first == gpu.id -> null
+        off.second == Off.PROPERTY -> Off.PROPERTY to "the property $PROPERTY is \"$forced\""
+        else -> Off.SETTING to "the GPU is off in the settings of the app"
+    }
+
+    /** Why the UI shows no GPU ([Preview.off]). */
+    enum class Off {
+        /** The property [PROPERTY] (a test or a support case). */
+        PROPERTY,
+        /** The setting of the app ([allowGpu]). */
+        SETTING,
+        /** The app has no GPU device for this operating system. */
+        NO_GPU_DEVICE,
+        /** No plugin, no adapter, an earlier stop of the app in the driver, or an error ([Preview.reason]). */
+        UNUSABLE,
+        /** The saved self-test chose the CPU for each model. */
+        SELF_TEST,
+    }
+
+    /**
+     * What the UI shows before a run: [name] is the GPU that a run will try ("NVIDIA GeForce RTX 3060"), or null with
+     * [off]. [tested]: a saved self-test chose this GPU for at least one model; false: no saved self-test yet, so the
+     * first run tests the GPU and can still use the CPU. [reason]: a text for the log.
+     */
+    class Preview(val name: String?, val tested: Boolean, val off: Off?, val reason: String)
+
+    /**
+     * The GPU that the next run of [models] will try (see [Preview]). It reads the saved self-tests and does not run one.
+     * Not on the UI thread: the first call can start the GPU device (the WebGPU plugin: about 1 s) and reads the model
+     * files for their SHA-256 (about 0.5 s). Use [previewLater] from the UI.
+     */
+    fun preview(models: List<OrtModel>): Preview {
+        val gpus = devices.dropLast(1)
+        if (gpus.isEmpty()) return Preview(null, false, Off.NO_GPU_DEVICE, "the app has no GPU device for this operating system")
+        val off = off()
+        var last: Preview? = null
+        for (gpu in gpus) {
+            val p = off(gpu, off)?.let { Preview(null, false, it.first, it.second) } ?: try {
+                previewOf(gpu, models)
+            } catch (e: Exception) {
+                Preview(null, false, Off.UNUSABLE, "error: ${e.message}")
+            } catch (e: LinkageError) {
+                // ONNX Runtime does not load: the run tells it with its own error text (OrtLoad)
+                Preview(null, false, Off.UNUSABLE, "error: ${e.message}")
+            }
+            if (p.name != null) return p
+            last = p
+        }
+        return last!!
+    }
+
+    /** [preview] on its own thread: the UI gets the result later and never waits. */
+    fun previewLater(models: List<OrtModel>): CompletableFuture<Preview> {
+        val result = CompletableFuture<Preview>()
+        thread(name = "ort-preview", isDaemon = true) {
+            try {
+                result.complete(preview(models))
+            } catch (e: Throwable) {
+                result.completeExceptionally(e)
+            }
+        }
+        return result
+    }
+
+    private fun previewOf(gpu: OrtDevice, models: List<OrtModel>): Preview {
+        broken[gpu.id]?.let { return Preview(null, false, Off.UNUSABLE, it) }
+        gpu.unusable()?.let { return Preview(null, false, Off.UNUSABLE, it) }
+        val name = gpu.name() ?: gpu.id
+        // for each model: true = the saved self-test chose the GPU, false = the CPU, null = not tested yet
+        val states = models.map { model ->
+            val pair = "${gpu.version()}|${model.name}"
+            when {
+                broken[pair] != null -> false
+                !model.file.isFile -> null
+                else -> {
+                    val key = key(gpu, model)
+                    if (mark(gpu, model, key).left()) false else saved(pair, key)?.first
+                }
+            }
+        }
+        return when {
+            states.any { it == true } -> Preview(name, true, null, "saved self-test: ${gpu.id} for at least one model")
+            states.isNotEmpty() && states.all { it == false } ->
+                Preview(null, false, Off.SELF_TEST, "saved self-test: the CPU for each model")
+            else -> Preview(name, false, null, "not tested yet")
+        }
+    }
+
+    private fun mark(gpu: OrtDevice, model: OrtModel, key: String) =
+        Mark(File(folder, "running/${model.name}-${Integer.toHexString(gpu.version().hashCode())}"), key)
+
     private fun tryGpu(gpu: OrtDevice, model: OrtModel, cpu: OrtDevice, cancel: () -> Boolean): Choice {
         val pair = "${gpu.version()}|${model.name}"
         (broken[gpu.id] ?: broken[pair])?.let { return Choice(null, it) }
@@ -78,7 +184,7 @@ class OrtSelector(
         return try {
             gpu.unusable()?.let { return Choice(null, it) }
             val key = key(gpu, model)
-            val mark = Mark(File(folder, "running/${model.name}-${Integer.toHexString(gpu.version().hashCode())}"), key)
+            val mark = mark(gpu, model, key)
             if (mark.left()) {
                 save(pair, key, false, "the app stopped while this GPU loaded or ran the model")
                 mark.clear()
@@ -373,5 +479,12 @@ class OrtSelector(
 
         /** The selector of the app: the devices of this computer, with the folder "ort" in the app data folder. */
         fun app(): OrtSelector = app
+
+        /**
+         * The setting of the app "use the GPU for the detection" (true by default). The UI gives a supplier of the
+         * setting; the selector reads it at each model open ([open]).
+         */
+        @Volatile
+        var allowGpu: () -> Boolean = { true }
     }
 }

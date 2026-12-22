@@ -36,7 +36,11 @@ class OrtSelectorTest {
         override val usesCache: Boolean = false,
         val onOpen: (File?) -> Unit = {},
         val output: (FloatBuffer, Int) -> FloatArray = ::right,
+        val hardware: String? = null,
+        val fault: String? = null,
     ) : OrtDevice {
+        override fun name() = hardware
+        override fun unusable() = fault
         @Volatile var opened = 0
         @Volatile var closed = 0
         var runs = 0
@@ -66,8 +70,10 @@ class OrtSelectorTest {
         return m
     }
 
-    private fun selector(gpu: OrtDevice, cpu: OrtDevice, forced: String? = null, app: String = "2.1", free: Long = 100_000_000_000L, limitMs: Long = 20_000) =
-        OrtSelector(listOf(gpu, cpu), folder, forced, app, { "1.32" }, { free }, limitMs, clock::get)
+    private fun selector(
+        gpu: OrtDevice, cpu: OrtDevice, forced: String? = null, app: String = "2.1", free: Long = 100_000_000_000L, limitMs: Long = 20_000,
+        gpuAllowed: () -> Boolean = { true },
+    ) = OrtSelector(listOf(gpu, cpu), folder, forced, app, { "1.32" }, { free }, limitMs, clock::get, gpuAllowed)
 
     private fun OrtNet.values(vararg v: Float) = run(FloatBuffer.wrap(v), v.size / 2)[0].let { b -> FloatArray(b.remaining()) { b.get(b.position() + it) } }
 
@@ -333,6 +339,66 @@ class OrtSelectorTest {
             for (text in pinned) assertTrue(r.modelSha in text, "$name: run OrtReferenceMain for the new model file")
             assertTrue(r.parts.all { p -> p.values.distinct().size > 1000 && p.values.max() - p.values.min() > 0.5f }, "$name: the stored output must not be constant")
         }
+    }
+
+    @Test
+    fun `the setting is read at each open, and the property wins`() {
+        var allowed = false
+        val gpu = Fake("gpu"); val cpu = Fake("cpu", ms = 100)
+        val selector = selector(gpu, cpu, gpuAllowed = { allowed })
+        selector.open(model()).use { it.values(1f, 2f) }
+        assertEquals(0, gpu.opened, "the setting is off: no self-test")
+        allowed = true
+        selector.open(model()).use { it.values(1f, 2f) }
+        assertTrue(gpu.opened > 0, "the changed setting works at the next open")
+        // the property wins over the setting, in both directions
+        val gpu2 = Fake("gpu"); val cpu2 = Fake("cpu", ms = 100)
+        selector(gpu2, cpu2, forced = "gpu", gpuAllowed = { false }).open(model()).use { it.values(1f, 2f) }
+        assertTrue(gpu2.opened > 0)
+        val gpu3 = Fake("gpu")
+        selector(gpu3, cpu2, forced = "cpu", gpuAllowed = { true }).open(model()).use { it.values(1f, 2f) }
+        assertEquals(0, gpu3.opened)
+        // a fault of the setting does not stop the run: the GPU is allowed, as by default
+        val gpu4 = Fake("gpu")
+        selector(gpu4, cpu2, gpuAllowed = { error("no settings") }).open(model()).use { it.values(1f, 2f) }
+        assertTrue(gpu4.opened > 0)
+    }
+
+    @Test
+    fun `the preview gives the GPU name from the saved self-tests and runs no self-test`() {
+        val gpu = Fake("gpu", hardware = "NVIDIA GeForce RTX 3060"); val cpu = Fake("cpu", ms = 100)
+        val before = selector(gpu, cpu).previewLater(listOf(model())).get(10, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("NVIDIA GeForce RTX 3060", before.name)
+        assertFalse(before.tested, "not tested yet")
+        assertNull(before.off)
+        assertEquals(0, gpu.opened + cpu.opened, "no self-test only for the name")
+        selector(gpu, cpu).open(model()).close()
+        val after = selector(Fake("gpu", hardware = "NVIDIA GeForce RTX 3060"), cpu).preview(listOf(model()))
+        assertEquals("NVIDIA GeForce RTX 3060", after.name)
+        assertTrue(after.tested)
+        // mixed results: one model on the GPU is enough for the name
+        val other = OrtModel("other", file, "in", longArrayOf(2), 2, null, listOf("out"), limit = 0.01f, threads = 1, testInput = { FloatBuffer.wrap(testInput) })
+        assertTrue(selector(Fake("gpu"), cpu).preview(listOf(other, model())).tested)
+        // the id when the device has no name
+        assertEquals("gpu", selector(Fake("gpu"), cpu).preview(listOf(model())).name)
+    }
+
+    @Test
+    fun `the preview gives no GPU with a reason`() {
+        val cpu = Fake("cpu", ms = 100)
+        val wrong = Fake("gpu", output = { _, n -> FloatArray(2 * n) { 0.5f } })
+        selector(wrong, cpu).open(model()).close()
+        val tested = selector(Fake("gpu"), cpu).preview(listOf(model()))
+        assertNull(tested.name)
+        assertEquals(OrtSelector.Off.SELF_TEST, tested.off)
+        folder.deleteRecursively()
+        assertEquals(OrtSelector.Off.SETTING, selector(Fake("gpu"), cpu, gpuAllowed = { false }).preview(listOf(model())).off)
+        assertEquals(OrtSelector.Off.PROPERTY, selector(Fake("gpu"), cpu, forced = "cpu").preview(listOf(model())).off)
+        val noPlugin = selector(Fake("gpu", fault = "the WebGPU plugin files are not in x"), cpu).preview(listOf(model()))
+        assertEquals(OrtSelector.Off.UNUSABLE, noPlugin.off)
+        assertEquals("the WebGPU plugin files are not in x", noPlugin.reason)
+        val none = OrtSelector(listOf(cpu), folder, null, "2.1", { error("not necessary") }).preview(listOf(model()))
+        assertEquals(OrtSelector.Off.NO_GPU_DEVICE, none.off)
     }
 
     private fun waitFor(done: () -> Boolean) {

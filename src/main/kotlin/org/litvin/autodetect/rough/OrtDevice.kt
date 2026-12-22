@@ -76,6 +76,9 @@ interface OrtDevice {
     /** The reason why this computer cannot use the device now, or null. */
     fun unusable(): String? = null
 
+    /** The name of the hardware for the UI, for example "NVIDIA GeForce RTX 3060", or null when it is not known. */
+    fun name(): String? = null
+
     /** True when the device keeps compiled models in the folder that [open] gets. */
     val usesCache: Boolean get() = false
 
@@ -122,6 +125,8 @@ class CoreMlDevice : OrtDevice {
     private val versionText by lazy { "macOS ${System.getProperty("os.version")}, ${SystemFacts.cpuName().orEmpty()}" }
 
     override fun version(): String = versionText
+
+    override fun name(): String? = SystemFacts.cpuName()?.takeIf { it.isNotBlank() }
 
     override fun unusable(): String? {
         val temp = File(System.getProperty("java.io.tmpdir"))

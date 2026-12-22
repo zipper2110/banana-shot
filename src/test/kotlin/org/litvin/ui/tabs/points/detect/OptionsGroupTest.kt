@@ -24,6 +24,9 @@ class OptionsGroupTest {
 
     private fun edt(block: () -> Unit) = SwingUtilities.invokeAndWait(block)
 
+    /** The text with normal spaces: the app writes "0.5 s" with a no-break space. */
+    private fun plain(text: String) = text.replace('\u00a0', ' ').replace('\u202f', ' ')
+
     private fun OptionsGroup.find(name: String) = components.first { it.name == name }
 
     @Test
@@ -34,7 +37,7 @@ class OptionsGroupTest {
         assertFalse(group.find("detect-pad-before").isVisible)
         assertFalse(group.find("detect-pad-after").isVisible)
         assertFalse(group.find("detect-clip-diagram").isVisible)
-        assertEquals("Add time before and after the rally: 0.5 s / 0 s", group.head.summaryText)
+        assertEquals("Add time before and after the rally: 0.5 s / 0 s", plain(group.head.summaryText))
     }
 
     @Test
@@ -60,7 +63,7 @@ class OptionsGroupTest {
         val group = group()
         @Suppress("UNCHECKED_CAST")
         (group.find("detect-pad-after") as javax.swing.JComboBox<Int>).selectedItem = 1500
-        assertEquals("Add time before and after the rally: 0.5 s / 1.5 s", group.head.summaryText)
+        assertEquals("Add time before and after the rally: 0.5 s / 1.5 s", plain(group.head.summaryText))
     }
 
     @Test
@@ -93,13 +96,13 @@ class OptionsGroupTest {
         assertTrue(before.isVisible && after.isVisible)
         // The values of a new user: one place in the code
         assertEquals("Recommended: ${WizardTexts.seconds(org.litvin.autodetect.DetectSettings.NEW_USER_PAD_BEFORE_MS / 1000.0)}", before.text)
-        assertEquals("Recommended: 0.5 s", before.text)
-        assertEquals("Recommended: 0 s", after.text)
+        assertEquals("Recommended: 0.5 s", plain(before.text))
+        assertEquals("Recommended: 0 s", plain(after.text))
         assertFalse(before.changed)
         assertTrue(after.changed)
         assertEquals(org.litvin.ui.commons.Palette.FG_3, before.foreground)
         assertEquals(org.litvin.ui.commons.Palette.FG, after.foreground)
-        assertEquals("Recommended: 0 s", group.find("detect-pad-after").accessibleContext.accessibleDescription)
+        assertEquals("Recommended: 0 s", plain(group.find("detect-pad-after").accessibleContext.accessibleDescription))
         @Suppress("UNCHECKED_CAST")
         (group.find("detect-pad-after") as javax.swing.JComboBox<Int>).selectedItem = 0
         assertFalse(after.changed)

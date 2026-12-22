@@ -94,8 +94,17 @@ class RoughDeepStageTest {
         assertTrue(runner.deepRuns())
         assertFalse(OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe").deepRuns())          // no model files: no engine
         assertEquals(OnnxRoughRunner.deepSecondsFor(16), runner.stageWeights.getValue(DetectStage.DEEP), 1e-12)
-        // about 18 min for each hour of video on the dev PC (8 cores)
-        assertEquals(18.0 * 60, 3600 * OnnxRoughRunner.deepSecondsFor(16, "Windows 11", "amd64"), 1e-9)
+        // about 25 min for each hour of video on the dev PC (8 cores) before the run: 0.70 s for each gap second, 60 % gaps
+        assertEquals(25.2 * 60, 3600 * OnnxRoughRunner.deepSecondsFor(16, "Windows 11", "amd64"), 1e-9)
+        assertEquals(0.70, OnnxRoughRunner.deepGapSecondsFor(16, "Windows 11", "amd64"), 1e-12)
+        // when the rows are known: the real gaps (0-10 s, 50.3-60 s, 65-120 s; the R1 row 60-65 s is no gap)
+        assertEquals(74.7, runner.deepGapSeconds(result(dir), null, RoughServeInput())!!, 1e-9)
+        assertNull(withProperty("off") { runner.deepGapSeconds(result(dir), null, RoughServeInput()) })
+        val feed = org.litvin.autodetect.DetectFeed()
+        feed.begin(DetectState.Running(dir, ballPass = false, videoSeconds = 120.0, weights = runner.stageWeights))
+        feed.stageSeconds(DetectStage.DEEP, 74.7 * 0.70)
+        assertEquals(74.7 * 0.70 / 120, (feed.state as DetectState.Running).weights!!.getValue(DetectStage.DEEP), 1e-12)
+        assertEquals(runner.stageWeights.getValue(DetectStage.MEDIA), (feed.state as DetectState.Running).weights!!.getValue(DetectStage.MEDIA))
         val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 600_000L, File(dir, "b.mp4") to 300_000L))
         val withDeep = runner.estimateSeconds(video, null)!!
         val noDeep = withProperty("off") { before.estimateSeconds(video, null)!! }

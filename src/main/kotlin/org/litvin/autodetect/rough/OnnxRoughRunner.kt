@@ -254,6 +254,8 @@ class OnnxRoughRunner(
                 },
             )
             val input = serveInputOf(settings)
+            // B-83: the rows are known, so the deep search time comes from the real gaps (the remaining time)
+            deepGapSeconds(result, range, input)?.let { feed.stageSeconds(DetectStage.DEEP, it * deepGapSecondsFor(threads)) }
             var serveSeconds: Double? = null
             var serveFailed = false
             val serve = if (RoughServeStage.available(modelDir) && result.rows.isNotEmpty()) {
@@ -314,6 +316,20 @@ class OnnxRoughRunner(
      * part) as the progress of the pipeline. A stop throws; another fault keeps the rows, and the record says that the
      * deep search failed ([text] gets the stack trace and the counts).
      */
+    /**
+     * B-83: the gap seconds that the deep search reads in the run [result] ([RoughDeepSearch.gaps]), before the serve
+     * step (so with all rows); null when the stage does not run. Only for the time estimate: a fault gives null.
+     */
+    internal fun deepGapSeconds(result: RoughPipeline.Result, range: Pair<Int, Int>?, input: RoughServeInput): Double? {
+        if (!deepRuns()) return null
+        return runCatching {
+            val files = result.parts.filter { it.used }.map { RoughServeStage.FileRef(it.video, it.startS, it.seconds, it.probe) }
+            val r1 = RoughDeepStage.r1Rows(result.rows, result.rows, RoughDeepStage.curveOf(curveJson(result)))
+            RoughDeepSearch.gaps(RoughDeepSearch.Input(files, result.rows, null, r1, input.doubles,
+                range?.let { it.first.toDouble()..it.second.toDouble() })).sumOf { it.t1 - it.t0 }
+        }.getOrNull()
+    }
+
     internal fun deepStep(
         settings: DetectSettings,
         result: RoughPipeline.Result,
@@ -685,11 +701,21 @@ class OnnxRoughRunner(
         const val SERVE_SECONDS = 0.25
 
         /**
-         * B-83: the deep search for one second of video with [REFERENCE_CORES] cores: about 18 min for each hour of
-         * video on the dev PC (S5 lab, the fast CPU path: decode ahead and player tracking with a full detection each
-         * 6 s; 27 min before). The detector and the pose run on the CPU, as in the serve step.
+         * B-83: the deep search for one second of gap with [REFERENCE_CORES] cores (S5, this PC, CPU models and CPU
+         * decode: m1220 all 164 gaps and two lab sets, 0.64 to 0.72). The detector and the pose run on the CPU, as in
+         * the serve step.
          */
-        const val DEEP_SECONDS = 18.0 * 60 / 3600
+        const val DEEP_GAP_SECONDS = 0.70
+
+        /** B-83: the gap seconds for one second of video before the run (S5: m1220 63 %, t40 56 %). */
+        const val GAP_SHARE = 0.6
+
+        /**
+         * B-83: the deep search for one second of video before the run: [DEEP_GAP_SECONDS] × [GAP_SHARE], about 25 min
+         * for each hour of video on the dev PC (the manager, 2026-12-22; 18 min before was too low). When the rows are
+         * known, the runner uses the real gaps ([deepGapSeconds]).
+         */
+        const val DEEP_SECONDS = DEEP_GAP_SECONDS * GAP_SHARE
 
         /** B-83: the system property that turns the deep search off ("off"; tests and support only, no control in the app). */
         const val DEEP_PROPERTY = "bananashot.deepSearch"
@@ -700,6 +726,13 @@ class OnnxRoughRunner(
             os: String = System.getProperty("os.name").orEmpty(),
             arch: String = System.getProperty("os.arch").orEmpty(),
         ): Double = DEEP_SECONDS * REFERENCE_CORES / RoughImage.cores(logical, os, arch).coerceIn(1, REFERENCE_CORES)
+
+        /** B-83: the deep search for one second of gap on a computer with [logical] processors (the same rule). */
+        internal fun deepGapSecondsFor(
+            logical: Int,
+            os: String = System.getProperty("os.name").orEmpty(),
+            arch: String = System.getProperty("os.arch").orEmpty(),
+        ): Double = DEEP_GAP_SECONDS * REFERENCE_CORES / RoughImage.cores(logical, os, arch).coerceIn(1, REFERENCE_CORES)
 
         /**
          * The input of the serve step from the run settings: doubles when [DetectSettings.format] is doubles; the court

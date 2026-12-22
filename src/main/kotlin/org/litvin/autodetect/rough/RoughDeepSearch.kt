@@ -1,6 +1,13 @@
 package org.litvin.autodetect.rough
 
 import java.io.File
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import kotlin.math.abs
+import kotlin.math.ceil
 
 /**
  * The deep search (B-83; S5, gap program, 2026-12-22): it reads the gaps between the rows and looks for a serve. It
@@ -8,21 +15,31 @@ import java.io.File
  *
  * The method is the lab method of the deep search speed night (ws/s5/a_cov, "ps6" = trk6 with prefetch; the lab
  * scripts labtrig.py, trk.py, labeval.py and bwd.py are the reference):
- * 1. Gaps: the stretches of the match range with no row (found rows, removed rows and R1 rows), [MIN_GAP_S] or longer.
+ * 1. Gaps: the stretches of the match range with no row (found rows, removed rows and R1 rows), [MIN_GAP_S] or longer
+ *    (cut at the file ends).
  * 2. Trigger pass: the keyframes of each gap (one each second). The full detector ([RoughServe.nearFar]) at the gap
  *    start, then each [TRACK_S], or [RETRY_S] after a player is missing or lost (crop pose score under [LOST]); between,
- *    the box of each player follows the keypoint center of its last crop pose. The pose on the 2 player boxes.
- *    A trigger: the near wrist, or the wrist of a far player of [FAR_MIN_PX] or more, is [TRIGGER] or more
- *    ([RoughServe.wristUp]). Triggers less than [MERGE_S] apart are one group.
- * 3. Dense read of each group: [DENSE_RATE] pictures each second from the first trigger + [DENSE_FROM_S] to the last
- *    trigger + [DENSE_TO_S]; the detector on the picture nearest each whole second, the pose on the 2 player boxes
- *    between (as [RoughServeDense]); the toss by [RoughServeDense.toss]; the side: singles the diagonal rule
- *    ([RoughServeDense.singles]), doubles the court rule ([RoughServeDense.doubles], the court of the file).
- * 4. Filters: no group that starts within [EDGE_AFTER_END_S] after the end of a found or removed row; no toss less
- *    than [EDGE_BEFORE_START_S] before the start of a found or removed row; no toss inside such a row.
- * 5. Fault rules: forward (the next row read or a later toss of the same end and side 5-30 s later, before the next
- *    row) and backward (a row read or an earlier toss of the same end and side 5-12 s before).
- * While the models work on a part, a reader thread decodes the pictures of the next part (the same pictures).
+ *    the box of each player is the box of the last detector picture, moved by the change of the keypoint center of its
+ *    last crop pose. The pose on the 2 player boxes ([GROW] larger). A trigger: the near wrist, or the wrist of a far
+ *    player of [FAR_MIN_PX] or more, is [TRIGGER] or more ([RoughServe.wristUp]). Triggers less than [MERGE_S] apart
+ *    are one group.
+ * 3. A group that starts within [EDGE_AFTER_END_S] after the end of a found or removed row is not read (it belongs to
+ *    the row).
+ * 4. Dense read of each group: the pictures of the lab 10/s grid ([TEN_FROM_S]..[TEN_TO_S] around the group) nearest to
+ *    each step of 1 / [DENSE_RATE] from the first trigger + [DENSE_FROM_S] to the last trigger + [DENSE_TO_S]; the
+ *    detector on the grid picture nearest each whole second, the pose on the 2 player boxes, linear between these
+ *    pictures (as [RoughServeDense.boxAt]). The toss by [RoughServeDense.toss]; the side: singles the diagonal rule
+ *    ([RoughServeDense.singles]), doubles the court rule ([RoughServeDense.doubles] with the most common trusted row
+ *    court of the file).
+ * 5. Filters: no toss less than [EDGE_BEFORE_START_S] before the start of a found or removed row, and no toss inside
+ *    such a row.
+ * 6. Fault rules (bwd.py, the backward variant 5-12 s, row start): forward, the next row read of the same end and
+ *    side [FAULT_FROM_S]..[FAULT_TO_S] s later, or a later toss of the same end and side more than [SECOND_TO_S] and up
+ *    to [FAULT_TO_S] s later before the next row; backward, the read of the row before (its start) or an earlier toss
+ *    of the same end and side [FAULT_FROM_S]..[SECOND_TO_S] s before.
+ * Time: while the models work on a part, a reader thread decodes the pictures of the next part (the same pictures).
+ * Lab (m1220 and the 5 lab matches, 2026-12-22): 18 of 18 known finds, -43 % of the trigger pass against no tracking.
+ * Known limit: in doubles the tracked box can stay on the wrong far player up to [TRACK_S].
  */
 class RoughDeepSearch(
     private val ffmpeg: String,
@@ -34,8 +51,8 @@ class RoughDeepSearch(
      * The input of a run.
      * - [files]: the files of the match on the timeline (as for [RoughServeStage]).
      * - [rows]: all rows of the serve step input (found rows and the rows that the fault rule removed), timeline s.
-     * - [serve]: the output of [RoughServeStage.run] on [rows] (the serve reads, [RoughServeStage.Output.removed],
-     *   and for doubles [RoughServeStage.Output.courts]); null when the serve step did not run (then no row read).
+     * - [serve]: the output of [RoughServeStage.run] on [rows] (the serve reads, and for doubles
+     *   [RoughServeStage.Output.courts]); null when the serve step did not run (then no row read).
      * - [r1]: the R1 rows (curve candidates, [org.litvin.autodetect.WarningCandidates.curveCandidates]), timeline s.
      * - [doubles]: the match format (false: singles or not known).
      * - [range]: the match range on the timeline (s); null: all files.
@@ -52,8 +69,8 @@ class RoughDeepSearch(
     /**
      * A serve in a gap: [toss] = the time of the toss (timeline s, the highest wrist of the toss); [near] = the server
      * end (true: near); [side] = "deuce", "ad" or null (not known); [sure] = end and side known. [r1] = the index in
-     * [Input.r1] of the R1 row that starts less than [EDGE_BEFORE_START_S] after the toss (the toss is its start
-     * evidence), or null. [groupStart] and [groupEnd] = the first and the last trigger of its group (timeline s).
+     * [Input.r1] of the R1 row that starts less than [EDGE_BEFORE_START_S] after the toss, or holds it (the toss is its
+     * start evidence), or null. [groupStart] and [groupEnd] = the first and the last trigger of its group (timeline s).
      * The start time of a possible point is not decided here (open for the user): use [toss].
      */
     data class Find(
@@ -69,12 +86,16 @@ class RoughDeepSearch(
     /** Why a toss is not a find: the fault rule forward, the second-serve rule backward, or an edge filter. */
     enum class Drop { FAULT, SECOND_SERVE, EDGE }
 
-    /** A toss that is not a find, with the reason (for the log). */
-    data class Dropped(val toss: Double, val near: Boolean, val side: String?, val why: Drop)
+    /**
+     * A toss that is not a find, with the reason (for the log). A group that is not read ([Drop.EDGE] before the dense
+     * read) has [toss] = its first trigger and [near] = null.
+     */
+    data class Dropped(val toss: Double, val near: Boolean?, val side: String?, val why: Drop)
 
     /**
      * The result: [finds] in time order; [dropped]; the counts of the run: [gaps] and [gapSeconds] (the read gaps),
-     * [groups] (trigger groups), [pictures] (with a person), [detectorCalls]; [seconds] = wall time of the run.
+     * [groups] (trigger groups), [pictures] (with a person), [detectorCalls]; [seconds] = wall time of the run, of it
+     * [triggerSeconds] in the trigger pass and [denseSeconds] in the dense read (of this run, not of saved parts).
      */
     class Output(
         val finds: List<Find>,
@@ -85,7 +106,17 @@ class RoughDeepSearch(
         val pictures: Int,
         val detectorCalls: Int,
         val seconds: Double,
+        val triggerSeconds: Double = 0.0,
+        val denseSeconds: Double = 0.0,
     )
+
+    /** A gap of the file [file] (index in [Input.files]) from [t0] to [t1] (seconds of the file). */
+    data class Gap(val file: Int, val t0: Double, val t1: Double)
+
+    /** The people of one picture, for the lab checks: [part] "trigger" or "dense", the file, the picture time in the file. */
+    fun interface Pictures {
+        fun picture(part: String, file: Int, t: Double, near: RoughPose.Person?, far: RoughPose.Person?)
+    }
 
     fun isAvailable(): Boolean = RoughServeStage.available(modelDir)
 
@@ -101,7 +132,260 @@ class RoughDeepSearch(
         cancel: () -> Boolean = { false },
         resume: File? = null,
         key: String = "",
-    ): Output = throw NotImplementedError("RoughDeepSearch: the implementation follows (S5, B-83)")
+    ): Output = runGaps(input, gaps(input), progress, cancel, resume, key)
+
+    /** [run] on the given [gaps] (the lab checks give the gaps of the lab). [people] gets the people of each picture. */
+    internal fun runGaps(
+        input: Input,
+        gaps: List<Gap>,
+        progress: (Double) -> Unit = {},
+        cancel: () -> Boolean = { false },
+        resume: File? = null,
+        key: String = "",
+        people: Pictures? = null,
+    ): Output {
+        val wall = System.nanoTime()
+        val files = input.files
+        val store = resume?.let { RoughDeepStore(it, storeKey(key, input, gaps)) }
+        val media = RoughMedia(ffmpeg, ffprobe)
+        val starts = HashMap<Int, Double>()
+        fun startOf(j: Int) = starts.getOrPut(j) { media.startTime(files[j].video) }
+        val gapSeconds = gaps.sumOf { it.t1 - it.t0 }
+        var pictures = 0
+        var calls = 0
+        val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "deep-search-pictures").apply { isDaemon = true } }
+        try {
+            return RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads).use { pose ->
+                // 2. the trigger pass, gap by gap, in parts of [CHUNK] keyframes; the reader decodes the next part
+                val triggers = arrayOfNulls<DoubleArray>(gaps.size)
+                for ((k, g) in gaps.withIndex()) store?.triggers(k)?.let { triggers[k] = it.times; pictures += it.pictures; calls += it.detectorCalls }
+                class Part(val k: Int, val times: DoubleArray, val first: Boolean, val last: Boolean)
+                val parts = gaps.indices.filter { triggers[it] == null }.flatMap { k ->
+                    val g = gaps[k]
+                    val p = files[g.file].probe
+                    val times = p.pictureTimes.filter { it >= g.t0 && it <= g.t1 }
+                    if (times.isEmpty()) {
+                        triggers[k] = DoubleArray(0)
+                        emptyList()
+                    } else {
+                        val c = times.chunked(CHUNK)
+                        c.mapIndexed { i, ts -> Part(k, ts.toDoubleArray(), i == 0, i == c.size - 1) }
+                    }
+                }
+                fun readPart(p: Part): Future<List<ByteArray?>> {
+                    val f = files[gaps[p.k].file]
+                    val start = startOf(gaps[p.k].file)
+                    return reader.submit<List<ByteArray?>> { media.framesAt(f.video, f.probe, p.times, !f.probe.fps1, start) }
+                }
+                var done = gapSeconds - parts.map { it.k }.distinct().sumOf { gaps[it].t1 - gaps[it].t0 }
+                var next = parts.firstOrNull()?.let { readPart(it) }
+                var tracker: Tracker? = null
+                var found = ArrayList<Double>()
+                var gapPictures = 0
+                var gapCalls = 0
+                for ((i, p) in parts.withIndex()) {
+                    if (cancel()) throw InterruptedException("stopped")
+                    progress(TRIGGER_SHARE * done / maxOf(gapSeconds, 1e-9))
+                    val decoded = get(next!!)
+                    next = parts.getOrNull(i + 1)?.let { readPart(it) }
+                    val g = gaps[p.k]
+                    val f = files[g.file]
+                    val (w, h) = RoughMedia.frameSize(f.probe)
+                    if (p.first) { tracker = Tracker(pose, w, h); found = ArrayList(); gapPictures = 0; gapCalls = 0 }
+                    for ((j, img) in decoded.withIndex()) {
+                        if (cancel()) throw InterruptedException("stopped")
+                        val t = p.times[j]
+                        if (img == null) continue
+                        val (n, fa) = tracker!!.picture(t, img)
+                        if (n != null || fa != null) gapPictures++
+                        people?.picture("trigger", g.file, t, n, fa)
+                        if (isTrigger(n, fa)) found.add(t + f.startS)
+                    }
+                    if (p.last) {
+                        gapCalls = tracker!!.calls
+                        triggers[p.k] = found.toDoubleArray()
+                        store?.saveTriggers(p.k, RoughDeepStore.Triggers(triggers[p.k]!!, gapPictures, gapCalls))
+                        pictures += gapPictures
+                        calls += gapCalls
+                        done += g.t1 - g.t0
+                    }
+                }
+                val triggerS = (System.nanoTime() - wall) / 1e9
+                // the groups: the triggers of all gaps in time order, less than [MERGE_S] apart, in one file
+                val all = gaps.indices.flatMap { k -> triggers[k]!!.map { it to gaps[k].file } }.sortedBy { it.first }
+                val groups = ArrayList<Group>()
+                for ((t, j) in all) {
+                    val last = groups.lastOrNull()
+                    if (last != null && last.file == j && t - last.end < MERGE_S) last.end = t else groups.add(Group(j, t, t))
+                }
+                // 3. a group just after a row end belongs to the row: not read
+                val rowSpans = input.rows.map { it.start to RoughRows.wholeEnd(it) }.sortedBy { it.first }
+                val dropped = ArrayList<Dropped>()
+                val read = groups.withIndex().filter { (_, gr) ->
+                    val end = rowSpans.filter { it.second <= gr.start }.maxOfOrNull { it.second }
+                    val edge = end != null && gr.start - end <= EDGE_AFTER_END_S
+                    if (edge) dropped.add(Dropped(gr.start, null, null, Drop.EDGE))
+                    !edge
+                }
+                val denseStart = System.nanoTime()
+                // 4. the dense read of each group; the reader decodes the pictures of the next group
+                val courts = courtsOf(input)
+                val tosses = arrayOfNulls<RoughDeepStore.Toss>(groups.size)
+                val todo = read.filter { (k, _) ->
+                    val saved = store?.dense(k) ?: return@filter true
+                    tosses[k] = saved.toss; pictures += saved.pictures; calls += saved.detectorCalls
+                    false
+                }
+                fun densePlan(k: Int): DensePlan {
+                    val gr = groups[k]
+                    val f = files[gr.file]
+                    return densePlan(f.probe.frameTimes, gr.start - f.startS, gr.end - f.startS)
+                }
+                fun readDense(k: Int, plan: DensePlan): Future<List<ByteArray?>> {
+                    val j = groups[k].file
+                    val f = files[j]
+                    val start = startOf(j)
+                    return reader.submit<List<ByteArray?>> {
+                        plan.read.map { plan.ten[it] }.chunked(RoughServeStage.DENSE_CHUNK).flatMap { media.framesAt(f.video, f.probe, it.toDoubleArray(), false, start) }
+                    }
+                }
+                var nextD = todo.firstOrNull()?.let { (k, _) -> densePlan(k).let { it to readDense(k, it) } }
+                for ((i, kv) in todo.withIndex()) {
+                    if (cancel()) throw InterruptedException("stopped")
+                    progress(TRIGGER_SHARE + (1 - TRIGGER_SHARE) * i / todo.size)
+                    val (k, gr) = kv
+                    val (plan, pending) = nextD!!
+                    val decoded = get(pending)
+                    nextD = todo.getOrNull(i + 1)?.let { (k2, _) -> densePlan(k2).let { it to readDense(k2, it) } }
+                    val f = files[gr.file]
+                    val (w, h) = RoughMedia.frameSize(f.probe)
+                    val img = HashMap<Int, ByteArray?>()
+                    plan.read.forEachIndexed { q, idx -> img[idx] = decoded.getOrNull(q) }
+                    val r = denseRead(pose, plan, img, w, h, cancel) { idx ->
+                        media.framesAt(f.video, f.probe, doubleArrayOf(plan.ten[idx]), false, startOf(gr.file)).firstOrNull()
+                    }
+                    r.pics.forEach { people?.picture("dense", gr.file, it.t, it.near, it.far) }
+                    val court = courts[gr.file]
+                    val s = if (input.doubles) (court?.let { RoughServeDense.doubles(r.pics, RoughServeStage.courtMap(it)) }
+                        ?: RoughServeDense.toss(r.pics)?.let { RoughServe.Serve(it.near, null) } ?: RoughServe.Serve(null, null))
+                    else RoughServeDense.singles(r.pics)
+                    val toss = RoughServeDense.toss(r.pics)
+                    tosses[k] = if (toss == null || s.near == null) null else RoughDeepStore.Toss(toss.t + f.startS, s.near, s.side)
+                    val pics = r.pics.count { it.near != null || it.far != null }
+                    store?.saveDense(k, RoughDeepStore.Dense(tosses[k], pics, r.calls))
+                    pictures += pics
+                    calls += r.calls
+                }
+                val denseS = (System.nanoTime() - denseStart) / 1e9
+                // 5. and 6. the filters and the fault rules
+                val reads = input.rows.indices.map { input.serve?.serves?.getOrNull(it) }
+                val (finds, gone) = decide(
+                    read.mapNotNull { (k, gr) -> tosses[k]?.let { Toss(it.t, it.near, it.side, gr.start, gr.end) } },
+                    input.rows.mapIndexed { i, r -> RowRead(r.start, RoughRows.wholeEnd(r), reads[i]) }.sortedBy { it.start },
+                    input.r1)
+                progress(1.0)
+                Output(finds, dropped + gone, gaps.size, gapSeconds, groups.size, pictures, calls, (System.nanoTime() - wall) / 1e9, triggerS, denseS)
+            }
+        } finally {
+            reader.shutdownNow()
+        }
+    }
+
+    /** A trigger group: the file and the first and the last trigger (timeline s). */
+    private class Group(val file: Int, val start: Double, var end: Double)
+
+    /**
+     * The trigger-pass people of one gap (box tracking): the detector at the gap start, then each [TRACK_S] s, or
+     * [RETRY_S] s after a player was missing or lost; between, the detector box moved by the keypoint center change.
+     */
+    private class Tracker(private val pose: RoughPose, private val w: Int, private val h: Int) {
+        private var lastDet = Double.NEGATIVE_INFINITY
+        private val ref = arrayOfNulls<RoughPose.Person>(2)
+        private val refC = arrayOfNulls<FloatArray>(2)
+        private val lastC = arrayOfNulls<FloatArray>(2)
+        private var retry = false
+        var calls = 0
+            private set
+
+        fun picture(t: Double, img: ByteArray): Pair<RoughPose.Person?, RoughPose.Person?> {
+            if (t - lastDet >= TRACK_S - 1e-6 || (retry && t - lastDet >= RETRY_S - 1e-6)) {
+                val (n, f) = RoughServe.nearFar(pose.persons(img, w, h), w, h)
+                calls++
+                ref[0] = n
+                ref[1] = f
+                for (s in 0..1) { refC[s] = null; lastC[s] = null }
+                lastDet = t
+            }
+            val out = (0..1).map { s ->
+                val r = ref[s] ?: return@map null
+                val rc = refC[s]
+                val lc = lastC[s]
+                val dx = if (rc != null && lc != null) lc[0] - rc[0] else 0f
+                val dy = if (rc != null && lc != null) lc[1] - rc[1] else 0f
+                pose.poseBox(img, w, h, grown(r.x1 + dx, r.y1 + dy, r.x2 + dx, r.y2 + dy, w, h))
+            }
+            retry = ref.any { it == null }
+            for (s in 0..1) {
+                val p = out[s] ?: continue
+                if (p.score < LOST) { retry = true; continue }
+                val cc = kpCenter(p) ?: continue
+                if (refC[s] == null) refC[s] = cc
+                lastC[s] = cc
+            }
+            return out[0] to out[1]
+        }
+    }
+
+    /**
+     * The pictures of the dense read of a group from [a] to [b] (seconds of the file): [ten] = the lab 10/s grid
+     * pictures, [sub] = the indexes in [ten] of the read pictures, [anchors] = the indexes of the detector pictures (one
+     * each whole second), [read] = the indexes to decode first (the read pictures and the anchors around them).
+     */
+    internal class DensePlan(val ten: DoubleArray, val sub: List<Int>, val anchors: List<Int>, val read: List<Int>)
+
+    /** The pictures of a dense read and the detector calls. */
+    private class DenseRead(val pics: List<RoughServeDense.Pic>, val calls: Int)
+
+    /**
+     * The dense read: the detector ([RoughServe.nearFar]) on the anchors that the boxes need (from the read pictures out,
+     * until the player is found), the pose on the 2 player boxes of each read picture. [img] has the decoded pictures
+     * (index in [DensePlan.ten]); [more] decodes a picture that is not in it.
+     */
+    private fun denseRead(pose: RoughPose, plan: DensePlan, img: HashMap<Int, ByteArray?>, w: Int, h: Int, cancel: () -> Boolean,
+                          more: (Int) -> ByteArray?): DenseRead {
+        var calls = 0
+        val det = HashMap<Int, Pair<RoughPose.Person?, RoughPose.Person?>?>()
+        fun players(a: Int): Pair<RoughPose.Person?, RoughPose.Person?>? = det.getOrPut(a) {
+            val pic = if (img.containsKey(a)) img[a] else more(a).also { img[a] = it }
+            pic?.let { calls++; RoughServe.nearFar(pose.persons(it, w, h), w, h) }
+        }
+        fun player(a: Int, near: Boolean): RoughPose.Person? = players(a)?.let { if (near) it.first else it.second }
+        fun boxAt(i: Int, near: Boolean): FloatArray? {
+            val lo = plan.anchors.filter { it <= i }.asReversed().firstOrNull { player(it, near) != null }
+            val hi = plan.anchors.filter { it >= i }.firstOrNull { player(it, near) != null }
+            val a = lo ?: hi ?: return null
+            val b = hi ?: lo!!
+            val pl = player(a, near)!!
+            val ph = player(b, near)!!
+            val t = plan.ten
+            val f = if (a == b) 0.0 else (t[i] - t[a]) / (t[b] - t[a])
+            fun mix(x: Float, y: Float) = (x + (y - x) * f).toFloat()
+            return grown(mix(pl.x1, ph.x1), mix(pl.y1, ph.y1), mix(pl.x2, ph.x2), mix(pl.y2, ph.y2), w, h)
+        }
+        val pics = plan.sub.map { i ->
+            if (cancel()) throw InterruptedException("stopped")
+            val pic = img[i]
+            if (pic == null) RoughServeDense.Pic(plan.ten[i], null, null)
+            else RoughServeDense.Pic(plan.ten[i], boxAt(i, true)?.let { pose.poseBox(pic, w, h, it) }, boxAt(i, false)?.let { pose.poseBox(pic, w, h, it) })
+        }
+        return DenseRead(pics, calls)
+    }
+
+    /** A toss of a group (timeline s) and its group. */
+    internal data class Toss(val t: Double, val near: Boolean, val side: String?, val groupStart: Double, val groupEnd: Double)
+
+    /** A row (timeline s; [end] = the whole-second end) and its serve read (null: none). */
+    internal data class RowRead(val start: Double, val end: Double, val read: RoughServe.Serve?)
 
     companion object {
         const val STAGE = "deepSearch"
@@ -120,5 +404,174 @@ class RoughDeepSearch(
         const val FAULT_FROM_S = 5.0
         const val FAULT_TO_S = 30.0
         const val SECOND_TO_S = 12.0
+
+        /** The lab grid of the dense read: 10 pictures each second from the first trigger - 3 s to the last + 4 s. */
+        internal const val TEN_RATE = 10.0
+        internal const val TEN_FROM_S = -3.0
+        internal const val TEN_TO_S = 4.0
+
+        /** The box of a player for the crop pose is this much larger (as [RoughServeDense.GROW]). */
+        internal const val GROW = RoughServeDense.GROW
+
+        /** A keypoint counts for the center with this score or more. */
+        private const val KP_CONF = 0.3f
+
+        /** The keyframes of one decode. */
+        internal const val CHUNK = 30
+
+        /** The progress share of the trigger pass (the lab: about 0.8 of the time). */
+        private const val TRIGGER_SHARE = 0.8
+
+        /** The version of the method: a change of the method must change this text (the saved parts). */
+        const val METHOD = "deep-v1:key-track6-retry3-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12"
+
+        /** The value of a decode, with the cause of an [ExecutionException]. */
+        private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }
+
+        internal fun grown(x1: Float, y1: Float, x2: Float, y2: Float, w: Int, h: Int): FloatArray {
+            val gx = (x2 - x1) * GROW.toFloat() / 2
+            val gy = (y2 - y1) * GROW.toFloat() / 2
+            return floatArrayOf(maxOf(0f, x1 - gx), maxOf(0f, y1 - gy), minOf(w - 1f, x2 + gx), minOf(h - 1f, y2 + gy))
+        }
+
+        /** The mean (x, y) of the keypoints with a score of [KP_CONF] or more; null with fewer than 4. */
+        internal fun kpCenter(p: RoughPose.Person): FloatArray? {
+            var sx = 0f
+            var sy = 0f
+            var n = 0
+            for (k in 0 until p.kp.size / 3) if (p.kp[3 * k + 2] >= KP_CONF) { sx += p.kp[3 * k]; sy += p.kp[3 * k + 1]; n++ }
+            return if (n < 4) null else floatArrayOf(sx / n, sy / n)
+        }
+
+        /** A trigger: the near wrist, or the wrist of a far player of [FAR_MIN_PX] or more, is [TRIGGER] or more. */
+        internal fun isTrigger(near: RoughPose.Person?, far: RoughPose.Person?): Boolean {
+            val n = near?.let { RoughServe.wristUp(it) } ?: Double.NaN
+            val f = far?.takeIf { it.height >= FAR_MIN_PX }?.let { RoughServe.wristUp(it) } ?: Double.NaN
+            return (!n.isNaN() && n >= TRIGGER) || (!f.isNaN() && f >= TRIGGER)
+        }
+
+        /**
+         * 1. The gaps of [input]: the stretches of the match range with no row (found and removed rows to their whole-second
+         * end, R1 rows), [MIN_GAP_S] or longer (labtrig.py), cut at the file ends.
+         */
+        internal fun gaps(input: Input): List<Gap> {
+            val files = input.files
+            if (files.isEmpty()) return emptyList()
+            val a0 = input.range?.start ?: files.first().startS
+            val b0 = input.range?.endInclusive ?: (files.last().startS + files.last().seconds)
+            val spans = (input.rows.map { it.start to RoughRows.wholeEnd(it) } + input.r1.map { it.start to it.endInclusive }).sortedBy { it.first }
+            val out = ArrayList<Pair<Double, Double>>()
+            var cur = a0
+            for ((s, e) in spans) {
+                if (s - cur >= MIN_GAP_S) out.add(cur to minOf(s, b0))
+                cur = maxOf(cur, e)
+            }
+            if (b0 - cur >= MIN_GAP_S) out.add(cur to b0)
+            return out.filter { it.second > it.first }.flatMap { (g0, g1) ->
+                files.withIndex().mapNotNull { (j, f) ->
+                    val x0 = maxOf(g0, f.startS)
+                    val x1 = minOf(g1, f.startS + f.seconds)
+                    if (x1 > x0) Gap(j, x0 - f.startS, x1 - f.startS) else null
+                }
+            }
+        }
+
+        /**
+         * The dense plan of a group from [a] to [b] (seconds of the file) on the frame times [frames]: the lab 10/s grid
+         * ([TEN_FROM_S]..[TEN_TO_S], ServeDenseLabMain), its pictures nearest to each step of 1 / [DENSE_RATE] in
+         * [a] + [DENSE_FROM_S]..[b] + [DENSE_TO_S] (dense.py subset), the anchors (the grid picture nearest each whole
+         * second), and the pictures to decode first (the read pictures and the anchors from the one before the first read
+         * picture to the one after the last).
+         */
+        internal fun densePlan(frames: DoubleArray, a: Double, b: Double): DensePlan {
+            val w0 = a + TEN_FROM_S
+            val w1 = b + TEN_TO_S
+            val inWin = frames.filter { it >= w0 && it <= w1 }
+            val ten = if (inWin.isEmpty()) DoubleArray(0)
+            else generateSequence(w0) { it + 1.0 / TEN_RATE }.takeWhile { it <= w1 + 1e-9 }
+                .map { t -> inWin.minBy { abs(it - t) } }.distinct().toList().toDoubleArray()
+            val lo = a + DENSE_FROM_S
+            val hi = b + DENSE_TO_S
+            val inw = ten.indices.filter { ten[it] >= lo - 1e-6 && ten[it] <= hi + 1e-6 }
+            val sub = if (inw.isEmpty()) emptyList() else {
+                // numpy arange(lo, hi + 1e-9, step): ceil((stop - start) / step) values start + k * step
+                val n = ceil((hi + 1e-9 - lo) * DENSE_RATE).toInt()
+                (0 until n).map { k ->
+                    val x = lo + k / DENSE_RATE
+                    inw.minBy { abs(ten[it] - x) }
+                }.distinct().sorted()
+            }
+            val anchors = ten.indices.groupBy { Math.round(ten[it]) }.values.map { g -> g.minBy { abs(ten[it] - Math.round(ten[it])) } }.sorted()
+            val read = if (sub.isEmpty()) emptyList() else {
+                val first = anchors.lastOrNull { it <= sub.first() } ?: anchors.first()
+                val last = anchors.firstOrNull { it >= sub.last() } ?: anchors.last()
+                (sub + anchors.filter { it in first..last }).distinct().sorted()
+            }
+            return DensePlan(ten, sub, anchors, read)
+        }
+
+        /**
+         * 5. and 6.: the finds of [tosses] (in time order of the groups) with the rows [rows] (time order) and the R1 rows
+         * [r1]: the edge filters, then the fault rules (bwd.py). A toss with no side stays (not sure); it takes no part in
+         * the fault rules of the other tosses.
+         */
+        internal fun decide(tosses: List<Toss>, rows: List<RowRead>, r1: List<ClosedFloatingPointRange<Double>>): Pair<List<Find>, List<Dropped>> {
+            val dropped = ArrayList<Dropped>()
+            val kept = tosses.filter { x ->
+                val inside = rows.any { x.t >= it.start && x.t <= it.end }
+                val next = rows.firstOrNull { it.start >= x.t }
+                val edge = inside || (next != null && next.start - x.t < EDGE_BEFORE_START_S)
+                if (edge) dropped.add(Dropped(x.t, x.near, x.side, Drop.EDGE))
+                !edge
+            }
+            val sure = kept.filter { it.side != null }
+            fun same(near: Boolean?, side: String?, x: Toss) = near == x.near && side != null && side == x.side
+            val finds = ArrayList<Find>()
+            for (x in kept) {
+                val why = if (x.side == null) null else {
+                    val next = rows.firstOrNull { it.start >= x.t }
+                    val rowB = next?.start ?: Double.MAX_VALUE
+                    val prev = rows.lastOrNull { it.start < x.t - 1 }
+                    when {
+                        next?.read != null && next.read.sure && next.start - x.t in FAULT_FROM_S..FAULT_TO_S && same(next.read.near, next.read.side, x) -> Drop.FAULT
+                        sure.any { g -> g !== x && same(g.near, g.side, x) && g.t - x.t > maxOf(FAULT_FROM_S, SECOND_TO_S) && g.t - x.t <= FAULT_TO_S && g.t < rowB } -> Drop.FAULT
+                        prev?.read != null && prev.read.sure && x.t - prev.start in FAULT_FROM_S..SECOND_TO_S && same(prev.read.near, prev.read.side, x) -> Drop.SECOND_SERVE
+                        sure.any { g -> g !== x && same(g.near, g.side, x) && x.t - g.t in FAULT_FROM_S..SECOND_TO_S } -> Drop.SECOND_SERVE
+                        else -> null
+                    }
+                }
+                if (why != null) { dropped.add(Dropped(x.t, x.near, x.side, why)); continue }
+                val r = r1.indices.firstOrNull { i -> x.t <= r1[i].endInclusive && r1[i].start - x.t < EDGE_BEFORE_START_S }
+                finds.add(Find(x.t, x.near, x.side, x.side != null, r, x.groupStart, x.groupEnd))
+            }
+            return finds.sortedBy { it.toss } to dropped.sortedBy { it.toss }
+        }
+
+        /** Doubles: for each file, the most common trusted row court of its rows ([RoughServeStage.Output.courts]), or null. */
+        internal fun courtsOf(input: Input): List<DoubleArray?> {
+            val courts = input.serve?.courts ?: emptyList()
+            return input.files.indices.map { j ->
+                val f = input.files[j]
+                val mine = input.rows.indices.filter { i ->
+                    val r = input.rows[i]
+                    (input.files.lastOrNull { it.startS <= r.start + 1e-6 } ?: input.files.first()) === f
+                }.mapNotNull { courts.getOrNull(it) }
+                mine.groupBy { it.toList() }.maxByOrNull { it.value.size }?.value?.first()
+            }
+        }
+
+        /** The key of the saved parts: the run [key], the method, and the input that the parts depend on. */
+        internal fun storeKey(key: String, input: Input, gaps: List<Gap>): String {
+            val s = StringBuilder(key).append('|').append(METHOD).append('|').append(input.doubles)
+            for (f in input.files) s.append("|f ").append(f.video.absolutePath).append(' ').append(f.startS).append(' ').append(f.seconds)
+            for (g in gaps) s.append("|g ").append(g.file).append(' ').append(String.format(Locale.ROOT, "%.3f %.3f", g.t0, g.t1))
+            for ((i, r) in input.rows.withIndex()) {
+                val read = input.serve?.serves?.getOrNull(i)
+                s.append("|r ").append(String.format(Locale.ROOT, "%.3f %.3f", r.start, r.end)).append(' ').append(read?.near).append(' ').append(read?.side)
+            }
+            input.serve?.courts?.forEach { c -> s.append("|c ").append(c?.joinToString(",") { String.format(Locale.ROOT, "%.2f", it) }) }
+            val hash = MessageDigest.getInstance("SHA-256").digest(s.toString().toByteArray()).joinToString("") { String.format(Locale.ROOT, "%02x", it) }
+            return "$METHOD|$hash"
+        }
     }
 }

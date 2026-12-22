@@ -1,112 +1,15 @@
 package org.litvin.ui.tabs.points.detect
 
-import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.litvin.i18n.tr
-import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
-import org.litvin.ui.commons.WrapText
-import org.litvin.ui.commons.heightAtWidth
 import java.awt.Dimension
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.TexturePaint
 import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
-import javax.swing.JComboBox
 import javax.swing.JComponent
-import javax.swing.JLabel
-import javax.swing.JPanel
-
-/**
- * The "Clips" block of step 3 (option B, .group with .clip-grid): the head (the add icon and "Clips"), then the two
- * clip time fields at the left (labels in a 150 px column, the fields 120 x 32) and the clip diagram at the right.
- * A narrow block puts the diagram under the fields. A label that does not fit in 150 px wraps.
- */
-internal class ClipsGroup(private val before: JComboBox<Int>, private val after: JComboBox<Int>) : JPanel(null), HeightForWidth {
-    private val head = JLabel(WizardTexts.CLIPS, UiKit.icon(Material2OutlinedAL.ADD, 16, Palette.FG_3), JLabel.LEFT).apply {
-        font = UiKit.font(14f, UiKit.Weight.SEMIBOLD)
-        foreground = Palette.FG
-        iconTextGap = 8
-    }
-    private val beforeLabel = label(WizardTexts.BEFORE)
-    private val afterLabel = label(WizardTexts.AFTER)
-    private val diagram = ClipDiagram { (before.selectedItem as? Int ?: 0) to (after.selectedItem as? Int ?: 0) }
-
-    init {
-        name = "detect-clips"
-        isOpaque = false
-        listOf(head, beforeLabel, afterLabel, before, after, diagram).forEach { add(it) }
-        listOf(before, after).forEach { it.addActionListener { diagram.repaint() } }
-    }
-
-    private fun label(text: String) = WrapText(text, UiKit.font(12.5f), Palette.FG_2, 1.45f, LABEL_WIDTH)
-
-    /** The height of a row of the fields: the field, or the wrapped label when it is higher. */
-    private fun rowHeight(label: WrapText) = maxOf(FIELD_HEIGHT, label.heightForWidth(LABEL_WIDTH))
-
-    private val fieldsWidth get() = LABEL_WIDTH + COLUMN_GAP + FIELD_WIDTH
-    private val fieldsHeight get() = rowHeight(beforeLabel) + ROW_GAP + rowHeight(afterLabel)
-
-    /** True when the diagram goes at the right of the fields. */
-    private fun diagramAtRight(width: Int) = width - 2 * PAD_X - fieldsWidth - GRID_GAP >= MIN_DIAGRAM
-
-    private val headHeight get() = HEAD_TOP + head.preferredSize.height + HEAD_BOTTOM
-
-    override fun heightForWidth(width: Int): Int {
-        val body = if (diagramAtRight(width)) maxOf(fieldsHeight, ClipDiagram.HEIGHT) else fieldsHeight + GRID_GAP / 2 + ClipDiagram.HEIGHT
-        return headHeight + BODY_TOP + body + BODY_BOTTOM
-    }
-
-    override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX - 64, heightForWidth(FocusLayout.CARD_MAX - 64))
-
-    override fun doLayout() {
-        head.setBounds(PAD_X, HEAD_TOP, width - 2 * PAD_X, head.preferredSize.height)
-        val top = headHeight + BODY_TOP
-        val right = diagramAtRight(width)
-        val bodyH = if (right) maxOf(fieldsHeight, ClipDiagram.HEIGHT) else fieldsHeight
-        var y = top + (bodyH - fieldsHeight) / 2
-        for ((label, box) in listOf(beforeLabel to before, afterLabel to after)) {
-            val h = rowHeight(label)
-            val lh = label.heightForWidth(LABEL_WIDTH)
-            label.setBounds(PAD_X, y + (h - lh) / 2, LABEL_WIDTH, lh)
-            box.setBounds(PAD_X + LABEL_WIDTH + COLUMN_GAP, y + (h - FIELD_HEIGHT) / 2, FIELD_WIDTH, FIELD_HEIGHT)
-            y += h + ROW_GAP
-        }
-        if (right) {
-            val x = PAD_X + fieldsWidth + GRID_GAP
-            diagram.setBounds(x, top + (bodyH - ClipDiagram.HEIGHT) / 2, width - PAD_X - x, ClipDiagram.HEIGHT)
-        } else {
-            diagram.setBounds(PAD_X, top + fieldsHeight + GRID_GAP / 2, width - 2 * PAD_X, ClipDiagram.HEIGHT)
-        }
-    }
-
-    override fun paintComponent(g: Graphics) {
-        val g2 = UiKit.smooth(g)
-        try {
-            UiKit.paintBox(g2, 0, 0, width - 1, height - 1, FocusLayout.BOX_RADIUS, Palette.CARD, Palette.LINE)
-        } finally {
-            g2.dispose()
-        }
-    }
-
-    private companion object {
-        // .group-head: padding 12 16 6 (+1 for the border); .clip-grid: padding 12 16 16, a gap of 28
-        const val PAD_X = 17
-        const val HEAD_TOP = 13
-        const val HEAD_BOTTOM = 6
-        const val BODY_TOP = 12
-        const val BODY_BOTTOM = 17
-        const val GRID_GAP = 28
-        // .sel: columns of 150 and 120 px, gaps of 10 (rows) and 12 (columns)
-        const val LABEL_WIDTH = 150
-        const val FIELD_WIDTH = 120
-        const val FIELD_HEIGHT = 32
-        const val COLUMN_GAP = 12
-        const val ROW_GAP = 10
-        const val MIN_DIAGRAM = 220
-    }
-}
 
 /**
  * .clipdia of the mockup: a bar (34 px, --inset, --line-2, radius 6) with the time before the rally, the rally (lime)

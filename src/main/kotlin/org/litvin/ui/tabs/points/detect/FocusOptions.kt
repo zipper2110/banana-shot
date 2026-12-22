@@ -1,0 +1,278 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.kordamp.ikonli.material2.Material2OutlinedAL
+import org.litvin.i18n.tr
+import org.litvin.ui.commons.HeightForWidth
+import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.UiKit
+import org.litvin.ui.commons.WrapText
+import org.litvin.ui.commons.TextRun
+import java.awt.Cursor
+import java.awt.Dimension
+import java.awt.Graphics
+import java.awt.event.KeyEvent
+import javax.accessibility.AccessibleContext
+import javax.accessibility.AccessibleState
+import javax.accessibility.AccessibleStateSet
+import javax.swing.AbstractAction
+import javax.swing.JButton
+import javax.swing.JComboBox
+import javax.swing.JComponent
+import javax.swing.JPanel
+import javax.swing.KeyStroke
+import kotlin.math.ceil
+
+/**
+ * The "More options" block of step 3 (the user, 2026-12-22, option C of design/detect-settings-options): the clip times
+ * are in a block that is closed by default. Closed, the head has the title, and each setting on its own row as
+ * "name: value" ([OptionsHead]). Open, the head has only the title, and the clip time fields and the clip diagram are under it.
+ *
+ * Later the block also gets "Look for missed points", "Use the GPU" and the "Runs on" line (S2 and S4 work).
+ *
+ * Component IDs: detect-options, detect-options-head, detect-pad-before, detect-pad-after, detect-clip-diagram.
+ */
+internal class OptionsGroup(private val before: JComboBox<Int>, private val after: JComboBox<Int>) : JPanel(null), HeightForWidth {
+    /** True when the block shows its settings. A new wizard shows it closed. */
+    var open = false
+        set(value) {
+            if (field == value) return
+            field = value
+            head.open = value
+            body.forEach { it.isVisible = value }
+            revalidate()
+            repaint()
+        }
+
+    val head = OptionsHead { open = !open }
+    private val beforeLabel = label(WizardTexts.BEFORE)
+    private val afterLabel = label(WizardTexts.AFTER)
+    private val diagram = ClipDiagram { (before.selectedItem as? Int ?: 0) to (after.selectedItem as? Int ?: 0) }
+    private val body: List<JComponent> = listOf(beforeLabel, afterLabel, before, after, diagram)
+
+    init {
+        name = "detect-options"
+        isOpaque = false
+        add(head)
+        body.forEach { add(it); it.isVisible = false }
+        before.accessibleContext.accessibleName = WizardTexts.BEFORE
+        after.accessibleContext.accessibleName = WizardTexts.AFTER
+        listOf(before, after).forEach {
+            it.addActionListener {
+                diagram.repaint()
+                showItems()
+            }
+        }
+        showItems()
+    }
+
+    /**
+     * The rows of the closed head. The user (2026-12-22): one entry for both clip times, "Add time before and after the
+     * rally: 0.5 s / 0 s"; the open block has "Add time before the rally" and "Add time after the rally".
+     */
+    private fun showItems() {
+        head.items = listOf(
+            WizardTexts.BEFORE_AND_AFTER to WizardTexts.beforeAndAfter(before.selectedItem as? Int ?: 0, after.selectedItem as? Int ?: 0),
+        )
+    }
+
+    private fun label(text: String) = WrapText(text, UiKit.font(12.5f), Palette.FG_2, 1.45f, LABEL_WIDTH)
+
+    /** The height of a row of the fields: the field, or the wrapped label when it is higher. */
+    private fun rowHeight(label: WrapText) = maxOf(FIELD_HEIGHT, label.heightForWidth(LABEL_WIDTH))
+
+    private val fieldsWidth get() = LABEL_WIDTH + COLUMN_GAP + FIELD_WIDTH
+    private val fieldsHeight get() = rowHeight(beforeLabel) + ROW_GAP + rowHeight(afterLabel)
+
+    /** True when the diagram goes at the right of the fields. */
+    private fun diagramAtRight(width: Int) = width - BODY_X - PAD_X - fieldsWidth - GRID_GAP >= MIN_DIAGRAM
+
+    private fun bodyHeight(width: Int) =
+        if (diagramAtRight(width)) maxOf(fieldsHeight, ClipDiagram.HEIGHT) else fieldsHeight + GRID_GAP / 2 + ClipDiagram.HEIGHT
+
+    override fun heightForWidth(width: Int): Int {
+        val headHeight = BORDER + head.heightForWidth(width - 2 * BORDER)
+        return if (open) headHeight + bodyHeight(width) + BODY_BOTTOM else headHeight + BORDER
+    }
+
+    override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX - 64, heightForWidth(FocusLayout.CARD_MAX - 64))
+
+    override fun doLayout() {
+        val headHeight = head.heightForWidth(width - 2 * BORDER)
+        head.setBounds(BORDER, BORDER, width - 2 * BORDER, headHeight)
+        if (!open) return
+        val top = BORDER + headHeight
+        val right = diagramAtRight(width)
+        val bodyH = if (right) maxOf(fieldsHeight, ClipDiagram.HEIGHT) else fieldsHeight
+        var y = top + (bodyH - fieldsHeight) / 2
+        for ((label, box) in listOf(beforeLabel to before, afterLabel to after)) {
+            val h = rowHeight(label)
+            val lh = label.heightForWidth(LABEL_WIDTH)
+            label.setBounds(BODY_X, y + (h - lh) / 2, LABEL_WIDTH, lh)
+            box.setBounds(BODY_X + LABEL_WIDTH + COLUMN_GAP, y + (h - FIELD_HEIGHT) / 2, FIELD_WIDTH, FIELD_HEIGHT)
+            y += h + ROW_GAP
+        }
+        if (right) {
+            val x = BODY_X + fieldsWidth + GRID_GAP
+            diagram.setBounds(x, top + (bodyH - ClipDiagram.HEIGHT) / 2, width - PAD_X - x, ClipDiagram.HEIGHT)
+        } else {
+            diagram.setBounds(BODY_X, top + fieldsHeight + GRID_GAP / 2, width - BODY_X - PAD_X, ClipDiagram.HEIGHT)
+        }
+    }
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = UiKit.smooth(g)
+        try {
+            UiKit.paintBox(g2, 0, 0, width - 1, height - 1, FocusLayout.BOX_RADIUS, Palette.CARD, Palette.LINE)
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    private companion object {
+        const val BORDER = 1
+        const val PAD_X = 17
+        /** The fields start under the title, at the right of the arrow. */
+        const val BODY_X = BORDER + OptionsHead.TEXT_X
+        const val BODY_BOTTOM = 17
+        const val GRID_GAP = 28
+        // .sel: columns of 150 and 120 px, gaps of 10 (rows) and 12 (columns)
+        const val LABEL_WIDTH = 150
+        const val FIELD_WIDTH = 120
+        const val FIELD_HEIGHT = 32
+        const val COLUMN_GAP = 12
+        const val ROW_GAP = 10
+        const val MIN_DIAGRAM = 220
+    }
+}
+
+/**
+ * The head of the "More options" block: a button that opens and closes the block (a click, Space or Enter). It shows an
+ * arrow (right when closed, down when open) and the title. The user (2026-12-22): closed, each setting is on its own row
+ * under the title, as "name: value" ([rows]). A row that is wider than the head wraps between its words.
+ *
+ * A screen reader gets the title as the name, the rows as the description, and the state expanded or collapsed.
+ */
+internal class OptionsHead(private val toggle: () -> Unit) : JButton(WizardTexts.MORE_OPTIONS), HeightForWidth {
+    /** The settings of the closed head: the name and the value of each, one row for each. */
+    var items: List<Pair<String, String>> = emptyList()
+        set(value) {
+            if (field == value) return
+            field = value
+            rows.forEach { remove(it) }
+            rows = value.map { (name, setting) -> row(name, setting).also { add(it); it.isVisible = !open } }
+            getAccessibleContext().accessibleDescription = summaryText
+            revalidate()
+            repaint()
+        }
+
+    var open = false
+        set(value) {
+            if (field == value) return
+            field = value
+            rows.forEach { it.isVisible = !value }
+            revalidate()
+            repaint()
+        }
+
+    /** The rows of the closed head, in the order of [items]. */
+    private var rows: List<WrapText> = emptyList()
+
+    private val titleFont get() = UiKit.font(14f, UiKit.Weight.SEMIBOLD)
+    private val titleHeight get() = ceil(14f * 1.35f).toInt()
+
+    init {
+        name = "detect-options-head"
+        layout = null
+        isContentAreaFilled = false
+        isBorderPainted = false
+        isFocusPainted = false
+        isOpaque = false
+        isRolloverEnabled = true
+        horizontalAlignment = LEFT
+        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+        addActionListener { toggle() }
+        // A button reacts to Space; the head also reacts to Enter
+        getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "detect-options-toggle")
+        actionMap.put("detect-options-toggle", object : AbstractAction() {
+            override fun actionPerformed(e: java.awt.event.ActionEvent?) = doClick()
+        })
+    }
+
+    /** The rows as one text, one row on each line: "Add time before and after the rally: 0.5 s / 0 s". */
+    val summaryText: String get() = items.joinToString("\n") { (name, value) -> tr("detect.wiz.options.item", "name" to name, "value" to value) }
+
+    /** A row: the name in --fg-3 and the value in --fg-2 (600). The order of the name and the value comes from the language. */
+    private fun row(name: String, value: String): WrapText {
+        val text = tr("detect.wiz.options.item", "name" to name, "value" to MARK)
+        val font = UiKit.font(12f)
+        val runs = listOf(
+            TextRun(text.substringBefore(MARK), font, Palette.FG_3),
+            TextRun(value, UiKit.font(12f, UiKit.Weight.SEMIBOLD), Palette.FG_2),
+            TextRun(text.substringAfter(MARK, ""), font, Palette.FG_3),
+        ).filter { it.text.isNotEmpty() }
+        return WrapText(runs, ROW_LINE).apply { name = "detect-options-row" }
+    }
+
+    /** The lines of the closed rows at the head width [width], for tests. */
+    internal fun summaryLines(width: Int): List<String> = rows.flatMap { it.lineTexts(textWidth(width)) }
+
+    private fun textWidth(width: Int) = (width - TEXT_X - PAD_RIGHT).coerceAtLeast(1)
+
+    override fun heightForWidth(width: Int): Int {
+        if (open || rows.isEmpty()) return TOP + titleHeight + if (open) OPEN_BOTTOM else BOTTOM
+        return TOP + titleHeight + LINE_GAP + rows.sumOf { it.heightForWidth(textWidth(width)) } + BOTTOM
+    }
+
+    override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX - 66, heightForWidth(FocusLayout.CARD_MAX - 66))
+    override fun getMinimumSize() = Dimension(0, preferredSize.height)
+
+    override fun doLayout() {
+        var y = TOP + titleHeight + LINE_GAP
+        val w = textWidth(width)
+        for (row in rows) {
+            val h = row.heightForWidth(w)
+            row.setBounds(TEXT_X, y, w, h)
+            y += h
+        }
+    }
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = UiKit.smooth(g)
+        try {
+            if (isFocusOwner) UiKit.paintBox(g2, 0, 0, width - 1, height - 1, FocusLayout.BOX_RADIUS - 1, null, Palette.LIME_LINE)
+            val arrow = if (open) Material2OutlinedAL.EXPAND_MORE else Material2OutlinedAL.CHEVRON_RIGHT
+            val color = if (model.isRollover) Palette.FG else Palette.FG_2
+            UiKit.icon(arrow, ARROW, color).paintIcon(this, g2, PAD_LEFT, TOP + (titleHeight - ARROW) / 2)
+            UiKit.drawText(g2, text, titleFont, Palette.FG, TEXT_X.toFloat(), TOP.toFloat(), titleHeight.toFloat())
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    private val headContext by lazy { AccessibleHead() }
+
+    override fun getAccessibleContext(): AccessibleContext = headContext
+
+    /** The button with the state expanded or collapsed. */
+    private inner class AccessibleHead : AccessibleJButton() {
+        override fun getAccessibleStateSet(): AccessibleStateSet = super.getAccessibleStateSet().apply {
+            add(AccessibleState.EXPANDABLE)
+            add(if (open) AccessibleState.EXPANDED else AccessibleState.COLLAPSED)
+        }
+    }
+
+    companion object {
+        /** The arrow (20 px) and the gap after it: the title and the rows start at [TEXT_X]. */
+        private const val PAD_LEFT = 14
+        private const val ARROW = 20
+        const val TEXT_X = PAD_LEFT + ARROW + 8
+        private const val PAD_RIGHT = 16
+        private const val TOP = 11
+        private const val LINE_GAP = 2
+        private const val BOTTOM = 12
+        private const val OPEN_BOTTOM = 10
+        private const val ROW_LINE = 1.55f
+        /** A mark for the value in the text of the language; no text has it. */
+        private const val MARK = "\u0000"
+    }
+}

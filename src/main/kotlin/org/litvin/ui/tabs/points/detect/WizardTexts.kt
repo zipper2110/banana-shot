@@ -73,9 +73,11 @@ internal object WizardTexts {
     val RANGE_NEXT_TIP get() = tr("detect.wiz.range.nextTip")
     val NO_VIDEO get() = tr("detect.wiz.range.noVideo")
     val WHAT get() = tr("detect.wiz.what")
-    val CLIPS get() = tr("detect.wiz.clips")
+    val MORE_OPTIONS get() = tr("detect.wiz.options")
     val BEFORE get() = tr("detect.wiz.clips.before")
     val AFTER get() = tr("detect.wiz.clips.after")
+    /** One entry for both clip times in the closed "More options" block. */
+    val BEFORE_AND_AFTER get() = tr("detect.wiz.clips.both")
     val START get() = tr("detect.wiz.start")
     val NO_RESULT get() = tr("detect.wiz.noResult")
     val NEEDS_VIDEO get() = tr("detect.wiz.needsVideo")
@@ -137,6 +139,8 @@ internal object WizardTexts {
     val EXPORTS_BUSY get() = tr("detect.exportsBusy.note")
     val OPEN_EXPORT get() = tr("detect.exportsBusy.openExport")
 
+    fun beforeAndAfter(beforeMs: Int, afterMs: Int) =
+        tr("detect.wiz.clips.both.value", "before" to seconds(beforeMs / 1000.0), "after" to seconds(afterMs / 1000.0))
     fun seconds(value: Double) = if (value == value.toLong().toDouble()) tr("detect.wiz.seconds", "n" to value.toLong()) else tr("detect.wiz.seconds", "n" to value)
     fun failed(message: String) = tr("detect.wiz.failedMessage", "message" to message)
     fun otherProject(name: String) = tr("detect.wiz.otherProject", "name" to name)

@@ -1,0 +1,99 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.litvin.i18n.AppLanguage
+import org.litvin.i18n.I18n
+import org.litvin.i18n.Messages
+import org.litvin.ui.commons.UiKit
+import javax.accessibility.AccessibleState
+import javax.swing.SwingUtilities
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** The user (2026-12-22, option C): the "More options" block of step 3 with the clip times, closed by default. */
+class OptionsGroupTest {
+    @AfterTest
+    fun tearDown() {
+        I18n.install(Messages.english())
+    }
+
+    private fun group(beforeMs: Int = 500, afterMs: Int = 0) =
+        OptionsGroup(WizardPages.padChoice("detect-pad-before", beforeMs), WizardPages.padChoice("detect-pad-after", afterMs))
+
+    private fun edt(block: () -> Unit) = SwingUtilities.invokeAndWait(block)
+
+    private fun OptionsGroup.find(name: String) = components.first { it.name == name }
+
+    @Test
+    fun `the block is closed by default and its first row has one entry for both clip times`() = edt {
+        val group = group()
+        assertFalse(group.open)
+        assertEquals("More options", group.head.text)
+        assertFalse(group.find("detect-pad-before").isVisible)
+        assertFalse(group.find("detect-pad-after").isVisible)
+        assertFalse(group.find("detect-clip-diagram").isVisible)
+        assertEquals("Add time before and after the rally: 0.5 s / 0 s", group.head.summaryText)
+    }
+
+    @Test
+    fun `a click, Enter or Space opens and closes the block, and an open block shows no rows in its head`() = edt {
+        val group = group()
+        val closedHeight = group.heightForWidth(836)
+        group.head.doClick()
+        assertTrue(group.open)
+        assertTrue(group.find("detect-pad-before").isVisible && group.find("detect-pad-after").isVisible)
+        assertTrue(group.heightForWidth(836) > closedHeight)
+        val openHead = group.head.heightForWidth(834)
+        group.head.open = false
+        assertTrue(openHead < group.head.heightForWidth(834), "the open head has no rows")
+        group.head.open = true
+        // Enter has its own key binding; Space is the key of each button
+        group.head.actionMap.get("detect-options-toggle").actionPerformed(null)
+        assertFalse(group.open)
+        assertFalse(group.find("detect-pad-before").isVisible)
+    }
+
+    @Test
+    fun `line 2 changes with the clip times`() = edt {
+        val group = group()
+        @Suppress("UNCHECKED_CAST")
+        (group.find("detect-pad-after") as javax.swing.JComboBox<Int>).selectedItem = 1500
+        assertEquals("Add time before and after the rally: 0.5 s / 1.5 s", group.head.summaryText)
+    }
+
+    @Test
+    fun `the closed head has each setting on its own row, also in German and Russian`() = edt {
+        for (language in listOf(AppLanguage.SOURCE, AppLanguage.GERMAN, AppLanguage.RUSSIAN)) {
+            I18n.install(Messages.of(language))
+            val group = group()
+            val head = group.head
+            assertEquals(1, head.summaryLines(836).size)
+            val oneRow = head.heightForWidth(836)
+            // The 3 entries of the user: the clip times, and later the missed points and the GPU
+            head.items = head.items + listOf("Look for missed points" to "on", "Use the GPU" to "on")
+            val lines = head.summaryLines(836)
+            assertEquals(head.items.map { (n, v) -> "$n: $v" }, lines, "$language")
+            assertTrue(lines.none { "·" in it }, "$language: $lines")
+            assertTrue(head.heightForWidth(836) > oneRow)
+            // A narrow head wraps a long row between its words; no part is lost
+            val narrow = head.summaryLines(OptionsHead.TEXT_X + 16 + 140)
+            assertTrue(narrow.size > 3, "$language: $narrow")
+            assertEquals(lines.joinToString(" "), narrow.joinToString(" "), "$language")
+        }
+    }
+
+    @Test
+    fun `a screen reader gets the title, the rows and the state`() = edt {
+        val group = group()
+        val context = group.head.accessibleContext
+        assertEquals("More options", context.accessibleName)
+        assertEquals(group.head.summaryText, context.accessibleDescription)
+        assertTrue(context.accessibleStateSet.contains(AccessibleState.COLLAPSED))
+        group.head.doClick()
+        assertTrue(context.accessibleStateSet.contains(AccessibleState.EXPANDED))
+        assertEquals("Add time before the rally", group.find("detect-pad-before").accessibleContext.accessibleName)
+        assertEquals("Add time after the rally", group.find("detect-pad-after").accessibleContext.accessibleName)
+    }
+}

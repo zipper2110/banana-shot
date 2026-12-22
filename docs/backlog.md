@@ -864,7 +864,7 @@ The work for the paid version is in `backlog-paid.md`.
   author's PC (27 min before). All known finds stay.
 - Known limit: in doubles, the tracking can follow the wrong far player.
 - A found point starts 0.56 s before the ball toss. The time of the user
-  from "Time before the rally" comes on top.
+  from "Add time before the rally" comes on top.
 - Done when: one complete run in the app on one singles match and one
   doubles match gives the points of the lab.
 

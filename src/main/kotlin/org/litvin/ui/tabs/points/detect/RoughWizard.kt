@@ -102,13 +102,14 @@ internal class RoughWizard(
 
     /**
      * The user (2026-12-15): one step for the players and the settings. The work column has the players, then the clip
-     * times; the Start button and the run time are under them.
+     * times; the Start button and the run time are under them. The user (2026-12-22): the clip times are in the
+     * "More options" block, closed by default ([OptionsGroup]).
      */
     private fun playersPage(): JComponent {
         val players = playersStep ?: PlayersStep(
             host.playersScore, host::savePlayersScore, initialFormat(),
             onFormat = ::formatPicked,
-            settings = ClipsGroup(padBefore, padAfter),
+            settings = OptionsGroup(padBefore, padAfter),
         ).also { playersStep = it }
         estimate()
         return FocusPage(focusSteps, FocusCard(players.hero, players.main, foot, "detect-players-card"))

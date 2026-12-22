@@ -61,6 +61,9 @@ internal data class EarlierRun(
     /** True when the last run did not end with a result: it can continue from its cache. */
     val unfinished: Boolean get() = !finished
 
+    /** B-83: the run had the deep search step (the step started in the log). */
+    val hadDeep: Boolean get() = DetectStage.DEEP in doneStages || openStage == DetectStage.DEEP
+
     /** True when the last run failed with an error (not a stop). */
     val failed: Boolean get() = !finished && error != null
 

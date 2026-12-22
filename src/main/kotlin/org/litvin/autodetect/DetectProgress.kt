@@ -44,6 +44,8 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             DetectStage.WINNERS to 0.002,
             // A197 item 32: only the release runner has this stage, and it gives its own weight
             DetectStage.SERVE to 0.0,
+            // B-83: the same for the deep search
+            DetectStage.DEEP to 0.0,
         )
 
         /**
@@ -127,9 +129,12 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
 
         fun stages(ballPass: Boolean): List<DetectStage> = if (ballPass) DetectStage.LAB else FAST
 
-        /** A197 item 32: the stages of the run [state]; a runner with a weight for [DetectStage.SERVE] has that stage last. */
+        /**
+         * A197 item 32: the stages of the run [state]; a runner with a weight for [DetectStage.SERVE] has that stage last.
+         * B-83: a run with a weight for [DetectStage.DEEP] (the setting is on) has the deep search after it.
+         */
         fun stages(state: DetectState.Running): List<DetectStage> =
-            stages(state.ballPass) + listOfNotNull(DetectStage.SERVE.takeIf { !state.ballPass && state.weights?.containsKey(it) == true })
+            stages(state.ballPass) + listOf(DetectStage.SERVE, DetectStage.DEEP).filter { !state.ballPass && state.weights?.containsKey(it) == true }
 
         fun weight(stage: DetectStage) = WEIGHT.getValue(stage)
 

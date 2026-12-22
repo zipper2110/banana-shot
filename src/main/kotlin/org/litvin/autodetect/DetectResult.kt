@@ -256,6 +256,8 @@ data class DetectResult(
      * before.
      */
     val format: ResultFormat? = null,
+    /** B-83: the record of the deep search ([DeepSearchRecord]), or null: the setting was off, or a result of before. */
+    val deepSearch: DeepSearchRecord? = null,
 ) {
     /** The match range of the run in ms, or null for the full video. The import skips the rallies outside it. */
     fun rangeMs(): LongRange? = range?.takeIf { it.size == 2 }?.let { (it[0] * 1000).toLong()..(it[1] * 1000).toLong() }

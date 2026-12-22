@@ -22,6 +22,12 @@ enum class DetectStage(val code: String) {
      * fault rule. Only the release runner has it: it is not a stage of the lab script ([LAB]).
      */
     SERVE("serve"),
+
+    /**
+     * B-83: the deep search for missed points in the gaps between the rows, after [SERVE]. Only the release runner has
+     * it, and only with the setting on ([DetectSettings.deepSearch]).
+     */
+    DEEP("deepSearch"),
     ;
 
     companion object {
@@ -30,8 +36,12 @@ enum class DetectStage(val code: String) {
         /** A194: the stages of a Rough run (no ball pass): the rally boundaries from the sound and the picture. */
         val ROUGH: List<DetectStage> get() = listOf(MEDIA, AUDIO, IMAGE, RALLIES, SERVE)
 
-        /** The stages of the lab script (all but [SERVE]), in run order. */
-        val LAB: List<DetectStage> get() = entries.filter { it != SERVE }
+        /** The stages of the lab script (all but [SERVE] and [DEEP]), in run order. */
+        val LAB: List<DetectStage> get() = entries.filter { it != SERVE && it != DEEP }
+
+        /** The stages of a Rough run for the step strips: [ROUGH] with [SERVE] only for [serve], and [DEEP] for [deep]. */
+        fun rough(serve: Boolean, deep: Boolean = false): List<DetectStage> =
+            ROUGH.filter { serve || it != SERVE } + listOfNotNull(DEEP.takeIf { deep })
     }
 }
 

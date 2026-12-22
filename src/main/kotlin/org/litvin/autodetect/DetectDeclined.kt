@@ -37,7 +37,23 @@ data class DeclinedPoint(
     val kept: Boolean? = null,
     /** A gap item ([gapItem]): the point that the user added there in the review, or null. */
     val addedId: String? = null,
+    /**
+     * B-83: a possible point of the deep search ([DeepFinds]): the sure server end and serve side of its find (both
+     * null when the find is not sure). A point made from it gets them ([deepDetection]). Null for all other records.
+     */
+    val serverNear: Boolean? = null,
+    val serveSide: String? = null,
 ) {
+    /**
+     * B-83: the detected row of the point that the user made from a find of the deep search ([addedId]), with the sure
+     * server end and serve side of the find. Null for other records and for a find that is not sure.
+     */
+    fun deepDetection(): DetectedRally? {
+        if (!candidate || addedId == null || serverNear == null || serveSide == null) return null
+        return DetectedRally(start = rallyStart ?: pointStartMs / 1000.0, end = rallyEnd ?: pointEndMs / 1000.0, prob = rallyProb,
+            serverNear = serverNear, serveSide = serveSide, serveSure = true)
+    }
+
     /** A197 item 32: a clip that a rule removed and that the user did not check yet. */
     @get:com.fasterxml.jackson.annotation.JsonIgnore
     val openRemoved: Boolean get() = removedBy == REMOVED_BY_RULE && kept != true

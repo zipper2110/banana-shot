@@ -582,8 +582,16 @@ object DetectImport {
                 }
             }
         }
+        found.putAll(deepDetections(DetectDeclined.read(projectDir)))
         return found
     }
+
+    /**
+     * B-83: the detected rows of the points that the user made from sure finds of the deep search ([DeclinedPoint.deepDetection]),
+     * by point id. The serve check of the review uses their server end and serve side as those of a row.
+     */
+    fun deepDetections(records: List<DeclinedPoint>): Map<String, PointDetection> =
+        records.mapNotNull { r -> r.deepDetection()?.let { rally -> r.addedId!! to PointDetection(rally, swapped = false, level = DetectLevel.BASIC) } }.toMap()
 
     /** The newest result file of the project, or null when the project has none. */
     fun latestResult(projectDir: File): File? =

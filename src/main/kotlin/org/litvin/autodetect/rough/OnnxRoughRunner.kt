@@ -160,6 +160,9 @@ class OnnxRoughRunner(
         return cost * SECONDS_PER_VIDEO_SECOND + read * afterRowsSeconds(deep)
     }
 
+    /** B-85: the GPU of the next run, for the UI ([Companion.gpuPreview] with the models of this runner). */
+    override fun gpuPreview(): CompletableFuture<OrtSelector.Preview> = Companion.gpuPreview(modelDir)
+
     /** B-83: the estimate of a run with or without the deep search (the setting "Look for missed points"). */
     override fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?, deepSearch: Boolean): Double? =
         estimateVideo(video, rangeMs, deepSearch)

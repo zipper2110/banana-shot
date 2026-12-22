@@ -109,7 +109,10 @@ internal class RoughWizard(
         val players = playersStep ?: PlayersStep(
             host.playersScore, host::savePlayersScore, initialFormat(),
             onFormat = ::formatPicked,
-            settings = OptionsGroup(padBefore, padAfter, deepSearch.takeIf { hasDeep() }),
+            settings = OptionsGroup(padBefore, padAfter, deepSearch.takeIf { hasDeep() }, useGpu).also {
+                it.gpuView = gpuView
+                options = it
+            },
         ).also { playersStep = it }
         estimate()
         return FocusPage(focusSteps, FocusCard(players.hero, players.main, foot, "detect-players-card"))
@@ -258,6 +261,29 @@ internal class RoughWizard(
     private val deepSearch = org.litvin.ui.commons.SwitchBox("").apply {
         isSelected = saved.deepSearch
         addActionListener { showTime() }
+    }
+
+    /**
+     * B-85 (the user, 2026-12-22): "Use the GPU" in "More options", saved like the clip times. The selector of the app
+     * reads the saved value at each model open ([org.litvin.autodetect.rough.OrtSelector.allowGpu]).
+     */
+    private val useGpu = org.litvin.ui.commons.SwitchBox("").apply {
+        isSelected = saved.detectGpu
+        addActionListener { gpuChanged() }
+    }
+
+    /** B-85: the GPU answer of the runner ([askGpu]); asked at the open of the wizard, so step 3 does not jump. */
+    private var gpuView: GpuView = GpuView.Unknown
+        set(value) {
+            field = value
+            options?.gpuView = value
+        }
+
+    /** The "More options" block of the players step, made with it. */
+    private var options: OptionsGroup? = null
+
+    init {
+        askGpu()
     }
 
     /** The estimated run time in seconds for [estimatedFor] (the match range in ms, or null for all), or null. */
@@ -1029,6 +1055,26 @@ internal class RoughWizard(
         start?.estimate = timeText.text
     }
 
+    /**
+     * B-85: asks the runner for the GPU of the next run. The answer comes on another thread; the UI never waits (the first
+     * question starts the WebGPU plugin, about 1 s). A runner that does not tell keeps [GpuView.Unknown].
+     */
+    private fun askGpu() {
+        val answer = runCatching { engine.gpuPreview() }.getOrNull() ?: return
+        answer.whenComplete { preview, fault ->
+            EventQueue.invokeLater { if (!disposed) gpuView = GpuView.of(preview, fault) }
+        }
+    }
+
+    /**
+     * B-85: the user turned "Use the GPU" on or off. The value is saved at once, so that the selector reads it. Turned on
+     * after the setting had turned the GPU off: the runner is asked again for the name of the GPU.
+     */
+    private fun gpuChanged() {
+        saveSettings(settings())
+        if (useGpu.isSelected && gpuView == GpuView.Setting) askGpu()
+    }
+
     /** A197 item 32: the runner has the serve step (its pose models are there). */
     private fun hasServe(): Boolean = engine.stageWeights?.containsKey(org.litvin.autodetect.DetectStage.SERVE) == true
 
@@ -1048,6 +1094,7 @@ internal class RoughWizard(
         format = playersStep?.format ?: host.projectDir?.let(MatchFormatChoice::read),
         // B-83: a runner with no deep search keeps the saved choice
         deepSearch = if (hasDeep()) deepSearch.isSelected else saved.deepSearch,
+        detectGpu = useGpu.isSelected,
     ).normalized()
 
     /** The settings of the controls now. For the tests. */

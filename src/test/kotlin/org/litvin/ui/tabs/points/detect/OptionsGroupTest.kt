@@ -146,6 +146,65 @@ class OptionsGroupTest {
     }
 
     @Test
+    fun `B-85 - the GPU row and the Runs on line follow the answer of the runner, with no overlap in German`() = edt {
+        for (language in listOf(AppLanguage.SOURCE, AppLanguage.GERMAN)) {
+            I18n.install(Messages.of(language))
+            val deep = org.litvin.ui.commons.SwitchBox("").apply { isSelected = true }
+            val gpu = org.litvin.ui.commons.SwitchBox("").apply { isSelected = true }
+            val group = OptionsGroup(WizardPages.padChoice("detect-pad-before", 500), WizardPages.padChoice("detect-pad-after", 0), deep, gpu)
+            val row = group.find("detect-gpu-row") as SwitchRow
+            val runsOn = group.find("detect-runs-on") as RunsOnLine
+            fun visible() = group.open.also { group.open = true }.let { was -> (row.isVisible to runsOn.isVisible).also { group.open = was } }
+            // No answer yet: no GPU row, no Runs on line, two closed rows
+            assertEquals(false to false, visible())
+            assertEquals(2, group.head.summaryLines(836).size)
+            val closedBefore = group.heightForWidth(836)
+            // A GPU: the row, its closed row, and its name
+            group.gpuView = GpuView.Gpu("NVIDIA GeForce RTX 3060")
+            assertEquals(true to true, visible())
+            assertEquals("${WizardTexts.USE_GPU}: ${WizardTexts.onOff(true)}", group.head.summaryLines(836)[2])
+            assertEquals(WizardTexts.runsOn("NVIDIA GeForce RTX 3060").let { (t, d) -> t.replace(RunsOnLine.MARK, d) }, runsOn.lineText)
+            assertFalse(runsOn.topLine)
+            assertEquals(WizardTexts.USE_GPU, gpu.accessibleContext.accessibleName)
+            assertTrue(closedBefore < group.heightForWidth(836))
+            gpu.doClick()                                                           // off: the processor
+            assertEquals(WizardTexts.runsOn(WizardTexts.RUNS_ON_GPU_OFF).let { (t, d) -> t.replace(RunsOnLine.MARK, d) }, runsOn.lineText)
+            assertTrue(row.recommendedLabel.changed)
+            // The setting turned the GPU off: the row stays
+            group.gpuView = GpuView.Setting
+            assertEquals(true to true, visible())
+            // No usable GPU: no row, the processor and the reason, a line above
+            group.gpuView = GpuView.None
+            assertEquals(false to true, visible())
+            assertEquals(2, group.head.summaryLines(836).size)
+            assertEquals(WizardTexts.runsOnNoGpu(WizardTexts.RUNS_ON_CPU).let { (t, d) -> t.replace(RunsOnLine.MARK, d) }, runsOn.lineText)
+            assertTrue(runsOn.topLine)
+            // The layout: the Runs on line under the last switch row, inside the block, at two widths
+            group.gpuView = GpuView.Gpu("NVIDIA GeForce RTX 3060")
+            group.open = true
+            for (width in listOf(560, 836)) {
+                group.setSize(width, group.heightForWidth(width))
+                group.doLayout()
+                assertTrue(runsOn.y >= row.y + row.height, "$language $width: Runs on under the GPU row")
+                assertTrue(runsOn.y + runsOn.height <= group.height, "$language $width: Runs on inside the block")
+                assertTrue(row.y >= (group.find("detect-deep-search-row") as SwitchRow).let { it.y + it.height })
+            }
+        }
+    }
+
+    @Test
+    fun `B-85 - the view of each answer of the runner`() {
+        fun preview(name: String?, off: org.litvin.autodetect.rough.OrtSelector.Off?) =
+            org.litvin.autodetect.rough.OrtSelector.Preview(name, tested = false, off = off, reason = "")
+        assertEquals(GpuView.Gpu("Apple M1 GPU"), GpuView.of(preview("Apple M1 GPU", null)))
+        assertEquals(GpuView.Setting, GpuView.of(preview(null, org.litvin.autodetect.rough.OrtSelector.Off.SETTING)))
+        for (off in org.litvin.autodetect.rough.OrtSelector.Off.entries - org.litvin.autodetect.rough.OrtSelector.Off.SETTING) {
+            assertEquals(GpuView.None, GpuView.of(preview(null, off)), "$off")
+        }
+        assertEquals(GpuView.None, GpuView.of(null, IllegalStateException("no plugin")))
+    }
+
+    @Test
     fun `B-83 - an unfinished run with the switch off shows no deep step, a run of before continues with it`() {
         val run = EarlierRun(null, null, finished = false, error = null, openStage = null, doneStages = emptyList(), runSeconds = null,
             rallies = null, partial = false, imported = false, rangeMs = null, deepSearch = false)

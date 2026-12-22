@@ -49,7 +49,16 @@ class RoughWizardTest {
         override val supportsSeveralFiles: Boolean = false,
         /** B-83: the runner has the deep search stage; a run without it takes half the time. */
         private val deep: Boolean = false,
+        /** B-85: the GPU answers, one for each question; empty: the runner does not tell. */
+        val gpuAnswers: ArrayDeque<org.litvin.autodetect.rough.OrtSelector.Preview> = ArrayDeque(),
     ) : DetectEngine {
+        var gpuQuestions = 0
+
+        override fun gpuPreview() = gpuAnswers.removeFirstOrNull()?.let {
+            gpuQuestions++
+            java.util.concurrent.CompletableFuture.completedFuture(it)
+        }
+
         override val stageWeights: Map<org.litvin.autodetect.DetectStage, Double>?
             get() = if (deep) mapOf(org.litvin.autodetect.DetectStage.DEEP to 0.4) else null
 
@@ -285,6 +294,46 @@ class RoughWizardTest {
                 assertEquals("Detect points — Detection", frame.title)
                 assertNotNull(frame.find("detect-vcheck-tips"))                 // the user reads the tips while the run works
                 snapshot(frame, "rough-3-detection")
+            }
+        }
+    }
+
+    @Test
+    fun `B-85 - Use the GPU - asked at the open, saved at once, and asked again when the user turns it on`() = withRoot { root ->
+        root.saved = DetectSettings(padBeforeMs = 500, detectGpu = false)
+        val off = org.litvin.autodetect.rough.OrtSelector.Preview(null, false, org.litvin.autodetect.rough.OrtSelector.Off.SETTING, "off")
+        val rtx = org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "ok")
+        val engine = FakeEngine(600.0, gpuAnswers = ArrayDeque(listOf(off, rtx)))
+        wizard(root, engine) { wizard, frame ->
+            assertEquals(1, engine.gpuQuestions)                                    // at the open of the wizard
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-options-head").doClick()
+            }
+            edt {
+                val box = frame.find("detect-gpu") as javax.swing.AbstractButton
+                assertTrue(assertNotNull(frame.find("detect-gpu-row")).isVisible)
+                assertFalse(box.isSelected)
+                assertFalse(wizard.currentSettings().detectGpu)
+                box.doClick()
+                assertTrue(root.saved.detectGpu)                                    // saved at once, for the selector
+                assertEquals(2, engine.gpuQuestions)
+            }
+            edt {
+                val runsOn = frame.find("detect-runs-on") as RunsOnLine
+                assertTrue(runsOn.isVisible)
+                assertTrue("NVIDIA GeForce RTX 3060" in runsOn.lineText, runsOn.lineText)
+            }
+        }
+        // A runner that does not tell: no GPU row and no Runs on line
+        wizard(root, FakeEngine(600.0)) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-options-head").doClick()
+                assertFalse(frame.find("detect-gpu-row")?.isVisible ?: false)
+                assertFalse(frame.find("detect-runs-on")?.isVisible ?: false)
             }
         }
     }

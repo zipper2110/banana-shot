@@ -81,6 +81,17 @@ internal object WizardTexts {
     /** B-83: the switch of the deep search in "More options" and its help text. */
     val DEEP_SEARCH get() = tr("detect.wiz.deep")
     val DEEP_SEARCH_HELP get() = tr("detect.wiz.deep.help")
+    /** B-85: the switch of the GPU in "More options", its help text, and the words of the "Runs on" line. */
+    val USE_GPU get() = tr("detect.wiz.gpu")
+    val USE_GPU_HELP get() = tr("detect.wiz.gpu.help")
+    val RUNS_ON_CPU get() = tr("detect.wiz.runsOn.cpu")
+    val RUNS_ON_GPU_OFF get() = tr("detect.wiz.runsOn.off")
+
+    /** "Runs on: <device>": the template with [RunsOnLine.MARK] at the device, and the device. */
+    fun runsOn(device: String) = tr("detect.wiz.runsOn", "device" to RunsOnLine.MARK) to device
+
+    /** "Runs on: <device>. This computer has no GPU that the detection can use." */
+    fun runsOnNoGpu(device: String) = tr("detect.wiz.runsOn.noGpu", "device" to RunsOnLine.MARK) to device
     val START get() = tr("detect.wiz.start")
     val NO_RESULT get() = tr("detect.wiz.noResult")
     val NEEDS_VIDEO get() = tr("detect.wiz.needsVideo")

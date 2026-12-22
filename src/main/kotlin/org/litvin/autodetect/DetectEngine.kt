@@ -80,6 +80,12 @@ interface DetectEngine {
     fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?, deepSearch: Boolean): Double? = estimateSeconds(video, rangeMs)
 
     /**
+     * B-85: the GPU that the next run will try, for "Use the GPU" and "Runs on" ([org.litvin.autodetect.rough.OrtSelector.Preview]).
+     * The answer comes later, on another thread; the caller never waits. Null: this runner does not tell (no GPU part).
+     */
+    fun gpuPreview(): java.util.concurrent.CompletableFuture<org.litvin.autodetect.rough.OrtSelector.Preview>? = null
+
+    /**
      * A197: the run time of each stage for one second of video on this computer, for the progress bars
      * ([DetectProgress]): the runner puts them into its [DetectState.Running.weights]. Null: the times of the lab script
      * ([DetectProgress.weight]).

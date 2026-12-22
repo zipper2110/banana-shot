@@ -66,6 +66,10 @@ object WizardScaleSnapshotMain {
         /** B-83: the runner has the deep search, so "More options" has "Look for missed points" (the player pages only). */
         var deep = false
 
+        // B-85: the runner tells a GPU, so "More options" has "Use the GPU" and "Runs on"
+        override fun gpuPreview() = java.util.concurrent.CompletableFuture.completedFuture(
+            org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "snapshot"))
+
         // B-83: without the deep search the run takes about half the time
         override fun estimateSeconds(video: org.litvin.autodetect.DetectVideo, rangeMs: LongRange?, deepSearch: Boolean) =
             if (deepSearch) 180.0 else 95.0
@@ -370,6 +374,15 @@ object WizardScaleSnapshotMain {
             // The user (2026-12-22): the clip times are in "More options", closed by default; the open block
             frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }
             page("3-players-options-open")
+            // B-85: a computer with no usable GPU: no GPU row, "Runs on" names the processor and the reason
+            (frame.contentPane.find("detect-options") as? OptionsGroup)?.let { options ->
+                options.gpuView = GpuView.None
+                page("3-players-options-open-nogpu")
+                frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }
+                page("3-players-options-closed-nogpu")
+                frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }
+                options.gpuView = GpuView.Gpu("NVIDIA GeForce RTX 3060")
+            }
             frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }
             // The user (2026-12-17): an export runs or waits, so Start waits, with the note and "Open Export"
             tab.exportsBusy = true

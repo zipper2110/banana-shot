@@ -32,17 +32,21 @@ import kotlin.math.ceil
  * new user ([DetectSettings.NEW_USER_PAD_BEFORE_MS], [DetectSettings.NEW_USER_PAD_AFTER_MS]), at the right of each field.
  *
  * B-83 (the user, 2026-12-22): [deep] is the switch "Look for missed points" ([SwitchRow]), under the clip times; null:
- * the runner has no deep search, so the block has no such switch. Later the block also gets "Use the GPU" and the
- * "Runs on" line (S4 work).
+ * the runner has no deep search, so the block has no such switch.
+ *
+ * B-85 (the user, 2026-12-22): [gpu] is the switch "Use the GPU", and the last line says where the run goes ("Runs on:
+ * NVIDIA GeForce RTX 3060"). [gpuView] decides both ([GpuView]): before the answer of the runner there is neither; with
+ * no usable GPU there is no GPU row, and "Runs on" names the processor and the reason.
  *
  * Component IDs: detect-options, detect-options-head, detect-pad-before, detect-pad-after, detect-pad-before-recommended,
  * detect-pad-after-recommended, detect-clip-diagram, detect-deep-search (the switch), detect-deep-search-row,
- * detect-deep-search-recommended.
+ * detect-deep-search-recommended, detect-gpu (the switch), detect-gpu-row, detect-gpu-recommended, detect-runs-on.
  */
 internal class OptionsGroup(
     private val before: JComboBox<Int>,
     private val after: JComboBox<Int>,
     private val deep: javax.swing.AbstractButton? = null,
+    private val gpu: javax.swing.AbstractButton? = null,
 ) : JPanel(null), HeightForWidth {
     /** True when the block shows its settings. A new wizard shows it closed. */
     var open = false
@@ -50,9 +54,17 @@ internal class OptionsGroup(
             if (field == value) return
             field = value
             head.open = value
-            body.forEach { it.isVisible = value }
-            revalidate()
-            repaint()
+            showBody()
+        }
+
+    /** B-85: what the block tells about the GPU. A change shows or hides the GPU row and the "Runs on" line. */
+    var gpuView: GpuView = GpuView.Unknown
+        set(value) {
+            if (field == value) return
+            field = value
+            showItems()
+            showRunsOn()
+            showBody()
         }
 
     val head = OptionsHead { open = !open }
@@ -64,8 +76,20 @@ internal class OptionsGroup(
     private val deepRow = deep?.let {
         SwitchRow(WizardTexts.DEEP_SEARCH, WizardTexts.DEEP_SEARCH_HELP, it, DetectSettings.NEW_USER_DEEP_SEARCH, "detect-deep-search")
     }
-    private val switchRows: List<SwitchRow> = listOfNotNull(deepRow)
-    private val body: List<JComponent> = listOf(beforeLabel, afterLabel, before, after, beforeRecommended, afterRecommended, diagram) + switchRows
+    private val gpuRow = gpu?.let {
+        SwitchRow(WizardTexts.USE_GPU, WizardTexts.USE_GPU_HELP, it, DetectSettings.NEW_USER_DETECT_GPU, "detect-gpu")
+    }
+    private val runsOn = RunsOnLine()
+    private val body: List<JComponent> =
+        listOf(beforeLabel, afterLabel, before, after, beforeRecommended, afterRecommended, diagram) + listOfNotNull(deepRow, gpuRow) + runsOn
+
+    /** True when the GPU row shows: a GPU is there, or the setting turned it off. */
+    private val gpuShown get() = gpuRow != null && (gpuView is GpuView.Gpu || gpuView == GpuView.Setting)
+
+    /** The switch rows that show now. */
+    private val switchRows: List<SwitchRow> get() = listOfNotNull(deepRow, gpuRow?.takeIf { gpuShown })
+
+    private val runsOnShown get() = gpu != null && gpuView != GpuView.Unknown
 
     init {
         name = "detect-options"
@@ -82,8 +106,33 @@ internal class OptionsGroup(
             }
         }
         deep?.addActionListener { showItems() }
+        gpu?.addActionListener {
+            showItems()
+            showRunsOn()
+        }
         showItems()
         showRecommended()
+        showRunsOn()
+    }
+
+    private fun showBody() {
+        body.forEach { it.isVisible = open }
+        gpuRow?.isVisible = open && gpuShown
+        runsOn.isVisible = open && runsOnShown
+        revalidate()
+        repaint()
+    }
+
+    /** B-85: the "Runs on" line: the GPU, the processor when the switch is off, or the processor and the reason. */
+    private fun showRunsOn() {
+        val view = gpuView
+        runsOn.topLine = !gpuShown
+        runsOn.show(when {
+            view is GpuView.Gpu && gpu?.isSelected == true -> WizardTexts.runsOn(view.name)
+            view is GpuView.Gpu || view == GpuView.Setting ->
+                WizardTexts.runsOn(if (gpu?.isSelected == true) WizardTexts.RUNS_ON_CPU else WizardTexts.RUNS_ON_GPU_OFF)
+            else -> WizardTexts.runsOnNoGpu(WizardTexts.RUNS_ON_CPU)
+        })
     }
 
     /** The recommended clip times, and their texts as the descriptions of the fields for a screen reader. */
@@ -105,6 +154,7 @@ internal class OptionsGroup(
         head.items = listOfNotNull(
             WizardTexts.BEFORE_AND_AFTER to WizardTexts.beforeAndAfter(before.selectedItem as? Int ?: 0, after.selectedItem as? Int ?: 0),
             deep?.let { WizardTexts.DEEP_SEARCH to WizardTexts.onOff(it.isSelected) },
+            gpu?.takeIf { gpuShown }?.let { WizardTexts.USE_GPU to WizardTexts.onOff(it.isSelected) },
         )
     }
 
@@ -125,7 +175,8 @@ internal class OptionsGroup(
 
     private val rowWidth: (Int) -> Int = { width -> width - BODY_X - PAD_X }
 
-    private fun bodyHeight(width: Int) = clipsHeight(width) + switchRows.sumOf { SWITCH_GAP + it.heightForWidth(rowWidth(width)) }
+    private fun bodyHeight(width: Int) = clipsHeight(width) + switchRows.sumOf { SWITCH_GAP + it.heightForWidth(rowWidth(width)) } +
+        (if (runsOnShown) SWITCH_GAP + runsOn.heightForWidth(rowWidth(width)) else 0)
 
     override fun heightForWidth(width: Int): Int {
         val headHeight = BORDER + head.heightForWidth(width - 2 * BORDER)
@@ -165,6 +216,7 @@ internal class OptionsGroup(
             row.setBounds(BODY_X, rowY, rowWidth(width), h)
             rowY += h
         }
+        if (runsOnShown) runsOn.setBounds(BODY_X, rowY + SWITCH_GAP, rowWidth(width), runsOn.heightForWidth(rowWidth(width)))
     }
 
     override fun paintComponent(g: Graphics) {
@@ -259,6 +311,91 @@ internal class SwitchRow(
         const val TOP = 10
         const val HELP_GAP = 3
         const val GAP = 14
+    }
+}
+
+/** B-85: what "More options" tells about the GPU, from [org.litvin.autodetect.rough.OrtSelector.Preview]. */
+internal sealed interface GpuView {
+    /** No answer of the runner yet, or a runner that does not tell: no GPU row and no "Runs on" line. */
+    data object Unknown : GpuView
+
+    /** The run will try the GPU [name]: the GPU row, and "Runs on: <name>" while the switch is on. */
+    data class Gpu(val name: String) : GpuView
+
+    /** The setting turned the GPU off: the GPU row with the switch off, and "Runs on: the processor (...)". */
+    data object Setting : GpuView
+
+    /** No usable GPU: no GPU row, and "Runs on" names the processor and the reason. */
+    data object None : GpuView
+
+    companion object {
+        /** The view of a [preview], or [None] when the question failed ([fault]). */
+        fun of(preview: org.litvin.autodetect.rough.OrtSelector.Preview?, fault: Throwable? = null): GpuView = when {
+            fault != null || preview == null -> None
+            preview.name != null -> Gpu(preview.name)
+            preview.off == org.litvin.autodetect.rough.OrtSelector.Off.SETTING -> Setting
+            else -> None
+        }
+    }
+}
+
+/**
+ * The last line of "More options" (the mock, option C): a chip icon (16 px, sage) and "Runs on: <device>" in 12.5 px,
+ * --fg-2, with the device in 600 and --fg. With no GPU row, a line above it ([topLine]) ends the switch rows.
+ */
+internal class RunsOnLine : JPanel(null), HeightForWidth {
+    private val icon = javax.swing.JLabel(UiKit.icon(org.kordamp.ikonli.material2.Material2MZ.MEMORY, ICON, Palette.SAGE))
+    private val text = WrapText(emptyList(), 1.45f)
+
+    /** True: a line on top (no GPU row above). */
+    var topLine = false
+
+    init {
+        name = "detect-runs-on"
+        isOpaque = false
+        add(icon)
+        add(text)
+    }
+
+    /** Shows [line]: the text with [MARK] parts around the device ([WizardTexts.runsOn]). */
+    fun show(line: Pair<String, String>) {
+        val (template, device) = line
+        val plain = UiKit.font(12.5f)
+        text.runs = listOf(
+            TextRun(template.substringBefore(MARK), plain, Palette.FG_2),
+            TextRun(device, UiKit.font(12.5f, UiKit.Weight.SEMIBOLD), Palette.FG),
+            TextRun(template.substringAfter(MARK, ""), plain, Palette.FG_2),
+        ).filter { it.text.isNotEmpty() }
+        accessibleContext.accessibleName = text.text
+    }
+
+    /** The plain text, for tests. */
+    val lineText: String get() = text.text
+
+    private val top get() = if (topLine) LINE_GAP else 0
+    private fun textWidth(width: Int) = (width - ICON - GAP).coerceAtLeast(1)
+
+    override fun heightForWidth(width: Int) = top + maxOf(ICON, text.heightForWidth(textWidth(width)))
+
+    override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX - 120, heightForWidth(FocusLayout.CARD_MAX - 120))
+
+    override fun doLayout() {
+        icon.setBounds(0, top + 1, ICON, ICON)
+        text.setBounds(ICON + GAP, top, textWidth(width), text.heightForWidth(textWidth(width)))
+    }
+
+    override fun paintComponent(g: Graphics) {
+        if (!topLine) return
+        g.color = Palette.LINE
+        g.fillRect(0, 0, width, 1)
+    }
+
+    companion object {
+        /** The place of the device name in a "Runs on" template. */
+        const val MARK = "\u0000"
+        private const val ICON = 16
+        private const val GAP = 7
+        private const val LINE_GAP = 12
     }
 }
 

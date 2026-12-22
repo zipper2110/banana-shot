@@ -57,6 +57,11 @@ internal data class EarlierRun(
     val openCode: String? = null,
     /** True when [doneStages] come from a plan of `detect.py --plan`. */
     val fromPlan: Boolean = false,
+    /**
+     * B-83: the choice "Look for missed points" of the run (its settings file), or null for a run of before (with no
+     * key): such a run continues with the deep search.
+     */
+    val deepSearch: Boolean? = null,
 ) {
     /** True when the last run did not end with a result: it can continue from its cache. */
     val unfinished: Boolean get() = !finished
@@ -69,7 +74,7 @@ internal data class EarlierRun(
      * run" runs it. The deep search has the model files of the serve step, so [serve] (the runner has the serve step) is
      * also the deep search of the runner.
      */
-    fun showsDeep(serve: Boolean): Boolean = hadDeep || (serve && !finished)
+    fun showsDeep(serve: Boolean): Boolean = hadDeep || (serve && !finished && deepSearch != false)
 
     /** True when the last run failed with an error (not a stop). */
     val failed: Boolean get() = !finished && error != null
@@ -187,6 +192,7 @@ internal data class EarlierRun(
                 imported = result != null && imported(projectDir, result),
                 rangeMs = folder?.let { readRange(File(it, "settings.json")) },
                 openCode = openCode,
+                deepSearch = folder?.let { readDeepSearch(File(it, "settings.json")) },
             )
         }
 
@@ -196,6 +202,12 @@ internal data class EarlierRun(
                 .mapNotNull { (k, v) -> (v as? Number)?.toDouble()?.let { k to it } }
                 .toMap()
         }.getOrDefault(emptyMap())
+
+        /** B-83: the "deepSearch" choice of a run settings file, or null (no file or no key). */
+        private fun readDeepSearch(file: File): Boolean? = runCatching {
+            if (!file.isFile) return null
+            DetectJson.mapper.readValue<Map<String, Any?>>(file)["deepSearch"] as? Boolean
+        }.getOrNull()
 
         private fun readRange(file: File): LongRange? = runCatching {
             if (!file.isFile) return null

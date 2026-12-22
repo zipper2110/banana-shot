@@ -60,7 +60,19 @@ object WizardScaleSnapshotMain {
         var serve = false
         // The serve step for one second of video: 0.105 s, OnnxRoughRunner.serveSecondsFor with 4 logical processors.
         override val stageWeights: Map<org.litvin.autodetect.DetectStage, Double>?
-            get() = if (serve) OnnxRoughRunner.STAGE_SECONDS + (org.litvin.autodetect.DetectStage.SERVE to 0.105) else null
+            get() = if (serve) OnnxRoughRunner.STAGE_SECONDS + (org.litvin.autodetect.DetectStage.SERVE to 0.105)
+            else if (deep) mapOf(org.litvin.autodetect.DetectStage.DEEP to 0.42) else null
+
+        /** B-83: the runner has the deep search, so "More options" has "Look for missed points" (the player pages only). */
+        var deep = false
+
+        // B-85: the runner tells a GPU, so "More options" has "Use the GPU" and "Runs on"
+        override fun gpuPreview() = java.util.concurrent.CompletableFuture.completedFuture(
+            org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "snapshot"))
+
+        // B-83: without the deep search the run takes about half the time
+        override fun estimateSeconds(video: org.litvin.autodetect.DetectVideo, rangeMs: LongRange?, deepSearch: Boolean) =
+            if (deepSearch) 180.0 else 95.0
     }
 
     /**
@@ -125,8 +137,27 @@ object WizardScaleSnapshotMain {
      */
     val AREAS = listOf(1280 to 700, 1366 to 728, 1536 to 824)
 
+    /** The time limit of one run of the tool: after it, the JVM stops (the Swing threads keep it alive). */
+    private const val LIMIT_MS = 10 * 60_000L
+
     @JvmStatic
     fun main(args: Array<String>) {
+        // A fault or a page that does not end must not keep Maven waiting: the tool always stops the JVM
+        Thread({
+            Thread.sleep(LIMIT_MS)
+            System.err.println("TIME LIMIT: the tool stops after ${LIMIT_MS / 60_000} min")
+            Runtime.getRuntime().halt(3)
+        }, "snapshot-time-limit").apply { isDaemon = true }.start()
+        try {
+            run(args)
+        } catch (e: Throwable) {
+            System.err.println("THE TOOL FAILED")
+            e.printStackTrace()
+            Runtime.getRuntime().halt(2)
+        }
+    }
+
+    private fun run(args: Array<String>) {
         val out = File(args[0]).apply { mkdirs() }
         // The old form "<out> 1440 780" still works.
         val areas = when {
@@ -349,16 +380,34 @@ object WizardScaleSnapshotMain {
             wizard.show(RoughWizard.Step.NOTICE)
             wizard.show(RoughWizard.Step.RANGE)
             page("2-range")
+            engine.deep = true
             frame.contentPane.find("detect-next")?.let { (it as JButton).doClick() }
             page("3-players-none")
             frame.contentPane.find("detect-format-1")?.let { (it as JButton).doClick() }   // doubles: the team texts
             page("3-players-doubles")
+            frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }   // "More options" open, doubles
+            page("3-players-doubles-options-open")
+            frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }
             frame.contentPane.find("detect-format-0")?.let { (it as JButton).doClick() }   // the user picks singles or doubles
             page("3-players-and-settings")                            // the players and the settings are one step (2026-12-15)
+            // The user (2026-12-22): the clip times are in "More options", closed by default; the open block
+            frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }
+            page("3-players-options-open")
+            // B-85: a computer with no usable GPU: no GPU row, "Runs on" names the processor and the reason
+            (frame.contentPane.find("detect-options") as? OptionsGroup)?.let { options ->
+                options.gpuView = GpuView.None
+                page("3-players-options-open-nogpu")
+                frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }
+                page("3-players-options-closed-nogpu")
+                frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }
+                options.gpuView = GpuView.Gpu("NVIDIA GeForce RTX 3060")
+            }
+            frame.contentPane.find("detect-options-head")?.let { (it as JButton).doClick() }
             // The user (2026-12-17): an export runs or waits, so Start waits, with the note and "Open Export"
             tab.exportsBusy = true
             page("3-players-export-busy")
             tab.exportsBusy = false
+            engine.deep = false
             // The running state of the mockup: 5 steps (with the serve step), the 3rd one at 34 %. The 2.0.0 What's new
             // image: a 50 min video at the speed of the weights. The feed clock replays the lines: the run started 270 s
             // ago (31 s to start, then 43 s for the video and the sound), so the page shows 25 %, about 4 min of run time

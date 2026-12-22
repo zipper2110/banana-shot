@@ -30,6 +30,12 @@ import java.io.File
  *   side lines; always in the picture, also with a low doubles camera), [x, y] in pixels of the picture scaled to
  *   1920 px wide: near left, near right, far right, far left. Optional: the Rough runner finds the court in the
  *   video by itself (E472); a given court is only its start court. The app gives none.
+ * - [deepSearch] (B-83, the user, 2026-12-22): the run looks for missed points between the rows (the deep search
+ *   stage, "Look for missed points" in "More options"). It finds about 1 more point in 100, but it almost doubles the
+ *   run time with no GPU. A file without the key (of before) reads [NEW_USER_DEEP_SEARCH].
+ * - [detectGpu] (B-85, the user, 2026-12-22): the detection may use the GPU ("Use the GPU" in "More options"). The app
+ *   gives it to [org.litvin.autodetect.rough.OrtSelector.allowGpu], which reads it at each model open, so a change works
+ *   at the next run. A file without the key reads [NEW_USER_DETECT_GPU].
  */
 data class DetectSettings(
     val ballPass: Boolean = true,
@@ -41,6 +47,8 @@ data class DetectSettings(
     val mode: DetectMode? = null,
     val format: String? = null,
     val court: List<List<Double>>? = null,
+    val deepSearch: Boolean = NEW_USER_DEEP_SEARCH,
+    val detectGpu: Boolean = NEW_USER_DETECT_GPU,
 ) {
     /** The level of the run: [level], or for a settings file of before the level of [ballPass]. */
     @get:com.fasterxml.jackson.annotation.JsonIgnore
@@ -102,6 +110,15 @@ data class DetectSettings(
          */
         const val NEW_USER_PAD_BEFORE_MS = 500
         const val NEW_USER_PAD_AFTER_MS = 0
+
+        /**
+         * B-83 (the user, 2026-12-22): "Look for missed points" of a new user and of a file of before: on, for everyone,
+         * also with no usable GPU ("On for everyone"). It is also the recommended value that the wizard shows.
+         */
+        const val NEW_USER_DEEP_SEARCH = true
+
+        /** B-85 (the user, 2026-12-22): "Use the GPU" of a new user and of a file of before: on. Also the recommended value. */
+        const val NEW_USER_DETECT_GPU = true
 
         /** The settings that the user used last, or the defaults. */
         fun load(appDataRoot: File): DetectSettings = loadSaved(appDataRoot) ?: DetectSettings()

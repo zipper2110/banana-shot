@@ -73,9 +73,25 @@ internal object WizardTexts {
     val RANGE_NEXT_TIP get() = tr("detect.wiz.range.nextTip")
     val NO_VIDEO get() = tr("detect.wiz.range.noVideo")
     val WHAT get() = tr("detect.wiz.what")
-    val CLIPS get() = tr("detect.wiz.clips")
+    val MORE_OPTIONS get() = tr("detect.wiz.options")
     val BEFORE get() = tr("detect.wiz.clips.before")
     val AFTER get() = tr("detect.wiz.clips.after")
+    /** One entry for both clip times in the closed "More options" block. */
+    val BEFORE_AND_AFTER get() = tr("detect.wiz.clips.both")
+    /** B-83: the switch of the deep search in "More options" and its help text. */
+    val DEEP_SEARCH get() = tr("detect.wiz.deep")
+    val DEEP_SEARCH_HELP get() = tr("detect.wiz.deep.help")
+    /** B-85: the switch of the GPU in "More options", its help text, and the words of the "Runs on" line. */
+    val USE_GPU get() = tr("detect.wiz.gpu")
+    val USE_GPU_HELP get() = tr("detect.wiz.gpu.help")
+    val RUNS_ON_CPU get() = tr("detect.wiz.runsOn.cpu")
+    val RUNS_ON_GPU_OFF get() = tr("detect.wiz.runsOn.off")
+
+    /** "Runs on: <device>": the template with [RunsOnLine.MARK] at the device, and the device. */
+    fun runsOn(device: String) = tr("detect.wiz.runsOn", "device" to RunsOnLine.MARK) to device
+
+    /** "Runs on: <device>. This computer has no GPU that the detection can use." */
+    fun runsOnNoGpu(device: String) = tr("detect.wiz.runsOn.noGpu", "device" to RunsOnLine.MARK) to device
     val START get() = tr("detect.wiz.start")
     val NO_RESULT get() = tr("detect.wiz.noResult")
     val NEEDS_VIDEO get() = tr("detect.wiz.needsVideo")
@@ -137,6 +153,12 @@ internal object WizardTexts {
     val EXPORTS_BUSY get() = tr("detect.exportsBusy.note")
     val OPEN_EXPORT get() = tr("detect.exportsBusy.openExport")
 
+    fun beforeAndAfter(beforeMs: Int, afterMs: Int) =
+        tr("detect.wiz.clips.both.value", "before" to seconds(beforeMs / 1000.0), "after" to seconds(afterMs / 1000.0))
+    /** The recommended value of a setting (the value of a new user): "Recommended: 0.5 s". */
+    fun recommended(value: String) = tr("detect.wiz.recommended", "value" to value)
+    /** The value of a switch in "More options": "on" or "off". */
+    fun onOff(on: Boolean) = tr(if (on) "detect.wiz.on" else "detect.wiz.off")
     fun seconds(value: Double) = if (value == value.toLong().toDouble()) tr("detect.wiz.seconds", "n" to value.toLong()) else tr("detect.wiz.seconds", "n" to value)
     fun failed(message: String) = tr("detect.wiz.failedMessage", "message" to message)
     fun otherProject(name: String) = tr("detect.wiz.otherProject", "name" to name)

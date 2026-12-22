@@ -854,6 +854,14 @@ The work for the paid version is in `backlog-paid.md`.
   run time on the CPU. It is on by default until the author decides about
   the default with the GPU times. The place in the UI: design options
   first. The code with no setting can go into master before that.
+- Decided on 2026-12-22 by the author (design option C): the setting is the
+  switch "Look for missed points" in "More options" of Players and
+  settings, closed by default, with the clip times. Its help text: "Spend
+  more time, but find more points." Each setting shows its recommended
+  value (the value of a new user). The GPU switch "Use the GPU" of B-85
+  goes into the same part.
+- Decided on 2026-12-22 by the author: "Look for missed points" is on by
+  default for everyone, also with no usable GPU ("On for everyone").
 - The deep search reads the gaps between the found points and looks for a
   serve. It adds possible points for the review. It adds no point without
   a review.
@@ -864,7 +872,7 @@ The work for the paid version is in `backlog-paid.md`.
   author's PC (27 min before). All known finds stay.
 - Known limit: in doubles, the tracking can follow the wrong far player.
 - A found point starts 0.56 s before the ball toss. The time of the user
-  from "Time before the rally" comes on top.
+  from "Add time before the rally" comes on top.
 - Done when: one complete run in the app on one singles match and one
   doubles match gives the points of the lab.
 
@@ -903,6 +911,12 @@ The work for the paid version is in `backlog-paid.md`.
   a setting turns the GPU off for the detection (on by default). A list to
   pick one of two or more GPUs comes later, if users ask for it. The
   place in the UI: design options first, together with the deep search.
+- Decided on 2026-12-22 by the author (design option C): the setting is the
+  switch "Use the GPU" in "More options", one text on all systems, with
+  the help text "The detection is faster on the GPU (the graphics
+  processor). Turn it off only if the detection has problems." The last
+  line says "Runs on:" and the GPU name. With no usable GPU there is no
+  GPU row, and the line names the processor and the reason.
 - Files: 2 DLLs signed by Microsoft, 32 MB (about 14 MB in the installer).
 - DirectML is faster on the RTX 3060 (14, 3.3 and 7.9 times), but it needs
   our own build of the library. It stays possible for later.

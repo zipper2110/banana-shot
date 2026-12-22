@@ -44,7 +44,31 @@ import kotlin.test.assertTrue
  */
 class RoughWizardTest {
     /** A runner of the test: it keeps the start, and the test sets its state. */
-    private class FakeEngine(private val estimate: Double? = null, override val supportsSeveralFiles: Boolean = false) : DetectEngine {
+    private class FakeEngine(
+        private val estimate: Double? = null,
+        override val supportsSeveralFiles: Boolean = false,
+        /** B-83: the runner has the deep search stage; a run without it takes half the time. */
+        private val deep: Boolean = false,
+        /** B-85: the GPU answers, one for each question; empty: the runner does not tell. */
+        val gpuAnswers: ArrayDeque<org.litvin.autodetect.rough.OrtSelector.Preview> = ArrayDeque(),
+    ) : DetectEngine {
+        var gpuQuestions = 0
+        /** B-85: an answer that is not there yet: the next question gets it before [gpuAnswers]. */
+        var pending: java.util.concurrent.CompletableFuture<org.litvin.autodetect.rough.OrtSelector.Preview>? = null
+        /** B-85: the factor of the device of the next run on the estimate (1 = the CPU). */
+        @Volatile var factor = 1.0
+
+        override fun gpuPreview() = pending?.also { pending = null; gpuQuestions++ } ?: gpuAnswers.removeFirstOrNull()?.let {
+            gpuQuestions++
+            java.util.concurrent.CompletableFuture.completedFuture(it)
+        }
+
+        override val stageWeights: Map<org.litvin.autodetect.DetectStage, Double>?
+            get() = if (deep) mapOf(org.litvin.autodetect.DetectStage.DEEP to 0.4) else null
+
+        override fun estimateSeconds(video: org.litvin.autodetect.DetectVideo, rangeMs: LongRange?, deepSearch: Boolean): Double? =
+            estimate?.let { (if (deepSearch || !deep) it else it / 2) * factor }
+
         override var state: DetectState = DetectState.Idle
         /** A197 item 29: the videos of the starts of several files. */
         val videos = mutableListOf<org.litvin.autodetect.DetectVideo>()
@@ -274,6 +298,137 @@ class RoughWizardTest {
                 assertEquals("Detect points — Detection", frame.title)
                 assertNotNull(frame.find("detect-vcheck-tips"))                 // the user reads the tips while the run works
                 snapshot(frame, "rough-3-detection")
+            }
+        }
+    }
+
+    @Test
+    fun `B-85 - Use the GPU - asked at the open, saved at once, and asked again when the user turns it on`() = withRoot { root ->
+        root.saved = DetectSettings(padBeforeMs = 500, detectGpu = false)
+        val off = org.litvin.autodetect.rough.OrtSelector.Preview(null, false, org.litvin.autodetect.rough.OrtSelector.Off.SETTING, "off")
+        val rtx = org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "ok")
+        val engine = FakeEngine(600.0, gpuAnswers = ArrayDeque(listOf(off, rtx)))
+        wizard(root, engine) { wizard, frame ->
+            assertEquals(1, engine.gpuQuestions)                                    // at the open of the wizard
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-options-head").doClick()
+            }
+            edt {
+                val box = frame.find("detect-gpu") as javax.swing.AbstractButton
+                assertTrue(assertNotNull(frame.find("detect-gpu-row")).isVisible)
+                assertFalse(box.isSelected)
+                assertFalse(wizard.currentSettings().detectGpu)
+                box.doClick()
+                assertTrue(root.saved.detectGpu)                                    // saved at once, for the selector
+                assertEquals(2, engine.gpuQuestions)
+            }
+            edt {
+                val runsOn = frame.find("detect-runs-on") as RunsOnLine
+                assertTrue(runsOn.isVisible)
+                assertTrue("NVIDIA GeForce RTX 3060" in runsOn.lineText, runsOn.lineText)
+            }
+        }
+        // A runner that does not tell: no GPU row and no Runs on line
+        wizard(root, FakeEngine(600.0)) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-options-head").doClick()
+                assertFalse(frame.find("detect-gpu-row")?.isVisible ?: false)
+                assertFalse(frame.find("detect-runs-on")?.isVisible ?: false)
+            }
+        }
+    }
+
+    @Test
+    fun `B-85 - the time on the Start button is read again after the GPU answer and after a change of Use the GPU`() = withRoot { root ->
+        root.saved = DetectSettings(padBeforeMs = 500, detectGpu = true)
+        val rtx = org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "ok")
+        val off = org.litvin.autodetect.rough.OrtSelector.Preview(null, false, org.litvin.autodetect.rough.OrtSelector.Off.SETTING, "off")
+        val answer = java.util.concurrent.CompletableFuture<org.litvin.autodetect.rough.OrtSelector.Preview>()
+        val engine = FakeEngine(600.0).apply { pending = answer }
+        fun waitFor(seconds: Double, wizard: RoughWizard) {
+            val until = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < until) {
+                var done = false
+                edt { done = wizard.runSeconds == seconds }
+                if (done) return
+                Thread.sleep(20)
+            }
+        }
+        wizard(root, engine) { wizard, frame ->
+            assertEquals(1, engine.gpuQuestions)                                    // at the open; no answer yet
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+            }
+            // Before the answer: the CPU time, and the button does not wait for the GPU
+            waitFor(600.0, wizard)
+            edt { assertEquals("about 10 min", (frame.find("detect-start") as StartButton).estimate) }
+            // The answer comes: the estimate is read again, with the GPU
+            engine.factor = 0.5
+            answer.complete(rtx)
+            waitFor(300.0, wizard)
+            edt {
+                assertEquals(300.0, wizard.runSeconds)
+                assertEquals("about 5 min", (frame.find("detect-start") as StartButton).estimate)
+            }
+            // The user turns the GPU off: the runner is asked again, and the time is the CPU time again
+            engine.gpuAnswers.add(off)
+            engine.factor = 1.0
+            edt {
+                frame.button("detect-options-head").doClick()
+                (frame.find("detect-gpu") as javax.swing.AbstractButton).doClick()
+                assertFalse(root.saved.detectGpu)
+                assertEquals(2, engine.gpuQuestions)
+            }
+            waitFor(600.0, wizard)
+            edt {
+                assertEquals(600.0, wizard.runSeconds)
+                assertEquals("about 10 min", (frame.find("detect-start") as StartButton).estimate)
+            }
+        }
+    }
+
+    @Test
+    fun `B-83 - Look for missed points is saved, changes the run time at once, and a continued run keeps its own choice`() = withRoot { root ->
+        root.saved = DetectSettings(padBeforeMs = 500, deepSearch = true)
+        val engine = FakeEngine(600.0, deep = true)
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-format-0").doClick()
+            }
+            val until = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < until) {
+                var done = false
+                edt { done = wizard.runSeconds != null }
+                if (done) break
+                Thread.sleep(20)
+            }
+            edt {
+                val box = frame.find("detect-deep-search") as javax.swing.AbstractButton
+                assertTrue(box.isSelected)
+                assertTrue(wizard.currentSettings().deepSearch)
+                assertEquals("about ${DetectTexts.duration(600)}", (frame.find("detect-start") as StartButton).estimate)
+                box.doClick()                                                       // off: the time of a run without it
+                assertFalse(wizard.currentSettings().deepSearch)
+                assertEquals("about ${DetectTexts.duration(300)}", (frame.find("detect-start") as StartButton).estimate)
+                frame.button("detect-start").doClick()
+                assertFalse(engine.starts.last().second.deepSearch)
+                assertFalse(root.saved.deepSearch)                                  // saved like the clip times
+            }
+        }
+        // A runner with no deep search: no switch, and the saved choice stays
+        wizard(root, FakeEngine(600.0)) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                assertNull(frame.find("detect-deep-search-row"))
+                assertFalse(wizard.currentSettings().deepSearch)
             }
         }
     }

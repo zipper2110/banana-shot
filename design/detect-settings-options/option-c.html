@@ -87,8 +87,12 @@
   .mhead .sum .p b { color: var(--fg-2); font-weight: 600; }
   .mhead:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; border-radius: var(--radius-lg); }
   .mbody { padding: 2px 14px 12px 42px; display: flex; flex-direction: column; gap: 10px; }
-  .fields { display: grid; grid-template-columns: minmax(150px, max-content) 110px; gap: 7px 12px; align-items: center; font-size: 12.5px; color: var(--fg-2); }
-  .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 14px; align-items: center; border-top: 1px solid var(--line); padding-top: 9px; }
+  .fields { display: grid; grid-template-columns: minmax(150px, max-content) 110px auto; gap: 7px 12px; align-items: center; font-size: 12.5px; color: var(--fg-2); }
+  select.input { appearance: none; font: inherit; font-size: 13px; cursor: pointer; width: 110px; }
+  .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 3px 12px; align-items: center; border-top: 1px solid var(--line); padding-top: 9px; }
+  /* The recommended value: small and quiet; the normal text color when the value is different */
+  .rec { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; }
+  .rec.diff { color: var(--fg); }
   .srow .t { font-weight: 600; font-size: 13px; }
   .srow .d { color: var(--fg-2); font-size: 12.5px; line-height: 1.45; grid-column: 1; }
   .sw { width: 36px; height: 20px; border-radius: 10px; background: var(--track); border: 1px solid var(--line-5); position: relative; flex: none; cursor: pointer; }
@@ -129,6 +133,7 @@
       <ul>
         <li><b>Closed by default.</b> Line 1 is the title, then each setting on its own row as "name: value", with one entry for both clip times. A click or Enter / Space opens and closes it.</li>
         <li><b>No usable GPU:</b> no switch and no "Use the GPU" row. The open part says "Runs on: the processor" and the reason.</li>
+        <li><b>Recommended values</b> (open part only): small and quiet at each setting; the normal text color when the value is different. The page starts with "Add time after the rally" at 1 s to show this.</li>
         <li><b>The Start button</b> changes its time at once when "Look for missed points" changes.</li>
         <li>The German and Russian texts of the new settings are drafts (best effort); the clip time names are drafts too.</li>
       </ul></div>
@@ -147,19 +152,24 @@
           deep: 'Look for missed points', deepD: 'Spend more time, but find more points.',
           gpu: 'Use the GPU', gpuD: 'The detection is faster on the GPU (the graphics processor). Turn it off only if the detection has problems.',
           runs: 'Runs on:', cpu: 'the processor', noGpu: 'This computer has no GPU that the detection can use.', off: 'the processor (the GPU is turned off)',
-          on: 'on', offv: 'off', s: 's', start: 'Start detection', about: (t) => `about ${t} min`, back: 'Back', singles: 'Singles', closed: 'Closed', open: 'Open' },
+          on: 'on', offv: 'off', s: 's', rec: (v) => `Recommended: ${v}`, start: 'Start detection', about: (t) => `about ${t} min`, back: 'Back', singles: 'Singles', closed: 'Closed', open: 'Open' },
     de: { title: 'Spieler und Einstellungen', players: 'Spieler', more: 'Weitere Optionen', before: 'Zeit vor dem Ballwechsel hinzufügen', after: 'Zeit nach dem Ballwechsel hinzufügen', both: 'Zeit vor und nach dem Ballwechsel hinzufügen',
           deep: 'Nach verpassten Punkten suchen', deepD: 'Dauert länger, findet aber mehr Punkte.',
           gpu: 'GPU verwenden', gpuD: 'Die Erkennung ist auf der GPU (dem Grafikprozessor) schneller. Schalte sie nur aus, wenn die Erkennung Probleme hat.',
           runs: 'Läuft auf:', cpu: 'dem Prozessor', noGpu: 'Dieser Computer hat keine GPU, die die Erkennung nutzen kann.', off: 'dem Prozessor (die GPU ist ausgeschaltet)',
-          on: 'an', offv: 'aus', s: 's', start: 'Erkennung starten', about: (t) => `etwa ${t} Min.`, back: 'Zurück', singles: 'Einzel', closed: 'Geschlossen', open: 'Offen' },
+          on: 'an', offv: 'aus', s: 's', rec: (v) => `Empfohlen: ${v}`, start: 'Erkennung starten', about: (t) => `etwa ${t} Min.`, back: 'Zurück', singles: 'Einzel', closed: 'Geschlossen', open: 'Offen' },
     ru: { title: 'Игроки и настройки', players: 'Игроки', more: 'Дополнительные параметры', before: 'Добавить время до розыгрыша', after: 'Добавить время после розыгрыша', both: 'Добавить время до и после розыгрыша',
           deep: 'Искать пропущенные очки', deepD: 'Поиск идёт дольше, но находит больше очков.',
           gpu: 'Использовать GPU', gpuD: 'На видеопроцессоре поиск идёт быстрее. Выключайте, только если с поиском есть проблемы.',
           runs: 'Работает на:', cpu: 'процессоре', noGpu: 'На этом компьютере нет видеопроцессора, который может использовать поиск.', off: 'процессоре (видеопроцессор выключен)',
-          on: 'вкл.', offv: 'выкл.', s: 'с', start: 'Начать поиск', about: (t) => `около ${t} мин`, back: 'Назад', singles: 'Одиночная', closed: 'Закрыто', open: 'Открыто' },
+          on: 'вкл.', offv: 'выкл.', s: 'с', rec: (v) => `Рекомендуется: ${v}`, start: 'Начать поиск', about: (t) => `около ${t} мин`, back: 'Назад', singles: 'Одиночная', closed: 'Закрыто', open: 'Открыто' },
   };
-  const S = { pc: 'gpu', os: 'win', lang: 'en', theme: 'mid', deep: 'on', gpuset: 'on' };
+  // "after" starts at 1 s, different from the recommended 0 s, to show the stronger text
+  const S = { pc: 'gpu', os: 'win', lang: 'en', theme: 'mid', deep: 'on', gpuset: 'on', before: '0.5', after: '1' };
+  /** The defaults of a new user (one place in the app: the NEW_USER constants and the switch defaults). */
+  const REC = { before: '0.5', after: '0', deep: 'on', gpuset: 'on' };
+  const secs = (v) => `${v} ${t().s}`;
+  const rec = (k) => `<span class="rec ${S[k] !== REC[k] ? 'diff' : ''}" id="rec-${k}">${t().rec(k === 'before' || k === 'after' ? secs(REC[k]) : (REC[k] === 'on' ? t().on : t().offv))}</span>`;
   const I = (n, st = '') => `<span class="ms" style="${st}" aria-hidden="true">${n}</span>`;
   const t = () => T[S.lang];
   const device = () => S.os === 'mac' ? 'Apple M1 GPU' : 'NVIDIA GeForce RTX 3060';
@@ -168,7 +178,7 @@
   const val = (k) => S[k] === 'on' ? t().on : t().offv;
 
   function params() {
-    const L = t(), p = [[L.both, `0.5 ${L.s} / 0 ${L.s}`], [L.deep, val('deep')]];
+    const L = t(), p = [[L.both, `${secs(S.before)} / ${secs(S.after)}`], [L.deep, val('deep')]];
     if (S.pc === 'gpu') p.push([L.gpu, val('gpuset')]);
     // The user (2026-12-22): each setting on its own row, with no dots
     return p.map(([n, v]) => `<span class="p">${n}: <b>${v}</b></span>`).join('');
@@ -178,8 +188,9 @@
     const text = S.pc === 'cpu' ? `<b>${L.cpu}</b>. ${L.noGpu}` : S.gpuset === 'on' ? `<b>${device()}</b>` : `<b>${L.off}</b>`;
     return `<div class="runson">${I('memory')}<span>${L.runs} ${text}</span></div>`;
   };
-  const sw = (k, label) => `<span class="sw ${S[k] === 'on' ? 'on' : ''}" role="switch" tabindex="0" aria-checked="${S[k] === 'on'}" aria-label="${label}" data-flip="${k}"></span>`;
-  const select = (label, v) => `<span>${label}</span><div class="input" role="combobox" aria-label="${label}">${v} ${I('expand_more', 'font-size:16px')}</div>`;
+  const sw = (k, label) => `<span class="sw ${S[k] === 'on' ? 'on' : ''}" role="switch" tabindex="0" aria-checked="${S[k] === 'on'}" aria-label="${label}" aria-describedby="rec-${k}" data-flip="${k}"></span>`;
+  const select = (k, label) => `<span>${label}</span><select class="input" data-k="${k}" aria-label="${label}" aria-describedby="rec-${k}">${
+      [...Array(13).keys()].map((i) => String(i / 2)).map((v) => `<option value="${v}" ${S[k] === v ? 'selected' : ''}>${secs(v)}</option>`).join('')}</select>${rec(k)}`;
 
   function more(open) {
     const L = t();
@@ -187,9 +198,9 @@
         ${open ? '' : `<span class="sum">${params()}</span>`}</div>`;
     if (!open) return `<div class="more">${head}</div>`;
     return `<div class="more">${head}<div class="mbody">
-        <div class="fields">${select(L.before, `0.5 ${L.s}`)}${select(L.after, `0 ${L.s}`)}</div>
-        <div class="srow"><span class="t">${L.deep}</span>${sw('deep', L.deep)}<span class="d">${L.deepD}</span></div>
-        ${S.pc === 'gpu' ? `<div class="srow"><span class="t">${L.gpu}</span>${sw('gpuset', L.gpu)}<span class="d">${L.gpuD}</span></div>` : '<div style="border-top:1px solid var(--line)"></div>'}
+        <div class="fields">${select('before', L.before)}${select('after', L.after)}</div>
+        <div class="srow"><span class="t">${L.deep}</span>${rec('deep')}${sw('deep', L.deep)}<span class="d">${L.deepD}</span></div>
+        ${S.pc === 'gpu' ? `<div class="srow"><span class="t">${L.gpu}</span>${rec('gpuset')}${sw('gpuset', L.gpu)}<span class="d">${L.gpuD}</span></div>` : '<div style="border-top:1px solid var(--line)"></div>'}
         ${runsOn()}</div></div>`;
   }
   function card(open) {
@@ -217,6 +228,10 @@
     if (f) { S[f.dataset.flip] = S[f.dataset.flip] === 'on' ? 'off' : 'on'; render(); return; }
     const b = e.target.closest('.seg button');
     if (b) { S[b.parentElement.id] = b.dataset.id; render(); }
+  });
+  document.addEventListener('change', (e) => {
+    const k = e.target.dataset && e.target.dataset.k;
+    if (k) { S[k] = e.target.value; render(); }
   });
   render();
 </script>

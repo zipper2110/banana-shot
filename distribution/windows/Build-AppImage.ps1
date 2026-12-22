@@ -13,7 +13,10 @@ param(
     # The URL of the privacy notice on the landing site (B-10).
     [string]$AnalyticsPrivacyUrl,
     # The version of that notice. It must be AnalyticsSchema.NOTICE_VERSION of the app.
-    [string]$AnalyticsNoticeVersion
+    [string]$AnalyticsNoticeVersion,
+    # The folder of the Microsoft C++ runtime files (VC\Redist\MSVC\<version>\x64\Microsoft.VC14x.CRT). The default is
+    # the newest such folder of the Visual Studio installations of this computer (vswhere).
+    [string]$VcRedistDirectory
 )
 
 $ErrorActionPreference = "Stop"
@@ -220,6 +223,43 @@ if (-not (Test-Path -LiteralPath $javaCommand)) {
     throw "JDK 25 java.exe was not found: $javaCommand"
 }
 Copy-Item -LiteralPath $javaCommand -Destination (Join-Path $appHome "runtime\bin\java.exe")
+
+# The Microsoft C++ runtime. The JDK has only msvcp140.dll, vcruntime140.dll and vcruntime140_1.dll. ONNX Runtime also
+# needs msvcp140_1.dll at load time, and the WebGPU plugin needs msvcp140_atomic_wait.dll. Without them, the detection
+# works only on a PC where another program installed the C++ runtime. The launcher searches runtime\bin before
+# System32, so the files go there. All files come from one redistributable folder (no mix of versions), and this
+# version must be the same as or newer than the msvcp140.dll of the JDK: a newer runtime supports older programs.
+# Validate-AppImage.ps1 checks that each DLL that the detection needs is in the image or is a part of Windows.
+$cppFiles = @("msvcp140.dll", "msvcp140_1.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+function Get-FileVersion([string]$Path) {
+    $info = (Get-Item -LiteralPath $Path).VersionInfo
+    return [version]::new($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
+}
+if (-not $VcRedistDirectory) {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+    $installations = if (Test-Path -LiteralPath $vswhere) { @(& $vswhere -all -products * -property installationPath) } else { @() }
+    $candidates = @(foreach ($installation in $installations) {
+        Get-ChildItem -Path (Join-Path $installation "VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT") -Directory -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "msvcp140.dll") }
+    })
+    $newest = $candidates | Sort-Object { Get-FileVersion (Join-Path $_.FullName "msvcp140.dll") } -Descending | Select-Object -First 1
+    if (-not $newest) {
+        throw "No Microsoft C++ redistributable folder (VC\Redist\MSVC\...\x64\Microsoft.VC14x.CRT) was found. Install the C++ tools of Visual Studio, or give -VcRedistDirectory."
+    }
+    $VcRedistDirectory = $newest.FullName
+}
+$jdkCpp = Get-FileVersion (Join-Path $appHome "runtime\bin\msvcp140.dll")
+$redistCpp = Get-FileVersion (Join-Path $VcRedistDirectory "msvcp140.dll")
+if ($redistCpp -lt $jdkCpp -or $redistCpp -lt [version]"14.40") {
+    throw "The C++ runtime in $VcRedistDirectory is $redistCpp. It must be 14.40 or later, and not older than the msvcp140.dll of the JDK ($jdkCpp)."
+}
+foreach ($file in $cppFiles) {
+    $source = Join-Path $VcRedistDirectory $file
+    if (-not (Test-Path -LiteralPath $source)) { throw "The C++ runtime file $file is missing in $VcRedistDirectory." }
+    if ((Get-FileVersion $source) -ne $redistCpp) { throw "The C++ runtime files in $VcRedistDirectory have different versions." }
+    Copy-Item -LiteralPath $source -Destination (Join-Path $appHome "runtime\bin\$file") -Force
+}
+Write-Host "Microsoft C++ runtime $redistCpp from $VcRedistDirectory"
 New-Item -ItemType Directory -Path (Join-Path $appHome "natives") -Force | Out-Null
 Copy-Item -LiteralPath $nativeDirectory -Destination (Join-Path $appHome "natives") -Recurse -Force
 New-Item -ItemType Directory -Path (Join-Path $appHome "legal") -Force | Out-Null

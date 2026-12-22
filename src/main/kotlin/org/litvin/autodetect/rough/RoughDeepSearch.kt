@@ -1,11 +1,13 @@
 package org.litvin.autodetect.rough
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -155,7 +157,7 @@ class RoughDeepSearch(
         var calls = 0
         val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "deep-search-pictures").apply { isDaemon = true } }
         try {
-            return RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads).use { pose ->
+            return RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads, cancel = cancel).use { pose ->
                 // 2. the trigger pass, gap by gap, in parts of [CHUNK] keyframes; the reader decodes the next part
                 val triggers = arrayOfNulls<DoubleArray>(gaps.size)
                 for ((k, g) in gaps.withIndex()) store?.triggers(k)?.let { triggers[k] = it.times; pictures += it.pictures; calls += it.detectorCalls }
@@ -285,9 +287,17 @@ class RoughDeepSearch(
                     input.r1)
                 progress(1.0)
                 Output(finds, dropped + gone, gaps.size, gapSeconds, groups.size, pictures, calls, (System.nanoTime() - wall) / 1e9, triggerS, denseS)
+                    .also { logger.info { summary(it) } }
             }
         } finally {
+            // the models are closed (use); a decode that the reader runs ends by itself (one part) or by the stop of
+            // the run (RoughMedia.stopAll); run() returns only after it, so no ffmpeg of this run stays
             reader.shutdownNow()
+            try {
+                reader.awaitTermination(READER_WAIT_S, TimeUnit.SECONDS)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
         }
     }
 
@@ -388,6 +398,15 @@ class RoughDeepSearch(
     internal data class RowRead(val start: Double, val end: Double, val read: RoughServe.Serve?)
 
     companion object {
+        private val logger = KotlinLogging.logger {}
+
+        /** One line of the times and the counts of a run (the app log; the runner writes the same values to run.log). */
+        fun summary(o: Output): String = String.format(Locale.ROOT,
+            "Deep search: %d gaps (%.0f s), keyframe pass %.1f s, dense read %.1f s, all %.1f s, %d groups, %d pictures, " +
+                "%d detector calls, %d finds (%d sure), %d dropped",
+            o.gaps, o.gapSeconds, o.triggerSeconds, o.denseSeconds, o.seconds, o.groups, o.pictures, o.detectorCalls,
+            o.finds.size, o.finds.count { it.sure }, o.dropped.size)
+
         const val STAGE = "deepSearch"
         const val MIN_GAP_S = 4.0
         const val TRACK_S = 6.0
@@ -415,6 +434,9 @@ class RoughDeepSearch(
 
         /** A keypoint counts for the center with this score or more. */
         private const val KP_CONF = 0.3f
+
+        /** The longest wait (s) for the reader thread at the end of a run (one decode of [CHUNK] pictures). */
+        private const val READER_WAIT_S = 60L
 
         /** The keyframes of one decode. */
         internal const val CHUNK = 30

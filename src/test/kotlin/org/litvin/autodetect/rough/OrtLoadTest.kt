@@ -35,6 +35,14 @@ class OrtLoadTest {
     }
 
     @Test
+    fun `outside Windows the check does nothing, and a load fault comes up at the first model load as before`() {
+        var tries = 0
+        val check = OrtLoad({ tries++; throw UnsatisfiedLinkError("libonnxruntime.dylib") }, windows = false) { error("not necessary") }
+        repeat(2) { check.verify() }
+        assertEquals(0, tries)
+    }
+
+    @Test
     fun `a good load runs one time, and another error is not changed`() {
         var tries = 0
         val check = OrtLoad({ tries++ }) { error("not necessary") }

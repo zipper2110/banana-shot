@@ -42,10 +42,11 @@ class WebGpuDevice(
     private val state: State by lazy { start() }
 
     override fun version(): String = when (val s = state) {
-        is State.Ready -> "webgpu %s, %s 0x%04x:0x%04x, driver %s".format(
-            java.util.Locale.ROOT, s.pluginVersion, s.name, s.vendorId, s.deviceId, s.driver)
+        is State.Ready -> "webgpu ${s.pluginVersion}, ${s.name} 0x${hex(s.vendorId)}:0x${hex(s.deviceId)}, driver ${s.driver}"
         is State.Unusable -> "webgpu: ${s.reason}"
     }
+
+    private fun hex(id: Int) = Integer.toHexString(id).padStart(4, '0')
 
     override fun unusable(): String? = (state as? State.Unusable)?.reason
 

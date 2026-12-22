@@ -269,9 +269,11 @@ class OrtSelectorTest {
 
     @Test
     fun `a computer with no GPU device runs the CPU and writes no files`() {
-        for ((os, arch) in listOf("Windows 11" to "amd64", "Mac OS X" to "x86_64", "Linux" to "amd64")) {
+        for ((os, arch) in listOf("Windows 11" to "aarch64", "Mac OS X" to "x86_64", "Linux" to "amd64")) {
             assertEquals(listOf("cpu"), OrtDevices.candidates(os, arch).map { it.id })
         }
+        // B-85: Windows x64 has the WebGPU device; without the plugin files it is unusable, and the CPU runs
+        assertEquals(listOf("webgpu", "cpu"), OrtDevices.candidates("Windows 11", "amd64").map { it.id })
         assertEquals(listOf("coreml", "cpu"), OrtDevices.candidates("Mac OS X", "aarch64").map { it.id })
         val cpu = Fake("cpu")
         OrtSelector(listOf(cpu), folder, null, "2.1", { error("not necessary") }).open(model()).close()

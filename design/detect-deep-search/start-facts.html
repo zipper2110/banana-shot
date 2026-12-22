@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="mid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep search · Where a found point starts: the facts</title>
+<style>
+  /* The Palette tokens of the Mid theme (Palette.kt), with the default accent. */
+  :root {
+    color-scheme: dark;
+    --bg: #2e2e2e; --inset: #323232; --panel-dim: #343434; --card: #3a3a3a; --overlay: #3c3c3c; --selected: #444444;
+    --line: #464646; --track: #4c4c4c; --line-2: #565656; --line-5: #7a7a7a;
+    --fg: #e8e8e8; --fg-2: #b8b5b5; --fg-3: #8e8e8e;
+    --lime: #c8ec46; --on-lime: #191e09; --sage: #b4c29d; --yellow: #f2d64b; --red: #ff7351; --blue: #6fb5ff;
+    --lime-tint: color-mix(in srgb, var(--lime) 8%, transparent);
+    --lime-line: color-mix(in srgb, var(--lime) 60%, transparent);
+    --yellow-tint: color-mix(in srgb, var(--yellow) 9%, transparent);
+    --yellow-line: color-mix(in srgb, var(--yellow) 35%, transparent);
+    --radius-lg: 10px;
+    --font: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--overlay); color: var(--fg); font: 13.5px/1.5 var(--font); }
+  .page { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; display: flex; flex-direction: column; gap: 20px; }
+  .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--lime); }
+  h1 { font: 700 24px/1.2 var(--font-display); margin: 0; }
+  h2 { font: 650 16px/1.3 var(--font-display); margin: 0; }
+  p { margin: 0; color: var(--fg-2); }
+  b { color: var(--fg); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .terms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .terms .card { padding: 12px 14px; gap: 4px; }
+  .terms .k { font-weight: 650; }
+  .terms .k.late { color: var(--red); } .terms .k.wait { color: var(--blue); } .terms .k.toss { color: var(--yellow); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--fg-3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; vertical-align: bottom; }
+  tr:last-child td { border-bottom: 0; }
+  tr.today td { color: var(--fg-2); }
+  tr.pick td { background: var(--lime-tint); }
+  tr.pick td:first-child { box-shadow: inset 3px 0 0 var(--lime); }
+  td small { color: var(--fg-3); }
+  .warn { background: var(--yellow-tint); border: 1px solid var(--yellow-line); border-radius: var(--radius-lg); padding: 12px 14px; }
+  .warn p { color: var(--fg); }
+  ul { margin: 0; padding-left: 18px; color: var(--fg-2); }
+  li + li { margin-top: 4px; }
+  .quiet { color: var(--fg-3); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="col" style="display:flex;flex-direction:column;gap:8px">
+    <span class="eyebrow">Facts for a decision · B-83 · 2026-12-22</span>
+    <h1>Where should a found point start?</h1>
+    <p>The app gives each found point a start time. If the start is too late, the start of the serve is missing. If it is too early, the point starts with some waiting time. This page compares the start of today with the other choices. It uses the matches of the lab with the final points of the author. The clip adds the "Time before the rally" on top of this start.</p>
+  </div>
+
+  <div class="terms">
+    <div class="card"><span class="k late">Too late</span><p>The found point starts after the start that the author set. The start of the serve can be missing.</p></div>
+    <div class="card"><span class="k wait">Wait before the serve</span><p>The time from the found start to the author's start. 50 % of the points have less than the "typical" value, 90 % less than the "long" value.</p></div>
+    <div class="card"><span class="k toss">Toss cut</span><p>Only where the app saw the ball toss of the serve: the found point starts after the toss.</p></div>
+  </div>
+
+  <div class="card">
+    <h2>Singles: the points with a toss that the app saw (89 points, 4 matches)</h2>
+    <p>"Toss start" = 0.56 s before the toss that the app saw. The earlier start = the earlier of today's start and the toss start.</p>
+    <table>
+      <thead><tr><th>Start</th><th>Too late</th><th>Too late by more than 0.5 s</th><th>Toss cut</th><th>Wait, typical</th><th>Wait, long</th></tr></thead>
+      <tbody>
+        <tr class="today"><td>Today</td><td>42 <small>(47 %)</small></td><td>21</td><td>10</td><td>0.1 s</td><td>1.0 s</td></tr>
+        <tr><td>Today, 0.5 s earlier</td><td>21 <small>(24 %)</small></td><td>9</td><td>3</td><td>0.6 s</td><td>1.5 s</td></tr>
+        <tr><td>Today, 1.0 s earlier</td><td>9 <small>(10 %)</small></td><td>3</td><td>2</td><td>1.1 s</td><td>2.0 s</td></tr>
+        <tr><td>Toss start</td><td>45 <small>(51 %)</small></td><td>16</td><td>0</td><td>0.0 s</td><td>0.3 s</td></tr>
+        <tr><td>Toss start, 0.5 s earlier</td><td>16 <small>(18 %)</small></td><td>8</td><td>0</td><td>0.5 s</td><td>0.8 s</td></tr>
+        <tr><td>Toss start, 1.0 s earlier</td><td>8 <small>(9 %)</small></td><td>2</td><td>0</td><td>1.0 s</td><td>1.3 s</td></tr>
+        <tr><td>The earlier start</td><td>25 <small>(28 %)</small></td><td>10</td><td>0</td><td>0.2 s</td><td>1.0 s</td></tr>
+        <tr class="pick"><td>The earlier start, 0.5 s earlier</td><td>10 <small>(11 %)</small></td><td>3</td><td>0</td><td>0.7 s</td><td>1.5 s</td></tr>
+        <tr><td>The earlier start, 1.0 s earlier</td><td>3 <small>(3 %)</small></td><td>1</td><td>0</td><td>1.2 s</td><td>2.0 s</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>All found points: singles and doubles</h2>
+    <p>The app does not always see the toss. Without a toss, only today's start is known. These rows show all points that the app finds today.</p>
+    <table>
+      <thead><tr><th>Start</th><th>Too late</th><th>Too late by more than 0.5 s</th><th>Wait, typical</th><th>Wait, long</th></tr></thead>
+      <tbody>
+        <tr><td colspan="5"><b>Singles</b> <span class="quiet">· 549 points, 4 matches</span></td></tr>
+        <tr class="today"><td>Today</td><td>152 <small>(28 %)</small></td><td>50</td><td>0.4 s</td><td>1.4 s</td></tr>
+        <tr class="pick"><td>Today, 0.5 s earlier</td><td>50 <small>(9 %)</small></td><td>18</td><td>0.9 s</td><td>1.9 s</td></tr>
+        <tr><td>Today, 1.0 s earlier</td><td>18 <small>(3 %)</small></td><td>7</td><td>1.4 s</td><td>2.4 s</td></tr>
+        <tr><td colspan="5"><b>Doubles</b> <span class="quiet">· 419 points, 2 matches · the app saw no toss reads here</span></td></tr>
+        <tr class="today"><td>Today</td><td>115 <small>(27 %)</small></td><td>28</td><td>0.3 s</td><td>1.3 s</td></tr>
+        <tr class="pick"><td>Today, 0.5 s earlier</td><td>28 <small>(7 %)</small></td><td>7</td><td>0.8 s</td><td>1.8 s</td></tr>
+        <tr><td>Today, 1.0 s earlier</td><td>7 <small>(2 %)</small></td><td>4</td><td>1.3 s</td><td>2.3 s</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="warn">
+    <p><b>Your phone video of 19 December is not a fair test here.</b> In that project you kept the start that the app gave (with its 1 s before), so its points agree with today's start: only 3 of 148 are too late, at each choice. With the toss start, 67 of 79 look "too late" only because they are compared with the app's own start. So this page leaves that video out of the decision.</p>
+  </div>
+
+  <div class="card">
+    <h2>What this means</h2>
+    <ul>
+      <li>Today about 1 point in 4 starts after the author's start, in singles and in doubles.</li>
+      <li>Half a second earlier makes this about 1 in 10. One second earlier makes it about 1 in 30, but each point then waits about 1 s more.</li>
+      <li>Where the app sees the toss, the earlier of today's start and the toss start never cuts the toss. With 0.5 s more, 3 of 89 points are late by more than 0.5 s.</li>
+    </ul>
+    <p class="quiet">Data: the shipped detection on 6 lab matches (each point found by a model that did not learn from that match), the toss reads of the serve check, and the final points of the author (points with a winner). Files: ws/s3/rate/ctrl/startfacts.py and startfacts.json.</p>
+  </div>
+</div>
+</body>
+</html>

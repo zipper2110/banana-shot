@@ -202,15 +202,15 @@ internal class OptionsHead(private val toggle: () -> Unit) : JButton(WizardTexts
     val summaryText: String get() = items.joinToString("\n") { (name, value) -> tr("detect.wiz.options.item", "name" to name, "value" to value) }
 
     /** A row: the name in --fg-3 and the value in --fg-2 (600). The order of the name and the value comes from the language. */
-    private fun row(name: String, value: String): WrapText {
-        val text = tr("detect.wiz.options.item", "name" to name, "value" to MARK)
+    private fun row(label: String, value: String): WrapText {
+        val text = tr("detect.wiz.options.item", "name" to label, "value" to MARK)
         val font = UiKit.font(12f)
         val runs = listOf(
             TextRun(text.substringBefore(MARK), font, Palette.FG_3),
             TextRun(value, UiKit.font(12f, UiKit.Weight.SEMIBOLD), Palette.FG_2),
             TextRun(text.substringAfter(MARK, ""), font, Palette.FG_3),
         ).filter { it.text.isNotEmpty() }
-        return WrapText(runs, ROW_LINE).apply { name = "detect-options-row" }
+        return WrapText(runs, ROW_LINE).apply { this.name = "detect-options-row" }
     }
 
     /** The lines of the closed rows at the head width [width], for tests. */

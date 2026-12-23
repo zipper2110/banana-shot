@@ -277,12 +277,31 @@ class VideoFrameLoader(
                 val size = ByteBuffer.wrap(header, 2, 4).order(ByteOrder.LITTLE_ENDIAN).int
                 if (size < BMP_HEADER) throw IOException("Wrong BMP size: $size")
                 val file = header.copyOf(size)
-                data.readFully(file, BMP_HEADER, size - BMP_HEADER)
+                readParts(data, file, BMP_HEADER, size - BMP_HEADER)
                 images += ImageIO.read(ByteArrayInputStream(file)) ?: throw IOException("Cannot read a BMP image")
             }
         }
 
         private const val BMP_HEADER = 14
+
+        /**
+         * The most bytes that one read call of the ffmpeg pipe asks for, as in RoughMedia.READ_LIMIT. Measured there
+         * (2026-12-24, Java read of an ffmpeg pipe, 1920x1080 rgb24, same bytes): 141 ms for each picture with the full
+         * length in one call, 19 to 23 ms with 64 KB. The probable cost: the JDK takes a native buffer of the asked length
+         * for each read call. A BufferedInputStream sends a read that is larger than its buffer directly to the pipe, so
+         * one DataInputStream.readFully of a 2.8 MB preview BMP was such a read.
+         */
+        internal const val READ_LIMIT = 1 shl 16
+
+        /** Reads [len] bytes into [buf] from [off], at most [READ_LIMIT] bytes for each read call. An early end throws. */
+        internal fun readParts(input: InputStream, buf: ByteArray, off: Int, len: Int) {
+            var done = 0
+            while (done < len) {
+                val n = input.read(buf, off + done, minOf(len - done, READ_LIMIT))
+                if (n < 0) throw java.io.EOFException("a BMP image ends early ($done of $len bytes)")
+                done += n
+            }
+        }
         private const val TIMEOUT_SECONDS = 30L
     }
 }

@@ -124,12 +124,54 @@
     return `M${x},${y + height}V${y + r}` + (r ? `Q${x},${y} ${x + r},${y}H${x + width - r}Q${x + width},${y} ${x + width},${y + r}` : `H${x + width}`) + `V${y + height}Z`;
   }
 
+  /**
+   * The straight line that fits the columns best (least squares), or null with fewer than 3 columns. It starts at the
+   * first column with a value and ends before `options.trendEnd`: a week that is not complete would pull the line down.
+   */
+  function trendOf(options) {
+    if (options.trendEnd === undefined) return null;
+    const totals = options.data.slice(0, options.trendEnd)
+      .map(item => options.series.reduce((sum, s) => sum + (item[s.key] || 0), 0));
+    const first = totals.findIndex(value => value > 0);
+    const values = first < 0 ? [] : totals.slice(first);
+    if (values.length < 3) return null;
+    const middle = (values.length - 1) / 2;
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    let up = 0, down = 0;
+    values.forEach((value, index) => { up += (index - middle) * (value - mean); down += (index - middle) ** 2; });
+    const slope = up / down;
+    return { from: first, to: options.trendEnd - 1, slope, at: index => mean + slope * (index - first - middle) };
+  }
+
+  /** The trend in the legend, with its change for each week. */
+  function trendLegend(container, options) {
+    const trend = trendOf(options);
+    if (!trend) return;
+    let box = container.querySelector('.legend');
+    if (!box) box = container.appendChild(html('div', 'legend'));
+    const entry = html('span');
+    const change = format(Math.abs(trend.slope));
+    entry.append(html('i', 'trend'), document.createTextNode(`Trend: ${change === '0' ? 'no change' : `${trend.slope > 0 ? '+' : '−'}${change} a week`}`));
+    box.appendChild(entry);
+  }
+
+  function drawTrend(svg, trend, plot, scale, center) {
+    // The line has no part below zero.
+    const cross = trend.slope ? trend.from - trend.at(trend.from) / trend.slope : trend.from;
+    const from = trend.at(trend.from) < 0 ? cross : trend.from;
+    const to = trend.at(trend.to) < 0 ? cross : trend.to;
+    const line = { x1: center(from), y1: scale(trend.at(from)), x2: center(to), y2: scale(trend.at(to)) };
+    el('line', { class: 'trend-edge', ...line }, svg);
+    el('line', { class: 'trend', ...line }, svg);
+  }
+
   function drawColumns(container, options) {
     const { data, series } = options;
     const xKey = options.x || 'date';
     const total = item => series.reduce((sum, s) => sum + (item[s.key] || 0), 0);
     const hasValue = item => series.some(s => item[s.key] !== null && item[s.key] !== undefined);
-    const max = Math.max(1, ...data.map(total));
+    const trend = trendOf(options);
+    const max = Math.max(1, ...data.map(total), ...(trend ? [trend.at(trend.from), trend.at(trend.to)] : []));
     const { svg, plot, scale } = frame(container, options, max);
     const slot = plot.w / data.length;
     const barWidth = Math.max(2, Math.min(24, slot * 0.7));
@@ -169,6 +211,7 @@
       });
       hit.addEventListener('mouseleave', () => { band.classList.remove('on'); hideTooltip(); });
     });
+    if (trend) drawTrend(svg, trend, plot, scale, center);
     xLabels(svg, plot, data, xKey, center, options.formatX);
     return svg;
   }
@@ -303,6 +346,7 @@
     columns(container, options) {
       mountDays(container, options, () => {
         legend(container, options.series, 'column');
+        trendLegend(container, options);
         container.appendChild(drawColumns(container, options));
       });
     },

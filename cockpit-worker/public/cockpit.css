@@ -274,6 +274,11 @@ td.bad { color: var(--critical-ink); font-weight: 600; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .legend i.line { height: 3px; border-radius: 2px; }
+.legend i.trend { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--ink); }
+/* The dark edge keeps the line clear on the columns. The mouse goes to the column under the line. */
+.trend, .trend-edge { fill: none; stroke-linecap: round; pointer-events: none; }
+.trend-edge { stroke: var(--surface); stroke-width: 5; }
+.trend { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 5 5; }
 
 .tick { fill: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 .gridline { stroke: var(--grid); stroke-width: 1; }

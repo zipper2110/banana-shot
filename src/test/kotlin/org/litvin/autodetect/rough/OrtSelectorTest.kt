@@ -13,6 +13,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The choice of the device (B-84) with false devices: no model file and no GPU is necessary. */
@@ -484,11 +485,49 @@ class OrtSelectorTest {
         assertTrue(selector.speeds().isEmpty(), "the setting off gives the CPU estimate at once")
         allowed = true
         assertEquals(0.1, selector.speeds().getValue("toy").ratio, 1e-9)
-        // an entry of an older version has no times: the CPU estimate for this model
+        // an entry of an older build has no times: no entry, so the estimate uses the careful ratio of DeviceSpeed
         File(folder, "self-tests.json").writeText(saved.replace(Regex(",\\s*\"gpuMs\"[^,]*,\\s*\"cpuMs\"\\s*:\\s*[0-9.E]+"), ""))
         val older = selector(Fake("gpu"), cpu)
         assertTrue(older.preview(listOf(model())).tested)
         assertTrue(older.speeds().isEmpty(), older.speeds().toString())
+    }
+
+    @Test
+    fun `B-85 a new app version keeps the times of the earlier version for the estimate, and a CPU choice gives the CPU`() {
+        val cpu = Fake("cpu", ms = 100)
+        selector(Fake("gpu", ms = 20), cpu, app = "2.0").open(model()).close()
+        // the next version: not tested yet, but the estimate gets the times of 2.0
+        val next = selector(Fake("gpu"), cpu, app = "2.1")
+        val preview = next.preview(listOf(model()))
+        assertEquals("gpu", preview.name)
+        assertFalse(preview.tested)
+        assertTrue(next.gpuNext())
+        assertEquals(0.2, next.speeds().getValue("toy").ratio, 1e-9)
+        // the test of 2.1 keeps the entry of 2.0 out of the choice: it runs the self-test, and its times replace them
+        next.open(model()).close()
+        assertTrue("\"app\" : \"2.1\"" in saved && "\"app\" : \"2.0\"" !in saved, saved)
+        assertEquals(0.2, next.speeds().getValue("toy").ratio, 1e-9, "the speeds change only at a preview")
+        next.preview(listOf(model()))
+        assertEquals(0.1, next.speeds().getValue("toy").ratio, 1e-9)
+        // a "too slow" (also one that the next start tests again) and a wrong output: the CPU time
+        folder.deleteRecursively()
+        val slow = selector(Fake("gpu", ms = 90), cpu)
+        slow.open(model()).close()
+        val again = selector(Fake("gpu"), cpu)
+        assertEquals("gpu", again.preview(listOf(model())).name, "the next start tests again")
+        assertSame(OrtSelector.Speed.CPU, again.speeds()["toy"])
+        folder.deleteRecursively()
+        selector(Fake("gpu", output = { _, n -> FloatArray(2 * n) { 0.5f } }), cpu, app = "2.0").open(model()).close()
+        val wrong = selector(Fake("gpu"), cpu, app = "2.1")
+        wrong.preview(listOf(model()))
+        assertSame(OrtSelector.Speed.CPU, wrong.speeds()["toy"], "the wrong output of 2.0")
+        // no saved self-test at all: no entry, and the next run tests the GPU
+        folder.deleteRecursively()
+        val fresh = selector(Fake("gpu"), cpu)
+        fresh.preview(listOf(model()))
+        assertTrue(fresh.gpuNext())
+        assertTrue(fresh.speeds().isEmpty())
+        assertFalse(selector(Fake("gpu"), cpu, gpuAllowed = { false }).apply { preview(listOf(model())) }.gpuNext(), "the setting off")
     }
 
     @Test

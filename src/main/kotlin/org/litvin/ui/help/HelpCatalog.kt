@@ -65,6 +65,7 @@ object HelpCatalog {
     private val REVIEW_END_HERE = AppShortcut("O")
     private val REVIEW_UNDO = AppShortcuts.UNDO
     private val REVIEW_LATER = AppShortcut("ESCAPE")
+    private val REVIEW_ACCEPT_ENTER = AppShortcut("ENTER")
 
     private val isMac: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
 
@@ -162,6 +163,10 @@ object HelpCatalog {
             ),
             shortcuts = listOf(
                 HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.colors.shortcut.playPause")),
+                HelpShortcut(AppShortcuts.LEFT, tr("help.adjust.shortcut.left")),
+                HelpShortcut(AppShortcuts.RIGHT, tr("help.adjust.shortcut.right")),
+                HelpShortcut(AppShortcuts.SHIFT_LEFT, tr("help.points.shortcut.shiftLeft")),
+                HelpShortcut(AppShortcuts.SHIFT_RIGHT, tr("help.points.shortcut.shiftRight")),
                 HelpShortcut(AppShortcuts.HELP, tr("help.colors.shortcut.help")),
             ),
         ),
@@ -187,7 +192,8 @@ object HelpCatalog {
                 tr("help.crop.note.4"),
                 tr("help.crop.note.5"),
                 tr("help.crop.note.6"),
-                tr("help.crop.note.7"),
+                // The keys of the Transform page are also the keys of the Trim sub-tab (TrimEditor.installKeys)
+                tr("help.crop.note.12"),
                 tr("help.crop.note.8"),
                 tr("help.crop.note.9"),
                 tr("help.crop.note.10"),
@@ -195,14 +201,10 @@ object HelpCatalog {
             ),
             shortcuts = listOf(
                 HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.crop.shortcut.playPause")),
-                HelpShortcut(AppShortcuts.LEFT, tr("help.crop.shortcut.left")),
-                HelpShortcut(AppShortcuts.RIGHT, tr("help.crop.shortcut.right")),
-                HelpShortcut(AppShortcuts.UP, tr("help.crop.shortcut.up")),
-                HelpShortcut(AppShortcuts.DOWN, tr("help.crop.shortcut.down")),
-                HelpShortcut(AppShortcuts.SHIFT_LEFT, tr("help.crop.shortcut.shiftLeft")),
-                HelpShortcut(AppShortcuts.SHIFT_RIGHT, tr("help.crop.shortcut.shiftRight")),
-                HelpShortcut(AppShortcuts.SHIFT_UP, tr("help.crop.shortcut.shiftUp")),
-                HelpShortcut(AppShortcuts.SHIFT_DOWN, tr("help.crop.shortcut.shiftDown")),
+                HelpShortcut(AppShortcuts.LEFT, tr("help.adjust.shortcut.left")),
+                HelpShortcut(AppShortcuts.RIGHT, tr("help.adjust.shortcut.right")),
+                HelpShortcut(AppShortcuts.SHIFT_LEFT, tr("help.points.shortcut.shiftLeft")),
+                HelpShortcut(AppShortcuts.SHIFT_RIGHT, tr("help.points.shortcut.shiftRight")),
                 HelpShortcut(AppShortcuts.HELP, tr("help.crop.shortcut.help")),
             ),
         ),
@@ -448,10 +450,20 @@ object HelpCatalog {
             tr("help.detect.note.7"),
             tr("help.detect.note.8"),
             tr("help.detect.note.9"),
+            // The keys of the match range step (TrimEditor.installKeys in BeforeDetection)
+            tr(
+                "help.detect.note.10",
+                "play" to AppShortcuts.PLAY_PAUSE.display,
+                "left" to AppShortcuts.LEFT.display,
+                "right" to AppShortcuts.RIGHT.display,
+                "shiftLeft" to AppShortcuts.SHIFT_LEFT.display,
+                "shiftRight" to AppShortcuts.SHIFT_RIGHT.display,
+            ),
         ),
         shortcuts = listOf(
             HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.detect.shortcut.playPause")),
             HelpShortcut(REVIEW_ACCEPT, tr("help.detect.shortcut.accept")),
+            HelpShortcut(REVIEW_ACCEPT_ENTER, tr("help.detect.shortcut.accept")),
             HelpShortcut(AppShortcuts.PREVIOUS_POINT, tr("help.detect.shortcut.previous")),
             HelpShortcut(REVIEW_DELETE, tr("help.detect.shortcut.delete")),
             HelpShortcut(REVIEW_ADD_AFTER, tr("help.detect.shortcut.addAfter")),
@@ -462,6 +474,14 @@ object HelpCatalog {
             HelpShortcut(AppShortcuts.SCORE_NO_POINT, tr("help.detect.shortcut.scoreNoPoint")),
             HelpShortcut(AppShortcuts.SCORE_PLAYER_2, tr("help.detect.shortcut.scorePlayer2")),
             HelpShortcut(AppShortcuts.SWITCH_SERVE, tr("help.detect.shortcut.switchServe")),
+            // The keys of the playback of the review: the same keys and texts as on the Points tab
+            HelpShortcut(AppShortcuts.LEFT, tr("help.points.shortcut.left")),
+            HelpShortcut(AppShortcuts.RIGHT, tr("help.points.shortcut.right")),
+            HelpShortcut(AppShortcuts.SHIFT_LEFT, tr("help.points.shortcut.shiftLeft")),
+            HelpShortcut(AppShortcuts.SHIFT_RIGHT, tr("help.points.shortcut.shiftRight")),
+            HelpShortcut(AppShortcuts.UP, tr("help.points.shortcut.up")),
+            HelpShortcut(AppShortcuts.DOWN, tr("help.points.shortcut.down")),
+            HelpShortcut(AppShortcuts.TOGGLE_FRAME_STEP, tr("help.points.shortcut.toggleFrameStep")),
             HelpShortcut(REVIEW_UNDO, tr("help.detect.shortcut.undo")),
             HelpShortcut(REVIEW_LATER, tr("help.detect.shortcut.later")),
             HelpShortcut(AppShortcuts.HELP, tr("help.detect.shortcut.help")),

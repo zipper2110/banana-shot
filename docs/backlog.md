@@ -967,8 +967,24 @@ The work for the paid version is in `backlog-paid.md`.
 - The app has these numbers after a review: the clips kept, the points
   added by hand, the points brought back, the clips with a moved start or
   end, and the serve reads that agree with the score.
-- Proposal of the manager, not decided: a third moment, when the user leaves
-  a review early and the part that they checked is bad.
-- Open: the signs and the limits (study on the lab matches), the design of
-  the window (options first), what the user can send. The video never leaves
-  the computer without a clear action of the user.
+- Decided on 2026-12-23 by the author: design option 2, "Facts first", is
+  the base of the window (`design/poor-detection-window`, a local folder).
+  The author gives the changes later. The window is not built before them.
+- Limits, from the study on the lab matches (`docs/auto-analysis/gap-program.md`,
+  branch auto-detect):
+  - After the review: bad when (clips declined + points brought back + points
+    added by hand) / final points is 0.26 or more. Moved starts and ends do
+    not count: they show the cut style of the user.
+  - The user leaves the review early: the same rule on the checked part, only
+    after 20 % of the review and 30 checked points.
+  - Before the review: only an almost empty result, under 30 points for each
+    hour of video. Good matches have 81 to 127. This limit has no test on a
+    real bad case.
+  - No sound is not a sign.
+- Proposals of the manager for the window: "I can share this video" starts
+  off; with it on, the email is necessary; no "Run it again", because the
+  same settings give the same result; a small line "Does it look wrong? Write
+  to me" on the finished step.
+- The video never leaves the computer without a clear action of the user.
+  The present feedback form can carry the message with no change of the
+  Worker.

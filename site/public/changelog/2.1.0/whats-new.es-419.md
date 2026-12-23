@@ -8,7 +8,7 @@ Esta segunda revisión tarda más. Para ir más rápido, abre **Más opciones** 
 
 ## Puede usar tu tarjeta de video
 
-En una PC con Windows y una tarjeta de video dedicada, o en una Mac con Apple Silicon, la detección ahora puede funcionar en la tarjeta de video. En nuestra laptop de pruebas, una hora de video tardó unos 30 minutos con la tarjeta de video y unos 50 minutos sin ella. Si la tarjeta de video no funciona bien, la app usa el procesador.
+En una PC con Windows y una tarjeta de video dedicada, o en una Mac con Apple Silicon, la detección ahora puede funcionar en la tarjeta de video. En nuestra laptop de pruebas, una hora de video tardó de 30 a 40 minutos con la tarjeta de video, y unos 50 minutos o más sin ella. Si la tarjeta de video no funciona bien, la app usa el procesador.
 
 ## Quién saca, y desde qué lado
 

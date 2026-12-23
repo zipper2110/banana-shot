@@ -8,7 +8,7 @@ The second look takes extra time. For a faster run, open **More options** in the
 
 ## It can use your graphics card
 
-On a Windows PC with a separate graphics card, or on a Mac with Apple Silicon, the detection can now run on the graphics card. On our test laptop, an hour of video took about 30 minutes with the graphics card and about 50 minutes without it. If the graphics card doesn't work well, the app uses the processor.
+On a Windows PC with a separate graphics card, or on a Mac with Apple Silicon, the detection can now run on the graphics card. On our test laptop, an hour of video took 30 to 40 minutes with the graphics card, and about 50 minutes or more without it. If the graphics card doesn't work well, the app uses the processor.
 
 ## Who serves, and from which side
 

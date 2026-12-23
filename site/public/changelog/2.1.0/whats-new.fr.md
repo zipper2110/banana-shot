@@ -8,7 +8,7 @@ Ce deuxième passage prend plus de temps. Pour aller plus vite, ouvrez **Plus d�
 
 ## Elle peut utiliser votre carte graphique
 
-Sur un PC Windows avec une carte graphique dédiée, ou sur un Mac avec Apple Silicon, la détection peut maintenant tourner sur la carte graphique. Sur notre portable de test, une heure de vidéo a pris environ 30 minutes avec la carte graphique et environ 50 minutes sans elle. Si la carte graphique ne fonctionne pas bien, l’app utilise le processeur.
+Sur un PC Windows avec une carte graphique dédiée, ou sur un Mac avec Apple Silicon, la détection peut maintenant tourner sur la carte graphique. Sur notre portable de test, une heure de vidéo a pris de 30 à 40 minutes avec la carte graphique, et environ 50 minutes ou plus sans elle. Si la carte graphique ne fonctionne pas bien, l’app utilise le processeur.
 
 ## Qui sert, et de quel côté
 

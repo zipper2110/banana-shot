@@ -8,7 +8,7 @@ Essa segunda olhada leva mais tempo. Para uma execução mais rápida, abra **Ma
 
 ## Ela pode usar sua placa de vídeo
 
-Num PC com Windows e placa de vídeo dedicada, ou num Mac com Apple Silicon, a detecção agora pode rodar na placa de vídeo. No nosso notebook de testes, uma hora de vídeo levou cerca de 30 minutos com a placa de vídeo e cerca de 50 minutos sem ela. Se a placa de vídeo não funcionar bem, o app usa o processador.
+Num PC com Windows e placa de vídeo dedicada, ou num Mac com Apple Silicon, a detecção agora pode rodar na placa de vídeo. No nosso notebook de testes, uma hora de vídeo levou de 30 a 40 minutos com a placa de vídeo, e cerca de 50 minutos ou mais sem ela. Se a placa de vídeo não funcionar bem, o app usa o processador.
 
 ## Quem saca, e de qual lado
 

@@ -8,7 +8,7 @@ Esta segunda passagem demora mais tempo. Para uma execução mais rápida, abra 
 
 ## Pode usar a sua placa gráfica
 
-Num PC com Windows e placa gráfica dedicada, ou num Mac com Apple Silicon, a deteção pode agora correr na placa gráfica. No nosso portátil de testes, uma hora de vídeo demorou cerca de 30 minutos com a placa gráfica e cerca de 50 minutos sem ela. Se a placa gráfica não funcionar bem, a aplicação usa o processador.
+Num PC com Windows e placa gráfica dedicada, ou num Mac com Apple Silicon, a deteção pode agora correr na placa gráfica. No nosso portátil de testes, uma hora de vídeo demorou de 30 a 40 minutos com a placa gráfica, e cerca de 50 minutos ou mais sem ela. Se a placa gráfica não funcionar bem, a aplicação usa o processador.
 
 ## Quem serve, e de que lado
 

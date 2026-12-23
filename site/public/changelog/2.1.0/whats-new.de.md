@@ -8,7 +8,7 @@ Der zweite Blick braucht mehr Zeit. Für einen schnelleren Lauf öffnest du im T
 
 ## Sie kann deine Grafikkarte nutzen
 
-Auf einem Windows-PC mit separater Grafikkarte oder auf einem Mac mit Apple Silicon kann die Erkennung jetzt auf der Grafikkarte laufen. Auf unserem Test-Laptop dauerte eine Stunde Video mit der Grafikkarte etwa 30 Minuten und ohne sie etwa 50 Minuten. Wenn die Grafikkarte nicht gut funktioniert, nutzt die App den Prozessor.
+Auf einem Windows-PC mit separater Grafikkarte oder auf einem Mac mit Apple Silicon kann die Erkennung jetzt auf der Grafikkarte laufen. Auf unserem Test-Laptop dauerte eine Stunde Video mit der Grafikkarte 30 bis 40 Minuten und ohne sie etwa 50 Minuten oder mehr. Wenn die Grafikkarte nicht gut funktioniert, nutzt die App den Prozessor.
 
 ## Wer aufschlägt, und von welcher Seite
 

@@ -8,7 +8,7 @@ Esta segunda mirada tarda más. Para ir más rápido, abre **Más opciones** en 
 
 ## Puede usar tu tarjeta gráfica
 
-En un PC con Windows y una tarjeta gráfica dedicada, o en un Mac con Apple Silicon, la detección ahora puede funcionar en la tarjeta gráfica. En nuestro portátil de pruebas, una hora de vídeo tardó unos 30 minutos con la tarjeta gráfica y unos 50 minutos sin ella. Si la tarjeta gráfica no funciona bien, la app usa el procesador.
+En un PC con Windows y una tarjeta gráfica dedicada, o en un Mac con Apple Silicon, la detección ahora puede funcionar en la tarjeta gráfica. En nuestro portátil de pruebas, una hora de vídeo tardó de 30 a 40 minutos con la tarjeta gráfica, y unos 50 minutos o más sin ella. Si la tarjeta gráfica no funciona bien, la app usa el procesador.
 
 ## Quién saca, y desde qué lado
 

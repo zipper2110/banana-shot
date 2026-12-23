@@ -178,6 +178,10 @@ object WizardScaleSnapshotMain {
         System.exit(if (problems == 0) 0 else 1)
     }
 
+    /** The clip times before and after the rally: 2000,1500 (the mockups), or -Dwizard.pads=500,0 (S3, 2026-12-23: the
+     * defaults of a new user, where the 0.5 s part is narrower than its time). */
+    private fun pads(): Pair<Int, Int> = (System.getProperty("wizard.pads") ?: "2000,1500").split(",").let { it[0].trim().toInt() to it[1].trim().toInt() }
+
     /** The height of the title bar of the main window: the tab gets the work area less this (a maximized window). */
     private const val TITLE_BAR = 30
 
@@ -350,7 +354,7 @@ object WizardScaleSnapshotMain {
                 RoughWizard(
                     engine, tabHost, root,
                     workDir = { dir, v -> File(root, VideoIdentity.workName(dir, v)) },
-                    loadSettings = { DetectSettings(padBeforeMs = 2000, padAfterMs = 1500) },  // the clip times of the mockups
+                    loadSettings = { pads().let { (b, a) -> DetectSettings(padBeforeMs = b, padAfterMs = a) } },  // the clip times of the mockups
                     saveSettings = {},
                     computerCheckPart = if (check != null) { _, _ -> ComputerCheckAdapter(check) } else { r, s ->
                         ComputerCheckAdapter(ComputerCheckPanel(r, s, roughOnly = true))

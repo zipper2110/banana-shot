@@ -999,6 +999,10 @@ The work for the paid version is in `backlog-paid.md`.
   - After 3 windows in a row with no message (the two windows count
     together), the window also has "Don't show again". It stops both windows
     for good. A sent message starts the count again (manager).
+- Built on 2026-12-23 and merged into master. When the user leaves the review
+  early, the window says "So far, ...". The line "Only 82 of the 120 points it
+  found were real points" does not show when over 90 % of them were real. Not
+  tested: the window in a full run of the real app.
 - Proposal of the manager, not decided: a small line "Does it look wrong?
   Write to me" on the finished step.
 - The video never leaves the computer without a clear action of the user.

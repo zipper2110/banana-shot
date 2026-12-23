@@ -950,3 +950,25 @@ The work for the paid version is in `backlog-paid.md`.
   the time, and how many points and which matches (singles and doubles) are
   necessary.
 - Keep strict marks apart from the marks for the video.
+
+### B-87 Contact the user after a poor detection
+
+- Added on 2026-12-23 by the author. Goal: when a detection goes badly, the
+  app says so, shows that the author cares, and turns the negative feeling
+  into a message to the author. The user can say what is wrong and can offer
+  the video. There is no other way to reach these users.
+- Decided on 2026-12-23 by the author, two moments:
+  1. Before the review: the app looks for clear signs of a bad result when
+     the detection ends. Reason: a user with a bad result can leave and
+     never finish the review.
+  2. After the review: numbers of the review tell if the detection was bad.
+- Decided on 2026-12-23 by the author: a dedicated window, not the rating
+  dialog.
+- The app has these numbers after a review: the clips kept, the points
+  added by hand, the points brought back, the clips with a moved start or
+  end, and the serve reads that agree with the score.
+- Proposal of the manager, not decided: a third moment, when the user leaves
+  a review early and the part that they checked is bad.
+- Open: the signs and the limits (study on the lab matches), the design of
+  the window (options first), what the user can send. The video never leaves
+  the computer without a clear action of the user.

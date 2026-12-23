@@ -23,7 +23,7 @@ class HotkeysTabsUiFlowIT {
         val plans = listOf(
             HotkeyRobotChecks.adjust, HotkeyRobotChecks.sliderField, HotkeyRobotChecks.thumbnail, HotkeyRobotChecks.statistics,
             HotkeyRobotChecks.exportPreview,
-        ) + HotkeyRobotChecks.dialogs { other }
+        ) + HotkeyRobotChecks.dialogs { other } + HotkeyRobotChecks.newDialogs
         HotkeySuite.run(context, plans, basic = false) { swing ->
             // A second project, for the Delete dialog (the open project has no Delete button)
             other = context.fixtures.emptyProject("Other Match").manifest.id

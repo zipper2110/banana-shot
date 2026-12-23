@@ -623,9 +623,51 @@ internal object HotkeyRobotChecks {
         ),
     )
 
+    // ---- The dialogs that are new or changed in 2.1.0. The test opens them as the app does, over the app window. ----
+
+    private fun appFrame(): java.awt.Window =
+        java.awt.Window.getWindows().first { it.name == "app-frame" && it.isShowing }
+
+    private fun openLater(swing: HotkeySwing, dialog: String, open: (java.awt.Window) -> Unit) {
+        // The dialogs are modal: setVisible returns only when they close, so they open after this call
+        javax.swing.SwingUtilities.invokeLater { open(appFrame()) }
+        swing.require(dialog)
+    }
+
+    val newDialogs: List<ScreenPlan> = listOf(
+        ScreenPlan(
+            screen = "Rating request",
+            arrivals = listOf(Arrival("the request after the first review") { swing ->
+                openLater(swing, "rating-dialog") { frame ->
+                    org.litvin.ui.feedback.RatingDialog(frame, "author@example.com", "test", "") { _, _ -> }.isVisible = true
+                }
+            }),
+            keys = listOf(
+                // A digit gives the stars, and the form shows the rest of its parts
+                key("dialog-rating-keys", "4", Effects.showing("rating-send")),
+                key("dialog-rating-keys", "ESCAPE", Effects.showing("rating-dialog", showing = false)),
+            ),
+        ),
+        ScreenPlan(
+            screen = "Poor detection",
+            arrivals = listOf(Arrival("the window after a poor detection") { swing ->
+                openLater(swing, "poor-dialog") { frame ->
+                    val facts = org.litvin.ui.tabs.points.detect.PoorDetection.Facts(
+                        org.litvin.ui.tabs.points.detect.PoorDetection.Moment.REVIEWED, points = 3, rangeSeconds = 600,
+                    )
+                    org.litvin.ui.feedback.PoorDetectionDialog(frame, facts, "", showStop = false) { _, _, _ -> }.isVisible = true
+                }
+            }),
+            keys = listOf(
+                key(TEXT, "SPACE", Effects.nothing(POINTS, "points-point-count")),
+                key("dialog-poor-detection-esc", "ESCAPE", Effects.showing("poor-dialog", showing = false)),
+            ),
+        ),
+    )
+
     /** All plans. The test of the inventory reads the row ids. */
     val ALL: List<ScreenPlan> = listOf(points) + pointsDialogs + replayEditor + listOf(adjust, sliderField, thumbnail, statistics, exportPreview) +
-        dialogs { "" } + listOf(detectRange, detectOptions, review, reviewEdits) + reviewEnd + advanced
+        dialogs { "" } + newDialogs + listOf(detectRange, detectOptions, review, reviewEdits) + reviewEnd + advanced
 
     /** The rows of the inventory that a robot check presses. */
     val ROW_IDS: Set<String> = ALL.flatMap { plan -> (plan.keys + plan.probes).map { it.rowId } }.toSet() - TEXT

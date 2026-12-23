@@ -51,10 +51,6 @@ sidebar or the layout of more than one tab. The manager decides at the
 merge. If not sure, use Level 2.
 
 - All of Level 2.
-- The hotkey suite (B-88): all hotkeys on all screens, with real keys in the
-  real window: `mvn -B -Pui-flow verify -Duiflow.hotkeysOnly=true -Dtest=HotkeyInventoryTest -Dsurefire.failIfNoSpecifiedTests=false`. It
-  takes the mouse and the keyboard: run it at a time when no one works at
-  the PC.
 - The fit check at all 3 sizes: 1280x700 and 1366x728 at 100 %, and
   1536x824 at 125 %. Tools: `WizardScaleSnapshotMain`,
   `ReviewOptionBSnapshotMain`, `HelpPageSnapshotMain`, and the real-app

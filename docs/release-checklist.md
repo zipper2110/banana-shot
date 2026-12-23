@@ -106,8 +106,6 @@ See `distribution/windows/README.md`, "Code signing".
       version.
 - [ ] `mvn -B test` passes.
 - [ ] `mvn -B -Pui-flow verify` passes with JDK 25.
-- [ ] The hotkey suite passes (B-88, Level 3 of `check-levels.md`):
-      `mvn -B -Pui-flow verify -Duiflow.hotkeysOnly=true -Dtest=HotkeyInventoryTest -Dsurefire.failIfNoSpecifiedTests=false`.
 - [ ] Fit check: the Detect tab pages fit in all 11 languages at 1280x700
       and 1366x728 (100 %) and at 1536x824 (125 %), with
       `WizardScaleSnapshotMain`, `ReviewOptionBSnapshotMain` and

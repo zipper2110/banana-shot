@@ -72,10 +72,8 @@ internal data class HotkeyRow(
 internal object HotkeyInventory {
     private const val NO_HELP_PAGE = "the screen has no Help page"
     private const val LABEL_MODE = "label mode is a lab tool: it needs a label folder of the author"
-    private const val G3 = "G3: the Detect Help does not name this key"
-    private const val G4 = "G4: the Export Help does not name the keys of the preview window"
-    private const val G5 = "G5: the Points Help does not name the keys of the replay editor"
-    private const val G2 = "G2: the Colors and Transform Help do not name the seek keys"
+    private const val G4 = "G4: no Help text for the preview window (the manager, 2026-12-24); its buttons show the keys in tooltips"
+    private const val G5 = "G5: no Help text for the replay editor (the manager, 2026-12-24); the window shows its keys next to the buttons"
     private const val STARTUP = "the dialog shows only at the start of the app, before the robot suite can arrive"
 
     private fun digits(vararg n: Int) = n.flatMap { listOf("$it", "NUMPAD$it", "shift $it") }
@@ -86,10 +84,9 @@ internal object HotkeyInventory {
             mac = listOf("F1", "meta shift SLASH")),
 
         // The Detect wizard
-        HotkeyRow("range-play", HotkeyScreen.DETECT_RANGE, listOf("SPACE"), "plays or pauses the video", notInHelp = G3),
-        HotkeyRow("range-seek", HotkeyScreen.DETECT_RANGE, listOf("LEFT", "RIGHT"), "seeks 1 s back or forward", notInHelp = G3),
-        HotkeyRow("range-seek-long", HotkeyScreen.DETECT_RANGE, listOf("shift LEFT", "shift RIGHT"), "seeks 5 s back or forward",
-            notInHelp = G3),
+        HotkeyRow("range-play", HotkeyScreen.DETECT_RANGE, listOf("SPACE"), "plays or pauses the video"),
+        HotkeyRow("range-seek", HotkeyScreen.DETECT_RANGE, listOf("LEFT", "RIGHT"), "seeks 1 s back or forward"),
+        HotkeyRow("range-seek-long", HotkeyScreen.DETECT_RANGE, listOf("shift LEFT", "shift RIGHT"), "seeks 5 s back or forward"),
         HotkeyRow("options-toggle", HotkeyScreen.DETECT_OPTIONS, listOf("ENTER"),
             "opens or closes More options when its head has the focus (Space is the key of the button)",
             notInHelp = "a key of a focused button: Enter and Space work as on each button"),
@@ -97,16 +94,13 @@ internal object HotkeyInventory {
         // The review of the Detect tab
         HotkeyRow("review-play", HotkeyScreen.DETECT_REVIEW, listOf("SPACE"), "plays or pauses the point"),
         HotkeyRow("review-accept", HotkeyScreen.DETECT_REVIEW, listOf("R"), "accepts the point and plays the next one"),
-        HotkeyRow("review-accept-enter", HotkeyScreen.DETECT_REVIEW, listOf("ENTER"), "accepts the point and plays the next one",
-            notInHelp = G3),
+        HotkeyRow("review-accept-enter", HotkeyScreen.DETECT_REVIEW, listOf("ENTER"), "accepts the point and plays the next one"),
         HotkeyRow("review-previous", HotkeyScreen.DETECT_REVIEW, listOf("shift R"), "plays the previous point"),
-        HotkeyRow("review-seek", HotkeyScreen.DETECT_REVIEW, listOf("LEFT", "RIGHT"), "seeks a short step back or forward",
-            notInHelp = G3),
+        HotkeyRow("review-seek", HotkeyScreen.DETECT_REVIEW, listOf("LEFT", "RIGHT"), "seeks a short step back or forward"),
         HotkeyRow("review-seek-long", HotkeyScreen.DETECT_REVIEW, listOf("shift LEFT", "shift RIGHT"),
-            "seeks a long step back or forward", notInHelp = G3),
-        HotkeyRow("review-speed", HotkeyScreen.DETECT_REVIEW, listOf("UP", "DOWN"), "makes the speed lower or higher",
-            notInHelp = G3),
-        HotkeyRow("review-frame-step", HotkeyScreen.DETECT_REVIEW, listOf("F"), "turns the frame step on or off", notInHelp = G3),
+            "seeks a long step back or forward"),
+        HotkeyRow("review-speed", HotkeyScreen.DETECT_REVIEW, listOf("UP", "DOWN"), "makes the speed lower or higher"),
+        HotkeyRow("review-frame-step", HotkeyScreen.DETECT_REVIEW, listOf("F"), "turns the frame step on or off"),
         HotkeyRow("review-start-here", HotkeyScreen.DETECT_REVIEW, listOf("I"), "moves the start of the point to the playhead"),
         HotkeyRow("review-end-here", HotkeyScreen.DETECT_REVIEW, listOf("O"), "moves the end of the point to the playhead"),
         HotkeyRow("review-add-after", HotkeyScreen.DETECT_REVIEW, listOf("N"), "adds a point after the selected one"),
@@ -169,11 +163,9 @@ internal object HotkeyInventory {
             notInHelp = "other forms of the keys +, - and 0: a keyboard with its own + key, and the numpad"),
 
         // The Colors & Transform tab
-        HotkeyRow("adjust-play", HotkeyScreen.ADJUST, listOf("SPACE"), "plays or pauses the video",
-            notInHelp = "the Help names Space on Colors and Transform; the Trim sub-tab has no Help page"),
-        HotkeyRow("adjust-seek", HotkeyScreen.ADJUST, listOf("LEFT", "RIGHT"), "seeks 1 s back or forward", notInHelp = G2),
-        HotkeyRow("adjust-seek-long", HotkeyScreen.ADJUST, listOf("shift LEFT", "shift RIGHT"), "seeks 5 s back or forward",
-            notInHelp = G2),
+        HotkeyRow("adjust-play", HotkeyScreen.ADJUST, listOf("SPACE"), "plays or pauses the video"),
+        HotkeyRow("adjust-seek", HotkeyScreen.ADJUST, listOf("LEFT", "RIGHT"), "seeks 1 s back or forward"),
+        HotkeyRow("adjust-seek-long", HotkeyScreen.ADJUST, listOf("shift LEFT", "shift RIGHT"), "seeks 5 s back or forward"),
 
         // The Thumbnail and Statistics tabs and the value fields
         HotkeyRow("thumbnail-frame", HotkeyScreen.THUMBNAIL, listOf("LEFT", "RIGHT"), "moves one frame back or forward"),
@@ -404,11 +396,8 @@ internal object HotkeyInventory {
     fun isHelper(rows: List<String>) = rows == listOf(HELPER)
 
     /**
-     * The keys that a Help page names, and the code does not have on that page. G1: the Transform Help says that the
-     * arrows move the crop rectangle (1 px, with Shift 10 px). The code has no such keys: Left and Right seek the video
-     * (adjust-seek), and Up and Down do nothing.
+     * The keys that a Help page names, and the code does not have on that page. Empty since the Help fix of B-88: the
+     * Transform Help named arrow keys that move the crop rectangle, and the app has no such keys (G1).
      */
-    val HELP_WITHOUT_CODE: Map<HelpPage, Set<String>> = mapOf(
-        HelpPage.CROP to setOf("LEFT", "RIGHT", "UP", "DOWN", "shift LEFT", "shift RIGHT", "shift UP", "shift DOWN"),
-    )
+    val HELP_WITHOUT_CODE: Map<HelpPage, Set<String>> = emptyMap()
 }

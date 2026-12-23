@@ -183,7 +183,18 @@ internal object Effects {
      * A seek by [deltaMs] from the playhead. The check first moves the playhead to [startMs], so that the seek is
      * inside the video and inside a trim range.
      */
-    fun seek(screen: MediaScreen, deltaMs: Long, startMs: Long = 5_000L, toleranceMs: Long = 100L) = Effect { swing ->
+    /**
+     * A seek of [deltaMs] from [startMs]. The default start keeps the target away from the ends of the 10 s video.
+     * With [clamped], a seek in the direction of [deltaMs] and not farther is also correct: the review keeps the
+     * player in the range of its point.
+     */
+    fun seek(
+        screen: MediaScreen,
+        deltaMs: Long,
+        startMs: Long = 5_000L - deltaMs / 2,
+        toleranceMs: Long = 100L,
+        clamped: Boolean = false,
+    ) = Effect { swing ->
         swing.seekPlayer(screen, startMs)
         swing.waitFor { swing.positionMs(screen) == startMs }
         val from = swing.calls.size
@@ -191,7 +202,11 @@ internal object Effects {
         Expectation(
             description = "a seek on $screen to about $target ms",
             met = {
-                swing.callsSince(from, screen).any { it.action == "seek" && kotlin.math.abs((it.detail?.toLongOrNull() ?: -1) - target) <= toleranceMs }
+                swing.callsSince(from, screen).any {
+                    val to = it.detail?.toLongOrNull() ?: return@any false
+                    it.action == "seek" && (kotlin.math.abs(to - target) <= toleranceMs ||
+                        clamped && to != startMs && (to - startMs) * deltaMs > 0 && kotlin.math.abs(to - startMs) <= kotlin.math.abs(deltaMs) + toleranceMs)
+                }
             },
             actual = { "calls ${swing.callsSince(from, screen)}" },
         )
@@ -296,6 +311,7 @@ internal object MoreEffects {
     /** The Help window opens. The undo closes it with Esc. */
     fun helpOpens() = Effect { swing ->
         Expectation("the Help window shows", { swing.isShowing("help-content") }, { "windows ${swing.windowNames()}" }, {
+            swing.requireFocusInWindowOf("help-content")
             swing.press("ESCAPE")
             check(swing.waitFor { !swing.isShowing("help-content") }) { "Esc did not close the Help window" }
         })

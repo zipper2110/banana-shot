@@ -1,6 +1,8 @@
 package org.litvin.ui.flow
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import java.util.concurrent.TimeUnit
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.litvin.ui.flow.harness.UiFlowContext
 import org.litvin.ui.flow.hotkeys.HotkeyRobotChecks
@@ -13,6 +15,7 @@ import org.litvin.ui.flow.hotkeys.HotkeySuite
  */
 class HotkeysPointsUiFlowIT {
     @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
     fun `Space and the seek keys work after each way to arrive and after each usual action`(context: UiFlowContext) {
         HotkeySuite.run(context, listOf(HotkeyRobotChecks.points, HotkeyRobotChecks.replayEditor.first()), basic = true) {
             it.project = context.fixtures.exportReadyProject()
@@ -20,6 +23,7 @@ class HotkeysPointsUiFlowIT {
     }
 
     @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
     fun `all keys of the Points tab, its dialogs and the replay editor`(context: UiFlowContext) {
         val plans = listOf(HotkeyRobotChecks.points) + HotkeyRobotChecks.pointsDialogs + HotkeyRobotChecks.replayEditor
         HotkeySuite.run(context, plans, basic = false) {

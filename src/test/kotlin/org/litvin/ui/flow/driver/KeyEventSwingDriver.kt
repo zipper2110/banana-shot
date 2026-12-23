@@ -97,21 +97,22 @@ class KeyEventSwingDriver private constructor(private val checks: RobotSwingDriv
     /** The current focus owner of the system, or null when no window of this app has the focus. */
     fun focusOwner(): Component? = onEdt { KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner }
 
+    /**
+     * Posts the events of a key to the event queue, as the keyboard does. The focus manager sends each event to the
+     * focus owner at the time of the event. A post does not wait: a key that opens a modal dialog does not stop the
+     * test thread.
+     */
     private fun key(keyCode: Int, modifiers: Int, typed: Char?) {
         val target = focusTarget()
-        onEdt {
-            val time = System.currentTimeMillis()
-            target.dispatchEvent(KeyEvent(target, KeyEvent.KEY_PRESSED, time, modifiers, keyCode, typed ?: KeyEvent.CHAR_UNDEFINED))
-        }
-        if (typed != null) {
-            // The KEY_TYPED event goes to the focus owner after the press, as the real keyboard does
-            val owner = focusTarget()
-            onEdt { owner.dispatchEvent(KeyEvent(owner, KeyEvent.KEY_TYPED, System.currentTimeMillis(), modifiers, KeyEvent.VK_UNDEFINED, typed)) }
-        }
-        val owner = focusTarget()
-        onEdt { owner.dispatchEvent(KeyEvent(owner, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), modifiers, keyCode, typed ?: KeyEvent.CHAR_UNDEFINED)) }
+        val time = System.currentTimeMillis()
+        val char = typed ?: KeyEvent.CHAR_UNDEFINED
+        post(KeyEvent(target, KeyEvent.KEY_PRESSED, time, modifiers, keyCode, char))
+        if (typed != null) post(KeyEvent(target, KeyEvent.KEY_TYPED, time, modifiers, KeyEvent.VK_UNDEFINED, typed))
+        post(KeyEvent(target, KeyEvent.KEY_RELEASED, time + 1, modifiers, keyCode, char))
         idle()
     }
+
+    private fun post(event: java.awt.AWTEvent) = java.awt.Toolkit.getDefaultToolkit().systemEventQueue.postEvent(event)
 
     private fun typeCharacter(character: Char) {
         val shift = character.isUpperCase()
@@ -152,16 +153,14 @@ class KeyEventSwingDriver private constructor(private val checks: RobotSwingDriv
     }
 
     private fun mouseClick(component: Component) {
-        onEdt {
-            val x = component.width / 2
-            val y = component.height / 2
-            val time = System.currentTimeMillis()
-            val button1 = InputEvent.BUTTON1_DOWN_MASK
-            component.dispatchEvent(MouseEvent(component, MouseEvent.MOUSE_ENTERED, time, 0, x, y, 0, false, MouseEvent.NOBUTTON))
-            component.dispatchEvent(MouseEvent(component, MouseEvent.MOUSE_PRESSED, time, button1, x, y, 1, false, MouseEvent.BUTTON1))
-            component.dispatchEvent(MouseEvent(component, MouseEvent.MOUSE_RELEASED, time, 0, x, y, 1, false, MouseEvent.BUTTON1))
-            component.dispatchEvent(MouseEvent(component, MouseEvent.MOUSE_CLICKED, time, 0, x, y, 1, false, MouseEvent.BUTTON1))
-        }
+        // Posted, not dispatched: a click that opens a modal dialog does not stop the test thread
+        val (x, y) = onEdt { component.width / 2 to component.height / 2 }
+        val time = System.currentTimeMillis()
+        val button1 = InputEvent.BUTTON1_DOWN_MASK
+        post(MouseEvent(component, MouseEvent.MOUSE_ENTERED, time, 0, x, y, 0, false, MouseEvent.NOBUTTON))
+        post(MouseEvent(component, MouseEvent.MOUSE_PRESSED, time, button1, x, y, 1, false, MouseEvent.BUTTON1))
+        post(MouseEvent(component, MouseEvent.MOUSE_RELEASED, time + 1, 0, x, y, 1, false, MouseEvent.BUTTON1))
+        post(MouseEvent(component, MouseEvent.MOUSE_CLICKED, time + 1, 0, x, y, 1, false, MouseEvent.BUTTON1))
         idle()
     }
 

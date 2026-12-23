@@ -37,6 +37,21 @@ internal class HotkeySwing(val context: UiFlowContext) {
 
     fun isShowing(name: String): Boolean = find(name) != null
 
+    /**
+     * Waits until the keyboard focus is in the window of [name], as before a key press of a person. A new window
+     * gets the focus of the system some milliseconds after it shows. Fails when the window does not get the focus.
+     */
+    fun requireFocusInWindowOf(name: String, timeout: Duration = Duration.ofSeconds(3)) {
+        val focused = waitFor(timeout) {
+            onEdt {
+                val window = find(name)?.let { javax.swing.SwingUtilities.getWindowAncestor(it) }
+                val owner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
+                window != null && owner != null && javax.swing.SwingUtilities.getWindowAncestor(owner) === window
+            }
+        }
+        check(focused) { "the window of $name does not get the keyboard focus; focus: ${focusOwner()}; windows ${windowNames()}" }
+    }
+
     /** The text of a label, a button or a text component. */
     fun text(name: String): String? = onEdt {
         when (val component = showingWindows().firstNotNullOfOrNull { findIn(it, name) }) {

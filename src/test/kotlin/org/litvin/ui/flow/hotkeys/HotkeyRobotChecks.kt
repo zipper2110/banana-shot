@@ -40,7 +40,13 @@ internal object HotkeyRobotChecks {
     /** A sidebar click on another tab, and then on [button]. */
     private fun returnFrom(other: String, otherShows: String, button: String, shows: String) =
         Arrival("a sidebar click from $other") { swing ->
-            nav(swing, other, otherShows)
+            if (otherShows == "stats-table") {
+                // With no counted points, the Statistics tab shows its empty view in place of the table
+                swing.click(other)
+                check(swing.waitFor { swing.isShowing("stats-table") || swing.isShowing("stats-empty") }) { "the Statistics tab does not show" }
+            } else {
+                nav(swing, other, otherShows)
+            }
             nav(swing, button, shows)
         }
 
@@ -48,6 +54,7 @@ internal object HotkeyRobotChecks {
         Arrival("the Help window closed with Esc") { swing ->
             swing.press("F1")
             swing.require("help-content")
+            swing.requireFocusInWindowOf("help-content")
             swing.press("ESCAPE")
             swing.require("help-content", showing = false)
             swing.require(shows)
@@ -521,7 +528,14 @@ internal object HotkeyRobotChecks {
 
     // ---- The review of the Detect tab (detectedProject: 3 points, 2 to review) ----
 
-    private val reviewKeys = listOf(key("review-play", "SPACE", toggle(REPLAY_EDITOR))) + seeks("review-seek", "review-seek-long", REPLAY_EDITOR) + listOf(
+    /** The review keeps the player in the range of the point, so a seek can stop at the end of the range. */
+    private fun reviewSeek(delta: Long) = Effects.seek(REPLAY_EDITOR, delta, clamped = true)
+
+    private val reviewKeys = listOf(
+        key("review-play", "SPACE", toggle(REPLAY_EDITOR)),
+        key("review-seek", "LEFT", reviewSeek(-1_000)), key("review-seek", "RIGHT", reviewSeek(1_000)),
+        key("review-seek-long", "shift LEFT", reviewSeek(-5_000)), key("review-seek-long", "shift RIGHT", reviewSeek(5_000)),
+    ) + listOf(
         key("review-speed", "UP", Effects.call(REPLAY_EDITOR, "set-rate") { it.press("DOWN") }),
         key("review-speed", "DOWN", Effects.call(REPLAY_EDITOR, "set-rate") { it.press("UP") }),
         key("review-frame-step", "F", Effects.selectionToggles("points-frame-step", "F")),
@@ -547,10 +561,10 @@ internal object HotkeyRobotChecks {
         keys = reviewKeys,
         actions = listOf(
             UsualAction("a click on the video") { it.click("fake-media-replay_editor") },
-            UsualAction("a click on Play") { it.click("review-play") },
+            UsualAction("a click on Play") { it.click("points-play-pause") },
         ),
-        probes = listOf(key("review-play", "SPACE", toggle(REPLAY_EDITOR)), key("review-seek", "LEFT", Effects.seek(REPLAY_EDITOR, -1_000)),
-            key("review-seek-long", "shift RIGHT", Effects.seek(REPLAY_EDITOR, 5_000))),
+        probes = listOf(key("review-play", "SPACE", toggle(REPLAY_EDITOR)), key("review-seek", "LEFT", reviewSeek(-1_000)),
+            key("review-seek-long", "shift RIGHT", reviewSeek(5_000))),
     )
 
     private fun message() = Effects.textChanges("review-message")
@@ -586,8 +600,8 @@ internal object HotkeyRobotChecks {
             arrivals = listOf(Arrival("the first visit of the Points tab") { swing ->
                 if (!swing.isShowing("review-incomplete-dialog")) nav(swing, "nav-points", "review-incomplete-dialog")
             }),
+            // No Space check here: Space presses the focused button of a dialog, as in all Swing dialogs
             keys = listOf(
-                key(TEXT, "SPACE", Effects.nothing(POINTS, "points-point-count")),
                 key("dialog-review-incomplete-keys", "ESCAPE", Effects.showing("review-incomplete-dialog", showing = false)),
             ),
         ),
@@ -599,8 +613,14 @@ internal object HotkeyRobotChecks {
                 swing.require("review-list")
             }),
             keys = listOf(
-                key("review-accept-enter", "ENTER", MoreEffects.anyOf("the count changes, or the review of the last point ends",
-                    { !it.isShowing("review-list") }, { it.text("review-count")?.contains("0") == true })),
+                key("review-accept-enter", "ENTER", Effect { swing ->
+                    val before = swing.text("review-count")
+                    Expectation(
+                        "the count changes from '$before', or the review of the last point ends",
+                        { !swing.isShowing("review-list") || swing.text("review-count") != before },
+                        { "count '${swing.text("review-count")}'; windows ${swing.windowNames()}" },
+                    )
+                }),
             ),
         ),
     )

@@ -1,6 +1,8 @@
 package org.litvin.ui.flow
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import java.util.concurrent.TimeUnit
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.litvin.ui.flow.harness.UiFlowContext
 import org.litvin.ui.flow.hotkeys.HotkeyRobotChecks
@@ -14,6 +16,7 @@ import org.litvin.ui.flow.screens.ApplicationScreen
  */
 class HotkeysDetectUiFlowIT {
     @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
     fun `the match range step - Space and the seek keys work after each way to arrive`(context: UiFlowContext) {
         HotkeySuite.run(context, listOf(HotkeyRobotChecks.detectRange), basic = true) { swing ->
             swing.project = context.fixtures.emptyProject()
@@ -23,6 +26,7 @@ class HotkeysDetectUiFlowIT {
     }
 
     @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
     fun `the review - Space and the seek keys work after each way to arrive`(context: UiFlowContext) {
         HotkeySuite.run(context, listOf(HotkeyRobotChecks.review), basic = true) { swing ->
             swing.project = context.fixtures.detectedProject()
@@ -32,6 +36,7 @@ class HotkeysDetectUiFlowIT {
     }
 
     @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
     fun `the wizard - all keys`(context: UiFlowContext) {
         HotkeySuite.run(context, listOf(HotkeyRobotChecks.detectRange, HotkeyRobotChecks.detectOptions), basic = false) { swing ->
             swing.project = context.fixtures.emptyProject()
@@ -40,6 +45,7 @@ class HotkeysDetectUiFlowIT {
     }
 
     @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
     fun `the review - all keys, the edits and the end of the review`(context: UiFlowContext) {
         val plans = listOf(HotkeyRobotChecks.review, HotkeyRobotChecks.reviewEdits) + HotkeyRobotChecks.reviewEnd
         HotkeySuite.run(context, plans, basic = false) { swing ->

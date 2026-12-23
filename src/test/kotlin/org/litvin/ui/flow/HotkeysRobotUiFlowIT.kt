@@ -1,6 +1,8 @@
 package org.litvin.ui.flow
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import java.util.concurrent.TimeUnit
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.litvin.ui.flow.harness.SwingUiFlowExtension
 import org.litvin.ui.flow.harness.UiFlowContext
@@ -15,6 +17,7 @@ import org.litvin.ui.flow.hotkeys.HotkeySuite
  */
 class HotkeysRobotUiFlowIT {
     @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
     fun `real clicks and real keys - the match range step`(context: UiFlowContext) {
         HotkeySuite.run(context, listOf(HotkeyRobotChecks.detectRange), basic = true) { swing ->
             swing.project = context.fixtures.emptyProject()
@@ -23,6 +26,7 @@ class HotkeysRobotUiFlowIT {
     }
 
     @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
     fun `real clicks and real keys - the Points tab`(context: UiFlowContext) {
         HotkeySuite.run(context, listOf(HotkeyRobotChecks.points), basic = true) {
             it.project = context.fixtures.exportReadyProject()

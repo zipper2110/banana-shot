@@ -3,6 +3,8 @@ package org.litvin.ui.flow
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import java.util.concurrent.TimeUnit
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.litvin.scoring.ScoreIO
 import org.litvin.scoring.ScoringMode
@@ -14,6 +16,7 @@ import org.litvin.ui.flow.hotkeys.HotkeySuite
 /** B-88: the keys of advanced scoring. Advanced scoring is a paid feature, so this class turns on the paid edition. */
 class HotkeysPaidUiFlowIT {
     @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
     fun `the keys of advanced scoring`(context: UiFlowContext) {
         HotkeySuite.run(context, listOf(HotkeyRobotChecks.advanced), basic = false) { swing ->
             val project = context.fixtures.exportReadyProject()

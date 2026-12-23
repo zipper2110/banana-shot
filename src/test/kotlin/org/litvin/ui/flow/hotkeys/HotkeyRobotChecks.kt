@@ -1,0 +1,627 @@
+package org.litvin.ui.flow.hotkeys
+
+import org.litvin.media.MediaScreen
+import org.litvin.media.MediaScreen.ADJUST_VIDEO
+import org.litvin.media.MediaScreen.EXPORT_PREVIEW
+import org.litvin.media.MediaScreen.POINTS
+import org.litvin.media.MediaScreen.REPLAY_EDITOR
+import org.litvin.media.MediaScreen.SHARE
+import java.time.Duration
+
+/**
+ * B-88 part 2: the robot checks of the hotkeys, as data. HotkeysUiFlowIT and HotkeysPaidUiFlowIT run the plans.
+ * HotkeyInventoryTest checks that each row of the inventory has a check here, or a reason in its `noRobot` field.
+ */
+internal object HotkeyRobotChecks {
+    /** The row id of a check that is not a hotkey, for example text in a text field. */
+    const val TEXT = "(text)"
+
+    private fun key(rowId: String, stroke: String, effect: Effect) = KeyCheck(rowId, stroke, effect)
+
+    // ---- Effects that the plans use more than one time ----
+
+    private fun toggle(screen: MediaScreen) = Effects.toggle(screen)
+
+    private fun seeks(rowShort: String, rowLong: String, screen: MediaScreen, short: Long = 1_000, long: Long = 5_000) = listOf(
+        key(rowShort, "LEFT", Effects.seek(screen, -short)),
+        key(rowShort, "RIGHT", Effects.seek(screen, short)),
+        key(rowLong, "shift LEFT", Effects.seek(screen, -long)),
+        key(rowLong, "shift RIGHT", Effects.seek(screen, long)),
+    )
+
+    private val help = key("help-key", "F1", MoreEffects.helpOpens())
+
+    private fun nav(swing: HotkeySwing, button: String, shows: String) {
+        swing.click(button)
+        swing.require(shows)
+    }
+
+    /** A sidebar click on another tab, and then on [button]. */
+    private fun returnFrom(other: String, otherShows: String, button: String, shows: String) =
+        Arrival("a sidebar click from $other") { swing ->
+            nav(swing, other, otherShows)
+            nav(swing, button, shows)
+        }
+
+    private val helpClosed = { shows: String ->
+        Arrival("the Help window closed with Esc") { swing ->
+            swing.press("F1")
+            swing.require("help-content")
+            swing.press("ESCAPE")
+            swing.require("help-content", showing = false)
+            swing.require(shows)
+        }
+    }
+
+    /** The playhead of the Points tab moves to [ms]. */
+    private fun at(swing: HotkeySwing, ms: Long) {
+        swing.seekPlayer(POINTS, ms)
+        check(swing.waitFor { swing.positionMs(POINTS) == ms }) { "the Points playhead did not move to $ms" }
+    }
+
+    private fun count(swing: HotkeySwing) = swing.text("points-point-count")
+
+    /** Starts a point at 7 s with Enter, and moves the playhead to its end. */
+    private fun pending(swing: HotkeySwing) {
+        at(swing, 7_000)
+        val label = swing.text("points-current-point-label")
+        swing.press("ENTER")
+        check(swing.waitFor { swing.text("points-current-point-label") != label }) { "Enter did not start a point" }
+        at(swing, 7_400)
+    }
+
+    /** Deletes the point at the playhead with the Delete key and a yes in the question. */
+    private fun deleteAt(swing: HotkeySwing, countBefore: String?) {
+        swing.context.dialogs.answerNextConfirmation(true)
+        swing.press("DELETE")
+        check(swing.waitFor { count(swing) == countBefore }) { "Delete did not remove the new point: ${count(swing)}" }
+    }
+
+    /** The key ends the pending point: the number of points changes. The undo deletes the new point. */
+    private fun endsPoint(escapeAfter: Boolean = false) = Effect { swing ->
+        val before = count(swing)
+        pending(swing)
+        Expectation("the point count changes from '$before'", { count(swing) != before }, { "'${count(swing)}'" }, {
+            // An ending can ask the kind of the error. Esc closes the question.
+            if (escapeAfter) swing.press("ESCAPE")
+            deleteAt(swing, before)
+        })
+    }
+
+    // ---- The Points tab (exportReadyProject: point-1 0.5–2.5 s, favorite; point-2 4–6 s) ----
+
+    private val pointsKeys: List<KeyCheck> = listOf(
+        key("points-play", "SPACE", toggle(POINTS)),
+    ) + seeks("points-seek", "points-seek-long", POINTS) + listOf(
+        key("points-speed", "UP", Effects.call(POINTS, "set-rate") { it.press("DOWN") }.withSetup { it.click("fake-media-points") }),
+        key("points-speed", "DOWN", Effects.call(POINTS, "set-rate") { it.press("UP") }.withSetup { it.click("fake-media-points") }),
+        key("points-frame-step", "F", Effects.selectionToggles("points-frame-step", "F")),
+        key("points-favorite", "A", Effects.textChanges("points-favorite-count") { it.press("A") }.withSetup { at(it, 4_500) }),
+        key("points-switch-serve", "S", MoreEffects.tooltipChanges("points-serve") { it.press("S") }),
+        key("points-next", "R", Effects.textChanges("points-current-point-label") { it.press("shift R") }.withSetup { at(it, 1_000) }),
+        key("points-previous", "shift R", Effects.textChanges("points-current-point-label") { it.press("R") }.withSetup { at(it, 4_500) }),
+        key("points-start", "ENTER", Effects.textChanges("points-current-point-label") { it.press("ESCAPE") }.withSetup { at(it, 7_000) }),
+        key("points-start-c", "C", Effects.textChanges("points-current-point-label") { it.press("ESCAPE") }.withSetup { at(it, 7_000) }),
+        key("points-cancel", "ESCAPE", Effect { swing ->
+            pending(swing)
+            Effects.textChanges("points-current-point-label").start(swing)
+        }),
+        key("points-score", "Q", endsPoint()),
+        key("points-score", "W", endsPoint()),
+        key("points-score", "E", endsPoint()),
+        key("points-delete", "DELETE", Effect { swing ->
+            val before = count(swing)
+            pending(swing)
+            swing.press("Q")
+            check(swing.waitFor { count(swing) != before }) { "Q did not end the point" }
+            val withPoint = count(swing)
+            swing.context.dialogs.answerNextConfirmation(true)
+            Expectation("the point count changes from '$withPoint' back to '$before'", { count(swing) == before }, { "'${count(swing)}'" })
+        }),
+        key("timeline-zoom-in", "ctrl EQUALS", MoreEffects.timelineChanges(undo = { it.press("ctrl 0") })),
+        key("timeline-zoom-out", "ctrl MINUS", MoreEffects.timelineChanges(prepare = { zoomIn(it) }, undo = { it.press("ctrl 0") })),
+        key("timeline-zoom-fit", "ctrl 0", MoreEffects.timelineChanges(prepare = { zoomIn(it) })),
+        help,
+    )
+
+    private fun zoomIn(swing: HotkeySwing) {
+        val before = swing.timelineView()
+        swing.press("ctrl EQUALS")
+        check(swing.waitFor { swing.timelineView() != before }) { "Ctrl+= did not zoom in" }
+    }
+
+    private val pointsProbes = listOf(
+        key("points-play", "SPACE", toggle(POINTS)),
+        key("points-seek", "LEFT", Effects.seek(POINTS, -1_000)),
+        key("points-seek-long", "shift RIGHT", Effects.seek(POINTS, 5_000)),
+    )
+
+    val points = ScreenPlan(
+        screen = "Points",
+        arrivals = listOf(
+            Arrival("the open of the project") { swing ->
+                org.litvin.ui.flow.screens.ApplicationScreen(swing.context).projects.open().openRecent(swing.project!!.manifest.id)
+                swing.require("points-point-start")
+            },
+            returnFrom("nav-stats", "stats-table", "nav-points", "points-point-start"),
+            returnFrom("nav-projects", "projects-import-match", "nav-points", "points-point-start"),
+            Arrival("the Score settings dialog closed with Esc") { swing ->
+                swing.click("points-score-settings")
+                swing.require("score-settings-dialog")
+                swing.press("ESCAPE")
+                swing.require("score-settings-dialog", showing = false)
+            },
+            helpClosed("points-point-start"),
+        ),
+        keys = pointsKeys,
+        actions = listOf(
+            UsualAction("a click on the video") { it.click("fake-media-points") },
+            UsualAction("a click on Play") { swing ->
+                swing.click("points-play-pause")
+                swing.click("points-play-pause")
+            },
+            UsualAction("a click on the seek button +1 s") { it.click("points-seek-forward-1s") },
+            UsualAction("two clicks on the Frame step switch") { swing ->
+                swing.click("points-frame-step")
+                swing.click("points-frame-step")
+            },
+            UsualAction("a click on the button of player 1") { swing ->
+                at(swing, 4_500)
+                swing.click("points-player-1-point")
+            },
+        ),
+        probes = pointsProbes,
+    )
+
+    /** A modal dialog over the Points tab: no key of the tab may run. Esc or Enter closes the dialog. */
+    private fun pointsDialog(title: String, opener: String, dialog: String, rowId: String, closeKey: String, setup: (HotkeySwing) -> Unit = {}) = ScreenPlan(
+        screen = "Points with the $title dialog open",
+        arrivals = listOf(Arrival("a click on $opener") { swing ->
+            setup(swing)
+            swing.click(opener)
+            swing.require(dialog)
+        }),
+        keys = listOf(
+            key(TEXT, "SPACE", Effects.nothing(POINTS, "points-point-count")),
+            key(TEXT, "RIGHT", Effects.nothing(POINTS, "points-point-count")),
+            key(TEXT, "Q", Effects.nothing(POINTS, "points-point-count")),
+            key(rowId, closeKey, Effects.showing(dialog, showing = false)),
+        ),
+    )
+
+    val pointsDialogs: List<ScreenPlan> = listOf(
+        pointsDialog("Score settings", "points-score-settings", "score-settings-dialog", "dialog-score-keys", "ESCAPE"),
+        pointsDialog("Score settings", "points-score-settings", "score-settings-dialog", "dialog-score-keys", "ENTER"),
+        pointsDialog("Scoreboard settings", "points-scoreboard-style", "scoreboard-settings-dialog", "dialog-score-keys", "ESCAPE"),
+        pointsDialog("Scoreboard settings", "points-scoreboard-style", "scoreboard-settings-dialog", "dialog-score-keys", "ENTER"),
+        pointsDialog("Override score", "points-override-score", "override-score-dialog", "dialog-score-keys", "ESCAPE") { at(it, 4_500) },
+        pointsDialog("Override score", "points-override-score", "override-score-dialog", "dialog-score-keys", "ENTER") { at(it, 4_500) },
+        pointsDialog("Edit point", "edit-point-point-1", "points-edit-save", "dialog-point-keys", "ESCAPE"),
+        ScreenPlan(
+            screen = "Points with the Comment dialog open",
+            arrivals = listOf(Arrival("a click on Add comment") { swing ->
+                at(swing, 8_000)
+                swing.click("points-add-comment")
+                swing.require("points-comment-save")
+            }),
+            keys = listOf(
+                key(TEXT, "DELETE", MoreEffects.typedAsText("points-comment-text", "qwe ac 1", POINTS, "points-point-count")),
+                key(TEXT, "SPACE", Effects.nothing(POINTS, "points-point-count")),
+                key("dialog-point-keys", "ENTER", Effects.showing("points-comment-save", showing = false).withSetup { it.click("points-comment-duration") }),
+            ),
+        ),
+        ScreenPlan(
+            screen = "Points with the Comment dialog open",
+            arrivals = listOf(Arrival("a second click on Add comment") { swing ->
+                at(swing, 9_000)
+                swing.click("points-add-comment")
+                swing.require("points-comment-save")
+            }),
+            keys = listOf(
+                key("dialog-color-picker-keys", "ENTER", Effects.showing("color-picker", showing = false).withSetup { swing ->
+                    swing.click("points-comment-color")
+                    swing.require("color-picker")
+                }),
+                key("dialog-point-keys", "ESCAPE", Effects.showing("points-comment-save", showing = false)),
+            ),
+        ),
+    )
+
+    // ---- The replay editor (opened from the Points tab with the playhead in point-1) ----
+
+    private fun openReplay(swing: HotkeySwing) {
+        at(swing, 1_000)
+        swing.click("points-replay")
+        swing.require("replay-editor")
+    }
+
+    /** Moves the playhead of the replay editor, so that "start here" and "end here" change a time. */
+    private fun replayNudge(swing: HotkeySwing) {
+        val ms = swing.positionMs(REPLAY_EDITOR)
+        swing.seekPlayer(REPLAY_EDITOR, ms + 300)
+        swing.waitFor { swing.positionMs(REPLAY_EDITOR) == ms + 300 }
+    }
+
+    val replayEditor: List<ScreenPlan> = listOf(
+        ScreenPlan(
+            screen = "Replay editor",
+            arrivals = listOf(Arrival("a click on Replay of the Points tab") { openReplay(it) }),
+            keys = listOf(
+                key("replay-preview", "SPACE", Effects.textChanges("replay-preview") { it.press("SPACE") }),
+                key("replay-step", "LEFT", Effects.call(REPLAY_EDITOR, "seek")),
+                key("replay-step", "RIGHT", Effects.call(REPLAY_EDITOR, "seek")),
+                key("replay-step-long", "shift LEFT", Effects.call(REPLAY_EDITOR, "seek")),
+                key("replay-step-long", "shift RIGHT", Effects.call(REPLAY_EDITOR, "seek")),
+                key("replay-marks", "O", Effects.textChanges("replay-end").withSetup { replayNudge(it) }),
+                key("replay-marks", "I", Effects.textChanges("replay-start").withSetup { swing ->
+                    swing.seekPlayer(REPLAY_EDITOR, swing.positionMs(REPLAY_EDITOR) - 300)
+                }),
+                key(TEXT, "DELETE", MoreEffects.typedAsText("replay-label", "iof 1", REPLAY_EDITOR, "replay-start", "replay-end")),
+                key("replay-marks", "F", Effect { swing ->
+                    // The label field has the focus after the text check. A click on the video takes it.
+                    swing.click("fake-media-replay_editor")
+                    val before = swing.isSelected("replay-freeze-on")
+                    Expectation("replay-freeze-on is selected", { swing.isSelected("replay-freeze-on") == true && before != true },
+                        { "before=$before, now=${swing.isSelected("replay-freeze-on")}" })
+                }),
+                key("replay-delete-comment", "DELETE", Effect { swing ->
+                    swing.click("replay-comment-add")
+                    swing.require("replay-comment-save")
+                    swing.click("replay-comment-duration")
+                    swing.press("ENTER")
+                    swing.require("replay-comment-save", showing = false)
+                    check(swing.waitFor { swing.namesStartingWith("replay-comment-row-").isNotEmpty() }) { "no comment row" }
+                    val row = swing.namesStartingWith("replay-comment-row-").first()
+                    swing.click(row)
+                    Expectation("the comment row $row hides", { !swing.isShowing(row) }, { swing.namesStartingWith("replay-comment-row-").toString() })
+                }),
+                key("replay-save", "ENTER", Effects.showing("replay-editor", showing = false)),
+            ),
+        ),
+        ScreenPlan(
+            screen = "Replay editor",
+            arrivals = listOf(Arrival("a second click on Replay of the Points tab") { openReplay(it) }),
+            keys = listOf(
+                // Esc closes the editor, or asks about the changes in a message dialog
+                key("replay-cancel", "ESCAPE", MoreEffects.anyOf(
+                    "the replay editor closes, or a question about the changes shows",
+                    { !it.isShowing("replay-editor") }, { it.isShowing("message-dialog") },
+                )),
+                key("dialog-message-keys", "ESCAPE", Effect { swing ->
+                    if (!swing.isShowing("message-dialog")) {
+                        Expectation("(the editor closed with no question)", { true }, press = false)
+                    } else {
+                        Expectation("the question closes", { !swing.isShowing("message-dialog") }, { "windows ${swing.windowNames()}" })
+                    }
+                }),
+                key("replay-save", "ENTER", Effect { swing ->
+                    if (!swing.isShowing("replay-editor")) Expectation("(the editor is closed)", { true }, press = false)
+                    else Expectation("the replay editor closes", { !swing.isShowing("replay-editor") })
+                }),
+            ),
+        ),
+    )
+
+    // ---- The Colors & Transform tab ----
+
+    private val adjustKeys = listOf(key("adjust-play", "SPACE", toggle(ADJUST_VIDEO))) + seeks("adjust-seek", "adjust-seek-long", ADJUST_VIDEO) + help
+
+    val adjust = ScreenPlan(
+        screen = "Colors & Transform",
+        arrivals = listOf(
+            Arrival("a sidebar click from Points") { nav(it, "nav-adjust-video", "adjust-root") },
+            Arrival("a click on the sub-tab Colors") { nav(it, "adjust-section-colors", "colors-brightness") },
+            Arrival("a click on the sub-tab Transform") { nav(it, "adjust-section-transform", "crop-zoom") },
+            Arrival("a click on the sub-tab Trim") { nav(it, "adjust-section-trim", "trim-panel") },
+            returnFrom("nav-stats", "stats-table", "nav-adjust-video", "adjust-root"),
+            helpClosed("adjust-root"),
+        ),
+        keys = adjustKeys,
+        actions = listOf(
+            UsualAction("a click on the video") { it.click("fake-media-adjust_video") },
+            UsualAction("a click on Reset all of Trim") { swing -> nav(swing, "adjust-section-trim", "trim-reset"); swing.click("trim-reset") },
+            UsualAction("a click on Reset all of Colors") { swing -> nav(swing, "adjust-section-colors", "colors-reset"); swing.click("colors-reset") },
+            UsualAction("Enter in the value field of Brightness") { swing ->
+                nav(swing, "adjust-section-colors", "colors-brightness-value")
+                swing.click("colors-brightness-value")
+                swing.press("ENTER")
+            },
+        ),
+        probes = listOf(key("adjust-play", "SPACE", toggle(ADJUST_VIDEO)), key("adjust-seek", "LEFT", Effects.seek(ADJUST_VIDEO, -1_000)),
+            key("adjust-seek-long", "shift RIGHT", Effects.seek(ADJUST_VIDEO, 5_000))),
+    )
+
+    val sliderField = ScreenPlan(
+        screen = "The value field of Brightness",
+        arrivals = listOf(Arrival("a click in the field") { swing ->
+            nav(swing, "adjust-section-colors", "colors-brightness-value")
+            swing.click("colors-brightness-value")
+        }),
+        keys = listOf(
+            key("slider-field-step", "UP", Effects.textChanges("colors-brightness-value") { it.press("DOWN") }),
+            key("slider-field-step", "DOWN", Effects.textChanges("colors-brightness-value") { it.press("UP") }),
+            key("slider-field-space", "SPACE", Effects.nothing(ADJUST_VIDEO, "colors-brightness-value")),
+        ),
+    )
+
+    // ---- The Thumbnail tab ----
+
+    val thumbnail = ScreenPlan(
+        screen = "Thumbnail",
+        arrivals = listOf(
+            Arrival("a sidebar click from Colors & Transform") { nav(it, "nav-share", "share-panel") },
+            returnFrom("nav-stats", "stats-table", "nav-share", "share-panel"),
+            helpClosed("share-panel"),
+        ),
+        keys = listOf(
+            key("thumbnail-frame", "RIGHT", Effects.call(SHARE, "seek") { it.press("LEFT") }),
+            key("thumbnail-frame", "LEFT", Effects.call(SHARE, "seek") { it.press("RIGHT") }),
+            help,
+            key(TEXT, "DELETE", MoreEffects.typedAsText("share-field-team1", "qr 1", SHARE)),
+            key(TEXT, "LEFT", Effects.nothing(SHARE)),
+        ),
+        actions = listOf(
+            UsualAction("a click on the next frame button") { it.click("share-frame-next") },
+            UsualAction("a click on the next point button") { it.click("share-next-point") },
+        ),
+        probes = listOf(key("thumbnail-frame", "RIGHT", Effects.call(SHARE, "seek") { it.press("LEFT") })),
+    )
+
+    // ---- The Statistics tab ----
+
+    val statistics = ScreenPlan(
+        screen = "Statistics",
+        arrivals = listOf(Arrival("a click in the short point field") { swing ->
+            nav(swing, "nav-stats", "stats-short-point-limit-field")
+            swing.click("stats-short-point-limit-field")
+        }),
+        keys = listOf(
+            key("statistics-field-step", "UP", Effects.textChanges("stats-short-point-limit-field") { it.press("DOWN") }),
+            key("statistics-field-step", "DOWN", Effects.textChanges("stats-short-point-limit-field") { it.press("UP") }),
+            help,
+        ),
+    )
+
+    // ---- The Export preview window ----
+
+    val exportPreview = ScreenPlan(
+        screen = "Export preview",
+        arrivals = listOf(Arrival("a click on Preview of the Export tab") { swing ->
+            nav(swing, "nav-export", "export-initialize")
+            swing.context.driver.setSelected("export-content-points", true)
+            swing.click("export-preview-open")
+            swing.require("export-preview")
+        }),
+        keys = listOf(
+            key("export-play", "SPACE", toggle(EXPORT_PREVIEW)),
+            key("export-seek", "RIGHT", Effects.call(EXPORT_PREVIEW, "seek")),
+            key("export-seek", "LEFT", Effects.call(EXPORT_PREVIEW, "seek")),
+            key("export-seek-long", "shift RIGHT", Effects.call(EXPORT_PREVIEW, "seek")),
+            key("export-seek-long", "shift LEFT", Effects.call(EXPORT_PREVIEW, "seek")),
+            key("export-item", "PAGE_DOWN", Effects.call(EXPORT_PREVIEW, "seek")),
+            key("export-item", "PAGE_UP", Effects.call(EXPORT_PREVIEW, "seek")),
+            key("export-item", "DOWN", Effects.call(EXPORT_PREVIEW, "seek")),
+            key("export-item", "UP", Effects.call(EXPORT_PREVIEW, "seek")),
+            key("export-close", "ESCAPE", Effects.showing("export-preview", showing = false)),
+        ),
+    )
+
+    // ---- Dialogs of the Projects tab, the feedback form and the Help ----
+
+    private fun dialogPlan(screen: String, opener: (HotkeySwing) -> Unit, dialog: String, keys: List<KeyCheck>) = ScreenPlan(
+        screen = screen,
+        arrivals = listOf(Arrival("a click on its button") { swing ->
+            opener(swing)
+            swing.require(dialog)
+        }),
+        keys = keys,
+    )
+
+    private fun renameOpener(swing: HotkeySwing) {
+        nav(swing, "nav-projects", "projects-current-rename")
+        swing.click("projects-current-rename")
+    }
+
+    private fun deleteOpener(otherId: () -> String) = { swing: HotkeySwing ->
+        nav(swing, "nav-projects", "projects-import-match")
+        swing.click("projects-delete-${otherId()}")
+    }
+
+    fun dialogs(otherProjectId: () -> String): List<ScreenPlan> = listOf(
+        dialogPlan("Rename project", ::renameOpener, "rename-project-dialog", listOf(
+            key(TEXT, "DELETE", MoreEffects.typedAsText("rename-project-name", "Match q 1", POINTS)),
+            key("dialog-project-keys", "ESCAPE", Effects.showing("rename-project-dialog", showing = false)),
+        )),
+        dialogPlan("Rename project", ::renameOpener, "rename-project-dialog", listOf(
+            key("dialog-project-keys", "ENTER", Effects.showing("rename-project-dialog", showing = false)),
+        )),
+        dialogPlan("Delete project", deleteOpener(otherProjectId), "delete-project-dialog", listOf(
+            key("dialog-project-keys", "ESCAPE", Effects.showing("delete-project-dialog", showing = false)),
+        )),
+        dialogPlan("Delete project", deleteOpener(otherProjectId), "delete-project-dialog", listOf(
+            // Enter clicks Cancel: the project stays
+            key("dialog-project-keys", "ENTER", MoreEffects.anyOf("the dialog closes and the project stays",
+                { !it.isShowing("delete-project-dialog") && it.isShowing("projects-delete-${otherProjectId()}") })),
+        )),
+        dialogPlan("Feedback", { it.click("nav-feedback") }, "feedback-dialog", listOf(
+            key(TEXT, "DELETE", MoreEffects.typedAsText("feedback-message", "qwe as 12", POINTS)),
+            key("dialog-feedback-keys", "ESCAPE", Effects.showing("feedback-data-window", showing = false).withSetup { swing ->
+                swing.click("feedback-show-data")
+                swing.require("feedback-data-window")
+            }),
+            key("dialog-feedback-keys", "ESCAPE", Effects.showing("feedback-dialog", showing = false)),
+        )),
+        dialogPlan("Help", { it.press("F1") }, "help-content", listOf(
+            key("dialog-intro-keys", "ESCAPE", Effects.showing("intro-dialog", showing = false).withSetup { swing ->
+                swing.click("help-detect-intro")
+                swing.require("intro-dialog")
+            }),
+            key("dialog-intro-keys", "ENTER", Effects.showing("intro-dialog", showing = false).withSetup { swing ->
+                swing.click("help-detect-intro")
+                swing.require("intro-dialog")
+            }),
+            key("dialog-help-esc", "ESCAPE", Effects.showing("help-content", showing = false)),
+        )),
+    )
+
+    // ---- The Detect wizard (emptyProject) ----
+
+    private val rangeKeys = listOf(key("range-play", "SPACE", toggle(REPLAY_EDITOR))) + seeks("range-seek", "range-seek-long", REPLAY_EDITOR) + help
+
+    /** NOTICE, then Next: the computer check must end before Next is enabled. */
+    private fun noticeNext(swing: HotkeySwing) {
+        swing.require("detect-notice-card")
+        swing.click("detect-next", timeout = Duration.ofSeconds(60))
+        swing.require("detect-range-page")
+    }
+
+    val detectRange = ScreenPlan(
+        screen = "Detect range step",
+        arrivals = listOf(
+            Arrival("Next from the notice step") { swing ->
+                nav(swing, "nav-detect", "detect-notice-card")
+                noticeNext(swing)
+            },
+            Arrival("Back from the players step") { swing ->
+                swing.click("detect-next")
+                swing.require("detect-players-card")
+                swing.click("detect-back")
+                swing.require("detect-range-page")
+            },
+            returnFrom("nav-stats", "stats-table", "nav-detect", "detect-range-page"),
+            helpClosed("detect-range-page"),
+        ),
+        keys = rangeKeys,
+        actions = listOf(UsualAction("a click on the video") { it.click("fake-media-replay_editor") }),
+        probes = listOf(key("range-play", "SPACE", toggle(REPLAY_EDITOR)), key("range-seek", "LEFT", Effects.seek(REPLAY_EDITOR, -1_000))),
+    )
+
+    val detectOptions = ScreenPlan(
+        screen = "Detect players step",
+        arrivals = listOf(Arrival("Next from the range step, and a click on the head of More options") { swing ->
+            swing.click("detect-next")
+            swing.require("detect-players-card")
+            swing.click("detect-options-head")
+        }),
+        keys = listOf(
+            key("options-toggle", "ENTER", MoreEffects.showingToggles("detect-pad-before", "ENTER")),
+            help,
+        ),
+    )
+
+    // ---- The review of the Detect tab (detectedProject: 3 points, 2 to review) ----
+
+    private val reviewKeys = listOf(key("review-play", "SPACE", toggle(REPLAY_EDITOR))) + seeks("review-seek", "review-seek-long", REPLAY_EDITOR) + listOf(
+        key("review-speed", "UP", Effects.call(REPLAY_EDITOR, "set-rate") { it.press("DOWN") }),
+        key("review-speed", "DOWN", Effects.call(REPLAY_EDITOR, "set-rate") { it.press("UP") }),
+        key("review-frame-step", "F", Effects.selectionToggles("points-frame-step", "F")),
+        key("review-previous", "shift R", Effects.call(REPLAY_EDITOR, "play")),
+        key("review-score", "Q", MoreEffects.outcomesChange()),
+        key("review-score", "E", MoreEffects.outcomesChange()),
+        key("review-score", "W", MoreEffects.outcomesChange()),
+        key("review-switch-serve", "S", MoreEffects.tooltipChanges("points-serve") { it.press("S") }),
+        help,
+    )
+
+    val review = ScreenPlan(
+        screen = "Detect review",
+        arrivals = listOf(
+            Arrival("a click on Continue review") { swing ->
+                swing.require("detect-earlier-card")
+                swing.click("detect-earlier-review-open")
+                swing.require("review-list")
+            },
+            returnFrom("nav-stats", "stats-table", "nav-detect", "review-list"),
+            helpClosed("review-list"),
+        ),
+        keys = reviewKeys,
+        actions = listOf(
+            UsualAction("a click on the video") { it.click("fake-media-replay_editor") },
+            UsualAction("a click on Play") { it.click("review-play") },
+        ),
+        probes = listOf(key("review-play", "SPACE", toggle(REPLAY_EDITOR)), key("review-seek", "LEFT", Effects.seek(REPLAY_EDITOR, -1_000))),
+    )
+
+    private fun message() = Effects.textChanges("review-message")
+
+    /** The keys that change the points of the review. They run one time, in this order. */
+    val reviewEdits = ScreenPlan(
+        screen = "Detect review",
+        arrivals = listOf(returnFrom("nav-stats", "stats-table", "nav-detect", "review-list")),
+        keys = listOf(
+            key("review-add-after", "N", message()),
+            key("review-undo", "ctrl Z", message()),
+            key("review-delete", "DELETE", message()),
+            key("review-undo", "ctrl Z", message()),
+            key("review-next-gap", "G", message()),
+            key("review-end-here", "O", MoreEffects.labelsChange("detect-review") { swing ->
+                swing.seekPlayer(REPLAY_EDITOR, swing.positionMs(REPLAY_EDITOR) + 400)
+                swing.waitFor(Duration.ofMillis(500)) { false }
+            }),
+            key("review-start-here", "I", MoreEffects.labelsChange("detect-review") { swing ->
+                swing.seekPlayer(REPLAY_EDITOR, swing.positionMs(REPLAY_EDITOR) - 200)
+                swing.waitFor(Duration.ofMillis(500)) { false }
+            }),
+            key("review-accept", "R", Effects.textChanges("review-count")),
+            key("review-close", "ESCAPE", MoreEffects.anyOf("the review closes and the Points tab shows",
+                { !it.isShowing("review-list") }, tab = "nav-points")),
+        ),
+    )
+
+    /** The question on the first visit of the Points tab, and Enter on the last open point of the review. */
+    val reviewEnd: List<ScreenPlan> = listOf(
+        ScreenPlan(
+            screen = "Points with the review question",
+            arrivals = listOf(Arrival("the first visit of the Points tab") { swing ->
+                if (!swing.isShowing("review-incomplete-dialog")) nav(swing, "nav-points", "review-incomplete-dialog")
+            }),
+            keys = listOf(
+                key(TEXT, "SPACE", Effects.nothing(POINTS, "points-point-count")),
+                key("dialog-review-incomplete-keys", "ESCAPE", Effects.showing("review-incomplete-dialog", showing = false)),
+            ),
+        ),
+        ScreenPlan(
+            screen = "Detect review",
+            arrivals = listOf(Arrival("a sidebar click, and a click on Continue review") { swing ->
+                nav(swing, "nav-detect", "detect-earlier-review-open")
+                swing.click("detect-earlier-review-open")
+                swing.require("review-list")
+            }),
+            keys = listOf(
+                key("review-accept-enter", "ENTER", MoreEffects.anyOf("the count changes, or the review of the last point ends",
+                    { !it.isShowing("review-list") }, { it.text("review-count")?.contains("0") == true })),
+            ),
+        ),
+    )
+
+    // ---- Advanced scoring (the paid edition) ----
+
+    val advanced = ScreenPlan(
+        screen = "Points in advanced scoring",
+        arrivals = listOf(
+            Arrival("the open of the project") { swing ->
+                org.litvin.ui.flow.screens.ApplicationScreen(swing.context).projects.open().openRecent(swing.project!!.manifest.id)
+                swing.require("points-point-start")
+            },
+            returnFrom("nav-stats", "stats-table", "nav-points", "points-point-start"),
+        ),
+        keys = listOf("1", "2", "3", "4", "7", "8", "9", "0").map { key("points-endings", it, endsPoint(escapeAfter = true)) } + listOf(
+            key("points-unreturned", "Z", endsPoint(escapeAfter = true)),
+            key("points-fault", "X", MoreEffects.labelEnds()),
+            key("points-let", "L", MoreEffects.labelEnds()),
+        ),
+    )
+
+    /** All plans. The test of the inventory reads the row ids. */
+    val ALL: List<ScreenPlan> = listOf(points) + pointsDialogs + replayEditor + listOf(adjust, sliderField, thumbnail, statistics, exportPreview) +
+        dialogs { "" } + listOf(detectRange, detectOptions, review, reviewEdits) + reviewEnd + advanced
+
+    /** The rows of the inventory that a robot check presses. */
+    val ROW_IDS: Set<String> = ALL.flatMap { plan -> (plan.keys + plan.probes).map { it.rowId } }.toSet() - TEXT
+}
+
+/** Runs [setup] before the effect reads the state. */
+internal fun Effect.withSetup(setup: (HotkeySwing) -> Unit) = Effect { swing ->
+    setup(swing)
+    start(swing)
+}

@@ -128,22 +128,40 @@ class OrtSelector(
     class Speed(val gpuMs: Double, val cpuMs: Double) {
         val valid: Boolean get() = gpuMs.isFinite() && cpuMs.isFinite() && gpuMs > 0 && cpuMs > 0
         val ratio: Double get() = if (valid) minOf(1.0, gpuMs / cpuMs) else 1.0
+
+        companion object {
+            /** A model that the next run puts on the CPU (ratio 1): the saved self-test chose the CPU. */
+            val CPU = Speed(1.0, 1.0)
+        }
     }
 
     @Volatile
     private var last: Preview? = null
 
     /**
-     * The self-test times of the models that the next run puts on the GPU ([Preview.speeds] of the last [preview]), for
-     * the time estimate. It never waits: no preview yet, the setting or the property of the CPU, or a fault gives an
-     * empty map (the CPU estimate). Call [preview] again after a change of the setting.
+     * The times of the models for the time estimate of the next run ([Preview.speeds] of the last [preview]). It never
+     * waits: no preview yet, the setting or the property of the CPU, or a fault gives an empty map (the CPU estimate).
+     * Call [preview] again after a change of the setting.
+     * - A model that the saved self-test put on the GPU: its self-test times.
+     * - A model that the next run puts on the CPU (a saved "too slow", also one that the next run tests again; a wrong
+     *   output; a stop in the driver): [Speed.CPU].
+     * - A model with no valid self-test: the times of the saved self-test of an earlier app version or model file on the
+     *   same GPU and driver, when there is one ([Speed.CPU] when that test chose the CPU).
+     * - Else no entry: the GPU tests the model in the next run ([gpuNext]; the estimate uses a careful ratio,
+     *   [DeviceSpeed.of]).
      */
     fun speeds(): Map<String, Speed> = try {
-        val off = off()
-        val gpus = devices.dropLast(1)
-        if (gpus.none { off(it, off) == null }) emptyMap() else last?.takeIf { it.name != null }?.speeds ?: emptyMap()
+        if (gpuNext()) last?.speeds ?: emptyMap() else emptyMap()
     } catch (e: Exception) {
         emptyMap()
+    }
+
+    /** True when the next run uses or tests a GPU (the last [preview] names one, and no setting turns it off). */
+    fun gpuNext(): Boolean = try {
+        val off = off()
+        devices.dropLast(1).any { off(it, off) == null } && last?.name != null
+    } catch (e: Exception) {
+        false
     }
 
     /**
@@ -204,13 +222,30 @@ class OrtSelector(
                     else saved(pair, key)?.let { s -> if (again(pair, s)) null else s.ok }
                         ?.also { ok -> if (ok) savedSpeed(pair, key)?.let { speeds[model.name] = it } }
                 }
-            }
+            }.also { state -> if (model.name !in speeds) estimate(pair, state)?.let { speeds[model.name] = it } }
         }
         return when {
             states.any { it == true } -> Preview(name, true, null, "saved self-test: ${gpu.id} for at least one model", speeds)
             states.isNotEmpty() && states.all { it == false } ->
                 Preview(null, false, Off.SELF_TEST, "saved self-test: the CPU for each model")
-            else -> Preview(name, false, null, "not tested yet")
+            else -> Preview(name, false, null, "not tested yet", speeds)
+        }
+    }
+
+    /**
+     * The times for the estimate of a model with no valid saved times ([speeds]): [Speed.CPU] when the next run puts it
+     * on the CPU; the times of the last saved self-test of [pair] (this key, or an earlier app version or model file),
+     * [Speed.CPU] when that test chose the CPU; else null (not tested on this GPU and driver).
+     */
+    private fun estimate(pair: String, state: Boolean?): Speed? = when (state) {
+        false -> Speed.CPU
+        true -> null
+        else -> synchronized(FILES) {
+            val t = tests()[pair] as? Map<*, *> ?: return null
+            if (t["ok"] != true) return Speed.CPU
+            val gpu = (t["gpuMs"] as? Number)?.toDouble() ?: return null
+            val cpu = (t["cpuMs"] as? Number)?.toDouble() ?: return null
+            Speed(gpu, cpu).takeIf { it.valid }
         }
     }
 
@@ -493,8 +528,8 @@ class OrtSelector(
         runCatching {
             folder.mkdirs()
             val all = tests()
-            // the tests of other app versions are not valid any more
-            all.values.removeIf { (it as? Map<*, *>)?.get("app") != appVersion }
+            // the tests of other app versions are not valid any more ([saved] reads only this key), but their times stay
+            // for the estimate of the first run of a new version ([estimate]) until the same pair is tested again
             all[pair] = linkedMapOf<String, Any>("key" to key, "app" to appVersion, "ok" to ok, "reason" to reason).apply {
                 speed?.takeIf { it.valid }?.let { put("gpuMs", it.gpuMs); put("cpuMs", it.cpuMs) }
                 if (slow > 0) put("slow", slow)

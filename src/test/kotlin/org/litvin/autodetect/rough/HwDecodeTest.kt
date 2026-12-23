@@ -3,6 +3,7 @@ package org.litvin.autodetect.rough
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -92,6 +93,62 @@ class HwDecodeTest {
         // the times are on the axis of the player; -copyts keeps the file time (axis + the file start 500 s) in the select
         assertEquals("593.006267", key[key.indexOf("-ss") + 1], "the seek counts from the file start, as the axis")
         assertTrue(key[key.indexOf("-vf") + 1].startsWith("select=between(t\\,1093.005267\\,1093.006267)+"), key[key.indexOf("-vf") + 1])
+    }
+
+    @Test
+    fun `the keyframe command of the pictures is that of today on the CPU, and has the GPU options and the download before the CPU scale`() {
+        val video = File("a.mp4")
+        val scale = "format=nv12,scale=1920:1080"
+        // the CPU commands of today (before 2026-12-24), from the start and with the seek of a range or a resume
+        assertEquals(listOf("ffmpeg", "-v", "error", "-skip_frame", "nokey", "-i", video.absolutePath, "-an", "-vf", scale,
+            "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"),
+            RoughMedia.keysCommand("ffmpeg", video, null, 0.0, null, scale, null))
+        assertEquals(listOf("ffmpeg", "-v", "error", "-skip_frame", "nokey", "-copyts", "-noaccurate_seek", "-ss", "120.017167",
+            "-i", video.absolutePath, "-an", "-vf", "select=gte(t\\,620.016167),$scale", "-fps_mode", "passthrough",
+            "-frames:v", "40", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"),
+            RoughMedia.keysCommand("ffmpeg", video, 120.016667, 500.0, 40, scale, null))
+        val chain = hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p", 0))
+        assertEquals(listOf("ffmpeg", "-v", "error") + d3d + listOf("-skip_frame", "nokey", "-i", video.absolutePath, "-an", "-vf",
+            "hwdownload,format=nv12,$scale", "-fps_mode", "passthrough", "-frames:v", "7", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"),
+            RoughMedia.keysCommand("ffmpeg", video, null, 0.0, 7, scale, chain))
+        val seek = RoughMedia.keysCommand("ffmpeg", video, 120.016667, 0.0, null, scale, chain)
+        assertEquals("select=gte(t\\,120.016167),hwdownload,format=nv12,$scale", seek[seek.indexOf("-vf") + 1])
+        assertEquals(d3d + listOf("-skip_frame", "nokey", "-copyts"), seek.subList(3, 10))
+    }
+
+    @Test
+    fun `the keyframe reads of the serve step use the GPU by default, but not for a few keyframes`() {
+        assertTrue(RoughMedia.HwDecode.keyframesOnGpu)
+        assertTrue(RoughMedia.HwDecode.keysOnGpu(RoughMedia.HwDecode.MIN_GPU_KEYS))
+        assertTrue(RoughMedia.HwDecode.keysOnGpu(30))
+        assertFalse(RoughMedia.HwDecode.keysOnGpu(3), "3 keyframes of a row: the GPU start costs more than it saves")
+        assertFalse(RoughMedia.HwDecode.keysOnGpu(RoughMedia.HwDecode.MIN_GPU_KEYS - 1))
+    }
+
+    @Test
+    fun `a picture read asks for at most 64 KB in each read call, and the bytes are complete`() {
+        val data = ByteArray(3 * 1_000_000 + 17) { (it * 31 + 7).toByte() }
+        val asked = ArrayList<Int>()
+        val input = object : java.io.InputStream() {
+            var pos = 0
+            override fun read(): Int = if (pos < data.size) data[pos++].toInt() and 0xFF else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                asked += len
+                if (pos >= data.size) return -1
+                // a pipe gives less than asked
+                val n = minOf(len, 40_000, data.size - pos)
+                System.arraycopy(data, pos, b, off, n)
+                pos += n
+                return n
+            }
+        }
+        val first = ByteArray(1_000_000)
+        val rest = ByteArray(2_000_017)
+        assertTrue(RoughMedia.readFully(input, first))
+        assertTrue(RoughMedia.readFully(input, rest))
+        assertTrue(asked.all { it in 1..RoughMedia.READ_LIMIT }, "largest asked length ${asked.max()}")
+        assertEquals(data.toList(), (first + rest).toList())
+        assertFalse(RoughMedia.readFully(input, ByteArray(10)), "the end of the stream")
     }
 
     /** The pictures of one read: (GPU result, the offsets of the CPU reads, the total, the log). */

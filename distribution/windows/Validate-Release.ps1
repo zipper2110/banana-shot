@@ -58,11 +58,12 @@ foreach ($name in @("mpv", "ffmpeg")) {
     }
 }
 
-# B-85: the WebGPU plugin (MIT) is in the natives release too, so a build does not depend on PyPI.
+# B-85: the WebGPU plugin (MIT) is in a natives release of its own, so a build does not depend on PyPI.
 $webGpu = $manifest.onnxruntimeWebGpu
 if (-not $webGpu) { throw "native-dependencies.json onnxruntimeWebGpu is required." }
-if ($webGpu.url -ne ($nativesDownload + $webGpu.archiveName)) {
-    throw "native-dependencies.json onnxruntimeWebGpu.url must be $($nativesDownload + $webGpu.archiveName)"
+$webGpuUrl = "^https://github\.com/zipper2110/banana-shot/releases/download/natives-[^/]+/" + [regex]::Escape($webGpu.archiveName) + "$"
+if ($webGpu.url -notmatch $webGpuUrl) {
+    throw "native-dependencies.json onnxruntimeWebGpu.url must name $($webGpu.archiveName) in a natives-* release of this repository."
 }
 if ($webGpu.license -ne "MIT" -or $webGpu.sha256 -notmatch "^[0-9a-f]{64}$") {
     throw "native-dependencies.json onnxruntimeWebGpu must have the license MIT and a SHA-256."

@@ -58,11 +58,11 @@
     ]
   },
   "onnxruntimeWebGpu": {
-    "comment": "B-85: the WebGPU plugin of ONNX Runtime (the GPU of the detection on Windows). The app gets only the 2 DLLs and the 2 license files of the wheel in natives/windows-x64/onnxruntime-webgpu, not the preview D3D12 Agility SDK folder (it is used only with Windows Developer Mode). The ONNX Runtime of the app must be 1.24.4 or later. fileSha256 pins the extracted files.",
+    "comment": "B-85: the WebGPU plugin of ONNX Runtime (the GPU of the detection on Windows). The app gets only the 2 DLLs and the 2 license files of the wheel in natives/windows-x64/onnxruntime-webgpu, not the preview D3D12 Agility SDK folder (it is used only with Windows Developer Mode). The ONNX Runtime of the app must be 1.24.4 or later. The wheel is in its own release 'natives-2026-12', because GitHub does not permit a new file in a published release. fileSha256 pins the extracted files.",
     "version": "0.6.0",
     "license": "MIT",
     "archiveName": "onnxruntime_ep_webgpu-0.6.0-py3-none-win_amd64.whl",
-    "url": "https://github.com/zipper2110/banana-shot/releases/download/natives-2026-09/onnxruntime_ep_webgpu-0.6.0-py3-none-win_amd64.whl",
+    "url": "https://github.com/zipper2110/banana-shot/releases/download/natives-2026-12/onnxruntime_ep_webgpu-0.6.0-py3-none-win_amd64.whl",
     "upstreamUrl": "https://files.pythonhosted.org/packages/0e/12/25312b2220bdf969a6cdc937e0faad9d6456cadbd602e88bced36f1011af/onnxruntime_ep_webgpu-0.6.0-py3-none-win_amd64.whl",
     "sha256": "00853e242f74f4b9072e1620bce9222547c2f988265eb674b5749680c8d62fb9",
     "source": "https://pypi.org/project/onnxruntime-ep-webgpu/0.6.0/ (Microsoft, https://github.com/microsoft/onnxruntime)",

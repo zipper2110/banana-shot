@@ -15,6 +15,7 @@ import javax.swing.JComponent
  * .clipdia of the mockup: a bar (34 px, --inset, --line-2, radius 6) with the time before the rally, the rally (lime)
  * and the time after it, and the captions "Clip start" and "Clip end" (11 px, --fg-3) under it, 6 px apart. A time
  * part is 9 % of the bar for each second, with lime stripes (135 degrees, 6 px each) and its time (11.5 px, 600, lime).
+ * A time that does not fit on its part goes on the rally next to it (see [labelPlace]).
  */
 internal class ClipDiagram(private val pads: () -> Pair<Int, Int>) : JComponent() {
     init {
@@ -35,13 +36,18 @@ internal class ClipDiagram(private val pads: () -> Pair<Int, Int>) : JComponent(
             g2.clip(bar)
             val bw = w * before / 1000f * 0.09f
             val aw = w * after / 1000f * 0.09f
-            if (bw > 0) pad(g2, 0f, bw, before)
-            if (aw > 0) pad(g2, w - aw, aw, after)
+            if (bw > 0) pad(g2, 0f, bw)
+            if (aw > 0) pad(g2, w - aw, aw)
             g2.color = Palette.LIME_FILL
             g2.fill(java.awt.geom.Rectangle2D.Float(bw, 0f, w - bw - aw, TRACK.toFloat()))
             val rally = tr("detect.players.clip.rally")
             val rallyFont = UiKit.font(12f, UiKit.Weight.BOLD)
-            UiKit.drawText(g2, rally, rallyFont, Palette.ON_LIME, bw + (w - bw - aw - UiKit.textWidth(rally, rallyFont)) / 2f, 0f, TRACK.toFloat())
+            val rallyW = UiKit.textWidth(rally, rallyFont)
+            val rallyX = bw + (w - bw - aw - rallyW) / 2f
+            UiKit.drawText(g2, rally, rallyFont, Palette.ON_LIME, rallyX, 0f, TRACK.toFloat())
+            val timeFont = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
+            if (bw > 0) time(g2, before, timeFont, labelPlace(0f, bw, true, rallyX, rallyX + rallyW, before.timeWidth(timeFont)))
+            if (aw > 0) time(g2, after, timeFont, labelPlace(w - aw, aw, false, rallyX, rallyX + rallyW, after.timeWidth(timeFont)))
             g2.clip = clip
             g2.color = Palette.LINE_2
             g2.draw(bar)
@@ -55,13 +61,22 @@ internal class ClipDiagram(private val pads: () -> Pair<Int, Int>) : JComponent(
         }
     }
 
-    private fun pad(g2: Graphics2D, x: Float, w: Float, ms: Int) {
+    private fun pad(g2: Graphics2D, x: Float, w: Float) {
         g2.paint = stripes()
         g2.fill(java.awt.geom.Rectangle2D.Float(x, 0f, w, TRACK.toFloat()))
-        val text = WizardTexts.seconds(ms / 1000.0)
-        val font = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
-        UiKit.drawText(g2, text, font, Palette.LIME, x + (w - UiKit.textWidth(text, font)) / 2f, 0f, TRACK.toFloat())
     }
+
+    private fun Int.timeWidth(font: java.awt.Font) = UiKit.textWidth(WizardTexts.seconds(this / 1000.0), font)
+
+    /** The time of a part at [place]: lime on the stripes, dark on the lime rally. No place: no time. */
+    private fun time(g2: Graphics2D, ms: Int, font: java.awt.Font, place: LabelPlace?) {
+        if (place == null) return
+        UiKit.drawText(g2, WizardTexts.seconds(ms / 1000.0), font, if (place.inside) Palette.LIME else Palette.ON_LIME,
+            place.x, 0f, TRACK.toFloat())
+    }
+
+    /** Where a time label goes: its left edge, and if it is on its part (true) or on the rally next to it. */
+    internal data class LabelPlace(val x: Float, val inside: Boolean)
 
     /** repeating-linear-gradient(135deg, --lime-tint-2 0 6px, --lime-tint 6px 12px): a tile of 2 stripes. */
     private fun stripes(): TexturePaint {
@@ -89,6 +104,26 @@ internal class ClipDiagram(private val pads: () -> Pair<Int, Int>) : JComponent(
     }
 
     companion object {
+        /** The free space between a time label and the edge of its part, or the rally text. */
+        const val LABEL_PAD = 4f
+
+        /**
+         * S3 (2026-12-23): a short part (0.5 s is about 4.5 % of the bar) is narrower than its time ("0,5 с"), so the
+         * time was cut off. The time goes on its part ([partX], [partW]) when it fits. Else it goes on the rally next
+         * to the part ([before]: the part is on the left), when it does not touch the rally text ([rallyLeft] to
+         * [rallyRight]). Else the bar shows no time; the field above shows the value.
+         */
+        internal fun labelPlace(partX: Float, partW: Float, before: Boolean, rallyLeft: Float, rallyRight: Float, textW: Float): LabelPlace? {
+            if (textW + 2 * LABEL_PAD <= partW) return LabelPlace(partX + (partW - textW) / 2f, true)
+            return if (before) {
+                val x = partX + partW + LABEL_PAD
+                LabelPlace(x, false).takeIf { x + textW + LABEL_PAD <= rallyLeft }
+            } else {
+                val x = partX - LABEL_PAD - textW
+                LabelPlace(x, false).takeIf { x - LABEL_PAD >= rallyRight }
+            }
+        }
+
         const val TRACK = 34
         const val GAP = 6
         const val CAPTION = 16

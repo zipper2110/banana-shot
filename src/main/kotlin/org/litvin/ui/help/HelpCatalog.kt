@@ -447,6 +447,7 @@ object HelpCatalog {
             tr("help.detect.note.6"),
             tr("help.detect.note.7"),
             tr("help.detect.note.8"),
+            tr("help.detect.note.9"),
         ),
         shortcuts = listOf(
             HelpShortcut(AppShortcuts.PLAY_PAUSE, tr("help.detect.shortcut.playPause")),

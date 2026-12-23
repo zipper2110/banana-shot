@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://banana-shot-editor.app/</loc><lastmod>2026-12-20</lastmod></url>
-  <url><loc>https://banana-shot-editor.app/features/</loc><lastmod>2026-12-18</lastmod></url>
-  <url><loc>https://banana-shot-editor.app/download/</loc><lastmod>2026-12-20</lastmod></url>
-  <url><loc>https://banana-shot-editor.app/download/mac/</loc><lastmod>2026-12-20</lastmod></url>
+  <!-- TODO 2.1.0: at the release, set the lastmod of the pages of the 2.1.0 texts (2026-12-23 now) to the release date. -->
+  <url><loc>https://banana-shot-editor.app/</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://banana-shot-editor.app/features/</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://banana-shot-editor.app/download/</loc><lastmod>2026-12-23</lastmod></url>
+  <url><loc>https://banana-shot-editor.app/download/mac/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://banana-shot-editor.app/pricing/</loc><lastmod>2026-11-03</lastmod></url>
   <url><loc>https://banana-shot-editor.app/faq/</loc><lastmod>2026-12-18</lastmod></url>
   <url><loc>https://banana-shot-editor.app/sports/</loc><lastmod>2026-12-09</lastmod></url>
@@ -12,10 +13,10 @@
   <url><loc>https://banana-shot-editor.app/guides/cut-dead-time-tennis-video/</loc><lastmod>2026-12-18</lastmod></url>
   <url><loc>https://banana-shot-editor.app/guides/tennis-highlights-video/</loc><lastmod>2026-11-03</lastmod></url>
   <url><loc>https://banana-shot-editor.app/guides/record-tennis-match-with-phone/</loc><lastmod>2026-11-03</lastmod></url>
-  <url><loc>https://banana-shot-editor.app/guides/edit-tennis-match-video-phone-or-computer/</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://banana-shot-editor.app/guides/edit-tennis-match-video-phone-or-computer/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://banana-shot-editor.app/guides/padel-match-video-scoreboard/</loc><lastmod>2026-11-03</lastmod></url>
   <url><loc>https://banana-shot-editor.app/guides/swingvision-alternatives-windows/</loc><lastmod>2026-12-18</lastmod></url>
-  <url><loc>https://banana-shot-editor.app/changelog/</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://banana-shot-editor.app/changelog/</loc><lastmod>2026-12-23</lastmod></url>
   <url><loc>https://banana-shot-editor.app/privacy/</loc><lastmod>2026-11-03</lastmod></url>
   <url><loc>https://banana-shot-editor.app/contact/</loc><lastmod>2026-11-03</lastmod></url>
 </urlset>

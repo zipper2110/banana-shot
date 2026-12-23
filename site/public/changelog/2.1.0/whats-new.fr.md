@@ -1,0 +1,23 @@
+# BananaShot 2.1.0
+
+## La détection trouve plus de points
+
+La détection regarde maintenant une deuxième fois les trous entre les points qu’elle a trouvés. Dans nos tests, le premier résultat contenait plus de 99 % des points (98 % dans la 2.0.0).
+
+Ce deuxième passage prend plus de temps. Pour aller plus vite, ouvrez **Plus d’options** dans l’onglet Détecter et désactivez **Chercher les points manqués**.
+
+## Elle peut utiliser votre carte graphique
+
+Sur un PC Windows avec une carte graphique dédiée, ou sur un Mac avec Apple Silicon, la détection peut maintenant tourner sur la carte graphique. Sur notre portable de test, une heure de vidéo a pris environ 30 minutes avec la carte graphique et environ 50 minutes sans elle. Si la carte graphique ne fonctionne pas bien, l’app utilise le processeur.
+
+## Qui sert, et de quel côté
+
+La détection lit maintenant le serveur et le côté du service dans beaucoup plus de points. Dans un match de test, elle a trouvé le serveur dans 149 points sur 150 (98 dans la 2.0.0). Quand le service ne correspond pas au score, la revue vous indique où l’erreur peut se trouver.
+
+## Petites améliorations et corrections
+
+- **Plus d’options** dans l’onglet Détecter : le temps avant et après chaque échange, **Chercher les points manqués** et **Utiliser le GPU**. Si l’app est nouvelle pour vous, chaque point commence 0,5 s avant l’échange.
+- Le temps affiché sur le bouton **Lancer la détection** suit vos choix.
+- La détection dépend moins du son de la vidéo.
+- Après une détection qui s’est mal passée, l’app peut vous proposer d’en parler à l’auteur. Rien n’est envoyé avant que vous cliquiez sur **Envoyer**.
+- Windows : s’il manque un fichier de la détection, l’app vous dit lequel et quoi faire.

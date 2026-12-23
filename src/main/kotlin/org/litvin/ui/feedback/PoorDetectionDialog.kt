@@ -72,6 +72,16 @@ internal object PoorDetectionTexts {
         else tr("detect.poor.found", "count" to facts.points, "length" to length(facts.rangeSeconds)),
         tr("detect.poor.usual", "n" to usualPoints(facts.rangeSeconds)),
     )
+
+    /**
+     * "Only 82 of the 120 points it found were real points", or null when over 90 % of them were real: there the fault
+     * is the missed points (the card "added by hand" shows them), and "only 40 of the 40" would be wrong.
+     */
+    fun real(facts: PoorDetection.Facts): String? {
+        if (facts.kept * 10L > facts.detected * 9L || facts.detected == 0) return null
+        val key = if (facts.moment == Moment.LEFT) "detect.poor.real.left" else "detect.poor.real"
+        return tr(key, "kept" to facts.kept, "found" to facts.detected)
+    }
 }
 
 /** A text area with a gray example text while it is empty. */
@@ -355,12 +365,9 @@ internal class PoorDetectionPanel(
                         ),
                     ),
                 )
-                add(
-                    WrapText(
-                        tr(if (left) "detect.poor.real.left" else "detect.poor.real", "kept" to facts.kept, "found" to facts.detected),
-                        UiKit.font(13f), Palette.FG_2, 1.45f, inner,
-                    ).apply { name = "poor-real" },
-                )
+                PoorDetectionTexts.real(facts)?.let { line ->
+                    add(WrapText(line, UiKit.font(13f), Palette.FG_2, 1.45f, inner).apply { name = "poor-real" })
+                }
             }
             add(authorNote())
             add(DialogKit.field(tr("detect.poor.message"), DialogKit.inputBox(text, boxHeight = 84, padding = 6) { textError.text.isNotBlank() }), gapAfter = 2)

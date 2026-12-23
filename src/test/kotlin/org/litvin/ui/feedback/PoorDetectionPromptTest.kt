@@ -218,6 +218,16 @@ class PoorDetectionPromptTest {
     }
 
     @Test
+    fun `the line of the real points does not show when over 90 percent of the found points were real`() {
+        assertEquals(tr("detect.poor.real", "kept" to 82, "found" to 120), PoorDetectionTexts.real(reviewed))
+        assertEquals(tr("detect.poor.real.left", "kept" to 82, "found" to 120), PoorDetectionTexts.real(reviewed.copy(moment = Moment.LEFT)))
+        assertEquals(tr("detect.poor.real", "kept" to 36, "found" to 40), PoorDetectionTexts.real(reviewed.copy(detected = 40, kept = 36)))
+        assertEquals(null, PoorDetectionTexts.real(reviewed.copy(detected = 40, kept = 37)))
+        assertEquals(null, PoorDetectionTexts.real(reviewed.copy(detected = 40, kept = 40)), "only missed points")
+        assertEquals(null, PoorDetectionTexts.real(reviewed.copy(detected = 0, kept = 0)))
+    }
+
+    @Test
     fun `the usual count is 81 points for each hour, rounded down to a round number`() {
         assertEquals(100, PoorDetectionTexts.usualPoints(95 * 60), "1 h 35 min: 128")
         assertEquals(150, PoorDetectionTexts.usualPoints(2 * 3600), "2 h: 162")

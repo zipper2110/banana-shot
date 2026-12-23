@@ -175,9 +175,12 @@ class KeyEventSwingDriver private constructor(private val checks: RobotSwingDriv
                 }
             } ?: error("component '${component.name}' has no window")
         }
-        // Windows can refuse the focus to a window after a dialog closed. A short "always on top" brings it to the front
-        // with the focus, as a click on the window does.
+        // Windows can refuse the focus to a window after a dialog or another window closed. The fallback brings it to
+        // the front with the focus, as a click on the window does.
         if (!waitFor(Duration.ofSeconds(2)) { onEdt { window.isFocused } }) {
+            // Windows gives the foreground only to the process of the last input. One press of Alt (no mouse) makes
+            // this process that process.
+            runCatching { java.awt.Robot().apply { keyPress(KeyEvent.VK_ALT); keyRelease(KeyEvent.VK_ALT); waitForIdle() } }
             onEdt {
                 window.isAlwaysOnTop = true
                 window.toFront()

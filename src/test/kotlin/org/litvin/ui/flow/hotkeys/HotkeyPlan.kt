@@ -18,7 +18,7 @@ internal fun interface Effect {
  * @property tab the sidebar button of the tab after the key. Null: the open tab must not change.
  * @property press false when the check found that the key does not apply now. Then the runner does not press it.
  */
-internal class Expectation(
+internal data class Expectation(
     val description: String,
     val met: () -> Boolean,
     val actual: () -> String = { "" },
@@ -68,6 +68,8 @@ internal class HotkeyRunner(
 ) {
     private val failures = mutableListOf<String>()
     private val failedLabels = mutableSetOf<String>()
+    /** The labels of all checks that ran. A known fault counts as fixed only when its check ran and passed. */
+    private val ranLabels = mutableSetOf<String>()
     private var checks = 0
 
     fun run(plan: ScreenPlan) {
@@ -97,7 +99,7 @@ internal class HotkeyRunner(
     /** Fails the test with all failures, and with each known fault that does not fail now. */
     fun finish() {
         val unknown = failures.filter { failure -> knownFaults.none { failure.startsWith(it.label) } }
-        val fixed = knownFaults.filter { it.label !in failedLabels }
+        val fixed = knownFaults.filter { known -> known.label !in failedLabels && ranLabels.any { it.startsWith(known.label) } }
         val text = buildString {
             if (unknown.isNotEmpty()) appendLine("${unknown.size} hotkey checks failed (of $checks):").also { unknown.forEach { appendLine("- $it") } }
             if (fixed.isNotEmpty()) appendLine("Known faults that do not fail now (remove them from the list):").also { fixed.forEach { appendLine("- ${it.label}") } }
@@ -111,6 +113,7 @@ internal class HotkeyRunner(
     private fun check(where: String, key: KeyCheck) {
         checks++
         val label = "$where: ${key.stroke} (${key.rowId})"
+        ranLabels += label
         val tab = swing.openTab()
         val expectation = try {
             key.effect.start(swing)

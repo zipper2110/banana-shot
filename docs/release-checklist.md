@@ -107,7 +107,8 @@ See `distribution/windows/README.md`, "Code signing".
 - [ ] `mvn -B test` passes.
 - [ ] `mvn -B -Pui-flow verify` passes with JDK 25.
 - [ ] The hotkey suite passes (B-88, Level 3 of `check-levels.md`):
-      `mvn -B -Pui-flow verify -Duiflow.hotkeysOnly=true -Dtest=HotkeyInventoryTest -Dsurefire.failIfNoSpecifiedTests=false`.
+      `gh workflow run ui-flow-qps.yml --ref master` (about 7 min with all
+      UI flow tests). The run must be green.
 - [ ] Fit check: the Detect tab pages fit in all 11 languages at 1280x700
       and 1366x728 (100 %) and at 1536x824 (125 %), with
       `WizardScaleSnapshotMain`, `ReviewOptionBSnapshotMain` and

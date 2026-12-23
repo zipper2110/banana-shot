@@ -51,10 +51,13 @@ sidebar or the layout of more than one tab. The manager decides at the
 merge. If not sure, use Level 2.
 
 - All of Level 2.
-- The hotkey suite (B-88): all hotkeys on all screens, in the real window:
+- The hotkey suite (B-88): all hotkeys on all screens, in the real window.
+  Run it on GitHub: `gh workflow run ui-flow-qps.yml --ref master`. The
+  workflow runs all UI flow tests and then the suite (12 tests, about
+  2.5 min); the full run takes about 7 min. Read a failure with
+  `gh run view <id> --log-failed`. The workflow also runs after each push
+  to `master`. A local run (only on a free PC, the windows take the focus):
   `mvn -B -Pui-flow verify -Duiflow.hotkeysOnly=true -Dtest=HotkeyInventoryTest -Dsurefire.failIfNoSpecifiedTests=false`.
-  The windows of the app show, and they take the keyboard focus. Do not
-  type while it runs. Only `HotkeysRobotUiFlowIT` moves the mouse.
 - The fit check at all 3 sizes: 1280x700 and 1366x728 at 100 %, and
   1536x824 at 125 %. Tools: `WizardScaleSnapshotMain`,
   `ReviewOptionBSnapshotMain`, `HelpPageSnapshotMain`, and the real-app

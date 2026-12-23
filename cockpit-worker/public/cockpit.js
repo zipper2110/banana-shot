@@ -177,8 +177,6 @@
   // ---------- Loading ----------
 
   async function load() {
-    const button = $('refresh');
-    button.disabled = true;
     // Only the first load has a text: later the old numbers stay until the new ones come.
     if (!latest) $('updated').textContent = 'Loading…';
     try {
@@ -189,8 +187,6 @@
     } catch (error) {
       $('updated').hidden = false;
       $('updated').textContent = `Could not load the numbers: ${error.message}`;
-    } finally {
-      button.disabled = false;
     }
   }
 
@@ -931,7 +927,6 @@
     // An empty or partly typed date has no value: keep the period.
     if (event.target.value) setLastDay(event.target.value);
   });
-  $('refresh').addEventListener('click', load);
   $('snapshot').addEventListener('click', async () => {
     const button = $('snapshot');
     button.disabled = true;

@@ -1689,7 +1689,9 @@ class SwingPointsPanel internal constructor(
             // The Points tab reads the project file again at its activation: it must have all changes of the review
             autosave.flush()
             detectTab?.reviewClosed()
-            onDetectReviewEnded(reviewLooked)
+            // B-87: no rating request for a run that showed the poor-detection window
+            val run = org.litvin.autodetect.ReviewStatsRecord.newestImport(File(dir))?.first
+            if (!org.litvin.ui.tabs.points.detect.PoorDetectionAsk.asked(File(dir), run)) onDetectReviewEnded(reviewLooked)
             videoCards.show(videoArea, VIDEO_CARD)
             if (active) {
                 player.activatePreview("detection review closed")

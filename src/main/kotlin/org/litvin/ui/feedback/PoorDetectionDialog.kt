@@ -1,0 +1,497 @@
+package org.litvin.ui.feedback
+
+import org.kordamp.ikonli.material2.Material2MZ
+import org.litvin.feedback.FeedbackRules
+import org.litvin.feedback.poorDetectionMessage
+import org.litvin.i18n.tr
+import org.litvin.ui.commons.AuthorPortrait
+import org.litvin.ui.commons.DialogKit
+import org.litvin.ui.commons.HeightForWidth
+import org.litvin.ui.commons.Palette
+import org.litvin.ui.commons.Stack
+import org.litvin.ui.commons.SwitchBox
+import org.litvin.ui.commons.TextRun
+import org.litvin.ui.commons.UiButton
+import org.litvin.ui.commons.UiKit
+import org.litvin.ui.commons.WrapText
+import org.litvin.ui.commons.heightAtWidth
+import org.litvin.ui.tabs.points.detect.PoorDetection
+import org.litvin.ui.tabs.points.detect.PoorDetection.Moment
+import java.awt.BorderLayout
+import java.awt.Dialog
+import java.awt.Dimension
+import java.awt.Graphics
+import java.awt.Insets
+import java.awt.Window
+import javax.swing.JComponent
+import javax.swing.JDialog
+import javax.swing.JLabel
+import javax.swing.JPanel
+import javax.swing.JTextArea
+import javax.swing.JTextField
+import javax.swing.SwingUtilities
+import javax.swing.WindowConstants
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
+import javax.swing.text.JTextComponent
+
+/*
+ * B-87 (the author, 2026-12-23, design option 2 "Facts first", version 2: `design/poor-detection-window/final.html`):
+ * the window after a poor detection. Moment A: the run is added and the result is almost empty. Moment B: the review is
+ * finished (or the user left it, with the numbers of the checked part) and the repair share is high. The window asks
+ * the user to write to the author. [PoorDetectionPrompt] opens it; Send goes through the feedback form.
+ */
+
+/** How the window closed. */
+internal enum class PoorDetectionOutcome { SENT, CLOSED, STOPPED }
+
+/** The texts of the window that need a calculation. */
+internal object PoorDetectionTexts {
+    /** Points for each hour of a good match: the lowest value of the good lab matches (S3). */
+    const val GOOD_POINTS_PER_HOUR = 81
+
+    /** The length of [seconds] as hours and minutes ("1 h 35 min"), or minutes only under 1 h. */
+    fun length(seconds: Int): String {
+        val minutes = seconds / 60
+        return if (minutes >= 60) tr("detect.poor.length.hm", "h" to minutes / 60, "m" to minutes % 60)
+        else tr("detect.poor.length.m", "m" to minutes)
+    }
+
+    /**
+     * The points that a good match of [seconds] has at least (81 for each hour), rounded down to a round number: to
+     * tens under 100, to fifties from 100. For example 1 h 35 min: 128, so "more than 100".
+     */
+    fun usualPoints(seconds: Int): Int {
+        val n = (GOOD_POINTS_PER_HOUR.toLong() * seconds / 3600).toInt()
+        return if (n < 100) n / 10 * 10 else n / 50 * 50
+    }
+
+    /** The lines of "What the app sees" before the review. */
+    fun seen(facts: PoorDetection.Facts): List<String> = listOf(
+        if (facts.points == 0) tr("detect.poor.none", "length" to length(facts.rangeSeconds))
+        else tr("detect.poor.found", "count" to facts.points, "length" to length(facts.rangeSeconds)),
+        tr("detect.poor.usual", "n" to usualPoints(facts.rangeSeconds)),
+    )
+}
+
+/** A text area with a gray example text while it is empty. */
+private class ExampleTextArea(private val example: String) : JTextArea(3, 40) {
+    override fun paintComponent(g: Graphics) {
+        super.paintComponent(g)
+        if (text.isNotEmpty()) return
+        val g2 = UiKit.smooth(g)
+        try {
+            val m = g2.getFontMetrics(font)
+            val i = insets
+            g2.font = font
+            g2.color = Palette.FG_3
+            g2.drawString(example, i.left, i.top + m.ascent)
+        } finally {
+            g2.dispose()
+        }
+    }
+}
+
+/** The box "What the app sees": a yellow tint with a title and the lines. */
+private class SeenBox(lines: List<String>) : JPanel(null), HeightForWidth {
+    private val title = WrapText(tr("detect.poor.sees"), UiKit.font(12f, UiKit.Weight.SEMIBOLD), Palette.YELLOW, 1.4f)
+    private val items = lines.map { WrapText(it, UiKit.font(13f), Palette.FG, 1.45f) }
+
+    init {
+        isOpaque = false
+        name = "poor-seen"
+        add(title)
+        items.forEachIndexed { i, item -> add(item.apply { name = "poor-seen-$i" }) }
+    }
+
+    private val parts get() = listOf(title) + items
+
+    /** The text width of [part]: the items have room for the bullet on the left. */
+    private fun partWidth(part: JComponent, width: Int) = width - PAD * 2 - if (part === title) 0 else BULLET
+
+    override fun heightForWidth(width: Int) = PAD * 2 + parts.sumOf { heightAtWidth(it, partWidth(it, width)) } + GAP * items.size
+
+    override fun getPreferredSize() = Dimension(400, heightForWidth(400))
+
+    override fun doLayout() {
+        var y = PAD
+        parts.forEach { part ->
+            val w = partWidth(part, width)
+            val h = heightAtWidth(part, w)
+            part.setBounds(width - PAD - w, y, w, h)
+            y += h + GAP
+        }
+    }
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = UiKit.smooth(g)
+        try {
+            UiKit.paintBox(g2, 0, 0, width, height, 6, Palette.YELLOW_TINT, Palette.YELLOW_LINE)
+            g2.color = Palette.FG_2
+            val line = g2.getFontMetrics(UiKit.font(13f)).height
+            items.forEach { item -> g2.fill(java.awt.geom.Ellipse2D.Double(PAD + 3.0, item.y + line / 2.0 - 2.0, 4.0, 4.0)) }
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    companion object {
+        const val PAD = 10
+        const val GAP = 2
+        const val BULLET = 14
+    }
+}
+
+/** The three numbers of the review side by side, each in a card with its label. */
+private class NumberCards(values: List<Pair<Int, String>>) : JPanel(null), HeightForWidth {
+    private val numbers = values.map { (n, _) -> WrapText(n.toString(), UiKit.font(18f, UiKit.Weight.SEMIBOLD), Palette.FG, 1.2f) }
+    private val labels = values.map { (_, label) -> WrapText(label, UiKit.font(11.5f), Palette.FG_2, 1.35f) }
+
+    init {
+        isOpaque = false
+        name = "poor-numbers"
+        numbers.forEachIndexed { i, it -> add(it.apply { name = "poor-number-$i" }) }
+        labels.forEach { add(it) }
+    }
+
+    private fun cell(width: Int) = (width - GAP * (numbers.size - 1)) / numbers.size
+
+    override fun heightForWidth(width: Int): Int {
+        val inner = cell(width) - PAD * 2
+        return PAD * 2 + numbers.indices.maxOf { heightAtWidth(numbers[it], inner) + heightAtWidth(labels[it], inner) }
+    }
+
+    override fun getPreferredSize() = Dimension(400, heightForWidth(400))
+
+    override fun doLayout() {
+        val w = cell(width)
+        numbers.indices.forEach { i ->
+            val x = i * (w + GAP) + PAD
+            val nh = heightAtWidth(numbers[i], w - PAD * 2)
+            numbers[i].setBounds(x, PAD, w - PAD * 2, nh)
+            labels[i].setBounds(x, PAD + nh, w - PAD * 2, heightAtWidth(labels[i], w - PAD * 2))
+        }
+    }
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = UiKit.smooth(g)
+        try {
+            val w = cell(width)
+            numbers.indices.forEach { i -> UiKit.paintBox(g2, i * (w + GAP), 0, w, height, 6, Palette.CARD, Palette.LINE) }
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    companion object {
+        const val PAD = 9
+        const val GAP = 8
+    }
+}
+
+/** The author photo in a circle ([AuthorPortrait]) next to the note of the author, with an optional signature under it. */
+private class AuthorNote(runs: List<TextRun>, sign: String?) : JPanel(null), HeightForWidth {
+    private val line = WrapText(runs, 1.45f, 300).apply { name = "poor-author-text" }
+    private val signature = sign?.let { WrapText(it, UiKit.font(12f), Palette.FG_3, 1.4f).apply { name = "poor-author-sign" } }
+
+    init {
+        isOpaque = false
+        name = "poor-author"
+        add(line)
+        signature?.let { add(it) }
+    }
+
+    private fun textWidth(width: Int) = width - PHOTO - GAP
+
+    private fun textHeight(width: Int) = heightAtWidth(line, textWidth(width)) + (signature?.let { SIGN_GAP + heightAtWidth(it, textWidth(width)) } ?: 0)
+
+    override fun heightForWidth(width: Int) = maxOf(PHOTO, textHeight(width))
+
+    override fun getPreferredSize() = Dimension(400, heightForWidth(400))
+
+    override fun doLayout() {
+        val w = textWidth(width)
+        val h = heightAtWidth(line, w)
+        val top = (height - textHeight(width)) / 2
+        line.setBounds(PHOTO + GAP, top, w, h)
+        signature?.setBounds(PHOTO + GAP, top + h + SIGN_GAP, w, heightAtWidth(signature, w))
+    }
+
+    override fun paintComponent(g: Graphics) {
+        val photo = AuthorPortrait.image ?: return
+        val g2 = UiKit.smooth(g)
+        try {
+            g2.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+            g2.drawImage(photo, 0, (height - PHOTO) / 2, PHOTO, PHOTO, null)
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    companion object {
+        const val PHOTO = 48
+        const val GAP = 12
+        const val SIGN_GAP = 4
+    }
+}
+
+/** The share switch on the left, its title (semibold) and the note under it on the right. */
+private class ShareRow(val box: SwitchBox) : JPanel(null), HeightForWidth {
+    private val title = WrapText(tr("detect.poor.share"), UiKit.font(13f, UiKit.Weight.SEMIBOLD), Palette.FG, 1.4f)
+    private val note = WrapText(tr("detect.poor.shareNote"), UiKit.font(12f), Palette.FG_3, 1.4f)
+
+    init {
+        isOpaque = false
+        name = "poor-share-row"
+        box.name = "poor-share"
+        box.getAccessibleContext().accessibleName = tr("detect.poor.share")
+        box.getAccessibleContext().accessibleDescription = tr("detect.poor.shareNote")
+        add(box)
+        add(title)
+        add(note)
+    }
+
+    private fun textWidth(width: Int) = width - box.preferredSize.width - GAP
+
+    override fun heightForWidth(width: Int) = heightAtWidth(title, textWidth(width)) + heightAtWidth(note, textWidth(width))
+
+    override fun getPreferredSize() = Dimension(400, heightForWidth(400))
+
+    override fun doLayout() {
+        val bw = box.preferredSize.width
+        val w = textWidth(width)
+        val th = heightAtWidth(title, w)
+        box.setBounds(0, (th - box.preferredSize.height) / 2, bw, box.preferredSize.height)
+        title.setBounds(bw + GAP, 0, w, th)
+        note.setBounds(bw + GAP, th, w, heightAtWidth(note, w))
+    }
+
+    companion object {
+        const val GAP = 10
+    }
+}
+
+/**
+ * The form of the window for [facts]. [showStop]: "Don't show again" shows (after 3 windows in a row with no message).
+ * Send checks the form ([check]) and gives the message and the email to [onSend]; "Not now" and "Don't show again" give
+ * [onClose] their outcome.
+ */
+internal class PoorDetectionPanel(
+    private val facts: PoorDetection.Facts,
+    savedEmail: String,
+    showStop: Boolean,
+    private val onSend: (message: String, email: String) -> Unit,
+    private val onClose: (PoorDetectionOutcome) -> Unit,
+) : JPanel(BorderLayout()) {
+    private val before = facts.moment == Moment.DETECTED
+    private val left = facts.moment == Moment.LEFT
+
+    private val title = WrapText(
+        tr(if (before) "detect.poor.title.detected" else if (left) "detect.poor.title.left" else "detect.poor.title.reviewed"),
+        UiKit.font(16f, UiKit.Weight.SEMIBOLD), Palette.FG, 1.35f,
+    ).apply { name = "poor-title" }
+
+    val text: JTextArea = ExampleTextArea(tr(if (before) "detect.poor.example.detected" else "detect.poor.example.reviewed")).apply {
+        name = "poor-text"
+        lineWrap = true
+        wrapStyleWord = true
+        onEdit { if (errorsShown) check() }
+    }
+    private val textError = DialogKit.errorLine("poor-text-error")
+
+    val email = JTextField(savedEmail, 30).apply {
+        name = "poor-email"
+        onEdit { if (errorsShown) check() }
+    }
+    private val emailError = DialogKit.errorLine("poor-email-error")
+    private val emailNote = JLabel("  " + tr("feedback.optional")).apply {
+        name = "poor-email-optional"
+        font = UiKit.font(11f)
+        foreground = Palette.FG_3
+    }
+
+    val share = SwitchBox("").apply {
+        isSelected = false
+        addActionListener {
+            emailNote.isVisible = !isSelected
+            if (errorsShown) check()
+        }
+    }
+
+    /** True after the first Send with an error: then each edit checks the form again. */
+    private var errorsShown = false
+
+    private val notNow = UiButton(tr("rating.notNow"), kind = UiButton.Kind.GHOST, buttonHeight = UiButton.SMALL_HEIGHT).apply {
+        name = "poor-not-now"
+        addActionListener { onClose(PoorDetectionOutcome.CLOSED) }
+    }
+
+    private val stop = UiButton(tr("hint.toast.dontShowAgain"), kind = UiButton.Kind.GHOST, buttonHeight = UiButton.SMALL_HEIGHT).apply {
+        name = "poor-stop"
+        isVisible = showStop
+        addActionListener { onClose(PoorDetectionOutcome.STOPPED) }
+    }
+
+    val send = UiButton(tr("feedback.send"), Material2MZ.SEND, UiButton.Kind.LIME).apply {
+        name = "poor-send"
+        addActionListener { if (check()) onSend(message(), this@PoorDetectionPanel.email.text.trim()) }
+    }
+
+    init {
+        name = "poor-panel"
+        getAccessibleContext().accessibleName = tr("detect.poor.window")
+        val inner = DialogKit.WIDE - 2 * DialogKit.PAD_X
+        val body = Stack(pad = Insets(20, DialogKit.PAD_X, 12, DialogKit.PAD_X), gap = 12).apply {
+            add(title.apply { wrapWidth = inner })
+            if (before) {
+                add(SeenBox(PoorDetectionTexts.seen(facts)))
+            } else {
+                add(
+                    NumberCards(
+                        listOf(
+                            facts.declined to tr("detect.poor.deleted"),
+                            facts.added to tr("detect.poor.added"),
+                            facts.moved to tr("detect.poor.moved"),
+                        ),
+                    ),
+                )
+                add(
+                    WrapText(
+                        tr(if (left) "detect.poor.real.left" else "detect.poor.real", "kept" to facts.kept, "found" to facts.detected),
+                        UiKit.font(13f), Palette.FG_2, 1.45f, inner,
+                    ).apply { name = "poor-real" },
+                )
+            }
+            add(authorNote())
+            add(DialogKit.field(tr("detect.poor.message"), DialogKit.inputBox(text, boxHeight = 84, padding = 6) { textError.text.isNotBlank() }), gapAfter = 2)
+            add(textError, gapAfter = 6)
+            add(emailField(), gapAfter = 2)
+            add(emailError, gapAfter = 6)
+            add(ShareRow(share))
+        }
+        add(DialogKit.content(DialogKit.WIDE, null, body, DialogKit.footer(left = listOf(notNow, stop), right = listOf(send))), BorderLayout.CENTER)
+    }
+
+    private fun authorNote(): JComponent {
+        val normal = UiKit.font(13f)
+        return if (before) {
+            AuthorNote(
+                listOf(
+                    TextRun(tr("detect.poor.author.hi") + " ", UiKit.font(13f, UiKit.Weight.SEMIBOLD), Palette.FG),
+                    TextRun(tr("detect.poor.author.detected"), normal, Palette.FG_2),
+                ),
+                sign = null,
+            )
+        } else {
+            AuthorNote(
+                listOf(TextRun(tr(if (left) "detect.poor.author.left" else "detect.poor.author.reviewed"), normal, Palette.FG_2)),
+                sign = tr("detect.poor.sign"),
+            )
+        }
+    }
+
+    /** The email field: the label "optional" shows only while the share switch is off. */
+    private fun emailField(): JComponent = JPanel(BorderLayout(0, 5)).apply {
+        isOpaque = false
+        add(JPanel(BorderLayout(0, 0)).apply {
+            isOpaque = false
+            add(JLabel(tr("detect.poor.email")).apply {
+                font = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
+                foreground = Palette.FG_2
+            }, BorderLayout.WEST)
+            add(emailNote, BorderLayout.CENTER)
+        }, BorderLayout.NORTH)
+        add(DialogKit.inputBox(email) { emailError.text.isNotBlank() }, BorderLayout.CENTER)
+    }
+
+    /**
+     * The rules of the form. The email: necessary while the share switch is on; else empty or valid. The text: it can be
+     * empty only while the share switch is on with a valid email (the user offers the video and the author can reply).
+     */
+    fun check(): Boolean {
+        errorsShown = true
+        val mail = email.text.trim()
+        val emailText = when {
+            share.isSelected && mail.isEmpty() -> tr("detect.poor.error.email")
+            mail.isNotEmpty() && !FeedbackRules.isValidEmail(mail) -> tr("feedback.error.email")
+            else -> " "
+        }
+        val textText = if (text.text.isBlank() && !share.isSelected) tr("detect.poor.error.text") else " "
+        emailError.text = emailText
+        textError.text = textText
+        repaint()
+        return emailText.isBlank() && textText.isBlank()
+    }
+
+    /** The message to the author ([poorDetectionMessage]). */
+    fun message(): String = poorDetectionMessage(facts, text.text, share.isSelected)
+
+    /** For tests: the error lines, blank when the form is OK. */
+    val textErrorText: String get() = textError.text
+    val emailErrorText: String get() = emailError.text
+
+    /** For tests: "optional" shows at the email field. */
+    val emailOptional: Boolean get() = emailNote.isVisible
+
+    /** For tests: "Don't show again" shows. */
+    val stopShown: Boolean get() = stop.isVisible
+
+    /** For tests and the snapshots: the switch as a click sets it. */
+    fun setShare(on: Boolean) {
+        if (share.isSelected != on) share.doClick()
+    }
+
+    /** For tests: "Not now" and "Don't show again", as a click. */
+    fun notNow() = notNow.doClick()
+    fun stop() = stop.doClick()
+
+    private fun JTextComponent.onEdit(action: () -> Unit) {
+        document.addDocumentListener(object : DocumentListener {
+            override fun insertUpdate(e: DocumentEvent?) = action()
+            override fun removeUpdate(e: DocumentEvent?) = action()
+            override fun changedUpdate(e: DocumentEvent?) = action()
+        })
+    }
+
+}
+
+/**
+ * The window over [owner], modal, with no title (the panel has the accessible name). Esc, the close button and "Not
+ * now" give [PoorDetectionOutcome.CLOSED]; Send closes it and gives [onDone] SENT with the message and the email.
+ */
+internal class PoorDetectionDialog(
+    owner: Window?,
+    facts: PoorDetection.Facts,
+    savedEmail: String,
+    showStop: Boolean,
+    onDone: (PoorDetectionOutcome, message: String?, email: String?) -> Unit,
+) : JDialog(owner, "", Dialog.ModalityType.APPLICATION_MODAL) {
+    private var done = false
+
+    private fun finish(outcome: PoorDetectionOutcome, message: String?, email: String?, call: (PoorDetectionOutcome, String?, String?) -> Unit) {
+        if (done) return
+        done = true
+        dispose()
+        call(outcome, message, email)
+    }
+
+    val panel: PoorDetectionPanel = PoorDetectionPanel(
+        facts, savedEmail, showStop,
+        onSend = { message, email -> finish(PoorDetectionOutcome.SENT, message, email, onDone) },
+        onClose = { outcome -> finish(outcome, null, null, onDone) },
+    )
+
+    init {
+        name = "poor-dialog"
+        getAccessibleContext().accessibleName = tr("detect.poor.window")
+        defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
+        DialogKit.onEscape(this) { finish(PoorDetectionOutcome.CLOSED, null, null, onDone) }
+        addWindowListener(object : java.awt.event.WindowAdapter() {
+            override fun windowClosing(e: java.awt.event.WindowEvent?) = finish(PoorDetectionOutcome.CLOSED, null, null, onDone)
+        })
+        contentPane = panel
+        pack()
+        setLocationRelativeTo(owner)
+        SwingUtilities.invokeLater { panel.text.requestFocusInWindow() }
+    }
+}

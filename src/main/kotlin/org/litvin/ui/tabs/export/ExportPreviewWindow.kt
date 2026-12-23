@@ -10,6 +10,7 @@ import org.litvin.media.PlayerStatus
 import org.litvin.media.SwingMediaPlayer
 import org.litvin.media.VideoOverlay
 import org.litvin.media.mpv.MpvFrameReader
+import org.litvin.ui.commons.PageFocus
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiButton
 import org.litvin.ui.commons.UiKit
@@ -20,6 +21,7 @@ import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
+import java.awt.Component
 import java.awt.Window
 import java.awt.event.ActionEvent
 import java.awt.event.InputEvent
@@ -74,6 +76,13 @@ internal class ExportPreviewWindow(
         onNudge = { delta -> nudge(delta) },
     )
     private val stripSlot = JPanel(BorderLayout()).apply { isOpaque = false }
+
+    /** The panel of the video. It has the focus of the window, so that Space and the arrow keys go to the preview. */
+    internal val videoHost = JPanel(BorderLayout()).apply {
+        name = "export-preview-video"
+        background = Palette.VIDEO_BG
+        isFocusable = true
+    }
     private val note = JLabel(tr("export.preview.note")).apply {
         name = "export-preview-note"
         font = UiKit.font(12.5f)
@@ -109,12 +118,15 @@ internal class ExportPreviewWindow(
         })
         contentPane = JPanel(BorderLayout()).apply {
             background = Palette.PANEL
-            add(JPanel(BorderLayout()).apply {
-                background = Palette.VIDEO_BG
-                add(player.component, BorderLayout.CENTER)
-            }, BorderLayout.CENTER)
+            add(videoHost.apply { add(player.component, BorderLayout.CENTER) }, BorderLayout.CENTER)
             add(buildControls(), BorderLayout.SOUTH)
         }
+        // B-88: the focus starts on the video, not on Previous, and a click on a button does not take it. A focused
+        // button takes Space, so Space then pressed the button and did not play or pause.
+        focusTraversalPolicy = object : javax.swing.LayoutFocusTraversalPolicy() {
+            override fun getInitialComponent(window: Window?): Component = videoHost
+        }
+        PageFocus.noFocusOnClick(contentPane)
         installKeys()
         owner?.iconImages?.takeIf { it.isNotEmpty() }?.let { iconImages = it }
         placeOnScreenOf(owner)
@@ -152,6 +164,7 @@ internal class ExportPreviewWindow(
         }
         strip = itemStrip
         stripSlot.add(itemStrip, BorderLayout.CENTER)
+        PageFocus.noFocusOnClick(itemStrip)
         stripSlot.revalidate()
         note.isVisible = timeline.hasCuts
         apply(created.open())

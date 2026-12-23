@@ -222,9 +222,9 @@ class RoughWizardTest {
                 )
                 // The card that says that the detection runs on this computer (the user, 2026-12-14)
                 assertTrue(assertNotNull(frame.find("detect-notice-local")).isVisible)
-                assertEquals("The detection runs right on your computer", text(frame, "detect-notice-local-title"))
+                assertEquals("Your video stays on your computer", text(frame, "detect-notice-local-title"))
                 assertEquals(
-                    "Nothing from your video is sent anywhere. The detection needs the power of this computer to do the calculations.",
+                    "The detection will use the power of this computer. Nothing from your video is sent anywhere.",
                     text(frame, "detect-notice-local-text"),
                 )
                 frame.setSize(1200, 800)
@@ -880,6 +880,71 @@ class RoughWizardTest {
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
                 assertTrue(engine.starts.isEmpty())
                 assertTrue(work.exists())                                       // start over erases nothing
+            }
+        }
+    }
+
+    /**
+     * The user (2026-12-23): Space on the match range step opened the Projects tab, because the removed Next button gave
+     * the focus to the sidebar; after the return to the tab, Space did nothing. The test needs a window with the focus.
+     */
+    @Test
+    fun `Space plays the video of the match range step after Next and after a return to the tab`() = withRoot { root ->
+        val host = Host(root.project, root.video)
+        val players = mutableListOf<FakeMediaPlayer>()
+        host.range = { RangeVideo(FakeMediaPlayer(600_000L).also { players += it }, root.video, 600_000L, null) }
+        wizard(root, FakeEngine(), host) { wizard, _ ->
+            var sidebarClicks = 0
+            val sidebar = JButton("Projects").apply { addActionListener { sidebarClicks++ } }
+            lateinit var window: JFrame
+            fun owner(): Component? = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
+            fun until(what: () -> Boolean): Boolean {
+                val end = System.nanoTime() + 3_000_000_000L
+                while (System.nanoTime() < end) {
+                    var ok = false
+                    edt { ok = what() }
+                    if (ok) return true
+                    Thread.sleep(20)
+                }
+                return false
+            }
+            fun space() = edt {
+                val target = assertNotNull(owner(), "a focus owner")
+                for (id in listOf(java.awt.event.KeyEvent.KEY_PRESSED, java.awt.event.KeyEvent.KEY_RELEASED)) {
+                    target.dispatchEvent(java.awt.event.KeyEvent(target, id, System.currentTimeMillis(), 0, java.awt.event.KeyEvent.VK_SPACE, ' '))
+                }
+            }
+            try {
+                edt {
+                    wizard.show(RoughWizard.Step.NOTICE)
+                    window = JFrame().apply {
+                        layout = java.awt.BorderLayout()
+                        add(sidebar, java.awt.BorderLayout.WEST)
+                        add(wizard.view, java.awt.BorderLayout.CENTER)
+                        setSize(1200, 800)
+                        isVisible = true
+                    }
+                }
+                org.junit.jupiter.api.Assumptions.assumeTrue(until { window.isFocused }, "the test window has the focus")
+                edt { window.button("detect-next").requestFocusInWindow() }
+                assertTrue(until { owner() === window.button("detect-next") })
+
+                edt { window.button("detect-next").doClick() }
+                assertEquals(RoughWizard.Step.RANGE, wizard.step)
+                assertTrue(until { owner() === wizard.view }, "the focus owner after Next: ${owner()?.name}")
+                space()
+                assertEquals(org.litvin.media.PlayerStatus.PLAYING, players.last().status())
+                assertEquals(0, sidebarClicks)
+
+                edt { sidebar.requestFocusInWindow() }
+                assertTrue(until { owner() === sidebar })
+                edt { wizard.hidden(); wizard.shown() }
+                assertTrue(until { owner() === wizard.view }, "the focus owner after the return: ${owner()?.name}")
+                space()
+                assertEquals(org.litvin.media.PlayerStatus.PLAYING, players.last().status())
+                assertEquals(0, sidebarClicks)
+            } finally {
+                edt { window.dispose() }
             }
         }
     }

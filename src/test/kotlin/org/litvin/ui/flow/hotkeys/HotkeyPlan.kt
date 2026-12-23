@@ -198,7 +198,9 @@ internal object Effects {
         swing.seekPlayer(screen, startMs)
         swing.waitFor { swing.positionMs(screen) == startMs }
         val from = swing.calls.size
-        val target = startMs + deltaMs
+        // A back seek while the video plays goes 0.5 s farther (RelativeSeek.kt)
+        val playing = swing.player(screen)?.status() == org.litvin.media.PlayerStatus.PLAYING
+        val target = startMs + org.litvin.media.relativeSeekDeltaMs(deltaMs, playing)
         Expectation(
             description = "a seek on $screen to about $target ms",
             met = {

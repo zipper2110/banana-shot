@@ -28,8 +28,20 @@ class HotkeysRobotUiFlowIT {
     @Test
     @Timeout(value = 5, unit = TimeUnit.MINUTES)
     fun `real clicks and real keys - the Points tab`(context: UiFlowContext) {
-        HotkeySuite.run(context, listOf(HotkeyRobotChecks.points), basic = true) {
+        // The robot cannot click the Frame step switch: its label covers the click point
+        val points = HotkeyRobotChecks.points.let { plan -> plan.copy(actions = plan.actions.filterNot { "Frame step" in it.name }) }
+        HotkeySuite.run(context, listOf(points), basic = true) {
             it.project = context.fixtures.exportReadyProject()
+        }
+    }
+
+    @Test
+    @Timeout(value = 5, unit = TimeUnit.MINUTES)
+    fun `real clicks and real keys - Thumbnail and the Export preview`(context: UiFlowContext) {
+        // The key events of HotkeysTabsUiFlowIT found the focus on a sidebar button and on a button of the Export preview
+        HotkeySuite.run(context, listOf(HotkeyRobotChecks.thumbnail, HotkeyRobotChecks.exportPreview), basic = true) { swing ->
+            swing.project = context.fixtures.exportReadyProject()
+            HotkeySuite.openProject(swing)
         }
     }
 

@@ -70,6 +70,10 @@ internal data class HotkeyRow(
 )
 
 internal object HotkeyInventory {
+    /** The reason why the UI flow suite does not press the zoom keys. */
+    const val ZOOM_FAKE_VIDEO =
+        "the fake video of the UI flow is 10 s, the shortest view of the timeline, so no zoom can change it; TimelineZoomKeysTest presses the keys"
+
     private const val NO_HELP_PAGE = "the screen has no Help page"
     private const val LABEL_MODE = "label mode is a lab tool: it needs a label folder of the author"
     private const val G4 = "G4: no Help text for the preview window (the manager, 2026-12-24); its buttons show the keys in tooltips"
@@ -149,11 +153,11 @@ internal object HotkeyInventory {
         HotkeyRow("points-fault", HotkeyScreen.POINTS_ADVANCED, listOf("X"), "ends the pending point as a serve fault"),
         HotkeyRow("points-let", HotkeyScreen.POINTS_ADVANCED, listOf("L"), "ends the pending point as a let"),
         HotkeyRow("timeline-zoom-in", HotkeyScreen.POINTS_TIMELINE, listOf("ctrl EQUALS"), "zooms the timeline in",
-            mac = listOf("meta EQUALS")),
+            mac = listOf("meta EQUALS"), noRobot = ZOOM_FAKE_VIDEO),
         HotkeyRow("timeline-zoom-out", HotkeyScreen.POINTS_TIMELINE, listOf("ctrl MINUS"), "zooms the timeline out",
-            mac = listOf("meta MINUS")),
+            mac = listOf("meta MINUS"), noRobot = ZOOM_FAKE_VIDEO),
         HotkeyRow("timeline-zoom-fit", HotkeyScreen.POINTS_TIMELINE, listOf("ctrl 0"), "zooms the timeline to fit the video",
-            mac = listOf("meta 0")),
+            mac = listOf("meta 0"), noRobot = ZOOM_FAKE_VIDEO),
         HotkeyRow("timeline-zoom-other", HotkeyScreen.POINTS_TIMELINE,
             listOf("ctrl shift EQUALS", "ctrl PLUS", "ctrl shift PLUS", "ctrl ADD", "ctrl SUBTRACT", "ctrl NUMPAD0"),
             "the same zoom as the keys + (=), - and 0",

@@ -44,9 +44,11 @@ internal class HotkeySwing(val context: UiFlowContext) {
     fun requireFocusInWindowOf(name: String, timeout: Duration = Duration.ofSeconds(3)) {
         val focused = waitFor(timeout) {
             onEdt {
-                val window = find(name)?.let { javax.swing.SwingUtilities.getWindowAncestor(it) }
+                // A window with no focusable component is itself the focus owner
+                fun windowOf(c: java.awt.Component) = c as? java.awt.Window ?: javax.swing.SwingUtilities.getWindowAncestor(c)
+                val window = find(name)?.let(::windowOf)
                 val owner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
-                window != null && owner != null && javax.swing.SwingUtilities.getWindowAncestor(owner) === window
+                window != null && owner != null && windowOf(owner) === window
             }
         }
         check(focused) { "the window of $name does not get the keyboard focus; focus: ${focusOwner()}; windows ${windowNames()}" }

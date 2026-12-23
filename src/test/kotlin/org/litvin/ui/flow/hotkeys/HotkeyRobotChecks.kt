@@ -74,7 +74,9 @@ internal object HotkeyRobotChecks {
         at(swing, 7_000)
         val label = swing.text("points-current-point-label")
         swing.press("ENTER")
-        check(swing.waitFor { swing.text("points-current-point-label") != label }) { "Enter did not start a point" }
+        check(swing.waitFor { swing.text("points-current-point-label") != label }) {
+            "Enter did not start a point; label '$label'; focus: ${swing.focusOwner()}; windows ${swing.windowNames()}"
+        }
         at(swing, 7_400)
     }
 
@@ -106,8 +108,9 @@ internal object HotkeyRobotChecks {
         key("points-frame-step", "F", Effects.selectionToggles("points-frame-step", "F")),
         key("points-favorite", "A", Effects.textChanges("points-favorite-count") { it.press("A") }.withSetup { at(it, 4_500) }),
         key("points-switch-serve", "S", MoreEffects.tooltipChanges("points-serve") { it.press("S") }),
-        key("points-next", "R", Effects.textChanges("points-current-point-label") { it.press("shift R") }.withSetup { at(it, 1_000) }),
-        key("points-previous", "shift R", Effects.textChanges("points-current-point-label") { it.press("R") }.withSetup { at(it, 4_500) }),
+        // R and Shift+R play the next and the previous point: the player goes to the start of that point
+        key("points-next", "R", Effects.call(POINTS, "seek").withSetup { at(it, 1_000) }),
+        key("points-previous", "shift R", Effects.call(POINTS, "seek").withSetup { at(it, 7_000) }),
         key("points-start", "ENTER", Effects.textChanges("points-current-point-label") { it.press("ESCAPE") }.withSetup { at(it, 7_000) }),
         key("points-start-c", "C", Effects.textChanges("points-current-point-label") { it.press("ESCAPE") }.withSetup { at(it, 7_000) }),
         key("points-cancel", "ESCAPE", Effect { swing ->
@@ -126,17 +129,9 @@ internal object HotkeyRobotChecks {
             swing.context.dialogs.answerNextConfirmation(true)
             Expectation("the point count changes from '$withPoint' back to '$before'", { count(swing) == before }, { "'${count(swing)}'" })
         }),
-        key("timeline-zoom-in", "ctrl EQUALS", MoreEffects.timelineChanges(undo = { it.press("ctrl 0") })),
-        key("timeline-zoom-out", "ctrl MINUS", MoreEffects.timelineChanges(prepare = { zoomIn(it) }, undo = { it.press("ctrl 0") })),
-        key("timeline-zoom-fit", "ctrl 0", MoreEffects.timelineChanges(prepare = { zoomIn(it) })),
         help,
     )
 
-    private fun zoomIn(swing: HotkeySwing) {
-        val before = swing.timelineView()
-        swing.press("ctrl EQUALS")
-        check(swing.waitFor { swing.timelineView() != before }) { "Ctrl+= did not zoom in" }
-    }
 
     private val pointsProbes = listOf(
         key("points-play", "SPACE", toggle(POINTS)),
@@ -353,7 +348,8 @@ internal object HotkeyRobotChecks {
         keys = listOf(
             key("slider-field-step", "UP", Effects.textChanges("colors-brightness-value") { it.press("DOWN") }),
             key("slider-field-step", "DOWN", Effects.textChanges("colors-brightness-value") { it.press("UP") }),
-            key("slider-field-space", "SPACE", Effects.nothing(ADJUST_VIDEO, "colors-brightness-value")),
+            // Space types a space into the field (SliderValueRow), but it must not play the video
+            key("slider-field-space", "SPACE", Effects.nothing(ADJUST_VIDEO)),
         ),
     )
 
@@ -375,7 +371,10 @@ internal object HotkeyRobotChecks {
         ),
         actions = listOf(
             UsualAction("a click on the next frame button") { it.click("share-frame-next") },
-            UsualAction("a click on the next point button") { it.click("share-next-point") },
+            UsualAction("a click on the next point button") {
+                // At the last point, Next is off: then the click goes to Previous
+                it.click(if (it.isEnabled("share-next-point")) "share-next-point" else "share-prev-point")
+            },
         ),
         probes = listOf(
             key("thumbnail-frame", "RIGHT", Effects.call(SHARE, "seek") { it.press("LEFT") }),

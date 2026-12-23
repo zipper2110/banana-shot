@@ -453,9 +453,11 @@ internal class RecommendedLabel(id: String) : javax.swing.JLabel() {
         foreground = if (changed) Palette.FG else Palette.FG_3
     }
 
-    // The app paints with fractional widths: the width of a JLabel (whole pixels) can be too small for its text
+    // The app paints with fractional widths: the width of a JLabel (whole pixels) can be too small for its text.
+    // S3 (2026-12-23): JLabel cuts the text by the width of its FontMetrics, which can be 3 px more than the fractional
+    // width ("Рекомендуется: 0,5 с" showed "0,…"), so the label gets the larger of the two.
     override fun getPreferredSize(): java.awt.Dimension = super.getPreferredSize().let {
-        java.awt.Dimension(if (text.isNullOrEmpty()) 0 else kotlin.math.ceil(UiKit.textWidth(text, font)).toInt() + 2, it.height)
+        java.awt.Dimension(if (text.isNullOrEmpty()) 0 else maxOf(it.width, kotlin.math.ceil(UiKit.textWidth(text, font)).toInt() + 2), it.height)
     }
 }
 

@@ -58,6 +58,8 @@ class HelpDialog(
         minimumSize = Dimension(minOf(720, size.width), minOf(520, size.height))
         setLocationRelativeTo(owner)
         if (area != null) DialogKit.keepOnScreen(this)
+        // S3 (2026-12-23): Esc closes the window, as in the other dialogs
+        DialogKit.onEscape(this) { isVisible = false }
     }
 
     companion object {

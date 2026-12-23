@@ -64,6 +64,8 @@ class OnnxRoughRunner(
      * ([speed]). It never waits; an empty map gives the CPU estimate.
      */
     private val speeds: () -> Map<String, OrtSelector.Speed> = { OrtSelector.app().speeds() },
+    /** B-85: the next run uses or tests a GPU ([OrtSelector.gpuNext]): a model with no self-test gets a careful ratio. */
+    private val gpuNext: () -> Boolean = { OrtSelector.app().gpuNext() },
     /** B-84: reads the saved self-tests again for [speeds], after a self-test of this run (0.5 s: it reads the models). */
     private val readSpeeds: () -> Unit = { OrtSelector.app().preview(detectionModels(modelDir)) },
 ) : DetectEngine {
@@ -142,7 +144,8 @@ class OnnxRoughRunner(
         try {
             val names = detectionModels(modelDir).map { it.name }
             val own = if (code == RoughPipeline.IMAGE) names.take(1) else names.drop(1)
-            if (own.any { it !in speeds() }) runCatching(readSpeeds).onFailure { logger.warn(it) { "The self-test times are not read" } }
+            // a model with no times, or on the CPU before this run (a "too slow" that this run tested again)
+            if (own.any { speeds()[it]?.let { s -> s.ratio >= 1.0 } != false }) runCatching(readSpeeds).onFailure { logger.warn(it) { "The self-test times are not read" } }
             feed.loaded(code)
             val video = costSeconds(rangeMs, timelineSeconds)?.takeIf { it > 0 } ?: return
             val gap = deepGap?.let { mapOf(DetectStage.DEEP to it * deepGapSecondsFor(threads) * speed().deep / video) } ?: emptyMap()
@@ -176,7 +179,8 @@ class OnnxRoughRunner(
      * self-test, or no answer yet of [gpuPreview].
      */
     internal fun speed(): DeviceSpeed =
-        DeviceSpeed.of(runCatching(speeds).getOrDefault(emptyMap()), runCatching { detectionModels(modelDir).map { it.name } }.getOrDefault(emptyList()))
+        DeviceSpeed.of(runCatching(speeds).getOrDefault(emptyMap()), runCatching { detectionModels(modelDir).map { it.name } }.getOrDefault(emptyList()),
+            runCatching(gpuNext).getOrDefault(false))
 
     /** B-83: the deep search stage runs: the runner has the engine, and [DEEP_PROPERTY] is not "off". */
     fun deepRuns(): Boolean = deepEngine != null && System.getProperty(DEEP_PROPERTY) != "off"
@@ -976,21 +980,39 @@ class DeviceSpeed(val image: Double, val serve: Double, val deep: Double) {
         val CPU = DeviceSpeed(1.0, 1.0, 1.0)
 
         /**
-         * The factors from the self-test times [speeds] of the models [names] (DINOv2, the detector, the pose; the order
-         * of [OnnxRoughRunner.detectionModels]). The serve step and the deep search run the detector and the pose: their
-         * ratio is the sum of the GPU ms over the sum of the CPU ms; with one of the two on the CPU, the mean of its 1 and
-         * the ratio of the other.
+         * The careful ratios (GPU ms / CPU ms) of a model that the GPU of the next run did not test yet ([of]). The RTX
+         * 3060 of the dev PC (WebGPU): DINOv2 0.07 to 0.12 (45 lab self-tests, the user's 0.072), the detector and the
+         * pose together 0.21 to 0.25 (the m1220 fit 70 / 279 ms; the lab 56 / 267 ms). The careful values are about 2.5
+         * and 1.6 times these, so the first estimate is a little long on that GPU (m1220: 34 min for each hour against 31),
+         * not 53 min for each hour of the CPU. A GPU that is slower than the CPU (Intel UHD 630: DINOv2 1.2 to 1.5) goes to
+         * the CPU at its first self-test, and from then the estimate uses the CPU time.
          */
-        fun of(speeds: Map<String, OrtSelector.Speed>, names: List<String>): DeviceSpeed {
-            if (speeds.isEmpty() || names.size < 3) return CPU
-            val dino = speeds[names[0]]?.ratio ?: 1.0
-            val det = speeds[names[1]]?.takeIf { it.valid }
-            val pose = speeds[names[2]]?.takeIf { it.valid }
+        const val CAREFUL_IMAGE_RATIO = 0.25
+        const val CAREFUL_PEOPLE_RATIO = 0.40
+
+        /**
+         * The factors from the times [speeds] of the models [names] (DINOv2, the detector, the pose; the order of
+         * [OnnxRoughRunner.detectionModels]; [OrtSelector.speeds]). The serve step and the deep search run the detector
+         * and the pose: their ratio is the sum of the GPU ms over the sum of the CPU ms; with one of the two on the CPU,
+         * the mean of its 1 and the ratio of the other.
+         *
+         * A model with no entry is not tested yet on the GPU of the next run ([gpu]): it gets a careful ratio
+         * ([CAREFUL_IMAGE_RATIO], [CAREFUL_PEOPLE_RATIO]). But when a model of this GPU goes to the CPU (ratio 1), the GPU
+         * is not fast, and the models with no entry count as the CPU too. Before, a new app version gave the CPU time to
+         * all models that had no self-test of this version: the user's first run of 2.1.0 (RTX 3060, 2.34 h of match,
+         * only DINOv2 tested) showed about 3 h for a run of about 80 min.
+         */
+        fun of(speeds: Map<String, OrtSelector.Speed>, names: List<String>, gpu: Boolean = speeds.isNotEmpty()): DeviceSpeed {
+            if (!(gpu || speeds.isNotEmpty()) || names.size < 3) return CPU
+            val slow = names.any { n -> speeds[n]?.let { it.ratio >= 1.0 } == true }
+            fun untested(careful: Double) = if (slow) 1.0 else careful
+            val dino = speeds[names[0]]?.ratio ?: untested(CAREFUL_IMAGE_RATIO)
+            val det = speeds[names[1]]
+            val pose = speeds[names[2]]
             val people = when {
-                det != null && pose != null -> minOf(1.0, (det.gpuMs + pose.gpuMs) / (det.cpuMs + pose.cpuMs))
-                det != null -> (det.ratio + 1) / 2
-                pose != null -> (pose.ratio + 1) / 2
-                else -> 1.0
+                det != null && pose != null && det.ratio < 1 && pose.ratio < 1 -> minOf(1.0, (det.gpuMs + pose.gpuMs) / (det.cpuMs + pose.cpuMs))
+                det != null || pose != null -> ((det?.ratio ?: untested(CAREFUL_PEOPLE_RATIO)) + (pose?.ratio ?: untested(CAREFUL_PEOPLE_RATIO))) / 2
+                else -> untested(CAREFUL_PEOPLE_RATIO)
             }
             fun factor(share: Double, ratio: Double) = 1 - share * (1 - ratio.coerceIn(0.0, 1.0))
             return DeviceSpeed(

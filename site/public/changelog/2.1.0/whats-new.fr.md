@@ -2,7 +2,7 @@
 
 ## La détection trouve plus de points
 
-La détection regarde maintenant une deuxième fois les trous entre les points qu’elle a trouvés. Dans nos tests, le premier résultat contenait plus de 99 % des points (98 % dans la 2.0.0).
+La détection regarde maintenant une deuxième fois les trous entre les points qu’elle a trouvés. Dans nos tests, elle trouve maintenant environ 99 % des points. Elle en affiche certains comme points possibles, et c’est vous qui décidez.
 
 Ce deuxième passage prend plus de temps. Pour aller plus vite, ouvrez **Plus d’options** dans l’onglet Détecter et désactivez **Chercher les points manqués**.
 
@@ -18,6 +18,5 @@ La détection lit maintenant le serveur et le côté du service dans beaucoup pl
 
 - **Plus d’options** dans l’onglet Détecter : le temps avant et après chaque échange, **Chercher les points manqués** et **Utiliser le GPU**. Si l’app est nouvelle pour vous, chaque point commence 0,5 s avant l’échange.
 - Le temps affiché sur le bouton **Lancer la détection** suit vos choix.
-- La détection dépend moins du son de la vidéo.
-- Après une détection qui s’est mal passée, l’app peut vous proposer d’en parler à l’auteur. Rien n’est envoyé avant que vous cliquiez sur **Envoyer**.
+- Si une détection se passe mal, l’app peut vous demander ce qui n’a pas marché. Rien n’est envoyé avant que vous cliquiez sur **Envoyer**.
 - Windows : s’il manque un fichier de la détection, l’app vous dit lequel et quoi faire.

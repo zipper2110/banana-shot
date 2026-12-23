@@ -2,7 +2,7 @@
 
 ## Die Erkennung findet mehr Punkte
 
-Die Erkennung schaut jetzt ein zweites Mal in die Lücken zwischen den gefundenen Punkten. In unseren Tests enthielt das erste Ergebnis mehr als 99 % der Punkte (98 % in 2.0.0).
+Die Erkennung schaut jetzt ein zweites Mal in die Lücken zwischen den gefundenen Punkten. In unseren Tests findet sie jetzt etwa 99 % der Punkte. Einige davon zeigt sie als mögliche Punkte, und du entscheidest.
 
 Der zweite Blick braucht mehr Zeit. Für einen schnelleren Lauf öffnest du im Tab Erkennen **Weitere Optionen** und schaltest **Nach verpassten Punkten suchen** aus.
 
@@ -18,6 +18,5 @@ Die Erkennung liest den Aufschläger und die Aufschlagseite jetzt in viel mehr P
 
 - **Weitere Optionen** im Tab Erkennen: die Zeit vor und nach jedem Ballwechsel, **Nach verpassten Punkten suchen** und **GPU verwenden**. Wenn du neu in der App bist, beginnt jeder Punkt 0,5 s vor dem Ballwechsel.
 - Die Zeit auf der Schaltfläche **Erkennung starten** ändert sich mit deiner Auswahl.
-- Die Erkennung hängt weniger vom Ton des Videos ab.
-- Nach einer Erkennung, die schlecht lief, kann die App dich bitten, dem Entwickler davon zu erzählen. Nichts wird gesendet, bevor du auf **Senden** klickst.
+- Wenn eine Erkennung schlecht läuft, kann die App dich fragen, was schiefging. Nichts wird gesendet, bevor du auf **Senden** klickst.
 - Windows: Wenn eine Datei der Erkennung fehlt, sagt dir die App, welche, und was du tun kannst.

@@ -2,7 +2,7 @@
 
 ## A deteção encontra mais pontos
 
-A deteção agora olha uma segunda vez para os espaços entre os pontos que encontrou. Nos nossos testes, o primeiro resultado tinha mais de 99 % dos pontos (98 % na 2.0.0).
+A deteção agora olha uma segunda vez para os espaços entre os pontos que encontrou. Nos nossos testes, agora encontra cerca de 99 % dos pontos. Alguns aparecem como pontos possíveis, e a decisão é sua.
 
 Esta segunda passagem demora mais tempo. Para uma execução mais rápida, abra **Mais opções** no separador Detetar e desligue **Procurar pontos perdidos**.
 
@@ -18,6 +18,5 @@ A deteção agora lê o servidor e o lado do serviço em muito mais pontos. Num 
 
 - **Mais opções** no separador Detetar: o tempo antes e depois de cada troca de bola, **Procurar pontos perdidos** e **Usar a GPU**. Se é novo na aplicação, cada ponto começa 0,5 s antes da troca de bola.
 - O tempo no botão **Iniciar deteção** muda com as suas escolhas.
-- A deteção depende menos do som do vídeo.
-- Depois de uma deteção que correu mal, a aplicação pode pedir-lhe que conte ao autor. Nada é enviado até clicar em **Enviar**.
+- Se uma deteção correr mal, a aplicação pode perguntar-lhe o que falhou. Nada é enviado até clicar em **Enviar**.
 - Windows: se faltar um ficheiro da deteção, a aplicação diz-lhe qual e o que fazer.

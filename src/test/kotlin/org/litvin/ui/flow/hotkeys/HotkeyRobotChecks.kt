@@ -419,13 +419,14 @@ internal object HotkeyRobotChecks {
 
     private fun thumbnailStep(stroke: String, otherStroke: String) = key("thumbnail-frame", stroke, Effect { swing ->
         val before = swing.text("share-moment-time")
-        // The time shows tenths of a second, and a frame is 40 ms: three presses change the text. The texts after each
-        // press go into the report of a failure.
-        val seen = (1..3).map { swing.press(stroke); swing.text("share-moment-time") }
-        Expectation("the text of share-moment-time changes from '$before' after 3 presses", {
+        // The time shows truncated tenths of a second, and a frame is 33 ms: four presses (132 ms) always change the
+        // text. The texts after each press go into the report of a failure.
+        val seen = (1..4).map { swing.press(stroke); swing.text("share-moment-time") }
+        Expectation("the text of share-moment-time changes from '$before' after 4 presses", {
             swing.text("share-moment-time").let { it != null && it != before }
-        }, { "texts after each press $seen; now '${swing.text("share-moment-time")}'; $stroke goes to ${swing.bindingsOf(stroke)}; ${sharePanelState(swing)}" }, undo = {
-            repeat(3) { swing.press(otherStroke) }
+        }, { "texts after each press $seen; now '${swing.text("share-moment-time")}'; $stroke goes to ${swing.bindingsOf(stroke)}; ${sharePanelState(swing)}" }, cleanup = {
+            // The next check starts from the same moment, also after a failure
+            repeat(4) { swing.press(otherStroke) }
         }, press = false)
     })
 

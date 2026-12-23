@@ -2,6 +2,8 @@
 
 ## A detecção encontra mais pontos
 
+![Mais opções na aba Detectar: o tempo antes e depois do rali, Procurar pontos perdidos e Usar a GPU](options.png)
+
 A detecção agora olha uma segunda vez os espaços entre os pontos que encontrou. Nos nossos testes, ela agora encontra cerca de 99 % dos pontos. Alguns aparecem como pontos possíveis, e você decide.
 
 Essa segunda olhada leva mais tempo. Para uma execução mais rápida, abra **Mais opções** na aba Detectar e desligue **Procurar pontos perdidos**.

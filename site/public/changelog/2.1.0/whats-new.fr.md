@@ -2,6 +2,8 @@
 
 ## La détection trouve plus de points
 
+![Plus d’options dans l’onglet Détecter : le temps avant et après l’échange, Chercher les points manqués et Utiliser le GPU](options.png)
+
 La détection regarde maintenant une deuxième fois les trous entre les points qu’elle a trouvés. Dans nos tests, elle trouve maintenant environ 99 % des points. Elle en affiche certains comme points possibles, et c’est vous qui décidez.
 
 Ce deuxième passage prend plus de temps. Pour aller plus vite, ouvrez **Plus d’options** dans l’onglet Détecter et désactivez **Chercher les points manqués**.

@@ -2,6 +2,8 @@
 
 ## A deteção encontra mais pontos
 
+![Mais opções no separador Detetar: o tempo antes e depois da troca de bola, Procurar pontos perdidos e Usar a GPU](options.png)
+
 A deteção agora olha uma segunda vez para os espaços entre os pontos que encontrou. Nos nossos testes, agora encontra cerca de 99 % dos pontos. Alguns aparecem como pontos possíveis, e a decisão é sua.
 
 Esta segunda passagem demora mais tempo. Para uma execução mais rápida, abra **Mais opções** no separador Detetar e desligue **Procurar pontos perdidos**.

@@ -2,6 +2,8 @@
 
 ## Die Erkennung findet mehr Punkte
 
+![Weitere Optionen im Tab Erkennen: die Zeit vor und nach dem Ballwechsel, Nach verpassten Punkten suchen und GPU verwenden](options.png)
+
 Die Erkennung schaut jetzt ein zweites Mal in die Lücken zwischen den gefundenen Punkten. In unseren Tests findet sie jetzt etwa 99 % der Punkte. Einige davon zeigt sie als mögliche Punkte, und du entscheidest.
 
 Der zweite Blick braucht mehr Zeit. Für einen schnelleren Lauf öffnest du im Tab Erkennen **Weitere Optionen** und schaltest **Nach verpassten Punkten suchen** aus.

@@ -137,7 +137,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             p.inputStream.use { input ->
                 while (true) {
                     if (cancel()) throw InterruptedException("stopped")
-                    val n = input.read(bytes, carry, bytes.size - carry)
+                    val n = input.read(bytes, carry, minOf(bytes.size - carry, READ_LIMIT))
                     if (n < 0) break
                     val have = carry + n
                     val frames = have / 8
@@ -767,10 +767,20 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             }
         }
 
-        private fun readFully(input: InputStream, buf: ByteArray): Boolean {
+        /**
+         * The most bytes that one read call of a process stream asks for. The JDK takes a native buffer of the asked
+         * length for each read call, and a Windows pipe gives only some KB for each call, so a read of a whole 6 MB
+         * picture made more than a thousand large allocations for each picture (the manager and S2, 2026-12-24, m1220
+         * 1920x1080 rgb24 with d3d11va: 141 ms for each picture with the full length, 19 to 23 ms with 64 KB, same bytes;
+         * with no decode 128 to 152 ms against 6 to 7 ms). The limit changes no byte.
+         */
+        internal const val READ_LIMIT = 1 shl 16
+
+        /** Fills [buf] from [input], at most [READ_LIMIT] bytes for each read call. False at the end of the stream. */
+        internal fun readFully(input: InputStream, buf: ByteArray): Boolean {
             var off = 0
             while (off < buf.size) {
-                val n = input.read(buf, off, buf.size - off)
+                val n = input.read(buf, off, minOf(buf.size - off, READ_LIMIT))
                 if (n < 0) {
                     if (off == 0) return false
                     throw IOException("a picture ends early ($off of ${buf.size} bytes)")

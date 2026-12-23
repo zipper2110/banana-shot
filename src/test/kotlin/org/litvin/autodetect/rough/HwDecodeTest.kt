@@ -3,6 +3,7 @@ package org.litvin.autodetect.rough
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -118,6 +119,32 @@ class HwDecodeTest {
     @Test
     fun `the keyframe reads of the serve step use the GPU by default`() {
         assertTrue(RoughMedia.HwDecode.keyframesOnGpu)
+    }
+
+    @Test
+    fun `a picture read asks for at most 64 KB in each read call, and the bytes are complete`() {
+        val data = ByteArray(3 * 1_000_000 + 17) { (it * 31 + 7).toByte() }
+        val asked = ArrayList<Int>()
+        val input = object : java.io.InputStream() {
+            var pos = 0
+            override fun read(): Int = if (pos < data.size) data[pos++].toInt() and 0xFF else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                asked += len
+                if (pos >= data.size) return -1
+                // a pipe gives less than asked
+                val n = minOf(len, 40_000, data.size - pos)
+                System.arraycopy(data, pos, b, off, n)
+                pos += n
+                return n
+            }
+        }
+        val first = ByteArray(1_000_000)
+        val rest = ByteArray(2_000_017)
+        assertTrue(RoughMedia.readFully(input, first))
+        assertTrue(RoughMedia.readFully(input, rest))
+        assertTrue(asked.all { it in 1..RoughMedia.READ_LIMIT }, "largest asked length ${asked.max()}")
+        assertEquals(data.toList(), (first + rest).toList())
+        assertFalse(RoughMedia.readFully(input, ByteArray(10)), "the end of the stream")
     }
 
     /** The pictures of one read: (GPU result, the offsets of the CPU reads, the total, the log). */

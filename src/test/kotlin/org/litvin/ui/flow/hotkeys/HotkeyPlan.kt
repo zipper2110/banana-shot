@@ -148,6 +148,8 @@ internal class HotkeyRunner(
     private fun fail(label: String, text: String) {
         knownFaults.firstOrNull { label.startsWith(it.label) }?.let { failedLabels += it.label }
         failures += "$label: $text"
+        // The CI log shows each failure at once, with no download of the artifacts
+        println("HOTKEY FAILURE: $label: $text")
     }
 
     companion object {

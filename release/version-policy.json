@@ -1,36 +1,36 @@
 {
   "schema": 1,
   "latest": {
-    "version": "2.0.0",
+    "version": "2.1.0",
     "downloadUrl": "https://github.com/zipper2110/banana-shot/releases/latest",
-    "installerUrl": "https://github.com/zipper2110/banana-shot/releases/download/v2.0.0/BananaShot-win-Setup.exe",
-    "macInstallerUrl": "https://github.com/zipper2110/banana-shot/releases/download/v2.0.0/BananaShot-osx-Setup.pkg",
-    "notes": "New: automatic detection (preview)",
+    "installerUrl": "https://github.com/zipper2110/banana-shot/releases/download/v2.1.0/BananaShot-win-Setup.exe",
+    "macInstallerUrl": "https://github.com/zipper2110/banana-shot/releases/download/v2.1.0/BananaShot-osx-Setup.pkg",
+    "notes": "The detection finds more points and can use the graphics card",
     "notesByLanguage": {
-      "es": "Nuevo: detección automática (vista previa)",
-      "pt": "Novo: detecção automática (prévia)",
-      "pt-PT": "Novo: deteção automática (pré-visualização)",
-      "fr": "Nouveau : détection automatique (aperçu)",
-      "de": "Neu: automatische Erkennung (Vorschau)",
-      "ru": "Новое: автоматический поиск розыгрышей (предварительная версия)",
-      "ja": "新機能: ポイントの自動検出（プレビュー版）",
-      "zh-Hans": "新功能：自动检测回合（预览版）",
-      "zh-Hant": "新功能：自動偵測回合（預覽版）"
+      "es": "La detección encuentra más puntos y puede usar la tarjeta gráfica",
+      "pt": "A detecção encontra mais pontos e pode usar a placa de vídeo",
+      "pt-PT": "A deteção encontra mais pontos e pode usar a placa gráfica",
+      "fr": "La détection trouve plus de points et peut utiliser la carte graphique",
+      "de": "Die Erkennung findet mehr Punkte und kann die Grafikkarte nutzen",
+      "ru": "Поиск находит больше розыгрышей и может работать на видеокарте",
+      "ja": "検出で見つかるポイントが増え、グラフィックカードも使えます",
+      "zh-Hans": "检测能找到更多回合，并可使用显卡",
+      "zh-Hant": "偵測能找到更多回合，並可使用顯示卡"
     },
-    "whatsNewUrl": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.md",
+    "whatsNewUrl": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.md",
     "whatsNewUrlByLanguage": {
-      "es": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.es.md",
-      "es-419": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.es-419.md",
-      "pt": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.pt.md",
-      "pt-PT": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.pt-PT.md",
-      "fr": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.fr.md",
-      "de": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.de.md",
-      "ru": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.ru.md",
-      "ja": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.ja.md",
-      "zh-Hans": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.zh-Hans.md",
-      "zh-Hant": "https://banana-shot-editor.app/changelog/2.0.0/whats-new.zh-Hant.md"
+      "es": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.es.md",
+      "es-419": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.es-419.md",
+      "pt": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.pt.md",
+      "pt-PT": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.pt-PT.md",
+      "fr": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.fr.md",
+      "de": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.de.md",
+      "ru": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.ru.md",
+      "ja": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.ja.md",
+      "zh-Hans": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.zh-Hans.md",
+      "zh-Hant": "https://banana-shot-editor.app/changelog/2.1.0/whats-new.zh-Hant.md"
     },
-    "pageUrl": "https://banana-shot-editor.app/changelog/#v2.0.0"
+    "pageUrl": "https://banana-shot-editor.app/changelog/#v2.1.0"
   },
   "rules": []
 }

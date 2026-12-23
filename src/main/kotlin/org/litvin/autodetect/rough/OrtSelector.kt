@@ -23,10 +23,16 @@ import kotlin.concurrent.withLock
  * - The self-test runs the known input of the model ([OrtModel.testInput]) on the CPU and on the GPU. All output values
  *   must agree with the CPU of this computer, and with the stored right output ([OrtReference]), inside [OrtModel.limit].
  *   A GPU can give a wrong output with no error (Intel UHD on Windows: the constant 0.5). The GPU must also need at
- *   most [SPEED] of the CPU time.
+ *   most [SPEED] of the CPU time. The GPU time: the shortest run, measured until the runs get no faster
+ *   ([timed]).
  * - The result is saved in [folder] for the device ([OrtDevice.version]), the model file, the app and ONNX Runtime
  *   ([key]). The test runs again only when one of them changes. The id of the device is not in the key: the number of a
  *   GPU can change at a restart of the computer.
+ * - "Too slow" is not final at once: other work on the GPU or a slow start of the GPU can make one test slow (an RTX
+ *   3060: hrnet 48 ms against 20 to 30 ms in 30 tests). The model then stays on the CPU in this process, and the next
+ *   start of the app
+ *   tests again; after [SLOW_FINAL] "too slow" results in a row it is final until the key changes. A wrong output, an
+ *   error and a stop in the driver are final at once.
  * - A mark file is there while a GPU loads or runs a model. A normal end, a stop, an error, and a normal end of the app
  *   remove it. A mark that is still there at the next start tells that the app stopped inside the driver: then this
  *   model stays on the CPU until the key changes. So "Continue the run" does not stop the app a second time.
@@ -53,6 +59,9 @@ class OrtSelector(
     /** The device and model pairs, and the devices, with a fault in this process: they stay on the CPU. */
     private val broken = ConcurrentHashMap<String, String>()
     private val locks = ConcurrentHashMap<String, ReentrantLock>()
+
+    /** The device and model pairs with a "too slow" self-test in this process: no second test before a new start. */
+    private val slowHere: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** An open GPU model, or the [reason] why there is none. */
     private class Choice(val net: OrtNet?, val reason: String)
@@ -191,7 +200,9 @@ class OrtSelector(
                 else -> {
                     val key = key(gpu, model)
                     if (mark(gpu, model, key).left()) false
-                    else saved(pair, key)?.first?.also { ok -> if (ok) savedSpeed(pair, key)?.let { speeds[model.name] = it } }
+                    // a "too slow" that the next run tests again counts as not tested yet
+                    else saved(pair, key)?.let { s -> if (again(pair, s)) null else s.ok }
+                        ?.also { ok -> if (ok) savedSpeed(pair, key)?.let { speeds[model.name] = it } }
                 }
             }
         }
@@ -219,8 +230,10 @@ class OrtSelector(
                 mark.clear()
             }
             val saved = saved(pair, key)
-            if (saved != null && !saved.first) return Choice(null, "saved self-test: ${saved.second}")
-            load(gpu, model, cpu, cancel, pair, key, mark, tested = saved?.second)
+            val again = saved != null && again(pair, saved)
+            if (saved != null && !saved.ok && !again) return Choice(null, "saved self-test: ${saved.reason}")
+            if (again) logger.info { "ONNX model ${model.name}: ${gpu.id} was too slow ${saved!!.slow} time(s) in a row: test again" }
+            load(gpu, model, cpu, cancel, pair, key, mark, tested = saved?.takeIf { it.ok }?.reason, slow = saved?.slow ?: 0)
         } catch (e: InterruptedException) {
             throw e
         } catch (e: Exception) {
@@ -238,9 +251,11 @@ class OrtSelector(
      * Loads the model on its own thread, with the self-test when [tested] is null. So a stop does not wait for the
      * driver, and a driver that never answers does not hold the run: after [loadLimitMs] the CPU is used.
      * Two loads of the same model wait for each other (a stop and "Continue the run"): they use the same cache folder.
+     * [slow]: the "too slow" results in a row before this test.
      */
     private fun load(
         gpu: OrtDevice, model: OrtModel, cpu: OrtDevice, cancel: () -> Boolean, pair: String, key: String, mark: Mark, tested: String?,
+        slow: Int,
     ): Choice {
         val done = CompletableFuture<Choice>()
         // true: nobody waits for the result any more (the lock is [done])
@@ -248,7 +263,10 @@ class OrtSelector(
         var late = false
         thread(name = "ort-${gpu.id}-${model.name}", isDaemon = true) { locks.computeIfAbsent(pair) { ReentrantLock() }.withLock {
             val choice = try {
-                if (tested == null) test(gpu, model, cpu, mark) { ok, why, ms -> synchronized(done) { if (!late) save(pair, key, ok, why, ms) } }
+                if (tested == null) test(gpu, model, cpu, mark) { ok, why, ms, tooSlow ->
+                    if (tooSlow) slowHere.add(pair)
+                    synchronized(done) { if (!late) save(pair, key, ok, why, ms, if (tooSlow) slow + 1 else 0) }
+                }
                 else Choice(safe(gpu, model, cpu, openGpu(gpu, model, mark), mark, pair), "saved self-test: $tested")
             } catch (e: Throwable) {
                 mark.clear()
@@ -289,23 +307,24 @@ class OrtSelector(
         }
     }
 
-    private fun test(gpu: OrtDevice, model: OrtModel, cpu: OrtDevice, mark: Mark, save: (Boolean, String, Speed?) -> Unit): Choice {
+    /** The self-test. [save] gets ok, the reason, the times, and true for "too slow" (not final at once). */
+    private fun test(gpu: OrtDevice, model: OrtModel, cpu: OrtDevice, mark: Mark, save: (Boolean, String, Speed?, Boolean) -> Unit): Choice {
         val reference = model.reference() ?: return Choice(null, "no stored output for the self-test")
         if (reference.modelSha != model.sha) return Choice(null, "the stored output of the self-test is for another model file")
         val input = model.testInput()
-        val (want, cpuMs) = cpu.open(model, null).use { timed(it, input, model.batch, CPU_RUNS) }
+        val (want, cpuMs) = cpu.open(model, null).use { timed(it, input, model.batch, CPU_RUNS, 0.0, 0.0) }
         val net = openGpu(gpu, model, mark)
         var keep = false
         try {
-            val (got, gpuMs) = locked(gpu) { timed(net, input, model.batch, GPU_RUNS) }
+            val (got, gpuMs) = locked(gpu) { timed(net, input, model.batch, GPU_RUNS, GPU_STABLE_MS, GPU_CAP_MS) }
             val difference = maxOf(OrtReference.difference(got, want), reference.difference(got))
             val numbers = "difference $difference, limit ${model.limit}; %.0f ms, CPU %.0f ms".format(java.util.Locale.ROOT, gpuMs, cpuMs)
             val fault = bad(got) ?: when {
                 difference > model.limit -> "wrong output"
-                gpuMs > SPEED * cpuMs -> "too slow"
+                gpuMs > SPEED * cpuMs -> TOO_SLOW
                 else -> null
             }
-            save(fault == null, listOfNotNull(fault, numbers).joinToString(": "), Speed(gpuMs, cpuMs))
+            save(fault == null, listOfNotNull(fault, numbers).joinToString(": "), Speed(gpuMs, cpuMs), fault == TOO_SLOW)
             if (fault != null) return Choice(null, "$fault: $numbers")
             keep = true
             return Choice(safe(gpu, model, cpu, net, mark, "${gpu.version()}|${model.name}"), "self-test: $numbers")
@@ -317,14 +336,27 @@ class OrtSelector(
         }
     }
 
-    /** The outputs of the last of [runs] runs and the shortest time in ms, after one run that does not count. */
-    private fun timed(net: OrtNet, input: FloatBuffer, rows: Int, runs: Int): Pair<List<FloatBuffer>, Double> {
+    /**
+     * The outputs of the last counted run and the shortest time in ms. The first run does not count (it compiles and
+     * loads). Then at least [runs] counted runs, and more while they still get faster: the test ends when no run was
+     * [IMPROVE] of the best or faster in the last [stableMs] ms of runs, or after [capMs] ms. A laptop GPU starts at a
+     * low clock: on an RTX 3060, hrnet took 70, 61, 48, ... ms in the first runs and 20 to 25 ms later.
+     */
+    private fun timed(net: OrtNet, input: FloatBuffer, rows: Int, runs: Int, stableMs: Double, capMs: Double): Pair<List<FloatBuffer>, Double> {
         var out = net.run(input.duplicate(), rows)
         var best = Double.MAX_VALUE
-        repeat(runs) {
+        var bestAt = 0.0
+        var sum = 0.0
+        var counted = 0
+        while (true) {
             val t = nanos()
             out = net.run(input.duplicate(), rows)
-            best = minOf(best, (nanos() - t) / 1e6)
+            val ms = (nanos() - t) / 1e6
+            sum += ms
+            counted++
+            if (ms < best * IMPROVE) bestAt = sum
+            best = minOf(best, ms)
+            if (counted >= runs && (sum - bestAt >= stableMs || sum >= capMs || counted >= MAX_RUNS)) break
         }
         return out to best
     }
@@ -413,11 +445,21 @@ class OrtSelector(
         DetectJson.mapper.readValue(testsFile, MutableMap::class.java) as MutableMap<String, Any?>
     }.getOrDefault(linkedMapOf())
 
-    private fun saved(pair: String, key: String): Pair<Boolean, String>? = synchronized(FILES) {
+    /** A saved self-test: [ok] (the GPU), the [reason], and [slow] = the "too slow" results in a row (0: none). */
+    private class Saved(val ok: Boolean, val reason: String, val slow: Int)
+
+    private fun saved(pair: String, key: String): Saved? = synchronized(FILES) {
         val t = tests()[pair] as? Map<*, *> ?: return null
         if (t["key"] != key) return null
-        (t["ok"] as? Boolean ?: return null) to t["reason"].toString()
+        val ok = t["ok"] as? Boolean ?: return null
+        val reason = t["reason"].toString()
+        // an entry of an earlier build has no count: its "too slow" counts as one
+        val slow = (t["slow"] as? Number)?.toInt() ?: if (!ok && reason.startsWith(TOO_SLOW)) 1 else 0
+        Saved(ok, reason, slow)
     }
+
+    /** True when [saved] is a "too slow" that this start of the app tests again (see the class comment). */
+    private fun again(pair: String, saved: Saved): Boolean = !saved.ok && saved.slow in 1 until SLOW_FINAL && pair !in slowHere
 
     /** The saved times of the self-test of [pair], or null (an older entry, a failed load, or a bad number). */
     private fun savedSpeed(pair: String, key: String): Speed? = synchronized(FILES) {
@@ -428,7 +470,7 @@ class OrtSelector(
         Speed(gpu, cpu).takeIf { it.valid }
     }
 
-    private fun save(pair: String, key: String, ok: Boolean, reason: String, speed: Speed? = null) = synchronized(FILES) {
+    private fun save(pair: String, key: String, ok: Boolean, reason: String, speed: Speed? = null, slow: Int = 0) = synchronized(FILES) {
         runCatching {
             folder.mkdirs()
             val all = tests()
@@ -436,6 +478,7 @@ class OrtSelector(
             all.values.removeIf { (it as? Map<*, *>)?.get("app") != appVersion }
             all[pair] = linkedMapOf<String, Any>("key" to key, "app" to appVersion, "ok" to ok, "reason" to reason).apply {
                 speed?.takeIf { it.valid }?.let { put("gpuMs", it.gpuMs); put("cpuMs", it.cpuMs) }
+                if (slow > 0) put("slow", slow)
             }
             DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(testsFile, all)
         }.onFailure { logger.warn(it) { "The self-test is not saved" } }
@@ -495,8 +538,24 @@ class OrtSelector(
         /** The longest load with the self-test. The first load of DINOv2 took 27 s on an M1. */
         const val LOAD_LIMIT_MS = 180_000L
         private const val POLL_MS = 100L
+        /** The counted runs of the self-test on the CPU (after one that does not count). */
         private const val CPU_RUNS = 2
+
+        /**
+         * The GPU part of the self-test ([timed]): at least [GPU_RUNS] counted runs; it ends when the runs of the last
+         * [GPU_STABLE_MS] ms gave no new best, or after [GPU_CAP_MS] ms, or after [MAX_RUNS] runs. A new best is
+         * [IMPROVE] of the best or less.
+         */
         private const val GPU_RUNS = 3
+        private const val GPU_STABLE_MS = 200.0
+        private const val GPU_CAP_MS = 1500.0
+        private const val MAX_RUNS = 100
+        private const val IMPROVE = 0.95
+
+        /** "Too slow" in this many tests in a row (each at a new start of the app) is final until the key changes. */
+        const val SLOW_FINAL = 3
+        // the start of the saved reason (a log text, not a UI text)
+        private val TOO_SLOW = "too slow"
         private const val READY = "ready"
         private val FILES = Any()
 

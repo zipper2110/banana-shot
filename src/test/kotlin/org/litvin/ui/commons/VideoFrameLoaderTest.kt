@@ -67,6 +67,34 @@ class VideoFrameLoaderTest {
     }
 
     @Test
+    fun theBmpReadAsksTheStreamForAtMost64KbInEachCallAndGivesTheSamePixels() {
+        val bytes = java.io.ByteArrayOutputStream()
+        val big = BufferedImage(640, 360, BufferedImage.TYPE_3BYTE_BGR).apply { for (x in 0 until 640) setRGB(x, x % 360, 0x123456 + x) }
+        listOf(big, BufferedImage(4, 2, BufferedImage.TYPE_3BYTE_BGR)).forEach { javax.imageio.ImageIO.write(it, "bmp", bytes) }
+        val data = bytes.toByteArray()
+        val asked = ArrayList<Int>()
+        // a pipe: it gives less than asked
+        val pipe = object : java.io.InputStream() {
+            var pos = 0
+            override fun read(): Int = if (pos < data.size) data[pos++].toInt() and 0xFF else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                asked += len
+                if (pos >= data.size) return -1
+                val n = minOf(len, 50_000, data.size - pos)
+                System.arraycopy(data, pos, b, off, n)
+                pos += n
+                return n
+            }
+        }
+
+        val images = VideoFrameLoader.readBmpImages(pipe)
+
+        assertEquals(listOf(640, 4), images.map { it.width })
+        assertEquals(0x123456 + 100, images[0].getRGB(100, 100) and 0xFFFFFF)
+        assertTrue(asked.max() <= VideoFrameLoader.READ_LIMIT, "largest asked length ${asked.max()}")
+    }
+
+    @Test
     fun theLoaderReadsTheKeyFramesOfARangeOnce() {
         var reads = 0
         val loader = VideoFrameLoader(extractKeyFrames = { range ->

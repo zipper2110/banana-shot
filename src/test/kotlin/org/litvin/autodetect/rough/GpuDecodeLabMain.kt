@@ -170,9 +170,7 @@ object GpuDecodeLabMain {
                         val kt = base.pictureTimes.filter { it >= a0 - 1e-6 && it <= a0 + 5 }.toDoubleArray()
                         if (kt.isNotEmpty()) {
                             val (kc, x) = read("none", true, kt)
-                            RoughMedia.HwDecode.keyframesOnGpu = true
                             val (kg, y) = read(method, true, kt)
-                            RoughMedia.HwDecode.keyframesOnGpu = false
                             tkc += x; tkg += y
                             kc.indices.forEach { j -> if (kc[j] != null && kg[j] != null) key.addRaw(kc[j]!!, kg[j]!!) }
                         }

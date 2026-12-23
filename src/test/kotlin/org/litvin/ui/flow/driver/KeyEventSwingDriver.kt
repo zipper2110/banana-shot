@@ -188,7 +188,18 @@ class KeyEventSwingDriver private constructor(private val checks: RobotSwingDriv
                 window.isAlwaysOnTop = false
             }
         }
-        waitUntil("the window of '${component.name}' to have the focus of the system") { onEdt { window.isFocused } }
+        if (!waitFor(Duration.ofSeconds(2)) { onEdt { window.isFocused } }) {
+            // The second fallback: minimize and restore the frame. Windows activates a restored window.
+            onEdt { (window as? Frame)?.let { it.extendedState = Frame.ICONIFIED; it.extendedState = Frame.NORMAL; it.toFront() } }
+        }
+        if (!waitFor(Duration.ofSeconds(5)) { onEdt { window.isFocused } }) {
+            val state = onEdt {
+                val manager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                "active window ${manager.activeWindow?.name}, focused window ${manager.focusedWindow?.name}, " +
+                    "showing windows ${Window.getWindows().filter { it.isShowing }.map { it.name }}"
+            }
+            throw AssertionError("the window of '${component.name}' does not get the focus of the system; $state")
+        }
     }
 
     private fun waitFor(timeout: Duration, condition: () -> Boolean): Boolean {

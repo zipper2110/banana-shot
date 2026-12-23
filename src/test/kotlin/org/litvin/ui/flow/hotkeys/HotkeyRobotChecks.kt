@@ -88,12 +88,21 @@ internal object HotkeyRobotChecks {
     }
 
     /** The key ends the pending point: the number of points changes. The undo deletes the new point. */
-    /** [serveSwitch]: S before the key, for an ace of player 2 (P1 serves in the fixture). */
-    private fun endsPoint(escapeAfter: Boolean = false, serveSwitch: Boolean = false) = Effect { swing ->
+    /**
+     * [ace]: the key is the ace of one player, and only the server can make an ace. When the key does not end the
+     * point, the check presses S (the other player serves) and the key again.
+     */
+    private fun endsPoint(escapeAfter: Boolean = false, ace: String? = null) = Effect { swing ->
         val before = count(swing)
         pending(swing)
-        if (serveSwitch) swing.press("S")
-        Expectation("the point count changes from '$before'", { count(swing) != before }, { "'${count(swing)}'" }, {
+        if (ace != null) {
+            swing.press(ace)
+            if (!swing.waitFor(Duration.ofSeconds(1)) { count(swing) != before }) {
+                swing.press("S")
+                swing.press(ace)
+            }
+        }
+        Expectation("the point count changes from '$before'", { count(swing) != before }, { "'${count(swing)}'" }, press = ace == null, undo = {
             // An ending can ask the kind of the error. Esc closes the question.
             if (escapeAfter) swing.press("ESCAPE")
             deleteAt(swing, before)
@@ -319,8 +328,8 @@ internal object HotkeyRobotChecks {
                         error("Enter did not save the comment of the replay editor")
                     }
                     check(swing.waitFor { swing.namesStartingWith("replay-comment-row-").isNotEmpty() }) { "no comment row" }
+                    // The new comment is selected: a click on its row would select no comment
                     val row = swing.namesStartingWith("replay-comment-row-").first()
-                    swing.click(row)
                     Expectation("the comment row $row hides", { !swing.isShowing(row) }, { swing.namesStartingWith("replay-comment-row-").toString() })
                 }),
                 key("replay-save", "ENTER", Effects.showing("replay-editor", showing = false)),
@@ -399,14 +408,16 @@ internal object HotkeyRobotChecks {
      * Left and Right move the moment of the thumbnail one frame: the time under the frame changes. The setup first
      * clicks the other frame button, so that the moment is not at the end of the point.
      */
-    private fun thumbnailStep(stroke: String, otherButton: String) = key("thumbnail-frame", stroke, Effect { swing ->
-        swing.click(otherButton)
+    private fun thumbnailStep(stroke: String, otherStroke: String) = key("thumbnail-frame", stroke, Effect { swing ->
         val before = swing.text("share-moment-time")
-        // The time shows tenths of a second, and a frame is 40 ms: three presses change the text
-        repeat(3) { swing.press(stroke) }
+        // The time shows tenths of a second, and a frame is 40 ms: three presses change the text. The texts after each
+        // press go into the report of a failure.
+        val seen = (1..3).map { swing.press(stroke); swing.text("share-moment-time") }
         Expectation("the text of share-moment-time changes from '$before' after 3 presses", {
             swing.text("share-moment-time").let { it != null && it != before }
-        }, { "'${swing.text("share-moment-time")}'" }, press = false)
+        }, { "texts after each press $seen; now '${swing.text("share-moment-time")}'; $stroke goes to ${swing.bindingsOf(stroke)}" }, undo = {
+            repeat(3) { swing.press(otherStroke) }
+        }, press = false)
     })
 
     val thumbnail = ScreenPlan(
@@ -417,8 +428,8 @@ internal object HotkeyRobotChecks {
             helpClosed("share-panel"),
         ),
         keys = listOf(
-            thumbnailStep("RIGHT", "share-frame-prev"),
-            thumbnailStep("LEFT", "share-frame-next"),
+            thumbnailStep("RIGHT", "LEFT"),
+            thumbnailStep("LEFT", "RIGHT"),
             help,
             // The style of the thumbnail decides which text fields show: the check types into the first one
             key(TEXT, "DELETE", Effect { swing ->
@@ -437,8 +448,8 @@ internal object HotkeyRobotChecks {
             },
         ),
         probes = listOf(
-            thumbnailStep("RIGHT", "share-frame-prev"),
-            thumbnailStep("LEFT", "share-frame-next"),
+            thumbnailStep("RIGHT", "LEFT"),
+            thumbnailStep("LEFT", "RIGHT"),
         ),
     )
 
@@ -651,11 +662,11 @@ internal object HotkeyRobotChecks {
             key("review-next-gap", "G", message()),
             // I and O make the point longer: a start before the old start, then an end after the old end. Odd offsets:
             // a new bound that is the same as the old bound changes nothing, and a very short point is not correct.
-            key("review-start-here", "I", MoreEffects.labelsChange("detect-review") { swing ->
+            key("review-start-here", "I", MoreEffects.boundsChange { swing ->
                 swing.seekPlayer(REPLAY_EDITOR, (swing.positionMs(REPLAY_EDITOR) - 300).coerceAtLeast(0))
                 swing.waitFor(Duration.ofMillis(500)) { false }
             }),
-            key("review-end-here", "O", MoreEffects.labelsChange("detect-review") { swing ->
+            key("review-end-here", "O", MoreEffects.boundsChange { swing ->
                 swing.seekPlayer(REPLAY_EDITOR, swing.positionMs(REPLAY_EDITOR) + 1_700)
                 swing.waitFor(Duration.ofMillis(500)) { false }
             }),
@@ -715,7 +726,7 @@ internal object HotkeyRobotChecks {
             },
             returnFrom("nav-stats", "stats-table", "nav-points", "points-point-start"),
         ),
-        keys = listOf("1", "2", "3", "4", "7", "8", "9", "0").map { key("points-endings", it, endsPoint(escapeAfter = true, serveSwitch = it == "7")) } + listOf(
+        keys = listOf("1", "2", "3", "4", "7", "8", "9", "0").map { key("points-endings", it, endsPoint(escapeAfter = true, ace = it.takeIf { it == "4" || it == "7" })) } + listOf(
             key("points-unreturned", "Z", endsPoint(escapeAfter = true)),
             key("points-fault", "X", MoreEffects.labelEnds()),
             key("points-let", "L", MoreEffects.labelEnds()),

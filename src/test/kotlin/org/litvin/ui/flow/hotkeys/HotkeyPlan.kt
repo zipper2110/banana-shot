@@ -316,6 +316,14 @@ internal object MoreEffects {
         Expectation("the saved outcomes change from $before", { outcomes() != before }, { "${outcomes()}" })
     }
 
+    /** The saved start or end of a point changes. [prepare] runs first. */
+    fun boundsChange(prepare: (HotkeySwing) -> Unit = {}) = Effect { swing ->
+        prepare(swing)
+        fun bounds() = org.litvin.EdlIO.readForProjectDir(swing.projectDirectory.toString()).points.map { it.startMs to it.endMs }
+        val before = bounds()
+        Expectation("the saved bounds of a point change from $before", { bounds() != before }, { "${bounds()}" })
+    }
+
     /** The Help window opens. The undo closes it with Esc. */
     fun helpOpens() = Effect { swing ->
         Expectation("the Help window shows", { swing.isShowing("help-content") }, { "windows ${swing.windowNames()}" }, {

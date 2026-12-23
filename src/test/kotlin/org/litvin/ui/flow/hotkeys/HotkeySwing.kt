@@ -114,6 +114,34 @@ internal class HotkeySwing(val context: UiFlowContext) {
     }
 
     /** The names of the showing windows (dialogs included). */
+    /**
+     * The components that can take [stroke] now, in the order of Swing: the focus owner, its ancestors, and the
+     * showing components with a window binding. For the failure reports.
+     */
+    fun bindingsOf(stroke: String): String = onEdt {
+        val key = KeyStroke.getKeyStroke(stroke)
+        fun label(c: Component) = "${c.name ?: c.javaClass.simpleName}(${c.javaClass.simpleName})"
+        val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
+        val found = mutableListOf<String>()
+        (owner as? javax.swing.JComponent)?.let { c ->
+            c.getInputMap(javax.swing.JComponent.WHEN_FOCUSED).get(key)?.let { found += "focused ${label(c)}=$it" }
+        }
+        var parent = owner?.parent
+        while (parent != null) {
+            (parent as? javax.swing.JComponent)?.getInputMap(javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                ?.get(key)?.let { found += "ancestor ${label(parent!!)}=$it" }
+            parent = parent.parent
+        }
+        fun walk(c: Component) {
+            if (!c.isShowing) return
+            (c as? javax.swing.JComponent)?.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW)?.get(key)
+                ?.let { found += "window ${label(c)}=$it" }
+            (c as? Container)?.components?.forEach(::walk)
+        }
+        (owner?.let { it as? Window ?: javax.swing.SwingUtilities.getWindowAncestor(it) })?.let(::walk)
+        found.toString()
+    }
+
     fun windowNames(): List<String> = onEdt { showingWindows().map { it.name ?: it.javaClass.simpleName } }
 
     val calls: List<MediaPlayerCall> get() = context.mediaPlayers.calls

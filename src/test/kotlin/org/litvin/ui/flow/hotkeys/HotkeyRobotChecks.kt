@@ -9,7 +9,8 @@ import org.litvin.media.MediaScreen.SHARE
 import java.time.Duration
 
 /**
- * B-88 part 2: the robot checks of the hotkeys, as data. HotkeysUiFlowIT and HotkeysPaidUiFlowIT run the plans.
+ * B-88 part 2: the checks of the hotkeys, as data. The Hotkeys*UiFlowIT classes run the plans with key events to the
+ * real focus owner (KeyEventSwingDriver).
  * HotkeyInventoryTest checks that each row of the inventory has a check here, or a reason in its `noRobot` field.
  */
 internal object HotkeyRobotChecks {
@@ -152,6 +153,11 @@ internal object HotkeyRobotChecks {
                 swing.require("score-settings-dialog", showing = false)
             },
             helpClosed("points-point-start"),
+            Arrival("the replay editor closed with Enter") { swing ->
+                openReplay(swing)
+                swing.press("ENTER")
+                swing.require("replay-editor", showing = false)
+            },
         ),
         keys = pointsKeys,
         actions = listOf(
@@ -364,7 +370,10 @@ internal object HotkeyRobotChecks {
             UsualAction("a click on the next frame button") { it.click("share-frame-next") },
             UsualAction("a click on the next point button") { it.click("share-next-point") },
         ),
-        probes = listOf(key("thumbnail-frame", "RIGHT", Effects.call(SHARE, "seek") { it.press("LEFT") })),
+        probes = listOf(
+            key("thumbnail-frame", "RIGHT", Effects.call(SHARE, "seek") { it.press("LEFT") }),
+            key("thumbnail-frame", "LEFT", Effects.call(SHARE, "seek") { it.press("RIGHT") }),
+        ),
     )
 
     // ---- The Statistics tab ----
@@ -493,7 +502,8 @@ internal object HotkeyRobotChecks {
         ),
         keys = rangeKeys,
         actions = listOf(UsualAction("a click on the video") { it.click("fake-media-replay_editor") }),
-        probes = listOf(key("range-play", "SPACE", toggle(REPLAY_EDITOR)), key("range-seek", "LEFT", Effects.seek(REPLAY_EDITOR, -1_000))),
+        probes = listOf(key("range-play", "SPACE", toggle(REPLAY_EDITOR)), key("range-seek", "LEFT", Effects.seek(REPLAY_EDITOR, -1_000)),
+            key("range-seek-long", "shift RIGHT", Effects.seek(REPLAY_EDITOR, 5_000))),
     )
 
     val detectOptions = ScreenPlan(
@@ -539,7 +549,8 @@ internal object HotkeyRobotChecks {
             UsualAction("a click on the video") { it.click("fake-media-replay_editor") },
             UsualAction("a click on Play") { it.click("review-play") },
         ),
-        probes = listOf(key("review-play", "SPACE", toggle(REPLAY_EDITOR)), key("review-seek", "LEFT", Effects.seek(REPLAY_EDITOR, -1_000))),
+        probes = listOf(key("review-play", "SPACE", toggle(REPLAY_EDITOR)), key("review-seek", "LEFT", Effects.seek(REPLAY_EDITOR, -1_000)),
+            key("review-seek-long", "shift RIGHT", Effects.seek(REPLAY_EDITOR, 5_000))),
     )
 
     private fun message() = Effects.textChanges("review-message")

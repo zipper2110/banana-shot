@@ -54,8 +54,16 @@ internal data class ScreenPlan(
  */
 internal data class KnownFault(val label: String, val fault: String)
 
-/** Runs the plans and collects the failures. One failure does not stop the other checks. */
-internal class HotkeyRunner(private val swing: HotkeySwing, private val knownFaults: List<KnownFault>) {
+/**
+ * Runs the plans and collects the failures. One failure does not stop the other checks. With [basic], the runner
+ * presses only the probe keys (Space and the seek keys) after each arrival and each usual action: this is the kind of
+ * fault that the user found (B-88).
+ */
+internal class HotkeyRunner(
+    private val swing: HotkeySwing,
+    private val knownFaults: List<KnownFault> = emptyList(),
+    private val basic: Boolean = false,
+) {
     private val failures = mutableListOf<String>()
     private val failedLabels = mutableSetOf<String>()
     private var checks = 0
@@ -65,7 +73,7 @@ internal class HotkeyRunner(private val swing: HotkeySwing, private val knownFau
             val where = "${plan.screen} after ${arrival.name}"
             if (!attempt("$where: arrive") { arrival.go(swing) }) continue
             checkFocus(where)
-            plan.keys.forEach { check(where, it) }
+            (if (basic) plan.probes else plan.keys).forEach { check(where, it) }
             for (action in plan.actions) {
                 val afterAction = "$where, then ${action.name}"
                 if (!attempt("$afterAction: action") { action.run(swing) }) continue

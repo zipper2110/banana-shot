@@ -47,8 +47,6 @@ object AppShortcuts {
     val DOWN = AppShortcut("DOWN")
     val SHIFT_LEFT = AppShortcut("shift LEFT")
     val SHIFT_RIGHT = AppShortcut("shift RIGHT")
-    val SHIFT_UP = AppShortcut("shift UP")
-    val SHIFT_DOWN = AppShortcut("shift DOWN")
     val SCORE_PLAYER_1 = AppShortcut("Q")
     val SCORE_NO_POINT = AppShortcut("W")
     val SCORE_PLAYER_2 = AppShortcut("E")

@@ -38,8 +38,8 @@ class DetectFeed {
     var nowMs: () -> Long = System::currentTimeMillis
 
     /** The time of the stages that ended in this run, and their reference time (A148: [DetectState.Running.speedFactor]). */
-    private var endedSeconds = 0.0
-    private var endedReference = 0.0
+    private val endedSeconds = HashMap<DetectStage, Double>()
+    private val endedReference = HashMap<DetectStage, Double>()
 
     /**
      * A152: the start (time, part of the bar of the stage) of the part of the stage that is not in [endedSeconds] yet.
@@ -49,10 +49,18 @@ class DetectFeed {
     private var segmentStartMs = 0L
     private var segmentStartPart = 0.0
 
+    /** B-84: the measured weight of each stage at the load of its models ([deviceWeights]). */
+    private val deviceReference = HashMap<DetectStage, Double>()
+
+    /** B-84: a self-test of this run changed the weights of the later stages: the speed factor uses [deviceReference]. */
+    private var onDevice = false
+
     /** The start of a run: [running] is its first state (no stage yet). */
     fun begin(running: DetectState.Running) {
-        endedSeconds = 0.0
-        endedReference = 0.0
+        deviceReference.clear()
+        onDevice = false
+        endedSeconds.clear()
+        endedReference.clear()
         segmentStartMs = running.stageStartedAtMs
         segmentStartPart = 0.0
         publish(running)
@@ -68,6 +76,53 @@ class DetectFeed {
         val video = running.videoSeconds?.takeIf { it > 0 } ?: return
         val weights = running.weights ?: return
         publish(running.copy(weights = weights + (stage to seconds / video)))
+    }
+
+    /**
+     * B-84: the models of the stage [code] are open, and its work starts now. The first load on a GPU (the compile and the
+     * self-test) took 31 s on a MacBook Air M1; with this time in the measured speed, the time left went from 8 to 59
+     * min. So the clock of the stage speed starts again. The bar keeps its place, and it never goes back. No change when
+     * the stage does not run, or when this run did a part of it already (the done part needs the time before too).
+     */
+    fun loaded(code: String) {
+        val running = state as? DetectState.Running ?: return
+        if (running.stage == null || DetectStage.of(code) != running.stage || running.subStage != null) return
+        if ((running.progress ?: 0.0) > (running.progressAtStart ?: 0.0)) return
+        val now = nowMs()
+        val shown = DetectProgress.of(running, now).stepPart ?: 0.0
+        segmentStartMs = now
+        publish(running.copy(stageStartedAtMs = now, progressAtMs = running.progress?.let { now },
+            floor = maxOf(running.floor, shown).coerceAtMost(MAX_FLOOR)))
+    }
+
+    /**
+     * B-84: the [weights] of the stages after a self-test measured the device ([DetectState.Running.weights]). The stages
+     * after the present one get them. The present stage and the stages before it keep their size in the bars (the bars
+     * never go back). But the measured speed of a stage gives the time of the later stages, so it must have the same base
+     * as their weights. Else the gain of the GPU counts two times. So, when a later weight changes, the speed uses the
+     * new weights of the stages before too ([DetectState.Running.deviceWeight], [speedFactor]). The same weights change
+     * nothing.
+     */
+    fun deviceWeights(weights: Map<DetectStage, Double>) {
+        val running = state as? DetectState.Running ?: return
+        val stage = running.stage ?: return
+        val old = running.weights ?: return
+        if (stage in old) weights[stage]?.let { deviceReference[stage] = it }
+        val next = old.mapValues { (s, w) -> if (s.ordinal > stage.ordinal) weights[s] ?: w else w }
+        if (next == old) return
+        onDevice = true
+        publish(running.copy(weights = next, deviceWeight = deviceReference[stage], speedFactor = speedFactor(running)))
+    }
+
+    /** The time of the ended stages divided by their reference time, or the present factor when they are too short. */
+    private fun speedFactor(running: DetectState.Running): Double? {
+        val reference = endedReference.entries.sumOf { (stage, seconds) ->
+            val weight = running.weights?.get(stage)?.takeIf { it > 0 }
+            val device = deviceReference[stage]?.takeIf { onDevice }
+            if (weight != null && device != null) seconds * device / weight else seconds
+        }
+        if (reference < MIN_FACTOR_REFERENCE_S) return running.speedFactor
+        return (endedSeconds.values.sum() / reference).coerceIn(1 / MAX_FACTOR, MAX_FACTOR)
     }
 
     /** A new plan for the run (A152), while no stage has started yet. */
@@ -210,16 +265,12 @@ class DetectFeed {
         val from = maxOf(segmentStartMs, running.stageStartedAtMs)
         val share = part - maxOf(segmentStartPart, running.progressAtStart ?: 0.0)
         if (stage != null && reference != null && reference > 0 && share > 0) {
-            endedSeconds += (now - from) / 1000.0
-            endedReference += reference * share
+            endedSeconds.merge(stage, (now - from) / 1000.0, Double::plus)
+            endedReference.merge(stage, reference * share, Double::plus)
         }
         segmentStartMs = now
         segmentStartPart = part
-        return if (endedReference >= MIN_FACTOR_REFERENCE_S) {
-            (endedSeconds / endedReference).coerceIn(1 / MAX_FACTOR, MAX_FACTOR)
-        } else {
-            running.speedFactor
-        }
+        return speedFactor(running)
     }
 
     /**
@@ -230,7 +281,7 @@ class DetectFeed {
         val factor = closeSegment(running, now, 1.0)
         segmentStartPart = 0.0
         return running.copy(stage = stage, progress = null, stageStartedAtMs = now, progressAtStart = null, progressAtMs = null,
-            reports = 0, subStage = null, floor = 0.0, speedFactor = factor, fileNumber = null, fileCount = null)
+            reports = 0, subStage = null, floor = 0.0, speedFactor = factor, deviceWeight = null, fileNumber = null, fileCount = null)
     }
 
     /** Sets the state (tests): [notify] false sets it with no call of the listeners. */

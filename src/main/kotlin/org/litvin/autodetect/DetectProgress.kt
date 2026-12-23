@@ -185,6 +185,8 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             val current = stages[index]
             val own = base(current).coerceAtLeast(1e-6)
             val total = stages.sumOf(base).coerceAtLeast(1e-6)
+            // B-84: the size of this stage for the times, when a self-test of this run measured the device
+            val ownTime = state.deviceWeight?.let { w -> state.videoSeconds?.let { it * w } }?.takeIf { it > 0 } ?: own
             val done = stages.take(index).sumOf(base)
             val later = stages.drop(index + 1).sumOf(base)
             val elapsed = ((nowMs - state.stageStartedAtMs) / 1000.0).coerceAtLeast(0.0)
@@ -205,7 +207,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
                 null
             }
             val measured = when {
-                sub == null -> doneNow?.takeIf { it >= MIN_MEASURED_PART }?.let { elapsed / (own * it) }
+                sub == null -> doneNow?.takeIf { it >= MIN_MEASURED_PART }?.let { elapsed / (ownTime * it) }
                 else -> subPart?.takeIf { it >= MIN_MEASURED_PART && subElapsed > 0 }?.let { subElapsed / (subOwn!! * it) }
             }
             val speed = when {
@@ -214,7 +216,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
                 else -> expected
             }
             val stepPart = when {
-                reported != null && sub == null -> maxOf(reported + ahead(state, doneNow!!, nowMs, expected?.let { own * it }), state.floor)
+                reported != null && sub == null -> maxOf(reported + ahead(state, doneNow!!, nowMs, expected?.let { ownTime * it }), state.floor)
                 reported != null -> reported
                 sub != null && expected != null -> {
                     // A152: the slot of the sub-stage moves on its expected time (the plan time), never below the floor
@@ -227,7 +229,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
                 val stepLeft = if (measured != null && sub == null) {
                     elapsed / doneNow!! * (1 - stepPart!!)
                 } else {
-                    own * s * (1 - (stepPart ?: 0.0))
+                    ownTime * s * (1 - (stepPart ?: 0.0))
                 }
                 (stepLeft + later * s).toLong().coerceAtLeast(0)
             }

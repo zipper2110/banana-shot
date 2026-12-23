@@ -11,6 +11,7 @@ import org.litvin.autodetect.DetectJson
 import org.litvin.autodetect.DetectResult
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectStage
+import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.DetectVideo
 import java.io.File
 
@@ -167,6 +168,110 @@ class OnnxRoughRunnerTest {
         // a fault of the source of the times gives the CPU estimate
         assertEquals(cpu, OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = deep, speeds = { error("x") })
             .estimateSeconds(video, range)!!, 1e-9)
+    }
+
+    @Test
+    fun `B-84 the first self-test of a run sets the times of the later stages`(@TempDir dir: File) {
+        val models = File(dir, "models").apply { mkdirs() }
+        File(models, RoughPose.DETECTOR_FILE).writeText("x")
+        File(models, RoughPose.POSE_FILE).writeText("x")
+        val names = OnnxRoughRunner.detectionModels(models).map { it.name }
+        var saved: Map<String, OrtSelector.Speed> = emptyMap()
+        var speeds: Map<String, OrtSelector.Speed> = emptyMap()
+        var reads = 0
+        val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 8, deepEngine = { _, _, _, _, _ -> error("not run") },
+            speeds = { speeds }, readSpeeds = { reads++; speeds = saved })
+        val cpu = runner.stageWeights
+        fun weights() = (runner.feed.state as DetectState.Running).weights!!
+        runner.feed.begin(DetectState.Running(dir, videoSeconds = 600.0, ballPass = false, weights = cpu))
+
+        // no self-test (the CPU): the values of today
+        runner.feed.stageStart("image")
+        runner.modelsOpen("image", null, 600.0)
+        assertEquals(cpu, weights())
+        assertEquals(1, reads)
+
+        // the M1: DINOv2 in the image stage, the detector and the pose in the serve step
+        saved = mapOf(names[0] to OrtSelector.Speed(232.0, 822.0))
+        runner.modelsOpen("image", null, 600.0)
+        assertEquals(cpu, weights(), "the image stage keeps its size in the bar, and the other models have no self-test yet")
+        saved = saved + mapOf(names[1] to OrtSelector.Speed(53.0, 380.0), names[2] to OrtSelector.Speed(18.0, 91.0))
+        runner.feed.stageStart("serve")
+        runner.modelsOpen("serve", null, 600.0)
+        assertEquals(cpu + (DetectStage.DEEP to runner.stageWeights.getValue(DetectStage.DEEP)), weights())
+        assertTrue(weights().getValue(DetectStage.DEEP) < 0.4 * cpu.getValue(DetectStage.DEEP))
+
+        // the times are known: the models are not read again
+        val n = reads
+        runner.modelsOpen("serve", null, 600.0)
+        assertEquals(n, reads)
+
+        // a fault of the self-test times never stops the run
+        val state = weights()
+        OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", deepEngine = null, speeds = { error("x") }, readSpeeds = { error("y") }).modelsOpen("serve", null, 600.0)
+        speeds = emptyMap()
+        saved = emptyMap()
+        runner.feed.stageStart("deepSearch")
+        runner.modelsOpen("deepSearch", null, null)
+        assertEquals(state, weights())
+    }
+
+    /** The time left (s) at each second of a run of 600 s of video on the M1 (S6), and the seconds that really stay. */
+    private fun m1Run(dir: File, saved: Boolean): List<Triple<String, Long, Double>> {
+        val models = File(dir, "models").apply { mkdirs() }
+        File(models, RoughPose.DETECTOR_FILE).writeText("x")
+        File(models, RoughPose.POSE_FILE).writeText("x")
+        val names = OnnxRoughRunner.detectionModels(models).map { it.name }
+        val m1 = mapOf(names[0] to OrtSelector.Speed(232.0, 822.0), names[1] to OrtSelector.Speed(53.0, 380.0), names[2] to OrtSelector.Speed(18.0, 91.0))
+        var tested: Map<String, OrtSelector.Speed> = if (saved) m1 else emptyMap()
+        var speeds = tested
+        // 8 cores on each computer, as the M1: 8 logical processors on Apple silicon, else 16
+        val threads = if (OnnxRoughRunner.poseThreads(8) == 8) 8 else 16
+        val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = threads, deepEngine = { _, _, _, _, _ -> error("not run") },
+            speeds = { speeds }, readSpeeds = { speeds = tested })
+        var now = 0L
+        val feed = runner.feed.apply { nowMs = { now } }
+        feed.begin(DetectState.Running(dir, startedAtMs = 0, stageStartedAtMs = 0, videoSeconds = 600.0, ballPass = false, weights = runner.stageWeights))
+        val events = ArrayList<Pair<Long, () -> Unit>>()
+        var t = 0.0
+        fun stage(code: String, load: Double, work: Double, steps: Int, open: (() -> Unit)?) {
+            events += (t * 1000).toLong() to { feed.stageStart(code); feed.progress(code, 0.0) }
+            t += load
+            open?.let { events += (t * 1000).toLong() to it }
+            for (i in 1..steps) { t += work / steps; val p = i.toDouble() / steps; if (p < 1) events += (t * 1000).toLong() to { feed.progress(code, p) } }
+        }
+        stage("media", 0.0, 1.8, 2, null)
+        stage("audio", 0.0, 4.3, 5, null)
+        stage("image", if (saved) 0.3 else 31.0, 50.0, 75) { if (!saved) tested = tested + (names[0] to m1.getValue(names[0])); runner.modelsOpen("image", null, 600.0) }
+        stage("rallies", 0.0, 0.4, 1, null)
+        stage("serve", if (saved) 0.7 else 4.5, 46.0, 38) { tested = m1; runner.modelsOpen("serve", null, 600.0) }
+        stage("deepSearch", 0.7, 84.0, 60) { runner.modelsOpen("deepSearch", null, 600.0) }
+        val out = ArrayList<Triple<String, Long, Double>>()
+        var next = 0
+        for (s in 0 until t.toInt()) {
+            while (next < events.size && events[next].first <= s * 1000L) { now = events[next].first; events[next++].second() }
+            now = s * 1000L
+            val state = feed.state as DetectState.Running
+            out += Triple(state.stage!!.code, org.litvin.autodetect.DetectProgress.of(state, now).leftSeconds!!, t - s)
+        }
+        return out
+    }
+
+    @Test
+    fun `B-84 the time left of a complete run has no jump, also with the first self-test in the run`(@TempDir dir: File) {
+        for (saved in listOf(false, true)) {
+            val run = m1Run(dir, saved)
+            // 10 s after the start of the real work of the image stage; the last 20 s have only some seconds left
+            val from = if (saved) 17 else 48
+            for (s in from until run.size - 20) {
+                val (stage, left, real) = run[s]
+                val before = run[s - 1].second
+                assertTrue(maxOf(left, before) <= 2.1 * minOf(left, before), "saved=$saved, $s s ($stage): $before to $left")
+                assertTrue(left / real in 0.45..1.5, "saved=$saved, $s s ($stage): $left, and $real s really stay")
+            }
+            // the load of the first run (6 to 37 s) does not make the time left longer
+            if (!saved) assertTrue((38..60).all { run[it].second <= run[36].second })
+        }
     }
 
     @Test

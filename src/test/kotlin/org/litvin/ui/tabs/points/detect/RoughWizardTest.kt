@@ -686,6 +686,49 @@ class RoughWizardTest {
     }
 
     @Test
+    fun `B-87 - an added run with an almost empty result asks for the window with the found points, and a good run whose points the import skips does not`() = withRoot { root ->
+        val before = PoorDetectionAsk.open
+        val asked = ArrayList<PoorDetection.Facts>()
+        try {
+            PoorDetectionAsk.open = { asked += it; true }
+            fun run(rallies: Int, plan: ImportPlan, stamp: String) {
+                val engine = FakeEngine()
+                val host = Host(root.project, root.video).apply { this.plan = plan }
+                wizard(root, engine, host) { wizard, frame ->
+                    edt {
+                        wizard.show(RoughWizard.Step.RANGE)
+                        frame.button("detect-next").doClick()
+                        frame.button("detect-format-0").doClick()
+                        frame.button("detect-start").doClick()
+                    }
+                    // The import of the host: the record of the run (the real import writes it)
+                    org.litvin.autodetect.DetectJson.mapper.writeValue(
+                        File(File(root.project, DetectImport.FOLDER).apply { mkdirs() }, "import-$stamp.json"),
+                        org.litvin.autodetect.ImportRecord(stamp, "result-$stamp.json", DetectSettings(), plan.rows),
+                    )
+                    // One rally each 60 s in 1 h of video
+                    val list = (0 until rallies).joinToString(",") { "{\"start\": ${it * 60 + 5}.0, \"end\": ${it * 60 + 15}.0}" }
+                    val file = root.result("{\"videoSeconds\": 3600, \"rallies\": [$list]}")
+                    edt { engine.publish(DetectState.Finished(root.project, file)) }
+                    edt { }
+                    assertEquals(1, host.imports.size)
+                }
+            }
+            // 5 points in 1 h: poor; the window gets the found points and the length of the video
+            run(5, ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), listOf(ImportRow(0, pointId = "a"))), "20261223-100000")
+            assertEquals(listOf(PoorDetection.Facts(PoorDetection.Moment.DETECTED, 5, 3600)), asked)
+            assertTrue(PoorDetectionAsk.asked(root.project, "import-20261223-100000.json"))
+            // A second run of 60 points: the project has a point at each rally, so the import adds none: no window
+            run(60, ImportPlan(emptyList(), emptyMap(), emptyMap(), emptyList()), "20261223-110000")
+            assertEquals(1, asked.size)
+            assertEquals("import-20261223-110000.json", PoorDetectionRecord.read(root.project)?.importFile)
+            assertFalse(PoorDetectionAsk.asked(root.project, "import-20261223-110000.json"))
+        } finally {
+            PoorDetectionAsk.open = before
+        }
+    }
+
+    @Test
     fun `Detect points comes back to the Result step while no point of the added run is reviewed (A197)`() = withRoot { root ->
         val engine = FakeEngine()
         val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}, {"start": 30.0, "end": 40.0}]}""")

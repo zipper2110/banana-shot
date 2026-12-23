@@ -40,8 +40,8 @@ internal data class PoorDetectionRecord(
  * moments and over new starts of the app; never in label mode. When the window showed for a run, [asked] is true, and
  * the rating dialog does not open for that run.
  *
- * [open] shows the window and returns true when it showed. The window is not built yet (the author, 2026-12-23): the
- * stand-in shows nothing and returns false, so the app does not change for the user.
+ * [open] asks for the window and returns true when it will show ([org.litvin.ui.feedback.PoorDetectionPrompt.ask]).
+ * The app sets it at the start; the default (tests, tools) shows nothing and returns false.
  */
 internal object PoorDetectionAsk {
     @Volatile

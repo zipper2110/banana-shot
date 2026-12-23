@@ -400,6 +400,19 @@ object SwingApplicationFactory {
                     feedback.sendNow(FeedbackRequest(FeedbackTopic.OTHER, message = message), email)
                 }.isVisible = true
             }
+            // B-87 (the author, 2026-12-23): the window after a poor detection. It waits as the rating request does, and
+            // it sends through the feedback form, with no log. The rating request does not open for a run that showed it.
+            val poorPrompt = org.litvin.ui.feedback.PoorDetectionPrompt(
+                org.litvin.ui.feedback.PreferencesPoorDetectionMemory(applicationPreferences),
+                hints,
+                owner = { frame.rootPane },
+                canShow = { frame.isShowing && detectSetup?.engine?.state !is org.litvin.autodetect.DetectState.Running },
+                open = { facts, showStop, done ->
+                    org.litvin.ui.feedback.PoorDetectionDialog(frame, facts, feedbackPreferences.email, showStop, done).isVisible = true
+                },
+                send = { message, email -> feedback.sendNow(FeedbackRequest(FeedbackTopic.PROBLEM, message = message), email) },
+            )
+            org.litvin.ui.tabs.points.detect.PoorDetectionAsk.open = poorPrompt::ask
             val commentStyles = PreferencesCommentStyleDefaults(applicationPreferences)
             val scoreboardPreferences = services.preferences.node(PreferencesProvider.SCOREBOARD)
             // The default scoring mode of new projects (B-68). The Points tab and More > Settings share it.

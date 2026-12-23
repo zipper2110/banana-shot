@@ -46,6 +46,8 @@ internal object PoorDetection {
      * - [rangeSeconds]: the length of the detected range (the video when the run had no range); 0 when not known.
      * - [declined], [back], [added], [kept]: the counts of the review (of the checked part, for [Moment.LEFT]); 0 before
      *   the review. [kept] is "right as found" (the detected points that stay, with their bounds moved or not).
+     * - [moved]: the kept points with a start or an end moved by more than 1 s ([ReviewTally.moved]). Only for the
+     *   window: moved bounds are not a repair of the rule.
      */
     data class Facts(
         val moment: Moment,
@@ -56,6 +58,7 @@ internal object PoorDetection {
         val back: Int = 0,
         val added: Int = 0,
         val kept: Int = 0,
+        val moved: Int = 0,
     )
 
     /**
@@ -114,7 +117,7 @@ internal object PoorDetection {
         if (repairs == 0) return null
         // repairs / final >= limit, with no division (final 0: bad)
         if (repairs * 100L < REPAIR_PERCENT.toLong() * tally.final) return null
-        return Facts(moment, tally.final, rangeSeconds, tally.detected, declined, tally.back, tally.added, tally.kept)
+        return Facts(moment, tally.final, rangeSeconds, tally.detected, declined, tally.back, tally.added, tally.kept, tally.moved)
     }
 
     /**

@@ -284,6 +284,10 @@
         </profile>
         <profile>
             <id>ui-flow</id>
+            <properties>
+                <!-- True: only the hotkey suite runs (B-88). -->
+                <uiflow.hotkeysOnly>false</uiflow.hotkeysOnly>
+            </properties>
             <build>
                 <plugins>
                     <plugin>
@@ -300,6 +304,11 @@
                                     <includes>
                                         <include>**/*UiFlowIT.*</include>
                                     </includes>
+                                    <!-- The hotkey suite runs in its own fork with its own time limit (B-88). -->
+                                    <excludes>
+                                        <exclude>**/Hotkeys*UiFlowIT.*</exclude>
+                                    </excludes>
+                                    <skipITs>${uiflow.hotkeysOnly}</skipITs>
                                     <forkCount>1</forkCount>
                                     <reuseForks>true</reuseForks>
                                     <parallel>none</parallel>
@@ -308,6 +317,29 @@
                                          it at 180 s in most runs (B-64). The job limit of 45 min still stops
                                          a fork that does not end. -->
                                     <forkedProcessTimeoutInSeconds>600</forkedProcessTimeoutInSeconds>
+                                    <systemPropertyVariables>
+                                        <bananashot.uiFlow>true</bananashot.uiFlow>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <!-- B-88: all hotkeys on all screens, with real keys in the real window.
+                                     The goal is less than 10 minutes. Run it alone with
+                                     -Duiflow.hotkeysOnly=true. -->
+                                <id>ui-flow-hotkeys</id>
+                                <goals>
+                                    <goal>integration-test</goal>
+                                    <goal>verify</goal>
+                                </goals>
+                                <configuration>
+                                    <includes>
+                                        <include>**/Hotkeys*UiFlowIT.*</include>
+                                    </includes>
+                                    <forkCount>1</forkCount>
+                                    <reuseForks>true</reuseForks>
+                                    <parallel>none</parallel>
+                                    <forkedProcessTimeoutInSeconds>900</forkedProcessTimeoutInSeconds>
+                                    <summaryFile>${project.build.directory}/failsafe-reports/failsafe-summary-hotkeys.xml</summaryFile>
                                     <systemPropertyVariables>
                                         <bananashot.uiFlow>true</bananashot.uiFlow>
                                     </systemPropertyVariables>

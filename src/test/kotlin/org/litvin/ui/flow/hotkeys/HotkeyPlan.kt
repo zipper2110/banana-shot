@@ -18,13 +18,15 @@ internal fun interface Effect {
  * @property tab the sidebar button of the tab after the key. Null: the open tab must not change.
  * @property press false when the check found that the key does not apply now. Then the runner does not press it.
  */
-internal class Expectation(
+internal data class Expectation(
     val description: String,
     val met: () -> Boolean,
     val actual: () -> String = { "" },
     val undo: () -> Unit = {},
     val tab: String? = null,
     val press: Boolean = true,
+    /** Runs after the check, also when the effect did not come: it closes what the check opened. */
+    val cleanup: () -> Unit = {},
 )
 
 /** One key of a row of the inventory, and its effect on a screen. */
@@ -54,10 +56,20 @@ internal data class ScreenPlan(
  */
 internal data class KnownFault(val label: String, val fault: String)
 
-/** Runs the plans and collects the failures. One failure does not stop the other checks. */
-internal class HotkeyRunner(private val swing: HotkeySwing, private val knownFaults: List<KnownFault>) {
+/**
+ * Runs the plans and collects the failures. One failure does not stop the other checks. With [basic], the runner
+ * presses only the probe keys (Space and the seek keys) after each arrival and each usual action: this is the kind of
+ * fault that the user found (B-88).
+ */
+internal class HotkeyRunner(
+    private val swing: HotkeySwing,
+    private val knownFaults: List<KnownFault> = emptyList(),
+    private val basic: Boolean = false,
+) {
     private val failures = mutableListOf<String>()
     private val failedLabels = mutableSetOf<String>()
+    /** The labels of all checks that ran. A known fault counts as fixed only when its check ran and passed. */
+    private val ranLabels = mutableSetOf<String>()
     private var checks = 0
 
     fun run(plan: ScreenPlan) {
@@ -65,7 +77,7 @@ internal class HotkeyRunner(private val swing: HotkeySwing, private val knownFau
             val where = "${plan.screen} after ${arrival.name}"
             if (!attempt("$where: arrive") { arrival.go(swing) }) continue
             checkFocus(where)
-            plan.keys.forEach { check(where, it) }
+            (if (basic) plan.probes else plan.keys).forEach { check(where, it) }
             for (action in plan.actions) {
                 val afterAction = "$where, then ${action.name}"
                 if (!attempt("$afterAction: action") { action.run(swing) }) continue
@@ -87,7 +99,7 @@ internal class HotkeyRunner(private val swing: HotkeySwing, private val knownFau
     /** Fails the test with all failures, and with each known fault that does not fail now. */
     fun finish() {
         val unknown = failures.filter { failure -> knownFaults.none { failure.startsWith(it.label) } }
-        val fixed = knownFaults.filter { it.label !in failedLabels }
+        val fixed = knownFaults.filter { known -> known.label !in failedLabels && ranLabels.any { it.startsWith(known.label) } }
         val text = buildString {
             if (unknown.isNotEmpty()) appendLine("${unknown.size} hotkey checks failed (of $checks):").also { unknown.forEach { appendLine("- $it") } }
             if (fixed.isNotEmpty()) appendLine("Known faults that do not fail now (remove them from the list):").also { fixed.forEach { appendLine("- ${it.label}") } }
@@ -101,6 +113,7 @@ internal class HotkeyRunner(private val swing: HotkeySwing, private val knownFau
     private fun check(where: String, key: KeyCheck) {
         checks++
         val label = "$where: ${key.stroke} (${key.rowId})"
+        ranLabels += label
         val tab = swing.openTab()
         val expectation = try {
             key.effect.start(swing)
@@ -122,6 +135,7 @@ internal class HotkeyRunner(private val swing: HotkeySwing, private val knownFau
         val expectedTab = expectation.tab ?: tab
         if (tabAfter != expectedTab) fail(label, "the open tab is $tabAfter, expected $expectedTab")
         if (met) runCatching(expectation.undo).exceptionOrNull()?.let { fail(label, "the undo failed: $it") }
+        runCatching(expectation.cleanup).exceptionOrNull()?.let { fail(label, "the cleanup failed: $it") }
     }
 
     private fun checkFocus(where: String) {
@@ -140,6 +154,8 @@ internal class HotkeyRunner(private val swing: HotkeySwing, private val knownFau
     private fun fail(label: String, text: String) {
         knownFaults.firstOrNull { label.startsWith(it.label) }?.let { failedLabels += it.label }
         failures += "$label: $text"
+        // The CI log shows each failure at once, with no download of the artifacts
+        println("HOTKEY FAILURE: $label: $text")
     }
 
     companion object {
@@ -173,15 +189,32 @@ internal object Effects {
      * A seek by [deltaMs] from the playhead. The check first moves the playhead to [startMs], so that the seek is
      * inside the video and inside a trim range.
      */
-    fun seek(screen: MediaScreen, deltaMs: Long, startMs: Long = 5_000L, toleranceMs: Long = 100L) = Effect { swing ->
+    /**
+     * A seek of [deltaMs] from [startMs]. The default start keeps the target away from the ends of the 10 s video.
+     * With [clamped], a seek in the direction of [deltaMs] and not farther is also correct: the review keeps the
+     * player in the range of its point.
+     */
+    fun seek(
+        screen: MediaScreen,
+        deltaMs: Long,
+        startMs: Long = 5_000L - deltaMs / 2,
+        toleranceMs: Long = 100L,
+        clamped: Boolean = false,
+    ) = Effect { swing ->
         swing.seekPlayer(screen, startMs)
         swing.waitFor { swing.positionMs(screen) == startMs }
         val from = swing.calls.size
-        val target = startMs + deltaMs
+        // A back seek while the video plays goes 0.5 s farther (RelativeSeek.kt)
+        val playing = swing.player(screen)?.status() == org.litvin.media.PlayerStatus.PLAYING
+        val target = startMs + org.litvin.media.relativeSeekDeltaMs(deltaMs, playing)
         Expectation(
             description = "a seek on $screen to about $target ms",
             met = {
-                swing.callsSince(from, screen).any { it.action == "seek" && kotlin.math.abs((it.detail?.toLongOrNull() ?: -1) - target) <= toleranceMs }
+                swing.callsSince(from, screen).any {
+                    val to = it.detail?.toLongOrNull() ?: return@any false
+                    it.action == "seek" && (kotlin.math.abs(to - target) <= toleranceMs ||
+                        clamped && to != startMs && (to - startMs) * deltaMs > 0 && kotlin.math.abs(to - startMs) <= kotlin.math.abs(deltaMs) + toleranceMs)
+                }
             },
             actual = { "calls ${swing.callsSince(from, screen)}" },
         )
@@ -283,9 +316,18 @@ internal object MoreEffects {
         Expectation("the saved outcomes change from $before", { outcomes() != before }, { "${outcomes()}" })
     }
 
+    /** The saved start or end of a point changes. [prepare] runs first. */
+    fun boundsChange(prepare: (HotkeySwing) -> Unit = {}) = Effect { swing ->
+        prepare(swing)
+        fun bounds() = org.litvin.points.EdlIO.readForProjectDir(swing.projectDirectory.toString()).points.map { it.startMs to it.endMs }
+        val before = bounds()
+        Expectation("the saved bounds of a point change from $before", { bounds() != before }, { "${bounds()}" })
+    }
+
     /** The Help window opens. The undo closes it with Esc. */
     fun helpOpens() = Effect { swing ->
         Expectation("the Help window shows", { swing.isShowing("help-content") }, { "windows ${swing.windowNames()}" }, {
+            swing.requireFocusInWindowOf("help-content")
             swing.press("ESCAPE")
             check(swing.waitFor { !swing.isShowing("help-content") }) { "Esc did not close the Help window" }
         })

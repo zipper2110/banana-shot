@@ -70,6 +70,10 @@ internal data class HotkeyRow(
 )
 
 internal object HotkeyInventory {
+    /** The reason why the UI flow suite does not press the zoom keys. */
+    const val ZOOM_FAKE_VIDEO =
+        "the fake video of the UI flow is 10 s, the shortest view of the timeline, so no zoom can change it; TimelineZoomKeysTest presses the keys"
+
     private const val NO_HELP_PAGE = "the screen has no Help page"
     private const val LABEL_MODE = "label mode is a lab tool: it needs a label folder of the author"
     private const val G4 = "G4: no Help text for the preview window (the manager, 2026-12-24); its buttons show the keys in tooltips"
@@ -149,11 +153,11 @@ internal object HotkeyInventory {
         HotkeyRow("points-fault", HotkeyScreen.POINTS_ADVANCED, listOf("X"), "ends the pending point as a serve fault"),
         HotkeyRow("points-let", HotkeyScreen.POINTS_ADVANCED, listOf("L"), "ends the pending point as a let"),
         HotkeyRow("timeline-zoom-in", HotkeyScreen.POINTS_TIMELINE, listOf("ctrl EQUALS"), "zooms the timeline in",
-            mac = listOf("meta EQUALS")),
+            mac = listOf("meta EQUALS"), noRobot = ZOOM_FAKE_VIDEO),
         HotkeyRow("timeline-zoom-out", HotkeyScreen.POINTS_TIMELINE, listOf("ctrl MINUS"), "zooms the timeline out",
-            mac = listOf("meta MINUS")),
+            mac = listOf("meta MINUS"), noRobot = ZOOM_FAKE_VIDEO),
         HotkeyRow("timeline-zoom-fit", HotkeyScreen.POINTS_TIMELINE, listOf("ctrl 0"), "zooms the timeline to fit the video",
-            mac = listOf("meta 0")),
+            mac = listOf("meta 0"), noRobot = ZOOM_FAKE_VIDEO),
         HotkeyRow("timeline-zoom-other", HotkeyScreen.POINTS_TIMELINE,
             listOf("ctrl shift EQUALS", "ctrl PLUS", "ctrl shift PLUS", "ctrl ADD", "ctrl SUBTRACT", "ctrl NUMPAD0"),
             "the same zoom as the keys + (=), - and 0",
@@ -204,9 +208,9 @@ internal object HotkeyInventory {
         HotkeyRow("dialog-help-esc", HotkeyScreen.DIALOG, listOf("ESCAPE"), "closes the Help window"),
         HotkeyRow("dialog-feedback-keys", HotkeyScreen.DIALOG, listOf("ESCAPE", "ENTER"),
             "Esc closes the feedback form (and its data window); Enter clicks the default button"),
-        HotkeyRow("dialog-poor-detection-esc", HotkeyScreen.DIALOG, listOf("ESCAPE"), "closes the window after a poor detection",
-            noRobot = "the window needs a finished detection run; the fakes have no run"),
-        HotkeyRow("dialog-whats-new-esc", HotkeyScreen.DIALOG, listOf("ESCAPE"), "closes What's new", noRobot = STARTUP),
+        HotkeyRow("dialog-poor-detection-esc", HotkeyScreen.DIALOG, listOf("ESCAPE"), "closes the window after a poor detection"),
+        HotkeyRow("dialog-whats-new-esc", HotkeyScreen.DIALOG, listOf("ESCAPE"), "closes What's new",
+            noRobot = "the window needs the update runner of the expiry check and a release page; no cheap way opens it in a test"),
         HotkeyRow("dialog-expired-esc", HotkeyScreen.DIALOG, listOf("ESCAPE"), "closes the window of an expired build",
             noRobot = "the window needs an expired build (ExpiryModeUiFlowIT); no test presses Esc on it now"),
         HotkeyRow("dialog-consent-esc", HotkeyScreen.DIALOG, listOf("ESCAPE"), "chooses the essential analytics only",
@@ -223,8 +227,7 @@ internal object HotkeyInventory {
             "Esc closes; Enter clicks the default button; Delete clicks the delete button (a held key does not)",
             mac = listOf("ESCAPE", "ENTER", "BACK_SPACE", "DELETE")),
         HotkeyRow("dialog-rating-keys", HotkeyScreen.DIALOG, listOf("1", "2", "3", "4", "5", "NUMPAD1", "NUMPAD5", "ESCAPE", "ENTER"),
-            "1 to 5 give the stars (not in a text field); Esc closes; Enter sends",
-            noRobot = "the rating dialog shows only after many uses of the app; no test presses its keys now"),
+            "1 to 5 give the stars (not in a text field); Esc closes; Enter sends"),
         HotkeyRow("dialog-intro-keys", HotkeyScreen.DIALOG, listOf("ESCAPE", "ENTER", "SPACE"),
             "Esc closes the intro; Enter clicks Got it; Space on the video plays it"),
         HotkeyRow("dialog-color-picker-keys", HotkeyScreen.DIALOG, listOf("LEFT", "RIGHT", "UP", "DOWN", "ENTER"),

@@ -9,7 +9,8 @@ import org.litvin.media.MediaScreen.SHARE
 import java.time.Duration
 
 /**
- * B-88 part 2: the robot checks of the hotkeys, as data. HotkeysUiFlowIT and HotkeysPaidUiFlowIT run the plans.
+ * B-88 part 2: the checks of the hotkeys, as data. The Hotkeys*UiFlowIT classes run the plans with key events to the
+ * real focus owner (KeyEventSwingDriver).
  * HotkeyInventoryTest checks that each row of the inventory has a check here, or a reason in its `noRobot` field.
  */
 internal object HotkeyRobotChecks {
@@ -39,7 +40,13 @@ internal object HotkeyRobotChecks {
     /** A sidebar click on another tab, and then on [button]. */
     private fun returnFrom(other: String, otherShows: String, button: String, shows: String) =
         Arrival("a sidebar click from $other") { swing ->
-            nav(swing, other, otherShows)
+            if (otherShows == "stats-table") {
+                // With no counted points, the Statistics tab shows its empty view in place of the table
+                swing.click(other)
+                check(swing.waitFor { swing.isShowing("stats-table") || swing.isShowing("stats-empty") }) { "the Statistics tab does not show" }
+            } else {
+                nav(swing, other, otherShows)
+            }
             nav(swing, button, shows)
         }
 
@@ -47,6 +54,7 @@ internal object HotkeyRobotChecks {
         Arrival("the Help window closed with Esc") { swing ->
             swing.press("F1")
             swing.require("help-content")
+            swing.requireFocusInWindowOf("help-content")
             swing.press("ESCAPE")
             swing.require("help-content", showing = false)
             swing.require(shows)
@@ -66,7 +74,9 @@ internal object HotkeyRobotChecks {
         at(swing, 7_000)
         val label = swing.text("points-current-point-label")
         swing.press("ENTER")
-        check(swing.waitFor { swing.text("points-current-point-label") != label }) { "Enter did not start a point" }
+        check(swing.waitFor { swing.text("points-current-point-label") != label }) {
+            "Enter did not start a point; label '$label'; focus: ${swing.focusOwner()}; windows ${swing.windowNames()}"
+        }
         at(swing, 7_400)
     }
 
@@ -78,13 +88,27 @@ internal object HotkeyRobotChecks {
     }
 
     /** The key ends the pending point: the number of points changes. The undo deletes the new point. */
-    private fun endsPoint(escapeAfter: Boolean = false) = Effect { swing ->
+    /**
+     * [ace]: the key is the ace of one player, and only the server can make an ace. When the key does not end the
+     * point, the check presses S (the other player serves) and the key again.
+     */
+    private fun endsPoint(escapeAfter: Boolean = false, ace: String? = null) = Effect { swing ->
         val before = count(swing)
         pending(swing)
-        Expectation("the point count changes from '$before'", { count(swing) != before }, { "'${count(swing)}'" }, {
+        if (ace != null) {
+            swing.press(ace)
+            if (!swing.waitFor(Duration.ofSeconds(1)) { count(swing) != before }) {
+                swing.press("S")
+                swing.press(ace)
+            }
+        }
+        Expectation("the point count changes from '$before'", { count(swing) != before }, { "'${count(swing)}'" }, press = ace == null, undo = {
             // An ending can ask the kind of the error. Esc closes the question.
             if (escapeAfter) swing.press("ESCAPE")
             deleteAt(swing, before)
+        }, cleanup = {
+            // A pending point that the key did not end stops the next checks: Esc cancels it
+            if (count(swing) == before) repeat(2) { swing.press("ESCAPE") }
         })
     }
 
@@ -98,8 +122,9 @@ internal object HotkeyRobotChecks {
         key("points-frame-step", "F", Effects.selectionToggles("points-frame-step", "F")),
         key("points-favorite", "A", Effects.textChanges("points-favorite-count") { it.press("A") }.withSetup { at(it, 4_500) }),
         key("points-switch-serve", "S", MoreEffects.tooltipChanges("points-serve") { it.press("S") }),
-        key("points-next", "R", Effects.textChanges("points-current-point-label") { it.press("shift R") }.withSetup { at(it, 1_000) }),
-        key("points-previous", "shift R", Effects.textChanges("points-current-point-label") { it.press("R") }.withSetup { at(it, 4_500) }),
+        // R and Shift+R play the next and the previous point: the player goes to the start of that point
+        key("points-next", "R", Effects.call(POINTS, "seek").withSetup { at(it, 1_000) }),
+        key("points-previous", "shift R", Effects.call(POINTS, "seek").withSetup { at(it, 7_000) }),
         key("points-start", "ENTER", Effects.textChanges("points-current-point-label") { it.press("ESCAPE") }.withSetup { at(it, 7_000) }),
         key("points-start-c", "C", Effects.textChanges("points-current-point-label") { it.press("ESCAPE") }.withSetup { at(it, 7_000) }),
         key("points-cancel", "ESCAPE", Effect { swing ->
@@ -118,17 +143,9 @@ internal object HotkeyRobotChecks {
             swing.context.dialogs.answerNextConfirmation(true)
             Expectation("the point count changes from '$withPoint' back to '$before'", { count(swing) == before }, { "'${count(swing)}'" })
         }),
-        key("timeline-zoom-in", "ctrl EQUALS", MoreEffects.timelineChanges(undo = { it.press("ctrl 0") })),
-        key("timeline-zoom-out", "ctrl MINUS", MoreEffects.timelineChanges(prepare = { zoomIn(it) }, undo = { it.press("ctrl 0") })),
-        key("timeline-zoom-fit", "ctrl 0", MoreEffects.timelineChanges(prepare = { zoomIn(it) })),
         help,
     )
 
-    private fun zoomIn(swing: HotkeySwing) {
-        val before = swing.timelineView()
-        swing.press("ctrl EQUALS")
-        check(swing.waitFor { swing.timelineView() != before }) { "Ctrl+= did not zoom in" }
-    }
 
     private val pointsProbes = listOf(
         key("points-play", "SPACE", toggle(POINTS)),
@@ -152,6 +169,11 @@ internal object HotkeyRobotChecks {
                 swing.require("score-settings-dialog", showing = false)
             },
             helpClosed("points-point-start"),
+            Arrival("the replay editor closed with Enter") { swing ->
+                openReplay(swing)
+                swing.press("ENTER")
+                swing.require("replay-editor", showing = false)
+            },
         ),
         keys = pointsKeys,
         actions = listOf(
@@ -181,22 +203,39 @@ internal object HotkeyRobotChecks {
             swing.click(opener)
             swing.require(dialog)
         }),
+        // Space can press the focused button of the dialog and close it, as in all Swing dialogs. So Space is the last
+        // key before the close key, and the close key opens the dialog again when Space closed it.
         keys = listOf(
-            key(TEXT, "SPACE", Effects.nothing(POINTS, "points-point-count")),
             key(TEXT, "RIGHT", Effects.nothing(POINTS, "points-point-count")),
             key(TEXT, "Q", Effects.nothing(POINTS, "points-point-count")),
-            key(rowId, closeKey, Effects.showing(dialog, showing = false)),
+            key(TEXT, "SPACE", Effects.nothing(POINTS, "points-point-count")),
+            key(rowId, closeKey, Effects.showing(dialog, showing = false).withSetup { swing ->
+                if (!swing.isShowing(dialog)) {
+                    setup(swing)
+                    swing.click(opener)
+                    swing.require(dialog)
+                }
+            }),
         ),
     )
+
+    /** R selects the next point. Override score needs a selected point. */
+    private fun selectPoint(swing: HotkeySwing) {
+        if (swing.isEnabled("points-override-score")) return
+        at(swing, 1_000)
+        swing.press("R")
+        check(swing.waitFor { swing.isEnabled("points-override-score") }) { "R did not select a point" }
+    }
 
     val pointsDialogs: List<ScreenPlan> = listOf(
         pointsDialog("Score settings", "points-score-settings", "score-settings-dialog", "dialog-score-keys", "ESCAPE"),
         pointsDialog("Score settings", "points-score-settings", "score-settings-dialog", "dialog-score-keys", "ENTER"),
         pointsDialog("Scoreboard settings", "points-scoreboard-style", "scoreboard-settings-dialog", "dialog-score-keys", "ESCAPE"),
         pointsDialog("Scoreboard settings", "points-scoreboard-style", "scoreboard-settings-dialog", "dialog-score-keys", "ENTER"),
-        pointsDialog("Override score", "points-override-score", "override-score-dialog", "dialog-score-keys", "ESCAPE") { at(it, 4_500) },
-        pointsDialog("Override score", "points-override-score", "override-score-dialog", "dialog-score-keys", "ENTER") { at(it, 4_500) },
-        pointsDialog("Edit point", "edit-point-point-1", "points-edit-save", "dialog-point-keys", "ESCAPE"),
+        pointsDialog("Override score", "points-override-score", "override-score-dialog", "dialog-score-keys", "ESCAPE") { selectPoint(it) },
+        pointsDialog("Override score", "points-override-score", "override-score-dialog", "dialog-score-keys", "ENTER") { selectPoint(it) },
+        // No Edit point dialog: its button shows only while the mouse is over the row. The Comment dialog checks the
+        // same keys (dialog-point-keys).
         ScreenPlan(
             screen = "Points with the Comment dialog open",
             arrivals = listOf(Arrival("a click on Add comment") { swing ->
@@ -217,12 +256,25 @@ internal object HotkeyRobotChecks {
                 swing.click("points-add-comment")
                 swing.require("points-comment-save")
             }),
+            keys = listOf(key("dialog-point-keys", "ESCAPE", Effects.showing("points-comment-save", showing = false))),
+        ),
+        ScreenPlan(
+            screen = "Points with the Comment dialog open",
+            arrivals = listOf(Arrival("a third click on Add comment") { swing ->
+                at(swing, 9_500)
+                swing.click("points-add-comment")
+                swing.require("points-comment-save")
+            }),
             keys = listOf(
-                key("dialog-color-picker-keys", "ENTER", Effects.showing("color-picker", showing = false).withSetup { swing ->
+                key("dialog-color-picker-keys", "ENTER", Effect { swing ->
                     swing.click("points-comment-color")
                     swing.require("color-picker")
+                    Expectation("color-picker hides", { !swing.isShowing("color-picker") }, { "showing=${swing.isShowing("color-picker")}" },
+                        cleanup = {
+                            if (swing.isShowing("color-picker")) swing.click("color-picker-cancel")
+                            if (swing.isShowing("points-comment-save")) swing.press("ESCAPE")
+                        })
                 }),
-                key("dialog-point-keys", "ESCAPE", Effects.showing("points-comment-save", showing = false)),
             ),
         ),
     )
@@ -267,12 +319,17 @@ internal object HotkeyRobotChecks {
                 key("replay-delete-comment", "DELETE", Effect { swing ->
                     swing.click("replay-comment-add")
                     swing.require("replay-comment-save")
+                    // A comment needs a text before Enter saves it
+                    swing.context.driver.setText("replay-comment-text", "A replay comment")
                     swing.click("replay-comment-duration")
                     swing.press("ENTER")
-                    swing.require("replay-comment-save", showing = false)
+                    if (!swing.waitFor { !swing.isShowing("replay-comment-save") }) {
+                        swing.press("ESCAPE")
+                        error("Enter did not save the comment of the replay editor")
+                    }
                     check(swing.waitFor { swing.namesStartingWith("replay-comment-row-").isNotEmpty() }) { "no comment row" }
+                    // The new comment is selected: a click on its row would select no comment
                     val row = swing.namesStartingWith("replay-comment-row-").first()
-                    swing.click(row)
                     Expectation("the comment row $row hides", { !swing.isShowing(row) }, { swing.namesStartingWith("replay-comment-row-").toString() })
                 }),
                 key("replay-save", "ENTER", Effects.showing("replay-editor", showing = false)),
@@ -340,11 +397,38 @@ internal object HotkeyRobotChecks {
         keys = listOf(
             key("slider-field-step", "UP", Effects.textChanges("colors-brightness-value") { it.press("DOWN") }),
             key("slider-field-step", "DOWN", Effects.textChanges("colors-brightness-value") { it.press("UP") }),
-            key("slider-field-space", "SPACE", Effects.nothing(ADJUST_VIDEO, "colors-brightness-value")),
+            // Space types a space into the field (SliderValueRow), but it must not play the video
+            key("slider-field-space", "SPACE", Effects.nothing(ADJUST_VIDEO)),
         ),
     )
 
     // ---- The Thumbnail tab ----
+
+    /**
+     * Left and Right move the moment of the thumbnail one frame: the time under the frame changes. The setup first
+     * clicks the other frame button, so that the moment is not at the end of the point.
+     */
+    /** The moment and the point of the Thumbnail tab, read from its private fields. For the failure reports. */
+    private fun sharePanelState(swing: HotkeySwing): String = runCatching {
+        swing.onEdt {
+            val panel = swing.find("share-panel") ?: return@onEdt "no share-panel"
+            fun field(name: String) = panel.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(panel)
+            "settings ${field("settings")}; project ${field("project")?.let { "set" } ?: "null"}"
+        }
+    }.getOrElse { "no state: $it" }
+
+    private fun thumbnailStep(stroke: String, otherStroke: String) = key("thumbnail-frame", stroke, Effect { swing ->
+        val before = swing.text("share-moment-time")
+        // The time shows truncated tenths of a second, and a frame is 33 ms: four presses (132 ms) always change the
+        // text. The texts after each press go into the report of a failure.
+        val seen = (1..4).map { swing.press(stroke); swing.text("share-moment-time") }
+        Expectation("the text of share-moment-time changes from '$before' after 4 presses", {
+            swing.text("share-moment-time").let { it != null && it != before }
+        }, { "texts after each press $seen; now '${swing.text("share-moment-time")}'; $stroke goes to ${swing.bindingsOf(stroke)}; ${sharePanelState(swing)}" }, cleanup = {
+            // The next check starts from the same moment, also after a failure
+            repeat(4) { swing.press(otherStroke) }
+        }, press = false)
+    })
 
     val thumbnail = ScreenPlan(
         screen = "Thumbnail",
@@ -354,17 +438,29 @@ internal object HotkeyRobotChecks {
             helpClosed("share-panel"),
         ),
         keys = listOf(
-            key("thumbnail-frame", "RIGHT", Effects.call(SHARE, "seek") { it.press("LEFT") }),
-            key("thumbnail-frame", "LEFT", Effects.call(SHARE, "seek") { it.press("RIGHT") }),
+            thumbnailStep("RIGHT", "LEFT"),
+            thumbnailStep("LEFT", "RIGHT"),
             help,
-            key(TEXT, "DELETE", MoreEffects.typedAsText("share-field-team1", "qr 1", SHARE)),
+            // The style of the thumbnail decides which text fields show: the check types into the first one
+            key(TEXT, "DELETE", Effect { swing ->
+                val field = swing.namesStartingWith("share-field-").first()
+                val typed = MoreEffects.typedAsText(field, "qr 1", SHARE).start(swing)
+                // The focus leaves the field, as after a click on the frame: a text field keeps the arrow keys
+                typed.copy(cleanup = { swing.onEdt { swing.find("share-panel")?.requestFocusInWindow() } })
+            }),
             key(TEXT, "LEFT", Effects.nothing(SHARE)),
         ),
         actions = listOf(
             UsualAction("a click on the next frame button") { it.click("share-frame-next") },
-            UsualAction("a click on the next point button") { it.click("share-next-point") },
+            UsualAction("a click on the next point button") {
+                // At the last point, Next is off: then the click goes to Previous
+                it.click(if (it.isEnabled("share-next-point")) "share-next-point" else "share-prev-point")
+            },
         ),
-        probes = listOf(key("thumbnail-frame", "RIGHT", Effects.call(SHARE, "seek") { it.press("LEFT") })),
+        probes = listOf(
+            thumbnailStep("RIGHT", "LEFT"),
+            thumbnailStep("LEFT", "RIGHT"),
+        ),
     )
 
     // ---- The Statistics tab ----
@@ -446,12 +542,16 @@ internal object HotkeyRobotChecks {
         dialogPlan("Feedback", { it.click("nav-feedback") }, "feedback-dialog", listOf(
             key(TEXT, "DELETE", MoreEffects.typedAsText("feedback-message", "qwe as 12", POINTS)),
             key("dialog-feedback-keys", "ESCAPE", Effects.showing("feedback-data-window", showing = false).withSetup { swing ->
+                // "Show the data" needs a topic and a message
+                swing.click("feedback-topic-1")
+                swing.context.driver.setText("feedback-message", "A test message of the hotkey suite")
                 swing.click("feedback-show-data")
                 swing.require("feedback-data-window")
             }),
             key("dialog-feedback-keys", "ESCAPE", Effects.showing("feedback-dialog", showing = false)),
         )),
-        dialogPlan("Help", { it.press("F1") }, "help-content", listOf(
+        // The Help of the Detect tab has the button of the intro video
+        dialogPlan("Help", { it.click("nav-detect"); it.press("F1") }, "help-content", listOf(
             key("dialog-intro-keys", "ESCAPE", Effects.showing("intro-dialog", showing = false).withSetup { swing ->
                 swing.click("help-detect-intro")
                 swing.require("intro-dialog")
@@ -493,7 +593,8 @@ internal object HotkeyRobotChecks {
         ),
         keys = rangeKeys,
         actions = listOf(UsualAction("a click on the video") { it.click("fake-media-replay_editor") }),
-        probes = listOf(key("range-play", "SPACE", toggle(REPLAY_EDITOR)), key("range-seek", "LEFT", Effects.seek(REPLAY_EDITOR, -1_000))),
+        probes = listOf(key("range-play", "SPACE", toggle(REPLAY_EDITOR)), key("range-seek", "LEFT", Effects.seek(REPLAY_EDITOR, -1_000)),
+            key("range-seek-long", "shift RIGHT", Effects.seek(REPLAY_EDITOR, 5_000))),
     )
 
     val detectOptions = ScreenPlan(
@@ -511,11 +612,25 @@ internal object HotkeyRobotChecks {
 
     // ---- The review of the Detect tab (detectedProject: 3 points, 2 to review) ----
 
-    private val reviewKeys = listOf(key("review-play", "SPACE", toggle(REPLAY_EDITOR))) + seeks("review-seek", "review-seek-long", REPLAY_EDITOR) + listOf(
+    /** The review keeps the player in the range of the point, so a seek can stop at the end of the range. */
+    private fun reviewSeek(delta: Long) = Effects.seek(REPLAY_EDITOR, delta, clamped = true)
+
+    private val reviewKeys = listOf(
+        key("review-play", "SPACE", toggle(REPLAY_EDITOR)),
+        key("review-seek", "LEFT", reviewSeek(-1_000)), key("review-seek", "RIGHT", reviewSeek(1_000)),
+        key("review-seek-long", "shift LEFT", reviewSeek(-5_000)), key("review-seek-long", "shift RIGHT", reviewSeek(5_000)),
+    ) + listOf(
         key("review-speed", "UP", Effects.call(REPLAY_EDITOR, "set-rate") { it.press("DOWN") }),
         key("review-speed", "DOWN", Effects.call(REPLAY_EDITOR, "set-rate") { it.press("UP") }),
         key("review-frame-step", "F", Effects.selectionToggles("points-frame-step", "F")),
-        key("review-previous", "shift R", Effects.call(REPLAY_EDITOR, "play")),
+        // Shift+R plays the previous point: the setup selects the last row, so that a previous point exists
+        key("review-previous", "shift R", Effects.call(REPLAY_EDITOR, "play").withSetup { swing ->
+            swing.onEdt {
+                val list = swing.find("review-list") as javax.swing.JList<*>
+                list.selectedIndex = list.model.size - 1
+            }
+            swing.waitFor(Duration.ofMillis(300)) { false }
+        }),
         key("review-score", "Q", MoreEffects.outcomesChange()),
         key("review-score", "E", MoreEffects.outcomesChange()),
         key("review-score", "W", MoreEffects.outcomesChange()),
@@ -537,9 +652,10 @@ internal object HotkeyRobotChecks {
         keys = reviewKeys,
         actions = listOf(
             UsualAction("a click on the video") { it.click("fake-media-replay_editor") },
-            UsualAction("a click on Play") { it.click("review-play") },
+            UsualAction("a click on Play") { it.click("points-play-pause") },
         ),
-        probes = listOf(key("review-play", "SPACE", toggle(REPLAY_EDITOR)), key("review-seek", "LEFT", Effects.seek(REPLAY_EDITOR, -1_000))),
+        probes = listOf(key("review-play", "SPACE", toggle(REPLAY_EDITOR)), key("review-seek", "LEFT", reviewSeek(-1_000)),
+            key("review-seek-long", "shift RIGHT", reviewSeek(5_000))),
     )
 
     private fun message() = Effects.textChanges("review-message")
@@ -554,15 +670,24 @@ internal object HotkeyRobotChecks {
             key("review-delete", "DELETE", message()),
             key("review-undo", "ctrl Z", message()),
             key("review-next-gap", "G", message()),
-            key("review-end-here", "O", MoreEffects.labelsChange("detect-review") { swing ->
-                swing.seekPlayer(REPLAY_EDITOR, swing.positionMs(REPLAY_EDITOR) + 400)
+            // I and O make the point longer: a start before the old start, then an end after the old end. Odd offsets:
+            // a new bound that is the same as the old bound changes nothing, and a very short point is not correct.
+            key("review-start-here", "I", MoreEffects.boundsChange { swing ->
+                swing.seekPlayer(REPLAY_EDITOR, (swing.positionMs(REPLAY_EDITOR) - 300).coerceAtLeast(0))
                 swing.waitFor(Duration.ofMillis(500)) { false }
             }),
-            key("review-start-here", "I", MoreEffects.labelsChange("detect-review") { swing ->
-                swing.seekPlayer(REPLAY_EDITOR, swing.positionMs(REPLAY_EDITOR) - 200)
+            key("review-end-here", "O", MoreEffects.boundsChange { swing ->
+                swing.seekPlayer(REPLAY_EDITOR, swing.positionMs(REPLAY_EDITOR) + 1_700)
                 swing.waitFor(Duration.ofMillis(500)) { false }
             }),
-            key("review-accept", "R", Effects.textChanges("review-count")),
+            // R accepts the selected point and plays the next open point. An accepted point does not change the count.
+            key("review-accept", "R", Effect { swing ->
+                val before = swing.text("review-count")
+                val from = swing.calls.size
+                Expectation("the count changes from '$before', or the next point plays", {
+                    swing.text("review-count") != before || swing.callsSince(from, REPLAY_EDITOR).any { it.action == "play" }
+                }, { "count '${swing.text("review-count")}'; calls ${swing.callsSince(from, REPLAY_EDITOR)}" })
+            }),
             key("review-close", "ESCAPE", MoreEffects.anyOf("the review closes and the Points tab shows",
                 { !it.isShowing("review-list") }, tab = "nav-points")),
         ),
@@ -575,21 +700,32 @@ internal object HotkeyRobotChecks {
             arrivals = listOf(Arrival("the first visit of the Points tab") { swing ->
                 if (!swing.isShowing("review-incomplete-dialog")) nav(swing, "nav-points", "review-incomplete-dialog")
             }),
+            // No Space check here: Space presses the focused button of a dialog, as in all Swing dialogs
             keys = listOf(
-                key(TEXT, "SPACE", Effects.nothing(POINTS, "points-point-count")),
                 key("dialog-review-incomplete-keys", "ESCAPE", Effects.showing("review-incomplete-dialog", showing = false)),
             ),
         ),
         ScreenPlan(
             screen = "Detect review",
             arrivals = listOf(Arrival("a sidebar click, and a click on Continue review") { swing ->
+                // The end of the review in the plan before can open the rating question. Esc closes it.
+                if (swing.isShowing("rating-dialog")) {
+                    swing.press("ESCAPE")
+                    check(swing.waitFor { !swing.isShowing("rating-dialog") }) { "Esc did not close the rating question" }
+                }
                 nav(swing, "nav-detect", "detect-earlier-review-open")
                 swing.click("detect-earlier-review-open")
                 swing.require("review-list")
             }),
             keys = listOf(
-                key("review-accept-enter", "ENTER", MoreEffects.anyOf("the count changes, or the review of the last point ends",
-                    { !it.isShowing("review-list") }, { it.text("review-count")?.contains("0") == true })),
+                key("review-accept-enter", "ENTER", Effect { swing ->
+                    val before = swing.text("review-count")
+                    Expectation(
+                        "the count changes from '$before', or the review of the last point ends",
+                        { !swing.isShowing("review-list") || swing.text("review-count") != before },
+                        { "count '${swing.text("review-count")}'; windows ${swing.windowNames()}" },
+                    )
+                }),
             ),
         ),
     )
@@ -605,16 +741,58 @@ internal object HotkeyRobotChecks {
             },
             returnFrom("nav-stats", "stats-table", "nav-points", "points-point-start"),
         ),
-        keys = listOf("1", "2", "3", "4", "7", "8", "9", "0").map { key("points-endings", it, endsPoint(escapeAfter = true)) } + listOf(
+        keys = listOf("1", "2", "3", "4", "7", "8", "9", "0").map { key("points-endings", it, endsPoint(escapeAfter = true, ace = it.takeIf { it == "4" || it == "7" })) } + listOf(
             key("points-unreturned", "Z", endsPoint(escapeAfter = true)),
             key("points-fault", "X", MoreEffects.labelEnds()),
             key("points-let", "L", MoreEffects.labelEnds()),
         ),
     )
 
+    // ---- The dialogs that are new or changed in 2.1.0. The test opens them as the app does, over the app window. ----
+
+    private fun appFrame(): java.awt.Window =
+        java.awt.Window.getWindows().first { it.name == "app-frame" && it.isShowing }
+
+    private fun openLater(swing: HotkeySwing, dialog: String, open: (java.awt.Window) -> Unit) {
+        // The dialogs are modal: setVisible returns only when they close, so they open after this call
+        javax.swing.SwingUtilities.invokeLater { open(appFrame()) }
+        swing.require(dialog)
+    }
+
+    val newDialogs: List<ScreenPlan> = listOf(
+        ScreenPlan(
+            screen = "Rating request",
+            arrivals = listOf(Arrival("the request after the first review") { swing ->
+                openLater(swing, "rating-dialog") { frame ->
+                    org.litvin.ui.feedback.RatingDialog(frame, "author@example.com", "test", "") { _, _ -> }.isVisible = true
+                }
+            }),
+            keys = listOf(
+                // A digit gives the stars, and the form shows the rest of its parts
+                key("dialog-rating-keys", "4", Effects.showing("rating-send")),
+                key("dialog-rating-keys", "ESCAPE", Effects.showing("rating-dialog", showing = false)),
+            ),
+        ),
+        ScreenPlan(
+            screen = "Poor detection",
+            arrivals = listOf(Arrival("the window after a poor detection") { swing ->
+                openLater(swing, "poor-dialog") { frame ->
+                    val facts = org.litvin.ui.tabs.points.detect.PoorDetection.Facts(
+                        org.litvin.ui.tabs.points.detect.PoorDetection.Moment.REVIEWED, points = 3, rangeSeconds = 600,
+                    )
+                    org.litvin.ui.feedback.PoorDetectionDialog(frame, facts, "", showStop = false) { _, _, _ -> }.isVisible = true
+                }
+            }),
+            keys = listOf(
+                key(TEXT, "SPACE", Effects.nothing(POINTS, "points-point-count")),
+                key("dialog-poor-detection-esc", "ESCAPE", Effects.showing("poor-dialog", showing = false)),
+            ),
+        ),
+    )
+
     /** All plans. The test of the inventory reads the row ids. */
     val ALL: List<ScreenPlan> = listOf(points) + pointsDialogs + replayEditor + listOf(adjust, sliderField, thumbnail, statistics, exportPreview) +
-        dialogs { "" } + listOf(detectRange, detectOptions, review, reviewEdits) + reviewEnd + advanced
+        dialogs { "" } + newDialogs + listOf(detectRange, detectOptions, review, reviewEdits) + reviewEnd + advanced
 
     /** The rows of the inventory that a robot check presses. */
     val ROW_IDS: Set<String> = ALL.flatMap { plan -> (plan.keys + plan.probes).map { it.rowId } }.toSet() - TEXT

@@ -319,7 +319,7 @@ internal object MoreEffects {
     /** The saved start or end of a point changes. [prepare] runs first. */
     fun boundsChange(prepare: (HotkeySwing) -> Unit = {}) = Effect { swing ->
         prepare(swing)
-        fun bounds() = org.litvin.EdlIO.readForProjectDir(swing.projectDirectory.toString()).points.map { it.startMs to it.endMs }
+        fun bounds() = org.litvin.points.EdlIO.readForProjectDir(swing.projectDirectory.toString()).points.map { it.startMs to it.endMs }
         val before = bounds()
         Expectation("the saved bounds of a point change from $before", { bounds() != before }, { "${bounds()}" })
     }

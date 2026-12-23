@@ -117,8 +117,12 @@ class HwDecodeTest {
     }
 
     @Test
-    fun `the keyframe reads of the serve step use the GPU by default`() {
+    fun `the keyframe reads of the serve step use the GPU by default, but not for a few keyframes`() {
         assertTrue(RoughMedia.HwDecode.keyframesOnGpu)
+        assertTrue(RoughMedia.HwDecode.keysOnGpu(RoughMedia.HwDecode.MIN_GPU_KEYS))
+        assertTrue(RoughMedia.HwDecode.keysOnGpu(30))
+        assertFalse(RoughMedia.HwDecode.keysOnGpu(3), "3 keyframes of a row: the GPU start costs more than it saves")
+        assertFalse(RoughMedia.HwDecode.keysOnGpu(RoughMedia.HwDecode.MIN_GPU_KEYS - 1))
     }
 
     @Test

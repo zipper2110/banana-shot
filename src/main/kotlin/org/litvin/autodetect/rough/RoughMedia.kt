@@ -353,13 +353,13 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      * keyframes (the pictures of a video with a keyframe each second are keyframes). [start] is [startTime] of the file.
      * A picture that ffmpeg does not give is null.
      * The GPU decode ([HwDecode]): one try with the method; when it gives fewer frames than [times] or ends badly, the
-     * CPU command reads all [times] again, so the pictures are those of the CPU read. [keyOnly] also uses the GPU, unless
-     * [HwDecode.keyframesOnGpu] is off.
+     * CPU command reads all [times] again, so the pictures are those of the CPU read. [keyOnly] uses the GPU only for
+     * reads of [HwDecode.MIN_GPU_KEYS] times or more ([HwDecode.keysOnGpu]).
      */
     fun framesAt(video: File, probe: Probe, times: DoubleArray, keyOnly: Boolean, start: Double): List<ByteArray?> {
         if (times.isEmpty()) return emptyList()
         val (fw, fh) = frameSize(probe)
-        val method = if (keyOnly && !HwDecode.keyframesOnGpu) null else gpuMethod(video)
+        val method = if (keyOnly && !HwDecode.keysOnGpu(times.size)) null else gpuMethod(video)
         if (method != null) {
             val chain = HwDecode.chain(method, source(video))
             val (got, ok) = frames(framesAtCommand(ffmpeg, video, times, keyOnly, start, fw, fh, chain), times.size, fw * fh * 3,
@@ -445,6 +445,17 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
          */
         @Volatile
         internal var keyframesOnGpu = true
+
+        /**
+         * The fewest times of a keyOnly read of [framesAt] that the GPU reads. The start of the GPU decoder costs more
+         * than it saves on a few keyframes (S2, 2026-12-24, m1220 4K60 HEVC, with the 64 KB read: 3 keyframes for each
+         * read, CPU 584 ms against GPU 916 ms; about 24 for each read, CPU 2.9 s against GPU 1.2 s; from these two sizes
+         * the GPU start costs about 0.6 s more and is even at about 6 to 7 keyframes).
+         */
+        const val MIN_GPU_KEYS = 8
+
+        /** True when a keyOnly read of [count] times uses the GPU. */
+        internal fun keysOnGpu(count: Int): Boolean = keyframesOnGpu && count >= MIN_GPU_KEYS
 
         /** The lab check of the fallback (GpuDecodeLabMain): the GPU process stops after this count of pictures. */
         @Volatile

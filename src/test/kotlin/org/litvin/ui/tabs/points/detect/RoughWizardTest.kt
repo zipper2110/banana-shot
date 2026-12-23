@@ -44,7 +44,31 @@ import kotlin.test.assertTrue
  */
 class RoughWizardTest {
     /** A runner of the test: it keeps the start, and the test sets its state. */
-    private class FakeEngine(private val estimate: Double? = null, override val supportsSeveralFiles: Boolean = false) : DetectEngine {
+    private class FakeEngine(
+        private val estimate: Double? = null,
+        override val supportsSeveralFiles: Boolean = false,
+        /** B-83: the runner has the deep search stage; a run without it takes half the time. */
+        private val deep: Boolean = false,
+        /** B-85: the GPU answers, one for each question; empty: the runner does not tell. */
+        val gpuAnswers: ArrayDeque<org.litvin.autodetect.rough.OrtSelector.Preview> = ArrayDeque(),
+    ) : DetectEngine {
+        var gpuQuestions = 0
+        /** B-85: an answer that is not there yet: the next question gets it before [gpuAnswers]. */
+        var pending: java.util.concurrent.CompletableFuture<org.litvin.autodetect.rough.OrtSelector.Preview>? = null
+        /** B-85: the factor of the device of the next run on the estimate (1 = the CPU). */
+        @Volatile var factor = 1.0
+
+        override fun gpuPreview() = pending?.also { pending = null; gpuQuestions++ } ?: gpuAnswers.removeFirstOrNull()?.let {
+            gpuQuestions++
+            java.util.concurrent.CompletableFuture.completedFuture(it)
+        }
+
+        override val stageWeights: Map<org.litvin.autodetect.DetectStage, Double>?
+            get() = if (deep) mapOf(org.litvin.autodetect.DetectStage.DEEP to 0.4) else null
+
+        override fun estimateSeconds(video: org.litvin.autodetect.DetectVideo, rangeMs: LongRange?, deepSearch: Boolean): Double? =
+            estimate?.let { (if (deepSearch || !deep) it else it / 2) * factor }
+
         override var state: DetectState = DetectState.Idle
         /** A197 item 29: the videos of the starts of several files. */
         val videos = mutableListOf<org.litvin.autodetect.DetectVideo>()
@@ -198,9 +222,9 @@ class RoughWizardTest {
                 )
                 // The card that says that the detection runs on this computer (the user, 2026-12-14)
                 assertTrue(assertNotNull(frame.find("detect-notice-local")).isVisible)
-                assertEquals("The detection runs right on your computer", text(frame, "detect-notice-local-title"))
+                assertEquals("Your video stays on your computer", text(frame, "detect-notice-local-title"))
                 assertEquals(
-                    "Nothing from your video is sent anywhere. The detection needs the power of this computer to do the calculations.",
+                    "The detection will use the power of this computer. Nothing from your video is sent anywhere.",
                     text(frame, "detect-notice-local-text"),
                 )
                 frame.setSize(1200, 800)
@@ -274,6 +298,198 @@ class RoughWizardTest {
                 assertEquals("Detect points — Detection", frame.title)
                 assertNotNull(frame.find("detect-vcheck-tips"))                 // the user reads the tips while the run works
                 snapshot(frame, "rough-3-detection")
+            }
+        }
+    }
+
+    @Test
+    fun `B-85 - Use the GPU - asked at the open, saved at once, and asked again when the user turns it on`() = withRoot { root ->
+        root.saved = DetectSettings(padBeforeMs = 500, detectGpu = false)
+        val off = org.litvin.autodetect.rough.OrtSelector.Preview(null, false, org.litvin.autodetect.rough.OrtSelector.Off.SETTING, "off")
+        val rtx = org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "ok")
+        val engine = FakeEngine(600.0, gpuAnswers = ArrayDeque(listOf(off, rtx)))
+        wizard(root, engine) { wizard, frame ->
+            assertEquals(1, engine.gpuQuestions)                                    // at the open of the wizard
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-options-head").doClick()
+            }
+            edt {
+                val box = frame.find("detect-gpu") as javax.swing.AbstractButton
+                assertTrue(assertNotNull(frame.find("detect-gpu-row")).isVisible)
+                assertFalse(box.isSelected)
+                assertFalse(wizard.currentSettings().detectGpu)
+                box.doClick()
+                assertTrue(root.saved.detectGpu)                                    // saved at once, for the selector
+                assertEquals(2, engine.gpuQuestions)
+            }
+            edt {
+                val runsOn = frame.find("detect-runs-on") as RunsOnLine
+                assertTrue(runsOn.isVisible)
+                assertTrue("NVIDIA GeForce RTX 3060" in runsOn.lineText, runsOn.lineText)
+            }
+        }
+        // A runner that does not tell: no GPU row and no Runs on line
+        wizard(root, FakeEngine(600.0)) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-options-head").doClick()
+                assertFalse(frame.find("detect-gpu-row")?.isVisible ?: false)
+                assertFalse(frame.find("detect-runs-on")?.isVisible ?: false)
+            }
+        }
+    }
+
+    @Test
+    fun `B-85 - the time on the Start button is read again after the GPU answer and after a change of Use the GPU`() = withRoot { root ->
+        root.saved = DetectSettings(padBeforeMs = 500, detectGpu = true)
+        val rtx = org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "ok")
+        val off = org.litvin.autodetect.rough.OrtSelector.Preview(null, false, org.litvin.autodetect.rough.OrtSelector.Off.SETTING, "off")
+        val answer = java.util.concurrent.CompletableFuture<org.litvin.autodetect.rough.OrtSelector.Preview>()
+        val engine = FakeEngine(600.0).apply { pending = answer }
+        fun waitFor(seconds: Double, wizard: RoughWizard) {
+            val until = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < until) {
+                var done = false
+                edt { done = wizard.runSeconds == seconds }
+                if (done) return
+                Thread.sleep(20)
+            }
+        }
+        wizard(root, engine) { wizard, frame ->
+            assertEquals(1, engine.gpuQuestions)                                    // at the open; no answer yet
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+            }
+            // Before the answer: the CPU time, and the button does not wait for the GPU
+            waitFor(600.0, wizard)
+            edt { assertEquals("about 10 min", (frame.find("detect-start") as StartButton).estimate) }
+            // The answer comes: the estimate is read again, with the GPU
+            engine.factor = 0.5
+            answer.complete(rtx)
+            waitFor(300.0, wizard)
+            edt {
+                assertEquals(300.0, wizard.runSeconds)
+                assertEquals("about 5 min", (frame.find("detect-start") as StartButton).estimate)
+            }
+            // The user turns the GPU off: the runner is asked again, and the time is the CPU time again
+            engine.gpuAnswers.add(off)
+            engine.factor = 1.0
+            edt {
+                frame.button("detect-options-head").doClick()
+                (frame.find("detect-gpu") as javax.swing.AbstractButton).doClick()
+                assertFalse(root.saved.detectGpu)
+                assertEquals(2, engine.gpuQuestions)
+            }
+            waitFor(600.0, wizard)
+            edt {
+                assertEquals(600.0, wizard.runSeconds)
+                assertEquals("about 10 min", (frame.find("detect-start") as StartButton).estimate)
+            }
+        }
+    }
+
+    @Test
+    fun `More options - the card has the same density closed and open, also before and after the GPU answer`() = withRoot { root ->
+        root.saved = DetectSettings(padBeforeMs = 500)
+        val rtx = org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "ok")
+        val answer = java.util.concurrent.CompletableFuture<org.litvin.autodetect.rough.OrtSelector.Preview>()
+        val engine = FakeEngine(600.0, deep = true).apply { pending = answer }
+        val sizes = listOf(1280 to 700, 1280 to 820, 1536 to 912)
+        wizard(root, engine) { wizard, frame ->
+            fun densityAt(w: Int, h: Int): Density {
+                frame.setSize(w, h)
+                // The frame has no screen peer here, so validate() does not lay it out: each part lays out from the top
+                fun lay(c: Container) {
+                    c.doLayout()
+                    c.components.forEach { if (it is Container) lay(it) }
+                }
+                lay(frame)
+                return shownCard(frame).density
+            }
+            edt {
+                // A page with no "More options" block (the first step): the highest height is the height
+                assertEquals(RoughWizard.Step.NOTICE, wizard.step)
+                for ((w, h) in sizes) {
+                    densityAt(w, h)
+                    val card = shownCard(frame)
+                    assertEquals(card.heightForWidth(card.width), card.fitHeightForWidth(card.width), "${w}x$h")
+                }
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-format-0").doClick()
+            }
+            edt {
+                val options = frame.find("detect-options") as OptionsGroup
+                for ((w, h) in sizes) {
+                    // No GPU answer yet: no GPU row
+                    assertFalse(frame.find("detect-gpu-row")?.isVisible ?: false)
+                    val closed = densityAt(w, h)
+                    options.open = true
+                    assertEquals(closed, densityAt(w, h), "open at ${w}x$h")
+                    options.open = false
+                    assertEquals(closed, densityAt(w, h), "closed again at ${w}x$h")
+                }
+            }
+            val before = mutableMapOf<Pair<Int, Int>, Density>()
+            edt { sizes.forEach { (w, h) -> before[w to h] = densityAt(w, h) } }
+            answer.complete(rtx)
+            edt {
+                val options = frame.find("detect-options") as OptionsGroup
+                for ((w, h) in sizes) {
+                    // The GPU row comes: the density does not change, closed or open
+                    assertEquals(before[w to h], densityAt(w, h), "closed with the GPU row at ${w}x$h")
+                    options.open = true
+                    assertTrue(assertNotNull(frame.find("detect-gpu-row")).isVisible)
+                    assertEquals(before[w to h], densityAt(w, h), "open with the GPU row at ${w}x$h")
+                    options.open = false
+                }
+                // The sizes give more than one density, so the test checks a change of the picture
+                assertTrue(before.values.toSet().size > 1, "$before")
+            }
+        }
+    }
+
+    @Test
+    fun `B-83 - Look for missed points is saved, changes the run time at once, and a continued run keeps its own choice`() = withRoot { root ->
+        root.saved = DetectSettings(padBeforeMs = 500, deepSearch = true)
+        val engine = FakeEngine(600.0, deep = true)
+        wizard(root, engine) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                frame.button("detect-format-0").doClick()
+            }
+            val until = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < until) {
+                var done = false
+                edt { done = wizard.runSeconds != null }
+                if (done) break
+                Thread.sleep(20)
+            }
+            edt {
+                val box = frame.find("detect-deep-search") as javax.swing.AbstractButton
+                assertTrue(box.isSelected)
+                assertTrue(wizard.currentSettings().deepSearch)
+                assertEquals("about ${DetectTexts.duration(600)}", (frame.find("detect-start") as StartButton).estimate)
+                box.doClick()                                                       // off: the time of a run without it
+                assertFalse(wizard.currentSettings().deepSearch)
+                assertEquals("about ${DetectTexts.duration(300)}", (frame.find("detect-start") as StartButton).estimate)
+                frame.button("detect-start").doClick()
+                assertFalse(engine.starts.last().second.deepSearch)
+                assertFalse(root.saved.deepSearch)                                  // saved like the clip times
+            }
+        }
+        // A runner with no deep search: no switch, and the saved choice stays
+        wizard(root, FakeEngine(600.0)) { wizard, frame ->
+            edt {
+                wizard.show(RoughWizard.Step.RANGE)
+                frame.button("detect-next").doClick()
+                assertNull(frame.find("detect-deep-search-row"))
+                assertFalse(wizard.currentSettings().deepSearch)
             }
         }
     }
@@ -470,6 +686,49 @@ class RoughWizardTest {
     }
 
     @Test
+    fun `B-87 - an added run with an almost empty result asks for the window with the found points, and a good run whose points the import skips does not`() = withRoot { root ->
+        val before = PoorDetectionAsk.open
+        val asked = ArrayList<PoorDetection.Facts>()
+        try {
+            PoorDetectionAsk.open = { asked += it; true }
+            fun run(rallies: Int, plan: ImportPlan, stamp: String) {
+                val engine = FakeEngine()
+                val host = Host(root.project, root.video).apply { this.plan = plan }
+                wizard(root, engine, host) { wizard, frame ->
+                    edt {
+                        wizard.show(RoughWizard.Step.RANGE)
+                        frame.button("detect-next").doClick()
+                        frame.button("detect-format-0").doClick()
+                        frame.button("detect-start").doClick()
+                    }
+                    // The import of the host: the record of the run (the real import writes it)
+                    org.litvin.autodetect.DetectJson.mapper.writeValue(
+                        File(File(root.project, DetectImport.FOLDER).apply { mkdirs() }, "import-$stamp.json"),
+                        org.litvin.autodetect.ImportRecord(stamp, "result-$stamp.json", DetectSettings(), plan.rows),
+                    )
+                    // One rally each 60 s in 1 h of video
+                    val list = (0 until rallies).joinToString(",") { "{\"start\": ${it * 60 + 5}.0, \"end\": ${it * 60 + 15}.0}" }
+                    val file = root.result("{\"videoSeconds\": 3600, \"rallies\": [$list]}")
+                    edt { engine.publish(DetectState.Finished(root.project, file)) }
+                    edt { }
+                    assertEquals(1, host.imports.size)
+                }
+            }
+            // 5 points in 1 h: poor; the window gets the found points and the length of the video
+            run(5, ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), listOf(ImportRow(0, pointId = "a"))), "20261223-100000")
+            assertEquals(listOf(PoorDetection.Facts(PoorDetection.Moment.DETECTED, 5, 3600)), asked)
+            assertTrue(PoorDetectionAsk.asked(root.project, "import-20261223-100000.json"))
+            // A second run of 60 points: the project has a point at each rally, so the import adds none: no window
+            run(60, ImportPlan(emptyList(), emptyMap(), emptyMap(), emptyList()), "20261223-110000")
+            assertEquals(1, asked.size)
+            assertEquals("import-20261223-110000.json", PoorDetectionRecord.read(root.project)?.importFile)
+            assertFalse(PoorDetectionAsk.asked(root.project, "import-20261223-110000.json"))
+        } finally {
+            PoorDetectionAsk.open = before
+        }
+    }
+
+    @Test
     fun `Detect points comes back to the Result step while no point of the added run is reviewed (A197)`() = withRoot { root ->
         val engine = FakeEngine()
         val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}, {"start": 30.0, "end": 40.0}]}""")
@@ -621,6 +880,71 @@ class RoughWizardTest {
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
                 assertTrue(engine.starts.isEmpty())
                 assertTrue(work.exists())                                       // start over erases nothing
+            }
+        }
+    }
+
+    /**
+     * The user (2026-12-23): Space on the match range step opened the Projects tab, because the removed Next button gave
+     * the focus to the sidebar; after the return to the tab, Space did nothing. The test needs a window with the focus.
+     */
+    @Test
+    fun `Space plays the video of the match range step after Next and after a return to the tab`() = withRoot { root ->
+        val host = Host(root.project, root.video)
+        val players = mutableListOf<FakeMediaPlayer>()
+        host.range = { RangeVideo(FakeMediaPlayer(600_000L).also { players += it }, root.video, 600_000L, null) }
+        wizard(root, FakeEngine(), host) { wizard, _ ->
+            var sidebarClicks = 0
+            val sidebar = JButton("Projects").apply { addActionListener { sidebarClicks++ } }
+            lateinit var window: JFrame
+            fun owner(): Component? = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
+            fun until(what: () -> Boolean): Boolean {
+                val end = System.nanoTime() + 3_000_000_000L
+                while (System.nanoTime() < end) {
+                    var ok = false
+                    edt { ok = what() }
+                    if (ok) return true
+                    Thread.sleep(20)
+                }
+                return false
+            }
+            fun space() = edt {
+                val target = assertNotNull(owner(), "a focus owner")
+                for (id in listOf(java.awt.event.KeyEvent.KEY_PRESSED, java.awt.event.KeyEvent.KEY_RELEASED)) {
+                    target.dispatchEvent(java.awt.event.KeyEvent(target, id, System.currentTimeMillis(), 0, java.awt.event.KeyEvent.VK_SPACE, ' '))
+                }
+            }
+            try {
+                edt {
+                    wizard.show(RoughWizard.Step.NOTICE)
+                    window = JFrame().apply {
+                        layout = java.awt.BorderLayout()
+                        add(sidebar, java.awt.BorderLayout.WEST)
+                        add(wizard.view, java.awt.BorderLayout.CENTER)
+                        setSize(1200, 800)
+                        isVisible = true
+                    }
+                }
+                org.junit.jupiter.api.Assumptions.assumeTrue(until { window.isFocused }, "the test window has the focus")
+                edt { window.button("detect-next").requestFocusInWindow() }
+                assertTrue(until { owner() === window.button("detect-next") })
+
+                edt { window.button("detect-next").doClick() }
+                assertEquals(RoughWizard.Step.RANGE, wizard.step)
+                assertTrue(until { owner() === wizard.view }, "the focus owner after Next: ${owner()?.name}")
+                space()
+                assertEquals(org.litvin.media.PlayerStatus.PLAYING, players.last().status())
+                assertEquals(0, sidebarClicks)
+
+                edt { sidebar.requestFocusInWindow() }
+                assertTrue(until { owner() === sidebar })
+                edt { wizard.hidden(); wizard.shown() }
+                assertTrue(until { owner() === wizard.view }, "the focus owner after the return: ${owner()?.name}")
+                space()
+                assertEquals(org.litvin.media.PlayerStatus.PLAYING, players.last().status())
+                assertEquals(0, sidebarClicks)
+            } finally {
+                edt { window.dispose() }
             }
         }
     }
@@ -786,6 +1110,19 @@ class RoughWizardTest {
     }
 
     private fun JFrame.button(name: String) = find(name) as JButton
+
+    /** The card of the step that the wizard shows. */
+    private fun shownCard(frame: JFrame): FocusCard {
+        fun shown(c: Component): Boolean = generateSequence(c) { it.parent }.takeWhile { it !is javax.swing.JRootPane }.all { it.isVisible }
+        fun walk(c: Container): FocusCard? {
+            for (child in c.components) {
+                if (child is FocusCard && shown(child) && child.width > 0) return child
+                if (child is Container) walk(child)?.let { return it }
+            }
+            return null
+        }
+        return assertNotNull(walk(frame.contentPane))
+    }
 
     private fun buttons(frame: JFrame): Set<String> {
         val out = HashSet<String>()

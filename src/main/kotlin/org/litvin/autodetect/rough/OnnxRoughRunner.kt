@@ -39,7 +39,8 @@ import kotlin.math.floor
  *   folder, and with it the saved results.
  * - The work folder gets the files that [org.litvin.ui.tabs.points.detect.EarlierRun] reads, as `detect.py` writes
  *   them: `run.log` with the lines `@stage <code> start|done`, `@progress <code> <part>`, `@result <file>` and
- *   `@error <text>`; `stage_times.json` (the seconds of each stage); `settings.json` with the match range. A stop
+ *   `@error <text>`; `stage_times.json` (the seconds of each stage); `settings.json` with the match range and the
+ *   deep search choice (B-83). A stop
  *   writes no `@error` line, so the run is "stopped", not "failed". The stack trace of a fault goes to `error.log`.
  * - B-83 (the user, 2026-12-22: on for everyone, no setting): with a [deepEngine], the deep search stage
  *   ([RoughDeepStage]) runs in each run after the serve step. Its finds go into `result.json` "deepSearch"
@@ -63,9 +64,12 @@ class OnnxRoughRunner(
      * ([speed]). It never waits; an empty map gives the CPU estimate.
      */
     private val speeds: () -> Map<String, OrtSelector.Speed> = { OrtSelector.app().speeds() },
+    /** B-84: reads the saved self-tests again for [speeds], after a self-test of this run (0.5 s: it reads the models). */
+    private val readSpeeds: () -> Unit = { OrtSelector.app().preview(detectionModels(modelDir)) },
 ) : DetectEngine {
     private val logger = KotlinLogging.logger {}
-    private val feed = DetectFeed()
+    /** The state of the run (internal: the tests set its clock). */
+    internal val feed = DetectFeed()
 
     @Volatile
     private var stopped = false
@@ -117,10 +121,35 @@ class OnnxRoughRunner(
         stopped = false
         val work = File(workRoot, workName).apply { mkdirs() }
         val seconds = costSeconds(rangeMs, timelineSeconds)
+        deepGap = null
+        // B-83: a run with "Look for missed points" off has no deep search step (no weight, so no step in the list)
+        val weights = stageWeights.filterKeys { settings.deepSearch || it != DetectStage.DEEP }
         feed.begin(DetectState.Running(projectDir, videoSeconds = seconds, ballPass = false,
-            weights = rangeWeights(stageWeights, rangeMs, timelineSeconds)))
-        thread(name = "rough-run", isDaemon = true) { run(projectDir, work, video, settings, rangeMs) }
+            weights = rangeWeights(weights, rangeMs, timelineSeconds)))
+        thread(name = "rough-run", isDaemon = true) { run(projectDir, work, video, settings, rangeMs, timelineSeconds) }
         return true
+    }
+
+    /** B-83: the seconds of the real gaps of this run ([deepGapSeconds]), or null when the rows are not known yet. */
+    private var deepGap: Double? = null
+
+    /**
+     * B-84: the models of the stage [code] are open: its clock starts again ([DetectFeed.loaded]). When a self-test ran
+     * in this load, the measured speeds give the times of the later stages ([DetectFeed.deviceWeights]). With no
+     * self-test and with no GPU, the weights stay as they are. A fault here changes only the time left, never the run.
+     */
+    internal fun modelsOpen(code: String, rangeMs: LongRange?, timelineSeconds: Double?) {
+        try {
+            val names = detectionModels(modelDir).map { it.name }
+            val own = if (code == RoughPipeline.IMAGE) names.take(1) else names.drop(1)
+            if (own.any { it !in speeds() }) runCatching(readSpeeds).onFailure { logger.warn(it) { "The self-test times are not read" } }
+            feed.loaded(code)
+            val video = costSeconds(rangeMs, timelineSeconds)?.takeIf { it > 0 } ?: return
+            val gap = deepGap?.let { mapOf(DetectStage.DEEP to it * deepGapSecondsFor(threads) * speed().deep / video) } ?: emptyMap()
+            feed.deviceWeights(rangeWeights(stageWeights, rangeMs, timelineSeconds) + gap)
+        } catch (e: Exception) {
+            logger.warn(e) { "The time left does not use the self-test" }
+        }
     }
 
     /**
@@ -155,21 +184,31 @@ class OnnxRoughRunner(
     /** B-83: the deep search for one second of video on this computer ([deepSecondsFor] the threads of this runner). */
     private fun deepSeconds(): Double = deepSecondsFor(threads)
 
-    /** The serve step and the deep search ([deepRuns]) for one second of read video, on the device of [f]. */
-    private fun afterRowsSeconds(f: DeviceSpeed): Double =
-        (if (RoughServeStage.available(modelDir)) serveSeconds() * f.serve else 0.0) + (if (deepRuns()) deepSeconds() * f.deep else 0.0)
+    /** The serve step and, with [deep], the deep search ([deepRuns]) for one second of read video, on the device of [f]. */
+    private fun afterRowsSeconds(f: DeviceSpeed, deep: Boolean = true): Double =
+        (if (RoughServeStage.available(modelDir)) serveSeconds() * f.serve else 0.0) + (if (deep && deepRuns()) deepSeconds() * f.deep else 0.0)
 
     /** The serve step for one second of video on this computer ([serveSecondsFor] the threads of this runner). */
     private fun serveSeconds(): Double = serveSecondsFor(threads)
 
-    override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? {
+    override fun estimateSeconds(video: File, rangeMs: LongRange?): Double? = estimateFile(video, rangeMs, deep = true)
+
+    /** The estimate for one file, with or without the deep search ([deep]). */
+    private fun estimateFile(video: File, rangeMs: LongRange?, deep: Boolean): Double? {
         val total = videoSeconds(video)
         val read = readSeconds(rangeMs, total) ?: return null
         val cost = costSeconds(rangeMs, total) ?: return null
         // B-83: the deep search, as the serve step, for the read seconds
         val f = speed()
-        return cost * SECONDS_PER_VIDEO_SECOND * f.rough + read * afterRowsSeconds(f)
+        return cost * SECONDS_PER_VIDEO_SECOND * f.rough + read * afterRowsSeconds(f, deep)
     }
+
+    /** B-85: the GPU of the next run, for the UI ([Companion.gpuPreview] with the models of this runner). */
+    override fun gpuPreview(): CompletableFuture<OrtSelector.Preview> = Companion.gpuPreview(modelDir)
+
+    /** B-83: the estimate of a run with or without the deep search (the setting "Look for missed points"). */
+    override fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?, deepSearch: Boolean): Double? =
+        estimateVideo(video, rangeMs, deepSearch)
 
     /**
      * Item 29: the run time for [video]. For several files: the cost seconds of each file that the match range touches
@@ -178,8 +217,10 @@ class OnnxRoughRunner(
      * in 2 files, 601 s, "about 3 min" for a run of 270 s with 79 s of serve step). Null when the length of a counted
      * file is not known.
      */
-    override fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?): Double? {
-        video.single?.let { return estimateSeconds(it, rangeMs) }
+    override fun estimateSeconds(video: DetectVideo, rangeMs: LongRange?): Double? = estimateVideo(video, rangeMs, deep = true)
+
+    private fun estimateVideo(video: DetectVideo, rangeMs: LongRange?, deep: Boolean): Double? {
+        video.single?.let { return estimateFile(it, rangeMs, deep) }
         var sum = 0.0
         var readSum = 0.0
         for (p in video.parts) {
@@ -192,7 +233,7 @@ class OnnxRoughRunner(
             readSum += read
         }
         val f = speed()
-        return sum * SECONDS_PER_VIDEO_SECOND * f.rough + readSum * afterRowsSeconds(f)
+        return sum * SECONDS_PER_VIDEO_SECOND * f.rough + readSum * afterRowsSeconds(f, deep)
     }
 
     /** The length of the video from ffprobe (format duration), or null. */
@@ -215,7 +256,7 @@ class OnnxRoughRunner(
         if (!isRunning) feed.idle()
     }
 
-    private fun run(projectDir: File, work: File, video: DetectVideo, settings: DetectSettings, rangeMs: LongRange?) {
+    private fun run(projectDir: File, work: File, video: DetectVideo, settings: DetectSettings, rangeMs: LongRange?, timelineSeconds: Double?) {
         val parts = video.single?.let { listOf(RoughPipeline.Part(it, 0.0)) }
             ?: video.parts.map { RoughPipeline.Part(it.file, it.offsetMs / 1000.0, it.durationMs.takeIf { d -> d > 0 }?.let { d -> d / 1000.0 }) }
         val log = RunLog(work)
@@ -223,7 +264,7 @@ class OnnxRoughRunner(
         var stage = ""
         var ended = false
         try {
-            log.begin(rangeMs)
+            log.begin(rangeMs, settings.deepSearch)
             if (!writable(work)) throw DetectProblem(DetectErrors.workFolder(work))
             if (!isAvailable()) throw DetectProblem(DetectErrors.noModels(modelDir))
             // before the media and the sound stages, so that an old C++ runtime stops the run at once
@@ -271,10 +312,12 @@ class OnnxRoughRunner(
                     feed.progress(code, part, start = true)
                     log.line("@progress $code ${"%.3f".format(Locale.ROOT, part)} start")
                 },
+                loaded = { code -> modelsOpen(code, rangeMs, timelineSeconds) },
             )
             val input = serveInputOf(settings)
             // B-83: the rows are known, so the deep search time comes from the real gaps (the remaining time)
-            deepGapSeconds(result, range, input)?.let { feed.stageSeconds(DetectStage.DEEP, it * deepGapSecondsFor(threads) * speed().deep) }
+            deepGap = deepGapSeconds(result, range, input, settings.deepSearch)
+            deepGap?.let { feed.stageSeconds(DetectStage.DEEP, it * deepGapSecondsFor(threads) * speed().deep) }
             var serveSeconds: Double? = null
             var serveFailed = false
             val serve = if (RoughServeStage.available(modelDir) && result.rows.isNotEmpty()) {
@@ -282,8 +325,9 @@ class OnnxRoughRunner(
                 onProgress(RoughServeStage.SERVE, 0.0)
                 val files = result.parts.filter { it.used }.map { RoughServeStage.FileRef(it.video, it.startS, it.seconds, it.probe) }
                 try {
+                    val opened = firstCall { modelsOpen(RoughServeStage.SERVE, rangeMs, timelineSeconds) }
                     RoughServeStage(ffmpeg, ffprobe, modelDir, poseThreads(threads))
-                        .run(result.rows, files, input.doubles, input.court, { onProgress(RoughServeStage.SERVE, minOf(0.99, it)) }, { stopped })
+                        .run(result.rows, files, input.doubles, input.court, { opened(); onProgress(RoughServeStage.SERVE, minOf(0.99, it)) }, { stopped })
                 } catch (e: Exception) {
                     // a fault of the serve step keeps the rows: they get no server and no side, and a warning
                     if (stopped || e is InterruptedException) throw e
@@ -299,7 +343,8 @@ class OnnxRoughRunner(
             } else null
             // B-83: the deep search after the serve step
             val deepStart = System.nanoTime()
-            val deep = deepStep(settings, result, serve, range, File(File(work, RoughResume.FOLDER), "deep"), input, onProgress, log::text)
+            val deep = deepStep(settings, result, serve, range, File(File(work, RoughResume.FOLDER), "deep"), input, onProgress, log::text,
+                firstCall { modelsOpen(RoughDeepStage.DEEP, rangeMs, timelineSeconds) })
             val deepSeconds = deep?.let { (System.nanoTime() - deepStart) / 1e9 }
             val file = File(work, "result.json")
             DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(file, resultJson(video.files[0], work, settings, result, range,
@@ -339,8 +384,8 @@ class OnnxRoughRunner(
      * B-83: the gap seconds that the deep search reads in the run [result] ([RoughDeepSearch.gaps]), before the serve
      * step (so with all rows); null when the stage does not run. Only for the time estimate: a fault gives null.
      */
-    internal fun deepGapSeconds(result: RoughPipeline.Result, range: Pair<Int, Int>?, input: RoughServeInput): Double? {
-        if (!deepRuns()) return null
+    internal fun deepGapSeconds(result: RoughPipeline.Result, range: Pair<Int, Int>?, input: RoughServeInput, deep: Boolean = true): Double? {
+        if (!deep || !deepRuns()) return null
         return runCatching {
             val files = result.parts.filter { it.used }.map { RoughServeStage.FileRef(it.video, it.startS, it.seconds, it.probe) }
             val r1 = RoughDeepStage.r1Rows(result.rows, result.rows, RoughDeepStage.curveOf(curveJson(result)))
@@ -358,8 +403,10 @@ class OnnxRoughRunner(
         input: RoughServeInput,
         progress: (String, Double) -> Unit,
         text: (String) -> Unit = {},
+        opened: () -> Unit = {},
     ): org.litvin.autodetect.DeepSearchRecord? {
-        val engine = deepEngine?.takeIf { deepRuns() } ?: return null
+        // B-83: the setting "Look for missed points" off: no deep search stage
+        val engine = deepEngine?.takeIf { deepRuns() && settings.deepSearch } ?: return null
         progress(RoughDeepStage.DEEP, 0.0)
         val files = result.parts.filter { it.used }.map { RoughServeStage.FileRef(it.video, it.startS, it.seconds, it.probe) }
         val kept = result.rows.filterIndexed { i, _ -> serve == null || i !in serve.removed }
@@ -371,7 +418,7 @@ class OnnxRoughRunner(
         val record = try {
             val output = engine.run(
                 RoughDeepSearch.Input(files, result.rows, serve, r1, input.doubles, range?.let { it.first.toDouble()..it.second.toDouble() }),
-                { progress(RoughDeepStage.DEEP, minOf(0.99, it)) }, { stopped }, resumeFolder, key,
+                { opened(); progress(RoughDeepStage.DEEP, minOf(0.99, it)) }, { stopped }, resumeFolder, key,
             )
             text(RoughDeepStage.logLine(output))
             RoughDeepStage.record(output, RoughDeepStage.finds(output, result.rows, r1, to))
@@ -385,6 +432,12 @@ class OnnxRoughRunner(
         }
         progress(RoughDeepStage.DEEP, 1.0)
         return record
+    }
+
+    /** The first progress of the serve step and of the deep search comes when their models are open: [body] runs then, once. */
+    private fun firstCall(body: () -> Unit): () -> Unit {
+        var done = false
+        return { if (!done) { done = true; body() } }
     }
 
     /** True when the run can write a file into [work] (the folder exists, there is write access, the disk is not full). */
@@ -401,11 +454,17 @@ class OnnxRoughRunner(
         private val started = HashMap<String, Long>()
         private var lastPart = -1.0
 
-        fun begin(rangeMs: LongRange?) = safe {
+        /**
+         * The start of a run: `settings.json` gets the match range (no key: the full video) and, B-83, the choice
+         * "deepSearch", so that "Continue the run" keeps the choice of the run ([org.litvin.ui.tabs.points.detect.EarlierRun]).
+         */
+        fun begin(rangeMs: LongRange?, deepSearch: Boolean) = safe {
             file.writeText("")
             val settings = File(work, "settings.json")
-            if (rangeMs == null) settings.delete()
-            else DetectJson.mapper.writeValue(settings, mapOf("range" to listOf(rangeMs.first / 1000.0, rangeMs.last / 1000.0)))
+            DetectJson.mapper.writeValue(settings, linkedMapOf<String, Any>().apply {
+                rangeMs?.let { put("range", listOf(it.first / 1000.0, it.last / 1000.0)) }
+                put("deepSearch", deepSearch)
+            })
             File(work, "stage_times.json").delete()
             File(work, "error.log").delete()
         }

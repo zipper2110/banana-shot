@@ -97,6 +97,9 @@ internal object DetectSetups {
         if (!File(models, RoughPipeline.DINO_FILE).isFile || !File(models, RoughPipeline.RALLY_FILE).isFile) return null
         OnnxRoughRunner.nativePath(layout)
         val workRoot = File(appDataRoot, WORK_FOLDER).apply { mkdirs() }
-        RoughSetup(OnnxRoughRunner(models, workRoot, layout.ffmpegExecutable, layout.ffprobeExecutable), workRoot, DetectPrefs(appDataRoot))
+        val prefs = DetectPrefs(appDataRoot)
+        // B-85: the setting "Use the GPU"; the selector reads it at each model open, so a change works at the next run
+        org.litvin.autodetect.rough.OrtSelector.allowGpu = { prefs.loadSettings().detectGpu }
+        RoughSetup(OnnxRoughRunner(models, workRoot, layout.ffmpegExecutable, layout.ffprobeExecutable), workRoot, prefs)
     }.onFailure { logger.warn(it) { "No in-app detection" } }.getOrNull()
 }

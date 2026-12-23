@@ -109,6 +109,7 @@ class RoughPipeline(
      * read. [part]: (index, count) when a stage starts on a file. The other arguments are as in the run of one video.
      * [resume]: the saved results of an earlier run (null: none are read or saved). [skipped]: a stage whose results all
      * came from [resume] (it does not run). [resumed]: (stage, part) the part of a stage that an earlier run did.
+     * [loaded]: the model of a stage is open, and the work of the stage starts.
      */
     fun run(
         parts: List<Part>,
@@ -119,6 +120,7 @@ class RoughPipeline(
         resume: RoughResume? = null,
         skipped: (String) -> Unit = {},
         resumed: (String, Double) -> Unit = { _, _ -> },
+        loaded: (String) -> Unit = {},
     ): Result {
         require(parts.isNotEmpty()) { "no video file" }
         val media = RoughMedia(ffmpeg, ffprobe)
@@ -218,16 +220,18 @@ class RoughPipeline(
             skipped(IMAGE)
             savedImage.mapIndexed { j, d -> Pictures(spans[j].first, d!!.window, d.sampled, d.samples) }
         } else stage(IMAGE) {
+            val total = (spans.sumOf { it.second } + samples.sumOf { g -> g.sumOf { it.size } }).coerceAtLeast(1)
+            // the saved chunks of the files that are not done (read before the stage, for the part done)
+            val savedChunks = read.mapIndexed { j, info ->
+                if (savedImage[j] != null) null else resume?.chunks(info.index, imageKeys[j])?.takeIf { it.dino.size < spans[j].second }
+            }
+            var k = read.indices.sumOf { j ->
+                if (savedImage[j] != null) spans[j].second + samples[j].sumOf { it.size } else savedChunks[j]?.dino?.size ?: 0
+            }
+            // before the load of the model, so that the bar starts at this part and does not go back to it after the load
+            if (k > 0) resumed(IMAGE, k.toDouble() / total)
             RoughImage(File(modelDir, DINO_FILE), RoughImage.ortThreads(threads), cancel = cancel).use { img ->
-                val total = (spans.sumOf { it.second } + samples.sumOf { g -> g.sumOf { it.size } }).coerceAtLeast(1)
-                // the saved chunks of the files that are not done (read before the stage, for the part done)
-                val savedChunks = read.mapIndexed { j, info ->
-                    if (savedImage[j] != null) null else resume?.chunks(info.index, imageKeys[j])?.takeIf { it.dino.size < spans[j].second }
-                }
-                var k = read.indices.sumOf { j ->
-                    if (savedImage[j] != null) spans[j].second + samples[j].sumOf { it.size } else savedChunks[j]?.dino?.size ?: 0
-                }
-                if (k > 0) resumed(IMAGE, k.toDouble() / total)
+                loaded(IMAGE)
                 // The decode and the resize run on their own thread while ONNX Runtime works on the pictures before
                 // (E454: one thread for both made the image stage 31 % slower). Returns the indices of the pictures.
                 // [added]: after each picture that went to DINOv2.
@@ -426,8 +430,8 @@ class RoughPipeline(
         const val IMAGE = "image"
         const val RALLIES = "rallies"
         const val DINO_FILE = "dinov2_s14_252x448.onnx"
-        /** The rally model basedelta-r3 (the r2 recipe with the de-padded BC01 review, S3); a new name for each model, so that a build cache with an older model fails no check. */
-        const val RALLY_FILE = "rally_basedelta_r3.json"
+        /** The rally model basedelta-r4 (the final V2b recipe of the gap program, S3); a new name for each model, so that a build cache with an older model fails no check. */
+        const val RALLY_FILE = "rally_basedelta_r4.json"
         private const val QUEUE = 16
 
         /** The seconds that a range-only read adds at each edge of the match range (the context of the GRU and the rows). */

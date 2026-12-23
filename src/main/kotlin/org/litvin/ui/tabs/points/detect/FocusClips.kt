@@ -1,117 +1,21 @@
 package org.litvin.ui.tabs.points.detect
 
-import org.kordamp.ikonli.material2.Material2OutlinedAL
 import org.litvin.i18n.tr
-import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.commons.UiKit
-import org.litvin.ui.commons.WrapText
-import org.litvin.ui.commons.heightAtWidth
 import java.awt.Dimension
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.TexturePaint
 import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
-import javax.swing.JComboBox
 import javax.swing.JComponent
-import javax.swing.JLabel
-import javax.swing.JPanel
-
-/**
- * The "Clips" block of step 3 (option B, .group with .clip-grid): the head (the add icon and "Clips"), then the two
- * clip time fields at the left (labels in a 150 px column, the fields 120 x 32) and the clip diagram at the right.
- * A narrow block puts the diagram under the fields. A label that does not fit in 150 px wraps.
- */
-internal class ClipsGroup(private val before: JComboBox<Int>, private val after: JComboBox<Int>) : JPanel(null), HeightForWidth {
-    private val head = JLabel(WizardTexts.CLIPS, UiKit.icon(Material2OutlinedAL.ADD, 16, Palette.FG_3), JLabel.LEFT).apply {
-        font = UiKit.font(14f, UiKit.Weight.SEMIBOLD)
-        foreground = Palette.FG
-        iconTextGap = 8
-    }
-    private val beforeLabel = label(WizardTexts.BEFORE)
-    private val afterLabel = label(WizardTexts.AFTER)
-    private val diagram = ClipDiagram { (before.selectedItem as? Int ?: 0) to (after.selectedItem as? Int ?: 0) }
-
-    init {
-        name = "detect-clips"
-        isOpaque = false
-        listOf(head, beforeLabel, afterLabel, before, after, diagram).forEach { add(it) }
-        listOf(before, after).forEach { it.addActionListener { diagram.repaint() } }
-    }
-
-    private fun label(text: String) = WrapText(text, UiKit.font(12.5f), Palette.FG_2, 1.45f, LABEL_WIDTH)
-
-    /** The height of a row of the fields: the field, or the wrapped label when it is higher. */
-    private fun rowHeight(label: WrapText) = maxOf(FIELD_HEIGHT, label.heightForWidth(LABEL_WIDTH))
-
-    private val fieldsWidth get() = LABEL_WIDTH + COLUMN_GAP + FIELD_WIDTH
-    private val fieldsHeight get() = rowHeight(beforeLabel) + ROW_GAP + rowHeight(afterLabel)
-
-    /** True when the diagram goes at the right of the fields. */
-    private fun diagramAtRight(width: Int) = width - 2 * PAD_X - fieldsWidth - GRID_GAP >= MIN_DIAGRAM
-
-    private val headHeight get() = HEAD_TOP + head.preferredSize.height + HEAD_BOTTOM
-
-    override fun heightForWidth(width: Int): Int {
-        val body = if (diagramAtRight(width)) maxOf(fieldsHeight, ClipDiagram.HEIGHT) else fieldsHeight + GRID_GAP / 2 + ClipDiagram.HEIGHT
-        return headHeight + BODY_TOP + body + BODY_BOTTOM
-    }
-
-    override fun getPreferredSize() = Dimension(FocusLayout.CARD_MAX - 64, heightForWidth(FocusLayout.CARD_MAX - 64))
-
-    override fun doLayout() {
-        head.setBounds(PAD_X, HEAD_TOP, width - 2 * PAD_X, head.preferredSize.height)
-        val top = headHeight + BODY_TOP
-        val right = diagramAtRight(width)
-        val bodyH = if (right) maxOf(fieldsHeight, ClipDiagram.HEIGHT) else fieldsHeight
-        var y = top + (bodyH - fieldsHeight) / 2
-        for ((label, box) in listOf(beforeLabel to before, afterLabel to after)) {
-            val h = rowHeight(label)
-            val lh = label.heightForWidth(LABEL_WIDTH)
-            label.setBounds(PAD_X, y + (h - lh) / 2, LABEL_WIDTH, lh)
-            box.setBounds(PAD_X + LABEL_WIDTH + COLUMN_GAP, y + (h - FIELD_HEIGHT) / 2, FIELD_WIDTH, FIELD_HEIGHT)
-            y += h + ROW_GAP
-        }
-        if (right) {
-            val x = PAD_X + fieldsWidth + GRID_GAP
-            diagram.setBounds(x, top + (bodyH - ClipDiagram.HEIGHT) / 2, width - PAD_X - x, ClipDiagram.HEIGHT)
-        } else {
-            diagram.setBounds(PAD_X, top + fieldsHeight + GRID_GAP / 2, width - 2 * PAD_X, ClipDiagram.HEIGHT)
-        }
-    }
-
-    override fun paintComponent(g: Graphics) {
-        val g2 = UiKit.smooth(g)
-        try {
-            UiKit.paintBox(g2, 0, 0, width - 1, height - 1, FocusLayout.BOX_RADIUS, Palette.CARD, Palette.LINE)
-        } finally {
-            g2.dispose()
-        }
-    }
-
-    private companion object {
-        // .group-head: padding 12 16 6 (+1 for the border); .clip-grid: padding 12 16 16, a gap of 28
-        const val PAD_X = 17
-        const val HEAD_TOP = 13
-        const val HEAD_BOTTOM = 6
-        const val BODY_TOP = 12
-        const val BODY_BOTTOM = 17
-        const val GRID_GAP = 28
-        // .sel: columns of 150 and 120 px, gaps of 10 (rows) and 12 (columns)
-        const val LABEL_WIDTH = 150
-        const val FIELD_WIDTH = 120
-        const val FIELD_HEIGHT = 32
-        const val COLUMN_GAP = 12
-        const val ROW_GAP = 10
-        const val MIN_DIAGRAM = 220
-    }
-}
 
 /**
  * .clipdia of the mockup: a bar (34 px, --inset, --line-2, radius 6) with the time before the rally, the rally (lime)
  * and the time after it, and the captions "Clip start" and "Clip end" (11 px, --fg-3) under it, 6 px apart. A time
  * part is 9 % of the bar for each second, with lime stripes (135 degrees, 6 px each) and its time (11.5 px, 600, lime).
+ * A time that does not fit on its part goes on the rally next to it (see [labelPlace]).
  */
 internal class ClipDiagram(private val pads: () -> Pair<Int, Int>) : JComponent() {
     init {
@@ -132,13 +36,18 @@ internal class ClipDiagram(private val pads: () -> Pair<Int, Int>) : JComponent(
             g2.clip(bar)
             val bw = w * before / 1000f * 0.09f
             val aw = w * after / 1000f * 0.09f
-            if (bw > 0) pad(g2, 0f, bw, before)
-            if (aw > 0) pad(g2, w - aw, aw, after)
+            if (bw > 0) pad(g2, 0f, bw)
+            if (aw > 0) pad(g2, w - aw, aw)
             g2.color = Palette.LIME_FILL
             g2.fill(java.awt.geom.Rectangle2D.Float(bw, 0f, w - bw - aw, TRACK.toFloat()))
             val rally = tr("detect.players.clip.rally")
             val rallyFont = UiKit.font(12f, UiKit.Weight.BOLD)
-            UiKit.drawText(g2, rally, rallyFont, Palette.ON_LIME, bw + (w - bw - aw - UiKit.textWidth(rally, rallyFont)) / 2f, 0f, TRACK.toFloat())
+            val rallyW = UiKit.textWidth(rally, rallyFont)
+            val rallyX = bw + (w - bw - aw - rallyW) / 2f
+            UiKit.drawText(g2, rally, rallyFont, Palette.ON_LIME, rallyX, 0f, TRACK.toFloat())
+            val timeFont = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
+            if (bw > 0) time(g2, before, timeFont, labelPlace(0f, bw, true, rallyX, rallyX + rallyW, before.timeWidth(timeFont)))
+            if (aw > 0) time(g2, after, timeFont, labelPlace(w - aw, aw, false, rallyX, rallyX + rallyW, after.timeWidth(timeFont)))
             g2.clip = clip
             g2.color = Palette.LINE_2
             g2.draw(bar)
@@ -152,13 +61,22 @@ internal class ClipDiagram(private val pads: () -> Pair<Int, Int>) : JComponent(
         }
     }
 
-    private fun pad(g2: Graphics2D, x: Float, w: Float, ms: Int) {
+    private fun pad(g2: Graphics2D, x: Float, w: Float) {
         g2.paint = stripes()
         g2.fill(java.awt.geom.Rectangle2D.Float(x, 0f, w, TRACK.toFloat()))
-        val text = WizardTexts.seconds(ms / 1000.0)
-        val font = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
-        UiKit.drawText(g2, text, font, Palette.LIME, x + (w - UiKit.textWidth(text, font)) / 2f, 0f, TRACK.toFloat())
     }
+
+    private fun Int.timeWidth(font: java.awt.Font) = UiKit.textWidth(WizardTexts.seconds(this / 1000.0), font)
+
+    /** The time of a part at [place]: lime on the stripes, dark on the lime rally. No place: no time. */
+    private fun time(g2: Graphics2D, ms: Int, font: java.awt.Font, place: LabelPlace?) {
+        if (place == null) return
+        UiKit.drawText(g2, WizardTexts.seconds(ms / 1000.0), font, if (place.inside) Palette.LIME else Palette.ON_LIME,
+            place.x, 0f, TRACK.toFloat())
+    }
+
+    /** Where a time label goes: its left edge, and if it is on its part (true) or on the rally next to it. */
+    internal data class LabelPlace(val x: Float, val inside: Boolean)
 
     /** repeating-linear-gradient(135deg, --lime-tint-2 0 6px, --lime-tint 6px 12px): a tile of 2 stripes. */
     private fun stripes(): TexturePaint {
@@ -186,6 +104,26 @@ internal class ClipDiagram(private val pads: () -> Pair<Int, Int>) : JComponent(
     }
 
     companion object {
+        /** The free space between a time label and the edge of its part, or the rally text. */
+        const val LABEL_PAD = 4f
+
+        /**
+         * S3 (2026-12-23): a short part (0.5 s is about 4.5 % of the bar) is narrower than its time ("0,5 с"), so the
+         * time was cut off. The time goes on its part ([partX], [partW]) when it fits. Else it goes on the rally next
+         * to the part ([before]: the part is on the left), when it does not touch the rally text ([rallyLeft] to
+         * [rallyRight]). Else the bar shows no time; the field above shows the value.
+         */
+        internal fun labelPlace(partX: Float, partW: Float, before: Boolean, rallyLeft: Float, rallyRight: Float, textW: Float): LabelPlace? {
+            if (textW + 2 * LABEL_PAD <= partW) return LabelPlace(partX + (partW - textW) / 2f, true)
+            return if (before) {
+                val x = partX + partW + LABEL_PAD
+                LabelPlace(x, false).takeIf { x + textW + LABEL_PAD <= rallyLeft }
+            } else {
+                val x = partX - LABEL_PAD - textW
+                LabelPlace(x, false).takeIf { x - LABEL_PAD >= rallyRight }
+            }
+        }
+
         const val TRACK = 34
         const val GAP = 6
         const val CAPTION = 16

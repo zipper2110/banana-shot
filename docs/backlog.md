@@ -854,6 +854,14 @@ The work for the paid version is in `backlog-paid.md`.
   run time on the CPU. It is on by default until the author decides about
   the default with the GPU times. The place in the UI: design options
   first. The code with no setting can go into master before that.
+- Decided on 2026-12-22 by the author (design option C): the setting is the
+  switch "Look for missed points" in "More options" of Players and
+  settings, closed by default, with the clip times. Its help text: "Spend
+  more time, but find more points." Each setting shows its recommended
+  value (the value of a new user). The GPU switch "Use the GPU" of B-85
+  goes into the same part.
+- Decided on 2026-12-22 by the author: "Look for missed points" is on by
+  default for everyone, also with no usable GPU ("On for everyone").
 - The deep search reads the gaps between the found points and looks for a
   serve. It adds possible points for the review. It adds no point without
   a review.
@@ -864,7 +872,7 @@ The work for the paid version is in `backlog-paid.md`.
   author's PC (27 min before). All known finds stay.
 - Known limit: in doubles, the tracking can follow the wrong far player.
 - A found point starts 0.56 s before the ball toss. The time of the user
-  from "Time before the rally" comes on top.
+  from "Add time before the rally" comes on top.
 - Done when: one complete run in the app on one singles match and one
   doubles match gives the points of the lab.
 
@@ -903,6 +911,12 @@ The work for the paid version is in `backlog-paid.md`.
   a setting turns the GPU off for the detection (on by default). A list to
   pick one of two or more GPUs comes later, if users ask for it. The
   place in the UI: design options first, together with the deep search.
+- Decided on 2026-12-22 by the author (design option C): the setting is the
+  switch "Use the GPU" in "More options", one text on all systems, with
+  the help text "The detection is faster on the GPU (the graphics
+  processor). Turn it off only if the detection has problems." The last
+  line says "Runs on:" and the GPU name. With no usable GPU there is no
+  GPU row, and the line names the processor and the reason.
 - Files: 2 DLLs signed by Microsoft, 32 MB (about 14 MB in the installer).
 - DirectML is faster on the RTX 3060 (14, 3.3 and 7.9 times), but it needs
   our own build of the library. It stays possible for later.
@@ -911,7 +925,11 @@ The work for the paid version is in `backlog-paid.md`.
   it. The build takes native files and models from GitHub releases with a
   checksum (`distribution/windows/native-dependencies.json`), and the
   release build signs each DLL. The GPU files can use the same way.
-- Not tested: an AMD GPU, a computer with no GPU, a complete run in the app.
+- Done on 2026-12-23: the plugin files are in the pre-release
+  `natives-2026-12`, with the word of the author, and the Windows release
+  build takes them from there. A complete run on an RTX 3060 works.
+- Not tested: an AMD GPU, a computer with no GPU, a signed installer with
+  the GPU files (the next dry run checks it).
 - Done when: a signed installer contains the GPU files, and an installed
   app uses the GPU on an NVIDIA computer and the CPU on others.
 
@@ -932,3 +950,74 @@ The work for the paid version is in `backlog-paid.md`.
   the time, and how many points and which matches (singles and doubles) are
   necessary.
 - Keep strict marks apart from the marks for the video.
+
+### B-87 Contact the user after a poor detection
+
+- Added on 2026-12-23 by the author. Goal: when a detection goes badly, the
+  app says so, shows that the author cares, and turns the negative feeling
+  into a message to the author. The user can say what is wrong and can offer
+  the video. There is no other way to reach these users.
+- Decided on 2026-12-23 by the author, two moments:
+  1. Before the review: the app looks for clear signs of a bad result when
+     the detection ends. Reason: a user with a bad result can leave and
+     never finish the review.
+  2. After the review: numbers of the review tell if the detection was bad.
+- Decided on 2026-12-23 by the author: a dedicated window, not the rating
+  dialog.
+- The app has these numbers after a review: the clips kept, the points
+  added by hand, the points brought back, the clips with a moved start or
+  end, and the serve reads that agree with the score.
+- Decided on 2026-12-23 by the author: design option 2, "Facts first", is
+  the base of the window (`design/poor-detection-window`, a local folder).
+- Limits, from the study on the lab matches (`docs/auto-analysis/gap-program.md`,
+  branch auto-detect):
+  - After the review: bad when (clips declined + points brought back + points
+    added by hand) / final points is 0.26 or more. Moved starts and ends do
+    not count: they show the cut style of the user.
+  - The user leaves the review early: the same rule on the checked part, only
+    after 20 % of the review and 30 checked points.
+  - Before the review: only an almost empty result, under 30 points for each
+    hour of video. Good matches have 81 to 127. This limit has no test on a
+    real bad case.
+  - No sound is not a sign.
+- Also from the review of the rules: at least 30 review items after a
+  finished review, and at least 20 minutes of video before the review.
+- Decided on 2026-12-23 by the author, version 2 of the window
+  (`design/poor-detection-window/final.html`):
+  - Both windows have "Not now" and "Send" only. No "Review the points" and
+    no "Run it again": they belong to a different screen.
+  - Before the review, the text starts with "Hi, Dmitrii here. I made the
+    detection."
+  - After the review, no thanks for the repair work: the users do it for
+    themselves. The text: "I am sorry it took this much work to get there.
+    What do you think went wrong?", and under it a separate label "Dmitrii,
+    creator of BananaShot".
+  - The switch "I could share this video to improve the detection" starts
+    off. With it on, the email is necessary (manager).
+  - No line about the data that the author gets.
+  - The window title is empty.
+  - After 3 windows in a row with no message (the two windows count
+    together), the window also has "Don't show again". It stops both windows
+    for good. A sent message starts the count again (manager).
+- Built on 2026-12-23 and merged into master. When the user leaves the review
+  early, the window says "So far, ...". The line "Only 82 of the 120 points it
+  found were real points" does not show when over 90 % of them were real. Not
+  tested: the window in a full run of the real app.
+- Proposal of the manager, not decided: a small line "Does it look wrong?
+  Write to me" on the finished step.
+- The video never leaves the computer without a clear action of the user.
+  The present feedback form can carry the message with no change of the
+  Worker.
+
+### B-88 Tests for all hotkeys on all screens
+
+- Added and decided on 2026-12-23 by the author: a test suite checks all the
+  hotkeys everywhere, and it runs before each release. Version 2.1.0 is the
+  first one.
+- Reason: on the match range step, Space opened the Projects tab. The key
+  binding was correct, but the sidebar had the focus.
+- The suite presses real keys in the real window, after each way to arrive on
+  a screen (a click, Next, Back, a return from another tab, a closed dialog).
+- A table names each hotkey. A key binding that is not in the table fails a
+  test.
+- Work: S3, branch `s3/hotkey-tests`.

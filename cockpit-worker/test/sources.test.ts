@@ -114,8 +114,8 @@ describe('app usage', () => {
     expect(usage.prevTotals).toMatchObject({ sessions: 1, first_sessions: 1 });
     expect(usage.daily.at(-1)).toMatchObject({ date: '2026-10-06', sessions: 1 });
     expect(usage.daily[0]).toMatchObject({ date: '2026-09-30', sessions: 0 });
-    expect(usage.weekly.at(-1)).toMatchObject({ date: '2026-10-05', sessions: 2 });
-    expect(usage.weekly.at(-2)).toMatchObject({ date: '2026-09-28', sessions: 1 });
+    expect(usage.weekly.at(-1)).toMatchObject({ date: '2026-10-05', sessions: 2, active_s: 600 });
+    expect(usage.weekly.at(-2)).toMatchObject({ date: '2026-09-28', sessions: 1, active_s: 300 });
     expect(usage.versions.map(row => row.version)).toEqual(['1.0.0']);
 
     const withDev = await loadAppUsage(env, makePeriod(7, NOW), true);

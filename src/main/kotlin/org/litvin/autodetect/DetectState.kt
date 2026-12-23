@@ -105,6 +105,11 @@ sealed interface DetectState {
          * ([DetectEngine.stageWeights]), or null for the times of the lab script ([DetectProgress.weight]).
          */
         val weights: Map<DetectStage, Double>? = null,
+        /**
+         * B-84: the weight of [stage] on the device that a self-test of this run measured ([DetectFeed.deviceWeights]), or
+         * null: its weight in [weights]. The bars keep [weights]; only the time left uses this weight.
+         */
+        val deviceWeight: Double? = null,
         /** A197 item 29: the file (1 to [fileCount]) that the run reads now, for a video of several files; else null. */
         val fileNumber: Int? = null,
         val fileCount: Int? = null,

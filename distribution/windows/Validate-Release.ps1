@@ -58,7 +58,26 @@ foreach ($name in @("mpv", "ffmpeg")) {
     }
 }
 
+# B-85: the WebGPU plugin (MIT) is in a natives release of its own, so a build does not depend on PyPI.
+$webGpu = $manifest.onnxruntimeWebGpu
+if (-not $webGpu) { throw "native-dependencies.json onnxruntimeWebGpu is required." }
+$webGpuUrl = "^https://github\.com/zipper2110/banana-shot/releases/download/natives-[^/]+/" + [regex]::Escape($webGpu.archiveName) + "$"
+if ($webGpu.url -notmatch $webGpuUrl) {
+    throw "native-dependencies.json onnxruntimeWebGpu.url must name $($webGpu.archiveName) in a natives-* release of this repository."
+}
+if ($webGpu.license -ne "MIT" -or $webGpu.sha256 -notmatch "^[0-9a-f]{64}$") {
+    throw "native-dependencies.json onnxruntimeWebGpu must have the license MIT and a SHA-256."
+}
+foreach ($file in @("onnxruntime_providers_webgpu.dll", "dxcompiler.dll")) {
+    if ($webGpu.fileSha256.$file -notmatch "^[0-9a-f]{64}$") {
+        throw "native-dependencies.json onnxruntimeWebGpu.fileSha256 must pin $file."
+    }
+}
+
 $thirdParty = Read-RepoFile "distribution\THIRD-PARTY-NOTICES.txt"
+if ($thirdParty -notmatch ("ONNX Runtime WebGPU plugin " + [regex]::Escape($webGpu.version)) -or $thirdParty -notmatch "DirectX Shader Compiler") {
+    throw "THIRD-PARTY-NOTICES.txt must list the WebGPU plugin $($webGpu.version) and the DirectX Shader Compiler."
+}
 if ($thirdParty -notmatch [regex]::Escape($manifest.mpv.variant)) {
     throw "THIRD-PARTY-NOTICES.txt must name the bundled libmpv variant '$($manifest.mpv.variant)'."
 }

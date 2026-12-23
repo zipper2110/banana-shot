@@ -628,15 +628,38 @@ internal class FocusCard(
         foot?.let { add(it) }
     }
 
-    /** Picks the largest density at which the card fits [height] at [width]. */
+    /**
+     * Picks the largest density at which the card fits [height] at [width]. A [FitTallest] part counts with its highest
+     * state, so the density does not change when that state changes.
+     */
     fun fit(width: Int, height: Int) {
         val before = density
-        density = Density.entries.firstOrNull { d ->
-            density = d
-            heightForWidth(width) <= height
-        } ?: Density.TIGHT
+        density = tallest {
+            Density.entries.firstOrNull { d ->
+                density = d
+                heightForWidth(width) <= height
+            } ?: Density.TIGHT
+        }
         // The layout of the page calls this: the parts lay out again in the same pass
         if (density != before) listOfNotNull(hero, foot, main, body, scroll.viewport, scroll, this).forEach { it.invalidate() }
+    }
+
+    /** The height of the card at [width] with each [FitTallest] part in its highest state, for the room around the card. */
+    fun fitHeightForWidth(width: Int): Int = tallest { heightForWidth(width) }
+
+    private fun <T> tallest(measure: () -> T): T {
+        val parts = mutableListOf<FitTallest>()
+        fun collect(c: Component) {
+            if (c is FitTallest) parts += c
+            if (c is java.awt.Container) c.components.forEach(::collect)
+        }
+        listOfNotNull(hero, main, foot).forEach(::collect)
+        parts.forEach { it.fitting = true }
+        try {
+            return measure()
+        } finally {
+            parts.forEach { it.fitting = false }
+        }
     }
 
     private fun mainHeight(width: Int): Int =
@@ -700,8 +723,16 @@ internal class FocusCard(
 
         override fun heightForWidth(width: Int) = bodyHeight(width)
 
+        // The scroll pane shows its scroll bar when this height is more than the view. Measure at the width with no
+        // scroll bar first: the width of the view with the bar makes a text wrap to one more line, and then the bar
+        // stayed after the page got shorter (S3: German step 3, after "More options" was opened and closed).
         override fun getPreferredSize(): Dimension {
-            val w = (parent?.width?.takeIf { it > 0 }) ?: FocusLayout.CARD_MAX
+            // The parent of the parent, and not the field: the scroll pane asks for this size while it is made
+            val pane = parent?.parent as? JScrollPane
+            val full = pane?.width?.takeIf { it > 0 } ?: return Dimension(FocusLayout.CARD_MAX, bodyHeight(FocusLayout.CARD_MAX))
+            val h = bodyHeight(full)
+            if (h <= pane.height) return Dimension(full, h)
+            val w = (full - pane.verticalScrollBar.preferredSize.width).coerceAtLeast(1)
             return Dimension(w, bodyHeight(w))
         }
 
@@ -769,7 +800,8 @@ internal class FocusPage(
         var gap = FocusLayout.STEPS_GAP
         var bottom = FocusLayout.PAGE_BOTTOM
         card.fit(w, (height - cardTop(top, gap) - bottom).coerceAtLeast(0))
-        if (card.heightForWidth(w) > height - cardTop(top, gap) - bottom) {
+        // The highest state of the card (S3: "More options" open), so the room around the card does not change either
+        if (card.fitHeightForWidth(w) > height - cardTop(top, gap) - bottom) {
             top = TIGHT_TOP
             gap = TIGHT_GAP
             bottom = TIGHT_BOTTOM
@@ -1247,6 +1279,16 @@ internal class TightColumn(private val parts: List<JComponent>, private val gap:
 /** A part of a card that changes its layout with the density of the card ([FocusCard.fit]). */
 internal interface DensityAware {
     var density: Density
+}
+
+/**
+ * A part of a card that gets higher in one of its states, for example "More options" when it is open. While the card
+ * picks its density ([FocusCard.fit]), [fitting] is true and the part gives the height of its highest state. The page
+ * then does not jump at the change of the state (S3, option A, 2026-12-22: before, the court picture of step 3 got
+ * smaller or went away at the click on "More options").
+ */
+internal interface FitTallest {
+    var fitting: Boolean
 }
 
 /** A text link with an icon (.link of the mockups: lime, 600, no box), for example "Send feedback". */

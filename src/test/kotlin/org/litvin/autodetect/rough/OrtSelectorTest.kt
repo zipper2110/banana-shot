@@ -28,7 +28,7 @@ class OrtSelectorTest {
     /** The right output of the toy model: two values for each row. */
     private fun right(input: FloatBuffer, rows: Int) = FloatArray(2 * rows) { input.get(input.position() + it) * 2 + 1 }
 
-    /** A false device. [ms]: the time of one run. [output]: the values that it gives. */
+    /** A false device. [ms]: the time of one run; [times]: the time of each run (the last one repeats). [output]: the values. */
     private inner class Fake(
         override val id: String,
         val ms: Long = 10,
@@ -38,6 +38,7 @@ class OrtSelectorTest {
         val output: (FloatBuffer, Int) -> FloatArray = ::right,
         val hardware: String? = null,
         val fault: String? = null,
+        val times: List<Long>? = null,
     ) : OrtDevice {
         override fun name() = hardware
         override fun unusable() = fault
@@ -50,8 +51,8 @@ class OrtSelectorTest {
             onOpen(cache)
             return object : OrtNet {
                 override fun run(input: FloatBuffer, rows: Int): List<FloatBuffer> {
+                    clock.addAndGet((times?.let { it[minOf(runs, it.size - 1)] } ?: ms) * 1_000_000)
                     runs++
-                    clock.addAndGet(ms * 1_000_000)
                     return listOf(FloatBuffer.wrap(output(input, rows)))
                 }
                 override fun close() { closed++ }
@@ -132,6 +133,90 @@ class OrtSelectorTest {
                 assertEquals(used, gpu.runs > before, "$ms ms")
             }
         }
+    }
+
+    @Test
+    fun `a GPU that is really slower stays on the CPU, and after 3 starts in a row the result is final`() {
+        val cpu = Fake("cpu", ms = 100)
+        for (start in 1..OrtSelector.SLOW_FINAL) {
+            val gpu = Fake("gpu", ms = 300)
+            selector(gpu, cpu).open(model()).use { net -> val n = gpu.runs; net.values(1f, 2f); assertEquals(n, gpu.runs, "start $start") }
+            assertEquals(1, gpu.opened, "start $start tests again")
+            assertTrue("\"slow\" : $start" in saved, saved)
+            val preview = selector(Fake("gpu"), cpu).preview(listOf(model()))
+            if (start < OrtSelector.SLOW_FINAL) {
+                assertNotNull(preview.name, "the next start tests again: not tested yet")
+                assertFalse(preview.tested)
+            } else assertEquals(OrtSelector.Off.SELF_TEST, preview.off)
+        }
+        val gpu = Fake("gpu", ms = 300)
+        selector(gpu, cpu).open(model()).use { it.values(1f, 2f) }
+        assertEquals(0, gpu.opened, "final: no test until the key changes")
+        assertTrue(selector(Fake("gpu"), cpu).speeds().isEmpty(), "the CPU estimate")
+    }
+
+    @Test
+    fun `one slow self-test is not final, the next start tests again and uses a fast GPU`() {
+        val cpu = Fake("cpu", ms = 100)
+        val slow = Fake("gpu", ms = 90)
+        val s = selector(slow, cpu)
+        s.open(model()).close()
+        s.open(model()).close()
+        assertEquals(1, slow.opened, "no second test in the same process")
+        assertTrue("too slow" in saved)
+        val fast = Fake("gpu", ms = 30)
+        selector(fast, cpu).open(model()).use { net -> val n = fast.runs; net.values(1f, 2f); assertEquals(n + 1, fast.runs) }
+        assertFalse("too slow" in saved || "\"slow\"" in saved, saved)
+        // a wrong output stays final at once
+        folder.deleteRecursively()
+        selector(Fake("gpu", output = { _, n -> FloatArray(2 * n) { 0.5f } }), cpu).open(model()).close()
+        val again = Fake("gpu")
+        selector(again, cpu).open(model()).close()
+        assertEquals(0, again.opened)
+    }
+
+    @Test
+    fun `an older saved "too slow" with no count is tested again`() {
+        val cpu = Fake("cpu", ms = 100)
+        selector(Fake("gpu", ms = 300), cpu).open(model()).close()
+        File(folder, "self-tests.json").writeText(saved.replace(Regex(",\\s*\"slow\"\\s*:\\s*\\d+"), ""))
+        assertFalse("\"slow\"" in saved)
+        val fast = Fake("gpu", ms = 30)
+        selector(fast, cpu).open(model()).close()
+        assertEquals(1, fast.opened)
+        assertTrue("\"ok\" : true" in saved, saved)
+    }
+
+    @Test
+    fun `the GPU runs until they get no faster, so a GPU at a low clock is measured when it is fast`() {
+        // the first run compiles; then the runs get faster (a laptop GPU that clocks up): the old 3 runs gave 70 ms
+        val ramp = Fake("gpu", times = listOf(300L, 90, 80, 70, 60, 50, 40, 30, 20))
+        val cpu = Fake("cpu", ms = 50)
+        selector(ramp, cpu).open(model()).use { net -> val n = ramp.runs; net.values(1f, 2f); assertEquals(n + 1, ramp.runs) }
+        assertTrue("20 ms, CPU 50 ms" in saved, saved)
+        // a steady GPU: the counted runs end 200 ms after the best (1 + 21 runs of 10 ms); the CPU: 1 + 2 runs
+        folder.deleteRecursively()
+        val gpu = Fake("gpu", ms = 10); val cpu2 = Fake("cpu", ms = 100)
+        selector(gpu, cpu2).open(model()).close()
+        assertEquals(22, gpu.runs)
+        assertEquals(3, cpu2.runs)
+        // a long model keeps 1 + 3 runs
+        folder.deleteRecursively()
+        val long = Fake("gpu", ms = 200); val cpu3 = Fake("cpu", ms = 1000)
+        selector(long, cpu3).open(model()).close()
+        assertEquals(4, long.runs)
+        // a GPU that gets faster all the time but stays slow ends at the time cap (1.5 s: 1 + 10 runs) on the CPU
+        folder.deleteRecursively()
+        val slow = Fake("gpu", times = listOf(300L, 200, 188, 176, 166, 156, 146, 137, 129, 121, 114, 107, 101))
+        selector(slow, Fake("cpu", ms = 100)).open(model()).close()
+        assertTrue("too slow" in saved, saved)
+        assertEquals(11, slow.runs)
+        // a GPU that is clearly slower (more than 2 times the CPU) ends after 1 counted run: DINOv2 on a slow GPU
+        folder.deleteRecursively()
+        val uhd = Fake("gpu", ms = 5000)
+        selector(uhd, Fake("cpu", ms = 1000)).open(model()).close()
+        assertTrue("too slow" in saved, saved)
+        assertEquals(2, uhd.runs)
     }
 
     @Test

@@ -32,215 +32,233 @@
       <button type="button" class="ghost" id="to-today" title="Show the period that ends today">Today</button>
     </div>
     <label class="switch"><input type="checkbox" id="dev"> Dev builds</label>
-    <button type="button" class="ghost" id="refresh" title="Load the numbers again">Refresh</button>
   </div>
 </header>
 
 <main id="main">
-  <p class="updated" id="updated">Loading…</p>
+  <p class="updated" id="updated" role="status">Loading…</p>
 
   <section aria-label="Attention" id="alerts" class="alerts"></section>
 
   <section aria-label="Key numbers" id="kpis" class="kpis"></section>
 
-  <section class="card" id="funnel-card">
-    <div class="card-head">
-      <h2>From visit to use</h2>
-      <p class="hint">The selected period. Each step has no link to the step before it: the numbers come from different sources, so a step can be larger than the step before it.</p>
+  <!-- Each group opens and closes. The page keeps the state (cockpit.js). Closed, the names are the navigation. -->
+  <details class="group" id="users" open>
+    <summary><h2>User base</h2></summary>
+    <div class="grid two">
+      <section class="card">
+        <div class="card-head"><h3>Sessions per week</h3><p class="hint">The last 12 weeks. The trend uses complete weeks only.</p></div>
+        <div class="chart" id="usage-weekly"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h3>Active hours per week</h3><p class="hint">The active time of all sessions. The last 12 weeks. The trend uses complete weeks only.</p></div>
+        <div class="chart" id="usage-hours-weekly"></div>
+      </section>
     </div>
-    <div id="funnel" class="funnel"></div>
-  </section>
-
-  <h2 class="group" id="users">User base</h2>
-  <section class="card">
-    <div class="card-head"><h3>All time</h3><p class="hint" id="users-note"></p></div>
-    <div id="users-stats"></div>
-  </section>
-
-  <h2 class="group" id="site">Site</h2>
-  <section class="card">
-    <div class="card-head"><h3>Visits and page views per day</h3><p class="hint" id="site-note">Own counter of the site.</p></div>
-    <div class="chart" id="site-daily"></div>
-  </section>
-  <div class="grid four" id="site-grid">
-    <section class="card"><div class="card-head"><h3>Pages</h3></div><div id="site-pages"></div></section>
-    <section class="card"><div class="card-head"><h3>Referrers</h3><p class="hint">Visits from each site.</p></div><div id="site-referrers"></div></section>
-    <section class="card"><div class="card-head"><h3>Countries</h3></div><div id="site-countries"></div></section>
-    <section class="card"><div class="card-head"><h3>Devices</h3></div><div id="site-devices"></div></section>
-  </div>
-  <div class="grid two" id="bots-grid">
-    <section class="card"><div class="card-head"><h3>Bots</h3><p class="hint" id="bots-note">Page requests of bots and other programs. They are not in the visits and the page views.</p></div><div id="bots"></div></section>
-    <section class="card"><div class="card-head"><h3>Pages that bots requested</h3><p class="hint">"404" and an address: the bot asked for a page that does not exist.</p></div><div id="bot-pages"></div></section>
-  </div>
-
-  <h2 class="group" id="downloads">Downloads</h2>
-  <div class="grid two">
     <section class="card">
-      <div class="card-head"><h3>Setup downloads per day</h3><p class="hint" id="downloads-note"></p></div>
-      <div class="chart" id="downloads-daily"></div>
+      <div class="card-head"><h3>All time</h3><p class="hint" id="users-note"></p></div>
+      <div id="users-stats"></div>
     </section>
-    <section class="card">
-      <div class="card-head"><h3>Setup downloads per week</h3><p class="hint">The last 12 weeks, Monday to Sunday (UTC).</p></div>
-      <div class="chart" id="downloads-weekly"></div>
-    </section>
-  </div>
-  <section class="card">
-    <div class="card-head"><h3>Releases</h3><p class="hint">All-time totals from GitHub. The setup count includes "Update and restart".</p></div>
-    <div id="releases"></div>
-  </section>
+  </details>
 
-  <h2 class="group" id="usage">App usage</h2>
-  <div class="grid two">
+  <details class="group" id="site">
+    <summary><h2>Site</h2></summary>
     <section class="card">
-      <div class="card-head"><h3>Sessions per day</h3><p class="hint">A first session is about one new install that started the app.</p></div>
+      <div class="card-head"><h3>Visits and page views<span class="per-day"> per day</span></h3><p class="hint" id="site-note">Own counter of the site.</p></div>
+      <div class="chart" id="site-daily"></div>
+    </section>
+    <div class="grid four" id="site-grid">
+      <section class="card"><div class="card-head"><h3>Pages</h3></div><div id="site-pages"></div></section>
+      <section class="card"><div class="card-head"><h3>Referrers</h3><p class="hint">Visits from each site.</p></div><div id="site-referrers"></div></section>
+      <section class="card"><div class="card-head"><h3>Countries</h3></div><div id="site-countries"></div></section>
+      <section class="card"><div class="card-head"><h3>Devices</h3></div><div id="site-devices"></div></section>
+    </div>
+    <div class="grid two" id="bots-grid">
+      <section class="card"><div class="card-head"><h3>Bots</h3><p class="hint" id="bots-note">Page requests of bots and other programs. They are not in the visits and the page views.</p></div><div id="bots"></div></section>
+      <section class="card"><div class="card-head"><h3>Pages that bots requested</h3><p class="hint">"404" and an address: the bot asked for a page that does not exist.</p></div><div id="bot-pages"></div></section>
+    </div>
+  </details>
+
+  <details class="group" id="downloads">
+    <summary><h2>Downloads</h2></summary>
+    <div class="grid two">
+      <section class="card">
+        <div class="card-head"><h3>Setup downloads<span class="per-day"> per day</span></h3><p class="hint" id="downloads-note"></p></div>
+        <div class="chart" id="downloads-daily"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h3>Setup downloads per week</h3><p class="hint">The last 12 weeks, Monday to Sunday (UTC).</p></div>
+        <div class="chart" id="downloads-weekly"></div>
+      </section>
+    </div>
+    <section class="card">
+      <div class="card-head"><h3>Releases</h3><p class="hint">All-time totals from GitHub. The setup count includes "Update and restart".</p></div>
+      <div id="releases"></div>
+    </section>
+  </details>
+
+  <details class="group" id="usage">
+    <summary><h2>App usage</h2></summary>
+    <section class="card">
+      <div class="card-head"><h3>Sessions<span class="per-day"> per day</span></h3><p class="hint">A first session is about one new install that started the app.</p></div>
       <div class="chart" id="usage-daily"></div>
     </section>
-    <section class="card">
-      <div class="card-head"><h3>Sessions per week</h3><p class="hint">The last 12 weeks.</p></div>
-      <div class="chart" id="usage-weekly"></div>
-    </section>
-  </div>
-  <div class="grid three">
-    <section class="card"><div class="card-head"><h3>Active time of a session</h3><p class="hint" id="active-note"></p></div><div id="usage-length"></div></section>
-    <section class="card"><div class="card-head"><h3>Session number on the computer</h3><p class="hint">New users against users who come back.</p></div><div id="usage-number"></div></section>
-    <section class="card"><div class="card-head"><h3>Systems and levels</h3></div><div id="usage-os"></div></section>
-  </div>
-  <section class="card">
-    <div class="card-head"><h3>App versions</h3></div>
-    <div id="versions"></div>
-  </section>
-  <p class="hint" id="attributes-note"></p>
-  <div class="grid three">
-    <section class="card"><div class="card-head"><h3>Sports</h3><p class="hint">The sports of the projects that a session opened.</p></div><div id="attr-sport"></div></section>
-    <section class="card"><div class="card-head"><h3>Theme</h3></div><div id="attr-theme"></div></section>
-    <section class="card"><div class="card-head"><h3>Accent color</h3></div><div id="attr-accent"></div></section>
-  </div>
-  <p class="hint" id="languages-note">All sessions, essential and extended. A language with fewer than 5 sessions shows as "Other". A group with fewer than 5 sessions does not show. "Unknown" is an app version that does not send the language.</p>
-  <div class="grid three">
-    <section class="card"><div class="card-head"><h3>Windows language</h3></div><div id="lang-os"></div></section>
-    <section class="card"><div class="card-head"><h3>App language</h3></div><div id="lang-app"></div></section>
-    <section class="card"><div class="card-head"><h3>Windows language of the English app</h3><p class="hint">Sessions with the app in English. A translation can help these users.</p></div><div id="lang-os-of-english"></div></section>
-  </div>
-  <div class="grid two">
-    <section class="card"><div class="card-head"><h3>Windows language per week</h3></div><div id="lang-os-weekly"></div></section>
-    <section class="card"><div class="card-head"><h3>App language per week</h3></div><div id="lang-app-weekly"></div></section>
-  </div>
-
-  <h2 class="group" id="features">Features</h2>
-  <div class="grid two">
-    <section class="card"><div class="card-head"><h3>Tabs</h3><p class="hint">Percent of the extended sessions that opened the tab, and the active time.</p></div><div id="tabs"></div></section>
-    <section class="card"><div class="card-head"><h3>Actions</h3><p class="hint">Percent of the extended sessions that did the action at least once, and the total count.</p></div><div id="actions"></div></section>
-  </div>
-
-  <h2 class="group" id="exports">Exports</h2>
-  <div class="grid two">
-    <section class="card">
-      <div class="card-head"><h3>Exports per day</h3><p class="hint">Extended sessions only.</p></div>
-      <div class="chart" id="exports-daily"></div>
-    </section>
-    <section class="card">
-      <div class="card-head"><h3>Encoders</h3><p class="hint">Stopped: cancelled, or the app closed during the export. Speed: seconds of video for each second of encode time.</p></div>
-      <div id="encoders"></div>
-    </section>
-  </div>
-  <div class="grid three">
-    <section class="card"><div class="card-head"><h3>Failure reasons</h3></div><div id="export-fails"></div></section>
-    <section class="card"><div class="card-head"><h3>Options</h3><p class="hint">Exports that used the option.</p></div><div id="export-options"></div></section>
-    <section class="card"><div class="card-head"><h3>Resolutions</h3></div><div id="export-res"></div></section>
-  </div>
-
-  <h2 class="group" id="detection">Detection</h2>
-  <section class="card">
-    <div class="card-head"><h3>Detection runs per day</h3><p class="hint">All sessions: the essential level also counts the runs (app versions with notice version 4).</p></div>
-    <div class="chart" id="detects-daily"></div>
-  </section>
-  <div class="grid two">
-    <section class="card">
-      <div class="card-head"><h3>Runs</h3><p class="hint">Extended sessions only. Stopped: cancelled, or the app closed during the run. Speed: seconds of video for each second of run time.</p></div>
-      <div id="detect-runs"></div>
-    </section>
-    <section class="card"><div class="card-head"><h3>Results</h3><p class="hint">Rallies per run: the rallies of the completed runs.</p></div><div id="detect-results"></div></section>
-  </div>
-  <div class="grid two">
-    <section class="card"><div class="card-head"><h3>Failure reasons</h3></div><div id="detect-fails"></div></section>
-    <section class="card"><div class="card-head"><h3>Video length</h3><p class="hint">The length that a started run detects: the match range, or the full video.</p></div><div id="detect-lengths"></div></section>
-  </div>
-
-  <h2 class="group" id="detection-accuracy">Detection accuracy</h2>
-  <div class="grid two">
-    <section class="card"><div class="card-head"><h3>Finished reviews</h3><p class="hint">All sessions: the essential level counts each finished review (app versions with notice version 4). Each row and each bar has at least 5 sessions: a smaller range joins its neighbours, and a small sport joins "Other sports". "All formats": singles and doubles together, because one of them has fewer than 5 sessions.</p></div><div id="acc-done"></div></section>
-    <section class="card"><div class="card-head"><h3>Mean per sport</h3><p class="hint">From the middle of each range ("30% or more" counts as 40%). A sport row uses only the sessions with reviews of that one sport.</p></div><div id="acc-means"></div></section>
-  </div>
-  <div class="grid two">
-    <section class="card"><div class="card-head"><h3>Kept points</h3><p class="hint">Kept detected points ÷ detected points, in each review.</p></div><div id="acc-kept"></div></section>
-    <section class="card"><div class="card-head"><h3>Serve reads that match the score</h3><p class="hint">Sure serve reads that agree with the score (the side, and the end of the game) ÷ sure serve reads. Not a check against the true server.</p></div><div id="acc-serve"></div></section>
-  </div>
-  <div class="grid three">
-    <section class="card"><div class="card-head"><h3>Brought back</h3><p class="hint">Points brought back from the declined list or the gap rows ÷ final points.</p></div><div id="acc-back"></div></section>
-    <section class="card"><div class="card-head"><h3>Added by hand</h3><p class="hint">Points added by hand ÷ final points.</p></div><div id="acc-added"></div></section>
-    <section class="card"><div class="card-head"><h3>Start or end moved</h3><p class="hint">Kept points with the start or end moved by more than 1 s ÷ kept points.</p></div><div id="acc-bounds"></div></section>
-  </div>
-
-  <h2 class="group" id="detection-steps">Detection steps</h2>
-  <div class="grid two">
-    <section class="card"><div class="card-head"><h3>Wizard</h3><p class="hint">Extended sessions only. Opened: the step showed. Left: the user went to another tab, or closed the project or the app, on this step. Time: the mean active seconds on the step.</p></div><div id="steps-wizard"></div></section>
-    <section class="card"><div class="card-head"><h3>Pass time</h3><p class="hint">Seconds of each pass of the completed runs for one hour of video.</p></div><div id="steps-passes"></div></section>
-  </div>
-  <div class="grid three">
-    <section class="card"><div class="card-head"><h3>Computer check at the run start</h3><p class="hint">The memory and disk check of the wizard: OK, or below the minimum ("Proceed anyway").</p></div><div id="steps-check"></div></section>
-    <section class="card"><div class="card-head"><h3>Run warnings</h3><p class="hint">For each 100 completed runs.</p></div><div id="steps-warnings"></div></section>
-    <section class="card"><div class="card-head"><h3>Result page</h3><p class="hint">What the user did on the Result page.</p></div><div id="steps-result"></div></section>
-  </div>
-  <div class="grid three">
-    <section class="card"><div class="card-head"><h3>Rows with a court</h3><p class="hint">Rows where the serve step found the court ÷ rows, for each run. Each bar has at least 5 sessions.</p></div><div id="steps-court"></div></section>
-    <section class="card"><div class="card-head"><h3>Rows with a sure serve</h3><p class="hint">Rows with a sure server end and serve side ÷ rows, for each run.</p></div><div id="steps-sure"></div></section>
-    <section class="card"><div class="card-head"><h3>Rows per hour</h3><p class="hint">The rows of each run for one hour of video.</p></div><div id="steps-rows"></div></section>
-  </div>
-  <div class="grid two">
-    <section class="card"><div class="card-head"><h3>Review actions</h3><p class="hint">For each open of the review. The review closes when the user goes to another tab, and opens again on the return.</p></div><div id="steps-review"></div></section>
-    <section class="card"><div class="card-head"><h3>Review warnings and server question</h3><p class="hint">Warnings shown (once for each point and kind in an open), Dismiss clicks, and the answer to the first-server question.</p></div><div id="steps-review-warnings"></div></section>
-  </div>
-  <div class="grid two">
-    <section class="card"><div class="card-head"><h3>Review time</h3><p class="hint">Active minutes of each finished review, in the app session where it finished.</p></div><div id="steps-review-time"></div></section>
-    <section class="card"><div class="card-head"><h3>Reviews left before the end</h3><p class="hint">Points looked at ÷ detected points, at each close of a review that is not finished (another tab, or the project or the app closed).</p></div><div id="steps-left"></div></section>
-  </div>
-
-  <h2 class="group" id="errors">Errors</h2>
-  <section class="card">
-    <div class="card-head"><h3>Errors per day</h3><p class="hint">A crash shows on the day of the next start of the app. Failed video opens and failed exports come only from extended sessions.</p></div>
-    <div class="chart" id="errors-daily"></div>
-  </section>
-  <div class="grid three">
-    <section class="card"><div class="card-head"><h3>Crash type</h3><p class="hint">Native: the JVM wrote a crash file. Freeze: the UI did not answer at the end. Unknown: a kill, a force quit, or a power loss.</p></div><div id="crash-kinds"></div></section>
-    <section class="card"><div class="card-head"><h3>Crash library</h3><p class="hint">The library of the crashed frame. Only crashes with a crash file.</p></div><div id="crash-libraries"></div></section>
-    <section class="card"><div class="card-head"><h3>Crash activity</h3><p class="hint">What the app did at the crash. One crash can have more than one activity.</p></div><div id="crash-activities"></div></section>
-  </div>
-  <div class="grid two">
-    <section class="card"><div class="card-head"><h3>Errors in feedback reports</h3><p class="hint">The first line of the error that the user sent with "Report this problem".</p></div><div id="top-errors"></div></section>
-    <section class="card"><div class="card-head"><h3>Workers</h3><p class="hint">Requests and exceptions of the Cloudflare Workers.</p></div><div id="workers"></div></section>
-  </div>
-
-  <h2 class="group" id="feedback">Feedback</h2>
-  <div class="grid two">
-    <section class="card">
-      <div class="card-head"><h3>Reports per day</h3></div>
-      <div class="chart" id="feedback-daily"></div>
-    </section>
-    <section class="card"><div class="card-head"><h3>Topics</h3></div><div id="feedback-topics"></div></section>
-  </div>
-  <section class="card">
-    <div class="card-head row">
-      <h3>Latest reports</h3>
-      <div class="segmented small" role="group" aria-label="Topic" id="topic-filter">
-        <button type="button" data-topic="">All</button>
-        <button type="button" data-topic="problem">Problems</button>
-        <button type="button" data-topic="idea">Ideas</button>
-        <button type="button" data-topic="question">Questions</button>
-        <button type="button" data-topic="other">Other</button>
-      </div>
+    <div class="grid three">
+      <section class="card"><div class="card-head"><h3>Active time of a session</h3><p class="hint" id="active-note"></p></div><div id="usage-length"></div></section>
+      <section class="card"><div class="card-head"><h3>Session number on the computer</h3><p class="hint">New users against users who come back.</p></div><div id="usage-number"></div></section>
+      <section class="card"><div class="card-head"><h3>Systems and levels</h3></div><div id="usage-os"></div></section>
     </div>
-    <div id="reports" class="reports"></div>
-  </section>
+    <section class="card">
+      <div class="card-head"><h3>App versions</h3></div>
+      <div id="versions"></div>
+    </section>
+    <p class="hint" id="attributes-note"></p>
+    <div class="grid three">
+      <section class="card"><div class="card-head"><h3>Sports</h3><p class="hint">The sports of the projects that a session opened.</p></div><div id="attr-sport"></div></section>
+      <section class="card"><div class="card-head"><h3>Theme</h3></div><div id="attr-theme"></div></section>
+      <section class="card"><div class="card-head"><h3>Accent color</h3></div><div id="attr-accent"></div></section>
+    </div>
+    <p class="hint" id="languages-note">All sessions, essential and extended. A language with fewer than 5 sessions shows as "Other". A group with fewer than 5 sessions does not show. "Unknown" is an app version that does not send the language.</p>
+    <div class="grid three">
+      <section class="card"><div class="card-head"><h3>Windows language</h3></div><div id="lang-os"></div></section>
+      <section class="card"><div class="card-head"><h3>App language</h3></div><div id="lang-app"></div></section>
+      <section class="card"><div class="card-head"><h3>Windows language of the English app</h3><p class="hint">Sessions with the app in English. A translation can help these users.</p></div><div id="lang-os-of-english"></div></section>
+    </div>
+    <div class="grid two">
+      <section class="card"><div class="card-head"><h3>Windows language per week</h3></div><div id="lang-os-weekly"></div></section>
+      <section class="card"><div class="card-head"><h3>App language per week</h3></div><div id="lang-app-weekly"></div></section>
+    </div>
+  </details>
+
+  <details class="group" id="features">
+    <summary><h2>Features</h2></summary>
+    <div class="grid two">
+      <section class="card"><div class="card-head"><h3>Tabs</h3><p class="hint">Percent of the extended sessions that opened the tab, and the active time.</p></div><div id="tabs"></div></section>
+      <section class="card"><div class="card-head"><h3>Actions</h3><p class="hint">Percent of the extended sessions that did the action at least once, and the total count.</p></div><div id="actions"></div></section>
+    </div>
+  </details>
+
+  <details class="group" id="exports">
+    <summary><h2>Exports</h2></summary>
+    <div class="grid two">
+      <section class="card">
+        <div class="card-head"><h3>Exports<span class="per-day"> per day</span></h3><p class="hint">Extended sessions only.</p></div>
+        <div class="chart" id="exports-daily"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h3>Encoders</h3><p class="hint">Stopped: cancelled, or the app closed during the export. Speed: seconds of video for each second of encode time.</p></div>
+        <div id="encoders"></div>
+      </section>
+    </div>
+    <div class="grid three">
+      <section class="card"><div class="card-head"><h3>Failure reasons</h3></div><div id="export-fails"></div></section>
+      <section class="card"><div class="card-head"><h3>Options</h3><p class="hint">Exports that used the option.</p></div><div id="export-options"></div></section>
+      <section class="card"><div class="card-head"><h3>Resolutions</h3></div><div id="export-res"></div></section>
+    </div>
+  </details>
+
+  <details class="group" id="detection">
+    <summary><h2>Detection</h2></summary>
+    <section class="card">
+      <div class="card-head"><h3>Detection runs<span class="per-day"> per day</span></h3><p class="hint">All sessions: the essential level also counts the runs (app versions with notice version 4).</p></div>
+      <div class="chart" id="detects-daily"></div>
+    </section>
+    <div class="grid two">
+      <section class="card">
+        <div class="card-head"><h3>Runs</h3><p class="hint">Extended sessions only. Stopped: cancelled, or the app closed during the run. Speed: seconds of video for each second of run time.</p></div>
+        <div id="detect-runs"></div>
+      </section>
+      <section class="card"><div class="card-head"><h3>Results</h3><p class="hint">Rallies per run: the rallies of the completed runs.</p></div><div id="detect-results"></div></section>
+    </div>
+    <div class="grid two">
+      <section class="card"><div class="card-head"><h3>Failure reasons</h3></div><div id="detect-fails"></div></section>
+      <section class="card"><div class="card-head"><h3>Video length</h3><p class="hint">The length that a started run detects: the match range, or the full video.</p></div><div id="detect-lengths"></div></section>
+    </div>
+  </details>
+
+  <details class="group" id="detection-accuracy">
+    <summary><h2>Detection accuracy</h2></summary>
+    <div class="grid two">
+      <section class="card"><div class="card-head"><h3>Finished reviews</h3><p class="hint">All sessions: the essential level counts each finished review (app versions with notice version 4). Each row and each bar has at least 5 sessions: a smaller range joins its neighbours, and a small sport joins "Other sports". "All formats": singles and doubles together, because one of them has fewer than 5 sessions.</p></div><div id="acc-done"></div></section>
+      <section class="card"><div class="card-head"><h3>Mean per sport</h3><p class="hint">From the middle of each range ("30% or more" counts as 40%). A sport row uses only the sessions with reviews of that one sport.</p></div><div id="acc-means"></div></section>
+    </div>
+    <div class="grid two">
+      <section class="card"><div class="card-head"><h3>Kept points</h3><p class="hint">Kept detected points ÷ detected points, in each review.</p></div><div id="acc-kept"></div></section>
+      <section class="card"><div class="card-head"><h3>Serve reads that match the score</h3><p class="hint">Sure serve reads that agree with the score (the side, and the end of the game) ÷ sure serve reads. Not a check against the true server.</p></div><div id="acc-serve"></div></section>
+    </div>
+    <div class="grid three">
+      <section class="card"><div class="card-head"><h3>Brought back</h3><p class="hint">Points brought back from the declined list or the gap rows ÷ final points.</p></div><div id="acc-back"></div></section>
+      <section class="card"><div class="card-head"><h3>Added by hand</h3><p class="hint">Points added by hand ÷ final points.</p></div><div id="acc-added"></div></section>
+      <section class="card"><div class="card-head"><h3>Start or end moved</h3><p class="hint">Kept points with the start or end moved by more than 1 s ÷ kept points.</p></div><div id="acc-bounds"></div></section>
+    </div>
+  </details>
+
+  <details class="group" id="detection-steps">
+    <summary><h2>Detection steps</h2></summary>
+    <div class="grid two">
+      <section class="card"><div class="card-head"><h3>Wizard</h3><p class="hint">Extended sessions only. Opened: the step showed. Left: the user went to another tab, or closed the project or the app, on this step. Time: the mean active seconds on the step.</p></div><div id="steps-wizard"></div></section>
+      <section class="card"><div class="card-head"><h3>Pass time</h3><p class="hint">Seconds of each pass of the completed runs for one hour of video.</p></div><div id="steps-passes"></div></section>
+    </div>
+    <div class="grid three">
+      <section class="card"><div class="card-head"><h3>Computer check at the run start</h3><p class="hint">The memory and disk check of the wizard: OK, or below the minimum ("Proceed anyway").</p></div><div id="steps-check"></div></section>
+      <section class="card"><div class="card-head"><h3>Run warnings</h3><p class="hint">For each 100 completed runs.</p></div><div id="steps-warnings"></div></section>
+      <section class="card"><div class="card-head"><h3>Result page</h3><p class="hint">What the user did on the Result page.</p></div><div id="steps-result"></div></section>
+    </div>
+    <div class="grid three">
+      <section class="card"><div class="card-head"><h3>Rows with a court</h3><p class="hint">Rows where the serve step found the court ÷ rows, for each run. Each bar has at least 5 sessions.</p></div><div id="steps-court"></div></section>
+      <section class="card"><div class="card-head"><h3>Rows with a sure serve</h3><p class="hint">Rows with a sure server end and serve side ÷ rows, for each run.</p></div><div id="steps-sure"></div></section>
+      <section class="card"><div class="card-head"><h3>Rows per hour</h3><p class="hint">The rows of each run for one hour of video.</p></div><div id="steps-rows"></div></section>
+    </div>
+    <div class="grid two">
+      <section class="card"><div class="card-head"><h3>Review actions</h3><p class="hint">For each open of the review. The review closes when the user goes to another tab, and opens again on the return.</p></div><div id="steps-review"></div></section>
+      <section class="card"><div class="card-head"><h3>Review warnings and server question</h3><p class="hint">Warnings shown (once for each point and kind in an open), Dismiss clicks, and the answer to the first-server question.</p></div><div id="steps-review-warnings"></div></section>
+    </div>
+    <div class="grid two">
+      <section class="card"><div class="card-head"><h3>Review time</h3><p class="hint">Active minutes of each finished review, in the app session where it finished.</p></div><div id="steps-review-time"></div></section>
+      <section class="card"><div class="card-head"><h3>Reviews left before the end</h3><p class="hint">Points looked at ÷ detected points, at each close of a review that is not finished (another tab, or the project or the app closed).</p></div><div id="steps-left"></div></section>
+    </div>
+  </details>
+
+  <details class="group" id="errors">
+    <summary><h2>Errors</h2></summary>
+    <section class="card">
+      <div class="card-head"><h3>Errors<span class="per-day"> per day</span></h3><p class="hint">A crash shows on the day of the next start of the app. Failed video opens and failed exports come only from extended sessions.</p></div>
+      <div class="chart" id="errors-daily"></div>
+    </section>
+    <div class="grid three">
+      <section class="card"><div class="card-head"><h3>Crash type</h3><p class="hint">Native: the JVM wrote a crash file. Freeze: the UI did not answer at the end. Unknown: a kill, a force quit, or a power loss.</p></div><div id="crash-kinds"></div></section>
+      <section class="card"><div class="card-head"><h3>Crash library</h3><p class="hint">The library of the crashed frame. Only crashes with a crash file.</p></div><div id="crash-libraries"></div></section>
+      <section class="card"><div class="card-head"><h3>Crash activity</h3><p class="hint">What the app did at the crash. One crash can have more than one activity.</p></div><div id="crash-activities"></div></section>
+    </div>
+    <div class="grid two">
+      <section class="card"><div class="card-head"><h3>Errors in feedback reports</h3><p class="hint">The first line of the error that the user sent with "Report this problem".</p></div><div id="top-errors"></div></section>
+      <section class="card"><div class="card-head"><h3>Workers</h3><p class="hint">Requests and exceptions of the Cloudflare Workers.</p></div><div id="workers"></div></section>
+    </div>
+  </details>
+
+  <details class="group" id="feedback">
+    <summary><h2>Feedback</h2></summary>
+    <div class="grid two">
+      <section class="card">
+        <div class="card-head"><h3>Reports<span class="per-day"> per day</span></h3></div>
+        <div class="chart" id="feedback-daily"></div>
+      </section>
+      <section class="card"><div class="card-head"><h3>Topics</h3></div><div id="feedback-topics"></div></section>
+    </div>
+    <section class="card">
+      <div class="card-head row">
+        <h3>Latest reports</h3>
+        <div class="segmented small" role="group" aria-label="Topic" id="topic-filter">
+          <button type="button" data-topic="">All</button>
+          <button type="button" data-topic="problem">Problems</button>
+          <button type="button" data-topic="idea">Ideas</button>
+          <button type="button" data-topic="question">Questions</button>
+          <button type="button" data-topic="other">Other</button>
+        </div>
+      </div>
+      <div id="reports" class="reports"></div>
+    </section>
+  </details>
 
   <footer class="footer">
     <div id="sources"></div>

@@ -969,7 +969,6 @@ The work for the paid version is in `backlog-paid.md`.
   end, and the serve reads that agree with the score.
 - Decided on 2026-12-23 by the author: design option 2, "Facts first", is
   the base of the window (`design/poor-detection-window`, a local folder).
-  The author gives the changes later. The window is not built before them.
 - Limits, from the study on the lab matches (`docs/auto-analysis/gap-program.md`,
   branch auto-detect):
   - After the review: bad when (clips declined + points brought back + points
@@ -981,10 +980,27 @@ The work for the paid version is in `backlog-paid.md`.
     hour of video. Good matches have 81 to 127. This limit has no test on a
     real bad case.
   - No sound is not a sign.
-- Proposals of the manager for the window: "I can share this video" starts
-  off; with it on, the email is necessary; no "Run it again", because the
-  same settings give the same result; a small line "Does it look wrong? Write
-  to me" on the finished step.
+- Also from the review of the rules: at least 30 review items after a
+  finished review, and at least 20 minutes of video before the review.
+- Decided on 2026-12-23 by the author, version 2 of the window
+  (`design/poor-detection-window/final.html`):
+  - Both windows have "Not now" and "Send" only. No "Review the points" and
+    no "Run it again": they belong to a different screen.
+  - Before the review, the text starts with "Hi, Dmitrii here. I made the
+    detection."
+  - After the review, no thanks for the repair work: the users do it for
+    themselves. The text: "I am sorry it took this much work to get there.
+    What do you think went wrong?", and under it a separate label "Dmitrii,
+    creator of BananaShot".
+  - The switch "I could share this video to improve the detection" starts
+    off. With it on, the email is necessary (manager).
+  - No line about the data that the author gets.
+  - The window title is empty.
+  - After 3 windows in a row with no message (the two windows count
+    together), the window also has "Don't show again". It stops both windows
+    for good. A sent message starts the count again (manager).
+- Proposal of the manager, not decided: a small line "Does it look wrong?
+  Write to me" on the finished step.
 - The video never leaves the computer without a clear action of the user.
   The present feedback form can carry the message with no change of the
   Worker.

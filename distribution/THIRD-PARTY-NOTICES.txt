@@ -159,7 +159,7 @@ and natives/macos-arm64/models (macOS).
   input normalization in the graph, and the mean of the patch tokens and of
   six picture cells as outputs. The position embedding is resized to this
   input size (as timm does); the other weights are not changed.
-The rally model of the Rough level (rally_basedelta_r3.json) is a part of
+The rally model of the Rough level (rally_basedelta_r4.json) is a part of
 BananaShot.
 
 Serve step models

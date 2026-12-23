@@ -48,6 +48,34 @@ class OnnxRoughRunnerTest {
         assertEquals(9.0, res.stageSeconds["image"]!!, 1e-9)
     }
 
+    /**
+     * The rally model r4 (2026-12-23): a saved result of the r3 model ("model" d228e62ed3f3, the id of the r3 app files)
+     * reads as before, with its rows and its curve. No reader checks the model id: it is a record only, so an old run
+     * needs no new run, and the user's review and label work on it stays.
+     */
+    @Test
+    fun `a saved result of the r3 model reads as before`(@TempDir dir: File) {
+        val video = File(dir, "v.mp4").apply { writeBytes(ByteArray(1000) { it.toByte() }) }
+        val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe")
+        val probe = RoughMedia.Probe(doubleArrayOf(0.0, 1.0), false, 120, doubleArrayOf(0.0, 1.0))
+        val prob = FloatArray(120) { if (it in 10..25) 0.8f else 0.05f }
+        val r = RoughPipeline.Result(
+            listOf(RoughRows.Row(10.0, 25.0, 0.8)), prob, 120, probe,
+            emptyArray(), emptyArray(), emptyArray(), emptyArray(), mapOf("media" to 1.0),
+        )
+        val json = runner.resultJson(video, dir, DetectSettings(ballPass = false), r, null, 12.0) + ("model" to "d228e62ed3f3")
+        val file = File(dir, "result.json")
+        DetectJson.mapper.writeValue(file, json)
+        val res = DetectResult.read(file)
+        assertEquals(1, res.rallies.size)
+        assertEquals(10.0, res.rallies[0].start, 1e-9)
+        assertEquals(25.0, res.rallies[0].end, 1e-9)
+        assertEquals("basedelta", res.rallyModel)
+        val curve = res.curve!!.parts.single()
+        assertEquals(120, curve.prob.size)
+        assertEquals(0.8, curve.prob[10]!!, 1e-9)
+    }
+
     @Test
     fun `the result of two files has the parts, the timeline length and the no-sound warning`(@TempDir dir: File) {
         val a = File(dir, "a.mp4").apply { writeBytes(ByteArray(1000) { it.toByte() }) }

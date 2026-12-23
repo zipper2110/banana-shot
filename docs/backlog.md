@@ -925,7 +925,11 @@ The work for the paid version is in `backlog-paid.md`.
   it. The build takes native files and models from GitHub releases with a
   checksum (`distribution/windows/native-dependencies.json`), and the
   release build signs each DLL. The GPU files can use the same way.
-- Not tested: an AMD GPU, a computer with no GPU, a complete run in the app.
+- Done on 2026-12-23: the plugin files are in the pre-release
+  `natives-2026-12`, with the word of the author, and the Windows release
+  build takes them from there. A complete run on an RTX 3060 works.
+- Not tested: an AMD GPU, a computer with no GPU, a signed installer with
+  the GPU files (the next dry run checks it).
 - Done when: a signed installer contains the GPU files, and an installed
   app uses the GPU on an NVIDIA computer and the CPU on others.
 

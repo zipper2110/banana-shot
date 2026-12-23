@@ -211,6 +211,12 @@ class OrtSelectorTest {
         selector(slow, Fake("cpu", ms = 100)).open(model()).close()
         assertTrue("too slow" in saved, saved)
         assertEquals(11, slow.runs)
+        // a GPU that is clearly slower (more than 2 times the CPU) ends after 1 counted run: DINOv2 on a slow GPU
+        folder.deleteRecursively()
+        val uhd = Fake("gpu", ms = 5000)
+        selector(uhd, Fake("cpu", ms = 1000)).open(model()).close()
+        assertTrue("too slow" in saved, saved)
+        assertEquals(2, uhd.runs)
     }
 
     @Test

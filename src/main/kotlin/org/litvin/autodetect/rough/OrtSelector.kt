@@ -312,11 +312,15 @@ class OrtSelector(
         val reference = model.reference() ?: return Choice(null, "no stored output for the self-test")
         if (reference.modelSha != model.sha) return Choice(null, "the stored output of the self-test is for another model file")
         val input = model.testInput()
-        val (want, cpuMs) = cpu.open(model, null).use { timed(it, input, model.batch, CPU_RUNS, 0.0, 0.0) }
+        val cpuRuns = cpu.open(model, null).use { timed(it, input, model.batch, CPU_RUNS, 0.0, 0.0, Double.MAX_VALUE) }
+        val want = cpuRuns.out
+        val cpuMs = cpuRuns.best
         val net = openGpu(gpu, model, mark)
         var keep = false
         try {
-            val (got, gpuMs) = locked(gpu) { timed(net, input, model.batch, GPU_RUNS, GPU_STABLE_MS, GPU_CAP_MS) }
+            val gpuRuns = locked(gpu) { timed(net, input, model.batch, GPU_RUNS, GPU_STABLE_MS, GPU_CAP_MS, CLEARLY_SLOWER * cpuMs) }
+            val got = gpuRuns.out
+            val gpuMs = gpuRuns.best
             val difference = maxOf(OrtReference.difference(got, want), reference.difference(got))
             val numbers = "difference $difference, limit ${model.limit}; %.0f ms, CPU %.0f ms".format(java.util.Locale.ROOT, gpuMs, cpuMs)
             val fault = bad(got) ?: when {
@@ -324,6 +328,8 @@ class OrtSelector(
                 gpuMs > SPEED * cpuMs -> TOO_SLOW
                 else -> null
             }
+            // the single times show a slow state of the GPU (a slow start, other work) in the log of a user
+            if (fault == TOO_SLOW) logger.info { "ONNX model ${model.name}: ${gpu.id} too slow: GPU ${gpuRuns.text()}; CPU ${cpuRuns.text()}" }
             save(fault == null, listOfNotNull(fault, numbers).joinToString(": "), Speed(gpuMs, cpuMs), fault == TOO_SLOW)
             if (fault != null) return Choice(null, "$fault: $numbers")
             keep = true
@@ -336,29 +342,42 @@ class OrtSelector(
         }
     }
 
+    /** The runs of one part of the self-test: the outputs of the last run, the shortest time, each time in ms. */
+    private class Runs(val out: List<FloatBuffer>, val best: Double, val firstMs: Double, val times: List<Double>) {
+        fun text(): String {
+            val shown = times.take(LOG_RUNS).joinToString(", ") { "%.1f".format(java.util.Locale.ROOT, it) } +
+                if (times.size > LOG_RUNS) ", ... (${times.size} runs)" else ""
+            return "first run %.1f ms (not counted), runs %s ms".format(java.util.Locale.ROOT, firstMs, shown)
+        }
+    }
+
     /**
-     * The outputs of the last counted run and the shortest time in ms. The first run does not count (it compiles and
-     * loads). Then at least [runs] counted runs, and more while they still get faster: the test ends when no run was
-     * [IMPROVE] of the best or faster in the last [stableMs] ms of runs, or after [capMs] ms. A laptop GPU starts at a
-     * low clock: on an RTX 3060, hrnet took 70, 61, 48, ... ms in the first runs and 20 to 25 ms later.
+     * The runs of one part of the self-test. The first run does not count (it compiles and loads). Then at least
+     * [runs] counted runs, and more while they still get faster: the test ends when no run was [IMPROVE] of the best or
+     * faster in the last [stableMs] ms of runs, or after [capMs] ms. A laptop GPU starts at a low clock: on an RTX 3060,
+     * hrnet took 70, 61, 48, ... ms in the first runs and 20 to 25 ms later. A best time over [slowerMs] ends the test at
+     * once (a GPU that is clearly slower than the CPU: DINOv2 can take seconds there).
      */
-    private fun timed(net: OrtNet, input: FloatBuffer, rows: Int, runs: Int, stableMs: Double, capMs: Double): Pair<List<FloatBuffer>, Double> {
+    private fun timed(net: OrtNet, input: FloatBuffer, rows: Int, runs: Int, stableMs: Double, capMs: Double, slowerMs: Double): Runs {
+        val first = nanos()
         var out = net.run(input.duplicate(), rows)
+        val firstMs = (nanos() - first) / 1e6
+        val times = ArrayList<Double>()
         var best = Double.MAX_VALUE
         var bestAt = 0.0
         var sum = 0.0
-        var counted = 0
         while (true) {
             val t = nanos()
             out = net.run(input.duplicate(), rows)
             val ms = (nanos() - t) / 1e6
+            times.add(ms)
             sum += ms
-            counted++
             if (ms < best * IMPROVE) bestAt = sum
             best = minOf(best, ms)
-            if (counted >= runs && (sum - bestAt >= stableMs || sum >= capMs || counted >= MAX_RUNS)) break
+            if (best > slowerMs) break
+            if (times.size >= runs && (sum - bestAt >= stableMs || sum >= capMs || times.size >= MAX_RUNS)) break
         }
-        return out to best
+        return Runs(out, best, firstMs, times)
     }
 
     /** Opens [model] on [gpu]. An error with a cache can come from the cache: it is made again one time. */
@@ -551,6 +570,12 @@ class OrtSelector(
         private const val GPU_CAP_MS = 1500.0
         private const val MAX_RUNS = 100
         private const val IMPROVE = 0.95
+
+        /** A GPU run of more than this many times the CPU time ends the GPU part at once ("too slow"). */
+        private const val CLEARLY_SLOWER = 2.0
+
+        /** The most single times of one part of the self-test in the log line of a "too slow" result. */
+        private const val LOG_RUNS = 30
 
         /** "Too slow" in this many tests in a row (each at a new start of the app) is final until the key changes. */
         const val SLOW_FINAL = 3

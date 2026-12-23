@@ -68,9 +68,10 @@
   function loadView() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-      return { days: [1, 7, 30, 90].includes(saved.days) ? saved.days : 30, dev: saved.dev === true };
+      const groups = saved.groups && typeof saved.groups === 'object' ? saved.groups : {};
+      return { days: [1, 7, 30, 90].includes(saved.days) ? saved.days : 30, dev: saved.dev === true, groups };
     } catch {
-      return { days: 30, dev: false };
+      return { days: 30, dev: false, groups: {} };
     }
   }
 
@@ -81,10 +82,6 @@
   function isoDate(time) { return new Date(time).toISOString().slice(0, 10); }
 
   function todayUtc() { return isoDate(Date.now()); }
-
-  function longDate(time) {
-    return new Date(time).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  }
 
   /** Sets the last day of the period. A day from today on means today. */
   function setLastDay(date) {
@@ -180,18 +177,16 @@
   // ---------- Loading ----------
 
   async function load() {
-    const button = $('refresh');
-    button.disabled = true;
-    $('updated').textContent = 'Loading…';
+    // Only the first load has a text: later the old numbers stay until the new ones come.
+    if (!latest) $('updated').textContent = 'Loading…';
     try {
       const response = await fetch(api(`/api/summary?days=${view.days}${lastDay ? `&end=${lastDay}` : ''}${view.dev ? '&dev=1' : ''}`), { cache: 'no-store' });
       if (!response.ok) throw new Error(`The server returned ${response.status}.`);
       latest = await response.json();
       render(latest);
     } catch (error) {
+      $('updated').hidden = false;
       $('updated').textContent = `Could not load the numbers: ${error.message}`;
-    } finally {
-      button.disabled = false;
     }
   }
 
@@ -214,17 +209,12 @@
 
   function render(data) {
     window.Charts.hideTooltip();
-    const { days, start, end } = data.period;
-    const toToday = isoDate(end - DAY) === isoDate(data.generatedAt);
-    let scope;
-    if (toToday) scope = days === 1 ? 'Today from 00:00 UTC, compared with yesterday' : `Last ${days} days (UTC), compared with the ${days} days before`;
-    else if (days === 1) scope = `${longDate(start)} (UTC), compared with the day before`;
-    else scope = `${days} days from ${longDate(start)} to ${longDate(end - DAY)} (UTC), compared with the ${days} days before`;
-    $('updated').textContent = `${scope}. Updated ${dateTime(data.generatedAt)}.`
-      + (data.includeDev ? ' Development builds included.' : '');
+    // The controls name the period, and the footer names the time of the numbers.
+    $('updated').hidden = true;
+    // With one day, the cards show numbers (charts.js) and their titles have no "per day".
+    document.body.classList.toggle('one-day-period', data.period.days === 1);
     renderAlerts(data);
     renderKpis(data);
-    renderFunnel(data);
     renderUsers(data);
     renderDownloads(data);
     renderSite(data);
@@ -290,9 +280,8 @@
       if (errors > 0) add('warning', '!', plural(errors, 'Worker exception', 'Worker exceptions'), 'in this period. See "Errors" → Workers.');
     }
 
-    if (!alerts.some(alert => alert.level !== 'info')) add('good', '✓', 'Nothing needs attention.', '');
-
-    const order = { critical: 0, warning: 1, info: 2, good: 3 };
+    // No alert: the page shows no box (the author, 2026-12-24).
+    const order = { critical: 0, warning: 1, info: 2 };
     alerts.sort((a, b) => order[a.level] - order[b.level]);
     $('alerts').replaceChildren(...alerts.map(alert => {
       const box = h('div', `alert ${alert.level}`);
@@ -371,36 +360,6 @@
     tiles.push(kpiTile('Feedback reports', feedback ? feedback.total : null, feedback ? feedback.prevTotal : null,
       feedback ? feedback.daily.map(day => day.problem + day.idea + day.question + day.other) : null, { color: 4 }));
     $('kpis').replaceChildren(...tiles);
-  }
-
-  function renderFunnel(data) {
-    const site = data.site.ok ? data.site.data : null;
-    const downloadPage = site ? site.pages.find(page => page.name === '/download/' || page.name === '/download') : null;
-    const steps = [
-      { name: 'Site visits', note: 'Own counter', value: site ? site.totals.visits : null },
-      { name: 'Download page views', note: 'Own counter, /download/', value: site ? (downloadPage ? downloadPage.pageViews : 0) : null },
-      { name: 'Setup downloads', note: 'GitHub, with updates', value: data.downloads.ok && data.downloads.data.trackingSince ? data.downloads.data.total.setup : null },
-      { name: 'First app starts', note: 'Analytics, session 1', value: data.app.ok ? data.app.data.totals.first_sessions : null },
-      { name: 'Returning sessions', note: 'Analytics, session 2+', value: data.app.ok ? data.app.data.totals.sessions - data.app.data.totals.first_sessions : null },
-    ];
-    const max = Math.max(1, ...steps.map(step => step.value || 0));
-    const first = steps.find(step => step.value);
-    $('funnel').replaceChildren(...steps.map((step, index) => {
-      const row = h('div', 'funnel-step');
-      const name = h('div', 'name', step.name);
-      name.appendChild(h('small', '', step.note));
-      const track = h('div', 'track');
-      if (step.value) {
-        const fill = h('div', 'fill');
-        fill.style.width = `${Math.max(0.5, 100 * step.value / max)}%`;
-        track.appendChild(fill);
-      }
-      const num = h('div', 'num', step.value === null ? 'n/a' : format(step.value));
-      // A step from another source can be larger than the first step. A percent over 100 means nothing there.
-      if (step.value !== null && index > 0 && first && first !== step && step.value <= first.value) num.appendChild(h('small', '', `${percent(step.value, first.value, 1)} of ${first.name.toLowerCase()}`));
-      row.append(name, track, num);
-      return row;
-    }));
   }
 
   /**
@@ -561,10 +520,13 @@
     const withReturning = rows => rows.map(row => ({ ...row, returning: row.sessions - row.first_sessions }));
     const series = [{ key: 'first_sessions', label: 'First sessions', color: 3 }, { key: 'returning', label: 'Returning sessions', color: 1 }];
     window.Charts.columns($('usage-daily'), { data: withReturning(app.daily), series, label: 'Sessions per day' });
-    window.Charts.columns($('usage-weekly'), { data: withReturning(app.weekly), series, formatTitle: weekTitle, label: 'Sessions per week' });
+    // The trend uses the complete weeks only.
+    const complete = Math.min(data.period.end, data.generatedAt);
+    const trendEnd = app.weekly.filter(week => Date.parse(week.date) + 7 * DAY <= complete).length;
+    window.Charts.columns($('usage-weekly'), { data: withReturning(app.weekly), series, trendEnd, formatTitle: weekTitle, label: 'Sessions per week' });
     window.Charts.columns($('usage-hours-weekly'), {
       data: app.weekly.map(week => ({ date: week.date, hours: week.active_s / 3600 })),
-      series: [{ key: 'hours', label: 'Active hours', color: 1 }], formatTitle: weekTitle, label: 'Active hours per week',
+      series: [{ key: 'hours', label: 'Active hours', color: 1 }], trendEnd, formatTitle: weekTitle, label: 'Active hours per week',
     });
 
     const shape = app.sessionShape;
@@ -907,7 +869,7 @@
   }
 
   function renderSources(data) {
-    const items = [];
+    const items = [`Numbers of ${dateTime(data.generatedAt)}. The days are UTC days.${data.includeDev ? ' Development builds included.' : ''}`];
     if (data.downloads.ok) {
       const downloads = data.downloads.data;
       const snapshot = downloads.lastSnapshot;
@@ -947,6 +909,15 @@
       renderReports();
     });
   }
+  // The groups: closed at first, only the user base is open (index.html). The browser keeps what the user opened. A
+  // chart in a closed group has no width: the ResizeObserver of charts.js draws it again when the group opens.
+  for (const group of document.querySelectorAll('details.group')) {
+    if (typeof view.groups[group.id] === 'boolean') group.open = view.groups[group.id];
+    group.addEventListener('toggle', () => {
+      view.groups[group.id] = group.open;
+      saveView();
+    });
+  }
   $('dev').addEventListener('change', event => {
     view.dev = event.target.checked;
     saveView();
@@ -959,7 +930,6 @@
     // An empty or partly typed date has no value: keep the period.
     if (event.target.value) setLastDay(event.target.value);
   });
-  $('refresh').addEventListener('click', load);
   $('snapshot').addEventListener('click', async () => {
     const button = $('snapshot');
     button.disabled = true;

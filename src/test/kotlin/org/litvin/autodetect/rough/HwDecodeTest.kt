@@ -94,6 +94,32 @@ class HwDecodeTest {
         assertTrue(key[key.indexOf("-vf") + 1].startsWith("select=between(t\\,1093.005267\\,1093.006267)+"), key[key.indexOf("-vf") + 1])
     }
 
+    @Test
+    fun `the keyframe command of the pictures is that of today on the CPU, and has the GPU options and the download before the CPU scale`() {
+        val video = File("a.mp4")
+        val scale = "format=nv12,scale=1920:1080"
+        // the CPU commands of today (before 2026-12-24), from the start and with the seek of a range or a resume
+        assertEquals(listOf("ffmpeg", "-v", "error", "-skip_frame", "nokey", "-i", video.absolutePath, "-an", "-vf", scale,
+            "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"),
+            RoughMedia.keysCommand("ffmpeg", video, null, 0.0, null, scale, null))
+        assertEquals(listOf("ffmpeg", "-v", "error", "-skip_frame", "nokey", "-copyts", "-noaccurate_seek", "-ss", "120.017167",
+            "-i", video.absolutePath, "-an", "-vf", "select=gte(t\\,620.016167),$scale", "-fps_mode", "passthrough",
+            "-frames:v", "40", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"),
+            RoughMedia.keysCommand("ffmpeg", video, 120.016667, 500.0, 40, scale, null))
+        val chain = hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p", 0))
+        assertEquals(listOf("ffmpeg", "-v", "error") + d3d + listOf("-skip_frame", "nokey", "-i", video.absolutePath, "-an", "-vf",
+            "hwdownload,format=nv12,$scale", "-fps_mode", "passthrough", "-frames:v", "7", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"),
+            RoughMedia.keysCommand("ffmpeg", video, null, 0.0, 7, scale, chain))
+        val seek = RoughMedia.keysCommand("ffmpeg", video, 120.016667, 0.0, null, scale, chain)
+        assertEquals("select=gte(t\\,120.016167),hwdownload,format=nv12,$scale", seek[seek.indexOf("-vf") + 1])
+        assertEquals(d3d + listOf("-skip_frame", "nokey", "-copyts"), seek.subList(3, 10))
+    }
+
+    @Test
+    fun `the keyframe reads of the serve step use the GPU by default`() {
+        assertTrue(RoughMedia.HwDecode.keyframesOnGpu)
+    }
+
     /** The pictures of one read: (GPU result, the offsets of the CPU reads, the total, the log). */
     private fun read(method: String?, expected: Int, gpuDone: Int, gpuOk: Boolean): Triple<Int, List<Int>, String> {
         val cpuFrom = ArrayList<Int>()

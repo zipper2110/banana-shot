@@ -32,6 +32,7 @@ import kotlin.math.floor
  *   the JPEG step is not copied (A191 risk 1, E454: DINO cosine to the lab rows, median 0.9995).
  * - The slow path of [pictures] (one frame each second) decodes on the GPU when the PC and the ffmpeg have a method
  *   ([HwDecode]), with the CPU command as the fallback (the user, 2026-12-21, "GPU decoding of the slow picture path").
+ *   Since 2026-12-24 (the manager) also the keyframe path of [pictures] and the keyframe reads of [framesAt].
  */
 class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
@@ -191,19 +192,21 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
                 stream(fps1Command(ffmpeg, video, grid + first + offset, expected - offset, scale, null), fw, fh, half, cancel, first + offset, sink, strict = true, video).done
             }, log = { logger.info { "Rough pictures of ${video.name}: $it" } })
         }
-        val cmd = if (first > 0) {
-            val t0 = probe.pictureTimes[first]
-            listOf(ffmpeg, "-v", "error", "-skip_frame", "nokey", "-copyts", "-noaccurate_seek", "-ss",
-                "%.6f".format(Locale.ROOT, maxOf(0.0, t0 + EPS)), "-i", video.absolutePath, "-an",
-                "-vf", "select=gte(t\\,%.6f),$scale".format(Locale.ROOT, t0 + start - EPS), "-fps_mode", "passthrough") +
-                (count?.let { listOf("-frames:v", it.toString()) } ?: emptyList()) +
-                listOf("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
-        } else {
-            listOf(ffmpeg, "-v", "error", "-skip_frame", "nokey", "-i", video.absolutePath, "-an", "-vf", scale,
-                "-fps_mode", "passthrough") + (count?.let { listOf("-frames:v", it.toString()) } ?: emptyList()) +
-                listOf("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
-        }
-        return stream(cmd, fw, fh, half, cancel, first, sink, strict = true, video).done
+        // The keyframe path (the manager, 2026-12-24: S5 measured 42.7 s CPU against 4.2 s d3d11va for the 301 keyframes of
+        // m1220; E490: byte-equal): the same GPU try and CPU fallback as the slow path. The CPU reads the rest after a seek
+        // to the time of the first picture that the GPU did not give, as a range read or a resume does.
+        val expected = count ?: (probe.pictureTimes.size - first)
+        fun keys(from: Int, n: Int?, hw: HwDecode.Chain?) =
+            keysCommand(ffmpeg, video, if (from > 0) probe.pictureTimes[from] else null, start, n, scale, hw)
+        return HwDecode.withFallback(gpuMethod(video), expected, gpu = { hw ->
+            val run = stream(keys(first, count, HwDecode.chain(hw, source(video))), fw, fh, half, cancel, first, sink, strict = false, video,
+                stopAfter = HwDecode.failAfterForTest)
+            if (!run.ok && !cancel()) HwDecode.failed(ffmpeg, hw)
+            run.done to run.ok
+        }, cpu = { offset ->
+            if (offset > 0 && first + offset >= probe.pictureTimes.size) 0
+            else stream(keys(first + offset, count?.let { it - offset }, null), fw, fh, half, cancel, first + offset, sink, strict = true, video).done
+        }, log = { logger.info { "Rough keyframe pictures of ${video.name}: $it" } })
     }
 
     /** The result of one ffmpeg process of [stream]: the pictures given to the sink, and true when ffmpeg ended well. */
@@ -350,8 +353,8 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      * keyframes (the pictures of a video with a keyframe each second are keyframes). [start] is [startTime] of the file.
      * A picture that ffmpeg does not give is null.
      * The GPU decode ([HwDecode]): one try with the method; when it gives fewer frames than [times] or ends badly, the
-     * CPU command reads all [times] again, so the pictures are those of the CPU read. [keyOnly] stays on the CPU unless
-     * [HwDecode.keyframesOnGpu].
+     * CPU command reads all [times] again, so the pictures are those of the CPU read. [keyOnly] also uses the GPU, unless
+     * [HwDecode.keyframesOnGpu] is off.
      */
     fun framesAt(video: File, probe: Probe, times: DoubleArray, keyOnly: Boolean, start: Double): List<ByteArray?> {
         if (times.isEmpty()) return emptyList()
@@ -436,11 +439,12 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         private val broken: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
         /**
-         * The keyframe reads of [framesAt] ([framesAt] keyOnly: -skip_frame nokey) on the GPU. Off: they stay on the CPU
-         * until the lab shows a gain (the manager, 2026-12-21: "measure it").
+         * The keyframe reads of [framesAt] ([framesAt] keyOnly: -skip_frame nokey) on the GPU. On since 2026-12-24 (the
+         * manager: S5 measured the keyframe read of m1220 at 42.7 s CPU against 4.2 s d3d11va; E490: byte-equal). Off: the
+         * CPU reads them (a lab switch).
          */
         @Volatile
-        internal var keyframesOnGpu = false
+        internal var keyframesOnGpu = true
 
         /** The lab check of the fallback (GpuDecodeLabMain): the GPU process stops after this count of pictures. */
         @Volatile
@@ -592,6 +596,26 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
                 "-i", video.absolutePath, "-an", "-vf", "select=$sel,${hw?.filters ?: ""}format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
                 "-frames:v", times.size.toString(), "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1")
             return cmd
+        }
+
+        /**
+         * The ffmpeg command of the keyframe path of [pictures] (-skip_frame nokey): from the start ([t0] null), or with a
+         * seek to the picture at the axis time [t0] (-copyts; the select keeps the pictures from its own time stamp, axis +
+         * [start]). [count]: at most this many pictures (null: to the end). [hw]: the GPU chain ([HwDecode.chain]), or null
+         * for the CPU command; the GPU frames go to the CPU memory before the CPU filters [scale], so the pixels stay those
+         * of the CPU command.
+         */
+        internal fun keysCommand(ffmpeg: String, video: File, t0: Double?, start: Double, count: Int?, scale: String, hw: HwDecode.Chain?): List<String> {
+            val head = listOf(ffmpeg, "-v", "error") + (hw?.input ?: emptyList()) + listOf("-skip_frame", "nokey")
+            val down = hw?.filters ?: ""
+            val body = if (t0 != null) {
+                listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, t0 + EPS)), "-i", video.absolutePath, "-an",
+                    "-vf", "select=gte(t\\,%.6f),".format(Locale.ROOT, t0 + start - EPS) + down + scale)
+            } else {
+                listOf("-i", video.absolutePath, "-an", "-vf", down + scale)
+            }
+            return head + body + listOf("-fps_mode", "passthrough") + (count?.let { listOf("-frames:v", it.toString()) } ?: emptyList()) +
+                listOf("-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
         }
 
         /** The [HwDecode.Source] of each video file (path, length and time of the file). */

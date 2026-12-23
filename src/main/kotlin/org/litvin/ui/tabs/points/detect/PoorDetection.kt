@@ -1,0 +1,129 @@
+package org.litvin.ui.tabs.points.detect
+
+import org.litvin.points.PointV1
+
+/**
+ * B-87 (the author, 2026-12-23): the rules that tell "this detection went badly", for the three moments of the window
+ * that asks the user to write to the author. No Swing. The limits come from the study of S3 on the lab matches
+ * (`docs/backlog.md`, B-87).
+ *
+ * The repair share of a review: (declined + brought back + added by hand) / final points, with the counts of
+ * [ReviewTally] (declined = detected - kept). Moved starts and ends do not count: they show the cut style of the user.
+ */
+internal object PoorDetection {
+    /**
+     * After the review: the repair share is bad at this percent or more (0.26). The worst real good match had 0.17.
+     * Whole percents, so that the limit is exact (no floating point error at 26 of 100).
+     */
+    const val REPAIR_PERCENT = 26
+
+    /** The user left the review early: the rule looks at the checked part only from this percent of the review items. */
+    const val EARLY_PERCENT = 20
+
+    /** The user left the review early: the checked part must have this many review items or more. */
+    const val EARLY_MIN_ITEMS = 30
+
+    /** Before the review: an almost empty result has fewer points than this for each hour of the range. Good: 81-127. */
+    const val MIN_POINTS_PER_HOUR = 30.0
+
+    /**
+     * Before the review: no check for a shorter range (S2 proposal). At 20 min the limit is 10 points, and a good match
+     * has 27 or more points in 20 min (81 for each hour): a long break of some minutes cannot make a good clip fire.
+     * In a shorter clip a few points more or less decide, so the count tells nothing.
+     */
+    const val MIN_RANGE_S = 20 * 60
+
+    enum class Moment { DETECTED, REVIEWED, LEFT }
+
+    /**
+     * The facts of a poor detection, for the window (design option 2, "Facts first").
+     * - [points]: the points that the detection found ([Moment.DETECTED]), or the final points of the review (or of the
+     *   checked part).
+     * - [rangeSeconds]: the length of the detected range (the video when the run had no range); 0 when not known.
+     * - [declined], [back], [added], [kept]: the counts of the review (of the checked part, for [Moment.LEFT]); 0 before
+     *   the review. [kept] is "right as found" (the detected points that stay, with their bounds moved or not).
+     */
+    data class Facts(
+        val moment: Moment,
+        val points: Int,
+        val rangeSeconds: Int,
+        val detected: Int = 0,
+        val declined: Int = 0,
+        val back: Int = 0,
+        val added: Int = 0,
+        val kept: Int = 0,
+    )
+
+    /** The length of the detected range of [result] in whole seconds: the range, or the video when the run had none. */
+    fun rangeSeconds(result: org.litvin.autodetect.DetectResult): Int =
+        result.range?.takeIf { it.size == 2 }?.let { (it[1] - it[0]).toInt() } ?: result.videoSeconds
+
+    /** Before the review: the facts when [points] in [rangeSeconds] are fewer than [MIN_POINTS_PER_HOUR], else null. */
+    fun detected(points: Int, rangeSeconds: Int): Facts? {
+        if (rangeSeconds < MIN_RANGE_S) return null
+        // points / hours < limit, with no division
+        if (points * 3600.0 >= MIN_POINTS_PER_HOUR * rangeSeconds) return null
+        return Facts(Moment.DETECTED, points, rangeSeconds)
+    }
+
+    /** After a finished review: the facts when the repair share of [tally] is [REPAIR_PERCENT] or more, else null. */
+    fun reviewed(tally: ReviewTally, rangeSeconds: Int): Facts? = repairs(tally, Moment.REVIEWED, rangeSeconds)
+
+    /**
+     * The user left the review: the rule of [reviewed] on the checked part ([checked], see [checkedPart]), only when the
+     * checked part has [EARLY_MIN_ITEMS] review items or more and [EARLY_PERCENT] or more of the items of [all].
+     */
+    fun leftEarly(checked: ReviewTally, all: ReviewTally, rangeSeconds: Int): Facts? {
+        val items = items(checked)
+        if (items < EARLY_MIN_ITEMS) return null
+        if (items * 100L < EARLY_PERCENT.toLong() * items(all)) return null
+        return repairs(checked, Moment.LEFT, rangeSeconds)
+    }
+
+    /** The review items: each detected point (kept or declined), each point brought back, and each point added. */
+    fun items(tally: ReviewTally): Int = tally.detected + tally.back + tally.added
+
+    /**
+     * The repair share rule. Zero final points (the user deleted all detected points and added none): the share has no
+     * value, so the rule needs no division: it is bad when there was a repair, and not bad with no review item at all.
+     */
+    private fun repairs(tally: ReviewTally, moment: Moment, rangeSeconds: Int): Facts? {
+        val declined = tally.detected - tally.kept
+        val repairs = declined + tally.back + tally.added
+        if (repairs == 0) return null
+        // repairs / final >= limit, with no division (final 0: bad)
+        if (repairs * 100L < REPAIR_PERCENT.toLong() * tally.final) return null
+        return Facts(moment, tally.final, rangeSeconds, tally.detected, declined, tally.back, tally.added, tally.kept)
+    }
+
+    /**
+     * The checked part of a review that the user left: the time from the start up to the start of the first open
+     * detected point (an automatic point that is not checked). With no open point, the whole list. Returns the end (ms)
+     * of the part; null when the list has no point.
+     */
+    fun checkedPartEnd(points: List<PointV1>): Int? {
+        if (points.isEmpty()) return null
+        return points.filter { it.auto?.checked == false }.minOfOrNull { it.startMs } ?: Int.MAX_VALUE
+    }
+
+    /**
+     * The [ReviewTally] of the part before [end] ([checkedPartEnd]): the points of the list that start before it, and the
+     * detected points that start before it (a deleted point by its bounds at the first open of the review).
+     */
+    fun checkedPart(
+        end: Int,
+        detectedIds: List<String>,
+        existingIds: Set<String>,
+        backIds: Set<String>,
+        firstBounds: Map<String, List<Int>>,
+        points: List<PointV1>,
+    ): ReviewTally {
+        val part = points.filter { it.startMs < end }
+        val inList = points.associateBy { it.id }
+        val detected = detectedIds.filter { id ->
+            val start = inList[id]?.startMs ?: firstBounds[id]?.firstOrNull() ?: return@filter false
+            start < end
+        }
+        return ReviewTally.of(detected, existingIds, backIds, firstBounds, part, serveReads = 0, serveMatched = 0)
+    }
+}

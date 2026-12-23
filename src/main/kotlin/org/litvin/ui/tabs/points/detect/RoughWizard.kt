@@ -1211,6 +1211,10 @@ internal class RoughWizard(
                 emptyPlan = plan
                 show(Step.NO_POINTS)
             }
+            // B-87: the first moment of the poor-detection check, after the step of the result shows
+            org.litvin.autodetect.ReviewStatsRecord.newestImport(dir)?.first?.let { name ->
+                runCatching { PoorDetectionAsk.detected(dir, name, plan.points.size, PoorDetection.rangeSeconds(read), org.litvin.autodetect.LabelMode.isOn()) }
+            }
         } finally {
             adding = false
         }

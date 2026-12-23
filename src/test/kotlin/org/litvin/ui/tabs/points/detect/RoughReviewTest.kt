@@ -859,6 +859,46 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `B-87 - the close of a poor review asks for the window once, and never for a run of an older version`() {
+        val dir = Files.createTempDirectory("poor-review").toFile()
+        val before = PoorDetectionAsk.open
+        val asked = ArrayList<PoorDetection.Facts>()
+        try {
+            PoorDetectionAsk.open = { asked += it; true }
+            var points = ('a'..'d').mapIndexed { i, c -> rough(c.toString(), 10_000 + i * 20_000) }
+            val name = "import-20261223-100000.json"
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(File(dir, "autodetect").apply { mkdirs() }, name),
+                org.litvin.autodetect.ImportRecord(
+                    "20261223-100000", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    points.mapIndexed { i, p -> org.litvin.autodetect.ImportRow(i, pointId = p.id) }, existingPointIds = emptyList(),
+                ),
+            )
+            fun open(block: Opened.() -> Unit) = review(points, dir, false) { block(); points = host.points() }
+            // The first open writes the bounds of the run; the user deletes d (1 of 4: 0.33) and looks at a and b
+            points = points.filter { it.id != "d" }
+            // A run with no record (an older version): a finished poor review asks nothing
+            open {
+                list.selectedIndex = 0
+                list.selectedIndex = 1
+                window.acceptAll()
+            }
+            assertEquals(emptyList(), asked)
+            // The same run with the record of the first moment: the next close of the finished review asks once
+            org.litvin.autodetect.ReviewStatsRecord.write(dir, org.litvin.autodetect.ReviewStatsRecord.read(dir)!!.copy(sent = false))
+            PoorDetectionRecord.write(dir, PoorDetectionRecord(importFile = name, rangeSeconds = 600))
+            open { list.selectedIndex = 2 }
+            assertEquals(listOf(PoorDetection.Facts(PoorDetection.Moment.REVIEWED, 3, 600, detected = 4, declined = 1, kept = 3)), asked)
+            assertTrue(PoorDetectionAsk.asked(dir, name))
+            open { list.selectedIndex = 0 }
+            assertEquals(1, asked.size)
+        } finally {
+            PoorDetectionAsk.open = before
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `with label mode off the review has no label parts and writes no gaps file`() {
         val dir = Files.createTempDirectory("label-off").toFile()
         try {

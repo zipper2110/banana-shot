@@ -2735,19 +2735,24 @@ internal class RoughReview(
         val now = host.points()
         val detected = detectedIds()
         var next = record.copy(activeSeconds = record.activeSeconds + openSeconds)
-        if (!record.sent && finished(now, detected, record)) {
-            val run = statsRun?.second
+        val run = statsRun?.second
+        val existing = run?.existingPointIds.orEmpty().toSet()
+        val back by lazy {
             val declined = runCatching { DetectDeclined.read(dir) }.getOrDefault(emptyList())
-            val back = run?.removed.orEmpty().mapNotNull { it.pointId }.toSet() + declined.mapNotNull { it.addedId } + record.gapAdded
-            val tally = ReviewTally.of(
-                detectedIds = detected,
-                existingIds = run?.existingPointIds.orEmpty().toSet(),
-                backIds = back,
-                firstBounds = record.bounds,
-                points = now,
-                serveReads = serveTally.first,
-                serveMatched = serveTally.second,
-            )
+            run?.removed.orEmpty().mapNotNull { it.pointId }.toSet() + declined.mapNotNull { it.addedId } + record.gapAdded
+        }
+        fun tally() = ReviewTally.of(
+            detectedIds = detected,
+            existingIds = existing,
+            backIds = back,
+            firstBounds = record.bounds,
+            points = now,
+            serveReads = serveTally.first,
+            serveMatched = serveTally.second,
+        )
+        val isFinished = finished(now, detected, record)
+        if (!record.sent && isFinished) {
+            val tally = tally()
             val score = runCatching { org.litvin.scoring.ScoreIO.readForProjectDir(dir.absolutePath) }.getOrNull()
             analytics.record(
                 AnalyticsEvent.DetectReviewDone.fromCounts(
@@ -2770,6 +2775,14 @@ internal class RoughReview(
         }
         ReviewStatsRecord.write(dir, next)
         stats = next
+        // B-87: the moments "review done" and "review left" of the poor-detection check (once for each run)
+        record.importFile?.takeIf { detected.isNotEmpty() }?.let { name ->
+            runCatching {
+                PoorDetectionAsk.reviewClosed(dir, name, isFinished, tally(), checked = {
+                    PoorDetection.checkedPartEnd(now)?.let { end -> PoorDetection.checkedPart(end, detected, existing, back, record.bounds, now) }
+                }, labelMode = labelDir != null)
+            }
+        }
     }
 
     /**

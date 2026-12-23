@@ -1213,7 +1213,7 @@ internal class RoughWizard(
             }
             // B-87: the first moment of the poor-detection check, after the step of the result shows
             org.litvin.autodetect.ReviewStatsRecord.newestImport(dir)?.first?.let { name ->
-                runCatching { PoorDetectionAsk.detected(dir, name, plan.points.size, PoorDetection.rangeSeconds(read), org.litvin.autodetect.LabelMode.isOn()) }
+                runCatching { PoorDetectionAsk.detected(dir, name, PoorDetection.foundPoints(read), PoorDetection.rangeSeconds(read), org.litvin.autodetect.LabelMode.isOn()) }
             }
         } finally {
             adding = false

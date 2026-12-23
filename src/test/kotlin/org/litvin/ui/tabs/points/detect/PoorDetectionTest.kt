@@ -34,6 +34,27 @@ class PoorDetectionTest {
     }
 
     @Test
+    fun `before the review - the points that the detection found in its range, not the points that the import added`() {
+        // 60 rallies in 1 h: one each minute; the range starts at 10 min, so the first 10 are outside the trim
+        val rallies = (0 until 60).map { i -> org.litvin.autodetect.DetectedRally(start = i * 60.0 + 5, end = i * 60.0 + 15) }
+        val result = org.litvin.autodetect.DetectResult(
+            settings = mapOf("level" to "basic", "mode" to "rough"), videoSeconds = 3600, range = listOf(600.0, 3600.0), rallies = rallies,
+        )
+        assertEquals(50, PoorDetection.foundPoints(result))
+        assertEquals(3000, PoorDetection.rangeSeconds(result))
+        // A second run in a project that has a point at each rally: the import adds nothing, the found points stay 50
+        val existing = rallies.mapIndexed { i, r -> PointV1(id = "p$i", startMs = (r.start * 1000).toInt() - 2000, endMs = (r.end * 1000).toInt() + 2000) }
+        val plan = org.litvin.autodetect.DetectImport.plan(
+            result, existing, advanced = false, org.litvin.autodetect.DetectSettings(), rangeMs = result.rangeMs(),
+        )
+        assertEquals(0, plan.points.size)
+        assertNull(PoorDetection.detected(PoorDetection.foundPoints(result), PoorDetection.rangeSeconds(result)))
+        // The detection found 0 in 50 min: poor, and the window gets the found count (0) as its points
+        val empty = result.copy(rallies = emptyList())
+        assertEquals(PoorDetection.Facts(PoorDetection.Moment.DETECTED, 0, 3000), PoorDetection.detected(PoorDetection.foundPoints(empty), PoorDetection.rangeSeconds(empty)))
+    }
+
+    @Test
     fun `after the review - the repair share 0_25 is good and 0_26 is poor, and moved bounds do not count`() {
         assertEquals(26, PoorDetection.REPAIR_PERCENT)
         // 100 final points: 20 declined + 5 added = 0.25; 20 declined + 6 added = 0.26
@@ -47,12 +68,25 @@ class PoorDetectionTest {
     }
 
     @Test
-    fun `zero final points - poor when the user deleted detected points, and nothing to judge with no review item`() {
-        // All 12 detected points deleted, none added: no division, the result is poor
+    fun `after the review - 29 review items are too few, 30 are enough, and added points are items`() {
+        // 29 items: 7 declined of 29 (0.32) is only noise; 30 items: 7 declined of 30 (0.30) is poor
+        assertNull(PoorDetection.reviewed(tally(kept = 22, declined = 7), 3600))
+        assertNotNull(PoorDetection.reviewed(tally(kept = 23, declined = 7), 3600))
+        // A second run that adds 4 points, and the user declines 1 (33 %): no
+        assertNull(PoorDetection.reviewed(tally(kept = 3, declined = 1), 3600))
+        // A bad almost empty result (5 found, 3 declined): the user adds 40 points by hand: 45 items, poor
+        val poor = PoorDetection.reviewed(tally(kept = 2, declined = 3, added = 40), 3600)
+        assertEquals(PoorDetection.Facts(PoorDetection.Moment.REVIEWED, 42, 3600, detected = 5, declined = 3, added = 40, kept = 2), poor)
+    }
+
+    @Test
+    fun `zero final points - no division - poor from 30 review items, nothing to judge with fewer`() {
+        // All 30 detected points deleted, none added: the result is poor; 29: too few items
         assertEquals(
-            PoorDetection.Facts(PoorDetection.Moment.REVIEWED, 0, 600, detected = 12, declined = 12),
-            PoorDetection.reviewed(tally(kept = 0, declined = 12), 600),
+            PoorDetection.Facts(PoorDetection.Moment.REVIEWED, 0, 600, detected = 30, declined = 30),
+            PoorDetection.reviewed(tally(kept = 0, declined = 30), 600),
         )
+        assertNull(PoorDetection.reviewed(tally(kept = 0, declined = 29), 600))
         assertNull(PoorDetection.reviewed(tally(kept = 0, declined = 0), 600))
         assertNull(PoorDetection.leftEarly(tally(kept = 0, declined = 0), tally(kept = 0, declined = 0), 600))
     }
@@ -60,7 +94,7 @@ class PoorDetectionTest {
     @Test
     fun `left early - the rule on the checked part only from 30 items and 20 percent of the review`() {
         assertEquals(20, PoorDetection.EARLY_PERCENT)
-        assertEquals(30, PoorDetection.EARLY_MIN_ITEMS)
+        assertEquals(30, PoorDetection.MIN_REVIEW_ITEMS)
         val all = tally(kept = 180, declined = 20)                                  // 200 review items
         // The checked parts are poor (share over 0.26): 38 items = 19 %: no; 40 items = 20 %: yes
         assertNull(PoorDetection.leftEarly(tally(kept = 28, declined = 10), all, 3600))

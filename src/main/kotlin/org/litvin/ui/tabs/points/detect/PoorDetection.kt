@@ -20,8 +20,12 @@ internal object PoorDetection {
     /** The user left the review early: the rule looks at the checked part only from this percent of the review items. */
     const val EARLY_PERCENT = 20
 
-    /** The user left the review early: the checked part must have this many review items or more. */
-    const val EARLY_MIN_ITEMS = 30
+    /**
+     * The review (finished, or the checked part of a review that the user left) must have this many review items or
+     * more: with fewer, the repair share is only noise (S3: 10 to 20 points are not stable, about 30 are). For example
+     * a second run that adds 4 points, and the user declines 1: 33 %.
+     */
+    const val MIN_REVIEW_ITEMS = 30
 
     /** Before the review: an almost empty result has fewer points than this for each hour of the range. Good: 81-127. */
     const val MIN_POINTS_PER_HOUR = 30.0
@@ -54,6 +58,18 @@ internal object PoorDetection {
         val kept: Int = 0,
     )
 
+    /**
+     * Before the review: the points that the detection found in its range: the rallies of [result] as the import reads
+     * them, with no rally outside [rangeMs] (the trim that the import uses). Not the points that the import added: the
+     * import skips a rally at a point of the project and fills older clips, so a good second run can add few or none.
+     */
+    fun foundPoints(result: org.litvin.autodetect.DetectResult, rangeMs: LongRange? = result.rangeMs()): Int =
+        org.litvin.autodetect.DetectImport.importRallies(result).count { rally ->
+            val start = Math.round(rally.start * 1000)
+            val end = Math.round(rally.end * 1000)
+            rangeMs == null || (start >= rangeMs.first && end <= rangeMs.last)
+        }
+
     /** The length of the detected range of [result] in whole seconds: the range, or the video when the run had none. */
     fun rangeSeconds(result: org.litvin.autodetect.DetectResult): Int =
         result.range?.takeIf { it.size == 2 }?.let { (it[1] - it[0]).toInt() } ?: result.videoSeconds
@@ -66,16 +82,19 @@ internal object PoorDetection {
         return Facts(Moment.DETECTED, points, rangeSeconds)
     }
 
-    /** After a finished review: the facts when the repair share of [tally] is [REPAIR_PERCENT] or more, else null. */
+    /**
+     * After a finished review: the facts when [tally] has [MIN_REVIEW_ITEMS] review items or more and its repair share is
+     * [REPAIR_PERCENT] or more, else null. A bad almost empty result still fires when the user adds many points: each
+     * added point is an item.
+     */
     fun reviewed(tally: ReviewTally, rangeSeconds: Int): Facts? = repairs(tally, Moment.REVIEWED, rangeSeconds)
 
     /**
      * The user left the review: the rule of [reviewed] on the checked part ([checked], see [checkedPart]), only when the
-     * checked part has [EARLY_MIN_ITEMS] review items or more and [EARLY_PERCENT] or more of the items of [all].
+     * checked part has [MIN_REVIEW_ITEMS] review items or more and [EARLY_PERCENT] or more of the items of [all].
      */
     fun leftEarly(checked: ReviewTally, all: ReviewTally, rangeSeconds: Int): Facts? {
         val items = items(checked)
-        if (items < EARLY_MIN_ITEMS) return null
         if (items * 100L < EARLY_PERCENT.toLong() * items(all)) return null
         return repairs(checked, Moment.LEFT, rangeSeconds)
     }
@@ -84,10 +103,12 @@ internal object PoorDetection {
     fun items(tally: ReviewTally): Int = tally.detected + tally.back + tally.added
 
     /**
-     * The repair share rule. Zero final points (the user deleted all detected points and added none): the share has no
-     * value, so the rule needs no division: it is bad when there was a repair, and not bad with no review item at all.
+     * The repair share rule, only with [MIN_REVIEW_ITEMS] review items or more. Zero final points (the user deleted all
+     * detected points and added none): the share has no value, so the rule needs no division: with 30 items or more it
+     * is bad (all of them were repairs).
      */
     private fun repairs(tally: ReviewTally, moment: Moment, rangeSeconds: Int): Facts? {
+        if (items(tally) < MIN_REVIEW_ITEMS) return null
         val declined = tally.detected - tally.kept
         val repairs = declined + tally.back + tally.added
         if (repairs == 0) return null

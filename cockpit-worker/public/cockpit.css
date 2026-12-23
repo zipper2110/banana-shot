@@ -261,6 +261,13 @@ td.bad { color: var(--critical-ink); font-weight: 600; }
 
 .chart { position: relative; min-height: 220px; }
 .chart:has(> .source-error) { min-height: 0; }
+.chart.one-day { min-height: 0; }
+.one-day-period .per-day { display: none; }
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px 24px; }
+.number .label { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 13px; }
+.number .label i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.number .value { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.number.zero .value { color: var(--ink-3); }
 [hidden] { display: none !important; }
 .chart svg { display: block; width: 100%; overflow: visible; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; font-size: 12.5px; color: var(--ink-2); }

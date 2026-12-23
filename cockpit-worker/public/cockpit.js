@@ -215,6 +215,8 @@
     window.Charts.hideTooltip();
     // The controls name the period, and the footer names the time of the numbers.
     $('updated').hidden = true;
+    // With one day, the cards show numbers (charts.js) and their titles have no "per day".
+    document.body.classList.toggle('one-day-period', data.period.days === 1);
     renderAlerts(data);
     renderKpis(data);
     renderUsers(data);

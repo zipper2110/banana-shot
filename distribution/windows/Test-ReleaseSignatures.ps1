@@ -53,7 +53,8 @@ foreach ($package in $packages) {
 Remove-Item -LiteralPath $extractRoot -Recurse -Force
 
 # The check must not pass because it found no files.
-foreach ($required in @("BananaShot.exe", "libmpv-2.dll", "ffmpeg.exe", "ffprobe.exe", "jvm.dll", "onnxruntime.dll")) {
+foreach ($required in @("BananaShot.exe", "libmpv-2.dll", "ffmpeg.exe", "ffprobe.exe", "jvm.dll", "onnxruntime.dll",
+        "onnxruntime_providers_webgpu.dll", "dxcompiler.dll")) {
     if (-not $checkedNames.Contains($required)) {
         $failures.Add("$required was not found in the update package")
     }

@@ -172,6 +172,35 @@ foreach ($file in $modelFiles + @("onnxruntime\onnxruntime.dll", "onnxruntime\on
         throw "The app image has no natives\windows-x64\$file (the Rough level)."
     }
 }
+# B-85: the WebGPU plugin (the GPU of the detection). The 2 DLLs must be the pinned files, with the 2 license files.
+# The preview D3D12 folder of the wheel must not be there. The plugin needs ONNX Runtime minimumOnnxRuntime or later.
+$webGpu = $modelsManifest.onnxruntimeWebGpu
+if (-not $webGpu) { throw "The manifest has no onnxruntimeWebGpu entry." }
+$webGpuHome = Join-Path $nativesHome "onnxruntime-webgpu"
+foreach ($file in @("LICENSE", "ThirdPartyNotices.txt")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $webGpuHome $file))) {
+        throw "The app image has no natives\windows-x64\onnxruntime-webgpu\$file."
+    }
+}
+$webGpuFiles = @($webGpu.fileSha256.PSObject.Properties)
+if ($webGpuFiles.Count -ne 2) { throw "onnxruntimeWebGpu.fileSha256 must pin the 2 DLLs of the plugin." }
+foreach ($file in $webGpuFiles) {
+    $path = Join-Path $webGpuHome $file.Name
+    if (-not (Test-Path -LiteralPath $path)) { throw "The app image has no natives\windows-x64\onnxruntime-webgpu\$($file.Name)." }
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+    if ($actual -ne $file.Value.ToLowerInvariant()) {
+        throw "natives\windows-x64\onnxruntime-webgpu\$($file.Name) is not the pinned file (SHA-256 $actual)."
+    }
+}
+if (Test-Path -LiteralPath (Join-Path $webGpuHome "D3D12")) {
+    throw "The app image must not have the preview D3D12 folder of the WebGPU plugin."
+}
+$ortInfo = (Get-Item -LiteralPath (Join-Path $nativesHome "onnxruntime\onnxruntime.dll")).VersionInfo
+$ortVersion = [version]::new($ortInfo.FileMajorPart, $ortInfo.FileMinorPart, $ortInfo.FileBuildPart)
+if ($ortVersion -lt [version]$webGpu.minimumOnnxRuntime) {
+    throw "ONNX Runtime $ortVersion is older than $($webGpu.minimumOnnxRuntime), the version that the WebGPU plugin needs."
+}
+
 # The DLLs that the detection loads must find each DLL that they import, in the image or in Windows itself. A DLL of
 # the Microsoft C++ runtime in System32 does not count: only a program that installed that runtime put it there (the
 # 2.0.0 image had no msvcp140_1.dll, and ONNX Runtime did not load on a PC without that runtime). The check reads the

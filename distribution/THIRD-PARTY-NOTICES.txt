@@ -82,6 +82,25 @@ Git sources of libplacebo and x264, and the build script) is published with
 a copy of the binaries in the natives release:
 https://github.com/zipper2110/banana-shot/releases/tag/natives-2026-11
 
+ONNX Runtime WebGPU plugin 0.6.0 (onnxruntime-ep-webgpu, Windows release only)
+Copyright (c) Microsoft Corporation.
+License: MIT License. https://github.com/microsoft/onnxruntime
+https://pypi.org/project/onnxruntime-ep-webgpu/0.6.0/
+The Windows release has 2 unmodified DLLs of the wheel in
+natives/windows-x64/onnxruntime-webgpu: onnxruntime_providers_webgpu.dll (the
+WebGPU provider, with Dawn) and dxcompiler.dll. The same folder has the MIT
+license of the plugin (LICENSE) and the notices of the components that it
+contains (ThirdPartyNotices.txt). The preview D3D12 Agility SDK files of the
+wheel are not in the release.
+
+DirectX Shader Compiler 1.8.2502 (dxcompiler.dll, in
+natives/windows-x64/onnxruntime-webgpu, a part of the WebGPU plugin)
+Copyright (c) Microsoft Corporation, and the LLVM project contributors.
+License: University of Illinois/NCSA Open Source License, with the licenses of
+the third-party components that the compiler contains.
+https://github.com/microsoft/DirectXShaderCompiler
+https://github.com/microsoft/DirectXShaderCompiler/blob/main/LICENSE.TXT
+
 Eclipse Temurin OpenJDK 25 runtime
 Copyright Eclipse Foundation and OpenJDK contributors.
 License: GNU General Public License v2 with the Classpath Exception.
@@ -159,7 +178,7 @@ and natives/macos-arm64/models (macOS).
   input normalization in the graph, and the mean of the patch tokens and of
   six picture cells as outputs. The position embedding is resized to this
   input size (as timm does); the other weights are not changed.
-The rally model of the Rough level (rally_basedelta_r3.json) is a part of
+The rally model of the Rough level (rally_basedelta_r4.json) is a part of
 BananaShot.
 
 Serve step models

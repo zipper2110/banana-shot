@@ -768,11 +768,10 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         }
 
         /**
-         * The most bytes that one read call of a process stream asks for. The JDK takes a native buffer of the asked
-         * length for each read call, and a Windows pipe gives only some KB for each call, so a read of a whole 6 MB
-         * picture made more than a thousand large allocations for each picture (the manager and S2, 2026-12-24, m1220
-         * 1920x1080 rgb24 with d3d11va: 141 ms for each picture with the full length, 19 to 23 ms with 64 KB, same bytes;
-         * with no decode 128 to 152 ms against 6 to 7 ms). The limit changes no byte.
+         * The most bytes that one read call of a process stream asks for. Measured (the manager, 2026-12-24, Java read of
+         * the ffmpeg pipe, 1920x1080 rgb24, same bytes): m1220 with d3d11va, 141 ms for each picture with the full length
+         * of a picture in one call, 19 to 23 ms with 64 KB; with no decode, 128 to 152 ms against 6 to 7 ms. The probable
+         * cost: the JDK takes a native buffer of the asked length for each read call. The limit changes no byte.
          */
         internal const val READ_LIMIT = 1 shl 16
 

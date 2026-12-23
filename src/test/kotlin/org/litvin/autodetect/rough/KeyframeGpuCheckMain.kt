@@ -90,10 +90,10 @@ object KeyframeGpuCheckMain {
             // serve: the keyOnly reads of the keyframe times of the part
             if (!probe.fps1) {
                 val times = probe.pictureTimes.filter { it < seconds }.toDoubleArray()
-                fun serve(m: String): Pair<List<Long?>, Double> {
+                fun serve(m: String, part: Int = 30): Pair<List<Long?>, Double> {
                     use(m)
                     val t = System.nanoTime()
-                    val f = times.toList().chunked(30).flatMap { media.framesAt(video, probe, it.toDoubleArray(), true, start) }
+                    val f = times.toList().chunked(part).flatMap { media.framesAt(video, probe, it.toDoubleArray(), true, start) }
                     return f.map { b -> b?.let { CRC32().apply { update(it) }.value } } to (System.nanoTime() - t) / 1e9
                 }
                 val (c, a) = serve("none")
@@ -102,6 +102,12 @@ object KeyframeGpuCheckMain {
                 if (!ok) problems++
                 println("serve keyOnly: ${times.size} times, CPU nulls ${c.count { it == null }}, GPU nulls ${g.count { it == null }}, " +
                     "${if (ok) "EQUAL" else "DIFFERENT"}; CPU %.2f s, GPU %.2f s".format(Locale.ROOT, a, b))
+                // small reads (S5): 3 keyframes for each read, as the serve first pass of a row: the GPU start must not cost more
+                val (c3, a3) = serve("none", 3)
+                val (g3, b3) = serve(method, 3)
+                if (c3 != g3) problems++
+                println("serve keyOnly, 3 for each read: ${(times.size + 2) / 3} reads, ${if (c3 == g3) "EQUAL" else "DIFFERENT"}; " +
+                    "CPU %.1f ms, GPU %.1f ms for each read".format(Locale.ROOT, a3 * 1000 / ((times.size + 2) / 3), b3 * 1000 / ((times.size + 2) / 3)))
             }
         }
         println(if (problems == 0) "ALL EQUAL" else "$problems PROBLEMS")

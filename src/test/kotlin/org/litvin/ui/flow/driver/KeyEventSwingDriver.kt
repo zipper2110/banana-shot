@@ -175,7 +175,26 @@ class KeyEventSwingDriver private constructor(private val checks: RobotSwingDriv
                 }
             } ?: error("component '${component.name}' has no window")
         }
+        // Windows can refuse the focus to a window after a dialog closed. A short "always on top" brings it to the front
+        // with the focus, as a click on the window does.
+        if (!waitFor(Duration.ofSeconds(2)) { onEdt { window.isFocused } }) {
+            onEdt {
+                window.isAlwaysOnTop = true
+                window.toFront()
+                window.requestFocus()
+                window.isAlwaysOnTop = false
+            }
+        }
         waitUntil("the window of '${component.name}' to have the focus of the system") { onEdt { window.isFocused } }
+    }
+
+    private fun waitFor(timeout: Duration, condition: () -> Boolean): Boolean {
+        val end = System.nanoTime() + timeout.toNanos()
+        while (System.nanoTime() < end) {
+            if (condition()) return true
+            Thread.sleep(50)
+        }
+        return condition()
     }
 
     private fun showing(name: String): Component {

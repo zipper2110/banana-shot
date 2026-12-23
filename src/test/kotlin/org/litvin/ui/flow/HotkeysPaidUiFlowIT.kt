@@ -21,7 +21,10 @@ class HotkeysPaidUiFlowIT {
         HotkeySuite.run(context, listOf(HotkeyRobotChecks.advanced), basic = false) { swing ->
             val project = context.fixtures.exportReadyProject()
             val dir = project.directory.toString()
-            ScoreIO.writeForProjectDir(dir, ScoreIO.readForProjectDir(dir).copy(scoringMode = ScoringMode.ADVANCED))
+            ScoreIO.writeForProjectDir(dir, ScoreIO.readForProjectDir(dir).copy(
+                // Advanced scoring starts no point until the server is known (B-68)
+                scoringMode = ScoringMode.ADVANCED, serverMarks = mapOf("point-1" to org.litvin.scoring.Outcome.P1),
+            ))
             swing.project = project
         }
     }

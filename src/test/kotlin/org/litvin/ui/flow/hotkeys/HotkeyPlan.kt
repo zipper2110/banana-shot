@@ -25,6 +25,8 @@ internal class Expectation(
     val undo: () -> Unit = {},
     val tab: String? = null,
     val press: Boolean = true,
+    /** Runs after the check, also when the effect did not come: it closes what the check opened. */
+    val cleanup: () -> Unit = {},
 )
 
 /** One key of a row of the inventory, and its effect on a screen. */
@@ -130,6 +132,7 @@ internal class HotkeyRunner(
         val expectedTab = expectation.tab ?: tab
         if (tabAfter != expectedTab) fail(label, "the open tab is $tabAfter, expected $expectedTab")
         if (met) runCatching(expectation.undo).exceptionOrNull()?.let { fail(label, "the undo failed: $it") }
+        runCatching(expectation.cleanup).exceptionOrNull()?.let { fail(label, "the cleanup failed: $it") }
     }
 
     private fun checkFocus(where: String) {

@@ -8,7 +8,12 @@ import org.litvin.ui.flow.screens.ApplicationScreen
 /** The shared parts of the Hotkeys*UiFlowIT classes (B-88). */
 internal object HotkeySuite {
     /** The app faults that the suite finds now. Each entry goes away with its fix. */
-    val KNOWN_FAULTS: List<KnownFault> = emptyList()
+    val KNOWN_FAULTS: List<KnownFault> = listOf(
+        KnownFault(
+            "Points with the Comment dialog open after a third click on Add comment: ENTER (dialog-color-picker-keys)",
+            "the color picker gives the focus to its Swatches/Custom switch, and Enter does not press OK",
+        ),
+    )
 
     /** The UI flow with key events to the real focus owner: no robot, the mouse does not move. */
     fun extension(detection: Boolean = true) = SwingUiFlowExtension(driverFactory = ::KeyEventSwingDriver, detection = detection)

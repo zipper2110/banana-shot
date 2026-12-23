@@ -1008,3 +1008,16 @@ The work for the paid version is in `backlog-paid.md`.
 - The video never leaves the computer without a clear action of the user.
   The present feedback form can carry the message with no change of the
   Worker.
+
+### B-88 Tests for all hotkeys on all screens
+
+- Added and decided on 2026-12-23 by the author: a test suite checks all the
+  hotkeys everywhere, and it runs before each release. Version 2.1.0 is the
+  first one.
+- Reason: on the match range step, Space opened the Projects tab. The key
+  binding was correct, but the sidebar had the focus.
+- The suite presses real keys in the real window, after each way to arrive on
+  a screen (a click, Next, Back, a return from another tab, a closed dialog).
+- A table names each hotkey. A key binding that is not in the table fails a
+  test.
+- Work: S3, branch `s3/hotkey-tests`.

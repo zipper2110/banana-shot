@@ -259,19 +259,55 @@
     render();
   }
 
+  // ---------- One day ----------
+
+  /** A chart of one day has one bar or one dot: the numbers say more (the author, 2026-12-24). A week chart stays. */
+  const oneDay = options => options.data.length === 1 && !options.formatTitle;
+
+  /** One number for each series, with the color of the series. */
+  function numbers(container, options) {
+    const day = options.data[0];
+    const known = options.series.some(s => day[s.key] !== null && day[s.key] !== undefined);
+    if (!known) return container.replaceChildren(html('div', 'empty', options.nullLabel || 'No data on this day.'));
+    const box = html('div', 'numbers');
+    for (const s of options.series) {
+      const item = html('div', day[s.key] ? 'number' : 'number zero');
+      const label = html('div', 'label');
+      if (options.series.length > 1) label.appendChild(html('i', `b${s.color}`));
+      label.appendChild(document.createTextNode(s.label));
+      item.append(label, html('div', 'value', format(day[s.key])));
+      box.appendChild(item);
+    }
+    container.replaceChildren(box);
+  }
+
+  function unmount(container) {
+    observer.unobserve(container);
+    mounted.delete(container);
+  }
+
+  /** Draws the chart, or the numbers of a period of one day. */
+  function mountDays(container, options, draw) {
+    const single = oneDay(options);
+    container.classList.toggle('one-day', single);
+    if (!single) return mount(container, draw);
+    unmount(container);
+    numbers(container, options);
+  }
+
   window.Charts = {
     format,
     shortDate,
     hideTooltip,
     showTooltip,
     columns(container, options) {
-      mount(container, () => {
+      mountDays(container, options, () => {
         legend(container, options.series, 'column');
         container.appendChild(drawColumns(container, options));
       });
     },
     lines(container, options) {
-      mount(container, () => {
+      mountDays(container, options, () => {
         legend(container, options.series, 'line');
         container.appendChild(drawLines(container, options));
       });

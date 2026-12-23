@@ -31,6 +31,7 @@ import java.awt.Color
 import java.awt.EventQueue
 import java.awt.FlowLayout
 import java.awt.Insets
+import java.awt.KeyboardFocusManager
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.io.File
@@ -133,6 +134,7 @@ internal class RoughWizard(
     val view = JPanel(BorderLayout()).apply {
         name = "detect-wizard"
         background = Palette.OVERLAY   // the tab of the mockups (.tab: --overlay)
+        isFocusable = true             // [takeFocus]
     }
 
     /** The name of the step now ("Detect points — Players and settings"). */
@@ -358,6 +360,19 @@ internal class RoughWizard(
             Step.NO_POINTS -> startStep()
             else -> render()
         }
+        takeFocus()
+    }
+
+    /**
+     * The wizard takes the focus when a page opens. A new page removes the button that had the focus, and Swing then
+     * gives the focus to the next control of the window: "Projects" in the sidebar. Space pressed that button and left
+     * the tab (the user, 2026-12-23). After a click on "Detect" in the sidebar, Space did nothing.
+     * The match range step always takes it, so that Space plays the video. Another page keeps a focus that is in it.
+     */
+    private fun takeFocus() = EventQueue.invokeLater {
+        if (disposed || !view.isShowing) return@invokeLater
+        val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
+        if (step == Step.RANGE || owner == null || !javax.swing.SwingUtilities.isDescendingFrom(owner, view)) view.requestFocusInWindow()
     }
 
     /** The first steps again (after the review): the state of the runner, an earlier run, or the notice. */
@@ -534,6 +549,7 @@ internal class RoughWizard(
         setButtons()
         view.revalidate()
         view.repaint()
+        takeFocus()
     }
 
     /** Step 1: the computer check, the notes of the detection, and Next. */

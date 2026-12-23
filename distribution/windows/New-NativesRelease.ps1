@@ -101,6 +101,7 @@ function Get-UpstreamUrl($Dependency, [string]$Field) {
 Save-Verified (Get-UpstreamUrl $manifest.ffmpeg "url") $manifest.ffmpeg.sha256 $manifest.ffmpeg.archiveName
 Save-Verified (Get-UpstreamUrl $manifest.mpv "url") $manifest.mpv.sha256 $manifest.mpv.archiveName
 Save-Verified (Get-UpstreamUrl $manifest.mpv "sourceUrl") $manifest.mpv.sourceSha256 $manifest.mpv.sourceArchiveName
+Save-Verified (Get-UpstreamUrl $manifest.onnxruntimeWebGpu "url") $manifest.onnxruntimeWebGpu.sha256 $manifest.onnxruntimeWebGpu.archiveName
 
 $ffmpegSourceName = "ffmpeg-$($manifest.ffmpeg.version)-$($manifest.ffmpeg.variant)-source.tar"
 if (-not $SkipFfmpegSource) {
@@ -149,6 +150,9 @@ Binaries (unmodified copies of the pinned upstream builds):
 - $($manifest.mpv.archiveName)
   libmpv $($manifest.mpv.version). License: $($manifest.mpv.license).
   Upstream: $(Get-UpstreamUrl $manifest.mpv "url")
+- $($manifest.onnxruntimeWebGpu.archiveName)
+  The WebGPU plugin $($manifest.onnxruntimeWebGpu.version) of ONNX Runtime (Microsoft). License: MIT.
+  The app uses 2 DLLs of it. Upstream: $(Get-UpstreamUrl $manifest.onnxruntimeWebGpu "url")
 
 Corresponding source:
 - $ffmpegSourceName

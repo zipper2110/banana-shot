@@ -408,6 +408,15 @@ internal object HotkeyRobotChecks {
      * Left and Right move the moment of the thumbnail one frame: the time under the frame changes. The setup first
      * clicks the other frame button, so that the moment is not at the end of the point.
      */
+    /** The moment and the point of the Thumbnail tab, read from its private fields. For the failure reports. */
+    private fun sharePanelState(swing: HotkeySwing): String = runCatching {
+        swing.onEdt {
+            val panel = swing.find("share-panel") ?: return@onEdt "no share-panel"
+            fun field(name: String) = panel.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(panel)
+            "settings ${field("settings")}; project ${field("project")?.let { "set" } ?: "null"}"
+        }
+    }.getOrElse { "no state: $it" }
+
     private fun thumbnailStep(stroke: String, otherStroke: String) = key("thumbnail-frame", stroke, Effect { swing ->
         val before = swing.text("share-moment-time")
         // The time shows tenths of a second, and a frame is 40 ms: three presses change the text. The texts after each
@@ -415,7 +424,7 @@ internal object HotkeyRobotChecks {
         val seen = (1..3).map { swing.press(stroke); swing.text("share-moment-time") }
         Expectation("the text of share-moment-time changes from '$before' after 3 presses", {
             swing.text("share-moment-time").let { it != null && it != before }
-        }, { "texts after each press $seen; now '${swing.text("share-moment-time")}'; $stroke goes to ${swing.bindingsOf(stroke)}" }, undo = {
+        }, { "texts after each press $seen; now '${swing.text("share-moment-time")}'; $stroke goes to ${swing.bindingsOf(stroke)}; ${sharePanelState(swing)}" }, undo = {
             repeat(3) { swing.press(otherStroke) }
         }, press = false)
     })
@@ -698,6 +707,11 @@ internal object HotkeyRobotChecks {
         ScreenPlan(
             screen = "Detect review",
             arrivals = listOf(Arrival("a sidebar click, and a click on Continue review") { swing ->
+                // The end of the review in the plan before can open the rating question. Esc closes it.
+                if (swing.isShowing("rating-dialog")) {
+                    swing.press("ESCAPE")
+                    check(swing.waitFor { !swing.isShowing("rating-dialog") }) { "Esc did not close the rating question" }
+                }
                 nav(swing, "nav-detect", "detect-earlier-review-open")
                 swing.click("detect-earlier-review-open")
                 swing.require("review-list")

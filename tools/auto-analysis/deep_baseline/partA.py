@@ -99,6 +99,24 @@ def report(R, title):
         L.append(f"| {reason} | {c[3]} | {c[4]} | {c[5]} | {c[6]} | {c[7]} | {sum(v for k, v in c.items() if k not in (3, 4, 5, 6, 7))} | {sum(c.values())} |")
     lp = collections.Counter(int(round(r['length'])) for r in planned)
     L += ['', 'Length of the ranges that the planned search ends: ' + ', '.join(f'{k} s {v}' for k, v in sorted(lp.items())), '']
+    L += ['| range ends with | ranges | 1 or more values under 0.3: near | far | either |', '|---|---|---|---|---|']
+    for name, rs in (('the planned search', planned), ('an early search', early), ('the gap end', gapend)):
+        ln = sum(any(p[4] and p[4][4] < LOST for p in r['pics']) for r in rs); lf = sum(any(p[5] and p[5][4] < LOST for p in r['pics']) for r in rs)
+        le = sum(any((p[4] and p[4][4] < LOST) or (p[5] and p[5][4] < LOST) for p in r['pics']) for r in rs)
+        L.append(f'| {name} | {len(rs)} | {ln} ({100 * ln / max(1, len(rs)):.0f} %) | {lf} ({100 * lf / max(1, len(rs)):.0f} %) | {le} ({100 * le / max(1, len(rs)):.0f} %) |')
+    L.append('')
+    for side, k in SIDES:
+        n = b = 0
+        for r in R:
+            v = [p[k][4] if p[k] else None for p in r['pics']]
+            for j, x in enumerate(v):
+                if x is not None and x < LOST:
+                    n += 1
+                    if any(y is not None and y >= LOST for y in v[j + 1:]): b += 1
+        nv = sum(1 for r in R for p in r['pics'] if not p[k]); allp = sum(len(r['pics']) for r in R)
+        L.append(f'- {side}: {n} values under 0.3; {b} ({100 * b / max(1, n):.0f} %) come back to 0.3 or more before the next search. '
+                 f'Pictures with no value (no box): {nv} of {allp} ({100 * nv / max(1, allp):.0f} %).')
+    L.append('')
     # 3. the ranges grouped by the search that starts them
     L += ['### Ranges by the search that starts them', '',
           '| start | player | ranges | the search did not find the player | 1 or more values under 0.3 (of the found) |', '|---|---|---|---|---|']

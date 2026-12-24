@@ -20,7 +20,8 @@ Truth files: <lab>/ws/s4/truth/<mid>.json (BANANASHOT_TRUTH overrides the folder
   server   "P1", "P2" or None (no server mark in the project): the app score rules (sides.py port of ScoringEngine)
   side     "deuce" or "ad" (the serve side of the score)
   near     the player at the near end at this point ("P1", "P2" or None when not known)
-  serverNear  True when the server is at the near end, None when not known
+  serverNear  True when the server is at the near end, None when not known (ENDS_OVERRIDE replaces the rule for
+           the points where the players did not change ends as the rule says)
   origin   "row" (a kept detector row), "possible" (a kept possible-point row) or "hand" (added by hand);
            "hand" for all points of the hand-marked lab matches
 
@@ -57,6 +58,12 @@ FIT6 = ["m1001", "m1015", "m1016", "m1020", "m1021", "m1030"]
 LAB_IDS = [m for m in EXPECTED if m != "m1220"]
 M1220 = os.path.join(LAB, "ws", "s3", "m1220")
 NEAR_AT_START = {"m1220": "P2"}
+
+# The server end of points where the players did not do what the ends rule says ({match: {app number: serverNear}}):
+# build() sets serverNear and near from these, in place of the rule. m1220 (the manager, 2026-12-24, the pictures of
+# each point): the players did not change ends after 6 points of the two tiebreaks (points 69 to 79 and 152 to 159),
+# so Yana (P2) stays near. The same values are in S5's grid override (ws/s5/a_grid/truth_override.json, piece A).
+ENDS_OVERRIDE = {"m1220": {75: False, 76: True, 77: True, 78: False, 79: False, 158: False, 159: True}}
 
 # The default tolerance of a match, in seconds: a find may start up to TOL_S after the point end or end up to
 # TOL_S before the point start. 1 s is one rally-model step. A report that uses another value says so.
@@ -130,13 +137,20 @@ def build(mid):
     entries, notes, _ = replay(gt)
     origin, near = _origins(mid, gt), _nears(mid, entries)
     out = []
+    fixed = ENDS_OVERRIDE.get(mid, {})
     for n, (p, e) in enumerate(zip(gt["points"], entries), 1):
         assert p["id"] == e["id"]
         nr = near.get(p["id"])
+        sn = None if nr is None or e["server"] is None else nr == e["server"]
+        if n in fixed:
+            if e["server"] is None:
+                raise TruthError(f"{mid}: ENDS_OVERRIDE has point {n}, but the point has no server")
+            sn = fixed[n]
+            nr = e["server"] if sn else ("P1" if e["server"] == "P2" else "P2")
+            notes.append(f"point {n}: server end from ENDS_OVERRIDE ({'near' if sn else 'far'}), not from the ends rule")
         out.append(dict(n=n, id=p["id"], start=p["startMs"] / 1000.0, end=p["endMs"] / 1000.0,
                         winner=p.get("outcome") or "NONE", server=e["server"], side=e["serveSide"], near=nr,
-                        serverNear=None if nr is None or e["server"] is None else nr == e["server"],
-                        origin=origin[p["id"]]))
+                        serverNear=sn, origin=origin[p["id"]]))
     doc = {"match": mid, "sources": [os.path.abspath(f).replace("\\", "/") for f in source_files(mid)],
            "count": len(out), "winners": sum(1 for p in out if p["winner"] != "NONE"),
            "origins": {k: sum(1 for p in out if p["origin"] == k) for k in ("row", "possible", "hand")},

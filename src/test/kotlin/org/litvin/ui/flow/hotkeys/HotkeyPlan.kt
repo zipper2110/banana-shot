@@ -54,7 +54,15 @@ internal data class ScreenPlan(
  * A known app fault: the check with this label fails now. The runner reports it, and fails when the check passes,
  * so that the entry goes away with the fix.
  */
-internal data class KnownFault(val label: String, val fault: String)
+/**
+ * A fault of the app that the suite knows. [onMac] and [onWindows] tell the systems where the fault occurs: the look
+ * and feel and the focus rules differ, so a check can pass on one system and fail on the other.
+ */
+private val IS_MAC = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
+
+internal data class KnownFault(val label: String, val fault: String, val onMac: Boolean = true, val onWindows: Boolean = true) {
+    val here: Boolean get() = if (IS_MAC) onMac else onWindows
+}
 
 /**
  * Runs the plans and collects the failures. One failure does not stop the other checks. With [basic], the runner
@@ -114,6 +122,10 @@ internal class HotkeyRunner(
         checks++
         val label = "$where: ${key.stroke} (${key.rowId})"
         ranLabels += label
+        // A plan presses the keys of this system: Cmd+Z on macOS, not Ctrl+Z
+        val row = org.litvin.ui.hotkeys.HotkeyInventory.ROWS.firstOrNull { it.id == key.rowId }
+        val keysHere = row?.let { if (IS_MAC) it.mac else it.keys }
+        if (keysHere != null && key.stroke !in keysHere) return fail(label, "${key.stroke} is not a key of the row on this system: $keysHere")
         val tab = swing.openTab()
         val expectation = try {
             key.effect.start(swing)

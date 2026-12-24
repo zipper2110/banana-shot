@@ -56,6 +56,16 @@ class HotkeyInventoryTest {
     }
 
     @Test
+    fun `each key of a robot check is a key of its row on this system`() {
+        val byId = rows.associateBy { it.id }
+        val wrong = HotkeyRobotChecks.ALL.flatMap { plan -> plan.keys + plan.probes }.mapNotNull { key ->
+            val row = byId[key.rowId] ?: return@mapNotNull null
+            "${key.rowId}: ${key.stroke} (row keys ${keysHere(row)})".takeIf { key.stroke !in keysHere(row) }
+        }.distinct()
+        assertEquals(emptyList(), wrong, "robot checks that press a key of another system, for example Ctrl+Z on macOS")
+    }
+
+    @Test
     fun `each key that the Help names is in the code`() {
         val problems = HelpCatalog.pages(advanced = true).flatMap { content ->
             val page = content.page
@@ -131,13 +141,22 @@ class HotkeyInventoryTest {
     /** The key strokes of the shortcut table of a Help page. A zoom row of the timeline has no [org.litvin.ui.commons.AppShortcut]. */
     private fun helpStrokes(content: org.litvin.ui.help.HelpContent): Set<String> = content.shortcuts.flatMap { shortcut ->
         val menu = if (isMac) "meta" else "ctrl"
-        shortcut.shortcut?.let { listOf(it.keyStroke) } ?: when (shortcut.keys.last().removePrefix("\u2318")) {
+        // On macOS the Help shows Help as ⌘? (MacIntegration binds Cmd+Shift+/), and Delete as ⌫, which also stands
+        // for the forward Delete key of an external keyboard (AppShortcuts.alsoBound).
+        shortcut.shortcut?.let { listOf(it.keyStroke) + macForms(it) } ?: when (shortcut.keys.last().removePrefix("\u2318")) {
             "+" -> listOf("$menu EQUALS")
             "-" -> listOf("$menu MINUS")
             "0" -> listOf("$menu 0")
             else -> listOf("? ${shortcut.keys}")
         }
     }.toSet()
+
+    private fun macForms(shortcut: org.litvin.ui.commons.AppShortcut): List<String> = when {
+        !isMac -> emptyList()
+        shortcut == org.litvin.ui.commons.AppShortcuts.HELP -> listOf("meta shift SLASH")
+        shortcut == org.litvin.ui.commons.AppShortcuts.DELETE -> org.litvin.ui.commons.AppShortcuts.alsoBound(shortcut)
+        else -> emptyList()
+    }
 
     internal companion object {
         /** A line that binds a key, sets a default button, or installs the keys of a part. */

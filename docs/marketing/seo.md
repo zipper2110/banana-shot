@@ -211,8 +211,20 @@ Phase 2.
    ball by area, with the 24-inch monitor as the reference.
 
 8. BananaShot or Rallytics: a separate comparison article (site decision
-   111, B-81). Started on 2026-12-24. The author chooses one of the versions
-   in `design/rallytics-article/`. The page describes only the released
+   111, B-81). Started on 2026-12-24. The author chose version 1 "Side by
+   side" of `design/rallytics-article/` (decision 112). Page:
+   `/guides/bananashot-vs-rallytics/`, with `Article` and `FAQPage`
+   JSON-LD. Links to it: the guides index, the "More guides" list of each
+   guide, and a sentence in "SwingVision alternatives for Windows", "How to
+   cut the dead time", and "How to make a highlights video". The words
+   "Rallytics alternative" are in one question.
+   The author looked at the Rallytics app again in December 2026 and saw
+   that it now keeps the score ("some kind of scoring"). Thus the page says
+   that Rallytics keeps the score, with no source note. The scoreboard
+   (corners, sizes) and the match statistics still say "according to its
+   Store page", because the author did not check them. The October test
+   gives only impressions of an older version; nothing about freezes in
+   December. The page describes only the released
    app (2.0.0). It gives no accuracy or speed comparison, because we did
    not measure Rallytics.
    Facts of Rallytics. S7 read each page on 2026-12-24 and did not install

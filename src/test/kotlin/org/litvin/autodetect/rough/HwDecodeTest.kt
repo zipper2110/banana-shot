@@ -52,11 +52,15 @@ class HwDecodeTest {
     }
 
     @Test
-    fun `a 180 degree tag turns the 8-bit GPU frames, other rotations and rotated 10-bit video stay on the CPU`() {
+    fun `a 180 degree tag turns the GPU frames, with the 10-bit conversion between the flips as on the CPU, and other rotations stay on the CPU`() {
         assertEquals("hwdownload,format=nv12,hflip,vflip,", hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p", 180))?.filters)
         assertEquals("hwdownload,format=nv12,hflip,vflip,", hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p", -180))?.filters)
-        // the CPU command converts 10 bits before or after the flips (with or without a seek): no equal GPU chain
-        assertNull(hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p10le", -180)))
+        // the CPU command converts the 10 bits (a dither) between hflip and vflip: the GPU chain does the same
+        assertEquals("hwdownload,format=p010le,format=yuv420p10le,hflip,format=nv12,vflip,",
+            hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p10le", -180))?.filters)
+        assertEquals("hwdownload,format=p010le,format=yuv420p10le,hflip,format=nv12,vflip,",
+            hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p10le", 180))?.filters)
+        assertNull(hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p10le", 90)))
         assertEquals("hwdownload,format=nv12,", hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p", 360))?.filters)
         assertNull(hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p", 90)))
         assertNull(hw.chain("d3d11va", RoughMedia.HwDecode.Source("yuv420p", -90)))

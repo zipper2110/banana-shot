@@ -17,6 +17,9 @@ import kotlin.system.exitProcess
  * - fallback: the GPU process stops in the middle; the CPU reads the rest after its seek; no picture lost or doubled;
  * - stop: a stop by the user in the middle: the read ends with InterruptedException and gives no picture after it;
  * - serve: [RoughMedia.framesAt] keyOnly on the keyframe times of the part (in parts of 30, as the serve step).
+ * - dense: [RoughMedia.framesAt] on all frames of 2 s in the middle of the part, in parts of [RoughServeStage.DENSE_CHUNK]
+ *   (the dense read of E501).
+ * - slow: with -Dcheck.slow=true, the full read again on the slow path (one frame each second), also for a keyframe video.
  * A video on the slow path (one frame each second) is checked as well; it is the path of E501.
  * Prints one line for each check and "ALL EQUAL" or the count of problems.
  *
@@ -41,12 +44,12 @@ object KeyframeGpuCheckMain {
                 System.setProperty(RoughMedia.HwDecode.PROPERTY, m)
                 RoughMedia.HwDecode.resetForTest()
             }
-            fun read(m: String, first: Int, count: Int?, cancelAfter: Int? = null): Pair<List<Pair<Int, Long>>, String> {
+            fun read(m: String, first: Int, count: Int?, cancelAfter: Int? = null, p: RoughMedia.Probe = probe): Pair<List<Pair<Int, Long>>, String> {
                 use(m)
                 val got = ArrayList<Pair<Int, Long>>()
                 val t = System.nanoTime()
                 val end = try {
-                    val n = media.pictures(video, probe, cancel = { cancelAfter != null && got.size >= cancelAfter }, first = first, count = count, start = start) { i, b ->
+                    val n = media.pictures(video, p, cancel = { cancelAfter != null && got.size >= cancelAfter }, first = first, count = count, start = start) { i, b ->
                         got += i to CRC32().apply { update(b) }.value
                     }
                     "returned $n"
@@ -61,6 +64,8 @@ object KeyframeGpuCheckMain {
                 val firstDiff = cpu.indices.firstOrNull { it >= gpu.size || cpu[it] != gpu[it] }
                 println("$name: CPU ${cpu.size}, GPU ${gpu.size}, ${if (ok) "EQUAL" else "DIFFERENT (first at $firstDiff)"}; $note")
             }
+            val denseOnly = System.getProperty("check.denseOnly") == "true"
+            if (!denseOnly) {
             // full: the part from the start
             val (cpuFull, tc) = read("none", 0, inPart)
             val (gpuFull, tg) = read(method, 0, inPart)
@@ -108,6 +113,29 @@ object KeyframeGpuCheckMain {
                 if (c3 != g3) problems++
                 println("serve keyOnly, 3 for each read: ${(times.size + 2) / 3} reads, ${if (c3 == g3) "EQUAL" else "DIFFERENT"}; " +
                     "CPU %.1f ms, GPU %.1f ms for each read".format(Locale.ROOT, a3 * 1000 / ((times.size + 2) / 3), b3 * 1000 / ((times.size + 2) / 3)))
+            }
+            }
+            // dense: all frames of 2 s in the middle of the part
+            val d0 = seconds / 2
+            val dense = probe.frameTimes.filter { it >= d0 && it < d0 + 2 }.toDoubleArray()
+            fun denseRead(m: String): Pair<List<Long?>, Double> {
+                use(m)
+                val t = System.nanoTime()
+                val f = dense.toList().chunked(RoughServeStage.DENSE_CHUNK).flatMap { media.framesAt(video, probe, it.toDoubleArray(), false, start) }
+                return f.map { b -> b?.let { CRC32().apply { update(it) }.value } } to (System.nanoTime() - t) / 1e9
+            }
+            val (dc, da) = denseRead("none")
+            val (dg, db) = denseRead(method)
+            if (dc != dg || dc.any { it == null }) problems++
+            println("dense: ${dense.size} frames, CPU nulls ${dc.count { it == null }}, GPU nulls ${dg.count { it == null }}, " +
+                "${if (dc == dg) "EQUAL" else "DIFFERENT"}; CPU %.2f s, GPU %.2f s".format(Locale.ROOT, da, db))
+            // slow: the slow path on the same video (a probe of one picture each second)
+            if (System.getProperty("check.slow") == "true" && !probe.fps1) {
+                val n = minOf(probe.seconds, seconds.toInt())
+                val slow = probe.copy(pictureTimes = DoubleArray(probe.seconds) { it.toDouble() }, fps1 = true)
+                val (sc, sa) = read("none", 0, n, p = slow)
+                val (sg, sb) = read(method, 0, n, p = slow)
+                check("slow path", sc, sg, "CPU $sa, GPU $sb")
             }
         }
         println(if (problems == 0) "ALL EQUAL" else "$problems PROBLEMS")

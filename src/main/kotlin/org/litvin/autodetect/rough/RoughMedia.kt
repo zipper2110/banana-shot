@@ -490,9 +490,12 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
          *   loss, so the CPU filters that follow convert the same values (p010le to nv12 directly is not equal).
          * - ffmpeg does not turn GPU frames by the rotation tag, so a 180 degree tag on 8-bit video gets "hflip,vflip"
          *   here (yuv420p to nv12 has no rounding, so the place of the flips does not change the pixels).
-         * - A rotation tag on 10-bit video stays on the CPU: the CPU command itself puts the 10 to 8 bit conversion (a
-         *   dither) between hflip and vflip with no seek, and after them with a seek (ffmpeg format negotiation; IMG_0004,
-         *   2026-12-21: max 1 in nv12), so no GPU chain is equal in both cases.
+         * - A 180 degree tag on 10-bit video (the iPhone, HEVC 10 bit HLG): the CPU command itself puts the 10 to 8 bit
+         *   conversion (a dither, so its place changes the pixels) between hflip and vflip (ffmpeg format negotiation;
+         *   "-v verbose": auto_scale_0 between hflip and vflip, with and without a seek). The chain does the same with
+         *   "hflip,format=nv12,vflip" (S2, 2026-12-24, the iPhone piece C of the grid: 686 of 686 keyframes byte-equal, and
+         *   120 of 120 after a seek; "hflip,vflip" after the download: all pictures differ, max 6 in rgb24). The keyframe
+         *   decode of that piece: CPU 45 s, d3d11va 12 s (the CPU decodes one keyframe at a time, 54 ms each).
          * - Other rotations and formats (yuvj420p: other range; 4:2:2; 12 bits) are not checked: they stay on the CPU.
          */
         internal fun chain(method: String, source: Source): Chain? {
@@ -504,7 +507,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             }
             val turn = when (Math.floorMod(source.rotation, 360)) {
                 0 -> ""
-                180 -> if (source.pixFmt == "yuv420p") "hflip,vflip," else return null
+                180 -> if (source.pixFmt == "yuv420p") "hflip,vflip," else "hflip,format=nv12,vflip,"
                 else -> return null
             }
             return Chain(listOf("-hwaccel", method, "-hwaccel_output_format", out), download + turn)

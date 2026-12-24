@@ -75,6 +75,13 @@ internal object WindowsKeyboard {
         }
     }
 
+    /** Makes [klid] the active layout of [window]. Use it inside [withLayout], which gives the old layout back. */
+    fun activate(window: Window, klid: String) {
+        val hwnd = Native.getWindowPointer(window)
+        val layout = user32.LoadKeyboardLayoutW(WString(klid), KLF_NOTELLSHELL) ?: error("Windows cannot load the layout $klid")
+        switch(hwnd, user32.GetWindowThreadProcessId(hwnd, null), layout)
+    }
+
     private fun switch(hwnd: Pointer, thread: Int, layout: Pointer) {
         user32.PostMessageW(hwnd, WM_INPUTLANGCHANGEREQUEST, null, layout)
         val end = System.currentTimeMillis() + 3_000

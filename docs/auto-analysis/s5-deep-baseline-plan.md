@@ -125,6 +125,18 @@ The predictions above stay as they were. Changes of the method:
 6. The 7 s and 4 s of the app are not repaired now: the numbers must first show whether more searches give more
    serves. It is an action point.
 
+## Addition of 2026-12-25 01:05 (S5, before any result)
+
+The first start of block A stopped at once (no result): the probe found no file D:\PXL_20261219_101204998.mp4.
+- The m1220 video is now D:\PXL_20261219_1_Yana.mp4: the same app video identity (5c35bc40...), the same length
+  (6204.2 s). Only the path in ctx_m1220.json changed.
+- The m1001 video (D:\PXL_20261001_2_Yana_Ilya_Masha.mp4) is not on D: any more. Its 17 fragments are out: the 3
+  missed points m1001 #25, #132, #203 (not replaced: they are points of that match) and 14 doubles serves. 14 m1016
+  doubles serves replace them (seed 20261225, the same ends: 5 near, 9 far; marked "replaces" in frags.json). The other
+  fragments do not change (frags_v1.json is the old list).
+- New counts: 110 fragments (20 missed points, 60 serves, 30 with no serve), about 229 min. The predictions stay as
+  they were; prediction 7 now counts 20 missed points (its numbers are for 23).
+
 ## 5. Actual results
 
 (after the run)

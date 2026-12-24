@@ -9,7 +9,7 @@ B = 'D:/bananashot-lab/ws/s5/a_base'
 SEED = 20261224
 SHIFT = -0.3                  # RoughRows.END_SHIFT_S: row.end = whole end + SHIFT
 BEFORE, AFTER = 8.0, 7.0      # a fragment around a serve: point start - 8 s .. + 7 s (15 s)
-VIDEO = {'m1220': 'D:/PXL_20261219_101204998.mp4', 'm1116': 'D:/PXL_20261116_1_Igor.mp4', 'm1016': 'D:/PXL_20261016_2_Yana_Ilya_Masha.mp4',
+VIDEO = {'m1220': 'D:/PXL_20261219_1_Yana.mp4', 'm1116': 'D:/PXL_20261116_1_Igor.mp4', 'm1016': 'D:/PXL_20261016_2_Yana_Ilya_Masha.mp4',
          'm1001': 'D:/PXL_20261001_2_Yana_Ilya_Masha.mp4', 'm1015': 'D:/PXL_20261015_1_Vika.mp4', 'm1021': 'D:/PXL_20261021_1_Stas.mp4',
          'm1030': 'D:/PXL_20261030_1_Edvard.mp4'}
 FIT6 = {q['match']: q for q in json.load(open('D:/bananashot-lab/ws/s3/dense/fit6_misses_after_r1.json'))['matches']}

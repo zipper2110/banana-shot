@@ -184,11 +184,19 @@
       if (!response.ok) throw new Error(`The server returned ${response.status}.`);
       latest = await response.json();
       render(latest);
+      // The small lines of the tiles come in the next frame. After that, the scroll works as usual.
+      requestAnimationFrame(() => requestAnimationFrame(endFirstLoad));
     } catch (error) {
+      endFirstLoad();
+      // No numbers: the empty tiles must not look like a load that continues.
+      if (!latest) $('kpis').replaceChildren();
       $('updated').hidden = false;
       $('updated').textContent = `Could not load the numbers: ${error.message}`;
     }
   }
+
+  /** The styles of the first load (cockpit.css) stop. */
+  function endFirstLoad() { document.documentElement.classList.remove('first-load'); }
 
   function syncControls() {
     for (const button of document.querySelectorAll('[data-days]')) {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="first-load">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -40,7 +40,16 @@
 
   <section aria-label="Attention" id="alerts" class="alerts"></section>
 
-  <section aria-label="Key numbers" id="kpis" class="kpis"></section>
+  <!-- Empty tiles hold the height until the numbers come (cockpit.js replaces them). -->
+  <section aria-label="Key numbers" id="kpis" class="kpis">
+    <div class="kpi"><div class="label">Site visits</div><div class="value">&nbsp;</div><div class="delta"></div><div class="spark"></div></div>
+    <div class="kpi"><div class="label">Setup downloads</div><div class="value">&nbsp;</div><div class="delta"></div><div class="spark"></div></div>
+    <div class="kpi"><div class="label">New installs</div><div class="value">&nbsp;</div><div class="delta"></div><div class="spark"></div></div>
+    <div class="kpi"><div class="label">Sessions</div><div class="value">&nbsp;</div><div class="delta"></div><div class="spark"></div></div>
+    <div class="kpi"><div class="label">Detection runs</div><div class="value">&nbsp;</div><div class="delta"></div><div class="note">&nbsp;</div><div class="spark"></div></div>
+    <div class="kpi"><div class="label">Crash-free sessions</div><div class="value">&nbsp;</div><div class="delta"></div><div class="spark"></div></div>
+    <div class="kpi"><div class="label">Feedback reports</div><div class="value">&nbsp;</div><div class="delta"></div><div class="spark"></div></div>
+  </section>
 
   <!-- Each group opens and closes. The page keeps the state (cockpit.js). Closed, the names are the navigation. -->
   <details class="group" id="users" open>

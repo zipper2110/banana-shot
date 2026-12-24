@@ -1052,5 +1052,10 @@ The work for the paid version is in `backlog-paid.md`.
   on Windows also show no fault: a plain window, the Points tab, a start with
   Russian active, the app language Russian, and the real video player. The
   user: "let's consider it fine for now". No fix, and not a condition for
-  2.1.0. One check on macOS is still open. The tests are on the branch
-  `s3/hotkey-layouts` (not merged).
+  2.1.0. The tests are on the branch `s3/hotkey-layouts` (not merged).
+- macOS (S6, the real MacBook, 2026-12-24): also no fault. In a test window,
+  the 11 letters, Cmd+Z and Cmd+R work with Russian as with ABC. The JDK
+  source agrees: the key code follows the place of the key. Not tested on
+  the Mac: the app itself.
+- Closed as "cannot be repeated". Open it again when a user reports it with
+  the key and the screen.

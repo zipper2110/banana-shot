@@ -495,8 +495,12 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
          *   "-v verbose": auto_scale_0 between hflip and vflip, with and without a seek). The chain does the same with
          *   "hflip,format=nv12,vflip" (S2, 2026-12-24, the iPhone piece C of the grid: 686 of 686 keyframes byte-equal, and
          *   120 of 120 after a seek; "hflip,vflip" after the download: all pictures differ, max 6 in rgb24). The keyframe
-         *   decode of that piece: CPU 45 s, d3d11va 12 s (the CPU decodes one keyframe at a time, 54 ms each).
-         * - Other rotations and formats (yuvj420p: other range; 4:2:2; 12 bits) are not checked: they stay on the CPU.
+         *   decode of that piece: CPU 45 s, d3d11va 12 s (the CPU decodes one keyframe at a time, 54 ms each). Also equal on
+         *   a synthetic 4K HEVC 10 bit HLG file with the tag (all cases of KeyframeGpuCheckMain).
+         * - 90 and 270 degrees stay on the CPU. For 10 bits the CPU command converts before "transpose", and the chain
+         *   "format=nv12,transpose=2" (90) or "transpose=1" (270) after the download was byte-equal (S2, 2026-12-24, synthetic
+         *   1080p and 4K files), but it is not used (not asked for). 8 bits with 90 or 270 degrees is not checked.
+         * - Other formats (yuvj420p: other range; 4:2:2; 12 bits) are not checked: they stay on the CPU.
          */
         internal fun chain(method: String, source: Source): Chain? {
             val out = outputFormat(method) ?: return null

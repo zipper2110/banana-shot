@@ -1,6 +1,8 @@
 package org.litvin.autodetect.rough
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -19,8 +21,9 @@ import java.util.concurrent.Future
  *   file has its own camera position), then a [CourtTrack] fit on the picture of the row start. A row with no trusted
  *   court gets no serve (so the fault rule does not use it). A court of the project ([RoughCourt]) is only a start
  *   court for a file where the detection finds none.
- * - E496 part 2: a row with no sure serve gets a second pass ([RoughServeDense]: 10 pictures each second in -2..+5 s
+ * - E496 part 2: a row with no sure serve gets a second pass ([RoughServeDense]: a picture each 0.1 s in -2..+5 s
  *   around its start, the pose on the 2 player boxes), before the fault rule. Doubles: only rows with a trusted court.
+ *   One log line gives its rows, pictures and the times of the read, the detector and the pose ([secondPassLine]).
  * The rows do not change here: [Output.removed] names the rows that the fault rule takes out.
  */
 class RoughServeStage(
@@ -104,9 +107,14 @@ class RoughServeStage(
             val a = row.start - f.startS
             return DensePlan(i, f, a, RoughServeDense.times(f.probe.frameTimes, a), starts.getOrPut(f.video) { media.startTime(f.video) })
         }
+        // the times of the second pass (ns): [0] read (reader thread), [1] wait for the read, [2] detector, [3] pose
+        val passNanos = java.util.concurrent.atomic.AtomicLongArray(4)
+        var passPictures = 0
         // ffmpeg gives no frames for a select filter with many times (lab: 101 times fail, 41 work): parts of [DENSE_CHUNK]
         fun readDense(p: DensePlan): Future<List<ByteArray?>> = reader.submit<List<ByteArray?>> {
+            val t0 = System.nanoTime()
             p.times.toList().chunked(DENSE_CHUNK).flatMap { media.framesAt(p.f.video, p.f.probe, it.toDoubleArray(), false, p.start) }
+                .also { passNanos.addAndGet(0, System.nanoTime() - t0) }
         }
         var again = 0
         var againRead = 0
@@ -160,14 +168,18 @@ class RoughServeStage(
                     if (cancel()) throw InterruptedException("stopped")
                     progress(FIRST_SHARE + (1 - FIRST_SHARE) * j / todo.size)
                     val (dp, pending) = nextD
+                    val w0 = System.nanoTime()
                     val decoded = try { pending.get() } catch (e: ExecutionException) { throw e.cause ?: e }
+                    passNanos.addAndGet(1, System.nanoTime() - w0)
+                    passPictures += dp.times.size
                     if (j + 1 < todo.size) nextD = densePlan(todo[j + 1]).let { it to readDense(it) }
                     val (w, h) = RoughMedia.frameSize(dp.f.probe)
-                    val pics = densePictures(pose, dp.times, decoded, dp.a, w, h, cancel)
+                    val pics = densePictures(pose, dp.times, decoded, dp.a, w, h, cancel, passNanos)
                     pictures += pics.count { it.near != null || it.far != null }
                     val s = if (doubles) RoughServeDense.doubles(pics, courtMap(courts[dp.i]!!)) else RoughServeDense.singles(pics)
                     if (s.sure) { first[dp.i] = s; againRead++ }
                 }
+                logger.info { secondPassLine(again, againRead, passPictures, RoughServeDense.stepS, passNanos) }
             }
             first
         } } finally {
@@ -199,15 +211,19 @@ class RoughServeStage(
         w: Int,
         h: Int,
         cancel: () -> Boolean,
+        nanos: java.util.concurrent.atomic.AtomicLongArray,
     ): List<RoughServeDense.Pic> {
         val near = HashMap<Int, RoughPose.Person>()
         val far = HashMap<Int, RoughPose.Person>()
+        val d0 = System.nanoTime()
         for (k in RoughServeDense.anchors(times)) {
             val img = decoded.getOrNull(k) ?: continue
             val (n, f) = RoughServe.nearFar(pose.persons(img, w, h), w, h)
             if (n != null) near[k] = n
             if (f != null) far[k] = f
         }
+        val p0 = System.nanoTime()
+        nanos.addAndGet(2, p0 - d0)
         return times.indices.map { k ->
             if (cancel()) throw InterruptedException("stopped")
             val img = decoded.getOrNull(k)
@@ -216,11 +232,21 @@ class RoughServeStage(
             else RoughServeDense.Pic(times[k] - a,
                 RoughServeDense.boxAt(k, times, near, w, h)?.let { pose.poseBox(img, w, h, it) },
                 RoughServeDense.boxAt(k, times, far, w, h)?.let { pose.poseBox(img, w, h, it) })
-        }
+        }.also { nanos.addAndGet(3, System.nanoTime() - p0) }
     }
 
     companion object {
         const val SERVE = "serve"
+        private val logger = KotlinLogging.logger {}
+
+        /**
+         * The log line of the second pass: its rows and those that got a sure serve, the pictures, the step, and the
+         * times (s) of the read (reader thread, in parallel with the models), the wait for the read, the detector on the
+         * anchor pictures (with the pose of its people), and the pose on the player boxes.
+         */
+        internal fun secondPassLine(rows: Int, sure: Int, pictures: Int, stepS: Double, ns: java.util.concurrent.atomic.AtomicLongArray): String =
+            String.format(Locale.ROOT, "Serve second pass: %d rows (%d sure), %d pictures, step %.2f s, read %.1f s (wait %.1f s), " +
+                "detector %.1f s, pose %.1f s", rows, sure, pictures, stepS, ns.get(0) / 1e9, ns.get(1) / 1e9, ns.get(2) / 1e9, ns.get(3) / 1e9)
 
         /** The progress share of the first pass (the time estimate: 0.105 of [OnnxRoughRunner.SERVE_SECONDS] 0.25). */
         private const val FIRST_SHARE = 0.4

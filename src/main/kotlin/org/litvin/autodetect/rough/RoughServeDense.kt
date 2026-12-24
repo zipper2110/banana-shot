@@ -5,7 +5,7 @@ import kotlin.math.roundToLong
 
 /**
  * E496 part 2, the second serve pass (S5, gap program "serve coverage", 2026-12-21): for a row with no sure serve of the
- * 3-picture read ([RoughServe.singles], [RoughServe.doubles]), the people at [RATE] pictures each second in
+ * 3-picture read ([RoughServe.singles], [RoughServe.doubles]), the people at a picture each [stepS] seconds in
  * [FROM_S]..[TO_S] s around the row start, then the toss by the hysteresis rule ([toss]), the end and the side.
  * - The people ("crop" of the lab, ServeDenseLabMain): the full detector only on one anchor picture each second
  *   ([anchors]), there the near and the far player of [RoughServe.nearFar]; on each picture the pose only on the 2 player
@@ -20,15 +20,24 @@ import kotlin.math.roundToLong
  * 6.7 s, pose 6.8 s; m1220 about 37 such rows in an hour of video).
  */
 object RoughServeDense {
-    /** The pictures each second (the lab: 10/s gives 51 of 52 reads on m1220, 5/s 48, 4/s 47). */
-    const val RATE = 10.0
+    /** The time between the pictures of the window (s; the lab: 0.1 s gives 51 of 52 reads on m1220, 0.2 s 48, 0.25 s 47). */
+    const val STEP_S = 0.1
+    /** The lab switch of [stepS] (speed test 1 of the gap program, 2026-12-24: 0.2 s); not a user setting. */
+    const val STEP_PROPERTY = "bananashot.serveDenseStepS"
+    /** The step of [times]: [STEP_S], or the value of [STEP_PROPERTY]. */
+    @Volatile
+    internal var stepS: Double = System.getProperty(STEP_PROPERTY)?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: STEP_S
     /** The window around the row start (s). */
     const val FROM_S = -2.0
     const val TO_S = 5.0
     /** The hysteresis of the toss: an episode starts at a wrist of [ON], it stays while the wrist is at least [OFF]. */
     const val ON = 0.7
     const val OFF = 0.2
-    /** An episode needs at least this many pictures ("hystrun2"). */
+    /**
+     * An episode needs at least this many pictures ("hystrun2"): 2 pictures in a row, so a span of one step. In time this
+     * is at least 0.1 s; at a step of 0.2 s the count for the same time is also 2 (one picture has no span), so the count
+     * stays. The deep search uses the same rule at its own step ([RoughDeepSearch.DENSE_RATE]).
+     */
     const val MIN_PICTURES = 2
     /** Two ends with an episode start within this time (s): not known. */
     const val BOTH_S = 0.5
@@ -113,17 +122,18 @@ object RoughServeDense {
 
     /**
      * The picture times of the window of a row that starts at [a] (seconds of the file): of the frame times [frames]
-     * (sorted) in [a] + [FROM_S]..[a] + [TO_S], the one nearest to each step of 1 / [RATE]; no time twice.
+     * (sorted) in [a] + [FROM_S]..[a] + [TO_S], the one nearest to each step of [step] seconds; no time twice.
      */
-    fun times(frames: DoubleArray, a: Double): DoubleArray {
+    fun times(frames: DoubleArray, a: Double, step: Double = stepS): DoubleArray {
         val w0 = a + FROM_S
         val w1 = a + TO_S
         val inWin = frames.filter { it >= w0 && it <= w1 }
         if (inWin.isEmpty()) return DoubleArray(0)
         val out = LinkedHashSet<Double>()
-        val steps = ((w1 - w0) * RATE + 1e-9).toLong()
+        val rate = 1.0 / step   // 10.0 exactly for 0.1 s: the same times as before the switch
+        val steps = ((w1 - w0) * rate + 1e-9).toLong()
         for (k in 0..steps) {
-            val t = w0 + k / RATE
+            val t = w0 + k / rate
             out.add(inWin.minBy { abs(it - t) })
         }
         return out.toDoubleArray()

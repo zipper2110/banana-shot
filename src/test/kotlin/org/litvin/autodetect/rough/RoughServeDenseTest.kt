@@ -117,6 +117,28 @@ class RoughServeDenseTest {
     }
 
     @Test
+    fun `the window step is 0,1 s by default and a step of 0,2 s halves the pictures`() {
+        assertEquals(RoughServeDense.STEP_S, RoughServeDense.stepS)
+        val frames = DoubleArray(1000) { it / 60.0 }
+        val t1 = RoughServeDense.times(frames, 10.0, 0.1)
+        assertContentEquals(RoughServeDense.times(frames, 10.0), t1)
+        val t2 = RoughServeDense.times(frames, 10.0, 0.2)
+        assertEquals(71, t1.size)
+        assertEquals(36, t2.size)
+        assertEquals(8.0, t2.first(), 1e-9)
+        assertEquals(15.0, t2.last(), 1e-9)
+        // each picture of the 0.2 s window is a picture of the 0.1 s window
+        assertTrue(t2.all { it in t1.toSet() })
+    }
+
+    @Test
+    fun `the log line of the second pass gives rows, pictures, step and the times apart`() {
+        val ns = java.util.concurrent.atomic.AtomicLongArray(longArrayOf(12_300_000_000, 1_000_000_000, 6_700_000_000, 6_800_000_000))
+        assertEquals("Serve second pass: 37 rows (30 sure), 2627 pictures, step 0.10 s, read 12.3 s (wait 1.0 s), detector 6.7 s, pose 6.8 s",
+            RoughServeStage.secondPassLine(37, 30, 2627, 0.1, ns))
+    }
+
+    @Test
     fun `one anchor each second and player boxes linear between the anchors`() {
         val times = DoubleArray(21) { 9.0 + it * 0.1 }
         assertEquals(listOf(0, 10, 20), RoughServeDense.anchors(times))

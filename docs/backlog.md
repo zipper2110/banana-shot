@@ -150,6 +150,16 @@ The work for the paid version is in `backlog-paid.md`.
   failure, no crash, and all 387 test classes ran with
   `sun.java2d.metal=false`. The other 2 attempts were cancelled before
   the tests (a newer push). Open until 10 runs in a row pass.
+- 2026-12-24: the crash also comes with `sun.java2d.metal=false`, so this
+  option is not a fix. Run 51591731373 (branch `s3/hotkeys-mac`), attempts
+  2 and 3: SIGSEGV in `objc_retain` (`libobjc`), thread "Java2D Queue
+  Flusher", in `sun.java2d.opengl.OGLRenderQueue.flushBuffer` →
+  `OGLSD_Flush` → `+[ThreadUtilities performOnMainThreadWaiting:block:]`,
+  JDK 25.0.5.1, again in `OverrideScoreDialogTest`. Runs with the same
+  runner image, the same JDK, and the same class order passed on the same
+  day (`e4438723`: no crash; `d434bf71`: 2986 tests, green). Two different
+  pipelines crash at the same place, so the cause is probably not in Metal
+  alone (not proven).
 - Done when: the cause is known and fixed, and the job passes 10 runs in
   a row.
 

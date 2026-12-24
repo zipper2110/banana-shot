@@ -372,6 +372,13 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         return got + List(times.size - got.size) { null }
     }
 
+    /**
+     * True when the reads of [video] use the GPU decode on this PC (a method, and a chain for its format and rotation):
+     * the estimate uses the step costs of the GPU decode ([OnnxRoughRunner.GPU_DECODE]). It runs `ffmpeg -hwaccels` one
+     * time and ffprobe one time for each file (both are kept); not on the UI thread. A fault gives false.
+     */
+    fun gpuDecode(video: File): Boolean = video.isFile && runCatching { gpuMethod(video) != null }.getOrDefault(false)
+
     /** The GPU method for [video]: the method of this PC, when [HwDecode.chain] has a chain for the video; else null. */
     private fun gpuMethod(video: File): String? = HwDecode.method(ffmpeg)?.takeIf { HwDecode.chain(it, source(video)) != null }
 

@@ -184,13 +184,13 @@ class OnnxRoughRunnerTest {
         val video = DetectVideo.ofFiles(listOf(File(dir, "m1220.mp4") to 6_205_000L))
         val range = 529_000L..6_075_000L
         val hour = (6075 - 529) / 3600.0
+        // the CPU decode (no video file here): the models on the CPU and on WebGPU (the fast reading of master)
         val cpu = runner.estimateSeconds(video, range)!!
-        assertEquals(53.9, cpu / 60 / hour, 0.3, "no self-test: the CPU estimate")
+        assertEquals(50.1, cpu / 60 / hour, 0.3, "no self-test: the CPU estimate")
         speeds = rtx
         val gpu = runner.estimateSeconds(video, range)!!
-        // the WebGPU run took 2998 s (32.4 min for each hour); the factors give 0.578 of the CPU estimate
-        assertEquals(0.578, gpu / cpu, 0.01)
-        assertEquals(31.2, gpu / 60 / hour, 0.6)
+        assertEquals(0.521, gpu / cpu, 0.01)
+        assertEquals(26.1, gpu / 60 / hour, 0.3)
         assertEquals(runner.stageWeights.getValue(DetectStage.IMAGE), OnnxRoughRunner.STAGE_SECONDS.getValue(DetectStage.IMAGE) * runner.speed().image, 1e-12)
         assertTrue(runner.stageWeights.getValue(DetectStage.DEEP) < OnnxRoughRunner.deepSecondsFor(16) * 0.5)
         // a fault of the source of the times gives the CPU estimate
@@ -224,7 +224,7 @@ class OnnxRoughRunnerTest {
         runner.modelsOpen("image", null, 600.0)
         assertEquals(cpu.getValue(DetectStage.IMAGE), weights().getValue(DetectStage.IMAGE), "the image stage keeps its size in the bar")
         // the other models have no self-test yet: the careful ratio
-        assertEquals(cpu.getValue(DetectStage.SERVE) * (1 - 0.40 * (1 - DeviceSpeed.CAREFUL_PEOPLE_RATIO)), weights().getValue(DetectStage.SERVE), 1e-9)
+        assertEquals(cpu.getValue(DetectStage.SERVE) * (1 - OnnxRoughRunner.SERVE_MODEL_SHARE * (1 - DeviceSpeed.CAREFUL_PEOPLE_RATIO)), weights().getValue(DetectStage.SERVE), 1e-9)
         val afterImage = weights()
         saved = saved + mapOf(names[1] to OrtSelector.Speed(53.0, 380.0), names[2] to OrtSelector.Speed(18.0, 91.0))
         runner.feed.stageStart("serve")
@@ -310,16 +310,16 @@ class OnnxRoughRunnerTest {
         val names = listOf("dinov2", "yolox", "hrnet")
         val f = DeviceSpeed.of(mapOf("dinov2" to OrtSelector.Speed(141.0, 1426.0), "yolox" to OrtSelector.Speed(43.0, 226.0),
             "hrnet" to OrtSelector.Speed(27.0, 53.0)), names)
-        assertEquals(1 - 0.35 * (1 - 141.0 / 1426), f.image, 1e-12)
-        assertEquals(1 - 0.40 * (1 - 70.0 / 279), f.serve, 1e-12)
-        assertEquals(1 - 0.75 * (1 - 70.0 / 279), f.deep, 1e-12)
+        assertEquals(1 - OnnxRoughRunner.IMAGE_MODEL_SHARE * (1 - 141.0 / 1426), f.image, 1e-12)
+        assertEquals(1 - OnnxRoughRunner.SERVE_MODEL_SHARE * (1 - 70.0 / 279), f.serve, 1e-12)
+        assertEquals(1 - OnnxRoughRunner.DEEP_MODEL_SHARE * (1 - 70.0 / 279), f.deep, 1e-12)
         for (bad in listOf(OrtSelector.Speed(0.0, 100.0), OrtSelector.Speed(-1.0, 100.0), OrtSelector.Speed(Double.NaN, 100.0),
             OrtSelector.Speed(10.0, 0.0), OrtSelector.Speed(300.0, 100.0))) {
             val one = DeviceSpeed.of(names.associateWith { bad }, names)
             assertEquals(listOf(1.0, 1.0, 1.0), listOf(one.image, one.serve, one.deep), "${bad.gpuMs} / ${bad.cpuMs}")
         }
         // the pose on the CPU: the mean of 1 and the ratio of the detector
-        assertEquals(1 - 0.40 * (1 - (43.0 / 226 + 1) / 2),
+        assertEquals(1 - OnnxRoughRunner.SERVE_MODEL_SHARE * (1 - (43.0 / 226 + 1) / 2),
             DeviceSpeed.of(mapOf("yolox" to OrtSelector.Speed(43.0, 226.0), "hrnet" to OrtSelector.Speed.CPU), names).serve, 1e-12)
         assertEquals(1.0, DeviceSpeed.of(emptyMap(), names).rough)
     }
@@ -328,17 +328,17 @@ class OnnxRoughRunnerTest {
     fun `B-85 a model with no self-test on the GPU of the next run gets a careful ratio, not the CPU time`() {
         val names = listOf("dinov2", "yolox", "hrnet")
         val careful = DeviceSpeed.of(emptyMap(), names, gpu = true)
-        assertEquals(1 - 0.35 * (1 - DeviceSpeed.CAREFUL_IMAGE_RATIO), careful.image, 1e-12)
-        assertEquals(1 - 0.40 * (1 - DeviceSpeed.CAREFUL_PEOPLE_RATIO), careful.serve, 1e-12)
-        assertEquals(1 - 0.75 * (1 - DeviceSpeed.CAREFUL_PEOPLE_RATIO), careful.deep, 1e-12)
+        assertEquals(1 - OnnxRoughRunner.IMAGE_MODEL_SHARE * (1 - DeviceSpeed.CAREFUL_IMAGE_RATIO), careful.image, 1e-12)
+        assertEquals(1 - OnnxRoughRunner.SERVE_MODEL_SHARE * (1 - DeviceSpeed.CAREFUL_PEOPLE_RATIO), careful.serve, 1e-12)
+        assertEquals(1 - OnnxRoughRunner.DEEP_MODEL_SHARE * (1 - DeviceSpeed.CAREFUL_PEOPLE_RATIO), careful.deep, 1e-12)
         // no GPU in the next run: the CPU
         assertEquals(1.0, DeviceSpeed.of(emptyMap(), names, gpu = false).deep)
         // DINOv2 tested: its ratio, and the careful ratio for the detector and the pose
         val dino = DeviceSpeed.of(mapOf("dinov2" to OrtSelector.Speed(181.0, 2528.0)), names)
-        assertEquals(1 - 0.35 * (1 - 181.0 / 2528), dino.image, 1e-12)
+        assertEquals(1 - OnnxRoughRunner.IMAGE_MODEL_SHARE * (1 - 181.0 / 2528), dino.image, 1e-12)
         assertEquals(careful.deep, dino.deep, 1e-12)
         // one tested model: the mean of its ratio and the careful one
-        assertEquals(1 - 0.40 * (1 - (0.2 + DeviceSpeed.CAREFUL_PEOPLE_RATIO) / 2),
+        assertEquals(1 - OnnxRoughRunner.SERVE_MODEL_SHARE * (1 - (0.2 + DeviceSpeed.CAREFUL_PEOPLE_RATIO) / 2),
             DeviceSpeed.of(mapOf("yolox" to OrtSelector.Speed(20.0, 100.0)), names).serve, 1e-12)
         // a model of this GPU on the CPU (too slow): the GPU is not fast, the models with no self-test count as the CPU
         val slow = DeviceSpeed.of(mapOf("dinov2" to OrtSelector.Speed.CPU), names, gpu = true)
@@ -346,34 +346,75 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
-    fun `B-85 the first run of a new version on an RTX 3060 expects about 80 min for 2,34 h of match, not 3 h`(@TempDir dir: File) {
+    fun `B-85 the first run of a new version on an RTX 3060 with the GPU decode expects about 36 min for 2,34 h of match`(@TempDir dir: File) {
         val models = File(dir, "models").apply { mkdirs() }
         File(models, RoughPose.DETECTOR_FILE).writeText("x")
         File(models, RoughPose.POSE_FILE).writeText("x")
         val names = OnnxRoughRunner.detectionModels(models).map { it.name }
         var speeds: Map<String, OrtSelector.Speed> = emptyMap()
         var gpu = true
+        var decode = true
         val deep = DeepSearchEngine { _, _, _, _, _ -> error("not run") }
-        val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = deep, speeds = { speeds }, gpuNext = { gpu })
-        // the user's run of 2026-12-24: PXL_20261116_1_Igor.mp4, 8891 s, the match range 160 to 8593 s; the expected run
-        // time on this PC is 32 to 39 min for each hour (the manager): 75 to 91 min
+        val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = deep, speeds = { speeds },
+            gpuNext = { gpu }, gpuDecode = { decode })
+        // the user's run of 2026-12-24 (m1116): PXL_20261116_1_Igor.mp4, 8891 s, the match range 160 to 8593 s; the run with
+        // the GPU decode and the models on WebGPU took 1606 s (S5, 2026-12-24)
         val video = DetectVideo.ofFiles(listOf(File(dir, "igor.mp4") to 8_890_911L))
         val range = 160_308L..8_592_557L
         fun minutes() = runner.estimateSeconds(video, range)!! / 60
-        // the Start button before the first run of 2.1.0: a usable GPU, no self-test of this version
+        // the Start button before the first run of a new version: a usable GPU, no self-test (the careful ratios)
         val start = minutes()
-        assertTrue(start in 75.0..100.0, "before the run: $start min")
+        assertEquals(35.9, start, 0.5, "before the run")
         // the time left after the self-test of DINOv2 (181 / 2528 ms, the only entry of the saved file)
         speeds = mapOf(names[0] to OrtSelector.Speed(181.0, 2528.0))
-        val image = minutes()
-        assertTrue(image in 75.0..100.0, "after the DINOv2 self-test: $image min")
-        // all 3 tested (the RTX 3060 values of m1220): shorter again
+        assertEquals(34.9, minutes(), 0.5, "after the DINOv2 self-test")
+        // all 3 tested (the RTX 3060 values of m1220): 1.19 of the real time
         speeds = speeds + mapOf(names[1] to OrtSelector.Speed(43.0, 226.0), names[2] to OrtSelector.Speed(27.0, 53.0))
-        assertTrue(minutes() in 65.0..image, "all tested: ${minutes()} min")
-        // the CPU, as before the fix: about 2 h
+        assertEquals(32.0, minutes(), 0.5, "all tested")
+        // the models on the CPU with the GPU decode
         speeds = emptyMap()
         gpu = false
-        assertTrue(minutes() in 115.0..135.0, "the CPU: ${minutes()} min")
+        assertEquals(88.2, minutes(), 0.7, "the CPU models")
+        // the CPU decode, the careful ratios
+        gpu = true
+        decode = false
+        assertEquals(63.9, minutes(), 0.5, "the CPU decode")
+    }
+
+    /**
+     * The first estimate of the 5 cases of the manager (S2 and S5, 2026-12-24, this PC, one run each) is 0.8 to 1.25 of the
+     * real time, with the decode and the models of each run.
+     */
+    @Test
+    fun `the first estimate follows the decode and is 0,8 to 1,25 of the real time in the measured cases`(@TempDir dir: File) {
+        val models = File(dir, "models").apply { mkdirs() }
+        File(models, RoughPose.DETECTOR_FILE).writeText("x")
+        File(models, RoughPose.POSE_FILE).writeText("x")
+        val names = OnnxRoughRunner.detectionModels(models).map { it.name }
+        val rtx = mapOf(names[0] to OrtSelector.Speed(141.0, 1426.0), names[1] to OrtSelector.Speed(43.0, 226.0), names[2] to OrtSelector.Speed(27.0, 53.0))
+        class Case(val name: String, val ms: Long, val range: LongRange?, val gpuDecode: Boolean, val gpuModels: Boolean, val real: Double)
+        val cases = listOf(
+            Case("m1220, GPU decode", 6_205_000, 528_000L..6_076_000L, true, true, 1299.0),
+            Case("m1116, GPU decode", 8_890_911, 160_308L..8_592_557L, true, true, 1606.0),
+            Case("iPhone 1080p60 10 bit, GPU decode", 600_000, null, true, true, 152.0),
+            Case("iPhone 1080p60 10 bit, CPU decode", 600_000, null, false, true, 207.0),
+            Case("4K60 piece A, CPU decode", 594_000, null, false, true, 265.0),
+            Case("4K60 piece B, CPU decode", 600_000, null, false, true, 246.0),
+            Case("4K60 piece A, GPU decode", 594_000, null, true, true, 158.0),
+            Case("4K60 piece B, GPU decode", 600_000, null, true, true, 154.0),
+            Case("m1220 2700 to 3294 s, models on the CPU, CPU decode", 6_205_000, 2_700_000L..3_294_000L, false, false, 1106.0),
+            Case("m1220 2700 to 3294 s, models on the CPU, GPU decode", 6_205_000, 2_700_000L..3_294_000L, true, false, 1018.0),
+        )
+        val deep = DeepSearchEngine { _, _, _, _, _ -> error("not run") }
+        for (c in cases) {
+            val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = deep,
+                speeds = { if (c.gpuModels) rtx else emptyMap() }, gpuNext = { c.gpuModels }, gpuDecode = { c.gpuDecode })
+            val estimate = runner.estimateSeconds(DetectVideo.ofFiles(listOf(File(dir, "v.mp4") to c.ms)), c.range)!!
+            assertTrue(estimate / c.real in 0.8..1.25, "${c.name}: estimate ${estimate.toLong()} s, real ${c.real} s")
+            // the progress weights follow the decode of the estimate
+            assertEquals(if (c.gpuDecode) OnnxRoughRunner.GPU_DECODE.image else OnnxRoughRunner.CPU_DECODE.image,
+                runner.stageWeights.getValue(DetectStage.IMAGE) / runner.speed().image, 1e-12, c.name)
+        }
     }
 
     @Test

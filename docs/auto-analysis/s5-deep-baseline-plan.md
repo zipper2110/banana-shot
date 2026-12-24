@@ -1,0 +1,115 @@
+# S5: the deep search against a baseline that is not optimized (plan and predictions, 2026-12-24)
+
+Task: gap-program.md on auto-detect, row "Compare the deep search with a baseline that is not optimized (user)".
+This file is written and pushed before the first heavy run. I do not change the predictions after the first run.
+This is a measurement: no parameter is tuned. m1220 and m1116 are held out: they are only counted.
+
+## 1. Hypothesis
+
+The deep search of today (the trigger pass on the keyframes with the tracked boxes, then the dense read) finds most
+of the serves that a full people search on each picture finds. The serves that it loses are mostly far serves that
+get no trigger, because the tracked box is not on the player or the player is not found.
+
+## 2. Expected results (predictions)
+
+Part A (the tracker on all app gaps of m1220 and m1116; seconds since the last search):
+
+1. The search plan is 7 s and 4 s, not 6 s and 3 s. The keyframes of these 60 fps videos are 0.9998 s apart, so
+   6 keyframes after a search the time is 5.999 s, under the limit of 6 s - 1e-6. At least 90 % of the planned ranges
+   last 7 s, and at least 90 % of the early ranges last 4 s. (The light check showed this on the first 3 gaps of
+   m1220.)
+2. Confidence (crop pose score) of the near player: median 0.80 or more at each second 1 to 6; P10 0.5 or more.
+   Far player: the median at 5-6 s is at least 0.05 lower than at 1 s; P10 at 6 s is 0.4 or less.
+3. An early search cuts short 50 to 80 % of the planned ranges. Most are "missing" (the search did not find a
+   player), fewer are "lost" (a crop score under 0.3).
+4. Ranges with 1 or more confidences under 0.3: 10 % or less of the planned ranges, 30 % or more of the early ones.
+   20 to 50 % of the values under 0.3 come back to 0.3 or more before the next search.
+5. Pictures with no value (the search did not find the player): far 25 % or more, near 15 % or more.
+
+Part B (fragments of 15 s; the baseline = all people on each picture, no tracking, then the same toss, side and
+filter rules):
+
+6. Work seconds for each video second: the baseline on each frame 15 to 19, at 10 pictures/s 2.5 to 3.5; the app
+   0.15 to 0.35 (with the model load of each fragment; the full matches of today: 0.15 to 0.17).
+7. Known missed points (23): the app finds 15 to 19. The baseline on each frame finds as many or more; at 10/s the
+   same as on each frame (difference 1 or less); at 4/s 1 to 3 fewer; at 1/s 30 % or less. "Toss elsewhere" (an
+   earlier raised arm gives the first episode of the fragment) on 2 to 5 fragments.
+8. Normal serves as if missed (60): the app finds 70 to 85 % (singles near 13-15 of 15, singles far 10-13, doubles near
+   11-14, doubles far 8-12). The baseline at 10/s finds 3 or more serves more than the app. "No trigger" is the step of
+   at least half of the app losses, mostly far serves.
+9. No serve (30 fragments, 450 s): the app gives 0 to 2 finds; the baseline at 10/s gives 1 to 5.
+10. The tracked box is on the same person as the baseline: 95 % or more at 0 s; at 6-7 s 85 % or more for the near
+   player, 75 % or more for the far player (lower in doubles).
+11. Time with no player: for the near player at least half of it near the frame edge; for the far player mostly
+   elsewhere.
+12. Confidence in the serve window (point start - 3 s to + 1 s): baseline median 0.80 or more near, 0.75 or more far;
+   the app crop within 0.05 of it when the box is on the same person.
+13. Replay of other search plans (the copy of the tracker, lab only): a search at once after a missing or lost player
+   gives 0 to 2 more serves with a trigger and 30 to 60 % more detector calls; a search each 3 s gives 0 to 2 more and
+   40 to 80 % more calls.
+
+## 3. Impact
+
+If the baseline at 10/s finds 5 or more of the 83 serves that the app loses, the trigger pass (tracking and search
+plan) is the main loss, and a better trigger pass can raise the recall of the missed points. If it finds 2 or fewer,
+the deep search is near the limit of the toss rule, and more recall must come from the rule or from other data. The
+cost numbers say how much time a better plan can use.
+
+## 4. What is run
+
+Code: branch s5/deep-baseline (from master 70c84077), test code only, no app code change:
+- DeepBaselineLabMain (modes gaps, track, check, frag) and DeepBaselineReplayMain (no models);
+- the copy of the tracker in DeepBaselineLabMain.LogTracker has the same steps as RoughDeepSearch.Tracker. The run
+  starts with a check: the app and the copy on 10 gaps of m1220 must give the same people on each picture (the light
+  check: 3 gaps, 62 of 62 the same). Else the run stops.
+- Lab scripts in D:\bananashot-lab\ws\s5\a_base: plan.py (contexts, fragments, seed 20261224), blocks.py (time and
+  blocks), loop.py (the run), partA.py and partB.py (the scores).
+
+Contexts (all rows of the deep search input with their serve reads, as in the app):
+- m1220, m1116: the full runs of today (build ee4d517a, stage 2 of speed test 1, step 0.1 s). The gaps of the app code
+  on this input are the same as in the runs: m1220 159 gaps (3530 s), m1116 202 gaps (5028 s).
+- m1016 (doubles): the app run of 22 Dec (ws/s5/a_drive/m1016); 219 gaps (4186 s), as in that run. The court: the most
+  common row court (a_card/court_m1016.json).
+- m1001 (doubles): the app rows and serve reads of 18 Dec (a_wrist/replay_m1001.json), court a_card/court_m1001.json.
+- m1015, m1021, m1030 (1 fragment each): the FIT6 rows with no serve reads, so the fault rules cannot act there.
+
+Part A: the trigger pass of the app on all gaps of m1220 and m1116 with the log (each search with its reason; each
+picture and player: time, seconds since the search, confidence, crop box, keypoints).
+
+Part B: 113 fragments, from the point start - 8 s to + 7 s (15 s):
+- miss (23, each frame = 60/s): the 21 review cards (page/miss.js) and m1220 #102 and #104 (the m1220 points that the
+  app of today does not have as rows: 12, 28, 33, 71, 73, 100, 102, 104, 153; the cards add 74 and 149). 9 of the 23
+  have a row in the context now; that row is taken out (as if missed).
+- serve (60, 10/s and the keyframes): marked points with a kept app row, by the seed: 15 near + 15 far singles (m1220,
+  m1116), 15 near + 15 far doubles (m1016, m1001). The end of a doubles serve is the sure read of the app row, because
+  the truth has no ends for doubles. The row of the point is taken out of the input (as if missed).
+- empty (30, 10/s): 10 each of m1220, m1116, m1016: an app gap of 32 s or more, from the gap start + 5 s to + 20 s, no
+  marked point (NONE marks too) from 2 s before to 12 s after.
+The gap start: the app (and the copy of the tracker) runs on the gap of the input that holds the fragment, from the
+real gap start (for a serve fragment: the whole end of the row before, because the row of the point is out), cut at
+the fragment end. So the search history before the fragment is the same as in the app.
+The baseline runs only on the 15 s of the fragment. Its people are saved, so lower rates (30, 10, 4, 2, 1/s) come from
+the saved data with no model run.
+
+Truth: truth.py of auto-detect (872f2ee1), points with a winner; NONE marks are not used. A serve is found when a find
+has the point in the span rule of truth.serve_class and the right end.
+
+Run time (unit costs of the light check, WebGPU on the RTX 3060): 235 min in 15 blocks of at most 25 min, each under
+its own TIME lock (part A 16 min; baseline 172 min, of it the 23 miss fragments on each frame 110 min; app 20 min;
+the tracker plans 23 min). Option: the miss fragments at 30/s save about 50 min.
+
+## 5. Actual results
+
+(after the run)
+
+## 6. Interpretation
+
+(after the run)
+
+## 7. New knowledge
+
+(after the run)
+
+## 8. Action points
+
+(after the run)

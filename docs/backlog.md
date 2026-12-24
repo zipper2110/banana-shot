@@ -1048,3 +1048,9 @@ The work for the paid version is in `backlog-paid.md`.
   windows.
 - Done when: the hotkey suite (B-88) also presses the letter keys with the
   Russian language, on Windows and on macOS, and it is green.
+- State on 2026-12-24: parked. The user cannot repeat the fault, and 5 tests
+  on Windows also show no fault: a plain window, the Points tab, a start with
+  Russian active, the app language Russian, and the real video player. The
+  user: "let's consider it fine for now". No fix, and not a condition for
+  2.1.0. One check on macOS is still open. The tests are on the branch
+  `s3/hotkey-layouts` (not merged).

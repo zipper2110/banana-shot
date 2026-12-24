@@ -67,6 +67,25 @@ class HwDecodeTest {
     }
 
     @Test
+    fun `the GPU filter chain is fixed for each frame format and each rotation tag`() {
+        val d8 = "hwdownload,format=nv12,"
+        val d10 = "hwdownload,format=p010le,format=yuv420p10le,"
+        // null: the CPU reads the video (90 and 270 degrees are not checked; S2, 2026-12-24)
+        val expected = mapOf(
+            ("yuv420p" to 0) to d8, ("yuv420p" to 360) to d8,
+            ("yuv420p" to 180) to d8 + "hflip,vflip,", ("yuv420p" to -180) to d8 + "hflip,vflip,",
+            ("yuv420p" to 90) to null, ("yuv420p" to -90) to null, ("yuv420p" to 270) to null,
+            ("yuv420p10le" to 0) to d10, ("yuv420p10le" to 360) to d10,
+            ("yuv420p10le" to 180) to d10 + "hflip,format=nv12,vflip,", ("yuv420p10le" to -180) to d10 + "hflip,format=nv12,vflip,",
+            ("yuv420p10le" to 90) to null, ("yuv420p10le" to -90) to null, ("yuv420p10le" to 270) to null,
+        )
+        for ((key, filters) in expected) {
+            val (fmt, rotation) = key
+            assertEquals(filters, hw.chain("d3d11va", RoughMedia.HwDecode.Source(fmt, rotation))?.filters, "$fmt, $rotation degrees")
+        }
+    }
+
+    @Test
     fun `the GPU command has the GPU options before the input and the download after the fps filter`() {
         val video = File("a.mp4")
         val cpu = RoughMedia.fps1Command("ffmpeg", video, 30, 100, "format=nv12,scale=1920:1080", null)

@@ -1065,3 +1065,28 @@ The work for the paid version is in `backlog-paid.md`.
   the Mac: the app itself.
 - Closed as "cannot be repeated". Open it again when a user reports it with
   the key and the screen.
+
+### B-90 Exact download numbers: bursts and app updates
+
+- Asked by the user on 2026-12-25. The cockpit showed 16 setup downloads and
+  2 new installs for 2026-12-24, and the user was afraid of a broken install.
+- Facts: 15 of the 16 downloads were for Windows. A normal day has 0 to 5.
+  On the same day, the site had 18 desktop visits from the US with no source
+  and almost no more clicks (3 such visits in the 34 days before). It looks
+  like a program, but it is not proven. The user wrote a comment on Reddit
+  that day. A click on Reddit normally gives the source "reddit.com", and no
+  visit of that day has it.
+- "Update and restart" downloads the setup file, so an update of a user also
+  counted as a setup download. Until 2026-12-23, Windows had 83 setup
+  downloads and 34 first starts (versions 1.4.0 to 2.0.0).
+- Decided by the user on 2026-12-25:
+  1. The cockpit keeps the installer downloads of each hour and shows the
+     busiest hours. Thus a burst is visible.
+  2. From 2.1.0, a release has a copy of each installer for the app:
+     `BananaShot-win-Update.exe` and `BananaShot-osx-Update.pkg`. `latest` in
+     `release/version-policy.json` gives their URLs. The cockpit counts them
+     as app updates. The app needs no change, and 2.0.0 also uses the URLs.
+- Before the publish of 2.1.0: change the two URLs in the version policy of
+  the branch `s7/release-2.1.0` to the copies.
+- Not solved: a setup that fails before the first start of the app sends
+  nothing. The test of the signed installer (release checklist) covers it.

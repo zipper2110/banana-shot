@@ -1031,3 +1031,20 @@ The work for the paid version is in `backlog-paid.md`.
 - A table names each hotkey. A key binding that is not in the table fails a
   test.
 - Work: S3, branch `s3/hotkey-tests`.
+
+### B-89 Letter hotkeys with a keyboard language that is not Latin
+
+- Asked by the user on 2026-12-24 (planned for 2.1.0): with the Russian keyboard
+  language selected, the letter hotkeys (A, Q, W, E, R, S, F, X, L, Z,
+  Ctrl+Z, Ctrl+R) do nothing.
+- Wanted: a letter key works in each keyboard language. When the language
+  gives a Latin letter for the key, the hotkey follows that letter, as now
+  (AZERTY, QWERTZ). When it gives no Latin letter (Russian, Ukrainian,
+  Greek), the hotkey follows the place of the key on the US keyboard.
+- Typing in text fields does not change.
+- The cause is not known yet. The app binds the keys by the key code of
+  Java, and by its code this must not depend on the language. So first a
+  measurement of the real key events, then the fix in one place for all
+  windows.
+- Done when: the hotkey suite (B-88) also presses the letter keys with the
+  Russian language, on Windows and on macOS, and it is green.

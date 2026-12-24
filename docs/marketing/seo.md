@@ -252,6 +252,22 @@ Phase 2.
      projects, more videos per project, the analysis, and a library of
      exported reels. The site has no public changelog (S7 tried
      /changelog/ and similar addresses: 404).
+   - Conflict about the score (2026-12-24). The FAQ on rallytics.app says
+     that scoring is in planning. The Microsoft Store text describes the
+     finished function in detail (keys 1 and 2, games, sets, tiebreaks, a
+     scoreboard in any corner and in 3 sizes), and its release notes of
+     2026-12-22 list "Score & Stats". The Store text is more specific and
+     newer, so the FAQ is probably old. We did not see the function in the
+     app. The manager saw that the Store screenshots are old (one shows
+     v1.0.4, June 2026) and show no score. Rule for the page: Rallytics
+     has a score, a scoreboard, and statistics "according to its Microsoft
+     Store page". Never write "no score" or "in planning" as our statement.
+     The Store page is for Windows: say nothing about the score on the Mac.
+     The number of scoreboard styles is not given for the scoreboard
+     itself: the release notes give 3 styles (Broadcast, Lower third,
+     Poster) for the intro and statistics cards, "shared with the
+     on-screen scoreboard". The page compares only 19 styles (ours)
+     against "any corner and 3 sizes" (their Store page).
    - FAQ `https://rallytics.app/faq/`: no phone app and no web version.
      Score: "not today", it is "in planning" (out of date: the Store lists
      the score since 2026-12-22). No shot statistics, no ball
@@ -297,12 +313,14 @@ Phase 2.
    free against hours to buy; the analysis on the computer against an
    upload of a low-resolution copy; no account against an account and the
    internet; tennis, padel, beach tennis, and table tennis against tennis
-   only; 19 scoreboard styles against 3 styles; 11 app languages against
+   only; 19 scoreboard styles against a scoreboard in any corner and 3
+   sizes (their Store page); 11 app languages against
    English in the Store listing. Rallytics has and BananaShot 2.0.0 does
    not: an intro card, your own intro and outro cards, transitions, your
    own clip order, each rally as its own file, a library with tags across
-   projects. Both: a score, a scoreboard, match statistics, more than one
-   video for a match, favorites.
+   projects. Both: favorites, more than one video for a match, and (for
+   Rallytics according to its Store page) a score, a scoreboard, and match
+   statistics.
    Facts of BananaShot 2.0.0 for the page: 11 app languages; more than
    one video file in a project ("Add videos"); no export of each point as
    its own file; no transitions between points,

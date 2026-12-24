@@ -137,6 +137,54 @@ The first start of block A stopped at once (no result): the probe found no file 
 - New counts: 110 fragments (20 missed points, 60 serves, 30 with no serve), about 229 min. The predictions stay as
   they were; prediction 7 now counts 20 missed points (its numbers are for 23).
 
+## Addition of 2026-12-25 02:00: the wrist outside the crop (user question, written before any result for it)
+
+User: "during the serve the player starts to move and comes out of the expected box partially. The wrist is not seen
+and the serve is missed." Part B numbers seen when I wrote this: only the first line of block B1 (miss-m1015-003: the
+baseline finds the serve on each frame, no toss at 30/s and lower) and the 2 smoke fragments of 24 Dec. None of them
+was looked at for this question.
+
+Hypothesis: in the serve the raised wrist (or the elbow or the head) leaves the crop of the pose model. The tracked
+box comes from a search 1 to 6 s before (the player stands, the arms down), or it is linear between 2 detector anchors
+of whole seconds. Then the wrist is not seen and the trigger or the toss is lost.
+
+What is measured (after part B, from the saved data, no model run):
+- The crop: the box of the app (the quick look: the box of the last search moved by the keypoint center; the close
+  look: linear between the anchors) grown by 30 % (clamped to the picture), then the crop of RoughPose.pose: padding
+  1.25, the shape 192 x 256 (3:4) around the box center. A part outside the picture is black; I count it as outside.
+- The reference: the baseline person that the baseline takes as the server (RoughServe.nearFar, the end of the truth or
+  of the app row read for doubles), its keypoints with a score over 0.3.
+- The toss time: the toss of the baseline at the rate of the fragment; when the baseline has no toss, the point start
+  - 1.8 s (the toss + SERVE_LAG_S 0.8 s is in the point start - 1 s). The serve time: the toss - 1 s to the toss + 0.8 s
+  (the contact). The quick look has a picture each second, so for it the keyframes in toss - 2 s .. toss + 1 s.
+- For each picture: the raised wrist of the baseline outside the crop (top, left, right, bottom) and how far, as a
+  part of the player height (the baseline box); the elbow, shoulder or head outside; the wrist inside but the app wrist
+  score under 0.3 or more than 0.15 of the player height away from the baseline wrist (a different fault, counted
+  apart); the smallest distance from the baseline wrist to the crop edge (P10, median).
+- Near and far apart, singles and doubles apart; the 20 missed points and the 60 serves.
+- The cost: for each serve that the baseline finds and the app does not, the first step that fails: no gap, player
+  not found, wrong player, wrist outside the crop, wrist inside but not seen, no trigger with the wrist seen, the edge
+  filter before the dense read, the toss rule, a later filter, the wrong end. The other plans only at the trigger step.
+- A direct test, if there are serves with the wrist outside: the dense read again with the pose on the baseline box
+  (grown 30 % as in the app) at the same pictures, then the toss rule. This needs a small extra run after part B (a new
+  lab mode, at most 30 min, its own lock, before 08:00); else I give the time that it needs.
+
+Limits: a picture counts only when the baseline has the server with the wrist (score over 0.3). The baseline pose is
+the pose on the detector box (no 30 % growth), so it is a reference, not the truth.
+
+Predictions:
+1. Reserve: the crop is about 1.6 times the box height (1.3 x 1.25), so above the head there is about 0.3 of the
+   player height. The median of the smallest wrist-to-edge distance in the serve time is 0.15 of the height or more;
+   P10 0.03 to 0.10.
+2. The raised wrist of the baseline is outside the crop in 1 or more pictures of the serve time: close look in 5 to 20 %
+   of the serves for the near player and 0 to 10 % for the far player; mostly at the top. The quick look less (its
+   pictures are not at the top of the toss).
+3. The elbow, shoulder or head outside: less than the wrist (0 to 5 % of the serves).
+4. The wrist inside but not seen (low score or wrong place) is more common than the wrist outside: 10 to 30 % of the
+   serves have 1 or more such pictures in the close look, more for the far player.
+5. The cost: the wrist outside the crop is the first failing step of 0 to 3 of the serves that the baseline finds and
+   the app does not. The largest steps are "player not found" and "no trigger" (part A: missing players).
+
 ## 5. Actual results
 
 (after the run)

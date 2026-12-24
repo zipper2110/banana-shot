@@ -138,6 +138,20 @@ class Counts(unittest.TestCase):
         self.assertEqual([p.n for p in truth.load("m1220", winners_only=False) if p.origin != "row"],
                          [12, 28, 33, 71, 73, 74, 100, 149, 153, 160])
 
+    def test_m1220_tiebreak_ends_come_from_the_pictures_not_from_the_rule(self):
+        # the players did not change ends after 6 points of the tiebreaks: Yana (P2) stays near
+        pts = truth.by_n("m1220")
+        want = {75: False, 76: True, 77: True, 78: False, 79: False, 158: False, 159: True}
+        self.assertEqual({n: pts[n].serverNear for n in want}, want)
+        self.assertEqual({pts[n].near for n in want}, {"P2"})
+        self.assertEqual(truth.ENDS_OVERRIDE["m1220"], want)
+        # S5's grid override of piece A has the same values
+        grid = os.path.join(truth.LAB, "ws", "s5", "a_grid", "truth_override.json")
+        if os.path.exists(grid):
+            with open(grid, encoding="utf-8") as f:
+                a = json.load(f)["A"]["serverNear"]
+            self.assertEqual({int(k): v for k, v in a.items()}, {n: want[n] for n in range(75, 80)})
+
 
 if __name__ == "__main__":
     unittest.main()

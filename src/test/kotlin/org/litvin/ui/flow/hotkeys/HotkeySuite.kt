@@ -12,6 +12,8 @@ internal object HotkeySuite {
         KnownFault(
             "Points with the Comment dialog open after a third click on Add comment: ENTER (dialog-color-picker-keys)",
             "the color picker gives the focus to its Swatches/Custom switch, and Enter does not press OK",
+            // On macOS a button does not take the focus from the keyboard, and Enter presses OK
+            onMac = false,
         ),
     )
 
@@ -22,7 +24,7 @@ internal object HotkeySuite {
     fun run(context: UiFlowContext, plans: List<ScreenPlan>, basic: Boolean, setup: (HotkeySwing) -> Unit) {
         val swing = HotkeySwing(context)
         setup(swing)
-        val runner = HotkeyRunner(swing, KNOWN_FAULTS, basic)
+        val runner = HotkeyRunner(swing, KNOWN_FAULTS.filter { it.here }, basic)
         plans.forEach(runner::run)
         runner.finish()
     }

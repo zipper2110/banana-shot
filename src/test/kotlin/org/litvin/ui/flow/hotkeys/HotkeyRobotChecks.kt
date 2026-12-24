@@ -1,5 +1,6 @@
 package org.litvin.ui.flow.hotkeys
 
+import org.litvin.ui.commons.AppShortcuts
 import org.litvin.media.MediaScreen
 import org.litvin.media.MediaScreen.ADJUST_VIDEO
 import org.litvin.media.MediaScreen.EXPORT_PREVIEW
@@ -134,7 +135,7 @@ internal object HotkeyRobotChecks {
         key("points-score", "Q", endsPoint()),
         key("points-score", "W", endsPoint()),
         key("points-score", "E", endsPoint()),
-        key("points-delete", "DELETE", Effect { swing ->
+        key("points-delete", AppShortcuts.DELETE.keyStroke, Effect { swing ->
             val before = count(swing)
             pending(swing)
             swing.press("Q")
@@ -666,9 +667,10 @@ internal object HotkeyRobotChecks {
         arrivals = listOf(returnFrom("nav-stats", "stats-table", "nav-detect", "review-list")),
         keys = listOf(
             key("review-add-after", "N", message()),
-            key("review-undo", "ctrl Z", message()),
-            key("review-delete", "DELETE", message()),
-            key("review-undo", "ctrl Z", message()),
+            // The keys of the system: Cmd+Z and Backspace on macOS
+            key("review-undo", AppShortcuts.UNDO.keyStroke, message()),
+            key("review-delete", AppShortcuts.DELETE.keyStroke, message()),
+            key("review-undo", AppShortcuts.UNDO.keyStroke, message()),
             key("review-next-gap", "G", message()),
             // I and O make the point longer: a start before the old start, then an end after the old end. Odd offsets:
             // a new bound that is the same as the old bound changes nothing, and a very short point is not correct.

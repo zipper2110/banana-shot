@@ -33,7 +33,9 @@ internal object WindowsKeyboard {
 
     private val user32: Layouts by lazy { Native.load("user32", Layouts::class.java) }
 
+    private const val KLF_ACTIVATE = 0x01
     private const val KLF_NOTELLSHELL = 0x80
+    private const val KLF_SETFORPROCESS = 0x100
     private const val WM_INPUTLANGCHANGEREQUEST = 0x0050
     private const val MAPVK_VK_TO_VSC = 0
     private const val KEYEVENTF_KEYUP = 0x0002
@@ -73,6 +75,25 @@ internal object WindowsKeyboard {
             runCatching { switch(hwnd, thread, original) }
             if (Pointer.nativeValue(layout) !in before) user32.UnloadKeyboardLayout(layout)
         }
+    }
+
+    /**
+     * Makes [klid] the active layout of this process before a window shows, as for an app that starts with that
+     * layout. It gives the active layout before, as a hex text, and if the system loaded [klid] only now.
+     */
+    fun activateForProcess(klid: String): Pair<String, Boolean> {
+        val before = loaded()
+        val old = java.lang.Long.toHexString(Pointer.nativeValue(user32.GetKeyboardLayout(0)))
+        val layout = user32.LoadKeyboardLayoutW(WString(klid), KLF_ACTIVATE or KLF_SETFORPROCESS) ?: error("Windows cannot load the layout $klid")
+        return old to (Pointer.nativeValue(layout) !in before)
+    }
+
+    /** The active layout of the calling thread, as a hex text. */
+    fun layoutOfThread(): String = java.lang.Long.toHexString(Pointer.nativeValue(user32.GetKeyboardLayout(0)))
+
+    /** Unloads [klid]. */
+    fun unload(klid: String) {
+        user32.LoadKeyboardLayoutW(WString(klid), KLF_NOTELLSHELL)?.let { user32.UnloadKeyboardLayout(it) }
     }
 
     /** Makes [klid] the active layout of [window]. Use it inside [withLayout], which gives the old layout back. */

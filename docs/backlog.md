@@ -796,6 +796,12 @@ The work for the paid version is in `backlog-paid.md`.
   for analysis; a free tier and paid hour packs; an editor with
   transitions, but no scoreboard, statistics or color tools. Check each
   fact again before the page goes live.
+- Started on 2026-12-24 by the author: the separate Rallytics article (site
+  decision 111). The prices on rallytics.app on 2026-12-24: 60 minutes free;
+  $5.99 for 3 hours (use in 2 months); $12.99 for 8 hours (use in 4 months);
+  $79.99 for a year with 6 hours each month. It has its own guides
+  (SwingVision alternative, editors for Windows and Mac, dead time); none
+  names BananaShot.
 - Articles: add more guides in `site/public/guides` (now 6).
 - Search: improve the search engine optimization: titles and
   descriptions, structured data, `sitemap.xml`, internal links, and the

@@ -1,0 +1,7 @@
+{
+  "Download BananaShot, the tennis match video editor, for Windows 10 and 11. Install steps, system needs, and updates.": "Descarga BananaShot, el editor de videos de partidos de tenis, para Windows 10 y 11. Pasos de instalación, requisitos y actualizaciones.",
+  "Under 1 GB for the app, and more for your videos": "Menos de 1 GB para la app, y más para tus videos",
+  "Video files": "Archivos de video",
+  "Optional: a graphics card with a video encoder from NVIDIA, AMD, or Intel. Without it, the app uses the software encoder. It is slower, but it works on all PCs.": "Opcional: una tarjeta gráfica con codificador de video de NVIDIA, AMD o Intel. Sin ella, la app usa el codificador por software. Es más lento, pero funciona en todas las PC.",
+  "The uninstall keeps your projects and settings. They are in the folder <code>%APPDATA%\\BananaShot</code>. To remove them too, delete this folder. Your videos and exported videos stay where you saved them.": "Al desinstalar se conservan tus proyectos y ajustes. Están en la carpeta <code>%APPDATA%\\BananaShot</code>. Si quieres quitarlos también, elimina esa carpeta. Tus videos y los videos exportados se quedan donde los guardaste."
+}

@@ -3,15 +3,17 @@
 (function (D) {
   "use strict";
 
+  var tr = D.tr;
+
   // The timeline shows 10 minutes of the match: 0:36:00 to 0:46:00. 824 px for 600 s.
   var T0 = 2160, T1 = 2760, TRACK_W = 824;
   var MARKS = [[2172, 2190], [2215, 2241], [2268, 2280], [2310, 2338], [2371, 2389], [2405, 2430], [2444, 2461], [2490, 2516]];
   var COMMENTS = [
-    { t: 2218, text: "Watch the ball, not the net", style: "dark" },
-    { t: 2322, text: "Good: early split step", style: "box" },
-    { t: 2412, text: "Racket back sooner", style: "blue" }
+    { t: 2218, text: tr("Watch the ball, not the net"), style: "dark" },
+    { t: 2322, text: tr("Good: early split step"), style: "box" },
+    { t: 2412, text: tr("Racket back sooner"), style: "blue" }
   ];
-  var NEW_COMMENT = { t: 2470, text: "Step in and take it early", style: "box" };
+  var NEW_COMMENT = { t: 2470, text: tr("Step in and take it early"), style: "box" };
 
   function x(t) { return (t - T0) / (T1 - T0) * TRACK_W; }
   function pad(n) { return String(n).padStart(2, "0"); }
@@ -31,8 +33,8 @@
     var ui = D.stage(demo,
       D.nav(1) +
       '<div class="ui-video"><img src="/assets/frames/comments.webp" loading="lazy" alt=""><div class="cm-cap"></div>' +
-        '<div class="cm-dialog"><h5>Add comment<span class="cm-at ui-num"></span></h5><div class="cm-field"></div>' +
-        '<div class="cm-btns"><span class="ui-btn">Cancel</span><span class="ui-btn lime cm-add">Add</span></div></div>' +
+        '<div class="cm-dialog"><h5>' + tr("Add comment") + '<span class="cm-at ui-num"></span></h5><div class="cm-field"></div>' +
+        '<div class="cm-btns"><span class="ui-btn">' + tr("Cancel") + '</span><span class="ui-btn lime cm-add">' + tr("Add") + "</span></div></div>" +
       '</div>' +
       D.pointBar() +
       D.playBar() +
@@ -44,7 +46,7 @@
       '</div>' +
       '<div class="ui-tl">' +
         '<div class="ui-ruler">' + ruler + '</div>' +
-        '<span class="ui-gut" style="top:47px">MARKS</span><span class="ui-gut" style="top:85px">COMMENTS</span>' +
+        D.gutter(tr("MARKS"), tr("COMMENTS"), 85) +
         '<div class="ui-marks">' + marks + '</div><div class="cm-lane"></div>' +
         '<div class="ui-ph"></div>' +
       '</div>',
@@ -130,7 +132,7 @@
       cm.setPlaying(true);
       dialog.classList.remove("show");
       field.textContent = "";
-      ui.q(".cm-at").textContent = "at " + short(NEW_COMMENT.t);
+      ui.q(".cm-at").textContent = tr("at {time}", { time: short(NEW_COMMENT.t) });
     }
 
     async function play() {
@@ -143,7 +145,7 @@
       // "Comment", then the text.
       await ui.press(commentButton);
       dialog.classList.add("show");
-      ui.label("comment", "Add a comment");
+      ui.label("comment", tr("Add a comment"));
       await ui.sleep(450);
       await ui.type(field, NEW_COMMENT.text, 42);
       await ui.sleep(450);
@@ -152,14 +154,14 @@
       cm.addComment(NEW_COMMENT, true);
       cm.highlight(COMMENTS.length);
       cm.showCaption(NEW_COMMENT);
-      ui.label("comment", "At this moment of the match");
+      ui.label("comment", tr("At this moment of the match"));
       await ui.sleep(1500);
       ui.hideLabel();
       // Back to the full app: the video plays with the comment.
       ui.camera("wide");
       cm.setPlaying(true);
       await cm.play(NEW_COMMENT.t + 5, 1500);
-      ui.label("film", "The export shows it on the video");
+      ui.label("film", tr("The export shows it on the video"));
       await cm.play(NEW_COMMENT.t + 8, 1400);
       cm.hideCaption();
       ui.hideLabel();

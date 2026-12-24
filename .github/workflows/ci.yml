@@ -38,7 +38,11 @@ jobs:
         run: node --test .github/scripts/release-age-reminder.test.js
 
       - name: Test the site scripts
-        run: node --test site/tools/download.test.js
+        run: node --test site/tools/download.test.js site/tools/site-i18n.test.mjs
+
+      - name: Check the site translations
+        # A broken translation stops the run. A missing translation is a warning: the page shows the English text.
+        run: node site/tools/build-site.mjs --check
 
   macos-test:
     # The macOS version (B-13): an Apple Silicon runner with the minimum macOS version of the app. The Swing tests

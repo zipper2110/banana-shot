@@ -393,8 +393,8 @@ channels of `strategy.md`. It adds these rules for search:
 
 - Pages for coaches and for parents of junior players, when real users of
   these groups give quotes.
-- A Spanish version of the site with `hreflang`, after the Spanish UI
-  (B-11).
+- Done on 2026-12-25: the site in all app languages with `hreflang` (site
+  decisions 114 to 116).
 - A macOS page only when the macOS version exists.
 - `llms.txt`: a short text file for AI tools. No large AI engine confirms
   that it uses the file. Add it only when the other work is done. It takes

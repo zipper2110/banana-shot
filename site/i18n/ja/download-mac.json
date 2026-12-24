@@ -1,0 +1,19 @@
+{
+  "Download BananaShot, the tennis match video editor, for Macs with Apple Silicon and macOS 15 or later. Install steps, system needs, and updates.": "テニスの試合動画編集アプリ BananaShot を、Apple シリコン搭載で macOS 15 以降の Mac 用にダウンロード。インストール手順、動作環境、更新について。",
+  "Download BananaShot for Mac": "Mac 版 BananaShot をダウンロード",
+  "BananaShot for Mac": "Mac 版 BananaShot",
+  "Download for Mac": "Mac 版をダウンロード",
+  "For Macs with Apple Silicon (M1 or later) and macOS 15 or later. The installer is about 408 MB. Version 2.0.0, released on 2026-12-20. <a>What's new</a>": "Apple シリコン（M1 以降）搭載で、macOS 15 以降の Mac 用。インストーラーは約 408 MB です。バージョン 2.0.0、2026-12-20 リリース。<a>新機能</a>",
+  "System needs <span>macOS 15 or later, Apple Silicon</span>": "動作環境 <span>macOS 15 以降、Apple シリコン</span>",
+  "macOS 15 Sequoia or later": "macOS 15 Sequoia 以降",
+  "A Mac with Apple Silicon (M1 or later). Macs with an Intel processor are not supported.": "Apple シリコン（M1 以降）搭載の Mac。Intel プロセッサーの Mac には対応していません。",
+  "The app uses the video encoder of the Mac (VideoToolbox).": "アプリは Mac のビデオエンコーダー（VideoToolbox）を使います。",
+  "Not necessary when you select \"Install for me only\".": "「自分専用にインストール」を選択した場合は、必要ありません。",
+  "Download <code>BananaShot-osx-Setup.pkg</code> and open it. The installer and the app are signed and notarized by Apple, so macOS opens them with no warning.": "<code>BananaShot-osx-Setup.pkg</code> をダウンロードして開きます。インストーラーとアプリは署名され、Apple の公証を受けているため、macOS は警告なしで開きます。",
+  "Follow the steps of the installer. When it asks where to install, select <strong>Install for me only</strong>. Then you do not need an administrator password.": "インストーラーの手順に従います。インストール先を聞かれたら、<strong>自分専用にインストール</strong>を選択します。これで管理者のパスワードは必要ありません。",
+  "The installer installs the app and starts it.": "インストーラーがアプリをインストールし、起動します。",
+  "<strong>Where is the app?</strong> With \"Install for me only\", the app is in the Applications folder of your home folder (<code>~/Applications</code>), not in the Applications folder of the Finder sidebar. Spotlight and Launchpad find it. To keep it in the Dock, right-click its Dock icon, then select <strong2>Options</strong2> → <strong3>Keep in Dock</strong3>.": "<strong>アプリはどこにありますか？</strong>「自分専用にインストール」を選んだ場合、アプリは Finder のサイドバーの「アプリケーション」フォルダではなく、ホームフォルダの中の「アプリケーション」フォルダ（<code>~/Applications</code>）にあります。Spotlight と Launchpad で見つかります。Dock に残すには、Dock のアイコンを右クリックし、<strong2>オプション</strong2> → <strong3>Dock に追加</strong3>を選択します。",
+  "The app opens the installer of the new version. Follow its steps as at the first install. Then the new version starts.": "アプリが新しいバージョンのインストーラーを開きます。最初のインストールと同じように手順に従うと、新しいバージョンが起動します。",
+  "Quit BananaShot. Drag <strong>BananaShot</strong> from the Applications folder of your home folder (<code>~/Applications</code>) to the Trash. If you installed it for all users, it is in the Applications folder of the Finder sidebar.": "BananaShot を終了します。ホームフォルダの中の「アプリケーション」フォルダ（<code>~/Applications</code>）から <strong>BananaShot</strong> をゴミ箱にドラッグします。すべてのユーザー用にインストールした場合は、Finder のサイドバーの「アプリケーション」フォルダにあります。",
+  "Your projects and settings stay. They are in the folder <code>~/Library/Application Support/BananaShot</code>. To remove them too, delete this folder. Your videos and exported videos stay where you saved them.": "プロジェクトと設定は <code>~/Library/Application Support/BananaShot</code> フォルダに残ります。これらも削除するには、このフォルダを削除してください。元の動画とエクスポートした動画は、保存した場所にそのまま残ります。"
+}

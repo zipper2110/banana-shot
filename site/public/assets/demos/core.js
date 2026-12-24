@@ -14,6 +14,17 @@ window.Demos = (function () {
   var PLAYERS = [{ name: "J. Park", color: "#6f8cff" }, { name: "M. Silva", color: "#e0574a" }];
   var registry = {};
 
+  // The text in the language of the page. The build puts window.SITE_TEXTS on the pages of the other languages
+  // (site/README.md, "Languages"). An English page has no SITE_TEXTS and shows the text as it is.
+  // "values" fills the placeholders: tr("Page {page} of {count}", { page: 1, count: 2 }).
+  function tr(text, values) {
+    var shown = (window.SITE_TEXTS && window.SITE_TEXTS[text]) || text;
+    return shown.replace(/\{(\w+)\}/g, function (all, name) { return values && name in values ? values[name] : all; });
+  }
+
+  // A caption in capital letters, by the rules of the language of the page.
+  function upper(text) { return text.toLocaleUpperCase(document.documentElement.lang); }
+
   // The icons of the action labels: paths in a 24 x 24 box, filled.
   var ICONS = {
     flag: "M5 21V3h2v1h12l-3 5 3 5H7v7z",
@@ -67,43 +78,59 @@ window.Demos = (function () {
   function pointBar() {
     function key(k) { return '<kbd>' + k + "</kbd>"; }
     return '<div class="pt-bar">' +
-      '<span class="pt-start">Point start<em class="ui-num"></em>' + key("Enter") + "</span>" +
+      '<span class="pt-start">' + tr("Point start") + '<em class="ui-num"></em>' + key("Enter") + "</span>" +
       '<span class="pt-btn pt-serve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6M16 14l2 2 4-4"/></svg>' + key("S") + "</span>" +
-      '<span class="pt-btn pt-p1" style="--w:' + PLAYERS[0].color + '">' + PLAYERS[0].name + " scored" + key("Q") + "</span>" +
-      '<span class="pt-btn pt-none" style="--w:#5a5a5a">No score' + key("W") + "</span>" +
-      '<span class="pt-btn pt-p2" style="--w:' + PLAYERS[1].color + '">' + PLAYERS[1].name + " scored" + key("E") + "</span>" +
-      '<span class="pt-btn pt-over">Override score</span>' +
+      '<span class="pt-btn pt-p1" style="--w:' + PLAYERS[0].color + '">' + tr("{player} scored", { player: PLAYERS[0].name }) + key("Q") + "</span>" +
+      '<span class="pt-btn pt-none" style="--w:#5a5a5a">' + tr("No score") + key("W") + "</span>" +
+      '<span class="pt-btn pt-p2" style="--w:' + PLAYERS[1].color + '">' + tr("{player} scored", { player: PLAYERS[1].name }) + key("E") + "</span>" +
+      '<span class="pt-btn pt-over">' + tr("Override score") + "</span>" +
       "</div>";
   }
+
+  // A button that moves the video, for example "−5s".
+  function seek(sign, seconds) { return '<span class="ui-seek">' + sign + tr("{seconds}s", { seconds: seconds }) + "</span>"; }
 
   // The playback bar under the point bar: the time, the speed, the transport buttons, "Comment", and "Frame step".
   function playBar(now) {
     return '<div class="ui-playbar">' +
       '<div class="pt-left"><span class="ui-now ui-num">' + (now || "") + '</span><span class="pt-speed">1×</span></div>' +
-      '<div class="ui-transport"><span class="ui-seek">−5s</span><span class="ui-seek">−1s</span>' + PLAY_ICON +
-        '<span class="ui-seek">+1s</span><span class="ui-seek">+5s</span></div>' +
-      '<div class="pt-right"><span class="ui-addc">Comment</span><span class="pt-step"><i></i>Frame step</span></div>' +
+      '<div class="ui-transport">' + seek("−", 5) + seek("−", 1) + PLAY_ICON +
+        seek("+", 1) + seek("+", 5) + "</div>" +
+      '<div class="pt-right"><span class="ui-addc">' + tr("Comment") + '</span><span class="pt-step"><i></i>' + tr("Frame step") + "</span></div>" +
       "</div>";
   }
 
   // The top of the right column: the point number, the favorite star, and Previous and Next.
   function pointHead(number, total, favorite) {
-    return '<div class="pt-head"><b class="ui-num">Point <span class="pt-num">' + number + "</span> / " + total +
+    return '<div class="pt-head"><b class="ui-num"><span>' + tr("Point {number} / {total}", { number: '<span class="pt-num">' + number + "</span>", total: total }) + "</span>" +
       '<i class="pt-fav' + (favorite ? " on" : "") + '">' + (favorite ? "★" : "☆") + "</i></b>" +
-      '<div class="pt-nav"><span class="pt-prev">Previous</span><span class="pt-next">Next</span></div></div>';
+      '<div class="pt-nav"><span class="pt-prev">' + tr("Previous") + '</span><span class="pt-next">' + tr("Next") + "</span></div></div>";
   }
 
   // The head of the list of the right column: "Points & events" and the counts.
   function listHead(marked, favorites, comments) {
     function count(cls, n, text) { return '<span><em class="' + cls + '">' + n + "</em> " + text + "</span>"; }
-    return '<div class="ui-list-head"><b>Points &amp; events</b><div class="ui-counts">' +
-      count("pt-marked", marked, "marked") + count("pt-favs", favorites, "favorites") + count("pt-comments", comments, "comments") +
+    return '<div class="ui-list-head"><b>' + tr("Points & events") + '</b><div class="ui-counts">' +
+      count("pt-marked", marked, tr("marked")) + count("pt-favs", favorites, tr("favorites")) + count("pt-comments", comments, tr("comments")) +
       "</div></div>";
   }
 
   // The buttons at the bottom of the right column.
   function pointsFoot() {
-    return '<div class="pt-foot"><span class="pt-settings">Scoring settings</span><span class="pt-style">Scoreboard style</span></div>';
+    return '<div class="pt-foot"><span class="pt-settings">' + tr("Scoring settings") + '</span><span class="pt-style">' + tr("Scoreboard style") + "</span></div>";
+  }
+
+  // The head of the table of the points.
+  function rowsHead() {
+    return '<div class="ui-thead"><span>#</span><span>' + tr("Start") + '</span><span style="text-align:right">' + tr("Length") + "</span><span></span></div>";
+  }
+
+  // The length of a point, for example "18 s".
+  function seconds(n) { return tr("{seconds} s", { seconds: n }); }
+
+  // The two names at the left of the timeline: the lane of the marks, and the lane under it.
+  function gutter(marksName, laneName, laneTop) {
+    return '<span class="ui-gut" style="top:47px">' + marksName + '</span><span class="ui-gut" style="top:' + (laneTop || 84) + 'px">' + laneName + "</span>";
   }
 
   function watchVisibility(element, onVisible) {
@@ -113,12 +140,35 @@ window.Demos = (function () {
     }, { threshold: 0.35 }).observe(element);
   }
 
+  // The rows with little space for a longer translation.
+  var TIGHT_ROWS = ".pt-bar, .rv-bar, .ui-playbar, .pt-nav, .pt-foot, .ui-counts, .ui-thead, .st-thead, .st-scope, .st-pager, " +
+    ".pc-tabs, .pc-head, .pc-change-btns, .pc-line, .ex-step, .ex-tiles, .rp-bar";
+
+  // Makes the texts of a row smaller, all by the same step, until they fit. An English page needs no change.
+  function fitTexts(stageEl) {
+    if (!window.SITE_TEXTS) return;
+    // The measuring draws the stage at its start position. Without this, the first camera move would be visible.
+    stageEl.style.transition = "none";
+    requestAnimationFrame(function () { requestAnimationFrame(function () { stageEl.style.transition = ""; }); });
+    function isCut(el) { return el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight; }
+    stageEl.querySelectorAll(TIGHT_ROWS).forEach(function (row) {
+      var items = Array.prototype.filter.call(row.querySelectorAll("*"), function (el) {
+        return el.textContent.trim() !== "" && getComputedStyle(el).display !== "inline" && !el.closest("svg, .ui-play");
+      });
+      var sizes = items.map(function (el) { return parseFloat(getComputedStyle(el).fontSize); });
+      for (var less = 0.5; less <= 3 && (isCut(row) || items.some(isCut)); less += 0.5) {
+        items.forEach(function (el, i) { el.style.fontSize = Math.max(7.5, sizes[i] - less) + "px"; });
+      }
+    });
+  }
+
   // Puts the stage and the action label into the demo box.
   // "views" are the parts of the stage that the camera can show: {x, y, w, h} in stage pixels.
   // The view "wide" (the full stage) is always there.
   function stage(demo, html, views) {
     demo.innerHTML = '<div class="ui-stage">' + html + '</div><div class="ui-hud"><i></i><span></span></div>';
     var stageEl = demo.querySelector(".ui-stage");
+    fitTexts(stageEl);
     var hud = demo.querySelector(".ui-hud");
     var view = "wide";
     views = views || {};
@@ -180,7 +230,20 @@ window.Demos = (function () {
     function label(iconName, text) {
       hud.querySelector("i").innerHTML = icon(iconName);
       hud.querySelector("span").textContent = text;
+      fitLabel();
       hud.classList.add("show");
+    }
+
+    // A small box cuts a long label at its edges. The text then gets smaller, and at 12 px it uses two lines.
+    function fitLabel() {
+      var middle = hud.offsetLeft;
+      var room = 2 * Math.min(middle, demo.clientWidth - middle) - 16;
+      hud.style.fontSize = hud.style.width = hud.style.whiteSpace = "";
+      for (var size = 15; size >= 12 && hud.offsetWidth > room; size--) hud.style.fontSize = size + "px";
+      if (hud.offsetWidth > room) {
+        hud.style.whiteSpace = "normal";
+        hud.style.width = room + "px";
+      }
     }
 
     function hideLabel() { hud.classList.remove("show"); }
@@ -247,6 +310,7 @@ window.Demos = (function () {
 
   return {
     STAGE_W: STAGE_W, STAGE_H: STAGE_H, PLAYERS: PLAYERS, reduceMotion: reduceMotion,
+    tr: tr, upper: upper, seek: seek, rowsHead: rowsHead, seconds: seconds, gutter: gutter,
     icon: icon, nav: nav, stage: stage, register: register,
     pointBar: pointBar, playBar: playBar, pointHead: pointHead, listHead: listHead, pointsFoot: pointsFoot
   };

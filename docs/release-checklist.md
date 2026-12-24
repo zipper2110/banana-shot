@@ -292,7 +292,9 @@ Do this section when the release has macOS files: the repository variable
       `download/mac/index.html`), and the size of the setup file on the
       two Windows pages and of the installer on the Mac page. `/download/`
       and `/download/windows/` have the same `<main>`. Change the `<lastmod>` of these
-      pages and the changelog in `sitemap.xml`.
+      pages and the changelog in `sitemap.xml`. Then translate the new texts
+      (`site/README.md`, "Languages"): `node site/tools/build-site.mjs --check`
+      must list no missing text.
 - [ ] Site: open `https://banana-shot-editor.app/download/` on Windows and on
       a Mac. Windows shows the Windows page there. A Mac opens
       `/download/mac/` (`assets/download.js`). The button downloads

@@ -1,6 +1,7 @@
 package org.litvin.ui.flow
 
 import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.litvin.ui.flow.driver.MacKeyboard
@@ -27,6 +28,10 @@ import javax.swing.KeyStroke
  * extended key code, the character and the window bindings that fire, alone and with Shift, Ctrl and Cmd. No check
  * fails: the output is the measurement.
  */
+@Disabled(
+    "Run 51610698768: the probe window did not get the focus, and after the probe no window of the later UI flow " +
+        "tests got the focus on the macOS runner. The calls of HIToolbox from a test thread are the likely cause.",
+)
 class HotkeysLayoutMacProbeUiFlowIT {
     private val letters = ('A'..'Z').toList()
     private val prefixes = listOf("" to 0, "shift " to KeyEvent.VK_SHIFT, "ctrl " to KeyEvent.VK_CONTROL, "meta " to KeyEvent.VK_META)

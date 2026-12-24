@@ -229,8 +229,32 @@ Phase 2.
      join, or a video with an intro card, an outro, and transitions. You
      drag the clips into the order that you want. Any length, any
      resolution, no set camera position.
+   - Microsoft Store `https://apps.microsoft.com/detail/9nk54rvvwz23`
+     (read on 2026-12-24 from the page data, because the visible text
+     needs JavaScript). This is the newest source, and it wins over the
+     site pages. Last update 2026-12-22. Release notes of that update:
+     "Score & Stats" for a match across all its videos; match intro and
+     statistics cards in three styles (Broadcast, Lower third, Poster),
+     the same as the on-screen scoreboard; your own intro and outro cards
+     (a color, a video frame, or an image, with text boxes); each rally as
+     its own video file, with a list of the clips; an export queue; MKV
+     and WebM. Description and feature list: keep the score point by
+     point in the Rally Editor (keys 1 and 2), and games, sets, and
+     tiebreaks follow; a scoreboard over each rally of a highlights movie,
+     in any corner, in three sizes; match statistics from the score:
+     points won on serve and return, break points, set and match points;
+     a Rally Library of all projects with tags and filters; more than one
+     video in a project; 60 free minutes, valid for 30 days after the
+     sign-up; an account and the internet for the analysis; Windows 10 or
+     later (64-bit), 8 GB RAM recommended. Languages of the listing:
+     English (United States) only. Size about 160 MB. In the Store since
+     2026-06-11. No rating. Screenshot captions show a review workspace,
+     projects, more videos per project, the analysis, and a library of
+     exported reels. The site has no public changelog (S7 tried
+     /changelog/ and similar addresses: 404).
    - FAQ `https://rallytics.app/faq/`: no phone app and no web version.
-     Score: "not today", it is "in planning". No shot statistics, no ball
+     Score: "not today", it is "in planning" (out of date: the Store lists
+     the score since 2026-12-22). No shot statistics, no ball
      speed, no line calls. Tennis only (no pickleball, no padel). An
      account with an email address; the sign-in is a code by email. A
      failed analysis does not use hours. An hour of video takes "usually a
@@ -250,7 +274,7 @@ Phase 2.
      split, join, and move a rally, with undo. The numbers of the found
      rallies do not change (an added rally between 11 and 12 is "11a").
    - Guide `swingvision-alternative` (updated 2026-12-01): scoring and match
-     statistics: "Rallytics does none of it".
+     statistics: "Rallytics does none of it" (out of date, see the Store).
    - Guide `tennis-video-editor-for-windows` (updated 2026-12-01): the
      analysis needs the internet; the review, the cut, and the export do
      not. It can copy the video to the project folder or use the original
@@ -260,13 +284,28 @@ Phase 2.
    - Guide `make-tennis-highlight-clips`: you can mark favorites. Two export
      modes: a quick join, or "Creative mode" with an intro, an outro, and
      transitions. For music or titles, it says to use another editor.
-   - Not on any page: color correction, crop, rotation, the languages of
-     the app. Only the author's test (October 2026) says that it had no
-     color correction, crop, or rotation.
+   - Not listed on its pages or in the Store: color correction, crop,
+     rotation, a YouTube thumbnail tool, an export of the full match with
+     the time between points, doubles or padel rules (only "games, sets
+     and tiebreaks"). The page says "not listed on its pages" for these,
+     never "no".
    The author's test (October 2026, the version of that time): the app
-   froze often, the interface was hard to use, and it had only the cut.
-   The page shows this date next to each statement of the test.
-   Facts of BananaShot 2.0.0 for the page: no transitions between points,
+   froze often and the interface was hard to use. The functions of the
+   test ("only the cut, no score") are out of date. Use the test only for
+   these impressions, with the date, and say that the app changed since.
+   The real differences, all checked on 2026-12-24 (BananaShot: 2.0.0):
+   free against hours to buy; the analysis on the computer against an
+   upload of a low-resolution copy; no account against an account and the
+   internet; tennis, padel, beach tennis, and table tennis against tennis
+   only; 19 scoreboard styles against 3 styles; 11 app languages against
+   English in the Store listing. Rallytics has and BananaShot 2.0.0 does
+   not: an intro card, your own intro and outro cards, transitions, your
+   own clip order, each rally as its own file, a library with tags across
+   projects. Both: a score, a scoreboard, match statistics, more than one
+   video for a match, favorites.
+   Facts of BananaShot 2.0.0 for the page: 11 app languages; more than
+   one video file in a project ("Add videos"); no export of each point as
+   its own file; no transitions between points,
    no intro or outro card, and the points stay in the match order (the
    export has a statistics card and set and game summaries, but no intro).
    The fade in the export code is a color fade, not a transition.

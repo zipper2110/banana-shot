@@ -999,6 +999,8 @@ object SwingApplicationFactory {
                     }
                 }
             })
+            // The letter hotkeys with each keyboard layout, and the key log of the dev run (B-89).
+            org.litvin.ui.commons.LatinKeys.install()
             // Cmd+Q, the About item of the app menu, and the Dock icon on macOS (B-13).
             MacIntegration.install(
                 mainWindow = frame,

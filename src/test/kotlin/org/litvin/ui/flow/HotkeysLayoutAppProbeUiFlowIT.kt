@@ -3,6 +3,8 @@ package org.litvin.ui.flow
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.litvin.ui.flow.driver.WindowsKeyboard
 import org.litvin.ui.flow.harness.SwingUiFlowExtension
@@ -21,6 +23,7 @@ import javax.swing.SwingUtilities
  * key it writes if a binding of the app took the key (the key event is consumed), with the US and with the Russian
  * layout. The two layouts must give the same result. No check fails: the output is the measurement.
  */
+@EnabledOnOs(OS.WINDOWS)
 class HotkeysLayoutAppProbeUiFlowIT {
     @Test
     @Timeout(value = 5, unit = TimeUnit.MINUTES)

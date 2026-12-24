@@ -3,6 +3,8 @@ package org.litvin.ui.flow
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.litvin.ui.flow.driver.WindowsKeyboard
 import org.litvin.ui.flow.harness.SwingUiFlowExtension
@@ -26,6 +28,7 @@ import java.util.concurrent.TimeUnit
  * window of mpv), with the US and the Russian layout, before and after a click on the video. No check fails: the
  * output is the measurement.
  */
+@EnabledOnOs(OS.WINDOWS)
 class HotkeysLayoutNativeProbeUiFlowIT {
     @Test
     @Timeout(value = 6, unit = TimeUnit.MINUTES)

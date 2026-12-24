@@ -183,6 +183,17 @@ def report(N):
             rows.append([side, sec, len(X), sum(r['state'] == 'missing' for r in X), sum(r['state'] == 'lost' for r in X),
                          f"{sum(sm)} of {len(sm)}" + (f" ({100 * sum(sm) / len(sm):.0f} %)" if sm else '')])
     L += table(rows, ['player', 's since search', 'pictures', 'missing', 'lost', 'same person as the baseline'])
+    L += ['', 'Confidence at the same keyframes for each second since the search: the app crop pose (the copy of the tracker,',
+          'app plan) and the baseline (the pose of the person that the baseline takes as the player; no tracking). "No value" =',
+          'no box (a separate count, not a zero).', '']
+    rows = []
+    f = lambda x: '-' if x is None else f'{x:.2f}'
+    for side in ('near', 'far'):
+        for sec in sorted({r['since'] for r in P}):
+            X = [r for r in P if r['side'] == side and r['since'] == sec]
+            c = [r['crop'] for r in X if r['crop'] is not None]; b = [r['base'] for r in X if r['base'] is not None]
+            rows.append([side, sec, len(X), len(X) - len(c), f(pct(c, 10)), f(pct(c, 50)), f(pct(c, 90)), len(X) - len(b), f(pct(b, 10)), f(pct(b, 50)), f(pct(b, 90))])
+    L += table(rows, ['player', 's', 'pictures', 'app no value', 'app P10', 'app median', 'app P90', 'baseline no value', 'baseline P10', 'baseline median', 'baseline P90'])
     L += ['', 'Time with no player (pictures of about 1 s): ']
     for side in ('near', 'far'):
         X = [r for r in P if r['side'] == side and r['state'] != 'ok']

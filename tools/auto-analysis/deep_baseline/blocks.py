@@ -1,7 +1,7 @@
 """S5 deep search baseline: the run time estimate and the blocks of the heavy run (each block at most BLOCK_S, one java
 process for one match, under its own TIME lock). Unit costs from the smoke check of 24 Dec (WebGPU, RTX 3060):
 baseline 0.29 s for each picture (read 0.045 + all people 0.23 to 0.25), app deep search 1.5 s + 0.12 s for each
-keyframe + 4 s for each dense group (1.5 groups assumed), the copy of the tracker 0.155 s for each keyframe and plan.
+keyframe + 4 s for each dense group (1.5 groups assumed), the copy of the tracker 0.155 s for each keyframe and plan (4 plans).
 Part A: the keyframe pass of the stage 2 runs (m1220 336.5 s, m1116 426.5 s) + 10 %. Writes blocks.json."""
 import json, sys
 sys.path.insert(0, 'D:/bananashot-lab/ws/s5/a_base')
@@ -23,7 +23,7 @@ def estimate():
         pics = secs * 60 + 1 if f['rate'] == 0 else secs * f['rate'] + 1 + secs
         base = 0.29 * pics
         app = 1.5 + 0.12 * keys + 4.0 * 1.5
-        plans = 3 * 0.155 * keys
+        plans = 4 * 0.155 * keys
         est.append(dict(id=f['id'], mid=f['mid'], kind=f['kind'], seconds=base + app + plans, base=base, app=app, plans=plans))
     return est
 

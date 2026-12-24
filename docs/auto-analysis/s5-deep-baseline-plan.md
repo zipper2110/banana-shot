@@ -98,6 +98,33 @@ Run time (unit costs of the light check, WebGPU on the RTX 3060): 235 min in 15 
 its own TIME lock (part A 16 min; baseline 172 min, of it the 23 miss fragments on each frame 110 min; app 20 min;
 the tracker plans 23 min). Option: the miss fragments at 30/s save about 50 min.
 
+## Addition of 2026-12-24 evening (manager and user, before the first run)
+
+The predictions above stay as they were. Changes of the method:
+
+1. Order: part A runs first and alone (block A, 16 min), and its report goes to the manager at once. Part B runs only
+   after its own GO. The 23 missed points stay on each frame (60/s).
+2. Part A, confidence (partA.py): for each second since the search, near and far apart, the picture count, P10, the
+   median and P90; second 0 (the picture of the search) is the reference. Main table: when an early search stops the
+   following, the remaining seconds of that range up to second 6 count as confidence 0 for the lost player only; the
+   other player is left out for those seconds; a range that the gap end stops is left out after its last picture; a
+   player that the starting search did not find is out of the table for that range (counted apart); the low picture
+   keeps its real value; a column gives the share of zeros. A full range has the pictures of seconds 0 to 6 and the
+   next search at 7 s (keyframes 0.9998 s apart), so the tables go from 0 to 6. Second table: the full ranges only,
+   no zeros. The same three values for the baseline at the same keyframes of the fragments (partB.py).
+3. Part A, ranges: grouped by the search that starts them (planned: the gap start or the 6 s search; early: after a
+   missing or lost player): the count, the share where the search did not find the player, the share with 1 or more
+   values under 0.3, and the confidence table of each group. The share of the planned ranges that an early search cuts
+   short stays as before (by how the range ends).
+4. Part A, repair: for each early search and each player in its reason: found again (yes / no), back (found and a
+   score of 0.3 or more), the score in the last picture before and at the search picture, and the number of early
+   searches in a row until the player is back.
+5. The search plans of the replay have the times of their names (a tolerance of half a keyframe distance): "app"
+   (the app: 7 and 4 keyframes), "app6-3" (6 and 3 keyframes as intended; added, about 8 min), "retry0" (a search at
+   the next keyframe after a missing or lost player), "track3" (a search each 3 keyframes). New total: 243 min.
+6. The 7 s and 4 s of the app are not repaired now: the numbers must first show whether more searches give more
+   serves. It is an action point.
+
 ## 5. Actual results
 
 (after the run)

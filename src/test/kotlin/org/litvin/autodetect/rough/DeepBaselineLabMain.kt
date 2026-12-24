@@ -25,8 +25,9 @@ import java.util.concurrent.Future
  *   "t1", "drop": [row indexes], "rate": 0 = each frame, else pictures each second}]}): (1) the baseline: all people
  *   ([RoughPose.persons]) on each picture, no tracking; (2) the app deep search on the gap of the fragment (the row
  *   indexes of "drop" are not in the input: "as if missed"), the gap cut at the fragment end; (3) the copy of the
- *   tracker on the same gap with 3 search plans: the app (6 s, 3 s after a missing or lost player), a search at once
- *   after a missing or lost player, a search each 3 s. One JSON for each fragment.
+ *   tracker on the same gap with 4 search plans ([PLANS]): the app (6 s, 3 s after a missing or lost player, which are
+ *   7 and 4 keyframes), 6 and 3 keyframes as intended, a search at once after a missing or lost player, a search each
+ *   3 keyframes. One JSON for each fragment.
  * natives = the folder with ffmpeg/bin and models (target/native/windows-x64).
  */
 object DeepBaselineLabMain {
@@ -54,11 +55,17 @@ object DeepBaselineLabMain {
             emptyList(), c.doubles, c.range)
     }
 
-    /** A search plan: a search each [trackS] s, or [retryS] s after a player was missing or lost. */
-    data class Plan(val name: String, val trackS: Double, val retryS: Double)
+    /**
+     * A search plan: a search each [trackS] s, or [retryS] s after a player was missing or lost; a time counts when it is
+     * at most [tol] s short. The app has a tolerance of 1e-6 s, so on keyframes 0.9998 s apart its 6 s and 3 s are 7 and
+     * 4 keyframes; the other plans have half a keyframe distance (0.5 s), so their times are what their names say.
+     */
+    data class Plan(val name: String, val trackS: Double, val retryS: Double, val tol: Double = HALF_KEY)
 
-    val APP = Plan("app", RoughDeepSearch.TRACK_S, RoughDeepSearch.RETRY_S)
-    val PLANS = listOf(APP, Plan("retry0", RoughDeepSearch.TRACK_S, 0.0), Plan("track3", 3.0, 3.0))
+    private const val HALF_KEY = 0.5
+    val APP = Plan("app", RoughDeepSearch.TRACK_S, RoughDeepSearch.RETRY_S, 1e-6)
+    val PLANS = listOf(APP, Plan("app6-3", RoughDeepSearch.TRACK_S, RoughDeepSearch.RETRY_S), Plan("retry0", RoughDeepSearch.TRACK_S, 0.0),
+        Plan("track3", 3.0, 3.0))
 
     fun person(p: RoughPose.Person?): List<Float> = if (p == null) emptyList() else listOf(p.x1, p.y1, p.x2, p.y2, p.score) + p.kp.toList()
 
@@ -85,10 +92,10 @@ object DeepBaselineLabMain {
 
         fun picture(t: Double, img: ByteArray): Out {
             var searched = false
-            if (t - lastDet >= plan.trackS - 1e-6 || (retry && t - lastDet >= plan.retryS - 1e-6)) {
+            if (t - lastDet >= plan.trackS - plan.tol || (retry && t - lastDet >= plan.retryS - plan.tol)) {
                 val reason = when {
                     lastDet == Double.NEGATIVE_INFINITY -> "start"
-                    t - lastDet >= plan.trackS - 1e-6 -> "track"
+                    t - lastDet >= plan.trackS - plan.tol -> "track"
                     else -> why
                 }
                 val people = pose.persons(img, w, h)

@@ -188,7 +188,16 @@ function addLanguageLinks(page, language, html) {
     html = html.replace(/<link rel="canonical"[^>]*>/, (link) => `${link}\n${links.join("\n")}`);
   }
   html = html.replace(/(<header class="site-header">[\s\S]*?<\/nav>)/, (header) => `${header}\n    ${languageMenu(page, language)}`);
+  if (page.path !== "404.html" && !ENGLISH_ONLY.has(page.path)) {
+    html = html.replace('<header class="site-header">', (header) => `<script src="/assets/language-hint.js" data-path="${page.path}"></script>\n${header}`);
+  }
   return html.replace(/(<script src="\/assets\/count\.js")/, '<script src="/assets/language-menu.js" defer></script>\n$1');
+}
+
+/** The script of the language hint, with the languages of the site. */
+export function languageHintScript() {
+  const languages = LANGUAGES.map(({ tag, path, hint }) => ({ tag, path, hint }));
+  return read(join(PUBLIC, "assets/language-hint.js")).replace(/var LANGUAGES = \[\];.*/, () => `var LANGUAGES = ${JSON.stringify(languages)};`);
 }
 
 // ---- The commands ----
@@ -230,6 +239,7 @@ function build() {
   const pages = readPages();
   const dist = new Map(filesIn(PUBLIC).map((name) => [name, readFileSync(join(PUBLIC, name))]));
   for (const page of pages) dist.set(page.file, addLanguageLinks(page, SOURCE, page.html));
+  dist.set("assets/language-hint.js", languageHintScript());
   const scripts = scriptTexts();
   for (const language of TRANSLATIONS) {
     const translations = translationsOf(language);

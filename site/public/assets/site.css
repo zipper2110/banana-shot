@@ -128,6 +128,15 @@ p { margin: 0 0 1em; }
   .nav a { padding: 6px 5px; font-size: 0.8125rem; }
 }
 
+/* The bar above the header that offers the page in the language of the browser (language-hint.js). */
+.lang-hint { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; background: var(--lime); color: var(--on-lime); font-size: 0.92rem; line-height: 1.4; }
+.lang-hint p { flex: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; margin: 0; padding: 5px 0; text-align: center; }
+.lang-hint a { color: inherit; font-weight: 650; }
+.lang-hint a:hover { text-decoration-thickness: 2px; }
+.lang-hint button { flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font: 22px/1 var(--font); cursor: pointer; }
+.lang-hint button:hover { background: rgba(0, 0, 0, 0.1); }
+.lang-hint :focus-visible { outline: 2px solid var(--on-lime); outline-offset: 1px; }
+
 /* The language menu. The build adds it to the header (site/tools/build-site.mjs). */
 .lang { position: relative; flex: none; margin-left: -12px; }
 .lang summary {

@@ -57,6 +57,10 @@ for each other language in `dist/<language>/`, for example
 - An image with a language in its name (`zoom.de.png` next to `zoom.png`)
   replaces the English image on the pages of this language.
 - The privacy page is in English only.
+- The bar above the header (`assets/language-hint.js`) offers the page in the
+  language of the browser. Its texts are in `tools/languages.mjs`. To see it
+  again after you closed it, delete `bananashot-language-hint` in the local
+  storage of the browser.
 
 After a change of an English text:
 

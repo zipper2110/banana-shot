@@ -593,7 +593,6 @@ kbd {
 }
 .system-bar a { font-weight: 600; }
 .system-bar a[aria-current] { color: var(--fg-strong); text-decoration: none; }
-.download-other { margin-top: 12px; }
 
 /* Changelog. */
 .release { border-left: 2px solid var(--line-2); padding: 0 0 8px 24px; margin: 32px 0; position: relative; }

@@ -1,0 +1,18 @@
+{
+  "How to score a padel match video with the golden point, the star point, or Americano rules, and export it with a scoreboard and without the dead time.": "如何按金球、星分或 Americano 规则为板式网球比赛视频计分，并导出带记分牌、没有死球时间的视频。",
+  "Score a padel match video with the golden point, the star point, or Americano rules, and add a scoreboard.": "按金球、星分或 Americano 规则为板式网球比赛视频计分，并添加记分牌。",
+  "A padel match video gets a scoreboard the same way as a tennis video: you mark each point and give it to the team that won it. The app must know the padel rules, like the golden point, the star point, or Americano. BananaShot can count all of them.": "给板式网球比赛视频加记分牌，方法和网球视频一样：标记每个回合，并把这一分记给赢得它的组合。应用必须懂板式网球的规则，比如金球、星分或 Americano。这些 BananaShot 都能计算。",
+  "Padel rules in the app": "应用中的板式网球规则",
+  "<strong>Two teams.</strong> Type both players of a team in one name, for example \"Lebrón / Galán\".": "<strong>两个组合。</strong>把一个组合的两名球员写在一个名称里，例如“Lebrón / Galán”。",
+  "<strong>The deuce.</strong> Advantage, golden point (the point at 40–40 wins the game), or star point (the first two deuces use advantage, and the point at the third deuce wins the game).": "<strong>平分。</strong>占先、金球（40–40 之后的那一分决定这一局）或星分（前两次平分用占先，第三次平分时的那一分决定这一局）。",
+  "<strong>Match formats.</strong> Best of 3 sets, best of 3 with a super tiebreak, one set, a pro set to 8 or 9 games, short sets to 4 games, games only, or a single super tiebreak.": "<strong>赛制。</strong>三盘两胜、三盘两胜加超级抢十、一盘、8 局或 9 局长盘、4 局短盘、只计局，或单个超级抢十。",
+  "<strong>Americano.</strong> The points count 1, 2, 3 until both teams together played the total, for example 24 points. The team with more points wins.": "<strong>Americano。</strong>按 1、2、3 计分，直到两队一共打满总分，例如 24 分。得分多的队获胜。",
+  "<strong>Open your recording.</strong> The app opens MP4, MOV, MKV, AVI, M4V, and WMV files, including 4K 60fps.": "<strong>打开你的录像。</strong>应用可以打开 MP4、MOV、MKV、AVI、M4V 和 WMV 文件，包括 4K 60fps。",
+  "<strong>Select padel.</strong> When you open the Points tab for the first time, the scoring settings open. Select the sport <strong2>Padel</strong2>, type the two teams, and select the match format and the deuce rule.": "<strong>选择板式网球。</strong>第一次打开回合标签页时，计分设置会打开。选择运动<strong2>板式网球</strong2>，输入两个组合的名称，并选择赛制和平分规则。",
+  "<strong>Mark the points.</strong> At the start of a point, set the start with one key. At the end, click the team that won it.": "<strong>标记回合。</strong>回合开始时，按一个键设置开始。结束时，点击赢得这一分的组合。",
+  "<strong>Choose the look.</strong> Click <strong2>Scoreboard style</strong2>. The <strong3>Padel Glass</strong3> style is made for padel, but you can use any of the 19 styles. During a golden point or a star point, the scoreboard can show a badge.": "<strong>选择外观。</strong>点击<strong2>记分牌样式</strong2>。<strong3>板网玻璃</strong3>样式是为板式网球设计的，但 19 种样式你都可以用。在金球或星分期间，记分牌可以显示标志。",
+  "<strong>Export the video.</strong> Select <strong2>Scoreboard</strong2> and export the full match, only the points, or the favorites. The statistics use a padel court.": "<strong>导出视频。</strong>选择<strong2>记分牌</strong2>，然后导出整场比赛、仅回合或仅收藏。统计会使用板式网球的球场图。",
+  "A camera behind the back glass, high up, usually shows the whole court and all four players.": "把相机放在后玻璃墙后面的高处，通常能拍到整个球场和四名球员。",
+  "Mark the server of one point. The app then follows the serve and shows a ball next to the team that serves.": "标记一个回合的发球方。之后应用会跟着发球轮换，在发球的组合旁边显示一个球。",
+  "Read <a>how to record a match with a phone</a>. Most of it works for padel too.": "请看<a>如何用手机拍摄比赛</a>。其中大部分内容也适用于板式网球。"
+}

@@ -120,6 +120,14 @@ main { max-width: 1312px; margin: 0 auto; padding: 16px 16px 40px; }
 
 .updated { margin: 6px 0 14px; color: var(--ink-3); font-size: 13px; }
 
+/*
+ * The first load: the browser must not hold the content below the alerts and the tiles in place. If it does, the page
+ * scrolls down when the numbers come. The empty tiles show the load, and "Loading…" is for screen readers only.
+ */
+.first-load { overflow-anchor: none; }
+.first-load .updated { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.first-load .kpi .value { width: 60%; border-radius: 6px; background: var(--surface-2); }
+
 /* A group of cards that opens and closes. Closed, the groups are a short list of names: the navigation of the page. */
 .group { margin: 0 0 8px; }
 .group > summary {
@@ -278,7 +286,15 @@ td.bad { color: var(--critical-ink); font-weight: 600; }
 /* The dark edge keeps the line clear on the columns. The mouse goes to the column under the line. */
 .trend, .trend-edge { fill: none; stroke-linecap: round; pointer-events: none; }
 .trend-edge { stroke: var(--surface); stroke-width: 5; }
-.trend { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 5 5; }
+.trend { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 5 5; stroke-linejoin: round; }
+/* The pace of the last weeks against the weeks before them. */
+.pace { margin: 0 0 14px; font-size: 13px; }
+.pace strong { display: block; margin-bottom: 6px; font-size: 15px; font-weight: 600; }
+.pace strong.up { color: var(--good-ink); }
+.pace strong.down { color: var(--critical-ink); }
+.pace-grid { display: grid; grid-template-columns: max-content max-content max-content; gap: 3px 22px; color: var(--ink-3); }
+.pace-grid span:not(:nth-child(3n + 1)) { text-align: right; font-variant-numeric: tabular-nums; }
+.pace-grid span:nth-child(n + 5):not(:nth-child(3n + 1)) { color: var(--ink); }
 
 .tick { fill: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 .gridline { stroke: var(--grid); stroke-width: 1; }

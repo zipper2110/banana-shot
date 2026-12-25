@@ -5,6 +5,8 @@
 (function (D) {
   "use strict";
 
+  var tr = D.tr;
+
   // The timeline shows 10 minutes of the match: 0:36:00 to 0:46:00. 824 px for 600 s.
   var T0 = 2160, T1 = 2760, TRACK_W = 824;
   // The points that the detection finds: [start, end]. Point 4 ends too early (the real end is 2338).
@@ -19,6 +21,8 @@
   function short(t) { return [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60].map(pad).join(":"); }
   function rulerText(t) { return Math.floor(t / 60) + ":" + pad(t % 60); }
 
+  function detecting(percent) { return tr("Detecting points") + " · " + percent + " %"; }
+
   D.register("detect", function (demo) {
     var ruler = "";
     for (var r = T0 + 60; r < T1; r += 120) ruler += '<span style="left:' + x(r) + 'px">' + rulerText(r) + "</span>";
@@ -27,24 +31,24 @@
     var ui = D.stage(demo,
       D.nav(1) +
       '<div class="ui-video"><img src="/assets/frames/hero.webp" loading="lazy" alt="">' +
-        '<div class="rv-run"><i></i><span class="ui-num">Detecting points · 0 %</span></div>' +
+        '<div class="rv-run"><i></i><span class="ui-num">' + detecting(0) + "</span></div>" +
       "</div>" +
       '<div class="rv-bar">' +
-        '<span class="rv-btn">Start here' + key("I") + "</span>" +
-        '<span class="rv-btn">End here' + key("O") + "</span>" +
-        '<span class="rv-btn">Delete</span>' +
-        '<span class="rv-btn">Add point after' + key("N") + "</span>" +
-        '<span class="rv-btn rv-accept">Accept, next' + key("R") + "</span>" +
+        '<span class="rv-btn">' + tr("Start here") + key("I") + "</span>" +
+        '<span class="rv-btn">' + tr("End here") + key("O") + "</span>" +
+        '<span class="rv-btn">' + tr("Delete") + "</span>" +
+        '<span class="rv-btn">' + tr("Add point after") + key("N") + "</span>" +
+        '<span class="rv-btn rv-accept">' + tr("Accept, next") + key("R") + "</span>" +
       "</div>" +
       D.playBar() +
       '<div class="ui-side rv-side">' +
-        '<div class="pt-head"><b class="ui-num rv-title">Review</b><span class="rv-left ui-num"></span><div class="rv-progress"><i></i></div></div>' +
-        '<div class="ui-thead"><span>#</span><span>Start</span><span style="text-align:right">Length</span><span></span></div>' +
+        '<div class="pt-head"><b class="ui-num rv-title">' + tr("Review") + '</b><span class="rv-left ui-num"></span><div class="rv-progress"><i></i></div></div>' +
+        D.rowsHead() +
         '<div class="ui-rows rv-rows"></div>' +
       "</div>" +
       '<div class="ui-tl">' +
         '<div class="ui-ruler">' + ruler + "</div>" +
-        '<span class="ui-gut" style="top:47px">POINTS</span><span class="ui-gut" style="top:84px">VIDEO</span>' +
+        D.gutter(tr("POINTS"), tr("VIDEO")) +
         '<div class="ui-marks"></div><div class="ui-vtrack"></div>' +
         '<div class="ui-ph"></div>' +
       "</div>",
@@ -68,7 +72,7 @@
     }
 
     function rowHtml(number, p) {
-      return '<span class="n">' + number + "</span><span>" + short(p.start) + '</span><span class="len">' + (p.end - p.start) + ' s</span><span class="rv-state"></span>';
+      return '<span class="n">' + number + "</span><span>" + short(p.start) + '</span><span class="len">' + D.seconds(p.end - p.start) + '</span><span class="rv-state"></span>';
     }
 
     function renumber() {
@@ -94,10 +98,10 @@
       var open = points.filter(function (p) { return !p.done; }).length + (gapRow ? 1 : 0);
       total = points.length;
       if (open === 0) {
-        title.textContent = "All " + total + " points are reviewed";
+        title.textContent = tr("All {total} points are reviewed", { total: total });
         left.textContent = "";
       } else {
-        left.textContent = "To review: " + open + " of " + (total + (gapRow ? 1 : 0));
+        left.textContent = tr("To review: {open} of {total}", { open: open, total: total + (gapRow ? 1 : 0) });
       }
       progress.style.width = (100 * (1 - open / (total + (gapRow ? 1 : 0)))) + "%";
     }
@@ -109,10 +113,10 @@
       item.row.classList.add("sel");
       if (item.mark) {
         item.mark.classList.add("on");
-        title.textContent = "Point " + (points.indexOf(item) + 1) + " of " + points.length;
+        title.textContent = tr("Point {number} of {total}", { number: points.indexOf(item) + 1, total: points.length });
         setTime(item.start);
       } else {
-        title.textContent = "Long gap";
+        title.textContent = tr("Long gap");
       }
     }
 
@@ -133,8 +137,8 @@
       gapRow = null;
       demo.classList.remove("rv-found");
       run.classList.remove("gone");
-      runText.textContent = "Detecting points · 0 %";
-      title.textContent = "Review";
+      runText.textContent = detecting(0);
+      title.textContent = tr("Review");
       left.textContent = "";
       progress.style.width = "0%";
       setTime(T0 + 6);
@@ -142,16 +146,16 @@
 
     // The detection: the points come one by one, the progress goes to 100 %.
     async function detect() {
-      ui.label("bolt", "The app finds the points");
+      ui.label("bolt", tr("The app finds the points"));
       for (var i = 0; i < FOUND.length; i++) {
         addPoint(FOUND[i][0], FOUND[i][1], points.length, true);
         renumber();
-        runText.textContent = "Detecting points · " + Math.round(100 * (i + 1) / FOUND.length) + " %";
+        runText.textContent = detecting(Math.round(100 * (i + 1) / FOUND.length));
         setTime(FOUND[i][1]);
         if (i === GAP_AFTER) {
           gapRow = document.createElement("div");
           gapRow.className = "ui-row rv-gap new";
-          gapRow.innerHTML = '<span class="rv-gap-text">Long gap · 55 s</span><span class="rv-gap-add">Add a point here</span>';
+          gapRow.innerHTML = '<span class="rv-gap-text">' + tr("Long gap") + " · " + D.seconds(55) + '</span><span class="rv-gap-add">' + tr("Add a point here") + "</span>";
           rows.appendChild(gapRow);
         }
         await ui.sleep(230);
@@ -167,13 +171,13 @@
       await detect();
       // The review: accept the first points with one key.
       ui.camera("side");
-      ui.label("check", "One key accepts a point");
+      ui.label("check", tr("One key accepts a point"));
       select(points[0]);
       await ui.sleep(700);
       for (var i = 0; i < 3; i++) await accept(points[i], points[i + 1]);
       // Point 4 ends too early: move its end.
       ui.camera("bottom");
-      ui.label("flag", "Wrong end? Drag it into place");
+      ui.label("flag", tr("Wrong end? Drag it into place"));
       await ui.sleep(500);
       var p = points[3];
       p.mark.classList.add("drag");
@@ -184,13 +188,13 @@
         setTime(p.end);
       });
       p.mark.classList.remove("drag");
-      p.row.querySelector(".len").textContent = (p.end - p.start) + " s";
+      p.row.querySelector(".len").textContent = D.seconds(p.end - p.start);
       await ui.sleep(300);
       await accept(p, points[4]);
       await accept(points[4], { row: gapRow });
       // The long gap: the detection missed a point here.
       ui.camera("side");
-      ui.label("plus", "Add a point that it missed");
+      ui.label("plus", tr("Add a point that it missed"));
       setTime(MISSING[0] - 8);
       await ui.sleep(900);
       var add = gapRow.querySelector(".rv-gap-add");
@@ -210,7 +214,7 @@
       ui.hideLabel();
       for (var j = GAP_AFTER + 2; j < points.length; j++) await accept(points[j], points[j + 1]);
       ui.camera("wide");
-      ui.label("check", "Every point is checked");
+      ui.label("check", tr("Every point is checked"));
       await ui.sleep(2600);
     }
 

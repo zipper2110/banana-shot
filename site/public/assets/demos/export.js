@@ -4,19 +4,21 @@
 (function (D) {
   "use strict";
 
+  var tr = D.tr;
+
   // "mb" is the file size and "seconds" is the export time, both in the original quality.
   var CHOICES = [
-    { title: "Full video", length: "1:52:40", file: "full video", mb: 3100, seconds: 690 },
-    { title: "Only points", length: "28:15", file: "only points", mb: 780, seconds: 173 },
-    { title: "Only favorites", length: "6:12", file: "only favorites", mb: 180, seconds: 41 }
+    { title: tr("Full video"), length: "1:52:40", file: tr("full video"), mb: 3100, seconds: 690 },
+    { title: tr("Only points"), length: "28:15", file: tr("only points"), mb: 780, seconds: 173 },
+    { title: tr("Only favorites"), length: "6:12", file: tr("only favorites"), mb: 180, seconds: 41 }
   ];
   // The quality tiles of the Simple mode (ExportSimplePreset in the app).
   var QUALITIES = [
-    { title: "Original quality", summary: "Largest file, slowest export", size: 1, time: 1 },
-    { title: "Balanced", summary: "Good quality, smaller file", size: 0.75, time: 0.8 },
-    { title: "Fast export", summary: "Lower quality, smallest file", size: 0.5, time: 0.6 }
+    { title: tr("Original quality"), summary: tr("Largest file, slowest export"), size: 1, time: 1 },
+    { title: tr("Balanced"), summary: tr("Good quality, smaller file"), size: 0.75, time: 0.8 },
+    { title: tr("Fast export"), summary: tr("Lower quality, smallest file"), size: 0.5, time: 0.6 }
   ];
-  var TILES = ["Scoreboard", "Comments", "Statistics card", "Set summaries"];
+  var TILES = [tr("Scoreboard"), tr("Comments"), tr("Statistics card"), tr("Set summaries")];
   var SCOREBOARD = 0, STATS_CARD = 2;
   var CHECK = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 16.6 5 12.1l1.4-1.4 3.1 3.1 8.1-8.1L19 7.1z"/></svg>';
 
@@ -26,7 +28,8 @@
   }
 
   function fileSize(mb) {
-    return mb >= 1000 ? "about " + (mb / 1000).toFixed(1) + " GB" : "about " + Math.round(mb / 10) * 10 + " MB";
+    var gb = (mb / 1000).toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return tr("about {size}", { size: mb >= 1000 ? gb + " GB" : Math.round(mb / 10) * 10 + " MB" });
   }
 
   function build(demo, views) {
@@ -34,23 +37,23 @@
       D.nav(5) +
       '<div class="ex-config">' +
         '<div class="ex-scroll">' +
-          '<div class="ex-step"><i>1</i>Content</div>' +
+          '<div class="ex-step"><i>1</i>' + tr("Content") + '</div>' +
           '<div class="ex-choices">' + CHOICES.map(function (c) {
             return '<div class="ex-choice"><span>' + c.title + '</span><small>' + c.length + "</small></div>";
           }).join("") + "</div>" +
-          '<div class="ex-step ex-gap"><i>2</i>Include in the video</div>' +
+          '<div class="ex-step ex-gap"><i>2</i>' + tr("Include in the video") + '</div>' +
           '<div class="ex-tiles">' + TILES.map(function (t) {
             return '<div class="ex-tile"><span class="ui-check">' + CHECK + "</span>" + t + "</div>";
           }).join("") + "</div>" +
           // The Simple / Advanced switch of the app. The animation stays in the Simple mode.
-          '<div class="ex-step ex-gap"><i>3</i>Quality and file size<span class="ex-mode"><b class="on">Simple</b><b>Advanced</b></span></div>' +
+          '<div class="ex-step ex-gap"><i>3</i>' + tr("Quality and file size") + '<span class="ex-mode"><b class="on">' + tr("Simple") + "</b><b>" + tr("Advanced") + "</b></span></div>" +
           '<div class="ex-quality">' + QUALITIES.map(function (q) {
             return '<div class="ex-q"><b>' + q.title + "</b><span>" + q.summary + "</span><small></small></div>";
           }).join("") + "</div>" +
         "</div>" +
-        '<div class="ex-foot"><small class="ex-summary"></small><span class="ui-btn lime ex-go">Export</span></div>' +
+        '<div class="ex-foot"><small class="ex-summary"></small><span class="ui-btn lime ex-go">' + tr("Export") + "</span></div>" +
       "</div>" +
-      '<div class="ex-side"><h4>Exports</h4><div class="ex-rows"></div></div>',
+      '<div class="ex-side"><h4>' + tr("Exports") + '</h4><div class="ex-rows"></div></div>',
       views);
 
     var choices = ui.qa(".ex-choice"), tiles = ui.qa(".ex-tile"), qualities = ui.qa(".ex-q");
@@ -80,7 +83,7 @@
       var el = document.createElement("div");
       el.className = "ex-row" + (waiting ? " wait" : "");
       el.innerHTML = '<span class="ic">' + D.icon("film") + "</span>" +
-        "<div><b>Club final 2026-10-04 – " + c.file + ".mp4</b><small>" + c.title + " · " + q.title + '</small><div class="ex-prog"><i></i></div></div>' +
+        "<div><b>" + tr("Club final") + " 2026-10-04 – " + c.file + ".mp4</b><small>" + c.title + " · " + q.title + '</small><div class="ex-prog"><i></i></div></div>' +
         '<div class="st"></div>';
       rows.appendChild(el);
       var bar = el.querySelector(".ex-prog i"), status = el.querySelector(".st");
@@ -90,11 +93,11 @@
         bar.style.width = row.progress * 100 + "%";
         if (row.progress >= 1) {
           el.classList.add("done");
-          status.innerHTML = "Done<em>in " + minutes(seconds) + "</em>";
+          status.innerHTML = tr("Done") + "<em>" + tr("in {time}", { time: minutes(seconds) }) + "</em>";
         } else if (el.classList.contains("wait")) {
-          status.innerHTML = "Queued · " + (queue.indexOf(row) + 1) + "<em>Waiting</em>";
+          status.innerHTML = tr("Queued") + " · " + (queue.indexOf(row) + 1) + "<em>" + tr("Waiting") + "</em>";
         } else {
-          status.innerHTML = Math.floor(row.progress * 100) + "%<em>" + minutes((1 - row.progress) * seconds) + " left</em>";
+          status.innerHTML = Math.floor(row.progress * 100) + "%<em>" + tr("{time} left", { time: minutes((1 - row.progress) * seconds) }) + "</em>";
         }
       };
 
@@ -164,7 +167,7 @@
       // 1. The content: the full video, only the points, or only the favorites.
       ui.camera("content");
       await ui.sleep(600);
-      ui.label("film", "Export the full match or only a part");
+      ui.label("film", tr("Export the full match or only a part"));
       await ui.sleep(1000);
       await selectChoice(1);
       await ui.sleep(1000);
@@ -172,7 +175,7 @@
       await ui.sleep(1100);
       // 2. The parts of the video.
       ui.camera("include");
-      ui.label("chart", "Add the scoreboard and the stats");
+      ui.label("chart", tr("Add the scoreboard and the stats"));
       await ui.sleep(900);
       await checkTile(SCOREBOARD);
       await ui.sleep(450);
@@ -180,7 +183,7 @@
       await ui.sleep(1000);
       // 3. The quality: from the original quality to a fast export.
       ui.camera("quality");
-      ui.label("bolt", "Keep the quality or export fast");
+      ui.label("bolt", tr("Keep the quality or export fast"));
       await ui.sleep(1300);
       await ui.press(ex.qualities[2]);
       ex.selectQuality(2);
@@ -196,14 +199,14 @@
       await selectChoice(1);
       await ui.sleep(250);
       var second = await exportNow(true);
-      ui.label("queue", "More exports wait in a queue");
+      ui.label("queue", tr("More exports wait in a queue"));
       await ui.sleep(600);
       await selectChoice(0);
       await ui.sleep(250);
       await exportNow(true);
       await running;
       await first.run(1, 800);
-      ui.label("check", "Ready to share");
+      ui.label("check", tr("Ready to share"));
       await second.run(0.12, 1800);
       await ui.sleep(600);
       ui.hideLabel();

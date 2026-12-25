@@ -590,6 +590,8 @@ object SwingApplicationFactory {
                 btnShare.active = card == CARD_SHARE
                 btnTest?.active = card == CARD_TEST
                 currentCard = card
+                // B-88: the focus goes from the sidebar button to the page, so that the keys of the page work
+                org.litvin.ui.commons.PageFocus.afterOpen { cards.components.firstOrNull { it.isVisible } as? JComponent }
                 analytics.record(AnalyticsEvent.TabShown(analyticsTab(card), byUser))
                 detectNewHint(card, byUser)
             }

@@ -33,7 +33,8 @@
 
   function decide(system) {
     var page = pageFor(system);
-    if (page) location.replace(page);
+    // The pages of the other languages are in a folder, for example /de/download/.
+    if (page) location.replace(location.pathname.replace(/\/download(\/.*)?$/, "") + page);
   }
 
   var data = navigator.userAgentData;

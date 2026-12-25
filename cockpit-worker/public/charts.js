@@ -124,45 +124,92 @@
     return `M${x},${y + height}V${y + r}` + (r ? `Q${x},${y} ${x + r},${y}H${x + width - r}Q${x + width},${y} ${x + width},${y + r}` : `H${x + width}`) + `V${y + height}Z`;
   }
 
-  /**
-   * The straight line that fits the columns best (least squares), or null with fewer than 3 columns. It starts at the
-   * first column with a value and ends before `options.trendEnd`: a week that is not complete would pull the line down.
-   */
-  function trendOf(options) {
+  /** The totals of the complete weeks, from the first week with a value: a week that is not complete would pull the trend down. */
+  function trendValues(options) {
     if (options.trendEnd === undefined) return null;
     const totals = options.data.slice(0, options.trendEnd)
       .map(item => options.series.reduce((sum, s) => sum + (item[s.key] || 0), 0));
     const first = totals.findIndex(value => value > 0);
-    const values = first < 0 ? [] : totals.slice(first);
-    if (values.length < 3) return null;
-    const middle = (values.length - 1) / 2;
-    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-    let up = 0, down = 0;
-    values.forEach((value, index) => { up += (index - middle) * (value - mean); down += (index - middle) ** 2; });
-    const slope = up / down;
-    return { from: first, to: options.trendEnd - 1, slope, at: index => mean + slope * (index - first - middle) };
+    return first < 0 || totals.length - first < 3 ? null : { first, values: totals.slice(first) };
   }
 
-  /** The trend in the legend, with its change for each week. */
+  /** The straight line that fits the values best (least squares, each value with its weight): its value at `x` and its slope. */
+  function fit(values, x, weight) {
+    let w = 0, mx = 0, my = 0, up = 0, down = 0;
+    values.forEach((value, i) => { const k = weight(i); w += k; mx += k * i; my += k * value; });
+    mx /= w; my /= w;
+    values.forEach((value, i) => { const k = weight(i); up += k * (i - mx) * (value - my); down += k * (i - mx) ** 2; });
+    const slope = down ? up / down : 0;
+    return { value: my + slope * (x - mx), slope };
+  }
+
+  /**
+   * A line that bends with the pace: each point comes from the weeks near it (a local fit, the near weeks count more).
+   * One unusual week moves it only a little.
+   */
+  function trendOf(options) {
+    const found = trendValues(options);
+    if (!found) return null;
+    const reach = 3.5;
+    const last = found.values.length - 1;
+    const points = [];
+    for (let x = 0; x <= last + 1e-9; x += 0.25) {
+      const { value } = fit(found.values, x, i => { const d = Math.abs(i - x) / reach; return d >= 1 ? 0 : (1 - d ** 3) ** 3; });
+      points.push({ x: found.first + x, y: Math.max(0, value) });
+    }
+    return points;
+  }
+
+  /**
+   * The pace now against the pace before: the last weeks and the same number of weeks before them, 4 and 4 (a month each),
+   * or 3 and 3 while the data is short. The same pace: the growth differs by less than 10 % of an average
+   * week (16 % with 3 weeks, because one unusual week changes the growth of 3 weeks more).
+   */
+  function paceOf(options) {
+    const found = trendValues(options);
+    const weeks = found ? Math.min(4, Math.floor(found.values.length / 2)) : 0;
+    if (weeks < 3) return null;
+    const part = values => ({
+      average: values.reduce((sum, value) => sum + value, 0) / weeks,
+      growth: fit(values, 0, () => 1).slope,
+    });
+    const now = part(found.values.slice(-weeks));
+    const before = part(found.values.slice(-2 * weeks, -weeks));
+    const change = now.growth - before.growth;
+    const same = Math.abs(change) < (weeks === 4 ? 0.1 : 0.16) * Math.max(now.average, before.average);
+    const flat = 0.02 * Math.max(now.average, before.average);
+    let verdict, tone;
+    if (same) [verdict, tone] = ['The pace is the same', ''];
+    else if (change > 0) [verdict, tone] = [now.growth < -flat ? 'It falls more slowly' : before.growth < -flat ? (now.growth > flat ? 'It grows again' : 'The fall stopped') : 'The growth is faster', 'up'];
+    else [verdict, tone] = [now.growth > flat ? 'The growth is slower' : before.growth < -flat ? 'It falls faster' : now.growth < -flat ? 'Now it falls' : 'The growth stopped', 'down'];
+    return { weeks, now, before, verdict, tone };
+  }
+
+  /** The trend in the legend, and the pace in words. */
   function trendLegend(container, options) {
-    const trend = trendOf(options);
-    if (!trend) return;
-    let box = container.querySelector('.legend');
-    if (!box) box = container.appendChild(html('div', 'legend'));
+    if (!trendValues(options)) return;
+    const box = container.querySelector('.legend') || container.appendChild(html('div', 'legend'));
     const entry = html('span');
-    const change = format(Math.abs(trend.slope));
-    entry.append(html('i', 'trend'), document.createTextNode(`Trend: ${change === '0' ? 'no change' : `${trend.slope > 0 ? '+' : '−'}${change} a week`}`));
+    entry.append(html('i', 'trend'), document.createTextNode('Trend'));
     box.appendChild(entry);
+    const pace = paceOf(options);
+    if (!pace) return;
+    const signed = value => { const text = format(Math.abs(value)); return text === '0' ? '0' : `${value > 0 ? '+' : '−'}${text}`; };
+    const { now, before, weeks } = pace;
+    const table = html('div', 'pace');
+    table.append(html('strong', pace.tone, pace.verdict));
+    const grid = html('div', 'pace-grid');
+    for (const text of ['', `Last ${weeks} weeks`, `${weeks} weeks before`,
+      'Average week', format(now.average), format(before.average),
+      'Growth a week', signed(now.growth), signed(before.growth)]) grid.append(html('span', '', text));
+    table.append(grid);
+    container.appendChild(table);
   }
 
-  function drawTrend(svg, trend, plot, scale, center) {
-    // The line has no part below zero.
-    const cross = trend.slope ? trend.from - trend.at(trend.from) / trend.slope : trend.from;
-    const from = trend.at(trend.from) < 0 ? cross : trend.from;
-    const to = trend.at(trend.to) < 0 ? cross : trend.to;
-    const line = { x1: center(from), y1: scale(trend.at(from)), x2: center(to), y2: scale(trend.at(to)) };
-    el('line', { class: 'trend-edge', ...line }, svg);
-    el('line', { class: 'trend', ...line }, svg);
+  function drawTrend(svg, trend, scale, center) {
+    const d = trend.map((point, index) => `${index ? 'L' : 'M'}${center(point.x).toFixed(1)},${scale(point.y).toFixed(1)}`).join('');
+    el('path', { class: 'trend-edge', d }, svg);
+    el('path', { class: 'trend', d }, svg);
   }
 
   function drawColumns(container, options) {
@@ -171,7 +218,7 @@
     const total = item => series.reduce((sum, s) => sum + (item[s.key] || 0), 0);
     const hasValue = item => series.some(s => item[s.key] !== null && item[s.key] !== undefined);
     const trend = trendOf(options);
-    const max = Math.max(1, ...data.map(total), ...(trend ? [trend.at(trend.from), trend.at(trend.to)] : []));
+    const max = Math.max(1, ...data.map(total), ...(trend ? trend.map(point => point.y) : []));
     const { svg, plot, scale } = frame(container, options, max);
     const slot = plot.w / data.length;
     const barWidth = Math.max(2, Math.min(24, slot * 0.7));
@@ -211,7 +258,7 @@
       });
       hit.addEventListener('mouseleave', () => { band.classList.remove('on'); hideTooltip(); });
     });
-    if (trend) drawTrend(svg, trend, plot, scale, center);
+    if (trend) drawTrend(svg, trend, scale, center);
     xLabels(svg, plot, data, xKey, center, options.formatX);
     return svg;
   }

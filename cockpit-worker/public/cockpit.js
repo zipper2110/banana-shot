@@ -184,11 +184,19 @@
       if (!response.ok) throw new Error(`The server returned ${response.status}.`);
       latest = await response.json();
       render(latest);
+      // The small lines of the tiles come in the next frame. After that, the scroll works as usual.
+      requestAnimationFrame(() => requestAnimationFrame(endFirstLoad));
     } catch (error) {
+      endFirstLoad();
+      // No numbers: the empty tiles must not look like a load that continues.
+      if (!latest) $('kpis').replaceChildren();
       $('updated').hidden = false;
       $('updated').textContent = `Could not load the numbers: ${error.message}`;
     }
   }
+
+  /** The styles of the first load (cockpit.css) stop. */
+  function endFirstLoad() { document.documentElement.classList.remove('first-load'); }
 
   function syncControls() {
     for (const button of document.querySelectorAll('[data-days]')) {
@@ -339,7 +347,8 @@
     const downloads = data.downloads.ok ? data.downloads.data : null;
     tiles.push(kpiTile('Setup downloads', downloads && downloads.trackingSince ? downloads.total.setup : null,
       downloads ? downloads.total.prevSetup : null, downloads ? downloads.daily.map(day => day.setup) : null,
-      { naText: 'No history yet', naHint: 'Starts with the first snapshot.', color: 2 }));
+      { naText: 'No history yet', naHint: 'Starts with the first snapshot.', color: 2,
+        note: downloads && downloads.total.update ? `and ${format(downloads.total.update)} app updates` : '' }));
 
     const app = data.app.ok ? data.app.data : null;
     tiles.push(kpiTile('New installs', app ? app.totals.first_sessions : null, app ? app.prevTotals.first_sessions : null,
@@ -384,16 +393,20 @@
   }
 
   function renderDownloads(data) {
-    if (!data.downloads.ok) return failAll(['downloads-daily', 'downloads-weekly', 'releases'], data.downloads.error);
+    if (!data.downloads.ok) return failAll(['downloads-daily', 'downloads-weekly', 'busy-hours', 'releases'], data.downloads.error);
     const downloads = data.downloads.data;
     $('downloads-note').textContent = downloads.trackingSince
       ? `History since ${shortDate(downloads.trackingSince)}. The first snapshot day is the base line.`
       : 'The history starts with the first snapshot.';
-    const series = [{ key: 'setup', label: 'Setup', color: 2 }];
-    window.Charts.columns($('downloads-daily'), { data: downloads.daily, series, nullLabel: 'No snapshot yet', gapLabel: 'No snapshot on this day: the next day has its downloads', label: 'Setup downloads per day' });
-    window.Charts.columns($('downloads-weekly'), { data: downloads.weekly, series, nullLabel: 'No snapshot yet', formatTitle: weekTitle, label: 'Setup downloads per week' });
-    table($('releases'), ['Release', 'Published', 'Setup downloads', 'Other files'], downloads.releases.map(release => [
-      release.tag, release.publishedAt ? release.publishedAt.slice(0, 10) : 'not published', format(release.setup), format(release.other),
+    const series = [{ key: 'setup', label: 'Setup', color: 2 }, { key: 'update', label: 'App update', color: 4 }];
+    window.Charts.columns($('downloads-daily'), { data: downloads.daily, series, nullLabel: 'No snapshot yet', gapLabel: 'No snapshot on this day: the next day has its downloads', label: 'Installer downloads per day' });
+    window.Charts.columns($('downloads-weekly'), { data: downloads.weekly, series, nullLabel: 'No snapshot yet', formatTitle: weekTitle, label: 'Installer downloads per week' });
+    table($('busy-hours'), ['Hour', 'Setup downloads', 'App updates'], downloads.busyHours.map(item => [
+      new Date(item.hour).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), format(item.setup), format(item.update),
+    ]));
+    if (!downloads.busyHours.length) empty($('busy-hours'), 'No hour with 4 or more installer downloads.');
+    table($('releases'), ['Release', 'Published', 'Setup downloads', 'App updates', 'Other files'], downloads.releases.map(release => [
+      release.tag, release.publishedAt ? release.publishedAt.slice(0, 10) : 'not published', format(release.setup), format(release.update), format(release.other),
     ]));
     if (!downloads.releases.length) empty($('releases'), 'No app release on GitHub yet.');
   }

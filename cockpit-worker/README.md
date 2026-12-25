@@ -8,7 +8,7 @@ downloads, app usage, features, exports, errors, and feedback. The decisions and
 
 | Section | Source | Note |
 |---|---|---|
-| Downloads | GitHub releases API → own D1 `bananashot-cockpit` | An hourly cron saves the totals. The history starts with the first snapshot. |
+| Downloads | GitHub releases API → own D1 `bananashot-cockpit` | An hourly cron saves the totals. The history starts with the first snapshot. The table `download_hour` keeps the new installer downloads of each hour (B-90). |
 | App usage, features, exports, crashes | D1 of the analytics Worker (`ANALYTICS_DB`) | Read only. Totals only. |
 | User base | D1 of the analytics Worker → own D1 `bananashot-cockpit`, table `app_daily` | An hourly cron copies the session totals of each complete day. They stay after the 90-day deletion. The days after the last copy come from the analytics D1. |
 | Feedback, errors in reports | D1 of the feedback Worker (`FEEDBACK_DB`) | Read only. No email addresses on the page. |

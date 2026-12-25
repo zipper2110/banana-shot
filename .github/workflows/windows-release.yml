@@ -220,6 +220,9 @@ jobs:
           }
           # The Velopack files: the setup EXE, the update packages, and the release feed.
           Copy-Item -LiteralPath $installer.FullName -Destination $releaseDir
+          # The same file for "Update and restart" (B-90): release/version-policy.json gives its URL to the app, so
+          # that GitHub counts an update of the app apart from a new download.
+          Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $releaseDir "BananaShot-win-Update.exe")
           $packages | Copy-Item -Destination $releaseDir
           Copy-Item -LiteralPath (Join-Path $velopack "releases.win.json") -Destination $releaseDir
           Copy-Item distribution/THIRD-PARTY-NOTICES.txt -Destination $releaseDir
@@ -400,6 +403,8 @@ jobs:
           velopack=target/package/velopack
           # The Velopack files. The license files, the SBOM, and the source archive come from the Windows job.
           cp "$velopack/BananaShot-osx-Setup.pkg" "$velopack"/*-osx-full.nupkg "$velopack/releases.osx.json" "$release/"
+          # The same file for "Update and restart" (B-90), as BananaShot-win-Update.exe in the Windows job.
+          cp "$velopack/BananaShot-osx-Setup.pkg" "$release/BananaShot-osx-Update.pkg"
           cp distribution/macos/native-dependencies.json "$release/native-dependencies-macos.json"
           (cd "$release" && shasum -a 256 BananaShot-osx-Setup.pkg | sed 's/  / */' >BananaShot-osx-Setup.pkg.sha256)
           ls -la "$release"

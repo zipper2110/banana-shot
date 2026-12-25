@@ -255,6 +255,8 @@ internal class DetectIntroDialog(
         name = "intro-dialog"
         // The space of the video controls stays while they are hidden, so the window keeps its size at the first play
         controls.preferredSize = controls.preferredSize
+        // B-88: a click on Mute or Replay does not take the focus, so that Space does not press the button again
+        org.litvin.ui.commons.PageFocus.noFocusOnClick(controls)
         muteButton.isVisible = false
         replayButton.isVisible = false
         progress.isVisible = false

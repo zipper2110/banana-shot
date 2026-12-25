@@ -4,22 +4,24 @@
 (function (D) {
   "use strict";
 
+  var tr = D.tr;
+
   // The sliders: the range, the start value, and the value at the end of the animation.
   // "mid" sliders have the zero in the middle.
   var ADJUST = [
-    { group: "Light", key: "brightness", label: "Brightness", min: -100, max: 100, end: 30, mid: true },
-    { key: "contrast", label: "Contrast", min: -100, max: 100, end: 22, mid: true },
-    { key: "highlights", label: "Highlights", min: -100, max: 100, end: -15, mid: true },
-    { key: "shadows", label: "Shadows", min: -100, max: 100, end: 45, mid: true },
-    { group: "Color", key: "saturation", label: "Saturation", min: -100, max: 100, end: 35, mid: true },
-    { key: "temperature", label: "Temperature", min: -100, max: 100, end: 12, mid: true }
+    { group: tr("Light"), key: "brightness", label: tr("Brightness"), min: -100, max: 100, end: 30, mid: true },
+    { key: "contrast", label: tr("Contrast"), min: -100, max: 100, end: 22, mid: true },
+    { key: "highlights", label: tr("Highlights"), min: -100, max: 100, end: -15, mid: true },
+    { key: "shadows", label: tr("Shadows"), min: -100, max: 100, end: 45, mid: true },
+    { group: tr("Color"), key: "saturation", label: tr("Saturation"), min: -100, max: 100, end: 35, mid: true },
+    { key: "temperature", label: tr("Temperature"), min: -100, max: 100, end: 12, mid: true }
   ];
   var CROP = [
-    { group: "Crop", key: "zoom", label: "Zoom", min: 100, max: 200, start: 100, end: 116, unit: "%" },
-    { key: "panX", label: "Pan X", min: -100, max: 100, end: -10, mid: true },
-    { key: "panY", label: "Pan Y", min: -100, max: 100, end: 8, mid: true },
-    { group: "Rotation", key: "rotation", label: "Rotation", min: -45, max: 45, end: 3, mid: true, unit: "°" },
-    { key: "fine", label: "Fine rotation", min: -5, max: 5, end: 0.6, mid: true, unit: "°", digits: 1 }
+    { group: tr("Crop"), key: "zoom", label: tr("Zoom"), min: 100, max: 200, start: 100, end: 116, unit: "%" },
+    { key: "panX", label: tr("Pan X"), min: -100, max: 100, end: -10, mid: true },
+    { key: "panY", label: tr("Pan Y"), min: -100, max: 100, end: 8, mid: true },
+    { group: tr("Rotation"), key: "rotation", label: tr("Rotation"), min: -45, max: 45, end: 3, mid: true, unit: "°" },
+    { key: "fine", label: tr("Fine rotation"), min: -5, max: 5, end: 0.6, mid: true, unit: "°", digits: 1 }
   ];
   var TILT = -3.6; // The camera of the recording is not level.
   var CHANGE_AT = "00:41:30"; // The change point goes at the playhead.
@@ -51,17 +53,17 @@
       '<div class="pc-video"><div class="pc-frame"><img class="pc-after" src="/assets/frames/picture.webp" loading="lazy" alt=""></div><div class="pc-grid"></div></div>' +
       '<div class="pc-bar">' +
         '<div class="sc-scrub ui-num"><span>00:41:30</span><div class="sc-track"><i></i></div><span>01:52:40</span></div>' +
-        '<div class="ui-transport"><span class="ui-seek">−5s</span><span class="ui-seek">−1s</span>' +
+        '<div class="ui-transport">' + D.seek("−", 5) + D.seek("−", 1) +
           '<span class="ui-play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>' +
-          '<span class="ui-seek">+1s</span><span class="ui-seek">+5s</span></div>' +
+          D.seek("+", 1) + D.seek("+", 5) + "</div>" +
       '</div>' +
       '<div class="pc-panel">' +
-        '<div class="pc-tabs"><span class="pc-tab-adjust">Colors</span><span class="pc-tab-crop">Transform</span></div>' +
-        '<div class="pc-page pc-adjust"><div class="pc-head"><h4>Color grade<span class="pc-status"></span></h4><span class="ui-btn">Reset all</span></div>' + sliders(ADJUST) + '</div>' +
-        '<div class="pc-page pc-crop"><div class="pc-head"><h4>Transform<span class="pc-status"></span></h4><span class="ui-btn">Reset all</span></div>' + sliders(CROP) + '</div>' +
-        '<div class="pc-change"><div class="ui-cap">Change points</div><b class="pc-change-status"></b>' +
-          '<div class="pc-change-btns"><span class="ui-btn pc-add">+ Add here</span><span class="ui-btn off">Remove</span><span class="ui-btn off">‹</span><span class="ui-btn off">›</span></div>' +
-          '<p>Did the light change or did the phone move? Add a change point there. It blends over 1 second.</p></div>' +
+        '<div class="pc-tabs"><span class="pc-tab-adjust">' + tr("Colors") + '</span><span class="pc-tab-crop">' + tr("Transform") + "</span></div>" +
+        '<div class="pc-page pc-adjust"><div class="pc-head"><h4>' + tr("Color grade") + '<span class="pc-status"></span></h4><span class="ui-btn">' + tr("Reset all") + '</span></div>' + sliders(ADJUST) + '</div>' +
+        '<div class="pc-page pc-crop"><div class="pc-head"><h4>' + tr("Transform") + '<span class="pc-status"></span></h4><span class="ui-btn">' + tr("Reset all") + '</span></div>' + sliders(CROP) + '</div>' +
+        '<div class="pc-change"><div class="ui-cap">' + tr("Change points") + '</div><b class="pc-change-status"></b>' +
+          '<div class="pc-change-btns"><span class="ui-btn pc-add">+ ' + tr("Add here") + '</span><span class="ui-btn off">' + tr("Remove") + '</span><span class="ui-btn off">‹</span><span class="ui-btn off">›</span></div>' +
+          "<p>" + tr("Did the light change or did the phone move? Add a change point there. It blends over 1 second.") + "</p></div>" +
       '</div>',
       views);
 
@@ -97,7 +99,7 @@
       var list = ADJUST.indexOf(spec(key)) >= 0 ? ADJUST : CROP;
       var changed = list.filter(function (s) { return values[s.key] !== undefined && values[s.key] !== startOf(s); }).length;
       ui.q(list === ADJUST ? ".pc-adjust .pc-status" : ".pc-crop .pc-status").textContent =
-        changed === 0 ? "All at default" : changed + " of " + list.length + " changed";
+        changed === 0 ? tr("All at default") : tr("{count} of {total} changed", { count: changed, total: list.length });
     }
 
     // Moves the sliders to their end values together in "ms" milliseconds.
@@ -128,7 +130,7 @@
     }
 
     function setChangePoint(added) {
-      changeStatus.textContent = added ? "Change point 1 of 1, at " + CHANGE_AT : "No change points";
+      changeStatus.textContent = added ? tr("Change point {number} of {count}, at {time}", { number: 1, count: 1, time: CHANGE_AT }) : tr("No change points");
       changeStatus.classList.toggle("on", added);
     }
 
@@ -169,11 +171,11 @@
       await ui.sleep(700);
       ui.camera("panel");
       await ui.sleep(650);
-      ui.label("sun", "Light");
+      ui.label("sun", tr("Light"));
       await pc.slide(["brightness"], 900);
       await pc.slide(["shadows"], 700);
       await pc.slide(["contrast", "highlights"], 600);
-      ui.label("palette", "Color");
+      ui.label("palette", tr("Color"));
       await pc.slide(["saturation"], 800);
       await pc.slide(["temperature"], 450);
       await ui.sleep(400);
@@ -186,17 +188,17 @@
       await pc.openCrop();
       await ui.sleep(650);
       pc.grid.classList.add("show");
-      ui.label("crop", "Rotate to level the court");
+      ui.label("crop", tr("Rotate to level the court"));
       await pc.slide(["rotation"], 900);
       await pc.slide(["fine"], 500);
       pc.grid.classList.remove("show");
-      ui.label("crop", "Zoom and move");
+      ui.label("crop", tr("Zoom and move"));
       await pc.slide(["zoom"], 900);
       await pc.slide(["panX", "panY"], 600);
       await ui.sleep(400);
       // A change point for a later part of the match, when the phone moved.
       await pc.addChangePoint();
-      ui.label("crop", "The phone moved? Add a change point");
+      ui.label("crop", tr("The phone moved? Add a change point"));
       await ui.sleep(1900);
       ui.hideLabel();
       await ui.sleep(600);

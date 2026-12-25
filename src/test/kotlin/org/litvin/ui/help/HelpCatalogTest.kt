@@ -3,6 +3,7 @@ package org.litvin.ui.help
 import org.litvin.ui.commons.AppShortcuts
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class HelpCatalogTest {
@@ -48,7 +49,20 @@ class HelpCatalogTest {
         assertTrue(AppShortcuts.SHIFT_LEFT in points)
         assertTrue(AppShortcuts.SCORE_PLAYER_1 in points)
         assertTrue(AppShortcuts.TOGGLE_FRAME_STEP in points)
-        assertTrue(AppShortcuts.SHIFT_UP in crop)
+        // B-88 G1: Transform has no crop arrow keys. The arrows seek the video, as on the Colors page and the Trim sub-tab.
+        assertTrue(AppShortcuts.SHIFT_RIGHT in crop)
+        assertFalse(AppShortcuts.UP in crop)
+    }
+
+    @Test
+    fun `the Colors, Transform and Detect help name the seek keys`() {
+        for (page in listOf(HelpPage.COLORS, HelpPage.CROP, HelpPage.DETECT)) {
+            val keys = HelpCatalog.content(page).shortcuts.map { it.shortcut }
+            listOf(AppShortcuts.PLAY_PAUSE, AppShortcuts.LEFT, AppShortcuts.RIGHT, AppShortcuts.SHIFT_LEFT, AppShortcuts.SHIFT_RIGHT)
+                .forEach { assertTrue(it in keys, "$page needs ${it.keyStroke}") }
+        }
+        val detect = HelpCatalog.content(HelpPage.DETECT).shortcuts.mapNotNull { it.shortcut?.keyStroke }
+        listOf("ENTER", "UP", "DOWN", "F").forEach { assertTrue(it in detect, "Detect needs $it") }
     }
 
     @Test

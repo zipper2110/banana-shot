@@ -1,7 +1,7 @@
 # Past faults
 
-Each row is a real fault of this project. Read the "Check" column at gate 2 and
-gate 3.
+Each row is a real fault of this project. Read the "Check" column before the
+run and before the report.
 
 ## Truth and data
 
@@ -23,6 +23,8 @@ gate 3.
 | 2026-12-25 | A find on the first-serve fault counted as a find on the point. | Are different kinds of finds counted apart? |
 | 2026-12-22 | A limit from the lab ("8 finds") did not hold in the app, because the lab check had no serve data on some rows. | Does the lab path do the same as the app path? |
 | 2026-12-23 | The plan left out some variants, because of a prediction that they are bad. The user asked for the full grid. The prediction was wrong: a low frame rate did little harm. | Did you remove a variant because of a guess? |
+| 2026-12-25 | The test run had 1 real serve, and the new search found 0. The report said only "the same as the last run", so nobody saw it. | Does the test run agree with the truth, and not only with an earlier run? |
+| 2026-12-25 | The "full search" was the reference for all improvements. A review before the run found that it saw only 3 of 6 serves in the test windows: it had more pictures, but the same fixed limit. | Is the reference better than the app on the test run? |
 
 ## During the run
 

@@ -12,9 +12,6 @@ Check a path or a count again before you use it.
 - `docs/auto-analysis/README.md`: the journal ("Experiment log", E numbers).
 - `docs/auto-analysis/gap-program.md`: the rules of the program, the limits of
   the PC and the decision rows. It is very large: search it, do not read it all.
-- `docs/auto-analysis/experiment-checklist.md`: the first version of the chain
-  and the gates. If it has a rule that this skill does not have, follow it and
-  add it here.
 - `docs/auto-analysis/test-library.md`: the library of labeled cases.
 - Plans that did not run: the newest decision rows of `gap-program.md`, plan
   files on the branches of the streams (`git branch -r`), and
@@ -57,7 +54,8 @@ Yana is in three matches, so say which one.
 - **The point marks are cuts for a good video.** They have a margin before the
   serve and time after the rally. A start within 1 s, or an end within 1 to 2 s,
   is neither right nor wrong. A model that learns from the marks learns the
-  margins too.
+  margins too. The marks of m1220 come from a detection: only the clearly wrong
+  bounds were corrected.
 - **Points with no winner** are not used for training or for a count. A find on
   one is its own class: not found, and not false.
 - **First-serve faults.** A test of the serve recognition counts each serve that

@@ -1075,7 +1075,8 @@ The work for the paid version is in `backlog-paid.md`.
   and almost no more clicks (3 such visits in the 34 days before). It looks
   like a program, but it is not proven. The user wrote a comment on Reddit
   that day. A click on Reddit normally gives the source "reddit.com", and no
-  visit of that day has it.
+  visit of that day has it. The comment had only the name of the app, and the
+  link is in the profile of the user. The cause stays unknown.
 - "Update and restart" downloads the setup file, so an update of a user also
   counted as a setup download. Until 2026-12-23, Windows had 83 setup
   downloads and 34 first starts (versions 1.4.0 to 2.0.0).
@@ -1088,5 +1089,6 @@ The work for the paid version is in `backlog-paid.md`.
      as app updates. The app needs no change, and 2.0.0 also uses the URLs.
 - Before the publish of 2.1.0: change the two URLs in the version policy of
   the branch `s7/release-2.1.0` to the copies.
+- Built on 2026-12-25. The cockpit deploy needs the word of the user.
 - Not solved: a setup that fails before the first start of the app sends
   nothing. The test of the signed installer (release checklist) covers it.

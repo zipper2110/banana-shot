@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { loadAppUsage } from '../src/app-usage';
 import { loadWorkerHealth } from '../src/cloudflare';
-import { MAC_SETUP_ASSET, SETUP_ASSET, dailyIncreases, isSetupAsset, loadDownloads, takeSnapshot } from '../src/downloads';
+import {
+  MAC_SETUP_ASSET, MAC_UPDATE_ASSET, SETUP_ASSET, UPDATE_ASSET, dailyIncreases, downloadKind, loadDownloads, takeSnapshot,
+} from '../src/downloads';
 import { errorLine, loadFeedback } from '../src/feedback';
 import { makePeriod } from '../src/period';
 import { loadSite } from '../src/site';
@@ -20,22 +22,33 @@ describe('download history', () => {
     ];
     const increases = dailyIncreases(rows);
     expect(increases.has('2026-10-01')).toBe(false);
-    expect(increases.get('2026-10-02')).toEqual({ setup: 4, other: 1 });
+    expect(increases.get('2026-10-02')).toEqual({ setup: 4, update: 0, other: 1 });
     // No snapshot on 10-03: 10-04 gets the downloads of both days. A new release counts from 0.
-    expect(increases.get('2026-10-04')).toEqual({ setup: 9, other: 0 });
+    expect(increases.get('2026-10-04')).toEqual({ setup: 9, update: 0, other: 0 });
   });
 
   it('counts the macOS installer as a setup download, as the Windows setup', () => {
-    expect(isSetupAsset(SETUP_ASSET)).toBe(true);
-    expect(isSetupAsset(MAC_SETUP_ASSET)).toBe(true);
-    expect(isSetupAsset(OTHER)).toBe(false);
+    expect(downloadKind(SETUP_ASSET)).toBe('setup');
+    expect(downloadKind(MAC_SETUP_ASSET)).toBe('setup');
+    expect(downloadKind(OTHER)).toBe('other');
     const rows = [
       { day: '2026-10-01', release_tag: 'v1.4.0', asset_name: SETUP_ASSET, download_count: 10, published_at: null },
       { day: '2026-10-01', release_tag: 'v1.4.0', asset_name: MAC_SETUP_ASSET, download_count: 2, published_at: null },
       { day: '2026-10-02', release_tag: 'v1.4.0', asset_name: SETUP_ASSET, download_count: 13, published_at: null },
       { day: '2026-10-02', release_tag: 'v1.4.0', asset_name: MAC_SETUP_ASSET, download_count: 7, published_at: null },
     ];
-    expect(dailyIncreases(rows).get('2026-10-02')).toEqual({ setup: 8, other: 0 });
+    expect(dailyIncreases(rows).get('2026-10-02')).toEqual({ setup: 8, update: 0, other: 0 });
+  });
+
+  it('counts the installer copies for the app as updates, not as setup downloads', () => {
+    const rows = [
+      { day: '2026-10-01', release_tag: 'v2.1.0', asset_name: SETUP_ASSET, download_count: 10, published_at: null },
+      { day: '2026-10-02', release_tag: 'v2.1.0', asset_name: SETUP_ASSET, download_count: 12, published_at: null },
+      { day: '2026-10-02', release_tag: 'v2.1.0', asset_name: UPDATE_ASSET, download_count: 5, published_at: null },
+      { day: '2026-10-02', release_tag: 'v2.1.0', asset_name: MAC_UPDATE_ASSET, download_count: 1, published_at: null },
+      { day: '2026-10-02', release_tag: 'v2.1.0', asset_name: `${SETUP_ASSET}.sha256`, download_count: 3, published_at: null },
+    ];
+    expect(dailyIncreases(rows).get('2026-10-02')).toEqual({ setup: 2, update: 6, other: 3 });
   });
 
   it('never counts a negative increase', () => {
@@ -43,7 +56,7 @@ describe('download history', () => {
       { day: '2026-10-01', release_tag: 'v1', asset_name: SETUP_ASSET, download_count: 10, published_at: null },
       { day: '2026-10-02', release_tag: 'v1', asset_name: SETUP_ASSET, download_count: 8, published_at: null },
     ]);
-    expect(increases.get('2026-10-02')).toEqual({ setup: 0, other: 0 });
+    expect(increases.get('2026-10-02')).toEqual({ setup: 0, update: 0, other: 0 });
   });
 
   it('writes the totals of the app releases only, and updates the row of the same day', async () => {
@@ -89,13 +102,38 @@ describe('download history', () => {
 
     expect(downloads.trackingSince).toBe('2026-09-28');
     expect(downloads.daily.map(point => point.setup)).toEqual([null, null, null, null, null, 6, 3]);
-    expect(downloads.total).toEqual({ setup: 9, prevSetup: 4, other: 2 });
+    expect(downloads.total).toEqual({ setup: 9, prevSetup: 4, update: 0, other: 2 });
     expect(downloads.weekly.slice(-2)).toEqual([
-      { date: '2026-09-28', setup: 4, other: 0 },
-      { date: '2026-10-05', setup: 9, other: 2 },
+      { date: '2026-09-28', setup: 4, update: 0, other: 0 },
+      { date: '2026-10-05', setup: 9, update: 0, other: 2 },
     ]);
-    expect(downloads.weekly[0]).toEqual({ date: '2026-07-20', setup: null, other: null });
-    expect(downloads.releases).toEqual([{ tag: 'v1.0.0', publishedAt: '2026-09-01T00:00:00Z', setup: 13, other: 2 }]);
+    expect(downloads.weekly[0]).toEqual({ date: '2026-07-20', setup: null, update: null, other: null });
+    expect(downloads.releases).toEqual([{ tag: 'v1.0.0', publishedAt: '2026-09-01T00:00:00Z', setup: 13, update: 0, other: 2 }]);
+  });
+
+  it('keeps the new installer downloads of each hour and shows the hours with many of them', async () => {
+    const env = makeEnv();
+    let counts: Record<string, number> = { [SETUP_ASSET]: 10, [OTHER]: 1 };
+    const fetcher = (async () => Response.json([{ tag_name: 'v1.0.0', draft: false, published_at: '2026-10-01T00:00:00Z',
+      assets: Object.entries(counts).map(([name, download_count]) => ({ name, download_count })) }])) as typeof fetch;
+    const snapshot = (hour: number, next: Record<string, number>, minute = 17) => {
+      counts = next;
+      return takeSnapshot(env, at('2026-10-06', hour) + minute * 60_000, fetcher);
+    };
+
+    await snapshot(5, { [SETUP_ASSET]: 10, [OTHER]: 1 }); // The first snapshot is the base line.
+    await snapshot(6, { [SETUP_ASSET]: 11, [OTHER]: 9 });
+    await snapshot(7, { [SETUP_ASSET]: 11, [OTHER]: 9 });
+    await snapshot(8, { [SETUP_ASSET]: 21, [OTHER]: 9 });
+    await snapshot(8, { [SETUP_ASSET]: 24, [UPDATE_ASSET]: 2, [OTHER]: 9 }, 40); // By hand, in the same hour.
+
+    expect(env.cockpit.db.prepare('SELECT hour, asset_name, downloads FROM download_hour ORDER BY hour, asset_name').all()).toEqual([
+      { hour: at('2026-10-06', 6), asset_name: SETUP_ASSET, downloads: 1 },
+      { hour: at('2026-10-06', 8), asset_name: SETUP_ASSET, downloads: 13 },
+      { hour: at('2026-10-06', 8), asset_name: UPDATE_ASSET, downloads: 2 },
+    ]);
+    const downloads = await loadDownloads(env, makePeriod(7, NOW));
+    expect(downloads.busyHours).toEqual([{ hour: at('2026-10-06', 8), setup: 13, update: 2 }]);
   });
 });
 

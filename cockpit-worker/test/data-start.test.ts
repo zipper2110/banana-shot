@@ -89,9 +89,9 @@ describe('data start', () => {
     expect(downloads.trackingSince).toBe(START);
     expect(downloads.total.setup).toBe(5);
     expect(downloads.daily.filter(point => point.setup !== null)).toEqual([
-      { date: '2026-10-04', setup: 3, other: 0 },
-      { date: '2026-10-05', setup: 2, other: 0 },
+      { date: '2026-10-04', setup: 3, update: 0, other: 0 },
+      { date: '2026-10-05', setup: 2, update: 0, other: 0 },
     ]);
-    expect(downloads.releases).toEqual([{ tag: 'v1.0.0', publishedAt: '2026-09-01T00:00:00Z', setup: 5, other: 0 }]);
+    expect(downloads.releases).toEqual([{ tag: 'v1.0.0', publishedAt: '2026-09-01T00:00:00Z', setup: 5, update: 0, other: 0 }]);
   });
 });

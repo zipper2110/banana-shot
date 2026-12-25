@@ -7,7 +7,7 @@ import kotlin.math.ceil
 
 /**
  * S5 lab measure (gap program, 2026-12-25, the picture test of the deep search; plan in
- * docs/auto-analysis/s5-picture-test-plan.md, version 5: progress lines, the ON exploration). The app code is not changed.
+ * docs/auto-analysis/s5-picture-test-plan.md, version 6: progress lines, the ON curve). The app code is not changed.
  *
  * For each piece (a time span of one video) the recognition steps of the deep search with more pictures, and no rule:
  * - the quick look (the trigger pass) at 1, 2 and 4 pictures each second: the keyframes, and for 2/s and 4/s the frames
@@ -120,8 +120,13 @@ object DeepPictureLabMain {
         return eps.filter { e -> eps.none { it.near != e.near && abs(it.start - e.start) < RoughServeDense.BOTH_S } }.sortedBy { it.start }
     }
 
-    /** The values of the start limit ON for the exploration (version 5); the main count uses [RoughServeDense.ON]. */
-    val ONS = listOf(0.5, 0.6, 0.7, 0.8)
+    /**
+     * The values of the start limit ON for the curve of each source (version 6: 0.40 to 0.90 in steps of 0.02; the main
+     * count uses [RoughServeDense.ON]); the key in the files is [onKey].
+     */
+    val ONS = (40..90 step 2).map { it / 100.0 }
+
+    fun onKey(o: Double) = "%.2f".format(java.util.Locale.ROOT, o)
 
     /**
      * The first toss as [RoughServeDense.toss] (the same series and episodes), with the start limit [on]: the episode
@@ -287,7 +292,7 @@ object DeepPictureLabMain {
             fun box(p: RoughPose.Person?) = if (p == null) emptyList() else listOf(p.x1, p.y1, p.x2, p.y2, p.score)
             val eps = allTosses(pics, BASE_LOCAL_S)
             mapper.writeValue(File(dir, "${id}_toss.json"), linkedMapOf("id" to id, "tosses" to eps.map { listOf(it.t, it.near, it.start) },
-                "tossesOn" to ONS.associate { o -> o.toString() to allTosses(pics, BASE_LOCAL_S, o).map { listOf(it.t, it.near, it.start) } },
+                "tossesOn" to ONS.associate { o -> onKey(o) to allTosses(pics, BASE_LOCAL_S, o).map { listOf(it.t, it.near, it.start) } },
                 "players" to pics.map { listOf(it.t, up(it.near), up(it.far), box(it.near), box(it.far)) }))
             println("basetoss $id: ${pics.size} pictures, ${eps.size} tosses")
         }
@@ -449,7 +454,7 @@ object DeepPictureLabMain {
                         "first4" to first(l4), "first10" to first(l10), "all4" to allTosses(l4).map { ep(it) }, "all10" to allTosses(l10).map { ep(it) },
                         "pics10" to p10.sub.map { i -> val p = got[i]!!; listOf(p.t, i in p4.sub, up(p.near), up(p.far), p.far?.height) },
                         // version 5, the exploration of the start limit ON (the main count uses first4/10 and all4/10)
-                        "on" to ONS.associate { o -> o.toString() to linkedMapOf("first4" to firstToss(l4, o)?.let { listOf(it.t, it.near) },
+                        "on" to ONS.associate { o -> onKey(o) to linkedMapOf("first4" to firstToss(l4, o)?.let { listOf(it.t, it.near) },
                             "first10" to firstToss(l10, o)?.let { listOf(it.t, it.near) }, "all4" to allTosses(l4, null, o).map { ep(it) },
                             "all10" to allTosses(l10, null, o).map { ep(it) }) })
                     if (++closeN % 25 == 0) progress("$id: close looks $closeN of ${allGroups.size}, %.0f s".format(java.util.Locale.ROOT, (System.nanoTime() - tp) / 1e9))

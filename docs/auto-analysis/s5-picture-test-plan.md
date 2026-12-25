@@ -1,4 +1,4 @@
-# S5: the picture test of the deep search (plan version 3, 2026-12-25)
+# S5: the picture test of the deep search (plan version 5, 2026-12-25)
 
 Task (manager GO, user: "ok do the test first"): the action points (b) and (c) of the deep search baseline. How many
 pictures each second do the quick look (the trigger pass) and the close look (the dense read) need to see a serve, and
@@ -166,10 +166,81 @@ B.  Each variant gives 2 numbers: first toss only / all tosses (the gain of more
 - New estimates: (a) 25 min; A about 3.3 h (A1 about 2.0 h at 0.21 s for each picture, A2 about 40 min, A3 35-60 min,
   the check 15 min); B about 65 min. All about 4.9 h.
 
+## 6d. Version 5: the setup check of the manager (2026-12-25, before any result)
+
+The manager did the setup check of the experiment skill. 4 changes, all before any result of A or B:
+
+1. Positive control. The only smoke window (w-m1015-01) has 1 far serve, and the baseline gave no toss there (far
+   wrist at most 0.68, ON 0.7; the app sees 0.73, a border case). So no run of the new code had found a toss. Control
+   run (25 Dec, 10/s, w-m1015-08 of Vika's match, 5 serves: 2 near, 3 far; 1101 pictures, 4.9 min, folder control/):
+   6 tosses. 3 of the 5 serves are seen, each 0.67-0.68 s before the contact (near 2 of 2, far 1 of 3). 3 far tosses
+   are at no serve. Result: the new baseline code finds tosses at the labeled serves.
+2. Progress lines. base writes a line each 500 pictures and pics each 500 quick-look pictures and each 25 close looks
+   (clock time, pictures done of all, seconds). Repeat of w-m1015-01 with the version 5 build: the people, the players
+   and the tosses are the same as in version 4 (ref_v4/); the pics of w-m1015-01 (1/s, 2/s, 4/s) are the same as the
+   version 4 smoke, without the times.
+3. Stop rule. loop_a.py has an estimate for each block from its video seconds. A block that takes 2 times its
+   estimate (at least 10 min) is stopped: only its own child processes and their trees. The block exits with 124, the
+   lock is free, the line goes to status.txt, and the normal retry applies. Test: a sleeping child process was stopped
+   after 3 s with exit code 124, and no process stayed.
+4. Exploration of the start limit ON of the toss (0.5, 0.6, 0.7, 0.8): serves seen and false finds for the baseline
+   and for each variant, from the saved data (no extra model run). The files hold the values: basetoss writes the
+   tosses for each ON ("tossesOn"); pics writes, for each close look, the first toss and all tosses for each ON ("on").
+   The baseline has the values for each picture of the window; a variant for each close-look picture (its groups do
+   not depend on ON, the trigger is 0.3). A3 (each frame) has no ON exploration. The main result stays ON 0.7. At ON
+   0.7 the new fields must be equal to the main fields: pics checks it for each close look (the lab first toss against
+   the app RoughServeDense.toss), and score.py checks the counts. On the smoke both were equal.
+
+The control, the repeat and the pics smoke ran with the version 5 build (the class snapshot a_pics/classes, from the
+commit of this text). The run order and the times of 6c stay.
+
+## Gate 1: the plan (the experiment skill)
+
+- Falsifiable: step A: "the baseline at 10/s sees 12-45 more of the 170 serves than the app of today (1/s + 4/s, first
+  toss only)". It is false if the baseline sees 3 or fewer more (A1, A2 of 6a). Step B: each variant closes a part of
+  that distance (6a B); a variant inside 3 serves of the app closes nothing.
+- Prediction, reason, limit, noise: in 6, 6a and 6b, written before any result. Noise: the run itself gives the same
+  numbers again (the repeat of w-m1015-01 was the same in each value). The limit of 3 serves is a judgement for the
+  choice of 170 serves in 4 matches, not a measured spread.
+- Value against cost: the user asked for this comparison ("Start tonight"); it gives the scale (baseline - app) for
+  each later improvement of the serve search. About 4.9 h at night, with the PC free.
+- Sufficient: the expected distance (12-45 serves) is more than the limit (3). Optimal: the check and the app (A2)
+  first, a difference in the check stops the queue. Clean: no rule is on (FAULT, SECOND_SERVE, NEAR_ROW, EDGE off);
+  only the pictures change between the variants.
+
+## Gate 2: the setup
+
+- The method answers the question: a "yes" (the baseline sees more) can also come from more raised arms at random
+  times. Control: the false finds are counted with the same limits, during a rally and between points; the positive
+  control shows tosses at the labeled contact (0.67 s before it).
+- Inputs (the open calls): DeepPictureLabMain reads the jobs file of its argument (a_pics/jobs_<m>.json, with the
+  video D:/PXL_20261015_1_Vika.mp4, D:/PXL_20261020_1_Iliya.mp4, D:/PXL_20261021_1_Stas.mp4,
+  D:/PXL_20261030_1_Edvard.mp4) and the frames of that video. score.py reads a_pics/truth.json, a_pics/jobs_<m>.json,
+  and the point marks in D:/bananashot-lab/ws/s4/serve/serve_truth.json.
+- Labels: each counted thing has a label: each serve in the label windows (also the faults), and the point marks for
+  the split "during a rally / between points".
+- Complete: serve_truth.json has 170 labelServes in the 45 labelWindowsMerged of the 4 matches (44 + 43 + 33 + 50), all
+  inside the windows; truth.json has 170. Counted again on 25 Dec.
+- Match rule: 6b (contact - 2.0 s .. + 1.0 s, one toss for each serve, the toss nearest contact - 0.63 s first).
+- The app of today: the lab copy of the app tracker and the app first toss (RoughServeDense.toss), no rule. It is a
+  copy, not the app path: the check block compares it with part B (the app deep search) on the missed-point pieces,
+  and a difference stops the queue.
+- No truth leak: the search reads only the video between the piece limits. The pieces come from the label windows, so
+  the false finds count only inside them. A3 reads each frame near the labeled contacts: A3 counts only the serves,
+  not false finds.
+- Control: the app of today on the same windows. m1116 and m1220 are not used. The search settings were chosen on
+  these 4 matches (see 2): the test compares the variants; it does not prove the level of the app.
+- One commit: the queue runs the class snapshot a_pics/classes (from the commit of this text); a build in the worktree
+  cannot change it.
+- Smoke: the control, the repeat and the pics smoke above; the progress lines show in smoke5.log.
+
 ## 7. Limits
 
 - 170 serves of 4 singles matches: a difference of 3 serves or less is inside the noise.
-- The truth has the contact only; the toss limits (-1.5 s .. +0.3 s) are my choice, set here before the run.
+- The truth has the contact only; the toss limits (-2.0 s .. +1.0 s, the user, 6b) are set before the run.
+- The toss limit ON 0.7 is fixed for all sources. So the baseline is "the same rule on all pictures", not "the best
+  that is possible": a far wrist at 0.68 (w-m1015-01) is no toss for each source. The ON exploration (6d) shows how
+  the counts change with ON; it is not the main result, and a value that looks best there is not proven.
 - Times: a run on this PC with the GPU; other programs are logged each 2 min.
 - The baseline at 10/s is not the full baseline: A3 checks each frame only near the serves (missed and a sample).
 - The baseline costs about 2.8 h on these windows (0.29 s per picture, 34,690 pictures).

@@ -7,7 +7,7 @@ import kotlin.math.ceil
 
 /**
  * S5 lab measure (gap program, 2026-12-25, the picture test of the deep search; plan in
- * docs/auto-analysis/s5-picture-test-plan.md, version 2). The app code is not changed.
+ * docs/auto-analysis/s5-picture-test-plan.md, version 5: progress lines, the ON exploration). The app code is not changed.
  *
  * For each piece (a time span of one video) the recognition steps of the deep search with more pictures, and no rule:
  * - the quick look (the trigger pass) at 1, 2 and 4 pictures each second: the keyframes, and for 2/s and 4/s the frames
@@ -115,7 +115,27 @@ object DeepPictureLabMain {
      * [RoughServeDense.MIN_PICTURES]); an episode with an episode of the other end that starts within
      * [RoughServeDense.BOTH_S] is not a toss.
      */
-    fun allTosses(pics: List<RoughServeDense.Pic>, localS: Double? = null): List<Ep> {
+    fun allTosses(pics: List<RoughServeDense.Pic>, localS: Double? = null, on: Double = RoughServeDense.ON): List<Ep> {
+        val eps = episodes(pics, localS, on)
+        return eps.filter { e -> eps.none { it.near != e.near && abs(it.start - e.start) < RoughServeDense.BOTH_S } }.sortedBy { it.start }
+    }
+
+    /** The values of the start limit ON for the exploration (version 5); the main count uses [RoughServeDense.ON]. */
+    val ONS = listOf(0.5, 0.6, 0.7, 0.8)
+
+    /**
+     * The first toss as [RoughServeDense.toss] (the same series and episodes), with the start limit [on]: the episode
+     * with the first start; null when there is none, or when the other end has an episode that starts within
+     * [RoughServeDense.BOTH_S]. With [RoughServeDense.ON] it must give the result of the app ([check] in [pics]).
+     */
+    fun firstToss(pics: List<RoughServeDense.Pic>, on: Double): Ep? {
+        val eps = episodes(pics, null, on)
+        val first = eps.minByOrNull { it.start } ?: return null
+        return if (eps.any { it.near != first.near && abs(it.start - first.start) < RoughServeDense.BOTH_S }) null else first
+    }
+
+    /** The toss episodes of each end, before the rule of the other end (see [allTosses]). */
+    private fun episodes(pics: List<RoughServeDense.Pic>, localS: Double?, on0: Double): List<Ep> {
         val sorted = pics.sortedBy { it.t }
         val far = sorted.mapNotNull { it.far }
         val fx0 = if (far.isEmpty()) 0.0 else RoughServe.median(far.map { it.cx.toDouble() })
@@ -135,7 +155,7 @@ object DeepPictureLabMain {
             var on = -1
             for (i in 0..sorted.size) {
                 val x = if (i < sorted.size) v[i] else Double.NaN
-                if (on < 0 && !x.isNaN() && x >= RoughServeDense.ON) on = i
+                if (on < 0 && !x.isNaN() && x >= on0) on = i
                 else if (on >= 0 && !(!x.isNaN() && x >= RoughServeDense.OFF)) {
                     if (i - on >= RoughServeDense.MIN_PICTURES) {
                         val peak = (on until i).maxBy { v[it] }
@@ -145,8 +165,16 @@ object DeepPictureLabMain {
                 }
             }
         }
-        return eps.filter { e -> eps.none { it.near != e.near && abs(it.start - e.start) < RoughServeDense.BOTH_S } }.sortedBy { it.start }
+        return eps
     }
+
+    /** A progress line with the clock time (at least each [PROGRESS_N] pictures, so a long piece shows that it lives). */
+    private fun progress(text: String) {
+        println(java.time.LocalTime.now().withNano(0).toString() + " " + text)
+        System.out.flush()
+    }
+
+    private const val PROGRESS_N = 500
 
     private fun up(p: RoughPose.Person?): Double = p?.let { RoughServe.wristUp(it) } ?: Double.NaN
 
@@ -198,6 +226,7 @@ object DeepPictureLabMain {
                 var decodeN = 0L
                 var modelN = 0L
                 val people = ArrayList<List<Any>>()
+                val tp = System.nanoTime()
                 for (chunk in times.chunked(RoughServeStage.DENSE_CHUNK)) {
                     val a = System.nanoTime()
                     val imgs = media.framesAt(video, probe, chunk.toDoubleArray(), false, start)
@@ -216,13 +245,14 @@ object DeepPictureLabMain {
                         fun index(p: RoughPose.Person?) = if (p == null) -1 else read.entries.first { it.value === p }.key
                         people.add(listOf(chunk[j], chunk[j] in keys, boxes.map { it.toList() }, read.map { (i, p) -> listOf<Any>(i) + DeepBaselineLabMain.person(p) },
                             index(n), index(f)))
+                        if (people.size % PROGRESS_N == 0) progress("base $id: ${people.size} of ${times.size} pictures, %.0f s".format(java.util.Locale.ROOT, (System.nanoTime() - tp) / 1e9))
                     }
                 }
                 val tmp = File(outDir, "$id.json.tmp")
                 mapper.writeValue(tmp, linkedMapOf("id" to id, "t0" to t0, "t1" to t1, "rate" to rate, "size" to listOf(w, h), "pictures" to people.size,
                     "decodeS" to decodeN / 1e9, "modelS" to modelN / 1e9, "people" to people))
                 tmp.renameTo(out)
-                println("base $id: ${people.size} pictures, decode %.1f s, models %.1f s".format(java.util.Locale.ROOT, decodeN / 1e9, modelN / 1e9))
+                progress("base $id: ${people.size} pictures, decode %.1f s, models %.1f s".format(java.util.Locale.ROOT, decodeN / 1e9, modelN / 1e9))
             }
         }
     }
@@ -257,6 +287,7 @@ object DeepPictureLabMain {
             fun box(p: RoughPose.Person?) = if (p == null) emptyList() else listOf(p.x1, p.y1, p.x2, p.y2, p.score)
             val eps = allTosses(pics, BASE_LOCAL_S)
             mapper.writeValue(File(dir, "${id}_toss.json"), linkedMapOf("id" to id, "tosses" to eps.map { listOf(it.t, it.near, it.start) },
+                "tossesOn" to ONS.associate { o -> o.toString() to allTosses(pics, BASE_LOCAL_S, o).map { listOf(it.t, it.near, it.start) } },
                 "players" to pics.map { listOf(it.t, up(it.near), up(it.far), box(it.near), box(it.far)) }))
             println("basetoss $id: ${pics.size} pictures, ${eps.size} tosses")
         }
@@ -305,6 +336,9 @@ object DeepPictureLabMain {
                 val pics = QS.associateWith { ArrayList<List<Any?>>() }
                 val trig = QS.associateWith { ArrayList<Double>() }
                 var read2N = 0L
+                val tp = System.nanoTime()
+                val qAll = QS.sumOf { qTimes[it]!!.size }
+                var qDone = 0
                 for (part in keys.chunked(8)) {
                     val p0 = part.first()
                     val p1 = keys.getOrNull(keys.indexOf(part.last()) + 1) ?: (t1 + 1e-6)
@@ -333,6 +367,7 @@ object DeepPictureLabMain {
                             val tr = RoughDeepSearch.isTrigger(n, f)
                             if (tr) trig[q]!!.add(t)
                             pics[q]!!.add(listOf(t, t in keySet, up(n), up(f), f?.height, tr, n != null, f != null))
+                            if (++qDone % PROGRESS_N == 0) progress("$id: quick looks ${qDone} of $qAll pictures, %.0f s".format(java.util.Locale.ROOT, (System.nanoTime() - tp) / 1e9))
                         }
                     }
                 }
@@ -343,7 +378,9 @@ object DeepPictureLabMain {
                     gs.map { it[0] to it[1] }
                 }
                 val dense = LinkedHashMap<Pair<Double, Double>, Map<String, Any?>>()
-                for (g in groups.values.flatten().distinct().sortedBy { it.first }) {
+                val allGroups = groups.values.flatten().distinct().sortedBy { it.first }
+                var closeN = 0
+                for (g in allGroups) {
                     val p4 = RoughDeepSearch.densePlan(frames, g.first, g.second)
                     val p10 = densePlan(frames, g.first, g.second, 10.0)
                     check(p4.ten.contentEquals(p10.ten) && p4.anchors == p10.anchors && p10.sub.containsAll(p4.sub)) { "dense plans differ at $g" }
@@ -406,15 +443,22 @@ object DeepPictureLabMain {
                     val l10 = p10.sub.map { got[it]!! }
                     fun ep(e: Ep) = listOf(e.t, e.near, e.start)
                     fun first(l: List<RoughServeDense.Pic>) = RoughServeDense.toss(l)?.let { listOf(it.t, it.near) }
+                    // version 5: the lab copy of the first toss must give the app result at the app limit
+                    for (l in listOf(l4, l10)) check(firstToss(l, RoughServeDense.ON)?.let { listOf(it.t, it.near) } == first(l)) { "firstToss differs from the app at $g" }
                     dense[g] = linkedMapOf("a" to g.first, "b" to g.second, "clock4" to c4.map(), "clock10" to c10.map(),
                         "first4" to first(l4), "first10" to first(l10), "all4" to allTosses(l4).map { ep(it) }, "all10" to allTosses(l10).map { ep(it) },
-                        "pics10" to p10.sub.map { i -> val p = got[i]!!; listOf(p.t, i in p4.sub, up(p.near), up(p.far), p.far?.height) })
+                        "pics10" to p10.sub.map { i -> val p = got[i]!!; listOf(p.t, i in p4.sub, up(p.near), up(p.far), p.far?.height) },
+                        // version 5, the exploration of the start limit ON (the main count uses first4/10 and all4/10)
+                        "on" to ONS.associate { o -> o.toString() to linkedMapOf("first4" to firstToss(l4, o)?.let { listOf(it.t, it.near) },
+                            "first10" to firstToss(l10, o)?.let { listOf(it.t, it.near) }, "all4" to allTosses(l4, null, o).map { ep(it) },
+                            "all10" to allTosses(l10, null, o).map { ep(it) }) })
+                    if (++closeN % 25 == 0) progress("$id: close looks $closeN of ${allGroups.size}, %.0f s".format(java.util.Locale.ROOT, (System.nanoTime() - tp) / 1e9))
                 }
                 mapper.writeValue(out, linkedMapOf("id" to id, "t0" to t0, "t1" to t1, "size" to listOf(w, h),
                     "quick" to QS.associate { q -> q.toString() to linkedMapOf("clock" to clocks[q]!!.map(), "pictures" to pics[q]!!.size,
                         "groups" to groups[q]!!.map { listOf(it.first, it.second) }, "pics" to pics[q]) },
                     "read2S" to if (read2) read2N / 1e9 else null, "dense" to dense.values.toList()))
-                println("$id: ${keys.size} keyframes; groups " + QS.joinToString(" ") { "$it/s ${groups[it]!!.size}" } + "; close looks ${dense.size}")
+                progress("$id: ${keys.size} keyframes; groups " + QS.joinToString(" ") { "$it/s ${groups[it]!!.size}" } + "; close looks ${dense.size}")
             }
         }
     }

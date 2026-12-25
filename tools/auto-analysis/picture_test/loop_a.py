@@ -5,7 +5,9 @@ each window (normal lock), then the tosses (no model). A3: the baseline on each 
 A STOP file (D:/bananashot-lab/ws/s5/a_arm/STOP) stops the loop before the next block. Done files are skipped.
 Version 4 (2026-12-25): first the second m1116 pair of the deep speed check (speed-old, speed-s12: the app deep search
 old and with the 2 speed-ups, ws/s5/a_speed); last step B: the quick looks 2/s and 4/s with the close looks 4/s and
-10/s (TIME lock). Use: loop_a.py [first block]"""
+10/s (TIME lock). Version 5 (2026-12-25): an estimate for each block from its video seconds; a block that takes 2 times its
+estimate (at least 10 min) is stopped (only its own process tree), the lock is freed, and the normal retry applies.
+Use: loop_a.py [first block]"""
 import json, os, subprocess, sys, time, glob, threading, re
 sys.path.insert(0, 'D:/bananashot-lab/ws/s5/a_pics')
 sys.path.insert(0, 'D:/bananashot-lab/ws/s5/a_base')
@@ -18,7 +20,32 @@ STOP = r'D:\bananashot-lab\ws\s5\a_arm\STOP'
 MIDS = ('m1015', 'm1020', 'm1021', 'm1030')
 MISS = ('m1015', 'm1016', 'm1021', 'm1030', 'm1220')
 SPEED = r'D:\bananashot-lab\ws\s5\a_speed'
-BLOCKS = [('speed-old', True, 13), ('speed-s12', True, 12)] + [('check-' + m, False, 3) for m in MISS] + [('A2-' + m, True, 10) for m in MIDS] + [('A1-' + m, False, 31) for m in MIDS] + [('A3', False, 45)] + [('B-' + m, True, 16) for m in MIDS]
+# the estimates (min): from the video seconds of each block (A1: 10/s at 0.21 s for each picture; the control of version 5: 0.24 s)
+CHECK_MIN = dict(m1015=3, m1016=5, m1021=3, m1030=3, m1220=10)
+A2_MIN = dict(m1015=12, m1020=11, m1021=8, m1030=11)
+A1_MIN = dict(m1015=36, m1020=33, m1021=23, m1030=33)
+B_MIN = dict(m1015=19, m1020=17, m1021=12, m1030=17)
+BLOCKS = [('speed-old', True, 13), ('speed-s12', True, 12)] + [('check-' + m, False, CHECK_MIN[m]) for m in MISS] + [('A2-' + m, True, A2_MIN[m]) for m in MIDS] \
+    + [('A1-' + m, False, A1_MIN[m]) for m in MIDS] + [('A3', False, 45)] + [('B-' + m, True, B_MIN[m]) for m in MIDS]
+HUNG = 124   # the exit code of a block that the stop rule stopped
+MIN_LIMIT = 10   # min: the smallest stop limit
+STOPPED = [False]   # set by the stop rule before it stops the processes: the block then exits with HUNG
+
+
+def watchdog(name, minutes):
+    """Stops this block (its own child processes and their trees, then this process) after 2 x its estimate."""
+    limit = max(2 * minutes, MIN_LIMIT)
+    def stop():
+        STOPPED[0] = True
+        status(f'{name}: {limit} min = 2 x the estimate of {minutes} min: the stop rule stops the block (own process tree); the lock is freed')
+        out = subprocess.run(['powershell', '-NoProfile', '-Command', f"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={os.getpid()}').ProcessId"],
+                             capture_output=True, text=True).stdout
+        for pid in out.split():
+            if pid.isdigit(): subprocess.run(['taskkill', '/PID', pid, '/T', '/F'], capture_output=True)
+        os._exit(HUNG)
+    t = threading.Timer(limit * 60, stop)
+    t.daemon = True
+    t.start()
 
 
 def status(text):
@@ -54,6 +81,7 @@ def one(name):
             peak = any(float(v) >= 10.0 for v in re.findall(r' ([0-9.]+)%', x.split('top:')[1].split(';')[0])) if 'top:' in x else False
             open(os.path.join(B, 'logs', name + '_load.txt'), 'a').write(time.strftime('%H:%M:%S ') + ('PEAK ' if peak else '') + x + '\n')
     threading.Thread(target=sample, daemon=True).start()
+    watchdog(name, dict((b[0], b[2]) for b in BLOCKS)[name])
     kind, _, m = name.partition('-')
     if kind == 'speed':
         sys.path.insert(0, SPEED)
@@ -94,7 +122,7 @@ def loop(first=None):
             status(f'{name}: rc {rc}, {(time.time() - t) / 60:.1f} min; after: {load()}')
             if rc != 0:
                 failed.append((name, rc))
-                status(f'{name}: error rc {rc} (log logs/{name}.log); the loop goes on')
+                status(f'{name}: ' + ('stopped by the stop rule' if rc == HUNG else f'error rc {rc}') + f' (log logs/{name}.log); the loop goes on')
                 if attempt == 1 and len([x for x in failed if x[1] == rc]) >= 2: status(f'two blocks failed with rc {rc}: the loop stops'); return
                 continue
             if name == 'check-' + MISS[-1]:
@@ -117,5 +145,6 @@ def loop(first=None):
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'one':
-        sys.exit(one(sys.argv[2]))
+        rc = one(sys.argv[2])
+        sys.exit(HUNG if STOPPED[0] else rc)
     loop(*(sys.argv[1:2]))

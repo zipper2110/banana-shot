@@ -1092,3 +1092,52 @@ The work for the paid version is in `backlog-paid.md`.
 - Built on 2026-12-25. The cockpit deploy needs the word of the user.
 - Not solved: a setup that fails before the first start of the app sends
   nothing. The test of the signed installer (release checklist) covers it.
+
+### B-91 Export each rally as a separate video
+
+- Asked by the user on 2026-12-25. An export option that writes each rally to
+  its own video file, in place of one video with all rallies.
+- Reason: a person who edits the video by hand in a different editor needs the
+  rallies as separate clips.
+- Now an export always writes one file. Rallytics can already save each point
+  as its own file (`docs/marketing/seo.md`).
+- Open questions:
+  - The place of the option on the Export tab, and its name.
+  - The overlays: the scoreboard and the comments in the clips, or clean clips
+    with no overlays, or the settings of the Export tab as now.
+  - The replays, the statistics card, and the set cards: part of a clip,
+    separate files, or not in this export.
+  - The file names and the folder. The files must sort in match order. The
+    name can also have the score.
+  - The encode: a new encode of each clip, or a copy of the source video with
+    no quality loss. A copy is fast, but it can start only at a keyframe, and
+    it cannot have overlays, colors, or a crop.
+  - The queue: one job for all clips, and what stays after a cancel or an
+    error.
+  - Free or paid version.
+- When this is released: correct the site guides that name separate files as
+  an advantage of Rallytics (`guides/bananashot-vs-rallytics` and
+  `guides/swingvision-alternatives-windows`, in all languages).
+- Done when: the user turns on the option, and the export writes one playable
+  file for each kept rally, in match order.
+
+### B-92 Export only the selected rallies
+
+- Asked by the user on 2026-12-25. The user selects some rallies, and the
+  export has only these rallies.
+- Now the choice is "Full video", "Only points", or "Only favorites". The
+  filter by point detail (B-69) selects by a rule, only in the paid version
+  and only with advanced scoring. The user cannot pick rallies one by one for
+  one export without a change of the favorites.
+- It must work together with B-91: the selected rallies as one video, or as
+  separate files.
+- The scoreboard shows the correct score of the match for each selected rally,
+  as "Only favorites" does.
+- Open questions:
+  - The place of the selection: the points list of the Points tab, or a list
+    on the Export tab.
+  - Whether the project saves the selection, or it is for one export only.
+  - How it works with the favorites and with the filter of B-69.
+  - Free or paid version.
+- Done when: the user selects rallies that are not favorites, and the export
+  has only these rallies, with the correct score.

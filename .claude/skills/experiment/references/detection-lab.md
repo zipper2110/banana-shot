@@ -20,7 +20,11 @@ Check a path or a count again before you use it.
   files on the branches of the streams (`git branch -r`), and
   `D:\bananashot-lab\ws\<stream>\`.
 - `tools/auto-analysis/matches.json`: the video, the project and the type of each
-  match.
+  match (m1220 is not in it).
+- `D:\bananashot-lab`: data, models, the Python environment (`venv`). Disk C is
+  almost full, so all lab output goes to D. Write new output to
+  `D:\bananashot-lab\ws\<stream or topic>\`. Do not replace a file that another
+  run can read.
 
 Names for the reports (the author, Dima, plays in each match):
 
@@ -28,11 +32,8 @@ Names for the reports (the author, Dima, plays in each match):
 |---|---|
 | m1015 Vika, m1020 Iliya, m1021 Stas, m1030 Edvard, m1113 Misha, m1116 Igor | m1001 and m1016 with Yana against Iliya and Marina |
 
-m1220 is the match with Yana, and m1017 is beach tennis.
-- `D:\bananashot-lab`: data, models, the Python environment (`venv`). Disk C is
-  almost full, so all lab output goes to D. Write new output to
-  `D:\bananashot-lab\ws\<stream or topic>\`. Do not replace a file that another
-  run can read.
+m1220 is the singles match against Yana (December), and m1017 is beach tennis.
+Yana is in three matches, so say which one.
 
 ## Where to write
 

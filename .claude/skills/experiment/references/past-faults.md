@@ -24,6 +24,14 @@ gate 3.
 | 2026-12-22 | A limit from the lab ("8 finds") did not hold in the app, because the lab check had no serve data on some rows. | Does the lab path do the same as the app path? |
 | 2026-12-23 | The plan left out some variants, because of a prediction that they are bad. The user asked for the full grid. The prediction was wrong: a low frame rate did little harm. | Did you remove a variant because of a guess? |
 
+## During the run
+
+| Date | What went wrong | Check |
+|---|---|---|
+| 2026-12-10 | The plan was 25 min. The run was stopped after 1 h 54 min, because it was about 50 times slower than planned. It wrote no progress lines, so nobody saw it earlier. | Is there a progress line every 5 minutes, and an estimate from a timed part? |
+| 2026-12-09 | A session crashed, and its run froze. The run held the lock of the PC for 49 minutes and did nothing. | Is the run detached? When was the newest line? |
+| 2026-12-22 | The app restarted at 00:14 and stopped the queue of the night before any test had run. The queue started again at 01:09. | Did you look a few minutes after the start, and then every 10 to 30 minutes? |
+
 ## Time
 
 | Date | What went wrong | Check |

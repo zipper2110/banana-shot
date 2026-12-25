@@ -46,6 +46,7 @@ build/
 /feedback-worker/.wrangler/
 /.wrangler/
 /site/.wrangler/
+/site/dist/
 /cockpit-worker/node_modules/
 /cockpit-worker/.dev.vars
 /cockpit-worker/.wrangler/

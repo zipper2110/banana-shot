@@ -199,6 +199,8 @@ Phase 2.
      no thumbnail tool.
    Check these facts again every 6 months, or when a user reports a change.
    Change the date on the page and in the JSON-LD (`dateModified`).
+   The Rallytics facts were checked again on 2026-12-24 (see item 8). The
+   facts of SwingVision and Tennis Studio still have the date 2026-10-18.
 6. How to make a padel match video with a scoreboard. Done on 2026-10-18:
    `/guides/padel-match-video-scoreboard/`.
 7. Phone or computer: where to edit a tennis match video. Done on
@@ -207,6 +209,136 @@ Phase 2.
    `docs/marketing/strategy.md`, section "Edit on the computer, not on the
    phone". The page names no other app. The screens drawing compares the
    ball by area, with the 24-inch monitor as the reference.
+
+8. BananaShot or Rallytics: a separate comparison article (site decision
+   111, B-81). Started on 2026-12-24. The author chose version 1 "Side by
+   side" of `design/rallytics-article/` (decision 112). Page:
+   `/guides/bananashot-vs-rallytics/`, with `Article` and `FAQPage`
+   JSON-LD. Links to it: the guides index, the "More guides" list of each
+   guide, and a sentence in "SwingVision alternatives for Windows", "How to
+   cut the dead time", and "How to make a highlights video". The words
+   "Rallytics alternative" are in one question.
+   The author looked at the Rallytics app again in December 2026 and saw
+   that it now keeps the score ("some kind of scoring"). Thus the page says
+   that Rallytics keeps the score, with no source note. The scoreboard
+   (corners, sizes) and the match statistics still say "according to its
+   Store page", because the author did not check them. The October test
+   gives only impressions of an older version; nothing about freezes in
+   December. The page describes only the released
+   app (2.0.0). It gives no accuracy or speed comparison, because we did
+   not measure Rallytics.
+   Facts of Rallytics. S7 read each page on 2026-12-24 and did not install
+   the app:
+   - Home page `https://rallytics.app/`: a desktop app for macOS and
+     Windows. It finds the rallies, cuts the time between them, and has an
+     editor to fix what it missed. 60 free minutes of analysis, no card.
+     Micro Pack $5.99 for 3 hours (use in 2 months). Mega Pack $12.99 for
+     8 hours (use in 4 months). Annual Pass $79.99 for 6 hours each month
+     for 12 months (the hours of a month expire at its end). All one-time,
+     no automatic renewal. The app makes a low-resolution copy on the
+     computer and sends only that copy for analysis. The cut and the
+     export use the original file on the computer. The export is a quick
+     join, or a video with an intro card, an outro, and transitions. You
+     drag the clips into the order that you want. Any length, any
+     resolution, no set camera position.
+   - Microsoft Store `https://apps.microsoft.com/detail/9nk54rvvwz23`
+     (read on 2026-12-24 from the page data, because the visible text
+     needs JavaScript). This is the newest source, and it wins over the
+     site pages. Last update 2026-12-22. Release notes of that update:
+     "Score & Stats" for a match across all its videos; match intro and
+     statistics cards in three styles (Broadcast, Lower third, Poster),
+     the same as the on-screen scoreboard; your own intro and outro cards
+     (a color, a video frame, or an image, with text boxes); each rally as
+     its own video file, with a list of the clips; an export queue; MKV
+     and WebM. Description and feature list: keep the score point by
+     point in the Rally Editor (keys 1 and 2), and games, sets, and
+     tiebreaks follow; a scoreboard over each rally of a highlights movie,
+     in any corner, in three sizes; match statistics from the score:
+     points won on serve and return, break points, set and match points;
+     a Rally Library of all projects with tags and filters; more than one
+     video in a project; 60 free minutes, valid for 30 days after the
+     sign-up; an account and the internet for the analysis; Windows 10 or
+     later (64-bit), 8 GB RAM recommended. Languages of the listing:
+     English (United States) only. Size about 160 MB. In the Store since
+     2026-06-11. No rating. Screenshot captions show a review workspace,
+     projects, more videos per project, the analysis, and a library of
+     exported reels. The site has no public changelog (S7 tried
+     /changelog/ and similar addresses: 404).
+   - Conflict about the score (2026-12-24). The FAQ on rallytics.app says
+     that scoring is in planning. The Microsoft Store text describes the
+     finished function in detail (keys 1 and 2, games, sets, tiebreaks, a
+     scoreboard in any corner and in 3 sizes), and its release notes of
+     2026-12-22 list "Score & Stats". The Store text is more specific and
+     newer, so the FAQ is probably old. We did not see the function in the
+     app. The manager saw that the Store screenshots are old (one shows
+     v1.0.4, June 2026) and show no score. Rule for the page: Rallytics
+     has a score, a scoreboard, and statistics "according to its Microsoft
+     Store page". Never write "no score" or "in planning" as our statement.
+     The Store page is for Windows: say nothing about the score on the Mac.
+     The number of scoreboard styles is not given for the scoreboard
+     itself: the release notes give 3 styles (Broadcast, Lower third,
+     Poster) for the intro and statistics cards, "shared with the
+     on-screen scoreboard". The page compares only 19 styles (ours)
+     against "any corner and 3 sizes" (their Store page).
+   - FAQ `https://rallytics.app/faq/`: no phone app and no web version.
+     Score: "not today", it is "in planning" (out of date: the Store lists
+     the score since 2026-12-22). No shot statistics, no ball
+     speed, no line calls. Tennis only (no pickleball, no padel). An
+     account with an email address; the sign-in is a code by email. A
+     failed analysis does not use hours. An hour of video takes "usually a
+     few minutes". The export is an MP4 file. No limit on the video length.
+   - Download `https://rallytics.app/download/`: Mac: macOS 12 or later,
+     Apple Silicon, version 2.2.0, 125 MB. Windows: Windows 10 or later,
+     x64, from the Microsoft Store.
+   - Privacy `https://rallytics.app/privacy/` (effective 2026-11-26): the
+     server deletes the low-resolution copy within 24 hours. An outside AI
+     model service analyzes the copy (the page names it). The app collects
+     the feature use, linked to the account. Operated from Canada.
+   - Guide `how-tennis-rally-detection-works` (2026-08-27): it reads the
+     scene and does not follow the ball. Thus the camera angle matters
+     less, and it gives no numbers such as the first-serve percentage.
+   - Guide `fix-missed-tennis-rallies` (2026-09-13): the Rally Editor lists
+     the rallies and the gaps, sorts the gaps by length, and can add,
+     split, join, and move a rally, with undo. The numbers of the found
+     rallies do not change (an added rally between 11 and 12 is "11a").
+   - Guide `swingvision-alternative` (updated 2026-12-01): scoring and match
+     statistics: "Rallytics does none of it" (out of date, see the Store).
+   - Guide `tennis-video-editor-for-windows` (updated 2026-12-01): the
+     analysis needs the internet; the review, the cut, and the export do
+     not. It can copy the video to the project folder or use the original
+     where it is. This page still says "the two included hours", and the
+     guide `cut-dead-time-tennis-video` says "a couple of hours". The other
+     pages say 60 free minutes. Use 60 minutes.
+   - Guide `make-tennis-highlight-clips`: you can mark favorites. Two export
+     modes: a quick join, or "Creative mode" with an intro, an outro, and
+     transitions. For music or titles, it says to use another editor.
+   - Not listed on its pages or in the Store: color correction, crop,
+     rotation, a YouTube thumbnail tool, an export of the full match with
+     the time between points, doubles or padel rules (only "games, sets
+     and tiebreaks"). The page says "not listed on its pages" for these,
+     never "no".
+   The author's test (October 2026, the version of that time): the app
+   froze often and the interface was hard to use. The functions of the
+   test ("only the cut, no score") are out of date. Use the test only for
+   these impressions, with the date, and say that the app changed since.
+   The real differences, all checked on 2026-12-24 (BananaShot: 2.0.0):
+   free against hours to buy; the analysis on the computer against an
+   upload of a low-resolution copy; no account against an account and the
+   internet; tennis, padel, beach tennis, and table tennis against tennis
+   only; 19 scoreboard styles against a scoreboard in any corner and 3
+   sizes (their Store page); 11 app languages against
+   English in the Store listing. Rallytics has and BananaShot 2.0.0 does
+   not: an intro card, your own intro and outro cards, transitions, your
+   own clip order, each rally as its own file, a library with tags across
+   projects. Both: favorites, more than one video for a match, and (for
+   Rallytics according to its Store page) a score, a scoreboard, and match
+   statistics.
+   Facts of BananaShot 2.0.0 for the page: 11 app languages; more than
+   one video file in a project ("Add videos"); no export of each point as
+   its own file; no transitions between points,
+   no intro or outro card, and the points stay in the match order (the
+   export has a statistics card and set and game summaries, but no intro).
+   The fade in the export code is a color fade, not a transition.
 
 All guides have a "More guides" list at the end. Each guide has the same
 head, header, and footer as the first guide. When you change one of them,
@@ -261,8 +393,8 @@ channels of `strategy.md`. It adds these rules for search:
 
 - Pages for coaches and for parents of junior players, when real users of
   these groups give quotes.
-- A Spanish version of the site with `hreflang`, after the Spanish UI
-  (B-11).
+- Done on 2026-12-25: the site in all app languages with `hreflang` (site
+  decisions 114 to 116).
 - A macOS page only when the macOS version exists.
 - `llms.txt`: a short text file for AI tools. No large AI engine confirms
   that it uses the file. Add it only when the other work is done. It takes

@@ -796,6 +796,12 @@ The work for the paid version is in `backlog-paid.md`.
   for analysis; a free tier and paid hour packs; an editor with
   transitions, but no scoreboard, statistics or color tools. Check each
   fact again before the page goes live.
+- Started on 2026-12-24 by the author: the separate Rallytics article (site
+  decision 111). The prices on rallytics.app on 2026-12-24: 60 minutes free;
+  $5.99 for 3 hours (use in 2 months); $12.99 for 8 hours (use in 4 months);
+  $79.99 for a year with 6 hours each month. It has its own guides
+  (SwingVision alternative, editors for Windows and Mac, dead time); none
+  names BananaShot.
 - Articles: add more guides in `site/public/guides` (now 6).
 - Search: improve the search engine optimization: titles and
   descriptions, structured data, `sitemap.xml`, internal links, and the
@@ -1048,3 +1054,41 @@ The work for the paid version is in `backlog-paid.md`.
   windows.
 - Done when: the hotkey suite (B-88) also presses the letter keys with the
   Russian language, on Windows and on macOS, and it is green.
+- State on 2026-12-24: parked. The user cannot repeat the fault, and 5 tests
+  on Windows also show no fault: a plain window, the Points tab, a start with
+  Russian active, the app language Russian, and the real video player. The
+  user: "let's consider it fine for now". No fix, and not a condition for
+  2.1.0. The tests are on the branch `s3/hotkey-layouts` (not merged).
+- macOS (S6, the real MacBook, 2026-12-24): also no fault. In a test window,
+  the 11 letters, Cmd+Z and Cmd+R work with Russian as with ABC. The JDK
+  source agrees: the key code follows the place of the key. Not tested on
+  the Mac: the app itself.
+- Closed as "cannot be repeated". Open it again when a user reports it with
+  the key and the screen.
+
+### B-90 Exact download numbers: bursts and app updates
+
+- Asked by the user on 2026-12-25. The cockpit showed 16 setup downloads and
+  2 new installs for 2026-12-24, and the user was afraid of a broken install.
+- Facts: 15 of the 16 downloads were for Windows. A normal day has 0 to 5.
+  On the same day, the site had 18 desktop visits from the US with no source
+  and almost no more clicks (3 such visits in the 34 days before). It looks
+  like a program, but it is not proven. The user wrote a comment on Reddit
+  that day. A click on Reddit normally gives the source "reddit.com", and no
+  visit of that day has it. The comment had only the name of the app, and the
+  link is in the profile of the user. The cause stays unknown.
+- "Update and restart" downloads the setup file, so an update of a user also
+  counted as a setup download. Until 2026-12-23, Windows had 83 setup
+  downloads and 34 first starts (versions 1.4.0 to 2.0.0).
+- Decided by the user on 2026-12-25:
+  1. The cockpit keeps the installer downloads of each hour and shows the
+     busiest hours. Thus a burst is visible.
+  2. From 2.1.0, a release has a copy of each installer for the app:
+     `BananaShot-win-Update.exe` and `BananaShot-osx-Update.pkg`. `latest` in
+     `release/version-policy.json` gives their URLs. The cockpit counts them
+     as app updates. The app needs no change, and 2.0.0 also uses the URLs.
+- Before the publish of 2.1.0: change the two URLs in the version policy of
+  the branch `s7/release-2.1.0` to the copies.
+- Built on 2026-12-25. The cockpit deploy needs the word of the user.
+- Not solved: a setup that fails before the first start of the app sends
+  nothing. The test of the signed installer (release checklist) covers it.

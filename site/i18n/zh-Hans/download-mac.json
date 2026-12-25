@@ -1,0 +1,19 @@
+{
+  "Download BananaShot, the tennis match video editor, for Macs with Apple Silicon and macOS 15 or later. Install steps, system needs, and updates.": "下载网球比赛视频剪辑软件 BananaShot，支持搭载 Apple 芯片、运行 macOS 15 或更新版本的 Mac。安装步骤、系统要求和更新说明。",
+  "Download BananaShot for Mac": "下载 BananaShot Mac 版",
+  "BananaShot for Mac": "BananaShot Mac 版",
+  "Download for Mac": "下载 Mac 版",
+  "For Macs with Apple Silicon (M1 or later) and macOS 15 or later. The installer is about 408 MB. Version 2.0.0, released on 2026-12-20. <a>What's new</a>": "适用于搭载 Apple 芯片（M1 或更新）、运行 macOS 15 或更新版本的 Mac。安装包约 408 MB。版本 2.0.0，发布于 2026-12-20。<a>新功能</a>",
+  "System needs <span>macOS 15 or later, Apple Silicon</span>": "系统要求 <span>macOS 15 或更新版本，Apple 芯片</span>",
+  "macOS 15 Sequoia or later": "macOS 15 Sequoia 或更新版本",
+  "A Mac with Apple Silicon (M1 or later). Macs with an Intel processor are not supported.": "搭载 Apple 芯片（M1 或更新）的 Mac。不支持搭载 Intel 处理器的 Mac。",
+  "The app uses the video encoder of the Mac (VideoToolbox).": "应用使用 Mac 的视频编码器（VideoToolbox）。",
+  "Not necessary when you select \"Install for me only\".": "选择“仅为我安装”时不需要。",
+  "Download <code>BananaShot-osx-Setup.pkg</code> and open it. The installer and the app are signed and notarized by Apple, so macOS opens them with no warning.": "下载 <code>BananaShot-osx-Setup.pkg</code> 并打开它。安装包和应用都有签名，并经过 Apple 公证，所以 macOS 打开时不会显示警告。",
+  "Follow the steps of the installer. When it asks where to install, select <strong>Install for me only</strong>. Then you do not need an administrator password.": "按照安装器的步骤操作。当它询问安装位置时，选择<strong>仅为我安装</strong>。这样就不需要管理员密码。",
+  "The installer installs the app and starts it.": "安装器会安装应用并启动它。",
+  "<strong>Where is the app?</strong> With \"Install for me only\", the app is in the Applications folder of your home folder (<code>~/Applications</code>), not in the Applications folder of the Finder sidebar. Spotlight and Launchpad find it. To keep it in the Dock, right-click its Dock icon, then select <strong2>Options</strong2> → <strong3>Keep in Dock</strong3>.": "<strong>应用在哪里？</strong>选择“仅为我安装”时，应用在你的个人文件夹里的“应用程序”文件夹（<code>~/Applications</code>）中，而不是在访达边栏的“应用程序”文件夹中。用聚焦和启动台都能找到它。要把它留在程序坞中，请右键点按它的程序坞图标，然后选择<strong2>选项</strong2> → <strong3>在程序坞中保留</strong3>。",
+  "The app opens the installer of the new version. Follow its steps as at the first install. Then the new version starts.": "应用会打开新版本的安装器。像第一次安装时一样按步骤操作。然后新版本会启动。",
+  "Quit BananaShot. Drag <strong>BananaShot</strong> from the Applications folder of your home folder (<code>~/Applications</code>) to the Trash. If you installed it for all users, it is in the Applications folder of the Finder sidebar.": "退出 BananaShot。把 <strong>BananaShot</strong> 从你的个人文件夹里的“应用程序”文件夹（<code>~/Applications</code>）拖到废纸篓。如果你是为所有用户安装的，它在访达边栏的“应用程序”文件夹中。",
+  "Your projects and settings stay. They are in the folder <code>~/Library/Application Support/BananaShot</code>. To remove them too, delete this folder. Your videos and exported videos stay where you saved them.": "你的项目和设置会保留。它们在文件夹 <code>~/Library/Application Support/BananaShot</code> 中。如果也想删除它们，请删除这个文件夹。你的视频和导出的视频会留在你保存的位置。"
+}

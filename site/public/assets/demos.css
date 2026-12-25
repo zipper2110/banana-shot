@@ -468,3 +468,8 @@
 .rp-part i:last-child { right: 3px; }
 .rp-chip, .rp-save { height: 30px; display: grid; place-items: center; padding: 0 9px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line-2); white-space: nowrap; font-weight: 600; }
 .rp-save { background: var(--lime); border-color: var(--lime); color: var(--on-lime); }
+
+/* The other languages: each button gets the width of its text. core.js (fitTexts) makes the texts smaller if they still do not fit. */
+:root:not(:lang(en)) .pt-bar { grid-template-columns: repeat(6, auto); gap: 4px; }
+:root:not(:lang(en)) .pt-bar .pt-start, :root:not(:lang(en)) .pt-bar .pt-btn { padding: 0 5px 0 8px; gap: 4px; }
+:root:not(:lang(en)) .rv-bar { grid-template-columns: repeat(5, auto); gap: 4px; }

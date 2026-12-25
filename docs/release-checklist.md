@@ -234,6 +234,10 @@ Do this section when the release has macOS files: the repository variable
 - [ ] The setup file is `BananaShot-win-Setup.exe`, with no version in the
       name. The stable URL of "Update and restart"
       (`releases/latest/download/BananaShot-win-Setup.exe`) needs this name.
+- [ ] The release has `BananaShot-win-Update.exe` and, with macOS files,
+      `BananaShot-osx-Update.pkg`. Each one has the same size as the setup
+      file of its system. "Update and restart" downloads these copies, so
+      that the cockpit counts an update apart from a new download (B-90).
 - [ ] Publish the draft within 7 days after the workflow built it. Each day as
       a draft is a day less of use for the users, because the build expiry
       starts at the build date. If more than 7 days passed, delete the draft
@@ -260,9 +264,11 @@ Do this section when the release has macOS files: the repository variable
       - `version`: the new version.
       - `downloadUrl`: `https://github.com/zipper2110/banana-shot/releases/latest`.
       - `installerUrl`:
-        `https://github.com/zipper2110/banana-shot/releases/download/v<version>/BananaShot-win-Setup.exe`.
+        `https://github.com/zipper2110/banana-shot/releases/download/v<version>/BananaShot-win-Update.exe`
+        (from 2.1.0). Open the URL first: it must start a download.
       - `macInstallerUrl` (only with macOS files):
-        `https://github.com/zipper2110/banana-shot/releases/download/v<version>/BananaShot-osx-Setup.pkg`.
+        `https://github.com/zipper2110/banana-shot/releases/download/v<version>/BananaShot-osx-Update.pkg`
+        (from 2.1.0). Open the URL first: it must start a download.
         Builds before the macOS version ignore it.
       - `notes` (optional): a short text about the release. The app shows it
         as plain text. Builds before 1.3.0 show only this text.
@@ -292,7 +298,9 @@ Do this section when the release has macOS files: the repository variable
       `download/mac/index.html`), and the size of the setup file on the
       two Windows pages and of the installer on the Mac page. `/download/`
       and `/download/windows/` have the same `<main>`. Change the `<lastmod>` of these
-      pages and the changelog in `sitemap.xml`.
+      pages and the changelog in `sitemap.xml`. Then translate the new texts
+      (`site/README.md`, "Languages"): `node site/tools/build-site.mjs --check`
+      must list no missing text.
 - [ ] Site: open `https://banana-shot-editor.app/download/` on Windows and on
       a Mac. Windows shows the Windows page there. A Mac opens
       `/download/mac/` (`assets/download.js`). The button downloads

@@ -25,7 +25,9 @@ In the scope:
 Not in the scope:
 
 - The landing site (`site/`), its FAQ, its changelog, and its privacy page.
-  The app links to the English pages until the site has other languages.
+  Since 2026-12-25 the site has the languages of the app (site decisions 114
+  to 116 in `docs/site/b-10-tasks.md`). The app still links to the English
+  pages.
 - Right-to-left languages (Arabic, Hebrew). See "9. Right-to-left and
   complex scripts".
 - The log files. The log stays in English, because the author reads it.

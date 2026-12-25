@@ -191,7 +191,7 @@ run('bananashot-feedback', join(dir, 'feedback.sql'));
 
 // ---------- Download snapshots ----------
 
-const snapshots = ['DELETE FROM download_snapshot;', 'DELETE FROM job_status;', 'DELETE FROM app_daily;'];
+const snapshots = ['DELETE FROM download_snapshot;', 'DELETE FROM job_status;', 'DELETE FROM app_daily;', 'DELETE FROM download_hour;'];
 let setup = 0, other = 0;
 for (let day = releaseDay - DAY; day <= today; day += DAY) {
   const sinceRelease = (day - releaseDay) / DAY;
@@ -203,6 +203,16 @@ for (let day = releaseDay - DAY; day <= today; day += DAY) {
   const date = new Date(day).toISOString().slice(0, 10);
   snapshots.push(`INSERT INTO download_snapshot (day, release_tag, asset_name, download_count, published_at, taken_at) VALUES ('${date}', 'v1.0.0', 'BananaShot-win-Setup.exe', ${setup}, '${new Date(releaseDay).toISOString()}', ${day + 23 * HOUR});`);
   snapshots.push(`INSERT INTO download_snapshot (day, release_tag, asset_name, download_count, published_at, taken_at) VALUES ('${date}', 'v1.0.0', 'BananaShot-1.0.0-full.nupkg', ${other}, '${new Date(releaseDay).toISOString()}', ${day + 23 * HOUR});`);
+}
+// B-90: the app updates of a newer release, and the installer downloads for each hour (one hour with a burst).
+for (let day = today - 6 * DAY; day <= today; day += DAY) {
+  const date = new Date(day).toISOString().slice(0, 10);
+  const updates = 6 * (7 - (today - day) / DAY);
+  snapshots.push(`INSERT INTO download_snapshot (day, release_tag, asset_name, download_count, published_at, taken_at) VALUES ('${date}', 'v1.1.0', 'BananaShot-win-Update.exe', ${updates}, '${new Date(today - 6 * DAY).toISOString()}', ${day + 23 * HOUR});`);
+}
+for (const [hour, name, downloads] of [[today - 2 * DAY + 14 * HOUR, 'BananaShot-win-Setup.exe', 11], [today - 5 * DAY + 9 * HOUR, 'BananaShot-win-Update.exe', 4],
+  [today - 5 * DAY + 9 * HOUR, 'BananaShot-win-Setup.exe', 1], [today - 4 * DAY + 18 * HOUR, 'BananaShot-win-Setup.exe', 2]]) {
+  snapshots.push(`INSERT INTO download_hour (hour, release_tag, asset_name, downloads) VALUES (${hour}, 'v1.1.0', '${name}', ${downloads});`);
 }
 snapshots.push(`INSERT INTO job_status (name, ran_at, ok, message) VALUES ('download_snapshot', ${Date.now() - 20 * 60000}, 1, '2 release files');`);
 writeFileSync(join(dir, 'cockpit.sql'), snapshots.join('\n'));

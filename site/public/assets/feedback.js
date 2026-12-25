@@ -6,6 +6,12 @@
   var form = document.getElementById("feedback-form");
   if (!form || !window.fetch || !window.crypto || !window.JSON) return;
 
+  // The text in the language of the page (site/README.md, "Languages").
+  function tr(text, values) {
+    var shown = (window.SITE_TEXTS && window.SITE_TEXTS[text]) || text;
+    return shown.replace(/\{(\w+)\}/g, function (all, name) { return values && name in values ? values[name] : all; });
+  }
+
   var MAX_MESSAGE = 10000;
   var TIMEOUT_MS = 30000;
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -43,8 +49,8 @@
   function errors() {
     var address = email.value.trim();
     return {
-      message: message.value.length > MAX_MESSAGE ? "The message is too long: " + message.value.length + " of " + MAX_MESSAGE + " characters." : "",
-      email: address && !EMAIL.test(address) ? "Write the full address, for example name@example.com, or leave the field empty." : "",
+      message: message.value.length > MAX_MESSAGE ? tr("The message is too long: {length} of {max} characters.", { length: message.value.length, max: MAX_MESSAGE }) : "",
+      email: address && !EMAIL.test(address) ? tr("Write the full address, for example name@example.com, or leave the field empty.") : "",
     };
   }
 
@@ -62,24 +68,24 @@
     email.setAttribute("aria-invalid", shownEmailError ? "true" : "false");
     var ready = complete();
     send.disabled = sending || !ready;
-    sendLabel.textContent = sending ? "Sending…" : failure && canRetry ? "Try again" : "Send";
+    sendLabel.textContent = sending ? tr("Sending…") : failure && canRetry ? tr("Try again") : tr("Send");
     status.classList.toggle("is-error", !!failure);
-    if (sending) status.textContent = "Sending the message…";
+    if (sending) status.textContent = tr("Sending the message…");
     else if (failure) status.textContent = failure;
-    else status.textContent = topic() === null || message.value.trim() === "" ? "Select a topic and write a message." : "";
+    else status.textContent = topic() === null || message.value.trim() === "" ? tr("Select a topic and write a message.") : "";
   }
 
   function failureText(code) {
-    if (code === 410) return "The server does not take messages now. Write an email to the address below.";
-    if (code === 429) return "Too many messages came from your network in this hour. Try again later or write an email.";
-    if (code >= 500) return "The server cannot take the message now. Try again later.";
-    if (code === 0) return "The form cannot connect to the server. Check the internet connection and try again.";
-    return "The server refused the message. Write an email to the address below.";
+    if (code === 410) return tr("The server does not take messages now. Write an email to the address below.");
+    if (code === 429) return tr("Too many messages came from your network in this hour. Try again later or write an email.");
+    if (code >= 500) return tr("The server cannot take the message now. Try again later.");
+    if (code === 0) return tr("The form cannot connect to the server. Check the internet connection and try again.");
+    return tr("The server refused the message. Write an email to the address below.");
   }
 
   function showSent(address) {
-    sentText.textContent = "Thank you. The author has your message. Report ID: " + reportId + "." +
-      (address ? " The author can reply to " + address + "." : " You gave no email address, so the author cannot reply.");
+    sentText.textContent = tr("Thank you. The author has your message. Report ID: {id}.", { id: reportId }) + " " +
+      (address ? tr("The author can reply to {address}.", { address: address }) : tr("You gave no email address, so the author cannot reply."));
     reportId = null;
     form.hidden = true;
     sent.hidden = false;

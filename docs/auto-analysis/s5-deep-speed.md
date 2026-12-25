@@ -43,6 +43,30 @@ speed-up 1 alone; the time pairs run close in time, in turn.
    tosses, picture and trigger counts, and each player of each picture.
 3. Times: old and new under a TIME lock, close in time.
 
-## 4. Results
+## 4. Results (25 Dec, 12:15-13:14, each run under its own TIME lock; the user worked at the PC)
 
-(after the runs)
+Speed-up 1 has no build of its own: it gets its hints through the new player rule. Its gain is measured on top of
+speed-up 2 (2 -> 1+2).
+
+Equal (cmp.py: the counts, the finds, the drops and each player of each picture, exact floats):
+
+| run | trigger pictures | dense pictures | detector calls | finds | dropped | result |
+|---|---|---|---|---|---|---|
+| smoke, m1220 12 gaps: old / 2 / 1+2 | 200 | 52 | 67 | 1 | 4 | same |
+| CPU only (forced), m1220 3 gaps: old / 1+2 | 62 | 13 | 19 | 0 | 1 | same |
+| m1220 159 gaps: old / 2 / 1+2 | 3530 | 1561 | 1343 | 9 | 72 | same |
+| m1116 202 gaps: old / 1+2 | 5029 | 2019 | 1795 | 8 | 78 | same |
+
+Times (the deep search "all" seconds):
+
+| run | old | 2 | 1+2 | gain of 2 | gain of 1 (on 2) | gain of both |
+|---|---|---|---|---|---|---|
+| smoke m1220, 12 gaps | 29.7 | 27.2 | 26.3 | -8.4 % | -3.3 % | -11.4 % |
+| CPU only, 3 gaps | 27.0 | - | 25.2 | - | - | -6.7 % |
+| m1220 all | 571.6 | 513.8 | 489.6 | -10.1 % | -4.7 % | -14.3 % |
+| m1116 all | 739.3 | - | 699.5 | - | - | -5.4 % |
+
+- m1220 is as predicted (2: -9 %, 1: -5 %, both: -14 %).
+- m1116 is under the range (-8 to -19 %). A single pair differs by about 10 % from run to run, and the user worked at
+  the PC during the runs. A second m1116 pair at a quiet time can tell.
+- The old runs agree with the full runs of 24 Dec (m1220 578.5 s, m1116 747.5 s; the same counts).

@@ -39,6 +39,6 @@
   "Other sports": "其他运动",
   "Would you like to see your sport in the app? You can tell us on the <a>contact page</a>.": "想让应用支持你玩的运动吗？可以在<a>联系页面</a>告诉我们。",
   "Changing the sport": "更改运动",
-  "You pick the sport in the New project dialog. Since version 1.6.0, a project keeps its sport: the scoring settings on the Points tab show the sport, but you cannot change it. For a match in a different sport, create a new project.": "你在“新项目”对话框中选择运动。从 1.6.0 版起，项目的运动保持不变：回合标签页中的计分设置会显示运动，但不能更改。要为另一项运动的比赛计分，请创建新项目。",
-  "In every sport, you can also set your own rules under <strong>Custom scoring rules</strong> in the scoring settings. In tennis, padel, and beach tennis, these are the number of sets, the games in a set, the tiebreaks, the deciding set, and the deuce. In table tennis, these are the number of games and the points in a game.": "在每项运动中，你还可以在计分设置的<strong>自定义计分规则</strong>下设置自己的规则。网球、板式网球和沙滩网球可以设置盘数、每盘局数、抢七、决胜盘和平分。乒乓球可以设置局数和每局分数。"
+  "You pick the sport in the New project dialog. Since version 1.6.0, a project keeps its sport: the scoring settings on the Points tab show the sport, but you cannot change it. For a match in a different sport, create a new project.": "你在“新项目”对话框中选择运动。从 1.6.0 版起，项目的运动保持不变：回合标签页中的计分规则会显示运动，但不能更改。要为另一项运动的比赛计分，请创建新项目。",
+  "In every sport, you can also set your own rules under <strong>Custom scoring rules</strong> in the scoring settings. In tennis, padel, and beach tennis, these are the number of sets, the games in a set, the tiebreaks, the deciding set, and the deuce. In table tennis, these are the number of games and the points in a game.": "在每项运动中，你还可以在计分规则的<strong>自定义计分规则</strong>下设置自己的规则。网球、板式网球和沙滩网球可以设置盘数、每盘局数、抢七、决胜盘和平分。乒乓球可以设置局数和每局分数。"
 }

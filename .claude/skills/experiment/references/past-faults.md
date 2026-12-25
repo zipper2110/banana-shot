@@ -1,0 +1,53 @@
+# Past faults
+
+Each row is a real fault of this project. Read the "Check" column before the
+run and before the report.
+
+## Truth and data
+
+| Date | What went wrong | Check |
+|---|---|---|
+| 2026-12-21 | The false points of one match were counted with a partial truth (150 of 160 points). 8 correct finds counted as false, and the reports were wrong for a day. | Does the count of the truth agree with the source project? |
+| 2026-12-24 | A serve test used matches where first-serve faults are not marked. Its serve numbers were not reliable, and the test had to run again. The user: "That's the whole point - to pick the data that has them." | Does the data have a label for each thing that you count? |
+| 2026-12-25 | The plan said that labels do not exist. The user had made them already. | Did you search the existing labels? |
+| 2026-12-22 | "27 % of the starts are too late" came from marks that are cuts for a video. | Is the difference larger than the error of the truth? |
+| 2026-12-23 | Training noise started and stopped at the true point bounds. The model learned the bounds from the noise, and the results were not valid. | Can the input tell the model the answer? |
+
+## Method
+
+| Date | What went wrong | Check |
+|---|---|---|
+| 2026-11-26 | A diagnosis read a file with a similar name, not the file that the chain opens. The next step was wrong too. | Which `open` call reads this file? |
+| 2026-11-26 | "A serve event exists" was counted as "the serve is seen". The event was on a different ball flight. | Is it the correct event, or only an event? |
+| 2026-12-25 | A test of the serve recognition also applied the fault rules. The user: "I expect no rules to be applied." | Is it a test of facts? Then are all rules off? |
+| 2026-12-25 | A find on the first-serve fault counted as a find on the point. | Are different kinds of finds counted apart? |
+| 2026-12-22 | A limit from the lab ("8 finds") did not hold in the app, because the lab check had no serve data on some rows. | Does the lab path do the same as the app path? |
+| 2026-12-23 | The plan left out some variants, because of a prediction that they are bad. The user asked for the full grid. The prediction was wrong: a low frame rate did little harm. | Did you remove a variant because of a guess? |
+| 2026-12-25 | The test run had 1 real serve, and the new search found 0. The report said only "the same as the last run", so nobody saw it. | Does the test run agree with the truth, and not only with an earlier run? |
+| 2026-12-25 | The "full search" was the reference for all improvements. A review before the run found that it saw only 3 of 6 serves in the test windows: it had more pictures, but the same fixed limit. | Is the reference better than the app on the test run? |
+
+## During the run
+
+| Date | What went wrong | Check |
+|---|---|---|
+| 2026-12-10 | The plan was 25 min. The run was stopped after 1 h 54 min, because it was about 50 times slower than planned. It wrote no progress lines, so nobody saw it earlier. | Is there a progress line every 5 minutes, and an estimate from a timed part? |
+| 2026-12-09 | A session crashed, and its run froze. The run held the lock of the PC for 49 minutes and did nothing. | Is the run detached? When was the newest line? |
+| 2026-12-22 | The app restarted at 00:14 and stopped the queue of the night before any test had run. The queue started again at 01:09. | Did you look a few minutes after the start, and then every 10 to 30 minutes? |
+
+## Time
+
+| Date | What went wrong | Check |
+|---|---|---|
+| 2026-12-24 | A hardware decode was 10 times faster in a script, but 9 % faster in the app. The app read the pictures from the pipe in a slow way. A test of this one read found it, and the app then got 6 times faster. | Did you measure in the app path? Is the surprise explained? |
+| 2026-12-22 | Other jobs ran during a time run, so the result could not be used. | Did only this job run? Is the load recorded? |
+| 2026-12-25 | The user was told "up to 43 %" from one 10-minute piece. The gain was 5 to 14 %. | What share of the time does the changed part have, on more than one video? |
+
+## Report
+
+| Date | What went wrong | Check |
+|---|---|---|
+| 2026-12-25 | The report gave "about 14 %" as the expectation, and not the 43 % that the user was told. | Is the first number that the user got in the report? |
+| 2026-12-25 | The report said that the user used the PC during the run. Nobody had checked it, and it was wrong. | Is each cause in the report measured? |
+| 2026-11-26 | "Court corners moved 9.6 px" was about a point far outside the picture. The real corners moved 0.1 to 0.6 px. | Which point was measured, and is it in the picture? |
+| 2026-11-23 | Three correct improvements got "no gain" and stayed off, because the total did not move. | Is the total inside the noise? What is the result on the target cases? |
+| 2026-12-21 | A report was too hard to read. The user: "Can't understand anything." | Does it use the 8 links and names that the user knows? |

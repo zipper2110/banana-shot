@@ -1,6 +1,6 @@
 # S5 T3: the far player with the court (plan, 2026-12-25)
 
-State: code and unit tests done; no run yet. The manager starts the run.
+State: code, unit tests, the small part and the long window w-m1015-07 done (2026-12-26). m1030: 8 windows wait for a GO.
 Kind: full verification of one rule change (facts: which person is the far player), lab code only.
 Branch: s5/court-player (from s5/deep-baseline). The app behaviour does not change: the court map is an
 optional parameter, and no app caller gives it.
@@ -117,3 +117,57 @@ t3/jobs_court_small.json; output t3/small; score t3/score_small.py (score_small.
 Verdict: the limits pass for this piece. Reliable for these 4 serves (one match, one piece, the
 4 pictures looked at). Not checked yet: the full window w-m1015-07 (other serves and false finds), the
 other matches.
+
+## 8. The long window w-m1015-07 (2026-12-26 02:27 to 02:50, under the heavy lock, not a TIME job)
+
+Limits (the manager, before the run): all marked serves of w-m1015-07 that the rule of the middle finds at
+ON 0.50 stay found; the 4 lost serves are found; each new and each lost false find is reported with its time.
+Also the two-arm rule with fixed limits (box 1.0 s, second arm 0.30, higher arm 0.50, event 2.5 s or shorter;
+a copy of the event rule of ws/mgr/arms/seq.py in t3/score_long.py).
+
+Run: basecourt on Vika's match 43:03 to 53:35 (6,321 pictures, 10/s), build 9800614f, RUN_RC 0. Court: 20 of
+20 rows trusted, start 7.4 s, rows 14.1 s. Pictures: 22 min (decode 238 s, models 1,084 s): 0.21 s each.
+Score: t3/score_long.py (score_long.txt). Truth: 26 marked serves (20 near, 6 far), 10.5 min.
+Check of the scorer: with the saved 10/s data as both sources, no difference.
+
+| Rule | Middle: seen (far) / false | Court: seen (far) / false |
+|---|---|---|
+| One arm, ON 0.40 | 22 (2 of 6) / 29 | 26 (6 of 6) / 35 |
+| One arm, ON 0.50 | 22 (2 of 6) / 18 | 26 (6 of 6) / 21 |
+| One arm, ON 0.70 | 21 (1 of 6) / 10 | 22 (2 of 6) / 11 |
+| Two arms (fixed) | 22 (2 of 6) / 2 | 26 (6 of 6) / 3 |
+
+- New serves (all rules except ON 0.70): 51:36.4, 51:39.1, 51:58.4, 52:05.2. ON 0.70: only 51:39.1.
+- Lost serves: none, with each rule.
+- New false finds (toss time; "rally" = inside a marked point):
+  - ON 0.40: 45:43.0 far, 46:04.5 far rally, 46:23.7 far rally, 49:30.5 far, 49:35.0 far rally, 49:42.3 far rally.
+  - ON 0.50: 46:23.7 far rally, 49:30.5 far, 49:42.3 far rally.
+  - ON 0.70: 49:30.5 far.
+  - Two arms: 46:23.7 far rally.
+- False finds that are gone: none.
+
+- The pictures of the 6 new false finds at the toss (t3/look_false_t3.py; D:/bananashot-lab/ws/s5/t3/look/
+  false_45m43.6s.png, false_46m05.1s.png, false_46m24.3s.png, false_49m31.1s.png, false_49m35.6s.png,
+  false_49m42.9s.png; the name time = toss + 0.63 s): in each one the court pick is the far player, not a
+  spectator. 45:43.0 and 49:30.5: a hand on the head between points (the pick at that picture is the same for
+  both rules; the toss counts now because the far track of the window follows the player, not the spectator).
+  46:23.7, 49:35.0, 49:42.3: a follow-through of a stroke, the racket over the head. 46:04.5: one arm up near
+  the ball in a rally. These are the false finds of a correct far player, as in the control (section 6e of the
+  picture test plan).
+
+Verdict: the limits pass. Reliable for this window: the same pictures and code, the scorer checked, the
+4 serves and the 6 new false finds looked at. The new false finds come from the far player, now that the rule
+follows the player and not the spectator, who never raises an arm.
+
+## 9. The other matches: which windows need a new run (saved data, no run)
+
+windows.py on the 10/s data of the night (a_pics/base10, 45 windows), 2026-12-26 02:49, under the heavy lock.
+Output: t3/windows_all.json.
+
+- m1020 (8 windows) and m1021 (14 windows): no picture where the court rule can change the far pick. Far picks
+  more than 3 m outside the court exist (m1020: 4 windows, up to 187 pictures; m1021: 8 windows, up to 44), but
+  no other candidate is nearer to the court. No new run is necessary: the finds stay the same.
+- m1030 (15 windows): 8 windows have pictures where the court order reaches a person with no saved pose:
+  w-01 5, w-02 16, w-03 5, w-04 14, w-06 18, w-11 52, w-14 2, w-15 5 (117 pictures). These windows have
+  5,673 pictures in all: about 20 min at 0.21 s each (calculated). No picture has a known change
+  ("changed" 0): each case needs the new pose to decide. Not started.

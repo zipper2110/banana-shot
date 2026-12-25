@@ -1,0 +1,15 @@
+w-m1015-07: 26 marked serves (near 20, far 6), 10.5 min. Court source: D:/bananashot-lab/ws/s5/t3/court_m1015
+one arm ON 0.40 middle       seen 22/26 (far 2/6) false 29
+one arm ON 0.40 court        seen 26/26 (far 6/6) false 35
+  ON 0.40 court against middle: new serves ['51:36.4', '51:39.1', '51:58.4', '52:05.2']; lost serves []; new false finds [('45:43.0', 'far', False), ('46:04.5', 'far', True), ('46:23.7', 'far', True), ('49:30.5', 'far', False), ('49:35.0', 'far', True), ('49:42.3', 'far', True)]; false finds gone []
+one arm ON 0.50 middle       seen 22/26 (far 2/6) false 18
+one arm ON 0.50 court        seen 26/26 (far 6/6) false 21
+  ON 0.50 court against middle: new serves ['51:36.4', '51:39.1', '51:58.4', '52:05.2']; lost serves []; new false finds [('46:23.7', 'far', True), ('49:30.5', 'far', False), ('49:42.3', 'far', True)]; false finds gone []
+one arm ON 0.70 middle       seen 21/26 (far 1/6) false 10
+one arm ON 0.70 court        seen 22/26 (far 2/6) false 11
+  ON 0.70 court against middle: new serves ['51:39.1']; lost serves []; new false finds [('49:30.5', 'far', False)]; false finds gone []
+two arms (fixed) middle      seen 22/26 (far 2/6) false 2
+two arms (fixed) court       seen 26/26 (far 6/6) false 3
+  two arms court against middle: new serves ['51:36.4', '51:39.1', '51:58.4', '52:05.2']; lost serves []; new false finds [('46:23.7', 'far', True)]; false finds gone []
+  not seen (middle, ON 0.50): [('51:36.4', 'far'), ('51:39.1', 'far'), ('51:58.4', 'far'), ('52:05.2', 'far')]
+  not seen (court, ON 0.50): []

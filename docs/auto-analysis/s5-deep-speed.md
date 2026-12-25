@@ -43,7 +43,7 @@ speed-up 1 alone; the time pairs run close in time, in turn.
    tosses, picture and trigger counts, and each player of each picture.
 3. Times: old and new under a TIME lock, close in time.
 
-## 4. Results (25 Dec, 12:15-13:14, each run under its own TIME lock; the user worked at the PC)
+## 4. Results (25 Dec, 12:15-13:14, each run under its own TIME lock; the user did not use the PC)
 
 Speed-up 1 has no build of its own: it gets its hints through the new player rule. Its gain is measured on top of
 speed-up 2 (2 -> 1+2).
@@ -67,6 +67,9 @@ Times (the deep search "all" seconds):
 | m1116 all | 739.3 | - | 699.5 | - | - | -5.4 % |
 
 - m1220 is as predicted (2: -9 %, 1: -5 %, both: -14 %).
-- m1116 is under the range (-8 to -19 %). A single pair differs by about 10 % from run to run, and the user worked at
-  the PC during the runs. A second m1116 pair at a quiet time can tell.
+- m1116 is under the range (-8 to -19 %). The cause is not known. The user did not use the PC during the runs
+  (correction of the user, 25 Dec; the first text said the opposite without a check). The old runs repeat the runs of
+  24 Dec within about 1 %, so noise is a weak explanation. A second m1116 pair can tell.
+- Against the first expectation: the manager told the user "at most about 43 %" before the profile of section 1. The
+  measured gain (5 to 14 %) is far below it. That limit came from one 10 min iPhone piece.
 - The old runs agree with the full runs of 24 Dec (m1220 578.5 s, m1116 747.5 s; the same counts).

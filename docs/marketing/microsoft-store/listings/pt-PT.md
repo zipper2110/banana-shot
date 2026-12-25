@@ -1,0 +1,84 @@
+# Português (Portugal) (`pt-pt`)
+
+Made by `make-listings.mjs`. Do not change this file by hand.
+
+## Short description
+
+```text
+O BananaShot transforma a gravação em bruto do seu jogo num vídeo fácil de ver e de partilhar. Marque os pontos, registe quem ganhou e exporte com o marcador.
+```
+
+## Description
+
+```text
+A maior parte da gravação de uma partida de ténis é tempo morto entre os pontos. O BananaShot corta-o e põe o resultado.
+
+Sem tempo morto
+Marque onde cada ponto começa e acaba. A exportação fica só com os pontos. Uma partida de duas horas dá muitas vezes um vídeo de 30 minutos.
+
+Deteção automática (Pré-visualização)
+Primeiro a app encontra os pontos. Depois verifique-os numa revisão rápida. É grátis e funciona no seu computador.
+Foi feita para o ténis e funciona melhor em singulares, com a câmara atrás da linha de fundo. Em pares, pode falhar mais pontos curtos.
+
+Um marcador no vídeo
+Clique em quem ganhou cada ponto. A app conta a pontuação nos formatos mais comuns de ténis, padel, ténis de praia e ténis de mesa (experimental). Pode mudar o estilo, as cores e a posição do marcador.
+
+Estatísticas da partida
+Serviço, break points, duração dos pontos e um gráfico de dinâmica. Adicione um cartão de estatísticas no fim do vídeo ou um resumo depois de cada set.
+
+Comentários no vídeo
+Deixe um comentário em qualquer momento, e ele aparece no vídeo. Pode arrastá-lo para o sítio certo e mudar o tamanho e o estilo.
+
+Cores e enquadramento
+Melhore um vídeo escuro ou sem vida com os controlos de luz e cor. Amplie, mova e rode a imagem para enquadrar o campo.
+
+Replay
+Volte a mostrar uma parte do ponto, logo a seguir ao ponto, com zoom e câmara lenta. Um replay também pode parar num fotograma, para ver onde estava a bola.
+
+Uma miniatura para o YouTube
+Faça uma miniatura com um fotograma da sua partida, textos grandes e os dados da partida. Há mais de 30 estilos, e pode mudar as cores e ampliar a imagem.
+
+Exporte à sua maneira
+Exporte a partida completa, só os pontos ou só os seus favoritos. Mantenha a qualidade original, até 4K 60fps, ou escolha um ficheiro mais pequeno. Pode ver uma pré-visualização antes de a exportação começar.
+
+Privado e local
+A app edita no seu computador e não envia os seus vídeos para um servidor. Até uma partida de 50 GB em 4K 60fps abre em cerca de um segundo.
+Pode editar e exportar sem ligação à internet. Não precisa de conta.
+
+O BananaShot é grátis. São todas as funcionalidades, sem conta, sem anúncios e sem marca de água.
+```
+
+## Product features (one field for each line)
+
+- Corta o tempo morto entre os pontos
+- Deteção automática (pré-visualização), grátis e no seu computador: a app encontra as trocas de bola, e só tem de as verificar e corrigir numa revisão rápida
+- Marcador de ténis, padel, ténis de praia e ténis de mesa (experimental) no vídeo
+- Estatísticas da partida e um gráfico de dinâmica
+- Deixe um comentário em qualquer momento, e ele aparece no vídeo.
+- Volte a mostrar uma parte do ponto, com zoom e câmara lenta.
+- Correção de cor, rotação e recorte da imagem
+- Faça uma miniatura com um fotograma da sua partida e textos grandes.
+- Exportação da partida completa, só dos pontos ou dos pontos favoritos
+- Abre MP4, MOV, MKV, AVI, M4V e WMV, incluindo 4K 60fps
+- Uma partida dividida em vários ficheiros é reproduzida e exportada como um único vídeo.
+- Funciona com vídeo de qualquer telemóvel ou câmara. À mão, serve qualquer ângulo e qualquer luz.
+- Funciona offline, sem upload e sem conta
+
+## Search terms (one field for each line)
+
+- editor de vídeo ténis
+- marcador de ténis
+- padel
+- melhores pontos
+- estatísticas jogo
+- ténis de praia
+- ténis de mesa
+
+## Minimum requirements (one field for each line)
+
+- Windows 10 ou Windows 11, 64 bits
+- Menos de 1 GB para a app, e mais para os seus vídeos
+
+## Recommended requirements
+
+- Opcional: uma placa gráfica com codificador de vídeo da NVIDIA, AMD ou Intel. Sem ela, a app usa o codificador de software. É mais lento, mas funciona em todos os PCs.

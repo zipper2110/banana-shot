@@ -185,18 +185,97 @@ Predictions:
 5. The cost: the wrist outside the crop is the first failing step of 0 to 3 of the serves that the baseline finds and
    the app does not. The largest steps are "player not found" and "no trigger" (part A: missing players).
 
+## Addition of 2026-12-25 04:55 (S5, AFTER the part B results: a second count, the first count stays)
+
+Part B shows 21 serve fragments where the baseline finds a toss of the right end 3 to 8 s before the marked point
+start ("toss elsewhere"), and 7 where the app finds the same early toss and drops the later toss as SECOND_SERVE.
+These are points with a first serve that the mark cuts off (marks are video cuts): the early toss is the first
+serve of the same point. The span rule of the plan (the toss + 0.8 s in the point start - 1 s .. the point end)
+counts them as lost. So the report gives a second count, marked "count 2": a find counts for the point when it has
+the right end and its toss + 0.8 s is after the end of the point before and before the point end. The first count
+stays in all tables. This count was made after I saw the results; it touches the "serves found" numbers only.
+
 ## 5. Actual results
 
-(after the run)
+Run: night of 2026-12-25, part A 01:04-01:23, part B 01:23-04:43 (blocks B1-B13, all rc 0, no retry). No block was
+disturbed: no other program had 10 % or more of the CPU in the load samples (each 2 min). B6 and B7 had short database
+reads of the manager (02:49-02:58); their unit costs (0.234 and 0.271 s per baseline picture) are inside the range of
+the other missed-point fragments (0.214-0.291), so I use them. Tables: s5-deep-baseline-partA.md and
+s5-deep-baseline-partB.md.
+
+Part A (predictions 1-5): see the part A report. 1 right; 2 partly (near median right, near P10 0.32 at 3 s wrong; far
+median fall wrong, far P10 right); 3 right (64.2 %, missing 580 of 905); 4 partly (7 % / 37 % right, come-back 4-5 %
+wrong); 5 right (far 27 %, near 15 %).
+
+Part B:
+6. Work s per video s: baseline on each frame 15.12 (read 1.74, models 13.38); at 10/s 2.91 (serves) and 2.68 (no
+   serve); the app 0.26 / 0.32 / 0.23 (missed / serves / no serve, with the model load of each fragment). The tracker
+   plans (trigger pass only, no load): app 0.105-0.118, app6-3 0.115-0.131, retry0 0.148-0.182, track3 0.135-0.150.
+   RIGHT.
+7. Missed points (20, not 23): the app finds 16 (80 %); the baseline on each frame 17 (85 %), 30/s 17, 10/s 17, 4/s 16,
+   2/s 16, 1/s 0. "Toss elsewhere" 1. RIGHT except "toss elsewhere" (1, not 2-5).
+8. Serves (60), count 1 / count 2: the app 30 (50 %) / 47 (78 %); the baseline at 10/s 38 (63 %) / 58 (97 %). Singles
+   near 10 / 15, singles far 6 / 8, doubles near 6 / 10, doubles far 8 / 14. The app losses by count 1: no toss in the
+   dense read 12, no trigger 10, SECOND_SERVE 7, FAULT 1. Count 1: WRONG (50 % < 70 %); count 2: the total is inside,
+   singles far and doubles near are under the range. "No trigger at least half of the losses": WRONG (10 of 30;
+   count 2: 5 of 13). "Mostly far": RIGHT (4 of the 5).
+9. No serve (30): the app 1 find, the baseline at 10/s 5. RIGHT.
+10. Same person as the baseline: 100 % at 0 s; at 6 s near 78 %, far 75 %. Near WRONG, far RIGHT (at the limit).
+11. Time with no player: near 304 of 1631 pictures, 67 (22 %) near the edge: WRONG; far 376, 364 (97 %) elsewhere:
+   RIGHT.
+12. Serve window: baseline median near 0.82, far 0.86; the app crop near 0.86, far 0.89 (within 0.05). RIGHT.
+13. Trigger in the trigger window (80 serves) and detector calls: app 46 / 615, app6-3 50 / 758 (+23 %), retry0 48 /
+   1214 (+97 %), track3 47 / 1025 (+67 %). Serves: RIGHT for all (+1 to +4; app6-3 +4 is over 0-2 but it was not
+   predicted). Calls: retry0 WRONG (+97 %, not 30-60 %), track3 RIGHT.
+
+The wrist and the crop (addition of 02:00), 80 serves (20 missed + 60), 326 close-look pictures and 191 keyframes with
+the reference wrist:
+- The raised wrist of the baseline outside the crop: 0 serves, 0 pictures in both looks. Prediction 2 WRONG (0 %).
+- The reserve (the smallest distance from the wrist to the crop edge, part of the player height): close look P10 0.21,
+  median 0.40; quick look P10 0.17, median 0.43. The smallest group: doubles near, P10 0.07-0.08. Prediction 1: median
+  RIGHT, P10 WRONG (more reserve).
+- Elbow, shoulder or head outside: 1 serve (an elbow, doubles near). Prediction 3 RIGHT.
+- The wrist inside, but the app wrist has a low score: 1 serve (1 %); a wrong place (more than 0.15 of the height from
+  the baseline wrist): 4 serves (5 %), all far doubles in the close look. Prediction 4 WRONG (less than 10 %).
+- The cost: no serve is lost because of the wrist outside the crop. Prediction 5 RIGHT (0). The direct test was not
+  run: there is no case to test.
+- The real steps of the 13 serves that the baseline finds (count 2) and the app does not: the toss rule 6, no trigger
+  with the wrist seen 5, wrong player 1, no dense pictures at the toss 1. For the 5 "no trigger" serves, the baseline
+  wrist at the same keyframes is also low (max 0.15-0.39 against the trigger 0.3), but on all pictures it is 0.97-1.12:
+  the arm goes up between the keyframes. For the 6 "toss rule" serves, the dense read at 4/s has 0 to 2 pictures with
+  the wrist over 0.7 (the rule needs 2 in a row), and the baseline at the same pictures is not higher; the baseline at
+  10/s finds them.
 
 ## 6. Interpretation
 
-(after the run)
+- The baseline on each frame costs about 50 times the app for each video second, and it finds about 1 missed point more
+  of 20. At 10/s it finds as many as on each frame. At 1/s no toss rule works (the raised arm is shorter than 2 s).
+- Most of the difference between the app and the baseline on normal serves is the mark rule: count 1 gives 30 against
+  38, count 2 gives 47 against 58. The early toss is the first serve of the same point, which the mark cuts off.
+- The 11 serves of count 2 that the app loses: the keyframes at 1/s miss the short raised arm (no trigger), or the
+  dense read at 4/s has too few pictures over 0.7 (the toss rule). Both are a question of the picture rate, not of the
+  box or the crop.
+- The user question: the wrist stays inside the crop. The crop of the pose model is about 1.6 times the box height
+  (30 % growth and padding 1.25), and the 3:4 shape adds width. So even a player who moves keeps the raised wrist with
+  a reserve of at least 0.07 of his height (P10 of the closest group). The lost serves come from the picture times.
+- The app crop score is higher than the baseline score at the same pictures (0.86 against 0.82 near). Not explained
+  yet (a guess: the larger crop of the grown box).
+- Searches: a search after each lost or missing picture (retry0) doubles the calls for +2 triggers; the plan with the
+  intended 6 s / 3 s gives +4 triggers for +23 % calls.
 
 ## 7. New knowledge
 
-(after the run)
+- The box and the crop are not the reason of lost serves in the deep search; the picture rate is.
+- The plan rule (point start - 1 s) counts first serves that the marks cut off as lost: count 2 is the better measure.
+- On these fragments the deep search with the intended 6 s / 3 s (app6-3) gives 4 more triggers of 80 at +23 % calls.
 
-## 8. Action points
+## 8. Action points (no optimization started; the user decides)
 
-(after the run)
+- (a) The 7 s / 4 s of the app against the intended 6 s / 3 s: app6-3 gives +4 triggers of 80, +23 % detector calls.
+- (b) The trigger pass on keyframes misses 5 of 80 serves because the raised arm is between 2 keyframes. A test: the
+  trigger on the keyframes plus 1 picture between them, or a lower trigger with a check.
+- (c) The dense read at 4/s misses 6 of 80 serves at the toss rule; at 10/s the baseline finds them. A test: the dense
+  read at 10/s (more model calls only in the groups).
+- (d) Use count 2 (after the point before) in later serve counts on marked points.
+- (e) Not explained yet: why the app crop score is higher than the baseline score; why 70 % of the missing far players
+  are not found again by the next search (part A).

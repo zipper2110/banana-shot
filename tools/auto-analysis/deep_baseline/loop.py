@@ -49,9 +49,19 @@ def one(name):
     log = os.path.join(B, 'logs', name + '.log')
     os.makedirs(os.path.dirname(log), exist_ok=True)
     status(f'{name}: lock taken; at the start: {load()}')
+    # the load of other programs during the block, each 2 min (a peak: another program with 10 % or more of the CPU)
+    import threading, re
+    def sample():
+        while True:
+            time.sleep(120)
+            x = load()
+            peak = any(float(v) >= 10.0 for v in re.findall(r' ([0-9.]+)%', x.split('top:')[1].split(';')[0])) if 'top:' in x else False
+            open(os.path.join(B, 'logs', name + '_load.txt'), 'a').write(time.strftime('%H:%M:%S ') + ('PEAK ' if peak else '') + x + '\n')
+    threading.Thread(target=sample, daemon=True).start()
     if name == 'A':
         rc = run.java('DeepBaselineLabMain', 'check', run.N, B + r'\ctx_m1220.json', B + r'\check_m1220.json', '10', log=log)
-        if rc != 0: return 10 + rc
+        if rc == 3: return 13          # the check found a difference
+        if rc != 0: return 20 + rc     # an error of the run (not a check result)
         for m in ('m1220', 'm1116'):
             rc = run.java('DeepBaselineLabMain', 'track', run.N, B + rf'\ctx_{m}.json', B + rf'\track_{m}.json', log=log)
             if rc != 0: return rc
@@ -91,8 +101,10 @@ def loop(first=None, last=None):
                                  PY, '-I', os.path.join(B, 'loop.py'), 'one', b['name']]).returncode
             status(f"{b['name']}: rc {rc}, {(time.time() - t) / 60:.1f} min; after: {load()}")
             if rc != 0:
-                if b['name'] == 'A' and rc >= 10:
-                    status('A: the app/copy check did not pass: the loop stops (no part B)'); return
+                if b['name'] == 'A' and rc == 13:
+                    status('A: the app/copy check found a difference: the loop stops (no part B)'); return
+                if b['name'] == 'A' and rc >= 20:
+                    status(f'A: the check could not run (error, rc {rc - 20}; see logs/A.log): the loop stops (no part B)'); return
                 failed.append((b['name'], rc))
                 status(f"{b['name']}: fault rc {rc} (log logs/{b['name']}.log); the loop goes on")
                 same = [x for x in failed if x[1] == rc]

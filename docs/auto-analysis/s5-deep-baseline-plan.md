@@ -268,6 +268,11 @@ the reference wrist:
 - The box and the crop are not the reason of lost serves in the deep search; the picture rate is.
 - The plan rule (point start - 1 s) counts first serves that the marks cut off as lost: count 2 is the better measure.
 - On these fragments the deep search with the intended 6 s / 3 s (app6-3) gives 4 more triggers of 80 at +23 % calls.
+- Correction of 2026-12-25 (manager): count 2 is NOT a count for later serve tests. A find on a first-serve fault is not
+  a find on the point (decision of 2026-12-21, truth.serve_class "first_serve"); the fault must be cut off (user,
+  2026-12-23). Later tests report 3 classes apart: own serve read / only the first serve read / nothing, and the
+  baseline must read all tosses of a piece. The manager check on the saved data: the app on the 60 serves = own serve
+  37 (30 finds + 7 joined as SECOND_SERVE), only the first serve 9, doubtful 1 (m1220 #1), nothing 13.
 
 ## 8. Action points (no optimization started; the user decides)
 
@@ -276,6 +281,6 @@ the reference wrist:
   trigger on the keyframes plus 1 picture between them, or a lower trigger with a check.
 - (c) The dense read at 4/s misses 6 of 80 serves at the toss rule; at 10/s the baseline finds them. A test: the dense
   read at 10/s (more model calls only in the groups).
-- (d) Use count 2 (after the point before) in later serve counts on marked points.
+- (d) Withdrawn (see the correction in section 7): count 2 is not used in later serve counts.
 - (e) Not explained yet: why the app crop score is higher than the baseline score; why 70 % of the missing far players
   are not found again by the next search (part A).

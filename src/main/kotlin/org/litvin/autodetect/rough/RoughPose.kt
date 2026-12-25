@@ -4,6 +4,10 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -28,6 +32,12 @@ import kotlin.math.sign
  * Runtime memory arena stays on: with it off the step took 6 to 11 % longer for 160 to 170 MB less memory (S5 P3).
  *
  * [cancel] = true ends the wait for the first load on a GPU ([OrtSelector.open], InterruptedException).
+ *
+ * Speed-up 1 (S5, 2026-12-25): when a model runs on a GPU, [AHEAD_THREADS] helper threads make the next model inputs
+ * while the GPU runs: the 2 tile inputs of the detector during the run of the full frame, and the warp of the next
+ * known box ([Next]) during a pose run. The order of the runs and the input values stay the same. On the CPU nothing
+ * runs ahead (the model threads take the cores). The extra buffers (2 detector inputs, 9.8 MB, and 1 pose input,
+ * 0.6 MB) come at the first use. One thread uses a [RoughPose] at a time.
  */
 class RoughPose(
     detector: File, pose: File, threads: Int = Runtime.getRuntime().availableProcessors(), devices: OrtSelector = OrtSelector.app(),
@@ -55,6 +65,20 @@ class RoughPose(
     private val detInput: FloatBuffer = direct(3 * DET_SIZE * DET_SIZE)
     private val poseInput: FloatBuffer = direct(3 * POSE_W * POSE_H)
 
+    /** A box of a picture whose pose the caller asks for next (the warp of its input can start early). */
+    internal class Next(val bgr: ByteArray, val box: FloatArray)
+
+    /** A pose input made ahead: the picture, its size, the box, the buffer and the job. */
+    private class Made(val bgr: ByteArray, val w: Int, val h: Int, val box: FloatArray, val input: FloatBuffer, val job: Future<*>)
+
+    private var ahead: ExecutorService? = null
+    private var tileInputs: Array<FloatBuffer>? = null
+    private var poseInput2: FloatBuffer? = null
+    private var made: Made? = null
+
+    private fun ahead(): ExecutorService = ahead
+        ?: Executors.newFixedThreadPool(AHEAD_THREADS) { r -> Thread(r, "rough-pose-inputs").apply { isDaemon = true } }.also { ahead = it }
+
     /** The people of a BGR picture of [w] x [h] pixels. */
     fun persons(bgr: ByteArray, w: Int, h: Int): List<Person> {
         val boxes = detect(bgr, w, h)
@@ -67,53 +91,99 @@ class RoughPose(
      */
     fun players(bgr: ByteArray, w: Int, h: Int): Pair<Person?, Person?> {
         val boxes = detect(bgr, w, h)
-        return RoughServe.nearFar(boxes, w, h) { i, _ -> pose(bgr, w, h, boxes[i]) }
+        return RoughServe.nearFar(boxes, w, h) { i, next -> pose(bgr, w, h, boxes[i], if (next >= 0) Next(bgr, boxes[next]) else null) }
     }
 
     /** pose_extract.detect: the boxes (x1, y1, x2, y2) of the full frame and the tiles, merged. */
     internal fun detect(bgr: ByteArray, w: Int, h: Int): List<FloatArray> {
-        val out = ArrayList<FloatArray>()
-        for ((x0, y0, x1, y1) in tiles(w, h)) {
+        val tiles = tiles(w, h)
+        fun fill(k: Int, input: FloatBuffer): Double {
+            val (x0, y0, x1, y1) = tiles[k]
             val tile = if (x0 == 0 && y0 == 0 && x1 == w && y1 == h) bgr else crop(bgr, w, x0, y0, x1, y1)
-            for (b in yolox(tile, x1 - x0, y1 - y0)) {
-                if ((x0 > 0 && b[0] < 3) || (x1 < w && b[2] > (x1 - x0) - 3)) continue
-                out.add(floatArrayOf(b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0))
+            return yoloxInput(input, tile, x1 - x0, y1 - y0)
+        }
+        // with a GPU the inputs of the tiles after the first are made during the first runs (speed-up 1)
+        val early = if (det.onGpu) {
+            val bufs = tileInputs ?: Array(tiles.size - 1) { direct(3 * DET_SIZE * DET_SIZE) }.also { tileInputs = it }
+            (1 until tiles.size).map { k -> bufs[k - 1] to ahead().submit<Double> { fill(k, bufs[k - 1]) } }
+        } else null
+        val out = ArrayList<FloatArray>()
+        try {
+            for ((k, t) in tiles.withIndex()) {
+                val (x0, y0, x1, _) = t
+                val (input, ratio) = if (early == null || k == 0) detInput to fill(k, detInput) else early[k - 1].let { (buf, job) -> buf to get(job) }
+                for (b in yolox(input, ratio)) {
+                    if ((x0 > 0 && b[0] < 3) || (x1 < w && b[2] > (x1 - x0) - 3)) continue
+                    out.add(floatArrayOf(b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0))
+                }
             }
+        } finally {
+            // no job may write a buffer after this call
+            early?.forEach { (_, job) -> runCatching { job.get() } }
         }
         return merge(out)
     }
 
-    /** rtmlib YOLOX (no NMS in the model): the person boxes with a score above 0.3 in the pixels of [img]. */
-    private fun yolox(img: ByteArray, w: Int, h: Int): List<FloatArray> {
+    /** The YOLOX input of [img] (the rtmlib resize and the 114 border) in [input]; out: the resize ratio. */
+    private fun yoloxInput(input: FloatBuffer, img: ByteArray, w: Int, h: Int): Double {
         val ratio = minOf(DET_SIZE.toDouble() / h, DET_SIZE.toDouble() / w)
         val rw = (w * ratio).toInt()
         val rh = (h * ratio).toInt()
         val small = resizeBilinear(img, w, h, rw, rh)
         val plane = DET_SIZE * DET_SIZE
-        val input = detInput
         for (i in 0 until 3 * plane) input.put(i, 114f)
         for (y in 0 until rh) for (x in 0 until rw) {
             val s = (y * rw + x) * 3
             val d = y * DET_SIZE + x
             for (c in 0 until 3) input.put(c * plane + d, (small[s + c].toInt() and 0xFF).toFloat())
         }
+        return ratio
+    }
+
+    /** rtmlib YOLOX (no NMS in the model): the person boxes with a score above 0.3 in the pixels of the tile of [input]. */
+    private fun yolox(input: FloatBuffer, ratio: Double): List<FloatArray> {
         input.rewind()
         val out = det.run(input, 1)[0]
         return decodeYolox(out, out.remaining() / DET_ROWS, ratio)
     }
 
-    /** The pose of one box (x1, y1, x2, y2) with no detector (the second serve pass, [RoughServeDense]). */
-    internal fun poseBox(bgr: ByteArray, w: Int, h: Int, box: FloatArray): Person = pose(bgr, w, h, box)
+    /**
+     * The pose of one box (x1, y1, x2, y2) with no detector (the second serve pass, [RoughServeDense]; the deep search).
+     * [next]: the box whose pose the caller asks for next, if known (speed-up 1).
+     */
+    internal fun poseBox(bgr: ByteArray, w: Int, h: Int, box: FloatArray, next: Next? = null): Person = pose(bgr, w, h, box, next)
 
-    /** The top-down pose of one box: the rtmlib crop (padding 1.25), the MMPose normalization, the heatmap decode. */
-    private fun pose(bgr: ByteArray, w: Int, h: Int, b: FloatArray): Person {
+    /** The rtmlib crop of a box: the center (cx, cy) and the size (sw, sh) with the padding and the 3:4 shape. */
+    private fun cropOf(b: FloatArray): DoubleArray {
         val cx = (b[0] + b[2]) * 0.5
         val cy = (b[1] + b[3]) * 0.5
         var sw = (b[2] - b[0]) * PADDING.toDouble()
         var sh = (b[3] - b[1]) * PADDING.toDouble()
         val aspect = POSE_W.toDouble() / POSE_H
         if (sw > sh * aspect) sh = sw / aspect else sw = sh * aspect
-        val input = warp(bgr, w, h, cx, cy, sw)
+        return doubleArrayOf(cx, cy, sw, sh)
+    }
+
+    /**
+     * The top-down pose of one box: the rtmlib crop (padding 1.25), the MMPose normalization, the heatmap decode. With
+     * a GPU, the input of [next] is made during the run.
+     */
+    private fun pose(bgr: ByteArray, w: Int, h: Int, b: FloatArray, next: Next? = null): Person {
+        val (cx, cy, sw, sh) = cropOf(b)
+        val m = made
+        made = null
+        val input = if (m != null && m.bgr === bgr && m.box === b && m.w == w && m.h == h) {
+            get(m.job)
+            m.input
+        } else {
+            m?.let { runCatching { it.job.get() } }
+            warp(bgr, w, h, cx, cy, sw)
+        }
+        if (next != null && pos.onGpu) {
+            val other = if (input === poseInput) poseInput2 ?: direct(3 * POSE_W * POSE_H).also { poseInput2 = it } else poseInput
+            val (ncx, ncy, nsw) = cropOf(next.box)
+            made = Made(next.bgr, w, h, next.box, other, ahead().submit { warpInto(other, next.bgr, w, h, ncx, ncy, nsw) })
+        }
         val out = pos.run(input, 1)[0]
         val kp = heatmapKeypoints(Array(KEYPOINTS) { Array(MAP_H) { FloatArray(MAP_W).also { row -> out.get(row) } } }, cx, cy, sw, sh)
         var sum = 0.0
@@ -132,6 +202,8 @@ class RoughPose(
     }
 
     override fun close() {
+        made?.let { runCatching { it.job.get() } }
+        ahead?.shutdownNow()
         det.close()
         pos.close()
     }
@@ -158,6 +230,16 @@ class RoughPose(
                     }
                 }
             }
+        }
+
+        /** The helper threads of speed-up 1 (GPU only). */
+        private const val AHEAD_THREADS = 2
+
+        /** The result of a helper job; its fault is thrown as it is. */
+        private fun <T> get(job: Future<T>): T = try {
+            job.get()
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
         }
 
         /** yolox_m.onnx of the YOLOX release 0.1.1rc0 (Megvii, Apache-2.0, COCO), renamed. */

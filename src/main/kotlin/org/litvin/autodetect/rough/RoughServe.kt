@@ -90,6 +90,37 @@ object RoughServe {
         return r to farCandidates(people, r, w).minByOrNull { abs(it.cx - mid) }
     }
 
+    /**
+     * [nearFar] that reads only the poses that its rule needs (S5, 2026-12-25: the deep search, 1.3 of 2.85 poses for
+     * each detector picture). [boxes]: x1, y1, x2, y2 of each person; [pose] (i, next) gives the person of box i (the
+     * box values as its box), [next] = the box that the rule reads after i if the score of i is too low (-1: none).
+     * The order: near = the boxes with the bottom in the lower 55 %, tallest first, until one has a score above 0.5
+     * (under 150 px: no near player); far = the boxes that pass the size and place limits of this near player, nearest
+     * to the middle first, until one has a score above 0.4. A pose is read at most once. The result is that of
+     * [nearFar] on the people of all boxes (a tie keeps the list order, as maxByOrNull and minByOrNull).
+     */
+    fun nearFar(boxes: List<FloatArray>, w: Int, h: Int, pose: (Int, Int) -> RoughPose.Person): Pair<RoughPose.Person?, RoughPose.Person?> {
+        val read = HashMap<Int, RoughPose.Person>()
+        fun first(order: List<Int>, score: Double, stop: (Int) -> Boolean = { false }): RoughPose.Person? {
+            for ((q, i) in order.withIndex()) {
+                if (stop(i)) return null
+                val p = read.getOrPut(i) { pose(i, order.getOrNull(q + 1)?.takeIf { !stop(it) && it !in read } ?: -1) }
+                if (p.score > score) return p
+            }
+            return null
+        }
+        fun height(b: FloatArray) = b[3] - b[1]
+        val r = first(boxes.indices.filter { boxes[it][3] > 0.45 * h }.sortedByDescending { height(boxes[it]) }, 0.5) { height(boxes[it]) < 150 }
+            ?: return null to null
+        val mid = w / 2.0
+        fun cx(b: FloatArray) = (b[0] + b[2]) / 2
+        val far = boxes.indices.filter {
+            val b = boxes[it]
+            b[3] < r.y1 + 0.5 * r.height && height(b) > 40 && height(b) < 0.7 * r.height && abs(cx(b) - mid) < 620
+        }.sortedBy { abs(cx(boxes[it]) - mid) }
+        return r to first(far, 0.4)
+    }
+
     /** The near player of [nearFar]: the tallest person (score above 0.5) in the lower 55 %, at least 150 px tall. */
     private fun nearPlayer(people: List<RoughPose.Person>, h: Int): RoughPose.Person? =
         people.filter { it.score > 0.5 && it.y2 > 0.45 * h }.maxByOrNull { it.height }?.takeIf { it.height >= 150 }

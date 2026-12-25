@@ -326,7 +326,7 @@ class RoughDeepSearch(
 
         fun picture(t: Double, img: ByteArray): Pair<RoughPose.Person?, RoughPose.Person?> {
             if (t - lastDet >= TRACK_S - 1e-6 || (retry && t - lastDet >= RETRY_S - 1e-6)) {
-                val (n, f) = RoughServe.nearFar(pose.persons(img, w, h), w, h)
+                val (n, f) = pose.players(img, w, h)
                 calls++
                 ref[0] = n
                 ref[1] = f
@@ -374,7 +374,7 @@ class RoughDeepSearch(
         val det = HashMap<Int, Pair<RoughPose.Person?, RoughPose.Person?>?>()
         fun players(a: Int): Pair<RoughPose.Person?, RoughPose.Person?>? = det.getOrPut(a) {
             val pic = if (img.containsKey(a)) img[a] else more(a).also { img[a] = it }
-            pic?.let { calls++; RoughServe.nearFar(pose.persons(it, w, h), w, h) }
+            pic?.let { calls++; pose.players(it, w, h) }
         }
         fun player(a: Int, near: Boolean): RoughPose.Person? = players(a)?.let { if (near) it.first else it.second }
         fun boxAt(i: Int, near: Boolean): FloatArray? {

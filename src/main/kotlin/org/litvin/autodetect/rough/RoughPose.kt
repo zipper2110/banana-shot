@@ -61,6 +61,15 @@ class RoughPose(
         return boxes.map { b -> pose(bgr, w, h, b) }
     }
 
+    /**
+     * The near and the far player of a picture ([RoughServe.nearFar]) with only the poses that the rule needs (the deep
+     * search; S5, 2026-12-25). The same players as nearFar of [persons].
+     */
+    fun players(bgr: ByteArray, w: Int, h: Int): Pair<Person?, Person?> {
+        val boxes = detect(bgr, w, h)
+        return RoughServe.nearFar(boxes, w, h) { i, _ -> pose(bgr, w, h, boxes[i]) }
+    }
+
     /** pose_extract.detect: the boxes (x1, y1, x2, y2) of the full frame and the tiles, merged. */
     internal fun detect(bgr: ByteArray, w: Int, h: Int): List<FloatArray> {
         val out = ArrayList<FloatArray>()

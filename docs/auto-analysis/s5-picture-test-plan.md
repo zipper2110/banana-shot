@@ -19,7 +19,7 @@ us to the baseline." So the slow search is the core, not an option. New order:
       TIME: its unit time is known).
   A2. The app of today: quick look 1/s + close look 4/s, whole windows, no rule, all tosses of each group (and the
       first toss only). The same run also gives 1/s + 10/s (step B). TIME lock.
-  A3. Each frame: the baseline on each frame from toss - 2 s to + 2 s (the contact - 2.6 s to + 1.4 s) for (a) each
+  A3. Each frame: the baseline on each frame from the contact - 3.0 s to + 1.5 s (changed in 6b) for (a) each
       serve that the baseline misses at 10/s and (b) 20 serves that it sees (random, seed 20261225). Normal heavy lock.
 - Step B: the other variants (quick 2/s and 4/s x close 4/s and 10/s; and 1/s + 10/s from A2). TIME lock. For each: %
   of all serves, false finds, time, and the part of the distance that it closes: (variant - app of today) / (baseline -
@@ -133,6 +133,21 @@ A6. Serves that no search sees: 3-15, most of them far.
 B.  Each variant gives 2 numbers: first toss only / all tosses (the gain of more pictures and the gain of all tosses
     apart). The part of the distance that a variant closes (all tosses; first toss only 5-20 points of percent less): 1/s + 10/s 10-40 %; 2/s + 4/s 20-50 %; 4/s + 4/s 30-60 %;
     2/s + 10/s 35-70 %; 4/s + 10/s 50-85 %.
+
+## 6b. Change of the "seen" rule (the user, 2026-12-25, before any result)
+
+- Seen: a toss of the right end from 2.0 s before to 1.0 s after the labeled contact (version 3: -1.5 s .. +0.3 s).
+  The same limits for "seen, wrong end" and for the false finds. Still one toss for each serve and one serve for each
+  toss (the toss nearest to contact - 0.63 s first): the shortest gap from a fault to the second serve is 2.7 s, so two
+  ranges can overlap.
+- All tosses of a run can take a serve, also a toss in the run-up; a toss that no serve takes is a false find only when
+  toss + 0.63 s is inside the window.
+- The report gives how many serves are seen only because of the wider range (the toss outside -1.5 s .. +0.3 s), for
+  the baseline and for the app.
+- Cover check: the run-up (3 s before the window) covers a toss 2.0 s before a contact at the window start; the end (1 s
+  after the window) covers a toss 1.0 s after a contact at the window end. A3 now reads each frame from the contact -
+  3.0 s to + 1.5 s (was - 2.6 s .. + 1.4 s), so an episode that starts before the earliest toss is read too.
+- Predictions: they stay. The wider range can add 0-5 seen serves and 0-3 "seen, wrong end" to each source.
 
 ## 7. Limits
 

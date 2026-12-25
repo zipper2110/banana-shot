@@ -1,5 +1,5 @@
 """Picture test step A3: the baseline on each frame near (a) each serve that the baseline misses at 10/s and (b) 20
-serves that it sees (random, seed 20261225): toss - 2 s .. + 2 s = contact - 2.6 s .. + 1.4 s.
+serves that it sees (random, seed 20261225): contact - 3.0 s .. + 1.5 s (covers the seen range contact - 2.0 s .. + 1.0 s, 2026-12-25).
 a3.py jobs  -> jobs_a3_<m>.json;  a3.py score -> a3.md"""
 import json, random, sys, os, collections
 sys.path.insert(0, 'D:/bananashot-lab/ws/s5/a_pics')
@@ -11,7 +11,7 @@ if sys.argv[1] == 'jobs':
     hit = sorted([s for s in S.truth if (s['piece'], s['t']) in seen], key=lambda s: (s['mid'], s['t']))
     sample = random.Random(20261225).sample(hit, min(20, len(hit)))
     for m in S.MIDS:
-        ps = [dict(id=f's-{m}-{s["t"]:.3f}', t0=round(s['t'] - 2.6, 3), t1=round(s['t'] + 1.4, 3), t=s['t'], end=s['end'],
+        ps = [dict(id=f's-{m}-{s["t"]:.3f}', t0=round(s['t'] - 3.0, 3), t1=round(s['t'] + 1.5, 3), t=s['t'], end=s['end'],
                    group='missed at 10/s' if s in miss else 'seen at 10/s') for s in miss + sample if s['mid'] == m]
         json.dump(dict(video=json.load(open(f'{B}/jobs_{m}.json'))['video'], pieces=ps), open(f'{B}/jobs_a3_{m}.json', 'w'), indent=1)
     print('A3 spans: missed', len(miss), 'sample', len(sample))

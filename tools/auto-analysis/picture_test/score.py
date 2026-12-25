@@ -1,13 +1,14 @@
 """Picture test (plan version 3): the counts. Truth = truth.json (the user's serve labels in the label windows).
 Sources: the baseline (base10/<id>_toss.json; base0 for the spans of A3) and the lab variants (a2/, b/: <id>.json).
-Seen: a toss of the right end with contact - 1.5 s <= toss <= contact + 0.3 s; one toss for each serve (the toss nearest
+Seen: a toss of the right end with contact - 2.0 s <= toss <= contact + 1.0 s; one toss for each serve (the toss nearest
 to contact - 0.63 s first). Seen, wrong end: a toss of the other end in the same limits, no right-end toss. False find: a
-toss (toss + 0.63 s in the window) that no serve takes; rally = inside a point mark, else between points.
+toss that no serve takes, with toss + 0.63 s in the window (all tosses of the run, also in the run-up, can take a serve); rally = inside a point mark, else between points.
 Usage: score.py  (writes score.md and score.json)"""
 import json, math, os, collections, glob
 B = 'D:/bananashot-lab/ws/s5/a_pics'
 S4 = json.load(open('D:/bananashot-lab/ws/s4/serve/serve_truth.json'))['matches']
-LO, HI, LAG = -1.5, 0.3, 0.63
+LO, HI, LAG = -2.0, 1.0, 0.63   # the user, 2026-12-25 (before any result); version 3 had -1.5 .. +0.3
+OLD = (-1.5, 0.3)
 MIDS = ('m1015', 'm1020', 'm1021', 'm1030')
 truth = json.load(open(f'{B}/truth.json'))
 pieces = {p['id']: dict(p, mid=m) for m in MIDS for p in json.load(open(f'{B}/jobs_{m}.json'))['pieces']}
@@ -40,7 +41,7 @@ def tosses_of(src):
 def score(tosses):
     seen, wrong, false = {}, {}, []
     for pid, p in pieces.items():
-        ts = [(t, n) for t, n in tosses[pid] if p['w0'] <= t + LAG <= p['w1']]
+        ts = list(tosses[pid])
         used = set()
         ss = [s for s in truth if s['piece'] == pid]
         pairs = sorted(((abs(t - (s['t'] - LAG)), i, k) for i, s in enumerate(ss) for k, (t, n) in enumerate(ts)
@@ -54,7 +55,7 @@ def score(tosses):
             o = [k for k, (t, n) in enumerate(ts) if k not in used and LO <= t - s['t'] <= HI]
             if o: used.add(o[0]); wrong[(pid, s['t'])] = ts[o[0]][0]
         for k, (t, n) in enumerate(ts):
-            if k in used: continue
+            if k in used or not (p['w0'] <= t + LAG <= p['w1']): continue
             rally = any(a <= t + LAG <= b for a, b in marks[p['mid']])
             false.append((pid, t, n, rally))
     return seen, wrong, false
@@ -74,6 +75,8 @@ def table(name, res):
     for g, ss in groups.items():
         a = sum((s['piece'], s['t']) in seen for s in ss); w = sum((s['piece'], s['t']) in wrong for s in ss)
         L.append(f'| {g} | {len(ss)} | {pct(a, len(ss))} | {w} |')
+    wide = sum(1 for (pid, ct), t in seen.items() if not OLD[0] <= t - ct <= OLD[1])
+    L.append(f'Seen only because of the wider range (the toss outside contact - 1.5 s .. + 0.3 s): {wide}.')
     r = sum(f[3] for f in false)
     L += ['', f'False finds: {len(false)} in {sum(p["w1"] - p["w0"] for p in pieces.values()) / 60:.1f} min (during a rally {r}, between points {len(false) - r}; near {sum(f[2] for f in false)}, far {sum(not f[2] for f in false)}).', '']
     return L

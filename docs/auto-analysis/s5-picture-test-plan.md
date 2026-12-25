@@ -1,4 +1,4 @@
-# S5: the picture test of the deep search (plan version 5, 2026-12-25)
+# S5: the picture test of the deep search (plan version 6, 2026-12-25)
 
 Task (manager GO, user: "ok do the test first"): the action points (b) and (c) of the deep search baseline. How many
 pictures each second do the quick look (the trigger pass) and the close look (the dense read) need to see a serve, and
@@ -39,6 +39,8 @@ Before any result the user changed the test twice:
 No result of version 1 was made (no run, no smoke test).
 
 ## 1. Hypothesis
+
+Version 6 (before any result of A or B): link 1 and link 3 are in 6e. The text below is the hypothesis of version 1.
 
 The search loses serves because of its picture times: the quick look at 1 picture each second (the keyframes) misses a
 raised arm between 2 keyframes, and the close look at 4 pictures each second has too few pictures over the toss limit
@@ -81,6 +83,8 @@ keyframes costs much more than the reading of the keyframes.
   report also gives "first toss only" (the app limit) and how many seen serves it hides.
 
 ## 4. Numbers and the rule for "seen"
+
+(The limits -1.5 s .. +0.3 s below are replaced by 6b: -2.0 s .. +1.0 s.)
 
 - Seen: a toss of the right end with the contact - 1.5 s <= toss <= the contact + 0.3 s (toss to contact: median
   0.63 s). One toss for each serve and one serve for each toss (the toss nearest to contact - 0.63 s first). "Seen,
@@ -194,10 +198,87 @@ The manager did the setup check of the experiment skill. 4 changes, all before a
 The control, the repeat and the pics smoke ran with the version 5 build (the class snapshot a_pics/classes, from the
 commit of this text). The run order and the times of 6c stay.
 
+## 6e. Version 6: the independent review (manager, 2026-12-25, before any result of A or B)
+
+Reason: on w-m1015-01 + w-m1015-08 (6 serves: 2 near, 4 far) the baseline at ON 0.70 sees 3 (far 1 of 4). The missed
+far serves have no picture over 0.70 but 3-4 pictures over 0.50 (highest 0.68, 0.64, 0.63). At ON 0.60 and 0.50 the
+baseline sees 6 of 6 with the same 3 false finds. So with ON 0.70 the "full search" can be below the app, and "the part
+of the distance" can have no meaning.
+
+**Names.** "The app of today" is now "the app copy": the missed-point search of the app (the deep search), on whole
+windows, with the first toss of each group and no rule. The real app reads the serves of the found rows in the serve
+step (RoughServeStage, RoughServeDense) and runs this search only in the gaps between the rows.
+
+**Link 1, hypothesis (step A).** On the 170 serves, the baseline (each picture at 10/s, all people) sees at least 10
+more serves than the app copy at the same number of false finds (table (b)), in at least 3 of the 4 matches. It is
+false if the baseline sees fewer than 10 more at equal false finds, or if the gain shows in fewer than 3 matches.
+Step B: each variant closes a part of the distance of (b); a variant inside 3 serves of the app copy closes nothing.
+
+**Link 3, impact: what we do for each outcome.**
+- The baseline sees 10 or more serves more at equal false finds: more pictures can find serves. Step B shows which
+  cheap variant closes how much; the best part for its cost goes to a full verification on m1116 (held out) before
+  any change of the app.
+- The baseline and the app copy differ by fewer than 10 serves: the number of pictures is not the main loss. We stop
+  the work on more pictures, and the next work goes to the serve step of the rows and to the pose (the far wrist
+  values near the limit), not to the deep search.
+- The baseline sees fewer than the app copy: the baseline is no reference. The poses of the app crop (the tracked box)
+  then give better wrist values than the poses of the detector box; we look at that difference first.
+- Large differences between the ON values: the toss limit is a main factor; it gets its own experiment on other
+  matches (no ON is selected from these 4 matches).
+
+**Main tables.** (a) each source at ON 0.70, as planned. (b) each source at an equal number of false finds: the ON of
+the grid 0.40 to 0.90 (step 0.02) with the most seen serves and at most the false finds of the app copy at ON 0.70 (a
+tie: the ON nearest 0.70); the distance closed is taken from (b). The ON of (b) is chosen for each source on these 4
+matches: it is a comparison at equal false finds, not a setting for the app. Each source also gives its curve (ON
+0.40, 0.50, ..., 0.90: seen all, near, far, each match, false finds), and the new and the lost serves against the app
+copy, for each match, at (a) and at (b). The pics and basetoss files save the tosses for each ON of the grid.
+
+**Control block (first in the queue, pass limit).** The baseline at 10/s and the app copy on w-m1015-01 + w-m1015-08
+of Vika's match (6 serves: near 2, far 4; first-serve fault 1). The control run of 25 Dec 15:44 (build of 1eb242a8,
+6.5 min) gave these numbers; the night run must give the same, else the queue stops (control_check.py):
+
+| source | ON 0.40 | ON 0.50 | ON 0.60 | ON 0.70 | ON 0.80 | ON 0.90 |
+|---|---|---|---|---|---|---|
+| baseline: seen (near, far) / false | 6 (2, 4) / 5 | 6 (2, 4) / 3 | 6 (2, 4) / 3 | 3 (2, 1) / 3 | 3 (2, 1) / 2 | 3 (2, 1) / 0 |
+| app copy: seen (near, far) / false | 5 (2, 3) / 1 | 5 (2, 3) / 1 | 4 (2, 2) / 1 | 4 (2, 2) / 1 | 3 (2, 1) / 1 | 2 (2, 0) / 0 |
+
+Warning: on this control the baseline is not better than the app copy at equal false finds (at most 1 false find:
+baseline 3, app copy 5). The app crop gives the far wrist 0.73 where the detector box gives 0.68 (w-m1015-01). So
+"the baseline is the best that is possible" is not shown yet; the night run tests it on 170 serves (link 3, third
+outcome).
+
+**The 3 false finds of the baseline in w-m1015-08** (pictures: D:\bananashot-lab\ws\s5\a_pics\look\w-m1015-08_false4.png):
+all 3 are the right far player with a real high wrist, not a wrong player: 3340.0 a forehand follow-through 1 s after
+the point end; 3352.3 her hand on her head between points (the wrist stays near 0.7 for 1 s); 3367.2 a forehand
+follow-through in the rally. The seen far serve 3380.3 shows the real toss.
+
+**Chance level.** A second arm raise at one serve is a false find. With one random toss each 30 s, a 3 s range catches
+a toss in 10 % of the serves, with the right end in about half: about 9 of 170 serves are "seen" by chance. score.md
+gives this number for each source from its own false-find rate.
+
+**A3.** Only the serves that the baseline misses at 10/s with ON 0.50 (at most 40; a random choice, seed 20261225, if
+more), plus the 20 sample serves seen at ON 0.70: at most 60 spans. a3.py gives ON 0.50 and ON 0.70.
+
+**A third source, the real app path (not tonight).** The same windows through the real app (rows, serve step, deep
+search in the gaps). No saved result of the app of today exists for these 4 matches (the saved ones are older builds).
+Cost: a full app run of each match, about 0.23 s for each video second (m1220: 1298 s for 5548 s), so about 15-20 min
+each, about 1.2 h for the 4; plus about 1 h of work for a match rule: the result has rows (start, end, server end) and
+deep-search finds, but no toss time, so "seen" needs a rule on the row start, not the toss. More than 1 hour: not in
+this run; a follow-up.
+
+**Order and time (version 6).** control (7 min), the check on the missed-point pieces (15-24 min, a difference stops
+the queue), A2 and A1 of Vika's match (m1015), then A2 and A1 of m1020, m1021, m1030, then A3, then B, then the m1116
+speed pair. The speed pair runs only if it ends within 5 h 15 min of the start (else it is skipped); a retry keeps the
+same limit. Estimates (A1 at 0.22-0.24 s for each picture, 34,690 pictures, measured on the control): control 7, check
+15-24, A2 40-42, A1 124-139, A3 29-32 (60 spans of 4.5 s, each frame), B 65 min: 4.7-5.2 h without the speed pair.
+
+**Build.** The lab code of commit 1eb242a8; the queue runs its class snapshot (a_pics/classes, COMMIT file). The
+control and w-m1015-01 ran again with this build (above). After READY, no edit until the end of the run.
+
 ## Gate 1: the plan (the experiment skill)
 
-- Falsifiable: step A: "the baseline at 10/s sees 12-45 more of the 170 serves than the app of today (1/s + 4/s, first
-  toss only)". It is false if the baseline sees 3 or fewer more (A1, A2 of 6a). Step B: each variant closes a part of
+- Falsifiable: version 6: link 1 in 6e (at least 10 more at equal false finds, in at least 3 of 4 matches). (Version
+  5: "the baseline at 10/s sees 12-45 more of the 170 serves than the app copy"; false at 3 or fewer more.) Step B: each variant closes a part of
   that distance (6a B); a variant inside 3 serves of the app closes nothing.
 - Prediction, reason, limit, noise: in 6, 6a and 6b, written before any result. Noise: the run itself gives the same
   numbers again (the repeat of w-m1015-01 was the same in each value). The limit of 3 serves is a judgement for the
@@ -222,25 +303,30 @@ commit of this text). The run order and the times of 6c stay.
 - Complete: serve_truth.json has 170 labelServes in the 45 labelWindowsMerged of the 4 matches (44 + 43 + 33 + 50), all
   inside the windows; truth.json has 170. Counted again on 25 Dec.
 - Match rule: 6b (contact - 2.0 s .. + 1.0 s, one toss for each serve, the toss nearest contact - 0.63 s first).
-- The app of today: the lab copy of the app tracker and the app first toss (RoughServeDense.toss), no rule. It is a
-  copy, not the app path: the check block compares it with part B (the app deep search) on the missed-point pieces,
+- The app copy (6e): the lab copy of the app tracker and the app first toss (RoughServeDense.toss), no rule. It is a
+  copy of the missed-point search, not the whole app path: the check block compares it with part B (the app deep search) on the missed-point pieces,
   and a difference stops the queue.
 - No truth leak: the search reads only the video between the piece limits. The pieces come from the label windows, so
   the false finds count only inside them. A3 reads each frame near the labeled contacts: A3 counts only the serves,
   not false finds.
-- Control: the app of today on the same windows. m1116 and m1220 are not used. The search settings were chosen on
+- Control: the app copy on the same windows; the control block (6e) with a pass limit. m1116 and m1220 are not used. The search settings were chosen on
   these 4 matches (see 2): the test compares the variants; it does not prove the level of the app.
 - One commit: the queue runs the class snapshot a_pics/classes (from the commit of this text); a build in the worktree
   cannot change it.
-- Smoke: the control, the repeat and the pics smoke above; the progress lines show in smoke5.log.
+- Smoke: the control, the repeat and the pics smoke above; the progress lines show in smoke5.log. Version 6: the
+  control block ran through the queue code (logs/control.log, with progress lines) and passed.
 
 ## 7. Limits
 
-- 170 serves of 4 singles matches: a difference of 3 serves or less is inside the noise.
+- 170 serves of 4 singles matches: a difference of 3 serves or less is inside the noise. The serves of one match are
+  not independent cases: a gain must show in most matches.
 - The truth has the contact only; the toss limits (-2.0 s .. +1.0 s, the user, 6b) are set before the run.
-- The toss limit ON 0.7 is fixed for all sources. So the baseline is "the same rule on all pictures", not "the best
-  that is possible": a far wrist at 0.68 (w-m1015-01) is no toss for each source. The ON exploration (6d) shows how
-  the counts change with ON; it is not the main result, and a value that looks best there is not proven.
+- The toss limit ON is the same rule for all sources. So the baseline is "the same rule on all pictures", not "the best
+  that is possible". Version 6 gives each source as a curve over ON and a table at equal false finds (6e); no ON is
+  chosen for the app from these 4 matches.
+- A second arm raise at one serve is a false find. About 9 of 170 serves can be "seen" by chance with one random toss
+  each 30 s (6e).
+- The app copy is the missed-point search on whole windows, not the whole app path (6e).
 - Times: a run on this PC with the GPU; other programs are logged each 2 min.
 - The baseline at 10/s is not the full baseline: A3 checks each frame only near the serves (missed and a sample).
 - The baseline costs about 2.8 h on these windows (0.29 s per picture, 34,690 pictures).

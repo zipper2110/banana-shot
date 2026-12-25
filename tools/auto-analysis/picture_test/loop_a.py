@@ -7,6 +7,9 @@ Version 4 (2026-12-25): first the second m1116 pair of the deep speed check (spe
 old and with the 2 speed-ups, ws/s5/a_speed); last step B: the quick looks 2/s and 4/s with the close looks 4/s and
 10/s (TIME lock). Version 5 (2026-12-25): an estimate for each block from its video seconds; a block that takes 2 times its
 estimate (at least 10 min) is stopped (only its own process tree), the lock is freed, and the normal retry applies.
+Version 6 (2026-12-25, the review of the manager): first the control block with a pass limit (control_check.py; a
+fail stops the loop); then the check, then A2 and A1 of each match (m1015 first), A3, B; the m1116 speed pair last, and
+only if it ends within 5 h 15 min of the loop start (a retry also keeps this limit).
 Use: loop_a.py [first block]"""
 import json, os, subprocess, sys, time, glob, threading, re
 sys.path.insert(0, 'D:/bananashot-lab/ws/s5/a_pics')
@@ -23,10 +26,13 @@ SPEED = r'D:\bananashot-lab\ws\s5\a_speed'
 # the estimates (min): from the video seconds of each block (A1: 10/s at 0.21 s for each picture; the control of version 5: 0.24 s)
 CHECK_MIN = dict(m1015=3, m1016=5, m1021=3, m1030=3, m1220=10)
 A2_MIN = dict(m1015=12, m1020=11, m1021=8, m1030=11)
-A1_MIN = dict(m1015=36, m1020=33, m1021=23, m1030=33)
+A1_MIN = dict(m1015=40, m1020=37, m1021=26, m1030=37)   # version 6: 0.24 s for each picture (the control)
 B_MIN = dict(m1015=19, m1020=17, m1021=12, m1030=17)
-BLOCKS = [('speed-old', True, 13), ('speed-s12', True, 12)] + [('check-' + m, False, CHECK_MIN[m]) for m in MISS] + [('A2-' + m, True, A2_MIN[m]) for m in MIDS] \
-    + [('A1-' + m, False, A1_MIN[m]) for m in MIDS] + [('A3', False, 45)] + [('B-' + m, True, B_MIN[m]) for m in MIDS]
+BLOCKS = [('control', False, 8)] + [('check-' + m, False, CHECK_MIN[m]) for m in MISS] \
+    + [x for m in MIDS for x in (('A2-' + m, True, A2_MIN[m]), ('A1-' + m, False, A1_MIN[m]))] + [('A3', False, 35)] \
+    + [('B-' + m, True, B_MIN[m]) for m in MIDS] + [('speed-old', True, 13), ('speed-s12', True, 12)]
+END_MIN = 315   # the speed pair (and a retry) runs only if it ends within this many minutes of the loop start
+CTRL = r'D:\bananashot-lab\ws\s5\a_pics\control_q'   # the control block of the queue (control_check.py writes PASS)
 HUNG = 124   # the exit code of a block that the stop rule stopped
 MIN_LIMIT = 10   # min: the smallest stop limit
 STOPPED = [False]   # set by the stop rule before it stops the processes: the block then exits with HUNG
@@ -62,6 +68,7 @@ def pieces(jf):
 def done(name):
     kind, _, m = name.partition('-')
     if kind == 'speed': return os.path.exists(f'{SPEED}/full_m1116_{m}_2.json')
+    if kind == 'control': return os.path.exists(f'{CTRL}/PASS')
     if kind == 'B': return all(os.path.exists(f'{B}/b/{p}.json') for p in pieces(f'{B}/jobs_{m}.json'))
     if kind == 'check': return all(os.path.exists(f'{B}/check/{p}.json') for p in pieces(f'{B}/jobs_miss_{m}.json'))
     if kind == 'A2': return all(os.path.exists(f'{B}/a2/{p}.json') for p in pieces(f'{B}/jobs_{m}.json'))
@@ -83,6 +90,11 @@ def one(name):
     threading.Thread(target=sample, daemon=True).start()
     watchdog(name, dict((b[0], b[2]) for b in BLOCKS)[name])
     kind, _, m = name.partition('-')
+    if kind == 'control':
+        rc = run.java('DeepPictureLabMain', 'base', run.N, f'{B}\\jobs_control2.json', CTRL + r'\base10', '10', log=log)
+        rc = rc or run.java('DeepPictureLabMain', 'basetoss', f'{B}\\jobs_control2.json', CTRL + r'\base10', log=log)
+        rc = rc or run.java('DeepPictureLabMain', 'pics', run.N, f'{B}\\jobs_control2.json', CTRL + r'\app', '1', log=log)
+        return rc or subprocess.run([PY, '-I', f'{B}\\control_check.py', CTRL], stdout=open(log, 'a')).returncode
     if kind == 'speed':
         sys.path.insert(0, SPEED)
         import importlib.util
@@ -105,6 +117,7 @@ def loop(first=None):
     names = [b[0] for b in BLOCKS]
     todo = BLOCKS[names.index(first) if first else 0:]
     status('loop starts: ' + ', '.join(b[0] for b in todo))
+    t_start = time.time()
     failed = []
     for attempt in (1, 2):
         for name, timed, minutes in todo:
@@ -114,12 +127,19 @@ def loop(first=None):
                 rc = subprocess.run([PY, '-I', f'{B}\\check.py', f'{B}\\check'], stdout=open(os.path.join(B, 'logs', 'check.out'), 'w')).returncode
                 if rc != 0: status('the check found a difference against part B (logs/check.out): the loop stops'); return
             if done(name): continue
+            left = END_MIN - (time.time() - t_start) / 60
+            if name == 'speed-old' and left < sum(b[2] for b in BLOCKS if b[0].startswith('speed')):
+                status(f'speed pair skipped: {left:.0f} min left of {END_MIN} min, the pair needs 25 min'); break
+            if attempt == 2 and left < minutes:
+                status(f'{name}: retry skipped: {left:.0f} min left of {END_MIN} min'); continue
             what = ('TIME ' if timed else '') + f'S5 picture test {name} (about {minutes} min)'
             status(f'{name}: waits for the lock (about {minutes} min), try {attempt}')
             t = time.time()
             rc = subprocess.run([PY, '-I', os.path.join(MGR, 'heavy_lock.py'), 'run', '--who', 's5', '--what', what, '--',
                                  PY, '-I', os.path.join(B, 'loop_a.py'), 'one', name]).returncode
             status(f'{name}: rc {rc}, {(time.time() - t) / 60:.1f} min; after: {load()}')
+            if name == 'control' and rc != 0:
+                status(f'the control block failed (rc {rc}, logs/control.log): the loop stops'); return
             if rc != 0:
                 failed.append((name, rc))
                 status(f'{name}: ' + ('stopped by the stop rule' if rc == HUNG else f'error rc {rc}') + f' (log logs/{name}.log); the loop goes on')
@@ -139,7 +159,7 @@ def loop(first=None):
             subprocess.run([PY, '-I', f'{SPEED}\\cmp.py', f'{SPEED}\\full_m1116_old.json', f'{SPEED}\\full_m1116_{v}_2.json'], stdout=open(os.path.join(B, 'logs', f'speed_{v}.out'), 'w'))
     subprocess.run([PY, '-I', f'{B}\\score.py'], stdout=open(os.path.join(B, 'logs', 'score.out'), 'w'))
     subprocess.run([PY, '-I', f'{B}\\a3.py', 'score'], stdout=open(os.path.join(B, 'logs', 'a3.out'), 'w'))
-    status('steps (a), A and B done; score.md, a3.md and logs/speed_*.out written')
+    status('the control, A, B (and the speed pair if it ran) done; score.md, a3_0.50.md, a3_0.70.md and logs/speed_*.out written')
     subprocess.run([PY, '-I', os.path.join(MGR, 'lab_status.py'), 'idle', '--who', 'S5'])
 
 

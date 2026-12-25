@@ -461,7 +461,8 @@ class OrtSelector(
         private val gpu: OrtDevice, private val model: OrtModel, private val cpu: OrtDevice, private var net: OrtNet, private val mark: Mark,
         private val pair: String,
     ) : OrtNet {
-        private var onGpu = true
+        override var onGpu = true
+            private set
 
         override fun run(input: FloatBuffer, rows: Int): List<FloatBuffer> {
             if (onGpu) {

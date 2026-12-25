@@ -326,21 +326,23 @@ class RoughDeepSearch(
 
         fun picture(t: Double, img: ByteArray): Pair<RoughPose.Person?, RoughPose.Person?> {
             if (t - lastDet >= TRACK_S - 1e-6 || (retry && t - lastDet >= RETRY_S - 1e-6)) {
-                val (n, f) = RoughServe.nearFar(pose.persons(img, w, h), w, h)
+                val (n, f) = pose.players(img, w, h)
                 calls++
                 ref[0] = n
                 ref[1] = f
                 for (s in 0..1) { refC[s] = null; lastC[s] = null }
                 lastDet = t
             }
-            val out = (0..1).map { s ->
+            val boxes = (0..1).map { s ->
                 val r = ref[s] ?: return@map null
                 val rc = refC[s]
                 val lc = lastC[s]
                 val dx = if (rc != null && lc != null) lc[0] - rc[0] else 0f
                 val dy = if (rc != null && lc != null) lc[1] - rc[1] else 0f
-                pose.poseBox(img, w, h, grown(r.x1 + dx, r.y1 + dy, r.x2 + dx, r.y2 + dy, w, h))
+                grown(r.x1 + dx, r.y1 + dy, r.x2 + dx, r.y2 + dy, w, h)
             }
+            // the far box is known before the near pose: its input can be made during the near run (speed-up 1)
+            val out = boxes.mapIndexed { s, b -> b?.let { pose.poseBox(img, w, h, it, if (s == 0) boxes[1]?.let { f -> RoughPose.Next(img, f) } else null) } }
             retry = ref.any { it == null }
             for (s in 0..1) {
                 val p = out[s] ?: continue
@@ -374,9 +376,21 @@ class RoughDeepSearch(
         val det = HashMap<Int, Pair<RoughPose.Person?, RoughPose.Person?>?>()
         fun players(a: Int): Pair<RoughPose.Person?, RoughPose.Person?>? = det.getOrPut(a) {
             val pic = if (img.containsKey(a)) img[a] else more(a).also { img[a] = it }
-            pic?.let { calls++; RoughServe.nearFar(pose.persons(it, w, h), w, h) }
+            pic?.let { calls++; pose.players(it, w, h) }
         }
         fun player(a: Int, near: Boolean): RoughPose.Person? = players(a)?.let { if (near) it.first else it.second }
+        // true when boxAt(i, near) needs no new detector run (the anchors that it reads are done)
+        fun ready(i: Int, near: Boolean): Boolean {
+            fun walk(order: List<Int>): Boolean {
+                for (a in order) {
+                    if (a !in det) return false
+                    val p = det[a] ?: continue
+                    if ((if (near) p.first else p.second) != null) return true
+                }
+                return true
+            }
+            return walk(plan.anchors.filter { it <= i }.asReversed()) && walk(plan.anchors.filter { it >= i })
+        }
         fun boxAt(i: Int, near: Boolean): FloatArray? {
             val lo = plan.anchors.filter { it <= i }.asReversed().firstOrNull { player(it, near) != null }
             val hi = plan.anchors.filter { it >= i }.firstOrNull { player(it, near) != null }
@@ -389,11 +403,29 @@ class RoughDeepSearch(
             fun mix(x: Float, y: Float) = (x + (y - x) * f).toFloat()
             return grown(mix(pl.x1, ph.x1), mix(pl.y1, ph.y1), mix(pl.x2, ph.x2), mix(pl.y2, ph.y2), w, h)
         }
-        val pics = plan.sub.map { i ->
+        // speed-up 1: a box whose anchors are done is known early; its input is made during the run before it. The order of
+        // the detector and pose runs stays the same.
+        val nearBox = HashMap<Int, FloatArray?>()
+        fun near(i: Int): FloatArray? = nearBox.getOrPut(i) { boxAt(i, true) }
+        val pics = plan.sub.mapIndexed { q, i ->
             if (cancel()) throw InterruptedException("stopped")
             val pic = img[i]
             if (pic == null) RoughServeDense.Pic(plan.ten[i], null, null)
-            else RoughServeDense.Pic(plan.ten[i], boxAt(i, true)?.let { pose.poseBox(pic, w, h, it) }, boxAt(i, false)?.let { pose.poseBox(pic, w, h, it) })
+            else {
+                // the near box of the next read picture, when it needs no detector run
+                fun after(): RoughPose.Next? {
+                    val j = plan.sub.getOrNull(q + 1) ?: return null
+                    val next = img[j] ?: return null
+                    return if (ready(j, true)) near(j)?.let { RoughPose.Next(next, it) } else null
+                }
+                val nb = near(i)
+                val early = ready(i, false)
+                val farEarly = if (early) boxAt(i, false) else null
+                val np = nb?.let { pose.poseBox(pic, w, h, it, farEarly?.let { f -> RoughPose.Next(pic, f) } ?: if (early) after() else null) }
+                val fb = if (early) farEarly else boxAt(i, false)
+                val fp = fb?.let { pose.poseBox(pic, w, h, it, after()) }
+                RoughServeDense.Pic(plan.ten[i], np, fp)
+            }
         }
         return DenseRead(pics, calls)
     }

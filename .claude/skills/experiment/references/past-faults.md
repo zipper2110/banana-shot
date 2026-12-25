@@ -48,6 +48,7 @@ run and before the report.
 |---|---|---|
 | 2026-12-25 | The report gave "about 14 %" as the expectation, and not the 43 % that the user was told. | Is the first number that the user got in the report? |
 | 2026-12-25 | The report said that the user used the PC during the run. Nobody had checked it, and it was wrong. | Is each cause in the report measured? |
+| 2026-12-25 | The time between the two arms was measured on finds of the search near point marks. 6 of 59 were no serve. The user: use only marked and verified data. | Did the user mark each case that you count? |
 | 2026-11-26 | "Court corners moved 9.6 px" was about a point far outside the picture. The real corners moved 0.1 to 0.6 px. | Which point was measured, and is it in the picture? |
 | 2026-11-23 | Three correct improvements got "no gain" and stayed off, because the total did not move. | Is the total inside the noise? What is the result on the target cases? |
 | 2026-12-21 | A report was too hard to read. The user: "Can't understand anything." | Does it use the 8 links and names that the user knows? |

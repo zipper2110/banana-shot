@@ -1,8 +1,32 @@
-# S5: the picture test of the deep search (plan version 2, 2026-12-25)
+# S5: the picture test of the deep search (plan version 3, 2026-12-25)
 
 Task (manager GO, user: "ok do the test first"): the action points (b) and (c) of the deep search baseline. How many
 pictures each second do the quick look (the trigger pass) and the close look (the dense read) need to see a serve, and
 what do they cost? Lab code only; no change in the app; no winner for the app.
+
+## Version 3 (before any result): the baseline first
+
+The user: "I wanted to see which percentage of all serves the baseline (full blown) serve detection would find, and
+compare it to the algo that we have in the app now. Then we could controllably measure how close each improvement gets
+us to the baseline." So the slow search is the core, not an option. New order:
+- Step A, the reference, on all 45 label windows:
+  A1. The baseline: all people ([RoughPose.persons]) on each picture of the 10/s grid (the frame nearest each 0.1 s from
+      the piece start), no tracking; each picture the near and the far player ([RoughServe.nearFar]); all toss episodes
+      of the window ([DeepPictureLabMain.allTosses]: ON 0.7, OFF 0.2, 2 pictures, both ends within 0.5 s = no toss; the
+      far wrist only within 150 px of the median far player of the pictures within 5 s, from 80 px tall). No rule. All
+      people of each picture are saved (D:\bananashot-lab\ws\s5\a_pics\base10): later tests compare with them and the
+      baseline does not run again. One file for each window: a stop loses at most one window. Normal heavy lock (not
+      TIME: its unit time is known).
+  A2. The app of today: quick look 1/s + close look 4/s, whole windows, no rule, all tosses of each group (and the
+      first toss only). The same run also gives 1/s + 10/s (step B). TIME lock.
+  A3. Each frame: the baseline on each frame from toss - 2 s to + 2 s (the contact - 2.6 s to + 1.4 s) for (a) each
+      serve that the baseline misses at 10/s and (b) 20 serves that it sees (random, seed 20261225). Normal heavy lock.
+- Step B: the other variants (quick 2/s and 4/s x close 4/s and 10/s; and 1/s + 10/s from A2). TIME lock. For each: %
+  of all serves, false finds, time, and the part of the distance that it closes: (variant - app of today) / (baseline -
+  app of today), with the counts.
+- Step C (only after a GO of the manager): m1116, all 270 marked serves.
+Version 2 below stays for the variants, the truth, the "seen" rule and the limits; its predictions 2-10 stay for step
+B. New predictions for step A are in section 6a.
 
 ## Why version 1 (20a6327f) is replaced
 
@@ -92,13 +116,27 @@ tell the manager.
    close look 4/s 0.15-0.35, 10/s 0.2-0.45.
 10. The trigger 0.2 at 1/s: 1.3 to 2.0 times the groups of 0.3; 2-8 more serves with a trigger.
 
+## 6a. Predictions for step A (version 3, before any result)
+
+A1. The baseline at 10/s sees 145-165 of the 170 serves (85-97 %): near 92-100 %, far 82-95 %.
+A2. The app of today (1/s + 4/s, all tosses) sees 120-145 (70-85 %); the baseline sees 10-40 more.
+A3. Each frame sees 20-50 % of the serves that the baseline misses at 10/s, and all 20 of the 20 that it sees.
+A4. False finds in the 54.8 min: the baseline 20-60 (no tracking: more people and more raised arms); the app 10-35.
+    During a rally: the baseline 5-20, the app 2-10.
+A5. Serves that only the baseline sees: 12-40; only the app: 0-6. The first failing step of the app for the
+    baseline-only serves: mostly no trigger at the keyframes (60-80 % of them), then the toss check of the close look,
+    then the player (missing or wrong).
+A6. Serves that no search sees: 3-15, most of them far.
+B.  The part of the distance that a variant closes: 1/s + 10/s 10-40 %; 2/s + 4/s 20-50 %; 4/s + 4/s 30-60 %;
+    2/s + 10/s 35-70 %; 4/s + 10/s 50-85 %.
+
 ## 7. Limits
 
 - 170 serves of 4 singles matches: a difference of 3 serves or less is inside the noise.
 - The truth has the contact only; the toss limits (-1.5 s .. +0.3 s) are my choice, set here before the run.
 - Times: a run on this PC with the GPU; other programs are logged each 2 min.
-- The slow search (10/s, players found again on each picture, all tosses) as a reference costs about 150 min on these
-  windows (0.27 s per picture). It runs only after a GO of the manager.
+- The baseline at 10/s is not the full baseline: A3 checks each frame only near the serves (missed and a sample).
+- The baseline costs about 2.8 h on these windows (0.29 s per picture, 34,690 pictures).
 
 ## 8. Run
 

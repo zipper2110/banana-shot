@@ -130,6 +130,8 @@ p { margin: 0 0 1em; }
 
 /* The bar above the header that offers the page in the language of the browser (language-hint.js). */
 .lang-hint { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; background: var(--lime); color: var(--on-lime); font-size: 0.92rem; line-height: 1.4; }
+/* After a reload, Chrome keeps the old content in its place. Without this rule, it scrolls a new bar out of view. */
+:root:has(.lang-hint) { overflow-anchor: none; }
 .lang-hint p { flex: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; margin: 0; padding: 5px 0; text-align: center; }
 .lang-hint a { color: inherit; font-weight: 650; }
 .lang-hint a:hover { text-decoration-thickness: 2px; }

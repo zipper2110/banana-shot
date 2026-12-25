@@ -9,7 +9,9 @@ checklist for every experiment of the auto-analysis lab and the gap program.
 Each experiment record has these 8 links:
 
 1. **Hypothesis.** One statement that the experiment can prove or disprove.
-   Say if it is about the fectz or the rulz.
+   Say if it is about the fectz or the rulz. An experiment about the
+   fectz applies no rulz (the user, 2026-12-25): it counts each serve that is
+   there, also a first-serve fault. No rule drops or joins a result.
 2. **Expected result.** The numbers or the outcome that you expect, with
    the limit that separates "yes" from "no". Give the noise level (for
    example, the seed spread) and say that a change inside the noise is no

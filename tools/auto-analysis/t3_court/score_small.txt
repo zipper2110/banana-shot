@@ -1,0 +1,23 @@
+Truth: 4 marked serves in 3086-3131 s: 3096.4 far, 3099.1 far, 3118.4 far, 3125.2 far
+ON 0.40 middle (baseline): seen 0 of 4 {}; false finds 0 []
+ON 0.40 court: seen 4 of 4 {3096.4: -0.13, 3099.1: -0.52, 3118.4: -0.67, 3125.2: -0.32}; false finds 0 []
+ON 0.50 middle (baseline): seen 0 of 4 {}; false finds 0 []
+ON 0.50 court: seen 4 of 4 {3096.4: -0.13, 3099.1: -0.52, 3118.4: -0.67, 3125.2: -0.32}; false finds 0 []
+ON 0.70 middle (baseline): seen 0 of 4 {}; false finds 0 []
+ON 0.70 court: seen 1 of 4 {3099.1: -0.52}; false finds 0 []
+serve 3096.4 (far):
+  middle: far pick at contact - 0.63: box [979, 330, 1003, 373] height 43; pictures with a far pose 30 of 30; max higher wrist -0.42; max second arm (lower wrist) -0.44
+  court: far pick at contact - 0.63: box [1035, 414, 1070, 513] height 99; pictures with a far pose 30 of 30; max higher wrist 0.58; max second arm (lower wrist) 0.40
+serve 3099.1 (far):
+  middle: far pick at contact - 0.63: box [980, 331, 1002, 373] height 42; pictures with a far pose 30 of 30; max higher wrist -0.42; max second arm (lower wrist) -0.44
+  court: far pick at contact - 0.63: box [1007, 417, 1038, 514] height 97; pictures with a far pose 30 of 30; max higher wrist 0.75; max second arm (lower wrist) 0.61
+serve 3118.4 (far):
+  middle: far pick at contact - 0.63: box [979, 329, 1003, 373] height 43; pictures with a far pose 30 of 30; max higher wrist -0.45; max second arm (lower wrist) -0.45
+  court: far pick at contact - 0.63: box [849, 389, 880, 504] height 115; pictures with a far pose 30 of 30; max higher wrist 0.69; max second arm (lower wrist) 0.63
+serve 3125.2 (far):
+  middle: far pick at contact - 0.63: box [979, 329, 1004, 373] height 44; pictures with a far pose 30 of 30; max higher wrist -0.44; max second arm (lower wrist) -0.44
+  court: far pick at contact - 0.63: box [880, 412, 912, 506] height 93; pictures with a far pose 30 of 30; max higher wrist 0.63; max second arm (lower wrist) 0.48
+court: started True, start 5.6 s, rows 21, trusted 21, hows ['detect', 'track']
+court row seconds: median 0.62, p10 0.56, p90 0.68, steps {'track': 7.341541200000001, 'detect': 3.6486092}
+court rows of the small piece: [(3086, True, 'track', 0.313)]
+m1015 marked points: 96

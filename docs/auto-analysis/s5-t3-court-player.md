@@ -85,3 +85,35 @@ so the lab court map is correct.
 In windows 04, 05 and 06 the far pick is more than 3 m outside the court, but no other candidate is nearer
 to the court, so the court rule keeps the same person. Only w-m1015-07 needs new poses.
 The other 3 matches: not done yet (their saved 10/s data comes from the night run).
+
+## 7. The timed small part (2026-12-26 01:51, under the heavy lock, not a TIME job)
+
+Limits (the manager, before the run): each of the 4 serves has a toss of the far end from 2.0 s before to
+1.0 s after the contact at ON 0.50 (the match rule of score.py); no other marked serve of the piece is lost.
+
+Run: basecourt on 51:26 to 52:11 of Vika's match (451 pictures at 10/s), the court rows of all 8 label
+windows plus this piece (21 rows), then basetoss. Build 9800614f (snapshot t3/classes). Inputs:
+t3/jobs_court_small.json; output t3/small; score t3/score_small.py (score_small.txt); pictures t3/look_t3.py.
+
+| ON | Rule of the middle (saved 10/s) | Court rule |
+|---|---|---|
+| 0.40 | 0 of 4, 0 false | 4 of 4, 0 false |
+| 0.50 | 0 of 4, 0 false | 4 of 4, 0 false |
+| 0.70 | 0 of 4, 0 false | 1 of 4 (51:39.1), 0 false |
+
+- The toss of the court rule: 0.13 to 0.67 s before the contact. The piece has no other marked serve.
+- The far pick at contact - 0.63 s: middle = the seated spectator (42 to 44 px); court = Vika (93 to 115 px).
+  Pictures D:/bananashot-lab/ws/s5/t3/look/serve_51m36.4s.png, serve_51m39.1s.png, serve_51m58.4s.png,
+  serve_52m05.2s.png (red = middle, green = court, yellow = wrists): the green person is the server with
+  both arms up in each picture.
+- Wrists of the court pick from 2.0 s before to 1.0 s after the contact (torso lengths above the shoulders):
+  higher wrist max 0.58, 0.75, 0.69, 0.63; second arm (lower wrist) max 0.40, 0.61, 0.63, 0.48. The spectator:
+  -0.42 to -0.45 for both. So ON 0.70 sees only 1 of 4: the far wrists of Vika stay at 0.58 to 0.69.
+- Court: started, 21 of 21 rows trusted ("detect" and "track"). Start 5.6 s; a row 0.62 s median (p10 0.56,
+  p90 0.68), with the read of its picture. Calculated for each hour of video: 5.6 s + 0.62 s for each row, so
+  about 0.7 min at 60 rows an hour and 1.3 min at 120 rows an hour.
+- Pictures: 451 in 95 s (decode 18.2 s, models 77.1 s): 0.21 s for each picture, as the control block.
+
+Verdict: the limits pass for this piece. Reliable for these 4 serves (one match, one piece, the
+4 pictures looked at). Not checked yet: the full window w-m1015-07 (other serves and false finds), the
+other matches.

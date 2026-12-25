@@ -132,7 +132,8 @@ function translateJsonLd(value, language, translate) {
   }));
 }
 
-const GLOBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>';
+// A small planet: a blue sea, and land in the lime of the logo (site decision 117).
+const GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true"><clipPath id="lang-g"><circle cx="12" cy="12" r="10"/></clipPath><circle cx="12" cy="12" r="10" fill="#3d9cea"/><g clip-path="url(#lang-g)" fill="#c8ec46" stroke="#c8ec46" stroke-width="1.4" stroke-linejoin="round"><path d="M2 5.500 6 2l5.500.2-.6 2.600-2.700 1.500-.4 2.300-2.300.7.700 1.900-1.800.2L2 9z"/><path d="M7.300 13.200l2.700-.3 2.900 2.100-.8 2.500-2 1.800-.5 2.500-1.500-.8-.3-3.400-1.300-2.200z"/><path d="M16.300 5.200 19 3.500 23 8v8l-2.300.8-1.400-2.900-2.900-.6-1-2.300 1.800-2z"/></g></svg>';
 
 /** The language menu of the header. It is a <details> element, so it works without a script. */
 function languageMenu(page, language) {

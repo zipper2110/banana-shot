@@ -136,7 +136,7 @@ p { margin: 0 0 1em; }
 }
 .lang summary::-webkit-details-marker { display: none; }
 .lang summary:hover, .lang[open] summary { color: var(--fg-strong); background: rgba(255, 255, 255, 0.07); }
-.lang summary svg { width: 17px; height: 17px; flex: none; }
+.lang summary svg { width: 20px; height: 20px; flex: none; }
 .lang summary::after { content: ""; width: 6px; height: 6px; margin: -3px 1px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .lang ul {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 6; margin: 0; padding: 6px; list-style: none; min-width: 210px;
@@ -146,7 +146,14 @@ p { margin: 0 0 1em; }
 .lang li a:hover { color: var(--fg-strong); background: rgba(255, 255, 255, 0.08); }
 .lang li a[aria-current] { color: var(--lime); font-weight: 600; }
 /* The menu goes to the row of the logo when the links go under the logo. */
-@media (max-width: 640px) { .lang { order: 1; margin-left: auto; } .lang summary { padding: 1px 0 1px 10px; } .nav { order: 2; } }
+@media (max-width: 640px) {
+  /* A long language name stays in the row of the logo: a narrow phone shows its start and "...". */
+  .lang { order: 1; margin-left: auto; max-width: calc(100% - 152px); }
+  .lang summary { padding: 1px 0 1px 8px; gap: 6px; font-size: 0.875rem; }
+  .lang summary span { overflow: hidden; text-overflow: ellipsis; }
+  .lang summary::after { flex: none; }
+  .nav { order: 2; }
+}
 
 /* ---- Buttons ---- */
 .btn {

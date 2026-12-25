@@ -29,6 +29,6 @@
   "Uninstall": "卸载",
   "Open the Windows <strong>Settings</strong>, then <strong2>Apps</strong2>, then <strong3>Installed apps</strong3>. Find BananaShot and select <strong4>Uninstall</strong4>.": "打开 Windows 的<strong>设置</strong>，然后依次打开<strong2>应用</strong2>和<strong3>安装的应用</strong3>。找到 BananaShot，选择<strong4>卸载</strong4>。",
   "The uninstall keeps your projects and settings. They are in the folder <code>%APPDATA%\\BananaShot</code>. To remove them too, delete this folder. Your videos and exported videos stay where you saved them.": "卸载会保留你的项目和设置。它们在文件夹 <code>%APPDATA%\\BananaShot</code> 中。如果也想删除它们，请删除这个文件夹。你的视频和导出的视频会留在你保存的位置。",
-  "Source code and license": "源代码和许可证",
-  "The source code is on <a>GitHub</a>. BananaShot is source-available software under the <a2>Elastic License 2.0</a2>. The app also contains FFmpeg, libmpv, and a Java runtime. Each of them has its own license. The list is in the file <code>THIRD-PARTY-NOTICES.txt</code> of the app, and in More → About.": "源代码在 <a>GitHub</a> 上。BananaShot 是以 <a2>Elastic License 2.0</a2> 发布的源代码可用软件。应用还包含 FFmpeg、libmpv 和一个 Java 运行时。它们各有自己的许可证。清单在应用的 <code>THIRD-PARTY-NOTICES.txt</code> 文件中，也可以在“更多”→“关于”中查看。"
+  "License": "许可证",
+  "The license of BananaShot is the <a>Elastic License 2.0</a>. The app also contains FFmpeg, libmpv, and a Java runtime. Each of them has its own license. The list is in the file <code>THIRD-PARTY-NOTICES.txt</code> of the app, and in More → About.": "BananaShot 的许可证是 <a>Elastic License 2.0</a>。应用还包含 FFmpeg、libmpv 和一个 Java 运行时。它们各有自己的许可证。清单在应用的 <code>THIRD-PARTY-NOTICES.txt</code> 文件中，也可以在“更多”→“关于”中查看。"
 }

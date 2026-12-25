@@ -47,6 +47,7 @@ Yana is in three matches, so say which one.
 |---|---|---|
 | Was the point found? | `truth.py`: `load(mid)`, `match(finds, points)`, `describe(mid)` | A private copy of the truth; the distance to the point start |
 | Was the serve seen? | `D:\bananashot-lab\ws\s4\serve\serve_truth.json`, field `labelServes`: 170 exact serves of m1015, m1020, m1021, m1030 (singles) | Matches with no first-serve faults marked (m1220, the doubles) |
+| Serve timing, arm positions, any fact about serves | The same 170 marked serves only | Finds of a search near a point mark. They are not verified: 6 of 59 were no serve (user, 2026-12-25) |
 | Serves of a full match | m1116 (Igor) and m1113 (Misha): each first-serve fault has its own mark. These marks are cuts, not exact contacts | |
 | Is the start or the end exact? | Exact event labels, or a seen serve with its own error | The point marks |
 | Who won? | The marks, with their limit: old marks follow the count of the players, not always the video | Points with no winner |

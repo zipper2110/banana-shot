@@ -50,7 +50,7 @@ object DeepPictureLabMain {
         fun picture(t: Double, key: Boolean, img: ByteArray): Pair<RoughPose.Person?, RoughPose.Person?> {
             if (key && (t - lastDet >= RoughDeepSearch.TRACK_S - 1e-6 || (retry && t - lastDet >= RoughDeepSearch.RETRY_S - 1e-6))) {
                 val a = System.nanoTime()
-                val (n, f) = RoughServe.nearFar(pose.persons(img, w, h), w, h)
+                val (n, f) = pose.players(img, w, h)
                 clock.search += System.nanoTime() - a
                 clock.searches++
                 ref[0] = n
@@ -166,8 +166,9 @@ object DeepPictureLabMain {
     /**
      * The baseline (no tracking): all people ([RoughPose.persons]) on each picture of each piece: the frame nearest each
      * step of 1 / [rate] from the piece start ([rate] 0: each frame). One JSON for each piece ({"pictures", "decodeS",
-     * "modelS", "people": [[t, keyframe, [person: x1, y1, x2, y2, score, 17 x (x, y, score)]]]}); an existing one is
-     * skipped, so a stop loses at most one piece.
+     * "modelS", "people": [[t, keyframe, [box: x1, y1, x2, y2], [read pose: box index, x1, y1, x2, y2, score, 17 x (x, y,
+     * score)], near index, far index]]}; -1 = none; version 4: only the poses that the player rule reads); an existing
+     * one is skipped, so a stop loses at most one piece.
      */
     private fun base(natives: File, jobs: com.fasterxml.jackson.databind.JsonNode, outDir: File, rate: Double) {
         outDir.mkdirs()
@@ -204,9 +205,17 @@ object DeepPictureLabMain {
                     for ((j, img) in imgs.withIndex()) {
                         if (img == null) { people.add(listOf(chunk[j], chunk[j] in keys, emptyList<Any>())); continue }
                         val b = System.nanoTime()
-                        val ps = pose.persons(img, w, h)
+                        // version 4 (2026-12-25): the player rule with only the poses that it reads (RoughPose.players);
+                        // saved: the boxes of all people, the poses that were read, the near and the far player
+                        val boxes = pose.detect(img, w, h)
+                        val read = LinkedHashMap<Int, RoughPose.Person>()
+                        val (n, f) = RoughServe.nearFar(boxes, w, h) { i, next ->
+                            pose.poseBox(img, w, h, boxes[i], if (next >= 0) RoughPose.Next(img, boxes[next]) else null).also { read[i] = it }
+                        }
                         modelN += System.nanoTime() - b
-                        people.add(listOf(chunk[j], chunk[j] in keys, ps.map { DeepBaselineLabMain.person(it) }))
+                        fun index(p: RoughPose.Person?) = if (p == null) -1 else read.entries.first { it.value === p }.key
+                        people.add(listOf(chunk[j], chunk[j] in keys, boxes.map { it.toList() }, read.map { (i, p) -> listOf<Any>(i) + DeepBaselineLabMain.person(p) },
+                            index(n), index(f)))
                     }
                 }
                 val tmp = File(outDir, "$id.json.tmp")
@@ -218,8 +227,8 @@ object DeepPictureLabMain {
         }
     }
 
-    private fun personOf(v: com.fasterxml.jackson.databind.JsonNode): RoughPose.Person = RoughPose.Person(v[0].floatValue(), v[1].floatValue(),
-        v[2].floatValue(), v[3].floatValue(), v[4].floatValue(), FloatArray(v.size() - 5) { v[5 + it].floatValue() })
+    private fun personOf(v: com.fasterxml.jackson.databind.JsonNode, o: Int = 0): RoughPose.Person = RoughPose.Person(v[o].floatValue(), v[o + 1].floatValue(),
+        v[o + 2].floatValue(), v[o + 3].floatValue(), v[o + 4].floatValue(), FloatArray(v.size() - 5 - o) { v[o + 5 + it].floatValue() })
 
     /**
      * The baseline tosses of the saved people of [base] (no model run): the near and the far player of each picture
@@ -236,8 +245,14 @@ object DeepPictureLabMain {
             val w = j["size"][0].asInt()
             val h = j["size"][1].asInt()
             val pics = j["people"].map { p ->
-                val (n, fa) = RoughServe.nearFar(p[2].map { personOf(it) }, w, h)
-                RoughServeDense.Pic(p[0].asDouble(), n, fa)
+                if (p.size() > 3) {
+                    // version 4: the saved players
+                    val read = p[3].associate { it[0].asInt() to personOf(it, 1) }
+                    RoughServeDense.Pic(p[0].asDouble(), read[p[4].asInt()], read[p[5].asInt()])
+                } else {
+                    val (n, fa) = RoughServe.nearFar(p[2].map { personOf(it) }, w, h)
+                    RoughServeDense.Pic(p[0].asDouble(), n, fa)
+                }
             }
             fun box(p: RoughPose.Person?) = if (p == null) emptyList() else listOf(p.x1, p.y1, p.x2, p.y2, p.score)
             val eps = allTosses(pics, BASE_LOCAL_S)
@@ -351,7 +366,7 @@ object DeepPictureLabMain {
                         }
                         pic?.let {
                             val b = System.nanoTime()
-                            val r = RoughServe.nearFar(pose.persons(it, w, h), w, h)
+                            val r = pose.players(it, w, h)
                             cur.search += System.nanoTime() - b
                             cur.searches++
                             r

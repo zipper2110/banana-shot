@@ -149,6 +149,23 @@ B.  Each variant gives 2 numbers: first toss only / all tosses (the gain of more
   3.0 s to + 1.5 s (was - 2.6 s .. + 1.4 s), so an episode that starts before the earliest toss is read too.
 - Predictions: they stay. The wider range can add 0-5 seen serves and 0-3 "seen, wrong end" to each source.
 
+## 6c. Version 4: the deep search speed-ups in the lab code (manager, 2026-12-25, before any result)
+
+- Reason: the 2 speed-ups of the deep search (branch s5/deep-speed, docs/auto-analysis/s5-deep-speed.md) give the same
+  results in less time. s5/deep-speed is merged into s5/deep-baseline (eff51494); the lab code uses them.
+- The baseline (A1, A3) uses the player rule with only the poses that it reads (RoughPose.players). Each picture saves
+  the boxes of all people, the poses that were read, and the near and the far player (index of the box, -1 = none).
+  basetoss uses the saved players. The app copy (A2, B) uses players() for its searches, as the app now does.
+- Smoke (25 Dec): on w-m1015-01 (162 pictures at 10/s) the boxes (486), the read poses (324) and the near and the far
+  player of each picture are the same as those of the saved persons() run; the 1/s + 2/s + 4/s pictures and the close
+  looks are the same as in the version 3 smoke; the app check on miss-m1015-003 is the same as part B. The models took
+  27.6 s (was 32.7 s).
+- The queue (loop_a.py, one command, detached, resumable for each block, STOP file): (a) the second m1116 pair of the
+  speed check (old, then both speed-ups; TIME, about 25 min); the check on the missed-point pieces; A2 (TIME); A1;
+  A3; B (TIME); then the scores.
+- New estimates: (a) 25 min; A about 3.3 h (A1 about 2.0 h at 0.21 s for each picture, A2 about 40 min, A3 35-60 min,
+  the check 15 min); B about 65 min. All about 4.9 h.
+
 ## 7. Limits
 
 - 170 serves of 4 singles matches: a difference of 3 serves or less is inside the noise.

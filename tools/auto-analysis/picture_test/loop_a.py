@@ -3,7 +3,9 @@ of part B (normal lock), then check.py (a difference stops the loop). A2-<m>: th
 1/s, close 4/s and 10/s; TIME lock). A1-<m>: the baseline at 10/s on the label windows, all people saved, one file for
 each window (normal lock), then the tosses (no model). A3: the baseline on each frame near the serves (normal lock).
 A STOP file (D:/bananashot-lab/ws/s5/a_arm/STOP) stops the loop before the next block. Done files are skipped.
-Use: loop_a.py [first block]"""
+Version 4 (2026-12-25): first the second m1116 pair of the deep speed check (speed-old, speed-s12: the app deep search
+old and with the 2 speed-ups, ws/s5/a_speed); last step B: the quick looks 2/s and 4/s with the close looks 4/s and
+10/s (TIME lock). Use: loop_a.py [first block]"""
 import json, os, subprocess, sys, time, glob, threading, re
 sys.path.insert(0, 'D:/bananashot-lab/ws/s5/a_pics')
 sys.path.insert(0, 'D:/bananashot-lab/ws/s5/a_base')
@@ -15,7 +17,8 @@ MGR = r'C:\w\banana-shot\.claude\worktrees\mgr-docs\tools\auto-analysis'
 STOP = r'D:\bananashot-lab\ws\s5\a_arm\STOP'
 MIDS = ('m1015', 'm1020', 'm1021', 'm1030')
 MISS = ('m1015', 'm1016', 'm1021', 'm1030', 'm1220')
-BLOCKS = [('check-' + m, False, 3) for m in MISS] + [('A2-' + m, True, 10) for m in MIDS] + [('A1-' + m, False, 36) for m in MIDS] + [('A3', False, 45)]
+SPEED = r'D:\bananashot-lab\ws\s5\a_speed'
+BLOCKS = [('speed-old', True, 13), ('speed-s12', True, 12)] + [('check-' + m, False, 3) for m in MISS] + [('A2-' + m, True, 10) for m in MIDS] + [('A1-' + m, False, 31) for m in MIDS] + [('A3', False, 45)] + [('B-' + m, True, 16) for m in MIDS]
 
 
 def status(text):
@@ -31,6 +34,8 @@ def pieces(jf):
 
 def done(name):
     kind, _, m = name.partition('-')
+    if kind == 'speed': return os.path.exists(f'{SPEED}/full_m1116_{m}_2.json')
+    if kind == 'B': return all(os.path.exists(f'{B}/b/{p}.json') for p in pieces(f'{B}/jobs_{m}.json'))
     if kind == 'check': return all(os.path.exists(f'{B}/check/{p}.json') for p in pieces(f'{B}/jobs_miss_{m}.json'))
     if kind == 'A2': return all(os.path.exists(f'{B}/a2/{p}.json') for p in pieces(f'{B}/jobs_{m}.json'))
     if kind == 'A1': return all(os.path.exists(f'{B}/base10/{p}_toss.json') for p in pieces(f'{B}/jobs_{m}.json'))
@@ -50,6 +55,12 @@ def one(name):
             open(os.path.join(B, 'logs', name + '_load.txt'), 'a').write(time.strftime('%H:%M:%S ') + ('PEAK ' if peak else '') + x + '\n')
     threading.Thread(target=sample, daemon=True).start()
     kind, _, m = name.partition('-')
+    if kind == 'speed':
+        sys.path.insert(0, SPEED)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('speedrun', SPEED + r'\run.py'); sr = importlib.util.module_from_spec(spec); spec.loader.exec_module(sr)
+        return sr.java(m, 'DeepSpeedCheckMain', sr.N, r'D:\bananashot-lab\ws\s5\a_base\ctx_m1116.json', f'{SPEED}\\full_m1116_{m}_2.json', log=f'{SPEED}\\full_m1116_{m}_2.log')
+    if kind == 'B': return run.java('DeepPictureLabMain', 'pics', run.N, f'{B}\\jobs_{m}.json', f'{B}\\b', '2,4', log=log)
     if kind == 'check': return run.java('DeepPictureLabMain', 'pics', run.N, f'{B}\\jobs_miss_{m}.json', f'{B}\\check', '1', log=log)
     if kind == 'A2': return run.java('DeepPictureLabMain', 'pics', run.N, f'{B}\\jobs_{m}.json', f'{B}\\a2', '1', log=log)
     if kind == 'A1':
@@ -95,9 +106,12 @@ def loop(first=None):
         failed = []
         if not todo: break
         status('again: ' + ', '.join(b[0] for b in todo))
+    for v in ('old', 's12'):
+        if os.path.exists(f'{SPEED}/full_m1116_{v}_2.json'):
+            subprocess.run([PY, '-I', f'{SPEED}\\cmp.py', f'{SPEED}\\full_m1116_old.json', f'{SPEED}\\full_m1116_{v}_2.json'], stdout=open(os.path.join(B, 'logs', f'speed_{v}.out'), 'w'))
     subprocess.run([PY, '-I', f'{B}\\score.py'], stdout=open(os.path.join(B, 'logs', 'score.out'), 'w'))
     subprocess.run([PY, '-I', f'{B}\\a3.py', 'score'], stdout=open(os.path.join(B, 'logs', 'a3.out'), 'w'))
-    status('step A done; score.md and a3.md written')
+    status('steps (a), A and B done; score.md, a3.md and logs/speed_*.out written')
     subprocess.run([PY, '-I', os.path.join(MGR, 'lab_status.py'), 'idle', '--who', 'S5'])
 
 

@@ -309,4 +309,65 @@ class RoughServeTest {
         }
         assertTrue(read < all * 0.8, "read $read of $all")
     }
+
+    /** A test court map: 40 px for each m across; the net at y 700 px, 20 px for each m of length (far = up). */
+    private val toCourt: (Double, Double) -> DoubleArray = { x, y -> doubleArrayOf((x - 960) / 40.0, (700 - y) / 20.0) }
+
+    @Test
+    fun `the distance to the doubles court is 0 inside and in metres outside`() {
+        assertEquals(0.0, RoughServe.outsideCourt(doubleArrayOf(0.0, 0.0)))
+        assertEquals(0.0, RoughServe.outsideCourt(doubleArrayOf(-5.485, 11.885)), 1e-9)
+        assertEquals(1.0, RoughServe.outsideCourt(doubleArrayOf(2.0, -12.885)), 1e-9)
+        assertEquals(2.0, RoughServe.outsideCourt(doubleArrayOf(-7.485, 3.0)), 1e-9)
+        assertEquals(5.0, RoughServe.outsideCourt(doubleArrayOf(5.485 + 3, 11.885 + 4)), 1e-9)
+    }
+
+    @Test
+    fun `with a court the far player is the person nearest to the court, not the spectator in the middle`() {
+        val near = person(1100f, 600f, 1250f, 1060f)
+        // a seated spectator in the middle, 4.1 m behind the far baseline (43 px); the far server at the side (90 px)
+        val spectator = person(945f, 337f, 975f, 380f)
+        val server = person(1080f, 380f, 1120f, 470f)
+        val people = listOf(spectator, server, near)
+        assertEquals(spectator, RoughServe.nearFar(people, 1920, 1080).second)
+        val (n, f) = RoughServe.nearFar(people, 1920, 1080, toCourt)
+        assertEquals(near, n)
+        assertEquals(server, f)
+    }
+
+    @Test
+    fun `with a court a tie inside the court takes the person nearest to the middle`() {
+        val near = person(1100f, 600f, 1250f, 1060f)
+        val a = person(1080f, 380f, 1120f, 470f)
+        val b = person(900f, 400f, 940f, 490f)
+        assertEquals(b, RoughServe.nearFar(listOf(a, b, near), 1920, 1080, toCourt).second)
+    }
+
+    @Test
+    fun `with a court a far player under the score limit is no candidate`() {
+        val near = person(1100f, 600f, 1250f, 1060f)
+        val spectator = person(945f, 337f, 975f, 380f)
+        val server = person(1080f, 380f, 1120f, 470f, score = 0.35f)
+        assertEquals(spectator, RoughServe.nearFar(listOf(spectator, server, near), 1920, 1080, toCourt).second)
+    }
+
+    @Test
+    fun `the court rule with only the needed poses gives the players of all poses`() {
+        val rnd = java.util.Random(20261226)
+        repeat(4000) {
+            val boxes = List(rnd.nextInt(7)) {
+                val hh = floatArrayOf(60f, 100f, 150f, 149f, 300f, 300f, 45f)[rnd.nextInt(7)]
+                val x = (rnd.nextInt(8) * 240).toFloat()
+                val y = (rnd.nextInt(10) * 100).toFloat()
+                floatArrayOf(x, y, x + hh / 3, y + hh)
+            }
+            val scores = boxes.map { floatArrayOf(0.3f, 0.45f, 0.5f, 0.55f, 0.9f)[rnd.nextInt(5)] }
+            val people = boxes.mapIndexed { i, b -> RoughPose.Person(b[0], b[1], b[2], b[3], scores[i], FloatArray(51)) }
+            val asked = ArrayList<Int>()
+            val (n, f) = RoughServe.nearFar(boxes, 1920, 1080, toCourt) { i, _ -> asked.add(i); people[i] }
+            val (n0, f0) = RoughServe.nearFar(people, 1920, 1080, toCourt)
+            assertTrue(n === n0 && f === f0, "boxes ${boxes.map { it.toList() }} scores $scores")
+            assertEquals(asked.size, asked.toSet().size, "a pose read twice")
+        }
+    }
 }

@@ -188,6 +188,7 @@ object DeepPictureLabMain {
         when (args[0]) {
             "pics" -> pics(args)
             "base" -> base(File(args[1]), mapper.readTree(File(args[2])), File(args[3]), args[4].toDouble())
+            "basecourt" -> base(File(args[1]), mapper.readTree(File(args[2])), File(args[3]), args[4].toDouble(), court = true)
             "basetoss" -> baseToss(mapper.readTree(File(args[1])), File(args[2]))
             else -> error("mode ${args[0]}")
         }
@@ -202,20 +203,29 @@ object DeepPictureLabMain {
      * "modelS", "people": [[t, keyframe, [box: x1, y1, x2, y2], [read pose: box index, x1, y1, x2, y2, score, 17 x (x, y,
      * score)], near index, far index]]}; -1 = none; version 4: only the poses that the player rule reads); an existing
      * one is skipped, so a stop loses at most one piece.
+     *
+     * Mode basecourt ([court], T3): the far player of the court rule ([RoughServe.nearFar] with a court map). The court
+     * of a picture = the court of the serve step for doubles (plan (b) of [CourtTrack]: [CourtTrack.startAt], then
+     * [CourtTrack.rowAt] on one picture of each row, in time order), with a row each [COURT_ROW_S] s from each piece start
+     * (the app has a row for each point); a picture takes the court of the last row before it; no trusted court: the rule
+     * of the middle. Each piece JSON also has "court" [{t, ok, how, cost, corners, seconds}]; court.json has the start too.
      */
-    private fun base(natives: File, jobs: com.fasterxml.jackson.databind.JsonNode, outDir: File, rate: Double) {
+    private fun base(natives: File, jobs: com.fasterxml.jackson.databind.JsonNode, outDir: File, rate: Double, court: Boolean = false) {
         outDir.mkdirs()
         val media = RoughMedia(File(natives, "ffmpeg/bin/ffmpeg.exe").absolutePath, File(natives, "ffmpeg/bin/ffprobe.exe").absolutePath)
         val video = File(jobs["video"].asText())
         val probe = media.probe(video)
         val start = media.startTime(video)
         val (w, h) = RoughMedia.frameSize(probe)
+        val courts = if (court) courtOfPieces(media, video, probe, start, w, h, jobs, outDir) else emptyMap()
         val threads = OnnxRoughRunner.poseThreads(Runtime.getRuntime().availableProcessors())
         RoughPose(File(natives, "models/" + RoughPose.DETECTOR_FILE), File(natives, "models/" + RoughPose.POSE_FILE), threads).use { pose ->
             for (pc in jobs["pieces"]) {
                 val id = pc["id"].asText()
                 val out = File(outDir, "$id.json")
                 if (out.exists()) continue
+                // T3: jobs "only" = the pieces that get pictures (the court rows use all pieces of the match)
+                if (jobs.has("only") && jobs["only"].none { it.asText() == id }) continue
                 val t0 = pc["t0"].asDouble()
                 val t1 = pc["t1"].asDouble()
                 val frames = probe.frameTimes.filter { it >= t0 && it <= t1 }
@@ -228,6 +238,9 @@ object DeepPictureLabMain {
                     }.distinct().toList()
                 }
                 val keys = probe.pictureTimes.filter { it >= t0 && it <= t1 }.toSet()
+                val rowsOf = courts[id].orEmpty()
+                val maps = rowsOf.map { r -> r.second.takeIf { it.ok }?.let { RoughServeStage.courtMap(it.corners) } }
+                fun toCourt(t: Double) = rowsOf.indexOfLast { it.first <= t + 1e-6 }.let { if (it < 0) maps.firstOrNull() else maps[it] }
                 var decodeN = 0L
                 var modelN = 0L
                 val people = ArrayList<List<Any>>()
@@ -243,7 +256,7 @@ object DeepPictureLabMain {
                         // saved: the boxes of all people, the poses that were read, the near and the far player
                         val boxes = pose.detect(img, w, h)
                         val read = LinkedHashMap<Int, RoughPose.Person>()
-                        val (n, f) = RoughServe.nearFar(boxes, w, h) { i, next ->
+                        val (n, f) = RoughServe.nearFar(boxes, w, h, toCourt(chunk[j])) { i, next ->
                             pose.poseBox(img, w, h, boxes[i], if (next >= 0) RoughPose.Next(img, boxes[next]) else null).also { read[i] = it }
                         }
                         modelN += System.nanoTime() - b
@@ -255,11 +268,57 @@ object DeepPictureLabMain {
                 }
                 val tmp = File(outDir, "$id.json.tmp")
                 mapper.writeValue(tmp, linkedMapOf("id" to id, "t0" to t0, "t1" to t1, "rate" to rate, "size" to listOf(w, h), "pictures" to people.size,
-                    "decodeS" to decodeN / 1e9, "modelS" to modelN / 1e9, "people" to people))
+                    "decodeS" to decodeN / 1e9, "modelS" to modelN / 1e9, "people" to people) +
+                    (if (court) mapOf("court" to rowsOf.map { courtJson(it) }) else emptyMap()))
                 tmp.renameTo(out)
                 progress("base $id: ${people.size} pictures, decode %.1f s, models %.1f s".format(java.util.Locale.ROOT, decodeN / 1e9, modelN / 1e9))
             }
         }
+    }
+
+    /**
+     * T3: the court rows of each piece (id to [(second, window, seconds)]) as the serve step finds the court for doubles
+     * ([RoughServeStage]): plan (b) of [CourtTrack], a row each [COURT_ROW_S] s from each piece start, the keyframe
+     * picture of each second ([RoughMedia.Probe.pictureOfSecond]). Writes court.json: the start seconds, the step
+     * seconds, and the rows of each piece with their seconds (picture read + fit).
+     */
+    private fun courtOfPieces(
+        media: RoughMedia, video: File, probe: RoughMedia.Probe, start: Double, w: Int, h: Int,
+        jobs: com.fasterxml.jackson.databind.JsonNode, outDir: File,
+    ): Map<String, List<Triple<Int, CourtTrack.Window, Double>>> {
+        val k = probe.pictureOfSecond()
+        val n = minOf(probe.seconds, k.size)
+        fun picture(s: Int): ByteArray? = if (s !in 0 until n) null
+            else media.framesAt(video, probe, doubleArrayOf(probe.pictureTimes[k[s]]), !probe.fps1, start).firstOrNull()
+        val track = CourtTrack(CourtDetect(w, h), n) { s -> picture(s) }
+        val pieces = jobs["pieces"].sortedBy { it["t0"].asDouble() }
+        val rows = pieces.map { pc ->
+            val a = Math.round(pc["t0"].asDouble()).toInt()
+            val b = pc["t1"].asDouble()
+            generateSequence(a) { it + COURT_ROW_S }.takeWhile { it < b }.toList()
+        }
+        val t0 = System.nanoTime()
+        val started = track.startAt(rows.map { it.first() })
+        val startS = (System.nanoTime() - t0) / 1e9
+        val out = LinkedHashMap<String, List<Triple<Int, CourtTrack.Window, Double>>>()
+        for ((pc, rs) in pieces.zip(rows)) out[pc["id"].asText()] = rs.map { a ->
+            val t = System.nanoTime()
+            val win = track.rowAt(a, a + COURT_ROW_S, picture(a))
+            Triple(a, win, (System.nanoTime() - t) / 1e9)
+        }
+        val all = out.values.flatten()
+        mapper.writeValue(File(outDir, "court.json"), linkedMapOf("video" to video.path, "started" to started, "startS" to startS,
+            "steps" to track.stepSeconds, "pieces" to out.map { (id, v) -> linkedMapOf("id" to id, "rows" to v.map { courtJson(it) }) }))
+        progress("court: start %.1f s, ${all.count { it.second.ok }} of ${all.size} rows trusted, rows %.1f s".format(java.util.Locale.ROOT, startS, all.sumOf { it.third }))
+        return out
+    }
+
+    /** T3: the court rows: one each this many seconds from each piece start. */
+    private const val COURT_ROW_S = 60
+
+    private fun courtJson(v: Triple<Int, CourtTrack.Window, Double>): Map<String, Any?> {
+        val (t, win, seconds) = v
+        return linkedMapOf("t" to t, "ok" to win.ok, "how" to win.how, "cost" to win.cost, "corners" to win.corners.toList(), "seconds" to seconds)
     }
 
     private fun personOf(v: com.fasterxml.jackson.databind.JsonNode, o: Int = 0): RoughPose.Person = RoughPose.Person(v[o].floatValue(), v[o + 1].floatValue(),

@@ -1,0 +1,74 @@
+{
+ "w-m1015-01": {
+  "pictures": 162,
+  "farPicks": 162,
+  "farOver3m": 0,
+  "changed": 0,
+  "unknown": 0,
+  "nearYMedian": -11.6,
+  "examples": []
+ },
+ "w-m1015-02": {
+  "pictures": 281,
+  "farPicks": 168,
+  "farOver3m": 0,
+  "changed": 0,
+  "unknown": 0,
+  "nearYMedian": -12.0,
+  "examples": []
+ },
+ "w-m1015-03": {
+  "pictures": 344,
+  "farPicks": 316,
+  "farOver3m": 0,
+  "changed": 0,
+  "unknown": 0,
+  "nearYMedian": -11.4,
+  "examples": []
+ },
+ "w-m1015-04": {
+  "pictures": 265,
+  "farPicks": 243,
+  "farOver3m": 13,
+  "changed": 0,
+  "unknown": 0,
+  "nearYMedian": -10.7,
+  "examples": []
+ },
+ "w-m1015-05": {
+  "pictures": 571,
+  "farPicks": 498,
+  "farOver3m": 1,
+  "changed": 0,
+  "unknown": 0,
+  "nearYMedian": -12.2,
+  "examples": []
+ },
+ "w-m1015-06": {
+  "pictures": 935,
+  "farPicks": 887,
+  "farOver3m": 100,
+  "changed": 0,
+  "unknown": 0,
+  "nearYMedian": -11.4,
+  "examples": []
+ },
+ "w-m1015-07": {
+  "pictures": 6321,
+  "farPicks": 5749,
+  "farOver3m": 1374,
+  "changed": 0,
+  "unknown": 1014,
+  "nearYMedian": -12.2,
+  "examples": []
+ },
+ "w-m1015-08": {
+  "pictures": 1101,
+  "farPicks": 932,
+  "farOver3m": 0,
+  "changed": 0,
+  "unknown": 0,
+  "nearYMedian": -11.4,
+  "examples": []
+ }
+}

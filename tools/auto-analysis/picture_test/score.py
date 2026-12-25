@@ -93,18 +93,19 @@ if __name__ == '__main__':
         if t is None: continue
         R[name] = score(t)
         L += table(name, R[name])
-    if 'baseline' in R and '1/s + 4/s' in R:
-        base, app = len(R['baseline'][0]), len(R['1/s + 4/s'][0])
+    APP = '1/s + 4/s, first toss only'   # the app of today: the first toss of each group (manager, 2026-12-25)
+    if 'baseline' in R and APP in R:
+        base, app = len(R['baseline'][0]), len(R[APP][0])
         L += ['## The part of the distance that each variant closes: (variant - app) / (baseline - app)', '',
-              f'Baseline {base}, app of today (1/s + 4/s) {app}: distance {base - app} serves.', '', '| variant | seen | closes |', '|---|---|---|']
+              f'Baseline {base}, app of today (1/s + 4/s, first toss only) {app}: distance {base - app} serves.', '', '| variant | seen | closes |', '|---|---|---|']
         for name, r in R.items():
-            if name in ('baseline',) or 'first' in name: continue
+            if name in ('baseline', APP): continue
             v = len(r[0])
             L.append(f'| {name} | {v} | {v - app} of {base - app}' + (f' ({100 * (v - app) / (base - app):.0f} %)' if base != app else '') + ' |')
         L.append('')
-        only_b = [k for k in R['baseline'][0] if k not in R['1/s + 4/s'][0]]
-        only_a = [k for k in R['1/s + 4/s'][0] if k not in R['baseline'][0]]
-        none = [(s['piece'], s['t']) for s in truth if all((s['piece'], s['t']) not in r[0] for n, r in R.items() if 'first' not in n)]
+        only_b = [k for k in R['baseline'][0] if k not in R[APP][0]]
+        only_a = [k for k in R[APP][0] if k not in R['baseline'][0]]
+        none = [(s['piece'], s['t']) for s in truth if all((s['piece'], s['t']) not in r[0] for n, r in R.items())]
         L += [f'Only the baseline sees: {len(only_b)}; only the app: {len(only_a)}; no source sees: {len(none)}.', '']
         json.dump(dict(only_base=only_b, only_app=only_a, none=none), open(f'{B}/score_sets.json', 'w'), indent=0)
     open(f'{B}/score.md', 'w', encoding='utf-8').write('\n'.join(L) + '\n')

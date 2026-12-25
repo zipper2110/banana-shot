@@ -119,7 +119,10 @@ tell the manager.
 ## 6a. Predictions for step A (version 3, before any result)
 
 A1. The baseline at 10/s sees 145-165 of the 170 serves (85-97 %): near 92-100 %, far 82-95 %.
-A2. The app of today (1/s + 4/s, all tosses) sees 120-145 (70-85 %); the baseline sees 10-40 more.
+A2. (Corrected before any result, manager 2026-12-25: the app keeps only the FIRST toss of each group, so "the app
+    of today" = 1/s + 4/s, first toss only, no rule; it is the app number of the comparison and of the distance
+    formula.) The app of today sees 115-140 (68-82 %); the baseline sees 12-45 more. "All tosses of a group" is a
+    variant of its own (1/s + 4/s, all tosses): +3 to +12 serves, 10-40 % of the distance.
 A3. Each frame sees 20-50 % of the serves that the baseline misses at 10/s, and all 20 of the 20 that it sees.
 A4. False finds in the 54.8 min: the baseline 20-60 (no tracking: more people and more raised arms); the app 10-35.
     During a rally: the baseline 5-20, the app 2-10.
@@ -127,7 +130,8 @@ A5. Serves that only the baseline sees: 12-40; only the app: 0-6. The first fail
     baseline-only serves: mostly no trigger at the keyframes (60-80 % of them), then the toss check of the close look,
     then the player (missing or wrong).
 A6. Serves that no search sees: 3-15, most of them far.
-B.  The part of the distance that a variant closes: 1/s + 10/s 10-40 %; 2/s + 4/s 20-50 %; 4/s + 4/s 30-60 %;
+B.  Each variant gives 2 numbers: first toss only / all tosses (the gain of more pictures and the gain of all tosses
+    apart). The part of the distance that a variant closes (all tosses; first toss only 5-20 points of percent less): 1/s + 10/s 10-40 %; 2/s + 4/s 20-50 %; 4/s + 4/s 30-60 %;
     2/s + 10/s 35-70 %; 4/s + 10/s 50-85 %.
 
 ## 7. Limits

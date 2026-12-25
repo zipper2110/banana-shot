@@ -33,6 +33,7 @@ run and before the report.
 | 2026-12-10 | The plan was 25 min. The run was stopped after 1 h 54 min, because it was about 50 times slower than planned. It wrote no progress lines, so nobody saw it earlier. | Is there a progress line every 5 minutes, and an estimate from a timed part? |
 | 2026-12-09 | A session crashed, and its run froze. The run held the lock of the PC for 49 minutes and did nothing. | Is the run detached? When was the newest line? |
 | 2026-12-22 | The app restarted at 00:14 and stopped the queue of the night before any test had run. The queue started again at 01:09. | Did you look a few minutes after the start, and then every 10 to 30 minutes? |
+| 2026-12-26 | Git Bash changed `cmd /c` to `cmd C:/`. An empty command window held the lock of the PC for 8 minutes and did nothing. | Is a real work process running, and is its first log line there? From Git Bash write `cmd //c`. |
 
 ## Time
 

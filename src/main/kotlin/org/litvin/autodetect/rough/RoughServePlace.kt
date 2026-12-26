@@ -10,10 +10,12 @@ import kotlin.math.hypot
  * sideline. No limit behind the baseline. After the toss a server steps into the court, so these pictures do not count.
  *
  * The rule only says "outside" when it is sure. The toss stays when the feet are not visible, when there is no trusted
- * court near it, or when the camera moved between the clip before and the clip after it.
+ * court near it, when the camera moved between the clip before and the clip after it, or when one of these 2 courts
+ * has the player in the serve place. When most tosses of a match are outside, the courts are not right ([doubtful]).
  *
- * The limits have a wide reserve: at 169 serves that the user marked in 4 singles matches (one more has no visible
- * feet) the server is 0.04 m or more behind the baseline and at most 3.1 m from the middle (2026-12-26).
+ * Checked at 169 serves that the user marked in 4 singles matches (one more has no visible feet; 2026-12-26): on the
+ * better of the 2 courts the server is always behind the baseline and at most 3.1 m from the middle. On the other court
+ * a far server was up to 2.3 m inside it (a camera move of 20 px), so one court alone does not judge a far player.
  */
 internal object RoughServePlace {
     /** The feet can be this much (m) inside the baseline. The far court is less exact, so it has a wider limit. */
@@ -41,8 +43,11 @@ internal object RoughServePlace {
     /** The camera moved when a corner of the 2 courts moves more than this (px of a picture 1920 px wide). */
     const val MOVED_PX = 30.0
 
-    /** With a clip on one side only: its court counts up to this long from the toss (s). */
+    /** With a clip on one side only: its court counts up to this long from the toss (s), and only for the near player. */
     const val ONE_SIDE_S = 120.0
+
+    /** The place rule is not used when at least this many tosses, and more than half of them, are outside. */
+    const val DOUBTFUL_TOSSES = 6
 
     private const val SINGLES_HALF_W = 8.23 / 2
     private const val LEFT_ANKLE = 15
@@ -56,13 +61,14 @@ internal object RoughServePlace {
 
     /**
      * The courts that must agree about a toss at [t]: that of the last clip before it and that of the first clip after
-     * it. Empty when they differ (the camera moved), or when the only one is more than [ONE_SIDE_S] away. [w]: the
+     * it. Empty when they differ (the camera moved). With one court only, nothing shows a move of the camera: empty for
+     * the far player ([near] false; a few pixels are metres there), or when it is more than [ONE_SIDE_S] away. [w]: the
      * picture width.
      */
-    fun around(courts: List<CourtAt>, t: Double, w: Int): List<DoubleArray> {
+    fun around(courts: List<CourtAt>, t: Double, near: Boolean, w: Int): List<DoubleArray> {
         val both = listOfNotNull(courts.filter { it.t <= t }.maxByOrNull { it.t }, courts.filter { it.t > t }.minByOrNull { it.t })
         return when {
-            both.size == 1 && abs(both[0].t - t) > ONE_SIDE_S -> emptyList()
+            both.size == 1 && (!near || abs(both[0].t - t) > ONE_SIDE_S) -> emptyList()
             both.size == 2 && moved(both[0].corners, both[1].corners) > MOVED_PX * w / 1920.0 -> emptyList()
             else -> both.map { it.corners }
         }
@@ -81,11 +87,12 @@ internal object RoughServePlace {
     /**
      * True when the player of the toss surely does not stand where a server can stand: outside on each of [courts]
      * ([around]). [pics]: the pictures of the close look (seconds of the file); [near]: the end of the toss; [toss]: its
-     * time in the file; [h]: the picture height.
+     * time in the file; [h]: the picture height. A near player whose box touches the bottom of the picture can be cut off,
+     * and the pose model then puts the ankles too high: these pictures do not count.
      */
     fun outside(pics: List<RoughServeDense.Pic>, near: Boolean, toss: Double, h: Int, courts: List<DoubleArray>): Boolean {
         val feet = pics.filter { it.t >= toss - FROM_S - 1e-6 && it.t <= toss + 1e-6 }
-            .mapNotNull { pic -> (if (near) pic.near else pic.far)?.let { feet(it, h) } }
+            .mapNotNull { pic -> (if (near) pic.near?.takeIf { it.y2 < h - BOTTOM_PX } else pic.far)?.let { feet(it, h) } }
         if (courts.isEmpty() || feet.size < MIN_PICTURES) return false
         return courts.all { c ->
             val m = RoughServeStage.courtMap(c)
@@ -96,9 +103,18 @@ internal object RoughServePlace {
 
     /** [outside] for the court point ([x], [y]) in m (y < 0 is the near half). */
     fun outside(near: Boolean, x: Double, y: Double): Boolean {
+        // no near player in the picture: a large far player can be in the near slot, so the half decides the limits
+        val nearHalf = near && y < 0
         // near the horizon of the court plane a few pixels are many metres (x too), and over it the map gives y < 0
-        if (!near && y !in 0.0..FAR_SURE_M) return false
-        val inside = RoughServe.DOUBLES_HALF_L - if (near) -y else y
-        return inside > (if (near) NEAR_INSIDE_M else FAR_INSIDE_M) || abs(x) > SINGLES_HALF_W + WIDE_M
+        if (!nearHalf && y !in 0.0..FAR_SURE_M) return false
+        val inside = RoughServe.DOUBLES_HALF_L - abs(y)
+        return inside > (if (nearHalf) NEAR_INSIDE_M else FAR_INSIDE_M) || abs(x) > SINGLES_HALF_W + WIDE_M
     }
+
+    /**
+     * True when the courts of a match are not right: at least [DOUBTFUL_TOSSES] tosses, and more than half of [outside]
+     * (one value for each toss that the search found) are outside. Each clip starts its court from the court of the clip
+     * before it, so all courts of a match can have the same error.
+     */
+    fun doubtful(outside: List<Boolean>): Boolean = outside.count { it } >= DOUBTFUL_TOSSES && outside.count { it } * 2 > outside.size
 }

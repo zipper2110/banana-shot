@@ -22,11 +22,11 @@ class RoughServePlaceTest {
         return doubleArrayOf((m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w)
     }
 
-    /** A player with both ankles at the picture point [at]. */
-    private fun person(at: DoubleArray, conf: Float = 0.9f): RoughPose.Person {
+    /** A player with both ankles at the picture point [at]; [bottom]: the bottom of the box. */
+    private fun person(at: DoubleArray, conf: Float = 0.9f, bottom: Double = at[1]): RoughPose.Person {
         val kp = FloatArray(51)
         for (i in listOf(15, 16)) { kp[3 * i] = at[0].toFloat(); kp[3 * i + 1] = at[1].toFloat(); kp[3 * i + 2] = conf }
-        return RoughPose.Person(at[0].toFloat() - 40, at[1].toFloat() - 200, at[0].toFloat() + 40, at[1].toFloat(), 0.8f, kp)
+        return RoughPose.Person(at[0].toFloat() - 40, at[1].toFloat() - 200, at[0].toFloat() + 40, bottom.toFloat(), 0.8f, kp)
     }
 
     /** 4 pictures each second from 8 s to 12 s of a player at ([x], [y]) before the toss at 10 s, and at [after] from then on. */
@@ -75,6 +75,28 @@ class RoughServePlaceTest {
     }
 
     @Test
+    fun `a near player who is cut off at the bottom of the picture is not outside`() {
+        // the pose model puts the ankles of a cut-off player too high: they look 4 m inside the baseline
+        val p = person(pixel(1.0, -8.0), bottom = 1079.0)
+        val pics = (0..8).map { RoughServeDense.Pic(8 + it / 4.0, p, null) }
+        assertFalse(RoughServePlace.outside(pics, true, 10.0, 1080, listOf(court)))
+        assertTrue(RoughServePlace.outside(pics.map { RoughServeDense.Pic(it.t, person(pixel(1.0, -8.0)), null) }, true, 10.0, 1080, listOf(court)))
+    }
+
+    @Test
+    fun `a large far server in the near slot is judged at the far baseline`() {
+        assertFalse(RoughServePlace.outside(true, 1.0, 12.5))
+        assertTrue(RoughServePlace.outside(true, 1.0, 3.0))
+    }
+
+    @Test
+    fun `the courts are doubtful when 6 or more tosses and more than half are outside`() {
+        assertTrue(RoughServePlace.doubtful(List(6) { true } + List(5) { false }))
+        assertFalse(RoughServePlace.doubtful(List(6) { true } + List(6) { false }))
+        assertFalse(RoughServePlace.doubtful(List(5) { true }))
+    }
+
+    @Test
     fun `the toss stays when one of the 2 courts has the player in the serve place`() {
         val at = 1.0 to 9.5
         assertTrue(outside(false, at.first, at.second))
@@ -99,14 +121,16 @@ class RoughServePlaceTest {
     @Test
     fun `the courts around a toss are those of the clip before and the clip after`() {
         val c = listOf(RoughServePlace.CourtAt(10.0, shifted(-9.0)), RoughServePlace.CourtAt(50.0, court), RoughServePlace.CourtAt(100.0, shifted(20.0)))
-        assertEquals(listOf(court.toList(), shifted(20.0).toList()), RoughServePlace.around(c, 70.0, 1920).map { it.toList() })
+        assertEquals(listOf(court.toList(), shifted(20.0).toList()), RoughServePlace.around(c, 70.0, true, 1920).map { it.toList() })
         // the camera moved between the 2 clips
-        assertTrue(RoughServePlace.around(listOf(c[1], RoughServePlace.CourtAt(100.0, shifted(31.0))), 70.0, 1920).isEmpty())
+        assertTrue(RoughServePlace.around(listOf(c[1], RoughServePlace.CourtAt(100.0, shifted(31.0))), 70.0, true, 1920).isEmpty())
         // the limit is for a picture 1920 px wide
-        assertTrue(RoughServePlace.around(c, 70.0, 960).isEmpty())
-        // a clip on one side only: up to 120 s
-        assertEquals(1, RoughServePlace.around(c, 220.0, 1920).size)
-        assertTrue(RoughServePlace.around(c, 221.0, 1920).isEmpty())
-        assertTrue(RoughServePlace.around(emptyList(), 70.0, 1920).isEmpty())
+        assertTrue(RoughServePlace.around(c, 70.0, true, 960).isEmpty())
+        // a clip on one side only: up to 120 s, and not for the far player
+        assertTrue(RoughServePlace.around(c, 220.0, false, 1920).isEmpty())
+        assertEquals(2, RoughServePlace.around(c, 70.0, false, 1920).size)
+        assertEquals(1, RoughServePlace.around(c, 220.0, true, 1920).size)
+        assertTrue(RoughServePlace.around(c, 221.0, true, 1920).isEmpty())
+        assertTrue(RoughServePlace.around(emptyList(), 70.0, true, 1920).isEmpty())
     }
 }

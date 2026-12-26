@@ -251,10 +251,23 @@ class RoughDeepSearchTest {
     }
 
     @Test
+    fun `a far serve during a long arm raise of a near player at the net is not lost`() {
+        // near: up from 10 to 14 s, highest at 13.5 s (outside); far: up from 11 to 12 s, so its peak is before the near one
+        val pics = (0..40).map {
+            val t = 8 + it / 4.0
+            RoughServeDense.Pic(t, person(1000f, 600f, 1150f, 1060f, if (t in 10.0..14.0) (if (t == 13.5) 1.4 else 1.0) else -1.0),
+                person(900f, 300f, 940f, 400f, if (t in 11.0..12.0) 1.0 else -1.0))
+        }
+        val rule = { ps: List<RoughServeDense.Pic> -> RoughServe.Serve(RoughServeDense.toss(ps)?.near, null) }
+        val s = assertNotNull(RoughDeepSearch.firstServe(pics, rule) { near, _ -> near })
+        assertTrue(!s.near && !s.outside && s.t in 11.0..12.0)
+    }
+
+    @Test
     fun `the method names the court rule of the far player, so older saved parts are not used`() {
         assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v5:key+q4-"))
         assertTrue("-lostnow-" in RoughDeepSearch.METHOD)
-        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt-near_place1.5-2-1"))
+        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt-gap_place1.5-2-1"))
         assertTrue("_close4q_" in RoughDeepSearch.METHOD)
     }
 

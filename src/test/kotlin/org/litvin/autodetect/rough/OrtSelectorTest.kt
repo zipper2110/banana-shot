@@ -64,9 +64,9 @@ class OrtSelectorTest {
     private val file by lazy { File(dir, "toy.onnx").apply { writeText("toy") } }
     private val testInput = floatArrayOf(1f, 2f, 3f, 4f)
 
-    private fun model(reference: FloatArray? = floatArrayOf(3f, 5f, 7f, 9f), batch: Int = 2): OrtModel {
+    private fun model(reference: FloatArray? = floatArrayOf(3f, 5f, 7f, 9f), batch: Int = 2, name: String = "toy"): OrtModel {
         var m: OrtModel? = null
-        m = OrtModel("toy", file, "in", longArrayOf(2), batch, null, listOf("out"), limit = 0.01f, threads = 1,
+        m = OrtModel(name, file, "in", longArrayOf(2), batch, null, listOf("out"), limit = 0.01f, threads = 1,
             testInput = { FloatBuffer.wrap(testInput) },
             reference = { reference?.let { OrtReference.of(m!!.sha, listOf(FloatBuffer.wrap(it))) } })
         return m
@@ -267,28 +267,140 @@ class OrtSelectorTest {
         }
     }
 
-    @Test
-    fun `a mark that an ended process left keeps the model on the CPU until the key changes`() {
-        val gpu = Fake("gpu"); val cpu = Fake("cpu", ms = 100)
-        val net = selector(gpu, cpu).open(model())
-        val left = mark
-        val text = left.readText()
-        net.close()
-        assertFalse(left.exists(), "a normal end removes the mark")
+    /**
+     * The app stops while the GPU has [models] open, and nothing removes the marks. [process]: the process in the marks
+     * (this one does not exist), or null for the mark of an earlier build.
+     */
+    private fun stopDuringGpuWork(cpu: Fake, vararg models: OrtModel = arrayOf(model()), process: String? = "999999999 0", before: (OrtSelector) -> Unit = {}) {
+        val s = selector(Fake("gpu"), cpu)
+        before(s)
+        val nets = models.map { m -> s.open(m).also { it.values(1f, 2f) } }
+        val texts = marks.associateWith { it.readText().substringBefore("\nprocess ") }
+        assertEquals(models.size, texts.size, "the GPU has the models open")
+        nets.forEach { it.close() }
+        assertEquals(0, marks.size, "a normal end removes the marks")
+        texts.forEach { (file, key) -> file.writeText(key + process?.let { "\nprocess $it" }.orEmpty()) }
+    }
 
-        // the process ended in the driver: nothing removed the mark
-        left.writeText(text)
-        // also when the GPU has another number now
-        for (id in listOf("gpu", "gpu-1")) {
-            val gpu2 = Fake(id)
-            selector(gpu2, cpu).open(model()).use { assertContentEquals(floatArrayOf(3f, 5f), it.values(1f, 2f)) }
-            assertEquals(0, gpu2.opened)
-            assertFalse(mark.exists())
+    /** One run of the next start of the app: true when the GPU ran [m]. */
+    private fun usesGpu(cpu: Fake, m: OrtModel = model(), gpu: Fake = Fake("gpu"), app: String = "2.1", end: Boolean = false): Boolean {
+        val s = selector(gpu, cpu, app = app)
+        s.open(m).use { assertContentEquals(floatArrayOf(3f, 5f), it.values(1f, 2f)) }
+        assertEquals(0, marks.size)
+        if (end) s.runEnded()
+        return gpu.opened > 0
+    }
+
+    @Test
+    fun `one stop of the app during GPU work gives the GPU one more try`() {
+        val cpu = Fake("cpu", ms = 100)
+        stopDuringGpuWork(cpu)
+        val preview = selector(Fake("gpu"), cpu).preview(listOf(model()))
+        assertEquals("gpu", preview.name)
+        assertTrue(preview.tested, "the saved self-test stays")
+        val opened = cpu.opened
+        assertTrue(usesGpu(cpu))
+        assertEquals(opened, cpu.opened, "no second self-test")
+        assertTrue("\"stops\" : 1" in saved, saved)
+    }
+
+    @Test
+    fun `two stops in a row keep the model on the CPU until the key changes`() {
+        val cpu = Fake("cpu", ms = 100)
+        stopDuringGpuWork(cpu)
+        stopDuringGpuWork(cpu)
+        assertEquals(OrtSelector.Off.SELF_TEST, selector(Fake("gpu"), cpu).preview(listOf(model())).off, "the preview knows it before the run")
+        assertFalse(usesGpu(cpu))
+        assertEquals(OrtSelector.Off.SELF_TEST, selector(Fake("gpu"), cpu).preview(listOf(model())).off)
+        assertFalse(usesGpu(cpu, end = true))
+        assertFalse(usesGpu(cpu), "a run on the CPU does not clear the count")
+        assertFalse(usesGpu(cpu, gpu = Fake("gpu-1")), "also when the GPU has another number now")
+        assertTrue(usesGpu(cpu, app = "2.2"), "a new app version tests again")
+        assertTrue(usesGpu(cpu, gpu = Fake("gpu", driver = "2")), "a new driver tests again")
+    }
+
+    @Test
+    fun `a complete run between two stops clears the count`() {
+        val cpu = Fake("cpu", ms = 100)
+        repeat(3) {
+            stopDuringGpuWork(cpu)
+            assertTrue(usesGpu(cpu, end = true), "stop ${it + 1}")
+            assertTrue("\"stops\" : 0" in saved, saved)
         }
-        // a new driver: the test runs again
-        val gpu3 = Fake("gpu", driver = "2")
-        selector(gpu3, cpu).open(model()).close()
-        assertEquals(1, gpu3.opened)
+    }
+
+    @Test
+    fun `a good stage before the stop does not clear the count`() {
+        // a driver that always stops the app in the last stage of a run must not get a new try in each run
+        val cpu = Fake("cpu", ms = 100)
+        repeat(2) { stopDuringGpuWork(cpu, before = { s -> s.open(model()).use { it.values(1f, 2f) } }) }
+        assertFalse(usesGpu(cpu))
+    }
+
+    @Test
+    fun `one stop with two open models counts one time, and the next stop with another model is the second`() {
+        val cpu = Fake("cpu", ms = 100)
+        stopDuringGpuWork(cpu, model(name = "detector"), model(name = "pose"))
+        assertTrue(usesGpu(cpu, model(name = "detector")))
+        assertTrue(usesGpu(cpu, model(name = "pose")))
+        assertTrue("\"stops\" : 1" in saved, saved)
+        stopDuringGpuWork(cpu, model(name = "image"))
+        assertFalse(usesGpu(cpu, model(name = "image")))
+        assertTrue(usesGpu(cpu, model(name = "pose")), "only the models with a mark of the last stop go to the CPU")
+    }
+
+    @Test
+    fun `a wrong output after a stop is final`() {
+        val cpu = Fake("cpu", ms = 100)
+        stopDuringGpuWork(cpu)
+        File(folder, "self-tests.json").delete()
+        selector(Fake("gpu", output = { _, n -> FloatArray(2 * n) { 0.5f } }), cpu).open(model()).close()
+        assertTrue("all output values are 0.5" in saved && "\"stops\" : 1" in saved, saved)
+        assertFalse(usesGpu(cpu, end = true))
+        assertFalse(usesGpu(cpu))
+    }
+
+    @Test
+    fun `a mark of an earlier build counts as one stop, and a mark of another app version or a damaged mark does not count`() {
+        val cpu = Fake("cpu", ms = 100)
+        stopDuringGpuWork(cpu, process = null)
+        val old = mark
+        val key = old.readText()
+        assertTrue(usesGpu(cpu))
+        for (text in listOf(key.replace("|2.1|", "|2.0|"), "", "\nprocess ", "x\nprocess y z")) {
+            old.writeText(text)
+            assertTrue(usesGpu(cpu), text)
+            assertTrue("\"stops\" : 1" in saved, saved)
+        }
+        old.writeText(key)
+        assertFalse(usesGpu(cpu), "the second stop")
+    }
+
+    @Test
+    fun `the saved result of one stop from an earlier build gives one more try`() {
+        val cpu = Fake("cpu", ms = 100)
+        stopDuringGpuWork(cpu)
+        val key = mark.readText().substringBefore("\n")
+        mark.delete()
+        File(folder, "self-tests.json").writeText(
+            """{"1|toy": {"key": "$key", "app": "2.1", "ok": false, "reason": "the app stopped while this GPU loaded or ran the model"}}""")
+        assertNotNull(selector(Fake("gpu"), cpu).preview(listOf(model())).name)
+        stopDuringGpuWork(cpu)
+        assertFalse(usesGpu(cpu), "the second stop")
+    }
+
+    @Test
+    fun `the mark of a process that still runs is not a stop`() {
+        val cpu = Fake("cpu", ms = 100)
+        val me = ProcessHandle.current()
+        val start = me.info().startInstant().map { it.toEpochMilli() }.orElse(0)
+        repeat(3) { stopDuringGpuWork(cpu, process = "${me.pid()} $start") }
+        assertTrue(usesGpu(cpu))
+        assertFalse("\"stops\"" in saved, saved)
+        // the PID of the ended process is in use again: another start time
+        stopDuringGpuWork(cpu, process = "${me.pid()} ${start - 1}")
+        assertTrue(usesGpu(cpu))
+        assertTrue("\"stops\" : 1" in saved, saved)
     }
 
     @Test

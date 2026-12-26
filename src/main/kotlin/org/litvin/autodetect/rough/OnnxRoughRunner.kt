@@ -375,6 +375,8 @@ class OnnxRoughRunner(
             val deep = deepStep(settings, result, serve, range, File(File(work, RoughResume.FOLDER), "deep"), input, onProgress, log::text,
                 firstCall { modelsOpen(RoughDeepStage.DEEP, rangeMs, timelineSeconds) })
             val deepSeconds = deep?.let { (System.nanoTime() - deepStart) / 1e9 }
+            // the last GPU work of the run ended, and the app did not stop
+            OrtSelector.app().runEnded()
             val file = File(work, "result.json")
             DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(file, resultJson(video.files[0], work, settings, result, range,
                 (System.nanoTime() - t0) / 1e9, video.identity(), serve, input, serveSeconds, RoughServeStage.available(modelDir), serveFailed,

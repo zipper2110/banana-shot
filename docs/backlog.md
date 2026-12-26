@@ -1132,8 +1132,27 @@ The work for the paid version is in `backlog-paid.md`.
   - These changes go live only with the release that has the feature. Do not
     put them in `site/public` on `master` before that, because each deploy of
     the site publishes that folder.
-  - The text options are in `design/site-separate-videos/index.html`. The
-    choice of the user is open.
+  - The user selected the options 1B, 2B, 3A, and 4B of
+    `design/site-separate-videos/index.html`. The English texts:
+    - `guides/bananashot-vs-rallytics`: the table row "Each point as its own
+      file" has "Yes, all points or only your favorites, also with the
+      scoreboard" for BananaShot. Remove the item "Clips for other editors"
+      from "Where Rallytics is better". The last item of "Which one to
+      choose" is "You want a tagged library of points: Rallytics." Change
+      the version in the table head "BananaShot 2.0.0".
+    - `guides/swingvision-alternatives-windows`: remove ", and each rally as
+      its own file" from the strengths of Rallytics. In the strengths of
+      BananaShot, "a flexible export" becomes "a flexible export (one video,
+      or each point as its own file)".
+    - `features`, "Export your way": after the first sentence, add "You can
+      also get each point as its own video." In "Good for", add "Separate
+      clips, ready for your video editor."
+    - `guides/cut-dead-time-tennis-video`, "Tips": add "Want to finish the
+      video in your own editor? BananaShot can export each point as its own
+      file, so the cuts are already done. On the Export tab, click the arrow
+      next to **Start export**, and select **Export points as separate
+      videos**."
+  - Also add the feature to the changelog page of that release.
 - Done when: the user turns on the option, and the export writes one playable
   file for each kept rally, in match order.
 

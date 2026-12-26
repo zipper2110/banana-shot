@@ -135,3 +135,37 @@ This part is on branch s5/quick-look-4 (fix 1 + the switches below). The app def
   false finds right (0).
 - The stop rule did not apply (1/s found #28).
 - Not checked: a lost serve (these ranges have no find of today); the full matches.
+
+## App default (the user, 2026-12-26): fix 1 and the quick look at 4/s
+
+The user chose fix 1 and the static quick look at 4 pictures each second (the manager's plan change, 2026-12-26:
+"we want to apply not to the matches we have, but to the ones that we don't have on this computer"). The user did not
+decide about "all tosses" and the close look, so the default stays the first toss and the close look at 4/s.
+
+- RoughDeepSearch.QUICK_RATE = 4; Quick() = rate 4, first toss, close4. The other values stay lab switches
+  (DeepSpeedCheckMain: rate, all, close4 / close10 / close4q, variants). A lab switch saves no part.
+- The branch also has the court rule of the far player (s5/court-app merged in, one conflict in the Tracker: the
+  court map goes through ModelReader). METHOD "deep-v4:key+q4-track6-retry3-lostnow-..._farcourt".
+- Time estimate: OnnxRoughRunner.DEEP_GAP_SECONDS (0.70 s for each gap second) is not changed. The small part of Yana
+  took 1.8 times the time of 1/s (23.3 s to 42.1 s), so the estimate of the deep search is now too short, by a guess of
+  1.5 to 1.8 times. A new value needs a measured full match.
+
+### close4q on saved data (no run): the Stas case 76:25.0
+
+Script tools/auto-analysis/quick_look/close4q_saved.py on ws/s5/a_pics/b (the quick look at 4/s of the 4 lab
+matches, 113 marked points as missed points, 38 gaps with nothing; the method of the manager's ws/mgr/step/step.py).
+The toss rule is a port of RoughServeDense; the port gives the saved close4 tosses in 251 of 251 groups.
+
+| Close look | Points seen (of 113) | False finds in the 38 gaps with nothing |
+|---|---|---|
+| close4 (the default) | 102 | 6 |
+| close4q | 103 | 6 |
+| close10 | 104 | 9 |
+
+- close4q keeps Stas 76:25.0: the quick-look picture at 76:24.28 has the far wrist at 0.89 (the 4/s grid of the close
+  look has 76:24.03 at 0.62 and 76:24.33 at 0.28, both under ON 0.70). With it, the far episode starts at 76:24.28.
+- close4q loses no point that close4 sees, and adds no false find here. close10 sees also Iliya 23:14.3.
+- close4q needs no new model run: the quick-look pictures are already read (at most 4 more pictures each second in
+  the window).
+- Limits: saved data of the lab picture test (the poses of the quick look come from its tracker, as in the app; no
+  court rule in that data). One case (Stas) is the only difference; not a proof in general.

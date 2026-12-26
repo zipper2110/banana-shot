@@ -19,8 +19,10 @@ import kotlin.math.ceil
  * scripts labtrig.py, trk.py, labeval.py and bwd.py are the reference):
  * 1. Gaps: the stretches of the match range with no row (found rows and removed rows), [MIN_GAP_S] or longer (cut at
  *    the file ends). The R1 rows are read (B-83 R1, 2026-12-22): a toss there gives its serve to the R1 row.
- * 2. Trigger pass: the keyframes of each gap (one each second). The full detector ([RoughServe.nearFar]) at the gap
- *    start, then each [TRACK_S], or [RETRY_S] after a player is missing or lost (crop pose score under [LOST]); between,
+ * 2. Trigger pass: 4 pictures each second of each gap (the user, 2026-12-26: the keyframes and the frames nearest to
+ *    the quarters between them, [QUICK_RATE], one decode; before: the keyframes only). The full detector
+ *    ([RoughServe.nearFar]) at the gap start, then each [TRACK_S], or [RETRY_S] after a player is missing or lost (crop
+ *    pose score under [LOST]), and at once when a player of the last picture is lost (fix 1); between,
  *    the box of each player is the box of the last detector picture, moved by the change of the keypoint center of its
  *    last crop pose. The pose on the 2 player boxes ([GROW] larger). A trigger: the near wrist, or the wrist of a far
  *    player of [FAR_MIN_PX] or more, is [TRIGGER] or more ([RoughServe.wristUp]). Triggers less than [MERGE_S] apart
@@ -130,7 +132,8 @@ class RoughDeepSearch(
     )
 
     /**
-     * The lab switches of the quick look (the user, 2026-12-26; the default is the method of today):
+     * The switches of the quick look (the user, 2026-12-26). The default is the app method: [rate] [QUICK_RATE] (the user
+     * chose 4 pictures each second), the first toss, the close look at 4/s. The other values are lab switches:
      * - [rate]: the pictures each second of the trigger pass. 1 = the keyframes; r = the keyframes and, between each 2
      *   keyframes, the frames nearest to the places 1/r .. (r-1)/r (one decode of all frames, one [Tracker]).
      * - [allTosses]: each toss of a group is a serve ([RoughServeDense.serves]); false: only the first (today).
@@ -141,7 +144,7 @@ class RoughDeepSearch(
      *   rules ([Output.variants]); the 4/s result is the part of the 10/s pictures on the 4/s grid (the same boxes).
      * A run with a switch that is not the default saves no part for "Continue the run".
      */
-    data class Quick(val rate: Int = 1, val allTosses: Boolean = false, val close: String = CLOSE_4, val variants: Boolean = false) {
+    data class Quick(val rate: Int = QUICK_RATE, val allTosses: Boolean = false, val close: String = CLOSE_4, val variants: Boolean = false) {
         init {
             require(rate >= 1 && close in listOf(CLOSE_4, CLOSE_10, CLOSE_4Q)) { "quick: $rate $close" }
         }
@@ -635,8 +638,15 @@ class RoughDeepSearch(
         /** The progress share of the trigger pass (the lab: about 0.8 of the time). */
         private const val TRIGGER_SHARE = 0.8
 
+        /**
+         * The pictures each second of the trigger pass of the app (the user, 2026-12-26). The small part of Yana's match
+         * (3 gaps, 84 s): 4/s found the far serve of point 104 that 1/s did not (its far wrist 0.22 at the keyframes,
+         * 1.05 between them); the time of that part went from 23 s to 42 s.
+         */
+        const val QUICK_RATE = 4
+
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v4:key-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt"
+        const val METHOD = "deep-v4:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }

@@ -8,8 +8,8 @@ import java.io.File
  * context (ws/s5/a_base/ctx_<m>.json: video, doubles, range, court, the serve rows of a full run), with each player of
  * each picture in the output. The old and the new build run this same class; deep_cmp.py compares the 2 outputs.
  * Arguments: <natives (ffmpeg/bin and models)> <context JSON> <out JSON> [the most gaps, or "-" for all] [quick-look rate,
- * default 1] [first | all tosses] [close4 | close10 | close4q] [variants] ([RoughDeepSearch.Quick]; no switch: the method
- * of today). Since 2026-12-26: a context can have "ranges" (a list of [start, end]) in place of "range" (the gaps of
+ * default the app rate [RoughDeepSearch.QUICK_RATE]] [first | all tosses] [close4 | close10 | close4q] [variants]
+ * ([RoughDeepSearch.Quick]; no switch: the app method). Since 2026-12-26: a context can have "ranges" (a list of [start, end]) in place of "range" (the gaps of
  * each range, one run); each picture record has its rate (1: keyframe, 4: an added quick-look picture, 10: a close-look
  * picture off the 4/s grid) and the near and the far wrist height ([RoughServe.wristUp], "" when none).
  */
@@ -20,7 +20,7 @@ object DeepSpeedCheckMain {
         val mapper = ObjectMapper()
         val j = mapper.readTree(File(args[1]))
         val most = args.getOrNull(3)?.toIntOrNull() ?: Int.MAX_VALUE
-        val quick = RoughDeepSearch.Quick(args.getOrNull(4)?.toInt() ?: 1, args.getOrNull(5) == "all", args.getOrNull(6) ?: RoughDeepSearch.Quick.CLOSE_4,
+        val quick = RoughDeepSearch.Quick(args.getOrNull(4)?.toInt() ?: RoughDeepSearch.QUICK_RATE, args.getOrNull(5) == "all", args.getOrNull(6) ?: RoughDeepSearch.Quick.CLOSE_4,
             args.getOrNull(7) == "variants")
         val ffmpeg = File(natives, "ffmpeg/bin/ffmpeg.exe").absolutePath
         val ffprobe = File(natives, "ffmpeg/bin/ffprobe.exe").absolutePath

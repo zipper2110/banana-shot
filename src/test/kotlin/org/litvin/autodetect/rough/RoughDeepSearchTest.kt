@@ -236,7 +236,7 @@ class RoughDeepSearchTest {
 
     @Test
     fun `the method names the court rule of the far player, so older saved parts are not used`() {
-        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v4:"))
+        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v4:key+q4-"))
         assertTrue("-lostnow-" in RoughDeepSearch.METHOD)
         assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt"))
     }
@@ -384,7 +384,8 @@ class RoughDeepSearchTest {
 
     @Test
     fun `the quick switches name their variants and the default is the method of today`() {
-        assertEquals(RoughDeepSearch.Quick(1, false, RoughDeepSearch.Quick.CLOSE_4, false), RoughDeepSearch.Quick())
+        // the app default (the user, 2026-12-26): 4 pictures each second, the first toss, the close look at 4/s
+        assertEquals(RoughDeepSearch.Quick(4, false, RoughDeepSearch.Quick.CLOSE_4, false), RoughDeepSearch.Quick())
         assertEquals("close10 all", RoughDeepSearch.Quick.name(RoughDeepSearch.Quick.CLOSE_10, true))
         assertEquals("close4 first", RoughDeepSearch.Quick.name(RoughDeepSearch.Quick.CLOSE_4, false))
         assertTrue(runCatching { RoughDeepSearch.Quick(close = "close8") }.isFailure)

@@ -331,6 +331,8 @@ class SwingPointsPanel internal constructor(
             scoring.switchServerOf(pointId)
         }
 
+        override fun toggleFavorite(pointId: String) = changeFavorite(pointId)
+
         override fun setServer(pointId: String, player: Int) {
             scoring.setPoints(dispatcher.getCompletedPoints())
             scoring.setServerOf(pointId, player)
@@ -1424,6 +1426,11 @@ class SwingPointsPanel internal constructor(
 
     private fun toggleFavorite(id: String) {
         hints.dismiss(HintId.POINT_ROW)
+        changeFavorite(id)
+    }
+
+    /** The favorite of the point changes: the star or A, in this tab or in the detection review. */
+    private fun changeFavorite(id: String) {
         if (dispatcher.toggleFavorite(id)) {
             if (dispatcher.getCompletedPoints().any { it.id == id && it.favorite }) analytics.record(AnalyticsEvent.PointFavorited)
             scoring.setPoints(dispatcher.getCompletedPoints())

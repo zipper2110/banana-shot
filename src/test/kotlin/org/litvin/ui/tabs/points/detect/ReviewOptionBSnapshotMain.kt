@@ -113,7 +113,7 @@ object ReviewOptionBSnapshotMain {
         return (1..38).map { n ->
             val length = if (n == 1) 13_000 else 4_000 + random.nextInt(10) * 1_000
             if (n > 1) t += if (n == 3) 38_000 else if (n == 2) 24_000 else 5_000 + random.nextInt(9) * 1_000
-            PointV1(id = "p$n", startMs = t, endMs = t + length, auto = AutoMarkV1(AutoKind.RALLY, null, false)).also { t += length }
+            PointV1(id = "p$n", startMs = t, endMs = t + length, favorite = n % 5 == 1, auto = AutoMarkV1(AutoKind.RALLY, null, false)).also { t += length }
         }
     }
 

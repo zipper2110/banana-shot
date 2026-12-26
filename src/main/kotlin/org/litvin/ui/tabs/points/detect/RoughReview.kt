@@ -320,9 +320,14 @@ internal class RoughReview(
     }
     private val model = DefaultListModel<Item>()
     private val list: JList<Item> = object : JList<Item>(model) {
-        // A press on a button of a gap row runs its action, and does not select the row.
+        // A press on a button of a gap row or on the star of a point row runs its action, and does not select the row.
         override fun processMouseEvent(event: MouseEvent) {
             if (event.id == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(event)) {
+                starAt(event.x, event.y)?.let { id ->
+                    event.consume()
+                    toggleFavorite(id)
+                    return
+                }
                 gapActionAt(event.x, event.y)?.let { (item, action) ->
                     event.consume()
                     when (item) {
@@ -339,7 +344,8 @@ internal class RoughReview(
 
         override fun getToolTipText(event: MouseEvent): String? = gapActionAt(event.x, event.y)?.let { (item, action) ->
             if (item is RemovedItem) removedTip(item.row, action) else action.tip
-        } ?: super.getToolTipText(event)
+        } ?: starAt(event.x, event.y)?.let { tr("points.favorite.tooltip", "key" to AppShortcuts.TOGGLE_FAVORITE.display) }
+            ?: super.getToolTipText(event)
 
         // The rows to check wrap their texts and buttons at the width of the list: a new width needs new row heights at
         // once, before the next paint (a resize event comes too late, and the buttons then overlap the text)
@@ -357,14 +363,22 @@ internal class RoughReview(
         cellRenderer = RowRenderer()
         addMouseMotionListener(object : MouseAdapter() {
             override fun mouseMoved(event: MouseEvent) {
-                cursor = if (gapActionAt(event.x, event.y) != null) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) else Cursor.getDefaultCursor()
+                hoverAt(event.point)
+                val onButton = gapActionAt(event.x, event.y) != null || starAt(event.x, event.y) != null
+                cursor = if (onButton) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) else Cursor.getDefaultCursor()
             }
+        })
+        addMouseListener(object : MouseAdapter() {
+            override fun mouseExited(event: MouseEvent) = hoverAt(null)
         })
         background = Palette.PANEL
         // The keys of the window select the rows. A list with the focus would use the letter keys for a search.
         isFocusable = false
     }
     private var listSync = false
+
+    /** The point row under the pointer: it shows the outline star, as a row of the Points tab. Null: no point row. */
+    private var hoveredId: String? = null
 
     /**
      * The chips over the video (the user, 2026-12-17, option B): "Point N of M" or the title of a row to check, and the
@@ -903,7 +917,11 @@ internal class RoughReview(
         }.also { currentBox = it }
         val scroll = JScrollPane(list).also { listScroll = it }.apply {
             // The row hints follow the rows in view
-            viewport.addChangeListener { hintsLater() }
+            viewport.addChangeListener {
+                hintsLater()
+                // A scroll moves another row under the pointer
+                if (hoveredId != null) hoverAt(list.mousePosition)
+            }
             border = BorderFactory.createEmptyBorder()
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
             verticalScrollBar.unitIncrement = ROW_HEIGHT
@@ -1052,6 +1070,7 @@ internal class RoughReview(
         bind("shift R") { previousPoint() }
         bind("N") { addAfterSelected() }
         bind("G") { nextLongGap() }
+        bind(AppShortcuts.TOGGLE_FAVORITE.keyStroke) { toggleFavoriteSelected() }
         // On macOS also Backspace: the delete key of a Mac keyboard (the user, 2026-12-18)
         AppShortcuts.deleteStrokes().forEach { stroke ->
             bind(stroke) { deleteSelected() }
@@ -1072,6 +1091,18 @@ internal class RoughReview(
         val id = selectedId ?: return
         host.switchServer(id)
         scoreChanged()
+    }
+
+    /** A: the selected point becomes a favorite or stops being one, as A in the Points tab. A row to check has no star. */
+    private fun toggleFavoriteSelected() {
+        if (selectedRowToCheck()) return
+        selectedId?.let(::toggleFavorite)
+    }
+
+    /** The star of a row or A. The review state of the point does not change: a favorite is not an accepted point. */
+    private fun toggleFavorite(id: String) {
+        host.toggleFavorite(id)
+        reload()
     }
 
     /** The score of the project changed (a winner, the server, Override score): the rows, the markup and the board. */
@@ -2606,6 +2637,26 @@ internal class RoughReview(
         }
     }
 
+    /** The point row at [y] of the list with its bounds, or null. */
+    private fun pointRowAt(y: Int): Pair<String, Rectangle>? {
+        val index = list.locationToIndex(java.awt.Point(0, y)).takeIf { it >= 0 } ?: return null
+        val item = model.getElementAt(index) as? PointItem ?: return null
+        val cell = list.getCellBounds(index, index)?.takeIf { y >= it.y && y < it.y + it.height } ?: return null
+        return item.row.point.id to cell
+    }
+
+    /** The id of the point whose star is at ([x], [y]) of the list, or null. The full height of the row is the target. */
+    private fun starAt(x: Int, y: Int): String? =
+        pointRowAt(y)?.takeIf { (_, cell) -> x - (cell.x + cell.width - STAR_RIGHT) in 0 until STAR_WIDTH }?.first
+
+    /** The pointer is at [place] of the list, or left it (null). */
+    private fun hoverAt(place: java.awt.Point?) {
+        val id = place?.let { pointRowAt(it.y)?.first }
+        if (id == hoveredId) return
+        hoveredId = id
+        list.repaint()
+    }
+
     /** The gap row and the action of the button at [x], [y] of the list, or null. */
     private fun gapActionAt(x: Int, y: Int): Pair<Item, ReviewGapAction>? {
         val index = list.locationToIndex(java.awt.Point(x, y)).takeIf { it >= 0 } ?: return null
@@ -2831,6 +2882,10 @@ internal class RoughReview(
     internal val gameWarningIds: List<String>
         get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.midGame }?.point?.id }
 
+    /** The ids of the point rows with the yellow star, in list order. For the tests. */
+    internal val favoriteIds: List<String>
+        get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.point?.takeIf { point -> point.favorite }?.id }
+
     /** The servers of the point rows (the color ring), in list order. For the tests. */
     internal val rowServers: List<Int?>
         get() = (0 until model.size).mapNotNull { (model[it] as? PointItem)?.row?.server }
@@ -2925,6 +2980,10 @@ internal class RoughReview(
         /** The mark of a point over another point (the user, 2026-12-17). */
         private val overlapIcon by lazy { UiKit.icon(Material2AL.LAYERS, OVERLAP_ICON, Palette.RED_TEXT) }
 
+        /** The star of a favorite, and the outline star of the row under the pointer: the look of the Points tab. */
+        private val favoriteIcon by lazy { UiKit.icon(Material2MZ.STAR, STAR_ICON, Palette.YELLOW) }
+        private val starIcon by lazy { UiKit.icon(Material2MZ.STAR_BORDER, STAR_ICON, Palette.FG_3) }
+
         private fun paintWarningSign(g2: java.awt.Graphics2D, x: Int, midY: Int) {
             val top = midY - SIGN_SIZE / 2
             g2.color = Palette.RED
@@ -3000,6 +3059,9 @@ internal class RoughReview(
                         g2.drawString(text, width - GAP_RIGHT - g2.fontMetrics.stringWidth(text), baseline)
                     }
                 }
+                // The star of a favorite always shows; the outline star shows only in the row under the pointer
+                val star = if (point.favorite) favoriteIcon else starIcon.takeIf { point.id == hoveredId }
+                star?.paintIcon(this, g2, width - STAR_RIGHT + (STAR_WIDTH - star.iconWidth) / 2, (height - star.iconHeight) / 2)
                 // The state: a dot for a clip to review, a check mark for a reviewed automatic clip.
                 val mark = point.auto
                 val x = width - STATE_RIGHT
@@ -3079,10 +3141,14 @@ internal class RoughReview(
         val REASON_FONT: java.awt.Font get() = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
 
         /**
-         * The gap text of a row ends this far from the right edge, before the state mark. The state mark starts
-         * [STATE_RIGHT] px from the right edge. The user (2026-12-18): less empty space, so the list can be narrower.
+         * The gap text of a row ends this far from the right edge, before the star and the state mark. The star has
+         * [STAR_WIDTH] px from [STAR_RIGHT]. The state mark starts [STATE_RIGHT] px from the right edge. The user
+         * (2026-12-18): less empty space, so the list can be narrower.
          */
-        const val GAP_RIGHT = 32
+        const val GAP_RIGHT = 44
+        const val STAR_RIGHT = 42
+        const val STAR_WIDTH = 18
+        const val STAR_ICON = 15
         const val STATE_RIGHT = 22
         const val STEP_MS = 1_000L
         const val LONG_STEP_MS = 5_000L

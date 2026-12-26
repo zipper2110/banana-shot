@@ -91,6 +91,9 @@ class RoughReviewTest {
             serverSwitches += pointId
             scoring?.switchServerOf(pointId)
         }
+        override fun toggleFavorite(pointId: String) {
+            list = list.map { if (it.id == pointId) it.copy(favorite = !it.favorite) else it }
+        }
         override fun setServer(pointId: String, player: Int) {
             scoring?.setServerOf(pointId, player)
         }
@@ -450,6 +453,38 @@ class RoughReviewTest {
         key(AppShortcuts.UNDO.keyStroke)
         assertEquals(listOf("a", "b", "c"), host.points().map { it.id })
     }
+
+    @Test
+    fun `A and the star of a row turn the favorite on and off, and a deleted favorite comes back as a favorite`() =
+        review(rough("a", 10_000), rough("b", 30_000), rough("c", 50_000)) {
+            key("A")
+            assertEquals(listOf("a"), window.favoriteIds)
+            assertEquals(listOf("a", "b", "c"), host.open())                          // a favorite is not an accepted point
+            key("DELETE")
+            assertEquals(emptyList(), window.favoriteIds)
+            key(AppShortcuts.UNDO.keyStroke)
+            assertEquals(listOf("a"), window.favoriteIds)
+
+            list.setSize(RoughReview.SIDE_MIN_WIDTH, 3 * RoughReview.ROW_HEIGHT)
+            val cell = list.getCellBounds(2, 2)
+            fun mouse(id: Int, x: Int) = java.awt.event.MouseEvent(
+                list, id, 0L, java.awt.event.InputEvent.BUTTON1_DOWN_MASK, x, cell.y + cell.height / 2, 1, false, java.awt.event.MouseEvent.BUTTON1,
+            )
+            val star = cell.x + cell.width - RoughReview.STAR_RIGHT + RoughReview.STAR_WIDTH / 2
+            val pressed = java.awt.event.MouseEvent.MOUSE_PRESSED
+            val tip = tr("points.favorite.tooltip", "key" to "A")
+            assertEquals(tip, list.getToolTipText(mouse(java.awt.event.MouseEvent.MOUSE_MOVED, star)))
+            assertNull(list.getToolTipText(mouse(java.awt.event.MouseEvent.MOUSE_MOVED, RoughReview.START_X)))
+            list.dispatchEvent(mouse(pressed, star))
+            assertEquals(listOf("a", "c"), window.favoriteIds)
+            assertEquals("a", window.selectedPointId)                                 // the star does not select its row
+            list.dispatchEvent(mouse(pressed, star))
+            assertEquals(listOf("a"), window.favoriteIds)
+            key("A")
+            assertEquals(emptyList(), window.favoriteIds)
+            key("A")
+            snapshot(window, "review-favorites")                                      // last: it changes the window
+        }
 
     @Test
     fun `detection steps - the review tells its open, each user action once, and its close`() {

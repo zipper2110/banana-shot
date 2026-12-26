@@ -43,6 +43,9 @@ internal interface ReviewPoints {
     /** The serve button or S: the other player serves the clip, as S in the Points tab. The next points follow. */
     fun switchServer(pointId: String) {}
 
+    /** The star of a row or A: the clip becomes a favorite or stops being one, as in the Points tab. */
+    fun toggleFavorite(pointId: String) {}
+
     /**
      * A197 window check: [player] (1 or 2) serves the clip, as the user answers the first-server question. The result
      * does not depend on the server that the score gives now (none before the first server mark). The next points follow.

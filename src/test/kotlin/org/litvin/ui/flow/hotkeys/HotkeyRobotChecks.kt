@@ -636,6 +636,7 @@ internal object HotkeyRobotChecks {
         key("review-score", "E", MoreEffects.outcomesChange()),
         key("review-score", "W", MoreEffects.outcomesChange()),
         key("review-switch-serve", "S", MoreEffects.tooltipChanges("points-serve") { it.press("S") }),
+        key("review-favorite", "A", MoreEffects.favoritesChange { it.press("A") }),
         help,
     )
 

@@ -1112,6 +1112,8 @@ The work for the paid version is in `backlog-paid.md`.
     example `Match-points`. Thus it never replaces a file.
   - The file name has the number of the point in the Points list, for example
     `Match-point-007.mp4`. "Only favorites" keeps these numbers.
+    The file name has a maximum of 40 characters of the project name, cut
+    between two words when possible. The folder has the full project name.
   - The scoreboard, the comments, and the quality are the settings of the
     Export tab. A replay is in the file of its point. A comment ends at the
     end of its point. The set cards and the statistics card are files of
@@ -1120,11 +1122,18 @@ The work for the paid version is in `backlog-paid.md`.
   - The queue has one job for all files. The complete files stay after a
     cancel or an error. After the app closes, the job continues with the
     files that are missing.
-- Open question: free or paid version. The code has no paid mark now, so the
-  feature is free.
-- When this is released: correct the site guides that name separate files as
-  an advantage of Rallytics (`guides/bananashot-vs-rallytics` and
-  `guides/swingvision-alternatives-windows`, in all languages).
+- Decisions of the user (2026-12-26): this feature is free. The file names
+  have the project name, with a limit of its length.
+- Site changes, in all languages. Decisions of the user (2026-12-26):
+  - Correct the guides that name separate files as an advantage of Rallytics
+    (`guides/bananashot-vs-rallytics` and
+    `guides/swingvision-alternatives-windows`). Name the feature on the
+    features page and in `guides/cut-dead-time-tennis-video`.
+  - These changes go live only with the release that has the feature. Do not
+    put them in `site/public` on `master` before that, because each deploy of
+    the site publishes that folder.
+  - The text options are in `design/site-separate-videos/index.html`. The
+    choice of the user is open.
 - Done when: the user turns on the option, and the export writes one playable
   file for each kept rally, in match order.
 

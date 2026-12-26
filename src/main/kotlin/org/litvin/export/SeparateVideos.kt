@@ -17,7 +17,7 @@ import java.io.File
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class SeparateVideos(
-    /** The start of each file name: the project name, correct for a file name. */
+    /** The start of each file name: the project name, correct for a file name and not longer than [MAX_BASE_NAME_LENGTH]. */
     val baseName: String,
     /** The extension of the files, without a period. */
     val extension: String,
@@ -73,11 +73,14 @@ data class SeparateVideos(
         /** An export of fewer points makes no sense as separate files: it is the same as one video. */
         const val MIN_POINTS = 2
 
+        /** A longer project name is cut in the file names, so that the point number stays easy to see. */
+        const val MAX_BASE_NAME_LENGTH = 40
+
         /** [allValidPoints] gives the point numbers: the order of the Points list. */
         fun of(projectName: String, extension: String, allValidPoints: List<PointV1>, keptPoints: List<PointV1>): SeparateVideos {
             val kept = keptPoints.mapTo(HashSet()) { it.id }
             return SeparateVideos(
-                baseName = SafeFileName.of(projectName, "export"),
+                baseName = SafeFileName.shortened(SafeFileName.of(projectName, "export"), MAX_BASE_NAME_LENGTH),
                 extension = extension,
                 pointNumbers = allValidPoints.withIndex().filter { it.value.id in kept }.associate { (index, point) -> point.id to index + 1 },
                 digits = allValidPoints.size.toString().length.coerceAtLeast(2),
@@ -85,7 +88,7 @@ data class SeparateVideos(
         }
 
         /**
-         * The folder of a new export in [parent], for example "Match-points". [contentLabel] is the label of
+         * The folder of a new export in [parent], for example "Match-points". It has the full project name. [contentLabel] is the label of
          * [ExportPlanner.contentLabel].
          */
         fun folder(parent: File, projectName: String, contentLabel: String): File =

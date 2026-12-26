@@ -37,8 +37,11 @@ internal class RoughDeepStore(val folder: File, private val key: String) {
     /** The dense read of one group: the toss (null: none), the pictures with a person, the detector calls. */
     class Dense(val toss: Toss?, val pictures: Int, val detectorCalls: Int)
 
-    /** A toss: the time (timeline s), the server end, the side (null: not known). */
-    data class Toss(val t: Double, val near: Boolean, val side: String?)
+    /**
+     * A toss: the time (timeline s), the server end, the side (null: not known), and [outside]: the player surely does
+     * not stand where a server can stand ([RoughServePlace]).
+     */
+    data class Toss(val t: Double, val near: Boolean, val side: String?, val outside: Boolean = false)
 
     fun saveTriggers(k: Int, v: Triggers) = write(File(folder, "trig-$k.bin")) { out ->
         out.writeInt(v.times.size)
@@ -84,13 +87,14 @@ internal class RoughDeepStore(val folder: File, private val key: String) {
             out.writeDouble(it.t)
             out.writeBoolean(it.near)
             out.writeUTF(it.side ?: "")
+            out.writeBoolean(it.outside)
         }
         out.writeInt(v.pictures)
         out.writeInt(v.detectorCalls)
     }
 
     fun dense(k: Int): Dense? = read(File(folder, "dense-$k.bin")) { input ->
-        val toss = if (input.readBoolean()) Toss(input.readDouble(), input.readBoolean(), input.readUTF().ifEmpty { null }) else null
+        val toss = if (input.readBoolean()) Toss(input.readDouble(), input.readBoolean(), input.readUTF().ifEmpty { null }, input.readBoolean()) else null
         Dense(toss, input.readInt(), input.readInt())
     }
 
@@ -126,6 +130,7 @@ internal class RoughDeepStore(val folder: File, private val key: String) {
     companion object {
         private const val MAGIC = 0x42534453 // "BSDS"
         // 2: the trigger pass has the calls after a lost player and the trigger-pass people (2026-12-26)
-        private const val VERSION = 2
+        // 3: the place rule of a toss (2026-12-26)
+        private const val VERSION = 3
     }
 }

@@ -27,19 +27,22 @@ import kotlin.math.ceil
  *    last crop pose. The pose on the 2 player boxes ([GROW] larger). A trigger: the near wrist, or the wrist of a far
  *    player of [FAR_MIN_PX] or more, is [TRIGGER] or more ([RoughServe.wristUp]). Triggers less than [MERGE_S] apart
  *    are one group.
- *    Singles (S5 T3, 2026-12-26): with a trusted court of the file (the most common trusted row court of the serve step,
- *    [courtsOf]), the far player of each detector picture is the person nearest to the doubles court
- *    ([RoughServe.nearFar]); with no trusted court, the rule of the middle. Doubles: the rule of the middle.
+ *    Singles (S5 T3, 2026-12-26): with a trusted court (the trusted row court of the serve step nearest in time,
+ *    [courtsOf]; a camera can move slowly during a match), the far player of each detector picture is the person
+ *    nearest to the doubles court ([RoughServe.nearFar]); with no trusted court, the rule of the middle. Doubles: the
+ *    rule of the middle.
  * 3. A group that starts within [EDGE_AFTER_END_S] after the end of a found or removed row is not read (it belongs to
  *    the row).
  * 4. Dense read of each group: the pictures of the lab 10/s grid ([TEN_FROM_S]..[TEN_TO_S] around the group) nearest to
  *    each step of 1 / [DENSE_RATE] from the first trigger + [DENSE_FROM_S] to the last trigger + [DENSE_TO_S]; the
  *    detector on the grid picture nearest each whole second, the pose on the 2 player boxes, linear between these
  *    pictures (as [RoughServeDense.boxAt]). The toss by [RoughServeDense.toss]; the side: singles the diagonal rule
- *    ([RoughServeDense.singles]), doubles the court rule ([RoughServeDense.doubles] with the most common trusted row
- *    court of the file). Singles: the far player of the detector pictures by the court rule of step 2.
+ *    ([RoughServeDense.singles]), doubles the court rule ([RoughServeDense.doubles] with the trusted row court
+ *    nearest in time). Singles: the far player of the detector pictures by the court rule of step 2.
  * 5. Filters: no toss less than [EDGE_BEFORE_START_S] before the start of a found or removed row, and no toss inside
- *    such a row.
+ *    such a row. Singles, the place rule (the user, 2026-12-26): no toss of a player who surely does not stand where a
+ *    server can stand ([RoughServePlace]); the next toss of the group takes its place ([firstServe]). These tosses are
+ *    no serves, so they take no part in the rules of step 6.
  * 6. Fault rules (bwd.py, the backward variant 5-12 s, row start): forward, the next row read of the same end and
  *    side [FAULT_FROM_S]..[FAULT_TO_S] s later, or a later toss of the same end and side more than [SECOND_TO_S] and up
  *    to [FAULT_TO_S] s later before the next row; backward, the read of the row before (its start) or an earlier toss
@@ -97,10 +100,10 @@ class RoughDeepSearch(
     )
 
     /**
-     * Why a toss is not a find: the fault rule forward, the second-serve rule backward, an edge filter, or the near-row
-     * rule (the first serve of the next row).
+     * Why a toss is not a find: the fault rule forward, the second-serve rule backward, an edge filter, the near-row
+     * rule (the first serve of the next row), or the place rule ([RoughServePlace]).
      */
-    enum class Drop { FAULT, SECOND_SERVE, EDGE, NEAR_ROW }
+    enum class Drop { FAULT, SECOND_SERVE, EDGE, NEAR_ROW, PLACE }
 
     /**
      * A toss that is not a find, with the reason (for the log). A group that is not read ([Drop.EDGE] before the dense
@@ -211,10 +214,11 @@ class RoughDeepSearch(
         val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "deep-search-pictures").apply { isDaemon = true } }
         try {
             return RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads, cancel = cancel).use { pose ->
-                // the court of each file: doubles for the side rule, singles for the far player (the person nearest to the court)
+                // the trusted row courts of each file: doubles for the side rule, singles for the far player (the person
+                // nearest to the court) and for the place rule. Always the court nearest in time: the camera can move
                 val courts = courtsOf(input)
-                fun farCourt(j: Int): ((Double, Double) -> DoubleArray)? =
-                    if (input.doubles) null else courts.getOrNull(j)?.let { RoughServeStage.courtMap(it) }
+                fun farCourt(j: Int, t: Double): ((Double, Double) -> DoubleArray)? =
+                    if (input.doubles) null else RoughServePlace.nearest(courts[j], t)?.let { RoughServeStage.courtMap(it) }
                 // 2. the trigger pass, gap by gap, in parts of [CHUNK] keyframes; the reader decodes the next part
                 val triggers = arrayOfNulls<DoubleArray>(gaps.size)
                 // the trigger-pass people of each file in the windows that a close look can use ([keptQuick]), for the
@@ -261,7 +265,7 @@ class RoughDeepSearch(
                     val g = gaps[p.k]
                     val f = files[g.file]
                     val (w, h) = RoughMedia.frameSize(f.probe)
-                    if (p.first) { tracker = Tracker(pose, w, h, farCourt(g.file)); found = ArrayList(); gapPictures = 0; gapCalls = 0; gapQuick = ArrayList() }
+                    if (p.first) { tracker = Tracker(pose, w, h, farCourt(g.file, (g.t0 + g.t1) / 2 + f.startS)); found = ArrayList(); gapPictures = 0; gapCalls = 0; gapQuick = ArrayList() }
                     for ((j, img) in decoded.withIndex()) {
                         if (cancel()) throw InterruptedException("stopped")
                         val t = p.times[j]
@@ -344,14 +348,14 @@ class RoughDeepSearch(
                     val (w, h) = RoughMedia.frameSize(f.probe)
                     val img = HashMap<Int, ByteArray?>()
                     plan.read.forEachIndexed { q, idx -> img[idx] = decoded.getOrNull(q) }
-                    val r = denseRead(pose, plan, img, w, h, cancel, farCourt(gr.file)) { idx ->
+                    val r = denseRead(pose, plan, img, w, h, cancel, farCourt(gr.file, gr.start)) { idx ->
                         media.framesAt(f.video, f.probe, doubleArrayOf(plan.ten[idx]), false, startOf(gr.file)).firstOrNull()
                     }
                     val p4 = if (ten) densePlan4(k) else plan
                     val at4 = p4.sub.map { plan.ten[it] }.toHashSet()
                     val pics4 = if (ten) r.pics.filter { it.t in at4 } else r.pics
                     r.pics.forEach { people?.picture(if (it.t in at4) "dense" else "dense10", gr.file, it.t, it.near, it.far) }
-                    val court = courts[gr.file]
+                    val court = RoughServePlace.nearest(courts[gr.file], gr.start)
                     fun rule(ps: List<RoughServeDense.Pic>): RoughServe.Serve =
                         if (input.doubles) (court?.let { RoughServeDense.doubles(ps, RoughServeStage.courtMap(it)) }
                             ?: RoughServeDense.toss(ps)?.let { RoughServe.Serve(it.near, null) } ?: RoughServe.Serve(null, null))
@@ -361,22 +365,21 @@ class RoughDeepSearch(
                         Quick.CLOSE_4Q -> closeQ(pics4, quickPics?.get(gr.file).orEmpty(), gr.start - f.startS, gr.end - f.startS)
                         else -> pics4
                     }
+                    // the place rule: the player of the toss at [t] (seconds of the file) does not stand where a server can stand
+                    fun outside(ps: List<RoughServeDense.Pic>, near: Boolean, t: Double): Boolean =
+                        !input.doubles && RoughServePlace.outside(ps, near, t, h, RoughServePlace.around(courts[gr.file], t + f.startS, w))
                     // the toss, the end and the side of the app: on the pictures of the close look [Quick.close]
-                    val close = picsOf(quick.close)
-                    val s = rule(close)
-                    val toss = RoughServeDense.toss(close)
-                    tosses[k] = if (toss == null || s.near == null) null else RoughDeepStore.Toss(toss.t + f.startS, s.near, s.side)
+                    fun first(ps: List<RoughServeDense.Pic>): Toss? {
+                        val out = firstServe(ps, ::rule) { near, t -> outside(ps, near, t) } ?: return null
+                        return out.copy(t = out.t + f.startS, groupStart = gr.start, groupEnd = gr.end)
+                    }
+                    tosses[k] = first(picsOf(quick.close))?.let { RoughDeepStore.Toss(it.t, it.near, it.side, it.outside) }
                     if (lab) {
-                        fun first(ps: List<RoughServeDense.Pic>): List<Toss> {
-                            val sv = rule(ps)
-                            val tt = RoughServeDense.toss(ps)
-                            return if (tt == null || sv.near == null) emptyList() else listOf(Toss(tt.t + f.startS, sv.near, sv.side, gr.start, gr.end))
-                        }
                         fun all(ps: List<RoughServeDense.Pic>): List<Toss> =
-                            RoughServeDense.serves(ps, ::rule).map { (tt, sv) -> Toss(tt.t + f.startS, tt.near, sv.side, gr.start, gr.end) }
+                            RoughServeDense.serves(ps, ::rule).map { (tt, sv) -> Toss(tt.t + f.startS, tt.near, sv.side, gr.start, gr.end, outside(ps, tt.near, tt.t)) }
                         val names = if (quick.variants) listOf(Quick.CLOSE_4, Quick.CLOSE_10, Quick.CLOSE_4Q).flatMap { c -> listOf(c to false, c to true) }
                         else listOf(quick.close to quick.allTosses)
-                        groupTosses[k] = names.associate { (c, a) -> Quick.name(c, a) to picsOf(c).let { if (a) all(it) else first(it) } }
+                        groupTosses[k] = names.associate { (c, a) -> Quick.name(c, a) to picsOf(c).let { if (a) all(it) else listOfNotNull(first(it)) } }
                         dense4 += pics4.size
                         dense10 += if (ten) r.pics.size else 0
                     }
@@ -391,7 +394,7 @@ class RoughDeepSearch(
                 val rowReads = input.rows.mapIndexed { i, r -> RowRead(r.start, RoughRows.wholeEnd(r), reads[i]) }.sortedBy { it.start }
                 fun tossesOf(name: String) = read.flatMap { (k, _) -> groupTosses[k]?.get(name).orEmpty() }
                 val (finds, gone) = if (!lab) decide(
-                    read.mapNotNull { (k, gr) -> tosses[k]?.let { Toss(it.t, it.near, it.side, gr.start, gr.end) } },
+                    read.mapNotNull { (k, gr) -> tosses[k]?.let { Toss(it.t, it.near, it.side, gr.start, gr.end, it.outside) } },
                     rowReads,
                     input.r1)
                 else decide(tossesOf(Quick.name(quick.close, quick.allTosses)), rowReads, input.r1)
@@ -587,8 +590,8 @@ class RoughDeepSearch(
         return DenseRead(pics, calls)
     }
 
-    /** A toss of a group (timeline s) and its group. */
-    internal data class Toss(val t: Double, val near: Boolean, val side: String?, val groupStart: Double, val groupEnd: Double)
+    /** A toss of a group (timeline s) and its group. [outside]: the player surely does not stand where a server can stand ([RoughServePlace]). */
+    internal data class Toss(val t: Double, val near: Boolean, val side: String?, val groupStart: Double, val groupEnd: Double, val outside: Boolean = false)
 
     /** A row (timeline s; [end] = the whole-second end) and its serve read (null: none). */
     internal data class RowRead(val start: Double, val end: Double, val read: RoughServe.Serve?)
@@ -659,7 +662,7 @@ class RoughDeepSearch(
         const val QUICK_RATE = 4
 
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v4:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt"
+        const val METHOD = "deep-v5:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt-near_place1.5-2-1"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }
@@ -688,6 +691,22 @@ class RoughDeepSearch(
 
         /** Two pictures less than this apart (s) are the same picture ([Quick.CLOSE_4Q]). */
         internal const val SAME_PICTURE_S = 0.02
+
+        /**
+         * The serve of a group: the first toss of its pictures [ps] ([RoughServeDense.toss]) with the end and the side of
+         * [rule]. When its player is [outside] the serve place, the next toss of the group with a player who is not (a
+         * ball passed at the net and the serve just after it are one group); when there is none, the first toss with
+         * [Toss.outside]. The times are those of [ps].
+         */
+        internal fun firstServe(ps: List<RoughServeDense.Pic>, rule: (List<RoughServeDense.Pic>) -> RoughServe.Serve, outside: (Boolean, Double) -> Boolean): Toss? {
+            val toss = RoughServeDense.toss(ps) ?: return null
+            val s = rule(ps)
+            val near = s.near ?: return null
+            if (!outside(near, toss.t)) return Toss(toss.t, near, s.side, toss.t, toss.t)
+            return RoughServeDense.serves(ps, rule).firstOrNull { (t, _) -> t.t > toss.t && !outside(t.near, t.t) }
+                ?.let { (t, sv) -> Toss(t.t, t.near, sv.side, t.t, t.t) }
+                ?: Toss(toss.t, near, s.side, toss.t, toss.t, outside = true)
+        }
 
         /** The trigger groups of [triggers] (timeline s, file): in time order, less than [MERGE_S] apart, in one file. */
         internal fun groupsOf(triggers: List<Pair<Double, Int>>): List<Group> {
@@ -814,9 +833,10 @@ class RoughDeepSearch(
 
         /**
          * 5. and 6.: the finds of [tosses] (in time order of the groups) with the rows [rows] (time order) and the R1 rows
-         * [r1]: the edge filters, then the fault rules (bwd.py), then the near-row rule. A toss with no side stays (not
-         * sure) unless the near-row rule takes it; it takes no part in the fault rules of the other tosses. A toss that
-         * a rule drops still counts in the fault rules of the other tosses.
+         * [r1]: the edge filters and the place rule, then the fault rules (bwd.py), then the near-row rule. A toss with
+         * no side stays (not sure) unless the near-row rule takes it; it takes no part in the fault rules of the other tosses. A toss that
+         * a fault rule drops still counts in the fault rules of the other tosses; a toss that the place rule drops is no
+         * serve and does not count there.
          */
         internal fun decide(tosses: List<Toss>, rows: List<RowRead>, r1: List<ClosedFloatingPointRange<Double>>): Pair<List<Find>, List<Dropped>> {
             val dropped = ArrayList<Dropped>()
@@ -825,7 +845,8 @@ class RoughDeepSearch(
                 val next = rows.firstOrNull { it.start >= x.t }
                 val edge = inside || (next != null && next.start - x.t < EDGE_BEFORE_START_S)
                 if (edge) dropped.add(Dropped(x.t, x.near, x.side, Drop.EDGE))
-                !edge
+                else if (x.outside) dropped.add(Dropped(x.t, x.near, x.side, Drop.PLACE))
+                !edge && !x.outside
             }
             val sure = kept.filter { it.side != null }
             fun same(near: Boolean?, side: String?, x: Toss) = near == x.near && side != null && side == x.side
@@ -862,18 +883,15 @@ class RoughDeepSearch(
         }
 
         /**
-         * For each file, the most common trusted row court of its rows ([RoughServeStage.Output.courts]), or null. Doubles:
-         * the side rule; singles (since 2026-12-26): the far player rule.
+         * For each file, the trusted courts of its rows ([RoughServeStage.Output.courts]) with the row start, in time order.
+         * Each row has its own fit, so 2 rows never have equal courts: do not look for the most common one.
          */
-        internal fun courtsOf(input: Input): List<DoubleArray?> {
+        internal fun courtsOf(input: Input): List<List<RoughServePlace.CourtAt>> {
             val courts = input.serve?.courts ?: emptyList()
-            return input.files.indices.map { j ->
-                val f = input.files[j]
-                val mine = input.rows.indices.filter { i ->
-                    val r = input.rows[i]
-                    (input.files.lastOrNull { it.startS <= r.start + 1e-6 } ?: input.files.first()) === f
-                }.mapNotNull { courts.getOrNull(it) }
-                mine.groupBy { it.toList() }.maxByOrNull { it.value.size }?.value?.first()
+            return input.files.map { f ->
+                input.rows.withIndex().filter { (_, r) -> (input.files.lastOrNull { it.startS <= r.start + 1e-6 } ?: input.files.first()) === f }
+                    .mapNotNull { (i, r) -> courts.getOrNull(i)?.let { RoughServePlace.CourtAt(r.start, it) } }
+                    .sortedBy { it.t }
             }
         }
 

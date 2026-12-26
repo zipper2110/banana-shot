@@ -101,7 +101,8 @@ object CourtAppCheckMain {
                 if (t1 - t0 >= 1.0) RoughDeepSearch.Gap(g.file, t0, t1) else null
             }
         }.sortedBy { it.t0 }
-        val fileCourt = RoughDeepSearch.courtsOf(input)[0]
+        // the court of the middle of the first gap (the search takes the court nearest in time for each gap)
+        val fileCourt = gaps.firstOrNull()?.let { RoughServePlace.nearest(RoughDeepSearch.courtsOf(input)[0], (it.t0 + it.t1) / 2) }
         val map = fileCourt?.let { RoughServeStage.courtMap(it) }
         val deepPics = ArrayList<List<Any?>>()
         var o: RoughDeepSearch.Output? = null

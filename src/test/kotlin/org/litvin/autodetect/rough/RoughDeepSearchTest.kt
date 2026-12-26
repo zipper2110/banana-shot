@@ -212,33 +212,49 @@ class RoughDeepSearchTest {
     }
 
     @Test
-    fun `doubles take the most common trusted row court of the file`() {
+    fun `each file has the trusted courts of its rows in time order`() {
         val a = doubleArrayOf(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
         val b = doubleArrayOf(9.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
         val rows = listOf(row(10.0, 20.0), row(30.0, 40.0), row(50.0, 60.0), row(120.0, 130.0))
-        val c = RoughDeepSearch.courtsOf(input(rows, files = listOf(file(0.0, 100), file(100.0, 100)), serves = List(4) { RoughServe.Serve(null, null) },
-            courts = listOf(a, b, b, null), doubles = true))
-        assertContentEquals(b, c[0])
-        assertNull(c[1])
+        for (doubles in listOf(false, true)) {
+            val c = RoughDeepSearch.courtsOf(input(rows, files = listOf(file(0.0, 100), file(100.0, 100)), serves = List(4) { RoughServe.Serve(null, null) },
+                courts = listOf(a, null, b, null), doubles = doubles))
+            assertEquals(listOf(10.0, 50.0), c[0].map { it.t })
+            assertContentEquals(a, c[0][0].corners)
+            assertContentEquals(b, c[0][1].corners)
+            assertTrue(c[1].isEmpty())
+        }
+        // no serve step: no court (the rule of the middle)
+        assertTrue(RoughDeepSearch.courtsOf(input(rows)).all { it.isEmpty() })
     }
 
     @Test
-    fun `singles take the most common trusted row court of the file too, for the far player`() {
-        val a = doubleArrayOf(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
-        val rows = listOf(row(10.0, 20.0), row(30.0, 40.0), row(120.0, 130.0))
-        val c = RoughDeepSearch.courtsOf(input(rows, files = listOf(file(0.0, 100), file(100.0, 100)), serves = List(3) { RoughServe.Serve(null, null) },
-            courts = listOf(a, a, null)))
-        assertContentEquals(a, c[0])
-        assertNull(c[1])
-        // no serve step: no court (the rule of the middle)
-        assertTrue(RoughDeepSearch.courtsOf(input(rows)).all { it == null })
+    fun `a toss of a player outside the serve place is no find and takes no part in the fault rules`() {
+        val out = toss(115.0).copy(outside = true)
+        val (f, d) = RoughDeepSearch.decide(listOf(toss(100.0), out), listOf(read(200.0, 210.0)), emptyList())
+        // without the place rule, the toss at 115 s makes the toss at 100 s a first-serve fault
+        assertEquals(listOf(100.0), f.map { it.toss })
+        assertEquals(listOf(115.0 to RoughDeepSearch.Drop.PLACE), d.map { it.toss to it.why })
+    }
+
+    @Test
+    fun `a group whose first toss is outside the serve place gives its next toss`() {
+        // the near wrist is up at 10-11 s and at 14-15 s (4 pictures each second)
+        val pics = (0..40).map { val t = 8 + it / 4.0; RoughServeDense.Pic(t, person(1000f, 600f, 1150f, 1060f, if (t in 10.0..11.0 || t in 14.0..15.0) 1.0 else -1.0), null) }
+        val rule = { ps: List<RoughServeDense.Pic> -> RoughServe.Serve(RoughServeDense.toss(ps)?.near, "ad") }
+        fun first(outside: (Double) -> Boolean) = assertNotNull(RoughDeepSearch.firstServe(pics, rule) { _, t -> outside(t) })
+        assertTrue(first { false }.let { it.t in 10.0..11.0 && !it.outside })
+        assertTrue(first { it < 12 }.let { it.t in 14.0..15.0 && !it.outside && it.side == "ad" })
+        // no toss in the serve place: the first one, outside
+        assertTrue(first { true }.let { it.t in 10.0..11.0 && it.outside })
+        assertNull(RoughDeepSearch.firstServe(pics.filter { it.t < 9.5 }, rule) { _, _ -> false })
     }
 
     @Test
     fun `the method names the court rule of the far player, so older saved parts are not used`() {
-        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v4:key+q4-"))
+        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v5:key+q4-"))
         assertTrue("-lostnow-" in RoughDeepSearch.METHOD)
-        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt"))
+        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt-near_place1.5-2-1"))
         assertTrue("_close4q_" in RoughDeepSearch.METHOD)
     }
 
@@ -295,14 +311,14 @@ class RoughDeepSearchTest {
             val near = person(10f, 20f, 30f, 40f, wristUp = 0.8)
             s.saveTriggers(3, RoughDeepStore.Triggers(doubleArrayOf(10.5, 20.5), 7, 2, 1,
                 listOf(RoughServeDense.Pic(9.75, near, null), RoughServeDense.Pic(10.0, null, null))))
-            s.saveDense(1, RoughDeepStore.Dense(RoughDeepStore.Toss(10.25, false, null), 12, 3))
+            s.saveDense(1, RoughDeepStore.Dense(RoughDeepStore.Toss(10.25, false, null, outside = true), 12, 3))
             s.saveDense(2, RoughDeepStore.Dense(null, 0, 1))
             val t = assertNotNull(RoughDeepStore(dir, "k1").triggers(3))
             assertContentEquals(doubleArrayOf(10.5, 20.5), t.times)
             assertEquals(7 to 2, t.pictures to t.detectorCalls)
             assertEquals(1, t.lostCalls)
             assertEquals(listOf(sig(RoughServeDense.Pic(9.75, near, null)), sig(RoughServeDense.Pic(10.0, null, null))), t.quick.map { sig(it) })
-            assertEquals(RoughDeepStore.Toss(10.25, false, null), RoughDeepStore(dir, "k1").dense(1)?.toss)
+            assertEquals(RoughDeepStore.Toss(10.25, false, null, outside = true), RoughDeepStore(dir, "k1").dense(1)?.toss)
             assertNull(RoughDeepStore(dir, "k1").dense(2)?.toss)
             assertNull(RoughDeepStore(dir, "k1").dense(5))
             assertNull(RoughDeepStore(dir, "k2").triggers(3))

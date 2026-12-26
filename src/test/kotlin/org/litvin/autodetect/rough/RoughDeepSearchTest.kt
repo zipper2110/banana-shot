@@ -308,10 +308,19 @@ class RoughDeepSearchTest {
     }
 
     @Test
+    fun `the court scan uses the decoded picture nearest to the toss, and none that is far from it`() {
+        val times = mapOf(3 to 10.0, 5 to 10.25, 8 to 10.5)
+        assertEquals(5, RoughDeepSearch.scanPicture(times, 10.3))
+        assertEquals(8, RoughDeepSearch.scanPicture(times, 10.75))
+        assertNull(RoughDeepSearch.scanPicture(times, 10.9))
+        assertNull(RoughDeepSearch.scanPicture(emptyMap(), 10.0))
+    }
+
+    @Test
     fun `the method names the court rule of the far player, so older saved parts are not used`() {
         assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v6:key+q4-"))
         assertTrue("-lostnow-" in RoughDeepSearch.METHOD)
-        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt-gap_place1.5-2-1_armsfirst0.3-0.5-1-2.5-1.5"))
+        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt-gap_place1.5-2-1_armsfirst0.3-0.5-1-2.5-1.5_scan0.3"))
         assertTrue("_close4q_" in RoughDeepSearch.METHOD)
     }
 

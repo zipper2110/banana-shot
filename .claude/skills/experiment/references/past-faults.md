@@ -25,6 +25,8 @@ run and before the report.
 | 2026-12-23 | The plan left out some variants, because of a prediction that they are bad. The user asked for the full grid. The prediction was wrong: a low frame rate did little harm. | Did you remove a variant because of a guess? |
 | 2026-12-25 | The test run had 1 real serve, and the new search found 0. The report said only "the same as the last run", so nobody saw it. | Does the test run agree with the truth, and not only with an earlier run? |
 | 2026-12-25 | The "full search" was the reference for all improvements. A review before the run found that it saw only 3 of 6 serves in the test windows: it had more pictures, but the same fixed limit. | Is the reference better than the app on the test run? |
+| 2026-12-26 | The goal was "at least 12 more serves", but the baseline left only 10 to gain. No result could reach the goal. | Is the goal smaller than the number of cases that the baseline misses? |
+| 2026-12-26 | "154 of 157 points found" added clips of the project and suggestions that the user must accept. The version with no such suggestions looked worse than it was: both had 148 clips. | Does the count mean the same for the user in each variant? Count clips and suggestions apart. |
 
 ## During the run
 

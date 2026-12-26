@@ -87,6 +87,7 @@
       <li>These counts:
         <ul>
           <li>A range for the number of sessions on this computer (1, 2 to 5, 6 to 20, or more than 20). Thus we can tell new users from users who come back, without a user ID.</li>
+          <li>Since version 2.1.0: if this is the first session on this computer in the week, or in the month, with at least 1 minute of use. Thus we can count the users of each week and month, without a user ID. The app remembers the last counted week and month only on your computer, and does not send them.</li>
           <li>Errors that the app did not expect. The app sends only the number, not the error.</li>
           <li>If the previous session did not close normally. Then also: the type of the problem (a crash of the app, a crash because of no memory, a frozen window, or not known), the part of the app or the system where the crash happened (for example the video player, the graphics driver, or Java), and what the app did at that time (an export, a video playback, a sleep of the computer, or nothing). Each is a value from a fixed list. The app never sends the text of the crash.</li>
           <li>The number of runs of the automatic point detection that started, completed, and failed. Never the video or the text of an error.</li>

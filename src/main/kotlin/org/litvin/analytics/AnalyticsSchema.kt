@@ -134,6 +134,8 @@ object AnalyticsSchema {
         add(UNCLEAN_EXIT)
         add(UNCAUGHT_ERROR)
         listOf("1", "2_5", "6_20", "21p").forEach { add("session_n_$it") }
+        add(USER_WEEK)
+        add(USER_MONTH)
         // The crash of the previous session (B-67).
         AnalyticsCrash.Kind.entries.forEach { add(crashKind(it)) }
         AnalyticsCrash.Library.entries.forEach { add(crashLibrary(it)) }
@@ -201,6 +203,13 @@ object AnalyticsSchema {
 
     fun tabOpened(tab: AnalyticsEvent.Tab) = "tab_${tab.key}"
     fun tabSeconds(tab: AnalyticsEvent.Tab) = "tab_s_${tab.key}"
+
+    /**
+     * The marks of the user count: 1 in the first session of this install in a UTC week or month with
+     * [EnabledAnalytics.USER_ACTIVE_LIMIT] of active time.
+     */
+    const val USER_WEEK = "user_week"
+    const val USER_MONTH = "user_month"
 
     /** The key of the number of this analytics session on this install. */
     fun sessionBucket(number: Int): String = "session_n_" + when {

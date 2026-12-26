@@ -120,6 +120,8 @@
     return `${Math.round(hours / 24)} days ago`;
   }
 
+  function monthName(date) { return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }); }
+  function monthTitle(date) { return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
   function weekTitle(date) { return `Week of ${shortDate(date)}`; }
 
   function sourceError(container, error) {
@@ -378,11 +380,11 @@
   }
 
   /**
-   * The user base. The statistics have no install ID: the first sessions give the installs, and the other session
-   * numbers give sessions, not users.
+   * The user base. The statistics have no install ID: the first sessions give the installs, and the marks of the first
+   * use in a week or a month give the users (since version 2.1.0). The other session numbers give sessions, not users.
    */
   function renderUsers(data) {
-    if (!data.users.ok) return failAll(['users-stats'], data.users.error);
+    if (!data.users.ok) return failAll(['users-stats', 'users-weekly', 'users-monthly'], data.users.error);
     const users = data.users.data;
     const total = users.total;
     $('users-note').textContent = users.since
@@ -396,6 +398,16 @@
     };
     stats.append(stat('Installs', total.session_n_1, 'main'), stat('Sessions', total.sessions, 'main'));
     $('users-stats').replaceChildren(stats);
+
+    const series = [{ key: 'users', label: 'Users', color: 3 }];
+    const nullLabel = users.usersSince ? 'Not counted yet' : 'No user count yet: it starts with version 2.1.0';
+    window.Charts.columns($('users-weekly'), { data: users.weekly, series, nullLabel, formatTitle: weekTitle, label: 'Users per week' });
+    window.Charts.columns($('users-monthly'), { data: users.monthly, series, nullLabel, formatTitle: monthTitle, formatX: monthName, label: 'Users per month' });
+    const latest = (list, name) => list[list.length - 1].users === null ? '' : `${name}: ${plural(list[list.length - 1].users, 'user', 'users')}. `;
+    const rule = 'A user is an install with 1 minute of active time.';
+    const start = users.usersSince ? ` Counted since ${shortDate(users.usersSince)}.` : '';
+    $('users-weekly-note').textContent = `${latest(users.weekly, 'Last week shown')}${rule} Monday to Sunday (UTC).${start}`;
+    $('users-monthly-note').textContent = `${latest(users.monthly, 'Last month shown')}${rule} Calendar months (UTC).${start}`;
   }
 
   function renderDownloads(data) {

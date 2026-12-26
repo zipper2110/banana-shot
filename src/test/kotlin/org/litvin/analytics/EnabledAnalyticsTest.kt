@@ -22,6 +22,7 @@ class EnabledAnalyticsTest {
     private val executor = EnabledAnalytics.newDaemonExecutor()
     private val transport = RecordingTransport()
     private val sessions = mutableListOf<EnabledAnalytics>()
+    private val counted = java.util.Collections.synchronizedList(mutableListOf<AnalyticsPreferences.UserPeriods>())
 
     @AfterTest
     fun tearDown() {
@@ -635,6 +636,79 @@ class EnabledAnalyticsTest {
     }
 
     @Test
+    fun `one minute of active time sends the marks of the user count at once, and only once`() {
+        val session = start(AnalyticsPreferences.SessionStart(3, userPeriods = PERIODS), level = AnalyticsLevel.ESSENTIAL)
+        assertEquals(mapOf("session_n_2_5" to 1), counters(transport.next()))
+        session.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(59))
+        session.countUser()
+        assertNoSend()
+
+        clock.advance(Duration.ofSeconds(1))
+        session.countUser()
+        assertEquals(mapOf("session_n_2_5" to 1, "user_week" to 1, "user_month" to 1), counters(transport.next()))
+        clock.advance(Duration.ofSeconds(60))
+        session.countUser()
+        assertNoSend()
+        assertEquals(listOf(PERIODS), counted)
+
+        // The next summary replaces the row, so it keeps the marks
+        session.sendIfChanged()
+        assertEquals(1, counters(transport.next())["user_month"])
+        assertNoSend()
+        assertEquals(listOf(PERIODS), counted)
+    }
+
+    @Test
+    fun `a counted month sends only the mark of the week`() {
+        val session = start(AnalyticsPreferences.SessionStart(3, userPeriods = PERIODS.copy(month = null)))
+        transport.next()
+        session.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(60))
+        session.countUser()
+        val marks = counters(transport.next())
+        assertEquals(1, marks["user_week"])
+        assertFalse("user_month" in marks)
+    }
+
+    @Test
+    fun `the user counts only after the server accepts the marks`() {
+        val session = start(AnalyticsPreferences.SessionStart(3, userPeriods = PERIODS))
+        transport.next()
+        session.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(60))
+        transport.failure = IOException("no network")
+        session.countUser()
+        assertNoSend()
+        transport.failure = null
+        transport.status = 429
+        clock.advance(Duration.ofSeconds(60))
+        session.sendIfChanged()
+        assertEquals(1, counters(transport.next())["user_week"])
+        assertNoSend()
+        assertEquals(emptyList(), counted)
+
+        transport.status = 204
+        clock.advance(Duration.ofSeconds(60))
+        session.sendIfChanged()
+        assertEquals(1, counters(transport.next())["user_week"])
+        assertNoSend()
+        assertEquals(listOf(PERIODS), counted)
+    }
+
+    @Test
+    fun `the final summary has the marks when the check did not run after the minute`() {
+        val session = start(AnalyticsPreferences.SessionStart(3, userPeriods = PERIODS))
+        transport.next()
+        session.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(61))
+        session.beginFinalSend()
+        session.close()
+        assertEquals(1, counters(transport.next())["user_week"])
+        assertEquals(listOf(PERIODS), counted)
+    }
+
+    @Test
     fun `sends on a daemon thread`() {
         start()
         transport.next()
@@ -661,6 +735,7 @@ class EnabledAnalyticsTest {
     ): EnabledAnalytics = EnabledAnalytics(
         transport, "1.2.3", "windows", AnalyticsEvent.Language.ofCode("es"), sessionStart, level, clock, activeClock, executor,
         sendInterval = Duration.ofDays(1), finalSendLimit = finalSendLimit,
+        onUserCounted = { counted += it },
     ).also { sessions += it }
 
     /** Waits until the analytics thread has done all queued work, then checks that nothing was sent. */
@@ -682,6 +757,10 @@ class EnabledAnalyticsTest {
 
     private fun contractFieldNames(): Set<String> =
         mapper.readTree(Path("analytics-contract/v1/smoke-summary.json").readText()).fieldNames().asSequence().toSet()
+
+    private companion object {
+        val PERIODS = AnalyticsPreferences.UserPeriods(week = "2026-12-21", month = "2026-12")
+    }
 
     private class FakeClock : AnalyticsClock {
         private var now = 1_000_000_000L

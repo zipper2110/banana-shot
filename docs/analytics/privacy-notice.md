@@ -48,6 +48,10 @@ key collects a new type of data. The app then asks the user again.
   make and whether they succeed, which detection steps you go through and how
   they end" (the author, 2026-12-18). The older words "the export results"
   and "their results" sounded as if the app sends the video or the points.
+  Since 2.1.0, the essential level also has the marks of the user count
+  (`user_week`, `user_month`; the author, 2026-12-26). The notice version did
+  not change, because they are the same type of data as the session number
+  (`docs/analytics/design.md`, "User count").
 - Version 3 (B-11 E2, 2026-10-19) moved the app language to the essential
   level and added the Windows display language there. Both are codes of a
   fixed language list, never a region.

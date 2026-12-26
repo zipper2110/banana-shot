@@ -84,6 +84,8 @@ export const CRASH_ACTIVITIES = ['export', 'playback', 'sleep_wake', 'idle'];
 
 export const ESSENTIAL_COUNTER_KEYS: ReadonlySet<string> = new Set([
   'unclean_exit', 'uncaught_error', 'session_n_1', 'session_n_2_5', 'session_n_6_20', 'session_n_21p',
+  // The user count (the author, 2026-12-26): the first session of an install in a week or a month.
+  'user_week', 'user_month',
   ...CRASH_KINDS.map(kind => `crash_${kind}`),
   ...CRASH_LIBRARIES.map(library => `crash_lib_${library}`),
   ...CRASH_ACTIVITIES.map(activity => `crash_at_${activity}`),

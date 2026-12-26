@@ -119,7 +119,10 @@ class AnalyticsController(
             activeClock: AnalyticsClock,
             transport: (AnalyticsBuildConfig.Enabled) -> AnalyticsTransport,
         ): AnalyticsController = AnalyticsController(config, preferences, { enabled, start, level ->
-            EnabledAnalytics(transport(enabled), appVersion, enabled.osFamily, osLanguage, start, level, activeClock = activeClock)
+            EnabledAnalytics(
+                transport(enabled), appVersion, enabled.osFamily, osLanguage, start, level, activeClock = activeClock,
+                onUserCounted = preferences::recordUserCounted,
+            )
         })
     }
 }

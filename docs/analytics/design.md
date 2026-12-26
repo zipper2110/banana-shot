@@ -29,7 +29,7 @@ cannot decide the direction of the app.
 
 | Level | When | Counters |
 |---|---|---|
-| `essential` | On by default, from the app start. The user can turn it off. | `unclean_exit`, `uncaught_error`, `session_n_<bucket>`, the crash keys (`crash_*`, B-67), the detection run counts `detect_started`, `detect_completed`, `detect_failed` (A196, schema 5), the review accuracy keys `detect_rev_*` (A198, schema 5), and the attributes `language` and `os_language` (since schema 4, B-11 E2) |
+| `essential` | On by default, from the app start. The user can turn it off. | `unclean_exit`, `uncaught_error`, `session_n_<bucket>`, the marks of the user count `user_week` and `user_month` (since 2.1.0), the crash keys (`crash_*`, B-67), the detection run counts `detect_started`, `detect_completed`, `detect_failed` (A196, schema 5), the review accuracy keys `detect_rev_*` (A198, schema 5), and the attributes `language` and `os_language` (since schema 4, B-11 E2) |
 | `extended` | Only when the user selects it. It needs the essential level. | All counter keys, and the attributes (see "Attributes") |
 | (off) | Only when the user turns off the essential level. | Nothing is sent. |
 
@@ -109,6 +109,13 @@ cannot decide the direction of the app.
   versions. This widens the feature use on the essential level a second
   time, for the same feature. The reason and the balance are in
   `legitimate-interest.md`, "Update for the detection accuracy".
+
+- Changed on 2026-12-26 (the decision of the author): the essential level
+  also sends the marks `user_week` and `user_month` (see "User count"). The
+  schema version stays 5 and the notice version stays 4, as for the crash
+  keys (B-67): the marks tell the same type of data as `session_n_<bucket>`,
+  how often this install uses the app. A new notice version also moves each
+  user with the extended level back to essential until a new choice.
 
 ## What stays from the first attempt
 
@@ -263,6 +270,7 @@ loses all of its sessions.
 | `unclean_exit` | 1 if the previous app session on this install did not close normally. |
 | `uncaught_error` | Uncaught exceptions in this session. The app sends only the count, not the exception. |
 | `session_n_<bucket>` | Always 1. `<bucket>` is the number of this analytics session on this install: `1`, `2_5`, `6_20`, `21p`. |
+| `user_week`, `user_month` | 1 in the session that counts this install as a user of the UTC week or month. See "User count". |
 | `crash_<kind>` | 1 with `unclean_exit`. `<kind>`: `native`, `memory`, `freeze`, `unknown` (B-67). |
 | `crash_lib_<library>` | 1 if the JVM crash file names the crashed library. `<library>`: `corevideo`, `graphics`, `mpv`, `ffmpeg`, `jvm`, `system`, `other`. |
 | `crash_at_<activity>` | 1 for each activity at the crash. `<activity>`: `export`, `playback`, `sleep_wake`, `idle`. |
@@ -281,6 +289,36 @@ loses all of its sessions.
   increases the count at each session start. Without an install ID, session
   rows cannot tell one user with 10 sessions from 10 users with 1 session.
   The bucket gives this information at a small privacy cost.
+
+### User count
+
+Decided on 2026-12-26 by the author. The question: how many users does the
+app have in a week and in a month? The session numbers cannot answer it.
+
+- The app counts, not the server. The app keeps the last counted week and
+  month in Preferences (`analytics.countedWeek`, the Monday, and
+  `analytics.countedMonth`). They stay on the device.
+- A session can count the UTC week and month of its start, if the app did
+  not count them before. When the active time of the session reaches 1 minute
+  (`EnabledAnalytics.USER_ACTIVE_LIMIT`), the app adds the marks and sends a
+  summary at once. A shorter session does not count: the cockpit also calls
+  it a short session.
+- The app saves the week and the month only after the server accepts a
+  summary with the marks. Thus a session with no network does not lose the
+  user: the next session sends the marks.
+- The number of users of a week is the sum of `user_week` in the days of the
+  week (Monday to Sunday). The number of users of a month is the sum of
+  `user_month` in the days of the month. No ID is necessary, and the marks do
+  not link two sessions.
+- Limits of the number:
+  - It counts installs with statistics on, for each user account of a
+    computer. One person with two computers is two users.
+  - It counts only versions from 2.1.0 on. Thus the first weeks are too low.
+  - There is no number for a period such as "the last 30 days".
+  - A session that stays open into a new week or month counts only the
+    period of its start.
+  - If the answer of the server gets lost, the install can count twice. This
+    is rare.
 
 ### Tabs
 

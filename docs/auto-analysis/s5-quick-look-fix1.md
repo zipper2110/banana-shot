@@ -169,3 +169,11 @@ The toss rule is a port of RoughServeDense; the port gives the saved close4 toss
   the window).
 - Limits: saved data of the lab picture test (the poses of the quick look come from its tracker, as in the app; no
   court rule in that data). One case (Stas) is the only difference; not a proof in general.
+
+### Branch s5/quick-look-app (the manager, 2026-12-26)
+
+- s5/quick-look-app = s5/court-app with s5/quick-look-4 merged in (the merge has no new conflict).
+- Fix 1 calls the detector again on the same picture when a player is lost. That call must use the court rule too.
+  In 7c708a97 it already did (the court map was a field of ModelReader). Now the Tracker holds the court map and
+  gives it to each detector call (PoseReader.players has a toCourt argument), so a unit test can check it:
+  "the detector call at once after a lost player also uses the court rule".

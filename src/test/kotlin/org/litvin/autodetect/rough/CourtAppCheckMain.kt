@@ -10,7 +10,8 @@ import java.io.File
  * the reads of the context and have no court).
  * Arguments: <natives (ffmpeg/bin and models)> <context JSON (ws/s5/a_base/ctx_<m>.json)> <out JSON> <row ranges>
  * <gap ranges>; a range list is "a-b,c-d" in seconds of the video, or "-" for none.
- * Output: for each row the read of the context and the new read, the court, and the far player of each first-pass
+ * Output: for each row the read of the context ("ctx": the app of today) and the new read ("read", "sure"), if the row
+ * had the second pass ("second"; also the count "secondPass" and the list "secondRows"), the court, and the far player of each first-pass
  * picture by the rule of the middle and by the court rule; the 2 players of each second-pass picture; the deep search
  * finds, the dropped tosses and the 2 players of each picture; the times (the court time of the serve step apart).
  * A player is [x1, y1, x2, y2, score, wristUp, metres outside the doubles court, court y (m)]; no court: the last 2 null.
@@ -57,6 +58,8 @@ object CourtAppCheckMain {
             dense = { i, t, n, f -> dense.add(listOf(sel[i], t, n, f)) },
         )
         val stepS = (System.nanoTime() - tStep) / 1e9
+        // the rows of the second pass: the rows with second-pass pictures
+        val secondRows = dense.map { it[0] as Int }.toSet()
         val k = probe.pictureOfSecond()
         val rowOut = sel.mapIndexed { q, i ->
             val c = step?.courts?.getOrNull(q)
@@ -72,7 +75,7 @@ object CourtAppCheckMain {
             }
             val s = step!!.serves[q]
             linkedMapOf("i" to i, "start" to rows[i].start, "end" to rows[i].end, "ctx" to listOf(ctxServes[i].near, ctxServes[i].side),
-                "read" to listOf(s.near, s.side), "removed" to (q in step.removed), "court" to c?.toList(), "first" to pics)
+                "read" to listOf(s.near, s.side), "sure" to s.sure, "second" to (i in secondRows), "removed" to (q in step.removed), "court" to c?.toList(), "first" to pics)
         }
         val denseOut = dense.map { (i, t, n, f) ->
             val map = step?.courts?.getOrNull(sel.indexOf(i as Int))?.let { RoughServeStage.courtMap(it) }
@@ -101,7 +104,7 @@ object CourtAppCheckMain {
             "deepDone" to deepDone,
             "video" to video.absolutePath, "method" to RoughDeepSearch.METHOD, "threads" to threads,
             "stepSeconds" to stepS, "courtSeconds" to step?.courtSeconds, "stepPictures" to step?.pictures,
-            "secondPass" to step?.secondPass, "secondRead" to step?.secondRead,
+            "secondPass" to step?.secondPass, "secondRead" to step?.secondRead, "secondRows" to secondRows.sorted(),
             "rows" to rowOut, "dense" to denseOut, "fileCourt" to fileCourt?.toList(),
             "gaps" to gaps.map { listOf(it.t0, it.t1) },
             "deep" to o?.let {

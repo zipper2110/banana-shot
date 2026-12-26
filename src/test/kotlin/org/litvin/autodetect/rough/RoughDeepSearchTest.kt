@@ -291,7 +291,11 @@ class RoughDeepSearchTest {
     private class FakeReader(val detect: (Double) -> Pair<RoughPose.Person?, RoughPose.Person?>, val score: (Double, Float) -> Float) : RoughDeepSearch.PoseReader {
         var t = 0.0
         val detectTimes = ArrayList<Double>()
-        override fun players(img: ByteArray, w: Int, h: Int): Pair<RoughPose.Person?, RoughPose.Person?> { detectTimes.add(t); return detect(t) }
+        /** The court map of each detector call (null: the rule of the middle). */
+        val detectCourts = ArrayList<((Double, Double) -> DoubleArray)?>()
+        override fun players(img: ByteArray, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)?): Pair<RoughPose.Person?, RoughPose.Person?> {
+            detectTimes.add(t); detectCourts.add(toCourt); return detect(t)
+        }
         override fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?): RoughPose.Person {
             val cx = (box[0] + box[2]) / 2
             val kp = FloatArray(51)
@@ -300,8 +304,9 @@ class RoughDeepSearchTest {
         }
     }
 
-    private fun track(r: FakeReader, times: List<Double>): Pair<RoughDeepSearch.Tracker, List<Pair<RoughPose.Person?, RoughPose.Person?>>> {
-        val tr = RoughDeepSearch.Tracker(r, 1920, 1080)
+    private fun track(r: FakeReader, times: List<Double>, toCourt: ((Double, Double) -> DoubleArray)? = null):
+        Pair<RoughDeepSearch.Tracker, List<Pair<RoughPose.Person?, RoughPose.Person?>>> {
+        val tr = RoughDeepSearch.Tracker(r, 1920, 1080, toCourt)
         val out = times.map { r.t = it; tr.picture(it, ByteArray(1)) }
         return tr to out
     }
@@ -322,6 +327,24 @@ class RoughDeepSearchTest {
         val at2 = out[20].first!!
         assertTrue(at2.score >= RoughDeepSearch.LOST && (at2.x1 + at2.x2) / 2 > 1300f, "the picture at 2.0 s reads the new box")
         assertTrue(out.drop(20).all { it.first!!.score >= RoughDeepSearch.LOST })
+    }
+
+    @Test
+    fun `the detector call at once after a lost player also uses the court rule`() {
+        // as above: the near player moves at 2.0 s, so the tracker calls the detector at 0.0 s and again at 2.0 s
+        val court: (Double, Double) -> DoubleArray = { x, y -> doubleArrayOf(x, y) }
+        val r = FakeReader(
+            detect = { t -> (if (t < 2.0) person(450f, 600f, 550f, 1000f) else person(1350f, 600f, 1450f, 1000f)) to far },
+            score = { t, cx -> if (cx < 1000f && t >= 2.0) 0.1f else 0.9f })
+        val (tr, _) = track(r, (0..30).map { it / 10.0 }, court)
+        assertEquals(1, tr.lostCalls)
+        assertEquals(listOf(0.0, 2.0), r.detectTimes)
+        assertTrue(r.detectCourts.all { it === court }, "each detector call gets the court map")
+        // no court: each call gets none (the rule of the middle)
+        val r0 = FakeReader(detect = r.detect, score = r.score)
+        track(r0, (0..30).map { it / 10.0 })
+        assertEquals(2, r0.detectCourts.size)
+        assertTrue(r0.detectCourts.all { it == null }, "no court: each detector call gets none")
     }
 
     @Test

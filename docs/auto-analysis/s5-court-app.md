@@ -141,3 +141,20 @@ Gate 3: the run was the planned one (the same inputs, code and limit); the Yana 
 the picture 51:34.5 (frame), and the read of row 51:35 against point #77. No other load: the TIME lock was held.
 Verdict: partly reliable. Valid: the far player of Vika's 4 serves (new and today), the read of row 51:35. Not
 valid: all Yana numbers, the court time (calculated, not measured).
+
+## Yana's 4.9 s for each row: the saved data (2026-12-26, no run)
+
+The manager asked for the second-pass count in her first 34 rows (528 to 1600 s) from the saved runs.
+
+- The run of 2026-12-24 (ws/s5/a_step/full/m1220_s0.1, build ee4d517a, 528 to 6076 s, 159 rows): the serve step
+  took 462.9 s. Its log has "Serve second pass: 61 rows (57 sure)". From the progress lines (the first pass is 0 to
+  40 %): the first pass took 116 s (0.73 s for each row), the second pass 347 s (5.7 s for each row of the second
+  pass). 61 of 159 rows (38 %) had the second pass.
+- ws/mgr/rel20/runs/yana_master (2026-12-26, master): the serve step took 454 s; the first pass 111 s, the rest 343 s.
+  Its log has no second-pass line.
+- Neither run saves which rows had the second pass (result.json has only the final read and "serveSure"; the
+  context has no first-pass flag). So the count in the first 34 rows is not in the saved data. **Cause not known.**
+- Calculated, not measured: with 0.73 s (first pass) and about 0.35 s (court) for each row, 167 s needs about 23 of
+  34 rows (about 68 %) in the second pass, against 38 % in the full match. This is a possible cause only.
+- CourtAppCheckMain now writes for each row "ctx" (the read of today), "read" and "sure" (the new read), "second"
+  (the row had the second pass), and the list "secondRows". So the next Yana run answers both questions.

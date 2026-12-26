@@ -412,16 +412,16 @@ class RoughDeepSearch(
 
     /** The two model steps of the [Tracker] (a lab or test reader can replace the models). */
     internal interface PoseReader {
-        /** The near and the far player of a picture ([RoughPose.players]). */
-        fun players(img: ByteArray, w: Int, h: Int): Pair<RoughPose.Person?, RoughPose.Person?>
+        /** The near and the far player of a picture ([RoughPose.players]; [toCourt]: the court rule of the far player). */
+        fun players(img: ByteArray, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)?): Pair<RoughPose.Person?, RoughPose.Person?>
 
         /** The pose on [box] ([RoughPose.poseBox]). */
         fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?): RoughPose.Person
     }
 
-    /** The models; [toCourt]: the court rule of the far player of the detector (null: the rule of the middle). */
-    private class ModelReader(private val pose: RoughPose, private val toCourt: ((Double, Double) -> DoubleArray)? = null) : PoseReader {
-        override fun players(img: ByteArray, w: Int, h: Int) = pose.players(img, w, h, toCourt)
+    /** The models. */
+    private class ModelReader(private val pose: RoughPose) : PoseReader {
+        override fun players(img: ByteArray, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)?) = pose.players(img, w, h, toCourt)
         override fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?) = pose.poseBox(img, w, h, box, next)
     }
 
@@ -432,10 +432,16 @@ class RoughDeepSearch(
      * [LOST], the detector runs again on the same picture, and the poses of that picture come from the new boxes
      * (Yana's match, point 28: the near player walked out of the box 2 s before the toss, and the box stayed on an
      * empty place for 3 s). Still missing after it: the next detector after [RETRY_S], as before.
-     * [toCourt]: the court rule of the far player of the detector ([RoughServe.nearFar]); null: the rule of the middle.
+     * [toCourt]: the court rule of the far player of each detector call, also of the call at once after a lost player
+     * ([RoughServe.nearFar]); null: the rule of the middle.
      */
-    internal class Tracker(private val pose: PoseReader, private val w: Int, private val h: Int) {
-        constructor(pose: RoughPose, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)? = null) : this(ModelReader(pose, toCourt), w, h)
+    internal class Tracker(
+        private val pose: PoseReader,
+        private val w: Int,
+        private val h: Int,
+        private val toCourt: ((Double, Double) -> DoubleArray)? = null,
+    ) {
+        constructor(pose: RoughPose, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)? = null) : this(ModelReader(pose), w, h, toCourt)
 
         private var lastDet = Double.NEGATIVE_INFINITY
         private val ref = arrayOfNulls<RoughPose.Person>(2)
@@ -451,7 +457,7 @@ class RoughDeepSearch(
             private set
 
         private fun detect(t: Double, img: ByteArray) {
-            val (n, f) = pose.players(img, w, h)
+            val (n, f) = pose.players(img, w, h, toCourt)
             calls++
             ref[0] = n
             ref[1] = f

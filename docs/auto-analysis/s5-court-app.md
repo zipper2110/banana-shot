@@ -199,3 +199,14 @@ The manager's GO (the user said yes to up to 8 minutes of the PC): this run only
   the GPU again (a few seconds).
 - Learned: a stop by limit.py while the GPU runs a model makes the next run use the CPU. Each run of this kind must
   check the engine line ("ONNX model yolox: webgpu") in the first minute. A new start needs the manager's GO.
+
+### New start (the manager's GO, 2026-12-26; written before the start)
+
+- Change of the plan: the first 22 of the 34 rows (528 to 1165 s, the row of 1154.0 is the last), the rule off and
+  then on, the same rows. Reason: 5.8 min are left of the user's 8 min; 22 rows (calculated about 4.8 min) keep a
+  reserve, so that the limit does not stop the run while the GPU runs a model (that leaves the GPU mark again).
+- Limits: heavy_lock (TIME) -> limit.py 5.8 min -> run_yana.py both 528-1165 162. The first part over 2.7 min (162 s):
+  stop before the second part. In the first minute the engine lines must say webgpu for yolox and hrnet; if not, stop.
+  No third start.
+- Predictions as above, scaled to 22 rows: rule off = today's reads in 22 of 22; 0 right ends become wrong or lost;
+  second pass with the rule off 13 to 16 rows (a guess, the share as above), with it on 0 to 3 rows more.

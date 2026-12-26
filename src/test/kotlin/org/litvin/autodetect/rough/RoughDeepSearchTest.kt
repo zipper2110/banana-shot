@@ -320,7 +320,7 @@ class RoughDeepSearchTest {
     fun `the method names the court rule of the far player, so older saved parts are not used`() {
         assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v6:key+q4-"))
         assertTrue("-lostnow-" in RoughDeepSearch.METHOD)
-        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt-gap_place1.5-2-1_armsfirst0.3-0.5-1-2.5-1.5_scan0.3"))
+        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt-gap_place1.5-3-1_armsfirst0.3-0.5-1-2.5-1.5_scan0.3"))
         assertTrue("_close4q_" in RoughDeepSearch.METHOD)
     }
 

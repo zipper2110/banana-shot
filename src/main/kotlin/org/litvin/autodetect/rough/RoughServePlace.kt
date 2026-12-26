@@ -21,9 +21,12 @@ import kotlin.math.hypot
  * no server was outside at the 126 with visible feet.
  */
 internal object RoughServePlace {
-    /** The feet can be this much (m) inside the baseline. The far court is less exact, so it has a wider limit. */
+    /**
+     * The feet can be this much (m) inside the baseline. The far court is less exact, so it has a wider limit: from a low
+     * camera, with the net in front of the far baseline, a clear court was up to 2.0 m wrong (66 marked pictures, 2026-12-27).
+     */
     const val NEAR_INSIDE_M = 1.5
-    const val FAR_INSIDE_M = 2.0
+    const val FAR_INSIDE_M = 3.0
 
     /** The feet can be this much (m) outside the singles sideline. */
     const val WIDE_M = 1.0

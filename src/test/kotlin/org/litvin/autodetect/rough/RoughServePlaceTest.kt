@@ -47,6 +47,8 @@ class RoughServePlaceTest {
         assertFalse(outside(true, -3.1, -10.6, h = 2000))
         assertFalse(outside(false, 1.0, 13.5))
         assertFalse(outside(false, -3.1, 10.1))
+        // a far court from a low camera puts a server on the baseline up to 2.0 m inside it
+        assertFalse(outside(false, 1.0, 9.3))
     }
 
     @Test
@@ -55,7 +57,7 @@ class RoughServePlaceTest {
         assertTrue(outside(true, 1.0, -2.0))
         assertTrue(outside(true, 6.8, -4.0))
         assertTrue(outside(true, 5.4, -12.2, h = 2000))
-        assertTrue(outside(false, 1.0, 9.5))
+        assertTrue(outside(false, 1.0, 8.5))
         assertTrue(outside(false, 1.0, 1.0))
         assertTrue(outside(false, 6.0, 12.5))
     }
@@ -100,7 +102,7 @@ class RoughServePlaceTest {
 
     @Test
     fun `the toss stays when one of the 2 courts has the player in the serve place`() {
-        val at = 1.0 to 9.5
+        val at = 1.0 to 8.5
         assertTrue(outside(false, at.first, at.second))
         // the court of the next clip is lower in the picture: the same feet are nearer to its baseline
         assertFalse(outside(false, at.first, at.second, courts = listOf(court, shifted(15.0))))
@@ -165,8 +167,8 @@ class RoughServePlaceTest {
     @Test
     fun `a scan with no clear lines does not drop a toss alone, also near the court of a clip`() {
         val c = listOf(RoughServePlace.CourtAt(50.0, court), RoughServePlace.CourtAt(100.0, court))
-        // 20 px at the far baseline are more than 2 m: this wrong court alone drops a real far server
-        val wrong = shifted(-20.0)
+        // 28 px at the far baseline are more than 3 m: this wrong court alone drops a real far server
+        val wrong = shifted(-28.0)
         assertTrue(outside(false, 1.0, 12.2, courts = RoughServePlace.withScan(c, 70.0, false, 1920, scan(wrong))))
         assertFalse(outside(false, 1.0, 12.2, courts = RoughServePlace.withScan(c, 70.0, false, 1920, scan(wrong, clear = false))))
         // a far player with a clip on one side only: no clear scan, nothing judges

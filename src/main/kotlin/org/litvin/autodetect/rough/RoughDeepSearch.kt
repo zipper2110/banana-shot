@@ -713,7 +713,7 @@ class RoughDeepSearch(
         const val ARMS_TOSS_S = 1.5
 
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v6:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt-gap_place1.5-2-1_armsfirst0.3-0.5-1-2.5-1.5_scan0.3"
+        const val METHOD = "deep-v6:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt-gap_place1.5-3-1_armsfirst0.3-0.5-1-2.5-1.5_scan0.3"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }

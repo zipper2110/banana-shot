@@ -25,6 +25,13 @@ reviews the setup and the result.
       Question: does the app follow the change or say "not trusted", or does it keep a wrong court and trust it?
    4. **Effect on the rule.** The 170 serves that the user marked: the rule with the app court against the rule with the marked court. Limit: 0 servers
       dropped with either court.
+   **Change of 2026-12-27, before the start:** the place rule now scans the court on ONE picture at the toss (`CourtTrack.scan`), from the court
+   of the nearest clip. So each part tests this scan too, with `CourtScanLabMain`:
+   - Parts 1 and 2: the scan of the marked picture, started from the app court of a clip 1 to 3 minutes away, against the marks. The same
+     limits: 0.5 m near, 1.0 m far, in at least 95 %.
+   - Part 3: the scan of each changed picture, started from the court of the picture with no change. This is the most important case: a
+     trusted scan that is wrong and at most 30 px from the start court is the only court of the rule. Count these.
+   - Part 4: the scan 0.5 s before each marked serve. Limit: 0 servers dropped.
 5. **Truth:** marked crossings in the picture, two independent passes for 10 of the pictures. The difference between the passes is the noise. The court of
    the app is never the truth. A line that is not visible is not marked.
 6. **Numbers to report:** for each match the error in m (median, 90th percentile, largest), near and far apart; trusted and right, trusted and wrong,

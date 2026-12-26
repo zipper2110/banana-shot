@@ -38,7 +38,9 @@ import kotlin.math.ceil
  *    detector on the grid picture nearest each whole second, the pose on the 2 player boxes, linear between these
  *    pictures (as [RoughServeDense.boxAt]). The toss by [RoughServeDense.toss]; the side: singles the diagonal rule
  *    ([RoughServeDense.singles]), doubles the court rule ([RoughServeDense.doubles] with the trusted row court
- *    nearest in time). Singles: the far player of the detector pictures by the court rule of step 2.
+ *    nearest in time). Singles: the far player of the detector pictures by the court rule of step 2. Singles, the
+ *    two-arm rule (the user, 2026-12-27): an event of two arms ([RoughServeDense.twoArms]) comes before a toss of one
+ *    arm ([firstServe]).
  * 5. Filters: no toss less than [EDGE_BEFORE_START_S] before the start of a found or removed row, and no toss inside
  *    such a row. Singles, the place rule (the user, 2026-12-26): no toss of a player who surely does not stand where a
  *    server can stand ([RoughServePlace]); the next toss of the group takes its place ([firstServe]). These tosses are
@@ -46,7 +48,8 @@ import kotlin.math.ceil
  * 6. Fault rules (bwd.py, the backward variant 5-12 s, row start): forward, the next row read of the same end and
  *    side [FAULT_FROM_S]..[FAULT_TO_S] s later, or a later toss of the same end and side more than [SECOND_TO_S] and up
  *    to [FAULT_TO_S] s later before the next row; backward, the read of the row before (its start) or an earlier toss
- *    of the same end and side [FAULT_FROM_S]..[SECOND_TO_S] s before.
+ *    of the same end and side [FAULT_FROM_S]..[SECOND_TO_S] s before. An event of two arms only ([Toss.armsOnly]) drops no
+ *    toss of one arm.
  * 7. Near-row rule (B-83, 2026-12-22): a toss [EDGE_BEFORE_START_S]..[NEAR_ROW_S] s before a row start is the first serve
  *    of that row when the toss has no side, or when the row read is sure and shows the other end ([Drop.NEAR_ROW]).
  * Time: while the models work on a part, a reader thread decodes the pictures of the next part (the same pictures).
@@ -226,8 +229,9 @@ class RoughDeepSearch(
                 }
                 fun farCourt(c: DoubleArray?): ((Double, Double) -> DoubleArray)? =
                     if (input.doubles) null else c?.let { RoughServeStage.courtMap(it) }
-                // the place rule is for singles: not when the match, or the people of the serve step, show doubles
-                val placeRule = !input.doubles && input.serve?.seen != "doubles"
+                // the place rule and the two-arm rule are for singles: not when the match, or the people of the serve step, show
+                // doubles (no doubles match with marked serves checked them)
+                val singles = !input.doubles && input.serve?.seen != "doubles"
                 // 2. the trigger pass, gap by gap, in parts of [CHUNK] keyframes; the reader decodes the next part
                 val triggers = arrayOfNulls<DoubleArray>(gaps.size)
                 // the trigger-pass people of each file in the windows that a close look can use ([keptQuick]), for the
@@ -365,10 +369,9 @@ class RoughDeepSearch(
                     val pics4 = if (ten) r.pics.filter { it.t in at4 } else r.pics
                     r.pics.forEach { people?.picture(if (it.t in at4) "dense" else "dense10", gr.file, it.t, it.near, it.far) }
                     val court = courtOf(gr)
-                    fun rule(ps: List<RoughServeDense.Pic>): RoughServe.Serve =
-                        if (input.doubles) (court?.let { RoughServeDense.doubles(ps, RoughServeStage.courtMap(it)) }
-                            ?: RoughServeDense.toss(ps)?.let { RoughServe.Serve(it.near, null) } ?: RoughServe.Serve(null, null))
-                        else RoughServeDense.singles(ps)
+                    fun rule(ps: List<RoughServeDense.Pic>, toss: RoughServeDense.Toss): RoughServe.Serve =
+                        if (input.doubles) court?.let { RoughServeDense.doubles(ps, RoughServeStage.courtMap(it), toss) } ?: RoughServe.Serve(toss.near, null)
+                        else RoughServeDense.singles(ps, toss)
                     fun picsOf(close: String): List<RoughServeDense.Pic> = when (close) {
                         Quick.CLOSE_10 -> r.pics
                         Quick.CLOSE_4Q -> closeQ(pics4, quickPics?.get(gr.file).orEmpty(), gr.start - f.startS, gr.end - f.startS)
@@ -376,16 +379,16 @@ class RoughDeepSearch(
                     }
                     // the place rule: the player of the toss at [t] (seconds of the file) does not stand where a server can stand
                     fun outside(ps: List<RoughServeDense.Pic>, near: Boolean, t: Double): Boolean =
-                        placeRule && RoughServePlace.outside(ps, near, t, h, RoughServePlace.around(courts[gr.file], t + f.startS, near, w))
+                        singles && RoughServePlace.outside(ps, near, t, h, RoughServePlace.around(courts[gr.file], t + f.startS, near, w))
                     // the toss, the end and the side of the app: on the pictures of the close look [Quick.close]
                     fun first(ps: List<RoughServeDense.Pic>): Toss? {
-                        val out = firstServe(ps, ::rule) { near, t -> outside(ps, near, t) } ?: return null
+                        val out = firstServe(ps, ::rule, singles) { near, t -> outside(ps, near, t) } ?: return null
                         return out.copy(t = out.t + f.startS, groupStart = gr.start, groupEnd = gr.end)
                     }
-                    tosses[k] = first(picsOf(quick.close))?.let { RoughDeepStore.Toss(it.t, it.near, it.side, it.outside) }
+                    tosses[k] = first(picsOf(quick.close))?.let { RoughDeepStore.Toss(it.t, it.near, it.side, it.outside, it.armsOnly) }
                     if (lab) {
                         fun all(ps: List<RoughServeDense.Pic>): List<Toss> =
-                            RoughServeDense.serves(ps, ::rule).map { (tt, sv) -> Toss(tt.t + f.startS, tt.near, sv.side, gr.start, gr.end, outside(ps, tt.near, tt.t)) }
+                            RoughServeDense.serves(ps, tossRule(::rule)).map { (tt, sv) -> Toss(tt.t + f.startS, tt.near, sv.side, gr.start, gr.end, outside(ps, tt.near, tt.t)) }
                         val names = if (quick.variants) listOf(Quick.CLOSE_4, Quick.CLOSE_10, Quick.CLOSE_4Q).flatMap { c -> listOf(c to false, c to true) }
                         else listOf(quick.close to quick.allTosses)
                         groupTosses[k] = names.associate { (c, a) -> Quick.name(c, a) to picsOf(c).let { if (a) all(it) else listOfNotNull(first(it)) } }
@@ -402,7 +405,7 @@ class RoughDeepSearch(
                 val reads = input.rows.indices.map { input.serve?.serves?.getOrNull(it) }
                 val rowReads = input.rows.mapIndexed { i, r -> RowRead(r.start, RoughRows.wholeEnd(r), reads[i]) }.sortedBy { it.start }
                 fun tossesOf(name: String) = read.flatMap { (k, _) -> groupTosses[k]?.get(name).orEmpty() }
-                val readTosses = read.mapNotNull { (k, gr) -> tosses[k]?.let { Toss(it.t, it.near, it.side, gr.start, gr.end, it.outside) } }
+                val readTosses = read.mapNotNull { (k, gr) -> tosses[k]?.let { Toss(it.t, it.near, it.side, gr.start, gr.end, it.outside, it.armsOnly) } }
                 val doubtful = RoughServePlace.doubtful(readTosses.map { it.outside })
                 if (doubtful) logger.warn { "Deep search: ${readTosses.count { it.outside }} of ${readTosses.size} tosses are outside the serve place, so the place rule is not used" }
                 val (finds, gone) = if (!lab) decide(if (doubtful) readTosses.map { it.copy(outside = false) } else readTosses, rowReads, input.r1)
@@ -599,8 +602,9 @@ class RoughDeepSearch(
         return DenseRead(pics, calls)
     }
 
-    /** A toss of a group (timeline s) and its group. [outside]: the player surely does not stand where a server can stand ([RoughServePlace]). */
-    internal data class Toss(val t: Double, val near: Boolean, val side: String?, val groupStart: Double, val groupEnd: Double, val outside: Boolean = false)
+    /** A toss of a group (timeline s) and its group. [outside]: the player surely does not stand where a server can stand ([RoughServePlace]). [armsOnly]: a two-arm event
+     * with no toss of one arm near it ([firstServe]); in the fault rules it does not drop a toss of one arm ([decide]). */
+    internal data class Toss(val t: Double, val near: Boolean, val side: String?, val groupStart: Double, val groupEnd: Double, val outside: Boolean = false, val armsOnly: Boolean = false)
 
     /** A row (timeline s; [end] = the whole-second end) and its serve read (null: none). */
     internal data class RowRead(val start: Double, val end: Double, val read: RoughServe.Serve?)
@@ -670,8 +674,11 @@ class RoughDeepSearch(
          */
         const val QUICK_RATE = 4
 
+        /** A toss of one arm this near (s) to a two-arm event, at the same end, confirms it ([Toss.armsOnly]). */
+        const val ARMS_TOSS_S = 1.5
+
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v5:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt-gap_place1.5-2-1"
+        const val METHOD = "deep-v6:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt-gap_place1.5-2-1_armsfirst0.3-0.5-1-2.5-1.5"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }
@@ -702,20 +709,34 @@ class RoughDeepSearch(
         internal const val SAME_PICTURE_S = 0.02
 
         /**
-         * The serve of a group: the first toss of its pictures [ps] ([RoughServeDense.toss]) with the end and the side of
-         * [rule]. When its player is [outside] the serve place, the first other toss of the group with a player who is not (a
-         * ball passed at the net and the serve just after it are one group); when there is none, the first toss with
-         * [Toss.outside]. The times are those of [ps].
+         * The serve of a group with the pictures [ps], with the side of [rule]. The first of these with a player who is not
+         * [outside] the serve place:
+         * 1. With [arms] (singles): the two-arm events ([RoughServeDense.twoArms]; the user, 2026-12-27). Two arms are a better sign of a serve than
+         *    one raised arm, which can come before the serve in the same group.
+         * 2. The first toss of one arm ([RoughServeDense.toss]), then the other tosses of the group.
+         * When there is none, the first toss (or event) with [Toss.outside]. The times are those of [ps].
+         *
+         * On the saved poses of the 170 marked serves, at the pictures of the app, this order sees 159 serves (tosses only:
+         * 149); without the match that made the limits, 121 of 126 (119). In other matches an event can also come before the
+         * real serve of its group (Igor 1:47:40), and it can be no serve (Stas 98:38): with no toss of one arm at the same
+         * end within [ARMS_TOSS_S] it is [Toss.armsOnly], so it cannot drop a toss of one arm in the fault rules.
          */
-        internal fun firstServe(ps: List<RoughServeDense.Pic>, rule: (List<RoughServeDense.Pic>) -> RoughServe.Serve, outside: (Boolean, Double) -> Boolean): Toss? {
-            val toss = RoughServeDense.toss(ps) ?: return null
-            val s = rule(ps)
-            val near = s.near ?: return null
-            if (!outside(near, toss.t)) return Toss(toss.t, near, s.side, toss.t, toss.t)
-            return RoughServeDense.serves(ps, rule).firstOrNull { (t, _) -> !outside(t.near, t.t) }
-                ?.let { (t, sv) -> Toss(t.t, t.near, sv.side, t.t, t.t) }
-                ?: Toss(toss.t, near, s.side, toss.t, toss.t, outside = true)
+        internal fun firstServe(ps: List<RoughServeDense.Pic>, rule: (List<RoughServeDense.Pic>, RoughServeDense.Toss) -> RoughServe.Serve, arms: Boolean = true, outside: (Boolean, Double) -> Boolean): Toss? {
+            fun serve(t: RoughServeDense.Toss, side: String?, out: Boolean = false, armsOnly: Boolean = false) = Toss(t.t, t.near, side, t.t, t.t, out, armsOnly)
+            val events = if (arms) RoughServeDense.twoArms(ps) else emptyList()
+            fun alone(e: RoughServeDense.Toss) = RoughServeDense.tosses(ps).none { it.near == e.near && abs(it.t - e.t) <= ARMS_TOSS_S }
+            events.firstOrNull { !outside(it.near, it.t) }?.let { return serve(it, rule(ps, it).side, armsOnly = alone(it)) }
+            val toss = RoughServeDense.toss(ps)
+            if (toss != null) {
+                if (!outside(toss.near, toss.t)) return serve(toss, rule(ps, toss).side)
+                RoughServeDense.serves(ps, tossRule(rule)).firstOrNull { (t, _) -> !outside(t.near, t.t) }?.let { (t, s) -> return serve(t, s.side) }
+            }
+            return (toss ?: events.firstOrNull())?.let { serve(it, rule(ps, it).side, out = true, armsOnly = toss == null && alone(it)) }
         }
+
+        /** [rule] at the toss of its pictures ([RoughServeDense.toss]). */
+        private fun tossRule(rule: (List<RoughServeDense.Pic>, RoughServeDense.Toss) -> RoughServe.Serve): (List<RoughServeDense.Pic>) -> RoughServe.Serve =
+            { ps -> RoughServeDense.toss(ps)?.let { rule(ps, it) } ?: RoughServe.Serve(null, null) }
 
         /** The trigger groups of [triggers] (timeline s, file): in time order, less than [MERGE_S] apart, in one file. */
         internal fun groupsOf(triggers: List<Pair<Double, Int>>): List<Group> {
@@ -845,7 +866,8 @@ class RoughDeepSearch(
          * [r1]: the edge filters and the place rule, then the fault rules (bwd.py), then the near-row rule. A toss with
          * no side stays (not sure) unless the near-row rule takes it; it takes no part in the fault rules of the other tosses. A toss that
          * a fault rule drops still counts in the fault rules of the other tosses; a toss that the place rule drops is no
-         * serve and does not count there.
+         * serve and does not count there. A two-arm event with no toss of one arm ([Toss.armsOnly]) can be a false one: it
+         * does not drop a toss of one arm.
          */
         internal fun decide(tosses: List<Toss>, rows: List<RowRead>, r1: List<ClosedFloatingPointRange<Double>>): Pair<List<Find>, List<Dropped>> {
             val dropped = ArrayList<Dropped>()
@@ -861,15 +883,16 @@ class RoughDeepSearch(
             fun same(near: Boolean?, side: String?, x: Toss) = near == x.near && side != null && side == x.side
             val finds = ArrayList<Find>()
             for (x in kept) {
+                val others = sure.filter { it !== x && (!it.armsOnly || x.armsOnly) }
                 val why = if (x.side == null) null else {
                     val next = rows.firstOrNull { it.start >= x.t }
                     val rowB = next?.start ?: Double.MAX_VALUE
                     val prev = rows.lastOrNull { it.start < x.t - 1 }
                     when {
                         next?.read != null && next.read.sure && next.start - x.t in FAULT_FROM_S..FAULT_TO_S && same(next.read.near, next.read.side, x) -> Drop.FAULT
-                        sure.any { g -> g !== x && same(g.near, g.side, x) && g.t - x.t > maxOf(FAULT_FROM_S, SECOND_TO_S) && g.t - x.t <= FAULT_TO_S && g.t < rowB } -> Drop.FAULT
+                        others.any { g -> same(g.near, g.side, x) && g.t - x.t > maxOf(FAULT_FROM_S, SECOND_TO_S) && g.t - x.t <= FAULT_TO_S && g.t < rowB } -> Drop.FAULT
                         prev?.read != null && prev.read.sure && x.t - prev.start in FAULT_FROM_S..SECOND_TO_S && same(prev.read.near, prev.read.side, x) -> Drop.SECOND_SERVE
-                        sure.any { g -> g !== x && same(g.near, g.side, x) && x.t - g.t in FAULT_FROM_S..SECOND_TO_S } -> Drop.SECOND_SERVE
+                        others.any { g -> same(g.near, g.side, x) && x.t - g.t in FAULT_FROM_S..SECOND_TO_S } -> Drop.SECOND_SERVE
                         else -> null
                     }
                 } ?: nearRow(x, rows)

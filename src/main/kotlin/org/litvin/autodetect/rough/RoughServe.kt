@@ -79,6 +79,18 @@ object RoughServe {
         return ((y(5) + y(6)) / 2 - wr) / torso
     }
 
+    /** The left and the right wrist of [wristUp], each one alone (NaN: not seen). The higher one is [wristUp]. */
+    fun arms(p: RoughPose.Person): Pair<Double, Double> {
+        val k = p.kp
+        fun x(i: Int) = k[3 * i].toDouble()
+        fun y(i: Int) = k[3 * i + 1].toDouble()
+        fun c(i: Int) = k[3 * i + 2].toDouble()
+        if (minOf(minOf(c(5), c(6)), minOf(c(11), c(12))) < 0.3) return Double.NaN to Double.NaN
+        val torso = hypot((x(5) + x(6)) / 2 - (x(11) + x(12)) / 2, (y(5) + y(6)) / 2 - (y(11) + y(12)) / 2) + 1e-3
+        fun up(i: Int) = if (c(i) > 0.3) ((y(5) + y(6)) / 2 - y(i)) / torso else Double.NaN
+        return up(9) to up(10)
+    }
+
     /**
      * server_end.near_far (a singles rule): the near player = the tallest person (score above 0.5) with the box bottom
      * in the lower 55 % of the picture, at least 150 px tall; the far player = the person nearest to the middle among

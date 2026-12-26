@@ -55,8 +55,9 @@ def main():
                          differFromToday=[(s, r["n"], r["today"], r["read"]) for s, r in rows.items() if r["today"] != r["read"]],
                          endRightToday=sum(r["today"][0] == r["truthNear"] for r in known),
                          endRight=sum(r["read"][0] == r["truthNear"] for r in known), endKnown=len(known),
-                         firstPassS=round(sum(first.values()), 1), secondPassS=round(sum(second.values()), 1),
-                         secondTimesMatched=len(second) == d["secondPass"])
+                         firstPassS=round(sum(r["firstS"] or 0 for r in rows.values()), 1),
+                         secondPassS=round(sum(r["secondS"] or 0 for r in rows.values()), 1),
+                         secondTimesMatched=sum(r["secondS"] is not None for r in rows.values()) == d["secondPass"])
     if len(got) == 2:
         off, on = got["yana_off"], got["yana_on"]
         out["changedOffToOn"] = [(s, off[s]["n"], off[s]["read"], on[s]["read"], off[s]["second"], on[s]["second"]) for s in off if off[s]["read"] != on[s]["read"]]

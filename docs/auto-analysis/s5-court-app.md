@@ -199,3 +199,47 @@ The manager's GO (the user said yes to up to 8 minutes of the PC): this run only
   the GPU again (a few seconds).
 - Learned: a stop by limit.py while the GPU runs a model makes the next run use the CPU. Each run of this kind must
   check the engine line ("ONNX model yolox: webgpu") in the first minute. A new start needs the manager's GO.
+
+### New start (the manager's GO, 2026-12-26; written before the start)
+
+- Change of the plan: the first 22 of the 34 rows (528 to 1165 s, the row of 1154.0 is the last), the rule off and
+  then on, the same rows. Reason: 5.8 min are left of the user's 8 min; 22 rows (calculated about 4.8 min) keep a
+  reserve, so that the limit does not stop the run while the GPU runs a model (that leaves the GPU mark again).
+- Limits: heavy_lock (TIME) -> limit.py 5.8 min -> run_yana.py both 528-1165 162. The first part over 2.7 min (162 s):
+  stop before the second part. In the first minute the engine lines must say webgpu for yolox and hrnet; if not, stop.
+  No third start.
+- Predictions as above, scaled to 22 rows: rule off = today's reads in 22 of 22; 0 right ends become wrong or lost;
+  second pass with the rule off 13 to 16 rows (a guess, the share as above), with it on 0 to 3 rows more.
+
+### Result of the new start (2026-12-26 14:19:13 to 14:24:28, alone under the heavy lock, TIME, build 10e28428)
+
+Engines: yolox and hrnet on webgpu in both parts (self-test again in part 1). Part 1 (rule off) 136.7 s, under the
+162 s stop limit; part 2 (rule on) 178.3 s; RUN_RC 0, the limit did not stop it. Score: score_yana.py, score_yana.json.
+
+| Yana, first 22 rows (528-1165 s) | Rule off | Rule on |
+|---|---|---|
+| Reads equal to today's reads | 22 of 22 | 22 of 22 |
+| Server end right (17 rows with a user point) | 17 | 17 |
+| Rows of the second pass | 12 (the same rows) | 12 (the same rows) |
+| Serve step | 99.6 s (4.5 s for each row) | 139.8 s (6.4 s for each row) |
+| Court time | 0 | 45.6 s |
+| First pass | 16.7 s (0.6-1.3 s for each row) | 60.6 s (first row 34.4 s, the others 0.9-1.4 s) |
+| Second pass | 77.9 s (5.6-9.3 s for each row) | 76.7 s (5.4-9.2 s for each row) |
+
+- Stop rule: no row that is right with the rule off is wrong or lost with it on. No read changes from off to on.
+- The far player changed in 3 first-pass pictures, all in the row of 13:23 (point 10, near server, ad, right in both).
+  I looked at the picture of 13:23.9: the rule of the middle takes a spectator in the stands (88 m outside the
+  court), the court rule takes the far player at the baseline (0.0 m outside). The read does not change, because
+  the server is the near player.
+- Predictions: the known part right (22 of 22); 0 right-to-wrong right; second pass 13 to 16 rows wrong (12); the
+  rule adds 0 to 3 second-pass rows right (0); the time of the rule off right (about 97 s calculated); the court
+  time wrong (0.35 s for each row predicted; measured: about 33 s once at the first row, then about 0.5 s for each
+  row).
+- The 4.9 s for each row of the run of 13:28: explained. The court rule adds the court start (about 33 s, once for
+  each file) and about 0.5 s for each row; it adds no second-pass row. The first rows of Yana have more second-pass
+  rows (12 of 22, 55 %) than the full match (61 of 159, 38 %).
+- Calculated for a full match (not measured): the court in singles costs about 33 s + 0.5 s for each row; Yana (159
+  rows, 92 min) about 113 s, about 1.2 min for each hour of video (the estimate of 0.6 min before was too low).
+- Verdict: reliable for these 22 rows (the known part matches, both parts on the GPU, one recount by hand: the row
+  of 15:47, point 16, far server, deuce in both). Not checked: the other 12 of the 34 rows; Igor's second pass; the
+  court time of a full match (measured).

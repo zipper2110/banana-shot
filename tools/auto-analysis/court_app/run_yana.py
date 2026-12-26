@@ -9,8 +9,10 @@ and if the row had the second pass ("second"); also "secondPass", "secondRows" a
 after the serve step. Calculated time: about 35 s start and model load and about 165 s for the 34 rows in each part
 (the run of 13:28: 167 s with the court), so about 7 min for both. Run it alone under the heavy lock (TIME) in limit.py 8.
 The STOP file stops it before each part. Score: score_yana.py.
-Usage: run_yana.py [off|on|both]"""
-import os, sys
+The new start of 2026-12-26 14:2x (the manager's GO): rows 528-1165 (the first 22 of the 34) and a stop before the
+second part when the first part took more than 162 s (2.7 min).
+Usage: run_yana.py [off|on|both] [row range, default 528-1600] [max seconds of the first part, default none]"""
+import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import run_small as rs
 
@@ -18,20 +20,25 @@ NEW = [rs.B + r"\classes_app\test-classes", rs.B + r"\classes_app\classes"]
 PARTS = {"off": ("yana_off", ["nocourt"]), "on": ("yana_on", [])}
 
 
-def main(which):
-    for p in (["off", "on"] if which == "both" else [which]):
+def main(which, rows, first_max):
+    for q, p in enumerate(["off", "on"] if which == "both" else [which]):
         if os.path.exists(rs.STOP):
             print("STOP file: stops before", p, flush=True)
             return 3
         name, extra = PARTS[p]
+        t = time.time()
         rc = rs.java(name, NEW, "org.litvin.autodetect.rough.CourtAppCheckMain",
-                     [rs.N, rs.CTX.format("m1220"), os.path.join(rs.B, name + ".json"), "528-1600", "-", *extra])
+                     [rs.N, rs.CTX.format("m1220"), os.path.join(rs.B, name + ".json"), rows, "-", *extra])
         if rc:
             return rc
+        if q == 0 and first_max is not None and time.time() - t > first_max:
+            print("first part took %.1f s, more than %.0f s: stops before the second part" % (time.time() - t, first_max), flush=True)
+            return 4
     return 0
 
 
 if __name__ == "__main__":
-    rc = main(sys.argv[1] if len(sys.argv) > 1 else "both")
+    rc = main(sys.argv[1] if len(sys.argv) > 1 else "both", sys.argv[2] if len(sys.argv) > 2 else "528-1600",
+              float(sys.argv[3]) if len(sys.argv) > 3 else None)
     print("RUN_RC=%d" % rc, flush=True)
     sys.exit(rc)

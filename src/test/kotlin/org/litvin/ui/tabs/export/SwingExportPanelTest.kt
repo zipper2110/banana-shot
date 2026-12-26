@@ -226,6 +226,113 @@ class SwingExportPanelTest {
         }
     }
 
+    /** B-91: the arrow shows only for an export of two or more points. */
+    @Test
+    fun theSeparateVideosMenuShowsOnlyForAnExportOfMoreThanOnePoint(@TempDir root: File) {
+        val scheduler = ScheduledThreadPoolExecutor(1)
+        val adjustments = AdjustmentsSession(scheduler, saveDelayMs = 60_000L)
+        val manifest = createProject(root, "a", AdjustmentsV1())
+        fun points(count: Int, favorites: Int) = EdlIO.writeForProjectDir(
+            File(manifest).parent,
+            EdlV1(points = (1..count).map { PointV1(id = "p$it", startMs = it * 2_000, endMs = it * 2_000 + 1_000, favorite = it <= favorites) }),
+        )
+        val shown = mutableListOf<Boolean>()
+        var panel: SwingExportPanel? = null
+        try {
+            SwingUtilities.invokeAndWait {
+                adjustments.load(File(manifest).parent)
+                panel = newPanel(RecordingRenderService(), adjustments, root)
+                val menu = findNamed(panel!!, "export-menu")
+                fun select(content: String) {
+                    (findNamed(panel!!, "export-content-$content") as JToggleButton).doClick()
+                    shown += menu.isVisible
+                }
+                // One point: a separate video is the same as one video.
+                panel!!.setProjectManifest(manifest)
+                select("points")
+                points(count = 3, favorites = 1)
+                panel!!.onActivated()
+                select("points")
+                select("full")
+                select("favorites")
+                points(count = 3, favorites = 2)
+                panel!!.onActivated()
+                select("favorites")
+            }
+
+            assertEquals(listOf(false, true, false, false, true), shown)
+        } finally {
+            SwingUtilities.invokeAndWait { panel?.close() }
+            adjustments.close()
+            scheduler.shutdownNow()
+        }
+    }
+
+    /** B-91: one job writes all points to a new folder in the folder that the user selects. */
+    @Test
+    fun theSeparateVideosEntryAddsOneJobForANewFolder(@TempDir root: File) {
+        val scheduler = ScheduledThreadPoolExecutor(1)
+        val adjustments = AdjustmentsSession(scheduler, saveDelayMs = 60_000L)
+        val render = RecordingRenderService()
+        val manifest = createProject(root, "a", AdjustmentsV1())
+        EdlIO.writeForProjectDir(
+            File(manifest).parent,
+            EdlV1(
+                points = listOf(
+                    PointV1(id = "p1", startMs = 0, endMs = 1_000),
+                    PointV1(id = "p2", startMs = 2_000, endMs = 3_000, favorite = true),
+                    PointV1(id = "p3", startMs = 4_000, endMs = 5_000, favorite = true),
+                ),
+            ),
+        )
+        val target = File(root, "out").apply { mkdirs() }
+        // An earlier export: the new one must not write to its folder.
+        File(target, "a-favs").mkdirs()
+        val picker = object : FilePicker {
+            var folder: File? = null
+            override fun chooseSourceVideo(parent: Component?, title: String, initialDirectory: File?, suggestedFile: File?): File? = null
+            override fun chooseExportDestination(parent: Component?, title: String, initialDirectory: File?, suggestedFile: File?): File? =
+                error("The export of separate videos asks for a folder")
+            override fun chooseExportFolder(parent: Component?, title: String, initialDirectory: File?): File? = folder
+        }
+        val preferences = ExportSettingsPreferences(MemoryPreferences())
+        var refusals = 0
+        var panel: SwingExportPanel? = null
+        try {
+            SwingUtilities.invokeAndWait {
+                adjustments.load(File(manifest).parent)
+                panel = SwingExportPanel(
+                    preferences, render, adjustments, EmptyCompletedRendersRepository, picker, AcceptingDialogs(),
+                    CompletableFuture.completedFuture(EncoderCapabilities.NONE),
+                )
+                panel!!.onNewExportRefused = { refusals++ }
+                panel!!.setProjectManifest(manifest)
+                (findNamed(panel!!, "export-content-favorites") as JToggleButton).doClick()
+                val item = (findNamed(panel!!, "export-menu") as ExportMenuButton).separateItem
+
+                // A cancel of the folder dialog and the expired mode add no export.
+                item.doClick()
+                picker.folder = target
+                panel!!.newExportRefused = true
+                item.doClick()
+                assertTrue(render.jobs.isEmpty())
+
+                panel!!.newExportRefused = false
+                item.doClick()
+            }
+
+            val job = render.jobs.single()
+            assertEquals(1, refusals)
+            assertEquals(File(target, "a-favs_1").absolutePath, job.outputPath)
+            assertEquals(mapOf("p2" to 2, "p3" to 3), job.separateVideos?.pointNumbers)
+            assertEquals(target.absoluteFile, preferences.loadOutputDirectory())
+        } finally {
+            SwingUtilities.invokeAndWait { panel?.close() }
+            adjustments.close()
+            scheduler.shutdownNow()
+        }
+    }
+
     private fun exportPanel(
         adjustments: AdjustmentsSession,
         render: RenderService,

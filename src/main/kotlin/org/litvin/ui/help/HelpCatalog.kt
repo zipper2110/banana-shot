@@ -349,6 +349,7 @@ object HelpCatalog {
                 tr("help.export.workflow.5"),
                 tr("help.export.workflow.6"),
                 tr("help.export.workflow.7"),
+                tr("help.export.workflow.separateVideos"),
             ),
             actions = listOf(
                 tr("help.export.action.1"),

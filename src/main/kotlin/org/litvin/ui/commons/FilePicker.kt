@@ -35,6 +35,13 @@ interface FilePicker {
         initialDirectory: File? = null,
         suggestedFile: File? = null,
     ): File?
+
+    /** Asks for the folder of an export of separate videos (B-91). Returns null when the user cancels. */
+    fun chooseExportFolder(
+        parent: Component?,
+        title: String,
+        initialDirectory: File? = null,
+    ): File? = null
 }
 
 /**
@@ -86,6 +93,13 @@ class SystemFilePicker : FilePicker {
             chooser.putPlatformProperty(SystemFileChooser.WINDOWS_DEFAULT_EXTENSION, extension)
         }
         return if (chooser.showSaveDialog(parent) == SystemFileChooser.APPROVE_OPTION) chooser.selectedFile else null
+    }
+
+    override fun chooseExportFolder(parent: Component?, title: String, initialDirectory: File?): File? {
+        val chooser = chooser(title, initialDirectory, null).apply {
+            fileSelectionMode = SystemFileChooser.DIRECTORIES_ONLY
+        }
+        return if (chooser.showOpenDialog(parent) == SystemFileChooser.APPROVE_OPTION) chooser.selectedFile else null
     }
 
     private fun chooser(title: String, initialDirectory: File?, suggestedFile: File?): SystemFileChooser =

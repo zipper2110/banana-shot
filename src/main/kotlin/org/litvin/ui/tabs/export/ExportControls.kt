@@ -2,7 +2,9 @@ package org.litvin.ui.tabs.export
 
 import com.formdev.flatlaf.ui.FlatSliderUI
 import org.kordamp.ikonli.Ikon
+import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2OutlinedMZ
+import org.litvin.i18n.tr
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.tabs.export.ExportUi.Weight
 import java.awt.BasicStroke
@@ -19,9 +21,13 @@ import javax.swing.ButtonGroup
 import javax.swing.JButton
 import javax.swing.JCheckBox
 import javax.swing.JComponent
+import javax.swing.JMenuItem
 import javax.swing.JPanel
+import javax.swing.JPopupMenu
 import javax.swing.JSlider
 import javax.swing.JToggleButton
+import javax.swing.event.PopupMenuEvent
+import javax.swing.event.PopupMenuListener
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -681,11 +687,17 @@ internal class StartExportButton(text: String) : JButton(text) {
             parent?.repaint()
         }
 
+    /** True when the [ExportMenuButton] is at the right side. Then the right corners are square. */
+    var joined = false
+
     init {
         plain()
         font = ExportUi.font(14f, Weight.BOLD)
         foreground = Palette.ON_LIME
     }
+
+    /** The width that the icon and the text need. */
+    fun naturalWidth(): Int = playIcon.iconWidth + ICON_GAP + ceil(ExportUi.textWidth(text.orEmpty(), font)).toInt() + PAD_X * 2
 
     override fun getPreferredSize() = Dimension(210, 46)
     override fun getMinimumSize() = preferredSize
@@ -699,7 +711,8 @@ internal class StartExportButton(text: String) : JButton(text) {
                 model.isRollover -> Palette.LIME_HOVER
                 else -> Palette.LIME_FILL
             }
-            ExportUi.paintBox(g2, 0, 0, width, height, 6, fill, null)
+            // The part behind the right edge is not visible, so the right corners are square.
+            ExportUi.paintBox(g2, 0, 0, if (joined) width + 12 else width, height, 6, fill, null)
             val label = text.orEmpty()
             val textWidth = ExportUi.textWidth(label, font)
             val icon = if (blocked) blockedIcon else playIcon
@@ -717,6 +730,7 @@ internal class StartExportButton(text: String) : JButton(text) {
 
     companion object {
         private const val ICON_GAP = 6
+        private const val PAD_X = 8
 
         /** The glow under the button. The parent paints it, because a component cannot paint outside its bounds. */
         fun paintGlow(g2: Graphics2D, x: Int, y: Int, w: Int, h: Int) {
@@ -729,6 +743,90 @@ internal class StartExportButton(text: String) : JButton(text) {
             g2.stroke = BasicStroke(1f)
             g2.draw(RoundRectangle2D.Double(x - 0.5, y - 0.5, w + 1.0, h + 1.0, 13.0, 13.0))
         }
+    }
+}
+
+/**
+ * The arrow at the right side of the start button (B-91). A click opens a menu above it with the export of the points
+ * as separate videos. The Export tab shows the arrow only when that export makes sense.
+ */
+internal class ExportMenuButton(onSeparateVideos: () -> Unit) : JButton() {
+    private val arrowIcon = ExportUi.icon(Material2AL.ARROW_DROP_DOWN, 22, Palette.ON_LIME)
+    private val blockedIcon = ExportUi.icon(Material2AL.ARROW_DROP_DOWN, 22, Palette.FG_3)
+
+    /** The time when the menu closed last. A press on the arrow closes the menu before its click. */
+    private var closedAtMs = 0L
+
+    val separateItem = JMenuItem(tr("export.separate.action")).apply {
+        name = "export-separate-videos"
+        toolTipText = tr("export.separate.action.tooltip")
+        font = ExportUi.font(13f)
+        addActionListener { onSeparateVideos() }
+    }
+
+    private val popup = JPopupMenu().apply {
+        name = "export-menu-popup"
+        add(separateItem)
+        addPopupMenuListener(object : PopupMenuListener {
+            override fun popupMenuWillBecomeVisible(e: PopupMenuEvent) = Unit
+            override fun popupMenuWillBecomeInvisible(e: PopupMenuEvent) {
+                closedAtMs = System.currentTimeMillis()
+            }
+            override fun popupMenuCanceled(e: PopupMenuEvent) = Unit
+        })
+    }
+
+    /** Expired mode: gray, as the start button. */
+    var blocked = false
+        set(value) {
+            field = value
+            repaint()
+        }
+
+    init {
+        name = "export-menu"
+        plain()
+        toolTipText = tr("export.separate.menu")
+        getAccessibleContext().accessibleName = tr("export.separate.menu")
+        addActionListener { toggle() }
+    }
+
+    private fun toggle() {
+        // The press that closed the menu is part of this click: then the click only closes it.
+        if (popup.isVisible || System.currentTimeMillis() - closedAtMs < REOPEN_DELAY_MS) {
+            popup.isVisible = false
+            return
+        }
+        val size = popup.preferredSize
+        popup.show(this, width - size.width, -size.height - 4)
+    }
+
+    override fun getPreferredSize() = Dimension(WIDTH_PX, 46)
+    override fun getMinimumSize() = preferredSize
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = ExportUi.smooth(g)
+        try {
+            val fill = when {
+                blocked -> if (model.isRollover) Palette.RAISED_2 else Palette.RAISED
+                model.isArmed && model.isPressed -> Palette.LIME_PRESSED
+                model.isRollover -> Palette.LIME_HOVER
+                else -> Palette.LIME_FILL
+            }
+            // The part before the left edge is not visible, so the left corners are square.
+            ExportUi.paintBox(g2, -12, 0, width + 12, height, 6, fill, null)
+            g2.color = Palette.withAlpha(if (blocked) Palette.FG_3 else Palette.ON_LIME, 70)
+            g2.fillRect(0, 9, 1, height - 18)
+            val icon = if (blocked) blockedIcon else arrowIcon
+            icon.paintIcon(this, g2, (width - icon.iconWidth) / 2, (height - icon.iconHeight) / 2)
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    companion object {
+        const val WIDTH_PX = 34
+        private const val REOPEN_DELAY_MS = 250L
     }
 }
 

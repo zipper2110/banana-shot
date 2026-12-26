@@ -369,6 +369,8 @@ class SavedRenderQueueTest {
                 accentColorHex = "#123456",
             ),
             outputPath = "C:/videos/out.mp4",
+            separateVideos = SeparateVideos("Final", "mp4", mapOf("p1" to 3), 2),
+            separateFolderMade = true,
             replaceableOutputModifiedMs = 1_700_000_000_000L,
             includeComments = true,
             commentOverlayTimeline = listOf(CommentOverlaySpan(7, 100, 900, "Nice", "#FFFF00")),

@@ -3143,13 +3143,13 @@ internal class RoughReview(
         /**
          * The gap text of a row ends this far from the right edge, before the star and the state mark. The star has
          * [STAR_WIDTH] px from [STAR_RIGHT]. The state mark starts [STATE_RIGHT] px from the right edge. The user
-         * (2026-12-18): less empty space, so the list can be narrower.
+         * (2026-12-18): less empty space, so the list can be narrower. The check mark ends 8 px from the right edge.
          */
-        const val GAP_RIGHT = 44
-        const val STAR_RIGHT = 42
+        const val GAP_RIGHT = 39
+        const val STAR_RIGHT = 37
         const val STAR_WIDTH = 18
         const val STAR_ICON = 15
-        const val STATE_RIGHT = 22
+        const val STATE_RIGHT = 17
         const val STEP_MS = 1_000L
         const val LONG_STEP_MS = 5_000L
 

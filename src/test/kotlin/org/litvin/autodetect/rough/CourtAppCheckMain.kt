@@ -53,11 +53,15 @@ object CourtAppCheckMain {
         val first = HashMap<Int, List<RoughPose.Person>>()
         val dense = ArrayList<List<Any?>>()
         val tStep = System.nanoTime()
+        // the time of each progress call of the serve step (s from the step start, progress 0..1): the first pass
+        // calls it at the start of each row, the second pass at the start of each of its rows
+        val marks = ArrayList<List<Double>>()
         val step = if (sel.isEmpty()) null else RoughServeStage(ffmpeg, ffprobe, models, threads).run(
             sel.map { rows[it] }, listOf(file), doubles, null,
             people = { _, pic, ppl -> first[pic] = ppl },
             dense = { i, t, n, f -> dense.add(listOf(sel[i], t, n, f)) },
             singlesCourt = args.getOrNull(5) != "nocourt",
+            progress = { v -> marks.add(listOf((System.nanoTime() - tStep) / 1e9, v)) },
         )
         val stepS = (System.nanoTime() - tStep) / 1e9
         // the rows of the second pass: the rows with second-pass pictures
@@ -107,7 +111,7 @@ object CourtAppCheckMain {
             "video" to video.absolutePath, "method" to RoughDeepSearch.METHOD, "threads" to threads,
             "singlesCourt" to (args.getOrNull(5) != "nocourt"),
             "stepSeconds" to stepS, "courtSeconds" to step?.courtSeconds, "stepPictures" to step?.pictures,
-            "secondPass" to step?.secondPass, "secondRead" to step?.secondRead, "secondRows" to secondRows.sorted(),
+            "secondPass" to step?.secondPass, "secondRead" to step?.secondRead, "secondRows" to secondRows.sorted(), "marks" to marks,
             "rows" to rowOut, "dense" to denseOut, "fileCourt" to fileCourt?.toList(),
             "gaps" to gaps.map { listOf(it.t0, it.t1) },
             "deep" to o?.let {

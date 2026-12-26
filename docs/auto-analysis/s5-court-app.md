@@ -158,3 +158,29 @@ The manager asked for the second-pass count in her first 34 rows (528 to 1600 s)
   34 rows (about 68 %) in the second pass, against 38 % in the full match. This is a possible cause only.
 - CourtAppCheckMain now writes for each row "ctx" (the read of today), "read" and "sure" (the new read), "second"
   (the row had the second pass), and the list "secondRows". So the next Yana run answers both questions.
+
+## Yana's rows with the court rule off and on: the plan (written before the run, 2026-12-26)
+
+The manager's GO (the user said yes to up to 8 minutes of the PC): this run only, the serve step only.
+
+1. Hypothesis: on Yana's 34 rows (528 to 1600 s), the court rule makes no server end wrong or lost that is right
+   with the rule off. Second question: does the rule cause more second-pass rows (the 4.9 s for each row)?
+2. Expected result:
+   - The known part: the reads with the rule off equal the reads of today (the run of 2026-12-24) in 34 of 34 rows.
+     The serve step code did not change since then, except the court rule. If not: stop, no conclusion.
+   - Server ends: 0 rows that are right with the rule off become wrong or lost with it on (a guess: the rule changes
+     the far player only where 2 or more far candidates are present, 24.5 % of her row starts).
+   - Second pass (a guess): 20 to 24 rows with the rule off (the 167 s of the last run, with the rule on, needs about
+     23); with it on, between 0 and 4 rows more than off. If on has 5 or more rows more: the rule causes the share.
+   - Time (calculated): about 35 s start and model load and about 150 s (off) or 165 s (on) for the rows; the court
+     about 0.35 s for each row (about 12 s). Both parts together about 6.5 min.
+3. Impact: a right server that becomes wrong stops the merge of the court rule (the manager's stop rule). The second-
+   pass count says if the rule costs time.
+4. What was run: tools/auto-analysis/court_app/run_yana.py (both parts: yana_off with "nocourt", then yana_on), class
+   snapshot of s5/quick-look-app in ws/s5/courtapp/classes_app (COMMIT.txt), context ws/s5/a_base/ctx_m1220.json (the
+   rows and today's reads of the run of 2026-12-24), video of the context. Truth: truth.py points of m1220 (the user's
+   marks, count only: held out). Match rule: a row's point = truth.point_at(row start + 1 s); right = the read server
+   end equals the point's serverNear. Score: score_yana.py. Output: yana_off.json and yana_on.json, each written
+   after its serve step (a part is the smallest saved unit; the rows of a part are not saved one by one).
+   - Limits: limit.py 8 min for both parts, alone under the heavy lock (TIME). The STOP file stops it before a part.
+     No new start after a fault.

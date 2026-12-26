@@ -264,4 +264,76 @@ class RoughDeepSearchTest {
         assertEquals("Deep search: 3 gaps (61 s), keyframe pass 20.0 s, dense read 22.2 s, all 42.3 s, 4 groups, 120 pictures, " +
             "30 detector calls, 2 finds (1 sure), 1 dropped", RoughDeepSearch.summary(o))
     }
+
+    /**
+     * A false pose reader for the [RoughDeepSearch.Tracker]: [detect] gives the players of the detector at time t, [score]
+     * the crop pose score at time t on a box whose middle x is cx. The pose box is the box that the tracker gives.
+     */
+    private class FakeReader(val detect: (Double) -> Pair<RoughPose.Person?, RoughPose.Person?>, val score: (Double, Float) -> Float) : RoughDeepSearch.PoseReader {
+        var t = 0.0
+        val detectTimes = ArrayList<Double>()
+        override fun players(img: ByteArray, w: Int, h: Int): Pair<RoughPose.Person?, RoughPose.Person?> { detectTimes.add(t); return detect(t) }
+        override fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?): RoughPose.Person {
+            val cx = (box[0] + box[2]) / 2
+            val kp = FloatArray(51)
+            for (k in 0 until 17) { kp[3 * k] = cx; kp[3 * k + 1] = (box[1] + box[3]) / 2; kp[3 * k + 2] = 0.9f }
+            return RoughPose.Person(box[0], box[1], box[2], box[3], score(t, cx), kp)
+        }
+    }
+
+    private fun track(r: FakeReader, times: List<Double>): Pair<RoughDeepSearch.Tracker, List<Pair<RoughPose.Person?, RoughPose.Person?>>> {
+        val tr = RoughDeepSearch.Tracker(r, 1920, 1080)
+        val out = times.map { r.t = it; tr.picture(it, ByteArray(1)) }
+        return tr to out
+    }
+
+    /** The far player, at x 1100 to 1140 (the near player is left of x 1000). */
+    private val far = person(1100f, 300f, 1140f, 400f)
+
+    @Test
+    fun `a lost player gets the detector again on the same picture and the pose of the new box`() {
+        // the near player is at x 500 until 2.0 s, then at x 1400; the crop pose on the old place is empty (0.1)
+        val r = FakeReader(
+            detect = { t -> (if (t < 2.0) person(450f, 600f, 550f, 1000f) else person(1350f, 600f, 1450f, 1000f)) to far },
+            score = { t, cx -> if (cx < 1000f && t >= 2.0) 0.1f else 0.9f })
+        val (tr, out) = track(r, (0..30).map { it / 10.0 })
+        assertEquals(listOf(0.0, 2.0), r.detectTimes)
+        assertEquals(1, tr.lostCalls)
+        assertEquals(2, tr.calls)
+        val at2 = out[20].first!!
+        assertTrue(at2.score >= RoughDeepSearch.LOST && (at2.x1 + at2.x2) / 2 > 1300f, "the picture at 2.0 s reads the new box")
+        assertTrue(out.drop(20).all { it.first!!.score >= RoughDeepSearch.LOST })
+    }
+
+    @Test
+    fun `a player that stays lost gets the next detector after the retry distance`() {
+        // the near player leaves the picture at 2.0 s and comes back at 7.0 s
+        val near = person(450f, 600f, 550f, 1000f)
+        val r = FakeReader(
+            detect = { t -> (if (t < 2.0 || t >= 7.0) near else null) to far },
+            score = { t, cx -> if (cx < 1000f && t >= 2.0 && t < 7.0) 0.1f else 0.9f })
+        val (tr, out) = track(r, (0..80).map { it / 10.0 })
+        // 0: start; 2.0: lost -> at once (not found); 5.0: retry after 3 s (not found); 7.0: the next retry is at 8.0
+        assertEquals(listOf(0.0, 2.0, 5.0, 8.0), r.detectTimes)
+        assertEquals(1, tr.lostCalls)
+        assertNull(out[30].first)
+        assertTrue(out[80].first!!.score >= RoughDeepSearch.LOST)
+    }
+
+    @Test
+    fun `with no player lost the detector calls are those of the old rule`() {
+        val r = FakeReader(detect = { person(450f, 600f, 550f, 1000f) to far }, score = { _, _ -> 0.9f })
+        val (tr, _) = track(r, (0..130).map { it / 10.0 })
+        assertEquals(listOf(0.0, 6.0, 12.0), r.detectTimes)
+        assertEquals(0, tr.lostCalls)
+    }
+
+    @Test
+    fun `a player under the limit since the last detector gets no extra detector call`() {
+        // the far player is never found well (0.2): the old retry rule only, no call at each picture
+        val r = FakeReader(detect = { person(450f, 600f, 550f, 1000f) to far }, score = { _, cx -> if (cx > 1000f) 0.2f else 0.9f })
+        val (tr, _) = track(r, (0..70).map { it / 10.0 })
+        assertEquals(listOf(0.0, 3.0, 6.0), r.detectTimes)
+        assertEquals(0, tr.lostCalls)
+    }
 }

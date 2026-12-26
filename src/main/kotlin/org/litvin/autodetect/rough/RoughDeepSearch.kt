@@ -311,28 +311,54 @@ class RoughDeepSearch(
     /** A trigger group: the file and the first and the last trigger (timeline s). */
     private class Group(val file: Int, val start: Double, var end: Double)
 
+    /** The two model steps of the [Tracker] (a lab or test reader can replace the models). */
+    internal interface PoseReader {
+        /** The near and the far player of a picture ([RoughPose.players]). */
+        fun players(img: ByteArray, w: Int, h: Int): Pair<RoughPose.Person?, RoughPose.Person?>
+
+        /** The pose on [box] ([RoughPose.poseBox]). */
+        fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?): RoughPose.Person
+    }
+
+    private class ModelReader(private val pose: RoughPose) : PoseReader {
+        override fun players(img: ByteArray, w: Int, h: Int) = pose.players(img, w, h)
+        override fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?) = pose.poseBox(img, w, h, box, next)
+    }
+
     /**
      * The trigger-pass people of one gap (box tracking): the detector at the gap start, then each [TRACK_S] s, or
      * [RETRY_S] s after a player was missing or lost; between, the detector box moved by the keypoint center change.
+     * Since quick-look fix 1 (S5, 2026-12-26): when the crop pose of a player that the last picture had falls under
+     * [LOST], the detector runs again on the same picture, and the poses of that picture come from the new boxes
+     * (Yana's match, point 28: the near player walked out of the box 2 s before the toss, and the box stayed on an
+     * empty place for 3 s). Still missing after it: the next detector after [RETRY_S], as before.
      */
-    private class Tracker(private val pose: RoughPose, private val w: Int, private val h: Int) {
+    internal class Tracker(private val pose: PoseReader, private val w: Int, private val h: Int) {
+        constructor(pose: RoughPose, w: Int, h: Int) : this(ModelReader(pose), w, h)
+
         private var lastDet = Double.NEGATIVE_INFINITY
         private val ref = arrayOfNulls<RoughPose.Person>(2)
         private val refC = arrayOfNulls<FloatArray>(2)
         private val lastC = arrayOfNulls<FloatArray>(2)
+        /** The player of each slot had a crop pose of [LOST] or more in the last picture. */
+        private val had = BooleanArray(2)
         private var retry = false
         var calls = 0
             private set
+        /** The detector calls at once after a lost player (fix 1), also counted in [calls]. */
+        var lostCalls = 0
+            private set
 
-        fun picture(t: Double, img: ByteArray): Pair<RoughPose.Person?, RoughPose.Person?> {
-            if (t - lastDet >= TRACK_S - 1e-6 || (retry && t - lastDet >= RETRY_S - 1e-6)) {
-                val (n, f) = pose.players(img, w, h)
-                calls++
-                ref[0] = n
-                ref[1] = f
-                for (s in 0..1) { refC[s] = null; lastC[s] = null }
-                lastDet = t
-            }
+        private fun detect(t: Double, img: ByteArray) {
+            val (n, f) = pose.players(img, w, h)
+            calls++
+            ref[0] = n
+            ref[1] = f
+            for (s in 0..1) { refC[s] = null; lastC[s] = null }
+            lastDet = t
+        }
+
+        private fun read(img: ByteArray): List<RoughPose.Person?> {
             val boxes = (0..1).map { s ->
                 val r = ref[s] ?: return@map null
                 val rc = refC[s]
@@ -342,10 +368,26 @@ class RoughDeepSearch(
                 grown(r.x1 + dx, r.y1 + dy, r.x2 + dx, r.y2 + dy, w, h)
             }
             // the far box is known before the near pose: its input can be made during the near run (speed-up 1)
-            val out = boxes.mapIndexed { s, b -> b?.let { pose.poseBox(img, w, h, it, if (s == 0) boxes[1]?.let { f -> RoughPose.Next(img, f) } else null) } }
+            return boxes.mapIndexed { s, b -> b?.let { pose.poseBox(img, w, h, it, if (s == 0) boxes[1]?.let { f -> RoughPose.Next(img, f) } else null) } }
+        }
+
+        fun picture(t: Double, img: ByteArray): Pair<RoughPose.Person?, RoughPose.Person?> {
+            var detected = false
+            if (t - lastDet >= TRACK_S - 1e-6 || (retry && t - lastDet >= RETRY_S - 1e-6)) {
+                detect(t, img)
+                detected = true
+            }
+            var out = read(img)
+            if (!detected && (0..1).any { s -> had[s] && out[s].let { it == null || it.score < LOST } }) {
+                detect(t, img)
+                lostCalls++
+                out = read(img)
+            }
             retry = ref.any { it == null }
             for (s in 0..1) {
-                val p = out[s] ?: continue
+                val p = out[s]
+                had[s] = p != null && p.score >= LOST
+                if (p == null) continue
                 if (p.score < LOST) { retry = true; continue }
                 val cc = kpCenter(p) ?: continue
                 if (refC[s] == null) refC[s] = cc
@@ -495,7 +537,7 @@ class RoughDeepSearch(
         private const val TRIGGER_SHARE = 0.8
 
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v3:key-track6-retry3-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12_r1read_nearrow5-12"
+        const val METHOD = "deep-v3:key-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12_r1read_nearrow5-12"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }

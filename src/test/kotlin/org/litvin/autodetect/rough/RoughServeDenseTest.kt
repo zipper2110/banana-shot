@@ -7,6 +7,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -191,5 +192,30 @@ class RoughServeDenseTest {
         println("DENSE M1220 sure $sure of ${rows.size}")
         assertEquals(52, rows.size)
         assertEquals(51, sure)
+    }
+
+    @Test
+    fun `all tosses are the episodes in time order and the first one is the toss`() {
+        val nu = listOf(-1.0, 0.9, 0.9, -1.0) + List(20) { -1.0 } + listOf(0.8, 1.0, -1.0)
+        val fu = List(12) { -1.0 } + listOf(0.9, 0.9, -1.0) + List(12) { -1.0 }
+        val p = pics(nu, fu)
+        val all = RoughServeDense.tosses(p)
+        assertEquals(listOf(true, false, true), all.map { it.near })
+        assertEquals(RoughServeDense.toss(p), all.first())
+        // both ends up at the same time: neither of the 2 episodes counts
+        assertEquals(0, RoughServeDense.tosses(pics(listOf(-1.0, 0.9, 0.9, -1.0), listOf(-1.0, -1.0, 0.9, 0.9))).size)
+    }
+
+    @Test
+    fun `each serve of all tosses takes its side from the pictures after the toss before`() {
+        // near toss at the start with the near player right of the far player (deuce), a second near toss later with the
+        // near player left (ad)
+        val nu = listOf(-1.0, 0.9, 0.9, -1.0) + List(20) { -1.0 } + listOf(0.8, 1.0, -1.0)
+        val fu = List(27) { -1.0 }
+        val p = nu.indices.map { RoughServeDense.Pic(-1.0 + it * 0.1, near(nu[it], if (it < 10) 1100f else 700f), far(fu[it], 900f)) }
+        val all = RoughServeDense.serves(p) { RoughServeDense.singles(it) }
+        assertEquals(listOf(true, true), all.map { it.first.near })
+        assertEquals(RoughServeDense.singles(p).side, all[0].second.side)
+        assertNotEquals(all[0].second.side, all[1].second.side)
     }
 }

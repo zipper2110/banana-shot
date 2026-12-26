@@ -75,3 +75,43 @@ time. Igor: no limit on the count; report the false finds and the calls.
 - Stop rules: a run that is 2 times over its time (limit.py); an error; the old run of master not equal to the
   saved old run in the finds (then the saved files are not the reference).
 - The user cannot use the GPU during these 44 min.
+
+# Part 2, changed by the user: a static quick look at 4/s (plan, 2026-12-26)
+
+The stepped quick look and the open-gap rule wait for the later speed work (commit b4ecec74, branch s5/quick-steps).
+This part is on branch s5/quick-look-4 (fix 1 + the switches below). The app default stays the method of fix 1.
+
+## The change (RoughDeepSearch.Quick, lab switches of DeepSpeedCheckMain)
+
+- rate 4: the trigger pass reads the keyframes and, between each 2 keyframes, the frames nearest the quarters (one
+  decode of all frames, one Tracker on all pictures). rate 1 = today.
+- allTosses: each toss of a group is a serve (RoughServeDense.serves: the side of each toss from the pictures after
+  the toss before). Off = only the first toss (today).
+- close: close4 = today; close10 = all pictures of the 10/s grid; close4q = the 4/s pictures and the trigger-pass
+  pictures in the same window. close4q is the answer to the Stas case (76:25.0): a quick look at 4/s starts the
+  group 0.25 s earlier, the 4/s grid of the close look shifts, and the toss rule does not get its 2 pictures. The
+  quick-look pictures are added, so a shift of the grid cannot remove them. At most 4 + rate pictures each second.
+- variants: the close look reads the 10/s grid, and one run gives the finds of the 3 close looks with both toss
+  rules (6 variants). The 4/s result is the part of the 10/s pictures on the 4/s grid; the boxes come from the same
+  detector anchors, so these poses are the poses of a 4/s read.
+
+## Small part (GO from the manager): Yana #28, #33, #104
+
+- Input: qlook/ctx_m1220_small.json = a_base/ctx_m1220.json with 3 ranges (from the row before to the row after each
+  point): 1289.0-1343.7, 1500.0-1548.7, 4283.0-4350.7 (84 s of gaps).
+- Runs: run_q4.py small: quick rate 1 (fix 1) and rate 4, each with the 6 variants. Code: commit of this text,
+  class snapshot qlook/classes4. Under the heavy lock, limit.py 10 min. Not a TIME run.
+- Truth and score: qlook/score_q4.py (truth.serve_class; missed = marked point with no row; false = "none"; lost =
+  a point of the saved run of today that the variant does not find).
+- Saved data of today (a_speed/full_m1220_s12.json): no group at the 3 points.
+  #28: the near player missing 1317.8-1319.8 (fix 1).
+  #33 (near server): the highest near wrist at the 1/s pictures is 0.28 at 1518.8 (limit 0.3).
+  #104 (far server): the highest far wrist is 0.25 at 4302.3.
+  (My arm-height reading of the saved keypoints.)
+- Predictions, written before the run:
+  - rate 1 (fix 1), all variants: #28 found; #33 and #104 not found (no trigger at 1/s); 0 false finds.
+  - rate 4, all variants: #28, #33 and #104 found (a guess: at 4/s a picture nearer the top of the toss is over
+    0.3); false finds 0 to 2 in these 84 s.
+  - close10 and close4q give the same points as close4 here; "all tosses" gives the same points (1 serve each).
+- Stop rule: rate 1 does not find #28 (fix 1 does not work in this build): stop, no rate 4 conclusion.
+- Time (calculated): about 1 min for rate 1 and 1.5 min for rate 4, with the model loads.

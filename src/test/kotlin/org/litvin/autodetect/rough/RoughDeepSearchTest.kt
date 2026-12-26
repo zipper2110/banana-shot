@@ -336,4 +336,39 @@ class RoughDeepSearchTest {
         assertEquals(listOf(0.0, 3.0, 6.0), r.detectTimes)
         assertEquals(0, tr.lostCalls)
     }
+
+    // the quick look at 4/s and the close look at 10/s (lab switches, 2026-12-26)
+
+    @Test
+    fun `the quick look at 4 each second adds the frames nearest the quarters between the keyframes`() {
+        val key = listOf(0.0, 1.0, 2.0)
+        val frames = (0..40).map { it * 0.05 }
+        val four = RoughDeepSearch.moreTimes(key, frames, 4)
+        assertEquals(listOf(0.25, 0.5, 0.75, 1.25, 1.5, 1.75), four.map { Math.round(it * 100) / 100.0 })
+        assertEquals(0, RoughDeepSearch.moreTimes(key, frames, 1).size)
+        // no frame between the keyframes: nothing to add
+        assertEquals(0, RoughDeepSearch.moreTimes(key, key, 4).size)
+    }
+
+    @Test
+    fun `the close look at 10 each second holds all pictures of the close look at 4 each second`() {
+        val frames = DoubleArray(30 * 60) { it / 30.0 }
+        for ((a, b) in listOf(10.0 to 10.0, 12.3 to 15.9, 30.07 to 31.0)) {
+            val p4 = RoughDeepSearch.densePlan(frames, a, b)
+            val p10 = RoughDeepSearch.densePlan(frames, a, b, RoughDeepSearch.TEN_RATE)
+            assertContentEquals(p4.ten, p10.ten)
+            assertEquals(p4.anchors, p10.anchors)
+            assertTrue(p10.sub.containsAll(p4.sub), "$a-$b")
+            assertTrue(p10.sub.size > 2 * p4.sub.size)
+        }
+    }
+
+    @Test
+    fun `the quick switches name their variants and the default is the method of today`() {
+        assertEquals(RoughDeepSearch.Quick(1, false, RoughDeepSearch.Quick.CLOSE_4, false), RoughDeepSearch.Quick())
+        assertEquals("close10 all", RoughDeepSearch.Quick.name(RoughDeepSearch.Quick.CLOSE_10, true))
+        assertEquals("close4 first", RoughDeepSearch.Quick.name(RoughDeepSearch.Quick.CLOSE_4, false))
+        assertTrue(runCatching { RoughDeepSearch.Quick(close = "close8") }.isFailure)
+        assertTrue(runCatching { RoughDeepSearch.Quick(rate = 0) }.isFailure)
+    }
 }

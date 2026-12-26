@@ -223,6 +223,25 @@ class RoughDeepSearchTest {
     }
 
     @Test
+    fun `singles take the most common trusted row court of the file too, for the far player`() {
+        val a = doubleArrayOf(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
+        val rows = listOf(row(10.0, 20.0), row(30.0, 40.0), row(120.0, 130.0))
+        val c = RoughDeepSearch.courtsOf(input(rows, files = listOf(file(0.0, 100), file(100.0, 100)), serves = List(3) { RoughServe.Serve(null, null) },
+            courts = listOf(a, a, null)))
+        assertContentEquals(a, c[0])
+        assertNull(c[1])
+        // no serve step: no court (the rule of the middle)
+        assertTrue(RoughDeepSearch.courtsOf(input(rows)).all { it == null })
+    }
+
+    @Test
+    fun `the method names the court rule of the far player, so older saved parts are not used`() {
+        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v4:"))
+        assertTrue("-lostnow-" in RoughDeepSearch.METHOD)
+        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt"))
+    }
+
+    @Test
     fun `the saved parts come back with the same key and go with another key`() {
         val dir = Files.createTempDirectory("deep").toFile()
         try {

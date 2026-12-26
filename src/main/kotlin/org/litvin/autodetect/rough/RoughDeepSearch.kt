@@ -25,6 +25,9 @@ import kotlin.math.ceil
  *    last crop pose. The pose on the 2 player boxes ([GROW] larger). A trigger: the near wrist, or the wrist of a far
  *    player of [FAR_MIN_PX] or more, is [TRIGGER] or more ([RoughServe.wristUp]). Triggers less than [MERGE_S] apart
  *    are one group.
+ *    Singles (S5 T3, 2026-12-26): with a trusted court of the file (the most common trusted row court of the serve step,
+ *    [courtsOf]), the far player of each detector picture is the person nearest to the doubles court
+ *    ([RoughServe.nearFar]); with no trusted court, the rule of the middle. Doubles: the rule of the middle.
  * 3. A group that starts within [EDGE_AFTER_END_S] after the end of a found or removed row is not read (it belongs to
  *    the row).
  * 4. Dense read of each group: the pictures of the lab 10/s grid ([TEN_FROM_S]..[TEN_TO_S] around the group) nearest to
@@ -32,7 +35,7 @@ import kotlin.math.ceil
  *    detector on the grid picture nearest each whole second, the pose on the 2 player boxes, linear between these
  *    pictures (as [RoughServeDense.boxAt]). The toss by [RoughServeDense.toss]; the side: singles the diagonal rule
  *    ([RoughServeDense.singles]), doubles the court rule ([RoughServeDense.doubles] with the most common trusted row
- *    court of the file).
+ *    court of the file). Singles: the far player of the detector pictures by the court rule of step 2.
  * 5. Filters: no toss less than [EDGE_BEFORE_START_S] before the start of a found or removed row, and no toss inside
  *    such a row.
  * 6. Fault rules (bwd.py, the backward variant 5-12 s, row start): forward, the next row read of the same end and
@@ -201,6 +204,10 @@ class RoughDeepSearch(
         val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "deep-search-pictures").apply { isDaemon = true } }
         try {
             return RoughPose(File(modelDir, RoughPose.DETECTOR_FILE), File(modelDir, RoughPose.POSE_FILE), threads, cancel = cancel).use { pose ->
+                // the court of each file: doubles for the side rule, singles for the far player (the person nearest to the court)
+                val courts = courtsOf(input)
+                fun farCourt(j: Int): ((Double, Double) -> DoubleArray)? =
+                    if (input.doubles) null else courts.getOrNull(j)?.let { RoughServeStage.courtMap(it) }
                 // 2. the trigger pass, gap by gap, in parts of [CHUNK] keyframes; the reader decodes the next part
                 val triggers = arrayOfNulls<DoubleArray>(gaps.size)
                 for ((k, g) in gaps.withIndex()) store?.triggers(k)?.let { triggers[k] = it.times; pictures += it.pictures; calls += it.detectorCalls }
@@ -240,7 +247,7 @@ class RoughDeepSearch(
                     val g = gaps[p.k]
                     val f = files[g.file]
                     val (w, h) = RoughMedia.frameSize(f.probe)
-                    if (p.first) { tracker = Tracker(pose, w, h); found = ArrayList(); gapPictures = 0; gapCalls = 0 }
+                    if (p.first) { tracker = Tracker(pose, w, h, farCourt(g.file)); found = ArrayList(); gapPictures = 0; gapCalls = 0 }
                     for ((j, img) in decoded.withIndex()) {
                         if (cancel()) throw InterruptedException("stopped")
                         val t = p.times[j]
@@ -280,7 +287,6 @@ class RoughDeepSearch(
                 }
                 val denseStart = System.nanoTime()
                 // 4. the dense read of each group; the reader decodes the pictures of the next group
-                val courts = courtsOf(input)
                 val tosses = arrayOfNulls<RoughDeepStore.Toss>(groups.size)
                 val todo = read.filter { (k, _) ->
                     val saved = store?.dense(k) ?: return@filter true
@@ -325,7 +331,7 @@ class RoughDeepSearch(
                     val (w, h) = RoughMedia.frameSize(f.probe)
                     val img = HashMap<Int, ByteArray?>()
                     plan.read.forEachIndexed { q, idx -> img[idx] = decoded.getOrNull(q) }
-                    val r = denseRead(pose, plan, img, w, h, cancel) { idx ->
+                    val r = denseRead(pose, plan, img, w, h, cancel, farCourt(gr.file)) { idx ->
                         media.framesAt(f.video, f.probe, doubleArrayOf(plan.ten[idx]), false, startOf(gr.file)).firstOrNull()
                     }
                     val p4 = if (ten) densePlan4(k) else plan
@@ -410,8 +416,9 @@ class RoughDeepSearch(
         fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?): RoughPose.Person
     }
 
-    private class ModelReader(private val pose: RoughPose) : PoseReader {
-        override fun players(img: ByteArray, w: Int, h: Int) = pose.players(img, w, h)
+    /** The models; [toCourt]: the court rule of the far player of the detector (null: the rule of the middle). */
+    private class ModelReader(private val pose: RoughPose, private val toCourt: ((Double, Double) -> DoubleArray)? = null) : PoseReader {
+        override fun players(img: ByteArray, w: Int, h: Int) = pose.players(img, w, h, toCourt)
         override fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?) = pose.poseBox(img, w, h, box, next)
     }
 
@@ -422,9 +429,10 @@ class RoughDeepSearch(
      * [LOST], the detector runs again on the same picture, and the poses of that picture come from the new boxes
      * (Yana's match, point 28: the near player walked out of the box 2 s before the toss, and the box stayed on an
      * empty place for 3 s). Still missing after it: the next detector after [RETRY_S], as before.
+     * [toCourt]: the court rule of the far player of the detector ([RoughServe.nearFar]); null: the rule of the middle.
      */
     internal class Tracker(private val pose: PoseReader, private val w: Int, private val h: Int) {
-        constructor(pose: RoughPose, w: Int, h: Int) : this(ModelReader(pose), w, h)
+        constructor(pose: RoughPose, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)? = null) : this(ModelReader(pose, toCourt), w, h)
 
         private var lastDet = Double.NEGATIVE_INFINITY
         private val ref = arrayOfNulls<RoughPose.Person>(2)
@@ -500,15 +508,16 @@ class RoughDeepSearch(
     /**
      * The dense read: the detector ([RoughServe.nearFar]) on the anchors that the boxes need (from the read pictures out,
      * until the player is found), the pose on the 2 player boxes of each read picture. [img] has the decoded pictures
-     * (index in [DensePlan.ten]); [more] decodes a picture that is not in it.
+     * (index in [DensePlan.ten]); [more] decodes a picture that is not in it. [toCourt]: the court rule of the far
+     * player ([RoughServe.nearFar]); null: the rule of the middle.
      */
     private fun denseRead(pose: RoughPose, plan: DensePlan, img: HashMap<Int, ByteArray?>, w: Int, h: Int, cancel: () -> Boolean,
-                          more: (Int) -> ByteArray?): DenseRead {
+                          toCourt: ((Double, Double) -> DoubleArray)?, more: (Int) -> ByteArray?): DenseRead {
         var calls = 0
         val det = HashMap<Int, Pair<RoughPose.Person?, RoughPose.Person?>?>()
         fun players(a: Int): Pair<RoughPose.Person?, RoughPose.Person?>? = det.getOrPut(a) {
             val pic = if (img.containsKey(a)) img[a] else more(a).also { img[a] = it }
-            pic?.let { calls++; pose.players(it, w, h) }
+            pic?.let { calls++; pose.players(it, w, h, toCourt) }
         }
         fun player(a: Int, near: Boolean): RoughPose.Person? = players(a)?.let { if (near) it.first else it.second }
         // true when boxAt(i, near) needs no new detector run (the anchors that it reads are done)
@@ -627,7 +636,7 @@ class RoughDeepSearch(
         private const val TRIGGER_SHARE = 0.8
 
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v3:key-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12_r1read_nearrow5-12"
+        const val METHOD = "deep-v4:key-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }
@@ -788,7 +797,10 @@ class RoughDeepSearch(
             return if (x.side == null || otherEnd) Drop.NEAR_ROW else null
         }
 
-        /** Doubles: for each file, the most common trusted row court of its rows ([RoughServeStage.Output.courts]), or null. */
+        /**
+         * For each file, the most common trusted row court of its rows ([RoughServeStage.Output.courts]), or null. Doubles:
+         * the side rule; singles (since 2026-12-26): the far player rule.
+         */
         internal fun courtsOf(input: Input): List<DoubleArray?> {
             val courts = input.serve?.courts ?: emptyList()
             return input.files.indices.map { j ->

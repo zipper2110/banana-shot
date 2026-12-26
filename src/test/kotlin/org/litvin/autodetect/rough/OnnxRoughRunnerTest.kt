@@ -545,8 +545,10 @@ class OnnxRoughRunnerTest {
         // doubles with no project court: the serve step found the court by itself at 2 of 3 rows, so no warning
         assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(3, found, doubles = true, models = true))
         assertEquals(listOf(OnnxRoughRunner.NO_COURT_WARNING), OnnxRoughRunner.serveWarnings(3, none, doubles = true, models = true))
-        // singles have no court step; no rows: nothing to warn about
+        // singles: no court warning; no rows: nothing to warn about
         assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(3, RoughServeStage.Output(serves, emptySet(), 9), doubles = false, models = true))
+        // singles with row courts (the far player rule since 2026-12-26), none of them trusted: no court warning
+        assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(3, RoughServeStage.Output(serves, emptySet(), 9, listOf(null, null, null)), doubles = false, models = true))
         assertEquals(emptyList<String>(), OnnxRoughRunner.serveWarnings(0, null, doubles = true, models = true))
         // no serve models: the serve step does not run
         assertEquals(listOf(OnnxRoughRunner.NO_SERVE_MODELS_WARNING), OnnxRoughRunner.serveWarnings(3, null, doubles = true, models = false))
@@ -557,9 +559,11 @@ class OnnxRoughRunnerTest {
     fun `the court counts of the result are the counts of the serve warnings, and singles have none`() {
         val serves = List(3) { RoughServe.Serve(null, null) }
         val court = DoubleArray(8)
-        assertEquals(mapOf("found" to 2, "rows" to 3), OnnxRoughRunner.courtJson(RoughServeStage.Output(serves, emptySet(), 9, listOf(court, court, null))))
-        assertEquals(mapOf("found" to 0, "rows" to 3), OnnxRoughRunner.courtJson(RoughServeStage.Output(serves, emptySet(), 9, listOf(null, null, null))))
-        assertEquals(null, OnnxRoughRunner.courtJson(RoughServeStage.Output(serves, emptySet(), 9)))
+        assertEquals(mapOf("found" to 2, "rows" to 3), OnnxRoughRunner.courtJson(RoughServeStage.Output(serves, emptySet(), 9, listOf(court, court, null), doubles = true)))
+        assertEquals(mapOf("found" to 0, "rows" to 3), OnnxRoughRunner.courtJson(RoughServeStage.Output(serves, emptySet(), 9, listOf(null, null, null), doubles = true)))
+        assertEquals(null, OnnxRoughRunner.courtJson(RoughServeStage.Output(serves, emptySet(), 9, doubles = true)))
+        // singles: the serve step finds the row courts too (the far player rule), but the result has no court field
+        assertEquals(null, OnnxRoughRunner.courtJson(RoughServeStage.Output(serves, emptySet(), 9, listOf(court, court, null))))
         assertEquals(null, OnnxRoughRunner.courtJson(null))
     }
 

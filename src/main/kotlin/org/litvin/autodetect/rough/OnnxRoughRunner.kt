@@ -735,11 +735,12 @@ class OnnxRoughRunner(
          */
         /**
          * Detection steps (S4, the author 2026-12-18): the rows with an ok court ("found") and the rows that the serve
-         * step checked ("rows"), the same counts as [serveWarnings], for the analytics. Null when the serve step has no
-         * court rows (singles): then the result has no "court" field.
+         * step checked ("rows"), the same counts as [serveWarnings], for the analytics. Null for singles (then the result
+         * has no "court" field, as before): since 2026-12-26 the serve step also finds the court of singles rows (the far
+         * player rule), but the field stays a doubles field.
          */
         internal fun courtJson(serve: RoughServeStage.Output?): Map<String, Int>? =
-            serve?.courts?.takeIf { it.isNotEmpty() }?.let { courts -> mapOf("found" to courts.count { it != null }, "rows" to courts.size) }
+            serve?.takeIf { it.doubles }?.courts?.takeIf { it.isNotEmpty() }?.let { courts -> mapOf("found" to courts.count { it != null }, "rows" to courts.size) }
 
         internal fun serveWarnings(rows: Int, serve: RoughServeStage.Output?, doubles: Boolean, models: Boolean): List<String> {
             if (rows == 0) return emptyList()

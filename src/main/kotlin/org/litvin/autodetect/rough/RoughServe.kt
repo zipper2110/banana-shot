@@ -84,11 +84,28 @@ object RoughServe {
      * in the lower 55 % of the picture, at least 150 px tall; the far player = the person nearest to the middle among
      * those above the middle of the near player, 40 px to 0.7 x the near height tall, within 620 px of the middle.
      */
-    fun nearFar(people: List<RoughPose.Person>, w: Int, h: Int): Pair<RoughPose.Person?, RoughPose.Person?> {
+    fun nearFar(people: List<RoughPose.Person>, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)? = null): Pair<RoughPose.Person?, RoughPose.Person?> {
         val r = nearPlayer(people, h) ?: return null to null
         val mid = w / 2.0
-        return r to farCandidates(people, r, w).minByOrNull { abs(it.cx - mid) }
+        val c = farCandidates(people, r, w)
+        if (toCourt == null) return r to c.minByOrNull { abs(it.cx - mid) }
+        return r to c.minWithOrNull(compareBy<RoughPose.Person>({ outsideCourt(toCourt(it.cx.toDouble(), it.y2.toDouble())) }, { abs(it.cx - mid) }))
     }
+
+    /**
+     * T3 (S5, 2026-12-25): the metres between the court point [m] (x, y in m, as [courtMap]) and the doubles court; 0
+     * inside it. With a court map, [nearFar] takes as the far player the candidate whose feet (the box bottom middle)
+     * are nearest to the doubles court; a tie (in practice: 2 or more inside it) takes the one nearest to the middle.
+     * The rule of the middle alone took a seated spectator in Vika's match (51:36 to 52:05, 4 far serves lost).
+     * The app (2026-12-26): singles only (the serve step and the deep search, with the trusted court of the row or the
+     * file); doubles keep the rule of the middle.
+     */
+    fun outsideCourt(m: DoubleArray): Double =
+        hypot(maxOf(0.0, abs(m[0]) - DOUBLES_HALF_W), maxOf(0.0, abs(m[1]) - DOUBLES_HALF_L))
+
+    /** Half the width and half the length of the doubles court (m). */
+    const val DOUBLES_HALF_W = 10.97 / 2
+    const val DOUBLES_HALF_L = 23.77 / 2
 
     /**
      * [nearFar] that reads only the poses that its rule needs (S5, 2026-12-25: the deep search, 1.3 of 2.85 poses for
@@ -97,9 +114,13 @@ object RoughServe {
      * The order: near = the boxes with the bottom in the lower 55 %, tallest first, until one has a score above 0.5
      * (under 150 px: no near player); far = the boxes that pass the size and place limits of this near player, nearest
      * to the middle first, until one has a score above 0.4. A pose is read at most once. The result is that of
-     * [nearFar] on the people of all boxes (a tie keeps the list order, as maxByOrNull and minByOrNull).
+     * [nearFar] on the people of all boxes (a tie keeps the list order, as maxByOrNull and minByOrNull). With
+     * [toCourt], the far order is that of the court rule of [nearFar]: nearest to the doubles court first, then nearest
+     * to the middle.
      */
-    fun nearFar(boxes: List<FloatArray>, w: Int, h: Int, pose: (Int, Int) -> RoughPose.Person): Pair<RoughPose.Person?, RoughPose.Person?> {
+    fun nearFar(
+        boxes: List<FloatArray>, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)? = null, pose: (Int, Int) -> RoughPose.Person,
+    ): Pair<RoughPose.Person?, RoughPose.Person?> {
         val read = HashMap<Int, RoughPose.Person>()
         fun first(order: List<Int>, score: Double, stop: (Int) -> Boolean = { false }): RoughPose.Person? {
             for ((q, i) in order.withIndex()) {
@@ -117,7 +138,10 @@ object RoughServe {
         val far = boxes.indices.filter {
             val b = boxes[it]
             b[3] < r.y1 + 0.5 * r.height && height(b) > 40 && height(b) < 0.7 * r.height && abs(cx(b) - mid) < 620
-        }.sortedBy { abs(cx(boxes[it]) - mid) }
+        }.let { f ->
+            if (toCourt == null) f.sortedBy { abs(cx(boxes[it]) - mid) }
+            else f.sortedWith(compareBy({ outsideCourt(toCourt(cx(boxes[it]).toDouble(), boxes[it][3].toDouble())) }, { abs(cx(boxes[it]) - mid) }))
+        }
         return r to first(far, 0.4)
     }
 
@@ -153,14 +177,15 @@ object RoughServe {
      * E468 singles, no court: the end of the higher raised wrist of the near and the far player (at least [UP]); the
      * side by the diagonal rule: deuce when the near player stands right of the far player (median over the pictures
      * up to the row start, at least [SIDE_DX] apart). The far wrist counts only for a far player near the median far
-     * player of the row ([FAR_TRACK_PX]) and at least [FAR_MIN_PX] tall.
+     * player of the row ([FAR_TRACK_PX]) and at least [FAR_MIN_PX] tall. [toCourt]: the trusted court of the row (S5,
+     * 2026-12-26): the far player by the court rule of [nearFar]; null: the rule of the middle.
      */
-    fun singles(frames: List<Frame>, w: Int, h: Int): Serve {
+    fun singles(frames: List<Frame>, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)? = null): Serve {
         val nu = ArrayList<Double>()
         val far = ArrayList<RoughPose.Person>()
         val dx = ArrayList<Double>()
         for (f in frames.sortedBy { it.ds }) {
-            val (r, fr) = nearFar(f.people, w, h)
+            val (r, fr) = nearFar(f.people, w, h, toCourt)
             if (r != null) nu.add(wristUp(r))
             if (fr != null) far.add(fr)
             if (r != null && fr != null && f.ds <= 0) dx.add((r.cx - fr.cx).toDouble())

@@ -336,4 +336,77 @@ class RoughDeepSearchTest {
         assertEquals(listOf(0.0, 3.0, 6.0), r.detectTimes)
         assertEquals(0, tr.lostCalls)
     }
+
+    // the stepped quick look (part 2 of the quick-look work, 2026-12-26)
+
+    @Test
+    fun `a later step reads the frame nearest each new place between the pictures of step 1`() {
+        val key = listOf(0.0, 1.0, 2.0)
+        val frames = (0..40).map { it * 0.05 }
+        val two = RoughDeepSearch.newTimes(key, frames, 2, emptyList())
+        assertEquals(listOf(0.5, 1.5), two.map { Math.round(it * 100) / 100.0 })
+        // 4/s after 2/s: only the quarter places 1/4 and 3/4, not the half place again
+        val four = RoughDeepSearch.newTimes(key, frames, 4, listOf(2))
+        assertEquals(listOf(0.25, 0.75, 1.25, 1.75), four.map { Math.round(it * 100) / 100.0 })
+        // 4/s as the first later step: all 3 places
+        assertEquals(6, RoughDeepSearch.newTimes(key, frames, 4, emptyList()).size)
+        // no frame between the keyframes: no new picture
+        assertEquals(0, RoughDeepSearch.newTimes(key, key, 2, emptyList()).size)
+    }
+
+    @Test
+    fun `a gap is complete when the found rows around it show the same end and the other side`() {
+        val rows = listOf(row(10.0, 20.0), row(30.0, 40.0), row(50.0, 60.0), row(70.0, 80.0), row(90.0, 100.0))
+        fun gapsOpen(serves: List<RoughServe.Serve>, removed: Set<Int> = emptySet()): List<Boolean> {
+            val inp = RoughDeepSearch.Input(listOf(file(0.0, 200)), rows, RoughServeStage.Output(serves, removed, 0), emptyList(), false, 0.0..120.0)
+            return RoughDeepSearch.gaps(inp).map { RoughDeepSearch.open(inp, it) }
+        }
+        val d = RoughServe.Serve(true, "deuce")
+        val a = RoughServe.Serve(true, "ad")
+        val fd = RoughServe.Serve(false, "deuce")
+        // gaps: 0-10 (no row before: open), 20-30, 40-50, 60-70, 80-90, 100-120 (no row after: open)
+        assertEquals(listOf(true, false, true, true, true, true), gapsOpen(listOf(d, a, a, fd, RoughServe.Serve(false, null))))
+        // 20-30 complete; 40-50 the same side two times; 60-70 the server end changes; 80-90 a read that is not sure
+        // a removed row (a fault): the found rows around it decide. Row 2 is removed, so the gaps 40-50 and 60-70 are both
+        // between row 1 (ad) and row 3 (deuce): complete. With row 2 as a found row, 40-50 shows the same side two times.
+        assertEquals(listOf(true, false, false, false, false, true), gapsOpen(listOf(d, a, a, d, a), removed = setOf(2)))
+        assertEquals(listOf(true, false, true, false, false, true), gapsOpen(listOf(d, a, a, d, a)))
+        // no serve step: all gaps open
+        val inp = input(rows, range = 0.0..120.0)
+        assertTrue(RoughDeepSearch.gaps(inp).all { RoughDeepSearch.open(inp, it) })
+    }
+
+    private fun look(rate: Int, gap: Int, t: Double?, near: Boolean = true, skip: String? = null) =
+        RoughDeepSearch.GroupLook(rate, gap, 0, (t ?: 0.0) - 1, (t ?: 0.0) + 1, skip, t?.let { RoughDeepSearch.Toss(it, near, "deuce", it - 1, it + 1) },
+            null, 0, 0.0)
+
+    @Test
+    fun `a variant takes the later steps only where the steps before gave no toss and the gap is open`() {
+        val looks = listOf(
+            look(1, 0, 10.0), look(2, 0, 30.0), // gap 0: step 1 has a toss
+            look(1, 1, null), look(2, 1, 60.0), look(4, 1, 70.0), // gap 1: the first toss in step 2
+            look(2, 2, null), look(4, 2, 90.0), // gap 2: the first toss in step 4
+            look(2, 3, 110.0), // gap 3: complete
+            look(4, 4, 130.0, skip = "done"), // not read
+            look(2, 5, 150.5), look(1, 5, 150.0), // the same toss in steps 1 and 2
+        )
+        val open = listOf(true, true, true, false, true, true)
+        fun times(rates: List<Int>, stop: Boolean, openOnly: Boolean) = RoughDeepSearch.chosen(looks, open, rates, stop, openOnly).map { it.t }
+        assertEquals(listOf(10.0, 150.0), times(listOf(1), false, false))
+        assertEquals(listOf(10.0, 60.0, 90.0, 150.0), times(listOf(1, 2, 4), true, true))
+        assertEquals(listOf(10.0, 60.0, 90.0, 110.0, 150.0), times(listOf(1, 2, 4), true, false))
+        assertEquals(listOf(10.0, 30.0, 60.0, 70.0, 90.0, 150.0), times(listOf(1, 2, 4), false, true))
+        assertEquals(listOf(10.0, 60.0, 150.0), times(listOf(1, 2), true, true))
+        // a toss of the other end is not the same toss
+        val other = listOf(look(1, 0, 10.0), look(2, 0, 10.5, near = false))
+        assertEquals(listOf(10.0, 10.5), RoughDeepSearch.chosen(other, listOf(true), listOf(1, 2), false, false).map { it.t })
+    }
+
+    @Test
+    fun `the steps start with the keyframes and go up`() {
+        assertEquals(listOf(1, 2, 4), RoughDeepSearch.Steps.parse("1-2-4", true, false).rates)
+        assertEquals(listOf(1), RoughDeepSearch.Steps().rates)
+        assertTrue(runCatching { RoughDeepSearch.Steps.parse("2-4", true, false) }.isFailure)
+        assertTrue(runCatching { RoughDeepSearch.Steps.parse("1-4-2", true, false) }.isFailure)
+    }
 }

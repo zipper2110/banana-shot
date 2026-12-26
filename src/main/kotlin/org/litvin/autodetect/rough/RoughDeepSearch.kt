@@ -5,6 +5,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -42,6 +43,7 @@ import kotlin.math.ceil
  * 7. Near-row rule (B-83, 2026-12-22): a toss [EDGE_BEFORE_START_S]..[NEAR_ROW_S] s before a row start is the first serve
  *    of that row when the toss has no side, or when the row read is sure and shows the other end ([Drop.NEAR_ROW]).
  * Time: while the models work on a part, a reader thread decodes the pictures of the next part (the same pictures).
+ * Lab only (S5, 2026-12-26): the stepped quick look ([Steps]); the default is step 1 only, the method above.
  * Lab (m1220 and the 5 lab matches, 2026-12-22): 18 of 18 known finds, -43 % of the trigger pass against no tracking.
  * Known limit: in doubles the tracked box can stay on the wrong far player up to [TRACK_S].
  */
@@ -117,7 +119,51 @@ class RoughDeepSearch(
         val seconds: Double,
         val triggerSeconds: Double = 0.0,
         val denseSeconds: Double = 0.0,
+        /** The lab of the stepped quick look ([Steps]); empty with the default steps. [variants]: the finds of each variant that the run can give. */
+        val variants: Map<String, List<Find>> = emptyMap(),
+        /** The counts of each step in each gap that it read. */
+        val stepGaps: List<StepGap> = emptyList(),
+        /** All trigger groups of all steps. */
+        val looks: List<GroupLook> = emptyList(),
+        /** For each gap: true when it is open ([open]). */
+        val open: List<Boolean> = emptyList(),
     )
+
+    /**
+     * The stepped quick look (the user's idea, 2026-12-26; lab only, the default is the method of today). [rates]: the
+     * steps; 1 = the keyframes (step 1, as today); a later rate r reads, between each 2 pictures of step 1, the frames
+     * nearest to the places 1/r .. (r-1)/r that no earlier step read. Each step has its own [Tracker] on its own pictures.
+     * A group of a later step is read only when its triggers are not all in the dense window of a group read before.
+     * [stop]: a gap gets the next step only when the dense read of the steps before gave no toss in it. [openOnly]: the
+     * steps after step 1 only in the open gaps ([open]). The run without stop and with all gaps also gives the finds
+     * of the other variants ([Output.variants]). The steps after step 1 are not saved for "Continue the run".
+     */
+    class Steps(val rates: List<Int> = listOf(1), val stop: Boolean = true, val openOnly: Boolean = false) {
+        init {
+            require(rates.isNotEmpty() && rates[0] == 1 && rates.zipWithNext().all { (a, b) -> b > a }) { "steps: $rates" }
+        }
+
+        companion object {
+            /** "1-2-4" and the 2 switches. */
+            fun parse(s: String, stop: Boolean, openOnly: Boolean) = Steps(s.split('-').map { it.trim().toInt() }, stop, openOnly)
+        }
+    }
+
+    /**
+     * The counts of the step of [rate] in the gap [gap]: [pictures] decoded, [withPerson] of them with a person,
+     * [calls] of the detector, [decodeSeconds] (the reader thread), [modelSeconds] (the models of the trigger pass).
+     */
+    class StepGap(val rate: Int, val gap: Int, val pictures: Int, val withPerson: Int, val calls: Int, val decodeSeconds: Double,
+                  val modelSeconds: Double)
+
+    /**
+     * A trigger group of the step of [rate]: [gap] (index), [file], [start] and [end] (the first and the last trigger,
+     * timeline s). [skip]: null when the dense read read it, "edge" (just after a row end), "done" (in the dense window of
+     * a group read before). [toss]: the toss as the finds use it (null: none); [all]: all tosses of its dense read
+     * (timeline s; null when read from a saved part); [calls] and [seconds] of its dense read.
+     */
+    class GroupLook(val rate: Int, val gap: Int, val file: Int, val start: Double, val end: Double, val skip: String?, val toss: Toss?,
+                    val all: List<RoughServeDense.Toss>?, val calls: Int, val seconds: Double)
 
     /** A gap of the file [file] (index in [Input.files]) from [t0] to [t1] (seconds of the file). */
     data class Gap(val file: Int, val t0: Double, val t1: Double)
@@ -152,6 +198,7 @@ class RoughDeepSearch(
         resume: File? = null,
         key: String = "",
         people: Pictures? = null,
+        steps: Steps = Steps(),
     ): Output {
         val wall = System.nanoTime()
         val files = input.files
@@ -181,10 +228,16 @@ class RoughDeepSearch(
                         c.mapIndexed { i, ts -> Part(k, ts.toDoubleArray(), i == 0, i == c.size - 1) }
                     }
                 }
+                val decodeNs = LongArray(gaps.size)
+                val modelNs = LongArray(gaps.size)
+                val stepGaps = ArrayList<StepGap>()
                 fun readPart(p: Part): Future<List<ByteArray?>> {
                     val f = files[gaps[p.k].file]
                     val start = startOf(gaps[p.k].file)
-                    return reader.submit<List<ByteArray?>> { media.framesAt(f.video, f.probe, p.times, !f.probe.fps1, start) }
+                    return reader.submit<List<ByteArray?>> {
+                        val t0 = System.nanoTime()
+                        media.framesAt(f.video, f.probe, p.times, !f.probe.fps1, start).also { decodeNs[p.k] += System.nanoTime() - t0 }
+                    }
                 }
                 var done = gapSeconds - parts.map { it.k }.distinct().sumOf { gaps[it].t1 - gaps[it].t0 }
                 var next = parts.firstOrNull()?.let { readPart(it) }
@@ -205,7 +258,9 @@ class RoughDeepSearch(
                         if (cancel()) throw InterruptedException("stopped")
                         val t = p.times[j]
                         if (img == null) continue
+                        val m0 = System.nanoTime()
                         val (n, fa) = tracker!!.picture(t, img)
+                        modelNs[p.k] += System.nanoTime() - m0
                         if (n != null || fa != null) gapPictures++
                         people?.picture("trigger", g.file, t, n, fa)
                         if (isTrigger(n, fa)) found.add(t + f.startS)
@@ -214,6 +269,7 @@ class RoughDeepSearch(
                         gapCalls = tracker!!.calls
                         triggers[p.k] = found.toDoubleArray()
                         store?.saveTriggers(p.k, RoughDeepStore.Triggers(triggers[p.k]!!, gapPictures, gapCalls))
+                        stepGaps.add(StepGap(1, p.k, parts.filter { it.k == p.k }.sumOf { it.times.size }, gapPictures, gapCalls, decodeNs[p.k] / 1e9, modelNs[p.k] / 1e9))
                         pictures += gapPictures
                         calls += gapCalls
                         done += g.t1 - g.t0
@@ -240,6 +296,9 @@ class RoughDeepSearch(
                 // 4. the dense read of each group; the reader decodes the pictures of the next group
                 val courts = courtsOf(input)
                 val tosses = arrayOfNulls<RoughDeepStore.Toss>(groups.size)
+                val allTosses = arrayOfNulls<List<RoughServeDense.Toss>>(groups.size)
+                val groupCalls = IntArray(groups.size)
+                val groupSeconds = DoubleArray(groups.size)
                 val todo = read.filter { (k, _) ->
                     val saved = store?.dense(k) ?: return@filter true
                     tosses[k] = saved.toss; pictures += saved.pictures; calls += saved.detectorCalls
@@ -263,6 +322,7 @@ class RoughDeepSearch(
                     if (cancel()) throw InterruptedException("stopped")
                     progress(TRIGGER_SHARE + (1 - TRIGGER_SHARE) * i / todo.size)
                     val (k, gr) = kv
+                    val g0 = System.nanoTime()
                     val (plan, pending) = nextD!!
                     val decoded = get(pending)
                     nextD = todo.getOrNull(i + 1)?.let { (k2, _) -> densePlan(k2).let { it to readDense(k2, it) } }
@@ -284,16 +344,107 @@ class RoughDeepSearch(
                     store?.saveDense(k, RoughDeepStore.Dense(tosses[k], pics, r.calls))
                     pictures += pics
                     calls += r.calls
+                    allTosses[k] = RoughServeDense.tosses(r.pics).map { it.copy(t = it.t + f.startS) }
+                    groupCalls[k] = r.calls
+                    groupSeconds[k] = (System.nanoTime() - g0) / 1e9
                 }
                 val denseS = (System.nanoTime() - denseStart) / 1e9
+                // the stepped quick look (lab, [Steps]): the groups of step 1, then each later step on its new pictures
+                val open = gaps.map { open(input, it) }
+                fun gapOf(file: Int, t: Double): Int {
+                    val x = t - files[file].startS
+                    return gaps.indices.firstOrNull { gaps[it].file == file && x >= gaps[it].t0 - 1e-6 && x <= gaps[it].t1 + 1e-6 } ?: -1
+                }
+                val readK = read.map { it.index }.toHashSet()
+                val looks = ArrayList<GroupLook>()
+                for ((k, gr) in groups.withIndex()) {
+                    looks.add(GroupLook(1, gapOf(gr.file, gr.start), gr.file, gr.start, gr.end, if (k in readK) null else "edge",
+                        tosses[k]?.let { Toss(it.t, it.near, it.side, gr.start, gr.end) }, allTosses[k], groupCalls[k], groupSeconds[k]))
+                }
+                // with stop, each step needs the dense read of the step before: one decode for each step; with no stop, all
+                // later steps in one decode (the full decode of a gap is the largest cost of a later step)
+                val later = steps.rates.drop(1)
+                val rounds = if (steps.stop) later.map { listOf(it) } else listOf(later).filter { it.isNotEmpty() }
+                var foundOf: Map<Int, Map<Int, List<Double>>> = emptyMap()
+                for (si in 1 until steps.rates.size) {
+                    val rate = steps.rates[si]
+                    val todo = gaps.indices.filter { k ->
+                        (!steps.openOnly || open[k]) && (!steps.stop || looks.none { it.gap == k && it.skip == null && it.toss != null })
+                    }
+                    val round = rounds.first { rate in it }
+                    if (rate == round.first()) {
+                        foundOf = stepTriggers(pose, reader, media, files, gaps, todo, round, steps.rates.subList(1, si), ::startOf, cancel, people, stepGaps)
+                        stepGaps.filter { it.rate in round }.forEach { pictures += it.withPerson; calls += it.calls }
+                    }
+                    val found = foundOf[rate] ?: emptyMap()
+                    // the groups of this step, gap by gap
+                    val news = ArrayList<Pair<Int, Group>>()
+                    for (k in todo) {
+                        var cur: Group? = null
+                        for (t in found[k] ?: continue) {
+                            val c = cur
+                            if (c != null && t - c.end < MERGE_S) c.end = t else Group(gaps[k].file, t, t).also { cur = it; news.add(k to it) }
+                        }
+                    }
+                    val toRead = ArrayList<Pair<Int, Group>>()
+                    for ((k, gr) in news) {
+                        val end = rowSpans.filter { it.second <= gr.start }.maxOfOrNull { it.second }
+                        val why = when {
+                            end != null && gr.start - end <= EDGE_AFTER_END_S -> "edge"
+                            looks.any { it.skip == null && it.file == gr.file && gr.start >= it.start + DENSE_FROM_S - 1e-6 &&
+                                gr.end <= it.end + DENSE_TO_S + 1e-6 } -> "done"
+                            else -> null
+                        }
+                        if (why != null) looks.add(GroupLook(rate, k, gr.file, gr.start, gr.end, why, null, null, 0, 0.0)) else toRead.add(k to gr)
+                    }
+                    for ((k, gr) in toRead) {
+                        if (cancel()) throw InterruptedException("stopped")
+                        val g0 = System.nanoTime()
+                        val f = files[gr.file]
+                        val (w, h) = RoughMedia.frameSize(f.probe)
+                        val plan = densePlan(f.probe.frameTimes, gr.start - f.startS, gr.end - f.startS)
+                        val start = startOf(gr.file)
+                        val decoded = plan.read.map { plan.ten[it] }.chunked(RoughServeStage.DENSE_CHUNK)
+                            .flatMap { media.framesAt(f.video, f.probe, it.toDoubleArray(), false, start) }
+                        val img = HashMap<Int, ByteArray?>()
+                        plan.read.forEachIndexed { q, idx -> img[idx] = decoded.getOrNull(q) }
+                        val r = denseRead(pose, plan, img, w, h, cancel) { idx ->
+                            media.framesAt(f.video, f.probe, doubleArrayOf(plan.ten[idx]), false, start).firstOrNull()
+                        }
+                        r.pics.forEach { people?.picture("dense$rate", gr.file, it.t, it.near, it.far) }
+                        val court = courts[gr.file]
+                        val s = if (input.doubles) (court?.let { RoughServeDense.doubles(r.pics, RoughServeStage.courtMap(it)) }
+                            ?: RoughServeDense.toss(r.pics)?.let { RoughServe.Serve(it.near, null) } ?: RoughServe.Serve(null, null))
+                        else RoughServeDense.singles(r.pics)
+                        val toss = RoughServeDense.toss(r.pics)
+                        pictures += r.pics.count { it.near != null || it.far != null }
+                        calls += r.calls
+                        looks.add(GroupLook(rate, k, gr.file, gr.start, gr.end, null,
+                            if (toss == null || s.near == null) null else Toss(toss.t + f.startS, s.near, s.side, gr.start, gr.end),
+                            RoughServeDense.tosses(r.pics).map { it.copy(t = it.t + f.startS) }, r.calls, (System.nanoTime() - g0) / 1e9))
+                    }
+                }
                 // 5. and 6. the filters and the fault rules
                 val reads = input.rows.indices.map { input.serve?.serves?.getOrNull(it) }
-                val (finds, gone) = decide(
+                val rowReads = input.rows.mapIndexed { i, r -> RowRead(r.start, RoughRows.wholeEnd(r), reads[i]) }.sortedBy { it.start }
+                val (finds, gone) = if (steps.rates.size == 1) decide(
                     read.mapNotNull { (k, gr) -> tosses[k]?.let { Toss(it.t, it.near, it.side, gr.start, gr.end) } },
-                    input.rows.mapIndexed { i, r -> RowRead(r.start, RoughRows.wholeEnd(r), reads[i]) }.sortedBy { it.start },
+                    rowReads,
                     input.r1)
+                else decide(chosen(looks, open, steps.rates, steps.stop, steps.openOnly), rowReads, input.r1)
+                val variants = LinkedHashMap<String, List<Find>>()
+                if (steps.rates.size > 1) for (n in 1..steps.rates.size) {
+                    val r = steps.rates.subList(0, n)
+                    val stops = if (n == 1) listOf(false) else if (steps.stop) listOf(true) else listOf(true, false)
+                    val opens = if (n == 1) listOf(false) else if (steps.openOnly) listOf(true) else listOf(true, false)
+                    for (st in stops) for (op in opens) {
+                        val name = r.joinToString("-") + if (n == 1) "" else (if (st) " stop" else " all") + (if (op) " open" else " every")
+                        variants[name] = decide(chosen(looks, open, r, st, op), rowReads, input.r1).first
+                    }
+                }
                 progress(1.0)
-                Output(finds, dropped + gone, gaps.size, gapSeconds, groups.size, pictures, calls, (System.nanoTime() - wall) / 1e9, triggerS, denseS)
+                Output(finds, dropped + gone, gaps.size, gapSeconds, groups.size, pictures, calls, (System.nanoTime() - wall) / 1e9, triggerS, denseS,
+                    variants, stepGaps, looks, open)
                     .also { logger.info { summary(it) } }
             }
         } finally {
@@ -310,6 +461,77 @@ class RoughDeepSearch(
 
     /** A trigger group: the file and the first and the last trigger (timeline s). */
     private class Group(val file: Int, val start: Double, var end: Double)
+
+    /**
+     * The trigger pass of later steps ([Steps]) on the gaps [todo]: the new pictures of each step of [rates] ([newTimes];
+     * [before] = the later-step rates before the first of [rates]), all rates in one decode, in parts of [CHUNK]; the
+     * reader decodes the next part. A new [Tracker] for each step in each gap, on the pictures of its step only. Gives
+     * the triggers (timeline s) of each rate and gap, and adds a [StepGap] for each rate and gap to [out] (the decode
+     * time of the gap on the first rate, 0 on the others).
+     */
+    private fun stepTriggers(pose: RoughPose, reader: ExecutorService, media: RoughMedia, files: List<RoughServeStage.FileRef>,
+                             gaps: List<Gap>, todo: List<Int>, rates: List<Int>, before: List<Int>, startOf: (Int) -> Double,
+                             cancel: () -> Boolean, people: Pictures?, out: MutableList<StepGap>): Map<Int, Map<Int, List<Double>>> {
+        class Part(val k: Int, val times: DoubleArray, val rate: IntArray, val first: Boolean, val last: Boolean)
+        val parts = todo.flatMap { k ->
+            val g = gaps[k]
+            val p = files[g.file].probe
+            val key = p.pictureTimes.filter { it >= g.t0 && it <= g.t1 }.sorted()
+            val frames = p.frameTimes.filter { it >= g.t0 && it <= g.t1 }.sorted()
+            val all = rates.withIndex().flatMap { (i, r) -> newTimes(key, frames, r, before + rates.subList(0, i)).map { it to r } }.sortedBy { it.first }
+            if (all.isEmpty()) {
+                for (r in rates) out.add(StepGap(r, k, 0, 0, 0, 0.0, 0.0))
+                emptyList()
+            } else all.chunked(CHUNK).let { c ->
+                c.mapIndexed { i, ts -> Part(k, ts.map { it.first }.toDoubleArray(), ts.map { it.second }.toIntArray(), i == 0, i == c.size - 1) }
+            }
+        }
+        val decodeNs = LongArray(gaps.size)
+        fun readPart(p: Part): Future<List<ByteArray?>> {
+            val f = files[gaps[p.k].file]
+            val start = startOf(gaps[p.k].file)
+            return reader.submit<List<ByteArray?>> {
+                val t0 = System.nanoTime()
+                media.framesAt(f.video, f.probe, p.times, false, start).also { decodeNs[p.k] += System.nanoTime() - t0 }
+            }
+        }
+        val found = rates.associateWith { HashMap<Int, ArrayList<Double>>() }
+        val trackers = HashMap<Int, Tracker>()
+        val count = HashMap<Int, Int>()
+        val withPerson = HashMap<Int, Int>()
+        val modelNs = HashMap<Int, Long>()
+        var next = parts.firstOrNull()?.let { readPart(it) }
+        for ((i, p) in parts.withIndex()) {
+            if (cancel()) throw InterruptedException("stopped")
+            val decoded = get(next!!)
+            next = parts.getOrNull(i + 1)?.let { readPart(it) }
+            val g = gaps[p.k]
+            val f = files[g.file]
+            val (w, h) = RoughMedia.frameSize(f.probe)
+            if (p.first) {
+                trackers.clear(); count.clear(); withPerson.clear(); modelNs.clear()
+                for (r in rates) { trackers[r] = Tracker(pose, w, h); found.getValue(r)[p.k] = ArrayList() }
+            }
+            for ((j, img) in decoded.withIndex()) {
+                if (cancel()) throw InterruptedException("stopped")
+                val t = p.times[j]
+                val r = p.rate[j]
+                count.merge(r, 1, Int::plus)
+                if (img == null) continue
+                val m0 = System.nanoTime()
+                val (n, fa) = trackers.getValue(r).picture(t, img)
+                modelNs.merge(r, System.nanoTime() - m0, Long::plus)
+                if (n != null || fa != null) withPerson.merge(r, 1, Int::plus)
+                people?.picture("trigger$r", g.file, t, n, fa)
+                if (isTrigger(n, fa)) found.getValue(r).getValue(p.k).add(t + f.startS)
+            }
+            if (p.last) for ((q, r) in rates.withIndex()) {
+                out.add(StepGap(r, p.k, count[r] ?: 0, withPerson[r] ?: 0, trackers.getValue(r).calls,
+                    if (q == 0) decodeNs[p.k] / 1e9 else 0.0, (modelNs[r] ?: 0L) / 1e9))
+            }
+        }
+        return found
+    }
 
     /** The two model steps of the [Tracker] (a lab or test reader can replace the models). */
     internal interface PoseReader {
@@ -473,7 +695,7 @@ class RoughDeepSearch(
     }
 
     /** A toss of a group (timeline s) and its group. */
-    internal data class Toss(val t: Double, val near: Boolean, val side: String?, val groupStart: Double, val groupEnd: Double)
+    data class Toss(val t: Double, val near: Boolean, val side: String?, val groupStart: Double, val groupEnd: Double)
 
     /** A row (timeline s; [end] = the whole-second end) and its serve read (null: none). */
     internal data class RowRead(val start: Double, val end: Double, val read: RoughServe.Serve?)
@@ -562,6 +784,77 @@ class RoughDeepSearch(
             val n = near?.let { RoughServe.wristUp(it) } ?: Double.NaN
             val f = far?.takeIf { it.height >= FAR_MIN_PX }?.let { RoughServe.wristUp(it) } ?: Double.NaN
             return (!n.isNaN() && n >= TRIGGER) || (!f.isNaN() && f >= TRIGGER)
+        }
+
+        /** The stepped quick look ([chosen]): a toss of a later step this near (s) to a toss of the same end of an earlier step is that toss. */
+        internal const val DUP_S = 1.5
+
+        /**
+         * The new pictures of the step of [rate] in a gap ([Steps]): between each 2 pictures [key] of step 1 (sorted), the
+         * frame of [frames] (sorted) nearest to each place q / [rate] that is not a place of an [earlier] step (rates of 2
+         * or more), and not a frame of step 1 or of an earlier step.
+         */
+        internal fun newTimes(key: List<Double>, frames: List<Double>, rate: Int, earlier: List<Int>): DoubleArray {
+            if (frames.isEmpty()) return DoubleArray(0)
+            fun nearest(x: Double): Double {
+                val i = frames.binarySearch(x)
+                if (i >= 0) return frames[i]
+                val j = -i - 1
+                return listOfNotNull(frames.getOrNull(j - 1), frames.getOrNull(j)).minBy { abs(it - x) }
+            }
+            val used = HashSet(key)
+            val out = sortedSetOf<Double>()
+            for ((a, b) in key.zipWithNext()) {
+                for (r in earlier) for (q in 1 until r) used.add(nearest(a + (b - a) * q / r))
+                for (q in 1 until rate) {
+                    if (earlier.any { r -> q * r % rate == 0 }) continue
+                    val x = nearest(a + (b - a) * q / rate)
+                    if (x > a && x < b && x !in used) out.add(x)
+                }
+            }
+            return out.toDoubleArray()
+        }
+
+        /**
+         * True when the gap [g] is open for the steps after step 1 ([Steps.openOnly]). The gap is complete (not open) when
+         * the found rows just before and just after it (not the rows of [RoughServeStage.Output.removed]) both have a sure
+         * read, the same server end and the other side: then the serve order shows no missed point. A gap with no found row
+         * before or after it, or a run with no serve step, is open.
+         */
+        internal fun open(input: Input, g: Gap): Boolean {
+            val serve = input.serve ?: return true
+            val off = input.files[g.file].startS
+            val a = g.t0 + off
+            val b = g.t1 + off
+            val found = input.rows.indices.filter { it !in serve.removed }
+            val before = found.filter { input.rows[it].start < a }.maxByOrNull { input.rows[it].start } ?: return true
+            val after = found.filter { input.rows[it].start >= b - 1e-6 }.minByOrNull { input.rows[it].start } ?: return true
+            val x = serve.serves.getOrNull(before) ?: return true
+            val y = serve.serves.getOrNull(after) ?: return true
+            if (!x.sure || !y.sure) return true
+            return !(x.near == y.near && x.side != y.side)
+        }
+
+        /**
+         * The tosses of one variant of the stepped quick look ([Steps]) from the groups [looks] of a run, in the time order
+         * of the groups: the read groups with a toss of the steps [rates]. A group of a later step counts only in an open
+         * gap ([open], with [openOnly]), and with [stop] only when no read group of an earlier step of [rates] in its gap
+         * has a toss. A toss less than [DUP_S] from a kept toss of the same end of an earlier step is left out.
+         */
+        internal fun chosen(looks: List<GroupLook>, open: List<Boolean>, rates: List<Int>, stop: Boolean, openOnly: Boolean): List<Toss> {
+            fun order(r: Int) = rates.indexOf(r)
+            val use = looks.filter { l ->
+                val o = order(l.rate)
+                l.skip == null && l.toss != null && o >= 0 && (o == 0 || ((!openOnly || open.getOrElse(l.gap) { true }) &&
+                    (!stop || looks.none { e -> e.gap == l.gap && e.skip == null && e.toss != null && order(e.rate) in 0 until o })))
+            }
+            val kept = ArrayList<GroupLook>()
+            for (l in use.sortedWith(compareBy({ order(it.rate) }, { it.start }))) {
+                val t = l.toss!!
+                if (kept.any { k -> order(k.rate) < order(l.rate) && k.toss!!.near == t.near && abs(k.toss.t - t.t) < DUP_S }) continue
+                kept.add(l)
+            }
+            return kept.sortedBy { it.start }.map { it.toss!! }
         }
 
         /**

@@ -192,4 +192,16 @@ class RoughServeDenseTest {
         assertEquals(52, rows.size)
         assertEquals(51, sure)
     }
+
+    @Test
+    fun `all tosses are the episodes in time order and the first one is the toss`() {
+        val nu = listOf(-1.0, 0.9, 0.9, -1.0) + List(20) { -1.0 } + listOf(0.8, 1.0, -1.0)
+        val fu = List(12) { -1.0 } + listOf(0.9, 0.9, -1.0) + List(12) { -1.0 }
+        val p = pics(nu, fu)
+        val all = RoughServeDense.tosses(p)
+        assertEquals(listOf(true, false, true), all.map { it.near })
+        assertEquals(RoughServeDense.toss(p), all.first())
+        // both ends up at the same time: neither of the 2 episodes counts
+        assertEquals(0, RoughServeDense.tosses(pics(listOf(-1.0, 0.9, 0.9, -1.0), listOf(-1.0, -1.0, 0.9, 0.9))).size)
+    }
 }

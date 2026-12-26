@@ -1120,8 +1120,7 @@ The work for the paid version is in `backlog-paid.md`.
   - The queue has one job for all files. The complete files stay after a
     cancel or an error. After the app closes, the job continues with the
     files that are missing.
-- Open question: free or paid version. The code has no paid mark now, so the
-  feature is free.
+- Decision of the user (2026-12-26): this feature is free.
 - When this is released: correct the site guides that name separate files as
   an advantage of Rallytics (`guides/bananashot-vs-rallytics` and
   `guides/swingvision-alternatives-windows`, in all languages).

@@ -75,6 +75,8 @@ class SwingExportPanel(
     private val hints: HintController = HintController.NONE,
     /** Makes the player of the export preview (B-75). Null shows no Preview button. */
     private val previewPlayers: (() -> SwingMediaPlayer)? = null,
+    /** Opens the point with this ID in the Points tab: "Go to point" of the export preview. */
+    private val onOpenPoint: (pointId: String) -> Unit = {},
 ) : JPanel(BorderLayout()), AutoCloseable {
     private val logger = KotlinLogging.logger {}
     private val closed = AtomicBoolean(false)
@@ -648,18 +650,18 @@ class SwingExportPanel(
             showReportableError(ErrorTexts.of(t), tr("export.preview.blocked"))
             return
         }
-        val pointNumbers = plan.allValidPoints.withIndex().associate { (index, point) -> point.id to index + 1 }
         val content = RenderFormatting.formatCutMode(idleTrim = idleTrimSelected(), favoriteOnly = favoriteOnlySelected())
         val title = tr("export.preview.title", "content" to content, "resolution" to quality.target.resolution.label)
-        ExportPreviewWindow(
+        val pointToOpen = ExportPreviewWindow(
             owner = SwingUtilities.getWindowAncestor(this),
             player = players(),
             job = plan.job,
             sourceFile = File(source),
             sourceDurationMs = sourceInfo.durationMs,
-            pointNumbers = pointNumbers,
+            points = plan.allValidPoints,
             title = title,
         ).showModal()
+        pointToOpen?.let(onOpenPoint)
     }
 
     /**

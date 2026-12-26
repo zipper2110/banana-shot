@@ -38,6 +38,9 @@ Write each new decision here, at once, with its date.
 | 16 | T4 | Implemented on 2026-11-17: no HTML mockup. The author asked to implement at once. The window uses the playback bar of the Colors & Transform tab (`VideoPlaybackBar`). The Export tab footer has the size and the settings on top, and the Preview button left of Start export in a row under them. |
 | 17 | all | Implemented on 2026-11-17: the code. `ReplayDirector` moved to `org.litvin.export.preview`, because a tab package cannot import another tab package (`ArchitectureDependencyHygieneTest`). The model (`ExportPreviewTimeline`), the director (`ExportPreviewDirector`), and the overlay (`ExportPreviewOverlay`) are in the same package and have no Swing code. The window (`ExportPreviewWindow`) and the strip (`ExportPreviewStrip`) are in `org.litvin.ui.tabs.export`. The director takes the place of a presenter. |
 | 18 | T4 | Implemented on 2026-11-17: the window is a modal `JDialog`. On Windows, a dialog has no Maximize button. The window opens at 80% of the screen, and the user can change its size. |
+| 19 | T4 | Decided on 2026-12-26 (changes decision 18): the title bar has a Maximize button on Windows (`DialogMaximize`). Windows does the maximize itself, so a double-click on the title bar also works. |
+| 20 | T4 | Decided on 2026-12-26: a label at the bottom of the window shows the part that plays now, for example "Point 12". In a full video, it shows the point at the playhead, and it is empty between points. |
+| 21 | T4 | Decided on 2026-12-26: the button "Go to point" next to the label closes the preview and opens the Points tab, with the current point selected and the video paused at its start. In a replay, it opens the point of the replay. In a card and between points, the button is off. |
 
 ## What the preview shows
 

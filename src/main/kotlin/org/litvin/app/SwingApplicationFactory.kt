@@ -450,14 +450,16 @@ object SwingApplicationFactory {
             )
             closeActions += adjustVideoPanel::close
 
+            // The Points tab selects the point and shows its start, paused.
+            val openPoint: (String) -> Unit = { pointId ->
+                clickInCode(btnPoints)
+                pointsPanel.selectPoint(pointId)
+            }
             val statsPanel = SwingStatsPanel(
                 services.dialogs,
                 // The Points tab scores the points.
                 onOpenPoints = { clickInCode(btnPoints) },
-                onOpenPoint = { pointId ->
-                    clickInCode(btnPoints)
-                    pointsPanel.selectPoint(pointId)
-                },
+                onOpenPoint = openPoint,
             )
 
             val exportSettings = ExportSettingsPreferences(services.preferences.node(PreferencesProvider.EXPORT))
@@ -478,6 +480,7 @@ object SwingApplicationFactory {
                 services.encoderCapabilities,
                 hints,
                 previewPlayers = { services.mediaPlayers.create(MediaScreen.EXPORT_PREVIEW) },
+                onOpenPoint = openPoint,
             )
             closeActions += exportPanel::close
 

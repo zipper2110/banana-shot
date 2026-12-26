@@ -77,6 +77,7 @@ import org.litvin.ui.commons.MessageButton
 import org.litvin.ui.commons.UiButton
 import org.litvin.i18n.AppLanguage
 import org.litvin.i18n.LanguageSettings
+import org.litvin.shared.util.AttendedClock
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.util.Locale
 import org.litvin.ui.privacy.KeepStatisticsRequest
@@ -1007,7 +1008,9 @@ object SwingApplicationFactory {
                 openHelp = ::openContextHelp,
             )
 
-            // Active time (B-9): the main window or one of its dialogs is the active window.
+            // Active time (B-9): the main window or one of its dialogs is the active window, and somebody uses the app.
+            val attendedClockFeed = AttendedClockFeed()
+            closeActions += attendedClockFeed::close
             val focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
             var appActive = false
             val activeWindowListener = PropertyChangeListener {
@@ -1015,6 +1018,8 @@ object SwingApplicationFactory {
                 val active = window != null && generateSequence(window) { it.owner }.any { it === frame }
                 if (active != appActive) {
                     appActive = active
+                    // A return to the app is an activity, also with the keyboard of the system (Alt+Tab).
+                    if (active) AttendedClock.app.input()
                     analytics.record(AnalyticsEvent.WindowActive(active))
                 }
             }

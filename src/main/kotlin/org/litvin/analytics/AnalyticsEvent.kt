@@ -14,7 +14,7 @@ sealed class AnalyticsEvent {
      */
     data class TabShown(val tab: Tab?, val byUser: Boolean) : AnalyticsEvent()
 
-    /** The main window became the active window, or stopped being it. Only active time counts in `active_s`. */
+    /** The main window became the active window, or stopped being it. `active_s` counts only while it is active. */
     data class WindowActive(val active: Boolean) : AnalyticsEvent()
 
     data object UncaughtError : AnalyticsEvent()

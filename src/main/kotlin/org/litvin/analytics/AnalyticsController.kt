@@ -108,16 +108,18 @@ class AnalyticsController(
     companion object {
         /**
          * The production controller: each session sends with [transport]. [osLanguage] is the Windows display
-         * language. The app start reads it, so that this package does not read the device.
+         * language. The app start reads it, so that this package does not read the device. [activeClock] stops while
+         * nobody uses the app; the active time comes from it.
          */
         fun create(
             config: AnalyticsBuildConfig,
             preferences: AnalyticsPreferences,
             appVersion: String,
             osLanguage: AnalyticsEvent.Language,
+            activeClock: AnalyticsClock,
             transport: (AnalyticsBuildConfig.Enabled) -> AnalyticsTransport,
         ): AnalyticsController = AnalyticsController(config, preferences, { enabled, start, level ->
-            EnabledAnalytics(transport(enabled), appVersion, enabled.osFamily, osLanguage, start, level)
+            EnabledAnalytics(transport(enabled), appVersion, enabled.osFamily, osLanguage, start, level, activeClock = activeClock)
         })
     }
 }

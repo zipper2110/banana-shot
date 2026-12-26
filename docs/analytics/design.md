@@ -138,8 +138,20 @@ and the v1 fixtures in place.
 - `duration_s` is process time while analytics is enabled. Use a monotonic
   clock. The app clamps it to 7 days.
 - `active_s` is the part of `duration_s` while the main window is the active
-  window. An app that is minimized or in the background does not add active
-  time. `active_s` answers "How long are sessions?". `duration_s` only shows
+  window and somebody uses the app. An app that is minimized or in the
+  background does not add active time.
+- Somebody uses the app until 2 minutes after the last activity
+  (`AttendedClock.IDLE_LIMIT`). An activity is a key, a click, a wheel turn,
+  a mouse move, a return to the app, or the playback of a video. A playback
+  counts for its full time, because a user can watch a match with no input.
+  An export or a detection run is not an activity. The app keeps no data
+  about the inputs, and it sends only the sum of the time.
+- The rule of the 2 minutes starts with version 2.1.0 (the author,
+  2026-12-26). Before, all the time with the active window counted, also when
+  the user was away. Do not compare the active time of older versions with
+  the active time of 2.1.0 and later. This is true for `active_s`,
+  `tab_s_<tab>`, `detect_wiz_s_<step>`, and `detect_rev_min_<b>`.
+- `active_s` answers "How long are sessions?". `duration_s` only shows
   how long the app stays open.
 
 ## When the app sends
@@ -147,7 +159,7 @@ and the v1 fixtures in place.
 | Moment | What the app sends |
 |---|---|
 | Session start | The first summary (all counters 0). Thus the server counts a session even if the app crashes early. |
-| Every 5 minutes | The summary, only if a counter or `active_s` changed. A change of `duration_s` alone does not cause a send. Thus an idle app does not send. |
+| Every 5 minutes | The summary, only if a counter or `active_s` changed. A change of `duration_s` alone does not cause a send. Thus an idle app does not send, also when its window stays the active window. |
 | Normal exit | The last summary with `final = true`. See "Exit sequence". |
 | User changes the level | The next timer tick sends a summary with the new level. A change to essential deletes the extended counters first. |
 
@@ -428,7 +440,7 @@ each run or each review; the other keys are sums.
 | `detect_wiz_in_<step>` | A wizard step showed, also again after a return to the Detect tab or after the review. `<step>`: `earlier`, `notice`, `range`, `setup` (the Players step), `progress`, `result`, `failed`, `no_points` (`RoughWizard.Step`). |
 | `detect_wiz_out_<step>` | The user left the wizard on this step: another tab, or the app closed (the author: an app close counts as left). |
 | `detect_wiz_back_<step>` | The user clicked Back on this step. |
-| `detect_wiz_s_<step>` | The active seconds on the step: the window is in front and the Detect tab shows (the same rule as `tab_s_<tab>`). |
+| `detect_wiz_s_<step>` | The active seconds on the step: the window is in front, somebody uses the app, and the Detect tab shows (the same rule as `tab_s_<tab>`). |
 | `detect_wiz_mem_<level>` | New runs started on the Players step, by the computer check: `ok`, `bad` (below the minimum, "Proceed anyway"), `unknown` (the check did not end). |
 | `detect_stage_s_<pass>` | Completed runs: the sum of the run time of each pass, in seconds (`stageSeconds` of result.json): `media`, `audio`, `image`, `rallies`, `serve`. |
 | `detect_resumed` | Completed runs that continued after a stop (cached passes, or a part done before). |
@@ -450,7 +462,7 @@ each run or each review; the other keys are sums.
 - `<q>`: `0`, `0_10`, `10_25`, `25_50`, `50_75`, `75_100`, `100`. The range rule of "Detection review accuracy"
   applies: `lo_hi` is [lo, hi), and `0` and `100` are only the exact values.
 - The review time (the manager, 2026-12-18: across all app sessions): each open of the review adds its active
-  seconds (the window is the active window, `ReviewActiveTime`) to `activeSeconds` of `review-stats.json`. A file
+  seconds (the same rule as `active_s`, `ReviewActiveTime`) to `activeSeconds` of `review-stats.json`. A file
   from before has no value and loads as 0. The finished review sends the sum as one range. A share with no base (no row, no detected point) adds no key.
 - `detect_court_<q>` needs the `court` counts of result.json. A result without them adds no court key.
 - The code: the wizard, the review, and `DetectAnalytics` record the events (`AnalyticsEvent.DetectWizardStep` and the
@@ -536,7 +548,7 @@ counter keys. `EnabledAnalytics` converts each event to counter changes.
 | Action | Place |
 |---|---|
 | Tab opened | `goTo` in `SwingApplicationFactory` (the `app` package). `goTo` gets a `byUser` flag. Only user clicks on the sidebar buttons set it. The startup `doClick` does not set it. |
-| Tab time, `active_s` | `SwingApplicationFactory`: `goTo` and a `WindowFocusListener` on the main window |
+| Tab time, `active_s` | `SwingApplicationFactory`: `goTo` and a listener of the active window. `AttendedClockFeed` tells `AttendedClock` the inputs and the playback. |
 | Uncaught errors | The default handler in `SwingMainApp.kt` |
 | Running exports at exit | `windowClosing` in `SwingApplicationFactory`, with data from `RenderQueueManager` |
 | Help opened | `showHelp` in `SwingApplicationFactory` |
@@ -674,7 +686,7 @@ CREATE TABLE analytics_session (
   The Kotlin tests and the Worker tests both read them.
 - Kotlin: counter key list, JSON body (`app_version` is `BuildInfo.VERSION`,
   see `VersionSourceTest`; all `app_version` values are valid), timer and "send only if changed" (an
-  idle app does not send), active time stops when the window is not active,
+  idle app does not send), active time stops when the window is not active or nobody uses the app,
   the exit sequence and the 500 ms limit, no send after disable, consent
   stays enabled after `close()` (done), `unclean_exit` and the session
   bucket, stop after 410, daemon threads, and one test for each place in

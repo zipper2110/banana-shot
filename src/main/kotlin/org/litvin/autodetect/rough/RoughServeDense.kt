@@ -64,8 +64,44 @@ object RoughServeDense {
      * there is no episode, or when the other end has an episode that starts within [BOTH_S].
      */
     fun toss(pics: List<Pic>): Toss? {
+        val eps = episodes(pics)
+        val first = eps.minByOrNull { it.start } ?: return null
+        if (eps.any { it.near != first.near && abs(it.start - first.start) < BOTH_S }) return null
+        return Toss(first.near, first.peak)
+    }
+
+    /**
+     * All tosses of [pics] (the lab of the quick look, S5 2026-12-26): each episode of [toss] in time order, except an
+     * episode with an episode of the other end that starts within [BOTH_S]. The first one is [toss] (when [toss] has one).
+     */
+    fun tosses(pics: List<Pic>): List<Toss> = kept(pics).map { Toss(it.near, it.peak) }
+
+    /**
+     * All serves of [pics] (the lab): each toss of [tosses] with the serve of [rule] ([singles] or [doubles]) on the
+     * pictures after the end of the episode of the toss before (the first toss: all pictures). The server end is that of
+     * the toss; the side only when [rule] gives the same end.
+     */
+    fun serves(pics: List<Pic>, rule: (List<Pic>) -> RoughServe.Serve): List<Pair<Toss, RoughServe.Serve>> {
+        val sorted = pics.sortedBy { it.t }
+        val eps = kept(sorted)
+        return eps.mapIndexed { i, e ->
+            val sub = if (i == 0) sorted else sorted.filter { it.t > eps[i - 1].end + 1e-6 }
+            val s = rule(sub)
+            Toss(e.near, e.peak) to RoughServe.Serve(e.near, if (s.near == e.near) s.side else null, if (s.near == e.near) s.spotX else null)
+        }
+    }
+
+    private class Ep(val start: Double, val near: Boolean, val peak: Double, val end: Double)
+
+    /** The episodes of [tosses]: in time order, none with an episode of the other end that starts within [BOTH_S]. */
+    private fun kept(pics: List<Pic>): List<Ep> {
+        val eps = episodes(pics).sortedBy { it.start }
+        return eps.filter { e -> eps.none { it.near != e.near && abs(it.start - e.start) < BOTH_S } }
+    }
+
+    /** The episodes of each end (see [toss]). */
+    private fun episodes(pics: List<Pic>): List<Ep> {
         val s = series(pics.sortedBy { it.t })
-        class Ep(val start: Double, val near: Boolean, val peak: Double)
         val eps = ArrayList<Ep>()
         for (near in listOf(true, false)) {
             fun v(u: Up) = if (near) u.near else u.far
@@ -75,14 +111,12 @@ object RoughServeDense {
                 if (on < 0 && !x.isNaN() && x >= ON) on = i
                 else if (on >= 0 && !(!x.isNaN() && x >= OFF)) {
                     val seg = s.subList(on, i)
-                    if (seg.size >= MIN_PICTURES) eps.add(Ep(seg[0].t, near, seg.maxBy { v(it) }.t))
+                    if (seg.size >= MIN_PICTURES) eps.add(Ep(seg[0].t, near, seg.maxBy { v(it) }.t, seg.last().t))
                     on = -1
                 }
             }
         }
-        val first = eps.minByOrNull { it.start } ?: return null
-        if (eps.any { it.near != first.near && abs(it.start - first.start) < BOTH_S }) return null
-        return Toss(first.near, first.peak)
+        return eps
     }
 
     /** Singles: the toss, then the side by the diagonal rule over the pictures up to the toss. */

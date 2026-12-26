@@ -236,8 +236,55 @@ class RoughDeepSearchTest {
 
     @Test
     fun `the method names the court rule of the far player, so older saved parts are not used`() {
-        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v4:"))
+        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v4:key+q4-"))
+        assertTrue("-lostnow-" in RoughDeepSearch.METHOD)
         assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt"))
+        assertTrue("_close4q_" in RoughDeepSearch.METHOD)
+    }
+
+    /** A picture as text: the time and each value of the 2 players (to compare pictures). */
+    private fun sig(p: RoughServeDense.Pic): String {
+        fun s(x: RoughPose.Person?) = x?.let { listOf(it.x1, it.y1, it.x2, it.y2, it.score).joinToString(",") + "|" + it.kp.joinToString(",") } ?: "-"
+        return "${p.t}:${s(p.near)}:${s(p.far)}"
+    }
+
+    @Test
+    fun `a continued run has the same close-look pictures as a run with no stop`() {
+        // one file, 3 gaps with short rows between; quick-look pictures at 4/s; a player with a wrist that changes in time
+        val gaps = listOf(RoughDeepSearch.Gap(0, 0.0, 30.0), RoughDeepSearch.Gap(0, 30.5, 60.0), RoughDeepSearch.Gap(0, 61.0, 90.0))
+        fun picsOf(g: RoughDeepSearch.Gap) = (0..((g.t1 - g.t0) * 4).toInt()).map { i ->
+            val t = g.t0 + i * 0.25
+            RoughServeDense.Pic(t, person(400f + i, 600f, 500f + i, 1000f, wristUp = (t % 7) / 7.0), if (i % 3 == 0) null else person(1100f, 300f, 1140f, 400f))
+        }
+        val all = gaps.map { picsOf(it) }
+        // triggers (seconds of the file = timeline, start 0): gap 0 at its end (its group window goes into gap 1, which
+        // has no trigger there), gap 1 at 45 and 59 (the window of 59 goes into gap 2, which has no trigger)
+        val trig = listOf(listOf(29.5), listOf(45.0, 59.0), emptyList())
+        val groups = RoughDeepSearch.groupsOf(trig.flatMapIndexed { k, ts -> ts.map { it to gaps[k].file } })
+        assertEquals(3, groups.size)
+        // the 4/s grid of the close look, shifted against the quick look
+        fun grid(a: Double, b: Double) = generateSequence(a - 1.0 + 0.1) { it + 0.25 }.takeWhile { it <= b + 2.0 }
+            .map { RoughServeDense.Pic(it, person(450f, 600f, 550f, 1000f), null) }.toList()
+        fun close(quick: List<RoughServeDense.Pic>) = groups.map { g -> RoughDeepSearch.closeQ(grid(g.start, g.end), quick, g.start, g.end).map { sig(it) } }
+        // the run with no stop: the kept pictures of each gap
+        val kept = gaps.indices.flatMap { k -> RoughDeepSearch.keptQuick(all[k], trig[k], gaps[k].t0, gaps[k].t1) }
+        assertEquals(close(all.flatten()), close(kept), "the kept pictures hold all pictures of each group window")
+        assertTrue(kept.size < all.sumOf { it.size } / 3, "only a part is kept")
+        assertTrue(close(kept).all { c -> c.size > grid(0.0, 0.0).size }, "each group gets quick-look pictures")
+        // the continued run: gaps 0 and 1 saved before the stop, gap 2 read again
+        val dir = Files.createTempDirectory("deep").toFile()
+        try {
+            val s = RoughDeepStore(dir, "k")
+            for (k in 0..1) s.saveTriggers(k, RoughDeepStore.Triggers(trig[k].toDoubleArray(), 0, 0, 0,
+                RoughDeepSearch.keptQuick(all[k], trig[k], gaps[k].t0, gaps[k].t1)))
+            val again = RoughDeepStore(dir, "k")
+            val continued = (0..1).flatMap { assertNotNull(again.triggers(it)).quick } +
+                RoughDeepSearch.keptQuick(all[2], trig[2], gaps[2].t0, gaps[2].t1)
+            assertEquals(close(kept), close(continued))
+            assertEquals(close(all.flatten()), close(continued))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test
@@ -245,12 +292,16 @@ class RoughDeepSearchTest {
         val dir = Files.createTempDirectory("deep").toFile()
         try {
             val s = RoughDeepStore(dir, "k1")
-            s.saveTriggers(3, RoughDeepStore.Triggers(doubleArrayOf(10.5, 20.5), 7, 2))
+            val near = person(10f, 20f, 30f, 40f, wristUp = 0.8)
+            s.saveTriggers(3, RoughDeepStore.Triggers(doubleArrayOf(10.5, 20.5), 7, 2, 1,
+                listOf(RoughServeDense.Pic(9.75, near, null), RoughServeDense.Pic(10.0, null, null))))
             s.saveDense(1, RoughDeepStore.Dense(RoughDeepStore.Toss(10.25, false, null), 12, 3))
             s.saveDense(2, RoughDeepStore.Dense(null, 0, 1))
             val t = assertNotNull(RoughDeepStore(dir, "k1").triggers(3))
             assertContentEquals(doubleArrayOf(10.5, 20.5), t.times)
             assertEquals(7 to 2, t.pictures to t.detectorCalls)
+            assertEquals(1, t.lostCalls)
+            assertEquals(listOf(sig(RoughServeDense.Pic(9.75, near, null)), sig(RoughServeDense.Pic(10.0, null, null))), t.quick.map { sig(it) })
             assertEquals(RoughDeepStore.Toss(10.25, false, null), RoughDeepStore(dir, "k1").dense(1)?.toss)
             assertNull(RoughDeepStore(dir, "k1").dense(2)?.toss)
             assertNull(RoughDeepStore(dir, "k1").dense(5))
@@ -278,8 +329,139 @@ class RoughDeepSearchTest {
                 RoughDeepSearch.Find(200.0, false, null, false, 0, 199.0, 201.0)),
             dropped = listOf(RoughDeepSearch.Dropped(150.0, null, null, RoughDeepSearch.Drop.EDGE)),
             gaps = 3, gapSeconds = 61.4, groups = 4, pictures = 120, detectorCalls = 30, seconds = 42.25,
-            triggerSeconds = 20.04, denseSeconds = 22.21)
+            triggerSeconds = 20.04, denseSeconds = 22.21, lostCalls = 5)
         assertEquals("Deep search: 3 gaps (61 s), keyframe pass 20.0 s, dense read 22.2 s, all 42.3 s, 4 groups, 120 pictures, " +
-            "30 detector calls, 2 finds (1 sure), 1 dropped", RoughDeepSearch.summary(o))
+            "30 detector calls (5 after a lost player), 2 finds (1 sure), 1 dropped", RoughDeepSearch.summary(o))
+    }
+
+    /**
+     * A false pose reader for the [RoughDeepSearch.Tracker]: [detect] gives the players of the detector at time t, [score]
+     * the crop pose score at time t on a box whose middle x is cx. The pose box is the box that the tracker gives.
+     */
+    private class FakeReader(val detect: (Double) -> Pair<RoughPose.Person?, RoughPose.Person?>, val score: (Double, Float) -> Float) : RoughDeepSearch.PoseReader {
+        var t = 0.0
+        val detectTimes = ArrayList<Double>()
+        /** The court map of each detector call (null: the rule of the middle). */
+        val detectCourts = ArrayList<((Double, Double) -> DoubleArray)?>()
+        override fun players(img: ByteArray, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)?): Pair<RoughPose.Person?, RoughPose.Person?> {
+            detectTimes.add(t); detectCourts.add(toCourt); return detect(t)
+        }
+        override fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?): RoughPose.Person {
+            val cx = (box[0] + box[2]) / 2
+            val kp = FloatArray(51)
+            for (k in 0 until 17) { kp[3 * k] = cx; kp[3 * k + 1] = (box[1] + box[3]) / 2; kp[3 * k + 2] = 0.9f }
+            return RoughPose.Person(box[0], box[1], box[2], box[3], score(t, cx), kp)
+        }
+    }
+
+    private fun track(r: FakeReader, times: List<Double>, toCourt: ((Double, Double) -> DoubleArray)? = null):
+        Pair<RoughDeepSearch.Tracker, List<Pair<RoughPose.Person?, RoughPose.Person?>>> {
+        val tr = RoughDeepSearch.Tracker(r, 1920, 1080, toCourt)
+        val out = times.map { r.t = it; tr.picture(it, ByteArray(1)) }
+        return tr to out
+    }
+
+    /** The far player, at x 1100 to 1140 (the near player is left of x 1000). */
+    private val far = person(1100f, 300f, 1140f, 400f)
+
+    @Test
+    fun `a lost player gets the detector again on the same picture and the pose of the new box`() {
+        // the near player is at x 500 until 2.0 s, then at x 1400; the crop pose on the old place is empty (0.1)
+        val r = FakeReader(
+            detect = { t -> (if (t < 2.0) person(450f, 600f, 550f, 1000f) else person(1350f, 600f, 1450f, 1000f)) to far },
+            score = { t, cx -> if (cx < 1000f && t >= 2.0) 0.1f else 0.9f })
+        val (tr, out) = track(r, (0..30).map { it / 10.0 })
+        assertEquals(listOf(0.0, 2.0), r.detectTimes)
+        assertEquals(1, tr.lostCalls)
+        assertEquals(2, tr.calls)
+        val at2 = out[20].first!!
+        assertTrue(at2.score >= RoughDeepSearch.LOST && (at2.x1 + at2.x2) / 2 > 1300f, "the picture at 2.0 s reads the new box")
+        assertTrue(out.drop(20).all { it.first!!.score >= RoughDeepSearch.LOST })
+    }
+
+    @Test
+    fun `the detector call at once after a lost player also uses the court rule`() {
+        // as above: the near player moves at 2.0 s, so the tracker calls the detector at 0.0 s and again at 2.0 s
+        val court: (Double, Double) -> DoubleArray = { x, y -> doubleArrayOf(x, y) }
+        val r = FakeReader(
+            detect = { t -> (if (t < 2.0) person(450f, 600f, 550f, 1000f) else person(1350f, 600f, 1450f, 1000f)) to far },
+            score = { t, cx -> if (cx < 1000f && t >= 2.0) 0.1f else 0.9f })
+        val (tr, _) = track(r, (0..30).map { it / 10.0 }, court)
+        assertEquals(1, tr.lostCalls)
+        assertEquals(listOf(0.0, 2.0), r.detectTimes)
+        assertTrue(r.detectCourts.all { it === court }, "each detector call gets the court map")
+        // no court: each call gets none (the rule of the middle)
+        val r0 = FakeReader(detect = r.detect, score = r.score)
+        track(r0, (0..30).map { it / 10.0 })
+        assertEquals(2, r0.detectCourts.size)
+        assertTrue(r0.detectCourts.all { it == null }, "no court: each detector call gets none")
+    }
+
+    @Test
+    fun `a player that stays lost gets the next detector after the retry distance`() {
+        // the near player leaves the picture at 2.0 s and comes back at 7.0 s
+        val near = person(450f, 600f, 550f, 1000f)
+        val r = FakeReader(
+            detect = { t -> (if (t < 2.0 || t >= 7.0) near else null) to far },
+            score = { t, cx -> if (cx < 1000f && t >= 2.0 && t < 7.0) 0.1f else 0.9f })
+        val (tr, out) = track(r, (0..80).map { it / 10.0 })
+        // 0: start; 2.0: lost -> at once (not found); 5.0: retry after 3 s (not found); 7.0: the next retry is at 8.0
+        assertEquals(listOf(0.0, 2.0, 5.0, 8.0), r.detectTimes)
+        assertEquals(1, tr.lostCalls)
+        assertNull(out[30].first)
+        assertTrue(out[80].first!!.score >= RoughDeepSearch.LOST)
+    }
+
+    @Test
+    fun `with no player lost the detector calls are those of the old rule`() {
+        val r = FakeReader(detect = { person(450f, 600f, 550f, 1000f) to far }, score = { _, _ -> 0.9f })
+        val (tr, _) = track(r, (0..130).map { it / 10.0 })
+        assertEquals(listOf(0.0, 6.0, 12.0), r.detectTimes)
+        assertEquals(0, tr.lostCalls)
+    }
+
+    @Test
+    fun `a player under the limit since the last detector gets no extra detector call`() {
+        // the far player is never found well (0.2): the old retry rule only, no call at each picture
+        val r = FakeReader(detect = { person(450f, 600f, 550f, 1000f) to far }, score = { _, cx -> if (cx > 1000f) 0.2f else 0.9f })
+        val (tr, _) = track(r, (0..70).map { it / 10.0 })
+        assertEquals(listOf(0.0, 3.0, 6.0), r.detectTimes)
+        assertEquals(0, tr.lostCalls)
+    }
+
+    // the quick look at 4/s and the close look at 10/s (lab switches, 2026-12-26)
+
+    @Test
+    fun `the quick look at 4 each second adds the frames nearest the quarters between the keyframes`() {
+        val key = listOf(0.0, 1.0, 2.0)
+        val frames = (0..40).map { it * 0.05 }
+        val four = RoughDeepSearch.moreTimes(key, frames, 4)
+        assertEquals(listOf(0.25, 0.5, 0.75, 1.25, 1.5, 1.75), four.map { Math.round(it * 100) / 100.0 })
+        assertEquals(0, RoughDeepSearch.moreTimes(key, frames, 1).size)
+        // no frame between the keyframes: nothing to add
+        assertEquals(0, RoughDeepSearch.moreTimes(key, key, 4).size)
+    }
+
+    @Test
+    fun `the close look at 10 each second holds all pictures of the close look at 4 each second`() {
+        val frames = DoubleArray(30 * 60) { it / 30.0 }
+        for ((a, b) in listOf(10.0 to 10.0, 12.3 to 15.9, 30.07 to 31.0)) {
+            val p4 = RoughDeepSearch.densePlan(frames, a, b)
+            val p10 = RoughDeepSearch.densePlan(frames, a, b, RoughDeepSearch.TEN_RATE)
+            assertContentEquals(p4.ten, p10.ten)
+            assertEquals(p4.anchors, p10.anchors)
+            assertTrue(p10.sub.containsAll(p4.sub), "$a-$b")
+            assertTrue(p10.sub.size > 2 * p4.sub.size)
+        }
+    }
+
+    @Test
+    fun `the quick switches name their variants and the default is the method of today`() {
+        // the app default (the user, 2026-12-26): 4 pictures each second, the first toss, the close look at 4/s
+        assertEquals(RoughDeepSearch.Quick(4, false, RoughDeepSearch.Quick.CLOSE_4Q, false), RoughDeepSearch.Quick())
+        assertEquals("close10 all", RoughDeepSearch.Quick.name(RoughDeepSearch.Quick.CLOSE_10, true))
+        assertEquals("close4 first", RoughDeepSearch.Quick.name(RoughDeepSearch.Quick.CLOSE_4, false))
+        assertTrue(runCatching { RoughDeepSearch.Quick(close = "close8") }.isFailure)
+        assertTrue(runCatching { RoughDeepSearch.Quick(rate = 0) }.isFailure)
     }
 }

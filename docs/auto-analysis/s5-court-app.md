@@ -141,3 +141,61 @@ Gate 3: the run was the planned one (the same inputs, code and limit); the Yana 
 the picture 51:34.5 (frame), and the read of row 51:35 against point #77. No other load: the TIME lock was held.
 Verdict: partly reliable. Valid: the far player of Vika's 4 serves (new and today), the read of row 51:35. Not
 valid: all Yana numbers, the court time (calculated, not measured).
+
+## Yana's 4.9 s for each row: the saved data (2026-12-26, no run)
+
+The manager asked for the second-pass count in her first 34 rows (528 to 1600 s) from the saved runs.
+
+- The run of 2026-12-24 (ws/s5/a_step/full/m1220_s0.1, build ee4d517a, 528 to 6076 s, 159 rows): the serve step
+  took 462.9 s. Its log has "Serve second pass: 61 rows (57 sure)". From the progress lines (the first pass is 0 to
+  40 %): the first pass took 116 s (0.73 s for each row), the second pass 347 s (5.7 s for each row of the second
+  pass). 61 of 159 rows (38 %) had the second pass.
+- ws/mgr/rel20/runs/yana_master (2026-12-26, master): the serve step took 454 s; the first pass 111 s, the rest 343 s.
+  Its log has no second-pass line.
+- Neither run saves which rows had the second pass (result.json has only the final read and "serveSure"; the
+  context has no first-pass flag). So the count in the first 34 rows is not in the saved data. **Cause not known.**
+- Calculated, not measured: with 0.73 s (first pass) and about 0.35 s (court) for each row, 167 s needs about 23 of
+  34 rows (about 68 %) in the second pass, against 38 % in the full match. This is a possible cause only.
+- CourtAppCheckMain now writes for each row "ctx" (the read of today), "read" and "sure" (the new read), "second"
+  (the row had the second pass), and the list "secondRows". So the next Yana run answers both questions.
+
+## Yana's rows with the court rule off and on: the plan (written before the run, 2026-12-26)
+
+The manager's GO (the user said yes to up to 8 minutes of the PC): this run only, the serve step only.
+
+1. Hypothesis: on Yana's 34 rows (528 to 1600 s), the court rule makes no server end wrong or lost that is right
+   with the rule off. Second question: does the rule cause more second-pass rows (the 4.9 s for each row)?
+2. Expected result:
+   - The known part: the reads with the rule off equal the reads of today (the run of 2026-12-24) in 34 of 34 rows.
+     The serve step code did not change since then, except the court rule. If not: stop, no conclusion.
+   - Server ends: 0 rows that are right with the rule off become wrong or lost with it on (a guess: the rule changes
+     the far player only where 2 or more far candidates are present, 24.5 % of her row starts).
+   - Second pass (a guess): 20 to 24 rows with the rule off (the 167 s of the last run, with the rule on, needs about
+     23); with it on, between 0 and 4 rows more than off. If on has 5 or more rows more: the rule causes the share.
+   - Time (calculated): about 35 s start and model load and about 150 s (off) or 165 s (on) for the rows; the court
+     about 0.35 s for each row (about 12 s). Both parts together about 6.5 min.
+3. Impact: a right server that becomes wrong stops the merge of the court rule (the manager's stop rule). The second-
+   pass count says if the rule costs time.
+4. What was run: tools/auto-analysis/court_app/run_yana.py (both parts: yana_off with "nocourt", then yana_on), class
+   snapshot of s5/quick-look-app in ws/s5/courtapp/classes_app (COMMIT.txt), context ws/s5/a_base/ctx_m1220.json (the
+   rows and today's reads of the run of 2026-12-24), video of the context. Truth: truth.py points of m1220 (the user's
+   marks, count only: held out). Match rule: a row's point = truth.point_at(row start + 1 s); right = the read server
+   end equals the point's serverNear. Score: score_yana.py. Output: yana_off.json and yana_on.json, each written
+   after its serve step (a part is the smallest saved unit; the rows of a part are not saved one by one).
+   - Limits: limit.py 8 min for both parts, alone under the heavy lock (TIME). The STOP file stops it before a part.
+     No new start after a fault.
+
+### Result: stopped, no data (2026-12-26 14:13:48 to 14:16:00)
+
+- The run got the heavy lock (TIME) at 14:13:48. At 14:14:29 the models loaded on the CPU, not on the GPU:
+  "saved self-test: the app stopped while this GPU loaded or ran the model".
+- Cause: the small run of 13:26 was stopped by limit.py at 13:31, while the GPU ran the models of the deep search. That
+  left the run mark of the GPU self-test in the lab app data (ws/s5/a_grid/appdata/ort/running). The next start (this
+  run) saw the mark and saved "not ok" for yolox and hrnet, so it used the CPU.
+- A CPU run is not the planned run: the times are not comparable, and the 34 rows on the CPU would not end in 8 min.
+  So I stopped it at 14:16:00 (2.2 min of the 8 min). No part ended; there is no output (yana_off.json is missing).
+- Fix for a new start (done, my lab folder only): the 2 "not ok" entries are removed from
+  ws/s5/a_grid/appdata/ort/self-tests.json (backup: self-tests.before-fix-20261226-1416.json). The next start tests
+  the GPU again (a few seconds).
+- Learned: a stop by limit.py while the GPU runs a model makes the next run use the CPU. Each run of this kind must
+  check the engine line ("ONNX model yolox: webgpu") in the first minute. A new start needs the manager's GO.

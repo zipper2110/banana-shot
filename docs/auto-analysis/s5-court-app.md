@@ -184,3 +184,18 @@ The manager's GO (the user said yes to up to 8 minutes of the PC): this run only
    after its serve step (a part is the smallest saved unit; the rows of a part are not saved one by one).
    - Limits: limit.py 8 min for both parts, alone under the heavy lock (TIME). The STOP file stops it before a part.
      No new start after a fault.
+
+### Result: stopped, no data (2026-12-26 14:13:48 to 14:16:00)
+
+- The run got the heavy lock (TIME) at 14:13:48. At 14:14:29 the models loaded on the CPU, not on the GPU:
+  "saved self-test: the app stopped while this GPU loaded or ran the model".
+- Cause: the small run of 13:26 was stopped by limit.py at 13:31, while the GPU ran the models of the deep search. That
+  left the run mark of the GPU self-test in the lab app data (ws/s5/a_grid/appdata/ort/running). The next start (this
+  run) saw the mark and saved "not ok" for yolox and hrnet, so it used the CPU.
+- A CPU run is not the planned run: the times are not comparable, and the 34 rows on the CPU would not end in 8 min.
+  So I stopped it at 14:16:00 (2.2 min of the 8 min). No part ended; there is no output (yana_off.json is missing).
+- Fix for a new start (done, my lab folder only): the 2 "not ok" entries are removed from
+  ws/s5/a_grid/appdata/ort/self-tests.json (backup: self-tests.before-fix-20261226-1416.json). The next start tests
+  the GPU again (a few seconds).
+- Learned: a stop by limit.py while the GPU runs a model makes the next run use the CPU. Each run of this kind must
+  check the engine line ("ONNX model yolox: webgpu") in the first minute. A new start needs the manager's GO.

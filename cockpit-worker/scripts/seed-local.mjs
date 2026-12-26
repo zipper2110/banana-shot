@@ -58,7 +58,8 @@ for (let day = today - 89 * DAY; day <= today; day += DAY) {
       counters[`crash_at_${pick(['playback', 'sleep_wake', 'export', 'idle'])}`] = 1;
     }
     if (chance(0.02)) counters.uncaught_error = int(1, 2);
-    const active = Math.round(Math.exp(random() * 8.6));
+    // Some sessions have more than 4 hours: the week charts can leave them out.
+    const active = chance(0.03) ? int(14401, 40000) : Math.round(Math.exp(random() * 8.6));
     if (level === 'extended') {
       counters.tab_projects = 1;
       counters.tab_s_projects = int(5, 60);

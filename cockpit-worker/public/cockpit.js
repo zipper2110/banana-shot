@@ -69,9 +69,12 @@
     try {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
       const groups = saved.groups && typeof saved.groups === 'object' ? saved.groups : {};
-      return { days: [1, 7, 30, 90].includes(saved.days) ? saved.days : 30, dev: saved.dev === true, groups };
+      return {
+        days: [1, 7, 30, 90].includes(saved.days) ? saved.days : 30, dev: saved.dev === true,
+        shortSessions: saved.shortSessions === true, longSessions: saved.longSessions === true, longHours: saved.longHours === true, groups,
+      };
     } catch {
-      return { days: 30, dev: false, groups: {} };
+      return { days: 30, dev: false, shortSessions: false, longSessions: false, longHours: false, groups: {} };
     }
   }
 
@@ -206,6 +209,9 @@
       button.setAttribute('aria-pressed', String(button.dataset.topic === topicFilter));
     }
     $('dev').checked = view.dev;
+    $('short-sessions').checked = view.shortSessions;
+    $('long-sessions').checked = view.longSessions;
+    $('long-hours').checked = view.longHours;
     const today = todayUtc();
     $('last-day').max = today;
     $('last-day').value = lastDay || today;
@@ -526,21 +532,46 @@
     return sports.length ? sports.map(sport => names[sport] || sport).join(' + ') : 'No project';
   }
 
+  const SESSION_SERIES = [{ key: 'first_sessions', label: 'First sessions', color: 3 }, { key: 'returning', label: 'Returning sessions', color: 1 }];
+
+  function withReturning(rows) { return rows.map(row => ({ ...row, returning: row.sessions - row.first_sessions })); }
+
+  /** The number of complete weeks: the trend uses only these weeks. */
+  function completeWeeks(data) {
+    const complete = Math.min(data.period.end, data.generatedAt);
+    return data.app.data.weekly.filter(week => Date.parse(week.date) + 7 * DAY <= complete).length;
+  }
+
+  /** The sessions with less than 1 minute or more than 4 hours of active time count only when their checkbox is on. */
+  function renderWeeklySessions(data) {
+    if (!data.app.ok) return;
+    const shortOut = view.shortSessions ? 0 : 1, longOut = view.longSessions ? 0 : 1;
+    const weekly = data.app.data.weekly.map(week => ({
+      ...week,
+      sessions: week.sessions - shortOut * week.short_sessions - longOut * week.long_sessions,
+      first_sessions: week.first_sessions - shortOut * week.short_first_sessions - longOut * week.long_first_sessions,
+    }));
+    window.Charts.columns($('usage-weekly'), {
+      data: withReturning(weekly), series: SESSION_SERIES, trendEnd: completeWeeks(data), formatTitle: weekTitle, label: 'Sessions per week',
+    });
+  }
+
+  /** The time of the sessions with more than 4 hours of active time counts only when the checkbox of the chart is on. */
+  function renderWeeklyHours(data) {
+    if (!data.app.ok) return;
+    window.Charts.columns($('usage-hours-weekly'), {
+      data: data.app.data.weekly.map(week => ({ date: week.date, hours: (week.active_s - (view.longHours ? 0 : week.long_active_s)) / 3600 })),
+      series: [{ key: 'hours', label: 'Active hours', color: 1 }], trendEnd: completeWeeks(data), formatTitle: weekTitle, label: 'Active hours per week',
+    });
+  }
+
   function renderUsage(data) {
     const ids = ['usage-daily', 'usage-weekly', 'usage-hours-weekly', 'usage-length', 'usage-number', 'usage-os', 'versions', ...ATTRIBUTE_IDS, ...LANGUAGE_IDS];
     if (!data.app.ok) return failAll(ids, data.app.error);
     const app = data.app.data;
-    const withReturning = rows => rows.map(row => ({ ...row, returning: row.sessions - row.first_sessions }));
-    const series = [{ key: 'first_sessions', label: 'First sessions', color: 3 }, { key: 'returning', label: 'Returning sessions', color: 1 }];
-    window.Charts.columns($('usage-daily'), { data: withReturning(app.daily), series, label: 'Sessions per day' });
-    // The trend uses the complete weeks only.
-    const complete = Math.min(data.period.end, data.generatedAt);
-    const trendEnd = app.weekly.filter(week => Date.parse(week.date) + 7 * DAY <= complete).length;
-    window.Charts.columns($('usage-weekly'), { data: withReturning(app.weekly), series, trendEnd, formatTitle: weekTitle, label: 'Sessions per week' });
-    window.Charts.columns($('usage-hours-weekly'), {
-      data: app.weekly.map(week => ({ date: week.date, hours: week.active_s / 3600 })),
-      series: [{ key: 'hours', label: 'Active hours', color: 1 }], trendEnd, formatTitle: weekTitle, label: 'Active hours per week',
-    });
+    window.Charts.columns($('usage-daily'), { data: withReturning(app.daily), series: SESSION_SERIES, label: 'Sessions per day' });
+    renderWeeklySessions(data);
+    renderWeeklyHours(data);
 
     const shape = app.sessionShape;
     const total = shape.sessions || 0;
@@ -936,6 +967,19 @@
     saveView();
     load();
   });
+  // The checkboxes of the week charts: the numbers are already here, so no new load is necessary.
+  for (const [id, key, draw] of [
+    ['short-sessions', 'shortSessions', renderWeeklySessions],
+    ['long-sessions', 'longSessions', renderWeeklySessions],
+    ['long-hours', 'longHours', renderWeeklyHours],
+  ]) {
+    $(id).addEventListener('change', event => {
+      view[key] = event.target.checked;
+      saveView();
+      window.Charts.hideTooltip();
+      if (latest) draw(latest);
+    });
+  }
   $('earlier').addEventListener('click', () => stepPeriod(-1));
   $('later').addEventListener('click', () => stepPeriod(1));
   $('to-today').addEventListener('click', () => setLastDay(null));

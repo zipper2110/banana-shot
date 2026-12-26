@@ -29,6 +29,12 @@ Decided on 2026-10-27 by the author: the section uses the current analytics data
 - The cron writes each complete day of the last 60 days again. It writes an older day only when the day has no row.
   Thus the 90-day deletion of the analytics Worker never makes a saved day smaller.
 
+### Short and long sessions
+
+Decided on 2026-12-26 by the author: "Sessions per week" does not count the sessions with less than 1 minute or more
+than 4 hours of active time. "Active hours per week" does not count the sessions with more than 4 hours. Checkboxes on
+each chart include them again, and the browser keeps the choice. All other numbers of the cockpit count all sessions.
+
 ### Data start
 
 Decided on 2026-10-27 by the author: the data before 2026-10-13 is test data. The variable `DATA_START` in

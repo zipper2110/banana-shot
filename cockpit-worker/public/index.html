@@ -56,11 +56,22 @@
     <summary><h2>User base</h2></summary>
     <div class="grid two">
       <section class="card">
-        <div class="card-head"><h3>Sessions per week</h3><p class="hint">The last 12 weeks. The trend uses complete weeks only.</p></div>
+        <div class="card-head">
+          <h3>Sessions per week</h3><p class="hint">The last 12 weeks. The trend uses complete weeks only.</p>
+          <div class="switches">
+            <label class="switch" title="Sessions with less than 1 minute of active time"><input type="checkbox" id="short-sessions"> Include under 1 min</label>
+            <label class="switch" title="Sessions with more than 4 hours of active time"><input type="checkbox" id="long-sessions"> Include over 4 h</label>
+          </div>
+        </div>
         <div class="chart" id="usage-weekly"></div>
       </section>
       <section class="card">
-        <div class="card-head"><h3>Active hours per week</h3><p class="hint">The active time of all sessions. The last 12 weeks. The trend uses complete weeks only.</p></div>
+        <div class="card-head">
+          <h3>Active hours per week</h3><p class="hint">The last 12 weeks. The trend uses complete weeks only.</p>
+          <div class="switches">
+            <label class="switch" title="Sessions with more than 4 hours of active time"><input type="checkbox" id="long-hours"> Include over 4 h</label>
+          </div>
+        </div>
         <div class="chart" id="usage-hours-weekly"></div>
       </section>
     </div>

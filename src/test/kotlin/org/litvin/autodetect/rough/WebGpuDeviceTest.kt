@@ -83,20 +83,46 @@ class WebGpuDeviceTest {
         assertFalse(File(marks, "running/webgpu-start").exists())
     }
 
+    /** A start of the plugin in a new process: the reason of the CPU, and the start mark during the start (null: no start). */
+    private fun startPlugin(drivers: List<WebGpuDevice.DisplayDriver> = this.drivers): Pair<String, String?> {
+        var text: String? = null
+        val gpu = WebGpuDevice(plugin, marks, { drivers }) { text = startMark.readText(); emptyList() }
+        return gpu.unusable()!! to text
+    }
+
+    // written one time: the time of the plugin file is in the key of the mark
+    private val plugin by lazy { pluginFolder() }
+    private val startMark get() = File(marks, "running/webgpu-start")
+
     @Test
-    fun `a start mark of an earlier process keeps the CPU until the plugin or a driver changes`() {
-        val folder = pluginFolder()
-        val dll = File(folder, WebGpuDevice.PLUGIN_FILE)
-        val mark = File(marks, "running/webgpu-start").apply { parentFile.mkdirs() }
-        mark.writeText("${dll.length()} ${dll.lastModified()} " + drivers.joinToString(";") { "${it.id}=${it.version}" })
-        val gpu = WebGpuDevice(folder, marks, { drivers })
-        assertSame(Cpu.net, selector(gpu).open(model()))
-        assertTrue(gpu.unusable()!!.startsWith("the app stopped while the WebGPU plugin started"), gpu.unusable())
-        assertTrue(mark.isFile)
-        // a new display driver: the plugin starts again (here: the damaged file gives another reason)
-        assumeTrue(System.getProperty("os.name").startsWith("Windows"))
-        val updated = WebGpuDevice(folder, marks, { drivers.map { it.copy(version = it.version + "1") } })
-        assertTrue(updated.unusable()!!.startsWith("the WebGPU plugin does not start"), updated.unusable())
+    fun `one stop during the start of the plugin gives one more try, two in a row keep the CPU until a driver changes`() {
+        // the app stops during the start: nothing removes the mark
+        val first = assertNotNull(startPlugin().second)
+        assertFalse(startMark.exists(), "a start with an answer removes the mark")
+        startMark.writeText(first)
+        val second = assertNotNull(startPlugin().second, "one more try")
+        startMark.writeText(second)
+        repeat(2) {
+            val (reason, text) = startPlugin()
+            assertTrue(reason.startsWith("the app stopped while the WebGPU plugin started"), reason)
+            assertNull(text, "no start")
+            assertTrue(startMark.isFile)
+        }
+        // a new display driver: the plugin starts again
+        assertNotNull(startPlugin(drivers.map { it.copy(version = it.version + "1") }).second)
+    }
+
+    @Test
+    fun `a good start of the plugin between two stops clears the count, and a mark of an earlier build is one stop`() {
+        val first = assertNotNull(startPlugin().second)
+        // an earlier build wrote only the key
+        startMark.writeText(first.substringBefore("\n"))
+        repeat(3) {
+            assertNotNull(startPlugin().second)
+            startMark.writeText(first)
+        }
+        startMark.writeText("")
+        assertNotNull(startPlugin().second, "a damaged mark does not count")
     }
 
     @Test

@@ -1299,3 +1299,39 @@ The work for the paid version is in `backlog-paid.md`.
   together, because too many effects at one time can disturb the viewer.
 - Done when: the author selects the effect, and the preview and the export
   show it at the correct shots and at the correct time.
+
+### B-97 One more try of the GPU after a stop of the app
+
+- Done in 2.1.0. The manager found the fault. The fix is on the list for the
+  release candidate that the user saw on 2026-12-27.
+- The fault: the app writes a mark before the GPU work. After a stop of the
+  app during this work, the next start took the mark as a crash of the
+  graphics driver. A user can also end the app in the Task Manager or lose
+  power. Then each later detection ran on the CPU, with a good GPU.
+- The rule now: after one stop, the GPU gets one more try. After a second stop
+  in a row, the models that were open stay on the CPU until the app version,
+  the driver, the model or ONNX Runtime changes.
+- A complete run with GPU work clears the count. One good stage is not
+  sufficient: a driver that always crashes in the last stage would then get a
+  new try in each run.
+- The start of the WebGPU plugin (about 1 s) had the same fault, with its own
+  mark. The rule is the same there. A good start clears its count.
+- A wrong output and an error of the driver stay final at once.
+
+### B-98 Speed up the search for missed points
+
+- Decided by the user on 2026-12-27: not in 2.1.0. "I wish we could speed up
+  the search, but let's leave it for the next version I guess." It is the
+  first detection task after 2.1.0.
+- The main added time is the look at 4 pictures each second in all gaps
+  between the found points.
+- Idea: look at 1 picture each second first. Look closer only where the order
+  of the serves does not show that the points are complete. The complete gaps
+  are 61 % (Yana) and 79 % (Igor) of the gap time.
+- Risk: two missed points in a row still look complete.
+- The idea was checked only on the saved data of 2 matches.
+- The code is on the branches `s5/quick-steps` and `s5/quick-look`. The
+  numbers are in the rows of 2026-12-26 in
+  `docs/auto-analysis/gap-program.md` (branch `auto-detect`).
+- Done when: the search is faster on full matches, and it finds each missed
+  point that the search of 2.1.0 finds.

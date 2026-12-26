@@ -121,6 +121,29 @@ class EnabledAnalyticsTest {
     }
 
     @Test
+    fun `the time while nobody uses the app counts only in the session length, and an idle app does not send`() {
+        val attended = FakeClock()
+        val session = start(activeClock = attended)
+        transport.next()
+        session.record(AnalyticsEvent.TabShown(AnalyticsEvent.Tab.POINTS, byUser = false))
+        session.record(AnalyticsEvent.WindowActive(true))
+        session.record(AnalyticsEvent.DetectWizardStep(AnalyticsEvent.DetectStep.RANGE))
+        clock.advance(Duration.ofSeconds(600))
+        attended.advance(Duration.ofSeconds(120))
+        session.sendIfChanged()
+        val summary = transport.next()
+        assertEquals(600, summary["duration_s"].intValue())
+        assertEquals(120, summary["active_s"].intValue())
+        assertEquals(120, counters(summary)["tab_s_points"])
+        assertEquals(120, counters(summary)["detect_wiz_s_range"])
+
+        // The window stays the active window, but nobody uses the app
+        clock.advance(Duration.ofSeconds(3_600))
+        session.sendIfChanged()
+        assertNoSend()
+    }
+
+    @Test
     fun `adds the time of the current tab before each send`() {
         val session = start()
         transport.next()
@@ -634,8 +657,9 @@ class EnabledAnalyticsTest {
         sessionStart: AnalyticsPreferences.SessionStart = AnalyticsPreferences.SessionStart(1),
         finalSendLimit: Duration = Duration.ofSeconds(2),
         level: AnalyticsLevel = AnalyticsLevel.EXTENDED,
+        activeClock: AnalyticsClock = clock,
     ): EnabledAnalytics = EnabledAnalytics(
-        transport, "1.2.3", "windows", AnalyticsEvent.Language.ofCode("es"), sessionStart, level, clock, executor,
+        transport, "1.2.3", "windows", AnalyticsEvent.Language.ofCode("es"), sessionStart, level, clock, activeClock, executor,
         sendInterval = Duration.ofDays(1), finalSendLimit = finalSendLimit,
     ).also { sessions += it }
 

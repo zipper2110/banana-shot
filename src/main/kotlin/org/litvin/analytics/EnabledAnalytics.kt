@@ -14,6 +14,8 @@ import java.util.concurrent.TimeoutException
  *
  * - The session counts only the keys of its [AnalyticsLevel]. A change to [AnalyticsLevel.ESSENTIAL] deletes the
  *   other counters. The next summary then replaces the extended counters on the server.
+ * - The active time comes from [activeClock], which stops while nobody uses the app. It counts only while the window is
+ *   the active window. The session length comes from [clock].
  * - The constructor sends the first summary. Then the timer sends a summary every [sendInterval], but only if a
  *   counter or `active_s` changed. Thus an idle app does not send.
  * - [beginFinalSend] starts the last summary (`final = true`). [close] waits for it until [finalSendLimit] after
@@ -33,6 +35,7 @@ internal class EnabledAnalytics(
     start: AnalyticsPreferences.SessionStart,
     private var level: AnalyticsLevel,
     private val clock: AnalyticsClock = SystemAnalyticsClock,
+    private val activeClock: AnalyticsClock = clock,
     private val executor: ScheduledExecutorService = newDaemonExecutor(),
     sendInterval: Duration = SEND_INTERVAL,
     private val finalSendLimit: Duration = FINAL_SEND_LIMIT,
@@ -103,7 +106,7 @@ internal class EnabledAnalytics(
             }
             is AnalyticsEvent.WindowActive -> {
                 addActiveTime()
-                activeSince = if (event.active) clock.nanoTime() else null
+                activeSince = if (event.active) activeClock.nanoTime() else null
             }
             is AnalyticsEvent.ExportStarted -> {
                 count("export_started_${event.encoder.key}")
@@ -307,7 +310,7 @@ internal class EnabledAnalytics(
     /** Adds the active time since the last call to `active_s` and to the time of the current tab. */
     private fun addActiveTime() {
         val since = activeSince ?: return
-        val now = clock.nanoTime()
+        val now = activeClock.nanoTime()
         val delta = (now - since).coerceAtLeast(0)
         activeNanos += delta
         currentTab?.let { countNanos(AnalyticsSchema.tabSeconds(it), delta) }

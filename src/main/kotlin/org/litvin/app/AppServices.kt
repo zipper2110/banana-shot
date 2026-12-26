@@ -45,6 +45,7 @@ import org.litvin.analytics.AnalyticsPreferences
 import org.litvin.analytics.AnalyticsTransport
 import org.litvin.analytics.JdkAnalyticsTransport
 import org.litvin.license.BuildInfo
+import org.litvin.shared.util.AttendedClock
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
@@ -208,7 +209,8 @@ internal fun productionAnalyticsController(
     config: AnalyticsBuildConfig,
     preferences: AnalyticsPreferences,
     transport: (AnalyticsBuildConfig.Enabled) -> AnalyticsTransport = ::productionAnalyticsTransport,
-): AnalyticsController = AnalyticsController.create(config, preferences, BuildInfo.VERSION, osLanguage(), transport)
+): AnalyticsController =
+    AnalyticsController.create(config, preferences, BuildInfo.VERSION, osLanguage(), AttendedClock.app::nanoTime, transport)
 
 /**
  * The Windows display language as a value of the fixed language list (B-11 E2). The analytics summary sends it as

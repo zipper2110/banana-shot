@@ -66,7 +66,9 @@ class RoughServeStage(
      * Runs the step on [rows] (timeline seconds) of the files [files]. [doubles]: the match format; [court]: see the
      * class comment. [progress] gets 0..1; [cancel] stops the step (InterruptedException); [people] gets the people of
      * each picture (file, picture index, people), for the lab checks; [dense] gets the 2 players of each picture of the
-     * second pass (row index, picture time in the file, near, far), for the lab checks.
+     * second pass (row index, picture time in the file, near, far), for the lab checks. [singlesCourt] false (the lab
+     * check, S5 2026-12-26): singles get no court, so the far player is by the rule of the middle (as before the court
+     * rule); doubles do not change.
      */
     fun run(
         rows: List<RoughRows.Row>,
@@ -77,6 +79,7 @@ class RoughServeStage(
         cancel: () -> Boolean = { false },
         people: (File, Int, List<RoughPose.Person>) -> Unit = { _, _, _ -> },
         dense: (Int, Double, RoughPose.Person?, RoughPose.Person?) -> Unit = { _, _, _, _ -> },
+        singlesCourt: Boolean = true,
     ): Output {
         if (rows.isEmpty()) return Output(emptyList(), emptySet(), 0, doubles = doubles)
         val media = RoughMedia(ffmpeg, ffprobe)
@@ -137,7 +140,7 @@ class RoughServeStage(
                 val t0 = System.nanoTime()
                 // the court of the row; singles: a fault of the court code gives no court (the rule of the middle), so
                 // the serve step keeps working as before the court rule
-                val win = try {
+                val win = if (!doubles && !singlesCourt) null else try {
                     if (trackFile !== f) {
                         trackFile = f
                         track = null

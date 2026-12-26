@@ -9,7 +9,8 @@ import java.io.File
  * the context, cut to the gap ranges, with the serve output of these rows (their reads and courts; the other rows keep
  * the reads of the context and have no court).
  * Arguments: <natives (ffmpeg/bin and models)> <context JSON (ws/s5/a_base/ctx_<m>.json)> <out JSON> <row ranges>
- * <gap ranges>; a range list is "a-b,c-d" in seconds of the video, or "-" for none.
+ * <gap ranges> [nocourt]; a range list is "a-b,c-d" in seconds of the video, or "-" for none. "nocourt": the serve step
+ * with no court in singles (the rule of the middle, as before the court rule), for the same rows with the court rule off.
  * Output: for each row the read of the context ("ctx": the app of today) and the new read ("read", "sure"), if the row
  * had the second pass ("second"; also the count "secondPass" and the list "secondRows"), the court, and the far player of each first-pass
  * picture by the rule of the middle and by the court rule; the 2 players of each second-pass picture; the deep search
@@ -56,6 +57,7 @@ object CourtAppCheckMain {
             sel.map { rows[it] }, listOf(file), doubles, null,
             people = { _, pic, ppl -> first[pic] = ppl },
             dense = { i, t, n, f -> dense.add(listOf(sel[i], t, n, f)) },
+            singlesCourt = args.getOrNull(5) != "nocourt",
         )
         val stepS = (System.nanoTime() - tStep) / 1e9
         // the rows of the second pass: the rows with second-pass pictures
@@ -103,6 +105,7 @@ object CourtAppCheckMain {
         fun write(deepDone: Boolean) = mapper.writerWithDefaultPrettyPrinter().writeValue(File(args[2]), linkedMapOf(
             "deepDone" to deepDone,
             "video" to video.absolutePath, "method" to RoughDeepSearch.METHOD, "threads" to threads,
+            "singlesCourt" to (args.getOrNull(5) != "nocourt"),
             "stepSeconds" to stepS, "courtSeconds" to step?.courtSeconds, "stepPictures" to step?.pictures,
             "secondPass" to step?.secondPass, "secondRead" to step?.secondRead, "secondRows" to secondRows.sorted(),
             "rows" to rowOut, "dense" to denseOut, "fileCourt" to fileCourt?.toList(),

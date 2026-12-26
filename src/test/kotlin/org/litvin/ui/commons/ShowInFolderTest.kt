@@ -50,6 +50,17 @@ class ShowInFolderTest {
         assertTrue(commands.isEmpty())
     }
 
+    /** B-91: the output of an export of separate videos is a folder. */
+    @Test
+    fun aFolderOpensItself() {
+        val folder = tempDir.resolve("Match-points").toFile().apply { mkdirs() }
+
+        showInFolder("Windows 11").show(folder)
+
+        assertEquals(listOf(folder.absoluteFile), opened)
+        assertTrue(commands.isEmpty())
+    }
+
     @Test
     fun theSystemCommandOpensTheFolderWhenDesktopFails() {
         val file = tempDir.resolve("missing.mp4").toFile()

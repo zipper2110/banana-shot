@@ -74,6 +74,11 @@ data class RenderJob(
     // The instant replays after the exported points, in output order (B-50). The video timeline of the scoreboard
     // and the comments does not include them, the same as the cards.
     val replays: List<org.litvin.export.ExportReplay> = emptyList(),
+    // Each point in its own file (B-91). Then outputPath is a folder. Null writes one video to outputPath.
+    val separateVideos: org.litvin.export.SeparateVideos? = null,
+    // True when the worker made the folder of the separate files. A job that starts again after the app closed then
+    // continues in this folder, and keeps the files that are complete.
+    var separateFolderMade: Boolean = false,
     // Runtime fields
     var status: RenderStatus = RenderStatus.QUEUED,
     var progress: Double = 0.0,          // 0.0 .. 1.0
@@ -294,14 +299,20 @@ object RenderQueueManager {
                     continue
                 }
                 // An earlier export can have written a file with the same name after the user queued this job.
-                val startOutput = org.litvin.export.ExportPlanner.startOutputFile(
-                    java.io.File(job.outputPath),
-                    job.replaceableOutputModifiedMs,
-                )
+                val separate = job.separateVideos
+                val startOutput = when {
+                    separate == null -> org.litvin.export.ExportPlanner.startOutputFile(
+                        java.io.File(job.outputPath),
+                        job.replaceableOutputModifiedMs,
+                    )
+                    job.separateFolderMade -> java.io.File(job.outputPath)
+                    else -> org.litvin.export.SeparateVideos.freeFolder(java.io.File(job.outputPath))
+                }
                 if (startOutput.path != job.outputPath) {
                     logger.info { "Render job id=${job.id}: ${job.outputPath} exists, the export writes ${startOutput.path}" }
                     job.outputPath = startOutput.path
                 }
+                if (separate != null) job.separateFolderMade = true
                 job.status = RenderStatus.RUNNING
                 job.updatedAtEpochMs = System.currentTimeMillis()
                 logger.info { "Render job running id=${job.id} -> ${job.outputPath} (${job.encoderLabel} / ${job.outWidth}x${job.outHeight})" }
@@ -435,14 +446,22 @@ object RenderQueueManager {
                 val fullVideoTrim = if (keeps.isEmpty()) org.litvin.export.ExportTrim.of(job.adjustments, probedDurationMs) else null
                 // The video chunks and the statistics cards, in output order. A card is one more pass on a
                 // frozen frame, so a job with a card always joins passes.
-                val passes = org.litvin.export.ExportPassPlanner.plan(
-                    keeps = keeps,
-                    setSummaries = job.setSummaries,
-                    endCard = job.statsCard,
-                    fullVideoDurationMs = probedDurationMs,
-                    replays = job.replays,
-                    trim = fullVideoTrim,
-                )
+                // Separate files (B-91): each output has its own passes. All outputs have one timeline.
+                val outputs = separate?.outputs(keeps, job.setSummaries, job.statsCard, job.replays)
+                    ?: listOf(
+                        org.litvin.export.SeparateVideos.Output(
+                            finalOut.name,
+                            org.litvin.export.ExportPassPlanner.plan(
+                                keeps = keeps,
+                                setSummaries = job.setSummaries,
+                                endCard = job.statsCard,
+                                fullVideoDurationMs = probedDurationMs,
+                                replays = job.replays,
+                                trim = fullVideoTrim,
+                            ),
+                        ),
+                    )
+                val passCount = outputs.sumOf { it.passes.size }
                 // A replay pass counts the source frames for the zoom and slows the sound (B-50).
                 val replayFrameRate = job.replays.takeIf { it.isNotEmpty() }
                     ?.let { org.litvin.export.ExportSourceProbe.probe(job.sourcePath, ApplicationLayout.current().ffprobeExecutable).frameRate }
@@ -463,7 +482,7 @@ object RenderQueueManager {
                 } else {
                     probedDurationMs
                 }
-                val totalDurationMs: Long? = videoDurationMs?.plus(org.litvin.export.ExportPassPlanner.extraDurationMs(passes))
+                val totalDurationMs: Long? = videoDurationMs?.plus(org.litvin.export.ExportPassPlanner.extraDurationMs(outputs.flatMap { it.passes }))
                 runs[job.id]?.videoMs = totalDurationMs
 
                 fun buildFor(
@@ -517,155 +536,122 @@ object RenderQueueManager {
                     chunkFiles.forEach { file -> try { file.delete() } catch (_: Throwable) { } }
                     try { concatListFile.delete() } catch (_: Throwable) { }
                     cardAssFiles.forEach { file -> try { file.delete() } catch (_: Throwable) { } }
+                    // The next separate file starts with no chunks.
+                    chunkFiles.clear()
+                    cardAssFiles.clear()
                 }
 
                 var exit = 0
                 var abandoned = false
+                // The bytes of the separate files that are complete, and the failure of the move of one of them.
+                var finishedBytes = 0L
+                var separateMoveFailure: Throwable? = null
 
-                if (passes.size == 1) {
-                    // A trimmed full video has one range of the source as its keep.
-                    val singleKeeps = (passes.single() as? org.litvin.export.ExportPassPlanner.Video)?.chunk?.keeps ?: keeps
-                    val build = buildFor(singleKeeps, partOut, 0L, chunkOutput = false)
-                    logger.debug { "ffmpeg command: ${build.preview}" }
-                    val pass = runFfmpegPass(
-                        request, build.args, finalOut.parentFile, partOut, errTail, tailSize,
-                        totalDurationMs, 0L, 0L,
-                    )
-                    when (pass) {
-                        is PassResult.Exited -> exit = pass.code
-                        is PassResult.StartFailed -> {
-                            reportStartFailure(request, pass.cause)
-                            abandoned = true
-                        }
-                        PassResult.CanceledBeforeStart -> {
-                            cancelBeforeProcessStart(request, partOut, assFile)
-                            abandoned = true
-                        }
+                for (output in outputs) {
+                    val passes = output.passes
+                    val separateFile = separate?.let { java.io.File(finalOut, output.fileName) }
+                    if (separateFile != null && separateFile.isFile) {
+                        // The job started again after the app closed. This file is complete, because only a move makes it.
+                        finishedBytes += separateFile.length()
+                        continue
                     }
-                } else {
-                    logger.info { "Render job ${job.id}: ${keeps.size} segments over ${passes.size} encode passes" }
-                    var bytesBase = 0L
-                    for ((index, pass) in passes.withIndex()) {
-                        if (abortIfCanceled(request, partOut, assFile)) {
-                            discardIntermediates()
-                            abandoned = true
-                            break
-                        }
-                        val passFile = java.io.File(partOut.absolutePath + ".chunk$index.ts")
-                        val build = when (pass) {
-                            is org.litvin.export.ExportPassPlanner.Video ->
-                                buildFor(
-                                    pass.chunk.keeps, passFile, pass.chunk.outputOffsetMs, chunkOutput = true,
-                                    fadeIn = pass.fadeIn, fadeOut = pass.fadeOut,
-                                )
-                            is org.litvin.export.ExportPassPlanner.Replay -> {
-                                // The comments and the badge of the replay are burned in, without the scoreboard.
-                                val replayAss = java.io.File(partOut.absolutePath + ".replay$index.ass")
-                                cardAssFiles += replayAss
-                                val withOverlay = try {
-                                    org.litvin.i18n.I18n.inVideo(job.videoTextLanguage) {
-                                        AssOverlayWriter.writeReplay(replayAss, pass.replay, job.overlayWidth, job.outHeight)
-                                    }
-                                    true
-                                } catch (t: Throwable) {
-                                    logger.warn(t) { "Failed to prepare the replay overlay; the replay shows without it" }
-                                    false
-                                }
-                                val part = pass.replay.replay
-                                val render = FFmpegCommandBuilder.ReplayRender(
-                                    startMs = part.startMs.toLong(),
-                                    endMs = part.endMs.toLong(),
-                                    speed = part.speed,
-                                    zoom = part.zoom,
-                                    zoomIn = Replays.zoomsIn(pass.replay.replayIndex),
-                                    muted = part.muted,
-                                    sourceFrameRate = replayFrameRate,
-                                    sampleRate = replaySampleRate,
-                                    freezeAtMs = Replays.freezeOffsetMs(part),
-                                    freezeMs = Replays.freezeMs(part),
-                                    freezeSourceMs = part.freeze?.atMs?.toLong(),
-                                )
-                                buildFor(
-                                    emptyList(), passFile, 0L, chunkOutput = true,
-                                    subtitlesPath = replayAss.absolutePath.takeIf { withOverlay },
-                                    fadeIn = pass.fadeIn, fadeOut = pass.fadeOut, replay = render,
-                                )
-                            }
-                            is org.litvin.export.ExportPassPlanner.Card -> {
-                                // The card pages are burned in over a frozen frame, without the scoreboard.
-                                val cardAss = java.io.File(partOut.absolutePath + ".card$index.ass")
-                                cardAssFiles += cardAss
-                                try {
-                                    AssOverlayWriter.writeStatsCard(cardAss, pass.card, job.overlayWidth, job.outHeight)
-                                } catch (t: Throwable) {
-                                    logger.warn(t) { "Failed to prepare a statistics card; the export does not show it" }
-                                    continue
-                                }
-                                // The still frame is the last frame of the video stream, also when the audio is longer.
-                                val stillAtMs = org.litvin.export.SourceVideoEndProbe.stillFrameAtMs(pass.freezeAtMs, videoEndMs)
-                                val freeze = FFmpegCommandBuilder.FreezeFrame(stillAtMs, pass.card.durationMs)
-                                buildFor(emptyList(), passFile, 0L, chunkOutput = true, freeze, cardAss.absolutePath)
-                            }
-                        }
-                        if (passFile.exists()) passFile.delete()
-                        chunkFiles += passFile
-                        logger.debug { "ffmpeg pass ${index + 1}/${passes.size}: ${build.preview}" }
-                        val result = runFfmpegPass(
-                            request, build.args, finalOut.parentFile, passFile, errTail, tailSize,
-                            totalDurationMs, pass.progressBaseMs, bytesBase,
+                    val singleVideo = passes.singleOrNull() as? org.litvin.export.ExportPassPlanner.Video
+                    if (singleVideo != null) {
+                        // A trimmed full video has one range of the source as its keep.
+                        val build = buildFor(singleVideo.chunk.keeps, partOut, singleVideo.chunk.outputOffsetMs, chunkOutput = false)
+                        logger.debug { "ffmpeg command: ${build.preview}" }
+                        val pass = runFfmpegPass(
+                            request, build.args, finalOut.parentFile, partOut, errTail, tailSize,
+                            totalDurationMs, singleVideo.progressBaseMs, finishedBytes,
                         )
-                        when (result) {
-                            is PassResult.Exited -> exit = result.code
+                        when (pass) {
+                            is PassResult.Exited -> exit = pass.code
                             is PassResult.StartFailed -> {
-                                discardIntermediates()
-                                reportStartFailure(request, result.cause)
+                                reportStartFailure(request, pass.cause)
                                 abandoned = true
                             }
                             PassResult.CanceledBeforeStart -> {
-                                discardIntermediates()
                                 cancelBeforeProcessStart(request, partOut, assFile)
                                 abandoned = true
                             }
                         }
-                        if (abandoned || exit != 0) break
-                        bytesBase += if (passFile.exists()) passFile.length() else 0L
-                    }
-
-                    // Join the chunks into the real container. Copying the streams keeps the join a
-                    // remux rather than a second encode.
-                    if (!abandoned && exit == 0) {
-                        if (abortIfCanceled(request, partOut, assFile)) {
-                            discardIntermediates()
-                            abandoned = true
-                        } else {
-                            concatListFile.writeText(
-                                chunkFiles.joinToString("\n") { file -> concatEntry(file) } + "\n"
-                            )
-                            val joinArgs = mutableListOf(
-                                "-y", "-v", "info", "-progress", "pipe:2", "-nostats",
-                                "-f", "concat", "-safe", "0", "-i", concatListFile.absolutePath,
-                                "-c", "copy",
-                                // TS carries AAC as ADTS frames; MP4 wants raw AAC with the config in
-                                // the sample entry, which is what this bitstream filter converts.
-                                "-bsf:a", "aac_adtstoasc",
-                            )
-                            preset.container?.format?.let { fmt -> joinArgs += listOf("-f", fmt) }
-                            if (preset.container?.fastStart == true) {
-                                joinArgs += listOf("-movflags", "+faststart")
+                    } else {
+                        logger.info { "Render job ${job.id}: ${keeps.size} segments over $passCount encode passes" }
+                        var bytesBase = finishedBytes
+                        for ((index, pass) in passes.withIndex()) {
+                            if (abortIfCanceled(request, partOut, assFile)) {
+                                discardIntermediates()
+                                abandoned = true
+                                break
                             }
-                            joinArgs += partOut.absolutePath
-                            logger.debug { "ffmpeg join: ${joinArgs.joinToString(" ")}" }
-                            // The join writes the whole output afresh, so its byte count starts at
-                            // zero; the progress bar is already full and just waits out the remux.
-                            val pass = runFfmpegPass(
-                                request, joinArgs, finalOut.parentFile, partOut, errTail, tailSize,
-                                totalDurationMs, totalDurationMs ?: 0L, 0L,
+                            val passFile = java.io.File(partOut.absolutePath + ".chunk$index.ts")
+                            val build = when (pass) {
+                                is org.litvin.export.ExportPassPlanner.Video ->
+                                    buildFor(
+                                        pass.chunk.keeps, passFile, pass.chunk.outputOffsetMs, chunkOutput = true,
+                                        fadeIn = pass.fadeIn, fadeOut = pass.fadeOut,
+                                    )
+                                is org.litvin.export.ExportPassPlanner.Replay -> {
+                                    // The comments and the badge of the replay are burned in, without the scoreboard.
+                                    val replayAss = java.io.File(partOut.absolutePath + ".replay$index.ass")
+                                    cardAssFiles += replayAss
+                                    val withOverlay = try {
+                                        org.litvin.i18n.I18n.inVideo(job.videoTextLanguage) {
+                                            AssOverlayWriter.writeReplay(replayAss, pass.replay, job.overlayWidth, job.outHeight)
+                                        }
+                                        true
+                                    } catch (t: Throwable) {
+                                        logger.warn(t) { "Failed to prepare the replay overlay; the replay shows without it" }
+                                        false
+                                    }
+                                    val part = pass.replay.replay
+                                    val render = FFmpegCommandBuilder.ReplayRender(
+                                        startMs = part.startMs.toLong(),
+                                        endMs = part.endMs.toLong(),
+                                        speed = part.speed,
+                                        zoom = part.zoom,
+                                        zoomIn = Replays.zoomsIn(pass.replay.replayIndex),
+                                        muted = part.muted,
+                                        sourceFrameRate = replayFrameRate,
+                                        sampleRate = replaySampleRate,
+                                        freezeAtMs = Replays.freezeOffsetMs(part),
+                                        freezeMs = Replays.freezeMs(part),
+                                        freezeSourceMs = part.freeze?.atMs?.toLong(),
+                                    )
+                                    buildFor(
+                                        emptyList(), passFile, 0L, chunkOutput = true,
+                                        subtitlesPath = replayAss.absolutePath.takeIf { withOverlay },
+                                        fadeIn = pass.fadeIn, fadeOut = pass.fadeOut, replay = render,
+                                    )
+                                }
+                                is org.litvin.export.ExportPassPlanner.Card -> {
+                                    // The card pages are burned in over a frozen frame, without the scoreboard.
+                                    val cardAss = java.io.File(partOut.absolutePath + ".card$index.ass")
+                                    cardAssFiles += cardAss
+                                    try {
+                                        AssOverlayWriter.writeStatsCard(cardAss, pass.card, job.overlayWidth, job.outHeight)
+                                    } catch (t: Throwable) {
+                                        logger.warn(t) { "Failed to prepare a statistics card; the export does not show it" }
+                                        continue
+                                    }
+                                    // The still frame is the last frame of the video stream, also when the audio is longer.
+                                    val stillAtMs = org.litvin.export.SourceVideoEndProbe.stillFrameAtMs(pass.freezeAtMs, videoEndMs)
+                                    val freeze = FFmpegCommandBuilder.FreezeFrame(stillAtMs, pass.card.durationMs)
+                                    buildFor(emptyList(), passFile, 0L, chunkOutput = true, freeze, cardAss.absolutePath)
+                                }
+                            }
+                            if (passFile.exists()) passFile.delete()
+                            chunkFiles += passFile
+                            logger.debug { "ffmpeg pass ${index + 1}/${passes.size}: ${build.preview}" }
+                            val result = runFfmpegPass(
+                                request, build.args, finalOut.parentFile, passFile, errTail, tailSize,
+                                totalDurationMs, pass.progressBaseMs, bytesBase,
                             )
-                            when (pass) {
-                                is PassResult.Exited -> exit = pass.code
+                            when (result) {
+                                is PassResult.Exited -> exit = result.code
                                 is PassResult.StartFailed -> {
                                     discardIntermediates()
-                                    reportStartFailure(request, pass.cause)
+                                    reportStartFailure(request, result.cause)
                                     abandoned = true
                                 }
                                 PassResult.CanceledBeforeStart -> {
@@ -674,9 +660,85 @@ object RenderQueueManager {
                                     abandoned = true
                                 }
                             }
+                            if (abandoned || exit != 0) break
+                            bytesBase += if (passFile.exists()) passFile.length() else 0L
                         }
+
+                        // The card of a separate file has no pass when its overlay failed. Then the file does not exist.
+                        if (!abandoned && exit == 0 && chunkFiles.isEmpty()) {
+                            discardIntermediates()
+                            continue
+                        }
+
+                        // Join the chunks into the real container. Copying the streams keeps the join a
+                        // remux rather than a second encode.
+                        if (!abandoned && exit == 0) {
+                            if (abortIfCanceled(request, partOut, assFile)) {
+                                discardIntermediates()
+                                abandoned = true
+                            } else {
+                                concatListFile.writeText(
+                                    chunkFiles.joinToString("\n") { file -> concatEntry(file) } + "\n"
+                                )
+                                val joinArgs = mutableListOf(
+                                    "-y", "-v", "info", "-progress", "pipe:2", "-nostats",
+                                    "-f", "concat", "-safe", "0", "-i", concatListFile.absolutePath,
+                                    "-c", "copy",
+                                    // TS carries AAC as ADTS frames; MP4 wants raw AAC with the config in
+                                    // the sample entry, which is what this bitstream filter converts.
+                                    "-bsf:a", "aac_adtstoasc",
+                                )
+                                preset.container?.format?.let { fmt -> joinArgs += listOf("-f", fmt) }
+                                if (preset.container?.fastStart == true) {
+                                    joinArgs += listOf("-movflags", "+faststart")
+                                }
+                                joinArgs += partOut.absolutePath
+                                logger.debug { "ffmpeg join: ${joinArgs.joinToString(" ")}" }
+                                // The join writes the whole output afresh, so its byte count starts at
+                                // zero; the progress bar is already full and just waits out the remux.
+                                // A separate file counts its time again, so that the bar ends at the end of the file.
+                                val joinBaseMs = if (separate != null) passes.first().progressBaseMs else totalDurationMs ?: 0L
+                                val pass = runFfmpegPass(
+                                    request, joinArgs, finalOut.parentFile, partOut, errTail, tailSize,
+                                    totalDurationMs, joinBaseMs, finishedBytes,
+                                )
+                                when (pass) {
+                                    is PassResult.Exited -> exit = pass.code
+                                    is PassResult.StartFailed -> {
+                                        discardIntermediates()
+                                        reportStartFailure(request, pass.cause)
+                                        abandoned = true
+                                    }
+                                    PassResult.CanceledBeforeStart -> {
+                                        discardIntermediates()
+                                        cancelBeforeProcessStart(request, partOut, assFile)
+                                        abandoned = true
+                                    }
+                                }
+                            }
+                        }
+                        discardIntermediates()
                     }
-                    discardIntermediates()
+                    if (abandoned || exit != 0) break
+                    if (separateFile != null) {
+                        // Each complete file goes to the folder at once. It stays there after a cancel or an error.
+                        if (abortIfCanceled(request, partOut, assFile)) {
+                            abandoned = true
+                            break
+                        }
+                        try {
+                            finalOut.mkdirs()
+                            java.nio.file.Files.move(
+                                partOut.toPath(),
+                                separateFile.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            )
+                        } catch (failure: Throwable) {
+                            separateMoveFailure = failure
+                            break
+                        }
+                        finishedBytes += separateFile.length()
+                    }
                 }
                 if (abandoned) continue
                 job.updatedAtEpochMs = System.currentTimeMillis()
@@ -685,12 +747,17 @@ object RenderQueueManager {
                     requestCoordinator.isCanceled(request.ownerId, job.id) -> false
                     exit == 0 -> requestCoordinator.terminalize(request.ownerId, job.id) {
                         try {
-                            java.nio.file.Files.move(
-                                partOut.toPath(),
-                                finalOut.toPath(),
-                                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                            )
-                            job.bytesWritten = if (finalOut.exists()) finalOut.length() else 0
+                            if (separate != null) {
+                                separateMoveFailure?.let { throw it }
+                                job.bytesWritten = finishedBytes
+                            } else {
+                                java.nio.file.Files.move(
+                                    partOut.toPath(),
+                                    finalOut.toPath(),
+                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                                )
+                                job.bytesWritten = if (finalOut.exists()) finalOut.length() else 0
+                            }
                             job.progress = 1.0
                             job.status = RenderStatus.COMPLETED
                             logger.info { "Render job completed id=${job.id}" }

@@ -17,6 +17,7 @@ import org.litvin.export.ExportOutputGuard
 import org.litvin.export.ExportPlanner
 import org.litvin.export.ExportPointSummary
 import org.litvin.export.PointFilter
+import org.litvin.export.SeparateVideos
 import org.litvin.export.ExportReadiness
 import org.litvin.export.ExportSourceInfo
 import org.litvin.export.ExportSourceProbe
@@ -93,6 +94,7 @@ class SwingExportPanel(
         set(value) {
             field = value
             initButton.blocked = value
+            menuButton.blocked = value
         }
 
     /** Called on the EDT when the user clicks the start button in expired mode. */
@@ -175,6 +177,8 @@ class SwingExportPanel(
         name = "export-initialize"
         addActionListener { onInitializeRender() }
     }
+    /** The arrow at the right side of the start button: the export of the points as separate videos (B-91). */
+    private val menuButton = ExportMenuButton { onInitializeRender(separateVideos = true) }.apply { isVisible = false }
     private val previewButton = previewPlayers?.let {
         UiButton(tr("export.preview.button"), Feather.EYE, buttonHeight = 46, fontSize = 14f).apply {
             name = "export-preview-open"
@@ -182,7 +186,7 @@ class SwingExportPanel(
             addActionListener { onPreview() }
         }
     }
-    private val footer = ExportFooter(initButton, previewButton)
+    private val footer = ExportFooter(initButton, menuButton, previewButton)
     // The left column: the export settings, or a notice when no project is open
     private val leftCards = JPanel(CardLayout())
 
@@ -341,7 +345,7 @@ class SwingExportPanel(
     private fun cancelActiveExport() {
         if (dialogs.confirm(
                 this,
-                tr("export.cancelCurrent.question"),
+                if (lastSnapshot?.current?.separateVideos != null) tr("export.cancelCurrent.separate") else tr("export.cancelCurrent.question"),
                 tr("export.cancel"),
                 confirmLabel = tr("export.cancel"),
                 cancelLabel = tr("export.cancelCurrent.keep"),
@@ -418,7 +422,8 @@ class SwingExportPanel(
         )
     }
 
-    private fun onInitializeRender() {
+    /** Starts an export. [separateVideos] writes each point to its own file in a new folder (B-91). */
+    private fun onInitializeRender(separateVideos: Boolean = false) {
         if (newExportRefused) {
             onNewExportRefused?.invoke()
             return
@@ -489,20 +494,30 @@ class SwingExportPanel(
         val selPreset = presets.firstOrNull { it.id == target.presetId } ?: presets[ExportPresetsIO.defaultBalancedIndex(presets)]
 
         // Choose output path
+        val projectName = manifest?.name ?: File(source).nameWithoutExtension
+        val contentLabel = ExportPlanner.contentLabel(keeps, favoriteOnly, filtered = clips.filtered)
         val initialDir = settingsPreferences.loadOutputDirectory()
             ?: projectDir?.let { File(it) }
             ?: File(source).parentFile
+        if (separateVideos) {
+            val parent = filePicker.chooseExportFolder(this, tr("export.separate.folder"), initialDir) ?: return
+            // The export always makes a new folder, so it cannot replace a file.
+            val folder = SeparateVideos.folder(parent, projectName, contentLabel)
+            settingsPreferences.saveOutputDirectory(folder)
+            enqueue(planRequest(manifest, source, edl, projectDir, selPreset, quality, folder.absolutePath, null, separateVideos = true), folder)
+            return
+        }
         val suggestedFile = File(
             initialDir,
             ExportPlanner.suggestFilename(
-                projectName = manifest?.name ?: File(source).nameWithoutExtension,
-                contentLabel = ExportPlanner.contentLabel(keeps, favoriteOnly, filtered = clips.filtered),
+                projectName = projectName,
+                contentLabel = contentLabel,
                 presetId = selPreset.id,
                 resolutionLabel = target.resolution.label,
             )
         )
         // Ensure extension if user omitted
-        val defaultExt = selPreset.container?.format?.lowercase()?.let { if (it.startsWith(".")) it.drop(1) else it } ?: "mp4"
+        val defaultExt = ExportPlanner.outputExtension(selPreset)
         val (chosen, out) = chooseOutputFile(initialDir, suggestedFile, File(source), defaultExt) ?: return
         settingsPreferences.saveOutputDirectory(chosen)
 
@@ -518,7 +533,7 @@ class SwingExportPanel(
             ) return
         }
 
-        val plan = ExportPlanner.buildRenderPlan(
+        enqueue(
             planRequest(
                 manifest = manifest,
                 source = source,
@@ -529,9 +544,14 @@ class SwingExportPanel(
                 outputPath = out.absolutePath,
                 // The file dialog or the prompt above asked the user to replace an existing file.
                 replaceableOutputModifiedMs = out.takeIf { it.exists() }?.lastModified(),
-            )
+            ),
+            out,
         )
+    }
 
+    /** Adds the export of [request] to the queue, and tells the user the name of [out]. */
+    private fun enqueue(request: ExportRenderPlanRequest, out: File) {
+        val plan = ExportPlanner.buildRenderPlan(request)
         val queued = hasActiveExports(lastSnapshot)
         renderService.enqueue(plan.job)
         dialogs.showInfo(
@@ -554,6 +574,7 @@ class SwingExportPanel(
         quality: ExportQualitySelection,
         outputPath: String,
         replaceableOutputModifiedMs: Long?,
+        separateVideos: Boolean = false,
     ): ExportRenderPlanRequest {
         val score = try {
             if (projectDir != null) ScoreIO.readForProjectDir(projectDir) else ScoreV1()
@@ -585,6 +606,7 @@ class SwingExportPanel(
             videoLanguage = videoLanguageRow.language,
             includeServeClips = serveClipsSelected(),
             pointFilter = pointFilterSelected(),
+            separateVideos = separateVideos,
         )
     }
 
@@ -1013,6 +1035,25 @@ class SwingExportPanel(
         initButton.isEnabled = true
         initButton.toolTipText = readiness.disabledReason ?: INIT_BUTTON_TOOLTIP
         initButton.accessibleContext.accessibleDescription = readiness.disabledReason
+        updateMenuButton(readiness)
+    }
+
+    /**
+     * Shows the arrow of the start button only when separate videos make sense (B-91): the export has only points, and it
+     * has more than one of them.
+     */
+    private fun updateMenuButton(readiness: ExportReadiness) {
+        val visible = readiness.enabled && idleTrimSelected() && ExportPlanner.selectedKeepPoints(
+            ExportPlanner.validateEdl(readCurrentProjectEdl()),
+            idleTrim = true,
+            favoriteOnly = favoriteOnlySelected(),
+            clips = currentClips(),
+        ).size >= SeparateVideos.MIN_POINTS
+        if (menuButton.isVisible == visible) return
+        menuButton.isVisible = visible
+        initButton.joined = visible
+        footer.revalidate()
+        footer.repaint()
     }
 
     /** "Start export" when nothing runs, "Enqueue export" when an export runs or waits in the queue. */
@@ -1020,7 +1061,8 @@ class SwingExportPanel(
         val text = if (hasActiveExports(snapshot)) ENQUEUE_EXPORT else START_EXPORT
         if (initButton.text != text) {
             initButton.text = text
-            initButton.repaint()
+            footer.revalidate()
+            footer.repaint()
         }
     }
 
@@ -1072,8 +1114,13 @@ private class NoProjectNotice : JPanel(GridBagLayout()) {
 /**
  * The footer of the settings: the size and the settings of the next export, and the start button. With [preview], the
  * size and the settings are on top, and the Preview button (B-75) is left of the start button in a row under them.
+ * [menu] is the arrow at the right side of the start button (B-91). It is not always visible.
  */
-private class ExportFooter(private val button: StartExportButton, private val preview: JComponent? = null) : JPanel(null) {
+private class ExportFooter(
+    private val button: StartExportButton,
+    private val menu: ExportMenuButton,
+    private val preview: JComponent? = null,
+) : JPanel(null) {
     private val sizeText = WrapText("", ExportUi.font(16f, ExportUi.Weight.BOLD), Palette.FG, lineHeight = 1.45f).apply {
         name = "export-footer-size"
     }
@@ -1090,6 +1137,7 @@ private class ExportFooter(private val button: StartExportButton, private val pr
         background = BACKGROUND
         add(summary)
         add(button)
+        add(menu)
         preview?.let { add(it) }
     }
 
@@ -1101,10 +1149,21 @@ private class ExportFooter(private val button: StartExportButton, private val pr
         repaint()
     }
 
+    private fun menuWidth() = if (menu.isVisible) ExportMenuButton.WIDTH_PX else 0
+
+    /** The width of the start button and its arrow. A long text makes the start button wider, so that it is not cut. */
+    private fun buttonsWidth() = maxOf(BUTTON_WIDTH, if (menu.isVisible) button.naturalWidth() + menuWidth() else 0)
+
+    private fun placeButtons(y: Int, h: Int) {
+        val x = width - PAD_X - buttonsWidth()
+        button.setBounds(x, y, buttonsWidth() - menuWidth(), h)
+        menu.setBounds(width - PAD_X - menuWidth(), y, menuWidth(), h)
+    }
+
     private fun summaryWidth() = if (preview != null) {
         (width - PAD_X * 2).coerceAtLeast(0)
     } else {
-        (width - PAD_X * 2 - GAP - BUTTON_WIDTH).coerceAtLeast(0)
+        (width - PAD_X * 2 - GAP - buttonsWidth()).coerceAtLeast(0)
     }
 
     override fun getPreferredSize(): Dimension {
@@ -1122,14 +1181,13 @@ private class ExportFooter(private val button: StartExportButton, private val pr
         if (preview != null) {
             summary.setBounds(PAD_X, PAD_TOP, w, summaryHeight)
             val rowTop = PAD_TOP + summaryHeight + ROW_GAP
-            val buttonX = width - PAD_X - BUTTON_WIDTH
-            button.setBounds(buttonX, rowTop, BUTTON_WIDTH, buttonHeight)
-            preview.setBounds(PAD_X, rowTop, (buttonX - GAP - PAD_X).coerceAtLeast(0), buttonHeight)
+            placeButtons(rowTop, buttonHeight)
+            preview.setBounds(PAD_X, rowTop, (button.x - GAP - PAD_X).coerceAtLeast(0), buttonHeight)
             return
         }
         val inner = height - PAD_TOP - PAD_BOTTOM
         summary.setBounds(PAD_X, PAD_TOP + (inner - summaryHeight) / 2, w, summaryHeight)
-        button.setBounds(width - PAD_X - BUTTON_WIDTH, PAD_TOP + (inner - buttonHeight) / 2, BUTTON_WIDTH, buttonHeight)
+        placeButtons(PAD_TOP + (inner - buttonHeight) / 2, buttonHeight)
     }
 
     override fun paintComponent(g: Graphics) {
@@ -1139,7 +1197,7 @@ private class ExportFooter(private val button: StartExportButton, private val pr
             g2.color = Palette.LINE
             g2.fillRect(0, 0, width, 1)
             if (!button.blocked) {
-                StartExportButton.paintGlow(g2, button.x, button.y, button.width, button.height)
+                StartExportButton.paintGlow(g2, button.x, button.y, button.width + menuWidth(), button.height)
             }
         } finally {
             g2.dispose()

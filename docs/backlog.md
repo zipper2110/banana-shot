@@ -1099,22 +1099,29 @@ The work for the paid version is in `backlog-paid.md`.
   its own video file, in place of one video with all rallies.
 - Reason: a person who edits the video by hand in a different editor needs the
   rallies as separate clips.
-- Now an export always writes one file. Rallytics can already save each point
-  as its own file (`docs/marketing/seo.md`).
-- Open questions:
-  - The place of the option on the Export tab, and its name.
-  - The overlays: the scoreboard and the comments in the clips, or clean clips
-    with no overlays, or the settings of the Export tab as now.
-  - The replays, the statistics card, and the set cards: part of a clip,
-    separate files, or not in this export.
-  - The file names and the folder. The files must sort in match order. The
-    name can also have the score.
-  - The encode: a new encode of each clip, or a copy of the source video with
-    no quality loss. A copy is fast, but it can start only at a keyframe, and
-    it cannot have overlays, colors, or a crop.
-  - The queue: one job for all clips, and what stays after a cancel or an
-    error.
-  - Free or paid version.
+- Built on 2026-12-26. Rallytics can also save each point as its own file
+  (`docs/marketing/seo.md`).
+- Decisions of the user (2026-12-26): the start button of the Export tab has
+  a dropdown with the entry "Export points as separate videos". The entry is
+  there only when it makes sense.
+- Choices of the implementation (`SeparateVideos`):
+  - The arrow of the dropdown shows only for "Only points" and "Only
+    favorites" with two or more points. It is the only entry, so the arrow
+    does not show without it.
+  - The user selects a folder. The export makes a new folder in it, for
+    example `Match-points`. Thus it never replaces a file.
+  - The file name has the number of the point in the Points list, for example
+    `Match-point-007.mp4`. "Only favorites" keeps these numbers.
+  - The scoreboard, the comments, and the quality are the settings of the
+    Export tab. A replay is in the file of its point. A comment ends at the
+    end of its point. The set cards and the statistics card are files of
+    their own.
+  - Each file is a new encode, as in the usual export.
+  - The queue has one job for all files. The complete files stay after a
+    cancel or an error. After the app closes, the job continues with the
+    files that are missing.
+- Open question: free or paid version. The code has no paid mark now, so the
+  feature is free.
 - When this is released: correct the site guides that name separate files as
   an advantage of Rallytics (`guides/bananashot-vs-rallytics` and
   `guides/swingvision-alternatives-windows`, in all languages).

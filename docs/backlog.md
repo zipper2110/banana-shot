@@ -779,9 +779,15 @@ The work for the paid version is in `backlog-paid.md`.
 - Decided by the author on 2026-12-08: try it for the next release after
   1.5.0. Make a prototype first, and compare the two options on real
   amateur videos.
-- Related item: B-93 (ball highlight on the Colors tab) continues option B.
+- Asked by the user on 2026-12-26: the trail has different styles, and the
+  user selects one. The trail makes the ball and its path easier to see.
+  Examples of styles (proposal): a thin line, a line that fades out, a comet,
+  dots, and a color by the ball speed.
+- Related items: B-93 (ball highlight on the Colors tab) continues option B.
+  B-95 (bounces) and B-96 (shots) use the same ball data.
 - Open questions: free or paid version (`paid-features.md`); an on/off
-  setting on the Export tab; the trail in the export preview (B-75); the
+  setting on the Export tab; the list of styles; the length of the trail (the
+  last positions, or the full path of the shot); the trail in the export preview (B-75); the
   encode time with the tracker.
 - Done when: an export with the setting on shows a smooth trail behind the
   ball in the kept points, and shows no trail at wrong positions.
@@ -1242,3 +1248,54 @@ The work for the paid version is in `backlog-paid.md`.
   - Free or paid version.
 - Done when: with the highlight on, the court lines are clearer in the preview
   and in the export, and the players in front of the lines do not change.
+
+### B-95 Bounce highlight
+
+- Asked by the user on 2026-12-26. When the ball hits the ground, the video
+  shows a short animation at that point. It is mostly cosmetic, but it can
+  make the match better to watch.
+- Examples of the animation (proposal): a ring that grows and fades out, or a
+  mark that stays for a moment. The animation lies flat on the court, so it
+  uses the perspective of the court model.
+- Facts from the code (2026-12-26):
+  - The shot data of the detection has the time of the end of each shot, its
+    place on the court in meters, and "in" or "out" (`ChainShot`).
+  - This data comes from the ball track. The app on `master` runs only the
+    Basic detection, with no ball stage. Thus this item waits for the
+    Advanced detection in the app, as B-93 does.
+- Requirements:
+  - Show the animation only for a bounce that the detection saw. Do not show
+    it for a calculated landing point (`PredictedEnd`).
+  - The time and the place must agree with the video. An animation that is
+    early, late, or beside the ball is worse than no animation.
+  - The animation does not draw over a player.
+- Open questions:
+  - The styles, and one switch for this item, B-80, and B-96, or three.
+  - A different color for "in" and "out". The detection can be wrong near a
+    line, so a color can show a wrong call.
+  - The second bounce, and the bounces between the points.
+  - The place of the setting. Free or paid version.
+- Done when: with the setting on, the preview and the export show the
+  animation at the seen bounces, at the correct time and place.
+
+### B-96 Shot highlight
+
+- Asked by the user on 2026-12-26 as an idea ("maybe"). When a player hits
+  the ball, the video shows an effect for the shot.
+- The user did not define the effect. Examples (proposal): a short flash at
+  the contact point, a mark at the player who hits, or a label with the ball
+  speed.
+- Facts from the code (2026-12-26): the shot data has the start time of each
+  shot, the player who hit it (near or far end), and the speed (`ChainShot`).
+  It does not have the contact point in the picture. This item waits for the
+  Advanced detection in the app, as B-93 does.
+- Requirements: show the effect only for a hit that the detection saw. When
+  the detection only calculated the shot from the next ball flight, do not
+  show it.
+- Open questions: the effect; all shots, or only some (for example the serve,
+  the fastest shot, or the last shot); the stroke type, which the data does
+  not have now; the place of the setting; free or paid version.
+- Do this after B-80 and B-95. Make the prototype of the three effects
+  together, because too many effects at one time can disturb the viewer.
+- Done when: the author selects the effect, and the preview and the export
+  show it at the correct shots and at the correct time.

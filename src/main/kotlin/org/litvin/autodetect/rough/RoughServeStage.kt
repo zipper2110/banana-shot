@@ -1,5 +1,6 @@
 package org.litvin.autodetect.rough
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.File
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
@@ -14,13 +15,17 @@ import java.util.concurrent.Future
  *   the app can show a mismatch (m1001, a doubles match run as singles: far side 4 of 19 right).
  * - Time (S5): ffmpeg reads the pictures of the next row while the pose of this row runs (one reader thread); the
  *   people are the same.
- * - Singles: the E468 rule with no court.
- * - Doubles: the E470 rule with the court of each row (E472, plan (b)): a [CourtDetect] at the start of each file (a
- *   file has its own camera position), then a [CourtTrack] fit on the picture of the row start. A row with no trusted
- *   court gets no serve (so the fault rule does not use it). A court of the project ([RoughCourt]) is only a start
- *   court for a file where the detection finds none.
+ * - The court of each row (E472, plan (b)), for both formats: a [CourtDetect] at the start of each file (a file has
+ *   its own camera position), then a [CourtTrack] fit on the picture of the row start. A court of the project
+ *   ([RoughCourt]) is only a start court for a file where the detection finds none.
+ * - Singles: the E468 rule. With a trusted court of the row, the far player is the person nearest to the doubles court
+ *   ([RoughServe.nearFar], S5 T3, 2026-12-26: the rule of the middle took a seated spectator); with no trusted court,
+ *   the rule of the middle.
+ * - Doubles: the E470 rule with the court of the row. A row with no trusted court gets no serve (so the fault rule does
+ *   not use it).
  * - E496 part 2: a row with no sure serve gets a second pass ([RoughServeDense]: 10 pictures each second in -2..+5 s
  *   around its start, the pose on the 2 player boxes), before the fault rule. Doubles: only rows with a trusted court.
+ *   Singles: the far player of the second pass by the same court rule as the first pass.
  * The rows do not change here: [Output.removed] names the rows that the fault rule takes out.
  */
 class RoughServeStage(
@@ -30,8 +35,9 @@ class RoughServeStage(
     private val threads: Int = Runtime.getRuntime().availableProcessors(),
 ) {
     /**
-     * [serves]: one for each row; [removed]: the indexes of the rows that the fault rule takes out; [courts]: doubles
-     * only, the court of each row (the 4 service-line corners as [CourtDetect.COURT4] in pixels; null: no trusted court).
+     * [serves]: one for each row; [removed]: the indexes of the rows that the fault rule takes out; [courts]: the court
+     * of each row, singles and doubles (since 2026-12-26; before, doubles only), as the 4 service-line corners
+     * ([CourtDetect.COURT4] order, pixels); null: no trusted court. Use [doubles], not "courts present", for the format.
      * E493: [doubles] = the rule that ran (the format of the settings); [doublesShare] and [voteRows]: the vote of the
      * people ([RoughServe.doublesShare]); [seen] = the format that the people show, or null (too few row starts).
      */
@@ -126,30 +132,38 @@ class RoughServeStage(
                 val idx = pl.idx
                 val start = pl.start
                 val (w, h) = RoughMedia.frameSize(f.probe)
-                var toCourt: ((Double, Double) -> DoubleArray)? = null
-                if (doubles) {
-                    val t0 = System.nanoTime()
+                val t0 = System.nanoTime()
+                // the court of the row; singles: a fault of the court code gives no court (the rule of the middle), so
+                // the serve step keeps working as before the court rule
+                val win = try {
                     if (trackFile !== f) {
                         trackFile = f
-                        track = CourtTrack(CourtDetect(w, h), minOf(f.seconds, k.size)) { s -> picture(media, f, k, s, start) }
+                        track = null
                         val inFile = rows.filter { r -> (files.lastOrNull { it.startS <= r.start + 1e-6 } ?: files.first()) === f }
                             .map { r -> Math.round(r.start - f.startS).toInt() }
-                        track!!.startAt(inFile, court?.let { startCorners(it) })
+                        track = CourtTrack(CourtDetect(w, h), minOf(f.seconds, k.size)) { s -> picture(media, f, k, s, start) }
+                            .also { it.startAt(inFile, court?.let { c -> startCorners(c) }) }
                     }
                     val pa = idx.distinct().sorted().indexOf(if (a in 0 until minOf(f.seconds, k.size)) k[a] else -1)
-                    val win = track!!.rowAt(a, a + 1, if (pa >= 0) decoded[pa] else null)
-                    courtNanos += System.nanoTime() - t0
-                    courts.add(if (win.ok) win.corners else null)
-                    if (!win.ok) return@mapIndexed RoughServe.Serve(null, null)
-                    toCourt = courtMap(win.corners)
+                    track?.rowAt(a, a + 1, if (pa >= 0) decoded[pa] else null)
+                } catch (e: Exception) {
+                    if (doubles || e is InterruptedException) throw e
+                    logger.warn(e) { "Court of a singles row failed" }
+                    null
                 }
+                courtNanos += System.nanoTime() - t0
+                val ok = win != null && win.ok
+                courts.add(if (ok) win!!.corners else null)
+                if (doubles && !ok) return@mapIndexed RoughServe.Serve(null, null)
+                // singles with no trusted court: the rule of the middle (toCourt null)
+                val toCourt = if (ok) courtMap(win!!.corners) else null
                 val found = HashMap<Int, List<RoughPose.Person>>()
                 idx.distinct().sorted().forEachIndexed { j, pic ->
                     decoded[j]?.let { found[pic] = pose.persons(it, w, h).also { p -> people(f.video, pic, p) }; pictures++ }
                 }
                 val frames = seconds.mapIndexedNotNull { j, s -> found[idx[j]]?.let { RoughServe.Frame(s - a, it) } }
                 rowStart[i] = frames.firstOrNull { it.ds == 0 }?.let { it.people to (w to h) }
-                if (doubles) RoughServe.doubles(frames, toCourt!!) else RoughServe.singles(frames, w, h)
+                if (doubles) RoughServe.doubles(frames, toCourt!!) else RoughServe.singles(frames, w, h, toCourt)
             }.toMutableList()
             // E496 part 2: the second pass on the rows with no sure serve (doubles: only rows with a trusted court)
             val todo = first.indices.filter { !first[it].sure && (!doubles || courts[it] != null) }
@@ -163,7 +177,9 @@ class RoughServeStage(
                     val decoded = try { pending.get() } catch (e: ExecutionException) { throw e.cause ?: e }
                     if (j + 1 < todo.size) nextD = densePlan(todo[j + 1]).let { it to readDense(it) }
                     val (w, h) = RoughMedia.frameSize(dp.f.probe)
-                    val pics = densePictures(pose, dp.times, decoded, dp.a, w, h, cancel)
+                    // singles: the far player by the court rule when the row has a trusted court; doubles: the rule of the middle
+                    val farCourt = if (doubles) null else courts[dp.i]?.let { courtMap(it) }
+                    val pics = densePictures(pose, dp.times, decoded, dp.a, w, h, cancel, farCourt)
                     pictures += pics.count { it.near != null || it.far != null }
                     val s = if (doubles) RoughServeDense.doubles(pics, courtMap(courts[dp.i]!!)) else RoughServeDense.singles(pics)
                     if (s.sure) { first[dp.i] = s; againRead++ }
@@ -190,6 +206,7 @@ class RoughServeStage(
      * The people of the second pass: the detector and [RoughServe.nearFar] on the anchor pictures
      * ([RoughServeDense.anchors]), the pose on the player boxes ([RoughServeDense.boxAt]) of each picture. [times] are
      * the picture times in the file, [decoded] their pictures (null: not read), [a] the row start in the file.
+     * [toCourt]: the court rule of the far player ([RoughServe.nearFar]); null: the rule of the middle.
      */
     private fun densePictures(
         pose: RoughPose,
@@ -199,12 +216,13 @@ class RoughServeStage(
         w: Int,
         h: Int,
         cancel: () -> Boolean,
+        toCourt: ((Double, Double) -> DoubleArray)? = null,
     ): List<RoughServeDense.Pic> {
         val near = HashMap<Int, RoughPose.Person>()
         val far = HashMap<Int, RoughPose.Person>()
         for (k in RoughServeDense.anchors(times)) {
             val img = decoded.getOrNull(k) ?: continue
-            val (n, f) = RoughServe.nearFar(pose.persons(img, w, h), w, h)
+            val (n, f) = RoughServe.nearFar(pose.persons(img, w, h), w, h, toCourt)
             if (n != null) near[k] = n
             if (f != null) far[k] = f
         }
@@ -220,6 +238,8 @@ class RoughServeStage(
     }
 
     companion object {
+        private val logger = KotlinLogging.logger {}
+
         const val SERVE = "serve"
 
         /** The progress share of the first pass (the time estimate: 0.105 of [OnnxRoughRunner.SERVE_SECONDS] 0.25). */

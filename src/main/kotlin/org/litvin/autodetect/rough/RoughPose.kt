@@ -87,11 +87,12 @@ class RoughPose(
 
     /**
      * The near and the far player of a picture ([RoughServe.nearFar]) with only the poses that the rule needs (the deep
-     * search; S5, 2026-12-25). The same players as nearFar of [persons].
+     * search; S5, 2026-12-25). The same players as nearFar of [persons]. [toCourt]: the court rule of the far player
+     * (singles with a trusted court, [RoughServe.nearFar]); null: the rule of the middle.
      */
-    fun players(bgr: ByteArray, w: Int, h: Int): Pair<Person?, Person?> {
+    fun players(bgr: ByteArray, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)? = null): Pair<Person?, Person?> {
         val boxes = detect(bgr, w, h)
-        return RoughServe.nearFar(boxes, w, h) { i, next -> pose(bgr, w, h, boxes[i], if (next >= 0) Next(bgr, boxes[next]) else null) }
+        return RoughServe.nearFar(boxes, w, h, toCourt) { i, next -> pose(bgr, w, h, boxes[i], if (next >= 0) Next(bgr, boxes[next]) else null) }
     }
 
     /** pose_extract.detect: the boxes (x1, y1, x2, y2) of the full frame and the tiles, merged. */

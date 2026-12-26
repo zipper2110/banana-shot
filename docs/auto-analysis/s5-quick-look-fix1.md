@@ -115,3 +115,23 @@ This part is on branch s5/quick-look-4 (fix 1 + the switches below). The app def
   - close10 and close4q give the same points as close4 here; "all tosses" gives the same points (1 serve each).
 - Stop rule: rate 1 does not find #28 (fix 1 does not work in this build): stop, no rate 4 conclusion.
 - Time (calculated): about 1 min for rate 1 and 1.5 min for rate 4, with the model loads.
+
+### Small part: result (run 11:32-11:34, 2026-12-26, commit 8e889f2e, alone under the heavy lock)
+
+| Quick look | Missed points found | False finds | Lost serves | Search time (quick + close look at 10/s) |
+|---|---|---|---|---|
+| 1/s (fix 1) | #28, #33 | 0 | none (today has no find here) | 23.3 s (14.3 + 9.0), 3 groups |
+| 4/s | #28, #33, #104 | 0 | none | 42.1 s (25.9 + 16.2), 5 groups |
+
+- All 6 close-look variants (close4, close10, close4q; first or all tosses) give the same points in both runs.
+- The sides are correct: #28 ad, #33 ad, #104 deuce (the truth sides).
+- Arm heights (wristUp, measured):
+  - #28: with fix 1, the near player is found again; 0.73 at 1319.79 (trigger).
+  - #33: with fix 1, near 0.36 at 1518.76 (today 0.28 on the old box), just over the trigger limit 0.3. At 4/s:
+    0.85 at 1518.01.
+  - #104 (far server): 1/s far 0.22 at 4302.33 (no trigger). 4/s: 0.74 at 4301.58 and 1.05 at 4301.83.
+- Predictions: #28 right; #33 at 1/s wrong (predicted "not found"). The saved data of today also had the near player
+  missing at 1513.8-1515.8, so fix 1 changes the box there. But the trigger is only 0.06 over the limit. #104 right;
+  false finds right (0).
+- The stop rule did not apply (1/s found #28).
+- Not checked: a lost serve (these ranges have no find of today); the full matches.

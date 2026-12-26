@@ -1129,6 +1129,7 @@ The work for the paid version is in `backlog-paid.md`.
     (`guides/bananashot-vs-rallytics` and
     `guides/swingvision-alternatives-windows`). Name the feature on the
     features page and in `guides/cut-dead-time-tennis-video`.
+  - The feature is in the release 2.1.0 (`version-scope/2.1.0.md`).
   - These changes go live only with the release that has the feature. Do not
     put them in `site/public` on `master` before that, because each deploy of
     the site publishes that folder.

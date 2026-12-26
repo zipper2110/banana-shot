@@ -1,6 +1,6 @@
 # S5: the court rule of the far player in the app, singles (2026-12-26)
 
-State: code and unit tests done; the small run is planned (this section is written before the run).
+State: code and unit tests done; the small run ran (2026-12-26); the Yana part gave no data (see the result).
 Kind: quick check in the app path (facts: which person is the far player; and the effect on the serve reads).
 Branch: s5/court-app (from origin/master). The rule (RoughServe.nearFar with a court map) comes from 9800614f
 (S5 T3, s5-t3-court-player.md on s5/court-player). Fix 1 and the 4/s quick look are not here (s5/quick-look-4).
@@ -72,3 +72,72 @@ Branch: s5/court-app (from origin/master). The rule (RoughServe.nearFar with a c
      the run (the whole run is shorter than a check pause); if it is not so, the Vika part is not comparable with the
      lab.
    - Cost: about 4 minutes of CPU and GPU under the heavy lock (TIME, because the court time is measured).
+
+## Result of the small run (2026-12-26 13:26 to 13:31, alone under the heavy lock, TIME)
+
+Code: 7bf48dd7 (snapshot ws/s5/courtapp/classes); today: a_speed/s12. Log: ws/s5/courtapp/small.log. Score:
+tools/auto-analysis/court_app/score_small.py, output ws/s5/courtapp/score_small.json.
+
+**Warning: the Yana part gave no data.** The 5-minute limit stopped the run in her deep search part. Her serve step
+(34 rows) was done, but the lab main wrote its output only at the end, so nothing of Yana is saved. This broke the
+rule "save the result of each part at once". The lab main now writes after the serve step and again after the deep
+search (not run yet). A new start needs a new GO, because the run used the 5 minutes.
+
+Run lines: today on Vika 32.9 s; new on Vika 61.0 s (serve step 30.4 s, of it court 6.6 s; deep search 6.6 s);
+Yana from 13:27:55, the serve step 13:28:32 to 13:31:19 (167 s for 34 rows), then the limit.
+
+5. Actual result (Vika, 51:26 to 52:11; truth: the 4 far serves of labelServes; the far player of each app picture
+   from 2.0 s before to 0.3 s after the contact):
+
+| Serve (contact) | Today: pictures, far player in the court | New: pictures, by the written limit | New: the pictures outside the limit |
+|---|---|---|---|
+| 51:36.4 (fault) | 1, 0 (the spectator, 81 m by the court map) | 27, 26 | 51:34.5: 0.6 m behind the far baseline |
+| 51:39.1 | no picture | 23, 23 | none |
+| 51:58.4 (fault) | 4, 0 (the spectator, 16 to 98 m) | 4, 3 | 51:56.5: inside the court, court y 6.9 m |
+| 52:05.2 | no picture | 25, 18 | 52:03.2 to 52:03.9: inside the court, court y 8.9 m |
+
+   - The written limit (at most 0.5 m outside and court y 9 m or more) passes for 1 of 4 serves. All 9 pictures
+     outside it have a far player 0.0 to 0.6 m outside the court, never the spectator. In the second pass and the
+     tracker the box is the grown crop box (GROW), so its bottom is lower and its court y is smaller; the detector
+     boxes of the same player in the first pass are at court y 11.3 to 12.5 m. The far player moves from y 6.4 m to
+     9.8 m from 51:55.5 to 51:57.5 (the server walks back to the baseline). The frame of 51:34.5 shows the court
+     pick as the far player with the racket behind the baseline and the pick of today as a seated spectator in the
+     stands.
+   - Found serves (apart from the player): row 51:35 reads "far, ad" (point #77: far, ad: right). Row 52:03 has no
+     read; the gap serve 51:58.4 has no find (no trigger). The highest wrist of the server in the new pictures: 0.63,
+     0.71, 0.15 and 0.63. The dense toss needs ON 0.70: only 51:39.1 reaches it. Row 51:13 (point #76): no read, with
+     the same far player in both rules.
+   - Today's read of the Vika rows: not measured (the old serve step did not run).
+   - Court time (calculated from the saved doubles runs of the same court code, a_courtapp, 2026-12-14: m1001 78.4 s
+     for 214 rows, m1016 73.0 s for 210 rows, about 0.35 s for each row): Igor 86 rows each hour, 0.5 min for each
+     hour; Yana 103 rows each hour, 0.6 min for each hour. Vika's 3 rows took 6.6 s (mostly the start detection).
+     Not measured on Yana (no output).
+
+6. Interpretation.
+   - Vika: the court rule gives the far player, and today's rule gives the spectator, in each picture near the 4
+     serves. The written limit fails for 3 serves only because of the court y of the grown crop box and one
+     picture 0.6 m behind the baseline; the player is the same. So the limit was too narrow for the crop boxes. I
+     do not change it after the result: by the written limit the hypothesis is false for Vika (1 of 4); by the
+     player it is not false (4 of 4).
+   - The arm limit is a separate cause: with the right player, 1 of 4 serves is read (the row of 51:35), and the
+     wrists stay under ON 0.70 except at 51:39.1.
+   - Yana: not decided (no data).
+   - Side finding (not proven): Yana's 34 rows took 167 s, 4.9 s for each row; her app run of 2026-12-24 took 2.9 s
+     for each row. The court is about 0.35 s for each row. The second pass costs about 7 s for each row (Vika). More
+     rows in the second pass (rows with no sure read in the first pass) can be the cause, and that can mean lost
+     reads. Cause not known. The next Yana run shows it (stepPictures, secondPass, the reads).
+
+7. New knowledge. In the app path, the court rule removes the spectator from Vika's far player. The court y of a
+   crop box is 2 to 3 m smaller than that of its detector box, so a limit on the court y must use the detector box.
+
+8. Action points.
+   - Before a merge: the Yana run again (her 34 rows, serve step only, about 4 minutes with the probe), with the
+     output of each part saved at once, to check the reads that are right today and the second-pass count. It needs
+     the manager's GO.
+   - Igor: not run (0 rows change in the first pass on his saved people).
+   - Not checked: today's serve step on the Vika rows; the second pass of Igor; the deep search of Yana and Igor.
+
+Gate 3: the run was the planned one (the same inputs, code and limit); the Yana part stopped (above). Recount by hand:
+the picture 51:34.5 (frame), and the read of row 51:35 against point #77. No other load: the TIME lock was held.
+Verdict: partly reliable. Valid: the far player of Vika's 4 serves (new and today), the read of row 51:35. Not
+valid: all Yana numbers, the court time (calculated, not measured).

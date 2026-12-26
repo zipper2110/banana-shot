@@ -95,10 +95,10 @@ object CourtAppCheckMain {
         val fileCourt = RoughDeepSearch.courtsOf(input)[0]
         val map = fileCourt?.let { RoughServeStage.courtMap(it) }
         val deepPics = ArrayList<List<Any?>>()
-        val o = if (gaps.isEmpty()) null else RoughDeepSearch(ffmpeg, ffprobe, models, threads).runGaps(input, gaps,
-            people = { part, _, t, n, f -> deepPics.add(listOf(part, t, player(n, map), player(f, map))) })
-        o?.let { println(RoughDeepSearch.summary(it)) }
-        mapper.writerWithDefaultPrettyPrinter().writeValue(File(args[2]), linkedMapOf(
+        var o: RoughDeepSearch.Output? = null
+        // the output is written after each part (the serve step, then the deep search): a stop keeps the done part
+        fun write(deepDone: Boolean) = mapper.writerWithDefaultPrettyPrinter().writeValue(File(args[2]), linkedMapOf(
+            "deepDone" to deepDone,
             "video" to video.absolutePath, "method" to RoughDeepSearch.METHOD, "threads" to threads,
             "stepSeconds" to stepS, "courtSeconds" to step?.courtSeconds, "stepPictures" to step?.pictures,
             "secondPass" to step?.secondPass, "secondRead" to step?.secondRead,
@@ -112,6 +112,12 @@ object CourtAppCheckMain {
             },
             "deepPictures" to deepPics,
         ))
+        write(false)
+        println("serve step: rows ${sel.size}, step %.1f s (court %.1f s)".format(java.util.Locale.ROOT, stepS, step?.courtSeconds ?: 0.0))
+        o = if (gaps.isEmpty()) null else RoughDeepSearch(ffmpeg, ffprobe, models, threads).runGaps(input, gaps,
+            people = { part, _, t, n, f -> deepPics.add(listOf(part, t, player(n, map), player(f, map))) })
+        o?.let { println(RoughDeepSearch.summary(it)) }
+        write(true)
         println("rows ${sel.size}, step %.1f s (court %.1f s), gaps ${gaps.size}".format(java.util.Locale.ROOT, stepS, step?.courtSeconds ?: 0.0))
     }
 }

@@ -14,14 +14,25 @@ import java.nio.file.StandardCopyOption
 /**
  * The saved parts of a deep search ([RoughDeepSearch]), so that "Continue the run" does not read them again (as
  * [RoughResume] for the image stage). The files are in [folder]:
- * - `trig-<k>.bin`: the trigger pass of the gap k (the trigger times, the counts);
+ * - `trig-<k>.bin`: the trigger pass of the gap k (the trigger times, the counts, the trigger-pass people that the close
+ *   look can use);
  * - `dense-<k>.bin`: the dense read of the trigger group k (the toss or none, the counts).
  * Each file starts with [key] (the run, the input and the method). A file with another key, or a file that cannot be
  * read, is not used, and it is deleted. Each file is written to a temporary file first and then moved.
  */
 internal class RoughDeepStore(val folder: File, private val key: String) {
-    /** The trigger pass of one gap: the trigger times (timeline s), the pictures with a person, the detector calls. */
-    class Triggers(val times: DoubleArray, val pictures: Int, val detectorCalls: Int)
+    /**
+     * The trigger pass of one gap: the trigger times (timeline s), the pictures with a person, the detector calls, of
+     * them the calls after a lost player, and the trigger-pass people that the close look can use
+     * ([RoughDeepSearch.keptQuick], seconds of the file).
+     */
+    class Triggers(
+        val times: DoubleArray,
+        val pictures: Int,
+        val detectorCalls: Int,
+        val lostCalls: Int = 0,
+        val quick: List<RoughServeDense.Pic> = emptyList(),
+    )
 
     /** The dense read of one group: the toss (null: none), the pictures with a person, the detector calls. */
     class Dense(val toss: Toss?, val pictures: Int, val detectorCalls: Int)
@@ -34,11 +45,37 @@ internal class RoughDeepStore(val folder: File, private val key: String) {
         v.times.forEach { out.writeDouble(it) }
         out.writeInt(v.pictures)
         out.writeInt(v.detectorCalls)
+        out.writeInt(v.lostCalls)
+        out.writeInt(v.quick.size)
+        for (p in v.quick) {
+            out.writeDouble(p.t)
+            writePerson(out, p.near)
+            writePerson(out, p.far)
+        }
     }
 
     fun triggers(k: Int): Triggers? = read(File(folder, "trig-$k.bin")) { input ->
         val times = DoubleArray(input.readInt()) { input.readDouble() }
-        Triggers(times, input.readInt(), input.readInt())
+        val pictures = input.readInt()
+        val calls = input.readInt()
+        val lost = input.readInt()
+        val quick = List(input.readInt()) { RoughServeDense.Pic(input.readDouble(), readPerson(input), readPerson(input)) }
+        Triggers(times, pictures, calls, lost, quick)
+    }
+
+    private fun writePerson(out: DataOutputStream, p: RoughPose.Person?) {
+        out.writeBoolean(p != null)
+        if (p == null) return
+        for (v in floatArrayOf(p.x1, p.y1, p.x2, p.y2, p.score)) out.writeFloat(v)
+        out.writeInt(p.kp.size)
+        p.kp.forEach { out.writeFloat(it) }
+    }
+
+    private fun readPerson(input: DataInputStream): RoughPose.Person? {
+        if (!input.readBoolean()) return null
+        val box = FloatArray(5) { input.readFloat() }
+        val kp = FloatArray(input.readInt()) { input.readFloat() }
+        return RoughPose.Person(box[0], box[1], box[2], box[3], box[4], kp)
     }
 
     fun saveDense(k: Int, v: Dense) = write(File(folder, "dense-$k.bin")) { out ->
@@ -88,6 +125,7 @@ internal class RoughDeepStore(val folder: File, private val key: String) {
 
     companion object {
         private const val MAGIC = 0x42534453 // "BSDS"
-        private const val VERSION = 1
+        // 2: the trigger pass has the calls after a lost player and the trigger-pass people (2026-12-26)
+        private const val VERSION = 2
     }
 }

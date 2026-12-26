@@ -177,3 +177,17 @@ The toss rule is a port of RoughServeDense; the port gives the saved close4 toss
   In 7c708a97 it already did (the court map was a field of ModelReader). Now the Tracker holds the court map and
   gives it to each detector call (PoseReader.players has a toCourt argument), so a unit test can check it:
   "the detector call at once after a lost player also uses the court rule".
+
+### close4q as the app default (the manager's review, 2026-12-26)
+
+- Quick() = rate 4, the first toss, close look close4q. The app path takes the toss, the end and the side from the
+  close4q pictures (before: only the 4/s grid pictures; close4q was a lab switch).
+- "Continue the run": the saved trigger part of each gap (RoughDeepStore version 2) also holds the quick-look people
+  that a close look can use (RoughDeepSearch.keptQuick): from 1 s before to 4 s after each trigger of the gap, and the
+  first 4 s and the last 1 s of the gap (for a group of a trigger in the gap before or after). A run with no stop
+  uses the same kept pictures, so both runs give the same close-look pictures. Unit test: "a continued run has the
+  same close-look pictures as a run with no stop" (also: the kept pictures hold all pictures of each group window).
+- Output.lostCalls: the detector calls at once after a lost player (fix 1). The summary line and run.log show it
+  ("N detector calls (M after a lost player)"). No limit.
+- METHOD "..._ten-3+4-4ps-1+2_close4q_edge3-5_...", so saved parts of the method before are not used.
+- Open item: DEEP_GAP_SECONDS (0.70) stays; it must come from the measured full match before the release.

@@ -239,6 +239,52 @@ class RoughDeepSearchTest {
         assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v4:key+q4-"))
         assertTrue("-lostnow-" in RoughDeepSearch.METHOD)
         assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt"))
+        assertTrue("_close4q_" in RoughDeepSearch.METHOD)
+    }
+
+    /** A picture as text: the time and each value of the 2 players (to compare pictures). */
+    private fun sig(p: RoughServeDense.Pic): String {
+        fun s(x: RoughPose.Person?) = x?.let { listOf(it.x1, it.y1, it.x2, it.y2, it.score).joinToString(",") + "|" + it.kp.joinToString(",") } ?: "-"
+        return "${p.t}:${s(p.near)}:${s(p.far)}"
+    }
+
+    @Test
+    fun `a continued run has the same close-look pictures as a run with no stop`() {
+        // one file, 3 gaps with short rows between; quick-look pictures at 4/s; a player with a wrist that changes in time
+        val gaps = listOf(RoughDeepSearch.Gap(0, 0.0, 30.0), RoughDeepSearch.Gap(0, 30.5, 60.0), RoughDeepSearch.Gap(0, 61.0, 90.0))
+        fun picsOf(g: RoughDeepSearch.Gap) = (0..((g.t1 - g.t0) * 4).toInt()).map { i ->
+            val t = g.t0 + i * 0.25
+            RoughServeDense.Pic(t, person(400f + i, 600f, 500f + i, 1000f, wristUp = (t % 7) / 7.0), if (i % 3 == 0) null else person(1100f, 300f, 1140f, 400f))
+        }
+        val all = gaps.map { picsOf(it) }
+        // triggers (seconds of the file = timeline, start 0): gap 0 at its end (its group window goes into gap 1, which
+        // has no trigger there), gap 1 at 45 and 59 (the window of 59 goes into gap 2, which has no trigger)
+        val trig = listOf(listOf(29.5), listOf(45.0, 59.0), emptyList())
+        val groups = RoughDeepSearch.groupsOf(trig.flatMapIndexed { k, ts -> ts.map { it to gaps[k].file } })
+        assertEquals(3, groups.size)
+        // the 4/s grid of the close look, shifted against the quick look
+        fun grid(a: Double, b: Double) = generateSequence(a - 1.0 + 0.1) { it + 0.25 }.takeWhile { it <= b + 2.0 }
+            .map { RoughServeDense.Pic(it, person(450f, 600f, 550f, 1000f), null) }.toList()
+        fun close(quick: List<RoughServeDense.Pic>) = groups.map { g -> RoughDeepSearch.closeQ(grid(g.start, g.end), quick, g.start, g.end).map { sig(it) } }
+        // the run with no stop: the kept pictures of each gap
+        val kept = gaps.indices.flatMap { k -> RoughDeepSearch.keptQuick(all[k], trig[k], gaps[k].t0, gaps[k].t1) }
+        assertEquals(close(all.flatten()), close(kept), "the kept pictures hold all pictures of each group window")
+        assertTrue(kept.size < all.sumOf { it.size } / 3, "only a part is kept")
+        assertTrue(close(kept).all { c -> c.size > grid(0.0, 0.0).size }, "each group gets quick-look pictures")
+        // the continued run: gaps 0 and 1 saved before the stop, gap 2 read again
+        val dir = Files.createTempDirectory("deep").toFile()
+        try {
+            val s = RoughDeepStore(dir, "k")
+            for (k in 0..1) s.saveTriggers(k, RoughDeepStore.Triggers(trig[k].toDoubleArray(), 0, 0, 0,
+                RoughDeepSearch.keptQuick(all[k], trig[k], gaps[k].t0, gaps[k].t1)))
+            val again = RoughDeepStore(dir, "k")
+            val continued = (0..1).flatMap { assertNotNull(again.triggers(it)).quick } +
+                RoughDeepSearch.keptQuick(all[2], trig[2], gaps[2].t0, gaps[2].t1)
+            assertEquals(close(kept), close(continued))
+            assertEquals(close(all.flatten()), close(continued))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test
@@ -246,12 +292,16 @@ class RoughDeepSearchTest {
         val dir = Files.createTempDirectory("deep").toFile()
         try {
             val s = RoughDeepStore(dir, "k1")
-            s.saveTriggers(3, RoughDeepStore.Triggers(doubleArrayOf(10.5, 20.5), 7, 2))
+            val near = person(10f, 20f, 30f, 40f, wristUp = 0.8)
+            s.saveTriggers(3, RoughDeepStore.Triggers(doubleArrayOf(10.5, 20.5), 7, 2, 1,
+                listOf(RoughServeDense.Pic(9.75, near, null), RoughServeDense.Pic(10.0, null, null))))
             s.saveDense(1, RoughDeepStore.Dense(RoughDeepStore.Toss(10.25, false, null), 12, 3))
             s.saveDense(2, RoughDeepStore.Dense(null, 0, 1))
             val t = assertNotNull(RoughDeepStore(dir, "k1").triggers(3))
             assertContentEquals(doubleArrayOf(10.5, 20.5), t.times)
             assertEquals(7 to 2, t.pictures to t.detectorCalls)
+            assertEquals(1, t.lostCalls)
+            assertEquals(listOf(sig(RoughServeDense.Pic(9.75, near, null)), sig(RoughServeDense.Pic(10.0, null, null))), t.quick.map { sig(it) })
             assertEquals(RoughDeepStore.Toss(10.25, false, null), RoughDeepStore(dir, "k1").dense(1)?.toss)
             assertNull(RoughDeepStore(dir, "k1").dense(2)?.toss)
             assertNull(RoughDeepStore(dir, "k1").dense(5))
@@ -279,9 +329,9 @@ class RoughDeepSearchTest {
                 RoughDeepSearch.Find(200.0, false, null, false, 0, 199.0, 201.0)),
             dropped = listOf(RoughDeepSearch.Dropped(150.0, null, null, RoughDeepSearch.Drop.EDGE)),
             gaps = 3, gapSeconds = 61.4, groups = 4, pictures = 120, detectorCalls = 30, seconds = 42.25,
-            triggerSeconds = 20.04, denseSeconds = 22.21)
+            triggerSeconds = 20.04, denseSeconds = 22.21, lostCalls = 5)
         assertEquals("Deep search: 3 gaps (61 s), keyframe pass 20.0 s, dense read 22.2 s, all 42.3 s, 4 groups, 120 pictures, " +
-            "30 detector calls, 2 finds (1 sure), 1 dropped", RoughDeepSearch.summary(o))
+            "30 detector calls (5 after a lost player), 2 finds (1 sure), 1 dropped", RoughDeepSearch.summary(o))
     }
 
     /**
@@ -408,7 +458,7 @@ class RoughDeepSearchTest {
     @Test
     fun `the quick switches name their variants and the default is the method of today`() {
         // the app default (the user, 2026-12-26): 4 pictures each second, the first toss, the close look at 4/s
-        assertEquals(RoughDeepSearch.Quick(4, false, RoughDeepSearch.Quick.CLOSE_4, false), RoughDeepSearch.Quick())
+        assertEquals(RoughDeepSearch.Quick(4, false, RoughDeepSearch.Quick.CLOSE_4Q, false), RoughDeepSearch.Quick())
         assertEquals("close10 all", RoughDeepSearch.Quick.name(RoughDeepSearch.Quick.CLOSE_10, true))
         assertEquals("close4 first", RoughDeepSearch.Quick.name(RoughDeepSearch.Quick.CLOSE_4, false))
         assertTrue(runCatching { RoughDeepSearch.Quick(close = "close8") }.isFailure)

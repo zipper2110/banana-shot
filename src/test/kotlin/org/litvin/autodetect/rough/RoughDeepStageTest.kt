@@ -128,7 +128,7 @@ class RoughDeepStageTest {
         assertTrue(input.doubles)
         assertEquals(resume, fake.resumes.single())
         assertEquals(listOf("deepSearch" to 0.0, "deepSearch" to 0.5, "deepSearch" to 1.0), stages)
-        assertEquals("deep search: 2 gaps (75.0 s), trigger 2.5 s, dense 6.0 s, all 9.0 s, 3 groups, 100 pictures, 20 detector calls, " +
+        assertEquals("deep search: 2 gaps (75.0 s), trigger 2.5 s, dense 6.0 s, all 9.0 s, 3 groups, 100 pictures, 20 detector calls (0 after a lost player), " +
             "3 finds (2 sure), 1 dropped (fault 1 second_serve 0 edge 0 near_row 0)", lines.single())
         assertTrue(record.ran)
         assertEquals(listOf(52.0, 59.5, 66.0), record.finds.map { it.toss })

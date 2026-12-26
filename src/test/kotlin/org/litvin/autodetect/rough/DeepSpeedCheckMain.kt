@@ -20,7 +20,7 @@ object DeepSpeedCheckMain {
         val mapper = ObjectMapper()
         val j = mapper.readTree(File(args[1]))
         val most = args.getOrNull(3)?.toIntOrNull() ?: Int.MAX_VALUE
-        val quick = RoughDeepSearch.Quick(args.getOrNull(4)?.toInt() ?: RoughDeepSearch.QUICK_RATE, args.getOrNull(5) == "all", args.getOrNull(6) ?: RoughDeepSearch.Quick.CLOSE_4,
+        val quick = RoughDeepSearch.Quick(args.getOrNull(4)?.toInt() ?: RoughDeepSearch.QUICK_RATE, args.getOrNull(5) == "all", args.getOrNull(6) ?: RoughDeepSearch.Quick().close,
             args.getOrNull(7) == "variants")
         val ffmpeg = File(natives, "ffmpeg/bin/ffmpeg.exe").absolutePath
         val ffprobe = File(natives, "ffmpeg/bin/ffprobe.exe").absolutePath

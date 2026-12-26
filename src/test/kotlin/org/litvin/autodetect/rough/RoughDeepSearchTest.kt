@@ -238,10 +238,24 @@ class RoughDeepSearchTest {
     }
 
     @Test
+    fun `an event with two arms only does not drop a toss of one arm`() {
+        val rows = listOf(read(200.0, 210.0))
+        val event = toss(100.0).copy(armsOnly = true)
+        // the serve 10 s later stays; a toss of one arm at 100 s makes it a second serve
+        assertEquals(listOf(100.0, 110.0), RoughDeepSearch.decide(listOf(event, toss(110.0)), rows, emptyList()).first.map { it.toss })
+        assertEquals(listOf(100.0), RoughDeepSearch.decide(listOf(toss(100.0), toss(110.0)), rows, emptyList()).first.map { it.toss })
+        // the serve before it stays too
+        assertEquals(listOf(100.0, 120.0), RoughDeepSearch.decide(listOf(toss(100.0), toss(120.0).copy(armsOnly = true)), rows, emptyList()).first.map { it.toss })
+        // a toss of one arm drops the event, and one event drops another one
+        assertEquals(listOf(100.0), RoughDeepSearch.decide(listOf(toss(100.0), toss(110.0).copy(armsOnly = true)), rows, emptyList()).first.map { it.toss })
+        assertEquals(listOf(100.0), RoughDeepSearch.decide(listOf(event, toss(110.0).copy(armsOnly = true)), rows, emptyList()).first.map { it.toss })
+    }
+
+    @Test
     fun `a group whose first toss is outside the serve place gives its next toss`() {
         // the near wrist is up at 10-11 s and at 14-15 s (4 pictures each second)
         val pics = (0..40).map { val t = 8 + it / 4.0; RoughServeDense.Pic(t, person(1000f, 600f, 1150f, 1060f, if (t in 10.0..11.0 || t in 14.0..15.0) 1.0 else -1.0), null) }
-        val rule = { ps: List<RoughServeDense.Pic> -> RoughServe.Serve(RoughServeDense.toss(ps)?.near, "ad") }
+        val rule = { _: List<RoughServeDense.Pic>, t: RoughServeDense.Toss -> RoughServe.Serve(t.near, "ad") }
         fun first(outside: (Double) -> Boolean) = assertNotNull(RoughDeepSearch.firstServe(pics, rule) { _, t -> outside(t) })
         assertTrue(first { false }.let { it.t in 10.0..11.0 && !it.outside })
         assertTrue(first { it < 12 }.let { it.t in 14.0..15.0 && !it.outside && it.side == "ad" })
@@ -258,16 +272,46 @@ class RoughDeepSearchTest {
             RoughServeDense.Pic(t, person(1000f, 600f, 1150f, 1060f, if (t in 10.0..14.0) (if (t == 13.5) 1.4 else 1.0) else -1.0),
                 person(900f, 300f, 940f, 400f, if (t in 11.0..12.0) 1.0 else -1.0))
         }
-        val rule = { ps: List<RoughServeDense.Pic> -> RoughServe.Serve(RoughServeDense.toss(ps)?.near, null) }
+        val rule = { _: List<RoughServeDense.Pic>, t: RoughServeDense.Toss -> RoughServe.Serve(t.near, null) }
         val s = assertNotNull(RoughDeepSearch.firstServe(pics, rule) { near, _ -> near })
         assertTrue(!s.near && !s.outside && s.t in 11.0..12.0)
     }
 
+    /** [p] with its right wrist [up] torso lengths above the shoulders (the left one: [person]). */
+    private fun rightArm(p: RoughPose.Person, up: Double): RoughPose.Person {
+        val kp = p.kp.copyOf()
+        kp[3 * 10 + 1] = (kp[3 * 6 + 1] - up * (kp[3 * 12 + 1] - kp[3 * 6 + 1])).toFloat()
+        return RoughPose.Person(p.x1, p.y1, p.x2, p.y2, p.score, kp)
+    }
+
+    @Test
+    fun `a two-arm event comes before a toss of one arm`() {
+        val rule = { _: List<RoughServeDense.Pic>, t: RoughServeDense.Toss -> RoughServe.Serve(t.near, if (t.near) "ad" else "deuce") }
+        // the far player: the left arm 0.6 at 10 s, the right arm 0.5 at 10.5 s (no wrist of 0.7); [near]: the near wrist at 13 to 14 s
+        fun pics(near: Double) = (0..40).map {
+            val t = 8 + it / 4.0
+            RoughServeDense.Pic(t, person(1000f, 600f, 1150f, 1060f, if (t in 13.0..14.0) near else -1.0),
+                rightArm(person(900f, 300f, 940f, 400f, if (t == 10.0) 0.6 else -1.0), if (t == 10.5) 0.5 else -1.0))
+        }
+        val s = assertNotNull(RoughDeepSearch.firstServe(pics(-1.0), rule) { _, _ -> false })
+        assertEquals(listOf(10.0, false, "deuce", false, true), listOf(s.t, s.near, s.side, s.outside, s.armsOnly))
+        // doubles: only the tosses of one arm
+        assertNull(RoughDeepSearch.firstServe(pics(-1.0), rule, arms = false) { _, _ -> false })
+        assertTrue(assertNotNull(RoughDeepSearch.firstServe(pics(1.0), rule, arms = false) { _, _ -> false }).let { it.near && !it.armsOnly })
+        // with a toss of one arm in the group, the event still counts
+        assertTrue(!assertNotNull(RoughDeepSearch.firstServe(pics(1.0), rule) { _, _ -> false }).near)
+        // the event is outside the serve place: the toss
+        assertTrue(assertNotNull(RoughDeepSearch.firstServe(pics(1.0), rule) { near, _ -> !near }).let { it.near && !it.outside && it.side == "ad" })
+        // both are outside, or there is only an event and it is outside
+        assertTrue(assertNotNull(RoughDeepSearch.firstServe(pics(1.0), rule) { _, _ -> true }).let { it.near && it.outside })
+        assertTrue(assertNotNull(RoughDeepSearch.firstServe(pics(-1.0), rule) { _, _ -> true }).let { !it.near && it.outside && it.armsOnly })
+    }
+
     @Test
     fun `the method names the court rule of the far player, so older saved parts are not used`() {
-        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v5:key+q4-"))
+        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v6:key+q4-"))
         assertTrue("-lostnow-" in RoughDeepSearch.METHOD)
-        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt-gap_place1.5-2-1"))
+        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt-gap_place1.5-2-1_armsfirst0.3-0.5-1-2.5-1.5"))
         assertTrue("_close4q_" in RoughDeepSearch.METHOD)
     }
 
@@ -324,14 +368,14 @@ class RoughDeepSearchTest {
             val near = person(10f, 20f, 30f, 40f, wristUp = 0.8)
             s.saveTriggers(3, RoughDeepStore.Triggers(doubleArrayOf(10.5, 20.5), 7, 2, 1,
                 listOf(RoughServeDense.Pic(9.75, near, null), RoughServeDense.Pic(10.0, null, null))))
-            s.saveDense(1, RoughDeepStore.Dense(RoughDeepStore.Toss(10.25, false, null, outside = true), 12, 3))
+            s.saveDense(1, RoughDeepStore.Dense(RoughDeepStore.Toss(10.25, false, null, outside = true, armsOnly = true), 12, 3))
             s.saveDense(2, RoughDeepStore.Dense(null, 0, 1))
             val t = assertNotNull(RoughDeepStore(dir, "k1").triggers(3))
             assertContentEquals(doubleArrayOf(10.5, 20.5), t.times)
             assertEquals(7 to 2, t.pictures to t.detectorCalls)
             assertEquals(1, t.lostCalls)
             assertEquals(listOf(sig(RoughServeDense.Pic(9.75, near, null)), sig(RoughServeDense.Pic(10.0, null, null))), t.quick.map { sig(it) })
-            assertEquals(RoughDeepStore.Toss(10.25, false, null, outside = true), RoughDeepStore(dir, "k1").dense(1)?.toss)
+            assertEquals(RoughDeepStore.Toss(10.25, false, null, outside = true, armsOnly = true), RoughDeepStore(dir, "k1").dense(1)?.toss)
             assertNull(RoughDeepStore(dir, "k1").dense(2)?.toss)
             assertNull(RoughDeepStore(dir, "k1").dense(5))
             assertNull(RoughDeepStore(dir, "k2").triggers(3))

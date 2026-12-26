@@ -48,6 +48,37 @@ class RoughServeDenseTest {
         assertEquals(-0.8, f.t, 1e-9)
     }
 
+    /** Pictures 0.25 s apart: the left and the right arm of the near and of the far player. */
+    private fun arms(nearArms: List<Pair<Double, Double>>, farArms: List<Pair<Double, Double>> = nearArms.map { -1.0 to -1.0 }): List<RoughServeDense.Pic> {
+        fun both(p: RoughPose.Person, right: Double): RoughPose.Person {
+            val kp = p.kp.copyOf()
+            kp[31] = (kp[19] - right * (kp[37] - kp[19])).toFloat()
+            return RoughPose.Person(p.x1, p.y1, p.x2, p.y2, p.score, kp)
+        }
+        return nearArms.indices.map { RoughServeDense.Pic(it * 0.25, both(near(nearArms[it].first), nearArms[it].second), both(far(farArms[it].first), farArms[it].second)) }
+    }
+
+    @Test
+    fun `two arms make an event when both go up in the time box and one of them is high`() {
+        val down = -1.0 to -1.0
+        // one after the other, 0.75 s apart: the time of the higher one
+        val e = RoughServeDense.twoArms(arms(listOf(down, 0.4 to -1.0, down, down, -1.0 to 0.6, down)))
+        assertEquals(listOf(RoughServeDense.Toss(true, 1.0)), e)
+        // the far player
+        assertEquals(listOf(RoughServeDense.Toss(false, 0.25)), RoughServeDense.twoArms(arms(List(3) { down }, listOf(down, 0.55 to 0.35, down))))
+        // one arm only; both under 0.5; more than 1 s apart
+        assertEquals(0, RoughServeDense.twoArms(arms(listOf(down, 1.2 to 0.2, 1.2 to 0.2, down))).size)
+        assertEquals(0, RoughServeDense.twoArms(arms(listOf(down, 0.45 to 0.45, down))).size)
+        assertEquals(0, RoughServeDense.twoArms(arms(listOf(0.6 to -1.0, down, down, down, down, -1.0 to 0.6))).size)
+        // both arms up for more than 2.5 s (hands on the head)
+        assertEquals(1, RoughServeDense.twoArms(arms(List(11) { 0.6 to 0.6 })).size)
+        assertEquals(0, RoughServeDense.twoArms(arms(List(12) { 0.6 to 0.6 })).size)
+        // both ends at the same time: not known
+        val up = listOf(down, 0.6 to 0.6, down)
+        assertEquals(0, RoughServeDense.twoArms(arms(up, up)).size)
+        assertEquals(0, RoughServeDense.twoArms(emptyList()).size)
+    }
+
     @Test
     fun `both ends up at the same time give no toss and a later episode of the other end does not count`() {
         assertNull(RoughServeDense.toss(pics(listOf(-1.0, 0.9, 0.9, -1.0), listOf(-1.0, -1.0, 0.9, 0.9))))

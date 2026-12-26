@@ -34,10 +34,12 @@ import kotlin.io.path.createTempDirectory
 
 /**
  * The fit check of the start button of the Export tab with its arrow (B-91), and of the menu of the arrow, in each
- * language of -Dexport.languages (default: all). Each language gives one PNG in args[0]: the left column with the
- * "Start export" text, and the menu. The check also uses the "Enqueue export" text.
+ * language of -Dexport.languages (default: all). Each language gives two PNGs in args[0]: the left column with the
+ * "Start export" text and the menu, without and with the mouse on the entry. The check also uses the "Enqueue export" text.
  */
 object ExportMenuSnapshotMain {
+    private const val SCALE = 2
+
     @JvmStatic
     fun main(args: Array<String>) {
         SwingUtilities.invokeAndWait { org.litvin.ui.commons.AppLook.start(org.litvin.ui.commons.AppTheme.DEFAULT) }
@@ -90,18 +92,23 @@ object ExportMenuSnapshotMain {
         }
         check("start")
         val popup = menu.separateItem.parent as JPopupMenu
-        val popupSize = popup.preferredSize
-        popup.setSize(popupSize)
+        val menuBounds = menu.menuBounds()
+        popup.size = menuBounds.size
         popup.doLayout()
+        menu.separateItem.doLayout()
         val column = generateSequence(start as Component) { it.parent }.first { it.parent?.parent === panel }
-        val image = BufferedImage(column.width, column.height, BufferedImage.TYPE_INT_RGB)
-        val g = image.createGraphics()
-        column.printAll(g)
-        val at = SwingUtilities.convertPoint(menu, menu.width - popupSize.width, -popupSize.height - 4, column)
-        g.translate(at.x, at.y)
-        popup.printAll(g)
-        g.dispose()
-        ImageIO.write(image, "png", File(out, "export-menu-$code.png"))
+        val at = SwingUtilities.convertPoint(menu, menuBounds.location, column)
+        for (hover in listOf(false, true)) {
+            menu.separateItem.model.isArmed = hover
+            val image = BufferedImage(column.width * SCALE, column.height * SCALE, BufferedImage.TYPE_INT_RGB)
+            val g = image.createGraphics()
+            g.scale(SCALE.toDouble(), SCALE.toDouble())
+            column.printAll(g)
+            g.translate(at.x, at.y)
+            popup.printAll(g)
+            g.dispose()
+            ImageIO.write(image, "png", File(out, if (hover) "export-menu-$code-hover.png" else "export-menu-$code.png"))
+        }
         if (at.x < 0) {
             println("$code: the menu is wider than the column")
             found++

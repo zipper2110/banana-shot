@@ -37,6 +37,16 @@ class SeparateVideosTest {
     }
 
     @Test
+    fun `a long project name is cut in the file names but not in the folder`(@TempDir dir: File) {
+        val name = "Club championship 2026 quarter final Anna Berg vs Maria Lund"
+        val keeps = points.take(2)
+        val outputs = SeparateVideos.of(name, "mp4", points, keeps).outputs(keeps, emptyList(), null, emptyList())
+
+        assertEquals("Club championship 2026 quarter final-point-01.mp4", outputs.first().fileName)
+        assertEquals("$name-points", SeparateVideos.folder(dir, name, "points").name)
+    }
+
+    @Test
     fun `a replay is in the file of its point and each card is a file`() {
         val keeps = points.take(3)
         val replay = ExportReplay("p1", keeps[0].endMs, ReplayV1(startMs = 11_000, endMs = 12_000, speed = 1.0, effect = ReplayEffect.FADE))

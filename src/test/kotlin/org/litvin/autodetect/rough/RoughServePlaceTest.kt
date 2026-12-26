@@ -12,6 +12,8 @@ class RoughServePlaceTest {
     /** The service-line corners of a real picture (Yana's match, 9:28; 1920 x 1080). */
     private val court = doubleArrayOf(471.0, 555.3, 1415.4, 563.7, 679.2, 375.8, 1189.4, 381.1)
 
+    private fun scan(c: DoubleArray, clear: Boolean = true) = CourtTrack.Scan(c, clear)
+
     private fun shifted(dy: Double) = DoubleArray(8) { court[it] + if (it % 2 == 1) dy else 0.0 }
 
     /** The picture point of the court point ([x], [y]) in m on [c]. */
@@ -132,5 +134,42 @@ class RoughServePlaceTest {
         assertEquals(1, RoughServePlace.around(c, 220.0, true, 1920).size)
         assertTrue(RoughServePlace.around(c, 221.0, true, 1920).isEmpty())
         assertTrue(RoughServePlace.around(emptyList(), 70.0, true, 1920).isEmpty())
+    }
+
+    @Test
+    fun `the court of the toss picture decides when it is near the court of a clip`() {
+        fun lists(l: List<DoubleArray>) = l.map { it.toList() }
+        val c = listOf(RoughServePlace.CourtAt(50.0, court), RoughServePlace.CourtAt(100.0, shifted(20.0)))
+        assertEquals(listOf(shifted(8.0).toList()), lists(RoughServePlace.withScan(c, 70.0, false, 1920, scan(shifted(8.0)))))
+        // no scan: the courts of the 2 clips
+        assertEquals(lists(RoughServePlace.around(c, 70.0, false, 1920)), lists(RoughServePlace.withScan(c, 70.0, false, 1920, null)))
+        // the camera moved between the 2 clips, or a clip on one side only: the scan decides, also for the far player
+        val moved = listOf(c[0], RoughServePlace.CourtAt(100.0, shifted(60.0)))
+        assertEquals(listOf(shifted(55.0).toList()), lists(RoughServePlace.withScan(moved, 70.0, false, 1920, scan(shifted(55.0)))))
+        assertEquals(listOf(shifted(25.0).toList()), lists(RoughServePlace.withScan(c, 400.0, false, 1920, scan(shifted(25.0)))))
+    }
+
+    @Test
+    fun `a scan far from the courts of both clips does not drop a toss alone`() {
+        val c = listOf(RoughServePlace.CourtAt(50.0, court), RoughServePlace.CourtAt(100.0, court))
+        val wrong = shifted(-40.0)
+        assertEquals(3, RoughServePlace.withScan(c, 70.0, false, 1920, scan(wrong)).size)
+        // a far server behind the baseline: inside the court on the wrong scan only
+        assertTrue(outside(false, 1.0, 12.2, courts = listOf(wrong)))
+        assertFalse(outside(false, 1.0, 12.2, courts = RoughServePlace.withScan(c, 70.0, false, 1920, scan(wrong))))
+        // the 2 clips do not agree, so nothing judges
+        val moved = listOf(c[0], RoughServePlace.CourtAt(100.0, shifted(60.0)))
+        assertTrue(RoughServePlace.withScan(moved, 70.0, false, 1920, scan(wrong)).isEmpty())
+    }
+
+    @Test
+    fun `a scan with no clear lines does not drop a toss alone, also near the court of a clip`() {
+        val c = listOf(RoughServePlace.CourtAt(50.0, court), RoughServePlace.CourtAt(100.0, court))
+        // 20 px at the far baseline are more than 2 m: this wrong court alone drops a real far server
+        val wrong = shifted(-20.0)
+        assertTrue(outside(false, 1.0, 12.2, courts = RoughServePlace.withScan(c, 70.0, false, 1920, scan(wrong))))
+        assertFalse(outside(false, 1.0, 12.2, courts = RoughServePlace.withScan(c, 70.0, false, 1920, scan(wrong, clear = false))))
+        // a far player with a clip on one side only: no clear scan, nothing judges
+        assertTrue(RoughServePlace.withScan(c, 400.0, false, 1920, scan(wrong, clear = false)).isEmpty())
     }
 }

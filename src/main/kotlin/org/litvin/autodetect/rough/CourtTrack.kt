@@ -122,6 +122,17 @@ class CourtTrack(private val det: CourtDetect, private val n: Int, private val p
     }
 
     /**
+     * The court of one picture [img] (the place rule of the deep search; the user, 2026-12-27): the steps of [rowAt] from
+     * the court [start] of another moment of the video, with the reference cost of a first row. The state of the rows does
+     * not change. Null: not trusted.
+     */
+    fun scan(img: ByteArray, start: DoubleArray): Scan? = fitPicture(img, start, 2.0, keepStart = true)
+        .takeIf { it.ok && valid(it.corners) && hasCamera(it.corners) }?.let { Scan(it.corners, it.how == "track") }
+
+    /** A trusted court of [scan]. [clear]: its lines fit with a check cost under [TRUST]; false: a weak fit or a new detection. */
+    class Scan(val corners: DoubleArray, val clear: Boolean)
+
+    /**
      * S5, the user's Set 3 (a low camera on a textured court): the right court is the best fit at each row, with a line
      * cost of 0.02 to 0.08, but other courts stay within the ok margin, so no row is ok. When the clear fits of at least
      * [AGREE_ROWS] rows agree (corners within [AGREE_PX]), the one with the lowest cost is the start. Null: no agreement.

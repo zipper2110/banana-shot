@@ -43,7 +43,10 @@ import kotlin.math.ceil
  *    arm ([firstServe]).
  * 5. Filters: no toss less than [EDGE_BEFORE_START_S] before the start of a found or removed row, and no toss inside
  *    such a row. Singles, the place rule (the user, 2026-12-26): no toss of a player who surely does not stand where a
- *    server can stand ([RoughServePlace]); the next toss of the group takes its place ([firstServe]). These tosses are
+ *    server can stand ([RoughServePlace]); the next toss of the group takes its place ([firstServe]). The court is that
+ *    of the picture of the toss (the user, 2026-12-27; [CourtTrack.scan], from the court of the nearest clip). When this
+ *    scan is not trusted, not clear, or far from the courts of the clips around the toss, these courts must agree
+ *    ([RoughServePlace.withScan]). These tosses are
  *    no serves, so they take no part in the rules of step 6.
  * 6. Fault rules (bwd.py, the backward variant 5-12 s, row start): forward, the next row read of the same end and
  *    side [FAULT_FROM_S]..[FAULT_TO_S] s later, or a later toss of the same end and side more than [SECOND_TO_S] and up
@@ -341,6 +344,10 @@ class RoughDeepSearch(
                 val groupTosses = HashMap<Int, Map<String, List<Toss>>>()
                 var dense4 = 0
                 var dense10 = 0
+                // the court scans of the place rule: group and picture -> the trusted court (empty: not trusted)
+                val scanned = HashMap<Pair<Int, Int>, List<CourtTrack.Scan>>()
+                val scanChanged = HashSet<Pair<Int, Double>>()
+                var scanNanos = 0L
                 fun readDense(k: Int, plan: DensePlan): Future<List<ByteArray?>> {
                     val j = groups[k].file
                     val f = files[j]
@@ -377,9 +384,32 @@ class RoughDeepSearch(
                         Quick.CLOSE_4Q -> closeQ(pics4, quickPics?.get(gr.file).orEmpty(), gr.start - f.startS, gr.end - f.startS)
                         else -> pics4
                     }
+                    // the court of the decoded picture nearest to [t] (seconds of the file), from the court of the nearest clip
+                    fun scanAt(t: Double): CourtTrack.Scan? {
+                        val idx = scanPicture(img.keys.filter { img[it] != null }.associateWith { plan.ten[it] }, t) ?: return null
+                        val from = RoughServePlace.nearest(courts[gr.file], t + f.startS) ?: return null
+                        return scanned.getOrPut(k to idx) {
+                            val t0 = System.nanoTime()
+                            try {
+                                CourtTrack(CourtDetect(w, h), 0) { null }.scan(img[idx]!!, from)
+                            } catch (e: Exception) {
+                                if (e is InterruptedException) throw e
+                                logger.warn(e) { "The court scan of a toss failed" }
+                                null
+                            }.also { scanNanos += System.nanoTime() - t0 }.let { listOfNotNull(it) }
+                        }.firstOrNull()
+                    }
                     // the place rule: the player of the toss at [t] (seconds of the file) does not stand where a server can stand
-                    fun outside(ps: List<RoughServeDense.Pic>, near: Boolean, t: Double): Boolean =
-                        singles && RoughServePlace.outside(ps, near, t, h, RoughServePlace.around(courts[gr.file], t + f.startS, near, w))
+                    fun outside(ps: List<RoughServeDense.Pic>, near: Boolean, t: Double): Boolean {
+                        if (!singles) return false
+                        fun on(scan: CourtTrack.Scan?) = RoughServePlace.outside(ps, near, t, h, RoughServePlace.withScan(courts[gr.file], t + f.startS, near, w, scan))
+                        val clips = on(null)
+                        // no visible feet: no court can change the answer. A toss that the edge rule drops gets a scan too: the
+                        // answer decides if the group gives another toss
+                        if (RoughServePlace.feetBefore(ps, near, t, h).size < RoughServePlace.MIN_PICTURES) return clips
+                        val scan = scanAt(t) ?: return clips
+                        return on(scan).also { if (it != clips) scanChanged.add(k to t) }
+                    }
                     // the toss, the end and the side of the app: on the pictures of the close look [Quick.close]
                     fun first(ps: List<RoughServeDense.Pic>): Toss? {
                         val out = firstServe(ps, ::rule, singles) { near, t -> outside(ps, near, t) } ?: return null
@@ -401,6 +431,8 @@ class RoughDeepSearch(
                     calls += r.calls
                 }
                 val denseS = (System.nanoTime() - denseStart) / 1e9
+                if (scanned.isNotEmpty()) logger.info { String.format(Locale.ROOT, "Deep search: %d court scans, %d trusted, %d clear, %d answers changed, %.1f s",
+                    scanned.size, scanned.values.count { it.isNotEmpty() }, scanned.values.count { v -> v.any { it.clear } }, scanChanged.size, scanNanos / 1e9) }
                 // 5. and 6. the filters and the fault rules
                 val reads = input.rows.indices.map { input.serve?.serves?.getOrNull(it) }
                 val rowReads = input.rows.mapIndexed { i, r -> RowRead(r.start, RoughRows.wholeEnd(r), reads[i]) }.sortedBy { it.start }
@@ -674,11 +706,14 @@ class RoughDeepSearch(
          */
         const val QUICK_RATE = 4
 
+        /** The place rule scans the court on the decoded picture nearest to the toss, at most this far (s) from it. */
+        const val SCAN_NEAR_S = 0.3
+
         /** A toss of one arm this near (s) to a two-arm event, at the same end, confirms it ([Toss.armsOnly]). */
         const val ARMS_TOSS_S = 1.5
 
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v6:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt-gap_place1.5-2-1_armsfirst0.3-0.5-1-2.5-1.5"
+        const val METHOD = "deep-v6:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_farcourt-gap_place1.5-2-1_armsfirst0.3-0.5-1-2.5-1.5_scan0.3"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }
@@ -902,6 +937,10 @@ class RoughDeepSearch(
             }
             return finds.sortedBy { it.toss } to dropped.sortedBy { it.toss }
         }
+
+        /** The picture for the court scan of a toss at [t]: the key of [times] (s) nearest to it, at most [SCAN_NEAR_S] away; else null. */
+        internal fun scanPicture(times: Map<Int, Double>, t: Double): Int? =
+            times.minByOrNull { abs(it.value - t) }?.takeIf { abs(it.value - t) <= SCAN_NEAR_S }?.key
 
         /**
          * 7. The near-row rule: [Drop.NEAR_ROW] when the toss [x] is [EDGE_BEFORE_START_S]..[NEAR_ROW_S] s before the next

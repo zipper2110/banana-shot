@@ -9,13 +9,16 @@ import kotlin.math.hypot
  * lines: behind the baseline or up to [NEAR_INSIDE_M] / [FAR_INSIDE_M] inside it, and up to [WIDE_M] outside the singles
  * sideline. No limit behind the baseline. After the toss a server steps into the court, so these pictures do not count.
  *
- * The rule only says "outside" when it is sure. The toss stays when the feet are not visible, when there is no trusted
- * court near it, when the camera moved between the clip before and the clip after it, or when one of these 2 courts
- * has the player in the serve place. When most tosses of a match are outside, the courts are not right ([doubtful]).
+ * The rule only says "outside" when it is sure. The court is the one of the picture of the toss ([withScan]). With no
+ * clear court there, the toss stays when no clip near it has a trusted court, when the camera moved between the clip
+ * before and the clip after it, or when one of these 2 courts has the player in the serve place ([around]). It always
+ * stays when the feet are not visible. When most tosses of a match are outside, the courts are not right ([doubtful]).
  *
  * Checked at 169 serves that the user marked in 4 singles matches (one more has no visible feet; 2026-12-26): on the
  * better of the 2 courts the server is always behind the baseline and at most 3.1 m from the middle. On the other court
- * a far server was up to 2.3 m inside it (a camera move of 20 px), so one court alone does not judge a far player.
+ * a far server was up to 2.3 m inside it (a camera move of 20 px), so one clip court alone does not judge a far player.
+ * The scans of 137 of these serves (2026-12-27; not the match with that move, its video was not there) were all trusted;
+ * no server was outside at the 126 with visible feet.
  */
 internal object RoughServePlace {
     /** The feet can be this much (m) inside the baseline. The far court is less exact, so it has a wider limit. */
@@ -74,6 +77,24 @@ internal object RoughServePlace {
         }
     }
 
+    /**
+     * The courts that must agree about a toss at [t] when the court of its own picture is known ([scan], [CourtTrack.scan];
+     * the user, 2026-12-27). A clear scan near the court of the clip before or after it (at most [MOVED_PX]) is the only
+     * court: it shows the camera at the moment of the toss, so it also judges when the camera moved between the 2 clips, or
+     * with a clip on one side only. A scan far from both, or one that is not [CourtTrack.Scan.clear], can be a wrong fit: it
+     * does not decide alone, the courts of [around] must agree with it. No scan (null): [around].
+     */
+    fun withScan(courts: List<CourtAt>, t: Double, near: Boolean, w: Int, scan: CourtTrack.Scan?): List<DoubleArray> {
+        val around = around(courts, t, near, w)
+        if (scan == null) return around
+        val clips = listOfNotNull(courts.filter { it.t <= t }.maxByOrNull { it.t }, courts.filter { it.t > t }.minByOrNull { it.t })
+        return when {
+            scan.clear && clips.any { moved(it.corners, scan.corners) <= MOVED_PX * w / 1920.0 } -> listOf(scan.corners)
+            around.isEmpty() -> emptyList()
+            else -> around + scan.corners
+        }
+    }
+
     /** The largest move of a corner between 2 courts (px). */
     private fun moved(a: DoubleArray, b: DoubleArray): Double = (0 until 4).maxOf { hypot(a[2 * it] - b[2 * it], a[2 * it + 1] - b[2 * it + 1]) }
 
@@ -91,8 +112,7 @@ internal object RoughServePlace {
      * and the pose model then puts the ankles too high: these pictures do not count.
      */
     fun outside(pics: List<RoughServeDense.Pic>, near: Boolean, toss: Double, h: Int, courts: List<DoubleArray>): Boolean {
-        val feet = pics.filter { it.t >= toss - FROM_S - 1e-6 && it.t <= toss + 1e-6 }
-            .mapNotNull { pic -> (if (near) pic.near?.takeIf { it.y2 < h - BOTTOM_PX } else pic.far)?.let { feet(it, h) } }
+        val feet = feetBefore(pics, near, toss, h)
         if (courts.isEmpty() || feet.size < MIN_PICTURES) return false
         return courts.all { c ->
             val m = RoughServeStage.courtMap(c)
@@ -100,6 +120,11 @@ internal object RoughServePlace {
             outside(near, RoughServe.median(at.map { it[0] }), RoughServe.median(at.map { it[1] }))
         }
     }
+
+    /** The visible feet (px) of the player of the toss in the pictures of [FROM_S] before it (see [outside]). */
+    fun feetBefore(pics: List<RoughServeDense.Pic>, near: Boolean, toss: Double, h: Int): List<DoubleArray> =
+        pics.filter { it.t >= toss - FROM_S - 1e-6 && it.t <= toss + 1e-6 }
+            .mapNotNull { pic -> (if (near) pic.near?.takeIf { it.y2 < h - BOTTOM_PX } else pic.far)?.let { feet(it, h) } }
 
     /** [outside] for the court point ([x], [y]) in m (y < 0 is the near half). */
     fun outside(near: Boolean, x: Double, y: Double): Boolean {

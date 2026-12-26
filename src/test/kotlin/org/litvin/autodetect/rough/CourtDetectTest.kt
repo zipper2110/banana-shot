@@ -123,6 +123,15 @@ class CourtDetectTest {
         assertEquals("lost", none.rowAt(100, 200, picture(null)).how)
     }
 
+    @Test
+    fun `a scan of one picture follows a camera move and is not trusted with no court`() {
+        val moved = DoubleArray(8) { m1001[it] + if (it % 2 == 0) 14.0 else 6.0 }
+        val track = CourtTrack(CourtDetect(w, h), 0) { null }
+        val s = assertNotNull(track.scan(picture(moved, seed = 8), m1001))
+        assertTrue(s.clear && maxErr(s.corners, moved) < 3.0)
+        assertEquals(null, track.scan(picture(null), m1001))
+    }
+
     /** S5, the user's Set 3: with no ok row, the clear fits of 3 rows that agree give the start; 2 rows do not. */
     @Test
     fun `the clear fits of 3 rows that agree give the start`() {

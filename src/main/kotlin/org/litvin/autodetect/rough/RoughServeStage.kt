@@ -65,7 +65,8 @@ class RoughServeStage(
     /**
      * Runs the step on [rows] (timeline seconds) of the files [files]. [doubles]: the match format; [court]: see the
      * class comment. [progress] gets 0..1; [cancel] stops the step (InterruptedException); [people] gets the people of
-     * each picture (file, picture index, people), for the lab checks.
+     * each picture (file, picture index, people), for the lab checks; [dense] gets the 2 players of each picture of the
+     * second pass (row index, picture time in the file, near, far), for the lab checks.
      */
     fun run(
         rows: List<RoughRows.Row>,
@@ -75,6 +76,7 @@ class RoughServeStage(
         progress: (Double) -> Unit = {},
         cancel: () -> Boolean = { false },
         people: (File, Int, List<RoughPose.Person>) -> Unit = { _, _, _ -> },
+        dense: (Int, Double, RoughPose.Person?, RoughPose.Person?) -> Unit = { _, _, _, _ -> },
     ): Output {
         if (rows.isEmpty()) return Output(emptyList(), emptySet(), 0, doubles = doubles)
         val media = RoughMedia(ffmpeg, ffprobe)
@@ -181,6 +183,7 @@ class RoughServeStage(
                     val farCourt = if (doubles) null else courts[dp.i]?.let { courtMap(it) }
                     val pics = densePictures(pose, dp.times, decoded, dp.a, w, h, cancel, farCourt)
                     pictures += pics.count { it.near != null || it.far != null }
+                    pics.forEach { dense(dp.i, it.t + dp.a, it.near, it.far) }
                     val s = if (doubles) RoughServeDense.doubles(pics, courtMap(courts[dp.i]!!)) else RoughServeDense.singles(pics)
                     if (s.sure) { first[dp.i] = s; againRead++ }
                 }

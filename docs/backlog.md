@@ -779,6 +779,7 @@ The work for the paid version is in `backlog-paid.md`.
 - Decided by the author on 2026-12-08: try it for the next release after
   1.5.0. Make a prototype first, and compare the two options on real
   amateur videos.
+- Related item: B-93 (ball highlight on the Colors tab) continues option B.
 - Open questions: free or paid version (`paid-features.md`); an on/off
   setting on the Export tab; the trail in the export preview (B-75); the
   encode time with the tracker.
@@ -1177,3 +1178,67 @@ The work for the paid version is in `backlog-paid.md`.
   - Free or paid version.
 - Done when: the user selects rallies that are not favorites, and the export
   has only these rallies, with the correct score.
+
+### B-93 Ball highlight on the Colors tab
+
+- Asked by the user on 2026-12-26. In some videos, the ball is not clear, and
+  the match is not comfortable to watch. The app makes the ball easier to
+  see: more contrast and more color saturation, only on the ball.
+- The place is the Colors tab. The feature is available only when the project
+  has a result of the Advanced detection, because it needs the ball track.
+- This is near option B of B-80 (a stronger ball color in each frame). B-80
+  prefers the trail, because a position error is very visible with a stronger
+  color. Compare the two in one prototype.
+- Facts from the code (2026-12-26):
+  - The app on `master` runs only the Basic detection, with no ball stage. The
+    ball tracker is lab code. Thus this item waits for the Advanced detection
+    in the app.
+  - The color controls change the full picture. A change on one small area
+    that moves is new work in the preview shader and in the export command.
+    The two must give the same picture.
+- Requirements:
+  - Highlight the ball only when the tracker is sure of the position. Do not
+    highlight a wrong object.
+  - The highlight must not flicker when the tracker misses some frames.
+- Open questions:
+  - The look: contrast and saturation only, or also a brighter ball, a small
+    glow, or a larger ball. Try the looks on real amateur videos.
+  - One switch, or a slider for the strength.
+  - B-80 and this item: two features, or one feature with two styles.
+  - Whether the Medium detection is sufficient. It has the ball track too.
+  - Free or paid version (`paid-features.md`, P-4 in `backlog-paid.md`).
+- Done when: with the highlight on, the ball is easier to see in the preview
+  and in the export, and no wrong object has the highlight.
+
+### B-94 Court line highlight on the Colors tab
+
+- Asked by the user on 2026-12-26. The app makes the court lines clearer, for
+  example with more contrast, for a better view of the match. The app finds
+  the court in the detection, so it knows where the lines are.
+- The place is the Colors tab (proposal, the same as B-93).
+- Facts from the code (2026-12-26):
+  - The Basic detection already finds the court at the start of each found
+    rally, for singles and doubles. Thus this item does not need the ball
+    track or the Advanced detection. It can come before B-93.
+  - The app does not find the court in each video. A low camera is one known
+    cause.
+  - The result of the detection does not keep the court positions. The app
+    must save them.
+- Requirements:
+  - The change is only on the lines. It must not draw over a player, the net,
+    or the ball. Proposal: change only the pixels near a line that already
+    have the line color.
+  - The highlight follows the crop, the rotation, and a camera move.
+  - With no trusted court, the app shows no highlight. It does not draw lines
+    at a wrong place.
+- Open questions:
+  - The look: more contrast on the real lines, or also a repair of worn lines.
+  - One switch, or a slider for the strength.
+  - The lens distortion of a wide camera: the real lines are curved, and the
+    court model has straight lines.
+  - A project with no detection: no highlight, or the user marks the court
+    corners.
+  - The time between the rallies, where the detection has no court.
+  - Free or paid version.
+- Done when: with the highlight on, the court lines are clearer in the preview
+  and in the export, and the players in front of the lines do not change.

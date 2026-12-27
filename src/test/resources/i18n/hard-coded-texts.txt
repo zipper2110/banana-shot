@@ -17,6 +17,7 @@ ui/feedback/presenter/DefaultFeedbackPresenter.kt | App: ${draft.systemSummary} 
 export/ExportSleepBlock.kt | PreventUserIdleSystemSleep | The type of a macOS power assertion. It is an API value.
 export/ExportSleepBlock.kt | BananaShot video export | The name of the macOS power assertion. Only `pmset -g assertions` shows it.
 media/SourceVideo.kt | # mpv EDL v0 | The header of an mpv EDL file. mpv reads it; the user does not see it.
+autodetect/DetectErrors.kt | The match range  | The start of the error text for a wrong match range: the runner writes it, and the statistics find the kind of the error by it (B-87).
 autodetect/rough/OnnxRoughRunner.kt | no sound in | The start of a result warning: the app finds it by this exact prefix and shows a localized text.
 autodetect/rough/OnnxRoughRunner.kt | doubles: the court was not found: no server and serve side | A result warning of the serve step: the app finds it by this exact text and shows a localized text.
 autodetect/rough/OnnxRoughRunner.kt | no serve models: no server and serve side | A result warning of the serve step: the app finds it by this exact text and shows a localized text.

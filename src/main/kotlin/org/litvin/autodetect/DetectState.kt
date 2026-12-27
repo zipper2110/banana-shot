@@ -118,6 +118,9 @@ sealed interface DetectState {
     /** The run ended. [resultFile] is the copy of the result in the project folder. */
     data class Finished(val projectDir: File, val resultFile: File) : DetectState
 
-    /** The run failed or the user stopped it. [message] is the error line of the script, or null for a stop. */
-    data class Failed(val projectDir: File, val message: String?, val logFile: File?) : DetectState
+    /**
+     * The run failed or the user stopped it. [message] is the error line of the script, or null for a stop. [videos]: the
+     * video files of the run (B-87: a report of the failure takes their names and folders out of the log).
+     */
+    data class Failed(val projectDir: File, val message: String?, val logFile: File?, val videos: List<File> = emptyList()) : DetectState
 }

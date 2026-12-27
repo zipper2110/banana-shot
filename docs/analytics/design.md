@@ -408,13 +408,21 @@ no new schema version. No computer data goes out.
 | `detect_rallies` | Sum of the rallies that the completed runs found. |
 | `detect_found_none` | Completed runs that found no rally. |
 | `detect_fail_<reason>` | Failures by reason: `no_message` (the watchdog), `script` (an `@error` line of the script), `other`. |
+| `detect_err_<kind>` | B-87, since 2.1.0. Failures by the kind of the error: `cpp_runtime`, `ort_load`, `tool_start`, `tool_blocked`, `bad_video`, `no_pictures`, `no_sound`, `no_models`, `work_folder`, `memory`, `disk`, `range` (the match range is outside the video or too short), `other`. |
+| `detect_err_at_<step>` | B-87, since 2.1.0. Failures by the last step that started: `start` (before the first step), `media`, `audio`, `image`, `rallies`, `serve`, `deep`. |
 | `detect_len_<b>` | Started runs by the detected length: `lt15m`, `15_45m`, `45_90m`, `90_150m`, `150mp`. An upper limit belongs to the range below it. |
 
 - `detect_video_s / detect_run_s` gives the speed of the detection. Without the video length, the run time
   does not count either.
 - `detect_rallies / detect_completed` gives the rallies per run; `detect_rallies / detect_video_s` the rallies for
   each hour.
-- The app never sends the error text: only the reason from the fixed list.
+- The app never sends the error text, a file name or a path: only the reason, the kind and the step from the fixed
+  lists.
+- The kind and the step (the author, 2026-12-27): on 2026-12-27, one user had 14 failed runs, and `detect_fail_script`
+  did not tell the cause. Each failed run adds 1 to one `detect_err_<kind>` key and 1 to one `detect_err_at_<step>`
+  key. The kinds are the codes of `DetectErrors` (`DetectAnalytics.errorKind`). The schema version and the notice
+  version do not change, because the failure reason and the steps are already on the extended level. A Worker without
+  the keys refuses the full summary (400), so deploy the Worker before the app release.
 - Level: `detect_started`, `detect_completed` and `detect_failed` are essential since schema 5
   (notice version 4); the other detection keys are extended. The author: "we should have at least something for the
   essential analytics level to see how much people use it". `DETECT_ESSENTIAL_KEYS` (app, `AnalyticsSchema`) and
@@ -511,7 +519,7 @@ each run or each review; the other keys are sums.
 - The cockpit ("Detection steps") shows the wizard funnel, the pass time for one hour of video, the run warnings for
   each 100 completed runs, the Result page actions, and the review actions for each open of the review. The range bars use
   the 5-session groups of "Detection accuracy".
-- All counter keys at the largest value are now about 9 KiB, so the Worker body limit is 16 KiB (was 8 KiB).
+- All counter keys at the largest value are less than 10 KiB (310 keys since 2.1.0), so the Worker body limit is 16 KiB (was 8 KiB).
 
 ## Attributes
 

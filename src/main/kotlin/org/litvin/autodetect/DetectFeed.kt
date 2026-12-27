@@ -252,8 +252,9 @@ class DetectFeed {
 
     fun finished(projectDir: File, resultFile: File) = publish(DetectState.Finished(projectDir, resultFile))
 
-    /** The run failed ([message]) or was stopped (null). [logFile]: the log of the run, or null. */
-    fun failed(projectDir: File, message: String?, logFile: File?) = publish(DetectState.Failed(projectDir, message, logFile))
+    /** The run failed ([message]) or was stopped (null). [logFile]: the log of the run, or null. [videos]: its video files. */
+    fun failed(projectDir: File, message: String?, logFile: File?, videos: List<File> = emptyList()) =
+        publish(DetectState.Failed(projectDir, message, logFile, videos))
 
     /** No run (a finished or failed run is forgotten). */
     fun idle() = publish(DetectState.Idle)

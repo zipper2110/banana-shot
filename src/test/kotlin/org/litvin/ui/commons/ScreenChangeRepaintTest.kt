@@ -31,7 +31,7 @@ class ScreenChangeRepaintTest {
             assertFalse(debounce.pending)
             debounce.stop()
         }
-        assertEquals(listOf(Triple(laptop, monitor, 5)), settled)
+        assertEquals<List<Any?>>(listOf(Triple(laptop, monitor, 5)), settled)
     }
 
     @Test
@@ -48,7 +48,7 @@ class ScreenChangeRepaintTest {
             debounce.settle()
             debounce.stop()
         }
-        assertEquals(listOf(laptop to monitor, monitor to laptop), settled)
+        assertEquals<List<Any?>>(listOf(laptop to monitor, monitor to laptop), settled)
     }
 
     @Test

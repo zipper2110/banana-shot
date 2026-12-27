@@ -909,11 +909,19 @@ internal class RoughReview(
         private fun buttons(parent: java.awt.Container) =
             parent.components.filter { it.isVisible && it !in leftParts && it !== dockCount && it !== message && it !== dockNote }
 
+        /**
+         * The height of [c] in the row, at its preferred width. The user (2026-12-28): Delete and "Add point after" were
+         * 2 times higher than the other buttons. The pair of these buttons ([ButtonPair]) gives the height for its current
+         * width, and that was still the width of the narrow side: the 2 buttons one over the other.
+         */
+        private fun rowHeight(c: Component): Int =
+            if (c is HeightForWidth) c.heightForWidth(c.preferredSize.width) else c.preferredSize.height
+
         override fun preferredLayoutSize(parent: java.awt.Container): Dimension {
             val insets = parent.insets
             val parts = parent.components.filter { it.isVisible && it !== dockNote }
             val width = parts.sumOf { it.preferredSize.width } + DOCK_GAP * (parts.size - 1).coerceAtLeast(0)
-            val height = parts.maxOfOrNull { it.preferredSize.height } ?: 0
+            val height = parts.maxOfOrNull { rowHeight(it) } ?: 0
             return Dimension(insets.left + insets.right + width, insets.top + insets.bottom + height + noteHeight())
         }
 
@@ -928,7 +936,7 @@ internal class RoughReview(
                 dockNote.setBounds(parent.width - insets.right - w, insets.top + height + DOCK_NOTE_GAP, w, dockNote.preferredSize.height)
             }
             fun place(c: Component, x: Int, w: Int) {
-                val h = c.preferredSize.height
+                val h = rowHeight(c)
                 c.setBounds(x, insets.top + (height - h) / 2, w, h)
             }
             var left = insets.left

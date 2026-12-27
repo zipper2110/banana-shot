@@ -71,8 +71,7 @@ object ReviewOptionBSnapshotMain {
     /** "overlap" (the user, 2026-12-17): point 11 goes over point 12, and point 11 is selected (it has no serve warning). */
     /**
      * "warning-end" and "warning-ends" (the user, 2026-12-17): the warning card of the selected point, with the warning
-     * on the server end inside the game, or with the warning across games (and its answer and Dismiss buttons, the
-     * user, 2026-12-27). "collapsed-warning-ends": the warning across games with the list collapsed.
+     * on the server end inside the game, or with the warning across games (and its Dismiss button).
      */
     /**
      * "collapsed" (the user, 2026-12-18): the list is collapsed, and its buttons are under the video. "warning-side" and
@@ -91,7 +90,6 @@ object ReviewOptionBSnapshotMain {
         "point", "gap-row", "ends-question", "all-reviewed", "overlap", "warning-end", "warning-ends",
         "finish-clean", "finish-warnings", "finish-after", "finish-point", "finish-collapsed",
         "collapsed", "warning-side", "warning-row", "warning-side-dismissed", "collapsed-warning", "collapsed-warning-board-top", "collapsed-warning-board-bottom",
-        "collapsed-warning-ends",
     ).filter { state -> System.getProperty("review.states")?.split(",")?.contains(state) ?: true }
 
     @JvmStatic
@@ -213,9 +211,8 @@ object ReviewOptionBSnapshotMain {
                 repeat(reviewed.coerceAtMost(37)) { i -> key(if (state.startsWith("finish") && i == 36) "W" else if (i % 3 == 1) "E" else "Q"); key("R") }
                 // The serves of the run come from the score of these winners: a new review reads them
                 if (state.startsWith("warning") || state.startsWith("collapsed-warning")) {
-                    val across = state == "warning-ends" || state == "collapsed-warning-ends"
-                    val side = state.startsWith("warning-side") || state == "warning-row" || (state.startsWith("collapsed-warning") && !across)
-                    val at = if (side) sideServes(dir, points, scoring) else warningServes(dir, points, scoring, across = across)
+                    val side = state.startsWith("warning-side") || state == "warning-row" || state.startsWith("collapsed-warning")
+                    val at = if (side) sideServes(dir, points, scoring) else warningServes(dir, points, scoring, across = state == "warning-ends")
                     review.close()
                     fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
                     review = build()
@@ -233,7 +230,7 @@ object ReviewOptionBSnapshotMain {
                     "finish-collapsed" -> { review.setSideCollapsed(true); review.nextLongGap() }
                     "ends-question" -> review.selectPoint("p1")
                     "overlap" -> review.selectPoint("p11")
-                    "collapsed", "collapsed-warning", "collapsed-warning-board-top", "collapsed-warning-board-bottom", "collapsed-warning-ends" -> review.setSideCollapsed(true)
+                    "collapsed", "collapsed-warning", "collapsed-warning-board-top", "collapsed-warning-board-bottom" -> review.setSideCollapsed(true)
                     "warning-side-dismissed" -> review.dismissWarning()
                 }
                 val frame = JFrame().apply {

@@ -32,7 +32,6 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.shared.util.Timecode
 import org.litvin.ui.commons.AppShortcuts
-import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.HintBalloon
 import org.litvin.ui.commons.HintController
 import org.litvin.ui.commons.HintId
@@ -211,9 +210,6 @@ internal class RoughReview(
 
     /** A197 item 34: the rule at the warning across games (true: the standard end changes). */
     private var endsStandard = true
-
-    /** The user (2026-12-27): true when the warning across games expects an end change that the video does not show. */
-    private var endsExpectedChange = false
 
     /** The games of the points at the last check (for the game of a switch). */
     private var lastPlaces: Map<String, ReviewGameMarks.Place> = emptyMap()
@@ -451,65 +447,15 @@ internal class RoughReview(
     }
 
     /**
-     * The answer to the warning across games ([answerEnds]): "Players didn't change ends" or "Players changed ends" (the
-     * user, 2026-12-27). It shows only while the selected point has that warning.
-     */
-    private val endsAnswer = button(tr("review.ends.answerStayed"), null, "review-ends-answer", trUndo("review.ends.answerTip"), UiButton.Kind.LIME_OUTLINE, padX = ANSWER_PAD) {
-        answerEnds()
-    }.apply { isVisible = false }
-
-    /**
      * The user (2026-12-17): one "Dismiss" button under an end warning of the selected point ([dismissWarning]). It
-     * replaced "They stayed on their ends" / "They changed ends here" and "Check the points". The user (2026-12-27): the
-     * warning across games has its answer ([endsAnswer]) in front of Dismiss: side by side, or one below the other when
-     * the panel is too narrow.
+     * replaced "They stayed on their ends" / "They changed ends here" and "Check the points".
      */
     private val endsAnswers: JPanel by lazy {
-        AnswerRow().apply {
+        JPanel(FlowLayout(FlowLayout.RIGHT, 0, 0)).apply {
             name = "review-ends-answers"
-            isVisible = false
-            add(endsAnswer)
-            add(button(tr("review.ends.dismiss"), null, "review-ends-dismiss", trUndo("review.ends.dismissTip")) { dismissWarning() })
-        }
-    }
-
-    /** The buttons of [endsAnswers] at the right: in one row when they fit, else one below the other. */
-    private class AnswerRow : JPanel(null), HeightForWidth {
-        init {
             isOpaque = false
-        }
-
-        private val shown get() = components.filter { it.isVisible }
-
-        private fun rowWidth() = shown.sumOf { it.preferredSize.width } + ANSWER_GAP * (shown.size - 1).coerceAtLeast(0)
-
-        private fun oneRow(width: Int) = rowWidth() <= width
-
-        override fun heightForWidth(width: Int): Int =
-            if (oneRow(width)) shown.maxOfOrNull { it.preferredSize.height } ?: 0
-            else shown.sumOf { it.preferredSize.height } + ANSWER_GAP * (shown.size - 1).coerceAtLeast(0)
-
-        override fun getPreferredSize() = Dimension(rowWidth(), heightForWidth(if (width > 0) width else rowWidth()))
-
-        override fun getMinimumSize() = Dimension(shown.maxOfOrNull { it.preferredSize.width } ?: 0, heightForWidth(width))
-
-        override fun doLayout() {
-            if (oneRow(width)) {
-                var right = width
-                shown.asReversed().forEach { c ->
-                    val w = c.preferredSize.width
-                    right -= w
-                    c.setBounds(right, 0, w, c.preferredSize.height)
-                    right -= ANSWER_GAP
-                }
-            } else {
-                var y = 0
-                shown.forEach { c ->
-                    val w = minOf(c.preferredSize.width, width)
-                    c.setBounds(width - w, y, w, c.preferredSize.height)
-                    y += c.preferredSize.height + ANSWER_GAP
-                }
-            }
+            isVisible = false
+            add(button(tr("review.ends.dismiss"), null, "review-ends-dismiss", trUndo("review.ends.dismissTip")) { dismissWarning() })
         }
     }
 
@@ -724,11 +670,6 @@ internal class RoughReview(
         isVisible = false
     }
 
-    /** The answer to the warning across games in the row under the video ([answerEnds]), while the list is collapsed. */
-    private val dockAnswer = button(tr("review.ends.answerStayed"), null, "review-dock-answer", trUndo("review.ends.answerTip"), UiButton.Kind.LIME_OUTLINE) {
-        answerEnds()
-    }.apply { isVisible = false }
-
     /** The warning of the selected point (the text of the card), or null. */
     private var selectedWarning: String? = null
 
@@ -772,7 +713,6 @@ internal class RoughReview(
             )
             isVisible = false
             add(showSideButton)
-            add(dockAnswer)
             add(dockDismiss)
             add(dockCount)
             add(dockNote)
@@ -855,9 +795,8 @@ internal class RoughReview(
         tooltip: String,
         kind: UiButton.Kind = UiButton.Kind.SECONDARY,
         keys: List<String> = emptyList(),
-        padX: Int? = null,
         action: () -> Unit,
-    ) = UiButton(text, ikon, kind, padX = padX).apply {
+    ) = UiButton(text, ikon, kind).apply {
         name = componentName
         this.keys = keys
         toolTipText = tooltip
@@ -953,74 +892,41 @@ internal class RoughReview(
      * The row of [dock]: "Show the list" at the left, then the warning and its Dismiss (while the selected point has a
      * warning), then the count (or the message, while there is one), and the buttons at the right. A count or a message
      * with no room does not show. While "Finish review" shows, its note is on a line under the row ([dockNote]).
-     * The user (2026-12-27): the answer to the warning across games is in front of Dismiss. When the row has no room
-     * for them, they are on a line under the row ([answerLine]).
      */
     private inner class DockLayout : java.awt.LayoutManager {
         override fun addLayoutComponent(name: String?, comp: Component?) = Unit
         override fun removeLayoutComponent(comp: Component?) = Unit
         override fun minimumLayoutSize(parent: java.awt.Container) = preferredLayoutSize(parent)
 
-        private val leftParts: List<Component> get() = listOf(showSideButton, dockAnswer, dockDismiss)
-
-        /** The answer and Dismiss of a warning across games: they can go to the line under the row. */
-        private val answerParts: List<Component> get() = listOf(dockAnswer, dockDismiss)
-
-        /** True when the answer and Dismiss are on the line under the row (at the last layout). */
-        private var answerLine = false
+        private val leftParts: List<Component> get() = listOf(showSideButton, dockDismiss)
 
         private fun buttons(parent: java.awt.Container) =
             parent.components.filter { it.isVisible && it !in leftParts && it !== dockCount && it !== message && it !== dockNote }
 
-        private fun widthOf(parts: List<Component>) = parts.sumOf { it.preferredSize.width } + DOCK_GAP * (parts.size - 1).coerceAtLeast(0)
-
-        /** True when the answer shows and the row of [width] has no room for the left parts and the buttons. */
-        private fun needsLine(parent: java.awt.Container, width: Int): Boolean {
-            if (!dockAnswer.isVisible || width <= 0) return false
-            val room = width - parent.insets.left - parent.insets.right
-            return widthOf(leftParts.filter { it.isVisible } + buttons(parent)) > room
-        }
-
-        private fun lineHeight() = if (answerLine) answerParts.filter { it.isVisible }.maxOf { it.preferredSize.height } + DOCK_NOTE_GAP else 0
-
         override fun preferredLayoutSize(parent: java.awt.Container): Dimension {
             val insets = parent.insets
-            answerLine = needsLine(parent, parent.width)
-            val parts = parent.components.filter { it.isVisible && it !== dockNote && !(answerLine && it in answerParts) }
-            val width = widthOf(parts)
+            val parts = parent.components.filter { it.isVisible && it !== dockNote }
+            val width = parts.sumOf { it.preferredSize.width } + DOCK_GAP * (parts.size - 1).coerceAtLeast(0)
             val height = parts.maxOfOrNull { it.preferredSize.height } ?: 0
-            return Dimension(insets.left + insets.right + width, insets.top + insets.bottom + height + lineHeight() + noteHeight())
+            return Dimension(insets.left + insets.right + width, insets.top + insets.bottom + height + noteHeight())
         }
 
         private fun noteHeight() = if (dockNote.isVisible) dockNote.preferredSize.height + DOCK_NOTE_GAP else 0
 
         override fun layoutContainer(parent: java.awt.Container) {
             val insets = parent.insets
-            val line = needsLine(parent, parent.width)
-            if (line != answerLine) {
-                // The height of the dock changes: the parent lays it out again
-                answerLine = line
-                SwingUtilities.invokeLater { parent.revalidate() }
-            }
-            val height = parent.height - insets.top - insets.bottom - noteHeight() - lineHeight()
+            val height = parent.height - insets.top - insets.bottom - noteHeight()
             if (dockNote.isVisible) {
                 val room = parent.width - insets.left - insets.right
                 val w = minOf(dockNote.preferredSize.width, room)
-                dockNote.setBounds(parent.width - insets.right - w, insets.top + height + lineHeight() + DOCK_NOTE_GAP, w, dockNote.preferredSize.height)
+                dockNote.setBounds(parent.width - insets.right - w, insets.top + height + DOCK_NOTE_GAP, w, dockNote.preferredSize.height)
             }
             fun place(c: Component, x: Int, w: Int) {
                 val h = c.preferredSize.height
                 c.setBounds(x, insets.top + (height - h) / 2, w, h)
             }
             var left = insets.left
-            if (answerLine) {
-                var x = insets.left
-                answerParts.filter { it.isVisible }.forEach { part ->
-                    part.setBounds(x, insets.top + height + DOCK_NOTE_GAP, part.preferredSize.width, part.preferredSize.height)
-                    x += part.preferredSize.width + DOCK_GAP
-                }
-            }
-            leftParts.filter { it.isVisible && !(answerLine && it in answerParts) }.forEach { part ->
+            leftParts.filter { it.isVisible }.forEach { part ->
                 place(part, left, part.preferredSize.width)
                 left += part.preferredSize.width + DOCK_GAP
             }
@@ -1625,20 +1531,12 @@ internal class RoughReview(
         overlapNote.isVisible = overlapped.isNotEmpty()
         // The user (2026-12-18): each warning of the card can be dismissed
         endsAnswers.isVisible = point != null && gapItem == null && point.id in gameWarnings
-        val across = endsAnswers.isVisible && endsWarning?.first == point?.id
-        val dismissTip = trUndo(if (across) "review.ends.dismissTip" else "review.check.dismissTip")
-        (endsAnswers.getComponent(1) as JComponent).toolTipText = dismissTip
-        // The user (2026-12-27): the answer to the warning across games, with the words of what the video shows
-        val answerText = tr(if (endsExpectedChange) "review.ends.answerStayed" else "review.ends.answerChanged")
-        listOf(endsAnswer, dockAnswer).forEach { b ->
-            if (b.text != answerText) b.text = answerText
-        }
-        endsAnswer.isVisible = across
+        val dismissTip = trUndo(if (point != null && endsWarning?.first == point.id) "review.ends.dismissTip" else "review.check.dismissTip")
+        (endsAnswers.getComponent(0) as JComponent).toolTipText = dismissTip
         // For a collapsed list: the label over the video, and Dismiss under it with the full warning in its tooltip
         selectedWarning = warning
         syncVideoWarning()
         dockDismiss.isVisible = endsAnswers.isVisible
-        dockAnswer.isVisible = across
         dockDismiss.toolTipText = warning?.let { Html.wrappedTooltip("$it\n\n$dismissTip", SIDE_MIN_WIDTH) } ?: dismissTip
         dock.revalidate()
         addButton.isEnabled = point != null
@@ -2417,13 +2315,12 @@ internal class RoughReview(
         val firstSure = ReviewGameMarks.firstSurePoint(known, seen, places)
         val firstServer = firstSure?.let { first -> servers[first] ?: ends.firstServer?.takeIf { first == ends.firstPoint } }
         val warning = if (ends.skipped || (answered == null && !marked) || firstSure == null || firstServer == null) null
-            else ReviewGameMarks.endsCheck(known, seen, servers, places, firstSure, firstServer, switches, ends.dismissed.toSet())
+            else ReviewGameMarks.endsCheck(known, seen, servers, places, firstSure, firstServer, switches)
         val why = tr(if (ReviewGameMarks.firstSurePoint(ids, seen, places) != null) "review.ends.askWhyBoth" else "review.ends.askWhyScore")
         if (endsAskWhy.text != why) endsAskWhy.runs = endsAskWhy.runs.map { it.copy(text = why) }
         endsStandard = warning?.standard ?: true
-        endsExpectedChange = warning?.expectedChange ?: false
         // The warning point is one where the end of the video is not the end of the score: the score has the other end.
-        // A dismissed point has no warning (the user, 2026-12-17); the check goes past it (the user, 2026-12-27).
+        // A dismissed point has no warning (the user, 2026-12-17).
         endsWarning = warning?.point?.takeIf { it !in ends.dismissed }?.let { id ->
             id to tr("review.ends.changed", *endArgs(seen.getValue(id).near, servers[id], other = false, score = true))
         }
@@ -2454,29 +2351,10 @@ internal class RoughReview(
     }
 
     /**
-     * The answer to the warning across games (the user, 2026-12-27: "Players didn't change ends" or "Players changed
-     * ends"). From the game of the selected point on, the review takes the ends that the video shows in that game as right:
-     * a switch with the same rule ([org.litvin.autodetect.EndsRecord.switches]), so the later games do not warn for the
-     * same cause. It closes no other warning of the point. Ctrl+Z undoes it.
-     */
-    internal fun answerEnds() {
-        if (selectedRowToCheck()) return
-        val id = selectedPoint()?.id ?: return
-        if (endsWarning?.first != id) return
-        hints.dismiss(HintId.REVIEW_WARNING)
-        val before = ends
-        writeEnds(ends.copy(switches = ends.switches + org.litvin.autodetect.EndsSwitch(id, lastPlaces[id]?.game ?: 0, changes = endsStandard)))
-        pushUndo(UndoStep.EndsDismissed(before))
-        say(trUndo("review.ends.answered"))
-        reload()
-    }
-
-    /**
      * "Dismiss" (the user, 2026-12-17): closes the end warnings of the selected point, and the review keeps them closed
-     * ([org.litvin.autodetect.EndsRecord.dismissed]). The user (2026-12-27): for the warning across games, Dismiss adds
-     * no switch: the expected ends of the rule stay, and the check goes past the point, so the next game that does not
-     * agree warns again (the answer is [answerEnds]). Old records with a switch at a dismissed point work as before.
-     * Ctrl+Z undoes it.
+     * ([org.litvin.autodetect.EndsRecord.dismissed]). For the warning across games, from the game of the point on the
+     * review takes the ends that the video shows in that game as right: a switch with the same rule, so the later games
+     * do not warn for the same cause. Ctrl+Z undoes it.
      * The user (2026-12-18): the serve side warning and the server change inside a game close with the same button. They
      * stay closed until their facts change ([org.litvin.autodetect.EndsRecord.dismissedChecks]): the serve side that the
      * video shows and the side of the score, or the two servers, and the points before the point in its game (a point
@@ -2491,8 +2369,13 @@ internal class RoughReview(
         val keys = cardKeys[id].orEmpty()
         if (!across && !end && keys.isEmpty()) return
         val before = ends
+        val switches = if (across) {
+            ends.switches + org.litvin.autodetect.EndsSwitch(id, lastPlaces[id]?.game ?: 0, changes = endsStandard)
+        } else {
+            ends.switches
+        }
         val dismissed = if (across || end) (ends.dismissed + id).distinct() else ends.dismissed
-        writeEnds(ends.copy(dismissed = dismissed, dismissedChecks = (ends.dismissedChecks + keys).distinct()))
+        writeEnds(ends.copy(switches = switches, dismissed = dismissed, dismissedChecks = (ends.dismissedChecks + keys).distinct()))
         pushUndo(UndoStep.EndsDismissed(before))
         say(trUndo("review.ends.dismissed"))
         reload()
@@ -3462,12 +3345,6 @@ internal class RoughReview(
         const val SIDE_COLLAPSED = "review-side-collapsed"
 
         const val DOCK_GAP = 8
-
-        /** The space between the answer and Dismiss of a warning across games ([AnswerRow]). */
-        const val ANSWER_GAP = 8
-
-        /** The space at each side of the text of the answer in the card: less than the normal 12, so that it fits next to Dismiss. */
-        const val ANSWER_PAD = 8
 
         /** The space between the row of the dock and the note under it. */
         const val DOCK_NOTE_GAP = 5

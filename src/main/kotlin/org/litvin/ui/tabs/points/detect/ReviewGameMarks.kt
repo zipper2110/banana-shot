@@ -210,10 +210,7 @@ internal object ReviewGameMarks {
      *   the saved game when the point is gone), the players change ends by the rule ([Switch.changes]) or keep their
      *   ends (then the server end alternates each game, as the server). At a switch, the expected end follows the ends
      *   that the run saw in its game (their majority; on a tie, the end at its point).
-     * - [dismissed] (the user, 2026-12-27): the points whose warning the user closed with "Dismiss" and no answer. The
-     *   check goes past such a game with the expected ends of the rule, so the next game that does not agree warns.
-     * The result has the point, the rule at its game (true: the standard end changes), and true when the rule expects
-     * an odd count of end changes since the last game that agreed (then the video shows no change).
+     * The result has the point and the rule at its game (true: the standard end changes).
      */
     fun endsCheck(
         ids: List<String>,
@@ -223,7 +220,6 @@ internal object ReviewGameMarks {
         firstPoint: String,
         firstServer: Int,
         switches: List<Switch> = emptyList(),
-        dismissed: Set<String> = emptySet(),
     ): EndsWarning? {
         val anchor = places[firstPoint]?.takeIf { firstPoint in ids } ?: return null
         val pointNear = seen[firstPoint]?.near ?: return null
@@ -248,18 +244,13 @@ internal object ReviewGameMarks {
         val last = inSet.keys.maxOrNull() ?: return null
         var nearPlayer = if (anchorNear) firstServer else 3 - firstServer
         var standard = switchAt.filterKeys { it <= anchor.game }.maxByOrNull { it.key }?.value?.changes ?: true
-        // The end changes of the rule since the last game that agreed with the video (or since the last switch)
-        var flips = 0
         for (game in anchor.game..last) {
             val switch = switchAt[game]?.takeIf { game > anchor.game }
             if (switch != null) standard = switch.changes
             if (game > anchor.game && standard) {
                 val before = game - 1
                 val changes = (if ((inSet[before] ?: 0) % 2 == 0) 1 else 0) + ((tiebreakPoints[before] ?: 0) - 1).coerceAtLeast(0) / 6
-                if (changes % 2 == 1) {
-                    nearPlayer = 3 - nearPlayer
-                    flips++
-                }
+                if (changes % 2 == 1) nearPlayer = 3 - nearPlayer
             }
             // At a switch the expected end follows the ends that the run saw in its game (a tie: the end at its point)
             switch?.point?.takeIf { it in ids }?.let { at ->
@@ -272,15 +263,12 @@ internal object ReviewGameMarks {
                     p1 * 2 < votes.size -> 2
                     else -> if (near) server else 3 - server
                 }
-                flips = 0
             }
             val points = sureOfGame[game] ?: continue
             val wrong = points.filter { seen.getValue(it).near != (servers.getValue(it) == nearPlayer) }
             if (wrong.size * 2 > points.size || (wrong.size * 2 == points.size && wrong.first() == points.first())) {
-                if (wrong.first() in dismissed) continue
-                return EndsWarning(wrong.first(), standard, expectedChange = flips % 2 == 1)
+                return EndsWarning(wrong.first(), standard)
             }
-            flips = 0
         }
         return null
     }
@@ -288,12 +276,8 @@ internal object ReviewGameMarks {
     /** A197 item 34: a switch of the end rule at the game of [point] (see [endsCheck]). */
     data class Switch(val point: String, val game: Int, val changes: Boolean)
 
-    /**
-     * A197 item 34: the warning of [endsCheck] at [point]; [standard]: the standard end changes are the rule there.
-     * [expectedChange] (the user, 2026-12-27): the rule expects a change of ends that the video does not show (false: the
-     * video shows a change that the rule does not expect).
-     */
-    data class EndsWarning(val point: String, val standard: Boolean, val expectedChange: Boolean = false)
+    /** A197 item 34: the warning of [endsCheck] at [point]; [standard]: the standard end changes are the rule there. */
+    data class EndsWarning(val point: String, val standard: Boolean)
 
     /** The marks of the points of [timeline], by point id. [ids] are the ids of the points in the order of the timeline. */
     fun of(ids: List<String>, timeline: ScoringEngine.Timeline): Map<String, Mark> {

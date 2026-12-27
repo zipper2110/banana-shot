@@ -79,6 +79,10 @@ object ReviewOptionBSnapshotMain {
      * "warning-side-dismissed": the serve side warning of the selected point, before and after its Dismiss.
      */
     /**
+     * "warning-row" (the user, 2026-12-27; design/review-warning-row): the point after the point with the warning is
+     * selected, and the pointer is over the row with the warning. -Dreview.theme=LIGHT: the page in this theme of the app.
+     */
+    /**
      * "finish-..." (the user, 2026-12-27; design/review-finish): all points are reviewed and 3 possible points are open.
      * "finish-clean" and "finish-warnings" have the window of the end of the review over the page. "finish-after" is the
      * page after "Check possible points", "finish-point" with a point selected, "finish-collapsed" with the list hidden.
@@ -86,14 +90,14 @@ object ReviewOptionBSnapshotMain {
     private val STATES = listOf(
         "point", "gap-row", "ends-question", "all-reviewed", "overlap", "warning-end", "warning-ends",
         "finish-clean", "finish-warnings", "finish-after", "finish-point", "finish-collapsed",
-        "collapsed", "warning-side", "warning-side-dismissed", "collapsed-warning", "collapsed-warning-board-top", "collapsed-warning-board-bottom",
+        "collapsed", "warning-side", "warning-row", "warning-side-dismissed", "collapsed-warning", "collapsed-warning-board-top", "collapsed-warning-board-bottom",
         "collapsed-warning-ends",
     ).filter { state -> System.getProperty("review.states")?.split(",")?.contains(state) ?: true }
 
     @JvmStatic
     fun main(args: Array<String>) {
         // The look of the app (FlatLaf), as SwingMainApp sets it: with no look, a list is a default Swing list
-        SwingUtilities.invokeAndWait { org.litvin.ui.commons.AppLook.start(org.litvin.ui.commons.AppTheme.DEFAULT) }
+        SwingUtilities.invokeAndWait { org.litvin.ui.commons.AppLook.start(System.getProperty("review.theme")?.let(org.litvin.ui.commons.AppTheme::valueOf) ?: org.litvin.ui.commons.AppTheme.DEFAULT) }
         val out = File(args[0]).apply { mkdirs() }
         val areas = args.drop(1).map { a -> a.split('x').let { it[0].toInt() to it[1].toInt() } }.ifEmpty { AREAS }
         val languages = System.getProperty("wizard.languages")?.split(",")?.map(String::trim) ?: listOf("en")
@@ -210,12 +214,12 @@ object ReviewOptionBSnapshotMain {
                 // The serves of the run come from the score of these winners: a new review reads them
                 if (state.startsWith("warning") || state.startsWith("collapsed-warning")) {
                     val across = state == "warning-ends" || state == "collapsed-warning-ends"
-                    val side = state.startsWith("warning-side") || (state.startsWith("collapsed-warning") && !across)
+                    val side = state.startsWith("warning-side") || state == "warning-row" || (state.startsWith("collapsed-warning") && !across)
                     val at = if (side) sideServes(dir, points, scoring) else warningServes(dir, points, scoring, across = across)
                     review.close()
                     fake = FakeMediaPlayer(MediaScreen.REPLAY_EDITOR)
                     review = build()
-                    review.selectPoint(at)
+                    review.selectPoint(if (state == "warning-row") "p${at.drop(1).toInt() + 1}" else at)
                 }
                 if (state == "all-reviewed" || state.startsWith("finish")) { key(if (state == "all-reviewed") "Q" else "W"); host.markChecked(listOf("p38")); review.pointsChanged() }
                 when (state) {
@@ -244,6 +248,11 @@ object ReviewOptionBSnapshotMain {
                 }
                 lay(review)
                 frame.validate()
+                if (state == "warning-row") (review.descendants().first { it.name == "review-list" } as JList<*>).let { list ->
+                    val row = list.getCellBounds(list.selectedIndex, list.selectedIndex)
+                    list.scrollRectToVisible(java.awt.Rectangle(0, row.y - 40, 1, 40))
+                    list.dispatchEvent(java.awt.event.MouseEvent(list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, 20, row.y - 16, 0, false))
+                }
                 val problems = WizardFit.fitProblems(review).toMutableList()
                 problems += overlaps(review)
                 val list = review.descendants().first { it.name == "review-list" } as JList<*>
@@ -495,7 +504,7 @@ object ReviewOptionBSnapshotMain {
         val side = ServeSide.entries.maxOf { width(it.listLabel, 11f) }
         val gap = width(ReviewGaps.text(999_000), 11.5f)
         val overlap = width("38, 39", 11.5f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD) + 14 + 3
-        val sideEnd = RoughReview.WHO_X + RoughReview.SIGN_SIZE + 8 + side
+        val sideEnd = RoughReview.WHO_X + WarningSign.WIDTH + RoughReview.SIGN_GAP + side
         val right = w - RoughReview.GAP_RIGHT - maxOf(gap, overlap)
         if (sideEnd + SIDE_TO_GAP > right) out += "row: the serve side ends at ${sideEnd.toInt()}, the gap starts at ${right.toInt()} (list $w px)"
         val head = { key: String -> width(org.litvin.i18n.tr(key), 11f, org.litvin.ui.commons.UiKit.Weight.SEMIBOLD) }

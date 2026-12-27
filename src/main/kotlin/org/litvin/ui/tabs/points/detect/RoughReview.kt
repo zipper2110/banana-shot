@@ -3323,8 +3323,6 @@ internal class RoughReview(
             }
         }
 
-        /** A point row: the number, the start, the length, the winner, the gap before it, and the review state. */
-        /** A red warning triangle with "!", its left side at [x] and its middle at [midY] (the lab review look). */
         /** The racket of the server on a disc in [color], centered at [SERVER_RING_X] + [SERVER_DISC] / 2. */
         private fun paintServer(g2: java.awt.Graphics2D, color: Color, midY: Int) {
             val x = SERVER_RING_X - (SERVER_DISC - 8) / 2
@@ -3343,25 +3341,20 @@ internal class RoughReview(
         /** The star of a favorite, and the outline star of the row under the pointer: the look of the Points tab. */
         private val favoriteIcon by lazy { UiKit.icon(Material2MZ.STAR, STAR_ICON, Palette.YELLOW) }
         private val starIcon by lazy { UiKit.icon(Material2MZ.STAR_BORDER, STAR_ICON, Palette.FG_3) }
+        private val warningStarIcon by lazy { UiKit.icon(Material2MZ.STAR_BORDER, STAR_ICON, Palette.WARNING_ROW_TEXT) }
 
-        private fun paintWarningSign(g2: java.awt.Graphics2D, x: Int, midY: Int) {
-            val top = midY - SIGN_SIZE / 2
-            g2.color = Palette.RED
-            g2.fillPolygon(intArrayOf(x, x + SIGN_SIZE / 2, x + SIGN_SIZE), intArrayOf(top + SIGN_SIZE, top, top + SIGN_SIZE), 3)
-            g2.color = Palette.VIDEO_BG
-            g2.font = UiKit.font(10f, UiKit.Weight.BOLD)
-            val metrics = g2.fontMetrics
-            g2.drawString("!", x + (SIGN_SIZE - metrics.stringWidth("!")) / 2, top + SIGN_SIZE - 2)
-        }
-
+        /** A point row: the number, the start, the length, the winner, the gap before it, and the review state. */
         private fun paintPoint(g: Graphics, current: Row) {
             val point = current.point
             val g2 = UiKit.smooth(g)
             try {
-                // A197 item 20: the row where the server changes inside a game is red, as in the lab review
+                // The row of a point with a warning is dark yellow, also when it is selected (the user, 2026-12-27: the red
+                // triangle was not very noticeable; before, the row was dark red)
+                val warning = current.midGame
+                val muted = if (warning) Palette.WARNING_ROW_TEXT else Palette.FG_3
                 g2.color = when {
+                    warning -> if (selected) Palette.WARNING_ROW_SELECTED else Palette.WARNING_ROW
                     selected -> Palette.SELECTED
-                    current.midGame -> Palette.RED_ROW
                     else -> Palette.PANEL
                 }
                 g2.fillRect(0, 0, width, height)
@@ -3378,7 +3371,7 @@ internal class RoughReview(
                 if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
                 val baseline = (height + g2.getFontMetrics(UiKit.font(13f)).ascent) / 2 - 2
                 g2.font = UiKit.font(12f)
-                g2.color = if (selected) Palette.FG else Palette.FG_3
+                g2.color = if (selected) Palette.FG else muted
                 g2.drawString(current.number.toString(), 14, baseline)
                 g2.font = UiKit.font(13f)
                 g2.color = Palette.FG
@@ -3392,14 +3385,14 @@ internal class RoughReview(
                 current.server?.let { server -> paintServer(g2, host.players.color(server), height / 2) }
                 // No winner name: the warning sign and the serve side come right after the serve racket
                 var markX = WHO_X
-                if (current.midGame) {
-                    paintWarningSign(g2, markX, height / 2)
-                    markX += SIGN_SIZE + 8
+                if (warning) {
+                    WarningSign.paint(g2, markX.toDouble(), height / 2.0, Palette.YELLOW, Palette.ON_LIGHT)
+                    markX += WarningSign.WIDTH + SIGN_GAP
                 }
                 // A197 item 23: the serve side that the score expects, small and muted, after the serve racket
                 current.side?.let { side ->
                     g2.font = UiKit.font(11f)
-                    g2.color = Palette.FG_3
+                    g2.color = muted
                     g2.drawString(side.listLabel, markX, baseline)
                 }
                 // The user (2026-12-17): a point over another point shows that point in red, in place of the gap: a layers
@@ -3415,12 +3408,12 @@ internal class RoughReview(
                     current.gapMs?.let { gap ->
                         val text = ReviewGaps.text(gap)
                         g2.font = UiKit.font(11.5f)
-                        g2.color = Palette.FG_3
+                        g2.color = muted
                         g2.drawString(text, width - GAP_RIGHT - g2.fontMetrics.stringWidth(text), baseline)
                     }
                 }
                 // The star of a favorite always shows; the outline star shows only in the row under the pointer
-                val star = if (point.favorite) favoriteIcon else starIcon.takeIf { point.id == hoveredId }
+                val star = if (point.favorite) favoriteIcon else (if (warning) warningStarIcon else starIcon).takeIf { point.id == hoveredId }
                 star?.paintIcon(this, g2, width - STAR_RIGHT + (STAR_WIDTH - star.iconWidth) / 2, (height - star.iconHeight) / 2)
                 // The state: a dot for a clip to review, a check mark for a reviewed automatic clip.
                 val mark = point.auto
@@ -3497,7 +3490,7 @@ internal class RoughReview(
             val side = ServeSide.entries.maxOf { UiKit.textWidth(it.listLabel, UiKit.font(11f)) }
             val gap = UiKit.textWidth(ReviewGaps.text(999_000), UiKit.font(11.5f))
             val overlap = UiKit.textWidth("38, 39", UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)) + OVERLAP_ICON + 3
-            val row = WHO_X + SIGN_SIZE + 8 + side + SIDE_TO_GAP + maxOf(gap, overlap) + GAP_RIGHT
+            val row = WHO_X + WarningSign.WIDTH + SIGN_GAP + side + SIDE_TO_GAP + maxOf(gap, overlap) + GAP_RIGHT
             val names = UiKit.font(11f, UiKit.Weight.SEMIBOLD)
             val columns = SERVER_RING_X - (SERVER_DISC - 8) / 2 + UiKit.textWidth(tr("detect.review.col.serve"), names) +
                 SIDE_TO_GAP + UiKit.textWidth(tr("detect.review.col.gap"), names) + GAP_RIGHT
@@ -3516,7 +3509,9 @@ internal class RoughReview(
         const val SERVER_RING_X = 158
         const val SERVER_DISC = 14
         const val SERVER_RACKET = 11
-        const val SIGN_SIZE = 13
+
+        /** The space between the warning sign ([WarningSign]) and the serve side. */
+        const val SIGN_GAP = 6
         const val WARNING_ARC = 10
         val REASON_FONT: java.awt.Font get() = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
 

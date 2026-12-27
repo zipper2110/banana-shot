@@ -2874,6 +2874,12 @@ internal class RoughReview(
 
     private fun rowWidth(): Int = list.width.takeIf { it > 0 } ?: SIDE_WIDTH
 
+    /** The length on a card: "38 s" below a minute, else minutes and seconds ("1:42"), as the long gaps showed before. */
+    private fun cardLength(ms: Long): String {
+        val seconds = (ms + 500) / 1000
+        return if (seconds < 60) wholeSeconds(ms.toInt()) else String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+    }
+
     /** For tests: the reason of the card of the list row [index] (its second line after the time). */
     internal fun reasonsForTest(index: Int): List<String> = listOf(cardOf(list.model.getElementAt(index)).why)
 
@@ -2886,7 +2892,7 @@ internal class RoughReview(
         fun card(title: String, startMs: Long, endMs: Long, why: String, add: String = ReviewGapAction.ADD.text, close: String = ReviewGapAction.CLOSE.text) =
             ReviewGapRows.Card(
                 title = title,
-                length = wholeSeconds((endMs - startMs).toInt()),
+                length = cardLength(endMs - startMs),
                 time = Timecode.format(startMs).substringBeforeLast('.'),
                 why = why,
                 add = add,

@@ -10,6 +10,7 @@ import org.litvin.adjustments.ColorTimeline
 import org.litvin.adjustments.GeometryTimeline
 import org.litvin.export.ExportResolution
 import org.litvin.export.ExportResolutionProbe
+import org.litvin.export.TurnedSource
 import org.litvin.export.SourceToneRangeProbe
 import org.litvin.media.SourceVideo
 import org.litvin.media.mpv.MpvFrameReader
@@ -137,14 +138,17 @@ class VideoFrameLoader(
         private val running = ConcurrentHashMap<Thread, Process>()
 
         /** ffprobe opens the whole file, which takes time for a long video. So the app probes each source only once. */
-        private val sourceSizes = ConcurrentHashMap<String, Optional<ExportResolution>>()
+        private val sourceSizes = ConcurrentHashMap<String, Optional<TurnedSource>>()
         private val toneRanges = ConcurrentHashMap<String, ToneRange>()
 
-        private fun sourceSize(adjustments: AdjustmentsV1, sourcePath: String, width: Int): ExportResolution? {
+        private fun sourceSize(adjustments: AdjustmentsV1, sourcePath: String, width: Int): ExportResolution? =
+            turnedSource(adjustments, sourcePath, width)?.resolution
+
+        private fun turnedSource(adjustments: AdjustmentsV1, sourcePath: String, width: Int): TurnedSource? {
             // The crop needs the source size, as in the export. Probe it only when the project has a crop or a rotation.
             if (!GeometryTimeline.hasGeometry(adjustments, width, width * 9 / 16)) return null
             return sourceSizes.getOrPut(sourcePath) {
-                Optional.ofNullable(ExportResolutionProbe.probe(sourcePath, ApplicationLayout.current().ffprobeExecutable))
+                Optional.ofNullable(ExportResolutionProbe.probeTurned(sourcePath, ApplicationLayout.current().ffprobeExecutable))
             }.orElse(null)
         }
 
@@ -164,17 +168,19 @@ class VideoFrameLoader(
 
         private fun extractWithMpv(reader: MpvFrameReader, request: VideoFrameRequest): BufferedImage? {
             if (!SourceVideo.of(request.sourcePath).filesExist()) return null
-            val sourceSize = sourceSize(request.adjustments, request.sourcePath, request.width)
+            val source = turnedSource(request.adjustments, request.sourcePath, request.width)
             val filters = FFmpegCommandBuilder.stillFrameFilters(
                 atMs = request.atMs,
                 width = request.width,
                 adjustments = request.adjustments,
-                sourceWidth = sourceSize?.width,
-                sourceHeight = sourceSize?.height,
+                sourceWidth = source?.resolution?.width,
+                sourceHeight = source?.resolution?.height,
                 toneRange = toneRange(request.adjustments, request.sourcePath),
                 lgpl = true,
             )
-            return reader.read(request.sourcePath, FFmpegCommandBuilder.stillFrameSeekMs(request.atMs), filters)
+            return reader.read(
+                request.sourcePath, FFmpegCommandBuilder.stillFrameSeekMs(request.atMs), filters, source?.quarterTurns ?: 0,
+            )
         }
 
         private fun extractWithFfmpeg(request: VideoFrameRequest): BufferedImage? {

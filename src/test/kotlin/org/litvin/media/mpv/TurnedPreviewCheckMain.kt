@@ -9,6 +9,8 @@ import org.litvin.export.ExportSourceProbe
 import org.litvin.media.ReplayView
 import org.litvin.points.PointV1
 import org.litvin.points.ReplayZoom
+import org.litvin.ui.commons.VideoFrameLoader
+import org.litvin.ui.commons.VideoFrameRequest
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Font
@@ -223,13 +225,10 @@ private class TurnedPreviewCheck(private val out: File) {
         return ImageIO.read(png)
     }
 
-    private fun thumbnail(video: File, case: Case, name: String): BufferedImage? {
-        val size = checkNotNull(ExportResolutionProbe.probe(video.path, ApplicationLayout.current().ffprobeExecutable))
-        val filters = FFmpegCommandBuilder.stillFrameFilters(
-            atMs = 1000, width = 640, adjustments = case.adjustments, sourceWidth = size.width, sourceHeight = size.height, lgpl = true,
-        )
-        return MpvFrameReader().use { it.read(video.path, 900, filters) }?.also { ImageIO.write(it, "png", File(out, "$name.png")) }
-    }
+    /** The frame that the app shows in the lists and strips: mpv reads it with the filters of the app. */
+    private fun thumbnail(video: File, case: Case, name: String): BufferedImage? = MpvFrameReader().use { reader ->
+        VideoFrameLoader.mpvOrFfmpeg(reader)(VideoFrameRequest(video.path, 1000, case.adjustments, 640))
+    }?.also { ImageIO.write(it, "png", File(out, "$name.png")) }
 
     /** The mean difference in RGB codes, with both pictures in the size of 160 x 160. */
     private fun difference(a: BufferedImage, b: BufferedImage): Double {

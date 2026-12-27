@@ -32,13 +32,17 @@ class MpvFrameReader(private val idleCloseMs: Long = DEFAULT_IDLE_CLOSE_MS) : Au
     /**
      * Returns the first frame at or after [seekMs], as `ffmpeg -ss`, with the FFmpeg filters [filters] applied.
      * The result is null when libmpv is not available or mpv cannot read the frame. Then use ffmpeg.
+     *
+     * [quarterTurns] is the rotation tag of the video, in clockwise quarter turns. ffmpeg turns the picture before
+     * the filters, and mpv turns it after them. So filters with a crop need the tag here: then the filters start with
+     * the turn, and mpv does not turn the picture. With 0, mpv turns the picture by the tag.
      */
     @Synchronized
-    fun read(sourcePath: String, seekMs: Long, filters: String): BufferedImage? {
+    fun read(sourcePath: String, seekMs: Long, filters: String, quarterTurns: Int = 0): BufferedImage? {
         idleClose?.cancel(false)
         val read = ++reads
         try {
-            return readFrame(sourcePath, seekMs, filters)
+            return readFrame(sourcePath, seekMs, turnFilter(quarterTurns) + filters, turned = quarterTurns != 0)
         } catch (failure: Exception) {
             logger.warn(failure) { "mpv cannot read the frame at $seekMs ms of $sourcePath" }
             closeCore()
@@ -48,7 +52,7 @@ class MpvFrameReader(private val idleCloseMs: Long = DEFAULT_IDLE_CLOSE_MS) : Au
         }
     }
 
-    private fun readFrame(sourcePath: String, seekMs: Long, filters: String): BufferedImage? {
+    private fun readFrame(sourcePath: String, seekMs: Long, filters: String, turned: Boolean): BufferedImage? {
         val mpv = core ?: createCore() ?: return null
         // mpv keeps the frames up to 5 ms before the seek target. ffmpeg starts at the target. With 5 ms more, the frame is the same.
         val seconds = String.format(Locale.US, "%.3f", (seekMs + HR_SEEK_TOLERANCE_MS) / 1000.0)
@@ -61,7 +65,7 @@ class MpvFrameReader(private val idleCloseMs: Long = DEFAULT_IDLE_CLOSE_MS) : Au
             // The ffmpeg frame has square pixels. Without "setsar", mpv can make the frame one pixel wider for the aspect.
             val graph = "$filters,setsar=1"
             if (mpv.setPropertySync("vf", "lavfi=graph=%${graph.toByteArray().size}%$graph") < 0) return null
-            mpv.commandSync("loadfile", sourcePath, "replace", "-1", "start=$seconds")
+            mpv.commandSync("loadfile", sourcePath, "replace", "-1", "start=$seconds" + if (turned) ",video-rotate=no" else "")
             // A video that played before can send events. Only the events after FILE_LOADED are for this video.
             if (!await(LibMpv.EVENT_FILE_LOADED) || !await(LibMpv.EVENT_PLAYBACK_RESTART)) return fail(sourcePath)
             loadedPath = sourcePath
@@ -164,6 +168,14 @@ class MpvFrameReader(private val idleCloseMs: Long = DEFAULT_IDLE_CLOSE_MS) : Au
         private const val TIMEOUT_MS = 10_000L
         /** mpv keeps the frames up to 5 ms before the target of an exact seek. A seek 5 ms later gives the frame of `ffmpeg -ss`. */
         const val HR_SEEK_TOLERANCE_MS = 5L
+
+        /** The filters of the ffmpeg autorotate, with a comma at the end, or "" for no turn. */
+        internal fun turnFilter(quarterTurns: Int): String = when (quarterTurns) {
+            1 -> "transpose=clock,"
+            2 -> "hflip,vflip,"
+            3 -> "transpose=cclock,"
+            else -> ""
+        }
 
         private val timer = Executors.newSingleThreadScheduledExecutor { task ->
             Thread(task, "mpv-frame-reader-idle").apply { isDaemon = true }

@@ -4,6 +4,7 @@ import org.litvin.ui.UiStyles
 import java.awt.BasicStroke
 import java.awt.BorderLayout
 import java.awt.Cursor
+import java.awt.Dialog
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.GraphicsDevice.WindowTranslucency
@@ -33,7 +34,8 @@ import org.litvin.i18n.tr
  * With [Placement.RIGHT], the balloon is to the right of the anchor and points left.
  * With [Placement.LEFT], the balloon is to the left of the anchor and points right.
  * With [Placement.ABOVE], the balloon is above the anchor and points down.
- * With [Placement.BELOW], the balloon is under the anchor and points up.
+ * With [Placement.BELOW], the balloon is under the anchor and points up. In a dialog, it can go below the edge of the
+ * dialog, so that it does not cover the parts above the anchor.
  * With [within], an ABOVE or BELOW balloon stays inside that component from left to right, for example inside the
  * list column beside the video (the author, 2026-12-18: balloons never go onto the video).
  *
@@ -174,7 +176,8 @@ class HintBalloon(
             y = if (placement == Placement.ABOVE) {
                 (location.y - GAP - size.height).coerceAtLeast(area.y)
             } else {
-                (location.y + box.height + GAP).coerceAtMost(area.y + area.height - size.height)
+                val screen = window.owner.takeIf { it is Dialog }?.let(DialogKit::screenArea)
+                belowY(location.y + box.height, size.height, area, screen)
             }
             arrowCenter = location.x + box.width / 2 - x
         } else {
@@ -189,6 +192,12 @@ class HintBalloon(
         // Without translucent windows, a shaped window still hides the corners. Its edge is not smooth.
         if (window.background.alpha != 0 && supports(window, WindowTranslucency.PERPIXEL_TRANSPARENT)) window.shape = outline()
         repaint()
+    }
+
+    /** The top of a BELOW balloon of [height]: under [anchorBottom], inside [window], or inside [screen] for a dialog. */
+    internal fun belowY(anchorBottom: Int, height: Int, window: Rectangle, screen: Rectangle?): Int {
+        val limit = screen ?: window
+        return (anchorBottom + GAP).coerceAtMost(limit.y + limit.height - height)
     }
 
     // Position of the arrow tip along the balloon edge (vertical for RIGHT and LEFT, horizontal for ABOVE), so that the arrow points at the anchor center

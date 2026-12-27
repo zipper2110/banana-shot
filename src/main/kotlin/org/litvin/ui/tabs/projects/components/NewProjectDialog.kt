@@ -264,11 +264,14 @@ class NewProjectDialog private constructor(
         )
     }
 
-    /** The one-time hint at "Create and detect points", only while the button shows. */
+    /**
+     * The one-time hint at "Create and detect points", only while the button shows. It is under the button: above it, the
+     * hint covers the sport choice (found on 2026-12-27).
+     */
     private fun showDetectHint() {
         if (!detectButton.isShowing) return
         hints.show(org.litvin.ui.commons.HintId.NEW_PROJECT_DETECT, detectButton, tr("projects.hint.createDetect"),
-            org.litvin.ui.commons.HintBalloon.Placement.ABOVE)
+            org.litvin.ui.commons.HintBalloon.Placement.BELOW)
     }
 
     private fun selectSport(selected: Sport) {

@@ -1409,3 +1409,68 @@ The work for the paid version is in `backlog-paid.md`.
   paid version.
 - Done when: the button gives a stable picture in the test videos where the
   camera moved, and it changes nothing in a video with a still camera.
+
+### B-100 Video files with a different frame rate or sound in one project
+
+- Asked by a user on 2026-12-27 (feedback "Idea", 2.0.0 on macOS, no address
+  for a reply). Eight DJI files, 4K HEVC 10 bit: the first file has 30 fps and
+  the others have 50 fps; two files have stereo sound and six have mono sound.
+  Files 4 to 8 have the same format and look like one recording.
+- Decided by the author on 2026-12-28: scope parts 1 and 2 below, in 2.1.0. A
+  dedicated session does it.
+- Today (B-49) a project accepts files with different formats, but it shows a
+  warning. The app reads the format of the first file only
+  (`SourceVideo.firstFile`). So the first file sets the highest frame rate of
+  the export and the frame rate of the replays. The user cannot select 50 fps.
+- In a small test on 2026-12-28 (generated clips, the concat filter of the
+  export), files with 30 and 50 fps, stereo and mono, and 44.1 and 48 kHz
+  joined with no error. A different picture size and a file with no sound made
+  ffmpeg stop.
+
+**Part 1: a different frame rate or number of sound channels**
+
+- The source frame rate of a project is the highest frame rate of its files.
+  The export options, the presets and the replays use it.
+- The source bitrate comes from the files in the same way, so that a first file
+  with a low bitrate does not limit the export.
+- Stereo and mono: the export already writes stereo. Check the result only.
+- The step by one frame in the preview uses the frame rate of the file at that
+  time.
+
+**Part 2: a different sound rate, or a file with no sound**
+
+- The export writes one sound rate for all its parts. It renders long exports
+  and replays in parts and then joins them with no new encode, so all parts
+  must have the same sound format.
+- The slow sound of a replay uses the sound rate of its own file.
+- The app finds for each file if it has sound. A range of a file with no sound
+  gets silence, also in a clip that crosses into a different file.
+- The detection needs sound. Check what it does when only some files have
+  sound, and that a different frame rate does not change the times of the
+  points.
+
+**The warning**
+
+- No warning for a different frame rate, number of channels or sound rate, or
+  for a file with no sound.
+- The cover picture in a file (an `mjpeg` stream with `attached_pic`) is not a
+  part of the format.
+- The warning stays for a different picture size, pixel shape, rotation, pixel
+  format or codec. It names the files that are different and says what is
+  different, for example "File 1 is 1920x1080, the others are 3840x2160". A
+  user can then remove a wrong file.
+- The report in the feedback form stays.
+
+**Out of scope:** files with a different picture size or shape (the crop, the
+zoom, the replays and the scoreboard use one picture size), and files with
+different colors, for example HDR and normal video.
+
+**Not known yet:** how the preview plays from one file to the next when the
+frame rate or the sound changes (Windows and macOS); the times of the points,
+replays and comments after a file with a different frame rate.
+
+- Done when: a project of files with 30 and 50 fps, stereo and mono, 44.1 and
+  48 kHz, and one file with no sound has no warning; the preview, the
+  detection and the export work with it; the export can have 50 fps; picture
+  and sound stay together at each file boundary, in replays and in separate
+  videos (B-91); a project of equal files gives the same export as before.

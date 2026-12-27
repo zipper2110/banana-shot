@@ -315,6 +315,7 @@ internal class RoughReview(
     private val markup: ReviewMarkup? = host.markup { scoreChanged() }?.apply {
         onChanged = { scoreChanged() }
         onSwitchServer = { switchServer() }
+        onPick = { action -> pickOnRow(action) }
     }
 
     private val sub = JLabel().apply {
@@ -1250,6 +1251,8 @@ internal class RoughReview(
 
     /** A197 item 17: the other player serves the selected point (the serve button or S), as S in the Points tab. */
     private fun switchServer() {
+        // The user (2026-12-27): a row to check is not the point before it
+        if (selectedRowToCheck()) return
         val id = selectedId ?: return
         host.switchServer(id)
         scoreChanged()
@@ -1582,7 +1585,11 @@ internal class RoughReview(
         deleteButton.isVisible = !onRow
         addButton.isVisible = !onRow
         editPair.isVisible = !onRow
-        if (markup != null && markup.pointId != point?.id) markup.pointId = point?.id
+        // The user (2026-12-27): on a row to check the markup shows no point (point is the point before the row), and a
+        // pick on a row that can become a point makes it one ([pickOnRow])
+        val markupId = if (onRow) null else point?.id
+        if (markup != null && markup.pointId != markupId) markup.pointId = markupId
+        markup?.pickable = onRow && pickRow() != null
         val side = point?.let { p -> (0 until model.size).firstNotNullOfOrNull { (model[it] as? PointItem)?.row?.takeIf { row -> row.point.id == p.id } }?.side }
         // S2 (option B): the tag on the video: the point and its place in the list, or the kind of the row to check
         val ruleTag = when {
@@ -2445,6 +2452,7 @@ internal class RoughReview(
      * same cause. It closes no other warning of the point. Ctrl+Z undoes it.
      */
     internal fun answerEnds() {
+        if (selectedRowToCheck()) return
         val id = selectedPoint()?.id ?: return
         if (endsWarning?.first != id) return
         hints.dismiss(HintId.REVIEW_WARNING)
@@ -2467,6 +2475,7 @@ internal class RoughReview(
      * added or removed there, or another winner).
      */
     internal fun dismissWarning() {
+        if (selectedRowToCheck()) return
         val id = selectedPoint()?.id ?: return
         hints.dismiss(HintId.REVIEW_WARNING)
         val across = endsWarning?.first == id
@@ -2594,24 +2603,7 @@ internal class RoughReview(
         }
         when (action) {
             ReviewGapAction.PLAY -> playRemoved(row)
-            ReviewGapAction.ADD -> if (row.candidate) addAtCandidate(row, dir) else if (row.gapItem) addAtGapItem(row, dir) else {
-                player.pause()
-                val point = PointV1(
-                    id = row.pointId, startMs = row.pointStartMs, endMs = row.pointEndMs,
-                    auto = AutoMarkV1(AutoKind.RALLY, checked = true),
-                )
-                if (points.any { it.startMs < point.endMs && point.startMs < it.endMs } || !host.restorePoint(point, Outcome.NONE)) {
-                    say(tr("detect.review.noRoom"))
-                    return
-                }
-                // The host removes the record of a restored point; the window needs it for Ctrl+Z
-                runCatching { DetectDeclined.remove(dir, row.pointId) }
-                pushUndo(UndoStep.BroughtBack(row))
-                if (selectedGap == removedKey(row)) selectedGap = null
-                reload()
-                select(point.id, play = true)
-                say(trUndo("detect.review.removed.back"))
-            }
+            ReviewGapAction.ADD -> if (row.candidate) addAtCandidate(row, dir) else if (row.gapItem) addAtGapItem(row, dir) else bringBack(row, dir)
             ReviewGapAction.CLOSE -> if (row.candidate) closeCandidate(row, dir) else {
                 runCatching { DetectDeclined.put(dir, row.copy(kept = true)) }
                 if (row.gapItem) pushUndo(UndoStep.Kept(row))
@@ -2619,6 +2611,62 @@ internal class RoughReview(
                 reload()
                 say(tr(if (row.gapItem) "detect.review.gapClosed" else "detect.review.removed.kept"))
             }
+        }
+    }
+
+    /**
+     * "Add it back" of the removed point [row]: an automatic point that the user checked, with no winner. It plays the
+     * point when [play]. Returns the id of the point, or null when there is no room (nothing is saved then). Ctrl+Z
+     * removes it again.
+     */
+    private fun bringBack(row: DeclinedPoint, dir: File, play: Boolean = true): String? {
+        player.pause()
+        val point = PointV1(
+            id = row.pointId, startMs = row.pointStartMs, endMs = row.pointEndMs,
+            auto = AutoMarkV1(AutoKind.RALLY, checked = true),
+        )
+        if (points.any { it.startMs < point.endMs && point.startMs < it.endMs } || !host.restorePoint(point, Outcome.NONE)) {
+            say(tr("detect.review.noRoom"))
+            return null
+        }
+        // The host removes the record of a restored point; the window needs it for Ctrl+Z
+        runCatching { DetectDeclined.remove(dir, row.pointId) }
+        pushUndo(UndoStep.BroughtBack(row))
+        if (selectedGap == removedKey(row)) selectedGap = null
+        reload()
+        select(point.id, play = play)
+        say(trUndo("detect.review.removed.back"))
+        return point.id
+    }
+
+    /** The selected row to check that a pick of the markup makes a point (a possible point, a removed point), or null. */
+    private fun pickRow(): DeclinedPoint? =
+        selectedGap?.let { key -> removedRows.firstOrNull { !it.gapItem && removedKey(it) == key } }
+
+    /**
+     * The user (2026-12-27): a winner, an ending, X or L on a possible point or a removed point makes it a point with
+     * that pick, in one action. The new point stays selected and checked. The video does not start again: the playhead
+     * stays where it was (when it is in the point), and a video that played goes on to the end of the point. One Ctrl+Z
+     * removes the point with its pick, and the row is open again. With no room, nothing is saved.
+     */
+    private fun pickOnRow(action: (String) -> Unit) {
+        val row = pickRow() ?: return
+        val dir = reviewDir ?: return
+        val at = player.currentTimeMs()
+        val playing = player.status() == PlayerStatus.PLAYING
+        hints.dismiss(if (row.candidate) HintId.REVIEW_CANDIDATE else HintId.REVIEW_REMOVED)
+        val id = (if (row.candidate) addAtCandidate(row, dir, play = false) else bringBack(row, dir, play = false)) ?: return
+        action(id)
+        scoreChanged()
+        val point = points.firstOrNull { it.id == id } ?: return
+        if (at in point.startMs.toLong() until point.endMs.toLong()) {
+            player.seek(at)
+            showTime(at)
+            if (playing) {
+                stopAtMs = point.endMs.toLong()
+                player.play()
+            }
+            refreshPlayButton()
         }
     }
 
@@ -2716,11 +2764,12 @@ internal class RoughReview(
     }
 
     /**
-     * "Make it a point" of the possible point [row]: an automatic point that the user checked, with no winner. Its
+     * "Make it a point" of the possible point [row]: an automatic point that the user checked, with no winner. It plays
+     * the point when [play]. Returns the id of the point, or null when there is no room (nothing is saved then). Its
      * times: the stretch with the clip padding of the import, cut at the points around it. The decided record keeps the
      * stretch and the point ([DeclinedPoint.addedId]). Ctrl+Z removes the point and opens the row again.
      */
-    private fun addAtCandidate(row: DeclinedPoint, dir: File) {
+    private fun addAtCandidate(row: DeclinedPoint, dir: File, play: Boolean = true): String? {
         player.pause()
         val settings = (newestRun?.first?.settings ?: org.litvin.autodetect.DetectSettings()).normalized()
         val lower = points.filter { it.startMs < row.pointStartMs }.maxOfOrNull { it.endMs.toLong() } ?: 0L
@@ -2732,15 +2781,16 @@ internal class RoughReview(
         val point = PointV1(id = id, startMs = start.toInt(), endMs = end.toInt(), auto = AutoMarkV1(AutoKind.RALLY, checked = true))
         if (end - start < ReviewAdd.MIN_MS || !host.restorePoint(point, Outcome.NONE)) {
             say(tr("detect.review.noRoom"))
-            return
+            return null
         }
         val recordId = "cand-$id"
         runCatching { DetectDeclined.put(dir, row.copy(pointId = recordId, kept = true, addedId = id)) }
         pushUndo(UndoStep.CandidateDone(recordId, id))
         if (selectedGap == removedKey(row)) selectedGap = null
         reload()
-        select(id, play = true)
+        select(id, play = play)
         say(trUndo("detect.review.candidate.back"))
+        return id
     }
 
     /** "Not a point" of the possible point [row]: a decided record, so the row does not show again. Ctrl+Z opens it. */

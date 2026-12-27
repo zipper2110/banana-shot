@@ -24,7 +24,6 @@
   "No detection is right every time. A tricky or poor-quality video can make it miss points or add extra ones: a moving or zooming camera, a part of the court out of the picture, or no sound.": "Nenhuma deteção acerta sempre. Um vídeo difícil ou de má qualidade pode levá-la a falhar pontos ou a adicionar pontos a mais: a câmara mexe-se ou faz zoom, uma parte do campo fica fora da imagem ou não há som.",
   "It's made for tennis and works best for singles, with the camera behind the baseline. In doubles, it can miss more short points.": "Foi feita para o ténis e funciona melhor em singulares, com a câmara atrás da linha de fundo. Em pares, pode falhar mais pontos curtos.",
   "Can I skip it?": "Posso não a usar?",
-  "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. Your video stays on your computer.": "A deteção automática é opcional. Pode marcar os pontos à mão, como antes, ou usá-la numa partida e não na seguinte. O seu vídeo fica no seu computador.",
   "Press one key at the start of a point. At the end, click the player who won it. The export keeps only the points, so a two-hour match often becomes a 30-minute video.": "Prima uma tecla no início do ponto. No fim, clique no jogador que o ganhou. A exportação fica só com os pontos, por isso uma partida de duas horas dá muitas vezes um vídeo de 30 minutos.",
   "Any video: any camera, any angle, and any light.": "Qualquer vídeo: qualquer câmara, qualquer ângulo e qualquer luz.",
   "Full control of each cut. Frame step finds the exact moment.": "Controlo total de cada corte. O botão Por fotograma ajuda a encontrar o momento exato.",
@@ -64,5 +63,6 @@
   "You can stop at any time and continue later. If you move the video, you can find it again.": "Pode parar em qualquer altura e continuar depois. Se mover o vídeo, pode voltar a localizá-lo.",
   "The app is in English, Spanish, Portuguese, French, German, Russian, Japanese, and Chinese.": "A app está em inglês, espanhol, português, francês, alemão, russo, japonês e chinês.",
   "Get BananaShot": "Transfira o BananaShot",
-  "Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.": "Grátis para Windows 10 e 11 e para Macs com Apple Silicon (macOS 15 ou posterior). Abre ficheiros MP4, MOV, MKV, AVI, M4V e WMV."
+  "Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.": "Grátis para Windows 10 e 11 e para Macs com Apple Silicon (macOS 15 ou posterior). Abre ficheiros MP4, MOV, MKV, AVI, M4V e WMV.",
+  "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. The automatic detection is only for tennis. For other sports, you mark the points by hand. Your video stays on your computer.": "A deteção automática é opcional. Pode marcar os pontos à mão, como antes, ou usá-la numa partida e não na seguinte. A deteção automática é só para o ténis. Nos outros desportos, os pontos marcam-se à mão. O seu vídeo fica no seu computador."
 }

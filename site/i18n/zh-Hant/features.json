@@ -26,7 +26,6 @@
   "No detection is right every time. A tricky or poor-quality video can make it miss points or add extra ones: a moving or zooming camera, a part of the court out of the picture, or no sound.": "沒有任何偵測每次都對。難處理或品質差的影片，可能會讓它漏掉回合或多出回合，例如：相機移動或變焦、球場有一部分不在畫面中，或沒有聲音。",
   "It's made for tennis and works best for singles, with the camera behind the baseline. In doubles, it can miss more short points.": "它是為網球設計的，最適合單打，而且相機要放在底線後方。雙打時，它可能會漏掉更多短回合。",
   "Can I skip it?": "可以不用它嗎？",
-  "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. Your video stays on your computer.": "自動偵測是選用的。你可以像以前一樣手動標記回合，也可以這場用、下一場不用。你的影片會留在你的電腦上。",
   "Marking by hand": "手動標記",
   "Press one key at the start of a point. At the end, click the player who won it. The export keeps only the points, so a two-hour match often becomes a 30-minute video.": "回合開始時按一個鍵。結束時，點選贏得這一分的球員。匯出的影片只保留回合，所以兩小時的比賽常常會變成 30 分鐘的影片。",
   "Good for": "適合",
@@ -90,5 +89,6 @@
   "Your language": "你的語言",
   "The app is in English, Spanish, Portuguese, French, German, Russian, Japanese, and Chinese.": "應用程式支援英文、西班牙文、葡萄牙文、法文、德文、俄文、日文和中文。",
   "Get BananaShot": "取得 BananaShot",
-  "Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.": "免費，支援 Windows 10 和 11，以及搭載 Apple 晶片的 Mac（macOS 15 或更新版本）。可開啟 MP4、MOV、MKV、AVI、M4V 和 WMV 檔案。"
+  "Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.": "免費，支援 Windows 10 和 11，以及搭載 Apple 晶片的 Mac（macOS 15 或更新版本）。可開啟 MP4、MOV、MKV、AVI、M4V 和 WMV 檔案。",
+  "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. The automatic detection is only for tennis. For other sports, you mark the points by hand. Your video stays on your computer.": "自動偵測是選用的。你可以像以前一樣手動標記回合，也可以這場用、下一場不用。自動偵測僅適用於網球。其他運動需要手動標記回合。你的影片會留在你的電腦上。"
 }

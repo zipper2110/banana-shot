@@ -125,7 +125,8 @@ internal object ReviewGapRows {
         val inner = cardWidth - 2 * (BORDER + PAD)
         val textWidth = (inner - DISC - DISC_GAP).coerceAtLeast(40)
         val titleLines = titleLines(card, textWidth, measure)
-        val textLines = wrap("${card.time} · ${card.why}", measure.of(TEXT_FONT), textWidth)
+        // The reason of a text with no spaces (Japanese, Chinese) wraps at any character, also right after the time
+        val textLines = wrap(words("${card.time} · ") + words(card.why), measure.of(TEXT_FONT), textWidth)
         val textHeight = (titleLines.size + textLines.size) * LINE
         val head = maxOf(DISC, textHeight)
         val left = CELL_X + BORDER + PAD
@@ -192,11 +193,17 @@ internal object ReviewGapRows {
     private fun words(text: String): List<String> =
         if (' ' in text) text.split(' ').let { parts -> parts.mapIndexed { i, word -> if (i < parts.lastIndex) "$word " else word } } else text.map(Char::toString)
 
-    /** The lines of [text] in [width] px. It wraps at the spaces, or at any character in a text with no spaces. */
-    fun wrap(text: String, metrics: FontMetrics, width: Int): List<String> {
+    /**
+     * The lines of the [words] (each with its space) in [width] px. A word
+     * that is wider than a line (a Japanese or Chinese text after the time) wraps at any character.
+     */
+    private fun wrap(words: List<String>, metrics: FontMetrics, width: Int): List<String> {
         val lines = ArrayList<String>()
         var line = ""
-        words(text).forEach { word ->
+        val pieces = words.flatMap { word ->
+            if (metrics.stringWidth(word.trimEnd()) <= width) listOf(word) else word.map(Char::toString)
+        }
+        pieces.forEach { word ->
             if (line.isNotEmpty() && metrics.stringWidth((line + word).trimEnd()) > width) {
                 lines += line.trimEnd()
                 line = ""

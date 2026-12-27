@@ -165,6 +165,8 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
 
     @Volatile private var videoWidth = 0
     @Volatile private var videoHeight = 0
+    /** The rotation tag of the video, in clockwise degrees. [videoWidth] and [videoHeight] are before this rotation. */
+    @Volatile private var videoRotate = 0
     @Volatile private var colorMatrix: String? = null
     @Volatile private var colorLevels: String? = null
 
@@ -341,6 +343,7 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
                 created.observe("container-fps", LibMpv.FORMAT_DOUBLE)
                 created.observe("video-params/w", LibMpv.FORMAT_INT64)
                 created.observe("video-params/h", LibMpv.FORMAT_INT64)
+                created.observe("video-params/rotate", LibMpv.FORMAT_INT64)
                 created.observe("video-params/colormatrix", LibMpv.FORMAT_STRING)
                 created.observe("video-params/colorlevels", LibMpv.FORMAT_STRING)
                 created.observe("osd-dimensions/w", LibMpv.FORMAT_INT64)
@@ -708,14 +711,16 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         applyShaderOptions()
     }
 
+    private fun videoInfo(): MpvVideoInfo? {
+        val width = videoWidth
+        val height = videoHeight
+        if (width <= 0 || height <= 0) return null
+        return MpvVideoInfo.of(width, height, videoRotate, colorMatrix, colorLevels)
+    }
+
     private fun applyShaderOptions() {
         val mpv = core ?: return
-        val video = if (videoWidth > 0 && videoHeight > 0) {
-            MpvVideoInfo(videoWidth, videoHeight, colorMatrix, colorLevels)
-        } else {
-            null
-        }
-        val opts = MpvShaderParams.build(adjustments, video, cropEditing, lastKnownTimeMs, replayView)
+        val opts = MpvShaderParams.build(adjustments, videoInfo(), cropEditing, lastKnownTimeMs, replayView)
         if (opts == appliedShaderOpts) return
         appliedShaderOpts = opts
         mpv.setProperty("glsl-shader-opts", opts)
@@ -740,11 +745,7 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         mpv.setProperty("video-margin-ratio-right", horizontal.toString())
     }
 
-    override fun videoSize(): Dimension? {
-        val width = videoWidth
-        val height = videoHeight
-        return if (fileLoaded && width > 0 && height > 0) Dimension(width, height) else null
-    }
+    override fun videoSize(): Dimension? = videoInfo()?.takeIf { fileLoaded }?.let { Dimension(it.width, it.height) }
 
     override fun videoBounds(): Rectangle2D.Double? {
         val width = osdWidth
@@ -960,6 +961,10 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
             }
             "video-params/w" -> videoWidth = event.int64OrZero(format)
             "video-params/h" -> videoHeight = event.int64OrZero(format)
+            "video-params/rotate" -> {
+                videoRotate = event.int64OrZero(format)
+                SwingUtilities.invokeLater { applyShaderOptions() }
+            }
             "video-params/colormatrix" -> colorMatrix = event.stringOrNull(format)
             "video-params/colorlevels" -> colorLevels = event.stringOrNull(format)
             "osd-dimensions/w" -> osdWidth = event.int64OrZero(format).also { scheduleBoundsChanged() }

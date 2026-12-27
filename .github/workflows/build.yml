@@ -1,0 +1,29 @@
+name: Build
+
+# The fast check of each push: does the app compile? The workers push before a compile on the PC
+# (docs/check-levels.md, Level 1). A newer push does not stop this run, so each commit gets an answer.
+# The tests run in ci.yml and in the UI flow workflows.
+on:
+  push:
+    branches: [ master ]
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: 'maven'
+
+      - name: Compile the app and the tests
+        run: mvn -B test-compile

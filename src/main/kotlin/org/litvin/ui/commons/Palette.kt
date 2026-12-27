@@ -201,6 +201,18 @@ internal object Palette {
     val YELLOW_LINE by token { withAlpha(YELLOW, 89) }
     val YELLOW_TEXT by onBackground(dark = 0xF3E2A4, light = 0x6B5600)
 
+    /**
+     * The card of a row to check in the review list (the user, 2026-12-27, design/review-possible-point/final.html): its
+     * fill and its border on [PANEL], the muted text of its second line, the border of its quiet button, and the
+     * borders of the key names in its buttons.
+     */
+    val YELLOW_CARD by token { withAlpha(YELLOW, 12) }
+    val YELLOW_CARD_LINE by token { withAlpha(YELLOW, 50) }
+    val YELLOW_MUTED by onBackground(dark = 0xA9A07A, light = 0x857334)
+    val CARD_QUIET_LINE by surface(0x4A4A4A)
+    val CARD_KEY_LINE by token { withAlpha(FG, 72) }
+    val ON_LIME_KEY_LINE by token { withAlpha(ON_LIME, 128) }
+
     /** The row of a point with a warning in the list of the detection review, and the same row selected. */
     val WARNING_ROW by surface(0x3A3418)
     val WARNING_ROW_SELECTED by surface(0x4A421C)

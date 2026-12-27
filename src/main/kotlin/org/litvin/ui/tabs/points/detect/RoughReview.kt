@@ -1630,7 +1630,7 @@ internal class RoughReview(
         dockRowClose.isVisible = show
         if (!show) return
         val row = removedRows.firstOrNull { removedKey(it) == selectedGap }
-        val text = row?.let(::removedChipText) ?: { action -> action.text }
+        val text: (ReviewGapAction) -> String = row?.let { cardOf(RemovedItem(it))::text } ?: { action -> action.text }
         listOf(dockRowAdd to ReviewGapAction.ADD, dockRowClose to ReviewGapAction.CLOSE).forEach { (button, action) ->
             button.text = text(action)
             button.toolTipText = Html.wrappedTooltip(row?.let { removedTip(it, action) } ?: action.tip, SideActions.TIP_WIDTH)
@@ -2419,29 +2419,6 @@ internal class RoughReview(
     private fun selectedPlace(): LongRange? =
         selectedGap?.let { key -> removedRows.firstOrNull { removedKey(it) == key } }?.let { it.pointStartMs.toLong()..it.pointEndMs.toLong() }
 
-    /** The length of the gap item [row], for example "1:42". */
-    private fun gapLength(row: DeclinedPoint): String {
-        val seconds = (row.pointEndMs - row.pointStartMs + 500) / 1000
-        return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
-    }
-
-    /** The reason line of the removed row [row]. */
-    private fun removedReasons(row: DeclinedPoint): List<String> =
-        if (row.candidate) {
-            // R1: a curve candidate of a gap with no serve warning: the score does not expect a point there
-            val key = when {
-                row.pointId.startsWith(WarningCandidates.CURVE_ID) -> "detect.review.candidate.curve.reason"
-                // B-83: a find of the deep search: a serve was seen in the gap
-                row.pointId.startsWith(DeepFinds.DEEP_ID) -> "detect.review.candidate.deep.reason"
-                else -> "detect.review.candidate.reason"
-            }
-            listOf(tr(key, "n" to ((row.pointEndMs - row.pointStartMs + 500) / 1000).toString()))
-        } else if (row.gapItem) {
-            listOf(tr("detect.review.gapItem.reason", "length" to gapLength(row)))
-        } else {
-            listOf(tr("detect.review.removed.reason", "n" to ((row.pointEndMs - row.pointStartMs + 500) / 1000).toString()))
-        }
-
     private fun removedTip(row: DeclinedPoint, action: ReviewGapAction): String = if (row.candidate) {
         when (action) {
             ReviewGapAction.PLAY -> tr("detect.review.candidate.playTip")
@@ -2709,19 +2686,6 @@ internal class RoughReview(
         say(tr("detect.review.candidate.reopened"))
     }
 
-    /** The texts of the buttons of the removed row [row]: a possible point has its own texts. */
-    private fun removedChipText(row: DeclinedPoint): (ReviewGapAction) -> String = if (!row.candidate) {
-        { it.text }
-    } else {
-        { action ->
-            when (action) {
-                ReviewGapAction.PLAY -> action.text
-                ReviewGapAction.ADD -> tr("detect.review.candidate.add")
-                ReviewGapAction.CLOSE -> tr("detect.review.candidate.close")
-            }
-        }
-    }
-
     /** Ctrl+Z of a point that the user added at a gap item: the point goes, and the item is open again. */
     private fun undoGapAdd(step: UndoStep.GapAdded) {
         player.pause()
@@ -2788,16 +2752,11 @@ internal class RoughReview(
     }
 
     /** The reason lines of the row [row] of label mode. */
-    private fun labelReasons(row: LabelItem): List<String> {
-        val seconds = ((row.endMs - row.startMs + 500) / 1000).toString()
-        return listOf(
-            when (row.kind) {
-                LabelItem.KIND_START -> tr("detect.label.start", "n" to seconds)
-                LabelItem.KIND_END -> tr("detect.label.end", "n" to seconds)
-                LabelItem.KIND_WEAK -> tr("detect.label.weak", "n" to seconds)
-                else -> tr("detect.gaps.longReason", "name" to ReviewGaps.LONG_TEXT, "n" to seconds)
-            },
-        )
+    private fun labelTitle(row: LabelItem): String = when (row.kind) {
+        LabelItem.KIND_START -> tr("detect.label.start.title")
+        LabelItem.KIND_END -> tr("detect.label.end.title")
+        LabelItem.KIND_WEAK -> tr("detect.label.weak.title")
+        else -> ReviewGaps.LONG_TEXT
     }
 
     /** Selects the row [row] of label mode and plays its time. The side shows the point before it. */
@@ -2872,7 +2831,7 @@ internal class RoughReview(
     internal fun gapButtonBounds(index: Int, action: ReviewGapAction): Rectangle? {
         if (model.getElementAt(index).let { it !is GapItem && it !is LabelRowItem && it !is RemovedItem }) return null
         val cell = list.getCellBounds(index, index) ?: return null
-        return gapChips(cell.height, model.getElementAt(index)).firstOrNull { it.first == action }?.second?.let {
+        return cardLayout(model.getElementAt(index), list.isSelectedIndex(index)).buttons.firstOrNull { it.first == action }?.second?.let {
             Rectangle(cell.x + it.x, cell.y + it.y, it.width, it.height)
         }
     }
@@ -2903,45 +2862,75 @@ internal class RoughReview(
         val item = model.getElementAt(index).takeIf { it is GapItem || it is LabelRowItem || it is RemovedItem } ?: return null
         val cell = list.getCellBounds(index, index) ?: return null
         if (y < cell.y || y >= cell.y + cell.height) return null
-        return gapChips(cell.height, item).firstOrNull { it.second.contains(x - cell.x, y - cell.y) }?.let { item to it.first }
+        return cardLayout(item, list.isSelectedIndex(index)).buttons.firstOrNull { it.second.contains(x - cell.x, y - cell.y) }?.let { item to it.first }
     }
 
-    private fun gapChips(height: Int, item: Item): List<Pair<ReviewGapAction, Rectangle>> = ReviewGapRows.chips(
-        list.getFontMetrics(ReviewGapRows.CHIP_FONT), height, chipText(item), rowWidth(),
-    )
-
-    // S2 (option B): a row to check wraps its reason at the width of the list, and has an icon of its kind
+    /**
+     * The layout of the card of the row to check [item] in the list (the user, 2026-12-27). [selected]: the buttons show
+     * their keys. The height does not change with the selection.
+     */
+    private fun cardLayout(item: Item, selected: Boolean): ReviewGapRows.Layout =
+        ReviewGapRows.layout(cardOf(item), rowWidth(), ReviewGapRows.Measure(list::getFontMetrics), selected)
 
     private fun rowWidth(): Int = list.width.takeIf { it > 0 } ?: SIDE_WIDTH
 
-    private fun chipText(item: Item): (ReviewGapAction) -> String =
-        if (item is RemovedItem) removedChipText(item.row) else ReviewGapAction::text
+    /** For tests: the reason of the card of the list row [index] (its second line after the time). */
+    internal fun reasonsForTest(index: Int): List<String> = listOf(cardOf(list.model.getElementAt(index)).why)
 
-    /** For tests: the reason lines of the list row [index]. */
-    internal fun reasonsForTest(index: Int): List<String> = reasonsOf(list.model.getElementAt(index))
-
-    private fun reasonsOf(item: Item): List<String> = when (item) {
-        is GapItem -> item.gap.reasons
-        is LabelRowItem -> labelReasons(item.row)
-        is RemovedItem -> removedReasons(item.row)
-        else -> emptyList()
+    /**
+     * The texts of the card of the row to check [item] (the user, 2026-12-27): the title and the length, the start time
+     * and the short reason of its kind, and the texts and keys of its two buttons. R (or Enter) runs the main button and
+     * Delete the quiet button of the selected card ([runSelectedRow]).
+     */
+    private fun cardOf(item: Item): ReviewGapRows.Card {
+        fun card(title: String, startMs: Long, endMs: Long, why: String, add: String = ReviewGapAction.ADD.text, close: String = ReviewGapAction.CLOSE.text) =
+            ReviewGapRows.Card(
+                title = title,
+                length = wholeSeconds((endMs - startMs).toInt()),
+                time = Timecode.format(startMs).substringBeforeLast('.'),
+                why = why,
+                add = add,
+                close = close,
+                addKey = AppShortcuts.NEXT_POINT.display,
+                closeKey = AppShortcuts.DELETE.display,
+            )
+        return when (item) {
+            is GapItem -> {
+                val start = points.firstOrNull { it.id == item.gap.beforeId }?.endMs?.toLong() ?: 0L
+                card(tr("detect.review.tag.gap"), start, start + item.gap.gapMs, if (item.gap.long) tr("detect.review.gapItem.why") else ReviewGaps.SAME_SIDE_TEXT)
+            }
+            is LabelRowItem -> card(
+                labelTitle(item.row), item.row.startMs, item.row.endMs,
+                tr(if (item.row.kind == LabelItem.KIND_WEAK) "detect.label.weak.why" else "detect.label.why"),
+            )
+            is RemovedItem -> {
+                val row = item.row
+                val start = row.pointStartMs.toLong()
+                val end = row.pointEndMs.toLong()
+                when {
+                    row.candidate -> card(
+                        tr("detect.review.tag.candidate"), start, end,
+                        tr(
+                            when {
+                                // R1: a curve candidate of a gap with no serve warning: the score does not expect a point there
+                                row.pointId.startsWith(WarningCandidates.CURVE_ID) -> "detect.review.candidate.curve.why"
+                                // B-83: a find of the deep search: a serve was seen in the gap
+                                row.pointId.startsWith(DeepFinds.DEEP_ID) -> "detect.review.candidate.deep.why"
+                                else -> "detect.review.candidate.why"
+                            },
+                        ),
+                        tr("detect.review.candidate.add"), tr("detect.review.candidate.close"),
+                    )
+                    row.gapItem -> card(tr("detect.review.tag.gap"), start, end, tr("detect.review.gapItem.why"))
+                    else -> card(
+                        tr("detect.review.removed.title"), start, end, tr("detect.review.removed.why"),
+                        tr("detect.review.removed.add"), tr("detect.review.removed.close"),
+                    )
+                }
+            }
+            else -> error("not a row to check: $item")
+        }
     }
-
-    private fun ruleLines(item: Item): List<String> =
-        ReviewGapRows.wrap(reasonsOf(item), list.getFontMetrics(REASON_FONT), rowWidth(), icon = true)
-
-    private fun ruleHeight(item: Item): Int =
-        ReviewGapRows.height(ruleLines(item).size, ReviewGapRows.chipLines(list.getFontMetrics(ReviewGapRows.CHIP_FONT), rowWidth(), chipText(item)))
-
-    private fun ruleIcon(item: Item): javax.swing.Icon = UiKit.icon(
-        when {
-            item is RemovedItem && item.row.candidate -> Material2AL.HELP_OUTLINE
-            item is RemovedItem && !item.row.gapItem -> Material2MZ.REPORT
-            else -> Material2MZ.TIMER
-        },
-        16,
-        Palette.YELLOW,
-    )
 
     /** Selects the point before the point at [index], and plays the gap between them. For the first point, it plays the point. */
     private fun playGapBefore(index: Int) {
@@ -3174,20 +3163,27 @@ internal class RoughReview(
         null -> null
     }
 
-    private inner class RowRenderer : JComponent(), ListCellRenderer<Item> {
+    // A JPanel (not a plain JComponent) has an accessible context: the cards give their names to a screen reader
+    private inner class RowRenderer : JPanel(null), ListCellRenderer<Item> {
+        init {
+            isOpaque = false
+        }
+
         private var item: Item? = null
         private var selected = false
 
         override fun getListCellRendererComponent(list: JList<out Item>, value: Item, index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component {
             item = value
             selected = isSelected
+            // The card of a row to check has a name for a screen reader
+            getAccessibleContext().accessibleName = if (value is GapItem || value is LabelRowItem || value is RemovedItem) cardOf(value).accessibleName else null
             // The winner of a point row is only a color bar; the hover tip says it in words
             toolTipText = (value as? PointItem)?.row?.let(::winnerTip)
             return this
         }
 
         override fun getPreferredSize(): Dimension = when (val current = item) {
-            is GapItem, is LabelRowItem, is RemovedItem -> Dimension(1, ruleHeight(current))
+            is GapItem, is LabelRowItem, is RemovedItem -> Dimension(1, cardLayout(current, false).height)
             is GameItem -> Dimension(1, GameRowPaint.height(current.mark))
             else -> Dimension(1, ROW_HEIGHT)
         }
@@ -3195,10 +3191,10 @@ internal class RoughReview(
         override fun paintComponent(g: Graphics) {
             when (val current = item) {
                 is PointItem -> paintPoint(g, current.row)
-                is GapItem, is LabelRowItem, is RemovedItem -> ReviewGapRows.paint(
-                    g, ruleLines(current), width, height, selected, list.getFontMetrics(ReviewGapRows.CHIP_FONT), chipText(current),
-                    ruleIcon(current),
-                )
+                is GapItem, is LabelRowItem, is RemovedItem -> cardOf(current).let { card ->
+                    val layout = ReviewGapRows.layout(card, width, ReviewGapRows.Measure(list::getFontMetrics), selected)
+                    ReviewGapRows.paint(g, card, layout, width, height, selected)
+                }
                 is GameItem -> GameRowPaint.paint(
                     g, current.mark, width, height, host.players.name(current.mark.winner), host.players.color(current.mark.winner),
                 )
@@ -3390,7 +3386,6 @@ internal class RoughReview(
         /** The space between the warning sign ([WarningSign]) and the serve side. */
         const val SIGN_GAP = 6
         const val WARNING_ARC = 10
-        val REASON_FONT: java.awt.Font get() = UiKit.font(12f, UiKit.Weight.SEMIBOLD)
 
         /**
          * The gap text of a row ends this far from the right edge, before the star and the state mark. The star has

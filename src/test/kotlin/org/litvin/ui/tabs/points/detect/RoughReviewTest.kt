@@ -1455,7 +1455,7 @@ class RoughReviewTest {
                     // R1 (the user, 2026-12-20): no warning yet, but the curve rises to 0.2 for 5 s in the gap of c
                     assertEquals(listOf("cand:curve:42000"), window.removedIds)
                     val reasonRow = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
-                    assertEquals(listOf(tr("detect.review.candidate.curve.reason", "n" to "5")), window.reasonsForTest(reasonRow))
+                    assertEquals(listOf(tr("detect.review.candidate.curve.why")), window.reasonsForTest(reasonRow))
                     listOf("Q", "R", "Q", "R", "Q", "R", "E", "R").forEach(::key)        // a, b, c: Anna; d: Bea
                     assertEquals(listOf("b", "c"), window.gameWarningIds)
                     // The warning candidate goes first: the curve candidate of the same place does not show again
@@ -1766,7 +1766,7 @@ class RoughReviewTest {
                         org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, prob)))))
                     val row = (0 until list.model.size).first { list.model.getElementAt(it).toString().startsWith("RemovedItem") }
                     // the start: the toss - 0.56 s (24.44 s), the end of the find (29 s)
-                    assertEquals(listOf(tr("detect.review.candidate.deep.reason", "n" to "5")), window.reasonsForTest(row))
+                    assertEquals(listOf(tr("detect.review.candidate.deep.why")), window.reasonsForTest(row))
                     list.selectedIndex = 0
                     key("G")                                                              // G goes to the possible point
                     key("R")                                                              // R makes it a point

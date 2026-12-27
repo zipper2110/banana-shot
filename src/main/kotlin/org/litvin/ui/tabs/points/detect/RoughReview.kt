@@ -3235,7 +3235,7 @@ internal class RoughReview(
             item = value
             selected = isSelected
             // The card of a row to check has a name for a screen reader
-            accessibleContext.accessibleName = if (value is GapItem || value is LabelRowItem || value is RemovedItem) cardOf(value).accessibleName else null
+            getAccessibleContext().accessibleName = if (value is GapItem || value is LabelRowItem || value is RemovedItem) cardOf(value).accessibleName else null
             // The winner of a point row is only a color bar; the hover tip says it in words
             toolTipText = (value as? PointItem)?.row?.let(::winnerTip)
             return this

@@ -810,23 +810,31 @@ class OnnxRoughRunner(
          * reader thread reads the next row during the pose; 25 s with no overlap in the lab): 0.105 + 0.145 = 0.25.
          * With the fast reading of master (2026-12-24, S5: 4K60 pieces of 594 and 600 s with the CPU decode, serve 75.0 and
          * 75.6 s with the models on WebGPU; the iPhone piece 66.3 s): 0.18 with the CPU decode ([CPU_DECODE]).
+         * 2026-12-27 (2.1.0, the serve step also finds the court of singles rows): 0.26. Yana 1260 to 1860 s (720 read
+         * seconds), all on the CPU: 188 s; the models on WebGPU and the CPU decode: 95 s ([SERVE_MODEL_SHARE] 0.64).
          */
-        const val SERVE_SECONDS = 0.18
+        const val SERVE_SECONDS = 0.26
 
         /**
-         * B-83: the deep search for one second of gap with [REFERENCE_CORES] cores (S5, this PC, CPU models and CPU
-         * decode: m1220 all 164 gaps and two lab sets, 0.64 to 0.72). The detector and the pose run on the CPU, as in
-         * the serve step.
+         * B-83: the deep search for one second of gap with [REFERENCE_CORES] cores, the models and the decode on the CPU.
+         * 2026-12-27 (2.1.0, 4 pictures each second, so the decode of all frames of a gap; before, the keyframes only:
+         * 0.70): the dev PC, Yana 1260 to 1860 s, 362 s of gaps, seconds for each second of gap:
+         * - decode on the CPU: the models on the CPU 2.512, on WebGPU 1.258 ([DEEP_MODEL_SHARE] 0.65);
+         * - decode on the GPU: the models on the CPU 1.297, on WebGPU 0.453 ([GPU_DECODE] 1.3, share 0.85).
+         * Three full matches with all on the GPU took 0.40 to 0.42, so the estimate of the search is about 11 % long.
+         * A Mac uses this value too (the CPU decode): calculated, not measured with the new search. The M1 with CoreML
+         * (self-test 71 / 471 ms) gets 1.12. The old search of its 10 min clip took 84 s; 4 times that work is 336 s,
+         * and these values give 403 s.
          */
-        const val DEEP_GAP_SECONDS = 0.70
+        const val DEEP_GAP_SECONDS = 2.5
 
         /** B-83: the gap seconds for one second of video before the run (S5: m1220 63 %, t40 56 %). */
         const val GAP_SHARE = 0.6
 
         /**
-         * B-83: the deep search for one second of video before the run: [DEEP_GAP_SECONDS] × [GAP_SHARE], about 25 min
-         * for each hour of video on the dev PC (the manager, 2026-12-22; 18 min before was too low). When the rows are
-         * known, the runner uses the real gaps ([deepGapSeconds]).
+         * B-83: the deep search for one second of video before the run: [DEEP_GAP_SECONDS] × [GAP_SHARE], 90 min
+         * for each hour of video on the dev PC with no GPU (16 min with the GPU). When the rows are known, the runner
+         * uses the real gaps ([deepGapSeconds]).
          */
         const val DEEP_SECONDS = DEEP_GAP_SECONDS * GAP_SHARE
 
@@ -873,10 +881,12 @@ class OnnxRoughRunner(
          * 2026-12-24 (the fast reading of master): the model part of each stage is the same CPU time as before (image
          * 0.085 s for each cost second, serve 0.10, deep search 0.317 for each read second, from the runs above), but the
          * decode part is smaller, so the share is larger: these are the shares of [CPU_DECODE]; [GPU_DECODE] has its own.
+         * 2026-12-27: the serve step (0.56 before) and the deep search (0.75 before) from the runs of [SERVE_SECONDS] and
+         * [DEEP_GAP_SECONDS], the detector and the pose 54 / 232 ms.
          */
         const val IMAGE_MODEL_SHARE = 0.44
-        const val SERVE_MODEL_SHARE = 0.56
-        const val DEEP_MODEL_SHARE = 0.75
+        const val SERVE_MODEL_SHARE = 0.64
+        const val DEEP_MODEL_SHARE = 0.65
 
         /**
          * The step costs with the CPU decode: the fallback, the Mac (VideoToolbox is not used), and a video that the GPU
@@ -892,20 +902,23 @@ class OnnxRoughRunner(
          * The step costs with the GPU decode ([RoughMedia.HwDecode], Windows d3d11va): the keyframes, the serve pictures
          * and the deep search reads on the GPU. S2 and S5, 2026-12-24, this PC (RTX 3060, the models on WebGPU, one run
          * each): m1220 (5548 s of 4K60) pictures 161.6 s, serve 462.9 s, deep search 578.8 s; m1116 (8432 s) 209.7, 520.9,
-         * 748.0 s; the 4K60 pieces of 594 and 600 s: 17 to 18, 51 to 59, 54 to 68 s; the iPhone piece (1080p60 10 bit,
-         * 600 s): 17.6, 60.7, 62.9 s. The model part is that of [CPU_DECODE]; the decode part is the rest:
+         * 748.0 s (the old deep search); the 4K60 pieces of 594 and 600 s: 17 to 18, 51 to 59, 54 to 68 s; the iPhone
+         * piece (1080p60 10 bit, 600 s): 17.6, 60.7, 62.9 s. The model part of the image stage is that of [CPU_DECODE];
+         * the decode part is the rest:
          * - image 93 / 900 for each cost second (decode 0.018), share 0.82;
-         * - serve 0.16 for each read second (decode 0.06), share 0.62;
-         * - deep search 0.56 for each gap second (0.336 for each read second, decode 0.02), share 0.95;
+         * - serve 0.24 for each read second, share 0.85 (2026-12-27: 178 s for 720 read seconds with the models on the
+         *   CPU; the share gives 0.084 on WebGPU, and the 3 full matches took 0.074 to 0.103);
+         * - deep search 1.3 for each gap second, share 0.85 (2026-12-27, [DEEP_GAP_SECONDS]);
          * - outside: one second outside the read seconds costs 0.87 of a read second (the picture pairs and the sound do
          *   not get faster: m1220 2700 to 3294 s in the full file, the models on the CPU, took 1106 s with the CPU decode
          *   and 1018 s with the GPU decode).
-         * The estimate of the cases (ws/s4/estimate/fit.py): 0.85 to 1.21 of the real time (the short pieces are low: the
-         * start of the models is not in the costs; m1116 is high: fewer rows for each hour).
+         * The estimate of the 3 matches of 2026-12-27: 1.00 (m1220), 1.15 (m1116) and 1.02 (m1030) of the real time. m1116
+         * is high: the search ran faster than in the piece of the fit, and the match has fewer rows for each hour. Its
+         * gaps are 59 % of the read seconds, so [GAP_SHARE] is not the cause. Lower values make the other two too short.
          */
         val GPU_DECODE = DecodeCosts(
-            image = 93.0 / 900, perVideoSecond = 107.0 / 900, outside = 0.87, serve = 0.16,
-            deepGap = 0.56, imageShare = 0.82, serveShare = 0.62, deepShare = 0.95,
+            image = 93.0 / 900, perVideoSecond = 107.0 / 900, outside = 0.87, serve = 0.24,
+            deepGap = 1.3, imageShare = 0.82, serveShare = 0.85, deepShare = 0.85,
         )
 
         val STAGE_SECONDS: Map<DetectStage, Double> = mapOf(

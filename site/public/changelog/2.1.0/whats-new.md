@@ -19,6 +19,7 @@ The detection now reads the server and the serve side in many more points. In on
 ## Minor updates and fixes
 
 - Videos with points that the detection found now have a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the **Scoreboard settings**.
+- Several video files of one match can now have a different frame rate (for example 30 and 50 fps), different sound, or no sound. The export can use the highest frame rate of the files. If a file has a different picture size, rotation, or video format, the app tells you which one.
 - **More options** in the Detect tab: the time before and after each rally, **Look for missed points**, and **Use the GPU**. If you're new to the app, each point starts 0.5 s before the rally.
 - The time on the **Start detection** button changes with your choices.
 - If a detection goes badly, the app can ask you what went wrong. Nothing is sent until you click **Send**.

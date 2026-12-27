@@ -136,5 +136,6 @@
   "Windows: if a file of the detection is missing, the app tells you which one and what to do.": "Windows：検出に必要なファイルがないときは、どのファイルか、どうすればよいかをアプリが示します。",
   "Videos with points that the detection found now have a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the <strong>Scoreboard settings</strong>.": "検出で見つけたポイントを含む動画には、小さな BananaShot の透かしが入るようになりました。より多くの人にアプリを知ってもらうためです。<strong>スコアボードの設定</strong>で、いつでも無料でオフにできます。",
   "The installer is about TODO MB on Windows and TODO MB on a Mac.": "インストーラーは Windows 版が約 TODO MB、Mac 版が約 TODO MB です。",
-  "In Colors and Transform, the seek bar now shows only the trimmed part of the video, as in the Points tab.": "「色」と「トリミング」のシークバーは、「ポイント」タブと同じく、トリミングした部分だけを表示するようになりました。"
+  "In Colors and Transform, the seek bar now shows only the trimmed part of the video, as in the Points tab.": "「色」と「トリミング」のシークバーは、「ポイント」タブと同じく、トリミングした部分だけを表示するようになりました。",
+  "Several video files of one match can now have a different frame rate (for example 30 and 50 fps), different sound, or no sound. The export can use the highest frame rate of the files. If a file has a different picture size, rotation, or video format, the app tells you which one.": "1 つの試合の複数の動画ファイルで、フレームレート（たとえば 30 fps と 50 fps）や音声が違っていても、音声がなくても使えるようになりました。エクスポートでは、ファイルの中で一番高いフレームレートを使えます。画像サイズ、回転、動画形式が違うファイルがあるときは、アプリがどのファイルかを示します。"
 }

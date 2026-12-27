@@ -136,5 +136,6 @@
   "Windows: if a file of the detection is missing, the app tells you which one and what to do.": "Windows：如果缺少偵測所需的檔案，應用程式會告訴你缺哪個檔案以及該怎麼做。",
   "Videos with points that the detection found now have a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the <strong>Scoreboard settings</strong>.": "含有偵測所找到回合的影片，現在會帶一個小小的 BananaShot 浮水印。這能讓更多人知道這款應用程式。你可以隨時在<strong>記分板設定</strong>中免費關閉它。",
   "The installer is about TODO MB on Windows and TODO MB on a Mac.": "安裝程式在 Windows 上約 TODO MB，在 Mac 上約 TODO MB。",
-  "In Colors and Transform, the seek bar now shows only the trimmed part of the video, as in the Points tab.": "「顏色」和「構圖」的進度列現在只顯示影片修剪後的部分，和「回合」分頁一樣。"
+  "In Colors and Transform, the seek bar now shows only the trimmed part of the video, as in the Points tab.": "「顏色」和「構圖」的進度列現在只顯示影片修剪後的部分，和「回合」分頁一樣。",
+  "Several video files of one match can now have a different frame rate (for example 30 and 50 fps), different sound, or no sound. The export can use the highest frame rate of the files. If a file has a different picture size, rotation, or video format, the app tells you which one.": "同一場比賽的多個影片檔案現在可以有不同的影格速率（例如 30 和 50 fps）、不同的聲音，或者沒有聲音。匯出可以使用這些檔案中最高的影格速率。如果某個檔案的畫面尺寸、旋轉或影片格式不同，應用程式會告訴你是哪個檔案。"
 }

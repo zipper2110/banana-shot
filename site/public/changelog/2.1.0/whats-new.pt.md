@@ -19,6 +19,7 @@ A detecção agora lê o sacador e o lado do saque em muito mais pontos. Numa pa
 ## Pequenas melhorias e correções
 
 - Vídeos com pontos encontrados pela detecção agora têm uma pequena marca d’água do BananaShot. Ela ajuda mais pessoas a conhecer o app. Você pode desativá-la a qualquer momento, de graça, em **Configurações do placar**.
+- Vários arquivos de vídeo de uma partida agora podem ter outra taxa de quadros (por exemplo, 30 e 50 fps), outro som ou nenhum som. A exportação pode usar a maior taxa de quadros dos arquivos. Se um arquivo tiver outro tamanho de imagem, outra rotação ou outro formato de vídeo, o app diz qual é.
 - **Mais opções** na aba Detectar: o tempo antes e depois de cada rali, **Procurar pontos perdidos** e **Usar a GPU**. Se você é novo no app, cada ponto começa 0,5 s antes do rali.
 - O tempo no botão **Iniciar detecção** muda conforme suas escolhas.
 - Se uma detecção não for bem, o app pode perguntar o que deu errado. Nada é enviado até você clicar em **Enviar**.

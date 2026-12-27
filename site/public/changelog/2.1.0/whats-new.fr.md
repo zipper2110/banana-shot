@@ -19,6 +19,7 @@ La détection lit maintenant le serveur et le côté du service dans beaucoup pl
 ## Petites améliorations et corrections
 
 - Les vidéos avec des points trouvés par la détection ont maintenant un petit filigrane BananaShot. Il aide plus de gens à découvrir l’app. Vous pouvez le désactiver à tout moment, gratuitement, dans **Réglages du tableau de score**.
+- Plusieurs fichiers vidéo d’un match peuvent maintenant avoir une autre fréquence d’images (par exemple 30 et 50 fps), un autre son, ou pas de son. L’export peut utiliser la fréquence d’images la plus élevée des fichiers. Si un fichier a une autre taille d’image, une autre rotation ou un autre format vidéo, l’app vous dit lequel.
 - **Plus d’options** dans l’onglet Détecter : le temps avant et après chaque échange, **Chercher les points manqués** et **Utiliser le GPU**. Si l’app est nouvelle pour vous, chaque point commence 0,5 s avant l’échange.
 - Le temps affiché sur le bouton **Lancer la détection** suit vos choix.
 - Si une détection se passe mal, l’app peut vous demander ce qui n’a pas marché. Rien n’est envoyé avant que vous cliquiez sur **Envoyer**.

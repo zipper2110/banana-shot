@@ -154,6 +154,13 @@
 //!MAXIMUM 1
 0
 
+//!PARAM tr_turn
+//!DESC The rotation tag of the video, in clockwise quarter turns. mpv turns the picture after this pass.
+//!TYPE DYNAMIC int
+//!MINIMUM 0
+//!MAXIMUM 3
+0
+
 //!HOOK MAIN
 //!BIND HOOKED
 //!WHEN tr_active
@@ -225,12 +232,34 @@ float tone_curve(float src) {
     return clamp(floor(v + 0.5), 0.0, 255.0);
 }
 
+// MAIN is the picture as it is stored in the file. mpv turns it by the rotation tag after this pass.
+// All geometry parameters are for the turned picture, which the user sees and the export makes.
+vec2 stored_to_turned(vec2 p) {
+    if (tr_turn == 1)
+        return vec2(1.0 - p.y, p.x);
+    if (tr_turn == 2)
+        return 1.0 - p;
+    if (tr_turn == 3)
+        return vec2(p.y, 1.0 - p.x);
+    return p;
+}
+
+vec2 turned_to_stored(vec2 p) {
+    if (tr_turn == 1)
+        return vec2(p.y, 1.0 - p.x);
+    if (tr_turn == 2)
+        return 1.0 - p;
+    if (tr_turn == 3)
+        return vec2(1.0 - p.y, p.x);
+    return p;
+}
+
 vec4 hook() {
     // Geometry. The output pixel is a point in the crop rectangle of the rotated frame.
     // Rotate that point back into the source frame, in pixel units about the center.
-    vec2 size = HOOKED_size;
+    vec2 size = tr_turn == 1 || tr_turn == 3 ? HOOKED_size.yx : HOOKED_size;
     // The replay zoom frame (B-50) is a part of the crop rectangle.
-    vec2 zoomed = vec2(tr_zoom_x, tr_zoom_y) + HOOKED_pos * tr_zoom_w;
+    vec2 zoomed = vec2(tr_zoom_x, tr_zoom_y) + stored_to_turned(HOOKED_pos) * tr_zoom_w;
     vec2 q = vec2(tr_crop_x, tr_crop_y) + zoomed * vec2(tr_crop_w, tr_crop_h);
     vec2 d = (q - 0.5) * size;
     float a = radians(tr_rotation_deg);
@@ -240,7 +269,7 @@ vec4 hook() {
     vec2 uv = src / size + 0.5;
 
     // Outside the source frame, the export fills with the fill color (rotate c= and pad color=).
-    vec4 color = HOOKED_tex(uv);
+    vec4 color = HOOKED_tex(turned_to_stored(uv));
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
         color = vec4(tr_bg_r, tr_bg_g, tr_bg_b, 1.0);
 

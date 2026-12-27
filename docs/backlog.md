@@ -1045,6 +1045,22 @@ The work for the paid version is in `backlog-paid.md`.
      first failure.
   3. The kind of the error in the statistics (a fixed list, no file name and
      no error text), with the privacy text.
+  Choices of the build (manager):
+  - The count is for all projects and all starts of the app. A completed run
+    sets it to 0. After the window, 2 more failures are necessary for the
+    next one. "Send a report" also sets this start.
+  - "Send a report" is next to the error, not in the button row: the row has
+    no space for a third button in small windows. It also shows after a
+    failed import, and after "Don't show again".
+  - The report has the last 32 KB of `run.log` and the start of `error.log`
+    of this detection. The log files of the app do not go: they have the
+    names of other projects. The app removes the name and the folder of the
+    video, the project folder, the work folder and the user folder.
+  - "Show the data" shows the exact report before Send. The report does not
+    mix with an open draft of the feedback form.
+  - With the switch off, a text is necessary.
+  - Deploy the analytics Worker before the app release: the old Worker
+    refuses a summary with an unknown key.
 - Decided on 2026-12-27 by the author, for 2.1.0: the detection is only for
   tennis. A project of another sport has no Detect tab, no "Detect points"
   and no "Create and detect points". Reason: the detection is made and tested

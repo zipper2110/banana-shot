@@ -184,6 +184,8 @@ internal class EnabledAnalytics(
             is AnalyticsEvent.DetectOutcome.Failed -> {
                 count("detect_failed")
                 count("detect_fail_${outcome.reason.key}")
+                outcome.kind?.let { count("detect_err_${it.key}") }
+                outcome.step?.let { count("detect_err_at_${it.key}") }
             }
             AnalyticsEvent.DetectOutcome.Cancelled -> count("detect_cancelled")
             AnalyticsEvent.DetectOutcome.Interrupted -> count("detect_interrupted")

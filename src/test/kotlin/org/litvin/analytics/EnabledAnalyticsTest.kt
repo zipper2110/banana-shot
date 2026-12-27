@@ -232,13 +232,15 @@ class EnabledAnalyticsTest {
         session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(runMs = 600_000, videoS = 6_000, rallies = 120)))
         session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(runMs = 1_500, videoS = 30, rallies = 0)))
         session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(runMs = 0, videoS = 0, rallies = null)))
-        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Failed(AnalyticsEvent.DetectFailReason.NO_MESSAGE)))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Failed(AnalyticsEvent.DetectFailReason.NO_MESSAGE,
+            AnalyticsEvent.DetectErrorKind.OTHER, AnalyticsEvent.DetectErrorStep.IMAGE)))
         session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Cancelled))
         session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Interrupted))
         session.sendIfChanged()
         assertEquals(
             mapOf(
                 "session_n_1" to 1,
+                "detect_err_other" to 1, "detect_err_at_image" to 1,
                 "detect_started" to 3, "detect_len_90_150m" to 2,
                 "detect_completed" to 3, "detect_run_s" to 601, "detect_video_s" to 6_030,
                 "detect_rallies" to 120, "detect_found_none" to 1,

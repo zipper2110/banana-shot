@@ -13,6 +13,13 @@ const RESOLUTIONS = ['720', '1080', '1440', '2160', 'other'];
 // The keys have no hardware class: the detection runs on the CPU on all computers (the author, 2026-12-18).
 const DETECT_RESULTS = ['started', 'completed', 'failed', 'cancelled', 'interrupted', 'run_s', 'video_s'];
 const DETECT_FAIL_REASONS = ['no_message', 'script', 'other'];
+// B-87 (the author, 2026-12-27): the kind of the error of a failed run, and the step in which it failed. Extended level,
+// as the reasons. The app never sends the text of the error, a file name or a path.
+export const DETECT_ERROR_KINDS = [
+  'cpp_runtime', 'ort_load', 'tool_start', 'tool_blocked', 'bad_video', 'no_pictures', 'no_sound', 'no_models',
+  'work_folder', 'memory', 'disk', 'range', 'other',
+];
+export const DETECT_ERROR_STEPS = ['start', 'media', 'audio', 'image', 'rallies', 'serve', 'deep'];
 const DETECT_LENGTHS = ['lt15m', '15_45m', '45_90m', '90_150m', '150mp'];
 // Detection steps (the author, 2026-12-18; docs/analytics/design.md, "Detection steps"): how each step of the detection
 // works. Extended level only. A range "lo_hi" is [lo, hi); "0" and "100" are exact values.
@@ -48,6 +55,8 @@ const DETECT_KEYS = [
   ...DETECT_RESULTS.map(result => `detect_${result}`),
   'detect_rallies', 'detect_found_none',
   ...DETECT_FAIL_REASONS.map(reason => `detect_fail_${reason}`),
+  ...DETECT_ERROR_KINDS.map(kind => `detect_err_${kind}`),
+  ...DETECT_ERROR_STEPS.map(step => `detect_err_at_${step}`),
   ...DETECT_LENGTHS.map(length => `detect_len_${length}`),
   ...DETECT_STEP_KEYS,
 ];

@@ -46,6 +46,15 @@ object DetectErrors {
     /** The warning of a result when the serve step stopped with an error: the rows stay, with no server and no side. */
     const val SERVE_FAILED = "serve-failed"
 
+    /**
+     * The start of the text for a match range that is outside the video or too short. It is a text and not a code, so the
+     * failed page shows it as it is; the statistics know it by this start.
+     */
+    const val RANGE_TEXT = "The match range "
+
+    /** The first word of the disk code. */
+    const val DISK = "disk"
+
     /** Windows error 4551: an App Control policy blocked the program (a tester PC: unsigned bundled programs). */
     const val APP_CONTROL_BLOCK = 4551
 
@@ -79,7 +88,7 @@ object DetectErrors {
         e is DetectProblem -> e.message.orEmpty()
         e is OutOfMemoryError -> MEMORY
         e is IOException && runCatching { free(work) }.getOrDefault(Long.MAX_VALUE) in 0 until FULL_DISK_BYTES ->
-            "disk - - ${stage.ifEmpty { "-" }}"
+            "$DISK - - ${stage.ifEmpty { "-" }}"
         else -> e.message ?: e.javaClass.simpleName
     }
 

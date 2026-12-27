@@ -404,11 +404,11 @@ class OnnxRoughRunner(
                 runCatching { logger.warn(e) { "Rough run failed" } }
                 log.error(e, message!!)
             }
-            feed.failed(projectDir, message, log.file.takeIf { it.isFile })
+            feed.failed(projectDir, message, log.file.takeIf { it.isFile }, video.files)
             ended = true
         } finally {
             // the wizard never waits for a run that has ended (a fault in the catch block above, for example no memory)
-            if (!ended) feed.failed(projectDir, DetectErrors.MEMORY.takeIf { !stopped }, null)
+            if (!ended) feed.failed(projectDir, DetectErrors.MEMORY.takeIf { !stopped }, null, video.files)
         }
     }
 
@@ -1055,7 +1055,7 @@ class OnnxRoughRunner(
             val a = maxOf(0, floor(rangeMs.first / 1000.0).toInt())
             val b = minOf(n, ceil(rangeMs.last / 1000.0).toInt())
             require(b - a >= MIN_RANGE_SECONDS) {
-                "The match range ${rangeMs.first / 1000.0} s to ${rangeMs.last / 1000.0} s is shorter than $MIN_RANGE_SECONDS s (the video has $n s)."
+                "${DetectErrors.RANGE_TEXT}${rangeMs.first / 1000.0} s to ${rangeMs.last / 1000.0} s is shorter than $MIN_RANGE_SECONDS s (the video has $n s)."
             }
             return if (a == 0 && b >= n) null else a to b
         }

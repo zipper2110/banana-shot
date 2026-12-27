@@ -208,7 +208,8 @@ sealed class AnalyticsEvent {
          * detection steps, or null when the app could not read the result.
          */
         data class Completed(val runMs: Long, val videoS: Long, val rallies: Int?, val facts: DetectRunFacts? = null) : DetectOutcome
-        data class Failed(val reason: DetectFailReason) : DetectOutcome
+        /** B-87: [kind] is the kind of the error, and [step] the step of the run in which it came (null: a step with no key). */
+        data class Failed(val reason: DetectFailReason, val kind: DetectErrorKind? = null, val step: DetectErrorStep? = null) : DetectOutcome
         /** The user stopped the run. */
         data object Cancelled : DetectOutcome
         /** The run was active when the app closed. */
@@ -221,6 +222,33 @@ sealed class AnalyticsEvent {
         /** The detection script reported an error. The app never sends the text of the error. */
         SCRIPT("script"),
         OTHER("other"),
+    }
+
+    /**
+     * B-87 (the author, 2026-12-27): the kind of the error of a failed detection run, from the codes of `DetectErrors`.
+     * A closed list: the app never sends the text of the error, a file name or a path.
+     */
+    enum class DetectErrorKind(internal val key: String) {
+        CPP_RUNTIME("cpp_runtime"),
+        ORT_LOAD("ort_load"),
+        TOOL_START("tool_start"),
+        /** An App Control policy of Windows blocked ffmpeg or ffprobe. */
+        TOOL_BLOCKED("tool_blocked"),
+        BAD_VIDEO("bad_video"),
+        NO_PICTURES("no_pictures"),
+        NO_SOUND("no_sound"),
+        NO_MODELS("no_models"),
+        WORK_FOLDER("work_folder"),
+        MEMORY("memory"),
+        DISK("disk"),
+        /** The match range is outside the video or too short. */
+        RANGE("range"),
+        OTHER("other"),
+    }
+
+    /** B-87: the step in which a detection run failed. [START]: before the first step. */
+    enum class DetectErrorStep(internal val key: String) {
+        START("start"), MEDIA("media"), AUDIO("audio"), IMAGE("image"), RALLIES("rallies"), SERVE("serve"), DEEP("deep")
     }
 
     /** A196: the length of video that a detection run detects. */

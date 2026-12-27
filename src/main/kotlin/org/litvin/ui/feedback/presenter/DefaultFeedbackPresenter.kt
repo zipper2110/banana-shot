@@ -45,6 +45,17 @@ class DefaultFeedbackPresenter(
     /** The failure of the last send, or null. */
     private var failure: FeedbackFailure? = null
 
+    /** B-87: the report ID of the next report that is alone: [dataText] shows it before the send. */
+    private var aloneId: UUID? = null
+
+    /** B-87: true while the draft is a report that is alone ([FeedbackRequest.alone]). */
+    private var alone = false
+
+    /** B-87: the draft that waits until the report that is alone is sent, or null. */
+    private var waiting: WaitingDraft? = null
+
+    private class WaitingDraft(val state: FeedbackViewState, val reportId: UUID)
+
     var state: FeedbackViewState = derive(emptyDraft())
         private set
 
@@ -81,6 +92,7 @@ class DefaultFeedbackPresenter(
 
     private fun open(request: FeedbackRequest) {
         if (state.phase == FeedbackPhase.SENDING) return
+        if (request.alone) return openAlone(request)
         // A request with no values (the sidebar button) keeps the draft as it is.
         if (request.topic == null && request.error == null && request.message == null) return
         update(
@@ -89,9 +101,35 @@ class DefaultFeedbackPresenter(
                 message = startMessage(state.message, request.message),
                 error = FeedbackRules.errorText(request.error) ?: state.error,
                 attachLog = request.attachLog || state.attachLog,
+                // Another problem asks for the log files of the app
+                logText = if (request.attachLog) request.log else state.logText,
             ),
         )
     }
+
+    /** B-87: a new report with only the values of [request]. The present draft waits for the end of it. */
+    private fun openAlone(request: FeedbackRequest) {
+        if (!alone && (state.message.isNotBlank() || state.error != null)) waiting = WaitingDraft(state, reportId)
+        alone = true
+        reportId = nextAloneId()
+        aloneId = null
+        log = null
+        failure = null
+        update(aloneDraft(request))
+    }
+
+    private fun nextAloneId(): UUID = aloneId ?: newReportId().also { aloneId = it }
+
+    private fun aloneDraft(request: FeedbackRequest) = emptyDraft().copy(
+        topic = request.topic,
+        message = request.message.orEmpty().trim(),
+        error = FeedbackRules.errorText(request.error),
+        attachLog = request.attachLog,
+        logText = request.log,
+    )
+
+    override fun dataText(request: FeedbackRequest, email: String): String =
+        FeedbackReport.dataText(report(aloneDraft(request).copy(email = email), request.log.takeIf { request.attachLog }, nextAloneId()))
 
     private fun startMessage(draft: String, start: String?): String = when {
         start.isNullOrBlank() || start.trim() in draft -> draft
@@ -114,7 +152,7 @@ class DefaultFeedbackPresenter(
         update(draft.copy(phase = FeedbackPhase.SENDING, status = tr("feedback.status.sending"), statusIsError = false))
         val id = reportId
         background.execute {
-            val result = runCatching { sender.send(report(draft, logFor(id, draft.attachLog))) }
+            val result = runCatching { sender.send(report(draft, logFor(id, draft), id)) }
                 .getOrElse { FeedbackSendResult.Failed(FeedbackFailure.NO_CONNECTION) }
             ui.invoke(Runnable { onSent(id, draft, result) })
         }
@@ -140,7 +178,7 @@ class DefaultFeedbackPresenter(
         val draft = state
         val id = reportId
         background.execute {
-            val text = FeedbackReport.dataText(report(draft, logFor(id, draft.attachLog)))
+            val text = FeedbackReport.dataText(report(draft, logFor(id, draft), id))
             ui.invoke(Runnable { view?.renderEffect(FeedbackViewEffect.ShowData(text)) })
         }
     }
@@ -165,14 +203,18 @@ class DefaultFeedbackPresenter(
     }
 
     private fun newReport() {
-        reportId = newReportId()
+        val draft = waiting
+        waiting = null
+        alone = false
+        reportId = draft?.reportId ?: newReportId()
         log = null
         failure = null
-        update(emptyDraft())
+        update(draft?.state?.copy(phase = FeedbackPhase.EDITING, status = "", statusIsError = false) ?: emptyDraft())
     }
 
-    private fun logFor(id: UUID, attach: Boolean): String? {
-        if (!attach) return null
+    private fun logFor(id: UUID, draft: FeedbackViewState): String? {
+        if (!draft.attachLog) return null
+        draft.logText?.let { return it }
         synchronized(this) {
             log?.takeIf { it.reportId == id }?.let { return it.text }
         }
@@ -181,8 +223,8 @@ class DefaultFeedbackPresenter(
         return text
     }
 
-    private fun report(draft: FeedbackViewState, logText: String?) = FeedbackReport(
-        reportId = reportId,
+    private fun report(draft: FeedbackViewState, logText: String?, id: UUID) = FeedbackReport(
+        reportId = id,
         topic = draft.topic!!,
         message = draft.message.trim(),
         email = draft.email.trim().ifEmpty { null },

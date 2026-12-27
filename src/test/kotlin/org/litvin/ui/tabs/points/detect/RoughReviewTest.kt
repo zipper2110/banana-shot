@@ -246,6 +246,49 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `after a switch the selected row is the first row in view, but a click or an edit does not move the list`() {
+        // The user (2026-12-27): "the current point is on top" after R, Shift+R and the start of the review
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless())
+        val points = (0 until 25).map { i ->
+            PointV1(id = "p$i", startMs = 10_000 + i * 20_000, endMs = 18_000 + i * 20_000, auto = AutoMarkV1(AutoKind.RALLY, null, false))
+        }
+        review(points, null, false) {
+            val frame = javax.swing.JFrame().apply {
+                contentPane = window
+                setSize(1300, 560)
+                addNotify()
+                validate()
+            }
+            try {
+                fun settle() {
+                    frame.validate()
+                    window.scrollForTest()
+                }
+                window.selectPoint("p3")
+                settle()
+                assertEquals(list.selectedIndex, window.firstVisibleRowForTest)          // a switch: the point is on top
+                key("R")
+                settle()
+                assertEquals("p4", window.selectedPointId)
+                assertEquals(list.selectedIndex, window.firstVisibleRowForTest)
+                val top = window.firstVisibleRowForTest
+                key("Q")                                                                 // an edit of the current point
+                settle()
+                assertEquals(top, window.firstVisibleRowForTest)
+                list.selectedIndex = top + 2                                             // a click on a row in view
+                settle()
+                assertEquals(top, window.firstVisibleRowForTest)
+                window.selectPoint("p24")                                                // the end of the list
+                settle()
+                assertEquals(list.model.size - 1, list.lastVisibleIndex)
+                assertTrue(window.firstVisibleRowForTest < list.selectedIndex)
+            } finally {
+                frame.dispose()
+            }
+        }
+    }
+
+    @Test
     fun `the review hints show in order - the panel under the video, then Accept next, then the others`() {
         // The author, 2026-12-19: the first review hint is two hints (1a under the video, 1b at "Accept, next")
         org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless())

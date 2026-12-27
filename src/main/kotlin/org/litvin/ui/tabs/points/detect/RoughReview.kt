@@ -757,14 +757,20 @@ internal class RoughReview(
         if (SIDE_COLLAPSED in host.overlayLayers()) setSideCollapsed(true)
         list.addListSelectionListener { event ->
             if (!listSync && !event.valueIsAdjusting) {
-                when (val item = list.selectedValue) {
-                    is PointItem -> select(item.row.point.id, play = true)
-                    is GapItem -> playGap(item.gap)
-                    is LabelRowItem -> playLabel(item.row)
-                    is RemovedItem -> playRemoved(item.row)
-                    // A game row is not a place to select: the selection goes back to the point or the gap
-                    is GameItem -> EventQueue.invokeLater { syncListSelection() }
-                    null -> Unit
+                // A click on a row: the row stays where it is under the pointer ([showSelected])
+                byClick = true
+                try {
+                    when (val item = list.selectedValue) {
+                        is PointItem -> select(item.row.point.id, play = true)
+                        is GapItem -> playGap(item.gap)
+                        is LabelRowItem -> playLabel(item.row)
+                        is RemovedItem -> playRemoved(item.row)
+                        // A game row is not a place to select: the selection goes back to the point or the gap
+                        is GameItem -> EventQueue.invokeLater { syncListSelection() }
+                        null -> Unit
+                    }
+                } finally {
+                    byClick = false
                 }
             }
         }
@@ -988,6 +994,12 @@ internal class RoughReview(
             add(endsAnswers)
         }.also { currentBox = it }
         val scroll = JScrollPane(list).also { listScroll = it }.apply {
+            // The start of the review: the selected row goes to the top when the list gets its size
+            viewport.addComponentListener(object : java.awt.event.ComponentAdapter() {
+                override fun componentResized(event: java.awt.event.ComponentEvent) {
+                    if (topPending != null) EventQueue.invokeLater { scrollToTop() }
+                }
+            })
             // The row hints follow the rows in view
             viewport.addChangeListener {
                 hintsLater()
@@ -1726,6 +1738,70 @@ internal class RoughReview(
         showOverlay()
     }
 
+    /** The key of the row that the list showed last ([showSelected]), or null. */
+    private var shownKey: String? = null
+
+    /** True while the list handles a click on one of its rows. */
+    private var byClick = false
+
+    /**
+     * The key of the row to bring to the top after the layout of the change ([scrollToTop]), also when the list gets its
+     * size (the start of the review), or null.
+     */
+    private var topPending: String? = null
+
+    /** The key of a row of the list: a point, a gap row, a label row or a removed row. Null for a game row. */
+    private fun rowKey(item: Item): String? = when (item) {
+        is PointItem -> "point:${item.row.point.id}"
+        is GapItem -> item.gap.key
+        is LabelRowItem -> item.row.key
+        is RemovedItem -> removedKey(item.row)
+        is GameItem -> null
+    }
+
+    /**
+     * The user (2026-12-27): after a switch to another row (R, Next, Shift+R, Delete, undo, the start of the review) the
+     * list scrolls so that the selected row is the first row in view; near the end the list stops at its end. After a
+     * click on a row, the row only comes fully into view, so it does not move away from under the pointer. The same row
+     * again (an edit of the current point) does not move the list.
+     */
+    private fun showSelected(index: Int) {
+        val key = rowKey(model[index])
+        val newRow = key != shownKey
+        shownKey = key
+        if (!newRow || byClick) {
+            list.ensureIndexIsVisible(index)
+            return
+        }
+        // After the model and the layout of this change: the row heights differ, so the cell bounds give the place
+        topPending = key
+        EventQueue.invokeLater { scrollToTop() }
+    }
+
+    /** Scrolls the list so that the row of [topPending] is the first row in view, when that row is still selected. */
+    private fun scrollToTop() {
+        val key = topPending ?: return
+        val index = list.selectedIndex.takeIf { it >= 0 && rowKey(model[it]) == key }
+        if (index == null) {
+            topPending = null
+            return
+        }
+        val viewport = listScroll?.viewport ?: return
+        listScroll?.validate()
+        // The list has no size yet (the start of the review): the resize of the list does it ([buildSide])
+        if (viewport.extentSize.height <= 0) return
+        topPending = null
+        val cell = list.getCellBounds(index, index) ?: return
+        val end = (list.height - viewport.extentSize.height).coerceAtLeast(0)
+        viewport.viewPosition = java.awt.Point(viewport.viewPosition.x, cell.y.coerceIn(0, end))
+    }
+
+    /** For tests: the index of the first row in view of the list. */
+    internal val firstVisibleRowForTest: Int get() = list.firstVisibleIndex
+
+    /** For tests: the scroll that waits for the layout ([scrollToTop]), now. */
+    internal fun scrollForTest() = scrollToTop()
+
     /** Selects the row of the selected gap row, or else of the selected point, and brings it into view. */
     private fun syncListSelection() {
         val before = listSync
@@ -1744,7 +1820,7 @@ internal class RoughReview(
                 list.clearSelection()
             } else {
                 list.selectedIndex = index
-                list.ensureIndexIsVisible(index)
+                showSelected(index)
             }
         } finally {
             listSync = before

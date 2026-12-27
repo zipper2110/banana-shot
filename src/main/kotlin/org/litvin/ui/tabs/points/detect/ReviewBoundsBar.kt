@@ -76,8 +76,8 @@ internal class ReviewBoundsBar(
         layout = null
         val mouse = object : MouseAdapter() {
             override fun mousePressed(e: MouseEvent) {
-                if (!isEnabled || !hasPoint) return
-                drag = edgeAt(e.x).takeUnless { it == Drag.NONE } ?: Drag.SEEK
+                if (!isEnabled || (!hasPoint && gapItemSelected == null)) return
+                drag = (if (hasPoint) edgeAt(e.x) else Drag.NONE).takeUnless { it == Drag.NONE } ?: Drag.SEEK
                 moved(e.x)
             }
 
@@ -144,7 +144,8 @@ internal class ReviewBoundsBar(
      * Shows the clip from [pointStart] to [pointEnd] in the window from [windowStart] to [windowEnd]. The edges stay
      * between [minStart] and [maxEnd], the ends of the free time around the clip. Null times show an empty bar.
      * Gap items: [gapItems] are the open gap items of the run (a yellow outline with no fill, not a point), and
-     * [gapItemSelected] is the gap item of the selected row (a yellow band with no handles).
+     * [gapItemSelected] is the row to check that is selected (a yellow band with its times and no handles). With no
+     * point, a click or a drag on the bar moves the playhead.
      */
     fun setState(
         windowStart: Long,
@@ -353,7 +354,11 @@ internal class ReviewBoundsBar(
                 }
             }
             g2.clip = null
-            if (hasPoint) {
+            // The times and the length of the point, or of the row to check
+            val shown = if (hasPoint) start..end else gapItemSelected
+            if (shown != null) {
+                val start = shown.first
+                val end = shown.last
                 g2.font = UiKit.font(11f)
                 g2.color = Palette.FG_2
                 val metrics = g2.fontMetrics

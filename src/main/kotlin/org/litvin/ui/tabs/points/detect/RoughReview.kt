@@ -1334,7 +1334,21 @@ internal class RoughReview(
     private fun refresh() {
         val point = selectedPoint()
         val total = player.totalDurationMs().takeIf { it > 0 } ?: points.lastOrNull()?.endMs?.toLong()?.plus(WINDOW_PAD_MS) ?: 1L
-        if (point == null) {
+        val place = selectedPlace()
+        if (place != null) {
+            // The user (2026-12-27): the bar shows the range of each row to check, also before the first point. The point
+            // before the row can be minutes away, so the window is around the row, with no edges to drag.
+            val windowStart = (place.first - WINDOW_PAD_MS).coerceAtLeast(0)
+            val windowEnd = (place.last + WINDOW_PAD_MS).coerceAtMost(total.coerceAtLeast(place.last))
+            shownRange = windowStart..windowEnd
+            val rows = removedRows.filter { it.gapItem || it.candidate }.map { it.pointStartMs.toLong()..it.pointEndMs.toLong() }
+            bar.setState(
+                windowStart, windowEnd, null, null, 0L, total,
+                points.map { it.startMs.toLong()..it.endMs.toLong() },
+                (rows + listOf(place)).distinct(),
+                place,
+            )
+        } else if (point == null) {
             shownRange = null
             bar.setState(0, 1, null, null, 0, 1, emptyList())
         } else {
@@ -1389,6 +1403,8 @@ internal class RoughReview(
         deleteButton.isEnabled = point != null
         // S2 (option B, as the design): a row to check has its own actions in the list; the point actions hide
         val onRow = selectedRowToCheck()
+        startHereButton.isEnabled = point != null && place == null
+        endHereButton.isEnabled = point != null && place == null
         acceptButton.isVisible = !onRow
         previousButton.isVisible = !onRow
         deleteButton.isVisible = !onRow
@@ -1616,9 +1632,19 @@ internal class RoughReview(
             player.pause()
         } else {
             val point = selectedPoint()
+            val place = selectedPlace()
             val range = shownRange
             val now = player.currentTimeMs()
-            if (point != null && range != null && (now >= range.last - END_NEAR_MS || now < range.first)) {
+            if (place != null) {
+                // A row to check: from its start again when its end is reached, as for a point
+                val again = range == null || now < range.first || now >= range.last - END_NEAR_MS || abs(now - place.last) <= END_NEAR_MS
+                val start = if (again) place.first else now
+                if (again) {
+                    player.seek(start)
+                    showTime(start)
+                }
+                stopAtMs = stopFor(start)
+            } else if (point != null && range != null && (now >= range.last - END_NEAR_MS || now < range.first)) {
                 val start = playStart(point)
                 player.seek(start)
                 showTime(start)
@@ -1636,6 +1662,7 @@ internal class RoughReview(
 
     /** The time where the playback from [nowMs] pauses (A91): the end of the selected clip, else the end of the range. */
     private fun stopFor(nowMs: Long): Long? {
+        selectedPlace()?.let { place -> return if (nowMs < place.last - END_NEAR_MS) place.last else shownRange?.last }
         val point = selectedPoint() ?: return null
         val end = shownRange?.last
         return if (nowMs < point.endMs - END_NEAR_MS) point.endMs.toLong() else end
@@ -1701,11 +1728,13 @@ internal class RoughReview(
     }
 
     private fun setStartHere() {
+        if (selectedPlace() != null) return // the bar does not show the point before the row, so it must not change
         val point = selectedPoint() ?: return
         commitBounds(player.currentTimeMs(), point.endMs.toLong())
     }
 
     private fun setEndHere() {
+        if (selectedPlace() != null) return
         val point = selectedPoint() ?: return
         commitBounds(point.startMs.toLong(), player.currentTimeMs())
     }
@@ -2226,6 +2255,10 @@ internal class RoughReview(
     private fun selectedRuleRow(): DeclinedPoint? =
         selectedGap?.let { key -> removedRows.firstOrNull { (it.gapItem || it.candidate) && removedKey(it) == key } }
 
+    /** The time of the selected row that a rule of the run made or removed (a gap item, a possible point, a removed point), or null. */
+    private fun selectedPlace(): LongRange? =
+        selectedGap?.let { key -> removedRows.firstOrNull { removedKey(it) == key } }?.let { it.pointStartMs.toLong()..it.pointEndMs.toLong() }
+
     /** The length of the gap item [row], for example "1:42". */
     private fun gapLength(row: DeclinedPoint): String {
         val seconds = (row.pointEndMs - row.pointStartMs + 500) / 1000
@@ -2268,6 +2301,9 @@ internal class RoughReview(
             ReviewGapAction.CLOSE -> tr("detect.review.removed.closeTip")
         }
     }
+
+    /** For tests: "Play" of the open row [id] (a possible point, a gap item or a removed point). */
+    internal fun playPlaceForTest(id: String) = playRemoved(removedRows.first { it.pointId == id })
 
     /** Selects the removed row [row] and plays its time. The side shows the point before it. */
     private fun playRemoved(row: DeclinedPoint) {

@@ -1369,6 +1369,67 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `the bar shows the range of each possible point, also before the first point`() {
+        org.litvin.autodetect.GapItems.enabled = false                                       // as in the release
+        val dir = Files.createTempDirectory("candidate-range").toFile()
+        try {
+            // No point is before the first possible point; the second one is 60 s after point a
+            val points = listOf(rough("a", 40_000), rough("b", 140_000))
+            val rows = listOf(40.0, 140.0).map { org.litvin.autodetect.DetectedRally(start = it, end = it + 10) }
+            val finds = listOf(25.0, 110.0).map { org.litvin.autodetect.DeepFind(toss = it, end = it + 5) }
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(
+                    settings = mapOf("level" to "basic", "mode" to "rough"), rallies = rows,
+                    curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, List<Double?>(170) { 0.0 }))),
+                    deepSearch = org.litvin.autodetect.DeepSearchRecord(ran = true, engine = "fake", gaps = 3, finds = finds),
+                ),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-27T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    rows.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            review(points, dir, labelMode = false) {
+                val bar = window.find("review-bounds-bar") as ReviewBoundsBar
+                bar.setSize(1000, 60)
+                val places = org.litvin.autodetect.DeepFinds.candidates(finds, emptyList())
+                assertEquals(2, places.size)
+                assertEquals(places.map { it.id }, window.removedIds)
+                places.forEach { place ->
+                    window.playPlaceForTest(place.id)
+                    // The window is around the possible point: 8 s before it and 8 s after it
+                    val range = place.startMs - 8_000..place.endMs + 8_000
+                    assertEquals(range, window.shownRange)
+                    assertEquals(range, bar.windowForTest)
+                    assertEquals(place.startMs, player.timeMs)
+                    // It plays to its end. Space then plays it again from its start
+                    assertEquals(PlayerStatus.PLAYING, player.status())
+                    window.onTime(place.endMs)
+                    assertEquals(PlayerStatus.PAUSED, player.status())
+                    player.timeMs = place.endMs
+                    key("SPACE")
+                    assertEquals(PlayerStatus.PLAYING, player.status())
+                    assertEquals(place.startMs, player.timeMs)
+                    // A click on the bar moves the playhead
+                    val x = bar.xForTest(place.startMs + 2_000)
+                    bar.dragForTest(x, x)
+                    assertTrue(kotlin.math.abs(player.timeMs - (place.startMs + 2_000)) < 200, player.timeMs.toString())
+                    // The bar does not show the edges of the point before the row, so I and O do not change it
+                    key("I")
+                    key("O")
+                    assertEquals(points.map { it.startMs to it.endMs }, host.points().map { it.startMs to it.endMs })
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `B-83 - a deep search find is a possible point with no duplicate, and its point gets the sure serve`() {
         org.litvin.autodetect.GapItems.enabled = false                                       // as in the release
         val dir = Files.createTempDirectory("deep-candidates").toFile()

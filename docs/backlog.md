@@ -1066,6 +1066,11 @@ The work for the paid version is in `backlog-paid.md`.
   and no "Create and detect points". Reason: the detection is made and tested
   only on tennis. The manager's choice for old projects: a project of another
   sport that has a detection already keeps its review, so no work is lost.
+- Decided on 2026-12-27 by the author, for 2.1.0: the page of a failed
+  detection has its own card that asks for a report. It says that a report is
+  important to fix the errors and to improve the detection. "Send a report"
+  is a prominent button in that card. It replaces the small button in the
+  "What happened" card.
 
 ### B-88 Tests for all hotkeys on all screens
 

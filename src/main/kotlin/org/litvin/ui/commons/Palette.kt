@@ -201,6 +201,13 @@ internal object Palette {
     val YELLOW_LINE by token { withAlpha(YELLOW, 89) }
     val YELLOW_TEXT by onBackground(dark = 0xF3E2A4, light = 0x6B5600)
 
+    /** The row of a point with a warning in the list of the detection review, and the same row selected. */
+    val WARNING_ROW by surface(0x3A3418)
+    val WARNING_ROW_SELECTED by surface(0x4A421C)
+
+    /** Quiet text on [WARNING_ROW], in place of [FG_3]. */
+    val WARNING_ROW_TEXT by token { if (isLight(background)) Color(0x635A34) else shiftText(Color(0xA9A07A)) }
+
     /** Errors, failures and destructive actions. */
     val RED by onBackground(dark = 0xFF7351, light = 0xD9472A)
     val RED_TINT by token { withAlpha(RED, 26) }

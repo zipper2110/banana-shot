@@ -163,7 +163,7 @@ class FFmpegCommandBuilderJoinedSourceTest {
         assertTrue(
             filter.startsWith(
                 "[0:v]setpts=PTS-STARTPTS,fps=30[j0v0];" +
-                    "[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[j0a0];" +
+                    "[0:a]aresample=48000:async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=2.000,asetpts=PTS-STARTPTS[j0a0];" +
                     "[1:v]setpts=PTS-STARTPTS,fps=30[j0v1];" +
                     "anullsrc=r=48000:cl=stereo,atrim=duration=3.000,asetpts=PTS-STARTPTS[j0a1];" +
                     "[j0v0][j0a0][j0v1][j0a1]concat=n=2:v=1:a=1[j0v][j0a];",
@@ -182,7 +182,7 @@ class FFmpegCommandBuilderJoinedSourceTest {
 
         assertTrue("[0:v]setpts=PTS-STARTPTS[v0]" in filter, filter)
         assertTrue("anullsrc=r=48000:cl=stereo,atrim=duration=2.500,asetpts=PTS-STARTPTS[a0]" in filter, filter)
-        assertTrue("[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[a1]" in filter, filter)
+        assertTrue("[1:a]aresample=48000:async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=2.000,asetpts=PTS-STARTPTS[a1]" in filter, filter)
     }
 
     @Test
@@ -200,7 +200,7 @@ class FFmpegCommandBuilderJoinedSourceTest {
         val filter = build(replay = replay, mix = mix, frameRate = "30").valueOf("-filter_complex")
 
         assertTrue(filter.startsWith("[0:v]fps=50/1,"), filter)
-        assertTrue("[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS,asetrate=24000" in filter, filter)
+        assertTrue("[0:a]aresample=48000:async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=1.000,asetpts=PTS-STARTPTS,asetrate=24000" in filter, filter)
     }
 
     @Test

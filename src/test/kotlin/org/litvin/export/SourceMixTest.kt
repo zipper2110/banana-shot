@@ -21,7 +21,7 @@ class SourceMixTest {
     @Test
     fun `a different frame rate gives the highest frame rate`() {
         assertEquals(
-            SourceMix(frameRate = ExportFrameRate("50/1", 50.0)),
+            SourceMix(frameRate = ExportFrameRate("50/1", 50.0), sampleRate = 48_000),
             SourceMix.of(listOf(file("a", "30000/1001"), file("b"), file("c"))),
         )
     }

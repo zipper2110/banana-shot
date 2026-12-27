@@ -11,7 +11,7 @@ import org.litvin.media.SourceFileInfo
 data class SourceMix(
     /** The highest frame rate of the files, when the files have different frame rates. */
     val frameRate: ExportFrameRate? = null,
-    /** The sound rate of all parts, when the files have a different sound or some files have no sound. */
+    /** The sound rate of all parts, when the files are different and have sound. */
     val sampleRate: Int? = null,
     /** The paths of the files with no sound, when other files have sound. */
     val silentFiles: Set<String> = emptySet(),
@@ -26,9 +26,10 @@ data class SourceMix(
             val sounds = known.mapNotNull { it.sound }
             val silent = if (sounds.isEmpty()) emptySet() else known.filter { it.sound == null }.map { it.file.path }.toSet()
             val sameSound = silent.isEmpty() && sounds.distinctBy { it.sampleRate to it.channels }.size < 2
+            val frameRate = rates.takeIf { list -> list.distinctBy { it.framesPerSecond }.size > 1 }?.maxBy { it.framesPerSecond }
             return SourceMix(
-                frameRate = rates.takeIf { list -> list.distinctBy { it.framesPerSecond }.size > 1 }?.maxBy { it.framesPerSecond },
-                sampleRate = if (sameSound) null else sounds.mapNotNull { it.sampleRate }.maxOrNull() ?: SourceSampleRateProbe.DEFAULT_RATE,
+                frameRate = frameRate,
+                sampleRate = if (sounds.isEmpty() || sameSound && frameRate == null) null else sounds.mapNotNull { it.sampleRate }.maxOrNull() ?: SourceSampleRateProbe.DEFAULT_RATE,
                 silentFiles = silent,
             )
         }

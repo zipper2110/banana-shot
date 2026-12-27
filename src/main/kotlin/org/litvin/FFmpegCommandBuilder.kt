@@ -1071,8 +1071,8 @@ object FFmpegCommandBuilder {
         private var inputCount = 0
         private val slots = mutableListOf<Slot>()
 
-        /** One ffmpeg input. [silentMs] is the length of the silence for a file with no sound, or null for a file with sound. */
-        private class Input(val index: Int, val silentMs: Long?)
+        /** One ffmpeg input of [durationMs] from the file [path]. Null for an input that is not a range of a source file. */
+        private class Input(val index: Int, val path: String?, val durationMs: Long?)
 
         private class Slot(val inputs: List<Input>, val withAudio: Boolean) {
             var videoUsed = false
@@ -1086,7 +1086,7 @@ object FFmpegCommandBuilder {
                 args += listOf("-ss", (span.startMs / 1000.0).formatSecs())
                 span.durationMs?.let { args += listOf("-t", (it / 1000.0).formatSecs()) }
                 args += listOf("-i", span.path)
-                Input(inputCount++, silentMs(span.path, span.durationMs))
+                Input(inputCount++, span.path, span.durationMs)
             }
             slots += Slot(indices, withAudio = !videoOnly && sourceHasAudio)
             return slots.lastIndex
@@ -1095,18 +1095,22 @@ object FFmpegCommandBuilder {
         /** Adds one input with the arguments [inputArgs]. [path] is its file, when it is a file of the source. */
         fun raw(vararg inputArgs: String, path: String? = null): Int {
             args += inputArgs
-            slots += Slot(listOf(Input(inputCount++, silentMs(path, FREEZE_WINDOW_MS))), withAudio = true)
+            slots += Slot(listOf(Input(inputCount++, path, path?.let { FREEZE_WINDOW_MS })), withAudio = true)
             return slots.lastIndex
         }
 
-        private fun silentMs(path: String?, durationMs: Long?): Long? =
-            if (path != null && path in mix.silentFiles) durationMs ?: 0L else null
-
-        /** The sound of [input] in the one sound format of the export, with a comma at the end when it has filters. */
+        /**
+         * The sound of [input] in the one sound format of the export, with a comma at the end when it has filters.
+         *
+         * The sound can start some ms after the start of the file and end before its end. The filters fill these
+         * times with silence, so that the sound does not move at a file boundary.
+         */
         private fun sound(input: Input): String {
             val rate = mix.sampleRate ?: return "[${input.index}:a]"
-            input.silentMs?.let { return "anullsrc=r=$rate:cl=stereo,atrim=duration=${(it / 1000.0).formatSecs()}," }
-            return "[${input.index}:a]aformat=sample_rates=$rate:channel_layouts=stereo,"
+            val length = input.durationMs?.let { "atrim=duration=${(it / 1000.0).formatSecs()}," }.orEmpty()
+            if (input.path in mix.silentFiles) return "anullsrc=r=$rate:cl=stereo,$length"
+            val sound = "[${input.index}:a]aresample=$rate:async=1:first_pts=0,aformat=sample_rates=$rate:channel_layouts=stereo,"
+            return sound + if (length.isEmpty()) "" else "apad,$length"
         }
 
         /** The label of the video of [slot]. */

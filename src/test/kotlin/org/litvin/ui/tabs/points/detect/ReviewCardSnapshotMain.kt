@@ -51,12 +51,16 @@ object ReviewCardSnapshotMain {
     @JvmStatic
     fun main(args: Array<String>) {
         val theme = AppTheme.entries.first { it.id == (System.getProperty("card.theme") ?: "dark") }
+        // The app chooses its semibold font for the language at the start: the first language comes before the look.
+        // A later language of the same JVM can show boxes for its letters in the buttons (not a fault of the app).
+        val languages = (System.getProperty("card.languages") ?: "en,ru").split(",").map(String::trim)
+        I18n.install(Messages.of(AppLanguage.ofCode(languages.first())!!))
         SwingUtilities.invokeAndWait { AppLook.start(theme) }
         GapItems.enabled = true
         val out = File(args[0]).apply { mkdirs() }
         val width = System.getProperty("card.width")?.toInt() ?: 360
-        for (code in (System.getProperty("card.languages") ?: "en,ru").split(",").map(String::trim)) {
-            I18n.install(Messages.of(AppLanguage.entries.first { it.code == code }))
+        for (code in languages) {
+            I18n.install(Messages.of(AppLanguage.ofCode(code)!!))
             SwingUtilities.invokeAndWait { render(out, code, theme, width) }
         }
         System.exit(0)

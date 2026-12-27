@@ -33,11 +33,11 @@ GATE = {'hrnet': (15, 30), 'yolox': (25, 45)}
 
 
 def detection():
-    """The run log of a detection that runs now, or None: a new line in the last 60 s and no @result at its end."""
+    """The run log of a detection that runs now, or None: a new line in the last 5 minutes and no @result at its end."""
     logs = glob.glob(os.path.join(WORK, '*', '**', 'run.log'), recursive=True)
     if not logs: return None
     f = max(logs, key=os.path.getmtime)
-    if time.time() - os.path.getmtime(f) > 60: return None
+    if time.time() - os.path.getmtime(f) > 300: return None
     with open(f, 'rb') as h:
         h.seek(max(0, os.path.getsize(f) - 2000))
         lines = h.read().decode('utf-8', 'replace').strip().splitlines()

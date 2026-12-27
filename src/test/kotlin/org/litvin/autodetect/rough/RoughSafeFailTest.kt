@@ -285,6 +285,111 @@ class RoughSafeFailTest {
         assertEquals(listOf(1), got)
     }
 
+    /**
+     * A fake ffmpeg for the picture pairs of 8 pictures (one each second). The pair from the second s runs the line [first]
+     * (s = 0) or [others]; then it gives its 2 pictures, filled with the letter of the pair (A for s = 0, B for s = 2, ...).
+     * The start and the end of each read make the files start-s and end-s in [dir].
+     */
+    private inner class FakePairs(val dir: File, first: String, others: String) {
+        val probe = RoughMedia.Probe(DoubleArray(8) { it.toDouble() }, false, 8, DoubleArray(8) { it.toDouble() }, 1920, 2)
+        val pairs = List(4) { intArrayOf(2 * it, 2 * it + 1) }
+        private val video = File(dir, "v.mp4").apply { writeText("v") }
+        val media: RoughMedia
+
+        init {
+            for (k in 0 until 4) file("frames", 2 * k).writeText(('A' + k).toString().repeat(2 * 1920 * 2 * 3))
+            // the argument 8 is the value of -ss: the time of the first picture + 0.0005 s
+            val path = "${dir.absolutePath}\\"
+            media = RoughMedia(fake(dir, "ffmpeg", "echo x>\"${path}start-%~8\"",
+                "if \"%~8\"==\"0.000500\" ($first) else ($others)",
+                "type \"${path}frames-%~8\"", "echo x>\"${path}end-%~8\"", "exit /b 0"), "ffprobe")
+        }
+
+        fun file(name: String, second: Int) = File(dir, "$name-$second.000500")
+
+        fun count(name: String) = (0 until 8 step 2).count { file(name, it).isFile }
+
+        fun read(readers: Int, cancel: () -> Boolean = { false }, sink: (Int, ByteArray) -> Unit) {
+            RoughMedia.pairReadersForTest = readers
+            try {
+                media.picturesAt(video, probe, pairs, 0.0, cancel, sink)
+            } finally {
+                RoughMedia.pairReadersForTest = null
+            }
+        }
+    }
+
+    @Test
+    fun `picture pairs that are read at the same time come in their order, from one thread`(@TempDir dir: File) {
+        assumeTrue(windows)
+        // the first pair ends only after the last pair (at most about 20 s, so that a fault does not stop the test)
+        val last = File(dir, "end-6.000500").absolutePath
+        val fake = FakePairs(dir, first = "for /l %%i in (1,1,20) do if not exist \"$last\" ping -n 2 127.0.0.1 >nul", others = "ver >nul")
+        val got = ArrayList<Pair<Int, Char>>()
+        val threads = HashSet<Thread>()
+        fake.read(readers = 2) { i, rgb ->
+            assertTrue(rgb.all { it == rgb[0] })
+            got += i to rgb[0].toInt().toChar()
+            threads += Thread.currentThread()
+            if (i == 0) assertEquals(4, fake.count("end"), "the other pairs ended before the first one")
+        }
+        assertEquals(List(8) { it to 'A' + it / 2 }, got)
+        assertEquals(setOf(Thread.currentThread()), threads)
+    }
+
+    @Test
+    fun `a stop during parallel picture pairs ends all reads at once and starts no new read`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val fake = FakePairs(dir, first = "ver >nul", others = "ping -n 30 127.0.0.1 >nul")
+        val stopped = AtomicBoolean(false)
+        val got = java.util.Collections.synchronizedList(ArrayList<Int>())
+        val result = CompletableFuture.supplyAsync { runCatching { fake.read(readers = 2, cancel = { stopped.get() }) { i, _ -> got += i } } }
+        // the first pair is done, and the next 2 pairs wait
+        val end = System.nanoTime() + 20_000_000_000L
+        while (!(got.size == 2 && fake.count("start") == 3) && System.nanoTime() < end) Thread.sleep(20)
+        assertEquals(3, fake.count("start"))
+        val t0 = System.nanoTime()
+        stopped.set(true)
+        RoughMedia.stopAll()
+        val error = result.get(40, TimeUnit.SECONDS).exceptionOrNull()
+        assertTrue((System.nanoTime() - t0) / 1e9 < 10, "the stop took too long")
+        assertTrue(error is InterruptedException, "a stopped read is not complete: $error")
+        assertEquals(listOf(0, 1), got, "no picture after the stop")
+        Thread.sleep(500)
+        assertEquals(3, fake.count("start"), "no new read after the stop")
+        assertEquals(1, fake.count("end"))
+    }
+
+    @Test
+    fun `an error during parallel picture pairs reaches the caller and ends the other reads`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val fake = FakePairs(dir, first = "ver >nul", others = "ping -n 30 127.0.0.1 >nul")
+        val t0 = System.nanoTime()
+        val error = assertThrows<IllegalStateException> { fake.read(readers = 3) { _, _ -> error("the model failed") } }
+        assertEquals("the model failed", error.message)
+        assertTrue((System.nanoTime() - t0) / 1e9 < 15, "the caller waited for the other reads")
+        // a program that does not start
+        val none = RoughMedia(File(dir, "no-ffmpeg").absolutePath, "ffprobe")
+        val start = assertThrows<DetectProblem> { none.picturesAt(File(dir, "v.mp4"), fake.probe, fake.pairs, 0.0) { _, _ -> } }
+        assertTrue(start.message!!.startsWith("${DetectErrors.TOOL_START} no-ffmpeg "), start.message)
+    }
+
+    @Test
+    fun `the count of the parallel picture pairs follows the processors and the memory`() {
+        assertEquals(4, RoughMedia.pairReaders(logical = 16, totalMb = 16_000, freeMb = 8_000))
+        // 4 logical processors, or 8 GB of memory: 2 readers
+        assertEquals(2, RoughMedia.pairReaders(logical = 4, totalMb = 16_000, freeMb = 8_000))
+        assertEquals(2, RoughMedia.pairReaders(logical = 8, totalMb = 8_100, freeMb = 6_000))
+        // little free memory: fewer readers, and always one
+        assertEquals(4, RoughMedia.pairReaders(logical = 16, totalMb = 16_000, freeMb = 3_300))
+        assertEquals(3, RoughMedia.pairReaders(logical = 16, totalMb = 16_000, freeMb = 2_300))
+        assertEquals(1, RoughMedia.pairReaders(logical = 16, totalMb = 16_000, freeMb = 300))
+        assertEquals(1, RoughMedia.pairReaders(logical = 4, totalMb = 8_100, freeMb = 0))
+        // not known: the memory of a small computer; free memory not known: no limit from it
+        assertEquals(2, RoughMedia.pairReaders(logical = 16, totalMb = null, freeMb = null))
+        assertEquals(4, RoughMedia.pairReaders(logical = 16, totalMb = 16_000, freeMb = null))
+    }
+
     @Test
     fun `a video with one keyframe gets one picture each second, and a video shorter than 1 s has no pictures`(@TempDir dir: File) {
         assumeTrue(windows)

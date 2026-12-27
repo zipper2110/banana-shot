@@ -1518,6 +1518,10 @@ warning).
   0.8 s. To open, it rolls back. The time is the time of the exported video.
 - The place: the bottom right corner. It uses a different corner when the
   scoreboard is there.
+- The author changed it on 2026-12-28 after the first version: the watermark
+  also shows in the video of the Points tab and of the detection review, it is
+  10 % smaller (1 em = 1.755 % of the width at 16:9), and it is nearer to the
+  right edge (1.4 % of the width).
 - While the watermark shows, the scoreboard has no "BananaShot app" line, so the
   name does not show two times.
 - The public texts say it clearly: videos with detected points have a small

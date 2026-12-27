@@ -74,13 +74,16 @@ internal class ButtonPair(private val left: JComponent, private val right: JComp
 
 /**
  * The buttons of the side of the review: [accept] with the full width, then [previous] over the [pair] of [delete] and
- * [add], then the [message]. The manager (2026-12-18): in a low window the list must keep about 5 rows. Then the review
+ * [add], then the [message]. When all points are reviewed and possible points are open, [finish] with its [note] is in
+ * the place of [accept] (the user, 2026-12-27). The manager (2026-12-18): in a low window the list must keep about 5 rows. Then the review
  * sets [compact]: [previous] and the pair go into one row, and these 3 buttons show only their icon and key. Their
  * full text is in the tooltip and in the accessible name. A part that is not in this panel (the list is collapsed and
  * the part is in the row under the video) takes no space.
  */
 internal class SideActions(
     private val accept: JComponent,
+    private val finish: JComponent,
+    private val note: JComponent,
     private val previous: UiButton,
     private val pair: ButtonPair,
     private val delete: UiButton,
@@ -138,6 +141,9 @@ internal class SideActions(
         val inner = width - pad.left - pad.right
         val parts = listOfNotNull(
             accept.takeIf(::here)?.let { heightAtWidth(it, inner) },
+            finish.takeIf(::here)?.let { heightAtWidth(it, inner) },
+            // In a low window the list needs the height: the note is then only in the tooltip of the button
+            note.takeIf { here(it) && !compactMode }?.let { heightAtWidth(it, inner) },
             middleHeight(inner, compactMode).takeIf { it > 0 },
             message.takeIf(::here)?.let { heightAtWidth(it, inner) },
         )
@@ -157,6 +163,10 @@ internal class SideActions(
             y += h + gap
         }
         if (here(accept)) row(accept, heightAtWidth(accept, inner))
+        if (here(finish)) row(finish, heightAtWidth(finish, inner))
+        if (here(note)) {
+            if (compact) note.setBounds(0, 0, 0, 0) else row(note, heightAtWidth(note, inner))
+        }
         val h = previous.preferredSize.height
         if (compact) {
             val buttons = (if (here(previous)) 1 else 0) + (if (pairShown) listOf(delete, add).count { it.isVisible } else 0)

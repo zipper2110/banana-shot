@@ -195,6 +195,44 @@ class SwingExportPanelTest {
         }
     }
 
+    /** Possible points that are not checked do not make the review incomplete (the user, 2026-12-27): no question before the export. */
+    @Test
+    fun aFinishedReviewWithOpenPossiblePointsDoesNotAskBeforeTheExport(@TempDir root: File) {
+        val scheduler = ScheduledThreadPoolExecutor(1)
+        val adjustments = AdjustmentsSession(scheduler, saveDelayMs = 60_000L)
+        val manifest = createProject(root, "a", AdjustmentsV1())
+        EdlIO.writeForProjectDir(
+            File(manifest).parent,
+            EdlV1(points = listOf(PointV1(id = "p1", startMs = 0, endMs = 1_000, auto = org.litvin.points.AutoMarkV1(org.litvin.points.AutoKind.RALLY, checked = true)))),
+        )
+        org.litvin.autodetect.DetectDeclined.addAll(File(manifest).parentFile, listOf(org.litvin.autodetect.DeclinedPoint(
+            pointId = "r1", pointStartMs = 2_000, pointEndMs = 3_000, kind = "RALLY", rallyStart = 2.0, rallyEnd = 3.0,
+            reason = "fault", removedBy = org.litvin.autodetect.DeclinedPoint.REMOVED_BY_RULE,
+        )))
+        val picker = ScriptedFilePicker(emptyList())
+        var asked = 0
+        var panel: SwingExportPanel? = null
+        try {
+            SwingUtilities.invokeAndWait {
+                adjustments.load(File(manifest).parent)
+                panel = exportPanel(adjustments, RecordingRenderService(), picker, RecordingDialogs())
+                panel!!.exportReviewAsk = org.litvin.ui.commons.ExportReviewAsk { _, _, _ ->
+                    asked++
+                    org.litvin.ui.commons.ExportReviewChoice.CANCEL
+                }
+                panel!!.setProjectManifest(manifest)
+                findButton(panel!!, "export-initialize").doClick()
+            }
+
+            assertEquals(0, asked)
+            assertEquals(1, picker.suggestions.size)
+        } finally {
+            SwingUtilities.invokeAndWait { panel?.close() }
+            adjustments.close()
+            scheduler.shutdownNow()
+        }
+    }
+
     /** The option "Serve faults and lets" is only for "Only points" and "Only favorites". A full video does not show it. */
     @Test
     fun aFullVideoExportDoesNotShowTheServeFaultsOption(@TempDir root: File) {

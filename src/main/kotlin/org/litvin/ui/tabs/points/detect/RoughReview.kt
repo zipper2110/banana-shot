@@ -521,6 +521,57 @@ internal class RoughReview(
 
     /** Delete and "Add point after": they hide on a row to check (S2, option B). */
     private val editPair = ButtonPair(deleteButton, addButton)
+
+    // ---- The end of the review (the user, 2026-12-27; design/review-finish) ----
+
+    /**
+     * "Finish review": the large button in the place of "Accept, next" while all points are reviewed and possible points
+     * are open ([finishReady]). It has no key, so that a key press for the last point cannot finish the review.
+     */
+    private val finishButton = button(
+        tr("review.finish.finish"), Material2AL.CHECK, "review-finish", Html.wrappedTooltip(tr("review.finish.note"), SideActions.TIP_WIDTH), UiButton.Kind.LIME,
+    ) { finishReview() }.apply { isVisible = false }
+
+    /** The possible points stay in the review: the text under [finishButton] in the side. */
+    private val finishNote = WrapText(tr("review.finish.note"), UiKit.font(12f), Palette.FG_2, 1.35f, 300).apply {
+        name = "review-finish-note"
+        isVisible = false
+    }
+
+    /** The same text under the row of [dock], while the list is collapsed. */
+    private val dockNote = JLabel(tr("review.finish.note")).apply {
+        name = "review-dock-finish-note"
+        font = UiKit.font(12f)
+        foreground = Palette.FG_2
+        isVisible = false
+    }
+
+    /**
+     * The answers of the selected row to check while the list is collapsed: the buttons of the row are in the list, so
+     * without these the user could answer only with the keys.
+     */
+    private val dockRowAdd = button("", null, "review-dock-row-add", "", UiButton.Kind.LIME_OUTLINE, listOf("R")) { runSelectedRow(ReviewGapAction.ADD) }
+        .apply { isVisible = false }
+    private val dockRowClose = button("", null, "review-dock-row-close", "", keys = listOf(AppShortcuts.deleteBadge())) { runSelectedRow(ReviewGapAction.CLOSE) }
+        .apply { isVisible = false }
+
+    /** Asks if the review is finished while possible points are open. Tests replace the window. */
+    internal var finishAsk: ReviewFinishAsk = ReviewFinishDialog
+
+    /** True after the window of [finishAsk] showed: it shows one time for each opened review. */
+    private var finishAsked = false
+
+    /** True while [finishButton] shows: all points are reviewed, and possible points are open. */
+    private var finishReady = false
+
+    /** True when the user finished the review with open possible points ([finishReview]). */
+    private var finishedByUser = false
+
+    /**
+     * The last point that the user added by hand and did not accept yet, or null. While it is selected, "Accept, next"
+     * shows in the place of "Finish review".
+     */
+    private var addedToAccept: String? = null
     private val message = JLabel(" ").apply {
         name = "review-message"
         font = UiKit.font(12f)
@@ -567,12 +618,18 @@ internal class RoughReview(
         add(candidateChip)
     }
 
-    /** True when the review closed because it is done (the last open item, or Accept all): the Detect tab then shows step 0. */
+    /** True when the review closed because it is done (the last open item, "Finish review", or Accept all): the Detect tab then shows step 0. */
     internal var closedDone = false
         private set
 
     /** The open items at the last [refresh], or null before the first: the review closes when the last one goes. */
     private var lastOpenItems: Int? = null
+
+    /** The open points at the last [refresh], or null before the first ([finishWhenDone]). */
+    private var lastOpenPoints: Int? = null
+
+    /** The open rows to check at the last [refresh] ([finishFacts]). */
+    private var lastOpenRows = 0
 
     /**
      * The user (2026-12-18): the list can collapse. Then the side hides, the video gets its width, and this row under
@@ -654,6 +711,9 @@ internal class RoughReview(
             add(showSideButton)
             add(dockDismiss)
             add(dockCount)
+            add(dockNote)
+            add(dockRowAdd)
+            add(dockRowClose)
         }
     }
 
@@ -798,7 +858,7 @@ internal class RoughReview(
     }
 
     /** The buttons of the side that move to [dock] while the list is collapsed, in the order of the side. */
-    private val sideActions: List<JComponent> get() = listOf(acceptButton, previousButton, editPair, message)
+    private val sideActions: List<JComponent> get() = listOf(acceptButton, previousButton, editPair, finishButton, message)
 
     /** Collapses or shows the list ([dock]). The state is kept with the other kept choices of the review. */
     internal fun setSideCollapsed(collapsed: Boolean) {
@@ -813,6 +873,7 @@ internal class RoughReview(
             from?.remove(part)
             to?.add(part)
         }
+        showDockRow(selectedRowToCheck())
         sidePanel?.isVisible = !collapsed
         dock.isVisible = collapsed
         syncVideoWarning()
@@ -826,7 +887,7 @@ internal class RoughReview(
     /**
      * The row of [dock]: "Show the list" at the left, then the warning and its Dismiss (while the selected point has a
      * warning), then the count (or the message, while there is one), and the buttons at the right. A count or a message
-     * with no room does not show.
+     * with no room does not show. While "Finish review" shows, its note is on a line under the row ([dockNote]).
      */
     private inner class DockLayout : java.awt.LayoutManager {
         override fun addLayoutComponent(name: String?, comp: Component?) = Unit
@@ -836,19 +897,26 @@ internal class RoughReview(
         private val leftParts: List<Component> get() = listOf(showSideButton, dockDismiss)
 
         private fun buttons(parent: java.awt.Container) =
-            parent.components.filter { it.isVisible && it !in leftParts && it !== dockCount && it !== message }
+            parent.components.filter { it.isVisible && it !in leftParts && it !== dockCount && it !== message && it !== dockNote }
 
         override fun preferredLayoutSize(parent: java.awt.Container): Dimension {
             val insets = parent.insets
-            val parts = parent.components.filter { it.isVisible }
+            val parts = parent.components.filter { it.isVisible && it !== dockNote }
             val width = parts.sumOf { it.preferredSize.width } + DOCK_GAP * (parts.size - 1).coerceAtLeast(0)
             val height = parts.maxOfOrNull { it.preferredSize.height } ?: 0
-            return Dimension(insets.left + insets.right + width, insets.top + insets.bottom + height)
+            return Dimension(insets.left + insets.right + width, insets.top + insets.bottom + height + noteHeight())
         }
+
+        private fun noteHeight() = if (dockNote.isVisible) dockNote.preferredSize.height + DOCK_NOTE_GAP else 0
 
         override fun layoutContainer(parent: java.awt.Container) {
             val insets = parent.insets
-            val height = parent.height - insets.top - insets.bottom
+            val height = parent.height - insets.top - insets.bottom - noteHeight()
+            if (dockNote.isVisible) {
+                val room = parent.width - insets.left - insets.right
+                val w = minOf(dockNote.preferredSize.width, room)
+                dockNote.setBounds(parent.width - insets.right - w, insets.top + height + DOCK_NOTE_GAP, w, dockNote.preferredSize.height)
+            }
             fun place(c: Component, x: Int, w: Int) {
                 val h = c.preferredSize.height
                 c.setBounds(x, insets.top + (height - h) / 2, w, h)
@@ -931,12 +999,12 @@ internal class RoughReview(
         // A197 item 14 (the user, 2026-12-13): no Fast review switch in the release review for now
         // The user (2026-12-17, option B): no "Next gap row", "Accept all" or "Continue later" buttons. The review ends
         // when the last open item goes; the user leaves it with the sidebar. G and Esc stay, as Help says.
-        val actions = SideActions(acceptButton, previousButton, editPair, deleteButton, addButton, message, Insets(12, 14, 12, 14), 8)
+        val actions = SideActions(acceptButton, finishButton, finishNote, previousButton, editPair, deleteButton, addButton, message, Insets(12, 14, 12, 14), 8)
             .also { sideActionsBox = it }.apply {
                 isOpaque = true
                 background = Palette.PANEL
                 border = BorderFactory.createMatteBorder(1, 0, 0, 0, Palette.LINE)
-                listOf(acceptButton, previousButton, editPair, message).forEach { add(it) }
+                listOf(acceptButton, finishButton, finishNote, previousButton, editPair, message).forEach { add(it) }
             }
         val north = Stack().apply {
             isOpaque = false
@@ -1205,7 +1273,8 @@ internal class RoughReview(
             hints.show(id, list, text, if (below) HintBalloon.Placement.BELOW else HintBalloon.Placement.ABOVE,
                 area = cell, within = side, after = HintId.REVIEW_ACCEPT)
         }
-        if (hintOpen == 0 && hintRows > 0 && sub.isShowing) {
+        // Not with "Finish review": its window and its note say what is left (the user, 2026-12-27)
+        if (hintOpen == 0 && hintRows > 0 && !finishReady && sub.isShowing) {
             hints.show(HintId.REVIEW_ROWS_LEFT, sub, tr("detect.hint.reviewRowsLeft", "n" to hintRows), HintBalloon.Placement.BELOW,
                 within = side, after = HintId.REVIEW_ACCEPT)
         } else {
@@ -1405,7 +1474,16 @@ internal class RoughReview(
         val onRow = selectedRowToCheck()
         startHereButton.isEnabled = point != null && place == null
         endHereButton.isEnabled = point != null && place == null
-        acceptButton.isVisible = !onRow
+        val gapCount = (if (labelDir != null) labelRows.count { it.state == LabelItem.STATE_OPEN } else gapRows.size) + removedRows.size
+        // The user (2026-12-27): with all points reviewed, the user can finish and leave the possible points. Label mode
+        // needs an answer for each row.
+        finishReady = labelDir == null && open == 0 && gapCount > 0 && (onRow || point == null || point.id != addedToAccept)
+        finishButton.isVisible = finishReady
+        finishNote.isVisible = finishReady
+        dockNote.isVisible = finishReady
+        if (finishReady) dockCount.text = (listOf(sub.text) + listOf(removedChip, gapChip, candidateChip).filter { it.isVisible }.map { it.text }).joinToString(" · ")
+        showDockRow(onRow)
+        acceptButton.isVisible = !onRow && !finishReady
         previousButton.isVisible = !onRow
         deleteButton.isVisible = !onRow
         addButton.isVisible = !onRow
@@ -1449,10 +1527,11 @@ internal class RoughReview(
         dockDismiss.toolTipText = warning?.let { Html.wrappedTooltip("$it\n\n$dismissTip", SIDE_MIN_WIDTH) } ?: dismissTip
         dock.revalidate()
         addButton.isEnabled = point != null
-        val gapCount = (if (labelDir != null) labelRows.count { it.state == LabelItem.STATE_OPEN } else gapRows.size) + removedRows.size
         previousButton.isEnabled = point != null || gapItem != null
         refreshPlayButton()
-        finishWhenDone(open + gapCount)
+        // A hand-added point that covers the last possible point: the review waits until the user accepts the point
+        val pending = if (labelDir == null && point != null && !onRow && point.id == addedToAccept) 1 else 0
+        finishWhenDone(open, gapCount, pending)
         // A197 window check: a warning and its answers make the point panel taller, and the list shorter. The list
         // brings the selected row into view again after that layout, else the selected row can be under the panel.
         SwingUtilities.invokeLater { list.selectedIndex.takeIf { it >= 0 }?.let(list::ensureIndexIsVisible) }
@@ -1476,13 +1555,72 @@ internal class RoughReview(
     /**
      * The user (2026-12-16, option B): when the last open item goes (no open point, no open removed row, no open gap row),
      * the review closes by itself, and the Detect tab shows step 0 ("Reviewed"). A review that opens with no open item
-     * stays open ("Go back to review"). [openItems]: the open items now.
+     * stays open ("Go back to review").
+     *
+     * The user (2026-12-27): when the last open point goes and rows to check are open, a window asks if the review is
+     * finished ([askFinish]), one time for each opened review. Not in label mode. [openPoints] and [openRows]: the open
+     * points and the open rows to check now. [pending]: 1 while the selected point is added by hand and not accepted.
      */
-    private fun finishWhenDone(openItems: Int) {
+    private fun finishWhenDone(openPoints: Int, openRows: Int, pending: Int) {
         val before = lastOpenItems
-        lastOpenItems = openItems
-        if (before != null && before > 0 && openItems == 0 && !closed) {
+        val pointsBefore = lastOpenPoints
+        val now = openPoints + openRows + pending
+        lastOpenItems = now
+        lastOpenPoints = openPoints
+        lastOpenRows = openRows
+        if (closed) return
+        if (before != null && before > 0 && now == 0) {
             EventQueue.invokeLater { if (!closed && lastOpenItems == 0) finish() }
+        } else if (labelDir == null && !finishAsked && pointsBefore != null && pointsBefore > 0 && openPoints == 0 && points.isNotEmpty()) {
+            EventQueue.invokeLater { if (!closed && !finishAsked && lastOpenPoints == 0 && lastOpenRows > 0) askFinish() }
+        }
+    }
+
+    /** Asks if the review is finished: "Finish review" closes it, "Check possible points" goes to the first open row. */
+    private fun askFinish() {
+        finishAsked = true
+        player.pause()
+        val choice = finishAsk.ask(this, finishFacts())
+        if (closed) return
+        when (choice) {
+            ReviewFinishChoice.FINISH -> finishReview()
+            ReviewFinishChoice.CHECK -> openRowPlays().firstOrNull()?.second?.invoke()
+        }
+    }
+
+    /**
+     * The facts of the window. The score shows only when the serve check of the score went over all points: with many
+     * points with no winner, the result is not right, and "no warnings" would say too much.
+     */
+    private fun finishFacts(): ReviewFinishFacts {
+        val decided = points.map { host.winnerSet(it.id) != null }
+        val known = decided.any { it } && ReviewGameMarks.checkedCount(decided) == points.size
+        val marks = host.gameMarks()
+        val lastWon = points.lastOrNull { host.winnerSet(it.id).let { w -> w != null && w != Outcome.NONE } }?.id
+        val score = if (known) ReviewFinish.text(marks.values.toList(), marks.keys.lastOrNull() == lastWon, host.players::name) else null
+        return ReviewFinishFacts(points.size, lastOpenRows, gameWarnings.size, score)
+    }
+
+    /**
+     * "Finish review" with open possible points: the review closes as done ([finish]). The open possible points stay in
+     * the project, and the next review of the project shows them.
+     */
+    private fun finishReview() {
+        finishedByUser = true
+        finish()
+    }
+
+    /** The buttons of the selected row to check in [dock], with the texts of the row. */
+    private fun showDockRow(onRow: Boolean) {
+        val show = onRow && sideCollapsed
+        dockRowAdd.isVisible = show
+        dockRowClose.isVisible = show
+        if (!show) return
+        val row = removedRows.firstOrNull { removedKey(it) == selectedGap }
+        val text = row?.let(::removedChipText) ?: { action -> action.text }
+        listOf(dockRowAdd to ReviewGapAction.ADD, dockRowClose to ReviewGapAction.CLOSE).forEach { (button, action) ->
+            button.text = text(action)
+            button.toolTipText = Html.wrappedTooltip(row?.let { removedTip(it, action) } ?: action.tip, SideActions.TIP_WIDTH)
         }
     }
 
@@ -1762,6 +1900,7 @@ internal class RoughReview(
         hints.dismiss(HintId.REVIEW_ACCEPT)
         host.markChecked(listOf(current.id))
         analytics.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.ACCEPT))
+        if (addedToAccept == current.id) addedToAccept = null
         reload()
         val open = points.filter { it.auto?.checked == false }
         val next = open.firstOrNull { it.startMs > current.startMs } ?: open.firstOrNull()
@@ -1926,6 +2065,7 @@ internal class RoughReview(
             return null
         }
         pushUndo(UndoStep.Added(id, point.id))
+        addedToAccept = id
         reload()
         select(id, play = true)
         say(trUndo("detect.review.added"))
@@ -1963,19 +2103,23 @@ internal class RoughReview(
 
     /** G: goes to the next open gap row after the playhead (after the last row, the first row), and plays its gap (A92). */
     internal fun nextLongGap() {
-        // The start of each open row, and how to play it: also the removed rows and the gap items of the run.
+        val sorted = openRowPlays()
+        if (sorted.isEmpty()) {
+            say(tr("detect.review.noGap"))
+            return
+        }
+        val now = player.currentTimeMs()
+        (sorted.firstOrNull { it.first > now + END_NEAR_MS } ?: sorted.first()).second()
+    }
+
+    /** The start of each open row to check, and how to play it, in time order: also the removed rows and the gap items of the run. */
+    private fun openRowPlays(): List<Pair<Long, () -> Unit>> {
         val rows: List<Pair<Long, () -> Unit>> = if (labelDir != null) {
             labelRows.filter { it.state == LabelItem.STATE_OPEN }.map { row -> row.startMs to { playLabel(row) } }
         } else {
             gapRows.map { row -> (points.getOrNull(row.afterIndex - 1)?.endMs?.toLong() ?: 0L) to { playGap(row) } }
         } + removedRows.map { row -> row.pointStartMs.toLong() to { playRemoved(row) } }
-        if (rows.isEmpty()) {
-            say(tr("detect.review.noGap"))
-            return
-        }
-        val sorted = rows.sortedBy { it.first }
-        val now = player.currentTimeMs()
-        (sorted.firstOrNull { it.first > now + END_NEAR_MS } ?: sorted.first()).second()
+        return rows.sortedBy { it.first }
     }
 
     /** Selects the gap row [gap] and plays its gap. The side shows the point before the gap. */
@@ -2301,6 +2445,9 @@ internal class RoughReview(
             ReviewGapAction.CLOSE -> tr("detect.review.removed.closeTip")
         }
     }
+
+    /** For tests: the id of the selected row that a rule of the run made or removed, or null. */
+    internal val selectedRowForTest: String? get() = selectedGap?.let { key -> removedRows.firstOrNull { removedKey(it) == key } }?.pointId
 
     /** For tests: "Play" of the open row [id] (a possible point, a gap item or a removed point). */
     internal fun playPlaceForTest(id: String) = playRemoved(removedRows.first { it.pointId == id })
@@ -2876,11 +3023,14 @@ internal class RoughReview(
      * The rule of a finished review: the run has detected points; no automatic point is open; no row that a rule of the
      * run removed, and no gap item, is open; and the user looked at (selected) half or more of the detected points, in
      * all opens of the review. "Accept all" with no look does not finish a review.
+     *
+     * The user (2026-12-27): "Finish review" finishes the review also with open rows, and it stays finished in the next
+     * opens (the record of the run is sent).
      */
     private fun finished(now: List<PointV1>, detected: List<String>, record: ReviewStatsRecord): Boolean {
         if (detected.isEmpty()) return false
         if (now.any { it.auto?.checked == false }) return false
-        if (readRemoved().isNotEmpty()) return false
+        if (!finishedByUser && !record.sent && readRemoved().isNotEmpty()) return false
         return detected.count { it in record.looked } * 2 >= detected.size
     }
 
@@ -3134,6 +3284,9 @@ internal class RoughReview(
         const val SIDE_COLLAPSED = "review-side-collapsed"
 
         const val DOCK_GAP = 8
+
+        /** The space between the row of the dock and the note under it. */
+        const val DOCK_NOTE_GAP = 5
 
         /** The user (2026-12-18): a review lower than this has the lower track of the bounds bar. */
         const val LOW_TRACK_BELOW = 1100

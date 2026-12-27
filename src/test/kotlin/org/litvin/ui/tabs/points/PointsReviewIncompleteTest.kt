@@ -140,6 +140,28 @@ class PointsReviewIncompleteTest {
         assertEquals(1, asked.size)
     }
 
+    @Test
+    fun `possible points that are not checked do not make the review incomplete`() {
+        // The user (2026-12-27): "Finish review" leaves them. Only the points count
+        EdlIO.writeForProjectDir(
+            project.absolutePath,
+            EdlV1(points = listOf(PointV1(id = "p1", startMs = 0, endMs = 1_000, auto = AutoMarkV1(AutoKind.RALLY, checked = true)))),
+        )
+        org.litvin.autodetect.DetectDeclined.addAll(project, listOf(openRow()))
+        val target = open()
+        activate(target)
+        assertEquals(emptyList(), asked)
+        assertFalse(target.reviewIncompleteLineForTest.isVisible)
+        assertFalse(target.opensOnDetect)
+        assertTrue(org.litvin.autodetect.DetectDeclined.read(project).single().openRemoved)
+    }
+
+    /** An open row of the review: a place that can be a point. */
+    private fun openRow() = org.litvin.autodetect.DeclinedPoint(
+        pointId = "r1", pointStartMs = 2_000, pointEndMs = 3_000, kind = "RALLY", rallyStart = 2.0, rallyEnd = 3.0,
+        reason = "fault", removedBy = org.litvin.autodetect.DeclinedPoint.REMOVED_BY_RULE,
+    )
+
     private fun manifest() = ManifestIO.manifestFilePath(project.absolutePath)
 
     private fun drain() {

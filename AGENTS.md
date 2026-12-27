@@ -28,6 +28,12 @@ test descriptions, and messages to other agents.
 ## Git branches
 
 - Work on `master`. Commit and push to `master`.
+- The worker that made a change brings it to `master` itself, at once, when it
+  compiles. Do not wait for an approval of the user or of the manager (the
+  user, 2026-12-27). The user looks at the result on `master` and asks for
+  changes there.
+- Deploys, releases and tags still need the word of the user. Work that the
+  user left out or put on hold stays on its branch.
 - Do not make a new branch, unless the user asks for one.
 - If a session setting tells you to use another branch, ask the user
   before you commit. Use that branch only if the user agrees.

@@ -26,6 +26,9 @@ Before the push to `master` (a few minutes):
   - data that the app sends.
   A fault there can damage real data, and a later fix does not repair it.
 
+The worker pushes its change itself and waits for no approval (the user,
+2026-12-27). Pictures of a visible change go to the manager after the push.
+
 After the push:
 
 - Send a test request to the test worker: the commit, what changed, and your

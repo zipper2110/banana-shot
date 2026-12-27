@@ -60,10 +60,11 @@ internal object ScreenChangeRepaint {
 
     /** The screen of a window: its bounds and its scale. */
     data class ScreenState(val bounds: Rectangle, val scaleX: Double, val scaleY: Double) {
-        override fun toString(): String = String.format(
-            Locale.ROOT, "%d,%d %dx%d at %.0f %%%s", bounds.x, bounds.y, bounds.width, bounds.height, scaleX * 100,
-            if (scaleY != scaleX) String.format(Locale.ROOT, " / %.0f %%", scaleY * 100) else "",
-        )
+        override fun toString(): String {
+            val second = if (scaleY != scaleX) String.format(Locale.ROOT, " / %.0f %%", scaleY * 100) else ""
+            val scale = String.format(Locale.ROOT, "%.0f %%", scaleX * 100)
+            return "${bounds.x},${bounds.y} ${bounds.width}x${bounds.height} at $scale$second"
+        }
 
         companion object {
             fun of(gc: GraphicsConfiguration?): ScreenState? = gc?.let {

@@ -210,6 +210,8 @@ The work for the paid version is in `backlog-paid.md`.
   not support different files yet, and some features can work
   incorrectly. The warning asks the user to request the support for their
   case through the feedback form.
+- Changed on 2026-12-28 (B-100): a different frame rate or sound is
+  supported and gives no warning.
 - Decided on 2026-11-17: the author tests the feature with their own
   videos, then releases it. The user who asked for it (DJI camera) checks
   it with their files. If it does not work, the author asks that user for
@@ -1465,9 +1467,26 @@ The work for the paid version is in `backlog-paid.md`.
 zoom, the replays and the scoreboard use one picture size), and files with
 different colors, for example HDR and normal video.
 
-**Not known yet:** how the preview plays from one file to the next when the
-frame rate or the sound changes (Windows and macOS); the times of the points,
-replays and comments after a file with a different frame rate.
+**State on 2026-12-28:** built and merged into master (parts 1, 2 and the
+warning).
+
+- The preview: mpv plays the next sound too early after a file with no sound,
+  and opens the sound device again for a different sound format. So the
+  preview gives silence to a file with no sound and one sound format to all
+  files (`JoinedPreview`).
+- The detection reads each file separately. It needed no change.
+- Checked on Windows with test clips of 30 and 50 fps, stereo and mono, 44.1
+  and 48 kHz and no sound: the export (`MixedFilesExportTest`), the preview in
+  the real player (`JoinedPreviewCheckMain`) and the detection
+  (`MultiPartCheckMain`).
+- On macOS, the CI job `macos-test` runs `MixedFilesExportTest`. The Windows
+  test job has no ffmpeg and skips it, so run it on a PC with the bundled
+  ffmpeg after a change of the export.
+- Not checked: the preview and the detection on macOS, and the DJI files of
+  the user.
+- Known limit, also with equal files: in the export, the sound can be up to
+  about 20 ms too early after each file boundary. For files with a different
+  frame rate or sound, this is corrected.
 
 - Done when: a project of files with 30 and 50 fps, stereo and mono, 44.1 and
   48 kHz, and one file with no sound has no warning; the preview, the

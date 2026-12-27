@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.autodetect.DetectErrors
 import org.litvin.autodetect.DetectProblem
+import org.litvin.autodetect.SystemFacts
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -15,6 +16,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.floor
@@ -288,6 +291,9 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      * in [pictures], found by their time stamps as in [framesAt]. One ffmpeg process for each block of up to
      * [BLOCK] pictures (the select filter must stay short). When ffmpeg gives fewer pictures than asked in a block, the
      * block goes (the order of the pictures would not be sure). [sink] gets (index, bytes). [start] is [startTime].
+     * [pairReaders] blocks are read at the same time (the author, 2026-12-27). The thread of the caller gives the pictures
+     * to [sink] in the order of [groups], as with one reader. An error of a block comes after the pictures of the blocks
+     * before it. An error, an error of the sink or a stop ends all reads, and no process of this call stays.
      */
     fun picturesAt(
         video: File,
@@ -306,32 +312,63 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             cur.addAll(g.asList())
         }
         if (cur.isNotEmpty()) blocks += cur.toIntArray()
-        for (idx in blocks) {
-            if (cancel()) throw InterruptedException("stopped")
-            val times = DoubleArray(idx.size) { probe.pictureTimes[idx[it]] }
-            val sel = select(times, start)
-            val cmd = arrayListOf(ffmpeg, "-v", "error")
-            if (!probe.fps1) cmd += listOf("-skip_frame", "nokey")
-            cmd += listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, times[0] + EPS)),
-                "-i", video.absolutePath, "-an", "-vf", "select=$sel,format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
-                "-frames:v", idx.size.toString(), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
-            val p = launch(cmd)
+        // true when the caller leaves this function (an error, a stop, the end): the reads that still run end too
+        val over = AtomicBoolean(false)
+        val running: MutableSet<Process> = ConcurrentHashMap.newKeySet()
+        fun read(idx: IntArray): List<ByteArray>? {
+            fun check() { if (over.get() || cancel()) throw InterruptedException("stopped") }
+            check()
+            val p = launch(pairCommand(ffmpeg, video, DoubleArray(idx.size) { probe.pictureTimes[idx[it]] }, !probe.fps1, start, fw, fh))
+            running.add(p)
             val out = ArrayList<ByteArray>()
             try {
                 p.inputStream.use { input ->
+                    val buf = ByteArray(fw * fh * 3)
                     while (out.size < idx.size) {
-                        if (cancel()) throw InterruptedException("stopped")
-                        val buf = ByteArray(fw * fh * 3)
+                        // also after the start of the process: a process that starts just after [stopAll] ends too
+                        check()
                         if (!readFully(input, buf)) break
                         out.add(small(buf, fw, fh, half))
                     }
                 }
             } finally {
                 if (p.isAlive) p.destroyForcibly()
+                running.remove(p)
             }
             p.waitFor()
-            if (out.size < idx.size && cancel()) throw InterruptedException("stopped")
-            if (out.size == idx.size) for (i in idx.indices) sink(idx[i], out[i])
+            if (out.size < idx.size) check()
+            return out.takeIf { it.size == idx.size }
+        }
+        val readers = pairReadersForTest ?: pairReaders()
+        logger.info { "Rough picture pairs of ${video.name}: ${blocks.size} reads, $readers at the same time" }
+        val pool = Executors.newFixedThreadPool(readers) { r -> Thread(r, "rough-pairs").apply { isDaemon = true } }
+        // the reads that run or wait for the sink, in the order of the blocks: at most 2 for each reader, so that few pictures wait
+        val window = ArrayDeque<Future<List<ByteArray>?>>()
+        try {
+            var next = 0
+            for (idx in blocks) {
+                while (next < blocks.size && window.size < 2 * readers) {
+                    val block = blocks[next++]
+                    window.addLast(pool.submit(Callable { read(block) }))
+                }
+                val out = try {
+                    window.removeFirst().get()
+                } catch (e: ExecutionException) {
+                    throw e.cause ?: e
+                }
+                if (cancel()) throw InterruptedException("stopped")
+                if (out != null) for (i in idx.indices) sink(idx[i], out[i])
+            }
+        } finally {
+            over.set(true)
+            pool.shutdownNow()
+            running.forEach(::end)
+            // no read of this call stays: they ended, or their processes ended just now
+            try {
+                pool.awaitTermination(5, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
         }
     }
 
@@ -570,7 +607,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         internal fun hwaccels(ffmpeg: String): List<String> = unlessStopped { runCatching {
             val p = launch(listOf(ffmpeg, "-hide_banner", "-hwaccels"))
             val text = p.inputStream.bufferedReader().readText()
-            if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); return@runCatching emptyList() }
+            if (!p.waitFor(20, TimeUnit.SECONDS)) { p.destroyForcibly(); return@runCatching emptyList() }
             parseHwaccels(text)
         }.getOrDefault(emptyList()) }
 
@@ -642,6 +679,16 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         }
 
         /**
+         * The ffmpeg command of one block of [picturesAt]: the pictures at the axis [times] (sorted) as RGB [fw] x [fh], by
+         * the CPU decode; [keys]: the pictures are keyframes.
+         */
+        internal fun pairCommand(ffmpeg: String, video: File, times: DoubleArray, keys: Boolean, start: Double, fw: Int, fh: Int): List<String> =
+            listOf(ffmpeg, "-v", "error") + (if (keys) listOf("-skip_frame", "nokey") else emptyList()) +
+                listOf("-copyts", "-noaccurate_seek", "-ss", "%.6f".format(Locale.ROOT, maxOf(0.0, times[0] + EPS)),
+                    "-i", video.absolutePath, "-an", "-vf", "select=${select(times, start)},format=nv12,scale=$fw:$fh", "-fps_mode", "passthrough",
+                    "-frames:v", times.size.toString(), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
+
+        /**
          * The ffmpeg command of the keyframe path of [pictures] (-skip_frame nokey): from the start ([t0] null), or with a
          * seek to the picture at the axis time [t0] (-copyts; the select keeps the pictures from its own time stamp, axis +
          * [start]). [count]: at most this many pictures (null: to the end). [hw]: the GPU chain ([HwDecode.chain]), or null
@@ -705,10 +752,13 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
          */
         fun stopAll() {
             stops.incrementAndGet()
-            live.toList().forEach { p ->
-                runCatching { p.descendants().forEach { it.destroyForcibly() } }
-                p.destroyForcibly()
-            }
+            live.toList().forEach(::end)
+        }
+
+        /** Ends the process [p] and the processes that it started. */
+        private fun end(p: Process) {
+            runCatching { p.descendants().forEach { it.destroyForcibly() } }
+            p.destroyForcibly()
         }
 
         const val WIDTH = 448
@@ -725,6 +775,41 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
          * 0.64 s for each sampled picture with blocks of 60, against 0.29 s for a read picture).
          */
         private const val BLOCK = 2
+
+        /**
+         * The ffmpeg processes of [picturesAt] at the same time ([pairReaders]). Measured (2026-12-27, the dev PC with 16
+         * threads, 20 pairs of a 4K60 file of 57 GB, the ffmpeg command alone, the same bytes): 1 process 11.5 s, 2 6.9 s, 4
+         * 4.4 s. Each process used about 1 s of CPU time and at most 235 MB. A 10-bit video needs more: 400 MB is a
+         * calculated limit.
+         */
+        private const val MAX_PAIR_READERS = 4
+        private const val SMALL_PAIR_READERS = 2
+        private const val PAIR_READER_MB = 400
+
+        /** The free memory (MB) that [pairReaders] leaves for the other programs. */
+        private const val SPARE_MB = 1_000
+
+        /** For the tests and the lab: the count of the readers of [picturesAt]; null: [pairReaders]. */
+        @Volatile
+        internal var pairReadersForTest: Int? = null
+
+        /**
+         * The blocks that [picturesAt] reads at the same time on a computer with [logical] processors, [totalMb] of memory
+         * and [freeMb] of it free now (null: not known). A computer with 4 logical processors or 8 GB gets 2 at most: one
+         * process uses little more than one processor, and the models can run on the CPU at the same time. Little free
+         * memory gives fewer readers, but always one (the read before 2026-12-27).
+         */
+        internal fun pairReaders(
+            logical: Int = Runtime.getRuntime().availableProcessors(),
+            totalMb: Long? = SystemFacts.totalRamMb(),
+            freeMb: Long? = SystemFacts.freeRamMb(),
+        ): Int {
+            val most = if (logical <= 4 || (totalMb ?: 0) < SMALL_RAM_MB) SMALL_PAIR_READERS else MAX_PAIR_READERS
+            return if (freeMb == null) most else ((freeMb - SPARE_MB) / PAIR_READER_MB).coerceIn(1L, most.toLong()).toInt()
+        }
+
+        /** A computer with less memory (MB) is small for [pairReaders]: 8 GB computers show a little less than 8192. */
+        private const val SMALL_RAM_MB = 12_000L
 
         /** E491: the threads of the PilResize step of [pictures] (the pictures are equal with 1 and 4 threads). */
         const val RESIZE_THREADS = 2

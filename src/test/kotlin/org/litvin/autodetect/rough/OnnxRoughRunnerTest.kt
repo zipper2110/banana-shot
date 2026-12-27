@@ -109,12 +109,12 @@ class OnnxRoughRunnerTest {
         val runner = OnnxRoughRunner(dir, dir, "ffmpeg", "ffprobe", threads = 16)
         val video = DetectVideo.ofFiles(listOf(File(dir, "a.mp4") to 600_000L, File(dir, "b.mp4") to 300_000L))
         assertEquals(900 * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, null)!!, 1e-9)
-        val out = OnnxRoughRunner.OUTSIDE_COST
+        fun time(read: Double, length: Double) = read * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND + OnnxRoughRunner.outsideSeconds(read, length)
         // the range 650 to 800 s is in file b (600 to 900 s): its seconds 0 to 200 and the 60 s margin after the range,
-        // and the other 40 s at the outside cost
-        assertEquals((260 + 40 * out) * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, 650_000L..800_000L)!!, 1e-9)
+        // and the other 40 s at the outside time
+        assertEquals(time(260.0, 300.0), runner.estimateSeconds(video, 650_000L..800_000L)!!, 1e-9)
         // the range 500 to 700 s: file a from 440 s to its end (160 s), file b from 0 to 160 s; outside: 440 s and 140 s
-        assertEquals((320 + 580 * out) * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND, runner.estimateSeconds(video, 500_000L..700_000L)!!, 1e-9)
+        assertEquals(time(160.0, 600.0) + time(160.0, 300.0), runner.estimateSeconds(video, 500_000L..700_000L)!!, 1e-9)
         assertEquals(true, runner.supportsSeveralFiles)
     }
 
@@ -454,12 +454,11 @@ class OnnxRoughRunnerTest {
         val video = DetectVideo.ofFiles(listOf(File(dir, "v.mp4") to 6_204_227L))
         val range = 528_000L..6_076_000L
         runner.estimateSeconds(video, range)
-        val outside = OnnxRoughRunner.GPU_DECODE.outside
         var now = 0L
         val feed = runner.feed.apply { nowMs = { now } }
         feed.begin(DetectState.Running(dir, startedAtMs = 0, stageStartedAtMs = 0, ballPass = false,
-            videoSeconds = OnnxRoughRunner.costSeconds(range, 6204.227, outside),
-            weights = OnnxRoughRunner.rangeWeights(runner.stageWeights, range, 6204.227, outside)))
+            videoSeconds = OnnxRoughRunner.readSeconds(range, 6204.227),
+            weights = OnnxRoughRunner.rangeWeights(runner.stageWeights, range, 6204.227)))
         val parts = listOf(Triple("media", 0.0 to 1.0, 36.7), Triple("audio", 0.0 to 1.0, 51.6), Triple("image", 0.0 to 1.0, 161.9),
             Triple("rallies", 0.0 to 1.0, 3.0), Triple("serve", 0.0 to 1.0, 581.9), Triple("deepSearch", 0.0 to 0.8, 0.63 * 1065.5),
             Triple("deepSearch", 0.8 to 1.0, 0.63 * 393.1))
@@ -494,8 +493,7 @@ class OnnxRoughRunnerTest {
         assertEquals(600.231 * perSecond, runner.estimateSeconds(video, null)!!, 1e-6)
         // the range 100 to 200 s: file a from 40 to 260 s; the serve step only for the read seconds
         val read = 220.0
-        assertEquals((read + OnnxRoughRunner.OUTSIDE_COST * (300.972 - read)) * OnnxRoughRunner.SECONDS_PER_VIDEO_SECOND +
-            read * OnnxRoughRunner.SERVE_SECONDS, runner.estimateSeconds(video, 100_000L..200_000L)!!, 1e-6)
+        assertEquals(read * perSecond + OnnxRoughRunner.outsideSeconds(read, 300.972), runner.estimateSeconds(video, 100_000L..200_000L)!!, 1e-6)
     }
 
     @Test
@@ -534,9 +532,9 @@ class OnnxRoughRunnerTest {
         assertEquals(91.0 + m, OnnxRoughRunner.readSeconds(8_800_000L..8_891_000L, 8891.0))
         // the length of the video is not known: the range and both margins
         assertEquals(100.0 + 2 * m, OnnxRoughRunner.readSeconds(500_000L..600_000L, null))
-        // the cost: the read seconds and the other seconds at the outside cost
-        assertEquals(1971.0 + OnnxRoughRunner.OUTSIDE_COST * (8891.0 - 1971.0), OnnxRoughRunner.costSeconds(147_000L..1_998_000L, 8891.0)!!, 1e-9)
-        assertEquals(3600.0, OnnxRoughRunner.costSeconds(null, 3600.0))
+        // no time outside a full read, or when the length is not known
+        assertEquals(0.0, OnnxRoughRunner.outsideSeconds(3600.0, 3600.0))
+        assertEquals(0.0, OnnxRoughRunner.outsideSeconds(3600.0, null))
     }
 
     @Test
@@ -651,22 +649,36 @@ class OnnxRoughRunnerTest {
         val base = OnnxRoughRunner.STAGE_SECONDS + mapOf(DetectStage.SERVE to OnnxRoughRunner.SERVE_SECONDS)
         assertEquals(base, OnnxRoughRunner.rangeWeights(base, null, 7654.0))
         assertEquals(base, OnnxRoughRunner.rangeWeights(base, 1_790_000L..3_600_000L, null))
-        // m1016, range 1790 to 3600 s of 7654 s: the progress gives each stage weight x the cost seconds
+        // m1016, range 1790 to 3600 s of 7654 s: the progress gives each stage weight x the read seconds
         val range = 1_790_000L..3_600_000L
-        val cost = OnnxRoughRunner.costSeconds(range, 7654.0)!!
         val read = OnnxRoughRunner.readSeconds(range, 7654.0)!!
         val w = OnnxRoughRunner.rangeWeights(base, range, 7654.0)
-        fun time(stage: DetectStage) = w.getValue(stage) * cost
+        fun time(stage: DetectStage) = w.getValue(stage) * read
         // media and sound: the full video (measured: 46.8 s and 68.7 s; weights 6 and 7 s for each 900 s)
         assertEquals(base.getValue(DetectStage.MEDIA) * 7654.0, time(DetectStage.MEDIA), 1e-6)
         assertEquals(base.getValue(DetectStage.AUDIO) * 7654.0, time(DetectStage.AUDIO), 1e-6)
-        // image: the cost seconds (measured 1106 s before the E491 thread rule, times the E492 ratio 0.69); serve: the
-        // read seconds
-        assertEquals(base.getValue(DetectStage.IMAGE) * cost, time(DetectStage.IMAGE), 1e-6)
-        assertEquals(base.getValue(DetectStage.SERVE) * read, time(DetectStage.SERVE), 1e-6)
-        assertEquals(1106.0 * 0.69, time(DetectStage.IMAGE), 0.05 * 1106 * 0.69)
         assertEquals(46.8, time(DetectStage.MEDIA), 0.2 * 46.8)
         assertEquals(68.7, time(DetectStage.AUDIO), 0.2 * 68.7)
+        // image: the read seconds, and the picture pairs outside them; serve: the read seconds
+        assertEquals(base.getValue(DetectStage.IMAGE) * read + OnnxRoughRunner.OUTSIDE_SECONDS * (7654.0 - read), time(DetectStage.IMAGE), 1e-6)
+        assertEquals(base.getValue(DetectStage.SERVE) * read, time(DetectStage.SERVE), 1e-6)
+    }
+
+    /** The CPU reads the picture pairs outside the range, so a GPU makes only the read seconds faster (2026-12-27). */
+    @Test
+    fun `the time outside the range is the same with and with no GPU, and the progress and the estimate agree`(@TempDir dir: File) {
+        // "Dima set 2": 1321.8 to 3122.0 s of 7059 s
+        val range = 1_321_776L..3_122_044L
+        val video = DetectVideo.ofFiles(listOf(File(dir, "v.mp4") to 7_059_000L))
+        val read = OnnxRoughRunner.readSeconds(range, 7059.0)!!
+        for (gpu in listOf(true, false)) {
+            val runner = pcRunner(dir, gpuDecode = gpu, gpuModels = gpu)
+            val estimate = runner.estimateSeconds(video, range)!!
+            val w = OnnxRoughRunner.rangeWeights(runner.stageWeights, range, 7059.0)
+            val outside = (w.getValue(DetectStage.IMAGE) - runner.stageWeights.getValue(DetectStage.IMAGE)) * read
+            assertEquals(OnnxRoughRunner.OUTSIDE_SECONDS * (7059.0 - read), outside, 1e-6, "GPU $gpu")
+            assertEquals(1.0, w.values.sum() * read / estimate, 0.02, "GPU $gpu")
+        }
     }
 
     @Test

@@ -3222,7 +3222,12 @@ internal class RoughReview(
         null -> null
     }
 
-    private inner class RowRenderer : JComponent(), ListCellRenderer<Item> {
+    // A JPanel (not a plain JComponent) has an accessible context: the cards give their names to a screen reader
+    private inner class RowRenderer : JPanel(null), ListCellRenderer<Item> {
+        init {
+            isOpaque = false
+        }
+
         private var item: Item? = null
         private var selected = false
 

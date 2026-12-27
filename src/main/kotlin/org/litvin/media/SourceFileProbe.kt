@@ -30,6 +30,9 @@ data class SourcePicture(
     /** The frames in one second, or null when the file does not tell it. */
     val framesPerSecond: Double? get() = perSecond(rate)
 
+    /** The average of the frames in one second, as mpv uses it. */
+    val averageFramesPerSecond: Double? get() = perSecond(averageFrameRate) ?: framesPerSecond
+
     override fun toString(): String = listOfNotNull(
         "video", codec, "${width}x$height", frameRate, pixelFormat,
         "pixels $sampleAspect".takeIf { sampleAspect != SQUARE_PIXELS },

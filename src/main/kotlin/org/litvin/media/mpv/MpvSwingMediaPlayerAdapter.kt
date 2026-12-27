@@ -158,6 +158,9 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
     @Volatile private var pendingSeekMs: Long? = null
     @Volatile private var frameDurationMs = 40L
     @Volatile private var framesPerSecond = 0.0
+
+    /** The frame rates and the sound of a source of several files (B-100). Null for one video file. */
+    @Volatile private var joined: JoinedPreview? = null
     /** The time of the frame that the last frame step shows. It has the exact frame time, so many steps do not drift. */
     @Volatile private var frameStepCursorMs: Double? = null
     @Volatile private var playbackRate = 1.0f
@@ -541,7 +544,13 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         mpv.setProperty("pause", "yes")
         // A new mpv instance (after a sleep or a removed canvas) does not know the sound of the replay.
         applyReplaySound(mpv)
-        mpv.command("loadfile", file.absolutePath, "replace", "-1", "start=$startSeconds")
+        val source = JoinedPreview.of(file.absolutePath)
+        joined = source
+        // The longest frame, so that the time after a seek is always near its target.
+        source?.longestFrameMs?.let { frameDurationMs = ceil(it).toLong().coerceAtLeast(1L) }
+        mpv.setProperty("af", source?.audioFilter.orEmpty())
+        val path = source?.mpvPath { SilenceFile.path() } ?: file.absolutePath
+        mpv.command("loadfile", path, "replace", "-1", "start=$startSeconds")
     }
 
     override fun setSubtitleFile(file: File): Boolean {
@@ -624,8 +633,8 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
     }
 
     override fun stepFrameForward(maximumTimeMs: Long): Long {
-        val frame = exactFrameMs()
         val base = frameStepCursorMs ?: currentTimeMs().toDouble()
+        val frame = frameMsAt(base)
         val limit = maximumTimeMs.coerceAtLeast(0L).toDouble()
         val target = (base + frame).coerceAtMost(limit)
         if (target >= limit) {
@@ -639,10 +648,10 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
     }
 
     override fun stepFrameBackward(minimumTimeMs: Long): Long {
-        val frame = exactFrameMs()
         val minimum = minimumTimeMs.coerceAtLeast(0L).toDouble()
         val base = frameStepCursorMs ?: currentTimeMs().toDouble()
-        val target = (base - frame).coerceAtLeast(minimum)
+        val target = (joined?.previousFrameMs(base) ?: (base - frameMsAt(base))).coerceAtLeast(minimum)
+        val frame = frameMsAt(target)
         // The frame nearest to the target. A seek to the target itself can show the next frame when the target is
         // some ms after the frame start.
         seekFrameFrom((target - frame / 2).coerceAtLeast(minimum))
@@ -650,15 +659,17 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
         return target.roundToLong()
     }
 
-    /** The time of one frame, without rounding. */
-    private fun exactFrameMs(): Double = if (framesPerSecond > 0.0) 1000.0 / framesPerSecond else frameDurationMs.toDouble()
+    /** The time of one frame at [timeMs], without rounding. The files of one source can have different frame rates (B-100). */
+    private fun frameMsAt(timeMs: Double): Double = joined?.frameMsAt(timeMs)
+        ?: if (framesPerSecond > 0.0) 1000.0 / framesPerSecond else frameDurationMs.toDouble()
 
     /** Shows the first frame at or after [fromMs]. mpv also shows a frame up to 5 ms before the target, so the seek goes 5 ms later. */
     private fun seekFrameFrom(fromMs: Double) {
         seekExact(fromMs.roundToLong() + MpvFrameReader.HR_SEEK_TOLERANCE_MS)
     }
 
-    override fun frameRate(): Double? = framesPerSecond.takeIf { it > 0.0 }
+    override fun frameRate(): Double? =
+        joined?.frameMsAt(lastKnownTimeMs.toDouble())?.let { 1000.0 / it } ?: framesPerSecond.takeIf { it > 0.0 }
 
     override fun nextFrame() {
         core?.command("frame-step")
@@ -956,7 +967,8 @@ class MpvSwingMediaPlayerAdapter(errorViews: VideoErrorViewFactory? = null) : Sw
                 val fps = event.propertyDouble() ?: 0.0
                 if (fps > 0.0) {
                     framesPerSecond = fps
-                    frameDurationMs = ceil(1000.0 / fps).toLong().coerceAtLeast(1L)
+                    // For several files, mpv gives the frame rate of the first file.
+                    if (joined?.longestFrameMs == null) frameDurationMs = ceil(1000.0 / fps).toLong().coerceAtLeast(1L)
                 }
             }
             "video-params/w" -> videoWidth = event.int64OrZero(format)

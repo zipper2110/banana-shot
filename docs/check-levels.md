@@ -55,7 +55,7 @@ session, the test worker, owns the regression.
   run. Thus the run of the newest commit covers all changes.
 - The test worker collects the requests. When no push came for about
   10 minutes, or when the manager says so, it reads the result of the newest
-  commit.
+  commit that has runs (a `[skip ci]` commit has none).
 - For each failure it finds the change that caused it, and it reports to the
   worker of that change: the test, the error, and the commit.
 - A Mac job that got no runner, and the known crash of the Mac runner (B-64),

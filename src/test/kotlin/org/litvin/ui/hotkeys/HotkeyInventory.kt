@@ -303,7 +303,7 @@ internal object HotkeyInventory {
         "PointsScoring.kt: bind(AppShortcuts.PREVIOUS_PACK.keyStroke, \"points.previousPack\") { goToPack(-1) }" to listOf("points-pack"),
         "PointsScoring.kt: bind(AppShortcuts.PREVIOUS_POINT.keyStroke, \"points.previousPoint\") {" to listOf("points-previous"),
         "PointsScoring.kt: bind(AppShortcuts.SWITCH_SERVE.keyStroke, \"points.switchServe\") { switchServer() }" to listOf("points-switch-serve"),
-        "PoorDetectionDialog.kt: DialogKit.onEscape(this) { finish(PoorDetectionOutcome.CLOSED, null, null, onDone) }" to listOf("dialog-poor-detection-esc"),
+        "PoorDetectionDialog.kt: DialogKit.onEscape(this) { finish(PoorDetectionOutcome.CLOSED, null, onDone) }" to listOf("dialog-poor-detection-esc"),
         "ProjectVideos.kt: DialogKit.onEscape(this) { dispose() }" to listOf("dialog-project-keys"),
         "ProjectVideos.kt: rootPane.defaultButton = closeButton" to listOf("dialog-project-keys"),
         "RatingDialog.kt: DialogKit.onEscape(this) { dispose() }" to listOf("dialog-rating-keys"),

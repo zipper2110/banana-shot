@@ -403,17 +403,21 @@ object SwingApplicationFactory {
             }
             // B-87 (the author, 2026-12-23): the window after a poor detection. It waits as the rating request does, and
             // it sends through the feedback form, with no log. The rating request does not open for a run that showed it.
+            // The author, 2026-12-27: also after the second failed detection in a row, and from "Send a report" of the
+            // failed page. There the error and the end of the detection log go with the report.
             val poorPrompt = org.litvin.ui.feedback.PoorDetectionPrompt(
                 org.litvin.ui.feedback.PreferencesPoorDetectionMemory(applicationPreferences),
                 hints,
                 owner = { frame.rootPane },
                 canShow = { frame.isShowing && detectSetup?.engine?.state !is org.litvin.autodetect.DetectState.Running },
                 open = { facts, showStop, done ->
-                    org.litvin.ui.feedback.PoorDetectionDialog(frame, facts, feedbackPreferences.email, showStop, done).isVisible = true
+                    org.litvin.ui.feedback.PoorDetectionDialog(frame, facts, feedbackPreferences.email, showStop, { feedback.dataText(it.request(), it.email) }, done).isVisible = true
                 },
-                send = { message, email -> feedback.sendNow(FeedbackRequest(FeedbackTopic.PROBLEM, message = message), email) },
+                send = { report -> feedback.sendNow(report.request(), report.email) },
             )
             org.litvin.ui.tabs.points.detect.PoorDetectionAsk.open = poorPrompt::ask
+            org.litvin.ui.tabs.points.detect.PoorDetectionAsk.report = poorPrompt::report
+            detectSetup?.engine?.listen(org.litvin.ui.feedback.DetectFailureWatch(poorPrompt)::onState)
             val commentStyles = PreferencesCommentStyleDefaults(applicationPreferences)
             val scoreboardPreferences = services.preferences.node(PreferencesProvider.SCOREBOARD)
             // The default scoring mode of new projects (B-68). The Points tab and More > Settings share it.

@@ -48,6 +48,13 @@ internal object PoorDetectionAsk {
     var open: (PoorDetection.Facts) -> Boolean = { false }
 
     /**
+     * The user clicked "Send a report" on the failed page: opens the window for the failure at once
+     * ([org.litvin.ui.feedback.PoorDetectionPrompt.report]). The app sets it at the start, as [open].
+     */
+    @Volatile
+    var report: (PoorDetection.Failure) -> Unit = {}
+
+    /**
      * The first moment: the run of [importFile] is added with [points] points in [rangeSeconds]. Writes the record of
      * the run, and asks when the result is almost empty.
      */

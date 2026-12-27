@@ -784,7 +784,7 @@ class RoughWizardTest {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
                 assertEquals(3, wizard.steps.crossed)
                 // The user (2026-12-16): a way back to change the settings, next to "Try again"
-                assertEquals(setOf("detect-start-over", "detect-try-again"), buttons(frame))
+                assertEquals(setOf("detect-send-report", "detect-start-over", "detect-try-again"), buttons(frame))
                 frame.button("detect-start-over").doClick()
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
                 assertEquals(1, engine.resets)
@@ -825,7 +825,7 @@ class RoughWizardTest {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)                 // not the progress with no next step
                 assertEquals(tr("detect.wiz.importFailed"), text(frame, "detect-failed-error"))
                 assertEquals(tr("detect.wiz.failed.importNote"), text(frame, "detect-failed-note"))
-                assertEquals(setOf("detect-start-over", "detect-try-again"), buttons(frame) - "detect-close")
+                assertEquals(setOf("detect-send-report", "detect-start-over", "detect-try-again"), buttons(frame) - "detect-close")
                 host.plan = ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), listOf(ImportRow(0, pointId = "a")))
                 frame.button("detect-try-again").doClick()                         // the import works now
                 assertEquals(2, host.imports.size)
@@ -852,7 +852,7 @@ class RoughWizardTest {
                 assertTrue(host.imports.isEmpty())
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
                 assertEquals(tr("detect.wiz.failed.importNoteOver"), text(frame, "detect-failed-note"))
-                assertEquals(setOf("detect-start-over"), buttons(frame) - "detect-close")
+                assertEquals(setOf("detect-send-report", "detect-start-over"), buttons(frame) - "detect-close")
                 frame.button("detect-start-over").doClick()
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
             }
@@ -870,7 +870,7 @@ class RoughWizardTest {
             edt { engine.publish(DetectState.Failed(root.project, "The match range is shorter than 10 s", File(work, "run.log"))) }
             edt {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
-                assertEquals(setOf("detect-start-over"), buttons(frame))
+                assertEquals(setOf("detect-send-report", "detect-start-over"), buttons(frame))
                 assertEquals(tr("detect.wiz.failed.rangeNote", "seconds" to 10), text(frame, "detect-failed-note"))
                 frame.button("detect-start-over").doClick()
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
@@ -1069,6 +1069,35 @@ class RoughWizardTest {
                 frame.button("detect-try-again").doClick()
                 assertEquals(1, engine.starts.size)
             }
+        }
+    }
+
+    @Test
+    fun `Send a report shows on the page of an error and gives the masked failure, and not after a stop (B-87)`() = withRoot { root ->
+        val before = PoorDetectionAsk.report
+        val reports = ArrayList<PoorDetection.Failure>()
+        PoorDetectionAsk.report = { reports += it }
+        try {
+            val log = File(root.work.apply { mkdirs() }, "run.log")
+            log.writeText("@stage media start\n@error bad-video ${root.video.name}\n")
+            for (message in listOf("bad-video ${root.video.name}", null)) {
+                val engine = FakeEngine()
+                engine.state = DetectState.Running(root.project, DetectStage.MEDIA, 0.2, System.currentTimeMillis(), videoSeconds = 600.0, ballPass = false)
+                wizard(root, engine) { wizard, frame ->
+                    edt { engine.publish(DetectState.Failed(root.project, message, log, listOf(root.video))) }
+                    edt {
+                        assertEquals(RoughWizard.Step.FAILED, wizard.step)
+                        if (message == null) assertNull(frame.find("detect-send-report")) else frame.button("detect-send-report").doClick()
+                    }
+                }
+            }
+            val failure = reports.single()
+            val masked = "<video>.${root.video.extension}"
+            assertTrue(root.video.name in failure.shown)
+            assertEquals("bad-video $masked\n\nOn the screen: " + tr("detect.error.badVideo", "file" to masked), failure.error)
+            assertEquals("run.log:\n@stage media start\n@error bad-video $masked\n", failure.log)
+        } finally {
+            PoorDetectionAsk.report = before
         }
     }
 

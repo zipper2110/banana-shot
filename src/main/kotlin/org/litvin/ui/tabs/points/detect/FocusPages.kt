@@ -251,7 +251,7 @@ internal object FocusPages {
      * The main part of a failed or stopped run: the strip of the steps of the run (.pipe) and the "What happened"
      * card. A failed import has only the card with the error.
      */
-    fun failedMain(run: EarlierRun?, stopped: Boolean, state: DetectState.Failed?, serve: Boolean, errorText: String?): JComponent? {
+    fun failedMain(run: EarlierRun?, stopped: Boolean, state: DetectState.Failed?, serve: Boolean, errorText: String?, report: JComponent? = null): JComponent? {
         val error = errorText ?: state?.message?.let(DetectTexts::error) ?: run?.error
         val parts = Stack(gap = FocusLayout.PART_GAP).apply { name = "detect-failed" }
         val states = failedStages(run, stopped, serve, errorText != null)
@@ -268,7 +268,7 @@ internal object FocusPages {
             }
             if (!stopped) state?.logFile?.let { add(Fact(WizardTexts.LOG_FILE, it.absolutePath, Fact.Kind.PATH, "detect-failed-log")) }
         }
-        if (facts.isNotEmpty()) parts.add(FactsCard(WizardTexts.WHAT_HAPPENED, facts, "detect-failed-facts"))
+        if (facts.isNotEmpty()) parts.add(FactsCard(WizardTexts.WHAT_HAPPENED, facts, "detect-failed-facts", report.takeUnless { stopped }))
         return parts.takeIf { it.componentCount > 0 }
     }
 

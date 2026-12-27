@@ -7,12 +7,19 @@ import org.litvin.feedback.FeedbackTopic
  *
  * [message] is a start text for the message. The form adds it after the text of the draft, if the draft does not
  * already contain it.
+ *
+ * [log] (B-87): the log text of this request. With [attachLog], it goes in place of the log files of the app.
+ *
+ * [alone] (B-87): the request does not mix with the draft of the form: it is a new report with only these values. The draft
+ * comes back after the send.
  */
 data class FeedbackRequest(
     val topic: FeedbackTopic? = null,
     val error: String? = null,
     val attachLog: Boolean = false,
     val message: String? = null,
+    val log: String? = null,
+    val alone: Boolean = false,
 )
 
 /** After a successful send, the form closes and starts a new report, so there is no "sent" phase. */
@@ -23,6 +30,8 @@ data class FeedbackViewState(
     val message: String = "",
     val email: String = "",
     val attachLog: Boolean = false,
+    /** The log text of the entry point (B-87), or null for the log files of the app. */
+    val logText: String? = null,
     /** The text of the error dialog that opened the form, or null. */
     val error: String? = null,
     /** The app version, the version of Windows, and the Java version. */
@@ -76,4 +85,10 @@ interface FeedbackPresenter {
     fun attach(view: FeedbackView)
     fun detach()
     fun onIntent(intent: FeedbackIntent)
+
+    /**
+     * The exact data that [request] with [email] sends, for a window with its own form (B-87). [request] is
+     * [FeedbackRequest.alone] and valid.
+     */
+    fun dataText(request: FeedbackRequest, email: String): String
 }

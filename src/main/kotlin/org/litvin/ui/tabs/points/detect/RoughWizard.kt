@@ -619,8 +619,29 @@ internal class RoughWizard(
             else -> WizardTexts.SAVED_NOTE
         }
         val hero = FocusPages.failedHero(failure, failureStopped, hasServe(), note, importError)
-        val main = FocusPages.failedMain(failure, failureStopped, engine.state as? DetectState.Failed, hasServe(), importError)
+        val main = FocusPages.failedMain(failure, failureStopped, engine.state as? DetectState.Failed, hasServe(), importError, reportButton())
         return FocusPage(focusSteps, FocusCard(hero, main, foot, "detect-failed-card"))
+    }
+
+    /**
+     * B-87 (the author, 2026-12-27): "Send a report" in the head of the "What happened" card, next to the error. It is not
+     * in the action bar: the bar has no room for it with the long texts of some languages. Null for a stop by the user.
+     */
+    private fun reportButton(): JComponent? {
+        if (failureStopped) return null
+        val failed = (engine.state as? DetectState.Failed)?.takeIf { mine(it) }
+        if (importError == null && failed?.message == null) return null
+        return UiButton(tr("detect.wiz.sendReport"), Material2OutlinedMZ.MAIL_OUTLINE, UiButton.Kind.SECONDARY, UiButton.SMALL_HEIGHT).apply {
+            name = "detect-send-report"
+            toolTipText = tr("detect.wiz.sendReport.tip")
+            addActionListener { failureReport(failed)?.let(PoorDetectionAsk.report) }
+        }
+    }
+
+    /** The failure of the page for a report: the failed import, or the failed run [failed]. */
+    private fun failureReport(failed: DetectState.Failed?): PoorDetection.Failure? {
+        val import = importError ?: return failed?.let(PoorDetection.Failure::of)
+        return PoorDetection.Failure.of(host.projectDir, import, import, workFolder()?.let { File(it, "run.log") }, runVideo()?.files.orEmpty())
     }
 
     /** A button of the action bar. */

@@ -9,6 +9,9 @@ data class TrimRange(val startMs: Long, val endMs: Long) {
 
     operator fun contains(ms: Long): Boolean = ms in startMs..endMs
 
+    /** The time in the range that is nearest to [ms]: a time before the range gives the start, a time after it the end. */
+    fun nearest(ms: Long): Long = ms.coerceIn(startMs, endMs)
+
     companion object {
         /** The shortest trimmed video. */
         const val MIN_LENGTH_MS = 1_000L

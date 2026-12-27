@@ -135,6 +135,10 @@ class DefaultAdjustVideoPresenter(
                 noteTransformChange { previous -> previous.copy(backgroundColor = color) }
             }
             is AdjustVideoIntent.PlayheadMoved -> movePlayhead(intent.ms)
+            is AdjustVideoIntent.VideoDurationKnown -> {
+                val duration = intent.durationMs.coerceAtLeast(0L)
+                if (duration != state.durationMs) updateState { it.copy(durationMs = duration) }
+            }
             is AdjustVideoIntent.SetTrim -> setTrim(intent.end, state.playheadMs, intent.durationMs)
             is AdjustVideoIntent.SetTrimAt -> setTrim(intent.end, intent.ms, intent.durationMs)
             is AdjustVideoIntent.GoToTrim -> {
@@ -313,6 +317,8 @@ class DefaultAdjustVideoPresenter(
                 adjustments = adjustments.get(),
                 sourceVideo = source?.takeIf { sourceExists },
                 points = readPoints(),
+                // The player tells the length of the new video when it is ready.
+                durationMs = 0L,
             )
         }
         countedColors = colorsOf(state.editing)

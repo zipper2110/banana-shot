@@ -165,4 +165,41 @@ class DefaultAdjustVideoPresenterChangePointsTest {
         assertTrue(adjustments.get().colorKeys.isEmpty())
         assertEquals(listOf(4_000L), adjustments.get().geometryKeys.map { it.atMs })
     }
+
+    @Test
+    fun `with a trim, previous and next stay in the trim, and an edit changes the change point before the trim start`() = onEdt {
+        // Color change points at 2 s (before the trim), 12 s, 18 s and 40 s (after the trim); the trim is 10-30 s.
+        adjustments.set(
+            AdjustmentsV1(
+                trimStartMs = 10_000L,
+                trimEndMs = 30_000L,
+                colorKeys = listOf(2_000L, 12_000L, 18_000L, 40_000L).map { ColorKeyV1(atMs = it) },
+            ),
+        )
+        presenter.attach(view)
+        presenter.onActivated()
+        presenter.onIntent(AdjustVideoIntent.SelectSection(AdjustSection.COLORS))
+        presenter.onIntent(AdjustVideoIntent.PlayheadMoved(10_000))
+        // The length is not known yet: no limit
+        assertEquals(2_000L, view.state.previousChangePointMs)
+        presenter.onIntent(AdjustVideoIntent.VideoDurationKnown(60_000))
+        assertEquals(null, view.state.previousChangePointMs)
+        assertEquals(12_000L, view.state.nextChangePointMs)
+        assertTrue(view.state.changePoints.activeOutsideWindow)
+
+        // The controls edit the change point at 2 s, as before: it sets the colors at the trim start
+        presenter.onIntent(AdjustVideoIntent.ChangeColors(AdjustmentsV1(brightness = 1.2f)))
+        assertEquals(1.2f, adjustments.get().colorKeys.first { it.atMs == 2_000L }.brightness)
+
+        presenter.onIntent(AdjustVideoIntent.PlayheadMoved(18_000))
+        presenter.onIntent(AdjustVideoIntent.GoToNextChangePoint)
+        assertTrue(view.effects.none { it == AdjustVideoViewEffect.SeekTo(40_000) })   // no seek after the trim end
+        presenter.onIntent(AdjustVideoIntent.GoToPreviousChangePoint)
+        assertEquals(AdjustVideoViewEffect.SeekTo(12_000), view.effects.last())
+
+        // The Trim sub-tab and the stored file do not change
+        assertEquals(listOf(2_000L, 12_000L, 18_000L, 40_000L), adjustments.get().colorKeys.map { it.atMs })
+        assertEquals(10_000L, adjustments.get().trimStartMs)
+        assertEquals(30_000L, adjustments.get().trimEndMs)
+    }
 }

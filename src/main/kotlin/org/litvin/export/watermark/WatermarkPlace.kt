@@ -3,7 +3,6 @@ package org.litvin.export.watermark
 import org.litvin.AssOverlayWriter
 import org.litvin.CommentOverlaySpan
 import org.litvin.OverlaySpan
-import org.litvin.export.ExportReplay
 import org.litvin.export.ExportTrim
 import org.litvin.export.comments.CommentAss
 import org.litvin.points.PointV1
@@ -45,7 +44,7 @@ object WatermarkPlace {
         boards: List<OverlaySpan>,
         settings: ScoreboardSettingsV1,
         comments: List<CommentOverlaySpan>,
-        replays: List<ExportReplay>,
+        hasReplayBadge: Boolean,
         videoMs: Long?,
         width: Int,
         height: Int,
@@ -59,7 +58,7 @@ object WatermarkPlace {
             val coveredMs = commentBoxes.filter { (box, _) -> box.intersects(mark) }.sumOf { (_, ms) -> ms }
             boardBoxes.none { it.intersects(mark) } &&
                 (videoMs == null || coveredMs < videoMs * COMMENT_SHARE) &&
-                (corner != ScoreboardPosition.TOP_RIGHT || replays.none { !it.badgeText.isNullOrBlank() })
+                (corner != ScoreboardPosition.TOP_RIGHT || !hasReplayBadge)
         } ?: ScoreboardPosition.BOTTOM_RIGHT
     }
 

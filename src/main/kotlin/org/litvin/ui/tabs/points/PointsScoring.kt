@@ -6,9 +6,13 @@ import org.litvin.OverlaySpan
 import org.litvin.ScoreboardComponent
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.ScoreboardTiming
+import org.litvin.export.ExportPlanner
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
 import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.export.watermark.WatermarkPlace
+import org.litvin.export.watermark.WatermarkPreview
+import org.litvin.points.CommentV1
 import org.litvin.points.PointV1
 import org.litvin.scoring.ClipKind
 import org.litvin.scoring.ClipOutcome
@@ -131,6 +135,10 @@ internal class PointsScoring(
     private val onFirstScoreSettings: (Sport) -> Unit = {},
     /** Override score: the dialog gives the new score, or null on Cancel. Tests give their own answer. */
     private val overrideEditor: (Component, OverrideScoreInput) -> ScoreOverrideV1? = { parent, input -> OverrideScoreDialog.show(parent, input) },
+    /** The comments of the project. The watermark keeps away from a comment that stays in its corner (B-101). */
+    private val comments: () -> List<CommentV1> = { emptyList() },
+    /** The length of the source video, or null when it is not known. */
+    private val videoMs: () -> Long? = { null },
 ) {
     /**
      * The serve button and the outcome buttons, in the point bar under the video.
@@ -212,6 +220,28 @@ internal class PointsScoring(
     private var previewStyle: ScoreboardSettingsV1? = null
     private fun style(): ScoreboardSettingsV1 = previewStyle ?: score.scoreboard
 
+    /**
+     * The watermark on the video of this tab and of the review (B-101). A video has it when the detection made one of its
+     * points and the switch in the scoreboard settings is on.
+     */
+    val watermark = WatermarkPreview(::watermarkContent)
+
+    private fun watermarkContent(): WatermarkPreview.Content? {
+        if (!hasWatermark()) return null
+        return WatermarkPreview.Content(
+            boards = spans,
+            settings = style(),
+            videoMs = videoMs(),
+            hasReplayBadge = points.any { point -> point.replays.any { it.showBadge } },
+            comments = { ExportPlanner.buildCommentOverlayTimeline(comments(), emptyList(), idleTrim = false) },
+        )
+    }
+
+    private fun hasWatermark(): Boolean = style().showWatermark && WatermarkPlace.hasDetectedPoint(points)
+
+    /** [style] without the line with the app name while the watermark shows, as in the export. */
+    private fun boardStyle(): ScoreboardSettingsV1 = if (hasWatermark()) WatermarkPlace.boardSettings(style()) else style()
+
     private var projectDir: String? = null
 
     // The language of the texts in the video. The scoreboard on the video shows it (B-11 E5-T4).
@@ -267,13 +297,14 @@ internal class PointsScoring(
         if (!redraw && span == shownSpan && (span == null) == (scene == null)) return
         shownSpan = span
         scene = span?.let {
-            runCatching { I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(it), style()) } }.getOrNull()
+            runCatching { I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(it), boardStyle()) } }.getOrNull()
         }
         onOverlayChanged()
     }
 
     // The scoreboard of the review window (A82): the span and the scene that it showed last.
     private var reviewSpan: OverlaySpan? = null
+    private var reviewStyle: ScoreboardSettingsV1? = null
     private var reviewScene: ScoreboardScene? = null
 
     /**
@@ -283,13 +314,15 @@ internal class PointsScoring(
      */
     fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? {
         val span = spans.lastOrNull { it.startMs <= timeMs && timeMs < it.endMs } ?: return null
-        if (span != reviewSpan) {
+        val style = boardStyle()
+        if (span != reviewSpan || style != reviewStyle) {
             reviewSpan = span
+            reviewStyle = style
             reviewScene = runCatching {
-                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(span), style()) }
+                I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(ScoreboardComponent.display(span), style) }
             }.getOrNull()
         }
-        return reviewScene?.let { it to style() }
+        return reviewScene?.let { it to style }
     }
 
     /** The ASS events of the scoreboard in [area], or nothing when no point is selected. */
@@ -914,7 +947,7 @@ internal class PointsScoring(
             )
             ScoreboardSettingsDialog.show(
                 controls, score.scoreboard, sample, loadFrame, takeCreditRequest, videoLanguage = videoLanguage, timing = timing,
-                sport = score.sport,
+                sport = score.sport, watermarkCorner = watermark::corner,
             ) { preview ->
                 previewStyle = preview
                 // The start and the end settings change the spans, so the preview builds them again.

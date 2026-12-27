@@ -63,9 +63,15 @@ internal object ReviewChipsAss {
 
     /**
      * The boxes of [chips] in the video [area] (overlay pixels). [board] is the box of the scoreboard in the same pixels,
-     * or null when the video shows no scoreboard.
+     * or null when the video shows no scoreboard. [watermark] is the box of the watermark (B-101), or null.
      */
-    fun place(chips: List<VideoChip>, area: Rectangle2D.Double, scale: Double = 1.0, board: Rectangle2D? = null): List<Placed> {
+    fun place(
+        chips: List<VideoChip>,
+        area: Rectangle2D.Double,
+        scale: Double = 1.0,
+        board: Rectangle2D? = null,
+        watermark: Rectangle2D? = null,
+    ): List<Placed> {
         val shown = chips.filter { it.text.isNotBlank() }
         if (shown.isEmpty()) return emptyList()
         val height = HEIGHT * scale
@@ -76,7 +82,7 @@ internal object ReviewChipsAss {
             Triple(chip, family, ScoreboardFonts.textWidth(chip.text, family, true, fontSize) + 2 * PAD_X * scale)
         }
         val rowWidth = sized.sumOf { it.third } + gap * (sized.size - 1)
-        val row = row(corner(area, rowWidth, height, scale, board), area, rowWidth, height, scale)
+        val row = row(corner(area, rowWidth, height, scale, board, watermark), area, rowWidth, height, scale)
         var x = row.x
         return sized.map { (chip, family, width) ->
             Placed(chip, x, row.y, width, height, fontSize, family).also { x += width + gap }
@@ -85,13 +91,24 @@ internal object ReviewChipsAss {
 
     /**
      * The corner of the row of chips: the first corner of [Corner] where the row does not touch [board] (with a [GAP]
-     * around it). With no board, or with no free corner, the top right.
+     * around it) or the [watermark]. With no such corner, the first corner that does not touch [board]. With no free
+     * corner, the top right.
      */
-    internal fun corner(area: Rectangle2D.Double, rowWidth: Double, rowHeight: Double, scale: Double, board: Rectangle2D?): Corner {
-        if (board == null || board.isEmpty) return Corner.TOP_RIGHT
+    internal fun corner(
+        area: Rectangle2D.Double,
+        rowWidth: Double,
+        rowHeight: Double,
+        scale: Double,
+        board: Rectangle2D?,
+        watermark: Rectangle2D? = null,
+    ): Corner {
         val gap = GAP * scale
-        val keepOut = Rectangle2D.Double(board.x - gap, board.y - gap, board.width + 2 * gap, board.height + 2 * gap)
-        return Corner.entries.firstOrNull { !row(it, area, rowWidth, rowHeight, scale).intersects(keepOut) } ?: Corner.TOP_RIGHT
+        fun free(corner: Corner, box: Rectangle2D?): Boolean = box == null || box.isEmpty ||
+            !row(corner, area, rowWidth, rowHeight, scale)
+                .intersects(box.x - gap, box.y - gap, box.width + 2 * gap, box.height + 2 * gap)
+        return Corner.entries.firstOrNull { free(it, board) && free(it, watermark) }
+            ?: Corner.entries.firstOrNull { free(it, board) }
+            ?: Corner.TOP_RIGHT
     }
 
     private fun row(corner: Corner, area: Rectangle2D.Double, rowWidth: Double, rowHeight: Double, scale: Double): Rectangle2D.Double {
@@ -106,8 +123,16 @@ internal object ReviewChipsAss {
      * video; if the scoreboard is at the bottom, at the top"): a yellow pill in the first corner where it does not touch
      * the scoreboard [board] or the [chips] (with a [GAP] around them). The bottom corners come first, or the top corners
      * when the board is in the lower half of the video. With no free corner, the first corner. Null for a blank [text].
+     * The label also keeps away from the [watermark] (B-101), when a corner is free then.
      */
-    fun placeWarning(text: String, area: Rectangle2D.Double, scale: Double = 1.0, board: Rectangle2D? = null, chips: List<Placed> = emptyList()): Placed? {
+    fun placeWarning(
+        text: String,
+        area: Rectangle2D.Double,
+        scale: Double = 1.0,
+        board: Rectangle2D? = null,
+        chips: List<Placed> = emptyList(),
+        watermark: Rectangle2D? = null,
+    ): Placed? {
         if (text.isBlank()) return null
         val height = HEIGHT * scale
         val fontSize = FONT_SIZE * scale
@@ -118,7 +143,9 @@ internal object ReviewChipsAss {
             .map { Rectangle2D.Double(it.x - gap, it.y - gap, it.width + 2 * gap, it.height + 2 * gap) }
         val boardBelow = board != null && !board.isEmpty && board.centerY > area.centerY
         val order = if (boardBelow) WARNING_CORNERS.sortedBy { !it.top } else WARNING_CORNERS
-        val corner = order.firstOrNull { c -> keepOut.none { row(c, area, width, height, scale).intersects(it) } } ?: order.first()
+        val free = order.filter { c -> keepOut.none { row(c, area, width, height, scale).intersects(it) } }
+        val corner = free.firstOrNull { c -> watermark == null || !row(c, area, width, height, scale).intersects(watermark) }
+            ?: free.firstOrNull() ?: order.first()
         val box = row(corner, area, width, height, scale)
         return Placed(VideoChip(text, VideoChip.Kind.CHECK), box.x, box.y, width, height, fontSize, family)
     }

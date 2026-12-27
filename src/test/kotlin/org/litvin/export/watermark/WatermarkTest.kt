@@ -248,7 +248,8 @@ class WatermarkTest {
             assertEquals(2, closed.size)
             val x = Regex("""\\pos\(([0-9.]+),""").find(closed.last())!!.groupValues[1].toDouble()
             val left = corner == ScoreboardPosition.TOP_LEFT || corner == ScoreboardPosition.BOTTOM_LEFT
-            assertEquals(if (left) 82.4 else 1920 - 82.4, x, 0.2)
+            // The margin is 1.4 % of the width, and the ball is 1.9 em of 1.755 % of the width.
+            assertEquals(if (left) 58.9 else 1920 - 58.9, x, 0.1)
         }
     }
 
@@ -267,6 +268,27 @@ class WatermarkTest {
         assertTrue(ExportPreviewOverlay.events(job, PreviewOverlay.Video(10_000), area, 1.0).any { WatermarkAss.NAME in it })
         assertTrue(ExportPreviewOverlay.events(job, PreviewOverlay.Video(10_000), area, 1.0).none { ScoreboardSettingsV1.APP_CREDIT in it })
         assertTrue(ExportPreviewOverlay.events(job, PreviewOverlay.Video(10_000), area).none { WatermarkAss.NAME in it })
+    }
+
+    @Test
+    fun `the preview of the source has the corner of the export and follows the switch`() {
+        var content: WatermarkPreview.Content? = WatermarkPreview.Content(
+            boards = emptyList(), settings = ScoreboardSettingsV1(), videoMs = 600_000, hasReplayBadge = false,
+        )
+        val preview = WatermarkPreview { content }
+        val area = Rectangle2D.Double(100.0, 50.0, 1280.0, 720.0)
+
+        assertEquals(1.0, preview.opennessAt(10_000))
+        assertEquals(0.0, preview.opennessAt(90_000)!!, 1e-9)
+        assertEquals(ScoreboardPosition.BOTTOM_RIGHT, preview.corner(1280, 720))
+        assertEquals(6, preview.events(area, 1.0).size)
+        val box = preview.box(area)!!
+        assertEquals(1380 - 0.014 * 1280, box.maxX, 0.1)
+
+        content = null
+        assertNull(preview.opennessAt(10_000))
+        assertNull(preview.box(area))
+        assertTrue(preview.events(area, 1.0).isEmpty())
     }
 
     private fun watermarkLines(file: File): List<String> =

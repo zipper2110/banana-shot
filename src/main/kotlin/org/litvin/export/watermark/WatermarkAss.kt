@@ -5,6 +5,12 @@ import org.litvin.export.scoreboard.ScoreboardFonts
 import org.litvin.scoring.ScoreboardPosition
 import org.litvin.shared.util.BundledFonts
 import java.awt.BasicStroke
+import java.awt.Color
+import java.awt.Graphics2D
+import java.awt.Shape
+import java.awt.font.FontRenderContext
+import java.awt.font.TextAttribute
+import java.awt.font.TextLayout
 import java.awt.geom.AffineTransform
 import java.awt.geom.Area
 import java.awt.geom.Ellipse2D
@@ -20,7 +26,7 @@ import kotlin.math.roundToInt
  * "POINTS FOUND BY AI". libass burns it in together with the scoreboard and the comments, so the export has no more
  * filters. The preview sends the same texts to mpv.
  *
- * The sizes are from the design model. One em is 1.95 % of the width of a 16:9 video, that is [EM_SHARE] of its height.
+ * The sizes are from the design model. One em is 1.755 % of the width of a 16:9 video, that is [EM_SHARE] of its height.
  * A vertical or a square video uses the same share of its short side, so that the text stays readable.
  *
  * In a right corner, the ball rolls to the right edge over the text. In a left corner, the ball stays at the left edge
@@ -28,10 +34,10 @@ import kotlin.math.roundToInt
  */
 object WatermarkAss {
     /** One em as a part of the short side of the frame. */
-    private const val EM_SHARE = 0.0195 * 16 / 9
+    private const val EM_SHARE = 0.01755 * 16 / 9
 
-    /** The sizes in em. [TEXT_WIDTH] has the space between the ball and the text. */
-    private const val MARGIN_X = 1.25
+    /** The sizes in em. [TEXT_WIDTH] has the space between the ball and the text. [MARGIN_X] is 1.4 % of the width at 16:9. */
+    private const val MARGIN_X = 1.4 / 1.755
     private const val MARGIN_Y = 1.1
     private const val BALL = 1.9
     private const val TEXT_WIDTH = 8.72
@@ -123,6 +129,41 @@ object WatermarkAss {
         }
         return listOf(ball[0]) + texts + ball[1]
     }
+
+    /**
+     * Draws the open watermark with Java2D in a picture of [width] x [height], for a preview that is not a video. The
+     * shadow is almost the same as in the video.
+     */
+    fun draw(g: Graphics2D, corner: ScoreboardPosition, width: Double, height: Double) {
+        val em = em(width, height)
+        val box = box(corner, width, height)
+        val toPixels = AffineTransform.getTranslateInstance(box.x + BALL / 2 * em, box.y + BALL / 2 * em)
+        toPixels.scale(BALL * em / (2 * RADIUS), BALL * em / (2 * RADIUS))
+        val ball = toPixels.createTransformedShape(ballShape)
+        val textX = box.x + (BALL + TEXT_GAP) * em
+        fun text(text: String, family: String, bold: Boolean, size: Double, spacing: Double, center: Double): Shape {
+            val assSize = ScoreboardFonts.assSize(family, bold, size * em)
+            val font = ScoreboardFonts.awtFont(family, bold, assSize).deriveFont(mapOf(TextAttribute.TRACKING to (spacing / size).toFloat()))
+            val baseline = box.y + center * em + (ScoreboardFonts.ascentShare(family, bold) - 0.5) * assSize
+            return TextLayout(text, font, FontRenderContext(null, true, true)).getOutline(AffineTransform.getTranslateInstance(textX, baseline))
+        }
+        val name = text(NAME, BundledFonts.INTER_BLACK, false, NAME_SIZE, 0.0, NAME_CENTER)
+        val line = text(LINE, BundledFonts.INTER, true, LINE_SIZE, LINE_SPACING, LINE_CENTER)
+        fun fill(shape: Shape, rgb: Int, opacity: Double) {
+            g.color = Color(rgb ushr 16 and 0xFF, rgb ushr 8 and 0xFF, rgb and 0xFF, (opacity * 255).roundToInt())
+            g.fill(shape)
+        }
+        for ((dx, dy) in SHADOW_COPIES) {
+            val move = AffineTransform.getTranslateInstance(dx * em, (dy + SHADOW_DOWN) * em)
+            for (shape in listOf(ball, name, line)) fill(move.createTransformedShape(shape), 0x000000, SHADOW_OPACITY / SHADOW_COPIES.size)
+        }
+        fill(ball, LIME, OPACITY)
+        fill(name, NAME_COLOR, OPACITY)
+        fill(line, LIME, OPACITY)
+    }
+
+    /** The places of the shadow copies in em. Together they are a soft shadow. */
+    private val SHADOW_COPIES = listOf(-0.1 to 0.0, 0.1 to 0.0, 0.0 to -0.1, 0.0 to 0.1)
 
     private val ScoreboardPosition.isLeft get() = this == ScoreboardPosition.TOP_LEFT || this == ScoreboardPosition.BOTTOM_LEFT
     private val ScoreboardPosition.isTop get() = this == ScoreboardPosition.TOP_LEFT || this == ScoreboardPosition.TOP_RIGHT

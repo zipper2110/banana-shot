@@ -6,6 +6,8 @@ import org.kordamp.ikonli.material2.Material2MZ
 import org.litvin.ScoreboardDisplay
 import org.litvin.export.scoreboard.ScoreboardAss
 import org.litvin.export.scoreboard.ScoreboardLayouts
+import org.litvin.export.watermark.WatermarkAss
+import org.litvin.export.watermark.WatermarkPlace
 import org.litvin.scoring.ScoreboardEnd
 import org.litvin.scoring.ScoreboardFont
 import org.litvin.scoring.ScoreboardPosition
@@ -92,6 +94,7 @@ class ScoreboardSettingsDialog private constructor(
     private val videoLanguage: AppLanguage,
     private val timing: TimingContext,
     sport: Sport,
+    private val watermarkCorner: (width: Int, height: Int) -> ScoreboardPosition?,
 ) : JDialog(owner, tr("points.scoreboardSettings"), Dialog.ModalityType.APPLICATION_MODAL) {
 
     companion object {
@@ -117,6 +120,8 @@ class ScoreboardSettingsDialog private constructor(
          * The previews show the texts in [videoLanguage] (B-11 E5-T4).
          * [timing] gives the preview position for "Use the current position", and the points for the timing hint.
          * [sport] sets the text of the badge option: table tennis has the game point and match point badges.
+         * [watermarkCorner] gives the corner of the watermark (B-101) in a video of that size with the settings of the last
+         * [onPreview], or null when the video has no watermark.
          */
         fun show(
             parent: Component,
@@ -127,12 +132,13 @@ class ScoreboardSettingsDialog private constructor(
             videoLanguage: AppLanguage = I18n.language,
             timing: TimingContext = TimingContext(),
             sport: Sport = sample.sport,
+            watermarkCorner: (width: Int, height: Int) -> ScoreboardPosition? = { _, _ -> null },
             onPreview: (ScoreboardSettingsV1) -> Unit = {},
         ): ScoreboardSettingsV1? {
             val previewSample = if (sample.server == 0) sample.copy(server = 1) else sample
             val dialog = ScoreboardSettingsDialog(
                 SwingUtilities.getWindowAncestor(parent), initial.normalized(), previewSample, loadFrame, takeCreditRequest, onPreview, videoLanguage,
-                timing, sport,
+                timing, sport, watermarkCorner,
             )
             DialogKit.centerOnScreen(dialog)
             dialog.isVisible = true
@@ -841,10 +847,12 @@ class ScoreboardSettingsDialog private constructor(
                     paintCourt(g2, w, h)
                 }
 
-                val current = settings.normalized()
+                val watermark = watermarkCorner(width, height)
+                val current = settings.normalized().let { if (watermark != null) WatermarkPlace.boardSettings(it) else it }
                 val scene = I18n.inVideo(videoLanguage) { ScoreboardLayouts.scene(sample, current) }
                 val placement = ScoreboardAss.place(scene, current, 0.0, 0.0, w, h)
                 ScoreboardSceneImage.draw(g2, scene, placement.x, placement.y, placement.scale)
+                watermark?.let { WatermarkAss.draw(g2, it, w, h) }
             } finally {
                 g2.dispose()
             }

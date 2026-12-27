@@ -370,7 +370,7 @@ object ExportPlanner {
                 boards = overlayTimeline,
                 settings = request.score.scoreboard,
                 comments = commentOverlayTimeline,
-                replays = replays,
+                hasReplayBadge = replays.any { !it.badgeText.isNullOrBlank() },
                 videoMs = videoDurationMs,
                 width = request.resolution.displayWidth,
                 height = request.resolution.height,

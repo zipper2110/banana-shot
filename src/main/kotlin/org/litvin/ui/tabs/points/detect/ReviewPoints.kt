@@ -1,6 +1,7 @@
 package org.litvin.ui.tabs.points.detect
 
 import org.litvin.export.scoreboard.ScoreboardScene
+import org.litvin.export.watermark.WatermarkPreview
 import org.litvin.points.PointV1
 import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
@@ -75,6 +76,9 @@ internal interface ReviewPoints {
      * the Points tab, so the score follows the winners. Null when no board shows at that time.
      */
     fun scoreboardAt(timeMs: Long): Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
+
+    /** The watermark of the Points tab (B-101). Null for a host with no project video. */
+    val watermark: WatermarkPreview? get() = null
 
     /**
      * Moves the start and the end of the clip. Returns false when the project does not accept the new times. The clip

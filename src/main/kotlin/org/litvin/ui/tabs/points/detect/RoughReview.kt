@@ -1439,6 +1439,9 @@ internal class RoughReview(
             listSync = false
         }
         refresh()
+        // The last detected point can be gone, or the first one can be back, also while the video is paused (B-101).
+        val nowMs = player.currentTimeMs()
+        if ((host.watermark?.opennessAt(nowMs) == null) != (shownWatermark == null)) drawBoard(nowMs)
     }
 
     private fun refresh() {
@@ -1700,6 +1703,9 @@ internal class RoughReview(
     /** The scoreboard that the video shows now, or null. */
     private var shownBoard: Pair<ScoreboardScene, ScoreboardSettingsV1>? = null
 
+    /** The openness of the watermark that the video shows now (B-101), or null. */
+    private var shownWatermark: Double? = null
+
     /** Shows [next] over the video, when the chips change. */
     private fun showChips(next: List<VideoChip>) {
         if (next == videoChips) return
@@ -1713,13 +1719,17 @@ internal class RoughReview(
     /** For the snapshot programs: the chips over the video. */
     internal val chipsForTest: List<VideoChip> get() = videoChips
 
-    /** The video overlay: the scoreboard ([shownBoard]) and the chips ([videoChips]). No overlay when both are empty. */
+    /**
+     * The video overlay: the scoreboard ([shownBoard]), the watermark ([shownWatermark]) and the chips ([videoChips]). No
+     * overlay when all are empty.
+     */
     private fun showOverlay() {
         if (closed) return
         val board = shownBoard
         val shown = videoChips
         val warning = videoWarning
-        if (board == null && shown.isEmpty() && warning == null) {
+        val openness = shownWatermark
+        if (board == null && shown.isEmpty() && warning == null && openness == null) {
             videoWarningBox = null
             player.setPreviewOverlay(null)
             return
@@ -1738,11 +1748,15 @@ internal class RoughReview(
             }
             // The scale is read at each draw: the OSD size of mpv can come after the overlay is set.
             val scale = player.overlayScale()
-            val chips = ReviewChipsAss.place(shown, area, scale, boardBox)
-            events += ReviewChipsAss.eventsOf(chips)
+            val watermarkBox = if (openness != null) host.watermark?.box(area) else null
+            val chips = ReviewChipsAss.place(shown, area, scale, boardBox, watermarkBox)
             // The warning label of a collapsed list keeps away from the board and the chips (the author, 2026-12-18)
-            val label = warning?.let { ReviewChipsAss.placeWarning(it, area, scale, boardBox, chips) }
+            val label = warning?.let { ReviewChipsAss.placeWarning(it, area, scale, boardBox, chips, watermarkBox) }
             videoWarningBox = label?.let { Rectangle2D.Double(it.x, it.y, it.width, it.height) }
+            // The user reads the chips and clicks the label. In a video with no free place, the watermark does not show.
+            val covered = (chips + listOfNotNull(label)).any { watermarkBox?.intersects(it.x, it.y, it.width, it.height) == true }
+            if (!covered) host.watermark?.let { events += it.events(area, openness) }
+            events += ReviewChipsAss.eventsOf(chips)
             label?.let { events += ReviewChipsAss.eventsOf(listOf(it)) }
             events
         })
@@ -1756,8 +1770,10 @@ internal class RoughReview(
     private fun drawBoard(nowMs: Long, force: Boolean = false) {
         if (closed) return
         val board = host.scoreboardAt(nowMs)
-        if (!force && board == shownBoard) return
+        val openness = host.watermark?.opennessAt(nowMs)
+        if (!force && board == shownBoard && openness == shownWatermark) return
         shownBoard = board
+        shownWatermark = openness
         showOverlay()
     }
 

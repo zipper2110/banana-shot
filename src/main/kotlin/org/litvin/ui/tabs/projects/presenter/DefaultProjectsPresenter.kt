@@ -1,5 +1,6 @@
 package org.litvin.ui.tabs.projects.presenter
 
+import org.litvin.projects.CreatedProject
 import org.litvin.projects.ProjectSource
 import org.litvin.ui.commons.ErrorTexts
 import org.litvin.i18n.DisplayFormats
@@ -110,10 +111,10 @@ class DefaultProjectsPresenter(
             }
             rememberVideoDir(sourceVideoPath)
             rememberMatchSetup(intent.sport, intent.rules)
-            var formatReport: String? = null
+            var newProject: CreatedProject? = null
             val created = if (sourceVideoPaths.size > 1) {
                 repository.createProject(sourceVideoPaths, name.trim(), intent.sport, intent.rules)
-                    .also { formatReport = it.formatReport }.summary.toCardState()
+                    .also { newProject = it }.summary.toCardState()
             } else {
                 repository.createProject(sourceVideoPath.trim(), name.trim(), intent.sport, intent.rules).toCardState()
             }
@@ -127,7 +128,9 @@ class DefaultProjectsPresenter(
             }
             renderState()
             emitEffect(ProjectsViewEffect.ProjectOpened(created.path, intent.startDetection && intent.sport.hasDetection))
-            formatReport?.let { emitEffect(ProjectsViewEffect.ShowFormatWarning(created.name, it)) }
+            newProject?.let { project ->
+                project.formatReport?.let { emitEffect(ProjectsViewEffect.ShowFormatWarning(created.name, it, project.formatDifferences)) }
+            }
             loadVisibleStats()
         }
     }

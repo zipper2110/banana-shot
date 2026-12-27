@@ -41,7 +41,7 @@ class SourceVideo private constructor(
     /** All video files, in play order. */
     val files: List<String> get() = if (isJoined) parts.map { it.path } else listOf(path)
 
-    /** The first video file. The probes of the format (size, frame rate, audio) read it, because all files have the same format. */
+    /** The first video file. The probes of the picture (size, rotation, pixel format) read it, because all files have the same picture. */
     val firstFile: String get() = files.first()
 
     /** The last video file. */

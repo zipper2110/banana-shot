@@ -91,13 +91,17 @@ object SourceToneRangeProbe {
 /**
  * Finds if the source has an audio stream. A camera or a screen recorder can write a video with no audio.
  * A failed probe returns true, so the export uses the source audio as before.
+ * A source of several files has audio when one of its files has audio ([SourceMix.silentFiles] has the others, B-100).
  */
 object SourceAudioProbe {
-    fun probe(sourcePath: String, ffprobeExecutable: String): Boolean {
+    fun probe(sourcePath: String, ffprobeExecutable: String): Boolean =
+        SourceVideo.of(sourcePath).files.any { probeFile(it, ffprobeExecutable) }
+
+    private fun probeFile(path: String, ffprobeExecutable: String): Boolean {
         return try {
             val process = ProcessBuilder(
                 ffprobeExecutable, "-v", "error", "-select_streams", "a",
-                "-show_entries", "stream=codec_type", "-of", "csv=p=0", SourceVideo.of(sourcePath).firstFile,
+                "-show_entries", "stream=codec_type", "-of", "csv=p=0", path,
             ).redirectErrorStream(true).start()
             if (!process.waitFor(5, TimeUnit.SECONDS)) {
                 process.destroyForcibly()

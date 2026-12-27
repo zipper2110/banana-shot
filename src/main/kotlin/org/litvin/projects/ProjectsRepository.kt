@@ -25,8 +25,15 @@ data class ProjectSummary(
     val videoPaths: List<String> = emptyList(),
 )
 
-/** A new project of several files (B-49). [formatReport] lists the formats when the files have different formats. */
-data class CreatedProject(val summary: ProjectSummary, val formatReport: String? = null)
+/**
+ * A new project of several files (B-49). When the app cannot join the files correctly, [formatDifferences] has the
+ * differences (B-100), and [formatReport] lists the formats of all files.
+ */
+data class CreatedProject(
+    val summary: ProjectSummary,
+    val formatReport: String? = null,
+    val formatDifferences: List<SourceFormats.Difference> = emptyList(),
+)
 
 interface ProjectsRepository {
     fun projectsRootPath(): String
@@ -103,8 +110,8 @@ class FileProjectsRepository(
                 ?: throw IllegalArgumentException("${VideoProblem.UNREADABLE.title}\n${File(path).name}")
         }
         val summary = create(infos.map { it.file }, name, ScoreV1.newProject(sport, rules))
-        val different = SourceFormats.different(infos)
-        return CreatedProject(summary, SourceFormats.report(infos).takeIf { different.isNotEmpty() })
+        val differences = SourceFormats.differences(infos)
+        return CreatedProject(summary, SourceFormats.report(infos).takeIf { differences.isNotEmpty() }, differences)
     }
 
     /** Creates the project folder and the manifest. Writes [score] as score.json when it is not null. */

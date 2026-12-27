@@ -435,6 +435,13 @@ object RenderQueueManager {
                 // A source without audio gets silent audio. Without it, the filter graph refers to a missing stream.
                 val sourceHasAudio = org.litvin.export.SourceAudioProbe.probe(job.sourcePath, ApplicationLayout.current().ffprobeExecutable)
 
+                // Files with a different frame rate or sound (B-100). All parts of the export get the same format.
+                val mix = if (source.isJoined) {
+                    org.litvin.export.SourceMix.of(org.litvin.media.CachingSourceFileProbe.SHARED.probeAll(source))
+                } else {
+                    org.litvin.export.SourceMix.NONE
+                }
+
                 // Build command(s). Idle trim gives every kept segment its own seeked input, and
                 // ffmpeg allocates a decoder for each input up front, so a long match is encoded in
                 // bounded chunks that are joined afterwards without re-encoding.
@@ -465,7 +472,7 @@ object RenderQueueManager {
                 // A replay pass counts the source frames for the zoom and slows the sound (B-50).
                 val replayFrameRate = job.replays.takeIf { it.isNotEmpty() }
                     ?.let { org.litvin.export.ExportSourceProbe.probe(job.sourcePath, ApplicationLayout.current().ffprobeExecutable).frameRate }
-                val replaySampleRate = if (job.replays.isNotEmpty() && sourceHasAudio) {
+                val replaySampleRate = mix.sampleRate ?: if (job.replays.isNotEmpty() && sourceHasAudio) {
                     org.litvin.export.SourceSampleRateProbe.probe(job.sourcePath, ApplicationLayout.current().ffprobeExecutable)
                 } else {
                     org.litvin.export.SourceSampleRateProbe.DEFAULT_RATE
@@ -503,7 +510,7 @@ object RenderQueueManager {
                         outWidth = job.outWidth,
                         outHeight = job.outHeight,
                         sampleAspect = job.sampleAspect,
-                        outputFrameRate = job.outputFrameRate,
+                        outputFrameRate = job.outputFrameRate ?: mix.frameRate?.ffmpegArgument,
                         encoderLabel = job.encoderLabel,
                         // A full video export with replays splits the source into ranges. Each range seeks like a kept segment.
                         idleTrim = job.idleTrim || passKeeps.isNotEmpty(),
@@ -518,6 +525,7 @@ object RenderQueueManager {
                         videoBitrateK = job.videoBitrateK,
                         freezeFrame = freezeFrame,
                         sourceHasAudio = sourceHasAudio,
+                        mix = mix,
                         fadeIn = fadeIn,
                         fadeOut = fadeOut,
                         replay = replay,

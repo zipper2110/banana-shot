@@ -56,6 +56,8 @@ object FFmpegCommandBuilder {
         // False when the source has no audio stream. Then each pass writes silent audio, so that all
         // passes have the same streams and the join can copy them.
         val sourceHasAudio: Boolean = true,
+        // The different formats of the files of the source (B-100). All passes write one frame rate and one sound format.
+        val mix: org.litvin.export.SourceMix = org.litvin.export.SourceMix.NONE,
         // A dip to black or white at the start and the end of the pass (B-50). Only a pass of kept segments and a
         // replay pass use them.
         val fadeIn: org.litvin.export.PassFade? = null,
@@ -682,13 +684,19 @@ object FFmpegCommandBuilder {
             p.keeps
         }
         val segmentInputs = freeze == null && replay == null && (wholeJoined || (p.idleTrim && p.keeps.isNotEmpty()))
-        val inputs = SourceInputs(source, p.sourceHasAudio)
+        // A replay counts the frames of its input, so each file gives it the highest frame rate (B-100).
+        val inputFrameRate = p.mix.frameRate?.ffmpegArgument
+        val inputs = SourceInputs(
+            source, p.sourceHasAudio, p.mix,
+            joinFrameRate = inputFrameRate?.let { if (replay != null) it else p.outputFrameRate ?: it },
+            frameRate = inputFrameRate?.takeIf { replay != null },
+        )
         if (replay != null) {
             inputs.span(replay.startMs, replay.endMs)
         } else if (freeze != null) {
             val atMs = freeze.atMs
             if (atMs == null) {
-                inputs.raw("-sseof", (-FREEZE_WINDOW_SECS).formatSecs(), "-i", source.lastFile)
+                inputs.raw("-sseof", (-FREEZE_WINDOW_SECS).formatSecs(), "-i", source.lastFile, path = source.lastFile)
             } else {
                 val startMs = (atMs - FREEZE_WINDOW_MS).coerceAtLeast(0L)
                 inputs.span(startMs, startMs + FREEZE_WINDOW_MS)
@@ -1046,13 +1054,27 @@ object FFmpegCommandBuilder {
      * the files of a source of several files (B-49), the slot has one input for each file, and [joins] gives the
      * concat filters that join them. For one video file, the slot number is the input number, and [video] and [audio]
      * give the input labels, for example "[0:v]".
+     *
+     * The files of the source can have different formats ([mix], B-100). Then [video] and [audio] can have filters after
+     * the label, for example "[0:v]fps=50,". Thus the caller always adds a filter. A file with no sound gives silence.
+     * [joinFrameRate] is the frame rate of the joined files, and [frameRate] the one of all inputs. Null does not
+     * change the frame rate.
      */
-    private class SourceInputs(private val source: SourceVideo, private val sourceHasAudio: Boolean) {
+    private class SourceInputs(
+        private val source: SourceVideo,
+        private val sourceHasAudio: Boolean,
+        private val mix: org.litvin.export.SourceMix,
+        private val joinFrameRate: String?,
+        private val frameRate: String?,
+    ) {
         val args = mutableListOf<String>()
         private var inputCount = 0
         private val slots = mutableListOf<Slot>()
 
-        private class Slot(val inputs: List<Int>, val withAudio: Boolean) {
+        /** One ffmpeg input. [silentMs] is the length of the silence for a file with no sound, or null for a file with sound. */
+        private class Input(val index: Int, val silentMs: Long?)
+
+        private class Slot(val inputs: List<Input>, val withAudio: Boolean) {
             var videoUsed = false
             var audioUsed = false
         }
@@ -1064,23 +1086,33 @@ object FFmpegCommandBuilder {
                 args += listOf("-ss", (span.startMs / 1000.0).formatSecs())
                 span.durationMs?.let { args += listOf("-t", (it / 1000.0).formatSecs()) }
                 args += listOf("-i", span.path)
-                inputCount++
+                Input(inputCount++, silentMs(span.path, span.durationMs))
             }
             slots += Slot(indices, withAudio = !videoOnly && sourceHasAudio)
             return slots.lastIndex
         }
 
-        /** Adds one input with the arguments [inputArgs]. */
-        fun raw(vararg inputArgs: String): Int {
+        /** Adds one input with the arguments [inputArgs]. [path] is its file, when it is a file of the source. */
+        fun raw(vararg inputArgs: String, path: String? = null): Int {
             args += inputArgs
-            slots += Slot(listOf(inputCount++), withAudio = true)
+            slots += Slot(listOf(Input(inputCount++, silentMs(path, FREEZE_WINDOW_MS))), withAudio = true)
             return slots.lastIndex
+        }
+
+        private fun silentMs(path: String?, durationMs: Long?): Long? =
+            if (path != null && path in mix.silentFiles) durationMs ?: 0L else null
+
+        /** The sound of [input] in the one sound format of the export, with a comma at the end when it has filters. */
+        private fun sound(input: Input): String {
+            val rate = mix.sampleRate ?: return "[${input.index}:a]"
+            input.silentMs?.let { return "anullsrc=r=$rate:cl=stereo,atrim=duration=${(it / 1000.0).formatSecs()}," }
+            return "[${input.index}:a]aformat=sample_rates=$rate:channel_layouts=stereo,"
         }
 
         /** The label of the video of [slot]. */
         fun video(slot: Int): String {
             val s = slots[slot]
-            if (s.inputs.size == 1) return "[${s.inputs.single()}:v]"
+            if (s.inputs.size == 1) return "[${s.inputs.single().index}:v]" + frameRate?.let { "fps=$it," }.orEmpty()
             s.videoUsed = true
             return "[j${slot}v]"
         }
@@ -1088,7 +1120,7 @@ object FFmpegCommandBuilder {
         /** The label of the audio of [slot]. */
         fun audio(slot: Int): String {
             val s = slots[slot]
-            if (s.inputs.size == 1) return "[${s.inputs.single()}:a]"
+            if (s.inputs.size == 1) return sound(s.inputs.single())
             check(s.withAudio) { "The input $slot has no audio" }
             s.audioUsed = true
             return "[j${slot}a]"
@@ -1101,11 +1133,12 @@ object FFmpegCommandBuilder {
             val segments = StringBuilder()
             s.inputs.forEachIndexed { k, input ->
                 if (s.videoUsed) {
-                    parts += "[$input:v]setpts=PTS-STARTPTS[j${slot}v$k]"
+                    val fps = joinFrameRate?.let { ",fps=$it" }.orEmpty()
+                    parts += "[${input.index}:v]setpts=PTS-STARTPTS$fps[j${slot}v$k]"
                     segments.append("[j${slot}v$k]")
                 }
                 if (s.audioUsed) {
-                    parts += "[$input:a]asetpts=PTS-STARTPTS[j${slot}a$k]"
+                    parts += "${sound(input)}asetpts=PTS-STARTPTS[j${slot}a$k]"
                     segments.append("[j${slot}a$k]")
                 }
             }

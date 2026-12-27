@@ -31,10 +31,28 @@ data class ExportSourceInfo(
 object ExportSourceProbe {
     /** Reads the size, pixel shape, frame rate, bitrate and duration of the source with one ffprobe call. */
     fun probe(sourcePath: String, ffprobeExecutable: String): ExportSourceInfo {
-        // A source of several files (B-49) has the format of its first file and the length of all files.
         val source = SourceVideo.of(sourcePath)
-        val info = probeFile(source.firstFile, ffprobeExecutable)
-        return source.durationMs?.let { info.copy(durationMs = it) } ?: info
+        if (!source.isJoined) return probeFile(sourcePath, ffprobeExecutable)
+        // The files are read at the same time, because the user waits for the result.
+        val files = source.files.parallelStream().map { probeFile(it, ffprobeExecutable) }.toList()
+        return combine(files).copy(durationMs = source.durationMs)
+    }
+
+    /**
+     * The properties of a source of several files (B-49): the ones of its first file. With different frame rates
+     * (B-100), the frame rate and the bitrate are the highest of all files, so that the first file does not limit
+     * the export.
+     */
+    internal fun combine(files: List<ExportSourceInfo>): ExportSourceInfo {
+        val first = files.first()
+        val rates = files.mapNotNull { it.frameRate?.framesPerSecond }.distinct()
+        if (rates.isEmpty() || rates == listOf(first.frameRate?.framesPerSecond)) return first
+        val fastest = files.maxBy { it.frameRate?.framesPerSecond ?: 0.0 }
+        return first.copy(
+            frameRate = fastest.frameRate,
+            averageFrameRate = fastest.averageFrameRate,
+            bitrate = files.mapNotNull { it.bitrate }.maxByOrNull { it.bitsPerSecond },
+        )
     }
 
     private fun probeFile(sourcePath: String, ffprobeExecutable: String): ExportSourceInfo {

@@ -398,16 +398,21 @@ class RoughWizardTest {
         val rtx = org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "ok")
         val answer = java.util.concurrent.CompletableFuture<org.litvin.autodetect.rough.OrtSelector.Preview>()
         val engine = FakeEngine(600.0, deep = true).apply { pending = answer }
-        val sizes = listOf(1280 to 700, 1280 to 820, 1536 to 912)
+        // The page inside windows of 1280x700, 1280x820 and 1536x912 on Windows, and the heights between them: a height
+        // near the border of two densities is then in the list with each font
+        val sizes = listOf(1268 to 665, 1268 to 785, 1524 to 877) + (600..900 step 5).map { 1268 to it }
         wizard(root, engine) { wizard, frame ->
             fun densityAt(w: Int, h: Int): Density {
-                frame.setSize(w, h)
-                // The frame has no screen peer here, so validate() does not lay it out: each part lays out from the top
+                // Not the size of the frame: on macOS the JDK writes the size of the native window into the frame later,
+                // on another thread (LWWindowPeer.notifyReshape). An older size (1536x912) can then come between the change
+                // to 1280x700 and the layout: probably the CI fault of 2026-12-27 (SMALL in place of TIGHT).
+                frame.contentPane.setSize(w, h)
+                // validate() does not lay out a window that is not on the screen: each part lays out from the top
                 fun lay(c: Container) {
                     c.doLayout()
                     c.components.forEach { if (it is Container) lay(it) }
                 }
-                lay(frame)
+                lay(frame.contentPane)
                 return shownCard(frame).density
             }
             edt {

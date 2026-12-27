@@ -99,7 +99,7 @@ class RoughServeStage(
             return Plan(f, a, k, seconds, idx, times, start)
         }
         val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "serve-pictures").apply { isDaemon = true } }
-        fun read(p: Plan): Future<List<ByteArray?>> = reader.submit<List<ByteArray?>> { media.framesAt(p.f.video, p.f.probe, p.times, !p.f.probe.fps1, p.start) }
+        fun read(p: Plan): Future<List<ByteArray?>> = reader.submit<List<ByteArray?>> { media.framesAt(p.f.video, p.f.probe, p.times, !p.f.probe.fps1, p.start, cancel) }
         // E496 part 2: the window of the second pass of row [i] (the file, the row start in it, the picture times)
         class DensePlan(val i: Int, val f: FileRef, val a: Double, val times: DoubleArray, val start: Double)
         fun densePlan(i: Int): DensePlan {
@@ -110,7 +110,7 @@ class RoughServeStage(
         }
         // ffmpeg gives no frames for a select filter with many times (lab: 101 times fail, 41 work): parts of [DENSE_CHUNK]
         fun readDense(p: DensePlan): Future<List<ByteArray?>> = reader.submit<List<ByteArray?>> {
-            p.times.toList().chunked(DENSE_CHUNK).flatMap { media.framesAt(p.f.video, p.f.probe, it.toDoubleArray(), false, p.start) }
+            p.times.toList().chunked(DENSE_CHUNK).flatMap { media.framesAt(p.f.video, p.f.probe, it.toDoubleArray(), false, p.start, cancel) }
         }
         var again = 0
         var againRead = 0
@@ -136,7 +136,7 @@ class RoughServeStage(
                     val t0 = System.nanoTime()
                     if (trackFile !== f) {
                         trackFile = f
-                        track = CourtTrack(CourtDetect(w, h), minOf(f.seconds, k.size)) { s -> picture(media, f, k, s, start) }
+                        track = CourtTrack(CourtDetect(w, h), minOf(f.seconds, k.size)) { s -> picture(media, f, k, s, start, cancel) }
                         val inFile = rows.filter { r -> (files.lastOrNull { it.startS <= r.start + 1e-6 } ?: files.first()) === f }
                             .map { r -> Math.round(r.start - f.startS).toInt() }
                         track!!.startAt(inFile, court?.let { startCorners(it) })
@@ -187,9 +187,9 @@ class RoughServeStage(
     }
 
     /** The picture of second [s] of the file [f] (BGR, the lab frame size), or null. */
-    private fun picture(media: RoughMedia, f: FileRef, k: IntArray, s: Int, start: Double): ByteArray? {
+    private fun picture(media: RoughMedia, f: FileRef, k: IntArray, s: Int, start: Double, cancel: () -> Boolean): ByteArray? {
         if (s !in k.indices) return null
-        return media.framesAt(f.video, f.probe, doubleArrayOf(f.probe.pictureTimes[k[s]]), !f.probe.fps1, start).firstOrNull()
+        return media.framesAt(f.video, f.probe, doubleArrayOf(f.probe.pictureTimes[k[s]]), !f.probe.fps1, start, cancel).firstOrNull()
     }
 
     /**

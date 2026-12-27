@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -63,6 +64,8 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
     fun probe(video: File, cancel: () -> Boolean = { false }): Probe {
         val p = launch(listOf(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags",
             "-of", "csv=p=0", video.absolutePath))
+        // a process that starts just after [stopAll] ends too
+        if (cancel()) { p.destroyForcibly(); throw InterruptedException("stopped") }
         val key = ArrayList<Double>()
         val all = ArrayList<Double>()
         p.inputStream.bufferedReader().useLines { lines ->
@@ -80,36 +83,36 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
     }
 
     /** Item 29: true when [video] has a sound stream (ffprobe lists stream a:0). */
-    fun hasAudio(video: File): Boolean {
+    fun hasAudio(video: File): Boolean = unlessStopped {
         val p = launch(listOf(ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index",
             "-of", "csv=p=0", video.absolutePath))
         val text = p.inputStream.bufferedReader().readText().trim()
         if (p.waitFor() != 0) throw DetectProblem(DetectErrors.badVideo(video))
-        return text.isNotEmpty()
+        text.isNotEmpty()
     }
 
     /** Item 29: the length of [video] in seconds (ffprobe format duration), or null when ffprobe gives none. */
-    fun duration(video: File): Double? {
+    fun duration(video: File): Double? = unlessStopped {
         val p = launch(listOf(ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
             video.absolutePath))
         val text = p.inputStream.bufferedReader().readText().trim()
         p.waitFor()
-        return text.toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }
+        text.toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }
     }
 
     /** The displayed width and height of the video stream (ffmpeg turns the frames by the rotation of the stream). */
-    private fun size(video: File): Pair<Int?, Int?> {
+    private fun size(video: File): Pair<Int?, Int?> = unlessStopped {
         val p = launch(listOf(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
             "stream=width,height:stream_side_data=rotation", "-of", "json", video.absolutePath))
         // a fault of the size gives the lab frame of 16:9 ([frameSize]); the packet times found the video
         val json = runCatching { p.inputStream.use { ObjectMapper().readTree(it) } }.getOrNull()
         p.waitFor()
-        val st = json?.path("streams")?.path(0) ?: return null to null
+        val st = json?.path("streams")?.path(0) ?: return@unlessStopped null to null
         val w = st.path("width").asInt(0)
         val h = st.path("height").asInt(0)
-        if (w <= 0 || h <= 0) return null to null
+        if (w <= 0 || h <= 0) return@unlessStopped null to null
         val rot = st.path("side_data_list").firstOrNull { it.has("rotation") }?.path("rotation")?.asInt(0) ?: 0
-        return if (abs(rot) % 180 == 90) h to w else w to h
+        if (abs(rot) % 180 == 90) h to w else w to h
     }
 
     /**
@@ -152,7 +155,11 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         } finally {
             if (p.isAlive) p.destroyForcibly()
         }
-        if (p.waitFor() != 0 && !cancel()) throw DetectProblem(DetectErrors.badVideo(video))
+        if (p.waitFor() != 0) {
+            // the sound of a stopped read is not complete: the run must not save it
+            if (cancel()) throw InterruptedException("stopped")
+            throw DetectProblem(DetectErrors.badVideo(video))
+        }
         return total
     }
 
@@ -263,7 +270,9 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             if (p.isAlive) p.destroyForcibly()
         }
         val ended = p.waitFor() == 0
-        if (strict && !ended && !cancel()) throw DetectProblem(DetectErrors.badVideo(video))
+        // the pictures of a stopped read are not complete: the run must not save them
+        if (!ended && cancel()) throw InterruptedException("stopped")
+        if (strict && !ended) throw DetectProblem(DetectErrors.badVideo(video))
         return Run(done, ended && !broken)
     }
 
@@ -321,16 +330,17 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
                 if (p.isAlive) p.destroyForcibly()
             }
             p.waitFor()
+            if (out.size < idx.size && cancel()) throw InterruptedException("stopped")
             if (out.size == idx.size) for (i in idx.indices) sink(idx[i], out[i])
         }
     }
 
     /** The start time of the file (ffprobe format start_time, the time of its first packet); 0 when ffprobe gives none. */
-    fun startTime(video: File): Double {
+    fun startTime(video: File): Double = unlessStopped {
         val p = launch(listOf(ffprobe, "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", video.absolutePath))
         val text = p.inputStream.bufferedReader().readText().trim()
         p.waitFor()
-        return text.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
+        text.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
     }
 
     /**
@@ -338,13 +348,13 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      * the sound stream after the start of the file ([leadSamples]). The decoded sound has no time stamps, so [audio]
      * adds them. One ffprobe for each file.
      */
-    fun soundLead(video: File): Int = if (!padSoundForTest) 0 else leads.computeIfAbsent("${video.absolutePath}|${video.length()}|${video.lastModified()}") {
+    fun soundLead(video: File): Int = if (!padSoundForTest) 0 else leads.computeIfAbsent("${video.absolutePath}|${video.length()}|${video.lastModified()}") { unlessStopped {
         val p = launch(listOf(ffprobe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=start_time",
             "-of", "csv=p=0", video.absolutePath))
         val text = p.inputStream.bufferedReader().readText().trim()
         p.waitFor()
         leadSamples(text.lineSequence().firstOrNull()?.trim()?.toDoubleOrNull(), startTime(video), RoughAudio.SAMPLE_RATE)
-    }
+    } }
 
     /**
      * The serve step: the pictures at the packet times [times] (sorted, the axis times of [Probe.pictureTimes] or
@@ -355,20 +365,26 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      * The GPU decode ([HwDecode]): one try with the method; when it gives fewer frames than [times] or ends badly, the
      * CPU command reads all [times] again, so the pictures are those of the CPU read. [keyOnly] uses the GPU only for
      * reads of [HwDecode.MIN_GPU_KEYS] times or more ([HwDecode.keysOnGpu]).
+     * [cancel]: a stop sets it before it ends the processes ([stopAll]). A read that a stop ends throws
+     * (InterruptedException): it gives no empty pictures, starts no CPU read and does not mark the GPU method as failed.
      */
-    fun framesAt(video: File, probe: Probe, times: DoubleArray, keyOnly: Boolean, start: Double): List<ByteArray?> {
+    fun framesAt(video: File, probe: Probe, times: DoubleArray, keyOnly: Boolean, start: Double,
+        cancel: () -> Boolean = { false }): List<ByteArray?> {
         if (times.isEmpty()) return emptyList()
+        if (cancel()) throw InterruptedException("stopped")
         val (fw, fh) = frameSize(probe)
         val method = if (keyOnly && !HwDecode.keysOnGpu(times.size)) null else gpuMethod(video)
         if (method != null) {
             val chain = HwDecode.chain(method, source(video))
             val (got, ok) = frames(framesAtCommand(ffmpeg, video, times, keyOnly, start, fw, fh, chain), times.size, fw * fh * 3,
-                strict = false, stopAfter = HwDecode.failAfterForTest)
+                strict = false, cancel, stopAfter = HwDecode.failAfterForTest)
             if (got.size == times.size) return got
+            if (cancel()) throw InterruptedException("stopped")
             if (!ok) HwDecode.failed(ffmpeg, method)
             logger.info { "Serve pictures of ${video.name}: GPU decode ($method) gave ${got.size} of ${times.size} (ended well: $ok); CPU decode" }
         }
-        val (got, _) = frames(framesAtCommand(ffmpeg, video, times, keyOnly, start, fw, fh, null), times.size, fw * fh * 3, strict = true)
+        val (got, _) = frames(framesAtCommand(ffmpeg, video, times, keyOnly, start, fw, fh, null), times.size, fw * fh * 3, strict = true, cancel)
+        if (got.size < times.size && cancel()) throw InterruptedException("stopped")
         return got + List(times.size - got.size) { null }
     }
 
@@ -384,7 +400,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
 
     /** The frame format and the rotation of [video] (one ffprobe for each file); unknown values give "" and 0. */
     private fun source(video: File): HwDecode.Source = sources.computeIfAbsent("${video.absolutePath}|${video.length()}|${video.lastModified()}") {
-        runCatching {
+        unlessStopped { runCatching {
             val p = launch(listOf(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
                 "stream=pix_fmt:stream_side_data=rotation", "-of", "json", video.absolutePath))
             val json = p.inputStream.use { ObjectMapper().readTree(it) }
@@ -392,15 +408,16 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             val st = json.path("streams").path(0)
             val rot = st.path("side_data_list").firstOrNull { it.has("rotation") }?.path("rotation")?.asInt(0) ?: 0
             HwDecode.Source(st.path("pix_fmt").asText(""), rot)
-        }.getOrDefault(HwDecode.Source("", 0))
+        }.getOrDefault(HwDecode.Source("", 0)) }
     }
 
     /**
      * The frames of [cmd] (each [bytes] long), at most [n]: (the frames, true when ffmpeg ended well and no frame ended
      * early). [strict]: a frame that ends early throws, as before; else it ends the read with false. [stopAfter]: the lab
-     * check of the fallback stops the process after this count.
+     * check of the fallback stops the process after this count. [cancel] is read after the start of the process, so a
+     * process that starts just after [stopAll] ends too.
      */
-    private fun frames(cmd: List<String>, n: Int, bytes: Int, strict: Boolean, stopAfter: Int? = null): Pair<List<ByteArray>, Boolean> {
+    private fun frames(cmd: List<String>, n: Int, bytes: Int, strict: Boolean, cancel: () -> Boolean, stopAfter: Int? = null): Pair<List<ByteArray>, Boolean> {
         val p = try {
             launch(cmd)
         } catch (e: DetectProblem) {
@@ -412,6 +429,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         try {
             p.inputStream.use { input ->
                 while (out.size < n) {
+                    if (cancel()) throw InterruptedException("stopped")
                     val buf = ByteArray(bytes)
                     val got = try {
                         readFully(input, buf)
@@ -549,12 +567,12 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         }
 
         /** The methods of `ffmpeg -hwaccels` (the lines after the title). None when ffmpeg fails or takes too long. */
-        internal fun hwaccels(ffmpeg: String): List<String> = runCatching {
+        internal fun hwaccels(ffmpeg: String): List<String> = unlessStopped { runCatching {
             val p = launch(listOf(ffmpeg, "-hide_banner", "-hwaccels"))
             val text = p.inputStream.bufferedReader().readText()
-            if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); return emptyList() }
+            if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); return@runCatching emptyList() }
             parseHwaccels(text)
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()) }
 
         internal fun parseHwaccels(text: String): List<String> =
             text.lineSequence().map { it.trim() }.dropWhile { !it.startsWith("Hardware acceleration methods") }.drop(1)
@@ -667,11 +685,26 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
             return p
         }
 
+        /** The count of the [stopAll] calls ([unlessStopped]). */
+        private val stops = AtomicInteger()
+
+        /**
+         * The value of the short read [body]. When [stopAll] ran during the read, the value can be wrong (the process was
+         * killed), so this throws InterruptedException: no cache and no saved part of a run gets the value.
+         */
+        private fun <T> unlessStopped(body: () -> T): T {
+            val before = stops.get()
+            val value = body()
+            if (stops.get() != before) throw InterruptedException("stopped")
+            return value
+        }
+
         /**
          * Stops all ffprobe and ffmpeg processes of this class. A stop of the run calls it, so that a read that waits for
          * a program ends at once (the run then sees its stop flag).
          */
         fun stopAll() {
+            stops.incrementAndGet()
             live.toList().forEach { p ->
                 runCatching { p.descendants().forEach { it.destroyForcibly() } }
                 p.destroyForcibly()

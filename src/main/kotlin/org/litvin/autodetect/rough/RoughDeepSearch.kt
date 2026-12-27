@@ -18,7 +18,9 @@ import kotlin.math.ceil
  * The method is the lab method of the deep search speed night (ws/s5/a_cov, "ps6" = trk6 with prefetch; the lab
  * scripts labtrig.py, trk.py, labeval.py and bwd.py are the reference):
  * 1. Gaps: the stretches of the match range with no row (found rows and removed rows), [MIN_GAP_S] or longer (cut at
- *    the file ends). The R1 rows are read (B-83 R1, 2026-12-22): a toss there gives its serve to the R1 row.
+ *    the file ends). The R1 rows are read (B-83 R1, 2026-12-22): a toss there gives its serve to the R1 row. A short gap
+ *    where the serve order shows that no point is missing is not searched ([complete], [COMPLETE_GAP_S]; B-98, the user,
+ *    2026-12-27).
  * 2. Trigger pass: 4 pictures each second of each gap (the user, 2026-12-26: the keyframes and the frames nearest to
  *    the quarters between them, [QUICK_RATE], one decode; before: the keyframes only). The full detector
  *    ([RoughServe.nearFar]) at the gap start, then each [TRACK_S], or [RETRY_S] after a player is missing or lost (crop
@@ -111,6 +113,7 @@ class RoughDeepSearch(
 
     /**
      * The result: [finds] in time order; [dropped]; the counts of the run: [gaps] and [gapSeconds] (the read gaps),
+     * [skippedGaps] and [skippedSeconds] (the complete gaps, not searched),
      * [groups] (trigger groups), [pictures] (with a person), [detectorCalls]; [seconds] = wall time of the run, of it
      * [triggerSeconds] in the trigger pass and [denseSeconds] in the dense read (of this run, not of saved parts);
      * [lostCalls]: the detector calls at once after a lost player (fix 1), also counted in [detectorCalls].
@@ -132,6 +135,8 @@ class RoughDeepSearch(
         val dense4: Int = 0,
         val dense10: Int = 0,
         val lostCalls: Int = 0,
+        val skippedGaps: Int = 0,
+        val skippedSeconds: Double = 0.0,
     )
 
     /**
@@ -167,6 +172,9 @@ class RoughDeepSearch(
     /** A gap of the file [file] (index in [Input.files]) from [t0] to [t1] (seconds of the file). */
     data class Gap(val file: Int, val t0: Double, val t1: Double)
 
+    /** The gaps of a run: [searched], and [skipped] (complete: no point is missing there, [complete]). */
+    internal class Gaps(val searched: List<Gap>, val skipped: List<Gap>)
+
     /** The people of one picture, for the lab checks: [part] "trigger" or "dense", the file, the picture time in the file. */
     fun interface Pictures {
         fun picture(part: String, file: Int, t: Double, near: RoughPose.Person?, far: RoughPose.Person?)
@@ -186,9 +194,12 @@ class RoughDeepSearch(
         cancel: () -> Boolean = { false },
         resume: File? = null,
         key: String = "",
-    ): Output = runGaps(input, gaps(input), progress, cancel, resume, key)
+    ): Output = gaps(input).let { runGaps(input, it.searched, progress, cancel, resume, key, skipped = it.skipped) }
 
-    /** [run] on the given [gaps] (the lab checks give the gaps of the lab). [people] gets the people of each picture. */
+    /**
+     * [run] on the given [gaps] (the lab checks give the gaps of the lab). [people] gets the people of each picture.
+     * [skipped]: the gaps that are not searched, only for the counts of the output.
+     */
     internal fun runGaps(
         input: Input,
         gaps: List<Gap>,
@@ -198,6 +209,7 @@ class RoughDeepSearch(
         key: String = "",
         people: Pictures? = null,
         quick: Quick = Quick(),
+        skipped: List<Gap> = emptyList(),
     ): Output {
         val wall = System.nanoTime()
         val files = input.files
@@ -400,7 +412,7 @@ class RoughDeepSearch(
                     .flatMap { c -> listOf(Quick.name(c, false), Quick.name(c, true)) }.associateWith { decide(tossesOf(it), rowReads, input.r1).first }
                 progress(1.0)
                 Output(finds, dropped + gone, gaps.size, gapSeconds, groups.size, pictures, calls, (System.nanoTime() - wall) / 1e9, triggerS, denseS,
-                    variants, dense4, dense10, lost)
+                    variants, dense4, dense10, lost, skipped.size, skipped.sumOf { it.t1 - it.t0 })
                     .also { logger.info { summary(it) } }
             }
         } finally {
@@ -594,13 +606,26 @@ class RoughDeepSearch(
 
         /** One line of the times and the counts of a run (the app log; the runner writes the same values to run.log). */
         fun summary(o: Output): String = String.format(Locale.ROOT,
-            "Deep search: %d gaps (%.0f s), keyframe pass %.1f s, dense read %.1f s, all %.1f s, %d groups, %d pictures, " +
+            "Deep search: %d gaps (%.0f s), skipped %d complete (%.0f s), keyframe pass %.1f s, dense read %.1f s, all %.1f s, " +
+                "%d groups, %d pictures, " +
                 "%d detector calls (%d after a lost player), %d finds (%d sure), %d dropped",
-            o.gaps, o.gapSeconds, o.triggerSeconds, o.denseSeconds, o.seconds, o.groups, o.pictures, o.detectorCalls, o.lostCalls,
+            o.gaps, o.gapSeconds, o.skippedGaps, o.skippedSeconds, o.triggerSeconds, o.denseSeconds, o.seconds,
+            o.groups, o.pictures, o.detectorCalls, o.lostCalls,
             o.finds.size, o.finds.count { it.sure }, o.dropped.size)
 
         const val STAGE = "deepSearch"
         const val MIN_GAP_S = 4.0
+
+        /**
+         * A gap between 2 found rows is searched when it is this long (s) or longer, also when their serves show a complete
+         * order ([complete]). The serves go deuce, ad, deuce, so between 2 serves of the same end and the other side no
+         * single point is missing. At the end of a game the order can look complete when a point is missing (the next game
+         * starts with deuce), and 2 missing points in a row always look complete. But a missing point makes the gap longer.
+         * Checked on 3 singles matches (2026-12-27, rows taken out): 0 of 496 single rows and 0 of 493 pairs in a row were
+         * in a gap that this rule skips. With 40 s, 4 of 496 were.
+         */
+        const val COMPLETE_GAP_S = 30.0
+
         const val TRACK_S = 6.0
         const val RETRY_S = 3.0
         const val LOST = 0.3f
@@ -658,7 +683,7 @@ class RoughDeepSearch(
         const val ARMS_TOSS_S = 1.5
 
         /** The version of the method: a change of the method must change this text (the saved parts). */
-        const val METHOD = "deep-v8:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_sidecourt-gap_armsfirst0.3-0.5-1-2.5-1.5"
+        const val METHOD = "deep-v8:key+q4-track6-retry3-lostnow-trig0.3-far60-merge4_ten-3+4-4ps-1+2_close4q_edge3-5_fault5-30-12_r1read_nearrow5-12_sidecourt-gap_armsfirst0.3-0.5-1-2.5-1.5_skipcomplete30"
 
         /** The value of a decode, with the cause of an [ExecutionException]. */
         private fun get(f: Future<List<ByteArray?>>): List<ByteArray?> = try { f.get() } catch (e: ExecutionException) { throw e.cause ?: e }
@@ -775,11 +800,12 @@ class RoughDeepSearch(
         /**
          * 1. The gaps of [input]: the stretches of the match range with no row (found and removed rows to their whole-second
          * end), [MIN_GAP_S] or longer (labtrig.py), cut at the file ends. The R1 rows ([Input.r1]) are not cut out: they
-         * are possible points with no serve, and a toss there joins its R1 row ([decide]).
+         * are possible points with no serve, and a toss there joins its R1 row ([decide]). A [complete] gap goes to
+         * [Gaps.skipped].
          */
-        internal fun gaps(input: Input): List<Gap> {
+        internal fun gaps(input: Input): Gaps {
             val files = input.files
-            if (files.isEmpty()) return emptyList()
+            if (files.isEmpty()) return Gaps(emptyList(), emptyList())
             val a0 = input.range?.start ?: files.first().startS
             val b0 = input.range?.endInclusive ?: (files.last().startS + files.last().seconds)
             val spans = input.rows.map { it.start to RoughRows.wholeEnd(it) }.sortedBy { it.first }
@@ -790,14 +816,37 @@ class RoughDeepSearch(
                 cur = maxOf(cur, e)
             }
             if (b0 - cur >= MIN_GAP_S) out.add(cur to b0)
-            return out.filter { it.second > it.first }.flatMap { (g0, g1) ->
+            fun inFiles(gaps: List<Pair<Double, Double>>) = gaps.flatMap { (g0, g1) ->
                 files.withIndex().mapNotNull { (j, f) ->
                     val x0 = maxOf(g0, f.startS)
                     val x1 = minOf(g1, f.startS + f.seconds)
                     if (x1 > x0) Gap(j, x0 - f.startS, x1 - f.startS) else null
                 }
             }
+            // the found rows: a row that the fault rule removed is no neighbour of a gap, so the gaps before and after it
+            // have the same 2 neighbours. With no serve step there is no read, and all gaps are searched
+            val found = input.rows.withIndex().filter { (i, _) -> input.serve != null && i !in input.serve.removed }
+                .map { (i, r) -> r to input.serve?.serves?.getOrNull(i) }.sortedBy { it.first.start }
+            val (skipped, searched) = out.filter { it.second > it.first }.partition { (g0, g1) ->
+                val before = found.lastOrNull { it.first.start <= g0 }
+                val after = found.firstOrNull { it.first.start >= g1 }
+                before != null && after != null && complete(before.first, before.second, after.first, after.second) &&
+                    fileOf(files, before.first) === fileOf(files, after.first)
+            }
+            return Gaps(inFiles(searched), inFiles(skipped))
         }
+
+        /**
+         * True when no point is missing between the found rows [a] and [b] (neighbours) with the serve reads [ra] and [rb]:
+         * both reads are sure (an end and a side; in doubles only with a trusted court), they have the same server end and
+         * the other side, and [b] starts less than [COMPLETE_GAP_S] after the end of [a].
+         */
+        internal fun complete(a: RoughRows.Row, ra: RoughServe.Serve?, b: RoughRows.Row, rb: RoughServe.Serve?): Boolean =
+            ra != null && rb != null && ra.sure && rb.sure && ra.near == rb.near && ra.side != rb.side && b.start - a.end < COMPLETE_GAP_S
+
+        /** The file of [row] (as in the serve step). */
+        private fun fileOf(files: List<RoughServeStage.FileRef>, row: RoughRows.Row): RoughServeStage.FileRef =
+            files.lastOrNull { it.startS <= row.start + 1e-6 } ?: files.first()
 
         /**
          * The dense plan of a group from [a] to [b] (seconds of the file) on the frame times [frames]: the lab 10/s grid
@@ -898,7 +947,7 @@ class RoughDeepSearch(
         internal fun courtsOf(input: Input): List<List<CourtAt>> {
             val courts = input.serve?.courts ?: emptyList()
             return input.files.map { f ->
-                input.rows.withIndex().filter { (_, r) -> (input.files.lastOrNull { it.startS <= r.start + 1e-6 } ?: input.files.first()) === f }
+                input.rows.withIndex().filter { (_, r) -> fileOf(input.files, r) === f }
                     .mapNotNull { (i, r) -> courts.getOrNull(i)?.let { CourtAt(r.start, it) } }
                     .sortedBy { it.t }
             }

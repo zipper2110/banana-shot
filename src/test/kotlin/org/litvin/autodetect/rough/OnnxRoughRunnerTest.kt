@@ -186,11 +186,11 @@ class OnnxRoughRunnerTest {
         val hour = (6075 - 529) / 3600.0
         // the CPU decode (no video file here): the models on the CPU and on WebGPU (the fast reading of master)
         val cpu = runner.estimateSeconds(video, range)!!
-        assertEquals(121.2, cpu / 60 / hour, 0.7, "no self-test: the CPU estimate")
+        assertEquals(89.0, cpu / 60 / hour, 0.5, "no self-test: the CPU estimate")
         speeds = rtx
         val gpu = runner.estimateSeconds(video, range)!!
-        assertEquals(0.527, gpu / cpu, 0.01)
-        assertEquals(63.9, gpu / 60 / hour, 0.5)
+        assertEquals(0.532, gpu / cpu, 0.01)
+        assertEquals(47.4, gpu / 60 / hour, 0.4)
         assertEquals(runner.stageWeights.getValue(DetectStage.IMAGE), OnnxRoughRunner.STAGE_SECONDS.getValue(DetectStage.IMAGE) * runner.speed().image, 1e-12)
         assertTrue(runner.stageWeights.getValue(DetectStage.DEEP) < OnnxRoughRunner.deepSecondsFor(16) * 0.55)
         // a fault of the source of the times gives the CPU estimate
@@ -347,7 +347,7 @@ class OnnxRoughRunnerTest {
     }
 
     @Test
-    fun `B-85 the first run of a new version on an RTX 3060 with the GPU decode expects about 66 min for 2,34 h of match`(@TempDir dir: File) {
+    fun `B-85 the first run of a new version on an RTX 3060 with the GPU decode expects about 50 min for 2,34 h of match`(@TempDir dir: File) {
         val models = File(dir, "models").apply { mkdirs() }
         File(models, RoughPose.DETECTOR_FILE).writeText("x")
         File(models, RoughPose.POSE_FILE).writeText("x")
@@ -359,27 +359,28 @@ class OnnxRoughRunnerTest {
         val runner = OnnxRoughRunner(models, dir, "ffmpeg", "ffprobe", threads = 16, deepEngine = deep, speeds = { speeds },
             gpuNext = { gpu }, gpuDecode = { decode })
         // m1116: PXL_20261116_1_Igor.mp4, 8891 s, the match range 160 to 8593 s; the run with the GPU decode and the models
-        // on WebGPU took 49.7 min (2026-12-27, the search of 2.1.0)
+        // on WebGPU took 49.7 min with the search of all gaps (2026-12-27); with no search of the complete gaps 33.6 min
+        // (calculated)
         val video = DetectVideo.ofFiles(listOf(File(dir, "igor.mp4") to 8_890_911L))
         val range = 160_308L..8_592_557L
         fun minutes() = runner.estimateSeconds(video, range)!! / 60
         // the Start button before the first run of a new version: a usable GPU, no self-test (the careful ratios)
         val start = minutes()
-        assertEquals(65.8, start, 0.5, "before the run")
+        assertEquals(50.0, start, 0.5, "before the run")
         // the time left after the self-test of DINOv2 (181 / 2528 ms, the only entry of the saved file)
         speeds = mapOf(names[0] to OrtSelector.Speed(181.0, 2528.0))
-        assertEquals(64.8, minutes(), 0.5, "after the DINOv2 self-test")
-        // all 3 tested (the RTX 3060 values of m1220): 1.18 of the real time
+        assertEquals(49.1, minutes(), 0.5, "after the DINOv2 self-test")
+        // all 3 tested (the RTX 3060 values of m1220): 1.33 of the calculated time
         speeds = speeds + mapOf(names[1] to OrtSelector.Speed(43.0, 226.0), names[2] to OrtSelector.Speed(27.0, 53.0))
-        assertEquals(58.7, minutes(), 0.5, "all tested")
+        assertEquals(44.6, minutes(), 0.5, "all tested")
         // the models on the CPU with the GPU decode
         speeds = emptyMap()
         gpu = false
-        assertEquals(162.9, minutes(), 0.7, "the CPU models")
+        assertEquals(124.0, minutes(), 0.7, "the CPU models")
         // the CPU decode, the careful ratios
         gpu = true
         decode = false
-        assertEquals(156.8, minutes(), 0.7, "the CPU decode")
+        assertEquals(116.1, minutes(), 0.7, "the CPU decode")
     }
 
     private val nameOfPc = listOf("dinov2", "yolox", "hrnet")
@@ -399,20 +400,29 @@ class OnnxRoughRunnerTest {
             gpuNext = { gpuModels }, gpuDecode = { gpuDecode })
     }
 
-    /** The runs of 2026-12-27 (the dev PC, the search of 2.1.0; docs/auto-analysis/full-match-2026-12-27.md on auto-detect). */
+    /**
+     * The runs of 2026-12-27 (the dev PC; docs/auto-analysis/full-match-2026-12-27.md on auto-detect) searched all gaps. So
+     * the costs are checked with the search time of all gaps. [Case.calculated]: the real time with only the share of the
+     * search time that the complete gaps leave (RoughDeepSearch.complete on the rows of the runs); the estimate must not
+     * be shorter than it by more than 5 percent.
+     */
     @Test
     fun `the first estimate is within 20 percent of the real time of 3 full matches and of a piece on the CPU`(@TempDir dir: File) {
-        class Case(val name: String, val ms: Long, val range: LongRange, val gpu: Boolean, val real: Double)
+        class Case(val name: String, val ms: Long, val range: LongRange, val gpu: Boolean, val real: Double, val calculated: Double?)
         val cases = listOf(
-            Case("Yana (m1220)", 6_204_227, 528_000L..6_076_000L, true, 38.3),
-            Case("Igor (m1116)", 8_890_912, 160_308L..8_592_557L, true, 49.7),
-            Case("Edvard (m1030)", 5_652_011, 700_000L..5_365_000L, true, 31.9),
-            Case("Yana 1260 to 1860 s, all on the CPU", 6_204_227, 1_260_000L..1_860_000L, false, 28.3),
+            Case("Yana (m1220)", 6_204_227, 528_000L..6_076_000L, true, 38.3, 29.3),
+            Case("Igor (m1116)", 8_890_912, 160_308L..8_592_557L, true, 49.7, 33.6),
+            Case("Edvard (m1030)", 5_652_011, 700_000L..5_365_000L, true, 31.9, 19.5),
+            Case("Yana 1260 to 1860 s, all on the CPU", 6_204_227, 1_260_000L..1_860_000L, false, 28.3, null),
         )
         for (c in cases) {
             val runner = pcRunner(dir, c.gpu, c.gpu)
-            val estimate = runner.estimateSeconds(DetectVideo.ofFiles(listOf(File(dir, "v.mp4") to c.ms)), c.range)!! / 60
-            assertEquals(1.0, estimate / c.real, 0.2, "${c.name}: estimate $estimate min, real ${c.real} min")
+            val video = DetectVideo.ofFiles(listOf(File(dir, "v.mp4") to c.ms))
+            val estimate = runner.estimateSeconds(video, c.range)!! / 60
+            val noSearch = runner.estimateSeconds(video, c.range, deepSearch = false)!! / 60
+            val allGaps = noSearch + (estimate - noSearch) / OnnxRoughRunner.SEARCHED_SHARE
+            assertEquals(1.0, allGaps / c.real, 0.2, "${c.name}: estimate with all gaps $allGaps min, real ${c.real} min")
+            c.calculated?.let { assertTrue(estimate / it in 0.95..1.35, "${c.name}: estimate $estimate min, calculated $it min") }
             // the progress weights follow the decode of the estimate
             assertEquals(if (c.gpu) OnnxRoughRunner.GPU_DECODE.image else OnnxRoughRunner.CPU_DECODE.image,
                 runner.stageWeights.getValue(DetectStage.IMAGE) / runner.speed().image, 1e-12, c.name)
@@ -434,7 +444,10 @@ class OnnxRoughRunnerTest {
         }
     }
 
-    /** The stage times of the full run of Yana (2026-12-27); the first 0.8 of the search bar is its first pass (1065 s). */
+    /**
+     * The stage times of the full run of Yana (2026-12-27), the search with the 0.63 of its gap seconds that the complete
+     * gaps leave (calculated); the first 0.8 of the search bar is its first pass (1065 s for all gaps).
+     */
     @Test
     fun `the time left of a full match on the GPU is near the real time in each stage`(@TempDir dir: File) {
         val runner = pcRunner(dir, gpuDecode = true, gpuModels = true)
@@ -448,7 +461,8 @@ class OnnxRoughRunnerTest {
             videoSeconds = OnnxRoughRunner.costSeconds(range, 6204.227, outside),
             weights = OnnxRoughRunner.rangeWeights(runner.stageWeights, range, 6204.227, outside)))
         val parts = listOf(Triple("media", 0.0 to 1.0, 36.7), Triple("audio", 0.0 to 1.0, 51.6), Triple("image", 0.0 to 1.0, 161.9),
-            Triple("rallies", 0.0 to 1.0, 3.0), Triple("serve", 0.0 to 1.0, 581.9), Triple("deepSearch", 0.0 to 0.8, 1065.5), Triple("deepSearch", 0.8 to 1.0, 393.1))
+            Triple("rallies", 0.0 to 1.0, 3.0), Triple("serve", 0.0 to 1.0, 581.9), Triple("deepSearch", 0.0 to 0.8, 0.63 * 1065.5),
+            Triple("deepSearch", 0.8 to 1.0, 0.63 * 393.1))
         val end = parts.sumOf { it.third }
         var t = 0.0
         for ((code, bar, seconds) in parts) {

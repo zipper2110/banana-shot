@@ -11,6 +11,7 @@ import org.litvin.export.ExportResolution
 import org.litvin.export.preview.ExportPreviewOverlay
 import org.litvin.export.preview.ExportPreviewTimeline
 import org.litvin.export.preview.PreviewOverlay
+import org.litvin.export.scoreboard.ScoreboardFonts
 import org.litvin.points.AutoMarkV1
 import org.litvin.points.CommentPosition
 import org.litvin.points.CommentV1
@@ -23,6 +24,7 @@ import org.litvin.scoring.ScoreV1
 import org.litvin.scoring.ScoreboardPosition
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.stats.StatsCardVideo
+import org.litvin.shared.util.BundledFonts
 import java.awt.geom.Rectangle2D
 import java.io.File
 import kotlin.test.Test
@@ -267,6 +269,15 @@ class WatermarkTest {
             // The margin is 1.4 % of the width, and the ball is 1.9 em of 1.755 % of the width.
             assertEquals(if (left) 58.9 else 1920 - 58.9, x, 0.1)
         }
+    }
+
+    @Test
+    fun `the text ends at the margin of the frame`() {
+        val line = WatermarkAss.events(ScoreboardPosition.BOTTOM_RIGHT, 1.0, 1.0, 0.0, 0.0, 1920.0, 1080.0).last { WatermarkAss.LINE in it }
+        fun value(tag: String) = Regex("""\\$tag\(?([0-9.]+)""").find(line)!!.groupValues[1].toDouble()
+        val width = ScoreboardFonts.textWidth(WatermarkAss.LINE, BundledFonts.INTER, true, value("fs"), value("fsp"))
+
+        assertEquals(1920 - 0.014 * 1920, value("pos") + width, 2.0)
     }
 
     // ----- The preview -----

@@ -37,11 +37,14 @@ object WatermarkAss {
     /** One em as a part of the short side of the frame. */
     private const val EM_SHARE = 0.01755 * 16 / 9
 
-    /** The sizes in em. [TEXT_WIDTH] has the space between the ball and the text. [MARGIN_X] is 1.4 % of the width at 16:9. */
+    /**
+     * The sizes in em. [TEXT_WIDTH] is the space between the ball and the text, and the longer line ([LINE]) with no space
+     * after it. So the text ends at the margin. [MARGIN_X] is 1.4 % of the width at 16:9.
+     */
     private const val MARGIN_X = 1.4 / 1.755
     private const val MARGIN_Y = 1.1
     private const val BALL = 1.9
-    private const val TEXT_WIDTH = 8.72
+    private const val TEXT_WIDTH = 7.22
     private const val TEXT_GAP = 0.5
     private const val NAME_SIZE = 0.98
     private const val LINE_SIZE = 0.56

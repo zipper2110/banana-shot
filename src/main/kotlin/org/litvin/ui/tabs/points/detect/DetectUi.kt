@@ -201,10 +201,10 @@ internal object DetectTexts {
      */
     val DETECT get() = tr("detect.bar.detect")
 
-    /** The state of a run in one line, for the bar under the points list. */
-    fun running(state: DetectState.Running, nowMs: Long = System.currentTimeMillis()): String {
-        val progress = DetectProgress.of(state, nowMs)
-        return tr("detect.ui.running", "percent" to percent(progress.totalPart), "step" to stage(state.stage), "left" to left(progress.leftSeconds))
+    /** The state of a run in one line, for the bar under the points list. [leftSeconds]: the time left to show ([LeftTime]). */
+    fun running(state: DetectState.Running, leftSeconds: Long?): String {
+        val progress = DetectProgress.of(state)
+        return tr("detect.ui.running", "percent" to percent(progress.totalPart), "step" to stage(state.stage), "left" to left(leftSeconds))
     }
 
     fun step(state: DetectState.Running, progress: DetectProgress): String =

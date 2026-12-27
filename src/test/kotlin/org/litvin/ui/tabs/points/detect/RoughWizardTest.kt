@@ -135,6 +135,7 @@ class RoughWizardTest {
         /** A197 item 29: a video of several files, or null for [video]. */
         var joined: org.litvin.autodetect.DetectVideo? = null
         override val detectVideo get() = joined ?: video?.let { org.litvin.autodetect.DetectVideo.of(it) }
+        override var sport = org.litvin.scoring.Sport.TENNIS
         val imports = mutableListOf<Triple<File, DetectSettings, Boolean>>()
         val lookSwaps = mutableListOf<List<Boolean>?>()
         var points = listOf<PointV1>()
@@ -765,6 +766,71 @@ class RoughWizardTest {
         // After the first reviewed point: step 0 with "Continue review" and "Erase and start over", as before
         host.points = listOf(auto("a", 10_000).let { it.copy(auto = it.auto!!.copy(checked = true)) }, auto("b", 30_000))
         wizard(root, engine, host) { wizard, _ -> edt { assertEquals(RoughWizard.Step.EARLIER, wizard.step) } }
+    }
+
+    @Test
+    fun `a project of another sport shows only the way to its review, and no run can start (the author, 2026-12-27)`() = withRoot { root ->
+        val engine = FakeEngine()
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}, {"start": 30.0, "end": 40.0}]}""")
+        val record = File(root.project, DetectImport.FOLDER).resolve("import-20261213-010203.json")
+        record.writeText("""{"created": "2026-12-13", "resultFile": "${file.name}", "settings": {}, "rows": []}""")
+        fun checked(p: PointV1) = p.copy(auto = p.auto!!.copy(checked = true))
+        val a = auto("a", 10_000)
+        val b = auto("b", 30_000)
+        val host = Host(root.project, root.video).apply { sport = org.litvin.scoring.Sport.PADEL }
+
+        fun step0(points: List<PointV1>, expected: Set<String>, block: (RoughWizard, JFrame) -> Unit = { _, _ -> }) {
+            host.points = points
+            wizard(root, engine, host) { wizard, frame ->
+                edt {
+                    assertEquals(RoughWizard.Step.EARLIER, wizard.step)
+                    // No erase, no start over, no "Continue the run"
+                    assertEquals(expected, buttons(frame))
+                    assertEquals(tr("detect.wiz.onlyTennis"), text(frame, "detect-foot-note"))
+                    block(wizard, frame)
+                }
+            }
+        }
+        val review = setOf("detect-earlier-review-open")
+        // No point reviewed yet: not the Result page, because it offers a new run
+        var opened = 0
+        step0(listOf(a, b), review) { wizard, frame ->
+            wizard.onReview = { opened++ }
+            frame.setSize(1200, 800)
+            snapshot(frame, "tennis-only-0-review")
+            frame.button("detect-earlier-review-open").doClick()
+        }
+        assertEquals(1, opened)
+        step0(listOf(checked(a), b), review)
+        step0(listOf(checked(a), checked(b)), review)
+        // The last run stopped: the page still goes to the review, with no "Continue the run"
+        File(root.work.apply { mkdirs() }, "run.log").writeText("@stage media skip\n@stage image start\n")
+        step0(listOf(checked(a), b), review)
+        root.work.deleteRecursively()
+        // The files of the run are gone: the points are still there
+        File(root.project, DetectImport.FOLDER).deleteRecursively()
+        step0(listOf(checked(a), b), review) { wizard, frame ->
+            // The last check: also a start that comes past the pages does not run
+            wizard.show(RoughWizard.Step.PLAYERS)
+            frame.button("detect-format-0").doClick()
+            frame.button("detect-start").doClick()
+            assertEquals(RoughWizard.Step.PLAYERS, wizard.step)
+            assertTrue(tr("detect.wiz.onlyTennis") in labels(frame), "${labels(frame)}")
+        }
+        assertTrue(engine.starts.isEmpty())
+        // A finished result that is not in the project: the user can still add it, and step 0 shows after it
+        root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}]}""")
+        step0(emptyList(), setOf("detect-use-result")) { wizard, frame ->
+            host.points = listOf(a)
+            record.writeText("""{"created": "2026-12-13", "resultFile": "${file.name}", "settings": {}, "rows": []}""")
+            frame.button("detect-use-result").doClick()
+            assertEquals(1, host.imports.size)
+            assertEquals(RoughWizard.Step.EARLIER, wizard.step)
+            assertEquals(review, buttons(frame))
+        }
+        // The same project as tennis has the Result page with the new run
+        host.sport = org.litvin.scoring.Sport.TENNIS
+        wizard(root, engine, host) { wizard, _ -> edt { assertEquals(RoughWizard.Step.RESULT, wizard.step) } }
     }
 
     @Test

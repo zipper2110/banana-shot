@@ -61,6 +61,8 @@ internal object WizardTexts {
     val NOTICE_DOUBLES get() = tr("detect.wiz.notice.doubles")
 
     /** The preview note of step 1 (the user, 2026-12-15: it replaces the popup at the first use) and its feedback link. */
+    /** The detection is only for tennis (the author, 2026-12-27): the foot of step 0 and the refused start. */
+    val ONLY_TENNIS get() = tr("detect.wiz.onlyTennis")
     val NOTICE_PREVIEW get() = tr("detect.wiz.notice.preview")
     val SEND_FEEDBACK get() = tr("detect.preview.feedback")
 

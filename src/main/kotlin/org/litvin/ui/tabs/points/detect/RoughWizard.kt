@@ -389,6 +389,14 @@ internal class RoughWizard(
         val state = engine.state
         val dir = host.projectDir
         earlier = dir?.let { EarlierRun.read(it, workFolder()) }
+        // The author (2026-12-27): only tennis has the detection. An old project of another sport shows only step 0, with
+        // the way to its review. Step 0 is the only start of the wizard then, so no step of a new run can open.
+        if (!host.canDetect) {
+            earlier = EarlierRun.reviewOnly(earlier)
+            showsEarlier = true
+            show(Step.EARLIER)
+            return
+        }
         // A155: a finished run of now whose result is not added yet: the wizard adds it.
         val finishedNow = state is DetectState.Finished && state.projectDir == dir && !EarlierRun.imported(dir!!, state.resultFile)
         showsEarlier = earlier != null && !(state is DetectState.Running && state.projectDir == dir) && !finishedNow
@@ -649,8 +657,9 @@ internal class RoughWizard(
         }
         when (step) {
             Step.EARLIER -> {
-                // Option B: the next action is in the card; the bar has only the erase button
-                left += eraseButton(UiButton.Kind.DANGER_GHOST)
+                // Option B: the next action is in the card; the bar has only the erase button. With no new run possible, "Erase
+                // and start over" is not there, and the note tells why.
+                if (host.canDetect) left += eraseButton(UiButton.Kind.DANGER_GHOST) else note = WizardTexts.ONLY_TENNIS
                 if (exportsBusy && earlierContinues()) {
                     note = waitForExports(right)
                     noteColor = Palette.YELLOW
@@ -1152,6 +1161,11 @@ internal class RoughWizard(
      * before the start. False when the run did not start (the wizard then shows why).
      */
     private fun launch(settings: DetectSettings, rangeMs: LongRange?, beforeStart: () -> Unit = {}): Boolean {
+        // The author (2026-12-27): only tennis. The app offers no start for another sport; this is the last check.
+        if (!host.canDetect) {
+            say(WizardTexts.ONLY_TENNIS, Palette.RED)
+            return false
+        }
         // The user (2026-12-17): no run starts while an export runs or waits; each start point comes here
         if (exportsBusy) {
             say(WizardTexts.EXPORTS_BUSY, Palette.YELLOW)
@@ -1220,7 +1234,10 @@ internal class RoughWizard(
             PendingPlayers.clear(dir)
             val runSeconds = workFolder()?.let { EarlierRun.read(dir, it) }?.runSeconds
             engine.reset()
-            if (plan.points.isNotEmpty()) {
+            if (!host.canDetect) {
+                // The result page offers a new run, so a project that cannot run goes back to step 0
+                startStep()
+            } else if (plan.points.isNotEmpty()) {
                 // A197 item 13: the Result step first; the review window (the last item of the row) opens with Next.
                 resultCount = plan.points.size
                 resultFormat = read.format

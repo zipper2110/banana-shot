@@ -229,6 +229,28 @@ class RoughDeepSearchTest {
     }
 
     @Test
+    fun `each file has the servers of its rows, and doubles have none`() {
+        fun server(t: Double) = RoughServeMap.Server(t, false, 900.0, 300.0, 302.0, 100.0)
+        val times = listOf(10.0, 30.0, 50.0, 60.0, 70.0, 80.0, 120.0)
+        fun of(doubles: Boolean, servers: List<RoughServeMap.Server?> = listOf<RoughServeMap.Server?>(null) + times.map { server(it) }) = RoughDeepSearch.Input(
+            listOf(file(0.0, 100), file(100.0, 100)), emptyList(),
+            RoughServeStage.Output(emptyList(), emptySet(), 0, doubles = doubles, servers = servers), emptyList(), doubles)
+        assertEquals(listOf(times.dropLast(1), listOf(120.0)), RoughDeepSearch.serversOf(of(false)).map { l -> l.map { it.t } })
+        assertNotNull(RoughServeMap.farDistance(RoughDeepSearch.serversOf(of(false))[0], 95.0))
+        // doubles as before: the rule of the middle for the far player, and no toss is outside, also if servers were there
+        val none = RoughDeepSearch.serversOf(of(true))
+        assertTrue(none.size == 2 && none.all { it.isEmpty() })
+        assertNull(RoughServeMap.farDistance(none[0], 95.0))
+        assertFalse(RoughServeMap.outside(none[0], 95.0, false, List(3) { doubleArrayOf(900.0, 600.0) }) { true })
+        // other servers: the saved parts of the search are not used again
+        fun key(i: RoughDeepSearch.Input) = RoughDeepSearch.storeKey("run", i, emptyList())
+        assertNotEquals(key(of(false)), key(of(false, listOf(server(10.0)))))
+        assertEquals(key(of(true)), key(of(true, emptyList())))
+        // no serve step: no servers
+        assertTrue(RoughDeepSearch.serversOf(input()).all { it.isEmpty() })
+    }
+
+    @Test
     fun `a toss of a player outside the serve place is no find and takes no part in the fault rules`() {
         val out = toss(115.0).copy(outside = true)
         val (f, d) = RoughDeepSearch.decide(listOf(toss(100.0), out), listOf(read(200.0, 210.0)), emptyList())
@@ -317,10 +339,10 @@ class RoughDeepSearchTest {
     }
 
     @Test
-    fun `the method names the court rule of the far player, so older saved parts are not used`() {
-        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v6:key+q4-"))
+    fun `the method names the serve map, so older saved parts are not used`() {
+        assertTrue(RoughDeepSearch.METHOD.startsWith("deep-v7:key+q4-"))
         assertTrue("-lostnow-" in RoughDeepSearch.METHOD)
-        assertTrue(RoughDeepSearch.METHOD.endsWith("_farcourt-gap_place1.5-3-1_armsfirst0.3-0.5-1-2.5-1.5_scan0.3"))
+        assertTrue(RoughDeepSearch.METHOD.endsWith("_farmap-gap_place1.5-3-1_map2x5_armsfirst0.3-0.5-1-2.5-1.5_scan0.3"))
         assertTrue("_close4q_" in RoughDeepSearch.METHOD)
     }
 
@@ -423,10 +445,10 @@ class RoughDeepSearchTest {
     private class FakeReader(val detect: (Double) -> Pair<RoughPose.Person?, RoughPose.Person?>, val score: (Double, Float) -> Float) : RoughDeepSearch.PoseReader {
         var t = 0.0
         val detectTimes = ArrayList<Double>()
-        /** The court map of each detector call (null: the rule of the middle). */
-        val detectCourts = ArrayList<((Double, Double) -> DoubleArray)?>()
-        override fun players(img: ByteArray, w: Int, h: Int, toCourt: ((Double, Double) -> DoubleArray)?): Pair<RoughPose.Person?, RoughPose.Person?> {
-            detectTimes.add(t); detectCourts.add(toCourt); return detect(t)
+        /** The far rule of each detector call (null: the rule of the middle). */
+        val detectRules = ArrayList<((Double, Double) -> Double)?>()
+        override fun players(img: ByteArray, w: Int, h: Int, farDistance: ((Double, Double) -> Double)?): Pair<RoughPose.Person?, RoughPose.Person?> {
+            detectTimes.add(t); detectRules.add(farDistance); return detect(t)
         }
         override fun poseBox(img: ByteArray, w: Int, h: Int, box: FloatArray, next: RoughPose.Next?): RoughPose.Person {
             val cx = (box[0] + box[2]) / 2
@@ -436,9 +458,9 @@ class RoughDeepSearchTest {
         }
     }
 
-    private fun track(r: FakeReader, times: List<Double>, toCourt: ((Double, Double) -> DoubleArray)? = null):
+    private fun track(r: FakeReader, times: List<Double>, farDistance: ((Double, Double) -> Double)? = null):
         Pair<RoughDeepSearch.Tracker, List<Pair<RoughPose.Person?, RoughPose.Person?>>> {
-        val tr = RoughDeepSearch.Tracker(r, 1920, 1080, toCourt)
+        val tr = RoughDeepSearch.Tracker(r, 1920, 1080, farDistance)
         val out = times.map { r.t = it; tr.picture(it, ByteArray(1)) }
         return tr to out
     }
@@ -462,21 +484,21 @@ class RoughDeepSearchTest {
     }
 
     @Test
-    fun `the detector call at once after a lost player also uses the court rule`() {
+    fun `the detector call at once after a lost player also uses the far rule`() {
         // as above: the near player moves at 2.0 s, so the tracker calls the detector at 0.0 s and again at 2.0 s
-        val court: (Double, Double) -> DoubleArray = { x, y -> doubleArrayOf(x, y) }
+        val rule: (Double, Double) -> Double = { x, y -> x + y }
         val r = FakeReader(
             detect = { t -> (if (t < 2.0) person(450f, 600f, 550f, 1000f) else person(1350f, 600f, 1450f, 1000f)) to far },
             score = { t, cx -> if (cx < 1000f && t >= 2.0) 0.1f else 0.9f })
-        val (tr, _) = track(r, (0..30).map { it / 10.0 }, court)
+        val (tr, _) = track(r, (0..30).map { it / 10.0 }, rule)
         assertEquals(1, tr.lostCalls)
         assertEquals(listOf(0.0, 2.0), r.detectTimes)
-        assertTrue(r.detectCourts.all { it === court }, "each detector call gets the court map")
-        // no court: each call gets none (the rule of the middle)
+        assertTrue(r.detectRules.all { it === rule }, "each detector call gets the rule")
+        // no serve map: each call gets none (the rule of the middle)
         val r0 = FakeReader(detect = r.detect, score = r.score)
         track(r0, (0..30).map { it / 10.0 })
-        assertEquals(2, r0.detectCourts.size)
-        assertTrue(r0.detectCourts.all { it == null }, "no court: each detector call gets none")
+        assertEquals(2, r0.detectRules.size)
+        assertTrue(r0.detectRules.all { it == null }, "no serve map: each detector call gets none")
     }
 
     @Test

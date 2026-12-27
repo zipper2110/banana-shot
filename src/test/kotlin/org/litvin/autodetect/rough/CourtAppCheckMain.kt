@@ -10,10 +10,10 @@ import java.io.File
  * the reads of the context and have no court).
  * Arguments: <natives (ffmpeg/bin and models)> <context JSON (ws/s5/a_base/ctx_<m>.json)> <out JSON> <row ranges>
  * <gap ranges> [nocourt]; a range list is "a-b,c-d" in seconds of the video, or "-" for none. "nocourt": the serve step
- * with no court in singles (the rule of the middle, as before the court rule), for the same rows with the court rule off.
+ * gives no court of the singles rows, so the place rule of the deep search is off (the reads use no court since 2026-12-27).
  * Output: for each row the read of the context ("ctx": the app of today) and the new read ("read", "sure"), if the row
  * had the second pass ("second"; also the count "secondPass" and the list "secondRows"), the court, and the far player of each first-pass
- * picture by the rule of the middle and by the court rule; the 2 players of each second-pass picture; the deep search
+ * picture by the rule of the middle and by the court rule (lab only since 2026-12-27); the 2 players of each second-pass picture; the deep search
  * finds, the dropped tosses and the 2 players of each picture; the times (the court time of the serve step apart).
  * A player is [x1, y1, x2, y2, score, wristUp, metres outside the doubles court, court y (m)]; no court: the last 2 null.
  */
@@ -76,7 +76,7 @@ object CourtAppCheckMain {
                 val pic = k.getOrNull(s) ?: return@mapNotNull null
                 val ppl = first[pic] ?: return@mapNotNull null
                 val (_, f0) = RoughServe.nearFar(ppl, w, h)
-                val (_, f1) = RoughServe.nearFar(ppl, w, h, map)
+                val (_, f1) = RoughServe.nearFar(ppl, w, h, map?.let { m -> { x, y -> RoughServe.outsideCourt(m(x, y)) } })
                 linkedMapOf("ds" to ds, "t" to probe.pictureTimes[pic], "people" to ppl.size, "middle" to player(f0, map), "court" to player(f1, map), "changed" to (f0 !== f1))
             }
             val s = step!!.serves[q]
@@ -92,7 +92,7 @@ object CourtAppCheckMain {
         val serves = ctxServes.toMutableList()
         val courts = MutableList<DoubleArray?>(rows.size) { null }
         sel.forEachIndexed { q, i -> step?.let { serves[i] = it.serves[q]; courts[i] = it.courts.getOrNull(q) } }
-        val input = RoughDeepSearch.Input(listOf(file), rows, RoughServeStage.Output(serves, emptySet(), 0, courts, doubles = doubles),
+        val input = RoughDeepSearch.Input(listOf(file), rows, RoughServeStage.Output(serves, emptySet(), 0, courts, doubles = doubles, servers = step?.servers.orEmpty()),
             emptyList(), doubles, j["range"][0].asDouble()..j["range"][1].asDouble())
         val gaps = RoughDeepSearch.gaps(input).flatMap { g ->
             gapRanges.mapNotNull { r ->

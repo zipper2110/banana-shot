@@ -13,6 +13,7 @@ import kotlin.math.hypot
  * clear court there, the toss stays when no clip near it has a trusted court, when the camera moved between the clip
  * before and the clip after it, or when one of these 2 courts has the player in the serve place ([around]). It always
  * stays when the feet are not visible. When most tosses of a match are outside, the courts are not right ([doubtful]).
+ * The court can be wrong, so the search drops a toss only when the servers of the sure clips agree ([RoughServeMap.outside], 2026-12-27).
  *
  * Checked at 169 serves that the user marked in 4 singles matches (one more has no visible feet; 2026-12-26): on the
  * better of the 2 courts the server is always behind the baseline and at most 3.1 m from the middle. On the other court

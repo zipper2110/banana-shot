@@ -1,6 +1,7 @@
 package org.litvin.autodetect.rough
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -121,11 +122,18 @@ class RoughSafeFailTest {
         fun read(keyOnly: Boolean = false): List<ByteArray?> =
             media.framesAt(video, small, doubleArrayOf(1.0), keyOnly, 0.0) { stopped.get() }
 
-        /** Stops the read as [OnnxRoughRunner.stop] does (the flag, then the processes) while its process waits. */
-        fun readAndStop(keyOnly: Boolean): Result<List<ByteArray?>> {
-            val result = CompletableFuture.supplyAsync { runCatching { read(keyOnly) } }
+        fun readAndStop(keyOnly: Boolean): Result<List<ByteArray?>> = stopDuring(reads, stopped) { read(keyOnly) }
+    }
+
+    private companion object {
+        /**
+         * Runs [body] and stops it as [OnnxRoughRunner.stop] does (the flag [stopped], then the processes) while its
+         * process waits. The process writes the file [started].
+         */
+        fun <T> stopDuring(started: File, stopped: AtomicBoolean = AtomicBoolean(false), body: () -> T): Result<T> {
+            val result = CompletableFuture.supplyAsync { runCatching(body) }
             val end = System.nanoTime() + 20_000_000_000L
-            while (lines().isEmpty() && System.nanoTime() < end) Thread.sleep(20)
+            while (!started.isFile && System.nanoTime() < end) Thread.sleep(20)
             Thread.sleep(500)
             stopped.set(true)
             RoughMedia.stopAll()
@@ -133,7 +141,12 @@ class RoughSafeFailTest {
         }
     }
 
-    private fun fakeReads(dir: File, gpu: String, cpu: String): FakeReads {
+    /** A fake program that waits on its first call (it writes the file [started]) and runs [lines] on the next calls. */
+    private fun fakeFirstWaits(dir: File, name: String, started: File, vararg lines: String): String =
+        fake(dir, name, "if exist \"${started.absolutePath}\" goto next", "echo started>\"${started.absolutePath}\"",
+            "ping -n 20 127.0.0.1 >nul", "exit /b 1", ":next", *lines)
+
+    private fun fakeReads(dir: File, gpu: String, cpu: String, pixFmt: String = "yuv420p"): FakeReads {
         val reads = File(dir, "reads.txt")
         val ffmpeg = fake(dir, "ffmpeg",
             "if \"%~2\"==\"-hwaccels\" echo Hardware acceleration methods:",
@@ -147,7 +160,7 @@ class RoughSafeFailTest {
             "echo cpu>>\"${reads.absolutePath}\"",
             cpu,
             "exit /b 0")
-        val ffprobe = fake(dir, "ffprobe", "echo {\"streams\":[{\"pix_fmt\":\"yuv420p\"}]}")
+        val ffprobe = fake(dir, "ffprobe", "echo {\"streams\":[{\"pix_fmt\":\"$pixFmt\"}]}")
         return FakeReads(RoughMedia(ffmpeg, ffprobe), ffmpeg, reads, File(dir, "v.mp4").apply { writeText("v") })
     }
 
@@ -184,6 +197,92 @@ class RoughSafeFailTest {
         assertNull(RoughMedia.HwDecode.method(fake.ffmpeg), "the next reads use the CPU")
         fake.read()
         assertEquals(listOf("gpu", "cpu", "cpu"), fake.lines())
+    }
+
+    @Test
+    fun `the packet read that starts after a stop ends at once`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val media = RoughMedia("ffmpeg", fake(dir, "ffprobe", "ping -n 20 127.0.0.1 >nul"))
+        val t0 = System.nanoTime()
+        assertThrows<InterruptedException> { media.probe(File(dir, "v.mp4")) { true } }
+        assertTrue((System.nanoTime() - t0) / 1e9 < 10, "the read waited for ffprobe")
+    }
+
+    @Test
+    fun `a stop during the read of the GPU methods keeps no empty list`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val started = File(dir, "started.txt")
+        val ffmpeg = fakeFirstWaits(dir, "ffmpeg", started, "echo Hardware acceleration methods:", "echo d3d11va")
+        val result = stopDuring(started) { RoughMedia.HwDecode.method(ffmpeg) }
+        assertEquals("d3d11va", RoughMedia.HwDecode.method(ffmpeg), "the next read of the app session")
+        assertTrue(result.exceptionOrNull() is InterruptedException, "$result")
+    }
+
+    @Test
+    fun `a stop during the read of the frame format keeps no unknown format`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val started = File(dir, "started.txt")
+        val ffmpeg = fake(dir, "ffmpeg", "echo Hardware acceleration methods:", "echo d3d11va")
+        val media = RoughMedia(ffmpeg, fakeFirstWaits(dir, "ffprobe", started, "echo {\"streams\":[{\"pix_fmt\":\"yuv420p\"}]}"))
+        val video = File(dir, "v.mp4").apply { writeText("v") }
+        assertFalse(stopDuring(started) { media.gpuDecode(video) }.getOrThrow())
+        assertTrue(media.gpuDecode(video), "the next read of the app session")
+    }
+
+    @Test
+    fun `a stop during the read of the sound start keeps no lead of 0`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val started = File(dir, "started.txt")
+        // the file starts at 0 s (the read of the format), the sound at 0.5 s (the read of the stream a:0)
+        val media = RoughMedia("ffmpeg", fakeFirstWaits(dir, "ffprobe", started,
+            "if \"%~3\"==\"-show_entries\" (echo 0.0) else (echo 0.5)"))
+        val video = File(dir, "v.mp4").apply { writeText("v") }
+        val result = stopDuring(started) { media.soundLead(video) }
+        assertEquals(RoughAudio.SAMPLE_RATE / 2, media.soundLead(video), "the next read of the app session")
+        assertTrue(result.exceptionOrNull() is InterruptedException, "$result")
+    }
+
+    @Test
+    fun `a stop during the read of the start time or the length gives no value`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val video = File(dir, "v.mp4").apply { writeText("v") }
+        val reads = mapOf<String, (RoughMedia) -> Any?>("start" to { it.startTime(video) }, "length" to { it.duration(video) })
+        for ((name, read) in reads) {
+            val started = File(dir, "$name.txt")
+            val media = RoughMedia("ffmpeg", fakeFirstWaits(dir, "ffprobe-$name", started, "echo 12.5"))
+            val result = stopDuring(started) { read(media) }
+            assertTrue(result.exceptionOrNull() is InterruptedException, "$name: $result")
+            assertEquals(12.5, read(media), name)
+        }
+    }
+
+    @Test
+    fun `a stop during the pictures, the picture pairs or the sound gives no part that a run can save`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val reads = mapOf<String, (FakeReads) -> Any?>(
+            "pictures" to { f -> f.media.pictures(f.video, f.small, { f.stopped.get() }) { _, _ -> } },
+            "pairs" to { f -> f.media.picturesAt(f.video, f.small, listOf(intArrayOf(0, 1)), 0.0, { f.stopped.get() }) { _, _ -> } },
+            "sound" to { f -> f.media.audio(f.video, { f.stopped.get() }) { _, _ -> } },
+        )
+        val results = reads.map { (name, read) ->
+            // a format that the GPU chain does not read: the CPU command
+            val fake = fakeReads(File(dir, name).apply { mkdirs() }, gpu = "rem not used", cpu = "ping -n 20 127.0.0.1 >nul", pixFmt = "yuv444p")
+            name to stopDuring(fake.reads, fake.stopped) { read(fake) }
+        }
+        val wrong = results.filter { it.second.exceptionOrNull() !is InterruptedException }
+        assertTrue(wrong.isEmpty(), "stopped reads that ended as complete reads: $wrong")
+    }
+
+    @Test
+    fun `a picture pair that is not complete goes with no error when no stop ended it`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val frame = File(dir, "frame.txt").apply { writeText("A".repeat(1920 * 2 * 3)) }
+        val fake = fakeReads(dir, gpu = "rem not used", cpu = "type \"${frame.absolutePath}\"")
+        val got = ArrayList<Int>()
+        fake.media.picturesAt(fake.video, fake.small, listOf(intArrayOf(0, 1)), 0.0) { i, _ -> got += i }
+        assertEquals(emptyList<Int>(), got)
+        fake.media.picturesAt(fake.video, fake.small, listOf(intArrayOf(1)), 0.0) { i, _ -> got += i }
+        assertEquals(listOf(1), got)
     }
 
     @Test

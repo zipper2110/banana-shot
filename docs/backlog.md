@@ -1335,3 +1335,21 @@ The work for the paid version is in `backlog-paid.md`.
   `docs/auto-analysis/gap-program.md` (branch `auto-detect`).
 - Done when: the search is faster on full matches, and it finds each missed
   point that the search of 2.1.0 finds.
+
+### B-99 Adjust the video automatically
+
+- Asked by the user on 2026-12-27: a single button that keeps the picture
+  stable in a video where the camera moved, "so that the user doesn't have to
+  do anything".
+- Today the user goes through the video and corrects the rotation by hand.
+  The Transform tab keeps these corrections as change points (B-47).
+- Idea: the app finds the camera movement from fixed things in the background.
+- It depends on the experiments for a stable picture. They are an item to plan
+  in `docs/auto-analysis/gap-program.md` (branch `auto-detect`, 2026-12-27).
+  Do this item only if the movement is reliable.
+- Not now. The detection comes first.
+- Open questions: does the button make change points that the user can edit, or
+  a continuous correction; what does the app show when it is not sure; free or
+  paid version.
+- Done when: the button gives a stable picture in the test videos where the
+  camera moved, and it changes nothing in a video with a still camera.

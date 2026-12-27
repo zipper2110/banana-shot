@@ -23,3 +23,4 @@ A detecção agora lê o sacador e o lado do saque em muito mais pontos. Numa pa
 - O tempo no botão **Iniciar detecção** muda conforme suas escolhas.
 - Se uma detecção não for bem, o app pode perguntar o que deu errado. Nada é enviado até você clicar em **Enviar**.
 - Windows: se faltar um arquivo da detecção, o app diz qual é e o que fazer.
+- Em Cores e Enquadramento, a barra de busca agora mostra só a parte recortada do vídeo, como na aba Pontos.

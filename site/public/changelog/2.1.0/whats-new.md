@@ -23,3 +23,4 @@ The detection now reads the server and the serve side in many more points. In on
 - The time on the **Start detection** button changes with your choices.
 - If a detection goes badly, the app can ask you what went wrong. Nothing is sent until you click **Send**.
 - Windows: if a file of the detection is missing, the app tells you which one and what to do.
+- In Colors and Transform, the seek bar now shows only the trimmed part of the video, as in the Points tab.

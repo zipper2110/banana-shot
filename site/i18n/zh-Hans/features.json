@@ -90,6 +90,6 @@
   "Get BananaShot": "获取 BananaShot",
   "Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.": "免费，支持 Windows 10 和 11，以及搭载 Apple 芯片的 Mac（macOS 15 或更新版本）。可以打开 MP4、MOV、MKV、AVI、M4V 和 WMV 文件。",
   "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. The automatic detection is only for tennis. For other sports, you mark the points by hand. Your video stays on your computer.": "自动检测是可选的。你可以像以前一样手动标记回合，也可以这场用、下一场不用。自动检测仅适用于网球。其他运动需要手动标记回合。你的视频只留在你的电脑上。",
-  "The app can find the rallies of your match and make a point for each one. Then you check the points in a quick review flow and fix what it got wrong. It's free, and it runs on your computer. A run takes about 15 to 60 minutes for each hour of video, depending on the computer.": "",
+  "The app can find the rallies of your match and make a point for each one. Then you check the points in a quick review flow and fix what it got wrong. It's free, and it runs on your computer. A run takes about 15 to 60 minutes for each hour of video, depending on the computer.": "应用可以找出比赛中的回合，并逐个标记好。然后你在快速审阅中检查这些回合，改正它弄错的地方。它是免费的，并且在你的电脑上运行。每小时视频大约需要 15 到 60 分钟，具体取决于电脑。",
   "Videos with points that the automatic detection found get a small BananaShot watermark. It helps more people find the app. You can turn it off at any time, for free, in the scoreboard settings.": "含有自动检测所找到回合的视频，会带一个小小的 BananaShot 水印。这能让更多人知道这款应用。你可以随时在记分牌设置中免费关闭它。"
 }

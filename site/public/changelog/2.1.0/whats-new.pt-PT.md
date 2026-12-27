@@ -23,3 +23,4 @@ A deteção agora lê o servidor e o lado do serviço em muito mais pontos. Num 
 - O tempo no botão **Iniciar deteção** muda com as suas escolhas.
 - Se uma deteção correr mal, a aplicação pode perguntar-lhe o que falhou. Nada é enviado até clicar em **Enviar**.
 - Windows: se faltar um ficheiro da deteção, a aplicação diz-lhe qual e o que fazer.
+- Em Cores e Enquadramento, a barra de pesquisa mostra agora só a parte cortada do vídeo, como no separador Pontos.

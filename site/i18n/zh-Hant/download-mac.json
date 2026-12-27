@@ -15,6 +15,6 @@
   "The app opens the installer of the new version. Follow its steps as at the first install. Then the new version starts.": "應用程式會開啟新版本的安裝程式。依照和第一次安裝時相同的步驟操作，新版本就會啟動。",
   "Quit BananaShot. Drag <strong>BananaShot</strong> from the Applications folder of your home folder (<code>~/Applications</code>) to the Trash. If you installed it for all users, it is in the Applications folder of the Finder sidebar.": "結束 BananaShot。將 <strong>BananaShot</strong> 從你個人專屬檔案夾的「應用程式」檔案夾（<code>~/Applications</code>）拖到「垃圾桶」。如果你是為所有使用者安裝，它會在 Finder 側邊欄的「應用程式」檔案夾中。",
   "Your projects and settings stay. They are in the folder <code>~/Library/Application Support/BananaShot</code>. To remove them too, delete this folder. Your videos and exported videos stay where you saved them.": "你的專案和設定會保留。它們在檔案夾 <code>~/Library/Application Support/BananaShot</code> 中。如果也想移除它們，請刪除此檔案夾。你的影片和匯出的影片會留在你儲存的位置。",
-  "For Macs with Apple Silicon (M1 or later) and macOS 15 or later. The installer is about TODO MB. Version 2.1.0, released on TODO.": "",
-  "The detection runs on the graphics part of the Apple chip.": ""
+  "For Macs with Apple Silicon (M1 or later) and macOS 15 or later. The installer is about TODO MB. Version 2.1.0, released on TODO.": "適用於搭載 Apple 晶片（M1 或更新）、執行 macOS 15 或更新版本的 Mac。安裝程式約 TODO MB。版本 2.1.0，發布於 TODO。",
+  "The detection runs on the graphics part of the Apple chip.": "偵測會在 Apple 晶片的圖形部分上執行。"
 }

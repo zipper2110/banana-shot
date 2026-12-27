@@ -23,3 +23,4 @@ La détection lit maintenant le serveur et le côté du service dans beaucoup pl
 - Le temps affiché sur le bouton **Lancer la détection** suit vos choix.
 - Si une détection se passe mal, l’app peut vous demander ce qui n’a pas marché. Rien n’est envoyé avant que vous cliquiez sur **Envoyer**.
 - Windows : s’il manque un fichier de la détection, l’app vous dit lequel et quoi faire.
+- Dans Couleurs et Cadrage, la barre de lecture affiche maintenant seulement la partie gardée de la vidéo, comme dans l’onglet Points.

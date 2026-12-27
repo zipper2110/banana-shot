@@ -23,3 +23,4 @@ Die Erkennung liest den Aufschläger und die Aufschlagseite jetzt in viel mehr P
 - Die Zeit auf der Schaltfläche **Erkennung starten** ändert sich mit deiner Auswahl.
 - Wenn eine Erkennung schlecht läuft, kann die App dich fragen, was schiefging. Nichts wird gesendet, bevor du auf **Senden** klickst.
 - Windows: Wenn eine Datei der Erkennung fehlt, sagt dir die App, welche, und was du tun kannst.
+- In Farben und Ausschnitt zeigt die Fortschrittsleiste jetzt nur den getrimmten Teil des Videos, wie im Tab Punkte.

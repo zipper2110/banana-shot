@@ -149,6 +149,8 @@ object SwingMainApp {
             try {
                 WindowsGpuPreference.ensureHighPerformancePreference()
                 AppLook.installBaseFont()
+                // The user (2026-12-28): each window paints itself fully again after a change of its screen
+                org.litvin.ui.commons.ScreenChangeRepaint.installForAllWindows()
                 handle = SwingApplicationFactory.create(
                     services = services,
                     onWindowClosed = { kotlin.system.exitProcess(0) },

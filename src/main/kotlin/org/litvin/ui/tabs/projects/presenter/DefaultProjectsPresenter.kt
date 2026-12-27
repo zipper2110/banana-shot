@@ -126,7 +126,7 @@ class DefaultProjectsPresenter(
                 currentPage = 1
             }
             renderState()
-            emitEffect(ProjectsViewEffect.ProjectOpened(created.path, intent.startDetection))
+            emitEffect(ProjectsViewEffect.ProjectOpened(created.path, intent.startDetection && intent.sport.hasDetection))
             formatReport?.let { emitEffect(ProjectsViewEffect.ShowFormatWarning(created.name, it)) }
             loadVisibleStats()
         }

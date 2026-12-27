@@ -117,6 +117,13 @@ internal interface DetectHost {
     val sport: org.litvin.scoring.Sport
         get() = org.litvin.scoring.Sport.TENNIS
 
+    /**
+     * True when a detection can run on the project (the author, 2026-12-27: only tennis). False: the Detect tab shows only
+     * the review of the detection that the project has ([org.litvin.autodetect.DetectionUse.REVIEW_ONLY]).
+     */
+    val canDetect: Boolean
+        get() = sport.hasDetection
+
     /** A150: the scoring rules of the project: the final score of the "Players and score" step follows them. */
     val matchRules: org.litvin.scoring.MatchRulesV1
         get() = org.litvin.scoring.MatchRulesV1()

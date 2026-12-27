@@ -442,6 +442,7 @@ object HelpCatalog {
             tr("help.detect.action.7"),
         ),
         goodToKnow = listOf(
+            tr("help.detect.onlyTennis"),
             tr("help.detect.note.1"),
             tr("help.detect.note.2"),
             tr("help.detect.note.3"),

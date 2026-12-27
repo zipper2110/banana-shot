@@ -307,6 +307,16 @@ class DetectTabTest {
             tab.projectChanged()
             assertTrue(tab.wizard != null && tab.wizard !== before)                // the tab shows: a new wizard at once
             assertEquals(listening, engine.listening)                               // the old wizard stopped its listener
+            // The new project is open: the tab makes the wizard again, because the first one read the old project folder
+            val early = tab.wizard
+            tab.projectOpened()
+            assertTrue(tab.wizard != null && tab.wizard !== early)
+            assertEquals(listening, engine.listening)
+            // On another tab, the wizard comes with the next open of the tab
+            tab.deactivated()
+            tab.projectChanged()
+            tab.projectOpened()
+            assertNull(tab.wizard)
         }
     }
 }

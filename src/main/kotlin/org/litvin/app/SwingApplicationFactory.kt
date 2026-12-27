@@ -85,6 +85,7 @@ import org.litvin.ui.privacy.PrivacyLinkOpener
 import org.litvin.ui.privacy.PrivacyPage
 import java.awt.BorderLayout
 import java.awt.CardLayout
+import java.awt.Component
 import java.awt.Desktop
 import java.awt.Dimension
 import java.awt.EventQueue
@@ -319,6 +320,8 @@ object SwingApplicationFactory {
             lateinit var btnPoints: UiStyles.SidebarButton
             // S6 (the user, 2026-12-15): the Detect tab, above Points, when the app has the release detection
             var btnDetect: UiStyles.SidebarButton? = null
+            // The gap between Detect and Points. It goes with the Detect button.
+            var detectGap: Component? = null
             lateinit var btnAdjustVideo: UiStyles.SidebarButton
             lateinit var btnStats: UiStyles.SidebarButton
             lateinit var btnExport: UiStyles.SidebarButton
@@ -347,11 +350,14 @@ object SwingApplicationFactory {
             val groupVideo = UiStyles.SidebarGroup(tr("nav.group.video")).apply { name = "nav-group-video" }
             val projectGroups = listOf(groupMatch, groupVideo)
 
-            fun addItem(button: UiStyles.SidebarButton, container: JPanel = sidebar) {
+            /** Adds [button] to [container], and gives the gap above it (null for the first item). */
+            fun addItem(button: UiStyles.SidebarButton, container: JPanel = sidebar): Component? {
                 button.alignmentX = 0f
                 button.maximumSize = Dimension(Int.MAX_VALUE, maxOf(64, button.preferredSize.height))
-                if (container.componentCount > 0) container.add(sidebarGap(SIDEBAR_BUTTON_GAP))
+                val gap = if (container.componentCount > 0) sidebarGap(SIDEBAR_BUTTON_GAP) else null
+                gap?.let(container::add)
                 container.add(button)
+                return gap
             }
 
             fun addGroup(group: JPanel) {
@@ -549,11 +555,26 @@ object SwingApplicationFactory {
                     return
                 }
                 if (!projectOpen || card == CARD_PROJECTS) return
+                // The detection is only for tennis (the author, 2026-12-27): no hint in a project of another sport
+                if (!pointsPanel.canDetect) {
+                    hints.hide(HintId.DETECT_NEW)
+                    return
+                }
                 EventQueue.invokeLater {
                     if (currentCard == card && button.isShowing) {
                         hints.show(HintId.DETECT_NEW, button, tr("detect.hint.new"), HintBalloon.Placement.RIGHT, first = true)
                     }
                 }
+            }
+
+            /**
+             * Shows the Detect button when [tabs] (the tabs of the project show) and the open project has the Detect tab:
+             * a tennis project, or a project of another sport with an added detection.
+             */
+            fun showDetectButton(tabs: Boolean) {
+                val shows = tabs && pointsPanel.showsDetectTab
+                btnDetect?.isVisible = shows
+                detectGap?.isVisible = shows
             }
 
             /** Shows [card]. [byUser] is true only for a click of the user on a sidebar button. */
@@ -626,7 +647,7 @@ object SwingApplicationFactory {
                     sharePanel.setProjectManifest(path)
                     testPanel?.setProjectManifest(path)
                     btnPoints.isVisible = true
-                    btnDetect?.isVisible = true
+                    showDetectButton(true)
                     btnAdjustVideo.isVisible = true
                     btnStats.isVisible = true
                     btnShare.isVisible = true
@@ -694,7 +715,8 @@ object SwingApplicationFactory {
                 showTitle(tr("tab.points"))
                 goTo(CARD_POINTS, byUser = !navigatingInCode)
             }.apply { name = "nav-points" }
-            addItem(btnPoints, groupMatch)
+            val pointsGap = addItem(btnPoints, groupMatch)
+            if (btnDetect != null) detectGap = pointsGap
             btnStats = UiStyles.sidebarButton(tr("nav.stats"), UiStyles.statsIcon()) {
                 showTitle(tr("tab.statistics"))
                 goTo(CARD_STATS, byUser = !navigatingInCode)
@@ -837,7 +859,7 @@ object SwingApplicationFactory {
             sidebar.add(btnMore)
 
             btnPoints.isVisible = false
-            btnDetect?.isVisible = false
+            showDetectButton(false)
             btnAdjustVideo.isVisible = false
             btnStats.isVisible = false
             btnShare.isVisible = false
@@ -849,7 +871,7 @@ object SwingApplicationFactory {
                 val projectTabs = !expired && projectOpen
                 btnProjects.isVisible = !expired
                 btnPoints.isVisible = projectTabs
-                btnDetect?.isVisible = projectTabs
+                showDetectButton(projectTabs)
                 btnAdjustVideo.isVisible = projectTabs
                 btnStats.isVisible = projectTabs
                 btnShare.isVisible = projectTabs
@@ -926,7 +948,7 @@ object SwingApplicationFactory {
             // "Go to review" of the check before an export: the Detect tab with the detection review (the Points tab
             // shows the Detect tab). With no Detect tab, the Points tab opens the review window.
             exportPanel.onGoToReview = {
-                if (btnDetect == null) clickInCode(btnPoints)
+                if (!pointsPanel.showsDetectTab) clickInCode(btnPoints)
                 pointsPanel.openReviewFromOutside()
             }
             exportPanel.onReportProblem = ::reportProblem

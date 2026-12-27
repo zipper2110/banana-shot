@@ -158,6 +158,14 @@ internal class DetectTab(
         if (active) activated()
     }
 
+    /**
+     * The new project is open. When the tab shows during the change, [projectChanged] made the new wizard before the
+     * project folder changed, so this makes it again for the new project.
+     */
+    fun projectOpened() {
+        if (active) projectChanged()
+    }
+
     /** The Points tab made the review: the tab shows it. Its head names the step: the last step of the wizard row. */
     fun showReview(next: RoughReview) {
         review = next

@@ -15,6 +15,9 @@ import org.litvin.autodetect.DetectResult
 import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.DetectState
 import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Safe fail of the Rough run: each fault that a Kotlin exception can show ends as a failed state with an error code
@@ -103,6 +106,84 @@ class RoughSafeFailTest {
         val f = failed(state)
         assertNull(f.message, "a stop is not an error")
         assertTrue((System.nanoTime() - t0) / 1e9 < 15, "the stop took too long")
+    }
+
+    /**
+     * A fake ffmpeg with the GPU method d3d11va, and a fake ffprobe with 8-bit frames. Each read adds one line ("gpu" or
+     * "cpu") to the file [reads]; then it runs the line [gpu] or [cpu]. The displayed frame of [small] is 1920 x 2.
+     */
+    private class FakeReads(val media: RoughMedia, val ffmpeg: String, val reads: File, val video: File) {
+        val small = RoughMedia.Probe(doubleArrayOf(0.0, 1.0), false, 2, doubleArrayOf(0.0, 1.0), 1920, 2)
+        val stopped = AtomicBoolean(false)
+
+        fun lines(): List<String> = if (reads.isFile) reads.readLines().map { it.trim() } else emptyList()
+
+        fun read(keyOnly: Boolean = false): List<ByteArray?> =
+            media.framesAt(video, small, doubleArrayOf(1.0), keyOnly, 0.0) { stopped.get() }
+
+        /** Stops the read as [OnnxRoughRunner.stop] does (the flag, then the processes) while its process waits. */
+        fun readAndStop(keyOnly: Boolean): Result<List<ByteArray?>> {
+            val result = CompletableFuture.supplyAsync { runCatching { read(keyOnly) } }
+            val end = System.nanoTime() + 20_000_000_000L
+            while (lines().isEmpty() && System.nanoTime() < end) Thread.sleep(20)
+            Thread.sleep(500)
+            stopped.set(true)
+            RoughMedia.stopAll()
+            return result.get(40, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun fakeReads(dir: File, gpu: String, cpu: String): FakeReads {
+        val reads = File(dir, "reads.txt")
+        val ffmpeg = fake(dir, "ffmpeg",
+            "if \"%~2\"==\"-hwaccels\" echo Hardware acceleration methods:",
+            "if \"%~2\"==\"-hwaccels\" echo d3d11va",
+            "if \"%~2\"==\"-hwaccels\" exit /b 0",
+            "if not \"%~3\"==\"-hwaccel\" goto cpu",
+            "echo gpu>>\"${reads.absolutePath}\"",
+            gpu,
+            "exit /b 1",
+            ":cpu",
+            "echo cpu>>\"${reads.absolutePath}\"",
+            cpu,
+            "exit /b 0")
+        val ffprobe = fake(dir, "ffprobe", "echo {\"streams\":[{\"pix_fmt\":\"yuv420p\"}]}")
+        return FakeReads(RoughMedia(ffmpeg, ffprobe), ffmpeg, reads, File(dir, "v.mp4").apply { writeText("v") })
+    }
+
+    @Test
+    fun `a stop during a GPU read does not mark the method as failed and starts no CPU read`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val fake = fakeReads(dir, gpu = "ping -n 20 127.0.0.1 >nul", cpu = "rem no picture")
+        val result = fake.readAndStop(keyOnly = false)
+        assertEquals("d3d11va", RoughMedia.HwDecode.method(fake.ffmpeg), "the next run of this app session reads on the GPU")
+        assertEquals(listOf("gpu"), fake.lines(), "no CPU read after the stop")
+        assertTrue(result.exceptionOrNull() is InterruptedException, "a stopped read gives no pictures: $result")
+        // the next part of the same reader starts no program
+        assertThrows<InterruptedException> { fake.read() }
+        assertEquals(listOf("gpu"), fake.lines())
+    }
+
+    @Test
+    fun `a stop during a CPU read gives no empty pictures`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val fake = fakeReads(dir, gpu = "rem not used", cpu = "ping -n 20 127.0.0.1 >nul")
+        // one keyframe: too few for the GPU
+        val result = fake.readAndStop(keyOnly = true)
+        assertEquals(listOf("cpu"), fake.lines())
+        assertTrue(result.exceptionOrNull() is InterruptedException, "a stopped read gives no pictures: $result")
+    }
+
+    @Test
+    fun `a GPU read that fails with no stop marks the method as failed and the CPU gives the pictures`(@TempDir dir: File) {
+        assumeTrue(windows)
+        val frame = File(dir, "frame.txt").apply { writeText("A".repeat(1920 * 2 * 3)) }
+        val fake = fakeReads(dir, gpu = "rem the GPU decode fails", cpu = "type \"${frame.absolutePath}\"")
+        assertEquals(frame.readText(), fake.read().single()?.toString(Charsets.US_ASCII))
+        assertEquals(listOf("gpu", "cpu"), fake.lines())
+        assertNull(RoughMedia.HwDecode.method(fake.ffmpeg), "the next reads use the CPU")
+        fake.read()
+        assertEquals(listOf("gpu", "cpu", "cpu"), fake.lines())
     }
 
     @Test

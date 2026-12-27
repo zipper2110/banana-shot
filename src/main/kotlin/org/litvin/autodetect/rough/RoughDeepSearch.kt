@@ -264,7 +264,7 @@ class RoughDeepSearch(
                 fun readPart(p: Part): Future<List<ByteArray?>> {
                     val f = files[gaps[p.k].file]
                     val start = startOf(gaps[p.k].file)
-                    return reader.submit<List<ByteArray?>> { media.framesAt(f.video, f.probe, p.times, !f.probe.fps1 && quick.rate == 1, start) }
+                    return reader.submit<List<ByteArray?>> { media.framesAt(f.video, f.probe, p.times, !f.probe.fps1 && quick.rate == 1, start, cancel) }
                 }
                 var done = gapSeconds - parts.map { it.k }.distinct().sumOf { gaps[it].t1 - gaps[it].t0 }
                 var next = parts.firstOrNull()?.let { readPart(it) }
@@ -349,7 +349,7 @@ class RoughDeepSearch(
                     val f = files[j]
                     val start = startOf(j)
                     return reader.submit<List<ByteArray?>> {
-                        plan.read.map { plan.ten[it] }.chunked(RoughServeStage.DENSE_CHUNK).flatMap { media.framesAt(f.video, f.probe, it.toDoubleArray(), false, start) }
+                        plan.read.map { plan.ten[it] }.chunked(RoughServeStage.DENSE_CHUNK).flatMap { media.framesAt(f.video, f.probe, it.toDoubleArray(), false, start, cancel) }
                     }
                 }
                 var nextD = todo.firstOrNull()?.let { (k, _) -> densePlan(k).let { it to readDense(k, it) } }
@@ -365,7 +365,7 @@ class RoughDeepSearch(
                     val img = HashMap<Int, ByteArray?>()
                     plan.read.forEachIndexed { q, idx -> img[idx] = decoded.getOrNull(q) }
                     val r = denseRead(pose, plan, img, w, h, cancel) { idx ->
-                        media.framesAt(f.video, f.probe, doubleArrayOf(plan.ten[idx]), false, startOf(gr.file)).firstOrNull()
+                        media.framesAt(f.video, f.probe, doubleArrayOf(plan.ten[idx]), false, startOf(gr.file), cancel).firstOrNull()
                     }
                     val p4 = if (ten) densePlan4(k) else plan
                     val at4 = p4.sub.map { plan.ten[it] }.toHashSet()

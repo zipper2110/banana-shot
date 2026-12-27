@@ -355,20 +355,26 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
      * The GPU decode ([HwDecode]): one try with the method; when it gives fewer frames than [times] or ends badly, the
      * CPU command reads all [times] again, so the pictures are those of the CPU read. [keyOnly] uses the GPU only for
      * reads of [HwDecode.MIN_GPU_KEYS] times or more ([HwDecode.keysOnGpu]).
+     * [cancel]: a stop sets it before it ends the processes ([stopAll]). A read that a stop ends throws
+     * (InterruptedException): it gives no empty pictures, starts no CPU read and does not mark the GPU method as failed.
      */
-    fun framesAt(video: File, probe: Probe, times: DoubleArray, keyOnly: Boolean, start: Double): List<ByteArray?> {
+    fun framesAt(video: File, probe: Probe, times: DoubleArray, keyOnly: Boolean, start: Double,
+        cancel: () -> Boolean = { false }): List<ByteArray?> {
         if (times.isEmpty()) return emptyList()
+        if (cancel()) throw InterruptedException("stopped")
         val (fw, fh) = frameSize(probe)
         val method = if (keyOnly && !HwDecode.keysOnGpu(times.size)) null else gpuMethod(video)
         if (method != null) {
             val chain = HwDecode.chain(method, source(video))
             val (got, ok) = frames(framesAtCommand(ffmpeg, video, times, keyOnly, start, fw, fh, chain), times.size, fw * fh * 3,
-                strict = false, stopAfter = HwDecode.failAfterForTest)
+                strict = false, cancel, stopAfter = HwDecode.failAfterForTest)
             if (got.size == times.size) return got
+            if (cancel()) throw InterruptedException("stopped")
             if (!ok) HwDecode.failed(ffmpeg, method)
             logger.info { "Serve pictures of ${video.name}: GPU decode ($method) gave ${got.size} of ${times.size} (ended well: $ok); CPU decode" }
         }
-        val (got, _) = frames(framesAtCommand(ffmpeg, video, times, keyOnly, start, fw, fh, null), times.size, fw * fh * 3, strict = true)
+        val (got, _) = frames(framesAtCommand(ffmpeg, video, times, keyOnly, start, fw, fh, null), times.size, fw * fh * 3, strict = true, cancel)
+        if (got.size < times.size && cancel()) throw InterruptedException("stopped")
         return got + List(times.size - got.size) { null }
     }
 
@@ -398,9 +404,10 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
     /**
      * The frames of [cmd] (each [bytes] long), at most [n]: (the frames, true when ffmpeg ended well and no frame ended
      * early). [strict]: a frame that ends early throws, as before; else it ends the read with false. [stopAfter]: the lab
-     * check of the fallback stops the process after this count.
+     * check of the fallback stops the process after this count. [cancel] is read after the start of the process, so a
+     * process that starts just after [stopAll] ends too.
      */
-    private fun frames(cmd: List<String>, n: Int, bytes: Int, strict: Boolean, stopAfter: Int? = null): Pair<List<ByteArray>, Boolean> {
+    private fun frames(cmd: List<String>, n: Int, bytes: Int, strict: Boolean, cancel: () -> Boolean, stopAfter: Int? = null): Pair<List<ByteArray>, Boolean> {
         val p = try {
             launch(cmd)
         } catch (e: DetectProblem) {
@@ -412,6 +419,7 @@ class RoughMedia(private val ffmpeg: String, private val ffprobe: String) {
         try {
             p.inputStream.use { input ->
                 while (out.size < n) {
+                    if (cancel()) throw InterruptedException("stopped")
                     val buf = ByteArray(bytes)
                     val got = try {
                         readFully(input, buf)

@@ -1,13 +1,17 @@
 package org.litvin.autodetect.rough
 
 import ai.onnxruntime.OrtEnvironment
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.databind.SerializationFeature
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.AppInfo
 import org.litvin.ApplicationLayout
+import org.litvin.JsonFileIO
 import org.litvin.autodetect.DetectJson
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.FloatBuffer
+import java.nio.file.NoSuchFileException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -69,6 +73,9 @@ class OrtSelector(
 
     /** The GPUs ([OrtDevice.version]) that ran a model to a normal close since the last [runEnded]. */
     private val worked: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The marks that this process counted ([countStop]): a mark that cannot be deleted does not count a second time. */
+    private val counted: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** An open GPU model, or the [reason] why there is none. */
     private class Choice(val net: OrtNet?, val reason: String)
@@ -283,14 +290,18 @@ class OrtSelector(
 
     private fun markEnd(version: String) = "-${Integer.toHexString(version.hashCode())}"
 
-    /** The marks of ended processes for the GPU [version], with this app and this ONNX Runtime. */
+    /** The marks of ended processes for the GPU [version], with this app and this ONNX Runtime, that are not [counted]. */
     private fun leftMarks(version: String): List<Mark.Left> = Mark.left(marksFolder, markEnd(version))
-        .filter { it.key.startsWith("$version|") && it.key.endsWith("|$appVersion|${ortVersion()}") }
+        .filter { it.id !in counted && it.key.startsWith("$version|") && it.key.endsWith("|$appVersion|${ortVersion()}") }
 
     /**
      * Counts a stop of the app during GPU work: the marks of an ended process, for all models of [gpu] together (one stop
      * can leave two marks: the detector and the pose model). The last permitted stop saves "the CPU" for the models with
      * a mark. The marks go, so each stop counts one time.
+     *
+     * The count is on the disk before the marks go. So a second stop between the two steps can only count a stop two
+     * times, and never lose it. When the count cannot be saved, an exception stops the use of the GPU, and the marks stay
+     * for the next start.
      */
     private fun countStop(gpu: OrtDevice): Unit = synchronized(FILES) {
         val version = gpu.version()
@@ -298,14 +309,19 @@ class OrtSelector(
         val left = leftMarks(version)
         if (left.isEmpty()) {
             // the stop of an earlier build ([stoppedOnce]): the next self-test replaces its entry, so the count is saved now
-            if (before > 0 && tests()["stops|$version"] == null) saveStops(version, before)
+            if (before > 0 && readTests()["stops|$version"] == null) check(saveStops(version, before)) { NOT_SAVED }
             return
         }
         val stops = before + 1
         val names = left.map { it.key.removePrefix("$version|").substringBefore('|') }
-        saveStops(version, stops)
-        if (stops >= STOPS_FINAL) left.zip(names) { mark, name -> save("$version|$name", mark.key, false, STOPPED, stops = stops) }
-        left.forEach { it.file.delete() }
+        // one write for the count and the models
+        val saved = change { all ->
+            putStops(all, version, stops)
+            if (stops >= STOPS_FINAL) left.zip(names) { mark, name -> put(all, "$version|$name", mark.key, false, STOPPED, stops = stops) }
+        }
+        check(saved) { NOT_SAVED }
+        left.forEach { counted += it.id }
+        left.forEach { Mark.remove(it) }
         logger.warn {
             "The app stopped while ${gpu.id} loaded or ran ${names.joinToString(", ")} (stop $stops in a row): " +
                 if (stops >= STOPS_FINAL) "these models stay on the CPU" else "the GPU gets one more try"
@@ -565,10 +581,21 @@ class OrtSelector(
 
     private val testsFile get() = File(folder, "self-tests.json")
 
-    private fun tests(): MutableMap<String, Any?> = runCatching {
+    /** The saved self-tests. A file that does not open counts as no self-test. */
+    private fun tests(): MutableMap<String, Any?> = runCatching { readTests() }.getOrDefault(linkedMapOf())
+
+    /**
+     * The saved self-tests; no file or a damaged file: empty. A file that is there but does not open throws: a change of
+     * an empty map would delete the count of stops.
+     */
+    private fun readTests(): MutableMap<String, Any?> = try {
         @Suppress("UNCHECKED_CAST")
-        DetectJson.mapper.readValue(testsFile, MutableMap::class.java) as MutableMap<String, Any?>
-    }.getOrDefault(linkedMapOf())
+        JsonFileIO.read(DetectJson.mapper, testsFile.path, LinkedHashMap::class.java) as MutableMap<String, Any?>
+    } catch (e: NoSuchFileException) {
+        linkedMapOf()
+    } catch (e: JsonProcessingException) {
+        linkedMapOf()
+    }
 
     /** A saved self-test: [ok] (the GPU), the [reason], and [slow] = the "too slow" results in a row (0: none). */
     private class Saved(val ok: Boolean, val reason: String, val slow: Int)
@@ -603,43 +630,58 @@ class OrtSelector(
 
     /** The stops of the app in a row during the work of the GPU [version] ([countStop]), for this app and ONNX Runtime. */
     private fun stops(version: String): Int = synchronized(FILES) {
-        val all = tests()
+        val all = readTests()
         val t = all["stops|$version"] as? Map<*, *>
         if (t != null && t["key"] == stopsKey(version)) return (t["stops"] as? Number)?.toInt() ?: 0
         val end = "|$appVersion|${ortVersion()}"
         if (all.any { (pair, e) -> pair.startsWith("$version|") && e is Map<*, *> && stoppedOnce(e) && e["key"].toString().endsWith(end) }) 1 else 0
     }
 
-    private fun saveStops(version: String, stops: Int) = change { it["stops|$version"] = linkedMapOf("key" to stopsKey(version), "stops" to stops) }
+    private fun saveStops(version: String, stops: Int): Boolean = change { putStops(it, version, stops) }
 
-    private fun save(pair: String, key: String, ok: Boolean, reason: String, speed: Speed? = null, slow: Int = 0, stops: Int = 0) =
-        change { all ->
-            // the tests of other app versions are not valid any more ([saved] reads only this key), but their times stay
-            // for the estimate of the first run of a new version ([estimate]) until the same pair is tested again
-            all[pair] = linkedMapOf<String, Any>("key" to key, "app" to appVersion, "ok" to ok, "reason" to reason).apply {
-                speed?.takeIf { it.valid }?.let { put("gpuMs", it.gpuMs); put("cpuMs", it.cpuMs) }
-                if (slow > 0) put("slow", slow)
-                if (stops > 0) put("stops", stops)
-            }
+    private fun putStops(all: MutableMap<String, Any?>, version: String, stops: Int) {
+        all["stops|$version"] = linkedMapOf("key" to stopsKey(version), "stops" to stops)
+    }
+
+    private fun save(pair: String, key: String, ok: Boolean, reason: String, speed: Speed? = null, slow: Int = 0) {
+        change { put(it, pair, key, ok, reason, speed, slow) }
+    }
+
+    private fun put(
+        all: MutableMap<String, Any?>, pair: String, key: String, ok: Boolean, reason: String, speed: Speed? = null, slow: Int = 0, stops: Int = 0,
+    ) {
+        // the tests of other app versions are not valid any more ([saved] reads only this key), but their times stay
+        // for the estimate of the first run of a new version ([estimate]) until the same pair is tested again
+        all[pair] = linkedMapOf<String, Any>("key" to key, "app" to appVersion, "ok" to ok, "reason" to reason).apply {
+            speed?.takeIf { it.valid }?.let { put("gpuMs", it.gpuMs); put("cpuMs", it.cpuMs) }
+            if (slow > 0) put("slow", slow)
+            if (stops > 0) put("stops", stops)
         }
+    }
 
-    /** Changes the file of the saved self-tests. A fault of the file goes to the log only. */
-    private fun change(body: (MutableMap<String, Any?>) -> Unit) = synchronized(FILES) {
+    /**
+     * Changes the file of the saved self-tests in one step: a stop of the computer leaves the old or the new content. True
+     * when the new content is on the disk; a fault goes to the log.
+     */
+    private fun change(body: (MutableMap<String, Any?>) -> Unit): Boolean = synchronized(FILES) {
         runCatching {
-            folder.mkdirs()
-            val all = tests()
+            val all = readTests()
             body(all)
-            DetectJson.mapper.writerWithDefaultPrettyPrinter().writeValue(testsFile, all)
-        }.onFailure { logger.warn(it) { "The self-test is not saved" } }
-        Unit
+            JsonFileIO.writeAtomically(WRITER, testsFile.path, all, sync = true)
+        }.onFailure { logger.warn(it) { "The self-test is not saved" } }.isSuccess
     }
 
     /** The mark that a GPU loads or runs a model (see the class comment). [file] has the [key] and the process. */
     private class Mark(private val file: File, private val key: String) {
         private var held = false
 
-        /** A mark of a process that ended. */
-        class Left(val file: File, val key: String)
+        /** A mark of a process that ended, with its [text]. */
+        class Left(val file: File, text: String) {
+            val key = text.substringBefore(PROCESS)
+
+            /** The file and the text: a later mark in the same file has another process. */
+            val id = "$file|$text"
+        }
 
         /** Writes the mark to the disk. When that is not possible, an exception stops the use of the GPU. */
         fun set() = synchronized(own) {
@@ -689,9 +731,12 @@ class OrtSelector(
             fun left(folder: File, end: String): List<Left> = synchronized(own) {
                 folder.listFiles { f -> f.name.endsWith(end) }.orEmpty().filter { !own.containsKey(it) }.mapNotNull { file ->
                     val text = runCatching { file.readText() }.getOrNull() ?: return@mapNotNull null
-                    if (alive(text.substringAfter(PROCESS, ""))) null else Left(file, text.substringBefore(PROCESS))
+                    if (alive(text.substringAfter(PROCESS, ""))) null else Left(file, text)
                 }
             }
+
+            /** Deletes [mark], but not a new mark of this process in the same file. */
+            fun remove(mark: Left) = synchronized(own) { if (!own.containsKey(mark.file)) mark.file.delete() }
         }
     }
 
@@ -738,6 +783,8 @@ class OrtSelector(
         // the saved reason, and the start of the next one (log texts, not UI texts)
         private val STOPPED = "the app stopped while this GPU loaded or ran the model"
         private val TOO_SLOW = "too slow"
+        private val NOT_SAVED = "the count of stops during GPU work is not saved"
+        private val WRITER by lazy { DetectJson.mapper.copy().enable(SerializationFeature.INDENT_OUTPUT) }
         private const val READY = "ready"
         private val FILES = Any()
 

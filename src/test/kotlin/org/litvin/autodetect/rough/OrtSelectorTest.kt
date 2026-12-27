@@ -1,5 +1,6 @@
 package org.litvin.autodetect.rough
 
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.FloatBuffer
@@ -387,6 +388,61 @@ class OrtSelectorTest {
         assertNotNull(selector(Fake("gpu"), cpu).preview(listOf(model())).name)
         stopDuringGpuWork(cpu)
         assertFalse(usesGpu(cpu), "the second stop")
+    }
+
+    @Test
+    fun `the marks stay until the count is saved, so a stop is never lost`() {
+        val cpu = Fake("cpu", ms = 100)
+        stopDuringGpuWork(cpu)
+        val file = File(folder, "self-tests.json")
+        val before = file.readText()
+        // the file cannot be replaced: a folder with a file in it
+        file.delete()
+        File(file, "x").apply { parentFile.mkdirs() }.writeText("x")
+        val gpu = Fake("gpu")
+        selector(gpu, cpu).open(model()).use { assertContentEquals(floatArrayOf(3f, 5f), it.values(1f, 2f)) }
+        assertEquals(0, gpu.opened, "no GPU work with a stop that is not counted")
+        assertTrue(mark.exists())
+        // the next start can save again
+        file.deleteRecursively()
+        file.writeText(before)
+        assertTrue(usesGpu(cpu))
+        assertTrue("\"stops\" : 1" in saved, saved)
+        assertEquals(listOf("running", "self-tests.json"), folder.list()!!.sorted(), "no temporary file stays")
+    }
+
+    @Test
+    fun `a stop between the save of the count and the delete of the marks counts two times, not zero times`() {
+        val cpu = Fake("cpu", ms = 100)
+        stopDuringGpuWork(cpu)
+        val left = mark
+        val text = left.readText()
+        assertTrue(usesGpu(cpu))
+        left.writeText(text)
+        assertFalse(usesGpu(cpu))
+    }
+
+    @Test
+    fun `a mark that cannot be deleted counts one time in a process`() {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"), "an open file blocks the delete only on Windows")
+        val cpu = Fake("cpu", ms = 100)
+        val models = listOf(model(name = "detector"), model(name = "pose"))
+        stopDuringGpuWork(cpu, *models.toTypedArray())
+        val open = marks.map { it.inputStream() }
+        try {
+            assertFalse(marks.first().delete(), "the open file blocks the delete")
+            val gpu = Fake("gpu")
+            val s = selector(gpu, cpu)
+            for (m in models) {
+                s.open(m).use { it.values(1f, 2f) }
+                assertTrue("\"stops\" : 1" in saved, saved)
+                assertEquals("gpu", s.preview(models).name)
+            }
+            assertEquals(2, gpu.opened)
+            assertEquals(2, marks.size, "the marks are still there")
+        } finally {
+            open.forEach { it.close() }
+        }
     }
 
     @Test

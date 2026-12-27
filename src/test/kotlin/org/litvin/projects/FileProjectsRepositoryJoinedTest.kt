@@ -4,6 +4,8 @@ import org.junit.jupiter.api.io.TempDir
 import org.litvin.license.AllowNewWork
 import org.litvin.media.SourceFile
 import org.litvin.media.SourceFileInfo
+import org.litvin.media.SourceFormats
+import org.litvin.media.SourcePicture
 import org.litvin.media.SourceVideo
 import org.litvin.scoring.Sport
 import java.io.File
@@ -19,7 +21,7 @@ class FileProjectsRepositoryJoinedTest {
     @TempDir
     lateinit var dir: File
 
-    private val formats = mutableMapOf<String, List<String>>()
+    private val formats = mutableMapOf<String, SourcePicture>()
     private val unreadable = mutableSetOf<String>()
 
     private val repository by lazy {
@@ -28,7 +30,7 @@ class FileProjectsRepositoryJoinedTest {
             AllowNewWork,
             sourceFileProbe = { path ->
                 if (File(path).name in unreadable) null
-                else SourceFileInfo(SourceFile(path, 0, 20_000), formats[File(path).name] ?: listOf("video h264 1920x1080 30/1 yuv420p"))
+                else SourceFileInfo(SourceFile(path, 0, 20_000), formats[File(path).name] ?: SourcePicture("h264", 1920, 1080, "30/1", "yuv420p"), null)
             },
         )
     }
@@ -57,13 +59,26 @@ class FileProjectsRepositoryJoinedTest {
     fun `files with different formats give a format report`() {
         val a = video("A.MP4")
         val b = video("B.MP4")
-        formats["B.MP4"] = listOf("video hevc 3840x2160 60/1 yuv420p")
+        formats["B.MP4"] = SourcePicture("hevc", 3840, 2160, "60/1", "yuv420p")
 
         val created = repository.createProject(listOf(a.absolutePath, b.absolutePath), "Mixed", Sport.TENNIS, Sport.TENNIS.defaultRules())
 
         val report = assertNotNull(created.formatReport)
         assertTrue("A.MP4: video h264 1920x1080 30/1 yuv420p" in report, report)
         assertTrue("B.MP4: video hevc 3840x2160 60/1 yuv420p" in report, report)
+        assertEquals(listOf(SourceFormats.Property.SIZE, SourceFormats.Property.CODEC), created.formatDifferences.map { it.property })
+    }
+
+    @Test
+    fun `files with a different frame rate give no format report`() {
+        val a = video("A.MP4")
+        val b = video("B.MP4")
+        formats["B.MP4"] = SourcePicture("h264", 1920, 1080, "50/1", "yuv420p")
+
+        val created = repository.createProject(listOf(a.absolutePath, b.absolutePath), "Rates", Sport.TENNIS, Sport.TENNIS.defaultRules())
+
+        assertNull(created.formatReport)
+        assertEquals(emptyList(), created.formatDifferences)
     }
 
     @Test

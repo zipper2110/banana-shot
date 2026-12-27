@@ -374,17 +374,21 @@ internal object DialogKit {
      * translation on a small screen. A window that is larger than the area keeps its top left corner in the area.
      */
     fun keepOnScreen(window: Window) {
-        val config = window.graphicsConfiguration ?: return
+        val location = keptLocation(window.bounds, screenArea(window) ?: return)
+        if (location != window.location) window.location = location
+    }
+
+    /** The part of the screen of [window] that the taskbar does not cover. Null when the window has no screen. */
+    internal fun screenArea(window: Window): Rectangle? {
+        val config = window.graphicsConfiguration ?: return null
         val bounds = config.bounds
         val insets = runCatching { window.toolkit.getScreenInsets(config) }.getOrDefault(Insets(0, 0, 0, 0))
-        val area = Rectangle(
+        return Rectangle(
             bounds.x + insets.left,
             bounds.y + insets.top,
             bounds.width - insets.left - insets.right,
             bounds.height - insets.top - insets.bottom,
         )
-        val location = keptLocation(window.bounds, area)
-        if (location != window.location) window.location = location
     }
 
     /** The location of [window] that puts it fully into [area], with the smallest move. */

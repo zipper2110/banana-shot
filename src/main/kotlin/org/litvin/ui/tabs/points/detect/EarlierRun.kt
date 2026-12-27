@@ -196,6 +196,23 @@ internal data class EarlierRun(
             )
         }
 
+        /**
+         * Step 0 of a project that cannot start a run (the author, 2026-12-27: another sport than tennis): [run], or an
+         * empty run when the files of the run are gone, as a finished run. Thus step 0 offers no "Continue the run", and
+         * goes to the review. A finished result that is not in the project keeps its "Add the points".
+         */
+        fun reviewOnly(run: EarlierRun?): EarlierRun {
+            val base = run ?: EarlierRun(
+                work = null, result = null, finished = true, error = null, openStage = null, doneStages = emptyList(),
+                runSeconds = null, rallies = null, partial = false, imported = true, rangeMs = null,
+            )
+            return base.copy(
+                finished = true, error = null, openStage = null, runAgain = emptyList(),
+                runSeconds = base.runSeconds.takeIf { base.finished },
+                imported = base.imported || base.result == null,
+            )
+        }
+
         private fun readTimes(file: File): Map<String, Double> = runCatching {
             if (!file.isFile) return emptyMap()
             DetectJson.mapper.readValue<Map<String, Any?>>(file)

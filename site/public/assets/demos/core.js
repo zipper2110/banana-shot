@@ -81,7 +81,7 @@ window.Demos = (function () {
       '<span class="pt-start">' + tr("Point start") + '<em class="ui-num"></em>' + key("Enter") + "</span>" +
       '<span class="pt-btn pt-serve"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6M16 14l2 2 4-4"/></svg>' + key("S") + "</span>" +
       '<span class="pt-btn pt-p1" style="--w:' + PLAYERS[0].color + '">' + tr("{player} scored", { player: PLAYERS[0].name }) + key("Q") + "</span>" +
-      '<span class="pt-btn pt-none" style="--w:#5a5a5a">' + tr("No score") + key("W") + "</span>" +
+      '<span class="pt-btn pt-none" style="--w:#5a5a5a">' + tr("No winner") + key("W") + "</span>" +
       '<span class="pt-btn pt-p2" style="--w:' + PLAYERS[1].color + '">' + tr("{player} scored", { player: PLAYERS[1].name }) + key("E") + "</span>" +
       '<span class="pt-btn pt-over">' + tr("Override score") + "</span>" +
       "</div>";
@@ -117,7 +117,7 @@ window.Demos = (function () {
 
   // The buttons at the bottom of the right column.
   function pointsFoot() {
-    return '<div class="pt-foot"><span class="pt-settings">' + tr("Scoring settings") + '</span><span class="pt-style">' + tr("Scoreboard style") + "</span></div>";
+    return '<div class="pt-foot"><span class="pt-settings">' + tr("Scoring rules") + '</span><span class="pt-style">' + tr("Scoreboard settings") + "</span></div>";
   }
 
   // The head of the table of the points.

@@ -3,6 +3,7 @@ package org.litvin.ui.flow
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.litvin.i18n.tr
+import org.litvin.scoring.Sport
 import org.litvin.ui.commons.HintBalloon
 import org.litvin.ui.commons.HintId
 import org.litvin.ui.flow.harness.SwingUiFlowExtension
@@ -67,6 +68,12 @@ class HintsUiFlowIT {
         application.projects.open().openNewProjectDialog()
         application.eventually("the hint at Create and detect points") { assertBalloons(listOf(tr("projects.hint.createDetect"))) }
         context.screenshots.capture("new-project-create-detect", "hint-new-project-detect")
+        // The detection is only for tennis (the author, 2026-12-27): the button and its hint go with another sport
+        context.driver.click("new-project-sport-${Sport.PADEL.ordinal}")
+        application.eventually("no hint for padel") { assertBalloons(emptyList()) }
+        context.driver.requireShowing("new-project-create-detect", false)
+        context.driver.click("new-project-sport-${Sport.TENNIS.ordinal}")
+        application.eventually("the hint again for tennis") { assertBalloons(listOf(tr("projects.hint.createDetect"))) }
         context.driver.click("new-project-cancel")
     }
 

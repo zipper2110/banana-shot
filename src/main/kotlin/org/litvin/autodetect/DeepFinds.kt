@@ -20,7 +20,8 @@ data class DeepFind(
 /**
  * B-83: the record of the deep search of a run (`result.json` "deepSearch"). [ran]: the deep search ran in this run (the
  * setting was on). [failed]: the deep search had a fault (no finds; the rows stay). [engine]: the id of the engine.
- * [gaps]: the gaps that it read. [finds]: its finds in time order. A result with
+ * [gaps] and [gapSeconds]: the gaps that it read. [skippedGaps] and [skippedSeconds]: the complete gaps that it did not
+ * read (0 in a result of before). [finds]: its finds in time order. A result with
  * no "deepSearch" is of a run with the setting off (or of before). The accuracy numbers of the lab read the runs with
  * the deep search apart with [ran].
  */
@@ -30,6 +31,8 @@ data class DeepSearchRecord(
     val failed: Boolean = false,
     val gaps: Int = 0,
     val gapSeconds: Double = 0.0,
+    val skippedGaps: Int = 0,
+    val skippedSeconds: Double = 0.0,
     val finds: List<DeepFind> = emptyList(),
 )
 

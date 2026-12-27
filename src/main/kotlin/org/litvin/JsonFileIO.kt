@@ -2,6 +2,7 @@ package org.litvin
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.file.AccessDeniedException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -42,14 +43,20 @@ object JsonFileIO {
         }
     }
 
-    fun writeAtomically(mapper: ObjectMapper, targetPath: String, value: Any) {
+    /** With [sync], the new content is on the disk before the move, so a stop of the computer cannot lose it later. */
+    fun writeAtomically(mapper: ObjectMapper, targetPath: String, value: Any, sync: Boolean = false) {
         val target = File(targetPath)
         target.parentFile?.mkdirs()
         val temporary = File.createTempFile(".${target.name}", ".tmp", target.parentFile)
         val lock = lockFor(targetPath).writeLock()
         lock.lock()
         try {
-            mapper.writeValue(temporary, value)
+            if (sync) {
+                val bytes = mapper.writeValueAsBytes(value)
+                FileOutputStream(temporary).use { it.write(bytes); it.fd.sync() }
+            } else {
+                mapper.writeValue(temporary, value)
+            }
             moveIntoPlace(temporary, target)
         } finally {
             lock.unlock()

@@ -48,6 +48,33 @@ internal object PoorDetectionAsk {
     var open: (PoorDetection.Facts) -> Boolean = { false }
 
     /**
+     * The user clicked "Send a report" on the failed page: opens the window for the failure at once
+     * ([org.litvin.ui.feedback.PoorDetectionPrompt.report]). The app sets it at the start, as [open].
+     */
+    @Volatile
+    var report: (PoorDetection.Failure) -> Unit = {}
+
+    /** The [PoorDetection.Failure.source] of the last failure whose report is on the server. */
+    private var sent: Any? = null
+    private val sentListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    /** The server has the report of the failure with [source]. Not when the user only closed the window or the send failed. */
+    fun sent(source: Any?) {
+        if (source == null) return
+        sent = source
+        sentListeners.forEach { it() }
+    }
+
+    /** True when the server has a report of the failure of [source]: the same object, not an equal failure. */
+    fun isSent(source: Any): Boolean = sent === source
+
+    /** Runs [listener] after each [sent]. The result removes it. */
+    fun onSent(listener: () -> Unit): () -> Unit {
+        sentListeners += listener
+        return { sentListeners -= listener }
+    }
+
+    /**
      * The first moment: the run of [importFile] is added with [points] points in [rangeSeconds]. Writes the record of
      * the run, and asks when the result is almost empty.
      */

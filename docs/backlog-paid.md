@@ -217,6 +217,12 @@ paid feature is implemented, add it to that list.
     a slow run, the rallies only, or the cloud.
   - Which "other" results go in the advanced tier first?
   - Does the advanced tier run locally, in the cloud, or both?
+  - Idea of the user (2026-12-27), not now: detection in the cloud for users
+    with a slow computer. The user of the app chooses it. It is faster than
+    the own computer, and the computer stays free. To decide: who pays (see
+    the limit above), the upload of a large video (or only the small pictures
+    that the detection reads), and the privacy, because the videos stay on the
+    computer now.
   - Sports: tennis first. Which tier gets padel, pickleball, and the other
     sports?
   - What does the free version do with a project that has advanced-tier

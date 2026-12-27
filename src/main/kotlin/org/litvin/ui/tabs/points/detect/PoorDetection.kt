@@ -37,7 +37,8 @@ internal object PoorDetection {
      */
     const val MIN_RANGE_S = 20 * 60
 
-    enum class Moment { DETECTED, REVIEWED, LEFT }
+    /** [FAILED] (the author, 2026-12-27): the run ended with an error ([Facts.failure]). */
+    enum class Moment { DETECTED, REVIEWED, LEFT, FAILED }
 
     /**
      * The facts of a poor detection, for the window (design option 2, "Facts first").
@@ -59,7 +60,36 @@ internal object PoorDetection {
         val added: Int = 0,
         val kept: Int = 0,
         val moved: Int = 0,
+        val failure: Failure? = null,
     )
+
+    /**
+     * A failed detection for the window ([Moment.FAILED]).
+     * - [count]: the failed detections in a row, 1 or more.
+     * - [shown]: the error text that the failed page shows.
+     * - [error], [log]: the error and the end of the log for the report, with no personal path and no video name
+     *   ([org.litvin.feedback.DetectionReport]). They are read when the run fails, because a new run writes its log again.
+     * - [source]: the object of this one failure (the state of the run, or a token of the import). The failed page finds
+     *   with it that the user sent the report of this failure ([PoorDetectionAsk.isSent]).
+     */
+    data class Failure(val shown: String, val error: String?, val log: String?, val count: Int = 1, val source: Any? = null) {
+        val facts: Facts get() = Facts(Moment.FAILED, points = 0, rangeSeconds = 0, failure = this)
+
+        companion object {
+            /** The failure of the ended run [state], or null for a stop by the user. */
+            fun of(state: org.litvin.autodetect.DetectState.Failed): Failure? {
+                val raw = state.message ?: return null
+                return of(state.projectDir, raw, DetectTexts.error(raw), state.logFile, state.videos, state)
+            }
+
+            /** The failure with the text [raw] of the run (or of the import) and the text [shown] on the screen. */
+            fun of(projectDir: java.io.File?, raw: String, shown: String, logFile: java.io.File?, videos: List<java.io.File>, source: Any? = null): Failure {
+                val paths = org.litvin.feedback.PersonalPaths(videos, projectDir, logFile?.absoluteFile?.parentFile)
+                return Failure(shown, org.litvin.feedback.DetectionReport.error(raw, shown, paths), org.litvin.feedback.DetectionReport.log(logFile, paths),
+                    source = source)
+            }
+        }
+    }
 
     /**
      * Before the review: the points that the detection found in its range: the rallies of [result] as the import reads

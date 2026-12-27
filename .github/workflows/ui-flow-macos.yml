@@ -11,6 +11,11 @@ on:
     branches: [ master ]
   workflow_dispatch:
 
+# A newer push stops the older run: one run at the end covers all changes (docs/check-levels.md, "Test worker").
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

@@ -43,6 +43,9 @@ object AnalyticsSchema {
         listOf("started", "completed", "failed", "cancelled", "interrupted", "run_s", "video_s").forEach { add("detect_$it") }
         addAll(listOf("detect_rallies", "detect_found_none"))
         AnalyticsEvent.DetectFailReason.entries.forEach { add("detect_fail_${it.key}") }
+        // B-87: the kind of the error and the step, on the extended level as the reason
+        AnalyticsEvent.DetectErrorKind.entries.forEach { add("detect_err_${it.key}") }
+        AnalyticsEvent.DetectErrorStep.entries.forEach { add("detect_err_at_${it.key}") }
         AnalyticsEvent.DetectLength.entries.forEach { add("detect_len_${it.key}") }
         addAll(DETECT_REVIEW_KEYS)
         addAll(DETECT_STEP_KEYS)
@@ -134,6 +137,8 @@ object AnalyticsSchema {
         add(UNCLEAN_EXIT)
         add(UNCAUGHT_ERROR)
         listOf("1", "2_5", "6_20", "21p").forEach { add("session_n_$it") }
+        add(USER_WEEK)
+        add(USER_MONTH)
         // The crash of the previous session (B-67).
         AnalyticsCrash.Kind.entries.forEach { add(crashKind(it)) }
         AnalyticsCrash.Library.entries.forEach { add(crashLibrary(it)) }
@@ -201,6 +206,13 @@ object AnalyticsSchema {
 
     fun tabOpened(tab: AnalyticsEvent.Tab) = "tab_${tab.key}"
     fun tabSeconds(tab: AnalyticsEvent.Tab) = "tab_s_${tab.key}"
+
+    /**
+     * The marks of the user count: 1 in the first session of this install in a UTC week or month with
+     * [EnabledAnalytics.USER_ACTIVE_LIMIT] of active time.
+     */
+    const val USER_WEEK = "user_week"
+    const val USER_MONTH = "user_month"
 
     /** The key of the number of this analytics session on this install. */
     fun sessionBucket(number: Int): String = "session_n_" + when {

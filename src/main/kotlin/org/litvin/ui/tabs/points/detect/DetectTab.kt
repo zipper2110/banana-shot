@@ -25,7 +25,7 @@ import javax.swing.Timer
  *   checks), and it opens again at the same point when the user comes back. The new review continues the undo steps
  *   and the closed gap rows of the old one ([RoughReview.Session]) while the project stays open.
  * - S2 (option B, the user, 2026-12-16): the review has no step row above it (its head says "Step 6 of 6 · Review").
- *   When the review is done (the last open item, or Accept all), the tab shows step 0 of the wizard ("Reviewed"), not
+ *   When the review is done (the last open item, "Finish review", or Accept all), the tab shows step 0 of the wizard ("Reviewed"), not
  *   the Points tab. "Go back to review" there opens the review again with the same undo steps.
  * - [onRun] gives the done part of a run (or null) to the sidebar button, so the button shows the progress.
  *
@@ -158,6 +158,14 @@ internal class DetectTab(
         if (active) activated()
     }
 
+    /**
+     * The new project is open. When the tab shows during the change, [projectChanged] made the new wizard before the
+     * project folder changed, so this makes it again for the new project.
+     */
+    fun projectOpened() {
+        if (active) projectChanged()
+    }
+
     /** The Points tab made the review: the tab shows it. Its head names the step: the last step of the wizard row. */
     fun showReview(next: RoughReview) {
         review = next
@@ -175,7 +183,7 @@ internal class DetectTab(
 
     /**
      * The review closed, and the wizard starts again at the step of the state (the Result step, or step 0). After Later,
-     * the app shows the Points tab. After a done review (the last open item, or Accept all), the tab shows step 0
+     * the app shows the Points tab. After a done review (the last open item, "Finish review", or Accept all), the tab shows step 0
      * ("Reviewed"). The tab keeps the undo steps and the closed gap rows of the review ([RoughReview.Session]) while the
      * project stays open, so the review continues them when it opens again ("Go back to review").
      */

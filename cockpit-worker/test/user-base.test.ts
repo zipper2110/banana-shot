@@ -82,6 +82,42 @@ describe('user base', () => {
     expect((await loadUserBase(env, makePeriod(1, NOW), true)).total.session_n_1).toBe(2);
   });
 
+  it('counts the users of each week and each month from the marks, also after the 90-day deletion', async () => {
+    const env = makeEnv();
+    // Monday 31 August: the week is in two months. The install comes back in September: a mark for the month only.
+    addSession(env, { receivedAt: at('2026-08-31'), counters: { user_week: 1, user_month: 1 } });
+    addSession(env, { receivedAt: at('2026-09-01'), counters: { user_month: 1 } });
+    addSession(env, { receivedAt: at('2026-09-02'), counters: { session_n_2_5: 1 } });
+    await saveAppDays(env, at('2026-09-10'));
+    env.analytics.db.exec('DELETE FROM analytics_session');
+    addSession(env, { receivedAt: at('2026-10-05'), counters: { user_week: 1, user_month: 1 } });
+    addSession(env, { receivedAt: at('2026-10-06'), counters: { user_week: 1, user_month: 1 } });
+    addSession(env, { receivedAt: at('2026-10-06'), version: '2.1.0-SNAPSHOT', counters: { user_week: 1, user_month: 1 } });
+
+    const users = await loadUserBase(env, makePeriod(7, NOW), false);
+
+    expect(users.usersSince).toBe('2026-08-31');
+    expect(users.weekly).toHaveLength(12);
+    expect(users.weekly.slice(-7)).toEqual([
+      { date: '2026-08-24', users: null }, { date: '2026-08-31', users: 1 }, { date: '2026-09-07', users: 0 },
+      { date: '2026-09-14', users: 0 }, { date: '2026-09-21', users: 0 }, { date: '2026-09-28', users: 0 }, { date: '2026-10-05', users: 2 },
+    ]);
+    expect(users.monthly).toHaveLength(12);
+    expect(users.monthly[0]).toEqual({ date: '2025-11-01', users: null });
+    expect(users.monthly.slice(-4)).toEqual([
+      { date: '2026-07-01', users: null }, { date: '2026-08-01', users: 1 }, { date: '2026-09-01', users: 1 }, { date: '2026-10-01', users: 2 },
+    ]);
+    expect((await loadUserBase(env, makePeriod(7, NOW), true)).weekly.at(-1)).toEqual({ date: '2026-10-05', users: 3 });
+  });
+
+  it('has no user numbers before the first mark', async () => {
+    const env = makeEnv();
+    addSession(env, { receivedAt: at('2026-10-05'), counters: { session_n_1: 1 } });
+    const users = await loadUserBase(env, makePeriod(7, NOW), false);
+    expect(users.usersSince).toBeNull();
+    expect([...users.weekly, ...users.monthly].every(item => item.users === null)).toBe(true);
+  });
+
   it('keeps the error of a failed copy for the page', async () => {
     const env = makeEnv();
     env.ANALYTICS_DB = { prepare: () => { throw new Error('D1 is not available'); } } as unknown as D1Database;

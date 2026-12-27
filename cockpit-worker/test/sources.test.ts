@@ -138,6 +138,29 @@ describe('download history', () => {
 });
 
 describe('app usage', () => {
+  it('counts the sessions with less than 1 minute of active time separately', async () => {
+    const env = makeEnv();
+    addSession(env, { receivedAt: at('2026-10-06'), activeS: 59, counters: { session_n_1: 1 } });
+    addSession(env, { receivedAt: at('2026-10-06'), activeS: 0, counters: { session_n_2_5: 1 } });
+    addSession(env, { receivedAt: at('2026-10-05'), activeS: 60, counters: { session_n_1: 1 } });
+
+    const usage = await loadAppUsage(env, makePeriod(7, NOW), false);
+
+    expect(usage.weekly.at(-1)).toMatchObject({ sessions: 3, first_sessions: 2, short_sessions: 2, short_first_sessions: 1 });
+    expect(usage.weekly.at(-2)).toMatchObject({ sessions: 0, short_sessions: 0, short_first_sessions: 0 });
+  });
+
+  it('counts the sessions with more than 4 hours of active time separately', async () => {
+    const env = makeEnv();
+    addSession(env, { receivedAt: at('2026-10-06'), activeS: 14401, counters: { session_n_1: 1 } });
+    addSession(env, { receivedAt: at('2026-10-05'), activeS: 14400 });
+
+    const usage = await loadAppUsage(env, makePeriod(7, NOW), false);
+
+    expect(usage.weekly.at(-1)).toMatchObject({ sessions: 2, long_sessions: 1, long_first_sessions: 1, active_s: 28801, long_active_s: 14401 });
+    expect(usage.weekly.at(-2)).toMatchObject({ long_sessions: 0, long_first_sessions: 0, long_active_s: 0 });
+  });
+
   it('counts the sessions of the period and of the previous period, without smoke and development rows', async () => {
     const env = makeEnv();
     addSession(env, { receivedAt: at('2026-10-06'), counters: { session_n_1: 1, unclean_exit: 1 } });

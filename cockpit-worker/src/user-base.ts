@@ -1,6 +1,6 @@
 import { FILTER } from './app-usage';
 import type { Env } from './env';
-import { DAY, type Period, dataStart, isoDate, startOfDay } from './period';
+import { DAY, type Period, dataStart, isoDate, months, startOfDay, weekOf, weeks } from './period';
 
 export const APP_DAYS_JOB = 'app_daily';
 
@@ -16,28 +16,33 @@ export const REWRITE_DAYS = 60;
  * The analytics data has no install ID (docs/analytics/design.md). Each install sends exactly one session with
  * `session_n_1`, so the sum of these sessions is the number of installs that started the app. The other buckets
  * count sessions, not installs.
+ *
+ * Since version 2.1.0, the first session of an install in a UTC week or month with 1 minute of active time also has the
+ * mark `user_week` or `user_month`. The sum of the marks in the days of a week or a month is the number of users.
  */
 export interface DayTotals { sessions: number; session_n_1: number; session_n_2_5: number; session_n_6_20: number; session_n_21p: number }
 
-interface DayRow extends DayTotals { day: string }
+interface DayRow extends DayTotals { day: string; user_week: number; user_month: number }
 
 const BUCKETS = `COUNT(*) AS sessions,
   SUM(json_extract(counters, '$.session_n_1') IS NOT NULL) AS session_n_1,
   SUM(json_extract(counters, '$.session_n_2_5') IS NOT NULL) AS session_n_2_5,
   SUM(json_extract(counters, '$.session_n_6_20') IS NOT NULL) AS session_n_6_20,
-  SUM(json_extract(counters, '$.session_n_21p') IS NOT NULL) AS session_n_21p`;
+  SUM(json_extract(counters, '$.session_n_21p') IS NOT NULL) AS session_n_21p,
+  SUM(json_extract(counters, '$.user_week') IS NOT NULL) AS user_week,
+  SUM(json_extract(counters, '$.user_month') IS NOT NULL) AS user_month`;
 
 const LIVE_DAYS = `SELECT date(first_received_at / 1000, 'unixepoch') AS day, ${BUCKETS}
 FROM analytics_session WHERE ${FILTER} AND first_received_at >= ? AND first_received_at < ? GROUP BY day ORDER BY day`;
 
-const STORED_DAYS = `SELECT day, sessions, session_n_1, session_n_2_5, session_n_6_20, session_n_21p
+const STORED_DAYS = `SELECT day, sessions, session_n_1, session_n_2_5, session_n_6_20, session_n_21p, user_week, user_month
 FROM app_daily WHERE dev = ? AND day >= ? ORDER BY day`;
 
-const COLUMNS = 'day,dev,sessions,session_n_1,session_n_2_5,session_n_6_20,session_n_21p,taken_at';
-const VALUES = 'VALUES (?,?,?,?,?,?,?,?)';
+const COLUMNS = 'day,dev,sessions,session_n_1,session_n_2_5,session_n_6_20,session_n_21p,user_week,user_month,taken_at';
+const VALUES = 'VALUES (?,?,?,?,?,?,?,?,?,?)';
 const REWRITE = `INSERT INTO app_daily (${COLUMNS}) ${VALUES} ON CONFLICT(day,dev) DO UPDATE SET sessions=excluded.sessions, `
   + 'session_n_1=excluded.session_n_1, session_n_2_5=excluded.session_n_2_5, session_n_6_20=excluded.session_n_6_20, '
-  + 'session_n_21p=excluded.session_n_21p, taken_at=excluded.taken_at';
+  + 'session_n_21p=excluded.session_n_21p, user_week=excluded.user_week, user_month=excluded.user_month, taken_at=excluded.taken_at';
 const KEEP = `INSERT INTO app_daily (${COLUMNS}) ${VALUES} ON CONFLICT(day,dev) DO NOTHING`;
 
 const ZERO: DayTotals = { sessions: 0, session_n_1: 0, session_n_2_5: 0, session_n_6_20: 0, session_n_21p: 0 };
@@ -52,7 +57,8 @@ export async function saveAppDays(env: Env, now: number): Promise<number> {
       const { results } = await env.ANALYTICS_DB.prepare(LIVE_DAYS).bind(dev, dataStart(env.DATA_START), today).all<DayRow>();
       for (const row of results) {
         statements.push(env.COCKPIT_DB.prepare(row.day >= rewriteFrom ? REWRITE : KEEP).bind(
-          row.day, dev, row.sessions, row.session_n_1, row.session_n_2_5, row.session_n_6_20, row.session_n_21p, now));
+          row.day, dev, row.sessions, row.session_n_1, row.session_n_2_5, row.session_n_6_20, row.session_n_21p,
+          row.user_week, row.user_month, now));
       }
     }
     if (statements.length) await env.COCKPIT_DB.batch(statements);
@@ -70,6 +76,9 @@ async function writeStatus(env: Env, now: number, ok: boolean, message: string) 
     .bind(APP_DAYS_JOB, now, ok ? 1 : 0, message.slice(0, 500)).run();
 }
 
+/** The users of one week (`date`: its Monday) or one month (`date`: its first day). Null before the first mark. */
+export interface UserCount { date: string; users: number | null }
+
 export interface UserBase {
   /** The first day with sessions, or null. */
   since: string | null;
@@ -78,6 +87,11 @@ export interface UserBase {
   lastRun: { ranAt: number; ok: boolean; message: string } | null;
   /** From the first day to the end of the period. */
   total: DayTotals;
+  /** The first day with a user mark, or null. The week and the month of this day have only a part of the users. */
+  usersSince: string | null;
+  /** The last 12 weeks and months. The last one ends with the period, so it is not complete before its last day. */
+  weekly: UserCount[];
+  monthly: UserCount[];
 }
 
 /**
@@ -106,10 +120,26 @@ export async function loadUserBase(env: Env, period: Period, includeDev: boolean
     for (const key of Object.keys(ZERO) as (keyof DayTotals)[]) total[key] += row[key] ?? 0;
   }
 
+  const usersSince = rows.find(row => row.user_week > 0 || row.user_month > 0)?.day ?? null;
+  const count = (keys: string[], keyOf: (day: string) => string, mark: 'user_week' | 'user_month') => {
+    const users = new Map<string, number | null>(keys.map(key => [key, usersSince !== null && key >= keyOf(usersSince) ? 0 : null]));
+    for (const row of rows) {
+      const key = keyOf(row.day);
+      const value = users.get(key);
+      if (value !== null && value !== undefined) users.set(key, value + row[mark]);
+    }
+    return users;
+  };
+  const weekly = count(weeks(period), weekOf, 'user_week');
+  const monthly = count(months(period), day => day.slice(0, 7), 'user_month');
+
   return {
     since: rows.find(row => row.sessions > 0)?.day ?? null,
     savedThrough,
     lastRun: status ? { ranAt: status.ran_at, ok: status.ok === 1, message: status.message } : null,
     total,
+    usersSince,
+    weekly: [...weekly].map(([date, users]) => ({ date, users })),
+    monthly: [...monthly].map(([month, users]) => ({ date: `${month}-01`, users })),
   };
 }

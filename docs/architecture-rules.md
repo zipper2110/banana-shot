@@ -43,6 +43,7 @@ Allowed directions:
 - Feature and UI packages can use only `Analytics`, `AnalyticsEvent` (with its nested types), and `DisabledAnalytics`. They get `Analytics` from `app` through the constructor; the default is `DisabledAnalytics`. Only `app` and `ui.privacy` use the rest of `analytics`. A feature that has no constructor from `app` (for example `RenderQueueManager`) gives plain facts to a listener, and `app` changes them into events. `AnalyticsDependencyTest` checks these rules.
 - `ui.feedback` → `feedback` and `ui.commons`. `feedback` must not depend on any other `org.litvin` package: `app` gives it the HTTP client with the trust of `license.online`. The other UI packages open the form only through callbacks from `app`.
 - `crash` → `shared.util` only. `app` wires it and changes its facts into analytics values. The features tell what the app does through `shared.util.AppActivities`, not through `crash`.
+- `shared.util.AttendedClock` gives the active time to `analytics` and to the detection review. `app` tells it the inputs and the playback (`AttendedClockFeed`), and gives it to `analytics` as an `AnalyticsClock`.
 - `shared.util` must not depend on any feature/ui/app.
 - `i18n` is a leaf package: it must not depend on any other `org.litvin` package. All packages can depend on it, also `shared.util`, `ui.commons`, and the leaf services. `ArchitectureDependencyHygieneTest` checks this rule.
 - Cycles are forbidden.

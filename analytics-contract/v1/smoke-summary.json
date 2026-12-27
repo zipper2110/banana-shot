@@ -10,7 +10,8 @@
   "duration_s": 0,
   "active_s": 0,
   "counters": {
-    "detect_started": 1
+    "detect_started": 1,
+    "user_week": 1
   },
   "attributes": {
     "language": "en",

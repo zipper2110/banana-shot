@@ -34,6 +34,14 @@ object RoughServe {
     /** E468: the fault rule removes a row when the next row starts at most this time after its end (s). */
     const val FAULT_NEXT_S = 15.0
     /**
+     * The fault rule removes only a row of at most this length (s; the user, 2026-12-27, for 2.1.0). The length is from
+     * the row start to the whole-second end ([RoughRows.wholeEnd]), the same end as the [FAULT_NEXT_S] gap, so a row of
+     * exactly 10 s can go. A fault serve gives a short row: in the saved runs of 7 matches all removed rows were 6 to 10 s
+     * long. The user's doubles "Dima set 2" lost a real point of 12 s (11.7 s with the moved end): its next row was
+     * served from the other side, but the 3 pictures came before the toss and the read was wrong.
+     */
+    const val FAULT_MAX_LEN_S = 10.0
+    /**
      * Doubles (S5, the user's Set 2, 2026-12-18): the server's wrist must be at least this high (torso lengths above the
      * shoulders; singles keep [UP]). The 3 pictures of a row are 1 s apart and often miss the top of the toss: in Set 2
      * all 17 rows with no read had the server in the zone with a wrist of 0.43 or lower. Replay of the app rule on the
@@ -79,6 +87,18 @@ object RoughServe {
         return ((y(5) + y(6)) / 2 - wr) / torso
     }
 
+    /** The left and the right wrist of [wristUp], each one alone (NaN: not seen). The higher one is [wristUp]. */
+    fun arms(p: RoughPose.Person): Pair<Double, Double> {
+        val k = p.kp
+        fun x(i: Int) = k[3 * i].toDouble()
+        fun y(i: Int) = k[3 * i + 1].toDouble()
+        fun c(i: Int) = k[3 * i + 2].toDouble()
+        if (minOf(minOf(c(5), c(6)), minOf(c(11), c(12))) < 0.3) return Double.NaN to Double.NaN
+        val torso = hypot((x(5) + x(6)) / 2 - (x(11) + x(12)) / 2, (y(5) + y(6)) / 2 - (y(11) + y(12)) / 2) + 1e-3
+        fun up(i: Int) = if (c(i) > 0.3) ((y(5) + y(6)) / 2 - y(i)) / torso else Double.NaN
+        return up(9) to up(10)
+    }
+
     /**
      * server_end.near_far (a singles rule): the near player = the tallest person (score above 0.5) with the box bottom
      * in the lower 55 % of the picture, at least 150 px tall; the far player = the person nearest to the middle among
@@ -88,6 +108,39 @@ object RoughServe {
         val r = nearPlayer(people, h) ?: return null to null
         val mid = w / 2.0
         return r to farCandidates(people, r, w).minByOrNull { abs(it.cx - mid) }
+    }
+
+    /**
+     * [nearFar] that reads only the poses that its rule needs (S5, 2026-12-25: the deep search, 1.3 of 2.85 poses for
+     * each detector picture). [boxes]: x1, y1, x2, y2 of each person; [pose] (i, next) gives the person of box i (the
+     * box values as its box), [next] = the box that the rule reads after i if the score of i is too low (-1: none).
+     * The order: near = the boxes with the bottom in the lower 55 %, tallest first, until one has a score above 0.5
+     * (under 150 px: no near player); far = the boxes that pass the size and place limits of this near player, nearest
+     * to the middle first, until one has a score above 0.4. A pose is read at most once. The result is that of
+     * [nearFar] on the people of all boxes (a tie keeps the list order, as maxByOrNull and minByOrNull).
+     */
+    fun nearFar(
+        boxes: List<FloatArray>, w: Int, h: Int, pose: (Int, Int) -> RoughPose.Person,
+    ): Pair<RoughPose.Person?, RoughPose.Person?> {
+        val read = HashMap<Int, RoughPose.Person>()
+        fun first(order: List<Int>, score: Double, stop: (Int) -> Boolean = { false }): RoughPose.Person? {
+            for ((q, i) in order.withIndex()) {
+                if (stop(i)) return null
+                val p = read.getOrPut(i) { pose(i, order.getOrNull(q + 1)?.takeIf { !stop(it) && it !in read } ?: -1) }
+                if (p.score > score) return p
+            }
+            return null
+        }
+        fun height(b: FloatArray) = b[3] - b[1]
+        val r = first(boxes.indices.filter { boxes[it][3] > 0.45 * h }.sortedByDescending { height(boxes[it]) }, 0.5) { height(boxes[it]) < 150 }
+            ?: return null to null
+        val mid = w / 2.0
+        fun cx(b: FloatArray) = (b[0] + b[2]) / 2
+        val far = boxes.indices.filter {
+            val b = boxes[it]
+            b[3] < r.y1 + 0.5 * r.height && height(b) > 40 && height(b) < 0.7 * r.height && abs(cx(b) - mid) < 620
+        }.sortedBy { abs(cx(boxes[it]) - mid) }
+        return r to first(far, 0.4)
     }
 
     /** The near player of [nearFar]: the tallest person (score above 0.5) in the lower 55 %, at least 150 px tall. */
@@ -178,11 +231,19 @@ object RoughServe {
 
     /**
      * The same-side fault rule (E468, E470): row k goes when row k and row k + 1 are both sure, have the same end and
-     * side, and row k + 1 starts at most [next] s after the end of row k; in doubles ([sameSpot]) also the server x of
-     * the two rows within [SAME_SPOT_M]. The earlier row goes: it is the first serve that was a fault. Returns the
-     * indexes of the rows that go.
+     * side, row k + 1 starts at most [next] s after the end of row k, and row k is at most [maxLen] s long ([ends] -
+     * [starts]); in doubles ([sameSpot]) also the server x of the two rows within [SAME_SPOT_M]. The earlier row goes: it
+     * is the first serve that was a fault. [ends] are the whole-second ends ([RoughRows.wholeEnd]). Returns the indexes of
+     * the rows that go.
      */
-    fun faultRows(starts: DoubleArray, ends: DoubleArray, serves: List<Serve>, sameSpot: Boolean, next: Double = FAULT_NEXT_S): Set<Int> {
+    fun faultRows(
+        starts: DoubleArray,
+        ends: DoubleArray,
+        serves: List<Serve>,
+        sameSpot: Boolean,
+        next: Double = FAULT_NEXT_S,
+        maxLen: Double = FAULT_MAX_LEN_S,
+    ): Set<Int> {
         val gone = LinkedHashSet<Int>()
         for (k in 0 until serves.size - 1) {
             val a = serves[k]
@@ -193,6 +254,8 @@ object RoughServe {
                 val xb = b.spotX ?: continue
                 if (abs(xa - xb) > SAME_SPOT_M) continue
             }
+            // 1e-6: a whole-second end can be 1 ulp over the whole second (the moved end + 0.3)
+            if (ends[k] - starts[k] > maxLen + 1e-6) continue
             if (a.near == b.near && a.side == b.side && starts[k + 1] - ends[k] <= next) gone.add(k)
         }
         return gone

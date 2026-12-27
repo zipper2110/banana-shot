@@ -335,6 +335,11 @@ The work for the paid version is in `backlog-paid.md`.
     right panel shows the kept length.
   - While the user drags a handle, the right panel shows the new length,
     the points and the warning at once.
+- Colors and Transform, decided on 2026-12-28 (for 2.1.0):
+  - Their timelines show only the time between the start and the end, as the
+    Points tab does. The Trim sub-tab shows the whole video.
+  - The app keeps the change points outside the trim. A change point before
+    the start still sets the look at the start.
 - Done when: the Points tab timeline and the "Full video" export use the
   trim.
 
@@ -779,8 +784,15 @@ The work for the paid version is in `backlog-paid.md`.
 - Decided by the author on 2026-12-08: try it for the next release after
   1.5.0. Make a prototype first, and compare the two options on real
   amateur videos.
+- Asked by the user on 2026-12-26: the trail has different styles, and the
+  user selects one. The trail makes the ball and its path easier to see.
+  Examples of styles (proposal): a thin line, a line that fades out, a comet,
+  dots, and a color by the ball speed.
+- Related items: B-93 (ball highlight on the Colors tab) continues option B.
+  B-95 (bounces) and B-96 (shots) use the same ball data.
 - Open questions: free or paid version (`paid-features.md`); an on/off
-  setting on the Export tab; the trail in the export preview (B-75); the
+  setting on the Export tab; the list of styles; the length of the trail (the
+  last positions, or the full path of the shot); the trail in the export preview (B-75); the
   encode time with the tracker.
 - Done when: an export with the setting on shows a smooth trail behind the
   ball in the kept points, and shows no trail at wrong positions.
@@ -1024,6 +1036,54 @@ The work for the paid version is in `backlog-paid.md`.
 - The video never leaves the computer without a clear action of the user.
   The present feedback form can carry the message with no change of the
   Worker.
+- Proposed on 2026-12-27 by the author: the window also for a detection that
+  fails with an error again and again. Reason: on 2026-12-27, one session of
+  2.0.0 on a Mac (first use of the app, padel) had 14 started and 14 failed
+  detections, and no report came. All 14 had a known error text of the app
+  (`detect_fail_script`), and the progress page showed for 2 s in total. The
+  statistics do not tell which error it was.
+- Decided on 2026-12-27 by the author, for 2.1.0, all three parts:
+  1. The author window after the second failed detection in a row (a stop by
+     the user does not count). It shows the error. The error text and the end
+     of the log go with the message; a switch leaves them out.
+  2. A "Send a report" button on the page of a failed detection, from the
+     first failure.
+  3. The kind of the error in the statistics (a fixed list, no file name and
+     no error text), with the privacy text.
+  Choices of the build (manager):
+  - The count is for all projects and all starts of the app. A completed run
+    sets it to 0. After the window, 2 more failures are necessary for the
+    next one. "Send a report" also sets this start.
+  - "Send a report" also shows after a failed import, and after "Don't show
+    again".
+  - The report has the last 32 KB of `run.log` and the start of `error.log`
+    of this detection. The log files of the app do not go: they have the
+    names of other projects. The app removes the name and the folder of the
+    video, the project folder, the work folder and the user folder.
+  - "Show the data" shows the exact report before Send. The report does not
+    mix with an open draft of the feedback form.
+  - With the switch off, a text is necessary.
+  - Deploy the analytics Worker before the app release: the old Worker
+    refuses a summary with an unknown key.
+- Decided on 2026-12-27 by the author, for 2.1.0: the detection is only for
+  tennis. A project of another sport has no Detect tab, no "Detect points"
+  and no "Create and detect points". Reason: the detection is made and tested
+  only on tennis. The manager's choice for old projects: a project of another
+  sport that has a detection already keeps its review, so no work is lost.
+- Decided on 2026-12-27 by the author, for 2.1.0: the page of a failed
+  detection has its own card that asks for a report. It says that a report is
+  important to fix the errors and to improve the detection. "Send a report"
+  is a prominent button in that card. It replaces the small button in the
+  "What happened" card.
+  Choices of the build (manager):
+  - "Try again" has only a lime border while the card shows, so the page has
+    one filled lime button.
+  - After the server has the report of this failure, the card says thank you
+    and has no button. A closed window or a failed send does not change it.
+  - Space for small windows: the rows "Failed step", "Done steps" and "Run
+    time" are not in the "What happened" card of an error. The top of the
+    page and the strip of the steps show the first two, and the run time is
+    at the top, next to the failed step.
 
 ### B-88 Tests for all hotkeys on all screens
 
@@ -1092,3 +1152,356 @@ The work for the paid version is in `backlog-paid.md`.
 - Built on 2026-12-25. The cockpit deploy needs the word of the user.
 - Not solved: a setup that fails before the first start of the app sends
   nothing. The test of the signed installer (release checklist) covers it.
+
+### B-91 Export each rally as a separate video
+
+- Asked by the user on 2026-12-25. An export option that writes each rally to
+  its own video file, in place of one video with all rallies.
+- Reason: a person who edits the video by hand in a different editor needs the
+  rallies as separate clips.
+- Built on 2026-12-26. Rallytics can also save each point as its own file
+  (`docs/marketing/seo.md`).
+- Decisions of the user (2026-12-26): the start button of the Export tab has
+  a dropdown with the entry "Export points as separate videos". The entry is
+  there only when it makes sense.
+- Choices of the implementation (`SeparateVideos`):
+  - The arrow of the dropdown shows only for "Only points" and "Only
+    favorites" with two or more points. It is the only entry, so the arrow
+    does not show without it.
+  - The user selects a folder. The export makes a new folder in it, for
+    example `Match-points`. Thus it never replaces a file.
+  - The file name has the number of the point in the Points list, for example
+    `Match-point-007.mp4`. "Only favorites" keeps these numbers.
+    The file name has a maximum of 40 characters of the project name, cut
+    between two words when possible. The folder has the full project name.
+  - The scoreboard, the comments, and the quality are the settings of the
+    Export tab. A replay is in the file of its point. A comment ends at the
+    end of its point. The set cards and the statistics card are files of
+    their own.
+  - Each file is a new encode, as in the usual export.
+  - The queue has one job for all files. The complete files stay after a
+    cancel or an error. After the app closes, the job continues with the
+    files that are missing.
+- Decisions of the user (2026-12-26): this feature is free. The file names
+  have the project name, with a limit of its length.
+- Site changes, in all languages. Decisions of the user (2026-12-26):
+  - Correct the guides that name separate files as an advantage of Rallytics
+    (`guides/bananashot-vs-rallytics` and
+    `guides/swingvision-alternatives-windows`). Name the feature on the
+    features page and in `guides/cut-dead-time-tennis-video`.
+  - The feature is in the release 2.1.0 (`version-scope/2.1.0.md`).
+  - These changes go live only with the release that has the feature. Do not
+    put them in `site/public` on `master` before that, because each deploy of
+    the site publishes that folder.
+  - The user selected the options 1B, 2B, 3A, and 4B of
+    `design/site-separate-videos/index.html`. The English texts:
+    - `guides/bananashot-vs-rallytics`: the table row "Each point as its own
+      file" has "Yes, all points or only your favorites, also with the
+      scoreboard" for BananaShot. Remove the item "Clips for other editors"
+      from "Where Rallytics is better". The last item of "Which one to
+      choose" is "You want a tagged library of points: Rallytics." Change
+      the version in the table head "BananaShot 2.0.0".
+    - `guides/swingvision-alternatives-windows`: remove ", and each rally as
+      its own file" from the strengths of Rallytics. In the strengths of
+      BananaShot, "a flexible export" becomes "a flexible export (one video,
+      or each point as its own file)".
+    - `features`, "Export your way": after the first sentence, add "You can
+      also get each point as its own video." In "Good for", add "Separate
+      clips, ready for your video editor."
+    - `guides/cut-dead-time-tennis-video`, "Tips": add "Want to finish the
+      video in your own editor? BananaShot can export each point as its own
+      file, so the cuts are already done. On the Export tab, click the arrow
+      next to **Start export**, and select **Export points as separate
+      videos**."
+  - Also add the feature to the changelog page of that release.
+- Done when: the user turns on the option, and the export writes one playable
+  file for each kept rally, in match order.
+
+### B-92 Export only the selected rallies
+
+- Asked by the user on 2026-12-25. The user selects some rallies, and the
+  export has only these rallies.
+- Now the choice is "Full video", "Only points", or "Only favorites". The
+  filter by point detail (B-69) selects by a rule, only in the paid version
+  and only with advanced scoring. The user cannot pick rallies one by one for
+  one export without a change of the favorites.
+- It must work together with B-91: the selected rallies as one video, or as
+  separate files.
+- The scoreboard shows the correct score of the match for each selected rally,
+  as "Only favorites" does.
+- Open questions:
+  - The place of the selection: the points list of the Points tab, or a list
+    on the Export tab.
+  - Whether the project saves the selection, or it is for one export only.
+  - How it works with the favorites and with the filter of B-69.
+  - Free or paid version.
+- Done when: the user selects rallies that are not favorites, and the export
+  has only these rallies, with the correct score.
+
+### B-93 Ball highlight on the Colors tab
+
+- Asked by the user on 2026-12-26. In some videos, the ball is not clear, and
+  the match is not comfortable to watch. The app makes the ball easier to
+  see: more contrast and more color saturation, only on the ball.
+- The place is the Colors tab. The feature is available only when the project
+  has a result of the Advanced detection, because it needs the ball track.
+- This is near option B of B-80 (a stronger ball color in each frame). B-80
+  prefers the trail, because a position error is very visible with a stronger
+  color. Compare the two in one prototype.
+- Facts from the code (2026-12-26):
+  - The app on `master` runs only the Basic detection, with no ball stage. The
+    ball tracker is lab code. Thus this item waits for the Advanced detection
+    in the app.
+  - The color controls change the full picture. A change on one small area
+    that moves is new work in the preview shader and in the export command.
+    The two must give the same picture.
+- Requirements:
+  - Highlight the ball only when the tracker is sure of the position. Do not
+    highlight a wrong object.
+  - The highlight must not flicker when the tracker misses some frames.
+- Open questions:
+  - The look: contrast and saturation only, or also a brighter ball, a small
+    glow, or a larger ball. Try the looks on real amateur videos.
+  - One switch, or a slider for the strength.
+  - B-80 and this item: two features, or one feature with two styles.
+  - Whether the Medium detection is sufficient. It has the ball track too.
+  - Free or paid version (`paid-features.md`, P-4 in `backlog-paid.md`).
+- Done when: with the highlight on, the ball is easier to see in the preview
+  and in the export, and no wrong object has the highlight.
+
+### B-94 Court line highlight on the Colors tab
+
+- Asked by the user on 2026-12-26. The app makes the court lines clearer, for
+  example with more contrast, for a better view of the match. The app finds
+  the court in the detection, so it knows where the lines are.
+- The place is the Colors tab (proposal, the same as B-93).
+- Facts from the code (2026-12-26):
+  - The Basic detection already finds the court at the start of each found
+    rally, for singles and doubles. Thus this item does not need the ball
+    track or the Advanced detection. It can come before B-93.
+  - The app does not find the court in each video. A low camera is one known
+    cause.
+  - The result of the detection does not keep the court positions. The app
+    must save them.
+- Requirements:
+  - The change is only on the lines. It must not draw over a player, the net,
+    or the ball. Proposal: change only the pixels near a line that already
+    have the line color.
+  - The highlight follows the crop, the rotation, and a camera move.
+  - With no trusted court, the app shows no highlight. It does not draw lines
+    at a wrong place.
+- Open questions:
+  - The look: more contrast on the real lines, or also a repair of worn lines.
+  - One switch, or a slider for the strength.
+  - The lens distortion of a wide camera: the real lines are curved, and the
+    court model has straight lines.
+  - A project with no detection: no highlight, or the user marks the court
+    corners.
+  - The time between the rallies, where the detection has no court.
+  - Free or paid version.
+- Done when: with the highlight on, the court lines are clearer in the preview
+  and in the export, and the players in front of the lines do not change.
+
+### B-95 Bounce highlight
+
+- Asked by the user on 2026-12-26. When the ball hits the ground, the video
+  shows a short animation at that point. It is mostly cosmetic, but it can
+  make the match better to watch.
+- Examples of the animation (proposal): a ring that grows and fades out, or a
+  mark that stays for a moment. The animation lies flat on the court, so it
+  uses the perspective of the court model.
+- Facts from the code (2026-12-26):
+  - The shot data of the detection has the time of the end of each shot, its
+    place on the court in meters, and "in" or "out" (`ChainShot`).
+  - This data comes from the ball track. The app on `master` runs only the
+    Basic detection, with no ball stage. Thus this item waits for the
+    Advanced detection in the app, as B-93 does.
+- Requirements:
+  - Show the animation only for a bounce that the detection saw. Do not show
+    it for a calculated landing point (`PredictedEnd`).
+  - The time and the place must agree with the video. An animation that is
+    early, late, or beside the ball is worse than no animation.
+  - The animation does not draw over a player.
+- Open questions:
+  - The styles, and one switch for this item, B-80, and B-96, or three.
+  - A different color for "in" and "out". The detection can be wrong near a
+    line, so a color can show a wrong call.
+  - The second bounce, and the bounces between the points.
+  - The place of the setting. Free or paid version.
+- Done when: with the setting on, the preview and the export show the
+  animation at the seen bounces, at the correct time and place.
+
+### B-96 Shot highlight
+
+- Asked by the user on 2026-12-26 as an idea ("maybe"). When a player hits
+  the ball, the video shows an effect for the shot.
+- The user did not define the effect. Examples (proposal): a short flash at
+  the contact point, a mark at the player who hits, or a label with the ball
+  speed.
+- Facts from the code (2026-12-26): the shot data has the start time of each
+  shot, the player who hit it (near or far end), and the speed (`ChainShot`).
+  It does not have the contact point in the picture. This item waits for the
+  Advanced detection in the app, as B-93 does.
+- Requirements: show the effect only for a hit that the detection saw. When
+  the detection only calculated the shot from the next ball flight, do not
+  show it.
+- Open questions: the effect; all shots, or only some (for example the serve,
+  the fastest shot, or the last shot); the stroke type, which the data does
+  not have now; the place of the setting; free or paid version.
+- Do this after B-80 and B-95. Make the prototype of the three effects
+  together, because too many effects at one time can disturb the viewer.
+- Done when: the author selects the effect, and the preview and the export
+  show it at the correct shots and at the correct time.
+
+### B-97 One more try of the GPU after a stop of the app
+
+- Done in 2.1.0. The manager found the fault. The fix is on the list for the
+  release candidate that the user saw on 2026-12-27.
+- The fault: the app writes a mark before the GPU work. After a stop of the
+  app during this work, the next start took the mark as a crash of the
+  graphics driver. A user can also end the app in the Task Manager or lose
+  power. Then each later detection ran on the CPU, with a good GPU.
+- The rule now: after one stop, the GPU gets one more try. After a second stop
+  in a row, the models that were open stay on the CPU until the app version,
+  the driver, the model or ONNX Runtime changes.
+- A complete run with GPU work clears the count. One good stage is not
+  sufficient: a driver that always crashes in the last stage would then get a
+  new try in each run.
+- The start of the WebGPU plugin (about 1 s) had the same fault, with its own
+  mark. The rule is the same there. A good start clears its count.
+- A wrong output and an error of the driver stay final at once.
+
+### B-98 Speed up the search for missed points
+
+- Update of 2026-12-27 (the user): one part goes into 2.1.0. The search skips
+  a gap shorter than 30 s when the serves before and after it show that no
+  point is missing: a sure server, the same end, and the other side.
+- The other speed work stays for a later version. The rule of the user: no
+  speed change that loses points, and the same detection on each computer,
+  also with no graphics card. Good times are 15 to 20 minutes, or a run in the
+  background of not more than about 2.5 hours.
+- The first decision, before this update:
+- Decided by the user on 2026-12-27: not in 2.1.0. "I wish we could speed up
+  the search, but let's leave it for the next version I guess." It is the
+  first detection task after 2.1.0.
+- The main added time is the look at 4 pictures each second in all gaps
+  between the found points.
+- Idea: look at 1 picture each second first. Look closer only where the order
+  of the serves does not show that the points are complete. The complete gaps
+  are 61 % (Yana) and 79 % (Igor) of the gap time.
+- Risk: two missed points in a row still look complete.
+- The idea was checked only on the saved data of 2 matches.
+- The code is on the branches `s5/quick-steps` and `s5/quick-look`. The
+  numbers are in the rows of 2026-12-26 in
+  `docs/auto-analysis/gap-program.md` (branch `auto-detect`).
+- Done when: the search is faster on full matches, and it finds each missed
+  point that the search of 2.1.0 finds.
+
+### B-99 Adjust the video automatically
+
+- Asked by the user on 2026-12-27: a single button that keeps the picture
+  stable in a video where the camera moved, "so that the user doesn't have to
+  do anything".
+- Today the user goes through the video and corrects the rotation by hand.
+  The Transform tab keeps these corrections as change points (B-47).
+- Idea: the app finds the camera movement from fixed things in the background.
+- It depends on the experiments for a stable picture. They are an item to plan
+  in `docs/auto-analysis/gap-program.md` (branch `auto-detect`, 2026-12-27).
+  Do this item only if the movement is reliable.
+- Not now. The detection comes first.
+- Open questions: does the button make change points that the user can edit, or
+  a continuous correction; what does the app show when it is not sure; free or
+  paid version.
+- Done when: the button gives a stable picture in the test videos where the
+  camera moved, and it changes nothing in a video with a still camera.
+
+### B-100 Video files with a different frame rate or sound in one project
+
+- Asked by a user on 2026-12-27 (feedback "Idea", 2.0.0 on macOS, no address
+  for a reply). Eight DJI files, 4K HEVC 10 bit: the first file has 30 fps and
+  the others have 50 fps; two files have stereo sound and six have mono sound.
+  Files 4 to 8 have the same format and look like one recording.
+- Decided by the author on 2026-12-28: scope parts 1 and 2 below, in 2.1.0. A
+  dedicated session does it.
+- Today (B-49) a project accepts files with different formats, but it shows a
+  warning. The app reads the format of the first file only
+  (`SourceVideo.firstFile`). So the first file sets the highest frame rate of
+  the export and the frame rate of the replays. The user cannot select 50 fps.
+- In a small test on 2026-12-28 (generated clips, the concat filter of the
+  export), files with 30 and 50 fps, stereo and mono, and 44.1 and 48 kHz
+  joined with no error. A different picture size and a file with no sound made
+  ffmpeg stop.
+
+**Part 1: a different frame rate or number of sound channels**
+
+- The source frame rate of a project is the highest frame rate of its files.
+  The export options, the presets and the replays use it.
+- The source bitrate comes from the files in the same way, so that a first file
+  with a low bitrate does not limit the export.
+- Stereo and mono: the export already writes stereo. Check the result only.
+- The step by one frame in the preview uses the frame rate of the file at that
+  time.
+
+**Part 2: a different sound rate, or a file with no sound**
+
+- The export writes one sound rate for all its parts. It renders long exports
+  and replays in parts and then joins them with no new encode, so all parts
+  must have the same sound format.
+- The slow sound of a replay uses the sound rate of its own file.
+- The app finds for each file if it has sound. A range of a file with no sound
+  gets silence, also in a clip that crosses into a different file.
+- The detection needs sound. Check what it does when only some files have
+  sound, and that a different frame rate does not change the times of the
+  points.
+
+**The warning**
+
+- No warning for a different frame rate, number of channels or sound rate, or
+  for a file with no sound.
+- The cover picture in a file (an `mjpeg` stream with `attached_pic`) is not a
+  part of the format.
+- The warning stays for a different picture size, pixel shape, rotation, pixel
+  format or codec. It names the files that are different and says what is
+  different, for example "File 1 is 1920x1080, the others are 3840x2160". A
+  user can then remove a wrong file.
+- The report in the feedback form stays.
+
+**Out of scope:** files with a different picture size or shape (the crop, the
+zoom, the replays and the scoreboard use one picture size), and files with
+different colors, for example HDR and normal video.
+
+**Not known yet:** how the preview plays from one file to the next when the
+frame rate or the sound changes (Windows and macOS); the times of the points,
+replays and comments after a file with a different frame rate.
+
+- Done when: a project of files with 30 and 50 fps, stereo and mono, 44.1 and
+  48 kHz, and one file with no sound has no warning; the preview, the
+  detection and the export work with it; the export can have 50 fps; picture
+  and sound stay together at each file boundary, in replays and in separate
+  videos (B-91); a project of equal files gives the same export as before.
+
+### B-101 A watermark on videos with detected points
+
+- Decided by the author on 2026-12-28, in the scope of 2.1.0. The purpose: more
+  people learn about the app.
+- An exported video has the watermark when at least one of its points comes
+  from the automatic detection (`PointV1.auto`). A video with only hand-marked
+  points has no watermark.
+- A switch in the scoreboard settings turns it off, at any time and for free.
+  It is on by default. The watermark does not need a visible scoreboard.
+- The look: the ball of the logo in a light, pale lime (`#E6F2B4`). The seams and
+  the play triangle are holes, so the video shows through them. Next to it are
+  "BananaShot" in white and "POINTS FOUND BY AI" in a paler lime (`#EAF5C0`). All of
+  it has 82 % opacity and a soft shadow. The text is a brand text: English in
+  all languages.
+- The animation: open for 1 minute, then only the ball for 1 minute, and so on.
+  To close, the ball rolls one turn to the right edge over the text, in about
+  0.8 s. To open, it rolls back. The time is the time of the exported video.
+- The place: the bottom right corner. It uses a different corner when the
+  scoreboard is there.
+- While the watermark shows, the scoreboard has no "BananaShot app" line, so the
+  name does not show two times.
+- The public texts say it clearly: videos with detected points have a small
+  watermark, it helps more people find the app, and the user can turn it off
+  at any time, for free. The texts "no watermark" (Pricing page, YouTube,
+  AlternativeTo) must change with the release of 2.1.0.

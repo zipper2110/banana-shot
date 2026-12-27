@@ -36,6 +36,8 @@ data class CompletedRender(
     val videoBitrateK: Int? = null,
     val expectedBytes: Long? = null,
     val pointCount: Int? = null,
+    /** True when each point is its own file (B-91). Then [outputPath] is the folder of the files. */
+    val separateVideos: Boolean = false,
 )
 
 object CompletedRendersStore {

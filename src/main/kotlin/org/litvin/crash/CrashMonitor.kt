@@ -35,6 +35,7 @@ class CrashMonitor(
 ) {
     private val lock = Any()
     private var record: SessionMarker.Record? = null
+    @Volatile private var stopActivities: () -> Unit = {}
 
     /** Returns the crash of the previous session, or null when it closed normally or when there is no marker. */
     fun start(): PreviousCrash? {
@@ -50,7 +51,7 @@ class CrashMonitor(
                 activities = AppActivities.current(),
             ).also(marker::write)
         }
-        AppActivities.listen(::activitiesChanged)
+        stopActivities = AppActivities.listen(::activitiesChanged)
         addShutdownHook(::closeNormally)
         logger.info { "The session marker is open (pid $pid)." }
         crash?.let(::log)
@@ -62,7 +63,7 @@ class CrashMonitor(
     fun setFreeze(frozen: Boolean) = update { it.copy(freeze = frozen) }
 
     fun closeNormally() {
-        AppActivities.listen(null)
+        stopActivities()
         update { it.copy(open = false) }
     }
 

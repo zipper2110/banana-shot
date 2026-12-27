@@ -636,6 +636,7 @@ internal object HotkeyRobotChecks {
         key("review-score", "E", MoreEffects.outcomesChange()),
         key("review-score", "W", MoreEffects.outcomesChange()),
         key("review-switch-serve", "S", MoreEffects.tooltipChanges("points-serve") { it.press("S") }),
+        key("review-favorite", "A", MoreEffects.favoritesChange { it.press("A") }),
         help,
     )
 
@@ -782,7 +783,7 @@ internal object HotkeyRobotChecks {
                     val facts = org.litvin.ui.tabs.points.detect.PoorDetection.Facts(
                         org.litvin.ui.tabs.points.detect.PoorDetection.Moment.REVIEWED, points = 3, rangeSeconds = 600,
                     )
-                    org.litvin.ui.feedback.PoorDetectionDialog(frame, facts, "", showStop = false) { _, _, _ -> }.isVisible = true
+                    org.litvin.ui.feedback.PoorDetectionDialog(frame, facts, "", showStop = false) { _, _ -> }.isVisible = true
                 }
             }),
             keys = listOf(

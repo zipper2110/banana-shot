@@ -8,7 +8,6 @@
   "BananaShot is free. You do not need an account.": "BananaShot は無料です。アカウントは必要ありません。",
   "Download for Windows": "Windows 版をダウンロード",
   "For Windows 10 and 11, 64-bit. The setup file is about 480 MB. Version 2.0.0, released on 2026-12-20. <a>What's new</a>": "Windows 10・11（64 ビット）用。セットアップファイルは約 480 MB です。バージョン 2.0.0、2026-12-20 リリース。<a>新機能</a>",
-  "Do you need other files? See <a>all files of the release</a> on GitHub.": "ほかのファイルが必要ですか？GitHub の<a>リリースの全ファイル</a>をご覧ください。",
   "System needs <span>Windows 10 or 11, 64-bit</span>": "動作環境 <span>Windows 10 または 11、64 ビット</span>",
   "Windows 10 or Windows 11, 64-bit": "Windows 10 または Windows 11、64 ビット",
   "Disk space": "ディスク容量",
@@ -29,6 +28,6 @@
   "Uninstall": "アンインストール",
   "Open the Windows <strong>Settings</strong>, then <strong2>Apps</strong2>, then <strong3>Installed apps</strong3>. Find BananaShot and select <strong4>Uninstall</strong4>.": "Windows の<strong>設定</strong>を開き、<strong2>アプリ</strong2>、<strong3>インストールされているアプリ</strong3>の順に進みます。BananaShot を見つけて、<strong4>アンインストール</strong4>を選択します。",
   "The uninstall keeps your projects and settings. They are in the folder <code>%APPDATA%\\BananaShot</code>. To remove them too, delete this folder. Your videos and exported videos stay where you saved them.": "アンインストールしても、プロジェクトと設定は <code>%APPDATA%\\BananaShot</code> フォルダーに残ります。これらも削除するには、このフォルダーを削除してください。元の動画とエクスポートした動画は、保存した場所にそのまま残ります。",
-  "Source code and license": "ソースコードとライセンス",
-  "The source code is on <a>GitHub</a>. BananaShot is source-available software under the <a2>Elastic License 2.0</a2>. The app also contains FFmpeg, libmpv, and a Java runtime. Each of them has its own license. The list is in the file <code>THIRD-PARTY-NOTICES.txt</code> of the app, and in More → About.": "ソースコードは <a>GitHub</a> にあります。BananaShot は <a2>Elastic License 2.0</a2> に基づくソースアベイラブルなソフトウェアです。アプリには FFmpeg、libmpv、Java ランタイムも含まれ、それぞれに独自のライセンスがあります。一覧は、アプリの <code>THIRD-PARTY-NOTICES.txt</code> ファイルと「その他」→「情報」にあります。"
+  "License": "ライセンス",
+  "The license of BananaShot is the <a>Elastic License 2.0</a>. The app also contains FFmpeg, libmpv, and a Java runtime. Each of them has its own license. The list is in the file <code>THIRD-PARTY-NOTICES.txt</code> of the app, and in More → About.": "BananaShot のライセンスは <a>Elastic License 2.0</a> です。アプリには FFmpeg、libmpv、Java ランタイムも含まれ、それぞれに独自のライセンスがあります。一覧は、アプリの <code>THIRD-PARTY-NOTICES.txt</code> ファイルと「その他」→「情報」にあります。"
 }

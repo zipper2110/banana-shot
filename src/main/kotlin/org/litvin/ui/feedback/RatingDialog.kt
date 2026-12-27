@@ -144,11 +144,9 @@ private class AuthorLine(text: String) : JPanel(null), HeightForWidth {
     }
 
     override fun paintComponent(g: Graphics) {
-        val photo = AuthorPortrait.image ?: return
         val g2 = UiKit.smooth(g)
         try {
-            g2.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-            g2.drawImage(photo, 0, (height - PHOTO) / 2, PHOTO, PHOTO, null)
+            AuthorPortrait.paint(g2, 0, (height - PHOTO) / 2, PHOTO)
         } finally {
             g2.dispose()
         }

@@ -3,11 +3,14 @@ package org.litvin.app
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.litvin.analytics.Analytics
 import org.litvin.analytics.AnalyticsEvent
+import org.litvin.analytics.AnalyticsEvent.DetectErrorKind
+import org.litvin.analytics.AnalyticsEvent.DetectErrorStep
 import org.litvin.analytics.AnalyticsEvent.DetectOutcome
 import org.litvin.analytics.AnalyticsEvent.DetectRunWarning
 import org.litvin.autodetect.DetectErrors
 import org.litvin.autodetect.DetectResult
 import org.litvin.autodetect.DetectEngine
+import org.litvin.autodetect.DetectStage
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.rough.OnnxRoughRunner
 import java.io.File
@@ -26,6 +29,9 @@ internal class DetectAnalytics(
     private class Run(val startedAtMs: Long, val videoSeconds: Double?) {
         /** Detection steps: a state of the run had cached stages or a part done before (a continued run). */
         var resumed = false
+
+        /** B-87: the last step that started, or null before the first step. */
+        var stage: DetectStage? = null
     }
 
     /** The active run, or null. A run counts once: the first Running state starts it; Finished or Failed ends it. */
@@ -39,11 +45,13 @@ internal class DetectAnalytics(
                     run = Run(state.startedAtMs, state.videoSeconds)
                     analytics.record(AnalyticsEvent.DetectStarted(AnalyticsEvent.DetectLength.ofSeconds(state.videoSeconds)))
                 }
+                state.stage?.let { run?.stage = it }
                 if (state.skipped.isNotEmpty() || (state.progressAtStart ?: 0.0) > 0) run?.resumed = true
             }
             is DetectState.Finished -> end { completed(it, state.resultFile) }
             is DetectState.Failed -> end {
-                if (state.message == null) DetectOutcome.Cancelled else DetectOutcome.Failed(failReason(state.message, state.logFile))
+                if (state.message == null) DetectOutcome.Cancelled
+                else DetectOutcome.Failed(failReason(state.message, state.logFile), errorKind(state.message), errorStep(it.stage))
             }
             DetectState.Idle -> Unit
         }
@@ -126,6 +134,40 @@ internal class DetectAnalytics(
             message.startsWith(NO_MESSAGE_TEXT) -> AnalyticsEvent.DetectFailReason.NO_MESSAGE
             scriptError(message, logFile) -> AnalyticsEvent.DetectFailReason.SCRIPT
             else -> AnalyticsEvent.DetectFailReason.OTHER
+        }
+
+        /**
+         * B-87: the kind of the error text [message] of a run: its code ([DetectErrors]), the text of a match range that
+         * is too short, or another error. Only the kind goes out, never the text.
+         */
+        internal fun errorKind(message: String): DetectErrorKind {
+            val words = message.trim().split(' ')
+            return when (words[0]) {
+                DetectErrors.CPP_RUNTIME -> DetectErrorKind.CPP_RUNTIME
+                DetectErrors.ORT_LOAD -> DetectErrorKind.ORT_LOAD
+                DetectErrors.TOOL_START ->
+                    if (words.getOrNull(2) == DetectErrors.APP_CONTROL_BLOCK.toString()) DetectErrorKind.TOOL_BLOCKED else DetectErrorKind.TOOL_START
+                DetectErrors.BAD_VIDEO -> DetectErrorKind.BAD_VIDEO
+                DetectErrors.NO_PICTURES -> DetectErrorKind.NO_PICTURES
+                DetectErrors.NO_SOUND -> DetectErrorKind.NO_SOUND
+                DetectErrors.NO_MODELS -> DetectErrorKind.NO_MODELS
+                DetectErrors.WORK_FOLDER -> DetectErrorKind.WORK_FOLDER
+                DetectErrors.MEMORY -> if (words.size == 1) DetectErrorKind.MEMORY else DetectErrorKind.OTHER
+                DetectErrors.DISK -> if (words.size == 4) DetectErrorKind.DISK else DetectErrorKind.OTHER
+                else -> if (message.startsWith(DetectErrors.RANGE_TEXT)) DetectErrorKind.RANGE else DetectErrorKind.OTHER
+            }
+        }
+
+        /** B-87: the step key of the last step that started. A step that only the lab runner has gives null (no key). */
+        internal fun errorStep(stage: DetectStage?): DetectErrorStep? = when (stage) {
+            null -> DetectErrorStep.START
+            DetectStage.MEDIA -> DetectErrorStep.MEDIA
+            DetectStage.AUDIO -> DetectErrorStep.AUDIO
+            DetectStage.IMAGE -> DetectErrorStep.IMAGE
+            DetectStage.RALLIES -> DetectErrorStep.RALLIES
+            DetectStage.SERVE -> DetectErrorStep.SERVE
+            DetectStage.DEEP -> DetectErrorStep.DEEP
+            else -> null
         }
 
         private fun scriptError(message: String, logFile: File?): Boolean = runCatching {

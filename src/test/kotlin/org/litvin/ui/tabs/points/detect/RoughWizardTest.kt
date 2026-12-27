@@ -20,6 +20,7 @@ import org.litvin.points.PointV1
 import org.litvin.ui.commons.WrapText
 import org.litvin.ui.tabs.points.ui.ScorePlayers
 import java.awt.Component
+import org.litvin.ui.commons.UiButton
 import java.awt.Container
 import java.awt.image.BufferedImage
 import java.io.File
@@ -135,6 +136,7 @@ class RoughWizardTest {
         /** A197 item 29: a video of several files, or null for [video]. */
         var joined: org.litvin.autodetect.DetectVideo? = null
         override val detectVideo get() = joined ?: video?.let { org.litvin.autodetect.DetectVideo.of(it) }
+        override var sport = org.litvin.scoring.Sport.TENNIS
         val imports = mutableListOf<Triple<File, DetectSettings, Boolean>>()
         val lookSwaps = mutableListOf<List<Boolean>?>()
         var points = listOf<PointV1>()
@@ -398,16 +400,21 @@ class RoughWizardTest {
         val rtx = org.litvin.autodetect.rough.OrtSelector.Preview("NVIDIA GeForce RTX 3060", true, null, "ok")
         val answer = java.util.concurrent.CompletableFuture<org.litvin.autodetect.rough.OrtSelector.Preview>()
         val engine = FakeEngine(600.0, deep = true).apply { pending = answer }
-        val sizes = listOf(1280 to 700, 1280 to 820, 1536 to 912)
+        // The page inside windows of 1280x700, 1280x820 and 1536x912 on Windows, and the heights between them: a height
+        // near the border of two densities is then in the list with each font
+        val sizes = listOf(1268 to 665, 1268 to 785, 1524 to 877) + (600..900 step 5).map { 1268 to it }
         wizard(root, engine) { wizard, frame ->
             fun densityAt(w: Int, h: Int): Density {
-                frame.setSize(w, h)
-                // The frame has no screen peer here, so validate() does not lay it out: each part lays out from the top
+                // Not the size of the frame: on macOS the JDK writes the size of the native window into the frame later,
+                // on another thread (LWWindowPeer.notifyReshape). An older size (1536x912) can then come between the change
+                // to 1280x700 and the layout: probably the CI fault of 2026-12-27 (SMALL in place of TIGHT).
+                frame.contentPane.setSize(w, h)
+                // validate() does not lay out a window that is not on the screen: each part lays out from the top
                 fun lay(c: Container) {
                     c.doLayout()
                     c.components.forEach { if (it is Container) lay(it) }
                 }
-                lay(frame)
+                lay(frame.contentPane)
                 return shownCard(frame).density
             }
             edt {
@@ -763,6 +770,71 @@ class RoughWizardTest {
     }
 
     @Test
+    fun `a project of another sport shows only the way to its review, and no run can start (the author, 2026-12-27)`() = withRoot { root ->
+        val engine = FakeEngine()
+        val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}, {"start": 30.0, "end": 40.0}]}""")
+        val record = File(root.project, DetectImport.FOLDER).resolve("import-20261213-010203.json")
+        record.writeText("""{"created": "2026-12-13", "resultFile": "${file.name}", "settings": {}, "rows": []}""")
+        fun checked(p: PointV1) = p.copy(auto = p.auto!!.copy(checked = true))
+        val a = auto("a", 10_000)
+        val b = auto("b", 30_000)
+        val host = Host(root.project, root.video).apply { sport = org.litvin.scoring.Sport.PADEL }
+
+        fun step0(points: List<PointV1>, expected: Set<String>, block: (RoughWizard, JFrame) -> Unit = { _, _ -> }) {
+            host.points = points
+            wizard(root, engine, host) { wizard, frame ->
+                edt {
+                    assertEquals(RoughWizard.Step.EARLIER, wizard.step)
+                    // No erase, no start over, no "Continue the run"
+                    assertEquals(expected, buttons(frame))
+                    assertEquals(tr("detect.wiz.onlyTennis"), text(frame, "detect-foot-note"))
+                    block(wizard, frame)
+                }
+            }
+        }
+        val review = setOf("detect-earlier-review-open")
+        // No point reviewed yet: not the Result page, because it offers a new run
+        var opened = 0
+        step0(listOf(a, b), review) { wizard, frame ->
+            wizard.onReview = { opened++ }
+            frame.setSize(1200, 800)
+            snapshot(frame, "tennis-only-0-review")
+            frame.button("detect-earlier-review-open").doClick()
+        }
+        assertEquals(1, opened)
+        step0(listOf(checked(a), b), review)
+        step0(listOf(checked(a), checked(b)), review)
+        // The last run stopped: the page still goes to the review, with no "Continue the run"
+        File(root.work.apply { mkdirs() }, "run.log").writeText("@stage media skip\n@stage image start\n")
+        step0(listOf(checked(a), b), review)
+        root.work.deleteRecursively()
+        // The files of the run are gone: the points are still there
+        File(root.project, DetectImport.FOLDER).deleteRecursively()
+        step0(listOf(checked(a), b), review) { wizard, frame ->
+            // The last check: also a start that comes past the pages does not run
+            wizard.show(RoughWizard.Step.PLAYERS)
+            frame.button("detect-format-0").doClick()
+            frame.button("detect-start").doClick()
+            assertEquals(RoughWizard.Step.PLAYERS, wizard.step)
+            assertTrue(tr("detect.wiz.onlyTennis") in labels(frame), "${labels(frame)}")
+        }
+        assertTrue(engine.starts.isEmpty())
+        // A finished result that is not in the project: the user can still add it, and step 0 shows after it
+        root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}]}""")
+        step0(emptyList(), setOf("detect-use-result")) { wizard, frame ->
+            host.points = listOf(a)
+            record.writeText("""{"created": "2026-12-13", "resultFile": "${file.name}", "settings": {}, "rows": []}""")
+            frame.button("detect-use-result").doClick()
+            assertEquals(1, host.imports.size)
+            assertEquals(RoughWizard.Step.EARLIER, wizard.step)
+            assertEquals(review, buttons(frame))
+        }
+        // The same project as tennis has the Result page with the new run
+        host.sport = org.litvin.scoring.Sport.TENNIS
+        wizard(root, engine, host) { wizard, _ -> edt { assertEquals(RoughWizard.Step.RESULT, wizard.step) } }
+    }
+
+    @Test
     fun `the release wizard shows the detection, a failed run and an earlier run`() = withRoot { root ->
         val engine = FakeEngine()
         engine.state = DetectState.Running(root.project, DetectStage.IMAGE, 0.4, System.currentTimeMillis() - 60_000, videoSeconds = 600.0, ballPass = false)
@@ -779,7 +851,7 @@ class RoughWizardTest {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
                 assertEquals(3, wizard.steps.crossed)
                 // The user (2026-12-16): a way back to change the settings, next to "Try again"
-                assertEquals(setOf("detect-start-over", "detect-try-again"), buttons(frame))
+                assertEquals(setOf("detect-send-report", "detect-start-over", "detect-try-again"), buttons(frame))
                 frame.button("detect-start-over").doClick()
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
                 assertEquals(1, engine.resets)
@@ -820,7 +892,7 @@ class RoughWizardTest {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)                 // not the progress with no next step
                 assertEquals(tr("detect.wiz.importFailed"), text(frame, "detect-failed-error"))
                 assertEquals(tr("detect.wiz.failed.importNote"), text(frame, "detect-failed-note"))
-                assertEquals(setOf("detect-start-over", "detect-try-again"), buttons(frame) - "detect-close")
+                assertEquals(setOf("detect-send-report", "detect-start-over", "detect-try-again"), buttons(frame) - "detect-close")
                 host.plan = ImportPlan(listOf(auto("a", 10_000)), emptyMap(), emptyMap(), listOf(ImportRow(0, pointId = "a")))
                 frame.button("detect-try-again").doClick()                         // the import works now
                 assertEquals(2, host.imports.size)
@@ -847,7 +919,7 @@ class RoughWizardTest {
                 assertTrue(host.imports.isEmpty())
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
                 assertEquals(tr("detect.wiz.failed.importNoteOver"), text(frame, "detect-failed-note"))
-                assertEquals(setOf("detect-start-over"), buttons(frame) - "detect-close")
+                assertEquals(setOf("detect-send-report", "detect-start-over"), buttons(frame) - "detect-close")
                 frame.button("detect-start-over").doClick()
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
             }
@@ -865,7 +937,7 @@ class RoughWizardTest {
             edt { engine.publish(DetectState.Failed(root.project, "The match range is shorter than 10 s", File(work, "run.log"))) }
             edt {
                 assertEquals(RoughWizard.Step.FAILED, wizard.step)
-                assertEquals(setOf("detect-start-over"), buttons(frame))
+                assertEquals(setOf("detect-send-report", "detect-start-over"), buttons(frame))
                 assertEquals(tr("detect.wiz.failed.rangeNote", "seconds" to 10), text(frame, "detect-failed-note"))
                 frame.button("detect-start-over").doClick()
                 assertEquals(RoughWizard.Step.NOTICE, wizard.step)
@@ -1064,6 +1136,103 @@ class RoughWizardTest {
                 frame.button("detect-try-again").doClick()
                 assertEquals(1, engine.starts.size)
             }
+        }
+    }
+
+    @Test
+    fun `Send a report shows on the page of an error and gives the masked failure, and not after a stop (B-87)`() = withRoot { root ->
+        val before = PoorDetectionAsk.report
+        val reports = ArrayList<PoorDetection.Failure>()
+        PoorDetectionAsk.report = { reports += it }
+        try {
+            val log = File(root.work.apply { mkdirs() }, "run.log")
+            log.writeText("@stage media start\n@error bad-video ${root.video.name}\n")
+            for (message in listOf("bad-video ${root.video.name}", null)) {
+                val engine = FakeEngine()
+                engine.state = DetectState.Running(root.project, DetectStage.MEDIA, 0.2, System.currentTimeMillis(), videoSeconds = 600.0, ballPass = false)
+                wizard(root, engine) { wizard, frame ->
+                    edt { engine.publish(DetectState.Failed(root.project, message, log, listOf(root.video))) }
+                    edt {
+                        assertEquals(RoughWizard.Step.FAILED, wizard.step)
+                        // One filled lime button on the page: with the card, "Try again" has only the lime border
+                        val again = frame.button("detect-try-again") as UiButton
+                        if (message == null) {
+                            assertNull(frame.find("detect-report"))
+                            assertNull(frame.find("detect-send-report"))
+                            assertEquals(UiButton.Kind.LIME, again.kind)
+                        } else {
+                            assertEquals(UiButton.Kind.LIME, (frame.button("detect-send-report") as UiButton).kind)
+                            assertEquals(UiButton.Kind.LIME_OUTLINE, again.kind)
+                            assertEquals(tr("detect.wiz.report.title"), text(frame, "detect-report-title"))
+                            assertNotNull(frame.find("author-portrait"))
+                            // The card is above "What happened"
+                            assertEquals(listOf("detect-failed-stages", "detect-report-card", "detect-failed-facts"),
+                                (frame.find("detect-failed") as Container).components.map { it.name })
+                            frame.button("detect-send-report").doClick()
+                        }
+                    }
+                }
+            }
+            val failure = reports.single()
+            val masked = "<video>.${root.video.extension}"
+            assertTrue(root.video.name in failure.shown)
+            assertEquals("bad-video $masked\n\nOn the screen: " + tr("detect.error.badVideo", "file" to masked), failure.error)
+            assertEquals("run.log:\n@stage media start\n@error bad-video $masked\n", failure.log)
+        } finally {
+            PoorDetectionAsk.report = before
+        }
+    }
+
+    @Test
+    fun `the card says thank you only for the failure whose report is on the server, and a new failure asks again (B-87)`() = withRoot { root ->
+        val before = PoorDetectionAsk.report
+        val reports = ArrayList<PoorDetection.Failure>()
+        PoorDetectionAsk.report = { reports += it }                                 // the window: open, and closed with no Send
+        val engine = FakeEngine()
+        val host = Host(root.project, root.video).apply { plan = null }
+        fun running() = DetectState.Running(root.project, DetectStage.MEDIA, 0.2, System.currentTimeMillis(), videoSeconds = 600.0, ballPass = false)
+        fun failed() = DetectState.Failed(root.project, "memory", null, listOf(root.video))
+        engine.state = running()
+        try {
+            wizard(root, engine, host) { wizard, frame ->
+                fun asks() = assertEquals(tr("detect.wiz.report.title"), text(frame, "detect-report-title"))
+                edt { engine.publish(failed()) }
+                edt {
+                    frame.button("detect-send-report").doClick()
+                    asks()
+                    PoorDetectionAsk.sent(null)                                     // the report of a window with no failure
+                    PoorDetectionAsk.sent(failed())                                 // an equal failure, but another one
+                    asks()
+                    PoorDetectionAsk.sent(reports.single().copy(count = 2).source)
+                    assertEquals(tr("detect.wiz.report.thanks"), text(frame, "detect-report-title"))
+                    assertNull(frame.find("detect-send-report"))
+                    assertNull(frame.find("detect-report-text"))
+                    wizard.show(RoughWizard.Step.FAILED)                            // the page again: the same failure
+                    assertEquals(tr("detect.wiz.report.thanks"), text(frame, "detect-report-title"))
+                    engine.publish(running())
+                    wizard.show(RoughWizard.Step.PROGRESS)
+                }
+                edt { engine.publish(failed()) }
+                edt {
+                    asks()
+                    // A failed import, and the same import that fails again: two failures
+                    engine.publish(running())
+                    wizard.show(RoughWizard.Step.PROGRESS)
+                }
+                val file = root.result("""{"videoSeconds": 600, "rallies": [{"start": 10.0, "end": 20.0}]}""")
+                edt { engine.publish(DetectState.Finished(root.project, file)) }
+                edt {
+                    assertEquals(tr("detect.wiz.importFailed"), text(frame, "detect-failed-error"))
+                    asks()
+                    frame.button("detect-send-report").doClick()
+                    PoorDetectionAsk.sent(reports.last().source)
+                    assertEquals(tr("detect.wiz.report.thanks"), text(frame, "detect-report-title"))
+                    frame.button("detect-try-again").doClick()
+                    asks()
+                }
+            }
+        } finally {
+            PoorDetectionAsk.report = before
         }
     }
 

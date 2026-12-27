@@ -26,7 +26,6 @@
   "No detection is right every time. A tricky or poor-quality video can make it miss points or add extra ones: a moving or zooming camera, a part of the court out of the picture, or no sound.": "毎回正しく検出できるわけではありません。難しい条件の動画や画質の悪い動画では、ポイントを見逃したり、余分なポイントを追加したりすることがあります。たとえば、カメラが動く、ズームする、コートの一部が映っていない、音声がない、といった場合です。",
   "It's made for tennis and works best for singles, with the camera behind the baseline. In doubles, it can miss more short points.": "テニス用に作られていて、カメラをベースラインの後ろに置いたシングルスで最もよく機能します。ダブルスでは、短いポイントの見逃しが増えることがあります。",
   "Can I skip it?": "使わなくてもいいですか？",
-  "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. Your video stays on your computer.": "自動検出を使うかどうかは自由です。これまでどおり手動でポイントをマークすることも、試合ごとに使い分けることもできます。動画はパソコンから外に出ません。",
   "Marking by hand": "手動でマーク",
   "Press one key at the start of a point. At the end, click the player who won it. The export keeps only the points, so a two-hour match often becomes a 30-minute video.": "ポイントの始まりでキーを 1 つ押し、終わりで取ったプレイヤーをクリックします。エクスポートにはポイントだけが残るので、2 時間の試合が 30 分の動画になることもよくあります。",
   "Good for": "こんなときに",
@@ -90,5 +89,6 @@
   "Your language": "対応言語",
   "The app is in English, Spanish, Portuguese, French, German, Russian, Japanese, and Chinese.": "アプリは英語、スペイン語、ポルトガル語、フランス語、ドイツ語、ロシア語、日本語、中国語に対応しています。",
   "Get BananaShot": "BananaShot を手に入れる",
-  "Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.": "Windows 10・11 と、Apple シリコン搭載の Mac（macOS 15 以降）で無料で使えます。MP4、MOV、MKV、AVI、M4V、WMV のファイルを開けます。"
+  "Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.": "Windows 10・11 と、Apple シリコン搭載の Mac（macOS 15 以降）で無料で使えます。MP4、MOV、MKV、AVI、M4V、WMV のファイルを開けます。",
+  "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. The automatic detection is only for tennis. For other sports, you mark the points by hand. Your video stays on your computer.": "自動検出を使うかどうかは自由です。これまでどおり手動でポイントをマークすることも、試合ごとに使い分けることもできます。自動検出はテニス専用です。ほかのスポーツでは、手動でポイントをマークします。動画はパソコンから外に出ません。"
 }

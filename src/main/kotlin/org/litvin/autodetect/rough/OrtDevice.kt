@@ -16,6 +16,9 @@ interface OrtNet : AutoCloseable {
      * [OrtModel.outputs], with the values of the real rows only.
      */
     fun run(input: FloatBuffer, rows: Int): List<FloatBuffer>
+
+    /** True while the model runs on a GPU (a GPU net that changed to the CPU after a fault: false). */
+    val onGpu: Boolean get() = false
 }
 
 /**

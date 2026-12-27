@@ -30,7 +30,7 @@ with real data then.
   text. Crawlers that do not run JavaScript (most AI crawlers) see all text.
 - The demos have an `aria-label` that describes each screen in words.
 - The FAQ answers 16 questions, each with its own anchor.
-- The author section, the real match videos, and the GitHub link show a real
+- The author section and the real match videos show a real
   person and a real product. Search engines and AI engines value this.
 - The `<title>` of the home page uses the search words "tennis match video
   editor for Windows" (decision 20 in `docs/site/b-10-tasks.md`).

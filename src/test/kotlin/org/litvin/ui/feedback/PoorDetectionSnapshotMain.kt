@@ -27,6 +27,12 @@ object PoorDetectionSnapshotMain {
     private val reviewed = PoorDetection.Facts(Moment.REVIEWED, 90, 95 * 60, detected = 120, declined = 38, back = 2, added = 6, kept = 82, moved = 11)
     private val left = PoorDetection.Facts(Moment.LEFT, 31, 95 * 60, detected = 44, declined = 16, back = 0, added = 3, kept = 28, moved = 5)
 
+    /** A failed detection with the text of the failed page in the language of now. */
+    private fun failed(count: Int, raw: String = "bad-video IMG_2041.MOV"): PoorDetection.Facts {
+        val video = File(System.getProperty("user.home"), "Movies/IMG_2041.MOV")
+        return PoorDetection.Failure.of(File("project"), raw, org.litvin.ui.tabs.points.detect.DetectTexts.error(raw), null, listOf(video)).copy(count = count).facts
+    }
+
     @JvmStatic
     fun main(args: Array<String>) {
         val out = File(args[0]).apply { mkdirs() }
@@ -43,6 +49,14 @@ object PoorDetectionSnapshotMain {
                 Triple("A-no-points", before.copy(points = 0), { }),
                 Triple("B-review-done", reviewed, { }),
                 Triple("B-review-left", left, { }),
+                Triple("C-failed-1", failed(1), { }),
+                Triple("C-failed-2", failed(2), { }),
+                Triple("C-failed-long", failed(14, "Error code - ORT_FAIL - message: " + "Load model from C:/Program Files/BananaShot/app/models/rally.onnx failed. ".repeat(8)), { }),
+                Triple("C-failed-no-log", failed(2), { p ->
+                    p.setAttach(false)
+                    p.email.text = "wrong"
+                    p.check()
+                }),
                 Triple("dont-show-again", before, { p ->
                     p.setShare(true)
                     p.check()
@@ -51,7 +65,7 @@ object PoorDetectionSnapshotMain {
             for ((state, facts, setUp) in states) {
                 SwingUtilities.invokeAndWait {
                     val owner = JFrame().apply { setSize(1536, 824) }
-                    val dialog = PoorDetectionDialog(owner, facts, savedEmail = "", showStop = state == "dont-show-again") { _, _, _ -> }
+                    val dialog = PoorDetectionDialog(owner, facts, savedEmail = "", showStop = state == "dont-show-again" || state == "C-failed-long") { _, _ -> }
                     setUp(dialog.panel)
                     dialog.pack()
                     dialog.addNotify()

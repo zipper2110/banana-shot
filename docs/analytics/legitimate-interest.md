@@ -19,6 +19,10 @@ the decision of the author to send the accuracy of each finished review on
 the essential level. Reviewed and approved by the author, 2026-12-18, with
 the class removed. See the section "Update for the detection accuracy".
 
+Update for the user count: draft by Claude, 2026-12-26, after the decision of
+the author to count the users of each week and month. Not reviewed by the
+author yet. See the section "Update for the user count".
+
 This assessment covers only the essential level of the usage statistics
 (`docs/analytics/design.md`, "Levels"). The extended level uses consent
 (GDPR Article 6(1)(a)), so it needs no assessment. Review this file when an
@@ -271,6 +275,30 @@ essential level of schema 5 and notice version 4.
 Result: the interest of the author is not overridden by the interests or
 rights of the users, with the safeguards above. Approved by the author,
 2026-12-18.
+
+## Update for the user count
+
+Status: draft by Claude, 2026-12-26. Not reviewed by the author yet.
+
+The processing: the first session of an install in a week, and in a month,
+with 1 minute of active time sends the mark `user_week` or `user_month`. The
+app keeps the last counted week and month on the device
+(`docs/analytics/design.md`, "User count").
+
+- Purpose: know how many people use the app in a week and in a month. This is
+  the first purpose of the essential level. The author decides with this
+  number how much work to put into the app.
+- Necessity: the session count does not give the number. Ten sessions can be
+  one user or ten users. The other ways need more data: an install ID links
+  all sessions of a user, and a stored hash of the IP address is personal
+  data. The marks are the minimum: two values that are 1 or absent.
+- Balance: the marks do not identify a person, and they do not link two
+  sessions. The server learns only that a session is the first one of its
+  week or month. This is the same type of data as the session number, so the
+  notice version does not change. The site notice and the Privacy page of the
+  app name the marks. The off switch stops them.
+- The two saved values on the device add to the open risk below, as the
+  session count does.
 
 ## Open risk
 

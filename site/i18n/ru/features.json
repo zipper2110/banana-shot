@@ -26,7 +26,6 @@
   "No detection is right every time. A tricky or poor-quality video can make it miss points or add extra ones: a moving or zooming camera, a part of the court out of the picture, or no sound.": "Безошибочного поиска не бывает. На сложном или плохом видео он может пропустить розыгрыши или добавить лишние: если камера двигается или меняет зум, часть корта не попала в кадр или нет звука.",
   "It's made for tennis and works best for singles, with the camera behind the baseline. In doubles, it can miss more short points.": "Он сделан для тенниса и лучше всего работает на одиночных матчах, с камерой за задней линией. В парных он может чаще пропускать короткие розыгрыши.",
   "Can I skip it?": "А можно без него?",
-  "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. Your video stays on your computer.": "Автопоиск необязателен. Можно, как и раньше, отмечать розыгрыши вручную или включить его для одного матча и не включать для другого. Ваше видео остаётся на вашем компьютере.",
   "Marking by hand": "Отметка вручную",
   "Press one key at the start of a point. At the end, click the player who won it. The export keeps only the points, so a two-hour match often becomes a 30-minute video.": "В начале розыгрыша нажмите одну клавишу. В конце нажмите на игрока, который его выиграл. В экспорте останутся только розыгрыши, поэтому двухчасовой матч часто превращается в 30-минутное видео.",
   "Good for": "Для чего подходит",
@@ -90,5 +89,6 @@
   "Your language": "Ваш язык",
   "The app is in English, Spanish, Portuguese, French, German, Russian, Japanese, and Chinese.": "Приложение есть на английском, испанском, португальском, французском, немецком, русском, японском и китайском.",
   "Get BananaShot": "Скачайте BananaShot",
-  "Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.": "Бесплатно для Windows 10 и 11 и для Mac с Apple Silicon (macOS 15 или новее). Открывает файлы MP4, MOV, MKV, AVI, M4V и WMV."
+  "Free for Windows 10 and 11, and for Macs with Apple Silicon (macOS 15 or later). Opens MP4, MOV, MKV, AVI, M4V, and WMV files.": "Бесплатно для Windows 10 и 11 и для Mac с Apple Silicon (macOS 15 или новее). Открывает файлы MP4, MOV, MKV, AVI, M4V и WMV.",
+  "The auto-detection is optional. You can mark the points by hand, as before, or use it for one match and not for the next. The automatic detection is only for tennis. For other sports, you mark the points by hand. Your video stays on your computer.": "Автопоиск необязателен. Можно, как и раньше, отмечать розыгрыши вручную или включить его для одного матча и не включать для другого. Автоматический поиск розыгрышей есть только для тенниса. В других видах спорта вы отмечаете розыгрыши вручную. Ваше видео остаётся на вашем компьютере."
 }

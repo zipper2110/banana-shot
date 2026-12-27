@@ -349,6 +349,7 @@ object HelpCatalog {
                 tr("help.export.workflow.5"),
                 tr("help.export.workflow.6"),
                 tr("help.export.workflow.7"),
+                tr("help.export.workflow.separateVideos"),
             ),
             actions = listOf(
                 tr("help.export.action.1"),
@@ -441,6 +442,7 @@ object HelpCatalog {
             tr("help.detect.action.7"),
         ),
         goodToKnow = listOf(
+            tr("help.detect.onlyTennis"),
             tr("help.detect.note.1"),
             tr("help.detect.note.2"),
             tr("help.detect.note.3"),
@@ -474,6 +476,7 @@ object HelpCatalog {
             HelpShortcut(AppShortcuts.SCORE_NO_POINT, tr("help.detect.shortcut.scoreNoPoint")),
             HelpShortcut(AppShortcuts.SCORE_PLAYER_2, tr("help.detect.shortcut.scorePlayer2")),
             HelpShortcut(AppShortcuts.SWITCH_SERVE, tr("help.detect.shortcut.switchServe")),
+            HelpShortcut(AppShortcuts.TOGGLE_FAVORITE, tr("help.points.shortcut.toggleFavorite")),
             // The keys of the playback of the review: the same keys and texts as on the Points tab
             HelpShortcut(AppShortcuts.LEFT, tr("help.points.shortcut.left")),
             HelpShortcut(AppShortcuts.RIGHT, tr("help.points.shortcut.right")),

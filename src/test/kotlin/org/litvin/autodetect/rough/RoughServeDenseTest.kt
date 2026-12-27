@@ -7,6 +7,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -45,6 +46,37 @@ class RoughServeDenseTest {
         val f = assertNotNull(RoughServeDense.toss(pics(List(5) { -1.0 }, listOf(-1.0, 0.9, 0.95, 0.1, -1.0))))
         assertEquals(false, f.near)
         assertEquals(-0.8, f.t, 1e-9)
+    }
+
+    /** Pictures 0.25 s apart: the left and the right arm of the near and of the far player. */
+    private fun arms(nearArms: List<Pair<Double, Double>>, farArms: List<Pair<Double, Double>> = nearArms.map { -1.0 to -1.0 }): List<RoughServeDense.Pic> {
+        fun both(p: RoughPose.Person, right: Double): RoughPose.Person {
+            val kp = p.kp.copyOf()
+            kp[31] = (kp[19] - right * (kp[37] - kp[19])).toFloat()
+            return RoughPose.Person(p.x1, p.y1, p.x2, p.y2, p.score, kp)
+        }
+        return nearArms.indices.map { RoughServeDense.Pic(it * 0.25, both(near(nearArms[it].first), nearArms[it].second), both(far(farArms[it].first), farArms[it].second)) }
+    }
+
+    @Test
+    fun `two arms make an event when both go up in the time box and one of them is high`() {
+        val down = -1.0 to -1.0
+        // one after the other, 0.75 s apart: the time of the higher one
+        val e = RoughServeDense.twoArms(arms(listOf(down, 0.4 to -1.0, down, down, -1.0 to 0.6, down)))
+        assertEquals(listOf(RoughServeDense.Toss(true, 1.0)), e)
+        // the far player
+        assertEquals(listOf(RoughServeDense.Toss(false, 0.25)), RoughServeDense.twoArms(arms(List(3) { down }, listOf(down, 0.55 to 0.35, down))))
+        // one arm only; both under 0.5; more than 1 s apart
+        assertEquals(0, RoughServeDense.twoArms(arms(listOf(down, 1.2 to 0.2, 1.2 to 0.2, down))).size)
+        assertEquals(0, RoughServeDense.twoArms(arms(listOf(down, 0.45 to 0.45, down))).size)
+        assertEquals(0, RoughServeDense.twoArms(arms(listOf(0.6 to -1.0, down, down, down, down, -1.0 to 0.6))).size)
+        // both arms up for more than 2.5 s (hands on the head)
+        assertEquals(1, RoughServeDense.twoArms(arms(List(11) { 0.6 to 0.6 })).size)
+        assertEquals(0, RoughServeDense.twoArms(arms(List(12) { 0.6 to 0.6 })).size)
+        // both ends at the same time: not known
+        val up = listOf(down, 0.6 to 0.6, down)
+        assertEquals(0, RoughServeDense.twoArms(arms(up, up)).size)
+        assertEquals(0, RoughServeDense.twoArms(emptyList()).size)
     }
 
     @Test
@@ -191,5 +223,30 @@ class RoughServeDenseTest {
         println("DENSE M1220 sure $sure of ${rows.size}")
         assertEquals(52, rows.size)
         assertEquals(51, sure)
+    }
+
+    @Test
+    fun `all tosses are the episodes in time order and the first one is the toss`() {
+        val nu = listOf(-1.0, 0.9, 0.9, -1.0) + List(20) { -1.0 } + listOf(0.8, 1.0, -1.0)
+        val fu = List(12) { -1.0 } + listOf(0.9, 0.9, -1.0) + List(12) { -1.0 }
+        val p = pics(nu, fu)
+        val all = RoughServeDense.tosses(p)
+        assertEquals(listOf(true, false, true), all.map { it.near })
+        assertEquals(RoughServeDense.toss(p), all.first())
+        // both ends up at the same time: neither of the 2 episodes counts
+        assertEquals(0, RoughServeDense.tosses(pics(listOf(-1.0, 0.9, 0.9, -1.0), listOf(-1.0, -1.0, 0.9, 0.9))).size)
+    }
+
+    @Test
+    fun `each serve of all tosses takes its side from the pictures after the toss before`() {
+        // near toss at the start with the near player right of the far player (deuce), a second near toss later with the
+        // near player left (ad)
+        val nu = listOf(-1.0, 0.9, 0.9, -1.0) + List(20) { -1.0 } + listOf(0.8, 1.0, -1.0)
+        val fu = List(27) { -1.0 }
+        val p = nu.indices.map { RoughServeDense.Pic(-1.0 + it * 0.1, near(nu[it], if (it < 10) 1100f else 700f), far(fu[it], 900f)) }
+        val all = RoughServeDense.serves(p) { RoughServeDense.singles(it) }
+        assertEquals(listOf(true, true), all.map { it.first.near })
+        assertEquals(RoughServeDense.singles(p).side, all[0].second.side)
+        assertNotEquals(all[0].second.side, all[1].second.side)
     }
 }

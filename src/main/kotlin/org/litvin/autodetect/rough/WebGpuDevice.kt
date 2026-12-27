@@ -24,8 +24,11 @@ import java.io.FileOutputStream
  * - [version]: the plugin version, the vendor and device IDs and the driver version (from the registry). Not the
  *   LUID: Windows gives a new LUID at each restart.
  * - The start of the plugin (the load of the DLL and the search for adapters) runs inside the display driver. A mark file
- *   ([markFolder]) is there during this start. A mark that an earlier process left (the app stopped inside the driver)
- *   keeps the CPU until the plugin file or a display driver changes.
+ *   ([markFolder]) is there during this start. A mark that an earlier process left tells that the app stopped during the
+ *   start: a crash of the driver, but also the Task Manager or a loss of power. So the plugin gets one more try. After
+ *   [OrtSelector.STOPS_FINAL] stops in a row, the CPU is used until the plugin file or a display driver changes. A good
+ *   start and a normal end of the app remove the mark. When the start did not answer for [HANG_MS], a normal end of the
+ *   app keeps the mark and counts as a stop.
  * - No plugin files, a damaged file, no adapter (no GPU, an old driver), or a mark: [unusable] gives the reason, and
  *   [OrtSelector] logs it and uses the CPU.
  */
@@ -74,12 +77,19 @@ class WebGpuDevice(
         val markKey = "${dll.length()} ${dll.lastModified()} " +
             runCatching { drivers().joinToString(";") { "${it.id}=${it.version}" } }.getOrDefault("")
         val mark = File(markFolder, "running/webgpu-start")
-        if (mark.isFile && runCatching { mark.readText() }.getOrNull() == markKey) {
-            return State.Unusable("the app stopped while the WebGPU plugin started; no new try until the plugin or a display driver changes")
+        // the mark: the key, and the stops in a row before that start (a mark of an earlier build has only the key)
+        val old = if (mark.isFile) runCatching { mark.readText() }.getOrNull() else null
+        val stops = if (old?.substringBefore(STOPS) == markKey) (old.substringAfter(STOPS, "").toIntOrNull() ?: 0) + 1 else 0
+        if (stops >= OrtSelector.STOPS_FINAL) {
+            return State.Unusable("the app stopped while the WebGPU plugin started, $stops times in a row; no new try until the plugin or a display driver changes")
         }
+        if (stops > 0) logger.warn { "The app stopped while the WebGPU plugin started (stop $stops in a row): the plugin gets one more try" }
+        val began = System.nanoTime()
+        val hook = Thread({ if (System.nanoTime() - began < HANG_MS * 1_000_000) mark.delete() }, "webgpu-start-mark")
         return try {
+            Runtime.getRuntime().addShutdownHook(hook)
             mark.parentFile.mkdirs()
-            FileOutputStream(mark).use { it.write(markKey.toByteArray()); it.fd.sync() }
+            FileOutputStream(mark).use { it.write((markKey + STOPS + stops).toByteArray()); it.fd.sync() }
             val devices = register(dll)
             val index = choose(devices.map { Adapter(it.device.type, it.device.metadata) })
             mark.delete()
@@ -96,6 +106,9 @@ class WebGpuDevice(
         } catch (e: Throwable) {
             mark.delete()
             throw e
+        } finally {
+            // it throws when the app ends now: then the hook does its work
+            runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
         }
     }
 
@@ -118,6 +131,10 @@ class WebGpuDevice(
         const val COMPILER_FILE = "dxcompiler.dll"
         private const val EP_NAME = "WebGpuExecutionProvider"
         private const val FOLDER = "onnxruntime-webgpu"
+        private const val STOPS = "\nstops "
+
+        /** The start of the plugin takes about 1 s. After this time, the driver does not answer. */
+        private const val HANG_MS = 30_000L
 
         /** The property for tests and support: the folder of the plugin files. */
         const val FOLDER_PROPERTY = "bananashot.webgpuPlugin"

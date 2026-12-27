@@ -102,6 +102,7 @@ button { font: inherit; color: inherit; }
   font: inherit;
 }
 .switch { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); cursor: pointer; user-select: none; }
+.switches { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 13px; }
 .switch input { accent-color: var(--s1); width: 15px; height: 15px; margin: 0; }
 
 .ghost {

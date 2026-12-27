@@ -1,8 +1,11 @@
 package org.litvin.ui.tabs.export
 
+import com.formdev.flatlaf.FlatClientProperties
 import com.formdev.flatlaf.ui.FlatSliderUI
 import org.kordamp.ikonli.Ikon
+import org.kordamp.ikonli.material2.Material2AL
 import org.kordamp.ikonli.material2.Material2OutlinedMZ
+import org.litvin.i18n.tr
 import org.litvin.ui.commons.Palette
 import org.litvin.ui.tabs.export.ExportUi.Weight
 import java.awt.BasicStroke
@@ -11,6 +14,7 @@ import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Graphics
 import java.awt.Graphics2D
+import java.awt.Rectangle
 import java.awt.geom.Ellipse2D
 import java.awt.geom.RoundRectangle2D
 import javax.swing.AbstractButton
@@ -19,9 +23,13 @@ import javax.swing.ButtonGroup
 import javax.swing.JButton
 import javax.swing.JCheckBox
 import javax.swing.JComponent
+import javax.swing.JMenuItem
 import javax.swing.JPanel
+import javax.swing.JPopupMenu
 import javax.swing.JSlider
 import javax.swing.JToggleButton
+import javax.swing.event.PopupMenuEvent
+import javax.swing.event.PopupMenuListener
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -681,11 +689,17 @@ internal class StartExportButton(text: String) : JButton(text) {
             parent?.repaint()
         }
 
+    /** True when the [ExportMenuButton] is at the right side. Then the right corners are square. */
+    var joined = false
+
     init {
         plain()
         font = ExportUi.font(14f, Weight.BOLD)
         foreground = Palette.ON_LIME
     }
+
+    /** The width that the icon and the text need. */
+    fun naturalWidth(): Int = playIcon.iconWidth + ICON_GAP + ceil(ExportUi.textWidth(text.orEmpty(), font)).toInt() + PAD_X * 2
 
     override fun getPreferredSize() = Dimension(210, 46)
     override fun getMinimumSize() = preferredSize
@@ -699,7 +713,8 @@ internal class StartExportButton(text: String) : JButton(text) {
                 model.isRollover -> Palette.LIME_HOVER
                 else -> Palette.LIME_FILL
             }
-            ExportUi.paintBox(g2, 0, 0, width, height, 6, fill, null)
+            // The part behind the right edge is not visible, so the right corners are square.
+            ExportUi.paintBox(g2, 0, 0, if (joined) width + 12 else width, height, 6, fill, null)
             val label = text.orEmpty()
             val textWidth = ExportUi.textWidth(label, font)
             val icon = if (blocked) blockedIcon else playIcon
@@ -717,6 +732,7 @@ internal class StartExportButton(text: String) : JButton(text) {
 
     companion object {
         private const val ICON_GAP = 6
+        private const val PAD_X = 8
 
         /** The glow under the button. The parent paints it, because a component cannot paint outside its bounds. */
         fun paintGlow(g2: Graphics2D, x: Int, y: Int, w: Int, h: Int) {
@@ -729,6 +745,184 @@ internal class StartExportButton(text: String) : JButton(text) {
             g2.stroke = BasicStroke(1f)
             g2.draw(RoundRectangle2D.Double(x - 0.5, y - 0.5, w + 1.0, h + 1.0, 13.0, 13.0))
         }
+    }
+}
+
+/**
+ * The arrow at the right side of the start button (B-91). A click opens a menu above it with the export of the points
+ * as separate videos. The Export tab shows the arrow only when that export makes sense.
+ */
+internal class ExportMenuButton(onSeparateVideos: () -> Unit) : JButton() {
+    private val arrowIcon = ExportUi.icon(Material2AL.ARROW_DROP_DOWN, 22, Palette.ON_LIME)
+    private val openIcon = ExportUi.icon(Material2AL.ARROW_DROP_UP, 22, Palette.ON_LIME)
+    private val blockedIcon = ExportUi.icon(Material2AL.ARROW_DROP_DOWN, 22, Palette.FG_3)
+
+    /** The time when the menu closed last. A press on the arrow closes the menu before its click. */
+    private var closedAtMs = 0L
+
+    val separateItem = ExportMenuItem(
+        Material2OutlinedMZ.VIDEO_LIBRARY, tr("export.separate.action"), tr("export.separate.action.tooltip"),
+    ).apply {
+        name = "export-separate-videos"
+        addActionListener { onSeparateVideos() }
+    }
+
+    private val popup = JPopupMenu().apply {
+        name = "export-menu-popup"
+        background = Palette.RAISED
+        // The border is the border of FlatLaf: it replaces a different FlatLaf border when the menu opens.
+        putClientProperty(FlatClientProperties.POPUP_BORDER_CORNER_RADIUS, POPUP_RADIUS)
+        add(separateItem)
+        addPopupMenuListener(object : PopupMenuListener {
+            override fun popupMenuWillBecomeVisible(e: PopupMenuEvent) {
+                open = true
+            }
+            override fun popupMenuWillBecomeInvisible(e: PopupMenuEvent) {
+                closedAtMs = System.currentTimeMillis()
+                open = false
+            }
+            override fun popupMenuCanceled(e: PopupMenuEvent) = Unit
+        })
+    }
+
+    /** True while the menu shows. The arrow then points up. */
+    private var open = false
+        set(value) {
+            field = value
+            repaint()
+        }
+
+    /** Expired mode: gray, as the start button. */
+    var blocked = false
+        set(value) {
+            field = value
+            repaint()
+        }
+
+    init {
+        name = "export-menu"
+        plain()
+        toolTipText = tr("export.separate.menu")
+        getAccessibleContext().accessibleName = tr("export.separate.menu")
+        addActionListener { toggle() }
+    }
+
+    private fun toggle() {
+        // The press that closed the menu is part of this click: then the click only closes it.
+        if (popup.isVisible || System.currentTimeMillis() - closedAtMs < REOPEN_DELAY_MS) {
+            popup.isVisible = false
+            return
+        }
+        val bounds = menuBounds()
+        popup.show(this, bounds.x, bounds.y)
+    }
+
+    /** The menu is as wide as the row of buttons, and its right edge is at the right edge of the arrow. */
+    internal fun menuBounds(): Rectangle {
+        val left = parent?.components?.filter { it.isVisible }?.minOf { it.x } ?: x
+        separateItem.itemWidth = x + width - left - popup.insets.left - popup.insets.right
+        popup.pack()
+        val size = popup.preferredSize
+        return Rectangle(width - size.width, -size.height - POPUP_GAP, size.width, size.height)
+    }
+
+    override fun getPreferredSize() = Dimension(WIDTH_PX, 46)
+    override fun getMinimumSize() = preferredSize
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = ExportUi.smooth(g)
+        try {
+            val fill = when {
+                blocked -> if (model.isRollover) Palette.RAISED_2 else Palette.RAISED
+                model.isArmed && model.isPressed -> Palette.LIME_PRESSED
+                model.isRollover || open -> Palette.LIME_HOVER
+                else -> Palette.LIME_FILL
+            }
+            // The part before the left edge is not visible, so the left corners are square.
+            ExportUi.paintBox(g2, -12, 0, width + 12, height, 6, fill, null)
+            g2.color = Palette.withAlpha(if (blocked) Palette.FG_3 else Palette.ON_LIME, 70)
+            g2.fillRect(0, 9, 1, height - 18)
+            val icon = if (blocked) blockedIcon else if (open) openIcon else arrowIcon
+            icon.paintIcon(this, g2, (width - icon.iconWidth) / 2, (height - icon.iconHeight) / 2)
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    companion object {
+        const val WIDTH_PX = 34
+        /** The space between the menu and the button. The glow of the button is in it. */
+        private const val POPUP_GAP = 8
+        private const val POPUP_RADIUS = 8
+        private const val REOPEN_DELAY_MS = 250L
+    }
+}
+
+/**
+ * An entry of the menu of [ExportMenuButton]: an icon in a lime square, a [title], and a [description] that wraps. The
+ * mouse or the keyboard selection makes the background lighter.
+ */
+internal class ExportMenuItem(ikon: Ikon, title: String, description: String) : JMenuItem(title) {
+    private val tileIcon = ExportUi.icon(ikon, 20, Palette.LIME)
+    private val titleText = WrapText(title, ExportUi.font(13.5f, Weight.SEMIBOLD), Palette.FG, lineHeight = 1.35f)
+    private val descriptionText = WrapText(description, ExportUi.font(12f), Palette.FG_2, lineHeight = 1.4f)
+
+    init {
+        plain()
+        getAccessibleContext().accessibleDescription = description
+        add(titleText)
+        add(descriptionText)
+    }
+
+    /** The menu sets the width before it opens. The height follows from it. */
+    var itemWidth = MIN_WIDTH
+        set(value) {
+            field = value.coerceAtLeast(MIN_WIDTH)
+            revalidate()
+        }
+
+    private val textX get() = PAD + TILE + GAP
+
+    override fun getPreferredSize(): Dimension {
+        val textWidth = itemWidth - textX - PAD
+        val textHeight = titleText.heightForWidth(textWidth) + TEXT_GAP + descriptionText.heightForWidth(textWidth)
+        return Dimension(itemWidth, PAD_Y * 2 + max(TILE, textHeight))
+    }
+
+    override fun getMinimumSize() = preferredSize
+
+    override fun doLayout() {
+        val w = (width - textX - PAD).coerceAtLeast(0)
+        val titleHeight = titleText.heightForWidth(w)
+        val descriptionHeight = descriptionText.heightForWidth(w)
+        val top = (height - titleHeight - TEXT_GAP - descriptionHeight) / 2
+        titleText.setBounds(textX, top, w, titleHeight)
+        descriptionText.setBounds(textX, top + titleHeight + TEXT_GAP, w, descriptionHeight)
+    }
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = ExportUi.smooth(g)
+        try {
+            val selected = model.isArmed || model.isRollover
+            if (selected) ExportUi.paintBox(g2, INSET_X, INSET_Y, width - INSET_X * 2, height - INSET_Y * 2, 5, Palette.CONTROL, null)
+            val top = (height - TILE) / 2
+            ExportUi.paintBox(g2, PAD, top, TILE, TILE, 6, if (selected) Palette.LIME_TINT_2 else Palette.LIME_TINT, null)
+            tileIcon.paintIcon(this, g2, PAD + (TILE - tileIcon.iconWidth) / 2, top + (TILE - tileIcon.iconHeight) / 2)
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    private companion object {
+        /** The space around the background of a selected entry. The border of the menu adds 4 px above and below. */
+        const val INSET_X = 5
+        const val INSET_Y = 1
+        const val PAD = 14
+        const val PAD_Y = 11
+        const val TILE = 36
+        const val GAP = 12
+        const val TEXT_GAP = 2
+        const val MIN_WIDTH = 280
     }
 }
 

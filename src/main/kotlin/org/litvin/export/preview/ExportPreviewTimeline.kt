@@ -5,6 +5,7 @@ import org.litvin.export.ExportPassPlanner
 import org.litvin.export.ExportReplay
 import org.litvin.export.ExportTrim
 import org.litvin.export.PassFade
+import org.litvin.points.PointV1
 import org.litvin.stats.StatsCardVideo
 
 /**
@@ -81,6 +82,16 @@ class ExportPreviewTimeline(val items: List<Item>) {
         if (items.isEmpty()) return -1
         val index = items.indexOfFirst { outMs < it.outEndMs }
         return if (index < 0) items.lastIndex else index
+    }
+
+    /**
+     * The ID of the point that the item at [index] shows at [outMs]: a kept point, or the point of a replay. In a full
+     * video, it is the point of [points] at that moment. Null for a card, and between the points of a full video.
+     */
+    fun pointIdAt(index: Int, outMs: Long, points: List<PointV1>): String? = when (val item = items.getOrNull(index)) {
+        is Video -> item.pointId ?: item.sourceMsAt(outMs).let { ms -> points.lastOrNull { ms >= it.startMs && ms < it.endMs }?.id }
+        is Replay -> item.replay.pointId
+        is Card, null -> null
     }
 
     /** The start of the item after the item at [outMs], or null at the last item. */

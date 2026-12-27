@@ -22,6 +22,7 @@ class EnabledAnalyticsTest {
     private val executor = EnabledAnalytics.newDaemonExecutor()
     private val transport = RecordingTransport()
     private val sessions = mutableListOf<EnabledAnalytics>()
+    private val counted = java.util.Collections.synchronizedList(mutableListOf<AnalyticsPreferences.UserPeriods>())
 
     @AfterTest
     fun tearDown() {
@@ -121,6 +122,29 @@ class EnabledAnalyticsTest {
     }
 
     @Test
+    fun `the time while nobody uses the app counts only in the session length, and an idle app does not send`() {
+        val attended = FakeClock()
+        val session = start(activeClock = attended)
+        transport.next()
+        session.record(AnalyticsEvent.TabShown(AnalyticsEvent.Tab.POINTS, byUser = false))
+        session.record(AnalyticsEvent.WindowActive(true))
+        session.record(AnalyticsEvent.DetectWizardStep(AnalyticsEvent.DetectStep.RANGE))
+        clock.advance(Duration.ofSeconds(600))
+        attended.advance(Duration.ofSeconds(120))
+        session.sendIfChanged()
+        val summary = transport.next()
+        assertEquals(600, summary["duration_s"].intValue())
+        assertEquals(120, summary["active_s"].intValue())
+        assertEquals(120, counters(summary)["tab_s_points"])
+        assertEquals(120, counters(summary)["detect_wiz_s_range"])
+
+        // The window stays the active window, but nobody uses the app
+        clock.advance(Duration.ofSeconds(3_600))
+        session.sendIfChanged()
+        assertNoSend()
+    }
+
+    @Test
     fun `adds the time of the current tab before each send`() {
         val session = start()
         transport.next()
@@ -208,13 +232,15 @@ class EnabledAnalyticsTest {
         session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(runMs = 600_000, videoS = 6_000, rallies = 120)))
         session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(runMs = 1_500, videoS = 30, rallies = 0)))
         session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Completed(runMs = 0, videoS = 0, rallies = null)))
-        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Failed(AnalyticsEvent.DetectFailReason.NO_MESSAGE)))
+        session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Failed(AnalyticsEvent.DetectFailReason.NO_MESSAGE,
+            AnalyticsEvent.DetectErrorKind.OTHER, AnalyticsEvent.DetectErrorStep.IMAGE)))
         session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Cancelled))
         session.record(AnalyticsEvent.DetectFinished(AnalyticsEvent.DetectOutcome.Interrupted))
         session.sendIfChanged()
         assertEquals(
             mapOf(
                 "session_n_1" to 1,
+                "detect_err_other" to 1, "detect_err_at_image" to 1,
                 "detect_started" to 3, "detect_len_90_150m" to 2,
                 "detect_completed" to 3, "detect_run_s" to 601, "detect_video_s" to 6_030,
                 "detect_rallies" to 120, "detect_found_none" to 1,
@@ -612,6 +638,79 @@ class EnabledAnalyticsTest {
     }
 
     @Test
+    fun `one minute of active time sends the marks of the user count at once, and only once`() {
+        val session = start(AnalyticsPreferences.SessionStart(3, userPeriods = PERIODS), level = AnalyticsLevel.ESSENTIAL)
+        assertEquals(mapOf("session_n_2_5" to 1), counters(transport.next()))
+        session.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(59))
+        session.countUser()
+        assertNoSend()
+
+        clock.advance(Duration.ofSeconds(1))
+        session.countUser()
+        assertEquals(mapOf("session_n_2_5" to 1, "user_week" to 1, "user_month" to 1), counters(transport.next()))
+        clock.advance(Duration.ofSeconds(60))
+        session.countUser()
+        assertNoSend()
+        assertEquals(listOf(PERIODS), counted)
+
+        // The next summary replaces the row, so it keeps the marks
+        session.sendIfChanged()
+        assertEquals(1, counters(transport.next())["user_month"])
+        assertNoSend()
+        assertEquals(listOf(PERIODS), counted)
+    }
+
+    @Test
+    fun `a counted month sends only the mark of the week`() {
+        val session = start(AnalyticsPreferences.SessionStart(3, userPeriods = PERIODS.copy(month = null)))
+        transport.next()
+        session.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(60))
+        session.countUser()
+        val marks = counters(transport.next())
+        assertEquals(1, marks["user_week"])
+        assertFalse("user_month" in marks)
+    }
+
+    @Test
+    fun `the user counts only after the server accepts the marks`() {
+        val session = start(AnalyticsPreferences.SessionStart(3, userPeriods = PERIODS))
+        transport.next()
+        session.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(60))
+        transport.failure = IOException("no network")
+        session.countUser()
+        assertNoSend()
+        transport.failure = null
+        transport.status = 429
+        clock.advance(Duration.ofSeconds(60))
+        session.sendIfChanged()
+        assertEquals(1, counters(transport.next())["user_week"])
+        assertNoSend()
+        assertEquals(emptyList(), counted)
+
+        transport.status = 204
+        clock.advance(Duration.ofSeconds(60))
+        session.sendIfChanged()
+        assertEquals(1, counters(transport.next())["user_week"])
+        assertNoSend()
+        assertEquals(listOf(PERIODS), counted)
+    }
+
+    @Test
+    fun `the final summary has the marks when the check did not run after the minute`() {
+        val session = start(AnalyticsPreferences.SessionStart(3, userPeriods = PERIODS))
+        transport.next()
+        session.record(AnalyticsEvent.WindowActive(true))
+        clock.advance(Duration.ofSeconds(61))
+        session.beginFinalSend()
+        session.close()
+        assertEquals(1, counters(transport.next())["user_week"])
+        assertEquals(listOf(PERIODS), counted)
+    }
+
+    @Test
     fun `sends on a daemon thread`() {
         start()
         transport.next()
@@ -634,9 +733,11 @@ class EnabledAnalyticsTest {
         sessionStart: AnalyticsPreferences.SessionStart = AnalyticsPreferences.SessionStart(1),
         finalSendLimit: Duration = Duration.ofSeconds(2),
         level: AnalyticsLevel = AnalyticsLevel.EXTENDED,
+        activeClock: AnalyticsClock = clock,
     ): EnabledAnalytics = EnabledAnalytics(
-        transport, "1.2.3", "windows", AnalyticsEvent.Language.ofCode("es"), sessionStart, level, clock, executor,
+        transport, "1.2.3", "windows", AnalyticsEvent.Language.ofCode("es"), sessionStart, level, clock, activeClock, executor,
         sendInterval = Duration.ofDays(1), finalSendLimit = finalSendLimit,
+        onUserCounted = { counted += it },
     ).also { sessions += it }
 
     /** Waits until the analytics thread has done all queued work, then checks that nothing was sent. */
@@ -658,6 +759,10 @@ class EnabledAnalyticsTest {
 
     private fun contractFieldNames(): Set<String> =
         mapper.readTree(Path("analytics-contract/v1/smoke-summary.json").readText()).fieldNames().asSequence().toSet()
+
+    private companion object {
+        val PERIODS = AnalyticsPreferences.UserPeriods(week = "2026-12-21", month = "2026-12")
+    }
 
     private class FakeClock : AnalyticsClock {
         private var now = 1_000_000_000L

@@ -206,8 +206,12 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             } else {
                 null
             }
+            // The time since the last line is in [elapsed], so the part that the bar moved on since then must be in the done
+            // part too. Without it, the time left (with all later stages) grew until each line, and then it jumped back.
+            val doneAhead = doneNow?.takeIf { sub == null && it >= MIN_MEASURED_PART }
+                ?.let { it + ahead(state, it, nowMs, expected?.let { x -> ownTime * x }) }
             val measured = when {
-                sub == null -> doneNow?.takeIf { it >= MIN_MEASURED_PART }?.let { elapsed / (ownTime * it) }
+                sub == null -> doneAhead?.let { elapsed / (ownTime * it) }
                 else -> subPart?.takeIf { it >= MIN_MEASURED_PART && subElapsed > 0 }?.let { subElapsed / (subOwn!! * it) }
             }
             val speed = when {
@@ -227,7 +231,7 @@ data class DetectProgress(val step: Int, val steps: Int, val stepPart: Double?, 
             }?.coerceIn(0.0, 1.0)
             val left = speed?.let { s ->
                 val stepLeft = if (measured != null && sub == null) {
-                    elapsed / doneNow!! * (1 - stepPart!!)
+                    elapsed / doneAhead!! * (1 - stepPart!!)
                 } else {
                     ownTime * s * (1 - (stepPart ?: 0.0))
                 }

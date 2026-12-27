@@ -986,13 +986,31 @@ internal class TileRow(private val tiles: List<JComponent>, private val gap: Int
     }
 }
 
+/** The round photo of the author with the diameter [size], in the place of a [Disc]. */
+private class AuthorDisc(private val size: Int) : JComponent() {
+    init {
+        name = "author-portrait"
+        preferredSize = Dimension(size, size)
+    }
+
+    override fun paintComponent(g: Graphics) {
+        val g2 = UiKit.smooth(g)
+        try {
+            org.litvin.ui.commons.AuthorPortrait.paint(g2, 0, 0, size)
+        } finally {
+            g2.dispose()
+        }
+    }
+}
+
 /**
  * A box with a tinted background in the color of [tone], a round icon at the left, a [title], a [text], and [buttons]
  * at the right: the one next action of a step ("Next: continue the run"). [active] false shows it quiet (the check of
- * the run is not done yet). A narrow box puts the buttons under the texts.
+ * the run is not done yet). A narrow box puts the buttons under the texts. With no [ikon], the round photo of the author is
+ * at the left: a personal request of the author.
  */
 internal class NextBox(
-    ikon: Ikon,
+    ikon: Ikon?,
     title: String,
     text: String?,
     private val buttons: List<JComponent>,
@@ -1001,7 +1019,8 @@ internal class NextBox(
     id: String? = null,
 ) : JPanel(null), HeightForWidth {
     // .next of the mockups: a 44 px lime disc with a 22 px icon, the title 600 16px/1.3, the text 13 px --fg-2
-    private val disc = Disc(ikon, if (active) tone.ink else Palette.FG_3, DISC, solid = active, iconSize = 22)
+    private val disc: JComponent = if (ikon == null) AuthorDisc(DISC)
+    else Disc(ikon, if (active) tone.ink else Palette.FG_3, DISC, solid = active, iconSize = 22)
     private val texts = Stack(gap = 3).apply {
         add(WrapText(title, UiKit.font(16f, UiKit.Weight.SEMIBOLD), Palette.FG, 1.3f, 400).apply { name = id?.let { "$it-title" } })
         text?.let { add(WrapText(it, UiKit.font(13f), Palette.FG_2, 1.45f, 400).apply { name = id?.let { "$it-text" } }) }

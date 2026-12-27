@@ -20,8 +20,13 @@ function sumOfEncoders(prefix: string): string {
 const DAILY = `SELECT date(first_received_at / 1000, 'unixepoch') AS day,
   COUNT(*) AS sessions,
   SUM(json_extract(counters, '$.session_n_1') IS NOT NULL) AS first_sessions,
+  SUM(active_s < 60) AS short_sessions,
+  SUM(active_s < 60 AND json_extract(counters, '$.session_n_1') IS NOT NULL) AS short_first_sessions,
+  SUM(active_s > 14400) AS long_sessions,
+  SUM(active_s > 14400 AND json_extract(counters, '$.session_n_1') IS NOT NULL) AS long_first_sessions,
   SUM(level = 'extended') AS extended_sessions,
   SUM(active_s) AS active_s,
+  SUM(CASE WHEN active_s > 14400 THEN active_s ELSE 0 END) AS long_active_s,
   SUM(${counter('unclean_exit')}) AS unclean_exits,
   SUM(${counter('uncaught_error')}) AS uncaught_errors,
   SUM(${counter('video_open_failed')}) AS video_open_failed,
@@ -121,6 +126,10 @@ const RETENTION = 'SELECT ran_at, deleted_count, oldest_received_at FROM analyti
 
 interface DailyRow {
   day: string; sessions: number; first_sessions: number; extended_sessions: number; active_s: number;
+  /** The sessions with less than 1 minute of active time. They are also in `sessions` and `first_sessions`. */
+  short_sessions: number; short_first_sessions: number;
+  /** The sessions with more than 4 hours of active time, and their active time. They are also in the numbers above. */
+  long_sessions: number; long_first_sessions: number; long_active_s: number;
   unclean_exits: number; uncaught_errors: number; video_open_failed: number;
   exports_started: number; exports_completed: number; exports_failed: number;
   /** A196: the detection runs of all sessions (essential and extended, schema version 5 and later). */
@@ -173,7 +182,8 @@ export interface Languages {
 }
 
 const ZERO: Totals = {
-  sessions: 0, first_sessions: 0, extended_sessions: 0, active_s: 0, unclean_exits: 0, uncaught_errors: 0,
+  sessions: 0, first_sessions: 0, short_sessions: 0, short_first_sessions: 0, long_sessions: 0, long_first_sessions: 0, long_active_s: 0,
+  extended_sessions: 0, active_s: 0, unclean_exits: 0, uncaught_errors: 0,
   video_open_failed: 0, exports_started: 0, exports_completed: 0, exports_failed: 0,
   detects_started: 0, detects_completed: 0, detects_failed: 0,
 };

@@ -271,3 +271,9 @@ Status values: `open`, `in-progress`, `done`.
   the new address. The site is deployed (version ID
   `65b89769-cc82-47ca-aafc-1d6e4b10cd63`). Released apps show the Gmail
   until the users update, so the Gmail stays in use.
+- Decided on 2026-12-27 by the author: the site says "The automatic detection
+  is only for tennis. For other sports, you mark the points by hand." (FAQ,
+  features, sports page, padel guide, phone or computer guide; all
+  languages). It is on master and not deployed. At the merge of
+  `s7/release-2.1.0`, two dates in `sitemap.xml` conflict: use the release
+  date. The new 2.1.0 texts of that branch have no translations yet.

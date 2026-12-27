@@ -4,6 +4,7 @@ import org.litvin.ExportPreset
 import org.litvin.OverlaySpan
 import org.litvin.RenderJob
 import org.litvin.adjustments.AdjustmentsV1
+import org.litvin.export.watermark.WatermarkPlace
 import org.litvin.ScoreboardTimelineBuilder
 import org.litvin.ScoreboardTiming
 import org.litvin.CommentOverlaySpan
@@ -363,6 +364,21 @@ object ExportPlanner {
             outputDurationMs?.let { ExportVideoOptions.estimatedBytes(bitrateK, it) }
         }
 
+        val exportedPoints = if (effectiveIdleTrim) keptPoints else allValidPoints
+        val watermarkCorner = if (request.score.scoreboard.showWatermark && WatermarkPlace.hasDetectedPoint(exportedPoints, trim)) {
+            WatermarkPlace.corner(
+                boards = overlayTimeline,
+                settings = request.score.scoreboard,
+                comments = commentOverlayTimeline,
+                replays = replays,
+                videoMs = videoDurationMs,
+                width = request.resolution.displayWidth,
+                height = request.resolution.height,
+            )
+        } else {
+            null
+        }
+
         val job = RenderJob(
             projectId = request.manifest?.id,
             projectName = request.manifest?.name,
@@ -400,6 +416,7 @@ object ExportPlanner {
             } else {
                 null
             },
+            watermarkCorner = watermarkCorner,
         )
 
         return ExportRenderPlan(

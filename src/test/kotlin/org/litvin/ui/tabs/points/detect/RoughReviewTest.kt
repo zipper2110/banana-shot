@@ -377,6 +377,66 @@ class RoughReviewTest {
     }
 
     @Test
+    fun `under the video Delete and Add point after have the height of the other buttons`() {
+        // The user (2026-12-28): the 2 buttons were 2 times higher, because their pair kept the width of the narrow side
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless())
+        review(rough("a", 10_000), rough("b", 30_000)) {
+            val frame = javax.swing.JFrame().apply {
+                contentPane = window
+                setSize(1300, 700)
+                addNotify()
+                validate()
+            }
+            try {
+                val delete = window.find("review-delete")!!
+                delete.parent.setSize(120, delete.parent.height)                         // the pair one over the other
+                window.setSideCollapsed(true)
+                frame.validate()
+                val accept = window.find("review-accept")!!
+                assertTrue(accept.height > 0)
+                assertEquals(accept.height, delete.height)
+                assertEquals(accept.height, window.find("review-add")!!.height)
+                assertTrue(window.find("review-dock")!!.height < 2 * accept.height + 8)
+            } finally {
+                frame.dispose()
+            }
+        }
+    }
+
+    @Test
+    fun `under the video in a narrow window Previous Delete and Add show only their icons, and no part goes over another`() {
+        // 2026-12-28: in a narrow window, Dismiss went over "Next"
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless())
+        review(rough("a", 10_000), rough("b", 30_000)) {
+            val frame = javax.swing.JFrame().apply {
+                contentPane = window
+                setSize(1600, 700)
+                addNotify()
+                validate()
+            }
+            try {
+                window.setSideCollapsed(true)
+                frame.validate()
+                val previous = window.find("review-previous") as JButton
+                assertTrue(previous.text.isNotEmpty())                                   // a wide window: the full texts
+                frame.setSize(640, 700)
+                frame.validate()
+                frame.validate()
+                assertEquals("", previous.text)
+                assertEquals("", (window.find("review-add") as JButton).text)
+                val show = window.find("review-side-show")!!
+                assertTrue(show.x + show.width <= window.find("review-accept")!!.x)
+                frame.setSize(1600, 700)
+                frame.validate()
+                frame.validate()
+                assertTrue(previous.text.isNotEmpty())                                   // wide again: the full texts again
+            } finally {
+                frame.dispose()
+            }
+        }
+    }
+
+    @Test
     fun `on a small window the bounds bar has a 30 percent lower track`() =
         review(rough("a", 10_000)) {
             // The user (2026-12-18): the video gets the height. With no shots, the bar has no shot tracks.

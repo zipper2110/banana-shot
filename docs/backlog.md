@@ -337,6 +337,11 @@ The work for the paid version is in `backlog-paid.md`.
     right panel shows the kept length.
   - While the user drags a handle, the right panel shows the new length,
     the points and the warning at once.
+- Colors and Transform, decided on 2026-12-28 (for 2.1.0):
+  - Their timelines show only the time between the start and the end, as the
+    Points tab does. The Trim sub-tab shows the whole video.
+  - The app keeps the change points outside the trim. A change point before
+    the start still sets the look at the start.
 - Done when: the Points tab timeline and the "Full video" export use the
   trim.
 
@@ -1493,3 +1498,29 @@ warning).
   detection and the export work with it; the export can have 50 fps; picture
   and sound stay together at each file boundary, in replays and in separate
   videos (B-91); a project of equal files gives the same export as before.
+
+### B-101 A watermark on videos with detected points
+
+- Decided by the author on 2026-12-28, in the scope of 2.1.0. The purpose: more
+  people learn about the app.
+- An exported video has the watermark when at least one of its points comes
+  from the automatic detection (`PointV1.auto`). A video with only hand-marked
+  points has no watermark.
+- A switch in the scoreboard settings turns it off, at any time and for free.
+  It is on by default. The watermark does not need a visible scoreboard.
+- The look: the ball of the logo in light lime (`#D3F35A`). The seams and
+  the play triangle are holes, so the video shows through them. Next to it are
+  "BananaShot" in white and "POINTS FOUND BY AI" in the lime of the ball. All of
+  it has 82 % opacity and a soft shadow. The text is a brand text: English in
+  all languages.
+- The animation: open for 1 minute, then only the ball for 1 minute, and so on.
+  To close, the ball rolls one turn to the right edge over the text, in about
+  0.8 s. To open, it rolls back. The time is the time of the exported video.
+- The place: the bottom right corner. It uses a different corner when the
+  scoreboard is there.
+- While the watermark shows, the scoreboard has no "BananaShot app" line, so the
+  name does not show two times.
+- The public texts say it clearly: videos with detected points have a small
+  watermark, it helps more people find the app, and the user can turn it off
+  at any time, for free. The texts "no watermark" (Pricing page, YouTube,
+  AlternativeTo) must change with the release of 2.1.0.

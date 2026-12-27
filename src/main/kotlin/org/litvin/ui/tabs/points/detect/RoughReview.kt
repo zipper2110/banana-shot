@@ -32,6 +32,8 @@ import org.litvin.scoring.Outcome
 import org.litvin.scoring.ScoreboardSettingsV1
 import org.litvin.shared.util.Timecode
 import org.litvin.ui.commons.AppShortcuts
+import org.litvin.ui.commons.FullTextLabel
+import org.litvin.ui.commons.HeightForWidth
 import org.litvin.ui.commons.HintBalloon
 import org.litvin.ui.commons.HintController
 import org.litvin.ui.commons.HintId
@@ -314,7 +316,7 @@ internal class RoughReview(
         onPick = { action -> pickOnRow(action) }
     }
 
-    private val sub = JLabel().apply {
+    private val sub = FullTextLabel().apply {
         name = "review-count"
         font = UiKit.font(12f)
         foreground = Palette.FG_3
@@ -543,7 +545,7 @@ internal class RoughReview(
     }
 
     /** The same text under the row of [dock], while the list is collapsed. */
-    private val dockNote = JLabel(tr("review.finish.note")).apply {
+    private val dockNote = FullTextLabel(tr("review.finish.note")).apply {
         name = "review-dock-finish-note"
         font = UiKit.font(12f)
         foreground = Palette.FG_2
@@ -576,7 +578,7 @@ internal class RoughReview(
      * shows in the place of "Finish review".
      */
     private var addedToAccept: String? = null
-    private val message = JLabel(" ").apply {
+    private val message = FullTextLabel(" ").apply {
         name = "review-message"
         font = UiKit.font(12f)
         foreground = Palette.YELLOW
@@ -586,7 +588,7 @@ internal class RoughReview(
     // ---- S2: option B "Focus card" (the user, 2026-12-16) ------------------------------------------
 
     /** "Step 6 of 6 · Review" above the list. The Detect tab sets the step numbers ([stepLabel]). */
-    private val stepLine = JLabel().apply {
+    private val stepLine = FullTextLabel().apply {
         name = "review-step"
         font = UiKit.font(11.5f, UiKit.Weight.BOLD)
         foreground = Palette.LIME
@@ -604,7 +606,7 @@ internal class RoughReview(
     private val doneBar = ThinBar().apply { name = "review-progress" }
 
     /** The rows to check in one quiet line: the removed points, the long gaps and the possible points. */
-    private fun checkChip(name: String, icon: org.kordamp.ikonli.Ikon) = JLabel().apply {
+    private fun checkChip(name: String, icon: org.kordamp.ikonli.Ikon) = FullTextLabel().apply {
         this.name = name
         font = UiKit.font(12f)
         foreground = Palette.FG_2
@@ -640,7 +642,7 @@ internal class RoughReview(
      * the playback bar shows "Show the list", the count of the points to review, and the buttons of the selected point
      * (the same buttons: they move here from the side). The keys work the same in both states.
      */
-    private val dockCount = JLabel().apply {
+    private val dockCount = FullTextLabel().apply {
         name = "review-dock-count"
         font = UiKit.font(12f)
         foreground = Palette.FG_3
@@ -909,11 +911,19 @@ internal class RoughReview(
         private fun buttons(parent: java.awt.Container) =
             parent.components.filter { it.isVisible && it !in leftParts && it !== dockCount && it !== message && it !== dockNote }
 
+        /**
+         * The height of [c] in the row, at its preferred width. The user (2026-12-28): Delete and "Add point after" were
+         * 2 times higher than the other buttons. The pair of these buttons ([ButtonPair]) gives the height for its current
+         * width, and that was still the width of the narrow side: the 2 buttons one over the other.
+         */
+        private fun rowHeight(c: Component): Int =
+            if (c is HeightForWidth) c.heightForWidth(c.preferredSize.width) else c.preferredSize.height
+
         override fun preferredLayoutSize(parent: java.awt.Container): Dimension {
             val insets = parent.insets
             val parts = parent.components.filter { it.isVisible && it !== dockNote }
             val width = parts.sumOf { it.preferredSize.width } + DOCK_GAP * (parts.size - 1).coerceAtLeast(0)
-            val height = parts.maxOfOrNull { it.preferredSize.height } ?: 0
+            val height = parts.maxOfOrNull { rowHeight(it) } ?: 0
             return Dimension(insets.left + insets.right + width, insets.top + insets.bottom + height + noteHeight())
         }
 
@@ -928,8 +938,20 @@ internal class RoughReview(
                 dockNote.setBounds(parent.width - insets.right - w, insets.top + height + DOCK_NOTE_GAP, w, dockNote.preferredSize.height)
             }
             fun place(c: Component, x: Int, w: Int) {
-                val h = c.preferredSize.height
+                val h = rowHeight(c)
                 c.setBounds(x, insets.top + (height - h) / 2, w, h)
+            }
+            // A narrow window (2026-12-28: Dismiss went over "Next"): Previous, Delete and Add show only their icon and
+            // key, as in the low side ([SideActions.compact]). Their full text is in the tooltip.
+            (sideActionsBox as? SideActions)?.let { actions ->
+                val parts = leftParts.filter { it.isVisible } + buttons(parent)
+                // The width that the compact buttons get back with their full texts (SideActions keeps the text in the
+                // accessible name)
+                val saving = if (!actions.compact) 0 else listOf(previousButton, deleteButton, addButton).filter { it.isVisible }.sumOf { b ->
+                    b.getAccessibleContext().accessibleName?.takeIf { it.isNotEmpty() }?.let { b.getFontMetrics(b.font).stringWidth(it) + b.iconTextGap } ?: 0
+                }
+                val need = parts.sumOf { it.preferredSize.width } + saving + DOCK_GAP * (parts.size - 1).coerceAtLeast(0)
+                actions.compact = need > parent.width - insets.left - insets.right
             }
             var left = insets.left
             leftParts.filter { it.isVisible }.forEach { part ->
@@ -1041,7 +1063,8 @@ internal class RoughReview(
                     val now = org.litvin.ui.commons.heightAtWidth(actions, w)
                     val list = height - insets.top - insets.bottom - org.litvin.ui.commons.heightAtWidth(north, w) -
                         (south.preferredSize.height - now + full) - COLUMN_NAMES_HEIGHT
-                    actions.compact = !sideCollapsed && list < MIN_LIST_ROWS * ROW_HEIGHT
+                    // While the list is collapsed, the row under the video decides ([DockLayout])
+                    if (!sideCollapsed) actions.compact = list < MIN_LIST_ROWS * ROW_HEIGHT
                 }
                 super.doLayout()
             }

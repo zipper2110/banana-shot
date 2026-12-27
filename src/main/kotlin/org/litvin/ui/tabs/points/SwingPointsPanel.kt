@@ -1006,7 +1006,7 @@ class SwingPointsPanel internal constructor(
     }
 
     /** The time nearest to [ms] in the trim. Without a trim, it is [ms]. */
-    private fun insideTrim(ms: Long): Long = trimRange()?.let { ms.coerceIn(it.startMs, it.endMs) } ?: ms
+    private fun insideTrim(ms: Long): Long = trimRange()?.nearest(ms) ?: ms
 
     /**
      * Seeks into the trim when the playhead is outside it. The timeline shows only the trim, so the playhead must be

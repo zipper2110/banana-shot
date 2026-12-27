@@ -10,25 +10,42 @@ free memory.
 
 ## Level 1: task check
 
-When: after each task, before the push to `master`.
-Time: a few minutes.
+Changed by the user on 2026-12-27: the tests run after the push, and not
+before it. Reason: the time from a request to a usable `master` is more
+important than a `master` with no fault. Only a release must have no fault.
 
-- Compile, and run only the test classes of the changed code
-  (`mvn -B -Dtest=... test`).
-- If texts changed: add `MessageCatalogTest`, `HardCodedTextScanTest` and
-  `DefaultLocaleScanTest`.
-- If the change adds an import between packages: add
-  `AnalyticsDependencyTest` and `ArchitectureDependencyHygieneTest`.
-- If the change is visible: make one snapshot of the changed page, in
-  Russian, at one size, for the review.
-- After a failure, rerun only what the fix touches. A fix in test code needs
-  only that test class.
+Before the push to `master` (a few minutes):
+
+- Merge the present `origin/master` into the change.
+- Compile the app and the tests (`mvn -B test-compile`). A `master` that does
+  not compile stops the user.
+- If the change is visible: make one snapshot of the changed page.
+- Run the related test classes first only for these changes:
+  - code that writes, converts or deletes the projects or the settings of
+    the user;
+  - data that the app sends.
+  A fault there can damage real data, and a later fix does not repair it.
+
+After the push:
+
+- CI (`ci.yml`) runs the full unit suite (about 5 min on Windows), and
+  `ui-flow-qps.yml` runs the UI flow tests and the hotkey suite (about
+  7 min). A local run of the same tests is not necessary.
+- The worker that made the change looks at the results and corrects a
+  failure at once, with a new commit. The task is complete when the Windows
+  runs pass.
+- If the app does not start, or if the correction takes more than about
+  30 minutes, revert the change on `master` first.
+- Run a test on the PC only to find the cause of a failure, or for a test
+  that CI does not have. Then run only the necessary classes.
+- A Mac job that got no runner is not a failure of the change. Level 3 needs
+  a Mac run that passed.
+
+For all tests:
+
 - In a test, do not assert exact values from a simulated mouse drag. Take
   the expected value from the component's own pixel-to-value mapping, or
   allow one pixel of tolerance.
-
-CI (`ci.yml`) runs `mvn test` after each push to `master`. Thus the full
-unit suite runs without a local run.
 
 ## Level 2: periodic check
 

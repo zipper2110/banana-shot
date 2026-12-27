@@ -97,8 +97,8 @@ internal object HotkeyInventory {
 
         // The review of the Detect tab
         HotkeyRow("review-play", HotkeyScreen.DETECT_REVIEW, listOf("SPACE"), "plays or pauses the point"),
-        HotkeyRow("review-accept", HotkeyScreen.DETECT_REVIEW, listOf("R"), "accepts the point and plays the next one"),
-        HotkeyRow("review-accept-enter", HotkeyScreen.DETECT_REVIEW, listOf("ENTER"), "accepts the point and plays the next one"),
+        HotkeyRow("review-accept", HotkeyScreen.DETECT_REVIEW, listOf("R"), "accepts the point if it is not reviewed, and plays the next point"),
+        HotkeyRow("review-accept-enter", HotkeyScreen.DETECT_REVIEW, listOf("ENTER"), "accepts the point if it is not reviewed, and plays the next point"),
         HotkeyRow("review-previous", HotkeyScreen.DETECT_REVIEW, listOf("shift R"), "plays the previous point"),
         HotkeyRow("review-seek", HotkeyScreen.DETECT_REVIEW, listOf("LEFT", "RIGHT"), "seeks a short step back or forward"),
         HotkeyRow("review-seek-long", HotkeyScreen.DETECT_REVIEW, listOf("shift LEFT", "shift RIGHT"),

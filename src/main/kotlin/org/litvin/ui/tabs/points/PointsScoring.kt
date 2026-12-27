@@ -579,7 +579,7 @@ internal class PointsScoring(
         if (!score.isAdvanced || !ClipOutcomes.allows(point, outcome)) return
         if (ClipOutcomes.current(score, pointId) == ClipOutcomes.normalized(outcome)) return
         change { ClipOutcomes.apply(it, pointId, outcome) }
-        onPointJudged?.invoke(pointId)
+        judged(pointId)
     }
 
     /**
@@ -953,7 +953,7 @@ internal class PointsScoring(
         if (point.endMs <= point.startMs) return
         if (score.outcomes[point.id] != outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withWinnerOnly(it, point.id, outcome) }
-        onPointJudged?.invoke(point.id)
+        judged(point.id)
     }
 
     /** An ending key of advanced mode: the new winner and the new ending of the selected point (B-68). */
@@ -962,7 +962,7 @@ internal class PointsScoring(
         if (point.endMs <= point.startMs) return
         if (score.outcomes[point.id] != choice.outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withEnding(it, point.id, choice) }
-        onPointJudged?.invoke(point.id)
+        judged(point.id)
     }
 
     /** The choice of an ending key that [server] can use: Z has one choice for each server (B-76). */
@@ -977,15 +977,23 @@ internal class PointsScoring(
         val point = pointOf(pointId) ?: return
         if (PointEndings.isZeroLength(point) && !PointEndings.allowsZeroLength(ending)) return
         change { PointEndings.withServeEnding(it, point.id, ending) }
-        onPointJudged?.invoke(point.id)
+        judged(point.id)
     }
 
     /**
      * Reads score.json, applies [update], and writes the file, so that the other fields stay as they are. The winners
      * of the aces and the double faults then come from the details (B-68).
      */
-    /** Called after the user gave the clip with this id a winner or an ending (the review of a detection). */
+    /**
+     * Called after the user gave the clip with this id a winner or an ending on the Points tab: it ends the review of an
+     * automatic clip. Not while the review window shows ([reviewShown]): there only an accept reviews a point (the user,
+     * 2026-12-27).
+     */
     var onPointJudged: ((String) -> Unit)? = null
+
+    private fun judged(pointId: String) {
+        if (review == null) onPointJudged?.invoke(pointId)
+    }
 
     /** The names and the colors of the players now. */
     val scorePlayers: ScorePlayers get() = players()
@@ -1082,7 +1090,7 @@ internal class PointsScoring(
         if (point.endMs <= point.startMs || projectDir == null) return
         if (score.outcomeOf(pointId) != outcome) analytics.record(AnalyticsEvent.ScoreRecorded)
         change { PointEndings.withWinnerOnly(it, pointId, outcome) }
-        onPointJudged?.invoke(pointId)
+        judged(pointId)
     }
 
     /**

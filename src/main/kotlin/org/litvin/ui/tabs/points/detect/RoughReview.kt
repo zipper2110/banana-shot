@@ -559,7 +559,10 @@ internal class RoughReview(
         foreground = Palette.RED_TEXT
         isVisible = false
     }
-    private val acceptButton = button(tr("detect.review.accept"), Material2AL.CHECK, "review-accept", tr("detect.review.acceptTip"), UiButton.Kind.LIME, listOf("R")) { acceptAndNext() }
+    private val acceptButton = button(tr("detect.review.accept"), Material2AL.CHECK, "review-accept", tr("detect.review.acceptTip"), UiButton.Kind.LIME, listOf("R")) { acceptAndNext() }.apply {
+        // The text is "Next" on a reviewed point (the user, 2026-12-27): the button keeps the width of the longer text
+        widthText = listOf(tr("detect.review.accept"), tr("detect.review.next")).maxBy { preferredWidthFor(it) }
+    }
 
     /** S2 (option B): the point before the selected row (Shift+R, as in the Points tab). */
     private val previousButton =
@@ -1566,6 +1569,9 @@ internal class RoughReview(
         // Any selected rule row, also a fault serve that a rule removed, names itself on the video
         val gapItem = selectedGap?.let { key -> removedRows.firstOrNull { removedKey(it) == key } }
         acceptButton.isEnabled = point != null
+        val reviewed = point != null && point.auto?.checked != false
+        acceptButton.text = tr(if (reviewed) "detect.review.next" else "detect.review.accept")
+        acceptButton.toolTipText = tr(if (reviewed) "detect.review.nextTip" else "detect.review.acceptTip")
         deleteButton.isEnabled = point != null
         // S2 (option B, as the design): a row to check has its own actions in the list; the point actions hide
         val onRow = selectedRowToCheck()
@@ -1992,7 +1998,7 @@ internal class RoughReview(
         stopAtMs = null
         if (host.setBounds(point.id, startMs, endMs)) {
             say("")
-            host.markChecked(listOf(point.id))
+            // The user (2026-12-27): a new start or end does not review the point; only an accept does
             analytics.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.MOVED))
         } else {
             say(tr("detect.review.badBounds"))
@@ -2000,19 +2006,21 @@ internal class RoughReview(
         reload()
     }
 
-    /** Accepts the selected clip, and plays the next clip to review after it. After the last, it goes to the first. */
+    /**
+     * R, Enter and the accept button (the user, 2026-12-27): accepts the selected point when it is not reviewed, and then
+     * plays the next point of the list, also a reviewed one ([nextAfterAccept]). Only an accept marks a point as reviewed.
+     */
     private fun acceptAndNext() {
         // The rows to check (S2, option B: all kinds): R and Enter add a point there.
         if (runSelectedRow(ReviewGapAction.ADD)) return
         val current = selectedPoint() ?: return
         // The user did what the first hint teaches
         hints.dismiss(HintId.REVIEW_ACCEPT)
-        host.markChecked(listOf(current.id))
+        if (current.auto?.checked == false) host.markChecked(listOf(current.id))
         analytics.record(AnalyticsEvent.DetectReviewAction(AnalyticsEvent.DetectReviewAct.ACCEPT))
         if (addedToAccept == current.id) addedToAccept = null
         reload()
-        val open = points.filter { it.auto?.checked == false }
-        val next = open.firstOrNull { it.startMs > current.startMs } ?: open.firstOrNull()
+        val next = nextAfterAccept(points, current.id)
         if (next != null) select(next.id, play = true) else say(tr("detect.review.allDone"))
     }
 
@@ -3426,6 +3434,17 @@ internal class RoughReview(
     }
 
     internal companion object {
+        /**
+         * The point that R plays after [currentId] (the user, 2026-12-27): the next point of [points] (time order), also a
+         * reviewed one. The possible points and the removed clips are rows, not points, so R does not stop there. After
+         * the last point: the first point that is not reviewed, or null (all done).
+         */
+        internal fun nextAfterAccept(points: List<PointV1>, currentId: String): PointV1? {
+            val index = points.indexOfFirst { it.id == currentId }
+            if (index >= 0) points.getOrNull(index + 1)?.let { return it }
+            return points.firstOrNull { it.auto?.checked == false }
+        }
+
         /**
          * The side panel is not narrower than this. The buttons, the head and the warning card fit from 332 px in all
          * 11 languages (ReviewOptionBSnapshotMain -Dreview.minSide=true, 2026-12-18); the HTML texts have widths for

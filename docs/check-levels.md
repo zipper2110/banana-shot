@@ -86,6 +86,21 @@ shared model or an engine with many callers, of the fonts, the theme, the
 sidebar or the layout of more than one tab. The manager decides at the
 merge. If not sure, use Level 2.
 
+Before a release, the quality has priority over the speed (the user,
+2026-12-27). The changes of the version went to `master` with no approval, so
+this is the point where all of them are examined:
+
+- Make the list of all changes since the last release from
+  `git log <last tag>..master`, and compare it with
+  `docs/version-scope/<version>.md`. Each change that a user can see has a
+  line there.
+- For each line, write who looked at it in the running app, and the result.
+  An open line stops the release.
+- The regression of the release commit is green on Windows and on macOS. A
+  job that did not run is not green.
+
+The full check also has these parts:
+
 - All of Level 2.
 - The hotkey suite (B-88): all hotkeys on all screens, in the real window.
   Run it on GitHub: `gh workflow run ui-flow-qps.yml --ref master`. The

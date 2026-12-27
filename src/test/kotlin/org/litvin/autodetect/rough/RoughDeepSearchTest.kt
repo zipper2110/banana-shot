@@ -122,6 +122,21 @@ class RoughDeepSearchTest {
     }
 
     @Test
+    fun `no gap is skipped when the people show the other format than the settings`() {
+        val rows = listOf(row(20.0, 30.0), row(50.0, 60.0))
+        fun skipped(doubles: Boolean, share: Double, votes: Int): Int {
+            val serve = RoughServeStage.Output(listOf(nearDeuce, nearAd), emptySet(), 0, doubles = doubles, doublesShare = share, voteRows = votes)
+            return RoughDeepSearch.gaps(RoughDeepSearch.Input(listOf(file(0.0, 200)), rows, serve, emptyList(), doubles)).skipped.size
+        }
+        assertEquals(1, skipped(doubles = false, share = 0.2, votes = 20))
+        assertEquals(1, skipped(doubles = true, share = 0.8, votes = 20))
+        assertEquals(0, skipped(doubles = false, share = 0.8, votes = 20))
+        assertEquals(0, skipped(doubles = true, share = 0.2, votes = 20))
+        // too few row starts: the format is not known, so the settings count
+        assertEquals(1, skipped(doubles = false, share = 0.8, votes = 5))
+    }
+
+    @Test
     fun `a gap between rows of two video files is searched`() {
         val files = listOf(file(0.0, 100), file(100.0, 100))
         val reads = listOf(nearDeuce, nearAd)

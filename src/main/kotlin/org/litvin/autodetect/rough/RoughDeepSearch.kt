@@ -824,9 +824,11 @@ class RoughDeepSearch(
                 }
             }
             // the found rows: a row that the fault rule removed is no neighbour of a gap, so the gaps before and after it
-            // have the same 2 neighbours. With no serve step there is no read, and all gaps are searched
-            val found = input.rows.withIndex().filter { (i, _) -> input.serve != null && i !in input.serve.removed }
-                .map { (i, r) -> r to input.serve?.serves?.getOrNull(i) }.sortedBy { it.first.start }
+            // have the same 2 neighbours. With no serve step there is no read, and all gaps are searched. The same when the
+            // people show the other format than the settings (doubles run as singles): then the reads are not reliable
+            val reads = input.serve?.takeIf { it.seen == null || (it.seen == "doubles") == input.doubles }
+            val found = input.rows.withIndex().filter { (i, _) -> reads != null && i !in reads.removed }
+                .map { (i, r) -> r to reads?.serves?.getOrNull(i) }.sortedBy { it.first.start }
             val (skipped, searched) = out.filter { it.second > it.first }.partition { (g0, g1) ->
                 val before = found.lastOrNull { it.first.start <= g0 }
                 val after = found.firstOrNull { it.first.start >= g1 }

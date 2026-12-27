@@ -1031,6 +1031,13 @@ The work for the paid version is in `backlog-paid.md`.
 - The video never leaves the computer without a clear action of the user.
   The present feedback form can carry the message with no change of the
   Worker.
+- Proposed on 2026-12-27 by the author: the window also for a detection that
+  fails with an error again and again. Reason: on 2026-12-27, one session of
+  2.0.0 on a Mac (first use of the app, padel) had 14 started and 14 failed
+  detections, and no report came. All 14 had a known error text of the app
+  (`detect_fail_script`), and the progress page showed for 2 s in total. The
+  statistics do not tell which error it was. Not built; the author decides
+  about the moment and about an error kind in the statistics.
 
 ### B-88 Tests for all hotkeys on all screens
 

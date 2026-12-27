@@ -1036,8 +1036,20 @@ The work for the paid version is in `backlog-paid.md`.
   2.0.0 on a Mac (first use of the app, padel) had 14 started and 14 failed
   detections, and no report came. All 14 had a known error text of the app
   (`detect_fail_script`), and the progress page showed for 2 s in total. The
-  statistics do not tell which error it was. Not built; the author decides
-  about the moment and about an error kind in the statistics.
+  statistics do not tell which error it was.
+- Decided on 2026-12-27 by the author, for 2.1.0, all three parts:
+  1. The author window after the second failed detection in a row (a stop by
+     the user does not count). It shows the error. The error text and the end
+     of the log go with the message; a switch leaves them out.
+  2. A "Send a report" button on the page of a failed detection, from the
+     first failure.
+  3. The kind of the error in the statistics (a fixed list, no file name and
+     no error text), with the privacy text.
+- Decided on 2026-12-27 by the author, for 2.1.0: the detection is only for
+  tennis. A project of another sport has no Detect tab, no "Detect points"
+  and no "Create and detect points". Reason: the detection is made and tested
+  only on tennis. The manager's choice for old projects: a project of another
+  sport that has a detection already keeps its review, so no work is lost.
 
 ### B-88 Tests for all hotkeys on all screens
 

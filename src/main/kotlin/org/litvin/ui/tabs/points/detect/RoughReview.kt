@@ -3304,6 +3304,11 @@ internal class RoughReview(
         private val starIcon by lazy { UiKit.icon(Material2MZ.STAR_BORDER, STAR_ICON, Palette.FG_3) }
         private val warningStarIcon by lazy { UiKit.icon(Material2MZ.STAR_BORDER, STAR_ICON, Palette.WARNING_ROW_TEXT) }
 
+        /** The stars and the overlap mark of the current row in lime ([paintPoint]). Icons keep their color: by theme. */
+        private val limeIcons = HashMap<Pair<Color, org.kordamp.ikonli.Ikon>, javax.swing.Icon>()
+        private fun limeIcon(ikon: org.kordamp.ikonli.Ikon, size: Int, color: Color) =
+            limeIcons.getOrPut(Color(color.rgb, true) to ikon) { UiKit.icon(ikon, size, Color(color.rgb, true)) }
+
         /** A point row: the number, the start, the length, the winner, the gap before it, and the review state. */
         private fun paintPoint(g: Graphics, current: Row) {
             val point = current.point
@@ -3312,10 +3317,17 @@ internal class RoughReview(
                 // The row of a point with a warning is dark yellow, also when it is selected (the user, 2026-12-27: the red
                 // triangle was not very noticeable; before, the row was dark red)
                 val warning = current.midGame
-                val muted = if (warning) Palette.WARNING_ROW_TEXT else Palette.FG_3
+                // The user (2026-12-27, look D of design/review-current-row): the current point is a full lime row with
+                // dark text, also with a warning. No frame. The cards of the rows to check keep their look.
+                val lime = selected
+                val muted = when {
+                    lime -> Palette.ON_LIME
+                    warning -> Palette.WARNING_ROW_TEXT
+                    else -> Palette.FG_3
+                }
                 g2.color = when {
-                    warning -> if (selected) Palette.WARNING_ROW_SELECTED else Palette.WARNING_ROW
-                    selected -> Palette.SELECTED
+                    lime -> Palette.LIME_FILL
+                    warning -> Palette.WARNING_ROW
                     else -> Palette.PANEL
                 }
                 g2.fillRect(0, 0, width, height)
@@ -3329,17 +3341,22 @@ internal class RoughReview(
                 // The user (2026-12-15, "Review rows without the winner name"): the winner shows only as this bar, 2 times
                 // wider than before; a name after the serve racket looked like the name of the server
                 g2.fillRect(0, 0, WINNER_BAR, height - 1)
-                if (selected) UiKit.paintBox(g2, 0, 0, width, height, 0, null, Palette.LIME_LINE)
                 val baseline = (height + g2.getFontMetrics(UiKit.font(13f)).ascent) / 2 - 2
-                g2.font = UiKit.font(12f)
-                g2.color = if (selected) Palette.FG else muted
-                g2.drawString(current.number.toString(), 14, baseline)
-                g2.font = UiKit.font(13f)
-                g2.color = Palette.FG
+                // The number and the start of the current row are bold: semibold when bold does not fit in the column
+                fun strong(size: Float, text: String, room: Int) = if (!lime) UiKit.font(size) else
+                    UiKit.font(size, UiKit.Weight.BOLD).takeIf { g2.getFontMetrics(it).stringWidth(text) <= room }
+                        ?: UiKit.font(size, UiKit.Weight.SEMIBOLD)
+                val number = current.number.toString()
+                g2.font = strong(12f, number, START_X - 14 - 4)
+                g2.color = if (lime) Palette.ON_LIME else muted
+                g2.drawString(number, 14, baseline)
                 // S2 (option B): whole seconds in the list; the tenths are in the bar and in the title of the point
-                g2.drawString(Timecode.format(point.startMs.toLong()).substringBeforeLast('.'), START_X, baseline)
+                val start = Timecode.format(point.startMs.toLong()).substringBeforeLast('.')
+                g2.font = strong(13f, start, LENGTH_X - START_X - 4)
+                g2.color = if (lime) Palette.ON_LIME else Palette.FG
+                g2.drawString(start, START_X, baseline)
                 g2.font = UiKit.font(12f)
-                g2.color = Palette.FG_2
+                g2.color = if (lime) Palette.ON_LIME else Palette.FG_2
                 g2.drawString(wholeSeconds(point.endMs - point.startMs), LENGTH_X, baseline)
                 // A197 item 19: the server of the project score. Item 30: a racket (the icon of the serve button) on a
                 // disc in the server color, not a ring, because a ring looks like a winner mark.
@@ -3347,7 +3364,11 @@ internal class RoughReview(
                 // No winner name: the warning sign and the serve side come right after the serve racket
                 var markX = WHO_X
                 if (warning) {
-                    WarningSign.paint(g2, markX.toDouble(), height / 2.0, Palette.YELLOW, Palette.ON_LIGHT)
+                    if (lime) {
+                        WarningSign.paint(g2, markX.toDouble(), height / 2.0, Palette.ON_LIME_GOLD, Palette.ON_LIME_GOLD_INK)
+                    } else {
+                        WarningSign.paint(g2, markX.toDouble(), height / 2.0, Palette.YELLOW, Palette.ON_LIGHT)
+                    }
                     markX += WarningSign.WIDTH + SIGN_GAP
                 }
                 // A197 item 23: the serve side that the score expects, small and muted, after the serve racket
@@ -3361,10 +3382,11 @@ internal class RoughReview(
                 if (current.overlaps.isNotEmpty()) {
                     val text = current.overlaps.joinToString(", ")
                     g2.font = UiKit.font(11.5f, UiKit.Weight.SEMIBOLD)
-                    g2.color = Palette.RED_TEXT
+                    g2.color = if (lime) Palette.ON_LIME_RED else Palette.RED_TEXT
                     val textX = width - GAP_RIGHT - g2.fontMetrics.stringWidth(text)
                     g2.drawString(text, textX, baseline)
-                    overlapIcon.paintIcon(this, g2, textX - overlapIcon.iconWidth - 3, (height - overlapIcon.iconHeight) / 2)
+                    val icon = if (lime) limeIcon(Material2AL.LAYERS, OVERLAP_ICON, Palette.ON_LIME_RED) else overlapIcon
+                    icon.paintIcon(this, g2, textX - icon.iconWidth - 3, (height - icon.iconHeight) / 2)
                 } else {
                     current.gapMs?.let { gap ->
                         val text = ReviewGaps.text(gap)
@@ -3374,17 +3396,22 @@ internal class RoughReview(
                     }
                 }
                 // The star of a favorite always shows; the outline star shows only in the row under the pointer
-                val star = if (point.favorite) favoriteIcon else (if (warning) warningStarIcon else starIcon).takeIf { point.id == hoveredId }
+                val star = when {
+                    lime && point.favorite -> limeIcon(Material2MZ.STAR, STAR_ICON, Palette.ON_LIME_GOLD)
+                    lime -> limeIcon(Material2MZ.STAR_BORDER, STAR_ICON, Palette.ON_LIME_MUTED).takeIf { point.id == hoveredId }
+                    point.favorite -> favoriteIcon
+                    else -> (if (warning) warningStarIcon else starIcon).takeIf { point.id == hoveredId }
+                }
                 star?.paintIcon(this, g2, width - STAR_RIGHT + (STAR_WIDTH - star.iconWidth) / 2, (height - star.iconHeight) / 2)
                 // The state: a dot for a clip to review, a check mark for a reviewed automatic clip.
                 val mark = point.auto
                 val x = width - STATE_RIGHT
                 val y = height / 2
                 if (mark != null && !mark.checked) {
-                    g2.color = Palette.BLUE
+                    g2.color = if (lime) Palette.ON_LIME_BLUE else Palette.BLUE
                     g2.fillOval(x, y - 4, 8, 8)
                 } else if (mark != null) {
-                    g2.color = Palette.GREEN
+                    g2.color = if (lime) Palette.ON_LIME_GREEN else Palette.GREEN
                     g2.stroke = java.awt.BasicStroke(1.8f)
                     g2.drawPolyline(intArrayOf(x - 1, x + 3, x + 9), intArrayOf(y, y + 4, y - 4), 3)
                 }

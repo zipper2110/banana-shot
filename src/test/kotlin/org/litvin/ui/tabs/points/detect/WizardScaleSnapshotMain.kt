@@ -507,6 +507,8 @@ object WizardScaleSnapshotMain {
             wizard.exportsBusy = true
             page("5-failed-exports")
             wizard.exportsBusy = false
+            PoorDetectionAsk.sent(engine.state)
+            page("5-failed-thanks")
             File(root, VideoIdentity.workName(project, video)).deleteRecursively()
             engine.serve = false
             // The import with no new point (the mockup: each of the 38 rallies has a clip already); the project has points

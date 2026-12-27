@@ -58,9 +58,10 @@ class FeedbackLauncher(private val owner: Window?, private val presenter: Feedba
     /**
      * Opens the form with [request] and [email], and sends it at once (the rating request). The form shows the send,
      * and after a failure the same choices as a normal report: try again, copy the report, or write an email.
+     * [onSent] runs when the server has the report ([FeedbackRequest.onSent]).
      */
-    fun sendNow(request: FeedbackRequest, email: String) {
-        open(request)
+    fun sendNow(request: FeedbackRequest, email: String, onSent: (() -> Unit)? = null) {
+        open(if (onSent == null) request else request.copy(onSent = onSent))
         presenter.onIntent(FeedbackIntent.EditEmail(email))
         presenter.onIntent(FeedbackIntent.Send)
     }

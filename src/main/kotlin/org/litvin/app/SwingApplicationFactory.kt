@@ -419,7 +419,10 @@ object SwingApplicationFactory {
                 open = { facts, showStop, done ->
                     org.litvin.ui.feedback.PoorDetectionDialog(frame, facts, feedbackPreferences.email, showStop, { feedback.dataText(it.request(), it.email) }, done).isVisible = true
                 },
-                send = { report -> feedback.sendNow(report.request(), report.email) },
+                send = { report ->
+                    // The card of the failed page says thank you only when the server has the report
+                    feedback.sendNow(report.request(), report.email) { org.litvin.ui.tabs.points.detect.PoorDetectionAsk.sent(report.source) }
+                },
             )
             org.litvin.ui.tabs.points.detect.PoorDetectionAsk.open = poorPrompt::ask
             org.litvin.ui.tabs.points.detect.PoorDetectionAsk.report = poorPrompt::report

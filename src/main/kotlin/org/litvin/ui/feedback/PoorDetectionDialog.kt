@@ -237,11 +237,9 @@ private class AuthorNote(runs: List<TextRun>, sign: String?) : JPanel(null), Hei
     }
 
     override fun paintComponent(g: Graphics) {
-        val photo = AuthorPortrait.image ?: return
         val g2 = UiKit.smooth(g)
         try {
-            g2.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
-            g2.drawImage(photo, 0, (height - PHOTO) / 2, PHOTO, PHOTO, null)
+            AuthorPortrait.paint(g2, 0, (height - PHOTO) / 2, PHOTO)
         } finally {
             g2.dispose()
         }
@@ -486,7 +484,7 @@ internal class PoorDetectionPanel(
     /** The report of the form now. The error and the log go only with the switch of a failed detection on. */
     fun report(): PoorDetectionReport {
         val sent = failure?.takeIf { attach.isSelected }
-        return PoorDetectionReport(message(), email.text.trim(), sent?.error, sent?.log, failed = failure != null)
+        return PoorDetectionReport(message(), email.text.trim(), sent?.error, sent?.log, failed = failure != null, source = failure?.source)
     }
 
     /** For tests: the error lines, blank when the form is OK. */

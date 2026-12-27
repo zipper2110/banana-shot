@@ -226,11 +226,16 @@ internal object FocusPages {
         val done = states.count { it.second == SegState.DONE }
         val stage = run?.openStage?.takeIf { errorText == null }?.let(DetectTexts::stage)
         val tone = if (stopped) Tone.YELLOW else Tone.RED
-        // .chip.err or .chip.warn; the run time is a line of the "What happened" card
+        // .chip.err or .chip.warn. The run time of an error is a chip too: its "What happened" card has only the error and
+        // the log file, because the card with the request for a report needs the space (the author, 2026-12-27). The run
+        // time of a stopped run is a line of the card.
         val chips = listOfNotNull(
             stage?.let {
                 Chip(if (stopped) WizardTexts.stateStopped(it) else WizardTexts.stateFailed(it),
                     if (stopped) Material2OutlinedMZ.STOP else Material2OutlinedAL.ERROR, tone, "detect-failed-stage")
+            },
+            run?.runSeconds?.takeIf { !stopped && errorText == null }?.let {
+                Chip(DetectTexts.duration(it), Material2OutlinedMZ.TIMER, Tone.NEUTRAL, "detect-failed-time")
             },
         )
         return FocusHero(
@@ -248,28 +253,22 @@ internal object FocusPages {
     }
 
     /**
-     * The main part of a failed or stopped run: the strip of the steps of the run (.pipe) and the "What happened"
-     * card. A failed import has only the card with the error.
+     * The main part of a failed or stopped run: the strip of the steps of the run (.pipe), the [report] card of an error,
+     * and the "What happened" card. A failed import has no strip. The chips of the hero and the strip tell the step of an
+     * error, so its "What happened" card does not tell it again.
      */
     fun failedMain(run: EarlierRun?, stopped: Boolean, state: DetectState.Failed?, serve: Boolean, errorText: String?, report: JComponent? = null): JComponent? {
         val error = errorText ?: state?.message?.let(DetectTexts::error) ?: run?.error
-        val parts = Stack(gap = FocusLayout.PART_GAP).apply { name = "detect-failed" }
-        val states = failedStages(run, stopped, serve, errorText != null)
-        if (run != null && errorText == null) parts.add(StageStrip(states, "detect-failed-stages"))
+        val strip = if (run != null && errorText == null) StageStrip(failedStages(run, stopped, serve, false), "detect-failed-stages") else null
         val facts = buildList {
-            val stage = run?.openStage?.takeIf { errorText == null }
-            stage?.let { add(Fact(if (stopped) WizardTexts.STOPPED_STEP else WizardTexts.FAILED_STEP, DetectTexts.stage(it), id = "detect-failed-step")) }
+            if (stopped) run?.openStage?.let { add(Fact(WizardTexts.STOPPED_STEP, DetectTexts.stage(it), id = "detect-failed-step")) }
             if (!stopped && error != null) add(Fact(WizardTexts.EARLIER_ERROR, error, Fact.Kind.ERROR, "detect-failed-error"))
-            if (run != null && errorText == null) {
-                add(Fact(WizardTexts.EARLIER_DONE, WizardTexts.doneSteps(states.count { it.second == SegState.DONE }, states.size), id = "detect-failed-done"))
-            }
-            run?.runSeconds?.takeIf { errorText == null }?.let {
-                add(Fact(WizardTexts.EARLIER_TIME, DetectTexts.duration(it), id = "detect-failed-time"))
-            }
+            if (stopped) run?.runSeconds?.let { add(Fact(WizardTexts.EARLIER_TIME, DetectTexts.duration(it), id = "detect-failed-time")) }
             if (!stopped) state?.logFile?.let { add(Fact(WizardTexts.LOG_FILE, it.absolutePath, Fact.Kind.PATH, "detect-failed-log")) }
         }
-        if (facts.isNotEmpty()) parts.add(FactsCard(WizardTexts.WHAT_HAPPENED, facts, "detect-failed-facts", report.takeUnless { stopped }))
-        return parts.takeIf { it.componentCount > 0 }
+        val card = if (facts.isNotEmpty()) FactsCard(WizardTexts.WHAT_HAPPENED, facts, "detect-failed-facts") else null
+        val parts = listOfNotNull(strip, report.takeUnless { stopped }, card)
+        return if (parts.isEmpty()) null else TightColumn(parts).apply { name = "detect-failed" }
     }
 
     // ---- Step 5: the result.

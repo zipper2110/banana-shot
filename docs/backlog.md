@@ -1049,9 +1049,8 @@ The work for the paid version is in `backlog-paid.md`.
   - The count is for all projects and all starts of the app. A completed run
     sets it to 0. After the window, 2 more failures are necessary for the
     next one. "Send a report" also sets this start.
-  - "Send a report" is next to the error, not in the button row: the row has
-    no space for a third button in small windows. It also shows after a
-    failed import, and after "Don't show again".
+  - "Send a report" also shows after a failed import, and after "Don't show
+    again".
   - The report has the last 32 KB of `run.log` and the start of `error.log`
     of this detection. The log files of the app do not go: they have the
     names of other projects. The app removes the name and the folder of the
@@ -1071,6 +1070,15 @@ The work for the paid version is in `backlog-paid.md`.
   important to fix the errors and to improve the detection. "Send a report"
   is a prominent button in that card. It replaces the small button in the
   "What happened" card.
+  Choices of the build (manager):
+  - "Try again" has only a lime border while the card shows, so the page has
+    one filled lime button.
+  - After the server has the report of this failure, the card says thank you
+    and has no button. A closed window or a failed send does not change it.
+  - Space for small windows: the rows "Failed step", "Done steps" and "Run
+    time" are not in the "What happened" card of an error. The top of the
+    page and the strip of the steps show the first two, and the run time is
+    at the top, next to the failed step.
 
 ### B-88 Tests for all hotkeys on all screens
 

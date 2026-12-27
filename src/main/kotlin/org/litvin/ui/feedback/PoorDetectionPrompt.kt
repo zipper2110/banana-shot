@@ -65,9 +65,10 @@ class PreferencesPoorDetectionMemory(private val preferences: Preferences) : Poo
 
 /**
  * What the window sends: the [message] to the author and the [email] ("" for none). [error] and [log]: only for a failed
- * detection with the switch on.
+ * detection with the switch on. [source]: the failure of the report ([PoorDetection.Failure.source]).
  */
-internal data class PoorDetectionReport(val message: String, val email: String, val error: String? = null, val log: String? = null, val failed: Boolean = false) {
+internal data class PoorDetectionReport(val message: String, val email: String, val error: String? = null, val log: String? = null, val failed: Boolean = false,
+                                        val source: Any? = null) {
     /** The request to the feedback form. The report of a failed detection is alone: the user saw its exact data. */
     fun request() = org.litvin.ui.feedback.presenter.FeedbackRequest(
         org.litvin.feedback.FeedbackTopic.PROBLEM, error = error, attachLog = log != null, message = message, log = log, alone = failed,

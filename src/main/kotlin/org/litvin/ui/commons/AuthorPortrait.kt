@@ -14,6 +14,13 @@ internal object AuthorPortrait {
     /** The round photo, or null when the app cannot read the resource. */
     val image: BufferedImage? by lazy { runCatching { load() }.getOrNull() }
 
+    /** Paints the round photo with the diameter [size] at [x], [y]. Paints nothing when the app has no photo. */
+    fun paint(g: java.awt.Graphics2D, x: Int, y: Int, size: Int) {
+        val photo = image ?: return
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+        g.drawImage(photo, x, y, size, size, null)
+    }
+
     private fun load(): BufferedImage? {
         val photo = AuthorPortrait::class.java.getResourceAsStream("/author/portrait.jpg")?.use(ImageIO::read) ?: return null
         val size = minOf(photo.width, photo.height)

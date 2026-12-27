@@ -51,6 +51,9 @@ class DefaultFeedbackPresenter(
     /** B-87: true while the draft is a report that is alone ([FeedbackRequest.alone]). */
     private var alone = false
 
+    /** B-87: [FeedbackRequest.onSent] of the report that is alone. */
+    private var aloneSent: (() -> Unit)? = null
+
     /** B-87: the draft that waits until the report that is alone is sent, or null. */
     private var waiting: WaitingDraft? = null
 
@@ -111,6 +114,7 @@ class DefaultFeedbackPresenter(
     private fun openAlone(request: FeedbackRequest) {
         if (!alone && (state.message.isNotBlank() || state.error != null)) waiting = WaitingDraft(state, reportId)
         alone = true
+        aloneSent = request.onSent
         reportId = nextAloneId()
         aloneId = null
         log = null
@@ -163,8 +167,10 @@ class DefaultFeedbackPresenter(
         when (result) {
             FeedbackSendResult.Sent -> {
                 // The next open starts a new report. The email address stays in the preferences.
+                val sent = aloneSent
                 newReport()
                 view?.renderEffect(FeedbackViewEffect.Sent(thanks(id, draft.email)))
+                sent?.invoke()
             }
             is FeedbackSendResult.Failed -> {
                 failure = result.failure
@@ -206,6 +212,7 @@ class DefaultFeedbackPresenter(
         val draft = waiting
         waiting = null
         alone = false
+        aloneSent = null
         reportId = draft?.reportId ?: newReportId()
         log = null
         failure = null

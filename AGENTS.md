@@ -17,8 +17,8 @@ test descriptions, and messages to other agents.
 
 - Use the check levels in `docs/check-levels.md`.
 - For a task, do only the task check (Level 1): compile, then push. The tests
-  run on GitHub after the push. Look at the results and correct a failure at
-  once. Run the related tests before the push only when the change can damage
+  run on GitHub after the push. Send a test request to the test worker, and
+  correct a failure that it reports at once. Run the related tests before the push only when the change can damage
   the data of the user or changes the data that the app sends.
 - Do not run the full suite, the UI-flow suite, or the language and fit
   checks on the PC after each change.

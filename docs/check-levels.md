@@ -28,24 +28,40 @@ Before the push to `master` (a few minutes):
 
 After the push:
 
-- CI (`ci.yml`) runs the full unit suite (about 5 min on Windows), and
-  `ui-flow-qps.yml` runs the UI flow tests and the hotkey suite (about
-  7 min). A local run of the same tests is not necessary.
-- The worker that made the change looks at the results and corrects a
-  failure at once, with a new commit. The task is complete when the Windows
-  runs pass.
+- Send a test request to the test worker: the commit, what changed, and your
+  name. Then take the next task. Do not wait for the result.
+- Do not run the regression yourself. You can run the tests that you made or
+  changed, and a specific test that you need for a reason.
+- When the test worker reports a failure of your change, correct it at once
+  with a new commit, and send a new request.
 - If the app does not start, or if the correction takes more than about
   30 minutes, revert the change on `master` first.
-- Run a test on the PC only to find the cause of a failure, or for a test
-  that CI does not have. Then run only the necessary classes.
-- A Mac job that got no runner is not a failure of the change. Level 3 needs
-  a Mac run that passed.
 
 For all tests:
 
 - In a test, do not assert exact values from a simulated mouse drag. Take
   the expected value from the component's own pixel-to-value mapping, or
   allow one pixel of tolerance.
+
+## Test worker
+
+The user decided this on 2026-12-27: when more than one change is in work, the
+regression runs one time after all the changes, and not after each part. One
+session, the test worker, owns the regression.
+
+- The regression is: `ci.yml` (all unit tests, Windows and macOS),
+  `ui-flow-qps.yml` (UI flow tests and hotkeys) and `ui-flow-macos.yml`, on
+  GitHub. A push to `master` starts them, and a newer push stops the older
+  run. Thus the run of the newest commit covers all changes.
+- The test worker collects the requests. When no push came for about
+  10 minutes, or when the manager says so, it reads the result of the newest
+  commit.
+- For each failure it finds the change that caused it, and it reports to the
+  worker of that change: the test, the error, and the commit.
+- A Mac job that got no runner, and the known crash of the Mac runner (B-64),
+  are not failures of a change. It starts such a job again one time.
+- It does not correct the app. It keeps a list of the open failures, and it
+  tells the manager when `master` is good.
 
 ## Level 2: periodic check
 

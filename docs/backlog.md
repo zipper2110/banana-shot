@@ -1320,6 +1320,14 @@ The work for the paid version is in `backlog-paid.md`.
 
 ### B-98 Speed up the search for missed points
 
+- Update of 2026-12-27 (the user): one part goes into 2.1.0. The search skips
+  a gap shorter than 30 s when the serves before and after it show that no
+  point is missing: a sure server, the same end, and the other side.
+- The other speed work stays for a later version. The rule of the user: no
+  speed change that loses points, and the same detection on each computer,
+  also with no graphics card. Good times are 15 to 20 minutes, or a run in the
+  background of not more than about 2.5 hours.
+- The first decision, before this update:
 - Decided by the user on 2026-12-27: not in 2.1.0. "I wish we could speed up
   the search, but let's leave it for the next version I guess." It is the
   first detection task after 2.1.0.

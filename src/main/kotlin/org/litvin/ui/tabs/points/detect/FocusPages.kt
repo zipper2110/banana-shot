@@ -445,14 +445,14 @@ internal class FocusProgress {
         return Columns(left, right, RIGHT_WIDTH, gap = 28).apply { name = "detect-run" }
     }
 
-    /** The bars of the run [state] of the project. */
-    fun showRun(state: DetectState.Running) {
+    /** The bars of the run [state] of the project. [leftSeconds]: the time left to show ([org.litvin.autodetect.LeftTime]). */
+    fun showRun(state: DetectState.Running, leftSeconds: Long?) {
         val progress = DetectProgress.of(state)
         runState.isVisible = false
         percent.value = DetectTexts.percent(progress.totalPart)
         totalBar.part = progress.totalPart
         val runTime = tr("detect.wizard.runTime", "time" to DetectTexts.duration((System.currentTimeMillis() - state.startedAtMs) / 1000))
-        meta.text = listOf(runTime, DetectTexts.left(progress.leftSeconds)).filter { it.isNotBlank() }.joinToString(" · ")
+        meta.text = listOf(runTime, DetectTexts.left(leftSeconds)).filter { it.isNotBlank() }.joinToString(" · ")
             .replaceFirstChar { it.titlecase() }
         // A197 item 29: a video of several files says which file the run reads ("file 2 of 3")
         val file = state.fileNumber?.takeIf { (state.fileCount ?: 0) > 1 }

@@ -15,6 +15,7 @@ import org.litvin.autodetect.DetectSettings
 import org.litvin.autodetect.MatchFormatChoice
 import org.litvin.autodetect.DetectState
 import org.litvin.autodetect.ImportPlan
+import org.litvin.autodetect.LeftTime
 import org.litvin.autodetect.VideoIdentity
 import org.litvin.i18n.tr
 import org.litvin.ui.commons.DialogGroup
@@ -301,6 +302,9 @@ internal class RoughWizard(
 
     // Step 4: the progress.
     private val progress = FocusProgress()
+
+    /** The time left that the page and the status line show. */
+    private val leftTime = LeftTime()
     private val status = JLabel(" ").apply { name = "detect-status" }
 
     // The end steps.
@@ -1280,9 +1284,10 @@ internal class RoughWizard(
     private fun render() {
         val state = engine.state
         val running = state is DetectState.Running
+        val left = (state as? DetectState.Running)?.let { leftTime.of(it) }
         status.text = when {
             state is DetectState.Running && !mine(state) -> WizardTexts.otherProject(state.projectDir.name)
-            state is DetectState.Running -> DetectTexts.running(state)
+            state is DetectState.Running -> DetectTexts.running(state, left)
             state is DetectState.Failed && mine(state) && state.message != null -> WizardTexts.failed(DetectTexts.error(state.message))
             state is DetectState.Failed && mine(state) -> WizardTexts.STOPPED
             else -> host.projectDir?.let(DetectImport::latestResult)
@@ -1290,7 +1295,7 @@ internal class RoughWizard(
                 ?: WizardTexts.NO_RESULT
         }
         if (state is DetectState.Running && mine(state)) {
-            progress.showRun(state)
+            progress.showRun(state, left)
         } else if (step == Step.PROGRESS) {
             progress.showState(status.text)
         }

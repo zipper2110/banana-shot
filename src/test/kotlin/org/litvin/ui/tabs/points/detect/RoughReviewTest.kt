@@ -512,16 +512,145 @@ class RoughReviewTest {
         )
     }
 
+    /**
+     * The user (2026-12-27): "when I change the end time of a point, it's marked as reviewed. That should not happen." Only
+     * an accept (R, Enter, the accept button) reviews a point: a new start, a new end, a drag on the bar and a winner do not.
+     * The review host of the Points tab marks a winner as reviewed only when no review shows ([PointsScoring.onPointJudged]).
+     */
     @Test
-    fun `I and O move the bounds, and the point is then reviewed`() = review(rough("a", 10_000), rough("b", 30_000)) {
-        player.timeMs = 12_000
-        key("I")
-        assertEquals(12_000, host.points().first().startMs)
-        player.timeMs = 19_000
-        key("O")
-        assertEquals(19_000, host.points().first().endMs)
-        assertEquals(listOf("b"), host.open())
+    fun `I, O, a drag on the bar and a winner keep an open point open, and R then reviews it`() {
+        val points = listOf(rough("a", 10_000), rough("b", 30_000), rough("c", 50_000))
+        withScoring(points) { scoring ->
+            review(*points.toTypedArray(), setup = {
+                this.scoring = scoring
+                // as the Points tab: a winner from the user ends the review of a clip, but not while the review shows
+                scoring.onPointJudged = { id -> markChecked(listOf(id)) }
+            }) {
+                player.timeMs = 12_000
+                key("I")
+                assertEquals(12_000, host.points().first().startMs)
+                player.timeMs = 19_000
+                key("O")
+                assertEquals(19_000, host.points().first().endMs)
+                assertEquals(listOf("a", "b", "c"), host.open())
+                window.setSize(1300, 780)
+                window.addNotify()
+                window.validate()
+                val bar = window.find("review-bounds-bar") as ReviewBoundsBar
+                bar.dragForTest(bar.xForTest(19_000), bar.xForTest(21_000))
+                assertTrue(host.points().first().endMs > 20_000, host.points().first().endMs.toString())
+                click("points-player-1-point")                                     // a: Anna
+                assertEquals(Outcome.P1, scoring.winnerOf("a"))
+                assertEquals(listOf("a", "b", "c"), host.open())
+                key("R")                                                           // only the accept reviews a
+                assertEquals(listOf("b", "c"), host.open())
+                assertEquals("b", window.selectedPointId)
+                // an edit of a reviewed point keeps it reviewed
+                window.selectPoint("a")
+                player.timeMs = 11_000
+                key("I")
+                assertEquals(11_000, host.points().first().startMs)
+                assertEquals(listOf("b", "c"), host.open())
+            }
+        }
     }
+
+    /**
+     * The user (2026-12-27): "overall let's make R always go to the next one". R, Enter and the accept button accept the
+     * selected point when it is not reviewed, and then play the next point of the list, also a reviewed one. On a reviewed
+     * point the button says "Next" and keeps its width.
+     */
+    @Test
+    fun `R accepts an open point and plays the next point, also a reviewed one, and the button says Next there`() {
+        fun reviewed(p: PointV1) = p.copy(auto = p.auto!!.copy(checked = true))
+        review(rough("a", 10_000), reviewed(rough("b", 30_000)), rough("c", 50_000)) {
+            val button = window.find("review-accept") as JButton
+            assertEquals("a", window.selectedPointId)
+            assertEquals("Accept, next", button.text)
+            val width = button.preferredSize.width
+            key("R")                                                               // accept a, and play b (reviewed)
+            assertEquals(listOf("c"), host.open())
+            assertEquals("b", window.selectedPointId)
+            assertTrue(player.playing)
+            assertEquals("Next", button.text)
+            assertFalse(button.toolTipText.contains("Accept"), button.toolTipText)
+            assertEquals(width, button.preferredSize.width)                       // the button keeps its size
+            player.pause()
+            key("ENTER")                                                           // b stays reviewed; play c
+            assertEquals(listOf("c"), host.open())
+            assertEquals("c", window.selectedPointId)
+            assertTrue(player.playing)
+            assertEquals("Accept, next", button.text)
+            click("review-accept")                                                 // the last point: none is open
+            assertEquals(emptyList(), host.open())
+            assertEquals("c", window.selectedPointId)
+            assertEquals("All points are reviewed.", text("review-message"))
+        }
+    }
+
+    @Test
+    fun `R on the last point goes to the first point that is not reviewed`() {
+        fun reviewed(p: PointV1) = p.copy(auto = p.auto!!.copy(checked = true))
+        review(reviewed(rough("a", 10_000)), rough("b", 30_000), reviewed(rough("c", 50_000)), rough("d", 70_000)) {
+            window.selectPoint("d")
+            key("R")                                                               // accept d, the last; b is open
+            assertEquals(listOf("b"), host.open())
+            assertEquals("b", window.selectedPointId)
+            assertEquals(RoughReview.nextAfterAccept(host.points(), "d")?.id, "b")
+            assertNull(RoughReview.nextAfterAccept(host.points().map(::reviewed), "d"))
+        }
+    }
+
+    @Test
+    fun `R goes over a possible point between two points to the next point`() {
+        org.litvin.autodetect.GapItems.enabled = false                                       // as in the release
+        val dir = Files.createTempDirectory("candidate-next").toFile()
+        try {
+            // a possible point at 110 s, between point a (40 s) and point b (140 s)
+            val points = listOf(rough("a", 40_000), rough("b", 140_000))
+            val rows = listOf(40.0, 140.0).map { org.litvin.autodetect.DetectedRally(start = it, end = it + 10) }
+            val finds = listOf(org.litvin.autodetect.DeepFind(toss = 110.0, end = 115.0))
+            val folder = File(dir, org.litvin.autodetect.DetectImport.FOLDER).apply { mkdirs() }
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "result-1.json"),
+                org.litvin.autodetect.DetectResult(
+                    settings = mapOf("level" to "basic", "mode" to "rough"), rallies = rows,
+                    curve = org.litvin.autodetect.ResultCurve(1.0, listOf(org.litvin.autodetect.CurvePart(0, List<Double?>(170) { 0.0 }))),
+                    deepSearch = org.litvin.autodetect.DeepSearchRecord(ran = true, engine = "fake", gaps = 1, finds = finds),
+                ),
+            )
+            org.litvin.autodetect.DetectJson.mapper.writeValue(
+                File(folder, "import-1.json"),
+                org.litvin.autodetect.ImportRecord(
+                    "2026-12-27T10:00:00", "result-1.json", org.litvin.autodetect.DetectSettings(),
+                    rows.indices.map { org.litvin.autodetect.ImportRow(it, pointId = points[it].id) },
+                ),
+            )
+            review(points, dir, labelMode = false) {
+                assertEquals(1, window.removedIds.size)
+                window.selectPoint("a")
+                key("R")
+                assertEquals("b", window.selectedPointId)
+                assertEquals(listOf("b"), host.open())
+                assertEquals(1, window.removedIds.size)                                     // the possible point stays
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `an open point that a delete and an undo put back stays open, and R reviews it`() =
+        review(rough("a", 10_000), rough("b", 30_000)) {
+            key("DELETE")
+            assertEquals(listOf("b"), host.open())
+            key(AppShortcuts.UNDO.keyStroke)
+            assertEquals(listOf("a", "b"), host.open())
+            assertEquals("a", window.selectedPointId)
+            key("R")
+            assertEquals(listOf("b"), host.open())
+            assertEquals("b", window.selectedPointId)
+        }
 
     @Test
     fun `with the gap items off, no long-gap row shows, also not the gap record of an old import`() {

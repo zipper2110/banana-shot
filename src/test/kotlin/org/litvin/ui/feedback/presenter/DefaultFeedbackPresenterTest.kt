@@ -394,6 +394,31 @@ class DefaultFeedbackPresenterTest {
     }
 
     @Test
+    fun `the request hears of its report only when the server has it (B-87)`() {
+        val presenter = presenter()
+        var told = 0
+        presenter.onIntent(FeedbackIntent.Open(failedDetection.copy(onSent = { told++ })))
+        results += FeedbackSendResult.Failed(FeedbackFailure.NO_CONNECTION)
+        presenter.onIntent(FeedbackIntent.Send)
+        runBackground()
+        presenter.onIntent(FeedbackIntent.CopyReport)
+        assertEquals(0, told, "the send failed")
+        presenter.onIntent(FeedbackIntent.Send)                                     // "Try again"
+        runBackground()
+        assertEquals(1, told)
+        presenter.fill()
+        presenter.onIntent(FeedbackIntent.Send)
+        runBackground()
+        assertEquals(1, told, "a later report is another report")
+        // The next failure takes the place of a report that did not go
+        presenter.onIntent(FeedbackIntent.Open(failedDetection.copy(onSent = { told += 10 })))
+        presenter.onIntent(FeedbackIntent.Open(failedDetection.copy(onSent = { told += 100 })))
+        presenter.onIntent(FeedbackIntent.Send)
+        runBackground()
+        assertEquals(101, told)
+    }
+
+    @Test
     fun `an open during a send changes nothing`() {
         val presenter = presenter()
         presenter.fill()

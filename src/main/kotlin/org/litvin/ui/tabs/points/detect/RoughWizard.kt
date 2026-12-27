@@ -315,6 +315,9 @@ internal class RoughWizard(
 
     /** The result file that "Try again" adds again after a failed import, or null. */
     private var importAgain: File? = null
+
+    /** The object of the last failed import: a new one for each failure ([PoorDetection.Failure.source]). */
+    private var importFailure = Any()
     private var failureStopped = false
     private var emptyPlan: ImportPlan? = null
 
@@ -627,29 +630,30 @@ internal class RoughWizard(
             else -> WizardTexts.SAVED_NOTE
         }
         val hero = FocusPages.failedHero(failure, failureStopped, hasServe(), note, importError)
-        val main = FocusPages.failedMain(failure, failureStopped, engine.state as? DetectState.Failed, hasServe(), importError, reportButton())
+        val main = FocusPages.failedMain(failure, failureStopped, engine.state as? DetectState.Failed, hasServe(), importError, reportCard())
         return FocusPage(focusSteps, FocusCard(hero, main, foot, "detect-failed-card"))
     }
 
-    /**
-     * B-87 (the author, 2026-12-27): "Send a report" in the head of the "What happened" card, next to the error. It is not
-     * in the action bar: the bar has no room for it with the long texts of some languages. Null for a stop by the user.
-     */
-    private fun reportButton(): JComponent? {
-        if (failureStopped) return null
-        val failed = (engine.state as? DetectState.Failed)?.takeIf { mine(it) }
-        if (importError == null && failed?.message == null) return null
-        return UiButton(tr("detect.wiz.sendReport"), Material2OutlinedMZ.MAIL_OUTLINE, UiButton.Kind.SECONDARY, UiButton.SMALL_HEIGHT).apply {
-            name = "detect-send-report"
-            toolTipText = tr("detect.wiz.sendReport.tip")
-            addActionListener { failureReport(failed)?.let(PoorDetectionAsk.report) }
-        }
+    /** The object of the failure of the page ([PoorDetection.Failure.source]), or null after a stop by the user. */
+    private fun failureSource(): Any? = when {
+        failureStopped -> null
+        importError != null -> importFailure
+        else -> (engine.state as? DetectState.Failed)?.takeIf { mine(it) && it.message != null }
     }
+
+    /** B-87 (the author, 2026-12-27): the card that asks for a report of the error. Null after a stop by the user. */
+    private fun reportCard(): JComponent? {
+        val source = failureSource() ?: return null
+        return ReportCard(source) { failureReport(source as? DetectState.Failed)?.let(PoorDetectionAsk.report) }
+    }
+
+    /** The main button of the failed page: with the lime "Send a report" on the page, it has only a lime border. */
+    private fun failedMainKind() = if (failureSource() == null) UiButton.Kind.LIME else UiButton.Kind.LIME_OUTLINE
 
     /** The failure of the page for a report: the failed import, or the failed run [failed]. */
     private fun failureReport(failed: DetectState.Failed?): PoorDetection.Failure? {
         val import = importError ?: return failed?.let(PoorDetection.Failure::of)
-        return PoorDetection.Failure.of(host.projectDir, import, import, workFolder()?.let { File(it, "run.log") }, runVideo()?.files.orEmpty())
+        return PoorDetection.Failure.of(host.projectDir, import, import, workFolder()?.let { File(it, "run.log") }, runVideo()?.files.orEmpty(), importFailure)
     }
 
     /** A button of the action bar. */
@@ -780,12 +784,12 @@ internal class RoughWizard(
                         noteColor = Palette.YELLOW
                         noteIcon = Material2OutlinedAL.HOURGLASS_EMPTY
                     }
-                    right += bigButton(WizardTexts.TRY_AGAIN, "detect-try-again", Material2OutlinedMZ.REPLAY,
+                    right += bigButton(WizardTexts.TRY_AGAIN, "detect-try-again", Material2OutlinedMZ.REPLAY, failedMainKind(),
                         tip = if (again != null) null else WizardTexts.TRY_AGAIN_TIP) {
                         if (again != null) retryImport(again) else startRun()
                     }.apply { isEnabled = !engine.isRunning && !waits }
                 } else {
-                    right += bigButton(WizardTexts.START_OVER, "detect-start-over", Material2OutlinedMZ.TUNE, tip = WizardTexts.START_OVER_TIP) {
+                    right += bigButton(WizardTexts.START_OVER, "detect-start-over", Material2OutlinedMZ.TUNE, failedMainKind(), tip = WizardTexts.START_OVER_TIP) {
                         startOver()
                     }.apply { isEnabled = !engine.isRunning }
                 }
@@ -1290,6 +1294,7 @@ internal class RoughWizard(
             return
         }
         importError = message
+        importFailure = Any()
         importAgain = file.takeIf { retry }
         failureStopped = false
         failure = workFolder()?.let { work -> host.projectDir?.let { EarlierRun.read(it, work) } }

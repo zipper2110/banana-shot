@@ -18,6 +18,7 @@ import javax.swing.JFrame
 import javax.swing.SwingUtilities
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** B-87: the poor-detection window (design option 2, version 2): the form rules, the message, and the count of 3. */
@@ -308,6 +309,8 @@ class PoorDetectionPromptTest {
         val message = "Failed detection: 2 in a row\n\nThe error and the end of the log: yes"
         assertEquals(PoorDetectionReport(message, "", failure.error, failure.log, failed = true), got.single())
         assertEquals(got, seen, "Show the data has the same report as Send")
+        val source = Any()
+        assertSame(source, PoorDetectionPanel(failure.copy(source = source).facts, savedEmail = "", showStop = false, onSend = {}, onClose = {}).report().source)
         // The switch off: no error and no log, so the author needs some words
         panel.setAttach(false)
         assertFalse(panel.textOptional)

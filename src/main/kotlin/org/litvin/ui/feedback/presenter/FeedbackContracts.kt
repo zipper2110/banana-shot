@@ -12,6 +12,9 @@ import org.litvin.feedback.FeedbackTopic
  *
  * [alone] (B-87): the request does not mix with the draft of the form: it is a new report with only these values. The draft
  * comes back after the send.
+ *
+ * [onSent] (B-87): only with [alone]: runs on the UI thread when the server has the report, also after "Try again". It does
+ * not run after a failed send, "Copy report" or "Write an email".
  */
 data class FeedbackRequest(
     val topic: FeedbackTopic? = null,
@@ -20,6 +23,7 @@ data class FeedbackRequest(
     val message: String? = null,
     val log: String? = null,
     val alone: Boolean = false,
+    val onSent: (() -> Unit)? = null,
 )
 
 /** After a successful send, the form closes and starts a new report, so there is no "sent" phase. */

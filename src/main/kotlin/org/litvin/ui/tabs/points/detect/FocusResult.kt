@@ -117,10 +117,9 @@ internal data class Fact(val key: String, val value: String, val kind: Kind = Ki
  * The "What happened" card of a failed or stopped run (.card with .group-cap and .facts of step-5-result.html): the
  * head (a 16 px --fg-3 icon and the eyebrow, padding 14 18 4), then a line for each fact (a 120 px name column,
  * 11 px above and under each line, a --line between the lines). The name is 12.5 px --fg-2; the value is --fg, an
- * error is --red-text, and a path is 12 px Consolas in --fg-2. [action]: a small button at the right end of the head; it
- * is in the space around the head, so the card does not get higher.
+ * error is --red-text, and a path is 12 px Consolas in --fg-2.
  */
-internal class FactsCard(title: String, private val facts: List<Fact>, id: String? = null, private val action: JComponent? = null) : JPanel(null), HeightForWidth {
+internal class FactsCard(title: String, private val facts: List<Fact>, id: String? = null) : JPanel(null), HeightForWidth {
     private val head = JLabel(org.litvin.i18n.DisplayFormats.upper(title), UiKit.icon(Material2OutlinedAL.ERROR_OUTLINE, 16, Palette.FG_3), JLabel.LEFT).apply {
         font = UiKit.trackedFont(10.5f, 0.12, UiKit.Weight.BOLD)
         foreground = Palette.FG_3
@@ -139,7 +138,6 @@ internal class FactsCard(title: String, private val facts: List<Fact>, id: Strin
         name = id
         isOpaque = false
         add(head)
-        action?.let { add(it) }
         keys.forEach { add(it) }
         values.forEach { add(it) }
     }
@@ -157,10 +155,6 @@ internal class FactsCard(title: String, private val facts: List<Fact>, id: Strin
     override fun doLayout() {
         val h = head.preferredSize
         head.setBounds(PAD_X, 1 + HEAD_TOP, h.width, h.height)
-        action?.let {
-            val a = it.preferredSize
-            it.setBounds(width - PAD_X - a.width, 1 + HEAD_TOP + (h.height - a.height) / 2, a.width, a.height)
-        }
         var y = 1 + HEAD_TOP + h.height + HEAD_BOTTOM
         facts.indices.forEach { i ->
             if (i > 0) y += 1

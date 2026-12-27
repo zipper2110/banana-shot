@@ -1518,8 +1518,14 @@ warning).
   0.8 s. To open, it rolls back. The time is the time of the exported video.
 - The place: the bottom right corner. It uses a different corner when the
   scoreboard is there.
-- While the watermark shows, the scoreboard has no "BananaShot app" line, so the
-  name does not show two times.
+- The author changed it on 2026-12-28 after the first version: the watermark
+  also shows in the video of the Points tab and of the detection review, it is
+  10 % smaller (1 em = 1.755 % of the width at 16:9), and it is nearer to the
+  right edge (1.4 % of the width).
+- Each exported video starts with the opening (the author, 2026-12-28): only the
+  ball for 0.5 s, then the text comes out. A very short video starts open.
+- The "BananaShot app" line of the scoreboard follows only its own switch. The
+  watermark does not hide it (the author, 2026-12-28).
 - The public texts say it clearly: videos with detected points have a small
   watermark, it helps more people find the app, and the user can turn it off
   at any time, for free. The texts "no watermark" (Pricing page, YouTube,
